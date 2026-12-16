@@ -554,6 +554,48 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   came". Each such command now says when it is set up, and the case runs it
   with a longer timeout (200 ms, then up to 12.8 s) until it was; what is
   asserted is unchanged, and a manager that sends no KILL fails as before.
+- agent template, xbin Agent, workspace agent: **every model request of
+  xbin's own engine is kept exactly as it was sent** (D354) — as its byte
+  recipe over content-addressed parts in the conversation's own database
+  (the bytes sent are the recipe's concatenation by construction; a system
+  prompt shared by thousands of calls is stored once), with each part's
+  kind and where it came from, the attempts, timings, cached tokens and
+  the answer; additive tables, at most 256 MiB a conversation, deleted
+  with it. Capture never costs a call: a failure to record is logged and
+  the call goes on. Served as the trace protocol's reads at `GET
+  /runs/{id}/trace/<read>` under the conversation's own access rules
+  (API.md); conversations from before are served as reconstructed, with
+  what may differ named. xbin Agent in a tile serves the same over ACP
+  (`_xbin/trace/<read>`, `_meta.trace: {v:1}`), has a read-only trace mode
+  for an ended session (`XBIN_AGENT_MODE=trace`, run in the session's own
+  sandbox), and its message chunks carry `messageId`.
+- agent sessions: `GET /api/xbin/term/sessions/<id>/trace/<read>` and `GET
+  /api/xbin/agent/history/<id>/trace/<read>` — a tile agent session's
+  trajectory ([protocol/trace.md](/docs/protocol/trace.md)). The routes
+  admit whoever may drive the session; what its model was sent is read by
+  its own person alone, signed in as themselves — never a terminal's or an
+  agent session's token, a tile's credential, an admin's pass or view-as —
+  and any other reader is answered 501 `unsupported` and shown the
+  session's event log.
+- vendor: **"Diagnose context": the debugger itself** (D355, kit revision
+  2) — a graph of the context over time (each call a column stacked by
+  part group, compactions drawn as folds with what was masked and folded
+  reachable from the fold, sub-runs and sub-agent sessions as lanes,
+  approvals, holds and retries, a minimap, keyboard navigation), the exact
+  request of every call (its parts with kind, source, tokens and bytes;
+  the raw body; a diff against any other call; the response and each
+  attempt), the prompts with where each section came from and how it
+  changed, findings, and analyses with their citations checked against
+  the real text. It works on any source: an engine's run (exact), a
+  connector capture laid beside its session's event log (its compactions
+  inferred from its requests and drawn dashed), or an event log alone ("As
+  xbind saw it over ACP"). Every pane says how true it is. A 5,000-call
+  conversation is interactive in under half a second.
+  `createDebugger({el, source, host, extensions, at, view, range, state})`
+  and `<bx-trace>` ([elements.md](/docs/elements.md)); the kit's sources
+  and model modules for builders, with a worked example of adding a view
+  and a detector ([frontend-kit.md](/docs/frontend-kit.md), "The debugger
+  kit").
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

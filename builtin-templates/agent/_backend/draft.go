@@ -29,16 +29,20 @@ type draft struct {
 	ThinkEnd   int64              `json:"thinkEnd,omitempty"`   // ms
 	Tools      map[int]*draftTool `json:"-"`
 	ToolList   []*draftTool       `json:"tools,omitempty"`
-	root       int64
+	// MsgID is the answer's id while it streams (msgMeta.Key once stored):
+	// tile mode's ACP messageId (tile_updates.go).
+	MsgID string `json:"msgId,omitempty"`
+	root  int64
 }
 
 func (e *Engine) draftStart(ts *turnState, model string) {
-	d := &draft{Run: ts.run.ID, Model: model, Started: time.Now().UnixMilli(), Tools: map[int]*draftTool{}, root: ts.root}
+	ts.msgKey = "m-" + traceKey() // the answer's id from its first byte on: its row keeps it (recordAssistant)
+	d := &draft{Run: ts.run.ID, Model: model, Started: time.Now().UnixMilli(), Tools: map[int]*draftTool{}, root: ts.root, MsgID: ts.msgKey}
 	e.mu.Lock()
 	e.drafts[ts.run.ID] = d
 	e.mu.Unlock()
 	e.hub.publish(&Event{Type: evText, Run: ts.run.ID, Root: ts.root, key: "text:" + itoa(ts.run.ID),
-		Data: map[string]any{"text": "", "model": model, "started": d.Started}})
+		Data: map[string]any{"text": "", "model": model, "started": d.Started, "msgId": d.MsgID}})
 }
 
 // draftEvent folds one live event into the run's draft and publishes it.
@@ -59,14 +63,14 @@ func (e *Engine) draftEvent(ts *turnState, ev LLMEvent) {
 		}
 		d.Thinking = ev.Text
 		out = &Event{Type: evThinking, key: "thinking:" + itoa(id),
-			Data: map[string]any{"text": ev.Text, "started": d.ThinkStart}}
+			Data: map[string]any{"text": ev.Text, "started": d.ThinkStart, "msgId": d.MsgID}}
 	case "text":
 		if d.ThinkStart != 0 && d.ThinkEnd == 0 {
 			d.ThinkEnd = nowMs
 		}
 		d.Text = ev.Text
 		out = &Event{Type: evText, key: "text:" + itoa(id),
-			Data: map[string]any{"text": ev.Text, "model": d.Model, "started": d.Started}}
+			Data: map[string]any{"text": ev.Text, "model": d.Model, "started": d.Started, "msgId": d.MsgID}}
 	case "tool":
 		if d.ThinkStart != 0 && d.ThinkEnd == 0 {
 			d.ThinkEnd = nowMs

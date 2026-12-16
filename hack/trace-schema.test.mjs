@@ -68,14 +68,20 @@ test('the protocol page, the typedefs and shapes.json are what the table makes',
   assert.ok(/\[protocol\/trace\.md\]\(\/docs\/protocol\/trace\.md\)/.test(index), 'docs/protocol.md lists the page');
 });
 
-test('the page never shows the routes as route rows before they are mounted', () => {
-  // internal/apicheck reads fenced rows that start with a method as mounted routes
+test('the page shows as route rows only the routes xbind mounts', () => {
+  // internal/apicheck reads fenced rows that start with a method as mounted
+  // routes: xbind's trace routes are (D354, a tile agent session's, live and
+  // ended); an agent template instance's /runs/{id}/trace/… are its own
+  // backend's, in its API.md, never a row here
   const doc = readFileSync(DOC, 'utf8');
-  let fence = false;
+  let fence = false, rows = 0;
   for (const line of doc.split('\n')) {
     if (line.startsWith('```')) { fence = !fence; continue; }
-    if (fence) assert.doesNotMatch(line, /^(GET|POST|PUT|PATCH|DELETE|ANY)\s/, line);
+    if (!fence || !/^(GET|POST|PUT|PATCH|DELETE|ANY)\s/.test(line)) continue;
+    rows++;
+    assert.match(line, /^(GET|POST)\s+\/(term\/sessions|agent\/history)\/<id>\/trace\//, line);
   }
+  assert.equal(rows, 10, 'the five routes of a live session and of an ended one');
 });
 
 test('validate: the shapes, the unions, the per-kind fields', () => {
@@ -110,12 +116,23 @@ test('validate: the shapes, the unions, the per-kind fields', () => {
   assert.deepEqual(fieldsOf('Event').slice(0, 5).map((f) => f.name), ['seq', 'at', 'run', 'kind', 'truth']);
 });
 
-test('the kit: its revision, its extension points, createDebugger not built yet', () => {
+test('the kit: its revision, its extension points, createDebugger checks what it is given', () => {
   assert.ok(Number.isSafeInteger(TRACE) && TRACE >= 1);
   const rev = readFileSync(new URL('../web/trace/rev.js', import.meta.url), 'utf8');
   for (let n = 1; n <= TRACE; n++) assert.match(rev, new RegExp(`^ \\*\\s+${n}\\s`, 'm'), `rev.js says what revision ${n} brought`);
   assert.deepEqual(kit.HOSTS, ['xbind', 'agtt', 'ws']);
-  assert.throws(() => kit.createDebugger({}), new RegExp(kit.NOT_BUILT.slice(0, 30)));
+  assert.ok(TRACE >= 2, 'revision 2 builds the debugger');
+  assert.equal(typeof kit.NOT_BUILT, 'string', 'kept: an export is never taken away');
+  assert.throws(() => kit.createDebugger({}), /`el`/);
+  const el = { appendChild() {}, ownerDocument: {} };
+  assert.throws(() => kit.createDebugger({ el }), /`source`/);
+  assert.throws(() => kit.createDebugger({ el, source: { head() {} } }), /`host`/);
+  assert.throws(() => kit.createDebugger({ el, source: { head() {} }, host: { close() {} }, extensions: {} }), /`extensions`/);
+  assert.deepEqual(kit.VIEW_IDS, ['graph', 'inspector', 'prompts', 'findings', 'analyses']);
+  const det = (x) => kit.checkExt({ id: 'd', detectors: [{ id: 'x.d', title: 't', severity: 'info', needs: ['calls'], run: async () => {}, ...x }] });
+  assert.deepEqual(det({ wants: ['parts', 'steps'], cols: ['g.result', 'bytes'] }), [], 'rev. 2: wants, cols, an async run');
+  assert.ok(det({ wants: ['nope'] }).some((p) => p.includes('wants')));
+  assert.ok(det({ cols: ['g.nope'] }).some((p) => p.includes('cols')));
   const ok = { id: 'mine', views: [{ id: 'jobs', title: 'Jobs', load: async () => ({}) }],
     detectors: [{ id: 'x.slow-job', title: 'Slow job', severity: 'warn', needs: ['steps'], run: () => {} }],
     kinds: [{ kind: 'x.job', label: 'Job', token: '--bx-term-green' }], provenance: [{ match: () => true, label: () => 'mine' }],

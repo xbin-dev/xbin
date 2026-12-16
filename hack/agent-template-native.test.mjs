@@ -539,8 +539,8 @@ test('the list: groups, row actions, search with snippets, scope, a pasted invit
   assert.equal(row('their one').p.badge, 'waiting for you');
   assert.equal(row('their one').p.subtitle, 'from bob · team · can read', 'a shared row says how, and whose');
   assert.deepEqual(row('today one').c.map((a) => [(a.p || {}).edge || 'trailing', all(a, { t: 'button' }).map((b) => b.p.label)]),
-    [['leading', ['Pin']], ['trailing', ['Rename', 'Share…', 'Archive', 'Delete']]], 'rev 2: Pin swipes in from the leading edge');
-  assert.deepEqual(all(row('their one'), { t: 'button' }).map((b) => b.p.label), ['Pin', 'Archive', 'Leave']);
+    [['leading', ['Pin']], ['trailing', ['Rename', 'Share…', 'Archive', 'Diagnose context', 'Delete']]], 'rev 2: Pin swipes in from the leading edge; Diagnose context with a kit that draws it (/vendor/trace/rev.js TRACE ≥ 2)');
+  assert.deepEqual(all(row('their one'), { t: 'button' }).map((b) => b.p.label), ['Pin', 'Archive', 'Diagnose context', 'Leave'], 'a reader of a shared conversation may diagnose it too');
   assert.equal(find(row('their one'), { t: 'button', p: { label: 'Leave' } }).p.confirm.title, 'Leave "their one"?');
   assert.deepEqual(JSON.parse(called(r, 'PATCH', /\/runs\/1$/)[0].body), { pinned: true });
   assert.deepEqual(all(find(r.snapshots.pinned, { t: 'section', p: { title: 'Pinned' } }), { t: 'row' }).map((x) => x.p.title), ['today one', 'pinned one']);

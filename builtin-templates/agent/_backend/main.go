@@ -66,6 +66,10 @@ func main() {
 	if tileMode() {
 		os.Exit(tileMain())
 	}
+	// an ended tile session's trace, read-only, on stdio (tile_trace.go)
+	if traceModeOn.Load() {
+		os.Exit(traceMain())
+	}
 	// Listen first, initialize second. xbind health-checks by socket-connect
 	// within 5s, and a cold start (idle-reaped process, cold page cache) can
 	// spend longer than that in openDB's schema and migration work — which

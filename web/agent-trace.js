@@ -21,7 +21,7 @@
  * every agent session there has one; a shell has none (it has no
  * conversation), nor a session not started yet.
  */
-import { openTrace, WORDS, isTraceKey, shortcutWord } from '/vendor/trace/open.js';
+import { openTrace, WORDS, isTraceKey, shortcutWord, msgRef } from '/vendor/trace/open.js';
 
 export { WORDS as TRACE_WORDS, isTraceKey };
 
@@ -119,9 +119,8 @@ export function agentDiagnose(a, b, o = {}) {
   if (!st) return null;
   const title = a.chatCtx?.agentName || '';
   if (b.kind === 'tool') return openSessionTrace(st, { at: `tool:${b.rec?.id || ''}`, title, show: agentShow(a) });
-  // a message is named as the kit's reducer of the event log names it (model/acp-fold.js): by the agent's own
-  // message id when it sent one, else `m<seq>` — the seq of the event that began it, which is its block's key
-  return openSessionTrace(st, { at: `msg:${b.mid || `m${b.k}`}`, view: at === 'why' ? 'why' : at === 'request' ? 'inspector' : '', title, show: agentShow(a) });
+  // a message is named as the debugger's sources name it (open.js msgRef)
+  return openSessionTrace(st, { at: msgRef(b), view: at === 'why' ? 'why' : at === 'request' ? 'inspector' : '', title, show: agentShow(a) });
 }
 
 /** agentKey(a, e): Ctrl/⌘+Shift+D in the Agent tab — the debugger on its conversation (nothing before it started). */

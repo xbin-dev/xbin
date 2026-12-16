@@ -79,8 +79,24 @@ func respContent(c any) any {
 	return out
 }
 
-func (responsesCodec) encode(req LLMRequest) ([]byte, error) {
+func (c responsesCodec) encode(req LLMRequest) ([]byte, error) {
+	tb, err := c.build(req)
+	if err != nil {
+		return nil, err
+	}
+	return tb.b, nil
+}
+
+// build is the request's body and its recipe (trace_recipe.go): the body
+// json.Marshal(llm.ResponsesRequest) wrote before D354, written by
+// appending its parts.
+func (responsesCodec) build(req LLMRequest) (*traceBody, error) {
 	b := llm.ResponsesRequest{Model: req.Model, Stream: req.Stream, Input: []any{}}
+	var items []respItem
+	add := func(v any, m wireMsg) {
+		b.Input = append(b.Input, v)
+		items = append(items, respItem{v: v, mt: m.trace, role: m.Role})
+	}
 	// Only a reasoning model accepts these; a non-reasoning model forced onto
 	// this wire would 400 on them. OpenAI's names and a set effort, as before
 	// D249 — a model whose record says it reasons gets no block it didn't get
@@ -95,38 +111,40 @@ func (responsesCodec) encode(req LLMRequest) ([]byte, error) {
 			Description: t.Function.Description, Parameters: t.Function.Parameters})
 	}
 	sawSystem := false
+	var sys *msgTrace
 	for _, m := range req.Msgs {
 		switch m.Role {
 		case "system":
 			if !sawSystem {
 				sawSystem = true
 				b.Instructions = asString(m.Content)
+				sys = m.trace
 				continue
 			}
-			b.Input = append(b.Input, llm.InputMessage{Role: "developer", Content: asString(m.Content)})
+			add(llm.InputMessage{Role: "developer", Content: asString(m.Content)}, m)
 		case "user":
-			b.Input = append(b.Input, llm.InputMessage{Role: "user", Content: respContent(m.Content)})
+			add(llm.InputMessage{Role: "user", Content: respContent(m.Content)}, m)
 		case "assistant":
 			if r := m.Replay; sameSource(r, "responses", req) && len(r.ReasoningRaw) > 0 {
-				var items []json.RawMessage
-				if json.Unmarshal(r.ReasoningRaw, &items) == nil {
-					for _, it := range items {
-						b.Input = append(b.Input, it)
+				var its []json.RawMessage
+				if json.Unmarshal(r.ReasoningRaw, &its) == nil {
+					for _, it := range its {
+						add(it, m)
 					}
 				}
 			}
 			if t := asString(m.Content); t != "" {
-				b.Input = append(b.Input, llm.InputMessage{Role: "assistant", Content: t})
+				add(llm.InputMessage{Role: "assistant", Content: t}, m)
 			}
 			for _, tc := range m.ToolCalls {
-				b.Input = append(b.Input, llm.FunctionCall{Type: "function_call", CallID: tc.ID,
-					Name: tc.Function.Name, Arguments: tc.Function.Arguments})
+				add(llm.FunctionCall{Type: "function_call", CallID: tc.ID,
+					Name: tc.Function.Name, Arguments: tc.Function.Arguments}, m)
 			}
 		case "tool":
-			b.Input = append(b.Input, llm.FunctionCallOutput{Type: "function_call_output", CallID: m.ToolCallID, Output: asString(m.Content)})
+			add(llm.FunctionCallOutput{Type: "function_call_output", CallID: m.ToolCallID, Output: asString(m.Content)}, m)
 		}
 	}
-	return json.Marshal(b)
+	return buildResponses(b, items, sys, req.ToolSrc)
 }
 
 // respUsageBlock is a usage block as its provider counted it, with the
@@ -165,6 +183,10 @@ type respAcc struct {
 	items    []json.RawMessage
 	usage    usageBlock
 	finish   string
+	// the trace's (D354): the answer's id, its cached prompt tokens
+	id          string
+	cached      int
+	cachedKnown bool
 }
 
 func newRespAcc(emit func(LLMEvent)) *respAcc {
@@ -239,8 +261,14 @@ func (a *respAcc) item(outputIndex int, raw json.RawMessage, streamed bool) {
 }
 
 func (a *respAcc) complete(r *respResponse) {
+	if r.ID != "" {
+		a.id = r.ID
+	}
 	if r.Usage != nil {
 		a.usage = respUsageBlock(r.Usage)
+		if d := r.Usage.InputTokensDetails; d != nil {
+			a.cached, a.cachedKnown = int(d.CachedTokens), true
+		}
 	}
 	if r.IncompleteDetails != nil && r.IncompleteDetails.Reason != "" {
 		a.finish = r.IncompleteDetails.Reason
@@ -252,7 +280,8 @@ func (a *respAcc) reply() LLMReply {
 	for _, tc := range a.calls {
 		msg.ToolCalls = append(msg.ToolCalls, *tc)
 	}
-	rep := LLMReply{Msg: msg, Reasoning: a.thought.String(), Usage: a.usage, Finish: a.finish}
+	rep := LLMReply{Msg: msg, Reasoning: a.thought.String(), Usage: a.usage, Finish: a.finish,
+		ResponseID: a.id, CachedTokens: a.cached, CachedKnown: a.cachedKnown}
 	if len(a.items) > 0 {
 		rep.ReasoningRaw, _ = json.Marshal(a.items)
 	}
@@ -271,6 +300,9 @@ func (responsesCodec) parseStream(r io.Reader, emit func(LLMEvent)) (LLMReply, e
 		var ev respEvent
 		if json.Unmarshal(data, &ev) != nil {
 			return nil
+		}
+		if ev.Response != nil && ev.Response.ID != "" && a.id == "" {
+			a.id = ev.Response.ID // response.created names it first
 		}
 		switch ev.Type {
 		case llm.EventOutputTextDelta:

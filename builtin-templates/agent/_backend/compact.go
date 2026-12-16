@@ -228,6 +228,11 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	}
 	if len(mask) > 0 {
 		detail["masked"], detail["savedTokens"] = len(mask), saved
+		ids := make([]int64, len(mask))
+		for i, m := range mask {
+			ids[i] = m.ID
+		}
+		detail["maskedIds"] = ids // which (D354): the trace's compaction names them
 	}
 	if n := len(live); n > 0 {
 		detail["seq"] = live[n-1].Seq // the newest message it saw: nothing was added since while it is still the newest (idle_compact.go)
@@ -301,7 +306,8 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	prefix := live[:cut]
 	asks, _ := e.db.asks(run.ID)
 	status := e.foldStatus(run, live, cut, asks)
-	summary, serr := e.summarizeErr(ctx, run, cfg, taskBlock(asks), run.Summary, foldText(prefix, asks, jobs), status)
+	var sumKey string // the summarizer call's trace (D354)
+	summary, serr := e.summarizeErr(withTraceKeyOut(ctx, &sumKey), run, cfg, taskBlock(asks), run.Summary, foldText(prefix, asks, jobs), status)
 	if summary != "" && len(status) > 0 {
 		summary += "\n\n" + foldStatusHead + "\n" + strings.Join(status, "\n")
 	}
@@ -319,6 +325,10 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 		ids[i] = m.ID
 	}
 	detail["messages"], detail["summaryTokens"] = len(prefix), estimateTokens(summary)
+	detail["foldedIds"] = ids // which (D354)
+	if sumKey != "" {
+		detail["summaryTrace"] = sumKey
+	}
 	write(func(t *DB) error {
 		if err := t.markCompacted(ids); err != nil {
 			return err
@@ -743,7 +753,7 @@ func (e *Engine) summarizeErr(ctx context.Context, run *Run, cfg Config, task, p
 	reply, err := e.chat(ctx, LLMRequest{
 		Run: run.ID, Purpose: "compact",
 		Model: modelFor(ctx, cfg, "memory"),
-		Msgs:  []wireMsg{{Role: "system", Content: summarizerSystem}, {Role: "user", Content: user.String()}},
+		Msgs:  []wireMsg{constMsg("system", "sys.base", "summarizerSystem", summarizerSystem), {Role: "user", Content: user.String()}},
 		Wire:  cfg.Wire,
 	}, nil)
 	if err != nil {

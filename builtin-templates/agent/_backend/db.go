@@ -472,6 +472,8 @@ func (d *DB) deleteOneRun(id int64) error {
 			`DELETE FROM sandbox_creates WHERE root_id=?`,
 			`DELETE FROM harness_sessions WHERE run_id=?`,
 			`DELETE FROM harness_notes WHERE run_id=?`,
+			`DELETE FROM trace_req WHERE run_id=?`,    // its model calls' trace (trace_store.go)
+			`DELETE FROM trace_chunk WHERE root_id=?`, // a root's: the trajectory's parts
 			`DELETE FROM runs WHERE id=?`,
 		} {
 			if _, err := t.q.Exec(q, id); err != nil {

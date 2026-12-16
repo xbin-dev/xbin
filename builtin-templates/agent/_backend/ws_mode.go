@@ -54,6 +54,9 @@ func detectWsMode() error {
 	case tileModeValue: // a tile's coding agent, speaking ACP on stdio (tile_mode.go)
 		wsModeOn.Store(false)
 		tileModeOn.Store(true)
+	case traceModeValue: // an ended tile session's trace, read-only (tile_trace.go, D354)
+		wsModeOn.Store(false)
+		traceModeOn.Store(true)
 	default:
 		return fmt.Errorf("%s %q is a mode this agent doesn't know", wsModeEnv, v)
 	}

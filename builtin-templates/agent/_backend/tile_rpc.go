@@ -144,7 +144,11 @@ func (s *tileServer) onRequest(m *acp.Message) (any, *acp.Error) {
 	case tileSteerMethod:
 		h = s.withSession(func(ctx context.Context, ss *tileSession, p json.RawMessage) (any, *acp.Error) { return ss.steer(p) })
 	default:
-		return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method}
+		read := traceMethod(m.Method) // the trace extension, _xbin/trace/<read> (tile_trace.go, D354)
+		if read == "" {
+			return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method}
+		}
+		h = s.traceHandler(read)
 	}
 	s.mu.Lock()
 	if s.closing {
@@ -213,7 +217,8 @@ func tileVersion() string {
 // initialize answers with what this agent does: sessions that reopen
 // (loadSession), prompts with images and embedded files, MCP servers over
 // stdio (every ACP agent's) and HTTP, no sign-in, and the steering
-// extension (a message for the running turn: _session/steering).
+// extension (a message for the running turn: _session/steering), and the
+// trace extension (_xbin/trace/<read>: tile_trace.go).
 func (s *tileServer) initialize(params json.RawMessage) (any, *acp.Error) {
 	var p acp.InitializeParams
 	_ = json.Unmarshal(params, &p)
@@ -227,7 +232,7 @@ func (s *tileServer) initialize(params json.RawMessage) (any, *acp.Error) {
 		},
 		"authMethods": []any{},
 		"agentInfo":   map[string]any{"name": "xbin-agent", "title": "xbin Agent", "version": tileVersion()},
-		"_meta":       map[string]any{"steering": map[string]any{"supported": true}},
+		"_meta":       map[string]any{"steering": map[string]any{"supported": true}, "trace": traceMeta},
 	}, nil
 }
 

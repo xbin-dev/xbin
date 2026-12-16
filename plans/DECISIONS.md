@@ -6179,6 +6179,26 @@ here: cut from the old end, never reword.
     (`web/trace/model/shapes.js`), from which the page, the typedefs and
     the Go and Swift fixture are generated; `internal/tracewire` is the Go
     seam every server meets at.
+  - **The engine's capture, as built.** Both wires build the request
+    body as its recipe — the envelope, each message's parts, each tool's
+    JSON, the closing — so the bytes sent ARE the recipe's concatenation;
+    a golden test holds the builders to the old encoders over the whole
+    wire corpus, and a second test, which needs no corpus, sets every
+    member of every request struct by reflection and holds the builders to
+    encoding/json's bytes — a field added to a struct later fails it until
+    the builder writes it. Recipes are stored as edits against the run's
+    previous call; one writer per database hashes, deflates and writes off
+    the call's path, so capture adds no measurable time and can fail
+    without failing a call. The reminder is a part of its own, so a tool
+    result is never stored twice. xbin Agent serves its trace over ACP
+    and, for an ended session, from its own program run read-only in the
+    session's sandbox — nothing reads a person's data as xbind. One rule
+    decides who reads what a session's model was sent, whichever kept it:
+    its person, signed in as themselves (`asThemselves`,
+    `agenttrace.MayRead`). Rejected: storing bodies whole; re-marshalling
+    a request to record it; a Go port of the reads' validator kept by
+    hand (it is checked against the golden file). **Mine, not confirmed
+    by the owner:** 256 MiB a conversation.
   - **The connector's capture, as built.** Captures are sealed per
     account through the workspace's vault — an HKDF subkey labelled
     `agent-trace/<user>/<account stamp>`, AES-256-GCM per frame bound to
@@ -6215,6 +6235,18 @@ here: cut from the old end, never reword.
     xbind's chrome for tile agent sessions, an agent-template instance's
     own editable `debug/` page, and the sealed workspace agent's. It is
     loaded only when opened.
+  - **The debugger, as built (kit revision 2).** One app element with two
+    panes of lazily loaded views, on a canvas of our own — no graph or 3D
+    library. The built-in detectors run in the browser only where the
+    source runs none; a detector that cannot know on a source is listed as
+    not run, with why. Citations are checked again on display, each
+    against its own request. A connector capture is composed with its
+    session's event log by tool-call id, so approvals and turn ends show
+    beside exact requests. The Agent tab and the debugger name a message
+    by one rule (`msgRef`: the agent's own message id, else the seq of the
+    event that began it), held by a test over the shared transcripts.
+    Rejected: hatching the cached prefix (it hid the stacks);
+    re-sequencing merged steps (it would break `step:` refs).
   - **The entries, as built.** The agent template's debugger is its own
     `index.html` in a debug mode (`#debug&trace=<run>`), opened with
     `xbin.window({src: xbin.self, hash})`, with the builder's code in

@@ -101,6 +101,8 @@ const PASSES = {
   themeCanary: { on: ['plain', 'light'] },
   docMode: {}, topbarMenu: {}, fixedGrid: {}, termTheme: {}, themeCompat: {}, buildState: {},
   mobileScreens: {}, // D348
+  traceDebug: {}, // D355: the debugger kit (web/trace/) mounted in /xbin/devices; nothing of the seed
+  traceOpen: { on: ['plain', 'light'] }, // D355: the real kit through the real opener on the scripted agent's session (unisolated)
   mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins
   trace3d: { skips: { plain: [/this Chromium has no WebGL2/] } }, // D355: the debugger's creative views on synth() — budgets, picking, keys, fallbacks, truth notes; its own screenshots in both themes (a machine with no WebGL2 says so and tests the 2D fallbacks)
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},

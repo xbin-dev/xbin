@@ -1,0 +1,193 @@
+/**
+ * trace/views/insp-tabs.js — the request inspector's other tabs, as lit
+ * templates of its state: Wire (the body as sent, a range at a time; both
+ * wires side by side where the connector sent it on), Diff (against the
+ * call before in its run, or any call: what entered, left, was masked,
+ * summarised, replaced by a new version, with tokens), Tokens (where the
+ * prompt's tokens went, and the cached prefix), Response (what came back),
+ * Attempts (each sending of the body, the parameters, holds).
+ */
+import { html, nothing } from '/vendor/lit-all.min.js';
+import { lineDiff } from '/vendor/chat/tools.js';
+import { GROUP_TOKENS } from './css.js';
+import { groupOf } from '../model/index.js';
+import { tok, bytes, dur, usd, pct, kindWords, GROUP_WORDS, short, clock } from '../words.js';
+
+export const TABS_CSS = `
+.wire { flex: 1; min-height: 0; display: flex; gap: 0; }
+.wire > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wire > div + div { border-left: 1px solid var(--bx-border); }
+.wire .wh { flex: none; display: flex; gap: 8px; align-items: center; padding: 4px 10px; border-bottom: 1px solid var(--bx-border); flex-wrap: wrap; }
+.wire pre { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 8px 10px; white-space: pre-wrap; word-break: break-all; font: var(--bx-font-code);
+  letter-spacing: var(--bx-tracking-code); background: var(--bx-code-bg); }
+.dsum { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; }
+.dsum b { font: var(--bx-font-number); letter-spacing: var(--bx-tracking-ui); }
+.dl { list-style: none; margin: 0; padding: 0; }
+.dl li { display: flex; gap: 8px; align-items: center; min-height: 24px; padding: 0 2px; cursor: pointer; }
+.dl li:hover { background: var(--bx-hover); }
+.dl .d { width: 64px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
+.dl .d.up { color: var(--bx-warn); } .dl .d.down { color: var(--bx-ok); }
+.dl .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); }
+.dd { margin: 2px 0 8px 70px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); white-space: pre-wrap; background: var(--bx-code-bg); border: 1px solid var(--bx-border); padding: 4px 8px; }
+.dd .a { color: var(--bx-diff-add); background: var(--bx-diff-add-bg); display: block; }
+.dd .d { color: var(--bx-diff-del); background: var(--bx-diff-del-bg); display: block; }
+.dd .h { color: var(--bx-diff-hunk); display: block; }
+.gb { display: grid; grid-template-columns: 14px minmax(120px, 1fr) 70px 54px 1.2fr; gap: 3px 8px; align-items: center; }
+.gb .bar2 { height: 10px; }
+.resp pre.txt { max-height: 340px; overflow: auto; }
+`;
+
+const row = (k, v) => html`<dt>${k}</dt><dd>${v}</dd>`;
+const delta = (v) => html`<span class="d ${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${tok(Math.abs(v))}</span>`;
+
+/** Wire: the client's body, and the upstream one beside it when there is one. */
+export function wireTab(I) {
+  const call = I.call;
+  if (!I.api.head?.caps?.body) return html`<div class="empty"><b>No request bodies here</b>This trajectory is known from its event log only: the bytes the agent sent were not seen.</div>`;
+  const side = (w) => {
+    const b = I.wire[w];
+    if (!b) return nothing;
+    const req = w === 'upstream' ? call.upstream : call.request;
+    return html`<div>
+      <div class="wh"><b>${w === 'upstream' ? 'As the connector sent it on' : 'As the agent sent it'}</b>
+        <span class="chip ${req?.truth === 'exact' ? 'ok' : 'warn'}">${req?.truth || b.truth}</span>
+        <span class="m">${bytes(b.total)}</span><span class="m mono" title=${b.sha || ''}>sha256 ${short(b.sha)}</span>
+        ${b.text.length < b.total ? html`<span class="m">${bytes(b.end)} read</span>` : nothing}
+        <span style="flex:1"></span>
+        ${b.end >= b.total && b.total <= 4194304 ? html`<button class="ib" aria-pressed=${I.wire.pretty ? 'true' : 'false'} @click=${() => { I.wire.pretty = !I.wire.pretty; I.paint(); }}>${I.wire.pretty ? 'As sent' : 'Indented'}</button>` : nothing}
+        <button class="ib" @click=${() => I.copyBody(w)}>Copy</button>
+      </div>
+      ${b.err ? html`<div class="err">${b.err}</div>` : nothing}
+      <pre tabindex="0" @scroll=${(e) => { const p = e.target; if (p.scrollTop + p.clientHeight > p.scrollHeight - 400) I.moreBody(w); }}>${I.wire.pretty && b.end >= b.total ? pretty(b.text) : b.text}${b.end < b.total ? html`<button class="lnk" @click=${() => I.moreBody(w)}>Read on (${bytes(b.total - b.end)} more)</button>` : nothing}</pre>
+    </div>`;
+  };
+  return html`<div class="wire">${side('client')}${call.upstream ? side('upstream') : nothing}</div>`;
+}
+function pretty(t) { try { return JSON.stringify(JSON.parse(t), null, 2); } catch { return t; } }
+
+/** Diff: what changed from call a to call b. */
+export function diffTab(I) {
+  const D = I.diff;
+  const call = I.call;
+  const prev = I.api.calls.before(call.n);
+  const pick = html`<div class="bar">
+    <span class="lbl">Against</span>
+    <button class="ib" ?disabled=${!prev} aria-pressed=${D.vs === prev ? 'true' : 'false'} @click=${() => I.setDiff(prev)}>the ${I.api.calls.str('purpose', prev) || ''} call before (${prev || 'none'})</button>
+    <label class="m">call <input type="number" min="1" max=${I.api.calls.count} .value=${String(D.vs || '')} @change=${(e) => I.setDiff(Number(e.target.value))} style="width:84px"></label>
+    ${D.ms ? html`<span class="m">${Math.round(D.ms)} ms</span>` : nothing}
+  </div>`;
+  if (!D.vs) return html`${pick}<div class="empty"><b>Nothing to compare with</b>This is its run's first call: pick any call above.</div>`;
+  if (D.err) return html`${pick}<div class="err">${D.err}</div>`;
+  const r = D.res;
+  if (!r) return html`${pick}<span class="skel" style="width:60%"></span><span class="skel" style="width:40%"></span>`;
+  const t = r.tokens;
+  const item = (e, d, extra) => html`<li @click=${() => I.goPart(e.h, extra?.n)} title=${e.h}>${delta(d)}<i class="sw" style="background:var(${GROUP_TOKENS[groupOf(e.kind)]})"></i>
+    <span>${kindWords(e.kind)}</span><span class="t">${I.label(e.h)}</span><span class="m">#${e.i}</span></li>`;
+  const sec = (title, list, tmpl) => (list.length ? html`<div class="sec"><h4>${title} <span class="m">${list.length}</span></h4><ul class="dl">${list.slice(0, 400).map(tmpl)}</ul>${list.length > 400 ? html`<div class="m">and ${list.length - 400} more</div>` : nothing}</div>` : nothing);
+  const groups = Object.entries(r.byGroup);
+  return html`${pick}<div class="scroll">
+    <div class="sec"><div class="dsum">
+      <span>Call <b>${r.a}</b> ${tok(t.a)} → call <b>${r.b}</b> ${tok(t.b)}</span>${delta(t.b - t.a)}
+      <span>kept <b>${r.kept.count}</b> parts, ${tok(r.kept.tokens)}</span>
+      ${r.cmps.length ? html`<span class="chip warn">compacted between: ${r.cmps.join(', ')}</span>` : nothing}
+      ${r.need.length ? html`<span class="m bx-working">reading ${r.need.length} parts' provenance</span>` : nothing}
+    </div>
+    ${groups.length ? html`<div class="gb" style="margin-top:8px">${groups.map(([g, v]) => html`<i class="sw" style="background:var(${GROUP_TOKENS[g]})"></i><span>${GROUP_WORDS[g]}</span>${delta(v.in)}${delta(-v.out)}<span></span>`)}</div>` : nothing}
+    </div>
+    ${sec('Entered', r.entered, (e) => item(e, e.tokens))}
+    ${sec('Left', r.left, (e) => item(e, -e.tokens, { n: r.a }))}
+    ${sec('Masked: a message replaced by its stub', r.masked, (m) => html`<li @click=${() => m.part && I.goPart(m.part.h, r.a)}>${delta((m.stub?.tokens || 0) - (m.part?.tokens || 0))}
+      <span>message ${m.msg}</span><span class="t">${m.part ? I.label(m.part.h) : 'its part is not in the earlier request'}</span><span class="m">${m.cmp}</span></li>`)}
+    ${sec('Summarised: messages folded into a summary', r.summarised, (s) => html`<li @click=${() => s.summary && I.goPart(s.summary.h)}>${delta((s.summary?.tokens || 0) - s.folded.reduce((x, e) => x + e.tokens, 0))}
+      <span>${s.folded.length} parts folded</span><span class="t">${s.summary ? `into ${I.label(s.summary.h)}` : 'the summary is not in this request'}</span><span class="m">${s.cmp}</span></li>`)}
+    ${sec('Changed: a new version of the same source', r.changed, (c) => html`<li @click=${() => I.toggleVersion(c)}>${delta(c.to.tokens - c.from.tokens)}<span>${kindWords(c.to.kind)}</span><span class="t">${I.label(c.to.h)}</span></li>
+      ${I.diff.open.has(c.to.h) ? versionDiff(I, c) : nothing}`)}
+    ${!r.entered.length && !r.left.length && !r.masked.length && !r.summarised.length && !r.changed.length ? html`<div class="empty"><b>The same parts</b>Both requests hold the same parts${t.lit ? `; the JSON around them differs by ${tok(Math.abs(t.lit))} tokens` : ''}.</div>` : nothing}
+  </div>`;
+}
+function versionDiff(I, c) {
+  const a = I.api.parts.text(c.from.h), b = I.api.parts.text(c.to.h);
+  if (!I.api.parts.done(c.from.h) || !I.api.parts.done(c.to.h)) {
+    Promise.all([I.api.parts.more(c.from.h), I.api.parts.more(c.to.h)]).then(() => I.paint());
+    return html`<div class="dd m">reading both versions…</div>`;
+  }
+  const d = lineDiff('', a, b);
+  return html`<div class="dd">${d.lines.map((l) => html`<span class=${l.t === '+' ? 'a' : l.t === '-' ? 'd' : l.t === '@' ? 'h' : ''}>${l.t === '@' ? l.text : `${l.t}${l.text}`}</span>`)}${d.more ? html`<span class="h">… ${d.more} more lines</span>` : nothing}</div>`;
+}
+
+/** Tokens: by group, the largest parts, the cached prefix. */
+export function tokensTab(I) {
+  const at = I.att;
+  if (!at) return nothing;
+  const total = Math.max(1, at.total);
+  const r = I.call.request.recipe;
+  // the first part (not the JSON around it) the cache did not cover
+  const breaker = at.cachedUpTo >= 0 && at.cachedUpTo < r.length ? r.slice(at.cachedUpTo).find((e) => e.h) || null : null;
+  return html`<div class="scroll">
+    <div class="sec"><h4>The prompt: ${tok(at.total)} tokens, the provider's count</h4>
+      <div class="bar2" style="height:14px">${at.groups.map((g) => html`<i style="width:${(g.tokens / total) * 100}%;background:var(${GROUP_TOKENS[g.group]})" title=${`${GROUP_WORDS[g.group]} ${tok(g.tokens)}`}></i>`)}<i style="flex:1;background:var(--bx-border)" title="JSON around the parts"></i></div>
+      <p class="m">Per part and per group: estimates scaled to the provider's total${at.scale !== 1 && Math.abs(at.scale - 1) > 0.01 ? ` (scaled by ${at.scale.toFixed(2)} here)` : ''}. The JSON around the parts: ${tok(at.lit)}.</p>
+      <div class="gb">${at.groups.map((g) => html`<i class="sw" style="background:var(${GROUP_TOKENS[g.group]})"></i><span>${GROUP_WORDS[g.group]}</span><span class="num">${tok(g.tokens)}</span><span class="num m">${pct(g.share)}</span>
+        <span class="bar2"><i style="width:${g.tokens > 0 ? (g.cached / g.tokens) * 100 : 0}%;background:var(--bx-muted)" title="cached"></i></span>`)}</div>
+    </div>
+    <div class="sec"><h4>The cached prefix</h4>
+      ${at.cached === null ? html`<p class="m">Not known: the provider did not say how much it read from its cache.</p>`
+        : html`<p>${tok(at.cached)} of ${tok(at.total)} tokens (${pct(at.cached / total)}) were read from the provider's cache: the request's first ${at.cachedUpTo} entries, up to byte ${at.cachedAt}.</p>
+          ${breaker && breaker.h ? html`<p>The first part after it: <button class="lnk" @click=${() => I.goPart(breaker.h)}>${kindWords(breaker.kind)}, ${I.label(breaker.h)}</button>. A change there or before it makes the provider read everything after it again.</p>` : nothing}
+          ${at.cached === 0 && I.call.n > 1 ? html`<p>Nothing came from the cache: the Diff tab, against the call before, shows the first part that changed (a part's new version near the start of the prompt breaks the cache for everything after it).</p>` : nothing}`}
+    </div>
+    <div class="sec"><h4>The largest parts</h4><ul class="dl">${I.attTop.map((p) => html`<li @click=${() => I.goPart(p.h)}><span class="d">${tok(p.tokens)}</span><i class="sw" style="background:var(${GROUP_TOKENS[p.group]})"></i>
+      <span>${kindWords(p.kind)}</span><span class="t">${I.label(p.h)}</span><span class="m">${pct(p.share)}${p.cached ? ', cached' : ''}${p.count > 1 ? `, ${p.count} times` : ''}</span></li>`)}</ul></div>
+  </div>`;
+}
+
+/** Response: what came back. */
+export function responseTab(I) {
+  const c = I.call, r = c.response || {};
+  const api = I.api;
+  const text = r.part ? api.parts.text(r.part) : '', reas = r.reasoning ? api.parts.text(r.reasoning) : '';
+  if (r.part && !api.parts.done(r.part) && !I.respAsked) { I.respAsked = true; Promise.all([api.parts.more(r.part, 64000), r.reasoning ? api.parts.more(r.reasoning, 64000) : null]).then(() => I.paint()); }
+  const tools = (r.toolCalls || []).map((id) => api.steps.tools.get(id) || { id, name: id, status: '', argsPreview: '' });
+  return html`<div class="scroll resp">
+    <div class="sec"><dl class="kv">
+      ${row('finish', r.finish || '–')}${row('usage', `${tok(c.usage.in)} in, ${tok(c.usage.out)} out${c.usage.cached !== null ? `, ${tok(c.usage.cached)} cached` : ''}${c.usage.reasoning ? `, ${tok(c.usage.reasoning)} reasoning` : ''}`)}
+      ${r.msg ? row('message', r.msg) : nothing}${r.responseId ? row('response id', html`<span class="mono">${r.responseId}</span>`) : nothing}
+    </dl></div>
+    ${r.reasoning ? html`<div class="sec"><h4>Reasoning</h4><pre class="txt">${reas || '…'}</pre></div>` : nothing}
+    <div class="sec"><h4>Text</h4>${r.part ? html`<pre class="txt">${text || '…'}</pre>` : html`<p class="m">No text: the answer asked for tools.</p>`}</div>
+    ${tools.length ? html`<div class="sec"><h4>Tool calls it asked for</h4><table class="t"><tr><th>tool</th><th>arguments</th><th>status</th><th>took</th><th></th></tr>
+      ${tools.map((t) => html`<tr><td><button class="lnk" @click=${() => api.select(`tool:${t.id}`)}>${t.name}</button></td><td class="mono">${t.argsPreview}</td>
+        <td>${t.status}${t.cut ? html` <span class="chip warn">cut</span>` : nothing}</td><td class="num">${dur(t.ms)}</td>
+        <td>${t.result ? html`<button class="lnk" @click=${() => I.goPart(t.result, firstAfter(api, c.n, t.result))}>result</button>` : nothing}</td></tr>`)}</table></div>` : nothing}
+  </div>`;
+}
+/** The first call after n whose request holds part h (where a tool's result was read). */
+function firstAfter(api, n, h) {
+  const m = api.parts.meta(h);
+  const s = m?.spans?.find(([a, b]) => b > n);
+  return s ? Math.max(s[0], n + 1) : n + 1;
+}
+
+/** Attempts: each sending of the body, the parameters, the rest of the call's record. */
+export function attemptsTab(I) {
+  const c = I.call;
+  const t0 = c.at;
+  return html`<div class="scroll">
+    <div class="sec"><dl class="kv">
+      ${row('model', c.served ? `${c.model}, answered by ${c.served}` : c.model)}${row('via', c.via || '–')}${row('wire', c.wire)}${row('route', html`<span class="mono">${c.request.path}</span>`)}
+      ${row('effort', c.effort || 'none')}${row('purpose', c.purpose)}${row('run', c.run)}${row('began', `${clock(c.at)} UTC`)}${row('took', `${dur(c.ms)}${c.ttftMs !== null ? `, first byte after ${dur(c.ttftMs)}` : ''}`)}
+      ${row('cost', usd(c.cost))}${row('status', c.status)}${c.error ? row('error', html`<span style="color:var(--bx-danger)">${c.error}</span>`) : nothing}
+      ${c.held ? row('held', `${dur(c.held)} by the connector`) : nothing}${c.retryOf ? row('sends again', html`<button class="lnk" @click=${() => I.api.select(`call:${c.retryOf}`)}>call ${c.retryOf}</button> with another body`) : nothing}
+      ${c.step ? row('journal step', html`<span class="mono">${c.step}</span>`) : nothing}
+      ${row('body', `${bytes(c.request.bodyLen)}, ${c.request.parts} parts, ${c.request.total} entries`)}
+    </dl></div>
+    <div class="sec"><h4>Attempts <span class="m">${c.attempts.length || 'not recorded'}</span></h4>
+      ${c.attempts.length ? html`<table class="t"><tr><th>#</th><th>at</th><th>status</th><th>took</th><th>first byte</th><th>held</th><th>retry after</th></tr>
+        ${c.attempts.map((a, i) => html`<tr><td>${i + 1}</td><td class="num">+${dur(a.at - t0)}</td><td><span class="chip ${a.status >= 200 && a.status < 300 ? 'ok' : a.status === 429 ? 'warn' : 'bad'}">${a.status || 'failed'}</span></td>
+          <td class="num">${dur(a.ms)}</td><td class="num">${dur(a.ttftMs)}</td><td class="num">${a.heldMs ? dur(a.heldMs) : ''}</td><td class="num">${a.retryAfter ? dur(a.retryAfter) : ''}</td></tr>
+          ${a.error ? html`<tr><td></td><td colspan="6" class="mono" style="color:var(--bx-danger)">${a.error.slice(0, 600)}</td></tr>` : nothing}`)}</table>`
+        : html`<p class="m">This call's attempts were not recorded (a call from before capture).</p>`}
+    </div>
+    <div class="sec"><h4>Parameters</h4><pre class="txt">${JSON.stringify(c.params, null, 2)}</pre></div>
+  </div>`;
+}
