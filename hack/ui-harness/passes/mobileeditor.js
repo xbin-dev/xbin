@@ -376,6 +376,8 @@ async function mobileEditor(browser) {
   let gone = false;
   for (let i = 0; i < 30 && !gone; i++) { gone = !mobileIn(await layoutOf(C.ctx), pageNew.id); if (!gone) await sleep(200); }
   check(gone, 'Delete, confirmed, takes the screen out of the layout pref');
+  await C.page.goto(`${URL}/xbin/mobile#${id}`);
+  await C.page.waitForFunction(() => document.querySelector('bx-mobile-page')?.shadowRoot.querySelector('bx-mobile-screen')?.testApi().cards.filter((c) => c.live).every((c) => c.state === 'widget'), null, { timeout: 20000, polling: 100 });
   await snap(C.page, 'mobile-page');
   await C.page.setViewportSize({ width: 390, height: 844 });
   await C.page.goto(`${URL}/xbin/mobile#${id}`);
