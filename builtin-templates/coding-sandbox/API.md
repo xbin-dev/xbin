@@ -448,6 +448,24 @@ it (`hack/coding-sandbox-ui.test.mjs` holds them level, D96).
   `sbx/sandboxes/{id}/execs/{eid}/tty`, so a reconnect is the same shell;
   leaving the screen ends it. Downloads go through the app's share sheet.
   Uploads are the one difference: the app uploads only from a composer.
+- **The card** on the app's mobile screens (`native/card.js`,
+  `"mobile"` in `xbin.json`): the sandboxes you may use here — how many
+  run, each one's state and last use, **Start** and **Stop** (the app sends
+  `POST /sbx/sandboxes/{id}/start|stop?wait=30` with the tile's own
+  credential: the page's call, so a reader is refused as on the page; Stop
+  asks first) — New sandbox, and for an operator the fleet's counts and
+  the images building or failed. It reads one route, `GET /card` (anyone
+  the page serves, as the person the frame carries; a consumer tile is
+  `403`): `{user, write, operator, sandboxes: [{id, name, state, detail,
+  image, size, lastActive, mine}] (the 6 most recently active), total,
+  running, fleet?: {running, stopped, failed, total, consumers, building,
+  buildFailed, images}, problem?}`, under an ETag (`If-None-Match` → 304).
+  Every write of a sandbox's record or an image's build calls xbind's
+  `tile-changed` (keys `sandboxes`, `images`; at most once a second), so the
+  card reloads only then — a sandbox the substrate stops by itself (its idle
+  stop) shows at the card's next reload. The card's places are the native
+  view's addresses: `#mine`, `#mine=<id>`, `#ops`, `#images`, `#settings`,
+  `#new` (the new sandbox sheet).
 - Tests: `hack/coding-sandbox-ui.test.mjs` (`make js-test`: the model, the
   parity, the native trees against `test/stub.mjs`); `test/web.mjs`
   (`PLAYWRIGHT_DIR=… node test/web.mjs`, `SHOTS=<dir>` for screenshots);

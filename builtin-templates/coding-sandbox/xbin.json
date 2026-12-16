@@ -24,6 +24,20 @@
   // modernc.org/sqlite — into the xbin module. Instances build it from here.
   "entry": "./_backend",
 
+  // Its card on the xbin app's mobile screens (native/card.js, read from
+  // GET /card; docs/native.md §The control kit): your sandboxes with Start
+  // and Stop, New sandbox, and an operator's fleet and builds. The inner
+  // screens are the native view's addresses (native.js go()).
+  "mobile": {
+    "screen": "./native/card.js",
+    "card": { "span": 4, "rows": 4, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } },
+    "screens": [
+      { "route": "mine", "title": "Your sandboxes", "icon": "box" },
+      { "route": "new", "title": "New sandbox", "icon": "plus" },
+      { "route": "images", "title": "Images", "icon": "archive" }
+    ]
+  },
+
   "uses": [
     // The manager's own table: its sandboxes' ids, owners, shares, labels,
     // clientIds and built images (API.md §Storage).

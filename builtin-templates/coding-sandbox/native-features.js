@@ -46,4 +46,6 @@ export const IMPLEMENTS = {
   'state.reader': 'native.js — rootScreen (no tabs: Yours only)',
   'state.readonly': 'native/mine.js — the read-only notice, New sandbox disabled, no actions, Files and Terminal saying why, filesScreen without New folder and Remove (model/mine.js myRows)',
   'state.refresh': 'native.js — pull to refresh and the 15 s reload while visible',
+  'state.card': 'native/card.js — the card (GET /card, _backend/card.go), its actions calling /sbx/sandboxes/{id}/start|stop and opening the addresses below',
+  'state.links': 'native.js — go(): #mine, #mine=<id>, #ops, #images, #settings, #new, at start and on hashchange',
 };
