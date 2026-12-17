@@ -243,6 +243,8 @@ export const CONTROLS_CSS = css`
   .btn.s-plain.r-destructive { color: var(--xb-danger); }
   .btn.z-s { min-height: 28px; height: auto; padding: 3px 10px; font: var(--xb-font-footnote); font-weight: 600; gap: 5px; border-radius: var(--xb-radius); }
   .btn.z-s .ic, .btn.z-s .spin { width: 14px; height: 14px; }
+  /* a small button stays small beside other things too (the app's .small control: 28 pt) */
+  xb-stack.h .b-free.z-s { min-height: 28px; padding: 3px 10px; font: var(--xb-font-footnote); font-weight: 600; }
   xb-button.small { align-self: flex-start; }
   xb-stack.h > xb-button.small .b-free, xb-grid > xb-button.small .b-free { width: auto; }
   /* dock chips (composer) */

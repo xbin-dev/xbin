@@ -284,3 +284,9 @@ public enum XbinRowMetrics {
         return Swift.min(4, Swift.max(1, Int(v.rounded())))
     }
 }
+
+/// A small button's height (`size="s"`, D350): the system's small control,
+/// 28 pt — the reference's `.z-s`, beside other things too.
+public enum XbinButtonMetrics {
+    public static let smallHeight: Double = 28
+}

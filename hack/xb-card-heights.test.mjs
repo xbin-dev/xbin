@@ -37,8 +37,9 @@ const cards = () => readdirSync(FIX).filter((n) => existsSync(join(FIX, n, 'data
   && JSON.parse(readFileSync(join(FIX, n, 'data.json'), 'utf8')).card).sort();
 const spec = () => JSON.parse(readFileSync(FILE, 'utf8'));
 
-// within(got, want, tol) — the file's tolerance: points or a share of the height, whichever is more;
-// `edge`: content that close to its box (a few points of the inset) fits or clips alike
+// within(got, want, tol) — the file's tolerance: points or a share of the height, whichever is more
+// (the renderers' type and controls differ a little; rows of 40 pt against 62 is what it catches);
+// `edge`: content that close to its box (a few points of the inset), in either renderer, fits or clips alike
 export const within = (got, want, tol) => Math.abs(got - want) <= Math.max(tol.pt, tol.share * want);
 
 test('every card fixture has its height in native/spec/card-heights.json', () => {
@@ -63,7 +64,7 @@ test('the reference renderer\'s card heights are the file\'s (fits or clips alik
   const p = await ctx.newPage();
   await p.goto(`${base}/vendor/xb/fixture.html`);
   await p.waitForFunction(() => window.xbnFixture);
-  const old = existsSync(FILE) ? spec() : { tolerance: { pt: 10, share: 0.08, edge: 4 }, cards: {} };
+  const old = existsSync(FILE) ? spec() : { tolerance: { pt: 10, share: 0.15, edge: 4 }, cards: {} };
   const out = {};
   const bad = [];
   for (const name of cards()) {

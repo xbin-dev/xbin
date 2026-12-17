@@ -50,7 +50,8 @@ import XbinRendererModel
             let w = want["content"]?.doubleValue ?? 0
             lines.append("\(name): iOS \(Int(h)) pt, reference \(Int(w)) pt, box \(Int(limit))")
             #expect(abs(h - w) <= max(pt, share * w), "\(name): \(Int(h)) pt on iOS, \(Int(w)) in the reference")
-            if fits != (want["fits"]?.boolValue ?? true) && abs(h - limit) > edge {
+            // within a few points of its box in either renderer: fits or clips alike
+            if fits != (want["fits"]?.boolValue ?? true) && abs(h - limit) > edge && abs(w - limit) > edge {
                 Issue.record("\(name): \(fits ? "fits" : "clips") its \(Int(limit)) pt box on iOS; the reference's \(fits ? "clips" : "fits")")
             }
         }

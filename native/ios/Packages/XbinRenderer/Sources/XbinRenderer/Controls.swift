@@ -99,8 +99,10 @@ struct ButtonNodeView: View {
                 case "filled": button.buttonStyle(.borderedProminent).foregroundStyle(XbinColor.onTint)
                 case "tinted": button.buttonStyle(.bordered).modifier(danger)
                 case "bordered": button.buttonStyle(.borderless).modifier(danger).padding(.horizontal, small ? 10 : 14).padding(.vertical, small ? 4 : 8)
+                    .frame(minHeight: small ? XbinButtonMetrics.smallHeight : nil)
                     .overlay(RoundedRectangle.xbinPlate.strokeBorder(destructive ? XbinColor.tone(.danger) : XbinColor.accentText, lineWidth: 1))
-                default: button.buttonStyle(.borderless).modifier(danger)
+                // a small plain button is a 28-pt target too, as the reference's (D350's second round)
+                default: button.buttonStyle(.borderless).modifier(danger).frame(minHeight: small ? XbinButtonMetrics.smallHeight : nil)
                 }
             }
             .controlSize(small ? .small : compact == nil ? .large : .regular)
