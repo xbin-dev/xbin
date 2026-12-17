@@ -25,6 +25,7 @@ import { nameOf } from './model/harness.js';
 import { access, grantAsk, compactionWords } from './model/rules.js';
 import { copyAnswer, copyText } from './chat-copy.js'; // a message's Copy as Markdown: its source as plain text, through xbin.copy
 import { docStepTpl } from './doc-cards.js'; // a document the agent wrote (D201)
+import { givenWords, givenTitle } from './model/given.js'; // the session files a subagent was given (D357)
 import { ctx as page } from './web-ext.js';
 
 const SKIN = `
@@ -40,6 +41,9 @@ const SKIN = `
 .bxc-act.done { color: var(--bx-ok); }
 /* a refused verdict, said under the card it was about */
 .anote { display: flex; align-items: center; gap: 4px; }
+/* what a subagent was given of the session files (D357): an item each */
+.agiven { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: -2px 0 6px; padding: 0 2px; }
+.agiven bx-icon { margin-right: -6px; }
 `;
 {
   const style = document.createElement('style');
@@ -176,7 +180,8 @@ export function kitCtx(ui) {
       if (kb.kind === 'step') return kb.step === 'render' && kb.detail && kb.detail.doc ? docStepTpl(b, ui.act || {}) : noticeView(lineOf(kb), c);
       if (kb.kind === 'agent') {
         const note = kb.ref && ui.approveNote ? ui.approveNote(kb.ref) : '';
-        return html`${agentView(kb, c, depth, innerView)}${note ? html`<div class="anote muted small" role="status"><bx-icon name="warning"></bx-icon><span>${note}</span></div>` : nothing}`;
+        const files = b.link && b.link.files, given = givenWords(files);
+        return html`${agentView(kb, c, depth, innerView)}${given.length ? html`<div class="agiven muted small" data-given title=${givenTitle(files)}><bx-icon name="file"></bx-icon>${given.map((w) => html`<span>${w}</span>`)}</div>` : nothing}${note ? html`<div class="anote muted small" role="status"><bx-icon name="warning"></bx-icon><span>${note}</span></div>` : nothing}`;
       }
       return null;
     },

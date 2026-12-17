@@ -60,6 +60,9 @@ type ReplFile struct {
 	SHA256 string      `json:"sha256,omitempty"`
 	Source *fileSource `json:"source,omitempty"`
 	Parent int         `json:"parent,omitempty"`
+	// Access is set on a file a subagent was given shared (D357,
+	// files_grant.go): "ro" or "rw" — the file is its parent's.
+	Access string `json:"access,omitempty"`
 }
 
 // replPathRE keeps session paths to a boring, unambiguous shape. These keys
@@ -85,8 +88,38 @@ func normReplPath(p string) (string, error) {
 }
 
 // --- session files ------------------------------------------------------
+//
+// The exported-by-convention functions (replFile, replFiles, replPutFileSrc,
+// replPutBinarySrc, replDeleteFileBlobs, fileVersion(s)) take the run that
+// asks and resolve where the path lives (files_grant.go, D357): a subagent's
+// shared path is its parent's row, and a write there is checked. The …At
+// forms work on the rows of the run that holds them, resolved already.
 
+// replFile is the file at path as runID sees it.
 func (d *DB) replFile(runID int64, path string) (*ReplFile, error) {
+	gs := d.fileGrants(runID)
+	if len(gs) == 0 {
+		return d.replFileAt(runID, path)
+	}
+	owner, g := runID, mountFor(mountsOf(gs), path)
+	if g != nil {
+		owner = g.Owner
+	}
+	f, err := d.replFileAt(owner, path)
+	if err != nil {
+		if g == nil && strings.HasPrefix(err.Error(), "no such file") {
+			err = fmt.Errorf("%v%s", err, missWords(gs))
+		}
+		return nil, err
+	}
+	if g != nil {
+		f.Access = g.Mode
+	}
+	return f, nil
+}
+
+// replFileAt reads the row itself.
+func (d *DB) replFileAt(runID int64, path string) (*ReplFile, error) {
 	f := &ReplFile{Path: path}
 	var m fileMetaCols
 	err := d.q.QueryRow(
@@ -100,9 +133,12 @@ func (d *DB) replFile(runID int64, path string) (*ReplFile, error) {
 	return f, err
 }
 
-// replFiles lists a run's files without their contents — this feeds the tool
-// result footer and the tile's 1.5s poll, so it must stay cheap.
-func (d *DB) replFiles(runID int64) ([]*ReplFile, error) {
+// replFiles lists the files runID sees without their contents — this feeds
+// the tool result footer and the tile's 1.5s poll, so it must stay cheap.
+func (d *DB) replFiles(runID int64) ([]*ReplFile, error) { return d.replFilesView(runID) }
+
+// replFilesAt lists a run's own rows.
+func (d *DB) replFilesAt(runID int64) ([]*ReplFile, error) {
 	rows, err := d.q.Query(
 		`SELECT path, bytes, version, created, updated, mime, blob, `+fileMetaSel+` FROM repl_files WHERE run_id=? ORDER BY path`, runID)
 	if err != nil {
@@ -138,11 +174,20 @@ func (d *DB) replPutFileSrc(runID int64, path, content string, wantVersion int, 
 	if err != nil {
 		return nil, err
 	}
+	owner, err := d.writeHome(runID, path)
+	if err != nil {
+		return nil, err
+	}
+	return d.replPutFileAt(owner, path, content, wantVersion, byRun(src, runID, owner))
+}
+
+// replPutFileAt is replPutFileSrc on the rows of the run that holds path.
+func (d *DB) replPutFileAt(runID int64, path, content string, wantVersion int, src *fileSource) (*ReplFile, error) {
 	if len(content) > maxReplFileBytes {
 		return nil, fmt.Errorf("file too large: %d bytes (max %d) — split it or store less",
 			len(content), maxReplFileBytes)
 	}
-	cur, curErr := d.replFile(runID, path)
+	cur, curErr := d.replFileAt(runID, path)
 	if curErr == nil && cur.Binary {
 		// Overwriting would orphan the blob and hand text readers a file whose
 		// type just changed under them. Make the caller choose another name.
@@ -171,7 +216,7 @@ func (d *DB) replPutFileSrc(runID int64, path, content string, wantVersion int, 
 		ver, created, parent = cur.Version+1, cur.Created, cur.Version
 	}
 	sum := shaHex([]byte(content))
-	err = d.Tx(func(t *DB) error {
+	err := d.Tx(func(t *DB) error {
 		if curErr == nil {
 			if err := t.keepVersion(runID, cur); err != nil {
 				return err
@@ -211,6 +256,15 @@ func (d *DB) replPutBinarySrc(runID int64, path, mime string, size int, blob, su
 	if err != nil {
 		return nil, err
 	}
+	owner, err := d.writeHome(runID, path)
+	if err != nil {
+		return nil, err
+	}
+	return d.replPutBinaryAt(owner, path, mime, size, blob, sum, byRun(src, runID, owner))
+}
+
+// replPutBinaryAt is replPutBinarySrc on the rows of the run that holds path.
+func (d *DB) replPutBinaryAt(runID int64, path, mime string, size int, blob, sum string, src *fileSource) (*ReplFile, error) {
 	if size > maxBinaryFileBytes {
 		return nil, fmt.Errorf("file too large: %s (max %s)", humanBytes(size), humanBytes(maxBinaryFileBytes))
 	}
@@ -225,7 +279,7 @@ func (d *DB) replPutBinarySrc(runID int64, path, mime string, size int, blob, su
 			humanBytes(total), humanBytes(size), humanBytes(maxBinaryRunBytes))
 	}
 	ts := now()
-	if _, err := d.replFile(runID, path); err != nil {
+	if _, err := d.replFileAt(runID, path); err != nil {
 		d.dropVersions(runID, path) // a new file has no history (see replPutFileSrc)
 	}
 	if _, err := d.q.Exec(
@@ -252,6 +306,15 @@ func (d *DB) replDeleteFile(runID int64, path string) (string, error) {
 // replDeleteFileBlobs removes a file and its earlier versions, and returns
 // every blob object they held (the current one first, "" for a text file).
 func (d *DB) replDeleteFileBlobs(runID int64, path string) ([]string, error) {
+	owner, err := d.writeHome(runID, path)
+	if err != nil {
+		return nil, err
+	}
+	return d.replDeleteAt(owner, path)
+}
+
+// replDeleteAt is replDeleteFileBlobs on the rows of the run that holds path.
+func (d *DB) replDeleteAt(runID int64, path string) ([]string, error) {
 	var blob string
 	_ = d.q.QueryRow(`SELECT blob FROM repl_files WHERE run_id=? AND path=?`, runID, path).Scan(&blob)
 	res, err := d.q.Exec(`DELETE FROM repl_files WHERE run_id=? AND path=?`, runID, path)
@@ -303,10 +366,14 @@ func (d *DB) replFileIndex(runID int64) string {
 			b.WriteString(" · ")
 		}
 		if i < 40 {
+			acc := ""
+			if f.Access != "" { // given by the parent, shared (D357)
+				acc = ", " + accessWord(f.Access)
+			}
 			if f.Binary {
-				fmt.Fprintf(&b, "%s (%s, %s)", f.Path, f.Mime, humanBytes(f.Bytes))
+				fmt.Fprintf(&b, "%s (%s, %s%s)", f.Path, f.Mime, humanBytes(f.Bytes), acc)
 			} else {
-				fmt.Fprintf(&b, "%s (%s)", f.Path, humanBytes(f.Bytes))
+				fmt.Fprintf(&b, "%s (%s%s)", f.Path, humanBytes(f.Bytes), acc)
 			}
 		}
 		total += f.Bytes
