@@ -42,15 +42,19 @@ public enum MobileCardKind: Sendable, Equatable {
     public static func isSwitchedOff(_ t: TileInfo) -> Bool { t.state == "disabled" || t.state == "hidden" }
 
     /// The card's words when it isn't a tile's (the web's `cardWords`, its
-    /// line; a deleted record's dates are the web's only).
-    public var words: String? {
+    /// line) — for a tile no longer here, the dates of its deleted record
+    /// when the person may see one (``DeletedTileRecord/held(_:path:)``).
+    public func words(deleted record: DeletedTileRecord? = nil, zone: TimeZone = .current) -> String? {
         switch self {
         case .tile: return nil
         case .switchedOff(let t):
             return "Switched off (\(t.state)): an admin enables it again in the admin console. Its terminals and agent sessions keep working."
-        case .gone: return "No longer in this workspace, or not shared with you."
+        case .gone: return record?.cardWords(zone: zone) ?? "No longer in this workspace, or not shared with you."
         }
     }
+
+    /// ``words(deleted:zone:)`` without a record.
+    public var words: String? { words() }
 }
 
 /// A card on a mobile screen.

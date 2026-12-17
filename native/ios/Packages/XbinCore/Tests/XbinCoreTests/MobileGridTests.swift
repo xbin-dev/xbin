@@ -45,6 +45,31 @@ import Testing
         #expect(MobileGrid.rows(forHeight: 2000, rowHeight: 44) == 8)
     }
 
+    /// At a large text size every card grows by whole 44-point rows (D350's
+    /// second round, kit-format.js `grownRows`), past 8 rows when the text
+    /// asks; an `auto` card is its measured content's rows, up to 8 grown.
+    @Test func grownPlacementAndAutoRows() {
+        let s = { (span: Int, rows: Int?) in CardSpan(span: span, rows: rows) }
+        let large = 23.0 / 17.0
+        #expect(MobileGrid.grownRows(3, textScale: 1) == 3 && MobileGrid.grownRows(3, textScale: 0.8) == 3)
+        // a 2 × 3's 148 points at 23/17 are 200.2, over 4 rows' 200: 5 rows
+        #expect(MobileGrid.grownRows(3, textScale: large) == 5 && MobileGrid.grownRows(2, textScale: large) == 3)
+        #expect(MobileGrid.grownRows(8, textScale: large) == 11 && MobileGrid.autoBound(textScale: large) == 11)
+        #expect(MobileGrid.autoBound(textScale: 1) == 8)
+        // at scale 1 the grown placement is the plain one
+        let cards = [s(2, 3), s(2, 2), s(4, nil), s(2, 8)]
+        #expect(MobileGrid.place(cards, columns: 4, autoRows: [2: 5], textScale: 1) == MobileGrid.place(cards, columns: 4, autoRows: [2: 5]))
+        // grown: rows by grownRows, an 8-row card at 11, an unmeasured auto card at its bound
+        let p = MobileGrid.place(cards, columns: 4, textScale: large)
+        #expect(p.map(\.rows) == [5, 3, 11, 11])
+        #expect(p.map { [$0.column, $0.row] } == [[0, 0], [2, 0], [0, 5], [0, 16]])
+        // a measured auto card: its content, title bar and inset in whole rows, at most its bound
+        #expect(MobileGrid.autoRows(content: 104) == 3, "a 2 × 3 card's content fills 3 rows")
+        #expect(MobileGrid.autoRows(content: 105) == 4 && MobileGrid.autoRows(content: 0) == 1)
+        #expect(MobileGrid.autoRows(content: 2000) == 8 && MobileGrid.autoRows(content: 2000, textScale: large) == 11)
+        #expect(MobileGrid.place([s(4, nil)], columns: 4, autoRows: [0: 6], textScale: large).map(\.rows) == [6])
+    }
+
     /// Who sets a card's size: the tile proposes, the person adjusts
     /// within its range.
     @Test func sizes() {
@@ -81,6 +106,13 @@ import Testing
         // a web tile's inner screens: none (they are routes of a native view)
         #expect(TileInfo(json: ["path": "apps/web", "mobile": ["screens": [["route": "a", "title": "A"]]]])?.innerScreens.isEmpty == true)
         #expect(TileInfo(json: ["path": "apps/bad", "native": ["entry": "n.js", "pack": "nothex"]])?.nativePack == nil)
+        // a card alone (D350's second round): a card entry, no native entry — its screens are its page's fragments
+        let alone = try #require(TileInfo(json: ["path": "tiles/admin", "mobile": ["screen": "card.js",
+                                                                                     "screens": [["route": "deleted", "title": "Deleted tiles"]]]]))
+        #expect(alone.cardAlone && !alone.opensNatively && alone.innerScreens.map(\.route) == ["deleted"])
+        #expect(!t.cardAlone, "a tile with a native view is not a card alone")
+        #expect(TileInfo(json: ["path": "apps/c", "chrome": true, "mobile": ["screen": "card.js"]])?.cardAlone == false)
+        #expect(TileInfo(json: ["path": "apps/d", "mobile": ["screen": ""]])?.cardAlone == false)
         let w = Whoami(json: ["id": "a", "native": ["runtime": 1, "packs": 1, "card": 1]])
         #expect(w.nativePacks == 1 && w.nativeCard == 1)
         #expect(Whoami(json: ["id": "a", "native": ["runtime": 1]]).nativePacks == nil, "an xbind before packs")
@@ -96,6 +128,38 @@ import Testing
         #expect(TileSurface.pickWhenKnown(nil, whoamiLoaded: true, catalogLoaded: true, serverRuntime: 1) == .web)
         #expect(TileSurface.pickWhenKnown(nil, whoamiLoaded: true, catalogLoaded: false, serverRuntime: 1) == nil)
         #expect(TileSurface.pickWhenKnown(native, whoamiLoaded: false, catalogLoaded: false, serverRuntime: nil, forceWeb: true) == .web)
+    }
+
+    /// A card whose tile is gone says, from the tile's deleted record when
+    /// the person may see one, when it was deleted and until when it can
+    /// be restored — the web editor's words (web/mobile-screens.js).
+    @Test func goneCardsDeletedRecord() throws {
+        let json: JSONValue = ["deleted": [
+            ["id": "d1", "tile": "apps/old", "state": "deleted", "at": "2026-12-20T10:00:00Z", "committed": "2026-12-20T10:00:05Z",
+             "wipe": ["at": "2026-12-27T10:00:05.250Z", "state": "scheduled"]],
+            ["id": "d0", "tile": "apps/old", "state": "deleted", "at": "2026-12-01T10:00:00Z", "wipesAt": "2026-12-08T10:00:00Z"],
+            ["id": "d2", "tile": "apps/wiping", "state": "deleted", "at": "2026-12-20T10:00:00Z",
+             "wipe": ["at": "2026-12-27T10:00:00Z", "state": "wiping"]],
+            ["id": "d3", "tile": "apps/back", "state": "restoring", "at": "2026-12-20T10:00:00Z"],
+            ["state": "deleted"],
+        ]]
+        let records = DeletedTileRecord.list(json)
+        #expect(records.count == 4)
+        let utc = TimeZone(identifier: "UTC")!
+        let held = try #require(DeletedTileRecord.held(records, path: "apps/old"))
+        #expect(held.id == "d1", "the newest held record")
+        #expect(DeletedTileRecord.dateWords(held.committed!, zone: utc) == "Sun 20 Dec 2026")
+        #expect(MobileCardKind.gone.words(deleted: held, zone: utc)
+                == "No longer in this workspace: deleted on Sun 20 Dec 2026; it can be restored until Sun 27 Dec 2026.")
+        // while its wipe runs there is no restoring it
+        let wiping = try #require(DeletedTileRecord.held(records, path: "apps/wiping"))
+        #expect(wiping.cardWords(zone: utc) == "No longer in this workspace: deleted on Sun 20 Dec 2026.")
+        // a record that isn't held (being restored), none at all, an answer of another shape: the plain words
+        #expect(DeletedTileRecord.held(records, path: "apps/back") == nil)
+        #expect(MobileCardKind.gone.words(deleted: nil) == "No longer in this workspace, or not shared with you.")
+        #expect(DeletedTileRecord.list(["error": "not found"]).isEmpty && DeletedTileRecord.list(nil).isEmpty)
+        // the zone is the device's: late on the 20th in UTC is the 21st in Tokyo
+        #expect(DeletedTileRecord.dateWords(DelegateTime.date("2026-12-20T20:00:00Z")!, zone: TimeZone(identifier: "Asia/Tokyo")!) == "Mon 21 Dec 2026")
     }
 
     @Test func preloadPolicy() {
