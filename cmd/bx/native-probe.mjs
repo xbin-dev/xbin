@@ -424,8 +424,11 @@ export async function probeTile(browser, cfg, tile) {
     const firstWait = Math.min(left(), 10000);
     // an uncaught error before the first tree (a module that fails to
     // parse or throws while loading) ends the wait: nothing will come
-    const ready = await Promise.race([pageFailure, page.evaluate((ms) => Promise.race([window.xbnPreview.ready,
-      new Promise((r) => setTimeout(() => r({ ok: false, timeout: true }), ms))]), firstWait).catch((e) => ({ ok: false, error: { message: e.message } }))]);
+    // a card alone (no native view, D350): its first tree is the card's
+    const cardOnly = Array.isArray(cfg.cardOnly) && cfg.cardOnly.includes(tile);
+    const ready = await Promise.race([pageFailure, page.evaluate(([ms, card]) => Promise.race([window.xbnPreview.ready,
+      card ? new Promise((r) => { const t = setInterval(() => { if (window.xbnPreview.widgetTree?.()?.root) { clearInterval(t); r({ ok: true }); } }, 50); }) : new Promise(() => {}),
+      new Promise((r) => setTimeout(() => r({ ok: false, timeout: true }), ms))]), [firstWait, cardOnly]).catch((e) => ({ ok: false, error: { message: e.message } }))]);
     if (!ready?.ok && ready?.timeout) res.warnings.push(`no tree within ${firstWait} ms`);
     res.settled = await settle(page, inflight, cfg, deadline);
     const steps = Array.isArray(cfg.steps) ? [...cfg.steps] : [];

@@ -55,6 +55,10 @@ type probeConfig struct {
 	// Known (lint): every component path — an action's paths are checked
 	// against nested tiles as the app checks them.
 	Known []string `json:"known,omitempty"`
+	// CardOnly (lint): tiles with a card entry and no native view (D350) —
+	// their runtime draws a card and no screen, so the first tree waited
+	// for is the card's.
+	CardOnly []string `json:"cardOnly,omitempty"`
 }
 
 type probeMsg struct {

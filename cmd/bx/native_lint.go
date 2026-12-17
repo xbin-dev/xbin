@@ -304,7 +304,11 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 		}
 	}
 	if errs == 0 {
-		add("ok", "", "entry %s: %d module(s), %d import(s) resolve", c.entry(), modules, imports)
+		what := "entry " + c.entry()
+		if c.entry() == "" {
+			what = "card " + c.Mobile.Screen // a card alone (D350)
+		}
+		add("ok", "", "%s: %d module(s), %d import(s) resolve", what, modules, imports)
 	}
 	return out
 }

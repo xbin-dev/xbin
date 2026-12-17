@@ -582,6 +582,11 @@ func cmdLint(args []string) error {
 		}
 		cfg.Known = compPaths(comps) // an action's paths are checked against nested tiles too
 		for _, t := range probe {
+			if byPath[t].cardOnly() {
+				cfg.CardOnly = append(cfg.CardOnly, t)
+			}
+		}
+		for _, t := range probe {
 			if boxes := lintCardBoxes(byPath[t]); len(boxes) > 0 {
 				if cfg.Cards == nil {
 					cfg.Cards = map[string][]string{}
