@@ -298,7 +298,9 @@ The Notification Service Extension:
    their own, §2; with the inbox row, per source and group, §2.2),
    `userInfo` = `{ws, kind, link}` (and `nid`, §2.2), a category per kind
    and link (§2's table; actions such as "Mute this tile" call `PUT
-   /api/xbin/push/prefs` from the app), and — with the inbox row — the
+   /api/xbin/push/prefs` from the app — for a tile agent session's
+   notify_user, link `agent/<session>`, the session's tile), and — with
+   the inbox row — the
    interruption level, subtitle and badge of §2.2;
 5. delivers. The app, when foregrounded at the very place the link names,
    suppresses the banner (`willPresent`): the same agent session, terminal,

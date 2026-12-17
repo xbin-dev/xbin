@@ -71,6 +71,23 @@ struct AgentWhyButton: View {
     }
 }
 
+/// A screen whose bar has no ⋯ of its own (a past session's, read-only):
+/// one with Diagnose context alone.
+struct DiagnoseOnlyMenu: ViewModifier {
+    let open: TraceOpen?
+    @Binding var diagnose: TraceOpen?
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if let o = open {
+                ToolbarItem(placement: .primaryAction) {
+                    Menu { DiagnoseMenuItem { diagnose = o } } label: { Image(systemName: "ellipsis.circle") }
+                        .accessibilityLabel("More")
+                }.preferVerticalBar()
+            }
+        }
+    }
+}
+
 extension View {
     /// Presents "Diagnose context" for `item`: on an iPhone a tile agent
     /// session's compact sheet first (its "Open the full debugger" one tap

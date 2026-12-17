@@ -1474,6 +1474,25 @@ view opens it on the conversation in view.
   page says is on screen (`xbin:agent-waits`'s `run`), and frames the
   agent's own page in debug mode over the window; a tile agent's card opens
   xbind's own debugger on that session.
+- **The iOS app** (where `GET /whoami` lists `trace/1`): a tile agent
+  session's tab menu in a tile's sessions screen (a past session's too, and
+  a recent session's row in the launcher), the agent screen's ⋯ and an agent
+  message's **Why?** open it on that session; the workspace agent's shield
+  on the conversation its native view says is on screen (the view's
+  `xbin:agent-waits` `run`, [native.md](/docs/native.md) §The agent
+  bridge); an agent template's conversation rows carry it in their actions
+  (its own `native/debug.js`). The debugger is the web's, full screen in a
+  web view of the app's, signed in — xbind's `/xbin/trace#s=…` by a web
+  ticket, a conversation's own page in debug mode as a page of its tile —
+  with the app's **Done** (Esc on a keyboard) over it. On an iPhone a tile
+  agent session's entry opens a compact native sheet first — the truth of
+  what xbind holds, the totals, the context per call with its compactions,
+  the findings where the source serves them (else a line to the full
+  debugger, where the detectors run), the newest overview's phases, and
+  Why? (an analysis where the source serves one: its offer's first model
+  and budget said before it starts, its progress with Stop, then each
+  claim with its verified citations quoted; a source that serves none says
+  so) — and **Open the full debugger** one tap further.
 
 ## The settings window (shell chrome, D341)
 

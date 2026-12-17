@@ -705,16 +705,12 @@ struct AgentScreen: View {
                     Button("End session", systemImage: "stop.circle", role: .destructive) { Task { await m.end() } }
                 } label: { Image(systemName: "ellipsis.circle") }
             }.preferVerticalBar()
-            } else if (tab == nil || panelActive), let o = diagnoseOpen(m) {
-                // a past session: its ⋯ holds Diagnose context alone
-                ToolbarItem(placement: .primaryAction) {
-                    Menu { DiagnoseMenuItem { diagnose = o } } label: { Image(systemName: "ellipsis.circle") }
-                        .accessibilityLabel("More")
-                }.preferVerticalBar()
             }
         }
+        // a past session: its ⋯ holds Diagnose context alone
+        .modifier(DiagnoseOnlyMenu(open: (tab == nil || panelActive) && m.historyID != nil ? diagnoseOpen(m) : nil, diagnose: $diagnose))
         .diagnoseCover($diagnose, workspace: workspace)
-        .environment(\.agentWhy, diagnoseOpen(m).map { o in { ref in diagnose = TraceOpen(o.target, at: ref, view: "why", title: o.title) } })
+        .environment(\.agentWhy, whyAction(m))
         .overlay(alignment: .topTrailing) {
             if fullScreen {
                 Button { fullScreen = false } label: {
@@ -731,6 +727,13 @@ struct AgentScreen: View {
                 }
             }
         }
+    }
+
+    /// An agent message's Why?: the compact sheet on this session, asking about it.
+    private func whyAction(_ m: AgentScreenModel) -> (@MainActor (String) -> Void)? {
+        guard let o = diagnoseOpen(m) else { return nil }
+        let set: @MainActor (String) -> Void = { ref in diagnose = TraceOpen(o.target, at: ref, view: "why", title: o.title) }
+        return set
     }
 
     /// What this session's Diagnose context opens on (nil: no entry — an
