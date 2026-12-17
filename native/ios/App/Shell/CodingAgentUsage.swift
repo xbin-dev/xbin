@@ -204,13 +204,13 @@ struct OwnLoginChip: View {
     let own: SignInsList.OwnLogin
 
     var body: some View {
-        Label { Text(verbatim: DeviceSignInWords.ownText(own)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) } icon: {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "person.crop.circle").accessibilityHidden(true)
+            Text(verbatim: DeviceSignInWords.ownText(own)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
         }
             .font(.caption)
-            .multilineTextAlignment(.leading) // (a row's Button centres its lines otherwise)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(XbinColor.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("coding-agent-own")
     }
 }

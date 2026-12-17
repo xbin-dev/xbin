@@ -31,7 +31,8 @@ final class AgentUsageModel {
 
     init(workspace: WorkspaceModel) {
         self.workspace = workspace
-        showEmail = UserDefaults.standard.object(forKey: Self.showEmailKey) as? Bool ?? true
+        let d = UserDefaults.standard
+        showEmail = d.object(forKey: Self.showEmailKey) == nil ? true : d.bool(forKey: Self.showEmailKey) // (bool: a launch's "-usage.showEmail NO" too)
     }
 
     func load() async {

@@ -99,15 +99,19 @@ extension E2E {
 
     /// Turns a switch to `on`: a tap on it, and once more at its knob's end where the first landed on its
     /// label's place (XbinCodingAgentSettingsTests' rule).
+    /// A Form's switch brought into reach (its lower sections are made only as they scroll in, and a tap
+    /// scrolls an element in only once it exists). False: not there.
+    func revealSwitch(_ sw: XCUIElement) -> Bool {
+        var n = 0
+        while !sw.exists, n < 10 { app.swipeUp(velocity: .slow); n += 1 }
+        return sw.exists
+    }
+
     func setSwitch(_ sw: XCUIElement, _ on: Bool, file: StaticString = #filePath, line: UInt = #line) {
         let want = on ? "1" : "0"
-        // (a Form's lower sections aren't made until they scroll in: up until it is there and in the window)
-        var n = 0
-        while !(sw.exists && hittableInWindow(sw)), n < 10 { app.swipeUp(velocity: .slow); n += 1 }
-        guard (sw.value as? String) != want else { return }
-        // the knob first (a tap on the row's middle lands on the label, which a Form's switch doesn't take)
-        sw.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-        if !until(5, { (sw.value as? String) == want }) { sw.tap() }
+        guard revealSwitch(sw), (sw.value as? String) != want else { return }
+        sw.tap() // (scrolls it in; on its label's place it doesn't switch)
+        if !until(3, { (sw.value as? String) == want }) { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
         if !until(10, { (sw.value as? String) == want }) { shot("switch-\(want)-failed") }
         XCTAssertTrue((sw.value as? String) == want, "\(sw) is \(want)", file: file, line: line)
     }

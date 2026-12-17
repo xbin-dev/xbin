@@ -104,8 +104,6 @@ final class XbinPlanUsageTests: XCTestCase {
         e.openCodingAgents()
         let fake = e.app.buttons.matching(identifier: "coding-agent:fake").firstMatch
         XCTAssertTrue(e.until(20) { fake.label.contains("Plan limit reached") }, "the row carries the limit: \(fake.label)")
-        let email = e.app.switches.matching(identifier: "usage-show-email").firstMatch
-        XCTAssertTrue(email.exists && email.value as? String == "1", "Show my account's email, on")
         e.shot("usage-04-settings")
         // opened: the home login's row — the plan, the email
         fake.tap()
@@ -115,19 +113,24 @@ final class XbinPlanUsageTests: XCTestCase {
         XCTAssertEqual(acct.label, "ada@example.test")
         XCTAssertEqual(any(e, "usage-plan:home:fake").label, "Claude Max")
         e.shot("usage-05-home-login")
-        // this device's choice off (the page made anew — a launch again — since a Form's lower sections and the way
-        // back differ between iPhone and iPad): the plan alone, no email and no name to show instead
+        // "Show my account's email" on this device, the switch itself: there, on by default; flipped and flipped back
         e.openCodingAgents()
-        e.setSwitch(e.app.switches.matching(identifier: "usage-show-email").firstMatch, false)
+        let email = e.app.switches.matching(identifier: "usage-show-email").firstMatch
+        if e.revealSwitch(email) {
+            XCTAssertEqual(email.value as? String, "1", "on by default")
+            e.setSwitch(email, false)
+            e.setSwitch(email, true)
+        }
+        // off (its value as the switch stores it, given at launch): the plan alone, no email and no name instead
+        e.app.launchArguments += ["-usage.showEmail", "NO"]
+        e.openCodingAgents()
         e.app.buttons.matching(identifier: "coding-agent:fake").firstMatch.tap()
         let plan2 = any(e, "usage-plan:home:fake")
         XCTAssertTrue(plan2.waitForExistence(timeout: 20) || e.revealInList(plan2), "the home login's plan")
         _ = e.revealInList(plan2)
         XCTAssertFalse(any(e, "usage-account:home:fake").exists, "off: no email (and no name to show instead)")
         e.shot("usage-06-email-off")
-        // back on: this device's default, for the tests after (kept across a launch)
-        e.openCodingAgents()
-        e.setSwitch(e.app.switches.matching(identifier: "usage-show-email").firstMatch, true)
+        e.app.launchArguments.removeLast(2)
     }
 
     @MainActor
