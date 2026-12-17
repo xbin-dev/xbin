@@ -3,7 +3,7 @@
     {"k":"r.0.0","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"3 today in apps/calendar"}},
     {"k":"r.0.1","t":"text","p":{"style":"headline","lines":1,"text":"Call the bank"}},
     {"k":"r.0.2","t":"stack","p":{"axis":"h","gap":"xs"},"c":[
-      {"k":"r.0.2.0","t":"text","p":{"style":"subheadline","text":"14:30"}},
+      {"k":"r.0.2.0","t":"time","p":{"at":1790001000000,"format":"time","style":"subheadline"}},
       {"k":"r.0.2.1","t":"time","p":{"at":1790001000000,"style":"subheadline","tone":"accent"}}
     ]}
   ]},

@@ -106,13 +106,18 @@ function start() {
     .xbn-card .xbn-none { position: absolute; inset: 0; z-index: 1; padding: ${GRID.inset}px; box-sizing: border-box; overflow: hidden;
       background: ${L.surface}; color: ${L.muted}; font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     html.dark .xbn-card .xbn-none { background: ${D.surface}; color: ${D.muted}; }
-    @media (prefers-color-scheme: dark) { html:not(.light) .xbn-card .xbn-none { background: ${D.surface}; color: ${D.muted}; } }`;
+    @media (prefers-color-scheme: dark) { html:not(.light) .xbn-card .xbn-none { background: ${D.surface}; color: ${D.muted}; } }
+    /* a card's frame is its body: below an auto card's content (whole rows) it is the card's surface, not the page's */
+    html.xbn-card-page, html.xbn-card-page body { background: ${L.surface}; }
+    html.dark.xbn-card-page, html.dark.xbn-card-page body { background: ${D.surface}; }
+    @media (prefers-color-scheme: dark) { html:not(.light).xbn-card-page, html:not(.light).xbn-card-page body { background: ${D.surface}; } }`;
   document.head.append(sheet, style);
   // the scheme: &theme=, else the person's choice where they made one (the
   // document's injected meta, D184), else the system's
   const asked = q.get('theme'), chose = appearance(document).theme;
   const theme = asked === 'light' || asked === 'dark' ? asked : chose === 'light' || chose === 'dark' ? chose : '';
   if (theme) document.documentElement.classList.add(theme);
+  if (cbox) document.documentElement.classList.add('xbn-card-page');
 
   const view = document.createElement('xb-view');
   view.theme = theme;
