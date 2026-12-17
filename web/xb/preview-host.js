@@ -19,7 +19,7 @@
  *     xb/tile-resource.js): the tile's own /c/<self>/ and /api/<self>/
  *     paths only — never another tile's, a nested tile's, xbind's API or
  *     another site — and uploads by PUT, POST or PATCH only.
- * Query: &theme=light|dark, &text=large, &widget=small|wide — play an app
+ * Query: &theme=light|dark, &text=large, &textScale=<n> (a card grows by rows), &widget=small|wide — play an app
  * that shows widgets (caps list the "widget" feature, tree.md §13): the
  * tile's widget tree is drawn as a card of that size class instead of its
  * screen (whose tree still runs, hidden).
@@ -44,7 +44,8 @@
  * `card` is {span, rows, state} with &card=, else null.
  */
 import { attach } from '/vendor/xb-native.js';
-import { previewKit } from '/vendor/xb/preview-kit.js';
+import { previewKit, textScaleOf } from '/vendor/xb/preview-kit.js';
+import { cardBox as kitCardBox } from '/vendor/xb/kit-format.js';
 import '/vendor/xb/render.js';
 import { SCHEMES } from '/vendor/xb/render-theme.js';
 import { appearance } from '/vendor/bx-theme.js';
@@ -115,7 +116,11 @@ function start() {
 
   const view = document.createElement('xb-view');
   view.theme = theme;
-  if (q.get('text') === 'large') view.text = 'large';
+  // the reader's text size (&textScale=, D350's second round): the reference
+  // draws its one large size above 1.2, and a card grows by whole rows
+  const scale = textScaleOf(q);
+  if (q.get('text') === 'large' || (scale ?? 1) > 1.2) view.text = 'large';
+  const grown = cbox && scale && card.rows !== 'auto' ? kitCardBox(card, screenW, scale) : null;
   const strip = document.createElement('div');
   strip.id = 'xbn-strip';
   document.body.append(view, strip);
@@ -123,7 +128,7 @@ function start() {
   if (wsize) {
     const box = document.createElement('div');
     box.className = cbox ? 'xbn-widget xbn-card' : 'xbn-widget';
-    [box.style.width, box.style.height] = (cbox ? [cbox.bodyW, cbox.bodyH] : WIDGET_BOX[wsize]).map((x) => `${x}px`);
+    [box.style.width, box.style.height] = (cbox ? [cbox.bodyW, grown ? grown.grownHeight + 2 * GRID.inset : cbox.bodyH] : WIDGET_BOX[wsize]).map((x) => `${x}px`);
     cardEl = cbox ? box : null;
     widgetView = document.createElement('xb-view');
     widgetView.theme = view.theme;

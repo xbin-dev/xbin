@@ -18,6 +18,10 @@
  *     height} on a phone, or `&width=`: &card='s, else 2 × 3 small and
  *     4 × 3 wide) — `bx preview`/`lint`/`native tree --widget` play the
  *     newest app; cardState messages are drawn on the card
+ *   - `&textScale=<n>` (D350's second round): the reader's text size, 1 at
+ *     the default — the card's box says it and the box the card grows to
+ *     (textScale, grownRows, grownHeight); `&text=large` alone is xxxLarge's
+ *     23/17
  *   - `&now=<ISO time | ms>` pins the clock a `time` reads; `&kept=1` draws
  *     the trees as a kept copy (view.live = false: actions run, handlers
  *     aren't asked)
@@ -27,16 +31,24 @@
 import { VOCAB, fullCaps } from '/vendor/xb/vocab.js';
 import { runAction } from '/vendor/xb/actions.js';
 import { createMemoryStore } from '/vendor/xb/store-memory.js';
-import { cardBox, atMs } from '/vendor/xb/kit-format.js';
+import { cardBox, atMs, LARGE_TEXT_SCALE } from '/vendor/xb/kit-format.js';
 
 const G = globalThis;
+
+/** textScaleOf(q) → the text scale a preview plays: &textScale= (0.5–4), else 23/17 with &text=large, else null (the app says none). */
+export function textScaleOf(q) {
+  const n = Number(q.get('textScale'));
+  if (q.get('textScale') && Number.isFinite(n) && n >= 0.5 && n <= 4) return n;
+  return q.get('text') === 'large' ? LARGE_TEXT_SCALE : null;
+}
 
 export function previewKit({ q, view, widgetView = null, note = () => {}, known = async () => [] }) {
   // the caps the runtime reads at its first render: the app keeps the store,
   // and with &card= shows kit cards in that box
   const inj = G.xbin && typeof G.xbin.native === 'object' ? G.xbin.native : null;
   const width = Math.min(1400, Math.max(320, Number(q.get('width')) || 390));
-  const box = q.get('card') ? cardBox(q.get('card'), width) : null;
+  const scale = textScaleOf(q) ?? undefined;
+  const box = q.get('card') ? cardBox(q.get('card'), width, scale) : null;
   if (inj && Object.isExtensible(inj)) {
     const c = inj.caps ?? fullCaps();
     const features = new Set(c.features || []);
@@ -46,7 +58,7 @@ export function previewKit({ q, view, widgetView = null, note = () => {}, known 
     let card = null;
     if (features.has(VOCAB.widget.feature)) {
       features.add(VOCAB.card.feature);
-      card = box ?? cardBox(c.widgetSize === 'wide' ? '4x3' : '2x3', width);
+      card = box ?? cardBox(c.widgetSize === 'wide' ? '4x3' : '2x3', width, scale);
     }
     inj.caps = { ...c, features: [...features], ...(card ? { card } : {}) };
   }

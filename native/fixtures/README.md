@@ -62,6 +62,7 @@ in some `expected.json` — or when this README's index misses a fixture.
 | `state` | the blob the app kept (`xbin.native.state`, default `null`) |
 | `widget` | `"small"` / `"wide"`: the fixture is the tile's **widget** tree (native/spec/tree.md §13), rendered by an app that shows widgets at that size class — `expected.json` holds the widget tree, which renderers draw as a card of that size |
 | `card` | `"<span>x<rows>"` (rows 1–8 or `auto`): the fixture is the tile's **card** on a mobile screen (D350, native/spec/tree.md §15), rendered by an app that shows the kit's cards (caps `widget` and `cards`, the box `xb/kit-format.js` `cardBox` gives a 390-point phone) — `expected.json` holds the card's tree, which renderers draw as that card's body (grown by whole rows at large text sizes) |
+| `textScale` | with `card`: the reader's text size, 1 at the default (D350's second round) — the box the tile is told carries it and the box the card grows to (`textScale`, `grownRows`, `grownHeight`), as the app tells a card at a large text size; renderers draw the tree at each text size of their sheet, as for any fixture |
 | `store` | `true` or a seed `{key: value}`: the app keeps `xbin.native.store` (caps `store`), answered from memory — the run's final store is kept in the result |
 | `expectActions` | what the app must have run for the interactions (D350, tree.md §14): `[{kind, ok, status?, refresh?, copy?, open?, …}]`, each matched in order against the actions the runner ran — a user's event on a node with an `action` its own handler didn't take |
 | `agent` | `true`: the app shows the tile as the person's **workspace agent** (D233) — its caps list the wire feature `agent`, so `xbin.native.agent(msg)` sends its call (answered from `calls.agent`) and an `agent` interaction reaches `xbin.native.on('agent')` |
@@ -114,7 +115,8 @@ final tree is taken after the last.
   - `refresh`: `"pull"` / `"action"` — the card is to refresh
     (`xbin.native.on('refresh')`);
   - `cardBox`: `"4x3"` — the app shows the card at another box
-    (`xbn.card`: `xbin.native.on('card')`).
+    (`xbn.card`: `xbin.native.on('card')`); `{"card": "4x3", "textScale":
+    1.353}` — at a text size too (the reader changed theirs).
 
   An event on a node with an `action` (D350) that its handler doesn't take
   is run as the app runs it (`xb/actions.js`): a call through the scripted

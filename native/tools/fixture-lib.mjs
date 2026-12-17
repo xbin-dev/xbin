@@ -19,13 +19,15 @@ const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 // data.json keys: what the runner (hack/xbn/node.mjs) takes, plus the
 // fixture's own. Anything else is a typo and an error.
 const RUN_KEYS = ['self', 'now', 'tz', 'locale', 'iface', 'routes', 'calls', 'dialog', 'hash'];
-const OWN_KEYS = ['about', 'caps', 'state', 'widget', 'card', 'store', 'agent', 'interactions', 'allowDiagnostics', 'expectUnsupported', 'expectActions'];
+const OWN_KEYS = ['about', 'caps', 'state', 'widget', 'card', 'textScale', 'store', 'agent', 'interactions', 'allowDiagnostics', 'expectUnsupported', 'expectActions'];
 const STEP_KEYS = ['after', 'k', 'select', 'type', 'payload', 'n', 'target', 'bus', 'visibility', 'resolve', 'widgetSize', 'navigate', 'agent',
   'changed', 'refresh', 'cardBox', 'note'];
 
 // A card fixture's box: a card of a mobile screen on a 390-point phone
 // (xb/kit-format.js cardBox — what the app tells the tile, tree.md §15).
-export const cardBoxOf = (spec) => cardBox(spec, 390);
+// With a text scale (data.json `textScale`, D350's second round) the box says
+// it and the box the card grows to.
+export const cardBoxOf = (spec, textScale) => cardBox(spec, 390, textScale);
 
 export function listFixtures(dir = FIXTURES) {
   if (!existsSync(dir)) return [];
@@ -66,9 +68,10 @@ export function toRun(entry, data, name = 'fixture') {
   let card = null;
   if (own(data, 'card')) {
     if (own(data, 'widget')) throw new Error(`${name}: data.json has "card" or "widget", not both`);
-    card = cardBoxOf(data.card);
+    if (own(data, 'textScale') && !(typeof data.textScale === 'number' && data.textScale > 0 && data.textScale <= 8)) throw new Error(`${name}: data.json "textScale" is a number (1: the default text size)`);
+    card = cardBoxOf(data.card, data.textScale);
     if (!card) throw new Error(`${name}: data.json "card" is "<span>x<rows>" (span 1–12, rows 1–8 or auto)`);
-  }
+  } else if (own(data, 'textScale')) throw new Error(`${name}: data.json "textScale" goes with "card"`);
   if (own(data, 'store') && data.store !== true && (typeof data.store !== 'object' || data.store === null || Array.isArray(data.store))) {
     throw new Error(`${name}: data.json "store" is true or a seed object {key: value}`);
   }
@@ -128,8 +131,9 @@ export function toSteps(list, name = 'fixture') {
       if (it.refresh !== 'pull' && it.refresh !== 'action') throw new Error(`${at}.refresh is "pull" or "action"`);
       steps.push({ refresh: it.refresh });
     } else if (own(it, 'cardBox')) {
-      const box = cardBoxOf(it.cardBox);
-      if (!box) throw new Error(`${at}.cardBox is "<span>x<rows>"`);
+      // "4x3", or {"card": "4x3", "textScale": 1.353}: the reader changed their text size
+      const box = typeof it.cardBox === 'object' && it.cardBox ? cardBoxOf(it.cardBox.card, it.cardBox.textScale) : cardBoxOf(it.cardBox);
+      if (!box) throw new Error(`${at}.cardBox is "<span>x<rows>" or {card, textScale}`);
       steps.push({ card: box });
     } else if (own(it, 'resolve')) {
       if (!Array.isArray(it.resolve)) throw new Error(`${at}.resolve is [callId, value]`);
