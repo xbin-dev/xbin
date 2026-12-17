@@ -29,6 +29,7 @@ import (
 // call (the partition gate lets it through to signinsTruster).
 var rootTokenRoutes = map[string]bool{
 	"GET /agent/signins":               true,
+	"GET /agent/usage":                 true, // its own home's coding agents (agentusage.go)
 	"POST /agent/signins/trust":        true,
 	"DELETE /agent/signins/trust/{id}": true,
 	"DELETE /agent/signins/homes/{id}": true,

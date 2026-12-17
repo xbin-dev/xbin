@@ -73,6 +73,7 @@ GET /agent/signins	refused
 GET /agent/signins/home	refused
 GET /agent/signins/people	refused
 GET /agent/signins/uses	refused
+GET /agent/usage	refused
 GET /agents/connection	refused
 GET /agents/policy	refused
 GET /alerts	read

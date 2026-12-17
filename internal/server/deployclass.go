@@ -388,6 +388,7 @@ var routeClasses = map[string]RouteClass{
 	"DELETE /agent/signins/{id}":               PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"DELETE /agent/signins/notice":             PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"GET /agent/signins/uses":                  PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
+	"GET /agent/usage":                         PrimaryOnly, // a person's coding agents' account and plan usage (D358): never tile code
 	"POST /agent/signins/guided":               PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"POST /agent/signins/guided/{flow}":        PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"DELETE /agent/signins/guided/{flow}":      PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code

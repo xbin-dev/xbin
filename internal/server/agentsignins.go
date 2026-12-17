@@ -67,6 +67,7 @@ func (s *Server) registerAgentSigninsAPI() {
 	s.RegisterAPI("DELETE /agent/signins/homes/{id}", s.apiSigninsHomeForget) // signinshome.go (D245)
 	s.RegisterAPI("GET /agent/signins/home", s.apiSigninsHomeGet)             // signinshome.go (D255)
 	s.RegisterAPI("PUT /agent/signins/home", s.apiSigninsHomePut)
+	s.registerAgentUsageAPI() // their coding agents' account and plan usage (agentusage.go, D358)
 }
 
 // signinsAvail is whether sign-ins are kept here, and why not.
@@ -89,12 +90,24 @@ func (s *Server) signinsPerson(w http.ResponseWriter, r *http.Request) string {
 	switch {
 	case s.Signins == nil:
 		WriteError(w, http.StatusNotImplemented, "this xbind keeps no coding-agent sign-ins", agentSigninsDocs)
-	case p.Component != "" || p.ReadOnly() || p.UserID == "" || p.Agent != "" || p.Via == "terminal" || p.Via == "instance" || p.Via == "frame":
+	case signinsSelf(p) == "":
 		WriteError(w, http.StatusForbidden, "saved sign-ins are a person's own: sign in and manage them yourself — a tile's credentials, a session's token and view-as can't", agentSigninsDocs)
 	default:
 		return p.UserID
 	}
 	return ""
+}
+
+// signinsSelf is the person p is as themselves — the rule every saved
+// sign-in route enforces (signinsPerson), and the one their plan usage's
+// event is sent by (agentusage.go) — or "" for a credential that isn't
+// one: a tile's, a terminal's or an agent session's token, view-as, their
+// workspace agent, or one that names no person.
+func signinsSelf(p auth.Principal) string {
+	if p.Component != "" || p.ReadOnly() || p.UserID == "" || p.Agent != "" || p.Via == "terminal" || p.Via == "instance" || p.Via == "frame" {
+		return ""
+	}
+	return p.UserID
 }
 
 // signinsWritable is signinsPerson for a route that changes or makes a

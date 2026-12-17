@@ -899,6 +899,7 @@ func (st *State) stepServer() error {
 		st.Term.OnChange = srv.TermChanged // the session directory's change stream (D73)
 		st.Term.OnEvent = srv.SessionEvent // agent session events (D74)
 		st.Term.OnStatus = srv.TermStatus  // agent status changes, for inboxes (native §20)
+		st.Term.OnAccount = srv.AgentUsage // a person's coding agents' account and plan usage: theirs alone (D358)
 	}
 	if st.overlay != "" {
 		slog.Info("dev overlay: /c/ files shadowed from disk (manifests excluded)", "dir", st.overlay)

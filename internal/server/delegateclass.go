@@ -773,6 +773,7 @@ var delegateClasses = map[string]delegateRow{
 	"DELETE /agent/signins/{id}":               dNever(neverSignins),
 	"DELETE /agent/signins/notice":             dNever(neverSignins),
 	"GET /agent/signins/uses":                  dNo(noSignins),
+	"GET /agent/usage":                         dNo(noSignins),
 	"POST /agent/signins/guided":               dNever(neverSignins),
 	"POST /agent/signins/guided/{flow}":        dNever(neverSignins),
 	"DELETE /agent/signins/guided/{flow}":      dNever(neverSignins),
