@@ -236,8 +236,12 @@ const scmSigninWait = 15 * time.Minute
 func init() {
 	projectJobKinds[pjCreds] = scmCredsJob
 	projectJobKinds[pjScrub] = scmScrubJob
+	rerunMarks[pjScrub] = scrubAgain // a scrub asked while one runs: it runs once more (scrubProject)
 	ownerLoops = append(ownerLoops, scmRefreshLoop)
 }
+
+// scrubAgain marks a running scrub job asked for again (rerunMarks).
+const scrubAgain = "again"
 
 // scmCredsJob is the creds job: a credential for k's sandbox (p's, for a
 // project's own job). A sign-in under way: the job waits, polling the
@@ -295,11 +299,15 @@ func scmSigninOver(j *ProjectJob) error {
 // scmScrubJob is the scrub job: p's credentials out of k's fork (every sandbox
 // of p's, for a project's own job), why from the job (scmScrubWhy).
 func scmScrubJob(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (jobOutcome, error) {
+	if j != nil && j.ClientID == scrubAgain { // the ask is taken up now: a later one marks it again
+		j.ClientID = ""
+		_, _ = projAg().db.q.Exec(`UPDATE project_jobs SET client_id='' WHERE id=? AND client_id=?`, j.ID, scrubAgain)
+	}
 	ref := ""
 	if k != nil && k.ForkMade && k.SandboxRef != "" {
 		ref = k.SandboxRef
 	}
-	if err := scmScrub(ctx, p, ref, scmScrubWhy(p, k, j)); err != nil {
+	if err := scmScrubCreds(ctx, p, ref, scmScrubWhy(p, k, j)); err != nil {
 		return jobOutcome{}, err
 	}
 	return jobOutcome{Done: true}, nil

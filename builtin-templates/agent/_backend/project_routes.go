@@ -614,7 +614,7 @@ func handlePatchProject(w http.ResponseWriter, r *http.Request) {
 		projAg().afterACLChange(p.ID, runs)
 	}
 	if archive {
-		go scrubProject(p.ID, "", "archive")
+		scrubProject(p.ID, scrubArchive)
 		projAg().pokeTasks(p.ID)
 	}
 	if unarchive {
@@ -625,17 +625,29 @@ func handlePatchProject(w http.ResponseWriter, r *http.Request) {
 	xbin.WriteJSON(w, 200, map[string]any{"project": projAg().db.projectView(np, lv)})
 }
 
-// scrubProject scrubs a project's credentials (ref "": every sandbox),
-// off any request's context.
-func scrubProject(pid int64, ref, why string) {
-	p, err := projAg().db.getProject(pid)
+// scrubProject queues the scrub of a project's credentials (every sandbox
+// it wrote them to; why is the job's step, scmScrubWhy) as the worker's
+// scrub job: off the caller's path like any job, its end joined when the
+// engine stops, and taken up again by the next owner when the stop cut it
+// short. (Its own goroutine outlived the engine: the files left full and
+// the credential live when the process ended first, its write after the
+// database closed.) Asked while one runs, the scrub runs once more after
+// it (rerunMarks): that one read the credentials before.
+func scrubProject(pid int64, why string) {
+	err := projAg().db.Tx(func(t *DB) error {
+		j, err := t.queueJob(pid, 0, "", pjScrub, "", 0)
+		if err != nil {
+			return err
+		}
+		if j.State == pjRunning {
+			_, err = t.q.Exec(`UPDATE project_jobs SET client_id=? WHERE id=? AND state='running'`, scrubAgain, j.ID)
+		} else {
+			_, err = t.q.Exec(`UPDATE project_jobs SET step=? WHERE id=? AND state<>'running'`, why, j.ID)
+		}
+		return err
+	})
 	if err != nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if err := scmScrubCreds(ctx, p, ref, why); err != nil {
-		logf("project %d: scrubbing its credentials (%s): %v", pid, why, err)
+		logf("project %d: queueing the scrub of its credentials (%s): %v", pid, why, err)
 	}
 }
 

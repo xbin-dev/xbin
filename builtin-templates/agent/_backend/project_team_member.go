@@ -398,7 +398,7 @@ func (ag *Agent) teamRejoin(w http.ResponseWriter, m *Project, def *ProjectView)
 		return
 	}
 	if removed {
-		go scrubProject(m.ID, "", "repo-removed")
+		scrubProject(m.ID, scrubRepoRemoved)
 	}
 	teamSyncedNow(m.ID)
 	ag.pokeTasks(m.ID)
@@ -511,7 +511,7 @@ func handleMembershipAccept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if removed {
-		go scrubProject(m.ID, "", "repo-removed")
+		scrubProject(m.ID, scrubRepoRemoved)
 	}
 	go projectPump(m.ID)
 	cur, _ := ag.db.getProject(m.ID)
@@ -573,7 +573,7 @@ func (ag *Agent) teamSyncLocked(ctx context.Context, pid int64) (*ProjectView, e
 		return err
 	})
 	if removed {
-		go scrubProject(pid, "", "repo-removed")
+		scrubProject(pid, scrubRepoRemoved)
 	}
 	return def, err
 }
@@ -700,7 +700,7 @@ func (ag *Agent) teamLeave(pid int64, status int) {
 		return nil
 	})
 	if left {
-		go scrubProject(pid, "", "left")
+		scrubProject(pid, scrubLeft)
 		ag.pokeTasks(pid)
 	}
 }
