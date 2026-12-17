@@ -80,6 +80,8 @@ export function mount(el, api) {
   const followed = new Set(); // running analyses this view polls (one it started, or one found running)
   let raf = 0;
   const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+  // a test that reads this view's state then reads its DOM must see one moment: a paint that is owed is made first
+  const flush = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; paint(); } };
 
   function targetNow() {
     if (S.target) return S.target;
@@ -249,6 +251,7 @@ export function mount(el, api) {
     focus() { root.querySelector('textarea, button')?.focus({ preventScroll: true }); },
     destroy() { for (const f of offs) f(); cancelAnimationFrame(raf); },
     test() {
+      flush();
       const a = S.open ? d.analysis.get(S.open) : null;
       const cites = (l) => (l || []).map((c) => ({ ok: !!c.ok, fixed: !!c.fixed, part: c.part, start: c.start, end: c.end }));
       return { open: S.open, list: d.analyses.length, busy: S.busy, busyId: S.busyId, err: S.err, progress: S.progress, offer: d.offer ? { models: d.offer.models, model: d.offer.model, overview: d.offer.overview } : null,

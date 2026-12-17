@@ -59,6 +59,7 @@ export function mount(el, api) {
   const S = { n: 0, pinned: false, call: null, err: '', open: new Set(), cat: '', q: '', vers: new Map(), diffOpen: new Set(), whyAt: null };
   let raf = 0;
   const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+  const flush = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; paint(); } }; // what a test reads is what is painted
   const offParts = api.parts.on(later);
 
   async function load(n) {
@@ -208,7 +209,7 @@ export function mount(el, api) {
     update() { later(); },
     focus() { root.querySelector('.sec2 .ln')?.focus({ preventScroll: true }); },
     destroy() { offParts(); for (const f of offs) f(); cancelAnimationFrame(raf); },
-    test() { return { n: S.n, sections: S.call ? sections(S.call).length : 0, open: [...S.open], versions: [...S.vers.values()].filter((c) => c.length > 1).length }; },
+    test() { flush(); return { n: S.n, sections: S.call ? sections(S.call).length : 0, open: [...S.open], versions: [...S.vers.values()].filter((c) => c.length > 1).length }; },
   };
 }
 

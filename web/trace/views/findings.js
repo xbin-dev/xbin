@@ -36,6 +36,7 @@ export function mount(el, api) {
   const S = { det: '', q: '', focus: -1 };
   let raf = 0;
   const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
+  const flush = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; paint(); } }; // what a test reads is what is painted
 
   const refWords = (r) => {
     const [k, id] = refParts(r);
@@ -124,7 +125,7 @@ export function mount(el, api) {
     update() { later(); },
     focus() { (root.querySelector('.f.on') || root.querySelector('.f'))?.focus({ preventScroll: true }); },
     destroy() { for (const f of offs) f(); offParts(); cancelAnimationFrame(raf); },
-    test() { return { shown: list().length, all: api.findings().length }; },
+    test() { flush(); return { shown: list().length, all: api.findings().length }; },
   };
 }
 const CSS_ESC = (s) => String(s).replace(/["\\]/g, '\\$&');

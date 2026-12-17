@@ -104,6 +104,19 @@ async function traceAnalyse(browser) {
     check(/up to \d+ model calls and .* prompt tokens/.test(budget) && /On your quota/.test(budget), `the budget is said before it starts (${budget})`);
     await settle(page);
     await keep(page, `trace-analyse-empty-${THEME}`);
+    // The views paint on the next animation frame, and this pass reads a
+    // view's state and then its DOM: those must be one moment. Every frame
+    // is made 300 ms late from here on, so a view whose test state runs
+    // ahead of its paint fails every time, not once in a loaded run (it
+    // did: "the answer says it took the repair round" read the paint
+    // before the finished analysis's).
+    await dbg.evaluate(() => {
+      const raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+      const late = new Map();
+      let n = 1e9;
+      window.requestAnimationFrame = (cb) => { const id = n++; late.set(id, setTimeout(() => { late.delete(id); raf(cb); }, 300)); return id; };
+      window.cancelAnimationFrame = (id) => { if (late.has(id)) { clearTimeout(late.get(id)); late.delete(id); } else caf(id); };
+    });
     // ---- 2. why, on call 1 (the first turn): a citation moved, one repaired ----
     const ask = async (q, call = 1) => {
       await dbg.evaluate((n) => document.querySelector('bx-trace').dbg.select(`call:${n}`), call);
@@ -148,6 +161,17 @@ async function traceAnalyse(browser) {
     await dbg.locator('.state.bx-working button', { hasText: 'Stop' }).click();
     s = await doneOne(['stopped', 'error']);
     check(s.view.detail.status === 'stopped', `Stop: the analysis stopped (${JSON.stringify(s.view.detail)})`);
+    // ---- 4b. one that ends by itself after its running state was painted ----
+    // The failure this pins: the state says "done" while the paint still
+    // shows the running analysis (its frame is owed), and a check that
+    // reads the state and then the DOM reads two moments. With frames 300
+    // ms late that is every time, unless the view's test state paints what
+    // is owed first.
+    await ask('Why so careful, again? (slowly)');
+    await until(async () => (await dbg.locator('.det h3', { hasText: 'running' }).count()) > 0, 'the running analysis painted', 20000);
+    s = await doneOne(['done', 'error', 'stopped']);
+    const head = await dbg.locator('.det h3').first().innerText(); // at once: no waiting for a frame
+    check(s.view.detail.status === 'done' && !/running/.test(head), `the view's state and its paint are one moment (state ${s.view.detail.status}, painted "${head}")`);
     // ---- 5. the overview ----
     await dbg.locator('button.ib', { hasText: 'Summarise this trajectory' }).click();
     s = await doneOne(['done', 'error', 'stopped']);
