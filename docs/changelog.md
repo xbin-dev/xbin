@@ -796,6 +796,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   one (profile `machine`), so it no longer needs 110 GiB really free
   where the harness runs — it wrote nothing; a grant is only checked
   against the partition's room — and now runs on any machine, CI's too.
+- agent template: the `schedule` tool refuses `watcher: true` with
+  `deliver` "here" or "new", saying why — a watcher checks in a
+  conversation of its own, which never sees the conversation's files or
+  messages, so a model that asked for both got a check that could never
+  see what it was told to watch. Its description and its answer for a
+  watcher say so too (API.md). Found with a real model.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
