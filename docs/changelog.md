@@ -931,6 +931,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   up while its workspace is ready — not only while one is at work. Taken
   in that moment, the turn went on in the old sandbox while the task was
   prepared again in the new one. (API-projects.md)
+- coding agents: **plan usage and the account's name** (D360). Settings →
+  You → Coding agents and the Agent tab's header show what your coding
+  agent reports of its account (the plan, your email) and of its plan's
+  usage (the 5-hour and weekly meters, with their resets). A saved Claude
+  token says "usage appears after the first turn"; a used-up plan says
+  "Plan limit reached" and when it resets. Yours alone: `GET
+  /agent/usage` and the `agent-usage` event are the person's only, and
+  none of it enters a session's events or history. xbind calls no
+  provider for it. `turn.end` may carry `errorKind: "quota_exceeded"`
+  with a fixed sentence. Agent template: `GET /prefs/harness-usage`, and
+  the harness's Account section shows the plan and its binding meter.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

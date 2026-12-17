@@ -6560,3 +6560,44 @@ here: cut from the old end, never reword.
     the code's shape, completion into the home, a refresh across two
     sessions, an access token end to end — the owner's checklist is in the
     keep folder (nx-codex-signin/real-account-checklist.md).
+
+- **D360 — Plan usage and the account's name come from what the coding
+  agents already report, and are the person's alone** (2026-12-17; the
+  owner's request: "Claude and Codex sign-ins - show plan usage (some
+  other acp workspaces do somehow), show some account name and/or email
+  if possible").
+  - **What.** xbin consumes what the running adapters send over ACP —
+    `auth/status` and `quota/status`, their updates, and a turn's
+    quota-exceeded error — and shows it: the plan's name, the account
+    (email, else name), and the plan's meters (the 5-hour and weekly
+    windows, or what the adapter names) with their reset times, in
+    Settings → You → Coding agents, in the Agent tab's header (the meter
+    closest to its limit; "Plan limit reached" and when it resets), and in
+    the agent template's harness account line. The last snapshot is kept
+    per person and per sign-in source (a saved sign-in, or a coding
+    agent's own login in a home; never the workspace's LLM connector), in
+    memory only, said with its age. **xbind never calls a provider and
+    never reads a credential file for it.** It is the person's alone, on
+    the saved sign-ins' own rule: a person-only route (`GET /agent/usage`)
+    and a person-scoped event (`agent-usage`); nothing of it enters a
+    session's events, history or log — a quota-exceeded turn records one
+    fixed sentence there, and the reset time goes to the person.
+  - **Why.** Both pinned adapters already report it, so nothing has to be
+    scraped, and a provider is never called with a person's token by
+    xbind (D230). An email and an organisation are personal data: other
+    people may read some sessions' events, and the workspace agent reads
+    the sessions it started.
+  - **What it cannot show, said in words rather than a blank.** A saved
+    Claude token (inference scope only) has no email, and its usage
+    appears after the first turn; an API key has no plan; nothing shows
+    before a session has run.
+  - **Rejected.** A "refresh now" that starts a CLI for the purpose; xbind
+    calling the providers' usage endpoints with stored tokens (what the
+    menu-bar tools do: undocumented endpoints, and against "xbind calls no
+    provider").
+  - **Mine, not confirmed by the owner:** memory only (gone at a
+    restart); "Show my account's email" as one switch per device.
+  - **Unverified without real accounts:** the real payloads, whether a
+    setup-token's meters appear after a turn, Codex Business credits —
+    the owner's checklist is in the keep folder
+    (nx-usage/real-account-checklist.md).
