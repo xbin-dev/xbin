@@ -460,9 +460,20 @@ rows. The tile says how it wants to show there with the manifest's
 
 A part that can't be used is left out — the rest stands — and said in
 `/api/xbin/components`' `mobile.problem` and by `bx lint --native`. The key
-is never a manifest error: the tile loads as before. `screen`, `screens`
-and `files` need a native entry (they run in its runtime); without one,
-only `card` applies.
+is never a manifest error: the tile loads as before. `screens` and
+`files` need a runtime: the native entry's, or the card entry's alone.
+
+**A card without a native view** (D350's second round). A tile whose UI is
+its web page gives itself a card with `"mobile": {"screen": "./card.js"}`
+and no `native.js`: its runtime document boots the card entry alone, and
+`/api/xbin/components` lists the card entry (`mobile.screen`) but no
+`native` — so opening the tile, from its card's title bar, an `open`
+action or one of its `screens`, opens its web page (at that fragment:
+`screens` routes are the page's own `#tab`s then). The starter template
+and the admin console are such tiles. An xbind before this leaves the card
+entry out (`mobile.problem`: it needs a native entry) and shows the
+default card; an app before this sees no `native` and never boots a
+runtime for the tile: its default card too.
 
 What the card entry draws with — the kit's primitives, its box
 (`xbin.native.card`), its state, the actions the app runs without the
@@ -877,8 +888,9 @@ backend), the agent template's `native/card.js` (what waits for you, what
 runs, New chat) and the coding-sandbox, scm-github and messaging-bridge
 templates' cards.
 
-**1. The smallest correct card.** Three files: the manifest names the card
-entry, the native entry imports it, and the card draws with `widget()`:
+**1. The smallest correct card.** Two files: the manifest names the card
+entry, and the card draws with `widget()` (a tile whose UI is its web page
+needs no native view; one that has one imports the card from it):
 
 ```jsonc
 // xbin.json
@@ -904,13 +916,13 @@ native.ready();                                // what it shows is real: the app
 ```
 
 ```js
-// native.js — `import './card.js';` beside whatever the native view draws
+// native.js — only with a native view: `import './card.js';` beside what it draws
 ```
 
 The card entry runs alone when the app wants only the card (cheap: one
-file), and inside the full runtime when the tile is open; a static tile's
-`native.js` can show its own page (`<canvas src="index.html" fill/>`, the
-starter's). Look at it: `bx preview --native apps/mine --card 2x3 --out
+file), and inside the full runtime when the tile is open; without a
+`native.js` (the starter's) it is all the runtime runs, and the app opens
+the tile's page. Look at it: `bx preview --native apps/mine --card 2x3 --out
 /tmp/card.png`.
 
 **2. What to show.** The one or two things a person would open the tile
@@ -1579,11 +1591,10 @@ quiets a row validates on an older app.
   needs a background its own (`bx preview --native` draws it the same
   way); `height` sizes it. It is the one drawing escape:
   use it for the one chart the vocabulary cannot express, or a document to
-  read (below), not for the whole UI — with one exception: a tile whose UI
-  is its web page but which has a card (a card entry needs a native entry,
-  §Mobile screens) shows that page, filling a `scroll` screen
-  (`<canvas src="index.html" fill/>`: the starter template's and the admin
-  console's `native.js`); an app without `fill` shows the page itself.
+  read (below), not for the whole UI. A tile whose UI is its web page and
+  which has a card needs no canvas wrapper since D350's second round (a
+  card entry stands alone, §Mobile screens); one that wraps its page in
+  `<canvas src="index.html" fill/>` keeps working.
 
 <!-- generated:prims-escape (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |

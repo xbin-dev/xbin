@@ -312,8 +312,14 @@ GET  /c/<component-path>/?native=1
                                  origin with its query, as index.html is,
                                  while a client with a header credential
                                  (the app, bx) is served in place;
+                                 A tile with a card entry ("mobile":
+                                 {"screen"}) and no native entry (D350's
+                                 second round) gets the document booting
+                                 the card alone: boot(null, {screen}) — its
+                                 /components row has mobile.screen and no
+                                 native, and the app opens its web page.
                                  404 with the reason
-                                 when the tile has no native entry (trusted
+                                 when the tile has neither (trusted
                                  chrome never has one); 410 with the reason
                                  while an admin has turned native tile UIs
                                  off for the workspace (PUT /api/xbin/

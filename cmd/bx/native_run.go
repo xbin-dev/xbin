@@ -107,6 +107,7 @@ type probeResult struct {
 	Cards      []cardCheck       `json:"cards,omitempty"`   // each card box the card was drawn at
 	Actions    []actionCheck     `json:"actions,omitempty"` // actions the app would refuse
 	Links      []string          `json:"links,omitempty"`   // link actions it would run (D350): pages outside the workspace
+	CardOnly   bool              `json:"-"`                 // a card entry and no native view (D350): no screen tree is expected
 }
 
 // errNoBrowser: node, Playwright or Chromium is missing — lint degrades to

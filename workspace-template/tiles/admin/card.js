@@ -11,7 +11,8 @@
 // tile is opened, and when the workspace's event stream says something it
 // shows changed (a deleted or restored tile, a lifecycle reload, a limit,
 // a tile's status) — never on a timer. Painted from the copy this phone
-// kept (the store) while the runtime starts. native.js imports it.
+// kept (the store) while the runtime starts. The console has no native view:
+// its card entry is its runtime's only module, and opening it opens the page.
 import { html, widget, native, nothing, repeat } from '/vendor/xb-native.js';
 import { xbinApi } from '/vendor/bx-kit.js';
 

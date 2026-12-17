@@ -1,3 +1,3 @@
-// tile-admin-card — the shipped workspace-template admin console card (card.js, D350),
-// imported through its native.js as a runtime opened for the whole tile loads it.
-import '../../../workspace-template/tiles/admin/native.js';
+// tile-admin-card — the shipped workspace-template admin console card (card.js, D350):
+// the console has no native view, its card entry is all its runtime runs.
+import '../../../workspace-template/tiles/admin/card.js';

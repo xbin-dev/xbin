@@ -554,10 +554,10 @@ func cmdLint(args []string) error {
 	idx := map[string]int{}
 	for _, c := range targets {
 		rep := tileLint{Tile: c.Path, Entry: c.entry(), Findings: []lintFinding{}}
-		if c.entry() != "" || !workspace { // the workspace sweep reads only native tiles
+		if c.runs() || !workspace { // the workspace sweep reads only tiles with a runtime (a native view, or a card alone)
 			rep.Findings = staticLint(xbindGet, c)
 		}
-		if c.entry() != "" {
+		if c.runs() {
 			if !rep.blocked() {
 				probe = append(probe, c.Path)
 			} else if !a.static {
@@ -595,6 +595,7 @@ func cmdLint(args []string) error {
 		default:
 			for i := range res {
 				r := res[i]
+				r.CardOnly = byPath[r.Tile].cardOnly()
 				rep := &reports[idx[r.Tile]]
 				rep.Findings = append(rep.Findings, runtimeFindings(&r)...)
 				rep.Findings = append(rep.Findings, linkFindings(&r, byPath[r.Tile])...)

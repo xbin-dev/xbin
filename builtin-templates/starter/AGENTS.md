@@ -2,7 +2,7 @@
 
 A copy of the **starter** template: a static page (`index.html`), a
 manifest (`xbin.json`) and its card on the xbin app's mobile screens
-(`card.js`, with `native.js`, which shows the page in the app). The
+(`card.js`; the app opens the page itself when the tile is opened). The
 workspace's own `AGENTS.md` (at its root) and `/docs/elements.md` say how a
 tile is built — a backend, grants, resources, views. This file is about two
 things that are easy to miss.
@@ -21,9 +21,9 @@ bx preview --native <this tile> --card 2x3 --out /tmp/card.png   # then 4x3, 4xa
 bx lint --native <this tile>
 ```
 
-The app shows the page (`index.html`) when the tile is opened: `native.js`
-puts it in the app's screen. Replace that with a native view only if you
-build one.
+The app shows the page (`index.html`) when the tile is opened — the card
+needs no native view (`"mobile"` names the card entry alone). Add a
+`native.js` only if you build a native view, and have it import `card.js`.
 
 ## A person's workspace agent
 

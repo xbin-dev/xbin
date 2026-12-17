@@ -77,6 +77,15 @@ func (c nativeComp) entry() string {
 	return c.Native.Entry
 }
 
+// cardOnly: a card entry and no native view (D350's second round) — its
+// runtime document boots the card alone; opening the tile opens its web page.
+func (c nativeComp) cardOnly() bool {
+	return c.entry() == "" && c.Mobile != nil && c.Mobile.Screen != ""
+}
+
+// runs: the tile has a runtime document — a native entry, or a card entry alone.
+func (c nativeComp) runs() bool { return c.entry() != "" || c.cardOnly() }
+
 // fetchFn GETs an xbind path with bx's credential.
 type fetchFn func(p string) (status int, body []byte, err error)
 
@@ -149,7 +158,7 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 		add("error", "", "runtime document: %v", err)
 		return out
 	}
-	if c.entry() == "" || st == http.StatusNotFound {
+	if !c.runs() || st == http.StatusNotFound {
 		why := strings.TrimSpace(string(doc))
 		switch {
 		case st == http.StatusNotFound && strings.HasPrefix(why, noNativeReason):
@@ -171,13 +180,19 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 	}
 
 	tileRoot := "/c/" + c.Path + "/"
-	entryURL := tileRoot + c.entry()
 	type mod struct {
 		url, from string
 		line      int
 	}
-	queue := []mod{{url: entryURL}}
-	seen := map[string]bool{entryURL: true}
+	var queue []mod
+	seen := map[string]bool{}
+	entryURL := ""
+	if c.entry() != "" {
+		entryURL = tileRoot + c.entry()
+		queue, seen[entryURL] = append(queue, mod{url: entryURL}), true
+	} else {
+		add("info", "", "no native view: opening the tile opens its web page; its card runs %s alone", c.Mobile.Screen)
+	}
 	cardURL := ""
 	if c.Mobile != nil && c.Mobile.Screen != "" { // the card entry, booted first in the same document (D348)
 		cardURL = tileRoot + c.Mobile.Screen
@@ -429,6 +444,11 @@ func runtimeFindings(r *probeResult) []lintFinding {
 	}
 	for _, w := range r.Warnings {
 		add("warn", "", "%s", w)
+	}
+	if (len(r.Tree) == 0 || string(r.Tree) == "null") && r.CardOnly {
+		// a card entry alone (D350's second round): no screen to draw — its card is what counts
+		out = append(out, cardFindings(r)...)
+		return out
 	}
 	if len(r.Tree) == 0 || string(r.Tree) == "null" {
 		add("error", "", "rendered nothing: no tree (the app would show the web page)")
