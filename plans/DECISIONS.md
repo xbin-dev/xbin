@@ -6440,3 +6440,34 @@ here: cut from the old end, never reword.
     on every poll). **Mine, not confirmed by the owner:** three analyses
     running a person and two a conversation; 16 calls for a "why", 20 and
     6 a window for an overview; 20 kept a conversation.
+
+- **D357 — A listing pairs a session with a starting tab only when no other
+  pairing exists** (2026-12-17; found by the UI harness: one run in 237
+  lost a terminal tab).
+  - **What.** The terminal window's tab list is the server's listing plus
+    the tabs still starting. A listed session no tab holds was given to
+    the *first* starting tab — meant for a listing that arrives before the
+    session frame of the socket that spawned it. With several tabs
+    starting that is a guess, and when the right tab's element then
+    claimed the session, the tab that had guessed was removed: under a
+    slow start a person's first tab vanished and came back last,
+    remounted. Now a row is paired with a starting tab only when that is
+    the only pairing there is (one starting tab of the row's kind, one
+    unknown row of that kind); otherwise the rows wait, shown in no tab,
+    until each element reports its own session. A pairing made this way
+    is the frame's bookkeeping and is never handed to the element; a
+    claim moves a guessing tab back to starting — same key, ref and place
+    — instead of removing it; a tab that really holds the id is still
+    removed, as before (two browsers spawning at once).
+  - **Why.** The strip keeps the order the tabs came in (D202), and a tab
+    a person opened is theirs to close. A guess handed to an element
+    could load another session's transcript into an agent tab, or
+    reattach a terminal to another tab's session when its own start
+    failed.
+  - **Rejected.** The first starting tab plus a revert (wrong guesses
+    stay frequent); waiting one listing, then guessing (it guesses wrong
+    exactly under load); counting guessing tabs as candidates (a tab that
+    died after its guess would hide rows for good).
+  - **Open.** In the rare wrong pairing (another browser's or a
+    sub-agent's session while exactly one tab of that kind is starting),
+    closing that tab still ends the paired session, as before.

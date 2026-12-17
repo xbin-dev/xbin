@@ -874,6 +874,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   retried like a stall, then "The model answered nothing: …" naming the
   model, the provider and the attempts — never an empty message. An empty
   answer that carries usage is taken as before.
+- fix (terminal window): a tab whose session starts slowly no longer
+  disappears, or comes back at the end of the strip, when other tabs start
+  beside it — it keeps its place and says "starting" until its own session
+  arrives (D357). Nothing changes on the wire; the fix is in xbind's own
+  web files, so it arrives with the upgrade.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
