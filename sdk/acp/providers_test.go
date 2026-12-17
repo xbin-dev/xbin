@@ -207,3 +207,16 @@ func TestCodexLoginRunsDeviceAuth(t *testing.T) {
 		t.Errorf("the status's login command: %v", got)
 	}
 }
+
+// A pasted value goes to the key its shape names: Codex's at-… access token
+// to its access-token key (taken by the CLI's own login on stdin), anything
+// else to its API key.
+func TestCodexKeyForAccessToken(t *testing.T) {
+	p, _ := Lookup("codex")
+	if k, ok := p.KeyFor("at-FAKEfakeFAKEfake0000"); !ok || k.Kind != "access-token" || k.Env != "CODEX_ACCESS_TOKEN" || !slices.Equal(k.Login, []string{"codex", "login", "--with-access-token"}) {
+		t.Errorf("an access token: %+v", k)
+	}
+	if k, ok := p.KeyFor("sk-proj-FAKE"); !ok || k.Kind != "api-key" || len(k.Login) != 0 {
+		t.Errorf("an API key: %+v", k)
+	}
+}

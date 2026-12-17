@@ -24,7 +24,7 @@ A credential the coding agent takes from its environment:
 | Coding agent | Guided sign-in | Or paste |
 |---|---|---|
 | Claude Code | `claude setup-token`: a token good for a year, for model requests only | an `sk-ant-oat…` token, or an Anthropic API key |
-| Codex | — (its ChatGPT sign-in stays in your home: [below](#codex-sign-in-with-chatgpt)) | an OpenAI API key |
+| Codex | — (its ChatGPT sign-in stays in your home: [below](#codex-sign-in-with-chatgpt)) | an OpenAI API key, or a ChatGPT workspace access token (`at-…`) |
 | Gemini CLI | — | a Gemini API key |
 | OpenCode | — | a provider's key (Anthropic, OpenRouter, OpenAI, Google, Groq, xAI) |
 
@@ -94,7 +94,17 @@ it into the session:
   mounts and which dies with the sandbox, holding links to everything in
   your `~/.codex` but `auth.json` — so the key file is never in your shared
   home. If Codex is already signed in on its own in that home, its login
-  stays in force and the saved key is left out.
+  stays in force and the saved key is left out. A **ChatGPT workspace
+  access token** (`at-…`) goes the same private way, but through Codex's
+  own `codex login --with-access-token`, which the agent host runs in that
+  directory with the token on its stdin before Codex starts: the token is
+  in no environment variable and no argument of the agent's. Such tokens
+  are for ChatGPT Business and Enterprise: a member makes one on the
+  workspace admin console's Access tokens page, once the workspace's owner
+  allows them, and it lasts as long as the owner's policy says (a Plus or
+  Pro account signs in with ChatGPT instead). The login checks the token
+  with OpenAI as the session starts, so a session without the network
+  starts without it (the host notes why in the session's log).
 
 **What a session runs on, in order**:
 

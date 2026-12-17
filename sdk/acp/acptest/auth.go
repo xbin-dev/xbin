@@ -404,10 +404,14 @@ func (f *fake) codexStartKey() string {
 	var a struct {
 		Key  string `json:"OPENAI_API_KEY"`
 		Mode string `json:"auth_mode"`
+		PAT  string `json:"personal_access_token"`
 	}
 	_ = json.Unmarshal(b, &a)
-	if a.Key == "" && a.Mode == "chatgpt" {
+	switch {
+	case a.Key == "" && a.Mode == "chatgpt":
 		return "chatgpt"
+	case a.Key == "" && a.Mode == "personalAccessToken":
+		return a.PAT // AccessTokenLogin's
 	}
 	return a.Key
 }

@@ -51,7 +51,18 @@ func Providers() []Provider {
 		fake.Mint, fake.Keys = c.Mint, c.Keys
 		if slices.Contains(fake.Argv, "--codex-auth") { // …or as for Codex: a key through authenticate, kept in a file
 			x, _ := acp.Lookup("codex")
-			fake.Mint, fake.Keys, fake.KeyHome = nil, x.Keys, x.KeyHome
+			fake.Mint, fake.Keys, fake.KeyHome = nil, append([]acp.Key(nil), x.Keys...), x.KeyHome
+			// a ChatGPT workspace's access token: the fake's own `login
+			// --with-access-token` stands for codex's (it contacts nothing)
+			self := fake.Argv[:1]
+			if len(fake.Argv) > 1 && fake.Argv[1] == "acptest" { // (a test binary started as the fake: acptest.AdapterArg)
+				self = fake.Argv[:2]
+			}
+			for i := range fake.Keys {
+				if len(fake.Keys[i].Login) > 0 {
+					fake.Keys[i].Login = append(append([]string(nil), self...), "login", "--with-access-token")
+				}
+			}
 			// and Codex's ChatGPT sign-in, played by the fake's device code
 			// (its page example.invalid's: --device-url sends it elsewhere)
 			d := *x.Device

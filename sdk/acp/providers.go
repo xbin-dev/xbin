@@ -139,11 +139,20 @@ type Key struct {
 	Env   string `json:"env"`   // CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, …
 	Label string `json:"label"` // for people: "Anthropic API key"
 	// Kind is "setup-token" (a token Mint prints, or one pasted that Prefix
-	// says is such) or "api-key".
+	// says is such), "api-key", or "access-token" (a ChatGPT workspace's
+	// at-… token for Codex).
 	Kind string `json:"kind"`
 	// Prefix: a pasted value that starts with it goes here (the first such
 	// in Keys wins); "" takes a value no prefix claims.
 	Prefix string `json:"prefix,omitempty"`
+	// Login is the CLI's own login that takes this credential on its stdin
+	// (codex login --with-access-token): a host that keeps the credential
+	// runs it once before the adapter starts, its home the session's private
+	// KeyHome directory, and gives the agent neither the variable nor the
+	// key through authenticate — the CLI reads the file its login wrote.
+	// The credential is in no process argument. nil: the variable (or
+	// authenticate, under KeyHome) carries it.
+	Login []string `json:"-"`
 }
 
 // KeyFor is the key of p's Keys a pasted value goes to: the first whose
@@ -281,7 +290,16 @@ var catalog = []Provider{
 		Device: codexDevice,
 		// codex's app-server reads no CODEX_API_KEY at start: a key goes
 		// through authenticate, which writes it to auth.json (its file store)
-		Keys:       []Key{{Env: "CODEX_API_KEY", Label: "OpenAI API key", Kind: "api-key"}},
+		// and a ChatGPT workspace's access token (Business and Enterprise: an
+		// at-… token a workspace member makes on the admin console's Access
+		// tokens page, once its owner allows them) is read by no variable of
+		// the app-server's either (CODEX_ACCESS_TOKEN set, account/read
+		// still answers no account — 0.177.4, tried offline): the CLI's own
+		// `codex login --with-access-token` takes it on stdin, into the
+		// session's private CODEX_HOME
+		Keys: []Key{{Env: "CODEX_API_KEY", Label: "OpenAI API key", Kind: "api-key"},
+			{Env: "CODEX_ACCESS_TOKEN", Label: "ChatGPT workspace access token", Kind: "access-token", Prefix: "at-",
+				Login: []string{"codex", "login", "--with-access-token"}}},
 		AuthFile:   `${CODEX_HOME:-$HOME/.codex}/auth.json`,
 		KeyHome:    &KeyHome{Env: "CODEX_HOME", Dir: `$HOME/.codex`, File: "auth.json"},
 		LoginFiles: []string{`${CODEX_HOME:-$HOME/.codex}/auth.json`},

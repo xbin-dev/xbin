@@ -10,6 +10,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/signins"
 	"github.com/xbin-dev/xbin/internal/users"
 	"github.com/xbin-dev/xbin/sdk/acp/acptest"
 )
@@ -155,4 +156,45 @@ func TestDeviceSigninForeignPage(t *testing.T) {
 	}
 	_, _ = r.m.DeviceSigninCancel(alice, info.ID)
 	r.endSession(t, info.ID)
+}
+
+// A ChatGPT workspace's access token saved for Codex (the fake with
+// --codex-auth; its own `login --with-access-token` stands for codex's):
+// the CLI's login takes it on stdin into the session's private CODEX_HOME
+// before the adapter starts, and the agent signs in from that file. Not in
+// the agent's environment, not handed through authenticate, not in the
+// person's own directory, not in an event; masked in what the session keeps.
+func TestSigninAccessToken(t *testing.T) {
+	const tok = "at-FAKEfakeFAKEfakeFAKEfake-term-9a3e"
+	r, f, _ := signinRig(t, "--require-login --codex-auth")
+	f.put("alice", "fake", "Work token", "CODEX_ACCESS_TOKEN", signins.KindAccessToken, tok)
+	alice := termAdmin("alice")
+	info := r.openLLM(t, alice, AgentOpen{})
+	if got := r.whoami(t, info.ID); got != "account: key …9a3e" {
+		t.Fatalf("signed in with %q", got)
+	}
+	if v := r.agentEnv(t, info.ID, "CODEX_ACCESS_TOKEN"); v != "" {
+		t.Fatalf("the agent's environment holds the token: %q", v)
+	}
+	private := r.agentEnv(t, info.ID, "CODEX_HOME")
+	home := HomeDir(r.root, "alice")
+	if private == "" || strings.HasPrefix(private, home) {
+		t.Fatalf("CODEX_HOME: %q", private)
+	}
+	if b, err := os.ReadFile(filepath.Join(private, "auth.json")); err != nil || !bytes.Contains(b, []byte(tok)) || !bytes.Contains(b, []byte("personalAccessToken")) {
+		t.Fatalf("the login's file: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".codex", "auth.json")); err == nil {
+		t.Fatal("the token's login is in the shared home")
+	}
+	if all := seen(t, r.m, info.ID); bytes.Contains(all, []byte("FAKEfakeFAKE")) {
+		t.Fatal("an event holds the token")
+	}
+	if got := newRedactor(nil).mask("token " + tok); strings.Contains(got, "FAKEfake") {
+		t.Fatalf("the at- shape isn't masked: %q", got)
+	}
+	r.endSession(t, info.ID)
+	if _, err := os.Stat(private); !os.IsNotExist(err) {
+		t.Fatalf("the private directory outlived the session (%v)", err)
+	}
 }

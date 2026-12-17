@@ -59,6 +59,10 @@ const (
 const (
 	KindSetupToken = "setup-token"
 	KindAPIKey     = "api-key"
+	// KindAccessToken is a ChatGPT workspace's access token for Codex
+	// (at-…; Business and Enterprise): its CLI's own login takes it on
+	// stdin, in the session's sandbox (sdk/acp Key.Login).
+	KindAccessToken = "access-token"
 )
 
 const (

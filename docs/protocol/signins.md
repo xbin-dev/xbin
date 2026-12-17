@@ -136,7 +136,13 @@ person ([agent-signins.md](/docs/agent-signins.md)).
   others take a pasted key: their subscription sign-ins keep a refresh
   token in a file, which xbind never copies.
 - A sign-in's `kind` and `env` follow from the value: `keys` are matched by
-  prefix, in order.
+  prefix, in order. Kinds: `setup-token`, `api-key`, and `access-token` —
+  a ChatGPT workspace's `at-…` access token for Codex (`env`
+  `CODEX_ACCESS_TOKEN`, label "ChatGPT workspace access token"), which a
+  session's sandbox hands to Codex's own `codex login --with-access-token`
+  on stdin, into a private `CODEX_HOME` — never in an environment variable
+  or an argument of the agent's. A client that doesn't know a kind shows
+  the key's `label`.
 - Times are Unix milliseconds. `expiresAt` is known for a setup-token
   (created + 365 days) and absent for a key. `refusedAt`: the coding agent
   itself refused the credential when a session last used it — a -32000, or

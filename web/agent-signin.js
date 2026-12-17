@@ -52,7 +52,7 @@ import { LitElement, html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { SigninReader, typedLine, cleanCode } from '/vendor/signin-scan.js';
 import { SIGNIN_PURPOSE } from '/vendor/term-sessions.js';
-import { signinsApi, harnessOf, whyNot, nextStep, trustWords } from '/vendor/agent-signins.js';
+import { signinsApi, harnessOf, whyNot, nextStep, trustWords, ACCESS_TOKEN_WHO } from '/vendor/agent-signins.js';
 import { ArmedButtons } from '/vendor/agent-armed.js';
 import { signinCss, manageView, manageInit } from '/vendor/agent-signin-list.js';
 import { deviceApi, deviceBox, DEVICE } from '/vendor/agent-signin-device.js';
@@ -547,6 +547,7 @@ export class BxAgentSignin extends LitElement {
             <input class="name" autocomplete="off" maxlength="40" aria-label="a name for this sign-in" placeholder="Name it (optional), e.g. Work" ?disabled=${p === 'checking'}>
             <button class="go save" type="submit" ?disabled=${p === 'checking'}>Save</button>
           </div>
+          ${(this._harness?.keys || []).some((k) => k.kind === 'access-token') ? html`<div class="hint" data-access-token>${ACCESS_TOKEN_WHO}</div>` : nothing}
         </form>` : nothing}
       ${this.byAgent && p !== 'done' ? html`<div class="hint" data-agent-started>Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here. A brief you approved for it that it couldn't take signed out is sent once it is signed in.</div>` : nothing}
       <div class="status ${cls}" role="status">${cls === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : cls === 'bad' ? html`<bx-icon name="error"></bx-icon>` : nothing}${line}</div>
