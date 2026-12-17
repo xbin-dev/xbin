@@ -481,6 +481,7 @@ func (s *Service) endLocked(session string, ls *liveSession, now time.Time) []li
 // SessionClosed ends what a closed session's activities show (the term
 // directory's close: a session may go without a last status event).
 func (s *Service) SessionClosed(session string) {
+	s.told.take(session) // a mark its last turn end never took (turntold.go)
 	now := s.o.Now()
 	s.lmu.Lock()
 	ls := s.turns[session]

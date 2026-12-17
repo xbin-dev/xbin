@@ -1044,10 +1044,13 @@ err = xbin.ResolveNotification(ctx, u, "approval-17", xbin.NotificationRead)
   device — in bursts of 40, across every tile — over it they are dropped,
   not refused, so no tile learns what the others send); the inbox row is
   kept either way.
-- **Rate-limited**: 120 calls an hour per tile (bursts of 20); over it,
-  `ErrNotifyRateLimited` (429, `Retry-After`). Notify for things a person
-  must act on or asked to know, not for every event — a summary with a
-  `CollapseID` beats a stream.
+- **Rate-limited**: 120 calls an hour per tile (bursts of 20) go as asked;
+  past that up to 120 more an hour are kept in the inbox as quiet — never
+  pushed — and `NotifyUserResult` says so (`Level` quiet, `Limited`, `Why`
+  in xbind's words with the numbers); past both, `ErrNotifyRateLimited`
+  (429, `Retry-After`; on an xbind without the inbox, past the first 120).
+  Notify for things a person must act on or asked to know, not for every
+  event — a summary with a `CollapseID` beats a stream.
 - Plain text only, short: titles over 120 characters and bodies over 1000
   are cut. The content is sealed end to end to the device; the push relay
   never sees it.

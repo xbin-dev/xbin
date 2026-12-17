@@ -244,8 +244,14 @@ that wasn't sent costs nothing.
 <person> as <level>.`, `Kept in <person>'s inbox as quiet: not pushed, not
 counted.`, `Sent to <person> as a push…` (an xbind without the inbox) or
 `Not sent: <why>` — then, when the level is lower than asked, why: this
-agent's budget, xbind's budget for it (`limited`), or the person's cap for
-this tile ("their settings hold this agent's notifications to normal").
+agent's budget, xbind's budget for it (`limited`; past xbind's flood bound
+— 20 at once, 120 an hour — its `why`, in xbind's words with the numbers:
+kept quiet, not pushed), or the person's cap for this tile ("their settings
+hold this agent's notifications to normal"). Past the flood bound's quiet
+room xbind refuses the call: `Not sent: <xbind's words>. xbin has refused N
+notify_user calls of yours this turn: say what they held in your answer
+instead…` (such a call costs no budget; `notify_log` keeps it as
+`refused`).
 The chat's card reads it: its chip is `important → alice`, `quiet → alice`
 or `not sent` (`model/tool-heads.js`, the web page and the native view).
 
@@ -1523,7 +1529,18 @@ none. A stream that goes 90 s without a byte
 before the model starts answering is abandoned, and once it has, one that goes
 5 minutes without a byte: some upstreams send a tool call whole when it is
 done, so a large one (a file written in one call) is minutes of silence
-mid-stream. A call that failed before its first token is retried.
+mid-stream. A call that failed before its first token is retried. **An
+answer with no text, no tool call and no usage is a failed call** (D347: a
+stalling provider once ended a streamed answer after 68 s with nothing in
+it, and the turn showed an empty bubble): it is retried like a stall — the
+call's own retries, then the turn's (10 s, 30 s, 90 s, within 5 minutes),
+each said in the transcript — and a turn that still gets nothing stops
+with "The model answered nothing: ‹model› through ‹provider› ended its
+answer with no text, no tool call and no usage (chat wire) — N attempts in
+M tries…", saying nothing is lost and that an admin can test the provider
+on /xbin/llm; no empty message is recorded. An answer that carries usage
+is the model's, even an empty one — it said nothing and was billed for
+it: taken as it is, never asked again.
 
 **Tool summaries.** Every tool offered to the model gets a required `summary`
 argument — "one short line for the person watching: what this call does" — and

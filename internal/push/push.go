@@ -37,8 +37,10 @@ const OwnerUser = "owner"
 // Limits are the xbind-side rate limits. Tile bounds POST /notify per
 // calling tile (a backend) or per tile and person (a frontend or terminal,
 // which notify only the person using them — a bucket of their own, so a
-// reader can't exhaust the backend's); User what every tile together sends
-// one user; Agent what agent sessions send one user and Session what one
+// reader can't exhaust the backend's); past it, TileQuiet more (the same
+// keys) are stored quiet and never pushed, and past both a call is
+// refused (flood.go; a zero TileQuiet refuses past Tile); User what every
+// tile together sends one user; Agent what agent sessions send one user and Session what one
 // session raises — a budget of their own, so tiles cannot starve a
 // permission request; Test the user's own POST /push/test; Register the
 // user's POST /devices/push. User, Agent and Test count relay posts — a
@@ -48,18 +50,20 @@ const OwnerUser = "owner"
 // turn the app shows), ActivityPush the updates one activity gets (a state
 // change each; starts and ends are not counted — a turn has one of each).
 type Limits struct {
-	Tile, User, Agent, Session, Test, Register Rate
-	Activities, ActivityPush                   Rate
+	Tile, TileQuiet, User, Agent, Session, Test, Register Rate
+	Activities, ActivityPush                              Rate
 }
 
 // DefaultLimits are the limits when Options.Limits is zero.
 var DefaultLimits = Limits{
-	Tile:     Rate{PerHour: 120, Burst: 20},
-	User:     Rate{PerHour: 240, Burst: 40},
-	Agent:    Rate{PerHour: 240, Burst: 40},
-	Session:  Rate{PerHour: 120, Burst: 20},
-	Test:     Rate{PerHour: 60, Burst: 10},
-	Register: Rate{PerHour: 30, Burst: 10},
+	Tile: Rate{PerHour: 120, Burst: 20},
+	// the inbox's quiet budget for one source (inbox.DefaultBudgets.Quiet)
+	TileQuiet: Rate{PerHour: 120, Burst: 120},
+	User:      Rate{PerHour: 240, Burst: 40},
+	Agent:     Rate{PerHour: 240, Burst: 40},
+	Session:   Rate{PerHour: 120, Burst: 20},
+	Test:      Rate{PerHour: 60, Burst: 10},
+	Register:  Rate{PerHour: 30, Burst: 10},
 	// Live Activities (activity.go)
 	Activities:   Rate{PerHour: 240, Burst: 30},
 	ActivityPush: Rate{PerHour: 240, Burst: 30},
@@ -152,6 +156,7 @@ type Service struct {
 	st    *store
 	snd   *sender
 	tile  *limiter
+	quiet *limiter // past tile: stored quiet (flood.go); nil: refused
 	user  *limiter
 	agent *limiter
 	sess  *limiter
@@ -171,6 +176,7 @@ type Service struct {
 
 	mu   sync.Mutex
 	held map[string]*time.Timer // agent requests inside their grace period
+	told turnTold               // sessions whose turn notified their person (turntold.go)
 
 	lmu   sync.Mutex
 	turns map[string]*liveSession // agent sessions followed for Live Activities (activity.go)
@@ -223,7 +229,7 @@ func New(o Options) (*Service, error) {
 	}
 	s := &Service{o: o, st: st, held: map[string]*time.Timer{}, turns: map[string]*liveSession{}, done: make(chan struct{}), agents: map[string]*agentLive{},
 		actReg: newLimiter(o.Limits.Activities, o.Now), actPush: newLimiter(o.Limits.ActivityPush, o.Now), ended: map[string]endedRef{},
-		tile: newLimiter(o.Limits.Tile, o.Now), user: newLimiter(o.Limits.User, o.Now), agent: newLimiter(o.Limits.Agent, o.Now),
+		tile: newLimiter(o.Limits.Tile, o.Now), quiet: quietLimiter(o.Limits.TileQuiet, o.Now), user: newLimiter(o.Limits.User, o.Now), agent: newLimiter(o.Limits.Agent, o.Now),
 		sess: newLimiter(o.Limits.Session, o.Now), self: newLimiter(o.Limits.Test, o.Now), reg: newLimiter(o.Limits.Register, o.Now),
 		resolveLim: newLimiter(Rate{PerHour: 1200, Burst: 120}, o.Now)}
 	s.snd = newSender(s)
@@ -609,6 +615,7 @@ func tileBase(tile string) string {
 // answered later resolves its row. Never blocks.
 func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 	s.activityEvent(user, session, ev)
+	told := ev.Type == agent.EvTurnEnd && s.told.take(session) // any end takes it: the next turn starts unmarked (turntold.go)
 	switch ev.Type {
 	case agent.EvPermissionResolved, agent.EvElicitResolved:
 		// may release a held request, or resolve its row (below)
@@ -670,6 +677,9 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 		case "cancelled":
 			return // the user stopped it themselves
 		case "end_turn", "":
+			if told {
+				return // its own notify_user reached them and opens this session: each thing once (turntold.go)
+			}
 		case "error":
 			title, body = "Agent stopped — "+base, "The turn ended with an error."
 		default:

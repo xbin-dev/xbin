@@ -197,6 +197,11 @@ type Note struct {
 	Governance bool
 	// SourceTitle names the source in xbind's words ("N more from …").
 	SourceTitle string
+	// Flood: its sender is past the push plane's flood bound (D347,
+	// push.Limits.TileQuiet): stored quiet whatever it asked — never
+	// pushed, waiting for nobody, marked limited — with these words (the
+	// person's) as its why. "" none.
+	Flood string
 }
 
 // Result is what Add did.
@@ -215,7 +220,8 @@ type Result struct {
 	ToldLimited bool
 	// Push: the push plane may send it. Phase 1 keeps every push as it
 	// was: false only for a row the sender itself asked quiet, a source
-	// the person capped quiet or off (a muted tile, as before), and Off.
+	// the person capped quiet or off (a muted tile, as before), Off, and a
+	// row past its sender's flood bound (Note.Flood: refused before).
 	Push   bool
 	Counts Counts
 }

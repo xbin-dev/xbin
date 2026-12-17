@@ -1238,7 +1238,21 @@ What existing senders and apps see:
   same mutes.
 - **xbind's own pushes** — agent sessions' requests, questions and turn
   ends, scheduled jobs, partition and account notices, the workspace
-  agent's — go out as before; each is also a row.
+  agent's — go out as before; each is also a row. One exception: a tile
+  agent session's turn whose own `notify_user` reached its person at
+  `normal` or `important` ends without xbind's "Agent finished" row and
+  push beside it (one notification for one finish; a turn that ends in an
+  error is still said).
+- **Past its call limit, a tile's notification is kept quiet.** Over 120
+  calls an hour (20 at once) a tile was refused (429: nothing stored or
+  pushed). Now up to 120 more an hour are stored as quiet rows — never
+  pushed, no badge — answered 202 `{level: "quiet", limited: true, why}`;
+  only past those is it refused (429 + `Retry-After`, as before). Nothing
+  a tile got before is taken away: what was refused may now be kept. A
+  tile that retried after `ErrNotifyRateLimited` now gets no error for
+  those (`NotifyUserResult` says `Limited`, `Why`), so it doesn't send them
+  again: they are in the inbox, quiet, not pushed later. An xbind without
+  the inbox refuses past the limit as before.
 - **An old app** ignores the payload's new fields (`id`, `level`, `group`,
   `badge`) and taps open the same links. It gets no new kind of push: the
   clearing push `inbox.clear` goes only to a registration that lists the

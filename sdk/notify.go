@@ -73,14 +73,20 @@ type NotifyResult struct {
 	// budget lowered it (back off).
 	Level   string
 	Limited bool
+	// Why says, in xbind's words with the numbers, why it was stored
+	// lower than asked, when xbind's flood bound for this tile did it
+	// (stored quiet, never pushed); "" otherwise and on an older xbind.
+	Why string
 	// Suppressed: sent from a deployment that isn't the tile's primary,
 	// which never notifies (it is listed as would-notify).
 	Suppressed bool
 }
 
-// ErrNotifyRateLimited is returned (wrapped) when xbind refused a
-// notification over this tile's limit; try again later. (Over a person's
-// limit a notification is dropped quietly, never refused.)
+// ErrNotifyRateLimited is returned (wrapped, with xbind's words) when
+// xbind refused a notification: past this tile's flood bound and the quiet
+// room after it — or, on an older xbind or one without the inbox, past the
+// bound alone; try again later. (Over a person's limit a notification is
+// dropped quietly, never refused.)
 var ErrNotifyRateLimited = errors.New("xbin: too many notifications")
 
 // NotifyUser notifies a person (POST /api/xbin/notify) — for moments that
@@ -138,6 +144,7 @@ func NotifyUserResult(ctx context.Context, n UserNotification) (NotifyResult, er
 			ID         string `json:"id"`
 			Level      string `json:"level"`
 			Limited    bool   `json:"limited"`
+			Why        string `json:"why"`
 			Suppressed bool   `json:"suppressed"`
 		}
 		_ = json.Unmarshal(msg, &out)

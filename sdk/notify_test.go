@@ -103,7 +103,7 @@ func TestNotifyInboxFieldsAndResolve(t *testing.T) {
 		switch {
 		case r.URL.Path == "/api/xbin/notify":
 			w.WriteHeader(202)
-			_, _ = w.Write([]byte(`{"ok":true,"id":"n_0123456789abcdefghij","level":"normal","limited":true}`))
+			_, _ = w.Write([]byte(`{"ok":true,"id":"n_0123456789abcdefghij","level":"normal","limited":true,"why":"past the flood bound"}`))
 		case r.URL.Path == "/api/xbin/notify/resolve" && on:
 			_, _ = w.Write([]byte(`{"ok":true}`))
 		default: // an xbind without the route
@@ -125,7 +125,7 @@ func TestNotifyInboxFieldsAndResolve(t *testing.T) {
 	exp := time.Unix(1797427200, 0)
 	res, err := NotifyUserResult(ctx, UserNotification{User: "alice", Title: "t", CollapseID: "needs:42", Level: NotificationImportant,
 		Group: "c=42", GroupTitle: "Plan", Expires: exp, Needs: true})
-	if err != nil || res.ID != "n_0123456789abcdefghij" || res.Level != "normal" || !res.Limited || res.Suppressed {
+	if err != nil || res.ID != "n_0123456789abcdefghij" || res.Level != "normal" || !res.Limited || res.Why != "past the flood bound" || res.Suppressed {
 		t.Fatalf("result: %+v %v", res, err)
 	}
 	if err := ResolveNotification(ctx, "", "needs:42", NotificationResolved); err != nil {
