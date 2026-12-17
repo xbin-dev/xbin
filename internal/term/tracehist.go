@@ -104,7 +104,7 @@ func (m *Manager) HistoryTrace(p auth.Principal, h HistoryScope, id string) (tra
 	if meta.ACPSessionID == "" {
 		return nil, tracewire.Errorf(tracewire.Gone, "this session never opened a conversation of its own: nothing was sent to a model")
 	}
-	if why := m.ResumeGone(p, meta); why != "" {
+	if why := m.TraceHeld(p, meta); why != "" { // the home rule a resume meets (resumehome.go), said as a read's (tracehold.go)
 		return nil, tracewire.Errorf(tracewire.Gone, why)
 	}
 	return histTrace{m: m, p: p, meta: meta, fromPart: fromPart}, nil

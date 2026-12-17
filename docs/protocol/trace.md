@@ -1664,8 +1664,14 @@ GET    /agent/history/<id>/trace/<read>
                                    API, its database read-only), kept 60 s
                                    after the last read; 410 gone when the
                                    home it ran on can't be had now (the
-                                   history row's resumeGone says why) or
-                                   no longer holds the conversation. A
+                                   rule the history row's resumeGone
+                                   applies; the error says, for a read,
+                                   what is held — the trace and the
+                                   analyses kept of it, not deleted —, why,
+                                   and what the person does to read it
+                                   again: trust the tile's source, or that
+                                   home in use again) or no longer holds
+                                   the conversation. A
                                    coding agent's: the connector's capture
                                    kept with the history; any other 501
 GET    /agent/history/<id>/trace/call/<n>

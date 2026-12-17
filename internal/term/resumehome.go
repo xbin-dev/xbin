@@ -95,31 +95,60 @@ func (m *Manager) ResumeGone(p auth.Principal, meta HistoryMeta) string {
 // ResumeJudge is ResumeGone for several of p's entries (a listing): where
 // the home is kept is looked up once, the home rule once per tile.
 func (m *Manager) ResumeJudge(p auth.Principal) func(HistoryMeta) string {
+	held := m.homeHeldJudge(p)
+	return func(meta HistoryMeta) string {
+		h, ok := held(meta)
+		if !ok {
+			return ""
+		}
+		lost := h.name + " keeps its own copy of the conversation in the home the session ran on, and only resumes from it there: "
+		kept := ". xbin's own record of the conversation is kept (its transcript, in Recent sessions): start a new session, with a brief that carries what matters from it."
+		if h.moved != "" {
+			return lost + h.moved + kept
+		}
+		return lost + "it ran on your own home, and a session on " + h.tile + " gets the tile's own fresh home now (" + h.fresh + ")" + kept
+	}
+}
+
+// homeHeld is why the home a past session ran on can't be had now: moved
+// (the person's home is another one now: why, and whether it is their
+// encrypted one kept while encrypting homes is switched off), or fresh (a
+// session on tile gets the tile's fresh home: why), with its coding
+// agent's name. A resume and a read of what the session kept there (its
+// trace and the analyses kept of it) are refused alike; each says it in
+// its own words (ResumeJudge, TraceHeld).
+type homeHeld struct {
+	name, moved, tile, fresh string
+	reverted                 bool
+}
+
+// homeHeldJudge judges several of p's entries: where the home is kept is
+// looked up once, the home rule once per tile. ok false: nothing is held.
+func (m *Manager) homeHeldJudge(p auth.Principal) func(HistoryMeta) (homeHeld, bool) {
 	var now *homeNow
 	fresh := map[string]string{} // tile → why a new session there gets the tile's fresh home ("": it doesn't)
-	return func(meta HistoryMeta) string {
+	return func(meta HistoryMeta) (homeHeld, bool) {
 		if !meta.Loadable || meta.ACPSessionID == "" {
-			return ""
+			return homeHeld{}, false
 		}
 		if now == nil {
 			n := m.homeNowOf(p)
 			now = &n
 		}
-		name := "Its coding agent"
+		h := homeHeld{name: "Its coding agent"}
 		if prov, ok := agent.Lookup(meta.Provider); ok {
-			name = prov.Name
+			h.name = prov.Name
 		}
-		lost := name + " keeps its own copy of the conversation in the home the session ran on, and only resumes from it there: "
-		kept := ". xbin's own record of the conversation is kept (its transcript, in Recent sessions): start a new session, with a brief that carries what matters from it."
 		if why := resumeHomeMoved(meta, *now); why != "" {
-			return lost + why + kept
+			h.moved, h.reverted = why, now.reverted
+			return h, true
 		}
 		if keepsHome(meta.Home) {
-			return "" // a resume stays on the tile's fresh home it ran on (OpenAgentWith)
+			return homeHeld{}, false // a resume stays on the tile's fresh home it ran on (OpenAgentWith)
 		}
 		tile, bad := m.sessionTile(meta.Cwd)
 		if bad != "" || tile == "" {
-			return ""
+			return homeHeld{}, false
 		}
 		why, seen := fresh[tile]
 		if !seen {
@@ -128,15 +157,14 @@ func (m *Manager) ResumeJudge(p auth.Principal) func(HistoryMeta) string {
 			}
 			fresh[tile] = why
 		}
-		if why != "" {
-			return lost + "it ran on your own home, and a session on " + tile + " gets the tile's own fresh home now (" + why + ")" + kept
+		if why == "" {
+			return homeHeld{}, false
 		}
-		return ""
+		h.tile, h.fresh = tile, why
+		return h, true
 	}
 }
 
-// resumeHomeMoved is why the home meta's session ran on is not where a
-// home is kept now ("" when it is, or when that can't be told).
 func resumeHomeMoved(meta HistoryMeta, now homeNow) string {
 	const replaced = "it ran on your unencrypted home, which "
 	day := func(ms int64) string { return time.UnixMilli(ms).UTC().Format("2006-01-02") }
