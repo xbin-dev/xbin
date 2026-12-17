@@ -460,6 +460,13 @@ per person. Over a budget the call goes `quiet` — over an important one,
 `normal` — and the answer says which budget, with its numbers. A call xbind
 refused costs nothing.
 
+**One finish, one notification.** A turn whose `notify_user` reached the
+person at `normal` or `important` raises no automatic "Agent finished" row
+of xbind's beside it when it ends: the agent's own opens the same session.
+One that went `quiet` (asked so, or lowered by a budget or the person's
+cap) or was not sent leaves xbind's as before, and a turn that ends in an
+error or another stop reason is still said.
+
 **The answer** says what was sent: `Sent to <person> as <level>.` or `Kept
 in <person>'s inbox as quiet…` — then, when the level is lower than asked,
 why (this budget, xbind's budget for the tile, or the person's settings) —

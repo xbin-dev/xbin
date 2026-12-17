@@ -457,8 +457,9 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	// a tile agent session's notify_user, through the door (door.go): it
 	// opens the session and joins its group — the person and the rest were
 	// judged above as its terminal's own POST /notify
-	if d, ok := doorOf(r, p, tile); ok {
-		n.link, grp = "agent/"+d.session, s.sessionGroup(d.session, tile)
+	door, isDoor := doorOf(r, p, tile)
+	if isDoor {
+		n.link, grp = "agent/"+door.session, s.sessionGroup(door.session, tile)
 	}
 	if body.CollapseID != "" {
 		n.collapse = "tile:" + tile + ":" + body.CollapseID
@@ -469,6 +470,9 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	res, n.row, _ = s.addRow(inbox.Note{User: user, Sender: inbox.SenderTile, Tile: tile, Group: grp, Ref: body.CollapseID,
 		Kind: n.kind, Title: title, Body: body.Body, Link: n.link, Level: lvl, Needs: body.Needs, Expires: exp,
 		SourceTitle: tileBase(tile)})
+	if isDoor && s.reachedAt(res, lvl) {
+		s.told.mark(door.session) // its turn's end raises no "Agent finished" (turntold.go)
+	}
 	if !res.Push || s.o.Inbox != nil && !res.Stored && s.muted(user, tile) {
 		accepted()
 		return

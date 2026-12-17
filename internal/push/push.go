@@ -171,6 +171,7 @@ type Service struct {
 
 	mu   sync.Mutex
 	held map[string]*time.Timer // agent requests inside their grace period
+	told turnTold               // sessions whose turn notified their person (turntold.go)
 
 	lmu   sync.Mutex
 	turns map[string]*liveSession // agent sessions followed for Live Activities (activity.go)
@@ -609,6 +610,7 @@ func tileBase(tile string) string {
 // answered later resolves its row. Never blocks.
 func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 	s.activityEvent(user, session, ev)
+	told := ev.Type == agent.EvTurnEnd && s.told.take(session) // any end takes it: the next turn starts unmarked (turntold.go)
 	switch ev.Type {
 	case agent.EvPermissionResolved, agent.EvElicitResolved:
 		// may release a held request, or resolve its row (below)
@@ -670,6 +672,9 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 		case "cancelled":
 			return // the user stopped it themselves
 		case "end_turn", "":
+			if told {
+				return // its own notify_user reached them and opens this session: each thing once (turntold.go)
+			}
 		case "error":
 			title, body = "Agent stopped — "+base, "The turn ended with an error."
 		default:

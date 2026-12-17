@@ -3,6 +3,7 @@ package boot
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/inbox"
 	"github.com/xbin-dev/xbin/internal/push"
@@ -13,7 +14,10 @@ import (
 // scripted agent calling it from a session whose network scope is none.
 // The row lands in the session's person's inbox (the owner token's
 // session: "owner"), opening the session, in its group, at the level
-// asked; a key's second call replaces it; the session is offered it.
+// asked; a key's second call replaces it; the session is offered it. A
+// turn whose notify_user reached its person raises no automatic "Agent
+// finished" row beside it (D347, push/turntold.go); a turn that notified
+// nobody does.
 // (The same token's own POST /notify links the tile: internal/push
 // TestDoorMarkerIsTheSessions.)
 func TestDoorNotifyEndToEnd(t *testing.T) {
@@ -60,5 +64,25 @@ func TestDoorNotifyEndToEnd(t *testing.T) {
 	// the tools the session is offered name it
 	if text := x.door(t, id, "tile_status", `{}`); !strings.Contains(text, "notify_user") {
 		t.Fatalf("tools offered: %q", text)
+	}
+	// that third turn notified nobody: its end is xbind's row — the first one of the session's, as the two
+	// turns before it (each with its notify_user) raised none (their ends' events came before this one's)
+	var turn []inbox.Row
+	x.poll(10*time.Second, func() bool {
+		x.st.Push.Flush()
+		p, err := x.st.Inbox.List(push.OwnerUser, inbox.Query{View: inbox.ViewAll, Limit: inbox.MaxLimit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		turn = turn[:0]
+		for _, r := range p.Items {
+			if r.Sender == inbox.SenderXbin && r.Kind == push.KindAgentTurn && r.Link == "agent/"+id {
+				turn = append(turn, r)
+			}
+		}
+		return len(turn) > 0
+	})
+	if len(turn) != 1 || turn[0].Count != 1 {
+		t.Fatalf("xbind's turn-end rows of the session: %+v", turn)
 	}
 }
