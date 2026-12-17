@@ -208,6 +208,7 @@ struct OwnLoginChip: View {
             Image(systemName: "person.crop.circle").accessibilityHidden(true)
         }
             .font(.caption)
+            .multilineTextAlignment(.leading) // (a row's Button centres its lines otherwise)
             .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(XbinColor.muted)
             .accessibilityIdentifier("coding-agent-own")

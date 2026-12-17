@@ -101,7 +101,9 @@ extension E2E {
     /// label's place (XbinCodingAgentSettingsTests' rule).
     func setSwitch(_ sw: XCUIElement, _ on: Bool, file: StaticString = #filePath, line: UInt = #line) {
         let want = on ? "1" : "0"
-        if !(sw.exists && hittableInWindow(sw)) { _ = revealInList(sw) }
+        // (a Form's lower sections aren't made until they scroll in: up until it is there and in the window)
+        var n = 0
+        while !(sw.exists && hittableInWindow(sw)), n < 10 { app.swipeUp(velocity: .slow); n += 1 }
         guard (sw.value as? String) != want else { return }
         // the knob first (a tap on the row's middle lands on the label, which a Form's switch doesn't take)
         sw.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()

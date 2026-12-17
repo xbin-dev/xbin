@@ -55,7 +55,7 @@ enum HiddenShell {
             case .message(.text(let s)):
                 guard let j = try? JSONValue(parsing: Data(s.utf8)), let op = j["op"]?.stringValue else { return }
                 if op == "session" { socket?.send(.binary(Array("\(line); exit\r".utf8))) }
-                else if op == "exit" { end(.success(HiddenShell.lastLine(text))) }
+                else if op == "exit" { end(.success(HiddenShell.lastLine(text, ran: line))) }
             case .closed(let why):
                 if case .refused(let status, _) = why { end(.failure(Failure.refused(status))) } else { end(.failure(Failure.closed)) }
             }
@@ -71,9 +71,13 @@ enum HiddenShell {
         }
     }
 
-    /// The last non-empty line, terminal escapes stripped.
-    nonisolated static func lastLine(_ s: String) -> String {
+    /// The last line the command printed, terminal escapes stripped: not the
+    /// shell's own "exit" as it goes, nor the echo of the line typed (a shell
+    /// in a sandbox says both after the command's output).
+    nonisolated static func lastLine(_ s: String, ran line: String = "") -> String {
         let plain = s.replacingOccurrences(of: "\u{1B}\\[[0-9;?]*[A-Za-z]", with: "", options: .regularExpression)
-        return plain.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
+        let typed = "\(line); exit"
+        return plain.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .last { !$0.isEmpty && $0 != "exit" && !(!line.isEmpty && $0.hasSuffix(typed)) } ?? ""
     }
 }
