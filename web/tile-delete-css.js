@@ -2,7 +2,8 @@
  * tile-delete-css.js — the styles of deleting a tile's surfaces (D351), as
  * text, lit-free: the shell's Delete… dialog (/vendor/bx-tile-delete.js),
  * the sheets of the admin console's Deleted tiles tab and of a person's
- * partitions page (/vendor/bx-tiles-deleted.js) and that tab's table.
+ * partitions page (/vendor/bx-tiles-deleted.js), that tab's table, and the
+ * page /xbin/deleted around it (/vendor/deleted-page.js).
  *
  * Every colour, size and font is a --bx-* token with Concrete Night's value
  * as its fallback (docs/theme-tokens.md); 4 px grid; square corners. A
@@ -88,6 +89,19 @@ label.chk { display: flex; gap: 8px; align-items: center; margin: 12px 0 4px; cu
 .when.soon .rel { color: ${F.warn}; }
 `;
 
+// the page /xbin/deleted (deleted-page.js): a header, a lead line, the list — dense, the phone's gutter under 600 px
+export const tdPageCssText = `
+:host { display: block; box-sizing: border-box; max-width: 1280px; margin: 0 auto; padding: 16px 24px; color: ${F.text}; ${F.ui} }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 4px; }
+header h1 { display: inline-flex; align-items: center; gap: 8px; margin: 0; ${F.title} }
+header .grow { flex: 1; }
+header a { display: inline-flex; align-items: center; gap: 4px; ${F.meta} }
+.lead { margin: 0 0 12px; color: ${F.muted}; max-width: 90ch; }
+.skel { display: grid; gap: 8px; margin: 8px 0; }
+.skel i { display: block; height: 14px; background: ${F.panel2}; border-radius: ${F.r}; }
+@media (max-width: 600px) { :host { padding: 12px 16px; } }
+`;
+
 // the modal: the shell's Delete… dialog and every sheet
 export const tdModalCssText = `
 :host { position: fixed; inset: 0; z-index: 4000; }
@@ -138,5 +152,17 @@ tr.more > td { padding: 8px 8px 12px 32px; background: ${F.panel2}; }
   .wide { display: none; }
   td.acts { white-space: normal; text-align: left; }
   td.acts > button { margin: 2px 4px 2px 0; }
+}
+/* a phone (/xbin/deleted at 390 px): a record's cells flow, its acts on a line of their own — nothing scrolls sideways */
+@media (max-width: 600px) {
+  table, tbody { display: block; }
+  tr:has(> th) { display: none; }
+  tr.rec { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; border-bottom: 1px solid ${F.border}; }
+  tr.rec > td { box-sizing: border-box; border-bottom: 0; padding: 4px; }
+  tr.rec.hit { background: ${F.hover}; }
+  tr.rec > td.tile { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  tr.rec > td.acts { flex: 1 0 100%; padding: 0 4px 4px 28px; }
+  tr.more, tr.more > td, tr:has(> td.empty), tr > td.empty { display: block; }
+  tr.more > td { padding: 8px 8px 12px 12px; }
 }
 `;

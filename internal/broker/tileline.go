@@ -271,14 +271,15 @@ func (b *Broker) previewTileDelete(p auth.Principal, op delegation.ChangeOp, pla
 	if dp.BackupKeys > 0 {
 		pv.Effects = append(pv.Effects, fmt.Sprintf("its %s held with it: its archived backups become unreadable when it is wiped", countOf(dp.BackupKeys, "backup key is", "backup keys are")))
 	}
+	where := deletedWhereFor(b.IsAdmin(p)) // (a place this person can open: nx-fix-b B2)
 	pv.Effects = append(pv.Effects,
-		fmt.Sprintf("held %d days, then its data is wiped: until then a workspace admin or its managers restore it in place (the admin console's Deleted tiles, or bx tile restore)", days),
+		fmt.Sprintf("held %d days, then its data is wiped: until then a workspace admin or its managers restore it in place (%s)", days, where),
 		"the path "+tile+" is free at once: a new tile there starts with nothing of this one")
 	for _, k := range dp.Kept {
 		pv.Effects = append(pv.Effects, "not touched: "+k)
 	}
 	pv.Warnings = append(pv.Warnings, dp.Warnings...)
-	pv.UndoByHand = fmt.Sprintf("restoring %s is a workspace admin's or its managers', within %d days of the delete: the admin console's Deleted tiles, or bx tile restore", tile, days)
+	pv.UndoByHand = fmt.Sprintf("restoring %s is a workspace admin's or its managers', within %d days of the delete: %s", tile, days, where)
 	return pv, nil
 }
 

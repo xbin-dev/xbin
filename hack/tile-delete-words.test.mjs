@@ -195,7 +195,7 @@ test('a record\'s state, countdown and acts', () => {
   const rec = (over) => ({ id: 'd1', tile: 'apps/x', state: 'deleted', wipesAt: iso(NOW + 5 * D), ...over });
   const held = recordView(rec(), NOW);
   assert.deepEqual([held.state, held.word, held.tone], ['held', 'held', ''], 'an xbind without the wipe: held until its date');
-  assert.deepEqual(held.acts, { restore: true, archive: true, postpone: true, wipe: true });
+  assert.deepEqual(held.acts, { restore: true, archive: true, mine: false, postpone: true, wipe: true });
   const sched = recordView(rec({ wipe: { at: iso(NOW + 12 * H), state: 'scheduled' } }), NOW);
   assert.deepEqual([sched.state, sched.tone], ['scheduled', 'warn'], 'the last day is tinted');
   assert.equal(sched.wipeAt, iso(NOW + 12 * H), 'the wipe\'s own date wins');
@@ -204,12 +204,18 @@ test('a record\'s state, countdown and acts', () => {
   assert.match(grace.detail, /overdue when xbind started .*waits 24 hours/);
   const wiping = recordView(rec({ wipe: { at: iso(NOW), state: 'wiping' } }), NOW);
   assert.equal(wiping.working, true);
-  assert.deepEqual(wiping.acts, { restore: false, archive: false, postpone: false, wipe: false }, 'nothing is offered while it wipes');
+  assert.deepEqual(wiping.acts, { restore: false, archive: false, mine: false, postpone: false, wipe: false }, 'nothing is offered while it wipes');
   const failed = recordView(rec({ wipe: { at: iso(NOW), state: 'failed', error: 'the archiver refused the erase' } }), NOW);
   assert.deepEqual([failed.state, failed.tone, failed.detail], ['wipe-failed', 'danger', 'the archiver refused the erase']);
   assert.equal(recordView(rec({ state: 'restoring' }), NOW).working, true);
   assert.equal(recordView(rec({ state: 'failed', error: 'x' }), NOW).acts.restore, false);
   assert.equal(recordView(rec({ archive: { available: false } }), NOW).acts.archive, false);
+  // nx-fix-b B2: /xbin/deleted shows a person only what xbind allows them
+  const mgr = recordView(rec({ archive: { available: false, mine: true } }), NOW, { admin: false });
+  assert.deepEqual(mgr.acts, { restore: true, archive: false, mine: true, postpone: false, wipe: false }, 'a manager who is no admin: restore, and their own data');
+  const own = recordView({ id: 'd2', tile: 'apps/x', state: 'deleted', mine: true, wipe: { at: iso(NOW + 5 * D), state: 'scheduled' }, archive: { available: false, mine: true } }, NOW, { admin: false });
+  assert.deepEqual(own.acts, { restore: false, archive: false, mine: true, postpone: false, wipe: false }, 'a record shown for the person\'s own data: its download alone');
+  assert.equal(recordView(rec({ archive: { available: true } }), NOW, { admin: false }).acts.archive, true, 'what the record says is theirs');
   assert.match(recordView(rec({ restoreError: 'apps/x is taken' }), NOW).detail, /last restore was refused: apps\/x is taken/);
   assert.equal(gpgOffered(rec()), false);
   assert.equal(gpgOffered(rec({ archive: { available: true, recipient: true } })), true);

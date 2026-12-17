@@ -856,7 +856,10 @@ People are told through their inbox (sender `xbin`, group
 `xbin/deleted/<id>`, docs/protocol/notifications.md), each once: the
 workspace's admins, the root token's inbox and the tile's recorded managers
 at the delete (kind `tile.deleted`, "wiped on <date>", link
-`c/tiles/admin/#deleted=<id>`), a day before the wipe (`tile.wipe-soon`,
+`c/tiles/admin/#deleted=<id>` for an admin, `xbin/deleted#deleted=<id>` —
+the deleted tiles page, below — for a manager who is no admin, each row's
+words naming that place and only the acts that are the reader's), a day
+before the wipe (`tile.wipe-soon`,
 important), when a wipe waits its 24 hours after a start
 (`tile.wipe-grace`, important), on a failed wipe (`tile.wipe-failed`,
 important, waiting on them; resolved once the wipe ends) and after it
@@ -874,8 +877,16 @@ that re-applies every offered binding and grant the person may, and says
 which are left for a workspace admin — for as
 long as the record stands; the admin console's **runtime → deleted
 tiles** (`#deleted=<id>` opens a record: the link of xbind's inbox rows
-about it); `bx tile delete | deleted | restore | wipe | postpone |
-archive` ([bx.md](/docs/bx.md) §Deleting a tile).
+about it, for an admin); **`/xbin/deleted`**, xbind's deleted tiles page
+(protocol/core.md), for everyone — the place a tile's manager who is no
+admin restores it once the Undo notice is gone: the records `GET
+/tiles/deleted` gives them, each with the acts the routes above allow them
+(Restore; Download my data where their partition data is in it; for a
+workspace admin also Download…, Postpone… and Wipe now…), `#deleted=<id>`
+opening one (the link of xbind's inbox rows and words for such a manager),
+served by xbind alone, so it works whatever the workspace's shell; `bx
+tile delete | deleted | restore | wipe | postpone | archive`
+([bx.md](/docs/bx.md) §Deleting a tile).
 
 ## Tile reports
 

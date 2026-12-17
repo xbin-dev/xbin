@@ -16,12 +16,15 @@
 //   5. the components list finds a switched-off tile ("switched off"), with
 //      Enable
 //   6. an xbind without the wipe's routes: each control says so
+//   7. /xbin/deleted (nx-fix-b B2), xbind's page of the same list: an admin
+//      gets every act on a record; dev1, its manager who is no admin,
+//      Restore alone, and the lead line that says what is theirs
 // Until the wipe (D352) merges, its routes and fields are STOOD IN FOR here
 // (page.route), and every check that leans on one says STANDIN: rerun the
 // pass on the merged branch — it uses the real routes when they answer.
 const { URL, sleep, login, closeCtx, settle, shot, checker, waitSel } = require('../lib');
 
-const T1 = 'apps/addel1', T2 = 'apps/addel2', T3 = 'apps/addel3', CONS = 'apps/addelcons';
+const T1 = 'apps/addel1', T2 = 'apps/addel2', T3 = 'apps/addel3', T4 = 'apps/addel4', CONS = 'apps/addelcons';
 
 // the tab's testApi: t is <bx-admin-deleted>.testApi() (null until loaded)
 const td = (page, fn, arg) => page.evaluate(([src, a]) => {
@@ -267,6 +270,34 @@ async function adminDeleted(browser) {
   await sleep(800);
   check(mine.length === 1 && mine[0].body.part === 'mine' && !mine[0].body.password, `STANDIN: Download my data asks for part "mine" (${JSON.stringify(mine[0]?.body)})`);
   await closeCtx(dev.ctx, dev.page);
+
+  // ---- 7. /xbin/deleted: the same list as xbind's page, each viewer's acts ----
+  const c4 = await api('POST', '/create', { path: T4, owner: 'org:devs', title: T4 });
+  if (c4.status >= 300 && !/exists/.test(c4.text)) throw new Error(`create ${T4}: ${c4.status} ${c4.text}`);
+  let id4 = '';
+  for (let i = 0; i < 50 && !id4; i++) { const r = await api('POST', '/tiles/delete', { tile: T4, confirm: T4 }); if (r.status === 200) id4 = r.body.id; else await sleep(200); }
+  check(!!id4, `${T4} deleted`);
+  const dpOf = (pg) => (fn, arg) => pg.evaluate(([src, a]) => new Function('t', 'arg', `return (${src})(t, arg)`)(document.querySelector('bx-deleted-page')?.testApi?.() ?? null, a), [fn.toString(), arg ?? null]);
+  const actsOn = async (pg, id, who) => {
+    const dp = dpOf(pg);
+    await pg.goto(`${URL}/xbin/deleted#deleted=${id}`);
+    for (let i = 0; i < 150; i++) { if (await dp((t, x) => t?.list()?.state === 'ready' && t.list().hit === x, id).catch(() => false)) break; await sleep(100); }
+    const acts = await dp((t) => t?.list()?.acts ?? []);
+    return { acts: acts.filter((a) => a.startsWith(`${id}:`)).map((a) => a.slice(id.length + 1)).sort().join(','), admin: await dp((t) => t?.admin), who };
+  };
+  const a7 = await actsOn(page, id4, 'admin');
+  check(a7.admin === true && a7.acts === 'archive,postpone,restore,wipe', `/xbin/deleted for a workspace admin: every act (${JSON.stringify(a7)})`);
+  const dev7 = await login(browser, 'dev1', 'devpass123', { viewport: { width: 1440, height: 900 } });
+  const d7 = await actsOn(dev7.page, id4, 'dev1');
+  check(d7.admin === false && d7.acts === 'restore', `/xbin/deleted for its manager who is no admin: Restore alone (${JSON.stringify(d7)})`);
+  check(/managed/.test(await dev7.page.locator('bx-deleted-page [data-lead]').innerText()), 'the lead line says what is theirs');
+  await shot(dev7.page, 'deleted-page-manager-1440-dark', { fullPage: false });
+  await dev7.page.setViewportSize({ width: 390, height: 844 });
+  await settle(dev7.page);
+  check(await dev7.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '/xbin/deleted at 390 px: nothing scrolls sideways');
+  await shot(dev7.page, 'deleted-page-manager-390-dark', { fullPage: false });
+  await closeCtx(dev7.ctx, dev7.page);
+  await api('POST', `/tiles/deleted/${id4}/restore`, {});
 
   await closeCtx(ctx, page);
   done();

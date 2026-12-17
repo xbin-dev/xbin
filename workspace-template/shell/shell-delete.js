@@ -105,7 +105,7 @@ export function deletedWords(s, path) {
   if (!r || !d.m) return '';
   const by = d.m.byWords(r.by), on = d.m.dateWords(r.wipe?.at || r.wipesAt);
   return `The tile ${path} was deleted on ${d.m.dateWords(r.committed || r.at)} by ${by}. It can be restored in place until ${on}`
-    + (s._isAdmin ? ': the admin console’s Deleted tiles.' : ', by a workspace admin or its managers.');
+    + (s._isAdmin ? ': the admin console’s Deleted tiles.' : ', by a workspace admin or its managers: Deleted tiles, /xbin/deleted.');
 }
 
 export function openDelete(s, path) {

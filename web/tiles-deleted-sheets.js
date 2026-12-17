@@ -275,7 +275,7 @@ export class BxDeletedSheet extends LitElement {
       get kind() { return el.kind; },
       get state() { return el._st; },
       get error() { return el._err; },
-      get rows() { return el._rows.map((r) => ({ kind: r.kind, checked: r.checked, body: r.body, text: r.text })); },
+      get rows() { return el._rows.map((r) => ({ kind: r.kind, checked: r.checked, body: r.body, text: r.text, of: r.of ?? '', needsAdmin: !!r.needsAdmin, line: r.line ?? null })); },
       get results() { return el._res; },
       get password() { return el._pw; },
       get shownPassword() { return el._shown; },

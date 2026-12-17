@@ -98,7 +98,7 @@ export const DANGER = Object.freeze({
   type: (item) => `Type ${dangerTile(item)} to delete it`,
   tick: (item) => `Yes, disable ${dangerTile(item)}`,
   stays: (item) => (item && item.kind === 'tile.delete'
-    ? 'It is held for 7 days after you delete it: until then a workspace admin or its managers restore it — the admin console’s Deleted tiles, or bx tile restore.'
+    ? 'It is held for 7 days after you delete it: until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore.'
     : 'Nothing is deleted or unbound: a workspace admin turns it back on in the admin console.'),
   button(cs, given = {}, others = 0) {
     const done = dangerOf(cs).filter((it) => dangerConfirmed(it, given[it.n]));
@@ -127,5 +127,6 @@ export function dangerText(item) {
   const o = item.out || {};
   const at = typeof o.wipesAt === 'string' && !Number.isNaN(Date.parse(o.wipesAt)) ? new Date(o.wipesAt) : null;
   const when = at ? `until ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'for 7 days';
-  return `Deleted. It is held ${when}; until then a workspace admin or its managers restore it: the admin console’s Deleted tiles, or bx tile restore${o.id ? ` ${o.id}` : ''}.`;
+  // (a place every reader can open: the deleted tiles page; the console is an admin's alone — nx-fix-b B2)
+  return `Deleted. It is held ${when}; until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore${o.id ? ` ${o.id}` : ''}.`;
 }

@@ -103,7 +103,7 @@ public enum DangerWords {
     /// What stays, and how it comes back.
     public static func stays(_ item: AdminChangeSet.Item?) -> String {
         item?.kind == "tile.delete"
-            ? "It is held for 7 days after you delete it: until then a workspace admin or its managers restore it — the admin console’s Deleted tiles, or bx tile restore."
+            ? "It is held for 7 days after you delete it: until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore."
             : "Nothing is deleted or unbound: a workspace admin turns it back on in the admin console."
     }
 
@@ -148,7 +148,7 @@ public enum DangerWords {
             when = "until \(f.string(from: at)) UTC"
         }
         let id = o?["id"]?.stringValue ?? ""
-        return "Deleted. It is held \(when); until then a workspace admin or its managers restore it: the admin console’s Deleted tiles, or bx tile restore\(id.isEmpty ? "" : " \(id)")."
+        return "Deleted. It is held \(when); until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore\(id.isEmpty ? "" : " \(id)")."
     }
 
     /// The lines a 409 `{changed: [n…], danger: true}` named, as

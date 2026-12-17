@@ -348,14 +348,20 @@ export function restoredLine(ans) {
 // ---- a record (GET /tiles/deleted) ----
 
 /**
- * recordView(rec, now) → how a Deleted tiles row reads:
+ * recordView(rec, now, {admin}) → how a Deleted tiles row reads:
  *   {state, word, tone: ''|warn|danger, working, detail, wipeAt, acts:
- *   {restore, archive, postpone, wipe}}
+ *   {restore, archive, mine, postpone, wipe}}
+ * The acts are what xbind allows the viewer (docs/protocol/tiles.md and
+ * tile-wipe.md): restore, a workspace admin or a recorded manager (never a
+ * record shown only for the viewer's own data in it, mine: true); archive,
+ * the whole tile's, where the record says it is available to them; mine,
+ * their own partition data in it; postpone and wipe, a workspace admin's
+ * (admin: true, the admin console's tab; /xbin/deleted says who views).
  * With the wipe (D352) a record carries wipe {at, overdueSince?, state:
  * scheduled|grace|wiping|failed, error?, shred}; without it (an xbind from
  * before the wipe) it is held until wipesAt, and nothing wipes it yet.
  */
-export function recordView(rec, now = Date.now()) {
+export function recordView(rec, now = Date.now(), { admin = true } = {}) {
   const w = rec?.wipe ?? null;
   const at = w?.at || rec?.wipesAt || '';
   const base = { wipeAt: at, working: false, tone: '', detail: '' };
@@ -376,10 +382,11 @@ export function recordView(rec, now = Date.now()) {
   if (!v.tone && held && at && soon(at, now)) v.tone = 'warn';
   const live = held && v.state !== 'wiping';
   v.acts = {
-    restore: live,
-    archive: live && rec?.archive?.available !== false,
-    postpone: live, // (an xbind without the route says so when asked)
-    wipe: live,
+    restore: live && rec?.mine !== true,
+    archive: live && rec?.mine !== true && (admin ? rec?.archive?.available !== false : rec?.archive?.available === true),
+    mine: live && rec?.archive?.mine === true,
+    postpone: live && admin, // (an xbind without the route says so when asked)
+    wipe: live && admin,
   };
   if (rec?.restoreError) v.detail = `${v.detail}; the last restore was refused: ${rec.restoreError}`;
   return v;

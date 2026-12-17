@@ -31,7 +31,9 @@ func TestWsDangerWords(t *testing.T) {
 	if got := wsDangerOutcome(applied); !strings.Contains(got, "deleted, as your person") || !strings.Contains(got, "on 23 Dec 2026, 09:00 UTC") ||
 		!strings.Contains(got, "bx tile restore d20261216T090000Z-0a1b2c3d") || !strings.Contains(got, "Deleted tiles") ||
 		// the person's own way back first: the admin console is a workspace admin's alone
-		!strings.Contains(got, "by your person with Undo on the notice") || !strings.Contains(got, "or by a workspace admin from the admin console") ||
+		!strings.Contains(got, "by your person with Undo on the notice") || !strings.Contains(got, "a workspace admin also from the admin console") ||
+		// once the notice is gone: the page every manager can open (nx-fix-b B2)
+		!strings.Contains(got, "or from their Deleted tiles page (/xbin/deleted)") ||
 		// who can wipe sooner — a real model told "there is no such thing" said nobody could
 		!strings.Contains(got, "only a workspace admin wipes it sooner") {
 		t.Errorf("an applied delete: %s", got)

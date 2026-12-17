@@ -684,6 +684,21 @@ GET  /xbin/trace                  the context debugger's page (D355,
                                  /xbin/partitions; its CSP adds worker-src
                                  'self' (the kit's module worker), and
                                  nothing else
+GET  /xbin/deleted                the deleted tiles page
+                                 (protocol/tiles.md §Deleting a tile):
+                                 xbind's own static page —
+                                 web/deleted.html as shipped, no
+                                 transform — the deleted tiles the
+                                 person may see (GET /tiles/deleted) with
+                                 the acts xbind allows them: restore,
+                                 their own data's download, and for a
+                                 workspace admin the archive, postpone
+                                 and wipe now; #deleted=<id> opens one
+                                 record. The surface for a tile's manager
+                                 who is no admin (the admin console isn't
+                                 theirs), whatever the workspace's shell.
+                                 Headers, sign-in and /vendor/ as
+                                 /xbin/partitions
 ANY  /api/<component-path>/<p>   → component backend (see below)
 ANY  /api/xbin/<p>              → xbind's own API (protocol.md §xbind API)
 ANY  /api/~<ticket>/<p>         → a path ticket's prefix of one tile's API

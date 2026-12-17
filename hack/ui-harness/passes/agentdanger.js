@@ -184,7 +184,7 @@ async function agentDanger(browser) {
     await page.click(`${DLG} button[data-danger-go]`);
     await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
     await page.waitForTimeout(2200); // (a negative: a deleted tile's results don't close themselves)
-    check(!!(await page.$(`${DLG} [role="dialog"][data-view="results"]`)) && /held until 2026-12-23 21:00 UTC; until then a workspace admin or its managers restore it: the admin console’s Deleted tiles, or bx tile restore d20261216T210000Z-0a1b2c3d/.test(await text(`${DLG} [data-danger-done]`)),
+    check(!!(await page.$(`${DLG} [role="dialog"][data-view="results"]`)) && /held until 2026-12-23 21:00 UTC; until then its managers restore it from Deleted tiles \(\/xbin\/deleted\), a workspace admin also from the admin console, or with bx tile restore d20261216T210000Z-0a1b2c3d/.test(await text(`${DLG} [data-danger-done]`)),
       `${at} the results say where it is restored, and stay open (${await text(`${DLG} [data-danger-done]`).catch(() => '')})`);
     await shot(page, `agent-danger-done${tag}`, { fullPage: false });
     await page.click(`${DLG} button[data-done]`);

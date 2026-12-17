@@ -14,7 +14,9 @@ package broker
 //   - after the wipe: the same, and the people whose partitions it held
 //
 // "Its admins" are the workspace's admins and the root token's inbox; "its
-// managers" the people recorded as its managers at the delete.
+// managers" the people recorded as its managers at the delete. Each reads
+// the place they can open: an admin the admin console's Deleted tiles, a
+// manager who is no admin xbind's page /xbin/deleted (nx-fix-b B2).
 
 import (
 	"fmt"
@@ -39,6 +41,10 @@ type TileNotice struct {
 	GroupTitle string
 	Important  bool
 	Needs      bool // waits on the person (a failure)
+	// mgrBody, mgrLink: what a recipient who is no workspace admin gets
+	// instead (its recorded managers: the admin console isn't theirs to
+	// open — the deleted tiles page is, nx-fix-b B2); "" keeps Body, Link.
+	mgrBody, mgrLink string
 }
 
 // rootTokenInbox is the root token's inbox (push.OwnerUser): the
@@ -70,6 +76,45 @@ func (b *Broker) tileNotices() *tileNoticeWiring {
 // deletedAdminLink is where the admin console shows a deleted tile (its
 // Deleted tiles tab, the record opened: the console reads #deleted=<id>).
 func deletedAdminLink(id string) string { return "c/tiles/admin/#deleted=" + id }
+
+// deletedPageLink is where a person who is no workspace admin finds a
+// deleted tile (nx-fix-b B2): xbind's page /xbin/deleted — the records they
+// may see, the acts they may take; #deleted=<id> opens one ("" id: the
+// page). An admin's link stays the console's tab (deletedAdminLink).
+func deletedPageLink(id string) string {
+	if id == "" {
+		return "xbin/deleted"
+	}
+	return "xbin/deleted#deleted=" + id
+}
+
+// The places, in words: an admin's, and everyone else's.
+const (
+	deletedAdminWords = "the admin console's Deleted tiles"
+	deletedPageWords  = "your Deleted tiles page (/xbin/deleted)"
+)
+
+// deletedWhereFor is where a person restores a deleted tile, in words: a
+// workspace admin's console tab, or the page anyone can open; bx either way.
+func deletedWhereFor(admin bool) string {
+	if admin {
+		return deletedAdminWords + ", or bx tile restore"
+	}
+	return deletedPageWords + ", or bx tile restore"
+}
+
+// noticeAdmin: user (an inbox) reads the admin's words and link — the root
+// token's inbox, or a workspace admin's.
+func (b *Broker) noticeAdmin(user string) bool {
+	if user == rootTokenInbox {
+		return true
+	}
+	if b.Users == nil {
+		return false
+	}
+	u, ok := b.Users.Get(user)
+	return ok && u.Role == users.RoleAdmin && !u.Disabled
+}
 
 // deletedMineLink is where a person downloads their own data of a deleted
 // tile: the partitions page, which lands on the card of the row's tile.
@@ -126,6 +171,10 @@ func (b *Broker) tell(rec *tiledelete.Record, what string, who []string, n TileN
 	for _, u := range who {
 		m := n
 		m.User = u
+		if !b.noticeAdmin(u) {
+			m.Body, m.Link = cmpOrStr(n.mgrBody, n.Body), cmpOrStr(n.mgrLink, n.Link)
+		}
+		m.mgrBody, m.mgrLink = "", ""
 		w.send(m)
 	}
 	return true
@@ -139,9 +188,12 @@ func (b *Broker) tellDeleted(rec *tiledelete.Record) {
 	due := tiledelete.Due(rec)
 	b.tell(rec, "deleted", b.deleteAudience(rec), TileNotice{Kind: "tile.deleted",
 		Title: rec.Tile + " was deleted",
-		Body: fmt.Sprintf("Deleted by %s. Its data is wiped on %s. Until then restore it, download its archive or postpone the wipe from the admin console's Deleted tiles.",
-			rec.By.Name(), dayWords(due)),
-		Link: deletedAdminLink(rec.ID)})
+		Body: fmt.Sprintf("Deleted by %s. Its data is wiped on %s. Until then restore it, download its archive or postpone the wipe from %s.",
+			rec.By.Name(), dayWords(due), deletedAdminWords),
+		Link: deletedAdminLink(rec.ID),
+		mgrBody: fmt.Sprintf("Deleted by %s. Its data is wiped on %s. Until then restore it from %s; a workspace admin can also download its archive or postpone the wipe.",
+			rec.By.Name(), dayWords(due), deletedPageWords),
+		mgrLink: deletedPageLink(rec.ID)})
 	if len(rec.Partitions) > 0 {
 		b.tell(rec, "partitions", rec.Partitions, TileNotice{Kind: "tile.deleted-mine",
 			Title: rec.Tile + " was deleted, with your data in it",
@@ -159,8 +211,10 @@ func (b *Broker) tellSoon(rec *tiledelete.Record) {
 	due := tiledelete.Due(rec)
 	b.tell(rec, "soon:"+due.Format(time.RFC3339), b.deleteAudience(rec), TileNotice{Kind: "tile.wipe-soon", Important: true,
 		Title: rec.Tile + " is wiped tomorrow",
-		Body:  fmt.Sprintf("The deleted tile %s is wiped on %s: nothing of it can be restored or downloaded after that. Restore it, download its archive or postpone the wipe before then.", rec.Tile, dayWords(due)),
-		Link:  deletedAdminLink(rec.ID), Ref: "tile-deleted:" + rec.ID + ":soon"})
+		Body:  fmt.Sprintf("The deleted tile %s is wiped on %s: nothing of it can be restored or downloaded after that. Restore it, download its archive or postpone the wipe before then, from %s.", rec.Tile, dayWords(due), deletedAdminWords),
+		Link:  deletedAdminLink(rec.ID), Ref: "tile-deleted:" + rec.ID + ":soon",
+		mgrBody: fmt.Sprintf("The deleted tile %s is wiped on %s: nothing of it can be restored after that. Restore it before then from %s, or ask a workspace admin to postpone the wipe.", rec.Tile, dayWords(due), deletedPageWords),
+		mgrLink: deletedPageLink(rec.ID)})
 }
 
 // tellGrace: a wipe overdue at a start waits 24 hours, told at once.
@@ -168,9 +222,12 @@ func (b *Broker) tellGrace(rec *tiledelete.Record) {
 	due := tiledelete.Due(rec)
 	b.tell(rec, "grace:"+rec.OverdueSince.Format(time.RFC3339), b.deleteAudience(rec), TileNotice{Kind: "tile.wipe-grace", Important: true,
 		Title: rec.Tile + "'s wipe waits 24 hours",
-		Body: fmt.Sprintf("The deleted tile %s was due to be wiped when xbind started (%s): it waits until %s, so it can still be restored, downloaded or its wipe postponed.",
-			rec.Tile, dayWords(rec.OverdueSince), dayWords(due)),
-		Link: deletedAdminLink(rec.ID), Ref: "tile-deleted:" + rec.ID + ":grace"})
+		Body: fmt.Sprintf("The deleted tile %s was due to be wiped when xbind started (%s): it waits until %s, so it can still be restored, downloaded or its wipe postponed, from %s.",
+			rec.Tile, dayWords(rec.OverdueSince), dayWords(due), deletedAdminWords),
+		Link: deletedAdminLink(rec.ID), Ref: "tile-deleted:" + rec.ID + ":grace",
+		mgrBody: fmt.Sprintf("The deleted tile %s was due to be wiped when xbind started (%s): it waits until %s, so you can still restore it from %s, or ask a workspace admin to postpone its wipe.",
+			rec.Tile, dayWords(rec.OverdueSince), dayWords(due), deletedPageWords),
+		mgrLink: deletedPageLink(rec.ID)})
 }
 
 // tellFailed: a failed wipe, once a run of failures (waiting on its
@@ -186,7 +243,7 @@ func (b *Broker) tellFailed(rec *tiledelete.Record) {
 	b.tell(rec, "failed", b.deleteAudience(rec), TileNotice{Kind: "tile.wipe-failed", Important: true, Needs: true,
 		Title: "The wipe of " + rec.Tile + " failed",
 		Body:  fmt.Sprintf("%s %s It is tried again at %s.", rec.Wipe.Error, keys, dayWords(rec.Wipe.NextTry)),
-		Link:  deletedAdminLink(rec.ID)})
+		Link:  deletedAdminLink(rec.ID), mgrLink: deletedPageLink(rec.ID)})
 }
 
 // tellWiped: after the wipe, its admins and managers, and the people whose
@@ -203,9 +260,11 @@ func (b *Broker) tellWiped(rec *tiledelete.Record) {
 		by = "by " + rec.Wipe.By.Name()
 	}
 	b.tell(rec, "wiped", who, TileNotice{Kind: "tile.wiped",
-		Title: rec.Tile + " was wiped",
-		Body:  fmt.Sprintf("The deleted tile %s was wiped %s: its keys destroyed, its data removed. data/deleted/log.jsonl says what was destroyed and how.", rec.Tile, by),
-		Link:  "c/tiles/admin/#deleted"}) // (the record is gone: the tab)
+		Title:   rec.Tile + " was wiped",
+		Body:    fmt.Sprintf("The deleted tile %s was wiped %s: its keys destroyed, its data removed. data/deleted/log.jsonl says what was destroyed and how.", rec.Tile, by),
+		Link:    "c/tiles/admin/#deleted", // (the record is gone: the tab)
+		mgrBody: fmt.Sprintf("The deleted tile %s was wiped %s: its keys destroyed, its data removed. Nothing of it can be restored now.", rec.Tile, by),
+		mgrLink: deletedPageLink("")})
 	if len(rec.Partitions) > 0 {
 		b.tell(rec, "wiped-mine", rec.Partitions, TileNotice{Kind: "tile.wiped",
 			Title: "Your data in " + rec.Tile + " was wiped",
