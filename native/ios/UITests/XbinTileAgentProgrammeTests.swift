@@ -80,7 +80,9 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
             nudges += 1
         }
         e.settled(element)
-        XCTAssertTrue(element.exists && e.hittableInWindow(element), "\(element) in reach", file: file, line: line)
+        XCTAssertTrue(element.exists && e.hittableInWindow(element),
+                      "\(element) in reach: frame \(element.exists ? element.frame : .zero), hittable \(element.exists && element.isHittable), list \(band().1), window \(window)",
+                      file: file, line: line)
     }
 
     /// Turns a switch to `on` (a tap, once more at its knob's end).

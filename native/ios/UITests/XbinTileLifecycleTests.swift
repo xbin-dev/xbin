@@ -17,7 +17,10 @@ import XCTest
 /// - test04: the inbox's link to a record (`c/tiles/admin/#deleted=<id>`)
 ///   opens Deleted tiles on it;
 /// - test05: an info notice in a tile agent session has its ×, which hides
-///   it by its words (the dismissed pref's `notices`), for good.
+///   it by its words (the dismissed pref's `notices`), for good;
+/// - test06 (with the workspace agent): a notification's link
+///   `xbin/agent#c=<conversation>` opens the agent's view on that
+///   conversation — one made after the view read its list too.
 /// Shots: `life-NN-<what>.png`.
 final class XbinTileLifecycleTests: XCTestCase {
     override func setUpWithError() throws {
@@ -242,5 +245,26 @@ final class XbinTileLifecycleTests: XCTestCase {
         XCTAssertTrue(e.element("Message the agent", in: e.app.textViews).waitForExistence(timeout: 60), "the session again")
         XCTAssertFalse(button(e, "agent-notice-dismiss").waitForExistence(timeout: 5), "hidden for good: \(words)")
         e.shot("life-10-notice-hidden")
+    }
+
+    /// D347: `xbin/agent#c=<id>` — the view's own address for a notification's conversation.
+    @MainActor
+    func test06ConversationLink() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["XBIN_E2E_WSAGENT"] != "1",
+                      "XBIN_E2E_WSAGENT unset: the e2e xbind has no workspace agent (e2e-xbind.sh)")
+        let e = try E2E(self)
+        _ = try await e.server.wsPrepare("E2E conv first")
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.wsOpen()
+        XCTAssertTrue(e.containing("E2E conv first").waitForExistence(timeout: 30), "the agent on the first conversation")
+        // a conversation the view's list doesn't hold yet
+        let later = try await e.server.wsCall("POST", "/ws/sessions", json: ["name": "E2E conv later"])
+        let id = try XCTUnwrap((later["session"] as? [String: Any])?["id"] as? Int)
+        e.app.buttons.matching(identifier: "agent-close").firstMatch.tap()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/xbin/agent#c=\(id)")!)
+        XCTAssertTrue(e.containing("E2E conv later").waitForExistence(timeout: 30), "the agent opened on the conversation the link names")
+        e.shot("life-11-conversation-link")
     }
 }

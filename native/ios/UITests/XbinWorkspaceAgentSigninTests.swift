@@ -255,9 +255,12 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         XCTAssertTrue(e.until(15) { allow.isEnabled }, "it arms")
         e.shot("signin-07-selection-bar")
         allow.tap()
-        let done = e.element("inbox-group-done")
-        e.expect(done, 30, "the outcome")
-        XCTAssertTrue(done.label.contains("6 allowed"), done.label)
+        // the outcome's line is inserted into the list as the decided rows leave it: its cell can be built
+        // again between two snapshots, so its words are matched inside the query (one snapshot), never read
+        // off an element found by an earlier one — `.label` of a line rebuilt meanwhile fails the test with
+        // "Failed to get matching snapshot" (the whole-bundle run of 2026-12-17)
+        let allowed = outcomeLine(e, "6 allowed")
+        e.expect(allowed, 30, "the outcome: 6 allowed")
         e.shot("signin-08-selection-allowed")
         // what is left can't be allowed from the list: two boxes, Deny selected, the bar says why
         let long = button(e, "inbox-pick:rq_d_long"), plan = button(e, "inbox-pick:pl_dice")
@@ -272,7 +275,12 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         XCTAssertTrue(e.element("inbox-bar-why").label.contains("2 selected are not allowed from the list"))
         XCTAssertTrue(e.until(15) { deny.isEnabled })
         deny.tap()
-        XCTAssertTrue(e.until(30) { done.exists && done.label.contains("2 denied") }, done.label)
+        e.expect(outcomeLine(e, "2 denied"), 30, "the outcome: 2 denied")
+    }
+
+    /// The group decision's outcome line holding `words`, matched in one snapshot.
+    @MainActor private func outcomeLine(_ e: E2E, _ words: String) -> XCUIElement {
+        e.app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "inbox-group-done", words)).firstMatch
     }
 
     /// A plan's start lines on the person's sign-in: warned, ticked, the
