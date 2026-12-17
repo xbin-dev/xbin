@@ -87,10 +87,9 @@ function paint() {
         <text style="headline" lines="1">${c.signin === 'pending' ? 'Sign-in waiting' : 'Not signed in'}</text></stack>
       ${rows <= 2 ? nothing : html`<text style="footnote" tone="muted" lines=${small ? 3 : 2}>${c.signin === 'pending' ? 'Enter your code on GitHub to finish.'
         : c.configured ? 'Sign in with GitHub to see your pull requests and their checks here.'
-          : !c.manager ? 'The GitHub App isn\'t set up yet: a manager sets it up on the web page.'
-            : `The GitHub App isn't set up yet.${small ? '' : ' Then your pull requests and their checks show here.'}`}</text>`}
-      ${c.configured && rows >= 3 ? html`<button style="filled" size="s" icon="person" action=${{ open: 'signin' }}>${c.signin === 'pending' ? 'Show the code' : 'Sign in'}</button>`
-        : c.manager && rows >= 3 ? html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Set it up</button>` : nothing}
+          // (a person's own partition: the App is set up at the tile's global instance, by a manager there)
+          : small ? 'The GitHub App isn\'t set up yet.' : 'The GitHub App isn\'t set up yet: a manager sets it up, then your pull requests show here.'}</text>`}
+      ${c.configured && rows >= 3 ? html`<button style="filled" size="s" icon="person" action=${{ open: 'signin' }}>${c.signin === 'pending' ? 'Show the code' : 'Sign in'}</button>` : nothing}
     </stack>`);
     return;
   }
