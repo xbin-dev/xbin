@@ -165,8 +165,13 @@ final class XbinWidgetTests: XCTestCase {
         e.openScreen(E2EServer.cardsScreenID)
         let box = lab(e, "box ")
         XCTAssertTrue(box.waitForExistence(timeout: 60), "the card lab's card")
+        // its runtime's own tree, told this launch's box — not the copy kept at the default size an earlier
+        // launch left (it reads "scale 1.00" at once: phone1, phone2)
+        let probe = e.app.descendants(matching: .any).matching(identifier: "card-mirror:apps/cardlab").firstMatch
+        XCTAssertTrue(e.until(40) { (probe.value as? String ?? "").hasSuffix("live") && !box.label.contains("scale 1.00") },
+                      "the live card at this text size: \(box.label) \(probe.value ?? "-")")
         e.shot("widgets-04-large-text")
-        // "box 4xauto scale S grown G": the reader's scale (UIFontMetrics' body at xxxLarge over 17) and the rows 8 grow to
+        // "box 4xauto scale S grown G": the reader's scale (body text's 23 points at xxxLarge over 17) and the rows 8 grow to
         let words = box.label.split(separator: " ")
         let scale = words.count == 6 ? Double(words[3]) ?? 0 : 0
         XCTAssertGreaterThan(scale, 1.25, "the box carries the text scale: \(box.label)")
@@ -182,7 +187,7 @@ final class XbinWidgetTests: XCTestCase {
     /// XbinCardGrid.grownRows (kit-format.js): the rows a card of `rows` takes at a text scale.
     static func grownRows(_ rows: Int, _ scale: Double) -> Int {
         let h = Double(rows) * 44 + Double(rows - 1) * 8
-        return scale > 1 ? max(rows, Int(((h * scale + 8) / 52 - 1e-9).rounded(.up))) : rows
+        return scale > 1 ? max(rows, Int(((h * scale + 8 - 1) / 52).rounded(.up))) : rows
     }
 
     /// A `link` action opens the system browser only while the tile holds

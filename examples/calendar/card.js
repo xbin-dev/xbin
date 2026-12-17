@@ -148,7 +148,7 @@ export function paintCard() {
       <button style="filled" size="s" icon="plus" action=${{ open: 'new' }}>New event</button>
       ${holdButton('bordered')}
       <spacer/>
-      ${left > 0 ? html`<text style="footnote" tone="muted" lines="1">${`${left} more`}</text>` : nothing}
+      ${left > 0 ? html`<text style="footnote" tone="muted" lines="1">${(box.textScale ?? 1) >= 1.3 ? `+${left}` : `${left} more`}</text>` : nothing}
     </stack>
   </stack>`);
 }
