@@ -161,7 +161,8 @@ final class XbinTileRestoreManagerTests: XCTestCase {
         let grantedAfterDelete = try await Self.granted(admin, f.cons, f.prov)
         XCTAssertFalse(grantedAfterDelete, "the delete revoked the grant")
 
-        // Settings → Deleted tiles: her record, Restore alone
+        // Settings → Deleted tiles: her record, Restore alone (from Home: the tile was found in All tiles)
+        e.goHome()
         let settings = e.app.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 30))
         settings.tap()
