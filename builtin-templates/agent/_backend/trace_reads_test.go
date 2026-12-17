@@ -218,8 +218,12 @@ func TestTraceReads(t *testing.T) {
 		t.Fatalf("a hit: %v", h)
 	}
 
-	// not served (yet): findings and analyses; bad requests and unknown calls
-	for path, want := range map[string]int{"findings": 501, "analyses": 501, "analyses/a1": 501, "call/999": 404, "call/x": 400,
+	// analyses are served (trace_analyses_test.go has them whole): none yet, and the offer
+	if page := mustShape(t, "analyses", traceGet(t, mux, asAlice, base+"analyses", 200)); len(page["items"].([]any)) != 0 || page["offer"] == nil {
+		t.Errorf("analyses: %v", page)
+	}
+	// not served: findings; bad requests, unknown calls and analyses
+	for path, want := range map[string]int{"findings": 501, "analyses/a1": 404, "call/999": 404, "call/x": 400,
 		"parts": 400, "parts?h=zz": 400, "calls?fields=nope": 400, "body/1?wire=upstream": 501, "search": 400, "nope": 404} {
 		w := callAs(t, mux, asAlice, "GET", base+path, nil)
 		if w.Code != want {
@@ -231,8 +235,8 @@ func TestTraceReads(t *testing.T) {
 			t.Errorf("%s: no TraceError: %s", path, w.Body)
 		}
 	}
-	if w := callAs(t, mux, asAlice, "POST", base+"analyses", map[string]any{"kind": "overview", "target": map[string]any{}}); w.Code != 501 {
-		t.Errorf("analyse: %d", w.Code)
+	if w := callAs(t, mux, asAlice, "POST", base+"analyses", map[string]any{"kind": "sideways", "target": map[string]any{}}); w.Code != 400 {
+		t.Errorf("analyse of no kind: %d", w.Code)
 	}
 }
 

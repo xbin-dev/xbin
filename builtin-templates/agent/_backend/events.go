@@ -340,7 +340,7 @@ func (e *Engine) publishRun(runID int64) {
 	ev := &Event{Type: evRun, Run: r.ID, Root: rootOf(r), Data: data}
 	if r.ParentID == 0 {
 		data["grants"] = e.db.liveGrants(r.ID)
-		if e.ag != nil {
+		if e.ag != nil && r.Origin != analysisOrigin { // an analysis is no conversation: its row reaches no list (trace_analyses.go)
 			ev.acl, _ = e.ag.aclOf(r.ID)
 		}
 		e.withTreeWaitLive(r.ID, data)

@@ -6,13 +6,17 @@
 // the model saw in a conversation they already read), no manager pass into
 // another person's private conversation, view-as sees team-visible ones,
 // a person's partition and a hosted conversation as the other run routes.
-// The workspace agent's are its person's alone (wsMay). Analyses (D356)
-// and findings answer unsupported until they are built.
+// The workspace agent's are its person's alone (wsMay). Analyses (D356,
+// trace_analyses.go): listed and read by whoever reads the conversation,
+// started (POST …/analyses) and stopped (POST …/analyses/{aid}/stop) by a
+// participant as themselves. Findings answer unsupported: the debugger
+// runs the detectors itself.
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -35,6 +39,7 @@ func traceRoutes() []routeDef {
 		{"GET /runs/{id}/trace/body/{n}", needViewer, handleTrace},
 		{"GET /runs/{id}/trace/analyses/{aid}", needViewer, handleTrace},
 		{"POST /runs/{id}/trace/analyses", needParticipant, handleTrace},
+		{"POST /runs/{id}/trace/analyses/{aid}/stop", needParticipant, handleTrace},
 	}
 }
 
@@ -50,6 +55,9 @@ func traceRequest(r *http.Request) (string, json.RawMessage, *traceErr) {
 	read := r.PathValue("read")
 	req := map[string]any{}
 	switch {
+	case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/stop"):
+		read = "stop"
+		req["id"] = r.PathValue("aid")
 	case r.Method == http.MethodPost:
 		read = "analyse"
 	case strings.Contains(r.URL.Path, "/trace/analyses/"):
@@ -84,11 +92,18 @@ func traceRequest(r *http.Request) (string, json.RawMessage, *traceErr) {
 			req[k] = v
 		}
 	}
+	if read == "analyse" { // its request object is the body (AnalyseReq)
+		var body json.RawMessage
+		if err := json.NewDecoder(io.LimitReader(r.Body, 256<<10)).Decode(&body); err != nil {
+			return "", nil, traceRefuse("bad_request", "the body: an AnalyseReq as JSON (%v)", err)
+		}
+		return read, body, nil
+	}
 	b, _ := json.Marshal(req)
 	return read, b, nil
 }
 
-func handleTrace(w http.ResponseWriter, r *http.Request) { serveTrace(w, r, agent.db) }
+func handleTrace(w http.ResponseWriter, r *http.Request) { serveTrace(w, r, agent.db, false) }
 
 // handleHostedTrace serves a hosted conversation's trace from team (its
 // guard, hostedGuard, has admitted the caller).
@@ -98,14 +113,21 @@ func handleHostedTrace(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, http.StatusServiceUnavailable, "the shared space is being upgraded — try again in a minute")
 		return
 	}
-	serveTrace(w, r, tv.db)
+	serveTrace(w, r, tv.db, true)
 }
 
-func serveTrace(w http.ResponseWriter, r *http.Request, db *DB) {
+func serveTrace(w http.ResponseWriter, r *http.Request, db *DB, hosted bool) {
 	read, req, terr := traceRequest(r)
 	if terr == nil {
 		var src *traceSource
 		if src, terr = newTraceSource(db, pathID(r), engineName(), true); terr == nil {
+			switch read {
+			case "analyses", "analyse", "analysis", "stop": // the analyses (trace_analyses.go): who asks matters
+				serveAnalyses(w, r, db, src.root, read, req, hosted)
+				return
+			case "head":
+				src.mayAnalyse = db.hasAnalyses() && analysisMayStart(r, hosted).start && agent != nil && agent.eng != nil
+			}
 			var out json.RawMessage
 			if out, terr = src.Read(r.Context(), read, req); terr == nil {
 				w.Header().Set("Content-Type", "application/json")

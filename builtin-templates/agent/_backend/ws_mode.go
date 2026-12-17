@@ -122,4 +122,6 @@ var errWsOnly = fmt.Errorf("a workspace agent holds only its own conversations")
 
 // wsRefusesRun says whether a top-level run with this origin may not be
 // made here (startRunTx): in workspace mode everything but the profile's.
-func wsRefusesRun(origin string) bool { return wsMode() && origin != originWorkspace }
+func wsRefusesRun(origin string) bool {
+	return wsMode() && origin != originWorkspace && origin != analysisOrigin // its person's analyses of their conversations (trace_analyses.go)
+}

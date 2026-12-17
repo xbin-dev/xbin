@@ -163,7 +163,7 @@ func (e *Engine) idleSettingBy(xbind func() (string, bool)) (time.Duration, stri
 // idleKind: run is a conversation the rule is about — top-level, the
 // built-in engine's (a coding agent compacts its own), not a draft.
 func idleKind(run *Run) bool {
-	return run.ParentID == 0 && run.Engine != engineHarness && run.Origin != heldOrigin
+	return run.ParentID == 0 && run.Engine != engineHarness && run.Origin != heldOrigin && run.Origin != analysisOrigin
 }
 
 // idleWaits: run rests, or waits for a person — never mid-turn.

@@ -64,6 +64,9 @@ func postedFinishSpec() toolSpec {
 // runToolSpecs is toolSpecs for run: a top-level run whose result is posted
 // (a channel's, a trigger's) gets postedFinishSpec's finish.
 func runToolSpecs(cfg Config, run *Run, mcp []toolSpec) []toolSpec {
+	if cfg.Analysis != nil { // an analysis's run: the analyst's list alone (trace_analyst.go, D356)
+		return analystToolSpecs(cfg, run)
+	}
 	if cfg.CodeRead != nil { // a coordinator's research subagent: its own list (coord_reader.go)
 		return codeReadToolSpecs(cfg, run)
 	}
@@ -344,6 +347,9 @@ func sideEffect(name string, cfg Config) bool {
 func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string, args map[string]any) (string, error) {
 	if cfg.denied(name) {
 		return "", fmt.Errorf("%s is not available in this conversation", name)
+	}
+	if cfg.Analysis != nil { // an analysis's run: the trajectory's reads only, whatever was called (trace_analyst.go, D356)
+		return ag.runAnalystTool(ctx, run, cfg, name, args)
 	}
 	if cfg.CodeRead != nil { // a research subagent: its tools only, whatever its class (coord_reader.go, D222)
 		return ag.runCodeReadTool(ctx, run, cfg, name, args)

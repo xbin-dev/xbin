@@ -114,7 +114,7 @@ func automationCounts(w who) map[string][2]int {
 	epoch := agent.convEpoch()
 	q := `SELECT r.origin, r.origin_id, count(*), SUM(CASE WHEN r.activity_ms > max(COALESCE(us.read_ms,0), ?) THEN 1 ELSE 0 END)
 		FROM runs r LEFT JOIN run_user_state us ON us.run_id=r.id AND us.user=?
-		WHERE r.parent_id=0 AND r.origin NOT IN ('', 'chat', 'api') AND ` + where + ` GROUP BY r.origin, r.origin_id`
+		WHERE r.parent_id=0 AND r.origin NOT IN ('', 'chat', 'api', 'analysis') AND ` + where + ` GROUP BY r.origin, r.origin_id`
 	rows, err := agent.db.q.Query(q, append([]any{epoch, w.user}, args...)...)
 	out := map[string][2]int{}
 	if err != nil {
