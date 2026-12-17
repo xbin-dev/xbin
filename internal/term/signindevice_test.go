@@ -210,3 +210,26 @@ func TestSigninAccessToken(t *testing.T) {
 		t.Fatalf("the private directory outlived the session (%v)", err)
 	}
 }
+
+// The refusal to anyone but the session's own person comes first: another
+// person learns nothing of which coding agent the session runs. That its
+// agent has no device-code sign-in (409, naming the agent) is said to its
+// own person alone.
+func TestDeviceSigninGateHidesTheAgent(t *testing.T) {
+	r, _, _ := signinRig(t, "") // an agent with no device-code sign-in (the fake offers one only as --codex-auth)
+	alice := termAdmin("alice")
+	info, code, err := r.m.OpenAgentWith(alice, AgentOpen{Cwd: "apps/x", Provider: "fake"})
+	if err != nil || code != 200 {
+		t.Fatalf("open: %d %v", code, err)
+	}
+	bob := termAdmin("bob")
+	if _, code, err := r.m.DeviceSigninState(bob, info.ID); code != 403 || err == nil || strings.Contains(err.Error(), "no device-code") {
+		t.Fatalf("another person on a session whose agent has no device sign-in: %d %v", code, err)
+	}
+	if _, code, err := r.m.DeviceSignin(bob, info.ID); code != 403 || err == nil || strings.Contains(err.Error(), "no device-code") {
+		t.Fatalf("another person starting one there: %d %v", code, err)
+	}
+	if _, code, err := r.m.DeviceSigninState(alice, info.ID); code != 409 || err == nil || !strings.Contains(err.Error(), "no device-code") {
+		t.Fatalf("its own person: %d %v", code, err)
+	}
+}

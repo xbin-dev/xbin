@@ -1,7 +1,7 @@
 package term
 
 // signindevice.go — "Sign in with ChatGPT" on a Codex session's own card
-// (D-A1 of 2026-12-17; docs/agent-signins.md → "Codex: sign in with
+// (D359; docs/agent-signins.md → "Codex: sign in with
 // ChatGPT"). The session's adapter runs the CLI's device-code sign-in
 // itself (codex-acp's chat-gpt-device-code: sdk/acp device.go) and the login
 // lands where Codex keeps it — the session's home, ~/.codex/auth.json, the
@@ -113,11 +113,12 @@ func (m *Manager) deviceSession(p auth.Principal, id string) (*Session, *agentSt
 	}
 	d := st.provider.Device
 	switch {
+	case !devicePerson(p, s):
+		// first: no hint of the code, of whether one waits, nor of which
+		// coding agent someone else's session runs
+		return nil, nil, nil, 403, fmt.Errorf("%w: only the session's own person signs its coding agent in, in their own signed-in session — never an admin, view-as, a workspace agent, a session's or a tile's token", ErrForbidden)
 	case d == nil:
 		return nil, nil, nil, 409, fmt.Errorf("%s has no device-code sign-in", st.provider.Name)
-	case !devicePerson(p, s):
-		// no hint of the code, nor whether one waits
-		return nil, nil, nil, 403, fmt.Errorf("%w: only the session's own person signs its coding agent in, in their own signed-in session — never an admin, view-as, a workspace agent, a session's or a tile's token", ErrForbidden)
 	}
 	return s, st, d, 0, nil
 }
