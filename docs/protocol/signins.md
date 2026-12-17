@@ -99,7 +99,9 @@ person ([agent-signins.md](/docs/agent-signins.md)).
           "kind": "setup-token", "env": "CLAUDE_CODE_OAUTH_TOKEN",
           "createdAt": 1794840000000, "lastUsedAt": 1794844000000,
           "expiresAt": 1826376000000, "default": true,
-          "refusedAt": 0, "refused": "" } ] } ],
+          "refusedAt": 0, "refused": "" } ] },
+    { "id": "codex", "name": "Codex", "guided": false, "keys": [ … ], "login": "codex login --device-auth", "max": 8, "signins": [],
+      "ownLogin": {"via": "chatgpt", "wins": true, "tile": "apps/x", "logout": "codex logout"} } ],
   "flows": [ {"id": "sf_91ab…", "harness": "claude", "url": "https://claude.com/cai/oauth/authorize?…", "paste": true, "expiresAt": 1794840900000} ] }
 ```
 
@@ -135,6 +137,17 @@ person ([agent-signins.md](/docs/agent-signins.md)).
   `claude setup-token`, a one-year token for model requests only. The
   others take a pasted key: their subscription sign-ins keep a refresh
   token in a file, which xbind never copies.
+- `ownLogin` (absent: none seen) is the coding agent's own login in the
+  caller's home — their real one, not a tile's fresh home — as a session of
+  theirs last found it (xbind keeps it in memory: after a restart it is
+  known again once a session looked). `via`: how xbin saw it made
+  (`chatgpt`: Codex's device code on a session's card; absent: unknown);
+  `wins`: it comes before a saved key there (Codex starts on its home's
+  `auth.json`); `tile`: a tile of the caller's whose sessions mount that
+  home, and `logout` the line that signs it out — a client runs it in a
+  session of the caller's there (Settings' Sign out: a shell no tab shows);
+  xbind never deletes the file. Room for what sessions learn of the
+  account later.
 - A sign-in's `kind` and `env` follow from the value: `keys` are matched by
   prefix, in order. Kinds: `setup-token`, `api-key`, and `access-token` —
   a ChatGPT workspace's `at-…` access token for Codex (`env`

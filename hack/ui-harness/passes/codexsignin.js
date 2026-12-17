@@ -107,6 +107,16 @@ async function codexSignin(browser) {
     check(hist.includes('hello after the sign-in') && !hist.includes(CODE), 'the session\'s history holds its turn, and no code');
     const adminHist = await (await adminCtx.request.get(`${URL}/api/xbin/agent/history/${encodeURIComponent(id)}/events?since=0`)).text();
     check(!adminHist.includes(CODE), 'an admin\'s read of its history holds no code');
+
+    // ---- step 4: Settings names the home login, and its Sign out is the CLI's own ----
+    const fakeRow = async (cx) => ((await (await cx.request.get(`${URL}/api/xbin/agent/signins`)).json()).harnesses || []).find((h) => h.id === 'fake') || {};
+    const own = (await fakeRow(ctx)).ownLogin;
+    check(!!own && own.via === 'chatgpt' && own.wins === true && own.tile === TILE && /logout$/.test(own.logout || ''), `Settings' row names the home login (${JSON.stringify(own)})`);
+    check(!(await fakeRow(adminCtx)).ownLogin, 'an admin\'s Settings shows no home login of theirs');
+    const said2 = await page.evaluate(async ([tile, line]) => (await import('/vendor/agent-signin-own.js')).signOutOwn(tile, line), [own.tile, own.logout]);
+    check(/Successfully logged out/.test(said2), `Sign out runs the CLI's own logout in a session of the person's (${said2})`);
+    const idx2 = await signedOutTab(page, ctx, TILE);
+    check((await cardOf(page, TILE, idx2)).primary === 'device', 'signed out: a new session offers the sign-in again');
   } finally {
     await closeCtx(ctx, page);
     await adminCtx.close();

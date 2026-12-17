@@ -21,6 +21,45 @@ import (
 type homeLogins struct {
 	mu sync.Mutex
 	by map[string]bool // login key \x00 provider
+	// how (via: "chatgpt" — its device code on a session's card,
+	// signindevice.go) and on which tile xbin saw the login made, by the
+	// same key: what Settings names and where its Sign out runs
+	made map[string]ownMade
+}
+
+// ownMade is a CLI's own login xbin saw made in a home.
+type ownMade struct{ via, tile string }
+
+// OwnLogin is a CLI's own login in a home, as xbind last saw it (Settings →
+// Coding agents): Via says how it was made when xbin made it ("chatgpt": a
+// device code on a session's card; "" unknown), Tile a tile of the person's
+// whose sessions mount that home (where a Sign out runs; "" none known).
+type OwnLogin struct {
+	Via  string
+	Tile string
+}
+
+// OwnLoginOf is provider's own login in the home key names, when a session
+// last found one there (nil: none, or none looked yet).
+func (m *Manager) OwnLoginOf(key, provider string) *OwnLogin {
+	if in, known := m.HomeLogin(key, provider); !known || !in {
+		return nil
+	}
+	m.homeSeen.mu.Lock()
+	defer m.homeSeen.mu.Unlock()
+	mk := m.homeSeen.made[key+"\x00"+provider]
+	return &OwnLogin{Via: mk.via, Tile: mk.tile}
+}
+
+// noteMade records a login xbin saw made in a home (signedIn with it).
+func (m *Manager) noteMade(key, provider, via, tile string) {
+	m.noteHome(key, provider, true)
+	m.homeSeen.mu.Lock()
+	defer m.homeSeen.mu.Unlock()
+	if m.homeSeen.made == nil {
+		m.homeSeen.made = map[string]ownMade{}
+	}
+	m.homeSeen.made[key+"\x00"+provider] = ownMade{via: via, tile: tile}
 }
 
 // loginKey is the key a home's login hints are kept under: the person's
@@ -67,4 +106,7 @@ func (m *Manager) noteHome(key, provider string, signedIn bool) {
 		m.homeSeen.by = map[string]bool{}
 	}
 	m.homeSeen.by[key+"\x00"+provider] = signedIn
+	if !signedIn {
+		delete(m.homeSeen.made, key+"\x00"+provider)
+	}
 }

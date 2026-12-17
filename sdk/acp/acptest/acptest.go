@@ -208,6 +208,9 @@ func Main() {
 		self = append(self, AdapterArg)
 		args = args[1:]
 	}
+	if len(args) > 0 && args[0] == "logout" {
+		os.Exit(Logout(os.Stdout, os.Getenv))
+	}
 	if len(args) > 1 && args[0] == "login" && args[1] == "--with-access-token" {
 		os.Exit(AccessTokenLogin(os.Stdin, os.Stdout, os.Getenv))
 	}
@@ -307,6 +310,28 @@ func AccessTokenLogin(in io.Reader, out io.Writer, getenv func(string) string) i
 		return 1
 	}
 	fmt.Fprintln(out, "Logged in using personal access token")
+	return 0
+}
+
+// Logout is `[acptest] logout`, as codex's: the CLI's own login in its
+// home removed (${CODEX_HOME:-$HOME/.codex}/auth.json, and the fake's
+// credentials file).
+func Logout(out io.Writer, getenv func(string) string) int {
+	file := filepath.Join(getenv("HOME"), ".codex", "auth.json")
+	if h := getenv("CODEX_HOME"); h != "" {
+		file = filepath.Join(h, "auth.json")
+	}
+	gone := false
+	for _, f := range []string{file, credentialsFile(getenv("HOME"))} {
+		if os.Remove(f) == nil {
+			gone = true
+		}
+	}
+	if !gone {
+		fmt.Fprintln(out, "Not logged in")
+		return 0
+	}
+	fmt.Fprintln(out, "Successfully logged out")
 	return 0
 }
 

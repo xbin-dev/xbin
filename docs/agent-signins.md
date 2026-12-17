@@ -672,7 +672,12 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   coding agent's saved sign-ins in a table — kind, saved, last used,
   status — with Make default, Rename, Remove and Add a sign-in (the card
   below), beside the defaults its new sessions start with
-  ([harnesses.md](harnesses.md#your-coding-agents)).
+  ([harnesses.md](harnesses.md#your-coding-agents)). A coding agent's own
+  login in your home is named there too — "ChatGPT, signed in in your
+  home" for Codex's (as a session last found it) — with **Sign out**,
+  which runs `codex logout` in a session of yours on a tile that mounts
+  that home (a shell no tab shows): the CLI signs itself out; xbind never
+  deletes the file.
 - **The list**: per coding agent, each sign-in's name, kind, when it was
   saved and last used, and when it expires; Make default, Rename, Remove
   (which says what it does first), Add; **Tiles you trust** (Stop

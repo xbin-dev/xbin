@@ -35,6 +35,11 @@ type Provider struct {
 	// terminal where the agent runs (its $HOME keeps the login); it prints a
 	// URL or a code rather than opening a browser.
 	LoginCmd string `json:"-"`
+	// Logout is the shell line that signs the CLI's own login out of the
+	// $HOME it runs with ("" none known): what a client runs, in a session
+	// of the person's, to end a home login — the CLI's own act, never a
+	// file a host deletes.
+	Logout string `json:"-"`
 	// Signin is the sign-in a client can drive for a person without showing
 	// them a terminal (signin.go): the command and how to read its output.
 	// nil: none — the person signs in at a terminal (Login). Shared:
@@ -286,7 +291,7 @@ var catalog = []Provider{
 		Modes: []Mode{{ID: "read-only", Name: "Ask for approval"}, {ID: "workspace-write", Name: "Workspace access"},
 			{ID: "agent", Name: "Approve for me"}, {ID: "agent-full-access", Name: "Full access", Explicit: true}},
 		DefaultMode: "read-only", Env: map[string]string{"NO_BROWSER": "1"},
-		LoginCmd: "codex login --device-auth", Bins: []string{"codex-acp", "codex"}, AutoMode: "agent",
+		LoginCmd: "codex login --device-auth", Logout: "codex logout", Bins: []string{"codex-acp", "codex"}, AutoMode: "agent",
 		Device: codexDevice,
 		// codex's app-server reads no CODEX_API_KEY at start: a key goes
 		// through authenticate, which writes it to auth.json (its file store)

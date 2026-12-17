@@ -58,6 +58,7 @@ func Providers() []Provider {
 			if len(fake.Argv) > 1 && fake.Argv[1] == "acptest" { // (a test binary started as the fake: acptest.AdapterArg)
 				self = fake.Argv[:2]
 			}
+			fake.Logout = strings.Join(append(append([]string(nil), self...), "logout"), " ")
 			for i := range fake.Keys {
 				if len(fake.Keys[i].Login) > 0 {
 					fake.Keys[i].Login = append(append([]string(nil), self...), "login", "--with-access-token")

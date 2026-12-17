@@ -83,6 +83,12 @@ func TestDeviceSigninGate(t *testing.T) {
 	r.until(t, func(e SessionEvent) bool {
 		return e.ID == info.ID && e.Type == agent.EvStatus && edata(e.Event)["status"] == agent.StatusIdle
 	})
+	if ol := r.m.OwnLoginOf(HomeKey(alice), "fake"); ol == nil || ol.Via != "chatgpt" || ol.Tile != "apps/x" {
+		t.Fatalf("Settings' word on her home login: %+v", ol)
+	}
+	if ol := r.m.OwnLoginOf(HomeKey(termAdmin("bob")), "fake"); ol != nil {
+		t.Fatalf("bob's home: %+v", ol)
+	}
 	if _, err := r.m.AgentPrompt(context.Background(), info.ID, "hello"); err != nil {
 		t.Fatalf("a turn after the sign-in: %v", err)
 	}

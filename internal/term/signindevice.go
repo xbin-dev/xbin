@@ -204,6 +204,7 @@ func (m *Manager) deviceOpened(s *Session, st *agentState) {
 	}
 	m.sendBrief(s)
 	m.changed("rename", s)
+	m.noteMade(s.loginKey(), st.provider.ID, "chatgpt", s.tile) // Settings names it, and where its Sign out runs (signinhome.go)
 }
 
 // deviceWait is dev as user sees it, once its code came (or deviceShowWait
