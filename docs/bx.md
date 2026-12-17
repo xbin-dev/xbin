@@ -1578,7 +1578,9 @@ bx tile archive apps/crm --generate-password -o crm.tar
   and revoked, recorded, offered back on a restore), what stops (jobs,
   deployments), the people with an entry for it and the partitions it
   holds, its warnings (ARCHIVER, PUBLIC, PEOPLE'S DATA, IMPORTED, NO DATA OF
-  ITS OWN), the wipe date (absolute, and "in 7 days") and what is kept. A
+  ITS OWN, NEEDS AN ADMIN), the wipe date (absolute, and "in 7 days") and
+  what is kept; a binding or grant only a workspace admin may put back
+  after your restore is marked so on its line. A
   tile this xbind can't delete prints the refusal and exits 1 before asking
   anything. `--dry-run` stops there; with `--json` the preview is stdout.
 - **Confirmation.** On a terminal bx asks for the tile's path, typed.
@@ -1597,9 +1599,12 @@ bx tile archive apps/crm --generate-password -o crm.tar
   and grant it offers, as you, through `POST /bindings` (`add`: one ref
   appended to the slot, with its host, zone or listen) and `POST /grants`,
   under their ordinary checks: one line each, `re-applied …` or `not
-  re-applied: … — <the server's reason>`. Entries only a workspace admin
-  puts back are listed as such. A row refused exits 1 once every row was
-  tried — the tile itself is back. `--no-rebind` lists the offer and
+  re-applied: … — <the server's reason>`. An entry the offer says you may
+  not re-apply (`may: false`) is never sent: it is listed as `left unbound:
+  …` or `not granted again: …` with xbind's words ("needs a workspace
+  admin: …" when an admin may), and is no failure; entries only a workspace
+  admin puts back are listed as such. A row refused exits 1 once every row
+  was tried — the tile itself is back. `--no-rebind` lists the offer and
   applies nothing.
 - **Wipe and postpone** (a workspace admin). `bx tile wipe` says what is
   destroyed — its encryption keys and with them its data; its archived

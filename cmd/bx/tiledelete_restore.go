@@ -5,7 +5,10 @@ package main
 // then — least manual interaction, preselected — every binding and grant
 // the delete undid re-applied as the caller through the ordinary routes,
 // POST /bindings (add: one ref appended to its slot) and POST /grants, one
-// line each: re-applied, or the server's reason it wasn't.
+// line each: re-applied, or the server's reason it wasn't. An entry the
+// offer says the caller may not re-apply (may: false — only a workspace
+// admin may, or no one as things stand; B1) is never sent: it is listed
+// with xbind's words, and is no failure.
 
 import (
 	"encoding/json"
@@ -66,15 +69,31 @@ func tdOffer(w io.Writer, offer tdUnbound) {
 		fmt.Fprintln(w, "offered back, not applied (--no-rebind): bx bind, bx expose and bx grant re-apply each")
 	}
 	for _, bd := range offer.Bindings {
-		fmt.Fprintf(w, "  binding %s\n", bd)
+		if !bd.held() {
+			fmt.Fprintf(w, "  binding %s\n", bd)
+		}
 	}
 	for _, g := range offer.Grants {
-		fmt.Fprintf(w, "  grant %s\n", g)
+		if !g.held() {
+			fmt.Fprintf(w, "  grant %s\n", g)
+		}
 	}
 	tdAdminOnly(w, offer)
 }
 
+// tdAdminOnly lists what the caller may not put back: the record's admin
+// entries, and each binding and grant the offer says they may not re-apply.
 func tdAdminOnly(w io.Writer, offer tdUnbound) {
+	for _, bd := range offer.Bindings {
+		if bd.held() {
+			fmt.Fprintf(w, "left unbound: binding %s — %s\n", bd, bd.heldWhy())
+		}
+	}
+	for _, g := range offer.Grants {
+		if g.held() {
+			fmt.Fprintf(w, "not granted again: grant %s — %s\n", g, g.heldWhy())
+		}
+	}
 	for _, s := range offer.Admin {
 		fmt.Fprintf(w, "only a workspace admin puts this back: %s\n", s)
 	}
@@ -100,7 +119,12 @@ func tdRebind(w io.Writer, offer tdUnbound) error {
 			fmt.Fprintln(dcErr, "⚠ "+ans.Warning)
 		}
 	}
+	tried := 0
 	for _, bd := range offer.Bindings {
+		if bd.held() {
+			continue // (said by tdAdminOnly)
+		}
+		tried++
 		r := bd.route()
 		body := map[string]any{"component": bd.Consumer, "slot": bd.Slot, "provider": r.Ref, "add": true}
 		for k, v := range map[string]string{"host": r.Host, "zone": r.Zone, "listen": r.Listen} {
@@ -111,12 +135,16 @@ func tdRebind(w io.Writer, offer tdUnbound) error {
 		try("bindings", "binding "+bd.String(), "/api/xbin/bindings", body)
 	}
 	for _, g := range offer.Grants {
+		if g.held() {
+			continue
+		}
+		tried++
 		try("grants", "grant "+g.String(), "/api/xbin/grants", map[string]any{"from": g.From, "target": g.Target, "role": g.Role})
 	}
 	tdAdminOnly(w, offer)
 	if failed > 0 {
 		return &dcError{code: exitFailed, msg: fmt.Sprintf("the tile is restored, but %d of %d bindings and grants weren't re-applied (above)",
-			failed, len(offer.Bindings)+len(offer.Grants))}
+			failed, tried)}
 	}
 	return nil
 }

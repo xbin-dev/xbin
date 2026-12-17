@@ -360,6 +360,49 @@ func TestTileRestoreRebinds(t *testing.T) {
 	}
 }
 
+// covers nx-fix-b B1 bx tile restore — an entry xbind's offer says the
+// caller may not re-apply (may: false) is never sent: it is listed with
+// xbind's words — "needs a workspace admin" when an admin may — and is no
+// failure (exit 0 when the rest were re-applied); one the offer allows is
+// re-applied as before. --no-rebind lists them apart the same way.
+func TestTileRestoreHeldEntries(t *testing.T) {
+	x, url := newTDXbind(t)
+	offer := `{"bindings":[` +
+		`{"consumer":"apps/x","slot":"llm","ref":"xbin:llm","provider":"xbin:llm","mine":true,"may":false,"needsAdmin":true,"why":"binding the workspace's LLM connector (xbin:llm) is a workspace-admin act"},` +
+		`{"consumer":"apps/x","slot":"notes","ref":"apps/w","provider":"apps/w","mine":true,"may":true}],` +
+		`"grants":[{"from":"apps/x","target":"apps/y","role":"reader","may":false,"needsAdmin":true,"why":"not approvable by you"},` +
+		`{"from":"apps/x","target":"apps/gone","role":"reader","may":false,"why":"no such tile"}]}`
+	x.on("POST /tiles/deleted/"+tdID1+"/restore", 200, `{"id":"`+tdID1+`","tile":"apps/x","restored":true,"lifecycle":"enabled","offer":`+offer+`,"note":"…"}`)
+	x.on("POST /bindings", 200, `{}`)
+	res, _ := tdRun(t, url, false, nil, "", "restore", tdID1)
+	want := []string{
+		"POST /api/xbin/tiles/deleted/" + tdID1 + "/restore",
+		`POST /api/xbin/bindings {"add":true,"component":"apps/x","provider":"apps/w","slot":"notes"}`,
+	}
+	if got := x.take(); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("requests:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if res.code != 0 {
+		t.Errorf("exit %d, stderr %q", res.code, res.err)
+	}
+	for _, s := range []string{
+		"re-applied binding apps/x notes → apps/w\n",
+		"left unbound: binding apps/x llm → xbin:llm — needs a workspace admin: binding the workspace's LLM connector (xbin:llm) is a workspace-admin act\n",
+		"not granted again: grant apps/x → apps/y : reader — needs a workspace admin: not approvable by you\n",
+		"not granted again: grant apps/x → apps/gone : reader — can't be re-applied as things stand: no such tile\n",
+	} {
+		if !strings.Contains(res.out, s) {
+			t.Errorf("stdout lacks %q:\n%s", s, res.out)
+		}
+	}
+	res, _ = tdRun(t, url, false, nil, "", "restore", "--no-rebind", tdID1)
+	x.take()
+	if res.code != 0 || strings.Contains(res.out, "  binding apps/x llm") || !strings.Contains(res.out, "  binding apps/x notes → apps/w\n") ||
+		!strings.Contains(res.out, "left unbound: binding apps/x llm → xbin:llm — needs a workspace admin") {
+		t.Errorf("--no-rebind: exit %d\n%s", res.code, res.out)
+	}
+}
+
 func tdLastBody(x *tdXbind) string {
 	x.mu.Lock()
 	defer x.mu.Unlock()

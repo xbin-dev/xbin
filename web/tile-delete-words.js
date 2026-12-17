@@ -134,10 +134,13 @@ const route = (r) => r.host || r.zone || r.listen || '';
 export function bindingLine(b) {
   const r = refOf(b);
   return { consumer: b?.consumer === '*' ? 'every tile (the workspace default)' : b?.consumer ?? '', slot: b?.slot ?? '',
-    provider: r.ref || b?.provider || '', route: route(r), cap: b?.cap ?? '', mine: !!b?.mine };
+    provider: r.ref || b?.provider || '', route: route(r), cap: b?.cap ?? '', mine: !!b?.mine, ...needOf(b) };
 }
-/** grantLine(g): {from, target, role}. */
-export const grantLine = (g) => ({ from: g?.from ?? '', target: g?.target ?? '', role: g?.role ?? '' });
+/** grantLine(g): {from, target, role, needsAdmin, why}. */
+export const grantLine = (g) => ({ from: g?.from ?? '', target: g?.target ?? '', role: g?.role ?? '', ...needOf(g) });
+// needOf(x): {needsAdmin, why} — a preview's or an offer's entry that only a workspace admin may put back
+// for this person (xbind judges it with POST /bindings' and POST /grants' own checks; an older xbind says nothing)
+const needOf = (x) => ({ needsAdmin: !!x?.needsAdmin, why: typeof x?.why === 'string' ? x.why : '' });
 
 // what each of the preview's warnings means, in a sentence (a warning is "KEY: words")
 const WARN = {
@@ -176,6 +179,8 @@ export function refusalHint(refusal) {
  *   notHeld            what a delete never holds or wipes (stays where it is)
  *   notBack            what a restore doesn't bring back
  *   warnings           [{key, text}] (PEOPLE'S DATA and NO DATA OF ITS OWN fold into the lines above)
+ *   needsAdmin         how many of the lines only a workspace admin may put back after a restore by this
+ *                      person (each line's needsAdmin, why; NEEDS AN ADMIN, a warning, names them)
  *   wipeNow            the admin's second confirmation's words (admins only; null otherwise)
  */
 export function previewModel(pv, { admin = false } = {}) {
@@ -199,6 +204,7 @@ export function previewModel(pv, { admin = false } = {}) {
     consumers: (pv.consumers ?? []).map(bindingLine), own: (pv.own ?? []).map(bindingLine), grants: (pv.grants ?? []).map(grantLine),
     people: pv.people ? plural(pv.people, 'person or org', 'people and orgs') + ' have access to it; their entries are held and come back with it.' : '',
     held, wipeAt: pv.wipesAt ?? '', partitions, notHeld: (pv.kept ?? []).filter(Boolean).map(sentence), notBack, warnings: warns,
+    needsAdmin: [...(pv.consumers ?? []), ...(pv.own ?? []), ...(pv.grants ?? [])].filter((x) => x?.needsAdmin).length,
     wipeNow: admin ? wipeNowWords(pv) : null,
   };
 }
@@ -247,16 +253,24 @@ export function deletedLine(ans, now = Date.now()) {
 // ---- the restore's offer: the re-apply checklist ----
 
 /**
- * offerRows(offer) → the checklist a restore shows, every row PRESELECTED
- * (least manual interaction: one click re-applies all, each one still the
- * restorer's own act under their checks): [{key, kind: binding|grant,
- * line, url, body, checked: true}], bindings first; then {kind: admin,
- * text} rows, which only a workspace admin puts back (told, not applied).
+ * offerRows(offer) → the checklist a restore shows: [{key, kind:
+ * binding|grant, line, url, body, checked: true}] for what the restorer
+ * may re-apply, every one PRESELECTED (least manual interaction: one click
+ * re-applies all, each one still their own act under the route's checks),
+ * bindings first; then {kind: admin, text} rows, told, never ticked, never
+ * applied — what only a workspace admin puts back (a default visibility, a
+ * chrome approval), and each entry xbind's offer says this person may not
+ * re-apply (may: false; nx-fix-b B1), which also carries {of: binding|grant,
+ * line, why, needsAdmin} (needsAdmin: a workspace admin may; otherwise no
+ * one may as things stand, and why says so). An offer from an xbind before
+ * the verdict carries no may: every entry is offered as before.
  * A binding re-applies with add: true — it joins whatever the slot holds
  * now, never replaces it.
  */
 export function offerRows(offer) {
-  const rows = [], seen = new Set();
+  const rows = [], held = [], seen = new Set();
+  const apart = (of, key, line, x) => held.push({ key: `a:${key}`, kind: 'admin', of, line, why: line.why, needsAdmin: line.needsAdmin,
+    text: heldWords(of, line), checked: false });
   for (const b of offer?.bindings ?? []) {
     const r = refOf(b);
     const body = { component: b.consumer, slot: b.slot, provider: r.ref || b.provider, add: true };
@@ -266,17 +280,31 @@ export function offerRows(offer) {
     const key = `b:${body.component}\n${body.slot}\n${body.provider}\n${route(r)}`;
     if (seen.has(key) || !body.component || !body.slot || !body.provider) continue;
     seen.add(key);
-    rows.push({ key, kind: 'binding', line: bindingLine(b), url: routes.bindings, body, checked: true });
+    if (b.may === false) apart('binding', key, bindingLine(b));
+    else rows.push({ key, kind: 'binding', line: bindingLine(b), url: routes.bindings, body, checked: true });
   }
   for (const g of offer?.grants ?? []) {
     const body = { from: g.from, target: g.target, role: g.role };
     const key = `g:${body.from}\n${body.target}\n${body.role}`;
     if (seen.has(key) || !body.from || !body.target || !body.role) continue;
     seen.add(key);
-    rows.push({ key, kind: 'grant', line: grantLine(g), url: routes.grants, body, checked: true });
+    if (g.may === false) apart('grant', key, grantLine(g));
+    else rows.push({ key, kind: 'grant', line: grantLine(g), url: routes.grants, body, checked: true });
   }
-  for (const text of offer?.admin ?? []) if (text) rows.push({ key: `a:${text}`, kind: 'admin', text, checked: false });
-  return rows;
+  for (const text of offer?.admin ?? []) if (text) held.push({ key: `a:${text}`, kind: 'admin', text, checked: false });
+  return [...rows, ...held];
+}
+
+/**
+ * heldWords(of, line): an entry the restorer may not re-apply, in one line
+ * (what a shell from before the verdict shows after "Only a workspace admin
+ * puts this back:" — its Undo draws admin rows by their text).
+ */
+export function heldWords(of, line) {
+  const what = of === 'grant' ? `${line.from} may use ${line.target} (${line.role})`
+    : `${line.consumer} ${line.slot} bound to ${line.provider}${line.route ? ` (${line.route})` : ''}`;
+  if (line.needsAdmin) return line.why ? `${what}: ${line.why}` : what;
+  return `${what}: no one can re-apply it as things stand${line.why ? ` (${line.why})` : ''}`;
 }
 
 /**

@@ -5,9 +5,10 @@
  * screen — its place kept, so a restore brings it back where it was — and a
  * notice with Undo stands above the canvas for as long as the record does
  * (until the wipe, a restore, or the person dismisses it). Undo restores the
- * tile in place and re-applies every binding and grant the delete unbound,
- * as the person, through the ordinary routes; what couldn't be re-applied
- * is said, row by row.
+ * tile in place and re-applies every binding and grant the delete unbound
+ * that the person may (xbind's offer says which; the rest are said as left
+ * for a workspace admin), as the person, through the ordinary routes; what
+ * couldn't be re-applied is said, row by row.
  *
  * What the shell knows was deleted (goneOf): the records GET /tiles/deleted
  * lists for this person (every one for a workspace admin, the tiles they
@@ -155,8 +156,9 @@ async function undo(s, rec) {
       const res = await m.reapply(rows, post);
       const byKey = new Map(rows.map((r) => [r.key, r]));
       const fails = res.filter((r) => !r.ok).map((r) => ({ row: byKey.get(r.key), error: r.error }));
-      const admin = rows.filter((r) => r.kind === 'admin').map((r) => r.text);
-      result = { id: rec.id, tile: rec.tile, level: fails.length ? 'warn' : 'ok', text: `${m.restoredLine(a.data)} ${m.reapplySummary(rows, res)}.`, fails, admin };
+      // what the person may not put back (xbind's verdict): an admin's, or no one's as things stand (its text says so)
+      const admin = rows.filter((r) => r.kind === 'admin').map((r) => (r.of && !r.needsAdmin ? r.text : `Only a workspace admin puts this back: ${r.text}`));
+      result = { id: rec.id, tile: rec.tile, level: fails.length || rows.some((r) => r.of) ? 'warn' : 'ok', text: `${m.restoredLine(a.data)} ${m.reapplySummary(rows, res)}.`, fails, admin };
       d.records = d.records.filter((r) => r.id !== rec.id);
       if (s._routeMsg?.some((m) => m.includes(rec.tile))) { // the strip a link to it raised: it stands again
         const left = s._routeMsg.filter((m) => !m.includes(rec.tile));
@@ -194,7 +196,7 @@ export function deleteBar(s) {
   })}${d.results.map((r) => html`<div class="orgbar delnote ${r.level}" role=${r.level === 'ok' ? 'status' : 'alert'} data-restored=${r.tile}>
       <bx-icon class="ico" name=${r.level === 'ok' ? 'ok' : r.level === 'warn' ? 'warning' : 'error'}></bx-icon>
       <span class="txt"><div>${r.text}</div>${(r.fails ?? []).map((f) => html`<div class="sub" data-reapply-failed>${rowWords(f.row)}: ${f.error}</div>`)}${
-        (r.admin ?? []).map((a) => html`<div class="sub">Only a workspace admin puts this back: ${a}</div>`)}</span>
+        (r.admin ?? []).map((a) => html`<div class="sub" data-left-for-admin>${a}</div>`)}</span>
       <span class="spacer"></span>
       <button class="act" @click=${() => { d.results = d.results.filter((x) => x !== r); s.requestUpdate(); }}>dismiss</button>
     </div>`)}`;

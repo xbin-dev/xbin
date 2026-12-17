@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
 )
@@ -26,9 +27,12 @@ type DeletePreview struct {
 	// Consumers: every binding to it, its own bindings, and the grants on
 	// either side — all unbound and revoked, recorded, offered back on a
 	// restore.
-	Consumers []tiledelete.Binding `json:"consumers"`
-	Own       []tiledelete.Binding `json:"own"`
-	Grants    []tiledelete.Grant   `json:"grants"`
+	// Each entry says whether putting it back after a restore would need
+	// a workspace admin, for the person previewing (needsAdmin, why;
+	// tiledelete_offer.go) — and a NEEDS AN ADMIN warning names them.
+	Consumers []PreviewBinding `json:"consumers"`
+	Own       []PreviewBinding `json:"own"`
+	Grants    []PreviewGrant   `json:"grants"`
 	// People with an entry for it (user ids; orgs as org:<id>).
 	People int      `json:"people"`
 	Names  []string `json:"names,omitempty"` // for its managers and admins
@@ -46,9 +50,10 @@ type DeletePreview struct {
 	Kept     []string  `json:"kept"`
 }
 
-// deletePreview is the one preview.
-func (b *Broker) deletePreview(tile string) DeletePreview {
-	pv := DeletePreview{Tile: tile, Consumers: []tiledelete.Binding{}, Own: []tiledelete.Binding{}, Grants: []tiledelete.Grant{},
+// deletePreview is the one preview, for p (who would put back what it
+// unbinds after a restore).
+func (b *Broker) deletePreview(p auth.Principal, tile string) DeletePreview {
+	pv := DeletePreview{Tile: tile, Consumers: []PreviewBinding{}, Own: []PreviewBinding{}, Grants: []PreviewGrant{},
 		Warnings: []string{}, Kept: slices.Clone(deleteKeptAlways), WipesAt: time.Now().UTC().Add(tiledelete.Hold)}
 	if err := b.deleteRefusalOf(tile); err != nil {
 		pv.Refusal = err.Error()
@@ -65,19 +70,16 @@ func (b *Broker) deletePreview(tile string) DeletePreview {
 	ws := b.Reg.Workspace()
 	rows := wsRowsOf(&ws, tile, t.RootsScope)
 	for _, bd := range rows.Bindings {
-		if bd.Mine {
-			pv.Own = append(pv.Own, bd)
-		} else {
-			pv.Consumers = append(pv.Consumers, bd)
-		}
 		if !bd.Mine && bd.Consumer == "*" && bd.Slot == "@archive" {
 			pv.Warnings = append(pv.Warnings, "ARCHIVER: it is the workspace's archiver — every scheduled backup stops")
 		}
 	}
-	for _, g := range rows.Grants {
-		pv.Grants = append(pv.Grants, tiledelete.Grant{From: g.From, Target: g.Target, Role: g.Role})
+	var needs string
+	pv.Consumers, pv.Own, pv.Grants, needs = b.previewNeeds(p, rows.Bindings, rows.Grants)
+	if needs != "" {
+		pv.Warnings = append(pv.Warnings, needs)
 	}
-	if len(rows.Hosts) > 0 || slices.ContainsFunc(pv.Own, func(bd tiledelete.Binding) bool {
+	if len(rows.Hosts) > 0 || slices.ContainsFunc(pv.Own, func(bd PreviewBinding) bool {
 		return strings.Contains(string(bd.Ref), `"host"`) || strings.Contains(string(bd.Ref), `"zone"`)
 	}) {
 		pv.Warnings = append(pv.Warnings, "PUBLIC: its public hosts go offline")
@@ -185,7 +187,7 @@ func (b *Broker) apiTileDeletePreview(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusForbidden, "deleting a tile is its managers' — its owner, its org's admins, or a workspace admin", tileDeleteDocs)
 		return
 	}
-	pv := b.deletePreview(tile)
+	pv := b.deletePreview(p, tile)
 	var ref *deleteRefusal
 	if pv.Refusal != "" && errors.As(b.deleteRefusalOf(tile), &ref) && ref.code == http.StatusNotFound {
 		server.WriteError(w, http.StatusNotFound, pv.Refusal, tileDeleteDocs)

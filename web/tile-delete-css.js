@@ -74,6 +74,8 @@ ul.lines > li > bx-icon { flex: none; color: ${F.muted}; transform: translateY(2
 .bind { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; min-width: 0; }
 .bind .mono { overflow-wrap: anywhere; }
 .pill { display: inline-block; padding: 0 5px; border: 1px solid ${F.border}; border-radius: ${F.r}; color: ${F.muted}; ${F.meta} }
+.pill.warn { display: inline-flex; gap: 3px; align-items: center; color: ${F.text}; background: ${F.warnBg}; border-color: ${F.warn}; }
+.pill.warn > bx-icon { color: ${F.warn}; }
 .arrow { color: ${F.subtle}; }
 .skel { display: grid; gap: 8px; margin: 8px 0; }
 .skel i { display: block; height: 14px; background: ${F.panel2}; border-radius: ${F.r}; }

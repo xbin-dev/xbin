@@ -4,10 +4,13 @@
  * person's partitions page (Download my data) open one at a time.
  *
  *   kind restored  after a restore: the bindings and grants the delete
- *                  unbound, a checklist every row of which is TICKED (least
- *                  manual interaction: one click re-applies all), each
- *                  re-applied through POST /bindings and POST /grants as the
- *                  person — what couldn't be is said on its row
+ *                  unbound that the person may re-apply, a checklist every
+ *                  row of which is TICKED (least manual interaction: one
+ *                  click re-applies all), each re-applied through POST
+ *                  /bindings and POST /grants as the person — what couldn't
+ *                  be is said on its row; what xbind's offer says they may
+ *                  not (B1) listed apart, never ticked: "Needs a workspace
+ *                  admin", with the route's words
  *   kind archive   the recovery archive: an optional password (Generate
  *                  makes a strong one, shown once with Copy — xbin doesn't
  *                  keep it), a GPG public key only where the record says
@@ -106,8 +109,22 @@ export class BxDeletedSheet extends LitElement {
     try { this._res = await reapply(this._rows, (u, b) => this.#post(u, b)); } catch (e) { this._err = String(e?.message ?? e); }
     this._st = 'done';
   }
+  // one binding or grant by name (a row's line)
+  #bindTpl(kind, l) {
+    return kind === 'grant'
+      ? html`<span class="mono">${l.from}</span><span class="arrow">may use</span><span class="mono">${l.target}</span><span class="pill">${l.role}</span>`
+      : html`<span class="mono">${l.consumer}</span><span class="pill">${l.slot}</span><span class="arrow">bound to</span><span class="mono">${l.provider}</span>${l.route ? html`<span class="pill">${l.route}</span>` : nothing}`;
+  }
+  // what the person may not re-apply (xbind's verdict, B1): by name, with the route's words, never ticked
+  #apartTpl(list) {
+    return html`<ul class="lines" data-apart>${list.map((r) => html`<li data-row="apart" data-needs-admin=${String(!!r.needsAdmin)}>
+      <bx-icon name=${r.needsAdmin ? 'lock' : 'info'}></bx-icon>${r.of
+        ? html`<span class="bind">${this.#bindTpl(r.of, r.line)}${r.why ? html`<span class="muted">${r.why}</span>` : nothing}</span>`
+        : html`<span>${r.text}</span>`}</li>`)}</ul>`;
+  }
   #restored() {
-    const rows = this._rows.filter((r) => r.kind !== 'admin'), admin = this._rows.filter((r) => r.kind === 'admin');
+    const rows = this._rows.filter((r) => r.kind !== 'admin'), apart = this._rows.filter((r) => r.kind === 'admin');
+    const admin = apart.filter((r) => r.needsAdmin || !r.of), none = apart.filter((r) => r.of && !r.needsAdmin);
     const res = new Map((this._res ?? []).map((r) => [r.key, r]));
     const n = rows.filter((r) => r.checked).length, busy = this._st === 'busy';
     const tick = (r, v) => { this._rows = this._rows.map((x) => (x === r ? { ...x, checked: v } : x)); };
@@ -118,12 +135,12 @@ export class BxDeletedSheet extends LitElement {
           return html`<li data-row=${r.kind} data-result=${out ? (out.ok ? 'ok' : 'failed') : ''}>
             ${out ? html`<bx-icon name=${out.ok ? 'ok' : 'error'} class=${out.ok ? 'ok' : 'danger-t'}></bx-icon>`
               : html`<input type="checkbox" aria-label="re-apply" .checked=${r.checked} ?disabled=${busy} @change=${(e) => tick(r, e.target.checked)}>`}
-            <span class="bind">${r.kind === 'grant'
-              ? html`<span class="mono">${r.line.from}</span><span class="arrow">may use</span><span class="mono">${r.line.target}</span><span class="pill">${r.line.role}</span>`
-              : html`<span class="mono">${r.line.consumer}</span><span class="pill">${r.line.slot}</span><span class="arrow">bound to</span><span class="mono">${r.line.provider}</span>${r.line.route ? html`<span class="pill">${r.line.route}</span>` : nothing}`}
+            <span class="bind">${this.#bindTpl(r.kind, r.line)}
               ${out && !out.ok ? html`<span class="danger-t">${out.error}</span>` : nothing}</span></li>`;
-        })}</ul>` : html`<p class="muted">The delete unbound nothing: there is nothing to re-apply.</p>`}
-      ${admin.length ? html`<h4>Only a workspace admin puts these back</h4><ul class="lines">${admin.map((r) => html`<li><bx-icon name="info"></bx-icon><span>${r.text}</span></li>`)}</ul>` : nothing}
+        })}</ul>` : html`<p class="muted">${apart.length ? 'Nothing the delete unbound is yours to re-apply.' : 'The delete unbound nothing: there is nothing to re-apply.'}</p>`}
+      ${admin.length ? html`<h4 data-needs-admin-head>Needs a workspace admin</h4>
+        <p class="muted">Left unbound: a workspace admin puts ${admin.length === 1 ? 'it' : 'these'} back (the admin console, or bx bind and bx grant).</p>${this.#apartTpl(admin)}` : nothing}
+      ${none.length ? html`<h4>Can’t be re-applied as things stand</h4>${this.#apartTpl(none)}` : nothing}
       ${this._err ? html`<p class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></p>` : nothing}
       <div class="btns">${this._res || !rows.length
         ? html`<button class="primary" data-first @click=${() => this.#close(true, this._res)}>Close</button>`

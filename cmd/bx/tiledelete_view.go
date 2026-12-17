@@ -23,6 +23,33 @@ type tdBinding struct {
 	Provider string          `json:"provider"`
 	Cap      string          `json:"cap"`
 	Mine     bool            `json:"mine"`
+	tdVerdict
+}
+
+// tdVerdict is xbind's verdict on one entry for the caller (B1): May, in a
+// restore's offer — nil from an xbind before it, which judges nothing (bx
+// then tries every entry, as it always did); NeedsAdmin, in a preview and
+// an offer: only a workspace admin may put it back; Why: the route's words.
+type tdVerdict struct {
+	May        *bool  `json:"may"`
+	NeedsAdmin bool   `json:"needsAdmin"`
+	Why        string `json:"why"`
+}
+
+// held: the offer says the caller may not re-apply it.
+func (v tdVerdict) held() bool { return v.May != nil && !*v.May }
+
+// heldWhy is why, with who may when an admin may.
+func (v tdVerdict) heldWhy() string {
+	switch {
+	case v.NeedsAdmin && v.Why != "":
+		return "needs a workspace admin: " + v.Why
+	case v.NeedsAdmin:
+		return "needs a workspace admin"
+	case v.Why != "":
+		return "can't be re-applied as things stand: " + v.Why
+	}
+	return "can't be re-applied as things stand"
 }
 
 type tdRoute struct {
@@ -71,6 +98,7 @@ type tdGrant struct {
 	From   string `json:"from"`
 	Target string `json:"target"`
 	Role   string `json:"role"`
+	tdVerdict
 }
 
 func (g tdGrant) String() string { return fmt.Sprintf("%s → %s : %s", g.From, g.Target, g.Role) }
@@ -208,14 +236,20 @@ func (p *tdPreview) print(w io.Writer, wipeNow bool, now time.Time) {
 		fmt.Fprintln(w, "  nothing is bound to it, it binds nothing, and no grant names it")
 	} else {
 		fmt.Fprintln(w, "  unbound and revoked, both directions (recorded; offered back on a restore):")
+		need := func(v tdVerdict) string {
+			if v.NeedsAdmin {
+				return "  (only a workspace admin may put it back)"
+			}
+			return ""
+		}
 		for _, b := range p.Consumers {
-			fmt.Fprintf(w, "    bound to it   %s\n", b)
+			fmt.Fprintf(w, "    bound to it   %s%s\n", b, need(b.tdVerdict))
 		}
 		for _, b := range p.Own {
-			fmt.Fprintf(w, "    its own       %s\n", b)
+			fmt.Fprintf(w, "    its own       %s%s\n", b, need(b.tdVerdict))
 		}
 		for _, g := range p.Grants {
-			fmt.Fprintf(w, "    grant         %s\n", g)
+			fmt.Fprintf(w, "    grant         %s%s\n", g, need(g.tdVerdict))
 		}
 	}
 	var stops []string

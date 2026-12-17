@@ -230,7 +230,7 @@ func (b *Broker) previewTileDelete(p auth.Principal, op delegation.ChangeOp, pla
 		return pv, err
 	}
 	pv.Call.Body = mustJSON(map[string]string{"tile": tile, "confirm": tile}) // (confirm: what the person typed, at apply)
-	dp := b.deletePreview(tile)
+	dp := b.deletePreview(p, tile)
 	if dp.Refusal != "" {
 		pv.Blocked = dp.Refusal
 		return pv, nil
@@ -245,14 +245,19 @@ func (b *Broker) previewTileDelete(p auth.Principal, op delegation.ChangeOp, pla
 	pv.AfterText = fmt.Sprintf("deleted: held %d days, then wiped", days)
 	pv.Effects = append(pv.Effects, b.stopsWords(tile, "now")...)
 	pv.Effects = append(pv.Effects, "its terminals and agent sessions end")
-	for _, bd := range dp.Consumers {
-		pv.Effects = append(pv.Effects, "unbinds "+bindingFact(bd))
-	}
-	for _, bd := range dp.Own {
-		pv.Effects = append(pv.Effects, "unbinds "+bindingFact(bd))
+	for _, bd := range append(slices.Clone(dp.Consumers), dp.Own...) {
+		fact := "unbinds " + bindingFact(bd.Binding)
+		if bd.NeedsAdmin { // (nx-fix-b B1: the person may not put it back)
+			fact = needsAdminFact(fact)
+		}
+		pv.Effects = append(pv.Effects, fact)
 	}
 	for _, g := range dp.Grants {
-		pv.Effects = append(pv.Effects, fmt.Sprintf("revokes %s's %s access to %s", g.From, g.Role, g.Target))
+		fact := fmt.Sprintf("revokes %s's %s access to %s", g.From, g.Role, g.Target)
+		if g.NeedsAdmin {
+			fact = needsAdminFact(fact)
+		}
+		pv.Effects = append(pv.Effects, fact)
 	}
 	if len(dp.Names) > 0 {
 		pv.Effects = append(pv.Effects, fmt.Sprintf("%s lose their access to it: %s", countOf(len(dp.Names), "person or org", "people and orgs"), namesWords(dp.Names, 12)))

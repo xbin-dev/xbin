@@ -56,7 +56,7 @@ test('the preview: what stops, every binding and grant by name, held until, not 
   assert.deepEqual(m.consumers.map((b) => [b.consumer, b.slot, b.provider]),
     [['apps/web', 'crm', 'apps/crm#eu'], ['every tile (the workspace default)', '@archive', 'apps/crm']], 'both directions, by name, with the instance');
   assert.deepEqual(m.own.map((b) => [b.slot, b.provider, b.route]), [['db', 'apps/pg', ''], ['web', 'runtime', 'crm.example.com']]);
-  assert.deepEqual(m.grants, [{ from: 'apps/web', target: 'apps/crm', role: 'reader' }]);
+  assert.deepEqual(m.grants, [{ from: 'apps/web', target: 'apps/crm', role: 'reader', needsAdmin: false, why: '' }], 'an xbind before the verdict: nothing marked');
   assert.match(m.held, /4 backup keys/);
   assert.equal(m.wipeAt, PV.wipesAt);
   assert.match(m.partitions, /2 people have data in it.*never goes into an admin’s recovery archive.*download their own/);
@@ -142,6 +142,53 @@ test('re-applying: only the ticked rows, in order, each answer said on its row',
   assert.equal(reapplySummary([], []), 'nothing to re-apply');
   assert.equal(restoredLine({ tile: 'apps/x', lifecycle: 'disabled' }), 'apps/x is back where it was (disabled, as it was).');
   assert.equal(restoredLine({ tile: 'apps/x', lifecycle: 'enabled' }), 'apps/x is back where it was.');
+});
+
+// nx-fix-b B1: xbind's offer judges each entry for the restorer (may, why, needsAdmin)
+const JUDGED = {
+  bindings: [
+    { consumer: 'apps/x', slot: 'llm', ref: 'xbin:llm', provider: 'xbin:llm', mine: true, may: false, needsAdmin: true,
+      why: 'binding the workspace\'s LLM connector (xbin:llm) is a workspace-admin act: its calls spend the workspace\'s LLM quota' },
+    { consumer: 'apps/x', slot: 'notes', ref: 'apps/w', provider: 'apps/w', mine: true, may: true },
+  ],
+  grants: [
+    { from: 'apps/x', target: 'apps/y', role: 'reader', may: false, needsAdmin: true, why: 'not approvable by you' },
+    { from: 'apps/x', target: 'apps/gone', role: 'reader', may: false, why: 'no such tile' },
+  ],
+  admin: ['default visibility for org:sales'],
+};
+
+test('the re-apply checklist with xbind\'s verdict: what the person may not is apart, never ticked, never sent', async () => {
+  const rows = offerRows(JUDGED);
+  assert.deepEqual(rows.map((r) => [r.kind, r.of ?? '', r.checked, !!r.needsAdmin]),
+    [['binding', '', true, false], ['admin', 'binding', false, true], ['admin', 'grant', false, true], ['admin', 'grant', false, false], ['admin', '', false, false]]);
+  assert.equal(rows[1].line.provider, 'xbin:llm');
+  assert.match(rows[1].why, /workspace-admin act/);
+  assert.equal(rows[1].text, 'apps/x llm bound to xbin:llm: binding the workspace\'s LLM connector (xbin:llm) is a workspace-admin act: its calls spend the workspace\'s LLM quota');
+  assert.equal(rows[3].text, 'apps/x may use apps/gone (reader): no one can re-apply it as things stand (no such tile)');
+  const calls = [];
+  const out = await reapply(rows, async (url, body) => { calls.push(body); return res(200, { ok: true }); });
+  assert.deepEqual(calls, [{ component: 'apps/x', slot: 'notes', provider: 'apps/w', add: true }], 'the one-click restore applies only what the person may');
+  assert.equal(reapplySummary(rows, out), '1 binding re-applied');
+  // a shell from before the verdict (v0.3.79's Undo) reads xbind's module: its admin lines are the rows' text
+  const oldAdmin = rows.filter((r) => r.kind === 'admin').map((r) => r.text);
+  assert.equal(oldAdmin.length, 4);
+  assert.ok(oldAdmin[0].startsWith('apps/x llm bound to xbin:llm: '), oldAdmin[0]);
+  // an xbind before the verdict: no may, every entry offered and ticked as before
+  const legacy = offerRows({ bindings: [{ consumer: 'apps/x', slot: 'llm', ref: 'xbin:llm' }] });
+  assert.deepEqual(legacy.map((r) => [r.kind, r.checked]), [['binding', true]]);
+});
+
+test('the preview\'s lines say what only a workspace admin may put back', () => {
+  const m = previewModel({ tile: 'apps/x', own: [{ consumer: 'apps/x', slot: 'llm', ref: 'xbin:llm', provider: 'xbin:llm', mine: true, needsAdmin: true, why: 'a workspace-admin act' }],
+    consumers: [], grants: [{ from: 'apps/x', target: 'apps/y', role: 'reader' }],
+    warnings: ['NEEDS AN ADMIN: after a restore by you, 1 binding or grant only a workspace admin may put back: apps/x\'s slot llm (bound to xbin:llm)'] });
+  assert.equal(m.own[0].needsAdmin, true);
+  assert.equal(m.own[0].why, 'a workspace-admin act');
+  assert.equal(m.grants[0].needsAdmin, false);
+  assert.equal(m.needsAdmin, 1);
+  assert.deepEqual(m.warnings.map((w) => w.key), ['NEEDS AN ADMIN']);
+  assert.match(m.warnings[0].text, /^After a restore by you, 1 binding or grant only a workspace admin may put back: apps\/x's slot llm/);
 });
 
 test('a record\'s state, countdown and acts', () => {
