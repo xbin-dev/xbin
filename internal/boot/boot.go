@@ -592,6 +592,9 @@ func (st *State) stepAssets() error {
 
 // Broker: grants/RBAC policy, vault, resources (plans/auth.md).
 func (st *State) stepBroker() error {
+	if err := useTestMachine(); err != nil { // XBIN_TEST_MACHINE, before the disk monitor's first reading (machineenv.go)
+		return err
+	}
 	ws, reg, userStore := st.WS, st.Reg, st.Users
 	brk, err := broker.New(reg, st.Hub, st.Cfg.ScopeUIDs && st.priv.Euid() == 0, broker.WithDiskStatfs(hostMachine.statfs))
 	if err != nil {

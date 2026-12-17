@@ -18,8 +18,7 @@
 //   needs  what the run needs beyond its profile's (NEEDS in all.js says
 //          how each is met or why it can't be): sealed (bin/sealed, built),
 //          zbarimg (a QR code decoded — or the check is never made), ssh
-//          (OpenSSH's client and ssh-keygen), bigdisk (110 GiB free where
-//          the workspace is: a limit's grants are checked against it).
+//          (OpenSSH's client and ssh-keygen).
 //   skips  { profile: [regex, …] } — the SKIP lines that run may print,
 //          each with the reason in a comment. Any other SKIP fails it.
 //   env    extra environment for the pass (not the instance): e.g.
@@ -59,6 +58,13 @@ const PROFILES = {
   // of the scripted agent: its tile mode and its analyst mode on
   // hack/fakeopenai (D356)
   xbinreal: { env: { HARNESS_XBIN_AGENT: 'own' } },
+  // the plain harness on a fixed machine (XBIN_TEST_MACHINE, a test knob
+  // of xbind's: internal/boot/machineenv.go): 64 GiB of RAM with 48 free,
+  // a 500 GiB workspace partition with 400 free. A limit's grant is checked
+  // against the partition's room, so the limits pass — 80 GiB asks over a
+  // 50 GiB default, nothing written — once wanted 110 GiB really free where
+  // the harness ran, and ran on no machine with less.
+  machine: { env: { XBIN_TEST_MACHINE: 'mem=64/48,disk=500/400' } },
   // no harness xbind: the pass boots its own, as an install runs one
   // (--isolate, no --dev, the release's build of the workspace agent)
   own: { env: { HARNESS_ISOLATE: '1' }, boot: false, needs: ['rootfs', 'userns', 'sealed'] },
@@ -117,7 +123,7 @@ const PASSES = {
   copyMarkdown: { on: ['plain', 'light'] }, // a message's Copy as Markdown, in both themes
   noticeDismiss: { on: ['plain', 'light'] }, // "Don't show this again" on xbin's informational lines in the Agent tab, in both themes
   codeEdit: { on: ['plain', 'light'] },
-  limitsCaps: { needs: ['bigdisk'], skips: { plain: [
+  limitsCaps: { on: ['machine'], skips: { machine: [
     /a real cap hit \(an OOM needs cgroup delegation/, // never here: test/limits drives the real OOM and quota path
     /VM sizes and tile sandbox totals: the harness xbind runs no VM backend/, // the harness enforces only the disk quota (D203)
   ] } },

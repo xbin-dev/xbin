@@ -1416,7 +1416,9 @@ What existing senders and apps see:
   `shred`. `POST /tiles/delete {wipe: "now"}` now begins the wipe (it
   recorded it due before, and a restore of it worked until a wipe ran).
   The test knob `XBIN_TEST_WIPE_CLOCK` shifts the wipe service's clock and
-  is for tests only. **Narrowed:** a person's page or frame request for a
+  is for tests only. Likewise `XBIN_TEST_MACHINE` (a fixed machine in place
+  of the host's memory and disk readings, for the limits' UI tests): tests
+  only, warned about at boot, never a setting. **Narrowed:** a person's page or frame request for a
   deleted tile's path, while its record stands and no tile is there, is
   xbind's 410 page saying it was deleted (`X-XBin-Lifecycle: deleted`)
   where it was a 404; an older shell that still draws the card shows it. **Downgrading:** an older xbind never wipes and never

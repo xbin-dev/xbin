@@ -172,7 +172,6 @@ const NEEDS = {
   openssl: () => have('openssl') ? '' : 'no openssl: the https git server\'s certificate is made with it',
   zbarimg: () => have('zbarimg') ? '' : 'no zbarimg (zbar): the QR codes would go undecoded',
   ssh: () => have('ssh') && have('ssh-keygen') ? '' : 'no ssh / ssh-keygen (OpenSSH client)',
-  bigdisk: (b, root) => { const f = room(root).bytes; return f >= 110 * GIB ? '' : `${(f / GIB).toFixed(0)} GiB free for this user at ${root}: limitsCaps' grants want 110` },
 };
 
 // ------------------------------------------------------- scratch and room

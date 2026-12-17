@@ -788,6 +788,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   renderers (`native/spec/card-heights.json`). The mobile screen editor
   sizes an `auto` card to its content. examples/calendar: `/upcoming`
   returns `slot`; `/events/quick` takes `at`.
+- tests: `XBIN_TEST_MACHINE` (`mem=<total>/<free>,disk=<total>/<free>`,
+  whole GiB) makes xbind read a fixed machine for the tile limits' rooms
+  and the disk monitor — a test knob like `XBIN_TEST_WIPE_CLOCK`, warned
+  about at boot, never for a workspace with data
+  ([config.md](/docs/config.md)). The UI harness's limits pass runs on
+  one (profile `machine`), so it no longer needs 110 GiB really free
+  where the harness runs — it wrote nothing; a grant is only checked
+  against the partition's room — and now runs on any machine, CI's too.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
