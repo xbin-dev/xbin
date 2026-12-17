@@ -609,7 +609,8 @@ func (m *Manager) analysisStart(ctx context.Context, p auth.Principal, tg traceT
 		return nil, tracewire.Errorf(tracewire.BadRequest, fmt.Sprintf("model %q is not one the workspace's LLM connector offers you here (%s)", clipUnits(a.model, 80), strings.Join(models, ", ")))
 	}
 	a.budget = analysisBudgetFor(a.kind, rangeLen(a.target, n))
-	a.src = tg.src // the binding: held from here until the analysis ends
+	a.src = tg.src                                            // the binding: held from here until the analysis ends
+	m.analyses.list(func(*analysisRun) bool { return false }) // (forgets the ended ones past analysisEndedFor)
 	m.analyses.mu.Lock()
 	if m.analyses.runs == nil {
 		m.analyses.runs = map[string]*analysisRun{}

@@ -285,6 +285,66 @@ func TestAnalysisWhoMayStart(t *testing.T) {
 			t.Fatalf("%v", a)
 		}
 	})
+
+	// ended: its history's gate, the same rule
+	if _, err := r.m.AgentPrompt(context.Background(), id, "hello"); err != nil {
+		t.Fatal(err)
+	}
+	r.until(t, func(e SessionEvent) bool { return e.ID == id && e.Type == "turn.end" })
+	r.endSession(t, id)
+	hist := r.m.ListHistory(HistoryOf(carol), "apps/x", nil)
+	if len(hist) != 1 {
+		t.Fatalf("history: %+v", hist)
+	}
+	hid := hist[0].ID
+	state := filepath.Join(HomeDir(r.root, "carol"), ".local", "state", "xbin-agent")
+	if err := os.WriteFile(filepath.Join(state, hist[0].ACPSessionID+".db"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(r.m.CloseTraceReaders)
+	for _, c := range []struct {
+		name string
+		p    auth.Principal
+	}{
+		{"ended: her terminal's or agent session's token", token},
+		{"ended: view-as", viewAs},
+		{"ended: an admin (not their history)", adminPerson("root")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			raw, _ := json.Marshal(why)
+			_, reads := r.m.HistoryTrace(c.p, HistoryOf(c.p), hid)
+			_, terr := r.m.TraceAnalyses(context.Background(), c.p, true, HistoryOf(c.p), hid, tracewire.ReadAnalyse, raw)
+			if terr == nil || reads == nil || terr.Code != reads.Code {
+				t.Fatalf("start: %v, the reads %v", terr, reads)
+			}
+		})
+	}
+	t.Run("ended: its person", func(t *testing.T) {
+		raw, _ := json.Marshal(why)
+		out, terr := r.m.TraceAnalyses(context.Background(), carol, true, HistoryOf(carol), hid, tracewire.ReadAnalyse, raw)
+		if terr != nil {
+			t.Fatalf("start: %v", terr)
+		}
+		var st struct{ ID string }
+		_ = json.Unmarshal(out, &st)
+		deadline := time.Now().Add(60 * time.Second)
+		for {
+			raw, _ := json.Marshal(map[string]string{"id": st.ID})
+			got, terr := r.m.TraceAnalyses(context.Background(), carol, true, HistoryOf(carol), hid, tracewire.ReadAnalysis, raw)
+			if terr != nil {
+				t.Fatal(terr.Message)
+			}
+			var a struct{ Status, Error string }
+			_ = json.Unmarshal(got, &a)
+			if a.Status == "done" {
+				break
+			}
+			if a.Status != "running" || time.Now().After(deadline) {
+				t.Fatalf("the analysis of the ended session: %s", got)
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
 }
 
 // covers D356 (stage B) — the binding and the door: the analyst's tools
