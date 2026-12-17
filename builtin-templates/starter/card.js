@@ -24,21 +24,25 @@ function paint() {
   const roomy = !small && (box.rows === 'auto' || box.rows >= 4); // room for one more line: a fact
   //    A larger text size grows the card by whole rows: the app adds the
   //    reader's textScale and the box the card grows to, grownHeight (the
-  //    content's points). Lay out in it, each line textScale taller: here,
-  //    as many lines of words as it holds under the button (20 pt a line,
-  //    a 32-pt button and the gap), so the sentence is never cut.
+  //    content's points). Lay out in it, each line textScale taller (20 pt
+  //    a line of words, 40 a button with its gap, about 8.5 pt a
+  //    character): the button only where the whole sentence still fits
+  //    beside it — the title bar opens the page too. Fewer things first.
+  const TEXT = 'A blank tile. Edit card.js to show what matters here at a glance.';
   const k = box.textScale > 1 ? box.textScale : 1;
   const room = box.grownHeight || box.height || 104;
-  const words = k === 1 ? (small && !short ? 3 : 2)
-    : Math.max(2, Math.floor((room - (short ? 0 : 40 * k) - (roomy ? 40 * k : 0)) / (20 * k)));
+  const need = Math.ceil(TEXT.length / Math.max(8, Math.floor((box.width || (small ? 167 : 358)) / (8.5 * k))));
+  const lines = (extra) => Math.floor((room - extra * 40 * k) / (20 * k));
+  const button = !short && (k === 1 || lines(roomy ? 2 : 1) >= need);
+  const words = k === 1 ? (small && !short ? 3 : 2) : Math.max(2, lines((button ? 1 : 0) + (roomy ? 1 : 0)));
   // 4. widget() draws the card: the same templates as render(), with the
   //    card's vocabulary (stat, kv, meter, time, row, button, …).
   //    `action` is what THE APP does on a tap, even from its kept copy of
   //    this card while this code isn't running: open the web page here.
   widget(html`<stack gap="s">
-    <text style="subheadline" tone="muted" lines=${words}>A blank tile. Edit card.js to show what matters here at a glance.</text>
+    <text style="subheadline" tone="muted" lines=${words}>${TEXT}</text>
     ${roomy ? html`<kv rows=${[{ label: 'Tile', value: xbin.self, mono: true, action: { copy: xbin.self } }]}/>` : ''}
-    ${short ? '' : html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Open the page</button>`}
+    ${button ? html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Open the page</button>` : ''}
   </stack>`);
 }
 
