@@ -6,11 +6,11 @@
   ]},
   {"k":"r.1:disk::0","t":"stack","p":{"axis":"h","gap":"xs","align":"start"},"c":[
     {"k":"r.1:disk::0.0","t":"icon","p":{"name":"error","tone":"danger"}},
-    {"k":"r.1:disk::0.1","t":"text","p":{"style":"footnote","lines":2,"text":"The workspace disk is 94% full: 3.1 GiB left"}}
+    {"k":"r.1:disk::0.1","t":"text","p":{"style":"footnote","lines":1,"text":"The workspace disk is 94% full: 3.1 GiB left"}}
   ]},
   {"k":"r.1:go-build-versions::1","t":"stack","p":{"axis":"h","gap":"xs","align":"start"},"c":[
     {"k":"r.1:go-build-versions::1.0","t":"icon","p":{"name":"warning","tone":"warn"}},
-    {"k":"r.1:go-build-versions::1.1","t":"text","p":{"style":"footnote","lines":2,"text":"3 Go tiles build with older dependency versions"}}
+    {"k":"r.1:go-build-versions::1.1","t":"text","p":{"style":"footnote","lines":1,"text":"3 Go tiles build with older dependency versions"}}
   ]},
   {"k":"r.2","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
     {"k":"r.2.0","t":"icon","p":{"name":"trash","tone":"muted"}},

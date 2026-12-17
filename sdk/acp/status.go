@@ -82,5 +82,9 @@ func (c *Client) partialStatus(fields map[string]any) Event {
 // login is the sign-in a status carries while the agent is signed out.
 func (c *Client) login() map[string]any {
 	p := c.cfg.Provider
-	return map[string]any{"needed": true, "provider": p.Name, "command": p.Login}
+	l := map[string]any{"needed": true, "provider": p.Name, "command": p.Login}
+	if d := c.deviceOffer(); d != nil {
+		l["device"] = d // the device-code sign-in this session can run for its person (device.go)
+	}
+	return l
 }

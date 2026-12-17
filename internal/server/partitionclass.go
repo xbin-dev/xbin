@@ -699,6 +699,9 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /term/sessions/{id}/cancel":                      PartitionScoped,
 	"POST /term/sessions/{id}/permissions/{pid}":           PartitionScoped,
 	"POST /term/sessions/{id}/elicitations/{eid}":          PartitionScoped,
+	"POST /term/sessions/{id}/signin/device":               PersonOnly, // the session's person's own device-code sign-in
+	"GET /term/sessions/{id}/signin/device":                PersonOnly,
+	"DELETE /term/sessions/{id}/signin/device":             PersonOnly,
 	"POST /term/sessions/{id}/options":                     PartitionScoped,
 	"GET /term/sessions/{id}/events":                       PartitionNeutral,
 	"GET /term/sessions/{id}/log":                          PartitionNeutral,

@@ -1,9 +1,13 @@
 package host
 
 import (
+	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent/acp"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
@@ -35,7 +39,7 @@ func (h *Host) applySignin(env []string, s *acp.SpawnSignin) ([]string, string) 
 	if s == nil || s.Env == "" {
 		return env, ""
 	}
-	name, _, ok := strings.Cut(s.Env, "=")
+	name, value, ok := strings.Cut(s.Env, "=")
 	if !ok || name == "" {
 		return env, ""
 	}
@@ -75,7 +79,63 @@ func (h *Host) applySignin(env []string, s *acp.SpawnSignin) ([]string, string) 
 		}
 	}
 	out = append(out, extra...)
+	if len(s.Login) > 0 && len(extra) > 0 { // the CLI's own login takes it on stdin, into the private directory
+		if err := h.stdinLogin(s.Login, value, out); err != nil {
+			h.note("the saved sign-in's own login failed (" + strings.ReplaceAll(err.Error(), value, "[redacted]") + "): the agent starts without it")
+			h.dropKeyHome()
+			return out[:len(out)-len(extra)], signinSaved
+		}
+		return out, signinSaved // the CLI reads the file its login wrote: no variable, no authenticate
+	}
 	return append(out, s.Env), signinSaved
+}
+
+// stdinLogin runs a CLI's own login with the credential on its stdin
+// (codex login --with-access-token) in env — the private key directory
+// its home — bounded by a minute. The credential is in no argument; on
+// failure the last line the login printed comes back. Started and claimed
+// through the reaper, as every child of the host is (wait4(-1) owns the
+// statuses): its output and its input are plain pipes, never Wait's.
+func (h *Host) stdinLogin(argv []string, secret string, env []string) error {
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer outR.Close()
+	inR, inW, err := os.Pipe()
+	if err != nil {
+		outW.Close()
+		return err
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = env, inR, outW, outW
+	err = cmd.Start()
+	outW.Close()
+	inR.Close()
+	if err != nil {
+		inW.Close()
+		return err
+	}
+	status := h.reaper.Claim(cmd.Process.Pid)
+	go func() { _, _ = io.WriteString(inW, secret); inW.Close() }()
+	said := make(chan []byte, 1)
+	go func() { b, _ := io.ReadAll(io.LimitReader(outR, 64<<10)); said <- b }()
+	t := time.NewTimer(time.Minute)
+	defer t.Stop()
+	var st Status
+	select {
+	case st = <-status:
+	case <-t.C:
+		_ = cmd.Process.Kill()
+		<-status
+		return fmt.Errorf("%s: no answer in a minute", strings.Join(argv, " "))
+	}
+	out := <-said
+	if st.Code == 0 && st.Signal == "" {
+		return nil
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	return fmt.Errorf("%s: exit %d%s: %s", strings.Join(argv, " "), st.Code, st.Signal, lines[len(lines)-1])
 }
 
 // makeKeyHome makes the agent's private key directory: links to what the

@@ -662,6 +662,7 @@ export class BxAgent extends LitElement {
     if (saved) this._savedId = saved.id; // the one to restart on, once trusted: not the default when another one is (D267)
     if (saved && here && here.trust) { this._providersP = this._loadProviders().then(() => this.requestUpdate()); return; } // saved; the trust card asks before it is used here
     if (saved && here && !here.inject) return;
+    if (ev?.detail?.device) { this._signedSeq = this._tx.lastSeq; this._authErr = false; this._signedNote = `Signed in to ${lg.provider}.`; return; } // xbind opened the session on it: no restart
     this._signedSeq = this._tx.lastSeq;
     this._authErr = false;
     this._signinTerm = false;
@@ -751,8 +752,8 @@ export class BxAgent extends LitElement {
     const spec = this._signinSpec();
     const prov = (this._providers || []).find((x) => x.id === (this.provider || this._provider));
     const note = homeLoginNote(this.home);
-    if ((spec || prov?.savable) && !this._signinTerm) {
-      return html`<bx-agent-signin .spec=${spec} harness=${prov?.id || ''} provider=${lg.provider} component=${this.component} home-note=${note}
+    if ((spec || prov?.savable || lg.device) && !this._signinTerm) { // (device: its adapter's own sign-in, this session can run it now)
+      return html`<bx-agent-signin .spec=${spec} .device=${this.session && !this.ended && !this.history ? lg.device || null : null} harness=${prov?.id || ''} provider=${lg.provider} component=${this.component} home-note=${note}
         session=${this.session || nothing} ?by-agent=${!!this.byAgent}
         @bx-signin-done=${(ev) => this._signedIn(lg, ev)} @bx-signin-use=${(ev) => this._useHere(ev)} @bx-signin-terminal=${(ev) => this._signinTerminal(lg, ev)}></bx-agent-signin>`;
     }

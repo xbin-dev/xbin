@@ -223,6 +223,10 @@
 //	                 replays exactly those instead of the canned turn
 //	--device-ms=N    the device-code sign-in completes N ms after the client
 //	                 accepts the URL (default 1000)
+//	--device-url=U   the page the device code sends the person to (default
+//	                 https://example.invalid/device)
+//	--device-refuse  fake-device is refused as a ChatGPT account with device
+//	                 codes switched off is (codex-acp 2.15.0's words)
 //
 // authenticate (with --require-login): fake-api-key takes
 // _meta["api-key"].apiKey, codex-acp's shape, or _meta["api-key"] as the key
@@ -230,8 +234,13 @@
 // key", else it writes the credentials file — the method and which shape
 // came, never the key); fake-device
 // needs the client's elicitation.url, sends elicitation/create {mode:"url"}
-// and, N ms after the client accepts, writes the file, sends
-// elicitation/complete and answers; any other method (and, without the
+// and, N ms after the client accepts, writes the file (with --codex-auth
+// a ChatGPT login in auth.json, its tokens FakeJWT, and codex-acp's words:
+// "Sign in to ChatGPT and enter this code: FAKE-12345"), sends
+// elicitation/complete and answers; a declined question or the client's
+// $/cancel_request for the authenticate cancels it — the file
+// $HOME/.fakeacp/login-cancelled stands for codex-acp's
+// account/login/cancel — and answers as codex-acp does; any other method (and, without the
 // flag, every method) answers {} as before.
 //
 // `fakeacp login` (Login) is the terminal sign-in: it asks for a code and

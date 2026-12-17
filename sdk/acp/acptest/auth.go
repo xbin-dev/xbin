@@ -132,7 +132,14 @@ func (f *fake) authenticate(m *acp.Message) (any, *acp.Error) {
 		if !ok {
 			return nil, &acp.Error{Code: acp.CodeInvalidRequest, Message: "device code needs URL elicitation"}
 		}
-		go f.device(m.ID)
+		if f.o.DeviceRefuse { // as codex-acp 2.15.0 relays the app-server's refusal
+			return nil, &acp.Error{Code: acp.CodeInternal, Message: "Internal error: device code login is not enabled for this Codex server"}
+		}
+		cancel := make(chan struct{})
+		f.mu.Lock()
+		f.devCancel, f.devID = cancel, string(m.ID)
+		f.mu.Unlock()
+		go f.device(m.ID, cancel)
 		return nil, nil // answered when the sign-in completes
 	case "fake-login":
 		return nil, &acp.Error{Code: acp.CodeInvalidParams, Message: "fake-login signs in in a terminal: run the agent with `login`"}
@@ -140,31 +147,140 @@ func (f *fake) authenticate(m *acp.Message) (any, *acp.Error) {
 	return map[string]any{}, nil
 }
 
-// device is the device-code sign-in: the URL goes to the client, and the
-// sign-in completes DeviceDelay after the client accepts it.
-func (f *fake) device(id json.RawMessage) {
-	const elicitation = "fake-device-1"
+// device is the device-code sign-in, as codex-acp 2.15.0 runs it: the URL
+// and the code go to the client in a url elicitation (codex's words with
+// --codex-auth), and the sign-in completes DeviceDelay after the client
+// accepts it — the login written where the CLI keeps it (with
+// --codex-auth a ChatGPT login in auth.json), elicitation/complete, then
+// the answer. A declined question, or the client's $/cancel_request for
+// the authenticate, cancels it: $HOME/.fakeacp/login-cancelled says so
+// (codex-acp's account/login/cancel), and the authenticate is answered as
+// codex-acp answers it.
+func (f *fake) device(id json.RawMessage, cancel chan struct{}) {
+	defer func() {
+		f.mu.Lock()
+		if f.devCancel == cancel {
+			f.devCancel, f.devID = nil, ""
+		}
+		f.mu.Unlock()
+	}()
+	elicitation, msg := "fake-device-1", "Enter code FAKE-1234 at https://example.invalid/device"
+	page := f.o.DeviceURL
+	if page == "" {
+		page = "https://example.invalid/device"
+	}
+	if f.o.CodexAuth {
+		elicitation, msg = "fake-login-7f3a", "Sign in to ChatGPT and enter this code: FAKE-12345"
+	}
 	var res struct {
 		Action string `json:"action"`
 	}
 	err := f.conn.Call(acp.MElicitCreate, map[string]any{"mode": "url", "requestId": id, "elicitationId": elicitation,
-		"url": "https://example.invalid/device", "message": "Enter code FAKE-1234 at https://example.invalid/device"}, &res)
+		"url": page, "message": msg}, &res)
 	if err != nil || res.Action != "accept" {
-		_ = f.conn.Reply(id, nil, &acp.Error{Code: acp.CodeInternal, Message: "the device sign-in was not accepted"})
+		f.loginCancelled()
+		_ = f.conn.Reply(id, nil, &acp.Error{Code: acp.CodeAuthRequired, Message: "Sign-in did not complete"})
 		return
 	}
+	wait := time.Second
 	switch d := f.o.DeviceDelay; {
-	case d == 0:
-		f.sleep(time.Second)
 	case d > 0:
-		f.sleep(d)
+		wait = d
+	case d < 0:
+		wait = 0
 	}
-	if err := f.signIn("fake-device"); err != nil {
+	select {
+	case <-cancel:
+		f.loginCancelled()
+		_ = f.conn.Reply(id, nil, &acp.Error{Code: acp.CodeRequestCancelled, Message: "Request cancelled"})
+		return
+	case <-f.after(wait):
+	}
+	if err := f.deviceSignIn(); err != nil {
 		_ = f.conn.Reply(id, nil, &acp.Error{Code: acp.CodeInternal, Message: err.Error()})
 		return
 	}
 	_ = f.conn.Notify(acp.MElicitComplete, map[string]any{"elicitationId": elicitation})
 	_ = f.conn.Reply(id, map[string]any{}, nil)
+}
+
+// after is a channel that fires once d passed (the scripts' timer when a
+// test stands one in: at once then).
+func (f *fake) after(d time.Duration) <-chan time.Time {
+	if f.o.wait != nil || d <= 0 {
+		f.sleep(d)
+		c := make(chan time.Time, 1)
+		c <- time.Now()
+		return c
+	}
+	return time.After(d)
+}
+
+// deviceSignIn keeps the login a device code brought: a ChatGPT login in
+// codex's auth.json (--codex-auth), else the fake's credentials file.
+func (f *fake) deviceSignIn() error {
+	if !f.o.CodexAuth {
+		return f.signIn("fake-device")
+	}
+	f.fileMu.Lock()
+	defer f.fileMu.Unlock()
+	if f.stopped {
+		return errors.New("the agent stopped")
+	}
+	file := f.codexFile()
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		return err
+	}
+	// a ChatGPT login's shape, its tokens fake JWTs (three dot-joined parts)
+	b, _ := json.MarshalIndent(map[string]any{"auth_mode": "chatgpt", "OPENAI_API_KEY": nil, "tokens": map[string]any{
+		"id_token": FakeJWT, "access_token": FakeJWT, "refresh_token": "rt_fake-refresh", "account_id": "fake-account"}}, "", "  ")
+	if err := os.WriteFile(file, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	f.codexKey = "chatgpt"
+	f.mu.Unlock()
+	return nil
+}
+
+// FakeJWT is the token --codex-auth's device sign-in writes: shaped like a
+// JWT (a consumer's masking is tested on it), signing nothing.
+const FakeJWT = "eyJhbGciOiJub25lIn0.eyJmYWtlIjp0cnVlfQ.ZmFrZS1zaWduYXR1cmU"
+
+// deviceCancelled is the client's $/cancel_request: the device sign-in
+// under way, when it names that authenticate, ends.
+func (f *fake) deviceCancelled(params json.RawMessage) {
+	var p struct {
+		RequestID json.RawMessage `json:"requestId"`
+	}
+	if json.Unmarshal(params, &p) != nil {
+		return
+	}
+	f.mu.Lock()
+	c := f.devCancel
+	if c != nil && f.devID == string(p.RequestID) {
+		f.devCancel, f.devID = nil, ""
+	} else {
+		c = nil
+	}
+	f.mu.Unlock()
+	if c != nil {
+		close(c)
+	}
+}
+
+// loginCancelled leaves $HOME/.fakeacp/login-cancelled: the device sign-in
+// was cancelled (codex-acp's account/login/cancel).
+func (f *fake) loginCancelled() {
+	f.fileMu.Lock()
+	defer f.fileMu.Unlock()
+	if f.stopped {
+		return
+	}
+	dir := filepath.Join(f.getenv("HOME"), ".fakeacp")
+	if os.MkdirAll(dir, 0o700) == nil {
+		_ = os.WriteFile(filepath.Join(dir, "login-cancelled"), []byte("cancelled\n"), 0o600)
+	}
 }
 
 // requireLogin refuses a prompt while signed out (--require-login), as
@@ -277,16 +393,26 @@ func (f *fake) codexFile() string {
 	return filepath.Join(f.getenv("HOME"), ".codex", "auth.json")
 }
 
-// codexStartKey is the key auth.json holds at start ("" none).
+// codexStartKey is the key auth.json holds at start ("" none) — "chatgpt"
+// for a ChatGPT login there (a device code's, another session's in the
+// same home).
 func (f *fake) codexStartKey() string {
 	b, err := os.ReadFile(f.codexFile())
 	if err != nil {
 		return ""
 	}
 	var a struct {
-		Key string `json:"OPENAI_API_KEY"`
+		Key  string `json:"OPENAI_API_KEY"`
+		Mode string `json:"auth_mode"`
+		PAT  string `json:"personal_access_token"`
 	}
 	_ = json.Unmarshal(b, &a)
+	switch {
+	case a.Key == "" && a.Mode == "chatgpt":
+		return "chatgpt"
+	case a.Key == "" && a.Mode == "personalAccessToken":
+		return a.PAT // AccessTokenLogin's
+	}
 	return a.Key
 }
 

@@ -33,10 +33,31 @@ public struct SignInsList: Sendable, Equatable {
         public var max: Int
         /// The default first.
         public var signins: [SavedSignIn]
+        /// The CLI's own login in the person's home, as a session last found
+        /// it (`ownLogin`; nil: none seen) — Settings names it and signs it out.
+        public var ownLogin: OwnLogin? = nil
 
         /// Another may be added: fewer than its limit.
         public var canAdd: Bool { signins.count < max }
         public var canPaste: Bool { !keys.isEmpty }
+    }
+
+    /// A CLI's own login in the person's home (GET /agent/signins `ownLogin`):
+    /// how xbin saw it made (`via` "chatgpt": Codex's device code), whether it
+    /// comes before a saved key there, and where and how it is signed out — the
+    /// CLI's own `logout` line, run in a session of the person's on `tile`.
+    public struct OwnLogin: Sendable, Equatable {
+        public var via: String
+        public var wins: Bool
+        public var tile: String
+        public var logout: String
+
+        public init(json: JSONValue?) {
+            via = json?["via"]?.stringValue ?? ""
+            wins = json?["wins"]?.boolValue == true
+            tile = json?["tile"]?.stringValue ?? ""
+            logout = json?["logout"]?.stringValue ?? ""
+        }
     }
 
     /// A guided sign-in of the person's still open (`flows[]`).
@@ -79,7 +100,8 @@ public struct SignInsList: Sendable, Equatable {
             let max = Int(h["max"]?.intValue ?? 0)
             return Harness(id: id, name: h["name"]?.stringValue ?? id, guided: h["guided"]?.boolValue == true, keys: keys,
                            login: h["login"]?.stringValue ?? "", max: max > 0 ? max : 8,
-                           signins: all.filter(\.isDefault) + all.filter { !$0.isDefault })
+                           signins: all.filter(\.isDefault) + all.filter { !$0.isDefault },
+                           ownLogin: h["ownLogin"]?.objectValue == nil ? nil : OwnLogin(json: h["ownLogin"]))
         }
         flows = (json?["flows"]?.arrayValue ?? []).compactMap { f in
             guard let id = f["id"]?.stringValue, !id.isEmpty else { return nil }
@@ -218,7 +240,13 @@ public enum SignInWords {
     public static func makeDefaultHint(_ harness: String) -> String { "New sessions of \(harness) use this one" }
 
     /// A sign-in's kind for people.
-    public static func kind(_ kind: String) -> String { kind == "setup-token" ? "subscription token" : "API key" }
+    public static func kind(_ kind: String) -> String {
+        switch kind {
+        case "setup-token": return "subscription token"
+        case "access-token": return "workspace access token" // a ChatGPT workspace's at-… token for Codex
+        default: return "API key"
+        }
+    }
 
     /// What to say of its expiry: "" while far off or unknown, "expires in
     /// 12 days" from 30 days before, "expires tomorrow", "expired — sign in

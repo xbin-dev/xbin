@@ -204,6 +204,25 @@ test('notify_user\'s card says what was sent, to whom and at what level', async 
   ]);
 });
 
+// a subagent's card says what it was given of the session files (D358):
+// a chip each, beside its #id — the kit's own primitive, no "·"
+test('a subagent\'s card says which session files it was given', async () => {
+  const seed = { me: ME, runs: [{ id: 1, title: 'reports', status: 'awaiting', activityMs: NOW - 1000 }],
+    views: { 1: { access: 'owner', run: { id: 1, title: 'reports', status: 'awaiting', rootId: 1 }, messages: [
+      msg(1, 'user', 'write the report'),
+      msg(2, 'assistant', '', { toolCalls: [call('s1', 'subagent_spawn', { task: 'write the report from docs/', label: 'report',
+        files: [{ path: 'docs/', mode: 'ro' }, { path: 'out/', mode: 'rw' }] })] }),
+      msg(3, 'tool', '(waiting for subagent #2…)', { toolCallId: 's1', name: 'subagent_spawn' }),
+    ], links: [{ id: 1, parentId: 1, childId: 2, toolCallId: 's1', mode: 'fg', state: 'running', label: 'report', phase: 'working',
+      child: { id: 2, title: 'report', status: 'running', parentId: 1, llmCalls: 1 },
+      files: [{ path: 'docs', mode: 'ro', dir: true }, { path: 'out', mode: 'rw', dir: true }, { path: 'a.md', mode: 'copy', files: 1 }] }] },
+    2: { access: 'owner', run: { id: 2, title: 'report', status: 'running', parentId: 1, rootId: 1 }, messages: [] } } };
+  const r = await run(seed, [{ snapshot: 'open' }], { state: { hash: 'c=1' } });
+  const card = all(topScreen(r.snapshots.open), { t: 'toolcard', p: { family: 'agent' } })[0];
+  assert.ok(card, 'the subagent\'s card');
+  assert.deepEqual(card.p.chips.slice(0, 4).map((c) => c.text), ['#2', '1 file copied', 'docs/ read-only', 'out/ read-write']);
+});
+
 test('a deep link builds the stack: #c= is the list and the conversation; back returns to the list', async () => {
   const r = await run(chatSeed(), [
     { snapshot: 'open' },
