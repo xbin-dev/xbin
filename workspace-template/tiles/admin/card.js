@@ -89,25 +89,29 @@ function paint() {
     </stack>`);
     return;
   }
-  // wide: the counts (57 pt), then as many alerts as the box holds, worst first, at most five — each
-  // one line or two as its words need at the box's width (a footnote's character is under 7 pt; 18 pt a
-  // line, 8 the gap) — over the next wipe's line from 4 rows and the switched-off tiles' from 5
+  // wide: the counts with their line under them (66 pt), then as many alerts as the box holds, worst
+  // first, at most five — each one line or two as its words need at the box's width (a footnote's
+  // character is under 7 pt; 18 pt a line, 8 the gap), and one line where two no longer fit (a 4 × 3
+  // card holds the counts and 38 pt: two lines clipped it) — over the next wipe's line from 4 rows
+  // and the switched-off tiles' from 5
   const h = Number(box.height) || rows * 52 - 8 - 28 - 16;
   const perLine = Math.max(20, Math.floor(((Number(box.width) || 358) - 24) / 7));
-  let budget = h - 57 - (first && rows >= 4 ? 26 : 0) - (c.off.length && rows >= 5 ? 44 : 0);
-  const shown = [];
+  let budget = h - 66 - (first && rows >= 4 ? 26 : 0) - (c.off.length && rows >= 5 ? 44 : 0);
+  const shown = []; // [alert, its lines]
   for (const a of c.alerts) {
-    const cost = 8 + 18 * Math.min(2, Math.ceil(alertWords(a).length / perLine));
+    const need = Math.min(2, Math.ceil(alertWords(a).length / perLine));
+    const lines = budget >= 8 + 18 * need ? need : 1;
+    const cost = 8 + 18 * lines;
     if (shown.length >= 5 || budget < cost) break;
     budget -= cost;
-    shown.push(a);
+    shown.push([a, lines]);
   }
   widget(html`<stack gap="s">
     <grid columns="3" gap="s">${alerts}
       <stat label="Switched off" value=${c.off.length} action=${{ web: '#components' }}/>
       <stat label="Deleted" value=${c.deleted.length} delta=${first?.wipesAt ? 'held until wiped' : undefined} deltaTone="muted" action=${{ web: '#deleted' }}/>
     </grid>
-    ${shown.length ? repeat(shown, (a, i) => `${a.kind}:${a.tile}:${i}`, (a) => alertLine(a, 2)) : nothing}
+    ${shown.length ? repeat(shown, ([a], i) => `${a.kind}:${a.tile}:${i}`, ([a, lines]) => alertLine(a, lines)) : nothing}
     ${first && rows >= 4 ? html`<stack axis="h" gap="xs" align="center">
       <icon name="trash" tone="muted"/><text style="footnote" tone="muted" lines="1">${`Next wiped: ${first.tile}`}</text>
       <spacer/>${first.wipesAt ? html`<time at=${first.wipesAt} style="footnote" tone="muted"/>` : nothing}

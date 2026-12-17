@@ -925,6 +925,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - sdk/acp: `Provider.Device` / `DeviceSignin`, `Key.Login`,
   `Provider.Logout`, `ClientOptions.PrivateURL` / `AwaitDevice`,
   `Client.AuthenticateDevice`, `DevicePage`, `DeviceCodeOf`.
+- fix (agent template, projects): `POST /projects/{pid}/sandbox/recreate`
+  also answers `409` `refusal: "busy"` while a task's turn is about to
+  start in a sandbox that is still there — a message for it not yet taken
+  up while its workspace is ready — not only while one is at work. Taken
+  in that moment, the turn went on in the old sandbox while the task was
+  prepared again in the new one. (API-projects.md)
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

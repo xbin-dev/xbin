@@ -381,6 +381,12 @@ func handleRecreateSandbox(w http.ResponseWriter, r *http.Request) {
 				if r, err := t.getRun(k.RunID); k.RunID != 0 && err == nil && r.Status == statusRunning {
 					return errRecreateBusy(fmt.Sprintf("task #%d's turn is at work in the sandbox: stop it, or wait for it to end", k.N))
 				}
+				// so would one about to start there: the run's pass reads the workspace ready at its gate and
+				// writes the turn's start in a transaction of its own — a recreate taken in between left that
+				// turn bound to the old sandbox. Its input stays untaken until that start is written.
+				if k.RunID != 0 && k.WS == wsReady && t.turnInputWaits(k.RunID) {
+					return errRecreateBusy(fmt.Sprintf("task #%d's turn is about to start in the sandbox (a message waits for it): stop it, or wait for its turn to end", k.N))
+				}
 			}
 		}
 		for _, k := range tasks {
@@ -462,6 +468,15 @@ func retrySandboxJob(w http.ResponseWriter, p *Project, c who, spec sandboxNew) 
 	}
 	p, _ = projAg().db.getProject(p.ID)
 	xbin.WriteJSON(w, http.StatusAccepted, map[string]any{"project": projAg().db.projectView(p, projAg().db.projectLevel(c, p.ID)), "jobs": jobs, "gone": false, "new": spec})
+}
+
+// turnInputWaits: run's inbox holds an input that starts or goes on with a
+// turn (projectGate's input kinds) that no turn has taken up yet.
+func (d *DB) turnInputWaits(runID int64) bool {
+	var n int
+	_ = d.q.QueryRow(`SELECT count(*) FROM inbox WHERE run_id=? AND delivered_at=0 AND kind IN (?, ?, ?, ?, ?, ?)`,
+		runID, inboxUser, inboxHPrompt, inboxWake, inboxWatch, inboxApprove, inboxHAnswer).Scan(&n)
+	return n > 0
 }
 
 // errRecreateBusy: a recreate refused as busy, found inside its transaction.
