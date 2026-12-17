@@ -364,6 +364,9 @@ func (m *Manager) analysisRequest(a *analysisRun, conn *sdkacp.Conn, dc *analysi
 		if err := json.Unmarshal(msg.Params, &p); err != nil || p.Method == "" {
 			return nil, &sdkacp.Error{Code: sdkacp.CodeInvalidParams, Message: "bad _xbin/mcp params"}
 		}
+		if m.AgentTools == nil {
+			return nil, &sdkacp.Error{Code: sdkacp.CodeMethodNotFound, Message: "this xbind offers no tools"}
+		}
 		ctx, ok := dc.begin(msg.ID)
 		if !ok {
 			return nil, &sdkacp.Error{Code: -32603, Message: "too many xbin tool calls at once"}
