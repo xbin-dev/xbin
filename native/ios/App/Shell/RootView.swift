@@ -245,7 +245,7 @@ struct WorkspaceView: View {
                 SignInProblemBar(workspace: workspace, problem: p)
             }
         }
-        .task { if workspace.whoami == nil { await workspace.refresh() } }
+        .task { if workspace.needsFirstRefresh { await workspace.refresh() } }
         .onChange(of: nav.surface) { _, s in
             if let s { app.visited(workspace, s, title: s.title) }
         }

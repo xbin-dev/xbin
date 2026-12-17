@@ -1,5 +1,5 @@
 {"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
-  {"k":"r.0","t":"stat","p":{"label":"Alerts","value":"1","delta":"1 needs you","deltaTone":"danger","action":{"web":""}}},
+  {"k":"r.0","t":"stat","p":{"label":"Alerts","value":"1","valueTone":"danger","action":{"web":""}}},
   {"k":"r.1","t":"stack","p":{"axis":"h","gap":"xs","align":"start"},"c":[
     {"k":"r.1.0","t":"icon","p":{"name":"error","tone":"danger"}},
     {"k":"r.1.1","t":"text","p":{"style":"footnote","lines":2,"text":"The workspace disk is 94% full: 3.1 GiB left"}}

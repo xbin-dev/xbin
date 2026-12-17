@@ -1,0 +1,10 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"agenda","p":{"hour12":true,"rows":[{"at":1790001020000,"format":"relative","title":"Standup (started)","detail":"Room 4","tone":"accent","action":{"open":"day=2026-09-21"}},{"at":1790006420000,"format":"time","title":"Design review","detail":"with Ana","action":{"open":"day=2026-09-21"}},{"at":1790013620000,"format":"time","title":"Postmortem: checkout outage","tone":"warn","action":{"open":"day=2026-09-21"}}]},"e":["done"]},
+  {"k":"r.1","t":"text","p":{"style":"footnote","tone":"ok","text":"Started: the room is open"}},
+  {"k":"r.2","t":"agenda","p":{"rows":[{"label":"Tomorrow","at":1790067620000,"format":"time","title":"Planning","detail":"Room 2","action":{"link":"https://calendar.example.com/event/planning-0922"}},{"label":"All day","title":"Offsite","action":{"open":"day=2026-09-23"}},{"at":1790604800000,"format":"date","title":"Quarterly review","action":{"open":"day=2026-09-28"}}]}},
+  {"k":"r.3","t":"stack","p":{"axis":"h","gap":"s","align":"center"},"c":[
+    {"k":"r.3.0","t":"button","p":{"style":"filled","size":"s","icon":"clock","labelAt":1790002820000,"action":{"call":{"path":"/hold","then":"refresh"}},"label":"Hold {time}"}},
+    {"k":"r.3.1","t":"spacer"},
+    {"k":"r.3.2","t":"button","p":{"style":"plain","size":"s","action":{"web":""},"label":"All"}}
+  ]}
+]}}

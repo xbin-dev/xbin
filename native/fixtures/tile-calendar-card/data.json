@@ -1,209 +1,211 @@
 {
-  "about": "examples/calendar's card (its card.js, D350) at its proposed 4 × 4: painted from the kept week in the store (a 304, ready()), the next event in a group with how soon (a time the app keeps current), the later ones as facts opening their day, New event (open) and Hold next slot — a call the app sends to POST /events/quick, whose answer the refresh shows as the next event; then a later event opens its day (#day=…)",
-  "self": "apps/calendar",
-  "card": "4x4",
-  "store": {
-    "api:/upcoming": {
-      "etag": "\"w1\"",
-      "body": {
-        "day": "2026-09-21",
-        "days": 7,
-        "zone": "UTC",
-        "events": [
-          {
-            "id": "2026-09-21/1789900000000000000",
-            "day": "2026-09-21",
-            "time": "09:30",
-            "title": "Standup",
-            "at": 1789983000000
-          },
-          {
-            "id": "2026-09-21/1789900001000000000",
-            "day": "2026-09-21",
-            "time": "15:00",
-            "title": "Design review",
-            "at": 1790002800000
-          },
-          {
-            "id": "2026-09-21/1789900002000000000",
-            "day": "2026-09-21",
-            "time": "16:00",
-            "title": "1:1 with Ana",
-            "at": 1790006400000
-          },
-          {
-            "id": "2026-09-22/1789900003000000000",
-            "day": "2026-09-22",
-            "time": "08:15",
-            "title": "Dentist",
-            "at": 1790064900000
-          },
-          {
-            "id": "2026-09-23/1789900004000000000",
-            "day": "2026-09-23",
-            "time": "",
-            "title": "Release v2.14"
-          },
-          {
-            "id": "2026-09-24/1789900005000000000",
-            "day": "2026-09-24",
-            "time": "19:00",
-            "title": "Team dinner",
-            "at": 1790276400000
-          },
-          {
-            "id": "2026-09-25/1789900006000000000",
-            "day": "2026-09-25",
-            "time": "10:00",
-            "title": "Quarterly planning",
-            "at": 1790330400000
-          }
-        ]
-      }
-    }
-  },
-  "routes": {
-    "GET /api/apps/calendar/upcoming": [
-      {
-        "status": 304,
-        "headers": {
-          "ETag": "\"w1\""
-        }
-      },
-      {
-        "json": {
-          "day": "2026-09-21",
-          "days": 7,
-          "zone": "UTC",
-          "events": [
-            {
-              "id": "2026-09-21/1789900000000000000",
-              "day": "2026-09-21",
-              "time": "09:30",
-              "title": "Standup",
-              "at": 1789983000000
-            },
-            {
-              "id": "2026-09-21/1790000000123000000",
-              "day": "2026-09-21",
-              "time": "14:30",
-              "title": "Hold",
-              "at": 1790001000000
-            },
-            {
-              "id": "2026-09-21/1789900001000000000",
-              "day": "2026-09-21",
-              "time": "15:00",
-              "title": "Design review",
-              "at": 1790002800000
-            },
-            {
-              "id": "2026-09-21/1789900002000000000",
-              "day": "2026-09-21",
-              "time": "16:00",
-              "title": "1:1 with Ana",
-              "at": 1790006400000
-            },
-            {
-              "id": "2026-09-22/1789900003000000000",
-              "day": "2026-09-22",
-              "time": "08:15",
-              "title": "Dentist",
-              "at": 1790064900000
-            },
-            {
-              "id": "2026-09-23/1789900004000000000",
-              "day": "2026-09-23",
-              "time": "",
-              "title": "Release v2.14"
-            },
-            {
-              "id": "2026-09-24/1789900005000000000",
-              "day": "2026-09-24",
-              "time": "19:00",
-              "title": "Team dinner",
-              "at": 1790276400000
-            },
-            {
-              "id": "2026-09-25/1789900006000000000",
-              "day": "2026-09-25",
-              "time": "10:00",
-              "title": "Quarterly planning",
-              "at": 1790330400000
-            }
-          ]
-        },
-        "headers": {
-          "ETag": "\"w2\""
-        }
-      }
+ "about": "examples/calendar's card (its card.js, D350) at its proposed 4 × 4: painted from the kept week in the store (a 304, ready()), the next event in a group with how soon (a time the app keeps current), the later ones as a schedule (`agenda`) opening their day, New event (open) and Hold 14:30 (the next free slot in a `{time}` the app fills, `labelAt`) — a call the app sends to POST /events/quick, whose answer the refresh shows as the next event; then a later event opens its day (#day=…)",
+ "self": "apps/calendar",
+ "card": "4x4",
+ "store": {
+  "api:/upcoming": {
+   "etag": "\"w1\"",
+   "body": {
+    "day": "2026-09-21",
+    "days": 7,
+    "zone": "UTC",
+    "events": [
+     {
+      "id": "2026-09-21/1789900000000000000",
+      "day": "2026-09-21",
+      "time": "09:30",
+      "title": "Standup",
+      "at": 1789983000000
+     },
+     {
+      "id": "2026-09-21/1789900001000000000",
+      "day": "2026-09-21",
+      "time": "15:00",
+      "title": "Design review",
+      "at": 1790002800000
+     },
+     {
+      "id": "2026-09-21/1789900002000000000",
+      "day": "2026-09-21",
+      "time": "16:00",
+      "title": "1:1 with Ana",
+      "at": 1790006400000
+     },
+     {
+      "id": "2026-09-22/1789900003000000000",
+      "day": "2026-09-22",
+      "time": "08:15",
+      "title": "Dentist",
+      "at": 1790064900000
+     },
+     {
+      "id": "2026-09-23/1789900004000000000",
+      "day": "2026-09-23",
+      "time": "",
+      "title": "Release v2.14"
+     },
+     {
+      "id": "2026-09-24/1789900005000000000",
+      "day": "2026-09-24",
+      "time": "19:00",
+      "title": "Team dinner",
+      "at": 1790276400000
+     },
+     {
+      "id": "2026-09-25/1789900006000000000",
+      "day": "2026-09-25",
+      "time": "10:00",
+      "title": "Quarterly planning",
+      "at": 1790330400000
+     }
     ],
-    "GET /api/apps/calendar/events": {
-      "json": {
-        "day": "2026-09-21",
-        "events": [
-          {
-            "id": "2026-09-21/1789900000000000000",
-            "day": "2026-09-21",
-            "time": "09:30",
-            "title": "Standup",
-            "at": 1789983000000
-          },
-          {
-            "id": "2026-09-21/1789900001000000000",
-            "day": "2026-09-21",
-            "time": "15:00",
-            "title": "Design review",
-            "at": 1790002800000
-          },
-          {
-            "id": "2026-09-21/1789900002000000000",
-            "day": "2026-09-21",
-            "time": "16:00",
-            "title": "1:1 with Ana",
-            "at": 1790006400000
-          }
-        ]
-      }
-    },
-    "POST /api/apps/calendar/events/quick": {
-      "json": {
-        "id": "2026-09-21/1790000000123000000",
-        "day": "2026-09-21",
-        "time": "14:30",
-        "title": "Hold",
-        "at": 1790001000000
-      }
+    "slot": 1790001000000
+   }
+  }
+ },
+ "routes": {
+  "GET /api/apps/calendar/upcoming": [
+   {
+    "status": 304,
+    "headers": {
+     "ETag": "\"w1\""
     }
-  },
-  "interactions": [
-    {
-      "select": "button[label=\"Hold next slot\"]",
-      "type": "tap",
-      "target": "widget",
-      "note": "the app POSTs /events/quick {title: Hold}; the backend picks 14:30; then: refresh"
-    },
-    {
-      "select": "kv",
-      "type": "tap",
-      "payload": {
-        "index": 0
+   },
+   {
+    "json": {
+     "day": "2026-09-21",
+     "days": 7,
+     "zone": "UTC",
+     "events": [
+      {
+       "id": "2026-09-21/1789900000000000000",
+       "day": "2026-09-21",
+       "time": "09:30",
+       "title": "Standup",
+       "at": 1789983000000
       },
-      "target": "widget",
-      "note": "Design review: the app opens the tile at #day=2026-09-21"
-    }
-  ],
-  "expectActions": [
-    {
-      "kind": "call",
-      "ok": true,
-      "status": 200,
-      "refresh": true
+      {
+       "id": "2026-09-21/1790000000123000000",
+       "day": "2026-09-21",
+       "time": "14:30",
+       "title": "Hold",
+       "at": 1790001000000
+      },
+      {
+       "id": "2026-09-21/1789900001000000000",
+       "day": "2026-09-21",
+       "time": "15:00",
+       "title": "Design review",
+       "at": 1790002800000
+      },
+      {
+       "id": "2026-09-21/1789900002000000000",
+       "day": "2026-09-21",
+       "time": "16:00",
+       "title": "1:1 with Ana",
+       "at": 1790006400000
+      },
+      {
+       "id": "2026-09-22/1789900003000000000",
+       "day": "2026-09-22",
+       "time": "08:15",
+       "title": "Dentist",
+       "at": 1790064900000
+      },
+      {
+       "id": "2026-09-23/1789900004000000000",
+       "day": "2026-09-23",
+       "time": "",
+       "title": "Release v2.14"
+      },
+      {
+       "id": "2026-09-24/1789900005000000000",
+       "day": "2026-09-24",
+       "time": "19:00",
+       "title": "Team dinner",
+       "at": 1790276400000
+      },
+      {
+       "id": "2026-09-25/1789900006000000000",
+       "day": "2026-09-25",
+       "time": "10:00",
+       "title": "Quarterly planning",
+       "at": 1790330400000
+      }
+     ],
+     "slot": 1790004600000
     },
-    {
-      "kind": "open",
-      "ok": true,
-      "open": "day=2026-09-21"
+    "headers": {
+     "ETag": "\"w2\""
     }
-  ]
+   }
+  ],
+  "GET /api/apps/calendar/events": {
+   "json": {
+    "day": "2026-09-21",
+    "events": [
+     {
+      "id": "2026-09-21/1789900000000000000",
+      "day": "2026-09-21",
+      "time": "09:30",
+      "title": "Standup",
+      "at": 1789983000000
+     },
+     {
+      "id": "2026-09-21/1789900001000000000",
+      "day": "2026-09-21",
+      "time": "15:00",
+      "title": "Design review",
+      "at": 1790002800000
+     },
+     {
+      "id": "2026-09-21/1789900002000000000",
+      "day": "2026-09-21",
+      "time": "16:00",
+      "title": "1:1 with Ana",
+      "at": 1790006400000
+     }
+    ]
+   }
+  },
+  "POST /api/apps/calendar/events/quick": {
+   "json": {
+    "id": "2026-09-21/1790000000123000000",
+    "day": "2026-09-21",
+    "time": "14:30",
+    "title": "Hold",
+    "at": 1790001000000
+   }
+  }
+ },
+ "interactions": [
+  {
+   "select": "button[label=\"Hold {time}\"]",
+   "type": "tap",
+   "target": "widget",
+   "note": "the app POSTs /events/quick {title: Hold, at: the 14:30 it showed}; the backend holds it; then: refresh"
+  },
+  {
+   "select": "agenda",
+   "type": "tap",
+   "payload": {
+    "index": 0
+   },
+   "target": "widget",
+   "note": "Design review: the app opens the tile at #day=2026-09-21"
+  }
+ ],
+ "expectActions": [
+  {
+   "kind": "call",
+   "ok": true,
+   "status": 200,
+   "refresh": true
+  },
+  {
+   "kind": "open",
+   "ok": true,
+   "open": "day=2026-09-21"
+  }
+ ]
 }

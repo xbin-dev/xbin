@@ -1171,15 +1171,19 @@ docked at the bottom with no software keyboard (test07). A headless
 simulator can't attach a hardware keyboard — XCUITest always brings the
 software one up — so test07 launches the app with `-XbinNoSoftKeyboard
 YES` (Debug builds: the terminal gets an empty input view).
-`XbinScreensTests` (D125) seed the account's `layout` pref as the web
-shell writes it (one screen, `E2E screen`, of three tiles) and clear its
-`mobile-screens`, then: Home → the screen's cards → a tile, a left-edge
+`XbinScreensTests` (D125, D348) seed the account's `layout` pref as the
+app writes it (a web screen, `E2E web`, and the mobile screen `E2E screen`
+of three tiles beside it: `mode: "mobile"`, parked, each card's place in
+`tiles[].mobile`) and clear its old `mobile-screens`, then: Home → the
+screen's cards → a tile, a left-edge
 swipe back and a right-edge one forward (`E2E.edgeSwipe`: a press at the
 edge, dragged, held a moment), a short slow one only peeks — on an iPad
 with the workspace agent's column open, one from the screen's edge over
-the column leaves the panels (`test01b`, D275); Edit reorders
-(the row's reorder handle dragged), makes a card wide and hides one, Done
-writes the pref and a relaunch shows it so; + Create tile → the build
+the column leaves the panels (`test01b`, D275); Edit on the grid presses
+and drags a card by its bar (`card-grip:<path>`) to another's place, its
+corner (`card-resize:<path>`) two rows down, removes one by its badge
+(`card-remove:<path>`), Done writes the layout pref and a relaunch shows it
+so; + Create tile → the build
 chooser → the fake agent answers its prompt in the new tile; a chrome tile
 (`tiles/organisations`) in the app's web view through the web ticket's
 "Continue as" page; the terminal's keyboard follows a drag down
@@ -1192,6 +1196,22 @@ the bar's identifiers (`panel-back`, `panel-home`), screens by
 `folder:<context>/<id>`, a tile's row by its path (in the row's
 accessibility label: the row shows the name only); a panel not in front is hidden from
 accessibility, its web view and terminal included.
+`XbinMobileScreensTests` (D348, D349): with web screens only (one the old
+app arranged, `E2EServer.seedWebScreensOnly`) Home says "No screens on this
+phone yet." (`home-empty`); From a web screen… (`home-from-web`) lists it
+marked "Arranged on your phone" and its pick opens a COPY — the old
+arrangement's order and sizes, the web screen and the old pref untouched,
+checked on the server — with the app's title bars (`card-bar:<path>`);
+Edit reorders and resizes it into the layout pref; a relaunch with Debug's
+`-XbinUnreachable YES` (every request of the workspace fails as offline)
+paints Home and the screen from the device with the Offline mark
+(`offline-mark`); `apps/slow` (a native view that draws after a minute,
+`scripts/testdata/e2e-tiles/slow`) shows the stuck bar (`stuck-bar`,
+`stuck-reason`) and never its web page by itself until Open the web page
+(`stuck-open-web`); `apps/inner` (`mobile.screens` [orders]) lists Orders
+in its long press and opens the panel at `#orders`; `test05Gallery`
+shoots Home, the grid, edit mode, the name sheet and the list editor
+(`mobile-<light|dark>-NN-*.png`).
 `XbinSessionsTests` (D132): a tile's sessions screen — the launcher from
 the long press, a Bash tab, `+`, an agent tab beside it, switching and a
 tab's End session; then Tools → Live reload & deployments on `apps/wide`

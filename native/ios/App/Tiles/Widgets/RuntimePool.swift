@@ -38,12 +38,28 @@ final class NativeRuntimePool {
     /// The fallback of each tile screen showing a runtime (by screen).
     @ObservationIgnored private var screens: [Key: [UUID: (String) -> Void]] = [:]
     @ObservationIgnored private var failedAt: [Key: Date] = [:]
+    /// The box each tile's card was last shown at (D350): a runtime starts with it.
+    @ObservationIgnored private var boxes: [Key: NativeCardBox] = [:]
     @ObservationIgnored private var memoryWarning: NSObjectProtocol?
+    @ObservationIgnored private var reachable: NSObjectProtocol?
 
     private init() {
         memoryWarning = NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
         ) { _ in MainActor.assumeIsolated { NativeRuntimePool.shared.trim() } }
+        // The workspace is reachable again (D213): runtimes that couldn't reach it retry (D348).
+        reachable = NotificationCenter.default.addObserver(forName: .xbinWorkspaceReachable, object: nil, queue: .main) { note in
+            let ws = note.object as? String
+            MainActor.assumeIsolated { NativeRuntimePool.shared.retryUnreachable(workspace: ws) }
+        }
+    }
+
+    /// Runtimes of `workspace` (nil: every one) whose document couldn't
+    /// reach it load again.
+    func retryUnreachable(workspace: String?) {
+        for (key, rt) in runtimes where workspace == nil || key.workspace == workspace {
+            if rt.lifecycle.unreachable != nil { rt.retry() }
+        }
     }
 
     /// `workspace`'s widget cache.
@@ -75,6 +91,8 @@ final class NativeRuntimePool {
         let rt: NativeTileRuntime
         if let live = runtimes[key] {
             rt = live
+            // a runtime a card started imports the tile's full entry now (D348)
+            live.openFull()
             if let fragment, !fragment.isEmpty { live.navigate(fragment) }
         } else {
             rt = start(key, workspace, tile, size: widgets(workspace).lastSize(tile.path) ?? .small, fragment: fragment)
@@ -99,23 +117,60 @@ final class NativeRuntimePool {
 
     /// A card showing `tile`'s widget at `size` came on screen: its runtime
     /// runs — unless the tile was seen to draw no widget, or failed lately.
-    func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize) {
+    func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox? = nil) {
         let key = Key(workspace: workspace.id, tile: tile.path)
+        if let box { boxes[key] = box }
         if let rt = runtimes[key] {
-            rt.setWidgetSize(size)
+            rt.setWidgetSize(size, box: box)
         } else {
             let cache = widgets(workspace)
             guard cache.shouldProbe(tile.path) else { return }
             if let t = failedAt[key], Date().timeIntervalSince(t) < Self.failureBackoff { return }
         }
         let evicted = policy.show(key)
-        if runtimes[key] == nil { _ = start(key, workspace, tile, size: size) }
+        // a card's runtime boots the tile's card entry when it has one (D348)
+        if runtimes[key] == nil { _ = start(key, workspace, tile, size: size, surface: .card) }
         finish(evicted)
     }
 
+    /// A kept card's action asked for a refresh (`then: "refresh"`, D350):
+    /// a live runtime refreshes; else the card's runtime starts (when the
+    /// card is on screen and the pool has room), drawing the card afresh.
+    func refresh(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox) {
+        let key = Key(workspace: workspace.id, tile: tile.path)
+        if let rt = runtimes[key] { rt.call(.refresh("action")); return }
+        guard !CardActionRunner.keptOnly else { return } // Debug's kept-only cards start no runtime
+        failedAt[key] = nil
+        show(workspace, tile, size: size, box: box)
+        policy.hide(key)
+    }
+
+    /// The screen was pulled (D350): every live card on it refreshes.
+    func pullToRefresh(_ workspace: WorkspaceModel, tiles: [String]) {
+        for t in tiles { runtimes[Key(workspace: workspace.id, tile: t)]?.call(.refresh("pull")) }
+    }
+
+    /// The tile's own code said its data changed (`tile-changed`, D349): a
+    /// live runtime hears it (SEAM, the control kit: `xbin.native.on('changed')`);
+    /// a card on screen whose runtime isn't live starts it — its kept copy
+    /// is stale — when there is room.
+    func tileChanged(_ workspace: WorkspaceModel, _ tile: String, keys: [String]) {
+        let key = Key(workspace: workspace.id, tile: tile)
+        if let rt = runtimes[key] {
+            rt.tileChanged(keys)
+        } else if policy.isShown(key), let info = workspace.tile(tile) {
+            let evicted = policy.show(key)
+            policy.hide(key)
+            _ = start(key, workspace, info, size: widgets(workspace).lastSize(tile) ?? .small, surface: .card)
+            finish(evicted)
+        }
+    }
+
     /// The card on screen changed size: the live runtime draws for it.
-    func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize) {
-        runtimes[Key(workspace: workspace.id, tile: tile)]?.setWidgetSize(size)
+    func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize, box: NativeCardBox? = nil) {
+        let key = Key(workspace: workspace.id, tile: tile)
+        if let box { boxes[key] = box }
+        runtimes[key]?.setWidgetSize(size, box: box)
     }
 
     /// The card went off screen.
@@ -139,8 +194,9 @@ final class NativeRuntimePool {
     // MARK: -
 
     private func start(_ key: Key, _ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize,
-                       fragment: String? = nil) -> NativeTileRuntime {
-        let rt = NativeTileRuntime(workspace: workspace, tile: tile, widgetSize: size, widgets: widgets(workspace))
+                       fragment: String? = nil, surface: RuntimeSurface = .full) -> NativeTileRuntime {
+        let rt = NativeTileRuntime(workspace: workspace, tile: tile, widgetSize: size, widgets: widgets(workspace), surface: surface,
+                                   box: boxes[key])
         rt.onFallback = { [weak self] banner in self?.failed(key, banner) }
         runtimes[key] = rt
         Self.park(rt.webView)
@@ -223,6 +279,23 @@ final class WidgetCache {
         return store.snapshot(tile, size: size)
     }
 
+    /// What `tile`'s full view last showed when opened at `route` (D348).
+    func screen(_ tile: String, route: String) -> WidgetStore.Snapshot? {
+        _ = revision
+        return store.screen(tile, route: route)
+    }
+
+    func recordScreen(_ tile: String, route: String, root: Node, version: Int) {
+        guard store.recordScreen(tile, route: route, root: root, version: version, at: Date()) else { return }
+        changed()
+    }
+
+    /// Everything kept of `tile` (its partition changed: another person's data).
+    func remove(_ tile: String) {
+        store.remove(tile)
+        changed()
+    }
+
     /// The size `tile`'s widget was last drawn at (a new runtime starts
     /// with it).
     func lastSize(_ tile: String) -> CardSize? {
@@ -230,6 +303,28 @@ final class WidgetCache {
     }
 
     func shouldProbe(_ tile: String) -> Bool { store.shouldProbe(tile, now: Date()) }
+
+    /// Tiles seen to say `ready()` (D350): their kept copy gives way only at
+    /// their next `ready`, not at the first mount.
+    private var ready: Set<String> = []
+    private var readyLoaded = false
+
+    func usesReady(_ tile: String) -> Bool {
+        loadReady()
+        return ready.contains(tile)
+    }
+
+    func noteReady(_ tile: String) {
+        loadReady()
+        guard ready.insert(tile).inserted else { return }
+        UserDefaults.standard.set(Array(ready), forKey: "xbin.ready." + workspace)
+    }
+
+    private func loadReady() {
+        guard !readyLoaded else { return }
+        readyLoaded = true
+        ready = Set(UserDefaults.standard.stringArray(forKey: "xbin.ready." + workspace) ?? [])
+    }
 
     func record(_ tile: String, root: Node, version: Int, size: CardSize) {
         sizes[tile] = size

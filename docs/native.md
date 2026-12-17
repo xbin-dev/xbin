@@ -223,9 +223,14 @@ sends only the changes — **an unchanged render sends nothing**. So keep
 state in plain variables and re-render after every change or poll (the
 examples' `paint()`); there is no component model to learn.
 
-**Render something at once.** The app shows the web page instead if no tree
-arrives within 5 s of opening, and a backend can take seconds to start: a
-screen with `<progress label="loading…"/>` is enough.
+**Render something at once.** A tile that has drawn nothing about 6 s after
+it was opened gets a quiet "Still loading" bar under its spinner — why, when
+the app knows (its code downloading, its backend being built or starting, the
+workspace not answering yet, the tile not having drawn), and a button to open
+its web page for this visit. The app never switches to the web page by itself
+for slowness (D348), so a tile that waits on its backend before drawing looks
+stuck: a screen with `<progress label="loading…"/>` is enough, and shows at
+once.
 
 ### Keys
 
@@ -331,8 +336,8 @@ API — each member is app UI acting on data your tile hands it.
 | `xbin.native.on('width', fn)` | `fn(width)` runs when the screen changes width class (Split View, a rotation) — re-render for it; returns a function that stops listening |
 | `xbin.native.agent(msg)` | only for the tile the app shows as the person's workspace agent (`supports('agent')`, D233): asks the app's chrome to show an approval, a change set, a session or a panel **by id** — `{type: 'xbin:agent-open-request', id}`, … (§The workspace agent's nodes) → a promise of `true` when it was shown, `false` when there was nothing to show; rejects without the feature. It decides nothing |
 | `xbin.native.on('agent', fn)` | `fn(msg)` runs when the app's chrome tells that tile something — `{type: 'xbin:agent-context', tile}` or `{…, screen}`: what the agent was opened about; returns a function that stops listening |
-| `xbin.native.card` | the box the app shows your card in (§Cards): `{span, rows, cols, width, height}` — columns of the screen's grid, rows (or `"auto"`), the screen's columns, the content's size in points; `null` where the app shows no kit cards (older apps, a screen) |
-| `xbin.native.on('card', fn)` | `fn(box)` runs when the person resizes the card or the screen changes width — lay out for it; a change of size class is a `widgetsize` too |
+| `xbin.native.card` | the box the app shows your card in (§Cards): `{span, rows, cols, width, height}` — columns of the screen's grid, rows (or `"auto"`), the screen's columns, the content's size in points — and, from an app that says it, the reader's text size `textScale` (1 at the default) with the box the card grows to at it, `grownRows` and `grownHeight`; `null` where the app shows no kit cards (older apps, a screen) |
+| `xbin.native.on('card', fn)` | `fn(box)` runs when the person resizes the card, the screen changes width or the reader changes their text size — lay out for it; a change of size class is a `widgetsize` too |
 | `xbin.native.ready()` | say you show real data now (§Paint from the kept copy): the app swaps the copy of your tree it kept for what you rendered, by key — nothing that didn't change moves. Once; call it after your first real render |
 | `xbin.native.cardState({state, text})` | the app draws your card in its own look: `loading` (its grey shapes), `error` or `empty` (one line, `text` or its words); `cardState(null)` shows your tree again. Only where the app shows kit cards |
 | `xbin.native.store` | your tile's small store on the device (§The store): `get(key)`, `set(key, value)`, `delete(key)`, `keys(prefix)`, all async — what you keep between runs, never secrets |
@@ -344,12 +349,17 @@ previews `bx` draws); your web page does not have it.
 
 ## Widgets
 
-The app's screens show each tile as a card in a two-column grid. A tile
-with a native UI can draw its own card — a **widget** — with `widget()`,
-the twin of `render()`: same templates, events and keys, its own tree. It is
-a glance and a quick action (a count and a +1, a deploy's progress and a
-Promote), not a second app: a tap on the card anywhere but a button or a
-tappable row opens the tile.
+The app's mobile screens (§Mobile screens) show each tile as a card on a
+column grid, under a title bar the app draws — the tile's name (its
+`meta({title})`, else its title), its status, badge and sessions, the one
+"working" or "needs you" mark — and a tap on that bar opens the tile. A
+tile with a native UI can draw the card's body — a **widget** — with
+`widget()`, the twin of `render()`: same templates, events and keys, its own
+tree. It is a glance and a quick action (a count and a +1, a deploy's
+progress and a Promote), not a second app: its buttons and tappable rows
+take their taps, and the rest of the body takes none (only the bar
+navigates). A tile without a widget gets the default card: the bar and its
+status line, which opens the tile wherever it is tapped.
 
 ```js
 import { html, render, widget, native } from '/vendor/xb-native.js';
@@ -373,14 +383,16 @@ native.on('widgetsize', paint);   // the user made the card wide or small
 paint();
 ```
 
-- **Sizes.** `small` is one column of the grid (about 177 × 132 pt, the
-  widget's own box about 157 × 112), `wide` both (about 366 × 132 pt).
-  `xbin.native.widgetSize` is the current one;
-  `xbin.native.on('widgetsize', fn)` tells you when it changes. The card is
-  drawn at that fixed size, clipped — no scrolling, no screen chrome — so
-  keep it to a few lines. A reader's larger text size grows the card with
-  the text (about 179 pt tall at the largest non-accessibility size), so
-  the same lines still fit.
+- **Sizes.** A card is `span` columns by `rows` rows of the grid
+  (§Mobile screens; what your manifest proposes, adjusted by the person).
+  `xbin.native.widgetSize` is `small` for a card one or two columns wide and
+  `wide` for a wider one; `xbin.native.on('widgetsize', fn)` tells you when
+  it changes. On a 390-point phone (4 columns of about 88 pt, 8-pt gaps,
+  rows of 44 pt) a 2 × 3 card's widget box is about 167 × 104 pt (the card
+  less the 28-pt title bar and an 8-pt inset), a 4 × 3 one 366 × 104. The
+  body is drawn at that fixed size, clipped — no scrolling, no screen
+  chrome — so keep it to a few lines. A reader's larger text size grows the
+  rows with the text, so the same lines still fit.
 - **Vocabulary.** A widget may use `stack`, `text`, `icon`, `badge`,
   `chart`, `progress`, `button` and `row`. Anything else is dropped from the
   widget with a `widget-tag` error (`bx lint --native` fails on it).
@@ -388,12 +400,13 @@ paint();
   your handler — and belong to the tree they were rendered in: a widget's
   button never runs a screen handler, nor the reverse.
 - **Older apps.** An app that doesn't show widgets never receives the tree:
-  `widget()` does nothing there and the card is the standard one (icon,
-  title, badge, status). `xbin.native.supports('widget')` says which you
-  have — you need not branch on it.
+  `widget()` does nothing there and the card is the standard one (title,
+  badge, status). `xbin.native.supports('widget')` says which you have —
+  you need not branch on it.
 - **Keep it cheap.** The app may run your runtime just for the card while
   the tile is closed, and stop it when the card scrolls away; it shows the
-  last widget it received meanwhile. Render the widget from state you
+  last widget it received meanwhile, marked as a kept copy, taking no taps
+  until the runtime runs again. Render the widget from state you
   already have, at once: a tile that has sent no widget a few seconds
   after its first render is taken to have none — its card is the standard
   one, and the app doesn't start the tile just for its card again for a
@@ -458,11 +471,41 @@ rows. The tile says how it wants to show there with the manifest's
   directory's files (never `node_modules`, never hidden names; 512 entries
   for all of them together). At most 64.
 
+**How the app draws them** (D348). Cards are placed in order as CSS
+Grid's sparse auto-placement places them (`grid-auto-flow: row`: each at
+the first place at or after the previous card's row where it fits, so a
+short card may sit beside a tall one and nothing is reordered), with 8-pt
+margins and gaps; the web's editor draws the same grid. A card the person
+hasn't sized gets the size its tile proposes, else 2 × 3 when the tile draws
+its own card and 2 × 2 for the default card (its title bar and status
+line); a span wider than the screen's columns takes its width. A tile's
+inner screens are offered in its long press and its ⋯ menu, and open as a
+panel at their route — `xbin://<workspace>/c/<tile>#<route>` does the
+same. A runtime the app starts for a card boots the card entry; opening the
+tile imports the full entry into that same runtime. The app keeps what each
+card and each opened route last showed and draws it at once next time,
+marked as a kept copy, while the runtime starts underneath (a view with a
+`split` or `tabs` is not drawn from its copy: their columns and tabs belong
+to the window's bars); a kept kit card still runs its actions (§Actions). A screen's Edit mode offers **Edit on
+the web**: the web's editor of that screen, `/xbin/mobile#<screen>`, opened
+signed in.
+
 A part that can't be used is left out — the rest stands — and said in
 `/api/xbin/components`' `mobile.problem` and by `bx lint --native`. The key
-is never a manifest error: the tile loads as before. `screen`, `screens`
-and `files` need a native entry (they run in its runtime); without one,
-only `card` applies.
+is never a manifest error: the tile loads as before. `screens` and
+`files` need a runtime: the native entry's, or the card entry's alone.
+
+**A card without a native view** (D350's second round). A tile whose UI is
+its web page gives itself a card with `"mobile": {"screen": "./card.js"}`
+and no `native.js`: its runtime document boots the card entry alone, and
+`/api/xbin/components` lists the card entry (`mobile.screen`) but no
+`native` — so opening the tile, from its card's title bar, an `open`
+action or one of its `screens`, opens its web page (at that fragment:
+`screens` routes are the page's own `#tab`s then). The starter template
+and the admin console are such tiles. An xbind before this leaves the card
+entry out (`mobile.problem`: it needs a native entry) and shows the
+default card; an app before this sees no `native` and never boots a
+runtime for the tile: its default card too.
 
 What the card entry draws with — the kit's primitives, its box
 (`xbin.native.card`), its state, the actions the app runs without the
@@ -481,7 +524,7 @@ sizes are points.
 | Rows | 44 pt; a card is 1–8 rows, or `"auto"` |
 | Gaps, margins | 8 pt between columns and rows; 8 pt at the screen's edges |
 | A card's box | `span·col + (span − 1)·8` wide, `rows·44 + (rows − 1)·8` tall; a span wider than the screen is its width. A 2 × 3 card on a phone is 183 × 148 |
-| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 |
+| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8; the app draws it at 8 rows for now — the box it tells the tile — and doesn't yet shrink it to its content |
 | Flow | in order, never reordered: each card goes to the first place at or after the card before it — along that row, then the next row from its left — where its span and rows are free. A hole a card can't fill stays a hole |
 
 **The card** is drawn by the app (and the editor), never by the tile:
@@ -503,6 +546,14 @@ sizes are points.
   "Starting…", else (the editor's words) what a tap does, "Opens its web
   page". Its default size is 2 × 2; a tile with native code starts at
   2 × 3, and a tile's `card` proposal wins over both.
+- in the app, a card whose tile is **switched off** in the workspace
+  (`disabled` or `hidden`, D351) stays where it was placed, as a static
+  card: its name, and the web editor's words, "Switched off (disabled): an
+  admin enables it again in the admin console. …". It loads nothing and
+  opens nothing; the app lists the tile nowhere else, and its pickers don't
+  offer it. A tile **no longer in the workspace** (deleted, or not shared
+  with the person) says "No longer in this workspace, or not shared with
+  you." Either card comes back as it was when its tile does.
 - corners 2 pt (Base Two), a 1 pt border; no icon plate, no path, no
   "native" chip.
 
@@ -708,7 +759,14 @@ load();
   `wide`. Lay out for the box — fewer things on a small card, not smaller
   ones. The card is clipped, never scrolled.
 - **Larger text grows the card by whole rows**, as the reader's text size
-  grows its contents; the box you are told stays the one the person chose.
+  grows its contents; `width` and `height` stay the box the person chose.
+  An app that says the reader's text size adds it to the box: `textScale`
+  (1 at the default size, 1.35 at the largest before the accessibility
+  sizes) and the box the card grows to at it — `grownRows`, and
+  `grownHeight`, its content's points. Lay out in `grownHeight` with each
+  line `textScale` times its default height, and show fewer things rather
+  than clipping them (the agent template's card does); no `textScale`
+  means the default size. `on('card')` hears a new size.
 - **The vocabulary** of a card is `vocab.json` `card.prims`: `stack`,
   `text`, `icon`, `badge`, `chart`, `progress`, `button`, `row` (the
   widget's), the kit's, and `toggle`, `picker`, `field`, `menu`, `divider`,
@@ -742,11 +800,21 @@ kept copy:
 | `{copy: "v2.14.0"}` | copies the text |
 | `{share: {text, url, file}}` | the share sheet; `file` a path of the tile, downloaded with its credential |
 | `{call: {method, path, body, confirm, then}}` | a request to the tile's **own API**: `POST` (the default), `PUT`, `PATCH` or `DELETE` to `path` — relative to `/api/<self>/` (`count`, `/count`) or `/api/<self>/…` itself — with `body` as JSON; a control's new value goes in the body as `value` (`{value: 22}`, or merged into an object body). `confirm {title, message, label, destructive}` asks first; `then: "refresh"` refreshes the card after a 2xx |
+| `{link: "https://github.com/…"}` | opens that **https** page outside the workspace, in the system browser — from the live card and from a kept copy. The control shows the external glyph and names the host it goes to ("opens github.com outside the app"). Needs the feature `action.link` (`xbin.native.supports('action.link')`; branch on it — the scm-github card opens its own pull request screen without it) and the grant `cap:open-links`, as `xbin.native.open` does |
 
 - **Exactly one kind** per action. The runtime checks each as it renders,
   and drops a broken one with a `bad-action` diagnostic: an unknown kind,
   two kinds, a control's action that isn't a call, a call to anything but
-  your own API.
+  your own API, a link that isn't a plain https URL.
+- **A link** is `https://` and a host only: never another scheme
+  (`javascript:`, `data:`, `file:`, `http:`, an app's own scheme), never a
+  scheme-relative or relative URL, never a user or password before the
+  host, no spaces, backslashes, control or format characters (a
+  right-to-left override can't disguise where it goes), a host of ASCII
+  letters, digits and hyphens (punycode for others) or a bracketed IPv6
+  address, at most 2048 characters. The app opens it in the system browser
+  — never a web view of its own, never with your tile's credential or the
+  person's session — and only when your tile holds `cap:open-links`.
 - **Your own API, your own credential.** The app sends a call with your
   tile's frame token, as your page would — **never** to another tile,
   never to xbind's `/api/xbin/…` (so never to a route that decides: those
@@ -816,6 +884,24 @@ await store.delete('draft');                 // whether it was there
 
 The checks against the app's revisions stay authoritative (§Fallback):
 
+- **Soft props** (D350's second round) need no branch: `row`'s
+  `titleLines`, `subtitleLines`, `detailAt`, `detailFormat`, `titleAt`,
+  `titleFormat` and `hour12` (rev 3), `stat`'s `valueTone` (rev 2),
+  `time`'s `hour12` (rev 2), `button`'s `labelAt`, `labelFormat` and
+  `hour12` (rev 4). An app below that revision gets your tree without them
+  — no line limit, no tone on the value — and a moment it can't format
+  arrives as words the runtime wrote when it rendered: the row's
+  `detailAt` in its `detail` (yours wins when you set one), the `{time}`
+  of a title or a label filled in. That app draws the card it always
+  drew; nothing is `unsupported`. Only a kept copy's relative words
+  ("10 min ago") stop moving there.
+- **`agenda`** is a primitive: an app without it is `unsupported` (an app
+  with cards says "update the app" over its kept copy). Branch on
+  `xbin.native.supports('agenda')` and keep the lines you drew before —
+  `examples/calendar/card.js` keeps its `kv` path.
+- **A `link` action** needs `action.link`; without it the action is
+  `unsupported` — branch on `supports('action.link')`.
+
 - **An app before the kit** shows widgets but no kit cards. A card that
   uses a kit primitive, an `action`, a button's `style` or `size` there is
   reported `unsupported` for the widget, and that app shows its standard
@@ -842,8 +928,9 @@ backend), the agent template's `native/card.js` (what waits for you, what
 runs, New chat) and the coding-sandbox, scm-github and messaging-bridge
 templates' cards.
 
-**1. The smallest correct card.** Three files: the manifest names the card
-entry, the native entry imports it, and the card draws with `widget()`:
+**1. The smallest correct card.** Two files: the manifest names the card
+entry, and the card draws with `widget()` (a tile whose UI is its web page
+needs no native view; one that has one imports the card from it):
 
 ```jsonc
 // xbin.json
@@ -869,13 +956,13 @@ native.ready();                                // what it shows is real: the app
 ```
 
 ```js
-// native.js — `import './card.js';` beside whatever the native view draws
+// native.js — only with a native view: `import './card.js';` beside what it draws
 ```
 
 The card entry runs alone when the app wants only the card (cheap: one
-file), and inside the full runtime when the tile is open; a static tile's
-`native.js` can show its own page (`<canvas src="index.html" fill/>`, the
-starter's). Look at it: `bx preview --native apps/mine --card 2x3 --out
+file), and inside the full runtime when the tile is open; without a
+`native.js` (the starter's) it is all the runtime runs, and the app opens
+the tile's page. Look at it: `bx preview --native apps/mine --card 2x3 --out
 /tmp/card.png`.
 
 **2. What to show.** The one or two things a person would open the tile
@@ -887,12 +974,16 @@ everything. Say states in words; a tone only goes beside them.
 **3. Sizes.** `"card"` proposes a size (`span` columns of the screen's
 grid, `rows` of 44 pt, or `"auto"`) and the range a person may set; lay
 out for the box you are told, `native.card` (`{span, rows, cols, width,
-height}`, `height` the content's points). A card is clipped, never
+height}`, `height` the content's points; at a large text size also
+`textScale` and `grownHeight`, §Cards). A card is clipped, never
 scrolled: decide what fits. Rows of about 44 pt (one line) and 62 pt (two)
-and a 44 pt line of `stat`s are a good budget; on two columns show the
+— the same in the app and the preview, held level by
+`native/spec/card-heights.json` — and a 44 pt line of `stat`s are a good
+budget; `titleLines`/`subtitleLines` hold a row to that; on two columns show the
 counts and the top item; on four the items as rows and a row of small
-buttons; `auto` grows to what it draws, up to 8 rows. Clip long words to
-one line yourself (a row's text wraps). `bx lint --native` draws the card
+buttons; `auto` grows to what it draws, up to 8 rows. A row's text wraps
+unless you limit its lines; a long identifier wraps inside only when it is
+wider than its line. `bx lint --native` draws the card
 at its proposed, min and max sizes and says which one clips.
 
 **4. Data.** One small read of your backend, cheap to answer and to keep:
@@ -963,7 +1054,11 @@ set (§Tokens); `[{…}]` is an array of objects with those fields and `{…}`
 one object. **Children** says what may appear inside (*any* is any
 primitive; *text → `label`* means the element's text content becomes that
 prop). Every primitive has a revision (1 unless shown); an app lists the
-revisions it renders in `caps`. The machine-readable vocabulary is
+revisions it renders in `caps`. A **soft** prop (D350's second round —
+`row`'s line limits and moments, `stat` `valueTone`, `time` and `button`
+`hour12`, `button` `labelAt`) is one an older app does without: the
+runtime leaves it out of that app's tree (§Older apps) instead of falling
+back. The machine-readable vocabulary is
 `/vendor/xb/vocab.js`. A prop of the wrong type, a raw colour or size where a
 token belongs, an unknown prop or event: the runtime drops it and reports a
 diagnostic (§Checking it) — the render goes on.
@@ -1009,7 +1104,7 @@ diagnostic (§Checking it) — the render goes on.
 | `section` | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool | `toggle` {collapsed} | any |
 | `stack` | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool | — | any |
 | `list` (rev 2) | a lazy list | `style` plain·inset·grouped, `anchor` (rev 2+), `scrollTo` (rev 2+) | `more`, `edge` {edge, at} (rev 2+) | `row`, `section`, `empty`, `progress`, `notice` |
-| `row` (rev 2) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call} (rev 2+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
+| `row` (rev 3) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call, link} (rev 2+), `titleLines` number (rev 3+), `subtitleLines` number (rev 3+), `detailAt` number\|string (rev 3+), `detailFormat` relative·time·date·datetime (rev 3+), `titleAt` number\|string (rev 3+), `titleFormat` relative·time·date·datetime (rev 3+), `hour12` bool (rev 3+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
 | `actions` (rev 2) | a row's swipe actions and context menu; a row may have one per `edge` | `edge` trailing·leading (rev 2+), `full` bool (rev 2+) | — | `button` |
 | `disclosure` | a collapsible group | `title`, `open` bool | `toggle` {open} | any |
 | `tabs` | segmented tabs; only the selected tab is materialized | `selected`, `style` segmented·bar | `change` {key} | `tab`; only the selected one is built |
@@ -1028,7 +1123,14 @@ diagnostic (§Checking it) — the render goes on.
 - `toolbar` `place`: where its items go: the bar's trailing end (the default), its leading end, or a bottom toolbar.
 - `list` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `list` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
-- `row` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
+- `row` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
+- `row` `titleLines`: the title's lines at most, 1 to 4, the last ending in "…" (absent: it wraps).
+- `row` `subtitleLines`: the subtitle's lines at most, 1 to 4, the last ending in "…" (absent: it wraps).
+- `row` `detailAt`: the trailing detail is this moment, formatted and kept current by the app as `time` is (in place of `detail`; an app before rev 3 shows the runtime's words for it, fixed when rendered).
+- `row` `detailFormat`: how `detailAt` reads (default relative).
+- `row` `titleAt`: the moment the title's `{time}` stands for, formatted by the app ("Standup at {time}").
+- `row` `titleFormat`: how `titleAt` reads (default time).
+- `row` `hour12`: the clock `detailAt` and `titleAt` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
 - `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out).
@@ -1093,7 +1195,7 @@ diagnostic (§Checking it) — the render goes on.
 <!-- generated:prims-control (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `button` (rev 3) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call} (rev 3+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
+| `button` (rev 4) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call, link} (rev 3+), `labelAt` number\|string (rev 4+), `labelFormat` relative·time·date·datetime (rev 4+), `hour12` bool (rev 4+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
 | `toggle` (rev 2) | an on/off switch | `label`, `value` bool, `disabled` bool, `action` {call} (rev 2+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
 | `field` | a text field; app-owned while focused | `label`, `value`, `kind` text·secure·number·email·url·multiline·search·date·time, `placeholder`, `hint`, `error`, `disabled` bool, `submit` | `input` {value}, `change` {value}, `submit` {value} | — |
 | `picker` (rev 2) | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon}], `style` menu·segmented·inline, `action` {call} (rev 2+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
@@ -1103,7 +1205,10 @@ diagnostic (§Checking it) — the render goes on.
 - `button` `copyFormat`: `markdown`: `copy` is a message's Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message's Copy as Markdown; the app also draws a message's one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is.
 - `button` `style`: the button's look, whatever its place: `filled` the role's colour, `tinted` its tint, `bordered` a line round it, `plain` its words alone; absent: as its place draws it (rev 2).
 - `button` `size`: `s` a compact button (a card's row of small actions); `m` (the default) the regular size.
-- `button` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
+- `button` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
+- `button` `labelAt`: the moment the label's `{time}` stands for, formatted by the app in the reader's locale ("Hold {time}" → "Hold 14:30"; an app before rev 4 shows the runtime's words for it, fixed when rendered).
+- `button` `labelFormat`: how `labelAt` reads (default time).
+- `button` `hour12`: the clock `labelAt` reads on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `toggle` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
 - `field` `submit`: the return-key label (go, send, done, search, next).
 - `picker` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
@@ -1119,11 +1224,20 @@ by both renderers; each is at home on a card and on a screen.
   content, with a small title; a `tone` tints it and rules its leading
   edge.
 - **`stat`**: a number that matters — `label`, `value` large with its
-  `unit`, how it moved (`delta` in `deltaTone`, with a `trend` arrow — say
-  whether a rise is good: the tile knows), and `spark`, a few recent values
-  as a sparkline. **`kv`**: `rows` of label and value, aligned, a hairline
-  between; a row's value may be `mono` and in a `tone`, and carry an
-  `action` (copy, open, a call).
+  `unit` (in `valueTone`, rev 2: "Needs you 3" in warn, the label still
+  saying what it means), how it moved (`delta` in `deltaTone`, with a
+  `trend` arrow — say whether a rise is good: the tile knows), and
+  `spark`, a few recent values as a sparkline. **`kv`**: `rows` of label
+  and value, aligned, a hairline between; a row's value may be `mono` and
+  in a `tone`, and carry an `action` (copy, open, a call).
+- **`agenda`**: a schedule — `rows` of a muted time, then the title,
+  left-aligned, with a quiet `detail` under it (where, with whom), in a
+  `tone`, each with its `action`. The time is `at`, which the app formats
+  in the reader's locale and keeps current (`format`, default `time`;
+  `hour12` on the agenda), in one column as wide as the widest; `label`
+  goes before it ("Tomorrow 9:00 AM") or stands for it without `at`
+  ("All day"). A schedule is not a `kv`: those right-align values the tile
+  formatted, which a kept copy can't keep true.
 - **`meter`**: how full — a `bar` (the default) or a `ring` — of
   `value`/`max` (default 1), with its `label` and a figure (`detail`, else
   the percentage), filled in a `tone`.
@@ -1131,7 +1245,20 @@ by both renderers; each is at home on a card and on a screen.
   reader's locale and keeps current: `relative` (the default: "now",
   "4 min ago", "in 3 h", "2 d ago", the date after 6 days), `time`,
   `date` or `datetime`, in a type role (`style`) and `tone`. A relative time
-  never needs a render to stay true.
+  never needs a render to stay true. `hour12` (rev 2) sets the clock: true
+  "2:30 PM", false "14:30" (zero-padded, "09:05") — the kit's own words, the
+  same in every renderer; absent, the reader's locale decides (24-hour in
+  most of Europe, 12-hour in the US). The relative words are English in
+  every locale.
+- **Moments in other primitives** (rev 3 of `row`, rev 4 of `button`): a
+  row's trailing `detailAt` (with `detailFormat`, default `relative`) is a
+  moment the app keeps current, as `time` is, in place of `detail`; a
+  row's `title` or a button's `label` may hold ONE `{time}` the app fills
+  from `titleAt` or `labelAt` (`titleFormat`, `labelFormat`, default
+  `time`) — `label: "Hold {time}"` reads "Hold 14:30" in Warsaw and
+  "Hold 2:30 PM" in Chicago, and stays right on a kept copy. `hour12` on
+  the row or button sets their clock. No other templating: one slot, one
+  moment.
 - **`avatar`**: a person or a thing — its picture (`src`, a path of the
   tile, as an image's), else the initials of `name` on its tone's tint;
   `size` `s` 24, `m` 32 (the default), `l` 44 points.
@@ -1150,10 +1277,11 @@ by both renderers; each is at home on a card and on a screen.
 |---|---|---|---|---|
 | `grid` | children in equal columns, row by row (stats side by side, a card's tiles) | `columns` number, `gap` *gap* | — | any |
 | `group` | an inset panel: a quiet surface around related content inside a card or a screen | `title`, `tone` *tone* | — | any |
-| `stat` | a number that matters: its label, the value large with a unit, how it moved, a sparkline | `label`, `value`, `unit`, `delta`, `deltaTone` *tone*, `trend` up·down·flat, `spark` [number], `action` {open, web, copy, share, call} | `tap`, `done` {status, ok, body} | — |
+| `stat` (rev 2) | a number that matters: its label, the value large with a unit, how it moved, a sparkline | `label`, `value`, `unit`, `valueTone` *tone* (rev 2+), `delta`, `deltaTone` *tone*, `trend` up·down·flat, `spark` [number], `action` {open, web, copy, share, call, link} | `tap`, `done` {status, ok, body} | — |
 | `kv` | label/value lines, aligned: a card's facts | `rows` [{label, value, mono, tone, action}] | `tap` {index}, `done` {index, status, ok, body} | — |
+| `agenda` | a schedule: a line each — a muted time the app formats and keeps current, then the title, left-aligned, tappable | `rows` [{at, format, label, title, detail, tone, action}], `hour12` bool | `tap` {index}, `done` {index, status, ok, body} | — |
 | `meter` | how full: a bar or a ring with its label and figure | `value` number, `max` number, `kind` bar·ring, `label`, `detail`, `tone` *tone* | — | — |
-| `time` | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime, `style` *type*, `tone` *tone* | — | — |
+| `time` (rev 2) | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime, `style` *type*, `tone` *tone*, `hour12` bool (rev 2+) | — | — |
 | `avatar` | a person or a thing: its picture, else its initials on its tint | `name`, `src`, `size` s·m·l, `tone` *tone* | — | — |
 | `stepper` | a number set with − and + (a quantity, a limit) | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
 | `slider` | a number in a range, dragged; the change is reported when the finger lifts | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
@@ -1163,17 +1291,21 @@ by both renderers; each is at home on a card and on a screen.
 - `grid` `gap`: between cells, across and down (default s).
 - `group` `title`: a small heading inside the panel.
 - `group` `tone`: a tinted panel (its tone's tint, a rule down the leading edge).
+- `stat` `valueTone`: the value's colour ("Needs you 3" in warn); the words around it still say what it means.
 - `stat` `delta`: how it moved, as the tile words it ("+12%", "−3").
 - `stat` `deltaTone`: the delta's colour (a rise is not always good: the tile says).
 - `stat` `trend`: an arrow by the delta.
 - `stat` `spark`: a few recent values: a sparkline under the value.
-- `stat` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
+- `stat` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
+- `agenda` `rows`: the lines: their times in one column as wide as the widest, the titles after it.
+- `agenda` `hour12`: the clock the times read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `meter` `max`: default 1.
 - `meter` `kind`: default bar.
 - `meter` `detail`: the figure beside it (default: the percentage).
 - `meter` `tone`: the fill (default accent).
 - `time` `at`: ms since the epoch, or an ISO 8601 time.
 - `time` `format`: default relative.
+- `time` `hour12`: the clock `time` and `datetime` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `avatar` `name`: whose: its initials, and what VoiceOver reads.
 - `avatar` `src`: a picture of the tile's own, as an image's src.
 - `avatar` `size`: 24, 32 (the default) or 44 pt.
@@ -1499,11 +1631,10 @@ quiets a row validates on an older app.
   needs a background its own (`bx preview --native` draws it the same
   way); `height` sizes it. It is the one drawing escape:
   use it for the one chart the vocabulary cannot express, or a document to
-  read (below), not for the whole UI — with one exception: a tile whose UI
-  is its web page but which has a card (a card entry needs a native entry,
-  §Mobile screens) shows that page, filling a `scroll` screen
-  (`<canvas src="index.html" fill/>`: the starter template's and the admin
-  console's `native.js`); an app without `fill` shows the page itself.
+  read (below), not for the whole UI. A tile whose UI is its web page and
+  which has a card needs no canvas wrapper since D350's second round (a
+  card entry stands alone, §Mobile screens); one that wraps its page in
+  `<canvas src="index.html" fill/>` keeps working.
 
 <!-- generated:prims-escape (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
@@ -1646,7 +1777,7 @@ renderer.
 <!-- generated:tokens (node hack/native-docs.mjs --write) -->
 | Token set | Values | What | Used by |
 |---|---|---|---|
-| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat deltaTone`, `kv rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
+| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat valueTone`, `stat deltaTone`, `kv rows[].tone`, `agenda rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
 | `noticeTone` | `info`, `muted`, `accent`, `ok`, `warn`, `danger` | `tone` plus `info`, a neutral banner | `notice tone`, `card tone` |
 | `type` | `largeTitle`, `title`, `title2`, `title3`, `headline`, `body`, `callout`, `subheadline`, `footnote`, `caption`, `caption2`, `mono` | a type role (Dynamic Type text styles on iOS, so text scales with the user's setting) | `text style`, `time style` |
 | `gap` | `none` 0, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32 | the space between a stack's children | `stack gap`, `grid gap` |
@@ -1708,6 +1839,7 @@ html`<chart kind=${xbin.native.supports('chart.area') ? 'area' : 'line'} series=
 | `markdown.tables` | markdown tables; without it the runtime sends each table as a `code` block of its source |
 | `chart.donut` | `<chart kind="donut">` |
 | `chart.stackedBar` | `<chart kind="stackedBar">` |
+| `action.link` | an `action` of the kind `link` (an https page outside the workspace, §Actions); the app lists it once its action runner opens links |
 <!-- /generated:features -->
 
 More names answer `supports()` without being vocabulary features — they
@@ -1772,8 +1904,28 @@ renders natively — web and iOS agree on what a document is:
   answered with the person's own session; a tile's tree can place a
   `request` by id and nothing more, and its runtime has no route to an
   approval (your frame token is refused by every route that decides, D233).
-- **Leaving the app** (`xbin.native.open`, markdown links) takes `https:` and
-  the `cap:open-links` grant, as new tabs do on the web (ND11).
+- **Leaving the app** (`xbin.native.open`, markdown links, a `link`
+  action) takes `https:` and the `cap:open-links` grant, as new tabs do on
+  the web (ND11).
+- **A `link` action leaves the app from a native card** (D350's second
+  round) — what is new is the tap on a card, even a kept copy, rather than
+  on your web page. The cases it is built against: a control whose words
+  say one place and whose URL goes to another (the app names the host on
+  the control — its glyph, VoiceOver's "opens github.com outside the app",
+  the preview's tooltip — and the system browser shows the address); a URL
+  that carries a password (refused: no user or password before the host),
+  or that the app would open with the tile's or the person's credential
+  (never: the system browser, no web view of the app's, no token); another
+  scheme that runs code, reads files or drives another app (`javascript:`,
+  `data:`, `file:`, `tel:`, an app scheme — refused) or cleartext
+  (`http:` refused); a host disguised by look-alike letters, a
+  right-to-left override or a zero-width space (refused: ASCII hosts,
+  punycode for others, no format characters); a URL long enough to hide
+  its end (2048 characters at most). A kept copy's link goes where it
+  pointed when it was kept, and the app checks the grant when it is tapped:
+  a tile that lost `cap:open-links` opens nothing. A tile could already
+  show the same link on its web page; it can't reach anything here it
+  couldn't reach there.
 - **Actions run only on your own paths** (D350): a call to your own API
   with your own credential, a page or file of your own — the app refuses
   any other, and the routes that decide refuse your credential anyway. An
@@ -1791,18 +1943,29 @@ The app shows the tile's **web page** instead, with a short banner and the
 reason in the tile's report, when:
 
 - `native.js` fails to load (a syntax error, a missing import);
-- no tree arrives within 5 s of opening, or the first render throws (a later
-  render that throws keeps the previous tree);
+- the first render throws (a later render that throws keeps the previous
+  tree);
 - the tree needs something this app lacks — a primitive, a prop newer than
-  the app's revision of it, a feature flag (an older app: "update the app for
-  the native view");
-- the runtime crashes, or native views are switched off: by the user (the
+  the app's revision of it (but a soft prop, which the runtime leaves out,
+  §The vocabulary), a feature flag (an older app: "update the app for the
+  native view");
+- the runtime crashes again after the app restarted it once, the runtime
+  document is refused (an HTTP error), or native views are switched off: by
+  the user (the
   app's Settings), for the whole workspace by an admin (admin console →
   workspace → xbin app; `whoami` then says `native: {runtime: 0}`, see
   [elements.md](/docs/elements.md) §Native app UI — an app showing the
   workspace follows the switch at once), or for an app build with a known
   problem (the app's remote switch — so a bad app release falls back to web
   pages without an update).
+
+Slowness is never a reason (D348, since the app's mobile screens): a tile
+that hasn't drawn after about 6 s — 12 s while the app shows the tile's kept
+copy — gets the "Still loading" bar described under `render()`, and the
+person decides. A network failure (offline, a tunnel that can't come up)
+keeps what the app has, with Retry, instead: the web page would fail the
+same way. An app before D348 still falls back when no tree arrives within
+5 s of the runtime document loading.
 
 Shipped apps lag behind xbind by months. The vocabulary only grows
 ([compat.md](/docs/compat.md)): a new prop or event raises its primitive's
@@ -1880,7 +2043,8 @@ is clipped (`card 2x2  its content is 167 × 66 pt in a 167 × 52 pt
 box…`); a tile without one has its widget rendered at both size classes.
 Every `action` in the trees is checked as the app checks it, with the
 workspace's tiles (a call into a nested tile's API is refused): a refused
-one is an error naming the node. It also lints the card entry's imports,
+one is an error naming the node; a `link` action in a tile without
+`cap:open-links` is a warning (the app opens nothing for it). It also lints the card entry's imports,
 warns about a part of `"mobile"` xbind left out, and reports the pack: its
 files and size, what it skips (and why, and whether the card loads it), the
 `import()` calls it couldn't follow, and — an error — a card entry the pack
@@ -1891,6 +2055,10 @@ In a browser, open `/c/<tile>/?native=1&preview=1` (add `&theme=dark`,
 reference renderer draws the tile's native UI there, and
 it takes taps and typing. It is a preview of what the app draws, not a
 pixel-exact one.
+
+`&textScale=<n>` (D350's second round) plays a reader's text size: the
+card's box says it and the box it grows to (`&text=large` alone is
+xxxLarge's 23/17), and the reference draws its large type above 1.2.
 
 `&card=<span>x<rows>` (rows a number or `auto`, D348) draws the widget as a
 card of a mobile screen: the card's **body** — the box under the 28 pt
@@ -1927,10 +2095,11 @@ copy (actions run, handlers aren't asked). With `&widget=` and
   for an app that also lists `cards`, with its box in `caps.card`.
 - The kit's rules are plain modules both sides hold to: `/vendor/xb/actions.js`
   (what an action runs and what it refuses), `/vendor/xb/store-memory.js`
-  (the store's limits), `/vendor/xb/kit-format.js` (relative times,
-  initials, meters, steppers, sliders, the card's box) — the app's Swift
-  answers the same vectors (`native/spec/*-vectors.json` in the xbin
-  repository).
+  (the store's limits), `/vendor/xb/kit-format.js` (relative times, the
+  kit's clock, a `{time}` slot, initials, meters, steppers, sliders, the
+  card's box at a text size) — the app's Swift answers the same vectors
+  (`native/spec/*-vectors.json` in the xbin repository), and both draw
+  every card fixture to the heights of `native/spec/card-heights.json`.
 - `/vendor/xb-native.js` also exports `createRuntime` (an independent runtime
   for tests), `attach` and `applyOps` (preview hosts), `boot` and `VOCAB`.
   `boot(entry, {screen})` boots a card entry first when the app injected

@@ -295,10 +295,8 @@ extension View {
 }
 
 // A hint as Text (the workspace agent's armed controls say "Available in a
-// moment" while they are not; D233).
-extension View {
-    public func accessibilityHint(_ hint: Text) -> some View { _V(self) }
-}
+// moment" while they are not; D233): in the shared stubs since the
+// renderer's kit uses it too (swiftui-stubcheck, D350).
 
 // A sheet's size where sheets are cards (iOS 18): the app's grant sheets ask for a page at accessibility sizes.
 public protocol PresentationSizing {}
@@ -327,9 +325,7 @@ extension AccessibilityNotification where Self == _AccessibilityAnnouncement {
 
 // A decided plan's table on the agent's card (D337, App/Shell/AgentCards.swift): a grid aligned on the first text
 // baseline, and a Layout's own first baseline from its first subview's dimensions.
-extension Alignment {
-    public static let leadingFirstTextBaseline = Alignment()
-}
+// (Alignment.leadingFirstTextBaseline: in the shared stubs, as the renderer's agenda uses it, D350)
 public struct ViewDimensions {
     public var width: CGFloat { 0 }
     public var height: CGFloat { 0 }
@@ -338,4 +334,27 @@ public struct ViewDimensions {
 }
 extension LayoutSubview {
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions { ViewDimensions() }
+}
+
+// Stepper (the mobile screen's list editor, D348): the SDK's
+// init(label:onIncrement:onDecrement:onEditingChanged:).
+public struct Stepper<Label: View>: _Leaf {
+    public init(@ViewBuilder label: () -> Label, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?,
+                onEditingChanged: @escaping (Bool) -> Void = { _ in }) {}
+}
+
+// A press, then a drag (the mobile screen's grid editor, D348): the SDK's
+// LongPressGesture, SequenceGesture and Gesture.sequenced(before:).
+public struct LongPressGesture: Gesture {
+    public typealias Value = Bool
+    public init(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10) {}
+}
+public struct SequenceGesture<First: Gesture, Second: Gesture>: Gesture {
+    public enum Value {
+        case first(First.Value)
+        case second(First.Value, Second.Value?)
+    }
+}
+extension Gesture {
+    public func sequenced<Other: Gesture>(before other: Other) -> SequenceGesture<Self, Other> { SequenceGesture() }
 }

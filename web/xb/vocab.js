@@ -45,6 +45,17 @@
  * (rev 2) and the kit's tappable ones; `chart` kinds `donut` and
  * `stackedBar` behind feature flags; CARD, the vocabulary a card may use
  * (the widget's rev 2, the wire feature `card`).
+ * D350's second round (the gaps real cards found): SOFT props — `soft: true`
+ * beside `since` — that an app below that revision does without: the
+ * runtime leaves them out of its tree (and fills a time slot's words in
+ * itself) instead of reporting `unsupported`, so the card an older app
+ * shows is the one it always showed. `row` rev 3 (`titleLines`,
+ * `subtitleLines`, a live trailing time `detailAt`/`detailFormat`, a time in
+ * the title `titleAt`/`titleFormat`, `hour12`), `stat` rev 2 (`valueTone`),
+ * `time` rev 2 (`hour12`), `button` rev 4 (a time in the label
+ * `labelAt`/`labelFormat`, `hour12`) — all soft; `agenda` (rev 1, a
+ * schedule: a muted time, then a tappable title); the action kind `link`
+ * (an https page outside the workspace) behind the feature `action.link`.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -75,6 +86,10 @@ const reports = (prop, from) => (from ? { reports: { prop, from } } : { reports:
 // since(2, x): x is new in revision 2 of its primitive (an app with rev 1
 // gets the tile's web page instead, tree.md §8).
 const since = (rev, x) => ({ ...x, since: rev });
+// soft(3, x): new in revision 3, and an app below it does without it — the
+// runtime leaves the prop out of that app's tree (a time slot's words it
+// fills in itself, tree.md §8) instead of reporting `unsupported`.
+const soft = (rev, x) => ({ ...x, since: rev, soft: true });
 const NONE = { none: true };
 const ANY = { any: true };
 const only = (...prims) => ({ only: prims });
@@ -117,7 +132,7 @@ export const TOKENS = {
 };
 
 // Feature flags an app may lack even when it knows the primitive.
-export const FEATURES = ['chart.area', 'markdown.tables', 'chart.donut', 'chart.stackedBar'];
+export const FEATURES = ['chart.area', 'markdown.tables', 'chart.donut', 'chart.stackedBar', 'action.link'];
 
 // Scrolling a long list or transcript (rev 2): which child stays put, a jump,
 // and the edges reached or left.
@@ -153,9 +168,18 @@ const ACTION = { ...obj({
   copy: { ...S, doc: 'this text to the clipboard' },
   share: { ...obj({ text: S, url: S, file: S }), doc: 'the share sheet; `file` a path of the tile, downloaded with its credential' },
   call: CALL,
-}), doc: 'what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call' };
+  link: { ...S, doc: 'an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)' },
+}), doc: 'what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link' };
 const VALUE_ACTION = { ...obj({ call: CALL }), doc: 'what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body\'s `value`' };
 const DONE = { payload: { status: 'number', ok: 'bool', body: 'json' }, doc: 'a `call` action came back (a live runtime only)' };
+// A moment the APP formats in the reader's locale and keeps current (D350's
+// `time`), and the clock it is told on: `hour12` true or false — the kit's
+// own "2:30 PM" or "14:30" (kit-format.js `clock`, kit-vectors.json) — absent,
+// the locale's.
+const AT = { type: ['number', 'string'], doc: 'ms since the epoch, or an ISO 8601 time' };
+const FORMATS = ['relative', 'time', 'date', 'datetime'];
+const H12 = (what) => ({ ...B, doc: `${what}: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's` });
+const HOUR12 = (rev, what) => soft(rev, H12(what));
 
 const P = {
   // ── 8.1 structure and navigation ──────────────────────────────────────────
@@ -187,9 +211,16 @@ const P = {
   list: { rev: 2, group: 'structure', doc: 'a lazy list',
     props: { style: en('plain', 'inset', 'grouped'), ...SCROLL }, events: { more: {}, ...EDGE },
     children: only('row', 'section', 'empty', 'progress', 'notice') },
-  row: { rev: 2, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
+  row: { rev: 3, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
     props: { title: S, subtitle: S, detail: S, icon: tok('icon'), badge: S, tone: tok('tone'),
-      mono: en('title', 'subtitle', 'detail', 'all'), nav: B, selected: B, disabled: B, action: since(2, ACTION) },
+      mono: en('title', 'subtitle', 'detail', 'all'), nav: B, selected: B, disabled: B, action: since(2, ACTION),
+      titleLines: soft(3, { ...N, doc: 'the title\'s lines at most, 1 to 4, the last ending in "…" (absent: it wraps)' }),
+      subtitleLines: soft(3, { ...N, doc: 'the subtitle\'s lines at most, 1 to 4, the last ending in "…" (absent: it wraps)' }),
+      detailAt: soft(3, { ...AT, doc: 'the trailing detail is this moment, formatted and kept current by the app as `time` is (in place of `detail`; an app before rev 3 shows the runtime\'s words for it, fixed when rendered)' }),
+      detailFormat: soft(3, { ...en(...FORMATS), doc: 'how `detailAt` reads (default relative)' }),
+      titleAt: soft(3, { ...AT, doc: 'the moment the title\'s `{time}` stands for, formatted by the app ("Standup at {time}")' }),
+      titleFormat: soft(3, { ...en(...FORMATS), doc: 'how `titleAt` reads (default time)' }),
+      hour12: HOUR12(3, 'the clock `detailAt` and `titleAt` read on') },
     events: { tap: {}, done: since(2, DONE) }, children: ANY },
   actions: { rev: 2, group: 'structure', doc: "a row's swipe actions and context menu; a row may have one per `edge`",
     props: { edge: since(2, { ...en('trailing', 'leading'), doc: 'the edge its swipe actions come from: trailing (the default) or leading' }),
@@ -253,14 +284,17 @@ const P = {
     props: { icon: tok('icon'), title: S, text: S }, events: {}, children: NONE },
 
   // ── 8.3 controls ──────────────────────────────────────────────────────────
-  button: { rev: 3, group: 'control', text: 'label',
+  button: { rev: 4, group: 'control', text: 'label',
     props: { label: S, icon: tok('icon'), role: en('primary', 'secondary', 'destructive', 'plain'),
       disabled: B, busy: B, confirm: obj({ title: S, message: S, label: S, destructive: B }),
       copy: { ...S, doc: 'copied natively on tap (no round trip)' },
       copyFormat: since(2, { ...en('text', 'markdown'), doc: '`markdown`: `copy` is a message\'s Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message\'s Copy as Markdown; the app also draws a message\'s one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is' }),
       style: since(3, { ...en('filled', 'tinted', 'bordered', 'plain'), doc: 'the button\'s look, whatever its place: `filled` the role\'s colour, `tinted` its tint, `bordered` a line round it, `plain` its words alone; absent: as its place draws it (rev 2)' }),
       size: since(3, { ...en('s', 'm'), doc: '`s` a compact button (a card\'s row of small actions); `m` (the default) the regular size' }),
-      action: since(3, ACTION) },
+      action: since(3, ACTION),
+      labelAt: soft(4, { ...AT, doc: 'the moment the label\'s `{time}` stands for, formatted by the app in the reader\'s locale ("Hold {time}" → "Hold 14:30"; an app before rev 4 shows the runtime\'s words for it, fixed when rendered)' }),
+      labelFormat: soft(4, { ...en(...FORMATS), doc: 'how `labelAt` reads (default time)' }),
+      hour12: HOUR12(4, 'the clock `labelAt` reads on') },
     events: { tap: {}, done: since(3, DONE) }, children: NONE },
   toggle: { rev: 2, group: 'control', props: { label: S, value: B, disabled: B, action: since(2, VALUE_ACTION) },
     events: { change: { payload: { value: 'bool' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },
@@ -370,8 +404,9 @@ const P = {
   group: { rev: 1, group: 'kit', doc: 'an inset panel: a quiet surface around related content inside a card or a screen',
     props: { title: { ...S, doc: 'a small heading inside the panel' }, tone: { ...tok('tone'), doc: 'a tinted panel (its tone\'s tint, a rule down the leading edge)' } },
     events: {}, children: ANY },
-  stat: { rev: 1, group: 'kit', doc: 'a number that matters: its label, the value large with a unit, how it moved, a sparkline',
+  stat: { rev: 2, group: 'kit', doc: 'a number that matters: its label, the value large with a unit, how it moved, a sparkline',
     props: { label: S, value: S, unit: S,
+      valueTone: soft(2, { ...tok('tone'), doc: 'the value\'s colour ("Needs you 3" in warn); the words around it still say what it means' }),
       delta: { ...S, doc: 'how it moved, as the tile words it ("+12%", "−3")' },
       deltaTone: { ...tok('tone'), doc: 'the delta\'s colour (a rise is not always good: the tile says)' },
       trend: { ...en('up', 'down', 'flat'), doc: 'an arrow by the delta' },
@@ -382,14 +417,22 @@ const P = {
     props: { rows: arr(obj({ label: S, value: S, mono: B, tone: tok('tone'), action: ACTION })) },
     events: { tap: { payload: { index: 'number' } }, done: { payload: { index: 'number', status: 'number', ok: 'bool', body: 'json' } } },
     children: NONE },
+  agenda: { rev: 1, group: 'kit', doc: 'a schedule: a line each — a muted time the app formats and keeps current, then the title, left-aligned, tappable',
+    props: { rows: { ...arr(obj({ at: AT, format: { ...en(...FORMATS), doc: 'how `at` reads (default time)' },
+      label: { ...S, doc: 'words before the time ("Tomorrow"), or instead of it without `at` ("All day")' },
+      title: S, detail: { ...S, doc: 'a quiet line under the title (where, with whom)' }, tone: tok('tone'), action: ACTION })),
+    doc: 'the lines: their times in one column as wide as the widest, the titles after it' },
+      hour12: H12('the clock the times read on') },
+    events: { tap: { payload: { index: 'number' } }, done: { payload: { index: 'number', status: 'number', ok: 'bool', body: 'json' } } },
+    children: NONE },
   meter: { rev: 1, group: 'kit', doc: 'how full: a bar or a ring with its label and figure',
     props: { value: N, max: { ...N, doc: 'default 1' }, kind: { ...en('bar', 'ring'), doc: 'default bar' }, label: S,
       detail: { ...S, doc: 'the figure beside it (default: the percentage)' }, tone: { ...tok('tone'), doc: 'the fill (default accent)' } },
     events: {}, children: NONE },
-  time: { rev: 1, group: 'kit', doc: 'a moment, formatted by the app in the reader\'s locale and kept current by it ("3 min ago" ticks without a render)',
-    props: { at: { type: ['number', 'string'], doc: 'ms since the epoch, or an ISO 8601 time' },
-      format: { ...en('relative', 'time', 'date', 'datetime'), doc: 'default relative' },
-      style: tok('type'), tone: tok('tone') },
+  time: { rev: 2, group: 'kit', doc: 'a moment, formatted by the app in the reader\'s locale and kept current by it ("3 min ago" ticks without a render)',
+    props: { at: AT,
+      format: { ...en(...FORMATS), doc: 'default relative' },
+      style: tok('type'), tone: tok('tone'), hour12: HOUR12(2, 'the clock `time` and `datetime` read on') },
     events: {}, children: NONE },
   avatar: { rev: 1, group: 'kit', doc: 'a person or a thing: its picture, else its initials on its tint',
     props: { name: { ...S, doc: 'whose: its initials, and what VoiceOver reads' }, src: { ...S, doc: 'a picture of the tile\'s own, as an image\'s src' },
@@ -437,6 +480,7 @@ export const WIDGET = {
 export const CARD = {
   feature: 'cards',
   prims: [...WIDGET.prims, 'grid', 'group', 'stat', 'kv', 'meter', 'time', 'avatar', 'stepper', 'slider', 'skeleton',
+    'agenda',
     'toggle', 'picker', 'field', 'menu', 'divider', 'spacer', 'notice', 'image', 'empty', 'markdown'],
   rows: { min: 1, max: 8 },
   span: { min: 1, max: 12 },

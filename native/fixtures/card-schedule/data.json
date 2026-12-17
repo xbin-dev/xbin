@@ -1,0 +1,150 @@
+{
+ "about": "a team's schedule as a card at full width, rows auto (D350's second round): today as an `agenda` on a 12-hour clock \u2014 the next one in relative words, the times the app keeps current, tones, a detail under each title \u2014 the next days with a word before the time (`label`), an all-day line, a date; a line that starts a meeting (a call heard back with @done, then a refresh), one opening its page outside the workspace (`link`), the rest their day; Hold with the next free slot in its label (`labelAt`)",
+ "self": "apps/team",
+ "card": "4xauto",
+ "routes": {
+  "GET /api/apps/team/schedule": [
+   {
+    "json": {
+     "today": [
+      {
+       "id": "m1",
+       "day": "2026-09-21",
+       "at": 1790001020000,
+       "soon": true,
+       "title": "Standup",
+       "where": "Room 4",
+       "tone": "accent",
+       "live": true
+      },
+      {
+       "id": "m2",
+       "day": "2026-09-21",
+       "at": 1790006420000,
+       "title": "Design review",
+       "where": "with Ana"
+      },
+      {
+       "id": "m3",
+       "day": "2026-09-21",
+       "at": 1790013620000,
+       "title": "Postmortem: checkout outage",
+       "tone": "warn"
+      }
+     ],
+     "later": [
+      {
+       "day": "2026-09-22",
+       "label": "Tomorrow",
+       "at": 1790067620000,
+       "title": "Planning",
+       "where": "Room 2",
+       "url": "https://calendar.example.com/event/planning-0922"
+      },
+      {
+       "day": "2026-09-23",
+       "label": "All day",
+       "title": "Offsite"
+      },
+      {
+       "day": "2026-09-28",
+       "at": 1790604800000,
+       "title": "Quarterly review"
+      }
+     ],
+     "slot": 1790002820000
+    }
+   },
+   {
+    "json": {
+     "today": [
+      {
+       "id": "m1",
+       "day": "2026-09-21",
+       "at": 1790001020000,
+       "soon": true,
+       "title": "Standup (started)",
+       "where": "Room 4",
+       "tone": "accent",
+       "live": false
+      },
+      {
+       "id": "m2",
+       "day": "2026-09-21",
+       "at": 1790006420000,
+       "title": "Design review",
+       "where": "with Ana"
+      },
+      {
+       "id": "m3",
+       "day": "2026-09-21",
+       "at": 1790013620000,
+       "title": "Postmortem: checkout outage",
+       "tone": "warn"
+      }
+     ],
+     "later": [
+      {
+       "day": "2026-09-22",
+       "label": "Tomorrow",
+       "at": 1790067620000,
+       "title": "Planning",
+       "where": "Room 2",
+       "url": "https://calendar.example.com/event/planning-0922"
+      },
+      {
+       "day": "2026-09-23",
+       "label": "All day",
+       "title": "Offsite"
+      },
+      {
+       "day": "2026-09-28",
+       "at": 1790604800000,
+       "title": "Quarterly review"
+      }
+     ],
+     "slot": 1790002820000
+    }
+   }
+  ],
+  "POST /api/apps/team/meetings/m1/start": {
+   "json": {
+    "ok": true
+   }
+  }
+ },
+ "interactions": [
+  {
+   "select": "agenda[hour12=true]",
+   "type": "tap",
+   "payload": {
+    "index": 0
+   },
+   "target": "widget",
+   "note": "Standup: the app starts it (a call), the tile hears @done, then a refresh"
+  },
+  {
+   "select": "agenda[k=r.2]",
+   "type": "tap",
+   "payload": {
+    "index": 0
+   },
+   "target": "widget",
+   "note": "Planning: its page outside the workspace (link)"
+  }
+ ],
+ "expectActions": [
+  {
+   "kind": "call",
+   "ok": true,
+   "status": 200,
+   "refresh": true
+  },
+  {
+   "kind": "link",
+   "ok": true,
+   "link": "https://calendar.example.com/event/planning-0922",
+   "host": "calendar.example.com"
+  }
+ ]
+}

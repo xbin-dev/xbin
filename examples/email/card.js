@@ -71,7 +71,7 @@ export function paintCard() {
         : first ? html`<stack gap="none">
             <text style="footnote" tone="muted" lines="1">${`${events.length} today in apps/calendar`}</text>
             <text style="headline" lines="1">${first.title}</text>
-            <stack axis="h" gap="xs"><text style="subheadline">${first.time || 'all day'}</text>
+            <stack axis="h" gap="xs">${first.at ? html`<time at=${first.at} format="time" style="subheadline"/>` : html`<text style="subheadline">${first.time || 'all day'}</text>`}
               ${first.at ? html`<time at=${first.at} style="subheadline" tone="accent"/>` : nothing}</stack>
           </stack>`
         : html`<text style="subheadline" tone="muted">Nothing more today in apps/calendar</text>`}

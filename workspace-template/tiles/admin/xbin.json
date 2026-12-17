@@ -22,9 +22,9 @@
 
   // Its card on the xbin app's mobile screens (card.js; docs/native.md §The
   // control kit): the workspace's alerts with the needs-you mark, the tiles
-  // switched off, the deleted ones held until they are wiped. native.js
-  // shows the console's page in the app; its inner screens are the page's
-  // own tabs.
+  // switched off, the deleted ones held until they are wiped. No native
+  // view: the app opens the console's page, and its inner screens are the
+  // page's own tabs (#components, …).
   "mobile": {
     "screen": "./card.js",
     "card": { "span": 4, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } },

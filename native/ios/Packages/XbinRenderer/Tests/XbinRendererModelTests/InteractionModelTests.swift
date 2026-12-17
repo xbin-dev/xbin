@@ -265,6 +265,24 @@ import XbinCore
         #expect(s.replacingOccurrences(of: zw, with: "") == "rate of llmgw_tokens_out_total now")
     }
 
+    /// D350's second round: as `overflow-wrap: anywhere`, only a word wider
+    /// than its line breaks inside — "apps/calendar" that fits a line
+    /// moves to the next one whole (it broke as "ap|ps/calendar").
+    @Test func onlyAWordWiderThanTheLineBreaksInside() {
+        let text = "Waiting for the owner to approve apps/email reading apps/calendar (bx grant apps/email apps/calendar:reader)."
+        let words = TextBreaks.candidates(text, mono: false)
+        #expect(words == ["apps/calendar", "apps/calendar:reader)."])
+        // measured: the first fits the 160-point line, the second doesn't
+        let wide = TextBreaks.tooWide(words, widths: ["apps/calendar": 98, "apps/calendar:reader).": 171], line: 160)
+        #expect(wide == ["apps/calendar:reader)."])
+        let s = TextBreaks.anywhere(text, mono: false, only: wide)
+        #expect(s.contains(" apps/calendar ") && !s.contains("apps/calendar:reader"))
+        #expect(s.replacingOccurrences(of: zw, with: "") == text)
+        // nothing measured yet: every candidate may break (the first layout)
+        #expect(TextBreaks.tooWide(words, widths: [:], line: 0) == Set(words))
+        #expect(TextBreaks.tooWide(words, widths: [:], line: 160) == Set(words))
+    }
+
     @Test func monospacedWordsWrapFromTenCharacters() {
         #expect(TextBreaks.needsBreaks("xbin-prod-1.acme.dev", mono: true))
         #expect(TextBreaks.needsBreaks("q7Lw0d3k9v", mono: true))

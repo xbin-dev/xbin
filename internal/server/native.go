@@ -87,6 +87,11 @@ func (s *Server) serveNativeFor(w http.ResponseWriter, r *http.Request, comp *re
 		return true
 	}
 	ni := s.nativeOf(comp)
+	// a tile whose UI is its web page may still run a card (D350's second
+	// round): its runtime document boots the card entry alone
+	if ni == nil && comp.CardOnly() && s.sandboxedFrame(comp.Path, comp) {
+		ni = &nativeInfo{}
+	}
 	if ni == nil {
 		why := "this tile has no native app UI (no native.js, and no \"native\" in its xbin.json)"
 		switch {
@@ -130,7 +135,10 @@ func (s *Server) serveNativeFor(w http.ResponseWriter, r *http.Request, comp *re
 // entry (screen, D348) gets it as boot's second argument, {screen:
 // "./<card>"}: a runtime the app opened for a card boots that first and
 // imports the full entry when the tile is opened; a tile without one gets
-// the document it always had, byte for byte.
+// the document it always had, byte for byte. A tile with a card entry and no
+// native entry (D350's second round) boots null with its card: the card
+// entry is all its runtime has, whatever the app asked for (opening the
+// tile opens its web page).
 func nativeRuntimeDoc(compPath, inject, entry, screen string, preview bool) string {
 	var b strings.Builder
 	b.WriteString("<!doctype html>\n<html><head>\n<meta charset=\"utf-8\">\n")
@@ -142,6 +150,9 @@ func nativeRuntimeDoc(compPath, inject, entry, screen string, preview bool) stri
 		b.WriteString("<meta name=\"xbin-native-preview\" content=\"1\">\n")
 	}
 	spec, _ := json.Marshal("./" + entry) // HTML-safe: < > & are \u-escaped
+	if entry == "" {
+		spec = []byte("null")
+	}
 	b.WriteString("<script type=\"module\">\nimport { boot } from '/vendor/xb-native.js';\n")
 	if preview {
 		b.WriteString("try { await import('/vendor/xb/preview-host.js'); } catch (e) { console.warn('[xbin] native preview host unavailable:', e); }\n")

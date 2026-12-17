@@ -2,9 +2,12 @@
 // "mobile"; docs/native.md §The control kit). In a person's own partition,
 // signed in: their open pull requests on GitHub (authored, assigned, asked
 // to review, mentioned) — how many, how many fail their checks, each one
-// with its checks and review, opening its screen in this tile (native.js
-// #pr=<owner>/<repo>/<n>: its checks, Open on GitHub, Copy the link — a
-// GitHub page is outside the workspace, which only the live view may open).
+// with its checks and review, opening it on GitHub — a `link` action the
+// app runs even from its kept copy (D350's second round: the system
+// browser, the host named on the line; the tile holds cap:open-links). An
+// app that doesn't run links (no `action.link`) opens its screen in this
+// tile instead (native.js #pr=<owner>/<repo>/<n>: its checks, Open on
+// GitHub, Copy the link).
 // Not signed in: Sign in, which opens the native view's sign-in. Elsewhere
 // (the shared instance, an unpartitioned copy): the GitHub App's state.
 // One read, GET /api/card (_backend/card.go), under its ETag; the backend
@@ -42,14 +45,18 @@ export const prRoute = (p) => `pr=${p.repo}/${p.number}`;
 // CHECKS: a pull request's checks in a word or two, for a line of the card
 const CHECKS = { failure: 'failing', success: 'passing', pending: 'running', none: 'no checks' };
 // prs: the pull requests as facts, a line each — its number and its checks
-// in words, its title in their tone — each opening its screen in this tile
-const prs = (list) => html`<kv rows=${list.map((p) => {
-  const k = checksWords(p.checks);
-  return { label: `#${p.number} ${p.draft ? 'draft' : CHECKS[p.checks.state] ?? ''}`, value: p.title, tone: p.draft ? 'muted' : k.tone === 'muted' ? undefined : k.tone,
-    action: { open: prRoute(p) } };
-})}/>`;
-// linesIn: how many 27-pt facts fit in the box's height under what is drawn
-const linesIn = (box, used) => Math.max(0, Math.floor(((box.height ?? ((box.rows === 'auto' ? 8 : box.rows) * 52 - 52)) - used) / 27));
+// in words, its title in their tone — each opening it on GitHub where the
+// app runs links, else its screen in this tile
+const prs = (list) => {
+  const links = native.supports('action.link');
+  return html`<kv rows=${list.map((p) => {
+    const k = checksWords(p.checks);
+    return { label: `#${p.number} ${p.draft ? 'draft' : CHECKS[p.checks.state] ?? ''}`, value: p.title, tone: p.draft ? 'muted' : k.tone === 'muted' ? undefined : k.tone,
+      action: links && /^https:\/\//.test(p.url ?? '') ? { link: p.url } : { open: prRoute(p) } };
+  })}/>`;
+};
+// linesIn: how many 28-pt facts fit in the box's height under what is drawn
+const linesIn = (box, used) => Math.max(0, Math.floor(((box.height ?? ((box.rows === 'auto' ? 8 : box.rows) * 52 - 52)) - used) / 28));
 
 function paint() {
   if (!native.supports('cards')) return; // an app before the kit: its standard card
@@ -62,11 +69,12 @@ function paint() {
   const box = native.card ?? { span: 2, rows: 3 };
   const rows = box.rows === 'auto' ? 8 : box.rows;
   const small = box.span <= 2;
+  // (two rows: the state in a line — its words below need a third)
   if (!c.signin) { // no person here: the shared instance or an unpartitioned copy — the App
     widget(html`<stack gap="s">
       <stack axis="h" gap="xs" align="center"><icon name=${c.configured ? 'check' : 'warning'} tone=${c.configured ? 'ok' : 'warn'}/>
         <text style="headline" lines="1">${c.configured ? 'GitHub App set up' : 'Not set up yet'}</text></stack>
-      ${c.configured ? html`<kv rows=${[{ label: 'App', value: c.app || '?', mono: true },
+      ${rows <= 2 ? nothing : c.configured ? html`<kv rows=${[{ label: 'App', value: c.app || '?', mono: true },
         { label: 'Webhooks', value: c.webhooks, tone: c.webhooks === 'active' && c.healthy ? 'ok' : 'muted' }]}/>`
         : html`<text style="footnote" tone="muted" lines="2">A manager sets it up on the web page.</text>`}
       ${!c.configured && c.manager && rows >= 3 ? html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Set it up</button>` : nothing}
@@ -77,8 +85,8 @@ function paint() {
     widget(html`<stack gap="s">
       <stack axis="h" gap="xs" align="center"><icon name=${c.signin === 'pending' ? 'clock' : 'person'} tone=${c.signin === 'pending' ? 'warn' : 'muted'}/>
         <text style="headline" lines="1">${c.signin === 'pending' ? 'Sign-in waiting' : 'Not signed in'}</text></stack>
-      <text style="footnote" tone="muted" lines=${small ? 3 : 2}>${c.signin === 'pending' ? 'Enter your code on GitHub to finish.'
-        : c.configured ? 'Sign in with GitHub to see your pull requests and their checks here.' : 'The GitHub App isn\'t set up yet.'}</text>
+      ${rows <= 2 ? nothing : html`<text style="footnote" tone="muted" lines=${small ? 3 : 2}>${c.signin === 'pending' ? 'Enter your code on GitHub to finish.'
+        : c.configured ? 'Sign in with GitHub to see your pull requests and their checks here.' : 'The GitHub App isn\'t set up yet.'}</text>`}
       ${c.configured && rows >= 3 ? html`<button style="filled" size="s" icon="person" action=${{ open: 'signin' }}>${c.signin === 'pending' ? 'Show the code' : 'Sign in'}</button>` : nothing}
     </stack>`);
     return;
@@ -97,6 +105,11 @@ function paint() {
     // one column: the count, and the pull request that most needs a look (failing first) in a line
     const top = c.pulls.find((p) => p.checks.state === 'failure') ?? c.pulls[0];
     const k = checksWords(top.checks);
+    // two rows hold the count alone: in the danger tone while one fails (valueTone, D350's second round)
+    if (rows <= 2) {
+      widget(html`<stat label="Open pull requests" value=${c.open} valueTone=${failing ? 'danger' : undefined} action=${{ open: 'pulls' }}/>`);
+      return;
+    }
     widget(html`<stack gap="xs">${open}
       ${linesIn(box, 66) >= 1 ? html`<text style="footnote" tone=${k.tone === 'muted' ? undefined : k.tone} lines=${linesIn(box, 66) >= 2 ? 2 : 1}>${`#${top.number} ${top.title}`}</text>` : nothing}
     </stack>`);
@@ -112,7 +125,7 @@ function paint() {
       ${failing ? html`<text style="subheadline" tone="danger" lines="1">${`${failing} failing`}</text>` : nothing}
       ${approved ? html`<text style="subheadline" tone="ok" lines="1">${`${approved} approved`}</text>` : nothing}
       <spacer/><button style="plain" size="s" action=${{ open: 'pulls' }}>All</button></stack>`;
-  const n = Math.max(1, Math.min(c.pulls.length, linesIn(box, (stats ? 66 : 30) + 8 + (c.pullsError ? 52 : 0))));
+  const n = Math.max(1, Math.min(c.pulls.length, linesIn(box, (stats ? 66 : 38) + 8 + (c.pullsError ? 52 : 0))));
   widget(html`<stack gap="s">
     ${head}
     ${problem}

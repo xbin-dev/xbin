@@ -6086,6 +6086,29 @@ here: cut from the old end, never reword.
     that reach another tile or xbind (a deciding route refuses a tile's
     credential in any case, and a test holds it); a separate card tree;
     probing free space for the store's size; a shimmering skeleton.
+  - **Second round — the gaps real cards found.** Additions are *soft*
+    props where an older app can do without them: the runtime leaves the
+    prop out of that app's tree and writes a time's words itself, so an
+    older app never says "update the app" for one. A schedule is a
+    primitive of its own (`agenda`), not an alignment of `kv`: a kept copy
+    cannot keep a time true that the tile wrote as text. A label takes one
+    time slot (`{time}`), never a template language. `{link}` opens an
+    https URL in the system browser — never a web view holding the tile's
+    credentials — behind the existing `cap:open-links` grant, with the
+    host named on the control and no confirmation sheet. A card is told
+    the reader's text scale and its grown box, and an `auto` card's bound
+    grows with it. A card entry needs no native entry (`"mobile":
+    {"screen"}` alone): the app opens the tile's web page. Row and button
+    metrics follow the documented budget in both renderers and are held
+    level by a file of recorded card heights. Rejected: an app-side list
+    of ignorable props; a confirmation sheet before links; scaling every
+    metric by the text scale in the tile.
+  - **The app, as built.** Home lists mobile screens alone; a web screen
+    is copied, never converted. The card's box is the frame the grid lays
+    out, so what a tile is told is what it gets. A slow tile never falls
+    back to its web page by itself (hard failures only). Kept cards, the
+    store and the Home snapshot are per workspace and per person on the
+    device, out of backups.
   - **The shipped tiles' cards, as built.** Every shipped tile a person
     acts on from a phone has a card entry, which boots alone for the card
     and is also loaded by the tile's native entry. One small per-person

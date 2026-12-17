@@ -1,0 +1,118 @@
+{
+ "screens": [
+  {
+   "id": "w1",
+   "name": "Home",
+   "tiles": [
+    {
+     "path": "apps/a",
+     "x": 0,
+     "y": 0,
+     "w": 576,
+     "h": 384
+    }
+   ]
+  },
+  {
+   "id": "k3x9q2a",
+   "name": "Ops",
+   "icon": "🚦",
+   "mode": "mobile",
+   "parked": true,
+   "tiles": [
+    {
+     "path": "apps/deploys",
+     "x": 0,
+     "y": 0,
+     "w": 576,
+     "h": 384,
+     "mobile": {
+      "i": 0,
+      "span": 4,
+      "rows": 3
+     }
+    },
+    {
+     "path": "apps/counter",
+     "x": 576,
+     "y": 0,
+     "w": 576,
+     "h": 384,
+     "mobile": {
+      "i": 1,
+      "span": 2,
+      "rows": 2
+     }
+    }
+   ],
+   "arrange": {
+    "mobile": {
+     "v": 1
+    }
+   }
+  },
+  {
+   "id": "w2",
+   "name": "Ops desk",
+   "mode": "tiled",
+   "parked": true,
+   "tiles": [],
+   "arrange": {
+    "tiling": {
+     "leaf": "apps/a"
+    }
+   }
+  },
+  {
+   "id": "m2",
+   "name": "Phone",
+   "mode": "mobile",
+   "parked": true,
+   "tiles": [
+    {
+     "path": "apps/x",
+     "mobile": {
+      "i": 0,
+      "span": 2,
+      "rows": 3
+     }
+    }
+   ]
+  }
+ ],
+ "active": "w1",
+ "tabOrder": [
+  "w1",
+  "k3x9q2a"
+ ],
+ "recent": [],
+ "hiddenOrg": {},
+ "side": {
+  "width": 224,
+  "collapsed": false,
+  "folders": [
+   {
+    "id": "f",
+    "name": "F",
+    "items": [
+     "#screen:w2",
+     "#mobile:k3x9q2a",
+     "apps/a"
+    ]
+   }
+  ]
+ },
+ "drafts": {
+  "org": {},
+  "folders": {}
+ },
+ "mobileFolders": [
+  {
+   "id": "mf",
+   "name": "Work",
+   "items": [
+    "#mobile:k3x9q2a"
+   ]
+  }
+ ]
+}

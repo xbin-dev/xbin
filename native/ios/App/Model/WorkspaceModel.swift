@@ -45,8 +45,35 @@ final class WorkspaceModel: Identifiable {
     /// Which of xbind's own pages this workspace serves (D181), as far as
     /// its feature list said; absent = not asked yet.
     private(set) var pages: [XbindPage: XbindPageAvailability] = [:]
-    /// Home has loaded once (screens can say "gone" rather than "loading").
+    /// Where a page opens next (the mobile page: `#<screen>`, D348).
+    @ObservationIgnored private var pageFragments: [XbindPage: String] = [:]
+    /// Home has loaded once (screens can say "gone" rather than "loading") —
+    /// from the device's snapshot or the network (D348).
     var homeLoaded = false
+    /// The catalog came (from the snapshot or the network): a tile it
+    /// doesn't list is unknown, not yet to come (``surfaceWhenKnown(for:)``).
+    var catalogLoaded = false
+    /// The last refresh couldn't reach the workspace: Home and the screens
+    /// say "Offline" and keep showing what they have (D348).
+    var offline = false
+    /// When the snapshot Home was painted from was taken (nil: none).
+    var paintedAt: Date?
+    /// A refresh has started since launch: what a snapshot painted is read
+    /// again once at least (``needsFirstRefresh``).
+    @ObservationIgnored private(set) var refreshedOnce = false
+    /// Nothing read from the network yet this launch (whoami may come from
+    /// the device's snapshot, D348).
+    var needsFirstRefresh: Bool { whoami == nil || !refreshedOnce }
+    /// The answers Home is built from, as they came: what the snapshot keeps.
+    @ObservationIgnored var raw = HomeRaw()
+    /// The workspace's packs of native code on the device (D349).
+    @ObservationIgnored private(set) lazy var packs: PackLibrary = makePacks()
+    /// When each screen's packs were last preloaded (D348).
+    @ObservationIgnored var preloadedAt: [String: Date] = [:]
+    /// The tiles' own small stores (`xbin.native.store`, D350): per
+    /// workspace, beside its packs, out of backups; removed with them.
+    @ObservationIgnored private(set) lazy var tileStore = NativeTileStore(
+        backend: FileStoreBackend(directory: WorkspaceCacheDir.tileStore(id)))
     var sessions: [TermDirectoryEntry] = [] {
         didSet { if sessions != oldValue { tileSessions = TermDirectory.byTile(sessions) } }
     }
@@ -131,12 +158,17 @@ final class WorkspaceModel: Identifiable {
             guard let t = FrameTokenRoute.token(from: j) else { throw APIError(status: 500, message: "no frame token") }
             return t
         }
+        // Home paints at once from what the device kept (D348); refresh() reads it again underneath.
+        restoreSnapshot()
     }
 
     /// The transport a record gets when none is given: its tunnel when it
     /// has one (D204), else its server.
     static func transport(for record: WorkspaceRecord, secrets: TunnelSecrets?) -> any WorkspaceTransport {
-        TunnelManager.shared.transport(for: record, secrets: secrets) ?? DirectTransport(origin: record.server)
+        #if DEBUG
+        if UnreachableTransport.on { return UnreachableTransport(publicOrigin: record.server) }
+        #endif
+        return TunnelManager.shared.transport(for: record, secrets: secrets) ?? DirectTransport(origin: record.server)
     }
 
     /// Whether requests go through the workspace's tunnel.
@@ -205,11 +237,15 @@ final class WorkspaceModel: Identifiable {
     /// user's layout and the branding. Errors land in `lastError` /
     /// `signInProblem`; what loaded stays.
     func refresh() async {
+        refreshedOnce = true
         loading = true
         defer { loading = false }
         do {
-            let who = Whoami(json: try await auth.json(APIRequest("GET", "/api/xbin/whoami")))
+            let whoJSON = try await auth.json(APIRequest("GET", "/api/xbin/whoami"))
+            let who = Whoami(json: whoJSON)
             whoami = who
+            raw.whoami = whoJSON
+            offline = false
             signInProblem = nil
             lastError = nil
             if !who.userID.isEmpty, who.userID != record.user.id || (who.name != record.user.name && !who.name.isEmpty) {
@@ -222,15 +258,32 @@ final class WorkspaceModel: Identifiable {
             async let mob = auth.send(APIRequest("GET", MobileScreens.path))
             async let report = auth.json(APIRequest("GET", TileStatuses.path))
             async let theme = auth.send(APIRequest("GET", AppearancePref.path))
-            catalog = Catalog(json: try await comps)
-            shared = SharedScreens(json: try? await scr)
-            layout = PersonalLayout(json: await loadLayout())
-            if let r = try? await mob { mobile = MobileScreens(json: r.status == 200 ? try? r.json() : nil) }
-            if let r = try? await report { statuses = TileStatuses(json: r) }
+            let compsJSON = try await comps
+            let fresh = Catalog(json: compsJSON)
+            forgetTilesGone(from: catalog, to: fresh)
+            catalog = fresh
+            raw.components = compsJSON
+            catalogLoaded = true
+            let scrJSON = try? await scr
+            shared = SharedScreens(json: scrJSON)
+            raw.screens = scrJSON
+            let layoutJSON = await loadLayout()
+            layout = PersonalLayout(json: layoutJSON)
+            raw.layout = layoutJSON
+            if let r = try? await mob {
+                let legacy = r.status == 200 ? try? r.json() : nil
+                mobile = MobileScreens(json: legacy)
+                raw.legacy = legacy
+            }
+            if let r = try? await report {
+                statuses = TileStatuses(json: r)
+                raw.report = r
+            }
             if let r = try? await theme, r.status == 200 || r.status == 404 {
                 appearance = AppearancePref(json: r.status == 200 ? try? r.json() : nil)
             }
             rebuildHome()
+            saveSnapshot()
             await refreshBranding()
             await refreshSessions()
             await probePartitionsPage()
@@ -242,6 +295,7 @@ final class WorkspaceModel: Identifiable {
             lastError = e.description
         } catch {
             lastError = describe(error)
+            offline = NetworkFailure.isNetwork(error)
         }
     }
 
@@ -249,11 +303,13 @@ final class WorkspaceModel: Identifiable {
     func reloadScreens(key: String) async {
         if key == MobileScreens.key {
             guard let r = try? await auth.send(APIRequest("GET", MobileScreens.path)), r.status == 200 || r.status == 404 else { return }
-            mobile = MobileScreens(json: r.status == 200 ? try? r.json() : nil)
+            raw.legacy = r.status == 200 ? try? r.json() : nil
+            mobile = MobileScreens(json: raw.legacy)
+            rebuildHome()
+            saveSnapshot()
         } else {
-            layout = PersonalLayout(json: await loadLayout())
+            layoutChanged(await loadLayout())
         }
-        rebuildHome()
     }
 
     /// Re-reads the person's theme (a `prefs` event said it changed).
@@ -264,7 +320,12 @@ final class WorkspaceModel: Identifiable {
 
     func rebuildHome() {
         home = HomeModel(catalog: catalog, layout: layout, shared: shared, whoami: whoami)
-        navigator = NavigatorModel(catalog: catalog, layout: layout, shared: shared, whoami: whoami)
+        // All tiles: the web sidebar's tree of tiles — its web screens are the web's, not the app's (D348)
+        var tilesOnly = layout
+        tilesOnly.screens = []
+        var sharedTiles = shared
+        sharedTiles.org = []
+        navigator = NavigatorModel(catalog: catalog, layout: tilesOnly, shared: sharedTiles, whoami: whoami)
         homeLoaded = true
     }
 
@@ -285,43 +346,11 @@ final class WorkspaceModel: Identifiable {
         return try? r.json()
     }
 
-    // MARK: Screens (D125)
+    // MARK: Screens (D125, D348: the app's own mobile screens — MobileScreensModel.swift)
 
-    func tilesOnPhone(_ s: ScreenInfo) -> [String] { cards(for: s).map(\.path) }
-
-    /// A screen's cards on this phone (the merge rule).
-    func cards(for s: ScreenInfo) -> [MobileScreens.Card] {
-        mobile.cards(for: s.id, screenTiles: s.tiles, visible: { self.catalog[$0]?.isListed == true })
-    }
-
-    /// Saves how screen `id` is arranged on this phone: the pref as stored
-    /// now (the screens another client arranged, and keys a newer app
-    /// wrote, kept), this screen replaced.
-    func saveArrangement(_ id: String, cards: [MobileScreens.Card], hidden: [String]) async throws {
-        let r = try await auth.send(APIRequest("GET", MobileScreens.path))
-        guard r.status == 200 || r.status == 404 else { throw APIError(r) }
-        let stored = r.status == 200 ? try? r.json() : nil
-        var next = MobileScreens(json: stored)
-        next.set(id, cards: cards, hidden: hidden)
-        mobile = next
-        _ = try await auth.call(LayoutPref.put(MobileScreens.path, next.merged(into: stored, screen: id), writer: AppSettings.installID))
-    }
-
-    /// "+ New screen": a personal screen in the layout pref (read fresh,
-    /// every field kept). Its id.
-    func addScreen(name: String) async throws -> String {
-        let r = try await auth.send(APIRequest("GET", LayoutPref.path))
-        guard r.status == 200 || r.status == 404 else { throw APIError(r) }
-        let stored = r.status == 200 ? try r.json() : nil
-        let id = LayoutPref.newScreenID()
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let next = LayoutPref.addingScreen(id: id, name: trimmed.isEmpty ? LayoutPref.nextScreenName(stored) : trimmed,
-                                           to: stored, seed: shared.workspaceDefaultTiles)
-        _ = try await auth.call(LayoutPref.put(LayoutPref.path, next, writer: AppSettings.installID))
-        layout = PersonalLayout(json: next)
-        rebuildHome()
-        return id
-    }
+    /// The tiles a mobile screen shows, in its cards' order (where "back"
+    /// goes from a tile).
+    func tilesOnPhone(_ s: ScreenInfo) -> [String] { s.tiles }
 
     /// Creates a tile (`POST /api/xbin/create`) and, for a personal screen
     /// `onScreen`, places it on the screen's web layout too (org screens
@@ -332,8 +361,12 @@ final class WorkspaceModel: Identifiable {
             throw APIError(status: 400, message: "Enter a name with letters or digits.")
         }
         _ = try await auth.call(req)
-        if let comps = try? await auth.json(APIRequest("GET", "/api/xbin/components")) { catalog = Catalog(json: comps) }
-        if let id = onScreen, home.screen(id)?.kind == .personal,
+        if let comps = try? await auth.json(APIRequest("GET", "/api/xbin/components")) {
+            catalog = Catalog(json: comps)
+            raw.components = comps
+        }
+        // (a web screen of the person's only: a mobile screen places its new card itself, MobileScreenEditor)
+        if let id = onScreen, let s = home.screen(id), s.kind == .personal, !s.isMobile,
            let r = try? await auth.send(APIRequest("GET", LayoutPref.path)), r.status == 200,
            let next = LayoutPref.adding(tile: path, toScreen: id, in: try? r.json()) {
             if (try? await auth.call(LayoutPref.put(LayoutPref.path, next, writer: AppSettings.installID))) != nil {
@@ -440,10 +473,16 @@ final class WorkspaceModel: Identifiable {
                 // The person's delegation changed (D233): the agent's chrome
                 // reads again what the event names.
                 self?.agent.handle(d)
-            case .partitions(_, "mode"):
+            case .partitions(let tile, let op) where op == "mode" || op == "state":
                 // A tile's partition mode or switch request changed (D181):
-                // its row's marker, and whether it is paused, did too.
-                self?.scheduleCatalog()
+                // its row's marker, and whether it is paused, did too — and
+                // what the device kept of it was another partition's (D348).
+                self?.forgetDeviceData(tile)
+                if op == "mode" { self?.scheduleCatalog() }
+            case .tileChanged(let tile, let keys, _, _):
+                // The tile's own code said its data changed (D349): a live
+                // runtime hears it, a kept card on screen is refreshed.
+                if let self { NativeRuntimePool.shared.tileChanged(self, tile, keys: keys) }
             case .notifications(let n):
                 // The person's inbox moved (D347): its counts, a sweep, the phone follows.
                 self?.inbox.handle(n)
@@ -528,8 +567,11 @@ final class WorkspaceModel: Identifiable {
         guard let j = try? await auth.json(APIRequest("GET", "/api/xbin/components")) else { return }
         let next = Catalog(json: j)
         guard next != catalog else { return }
+        forgetTilesGone(from: catalog, to: next)
         catalog = next
+        raw.components = j
         rebuildHome()
+        saveSnapshot()
         await probePartitionsPage()
     }
 
@@ -604,7 +646,8 @@ final class WorkspaceModel: Identifiable {
     /// signed in (XbindPageScreen) — once the workspace says it serves it.
     /// One that doesn't (an older xbind) or can't say now opens the
     /// workspace, as an app that doesn't know the link does.
-    func openPage(_ page: XbindPage, in nav: WorkspaceNav) {
+    func openPage(_ page: XbindPage, fragment: String? = nil, in nav: WorkspaceNav) {
+        pageFragments[page] = fragment
         Task {
             if await availability(of: page) == .served {
                 open(.page(page), in: nav)
@@ -643,11 +686,12 @@ final class WorkspaceModel: Identifiable {
     /// the plain page (XbindPageTicket).
     func pageDestination(_ page: XbindPage) async -> XbindPageTicket.Outcome {
         do {
-            let r = try await auth.send(WebTicket.request(next: page.path))
+            let fragment = pageFragments[page]
+            let r = try await auth.send(WebTicket.request(next: page.next(fragment: fragment)))
             // The view opens it where requests go (a tunnel's forwarder, D204):
             // a ticket xbind built on the signed origin moves there.
             let at = try await transport.ready()
-            return XbindPageTicket.outcome(r, origin: at, signedOrigin: record.signedOrigin, page: page)
+            return XbindPageTicket.outcome(r, origin: at, signedOrigin: record.signedOrigin, page: page, fragment: fragment)
         } catch {
             return .failed(describe(error))
         }
@@ -788,6 +832,7 @@ final class WorkspaceModel: Identifiable {
         NativeStateFile.removeAll(workspace: id)
         NativeRuntimePool.shared.forget(workspace: id)
         tileMeta.removeAll()
+        clearDeviceCache()
     }
 }
 

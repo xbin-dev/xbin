@@ -10,7 +10,8 @@
 
   // Its card on the xbin app's mobile screens (docs/native.md "Build a
   // card"): card.js draws it, two columns by three rows to start; a person
-  // may make it two to four columns wide and two to six rows tall.
+  // may make it two to four columns wide and two to six rows tall. No
+  // native.js: the tile's UI is its page, which the app opens from the card.
   "mobile": {
     "screen": "./card.js",
     "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } }

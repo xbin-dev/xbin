@@ -46,6 +46,11 @@ var packTiles = map[string]string{
 	"apps/one/native.js":         `export default 1;`,
 	"apps/web/xbin.json":         `{}`,
 	"apps/web/index.html":        `<!doctype html><html><head></head><body>web</body></html>`,
+	// a tile whose UI is its web page, with a card of its own (D350's second round)
+	"apps/page/xbin.json":  `{"mobile": {"screen": "./card.js", "screens": [{"route": "settings", "title": "Settings"}]}}`,
+	"apps/page/index.html": `<!doctype html><html><head></head><body>page</body></html>`,
+	"apps/page/card.js":    `import { words } from './words.js'; export const card = words;`,
+	"apps/page/words.js":   `export const words = 'hi';`,
 }
 
 func packServer(t *testing.T) (*Server, string) {
@@ -452,5 +457,40 @@ func TestNativeRuntimeDocGolden(t *testing.T) {
 	}
 	if want := oldNativeRuntimeDoc("apps/one", head, "native.js", false); mask(body) != mask(want) {
 		t.Errorf("the document through the route changed:\n got %q\nwant %q", mask(body), mask(want))
+	}
+}
+
+// covers D350's second round — a card entry without a native entry: the
+// tile's UI is its web page; its runtime document boots the card entry
+// alone (boot(null, {screen})), its pack is the card entry and its imports,
+// and /components lists no native entry (an app opens its web page) but
+// the card entry and its inner screens.
+func TestNativeCardOnlyTile(t *testing.T) {
+	s, _ := packServer(t)
+	owner := auth.Principal{Owner: true}
+	doc := serveAs(s, "GET", "/c/apps/page/?native=1", owner, nil)
+	if doc.Code != 200 || !strings.Contains(doc.Body.String(), `await boot(null, {"screen":"./card.js"});`) {
+		t.Fatalf("card-only runtime document: %d\n%s", doc.Code, doc.Body.String())
+	}
+	w, m := getPack(t, s, "/c/apps/page/?native=pack", owner, nil)
+	if m == nil {
+		t.Fatalf("card-only pack: %d %s", w.Code, w.Body.String())
+	}
+	if m.Entry != "" || m.Screen != "card.js" || len(m.Files) != 2 || m.Files["words.js"].H != sha(packTiles["apps/page/words.js"]) {
+		t.Errorf("card-only pack: %+v", m)
+	}
+	if doc.Header().Get(NativePackHeader) != m.Pack {
+		t.Errorf("document pack header %q, want %q", doc.Header().Get(NativePackHeader), m.Pack)
+	}
+	c, ok := s.Reg.Component("apps/page")
+	if !ok {
+		t.Fatal("no apps/page")
+	}
+	if s.nativeOf(c) != nil || c.Mobile == nil || c.Mobile.Screen != "card.js" || len(c.Mobile.Screens) != 1 || c.Mobile.Problem != "" {
+		t.Errorf("listing: native %+v mobile %+v", s.nativeOf(c), c.Mobile)
+	}
+	// a web-only tile without a card entry still has no runtime document
+	if w := serveAs(s, "GET", "/c/apps/web/?native=1", owner, nil); w.Code != 404 {
+		t.Errorf("a web tile's runtime document: %d", w.Code)
 	}
 }

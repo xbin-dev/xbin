@@ -263,9 +263,13 @@ func parseFiles(raw json.RawMessage) ([]string, []string) {
 
 // resolveMobile decides the usable part of the manifest's "mobile" key at
 // scan time: nil when there is none. native is the tile's resolved native
-// entry: the card entry, inner screens and pack files run in its runtime,
-// so a tile without one keeps only its card size. The card entry is looked
-// for in the component's code, as the native entry is.
+// entry: the card entry, inner screens and pack files run in its runtime.
+// A tile without one may still have a card entry (D350's second round: a
+// tile whose UI is its web page): the card's runtime is then the card
+// entry alone, its inner screens are fragments of its web page, its pack
+// files the card entry's; without a card entry either, only its card size
+// applies. The card entry is looked for in the component's code, as the
+// native entry is.
 func (c *Component) resolveMobile(native string) *MobileInfo {
 	m := c.Manifest.Mobile
 	if m == nil {
@@ -284,11 +288,7 @@ func (c *Component) resolveMobile(native string) *MobileInfo {
 			mi.Card = card
 		}
 	}
-	runtimeParts := rawPresentJSON(m.Screen) || rawPresentJSON(m.Screens) || rawPresentJSON(m.Files)
-	if runtimeParts && native == "" {
-		probs = append(probs, "mobile.screen, screens and files run in the tile's native runtime: the tile has no native entry (native.js, or \"native\" in xbin.json)")
-	}
-	if native != "" && rawPresentJSON(m.Screen) {
+	if rawPresentJSON(m.Screen) {
 		var decl string
 		if json.Unmarshal(m.Screen, &decl) != nil {
 			probs = append(probs, "mobile.screen must be a module path (e.g. \"./native/card.js\")")
@@ -302,12 +302,17 @@ func (c *Component) resolveMobile(native string) *MobileInfo {
 			mi.Screen = p
 		}
 	}
-	if native != "" && rawPresentJSON(m.Screens) {
+	// screens and files need a runtime: the native entry's, or the card entry's alone
+	hasRuntime := native != "" || mi.Screen != ""
+	if !hasRuntime && (rawPresentJSON(m.Screens) || rawPresentJSON(m.Files)) {
+		probs = append(probs, "mobile.screens and files need a runtime: the tile has neither a native entry (native.js, or \"native\" in xbin.json) nor a card entry (mobile.screen)")
+	}
+	if hasRuntime && rawPresentJSON(m.Screens) {
 		var sp []string
 		mi.Screens, sp = parseScreens(m.Screens)
 		probs = append(probs, sp...)
 	}
-	if native != "" && rawPresentJSON(m.Files) {
+	if hasRuntime && rawPresentJSON(m.Files) {
 		var fp []string
 		mi.Files, fp = parseFiles(m.Files)
 		probs = append(probs, fp...)
@@ -319,4 +324,13 @@ func (c *Component) resolveMobile(native string) *MobileInfo {
 func rawPresentJSON(m json.RawMessage) bool {
 	t := bytes.TrimSpace(m)
 	return len(t) > 0 && string(t) != "null"
+}
+
+// CardOnly reports a tile whose card has a runtime of its own but whose UI
+// is its web page (D350's second round): a card entry ("mobile": {"screen"})
+// and no native entry. The app boots its runtime document for the card
+// alone; opening the tile — its card's title bar, an `open` action, one of
+// its inner screens — opens its web page (at that fragment).
+func (c *Component) CardOnly() bool {
+	return c != nil && c.Native == "" && c.Mobile != nil && c.Mobile.Screen != ""
 }

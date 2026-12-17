@@ -1,0 +1,10 @@
+{
+  // A static tile with inner screens (D348, docs/native.md §Mobile screens)
+  // for the UI tests (XbinMobileScreensTests): its native view reads its
+  // route from location.hash, and its manifest lists one route the app
+  // offers in the tile's menu.
+  "mobile": {
+    "card": { "span": 4, "rows": 2, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 4 } },
+    "screens": [ { "route": "orders", "title": "Orders", "icon": "list" } ]
+  }
+}

@@ -400,9 +400,11 @@ JSONC (comments and trailing commas allowed). Everything is optional.
   // or "auto"), its inner screens (routes of its native view the app opens
   // directly — the same deep links as #fragment links), and more files for
   // its pack (computed import()s; a directory lists its files, never
-  // node_modules). "native" keeps its meaning. A part that can't be used is
-  // left out and said in /components' mobile.problem — never a manifest
-  // error. See /docs/native.md §Mobile screens and §Packs.
+  // node_modules). "native" keeps its meaning; a card entry needs none (a
+  // tile whose UI is its web page: its card runs alone, the app opens the
+  // page, D350). A part that can't be used is left out and said in
+  // /components' mobile.problem — never a manifest error. See
+  // /docs/native.md §Mobile screens and §Packs.
   "mobile": {
     "screen": "./native/card.js",
     "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } },

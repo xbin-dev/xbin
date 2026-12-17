@@ -326,11 +326,22 @@ calling it with nothing pending is cheap.
   and `session` at rev 1).
 - `features`: flags for capabilities within a primitive (`vocab.json`
   `features`); an enum value that needs one says so (`chart` `kind: area` →
-  `chart.area`). Without `markdown.tables` the runtime turns tables into
+  `chart.area`); `action.link` — the app runs an action of the kind `link`
+  (§14); an action holding one for an app without it is `unsupported`. Without `markdown.tables` the runtime turns tables into
   `code` blocks of their source instead of failing.
 - The runtime checks every rendered node: a primitive missing from `prims`, a
   prop, listened-to event, enum value or child newer than its revision, or a
   value needing a missing feature → `{op:"error", kind:"unsupported"}` (§5).
+- **Soft props** (`vocab.json`: `soft: true` beside `since`; D350's second
+  round) are the exception: an app below their revision does without them.
+  The runtime leaves such a prop out of that app's tree — no error, no
+  diagnostic — and, for a moment the app can't format, writes the words
+  itself in the runtime's locale when it renders: `row` `detailAt` into
+  `detail` (when the tile set none), `row` `titleAt` and `button`
+  `labelAt` into the `{time}` of `title` and `label`. The soft props:
+  `row` rev 3 (`titleLines`, `subtitleLines`, `detailAt`, `detailFormat`,
+  `titleAt`, `titleFormat`, `hour12`), `stat` rev 2 (`valueTone`), `time`
+  rev 2 (`hour12`), `button` rev 4 (`labelAt`, `labelFormat`, `hour12`).
 - `widget` is a **wire** feature, not a vocabulary one (it is not in
   `vocab.json` `features`): the app shows widget trees (§13). Without it the
   runtime never sends one. `widgetSize` (optional, `"small"` | `"wide"`,
@@ -512,7 +523,7 @@ The vocabulary list, the feature name and the size classes are `vocab.json`
 ## 14. Actions
 
 `action` (D350; `vocab.json`: `button` rev 3, `row`, `toggle`, `picker` rev 2,
-`stat`, a `kv` row, `stepper`, `slider`) is what **the app** does when the
+`stat`, a `kv` row, an `agenda` row, `stepper`, `slider`) is what **the app** does when the
 person taps the node — or changes a valued control's value — whether or
 not the tile's runtime is live: a card drawn from a kept copy still
 responds. `web/xb/actions.js` is the reference; XbinCore's `NativeAction`
@@ -528,6 +539,20 @@ exactly one kind:
 | `copy` | text, at most 64 KiB | the clipboard |
 | `share` | `{text?, url?, file?}`, one at least: `text` at most 64 KiB, `url` an `http:`/`https:` URL, `file` a path of the tile (`assetPath`) | the share sheet; the file downloaded with the tile's frame token |
 | `call` | `{method?, path, body?, confirm?, then?}` | below |
+| `link` | an https URL (D350's second round; the feature `action.link`) | opens it in the system browser — never a web view of the app's, never with the tile's credential or the person's session — only when the tile holds `cap:open-links`, after naming its host on the control (`NativeLink.accessibilityWords`) |
+
+A `link` is refused (nothing opens) unless it is `https://` (any case)
+followed by a host: never another scheme, a scheme-relative (`//host`) or
+relative URL; no user or password before the host (`@` in the authority);
+no space, backslash, C0 or C1 control, DEL or format character (bidi
+overrides, zero-widths) anywhere; a host of ASCII letters, digits and
+hyphens in labels of 1–63 that don't begin or end with a hyphen, or a
+bracketed IPv6 address; a port 1–65535; at most 2048 UTF-16 units. The
+resolved action is `{kind: "link", url, host}`: the URL with its scheme
+lower-cased, its host and port lower-cased. A valued control's action is
+never a link. XbinCore: `NativeCardAction.check` (the link and every other
+kind; `NativeAction.check` is unchanged and refuses a link), `NativeLink`,
+`NativeCaps.linkFeature`.
 
 A `call`: `method` `POST` (the default), `PUT`, `PATCH` or `DELETE` (case
 does not matter); `path` resolves only to the tile's **own API** —
@@ -544,7 +569,7 @@ valued control's (`toggle`, `picker`, `stepper`, `slider`) action is a
 `value` — `{value: 22}`, `{"scene": "evening", "value": 40}` — any other
 body goes as it is.
 
-**When.** A user's event on a node with an action: `tap` (`kv`: `tap
+**When.** A user's event on a node with an action: `tap` (`kv`, `agenda`: `tap
 {index}`, the row's action), or `change {value}` for a valued control.
 While the runtime is live and the node listens to that event, the
 **handler wins**: the event goes to the tile (`xbn.event`) and the action
@@ -584,7 +609,20 @@ A card of the app's mobile screens (D350) is the tile's **widget tree**
   `xb/kit-format.js` `cardBox`, XbinRendererModel `XbinCardGrid`). Later
   boxes come as `xbn.card(box)`. `widgetSize` follows the span (`small` up
   to 2, else `wide`). Larger text grows the card by whole rows
-  (`grownRows`); the box keeps the person's span and rows.
+  (`grownRows`); the box keeps the person's span and rows. With the
+  reader's text size (D350's second round) the box also carries
+  `textScale` (1 at the default; `XbinCardGrid.textScale(scaledBody:)`)
+  and the box the card grows to, `grownRows` and `grownHeight` (its
+  content's points) — `XbinCardGrid.box(span:rows:screenWidth:textScale:)`,
+  `kit-format.js` `cardBox(spec, width, textScale)`, `kit-vectors.json`
+  `cards` — and the app sends `xbn.card(box)` again when the reader changes
+  their text size. An `auto` card's bound grows the same way: 8 rows at the
+  default size, `grownRows(8)` at a larger one (its `grownHeight`).
+- **its metrics**: a row outside a list and a card group is at least 44 pt
+  tall, its text 10 pt from top and bottom, with no side padding on a card
+  (XbinRendererModel `XbinRowMetrics`); each card fixture's content height
+  is the same in both renderers within `card-heights.json`'s tolerance, and
+  fits its box (or not) alike.
 - **the card vocabulary**: `vocab.json` `card.prims`. A primitive outside
   it is dropped with `widget-tag`. Without `cards`, a widget keeps §13's
   list — a primitive of the vocabulary before D350 outside it is dropped

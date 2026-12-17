@@ -1,7 +1,7 @@
 /**
  * xb/render-kit.js — the control kit's primitives in the reference renderer
- * (D350): grid, group, stat, kv, meter, time, avatar, stepper, slider,
- * skeleton. Dense, token-only, Base Two's square corners; what they compute
+ * (D350): grid, group, stat, kv, agenda, meter, time, avatar, stepper,
+ * slider, skeleton. Dense, token-only, Base Two's square corners; what they compute
  * comes from xb/kit-format.js (the app's Kit.swift answers the same
  * vectors). Taps and changes go through the view's act() (xb/render.js): a
  * JS handler while the runtime is live, else the node's `action`, which
@@ -9,7 +9,9 @@
  */
 import { css } from '/vendor/lit-all.min.js';
 import { html, svg, nothing, P, cls, tone, icon, spinner, str, toneVar } from '/vendor/xb/render-base.js';
-import { atMs, relativeWords, initials, fraction, percent, stepTo, canStep, snap, figure } from '/vendor/xb/kit-format.js';
+import { atMs, initials, fraction, percent, stepTo, canStep, snap, figure, timeText } from '/vendor/xb/kit-format.js';
+
+export { timeText };
 
 const GAPS = new Set(['none', 'xs', 's', 'm', 'l', 'xl', 'xxl']);
 const TYPES = new Set(['largeTitle', 'title', 'title2', 'title3', 'headline', 'body', 'callout',
@@ -17,8 +19,13 @@ const TYPES = new Set(['largeTitle', 'title', 'title2', 'title3', 'headline', 'b
 const TONES = new Set(['muted', 'accent', 'ok', 'warn', 'danger']);
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const acting = (cx, n, i) => !!cx.ui(i == null ? n.k : `${n.k}#${i}`).acting;
-// what a tap does, for the eye: copy and share show their glyph, the rest a chevron
-const actionGlyph = (a) => (!a ? '' : a.copy != null ? 'copy' : a.share ? 'share' : a.call ? '' : 'forward');
+// what a tap does, for the eye: copy and share show their glyph, a link
+// (leaving the app) the external one, the rest a chevron
+export const actionGlyph = (a) => (!a ? '' : a.copy != null ? 'copy' : a.share ? 'share' : a.link ? 'external' : a.call ? '' : 'forward');
+// linkHost(a) → the host a link action goes to, which the control names (tree.md §14)
+export const linkHost = (a) => { const m = typeof a?.link === 'string' ? /^https:\/\/([^/?#]*)/i.exec(a.link) : null; return m ? m[1].toLowerCase() : ''; };
+// leaving(a) → the words a control with a link action adds to its accessible name, and shows as its title
+export const leaving = (a) => (linkHost(a) ? `opens ${linkHost(a)} outside the app` : '');
 
 function grid(n, cx) {
   const p = P(n);
@@ -50,11 +57,12 @@ function stat(n, cx) {
   const tap = !!p.action || cx.on(n, 'tap');
   const busy = acting(cx, n);
   const go = tap && !busy ? () => cx.act(n, 'tap', {}) : null;
-  const label = [p.label, figure(p.value, p.unit), p.delta].filter((x) => x != null && x !== '').join(', ');
+  const label = [p.label, figure(p.value, p.unit), p.delta, leaving(p.action)].filter((x) => x != null && x !== '').join(', ');
   return html`<xb-stat data-k=${n.k} class=${cls(tap && 'tap', busy && 'busy')} role=${tap ? 'button' : 'group'} aria-label=${label}
+      title=${linkHost(p.action) || nothing}
       tabindex=${tap ? '0' : nothing} @click=${go} @keydown=${go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : nothing}>
     ${p.label ? html`<div class="st-label">${p.label}</div>` : nothing}
-    <div class="st-row"><span class="st-value">${str(p.value)}</span>${p.unit ? html`<span class="st-unit">${p.unit}</span>` : nothing}${busy ? spinner('st-spin') : nothing}</div>
+    <div class="st-row"><span class=${cls('st-value', TONES.has(p.valueTone) && tone(p.valueTone))}>${str(p.value)}</span>${p.unit ? html`<span class="st-unit">${p.unit}</span>` : nothing}${busy ? spinner('st-spin') : nothing}</div>
     ${p.delta || p.trend ? html`<div class=${cls('st-delta', tone(p.deltaTone || 'muted'))}>${TREND[p.trend] ? icon(TREND[p.trend], 'st-tr') : nothing}${p.delta ? html`<span>${p.delta}</span>` : nothing}</div>` : nothing}
     ${spark(p.spark, 'accent')}
   </xb-stat>`;
@@ -69,12 +77,40 @@ function kv(n, cx) {
     const go = tap && !busy ? () => cx.act(n, 'tap', { index: i }) : null;
     const g = actionGlyph(r.action);
     return html`<div class=${cls('kv-row', tap && 'tap')} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing} @click=${go}
+        aria-label=${r.action?.link ? `${str(r.label)}, ${str(r.value)}, ${leaving(r.action)}` : nothing} title=${linkHost(r.action) || nothing}
         @keydown=${go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : nothing}>
       <span class="kv-k">${str(r.label)}</span>
       <span class=${cls('kv-v', tone(r.tone), r.mono && 'mono')}>${str(r.value)}</span>
       ${busy ? spinner('kv-spin') : g ? icon(g, 'kv-g') : nothing}
     </div>`;
   })}</xb-kv>`;
+}
+
+// agenda: a schedule — a line each, the time (the app's words: kit-format's
+// timeText, its `format` default time) in a muted column as wide as the
+// widest, the title left-aligned after it with its quiet detail under it;
+// a line with an action (or a tile listening to tap) is a button.
+function agenda(n, cx) {
+  const p = P(n);
+  const rows = (Array.isArray(p.rows) ? p.rows : []).filter((r) => r && typeof r === 'object');
+  const listens = cx.on(n, 'tap');
+  const now = cx.v.clock(), locale = cx.v.locale || undefined;
+  const h12 = typeof p.hour12 === 'boolean' ? p.hour12 : undefined;
+  return html`<xb-agenda data-k=${n.k} data-ticks="">${rows.map((r, i) => {
+    const tap = !!r.action || listens;
+    const busy = acting(cx, n, i);
+    const go = tap && !busy ? () => cx.act(n, 'tap', { index: i }) : null;
+    const g = actionGlyph(r.action);
+    const t = atMs(r.at) === null ? '' : timeText({ at: r.at, format: r.format, hour12: h12 }, now, locale, undefined, 'time');
+    const when = [r.label, t].filter((x) => x != null && x !== '').join(' ');
+    return html`<div class=${cls('ag-row', tap && 'tap')} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing} @click=${go}
+        aria-label=${[when, str(r.title), r.detail, leaving(r.action)].filter(Boolean).join(', ')} title=${linkHost(r.action) || nothing}
+        @keydown=${go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : nothing}>
+      <span class="ag-t">${when}</span>
+      <span class="ag-main"><span class=${cls('ag-title', tone(r.tone))}>${str(r.title)}</span>${r.detail ? html`<span class="ag-d">${r.detail}</span>` : nothing}</span>
+      ${busy ? spinner('kv-spin') : g ? icon(g, 'kv-g') : nothing}
+    </div>`;
+  })}</xb-agenda>`;
 }
 
 function meter(n, cx) {
@@ -98,22 +134,6 @@ function meter(n, cx) {
   </xb-meter>`;
 }
 
-// timeText(p, now, locale) → what a `time` shows: relative words (the date
-// past 6 days), else the locale's time, date or both.
-export function timeText(p, now, locale) {
-  const t = atMs(p.at);
-  if (t === null) return '';
-  const d = new Date(t);
-  const fmt = (o) => new Intl.DateTimeFormat(locale, o).format(d);
-  const sameYear = new Date(now).getFullYear() === d.getFullYear();
-  const date = { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) };
-  switch (p.format) {
-    case 'time': return fmt({ hour: 'numeric', minute: '2-digit' });
-    case 'date': return fmt(date);
-    case 'datetime': return fmt({ ...date, hour: 'numeric', minute: '2-digit' });
-    default: return relativeWords(t, now) ?? fmt(date);
-  }
-}
 function time(n, cx) {
   const p = P(n);
   const t = atMs(p.at);
@@ -179,7 +199,7 @@ function skeleton(n, cx) {
   return html`<xb-skeleton data-k=${n.k} class=${`sk-${kind}`} role="status" aria-label="Loading">${body}</xb-skeleton>`;
 }
 
-export const KIT = { grid, group, stat, kv, meter, time, avatar, stepper, slider, skeleton };
+export const KIT = { grid, group, stat, kv, agenda, meter, time, avatar, stepper, slider, skeleton };
 
 export const KIT_CSS = css`
   xb-grid { display: grid; min-width: 0; align-items: start; }
@@ -203,7 +223,7 @@ export const KIT_CSS = css`
   .st-spark { display: block; width: 100%; height: 20px; margin-top: 3px; }
 
   xb-kv { display: flex; flex-direction: column; min-width: 0; }
-  .kv-row { display: flex; align-items: baseline; gap: 10px; min-height: 26px; padding: 3px 0; font: var(--xb-font-subheadline); min-width: 0; }
+  .kv-row { display: flex; align-items: baseline; gap: 10px; min-height: 26px; padding: 4px 0; font: var(--xb-font-subheadline); min-width: 0; }
   .kv-row + .kv-row { border-top: 0.5px solid var(--xb-separator); }
   .kv-row.tap { cursor: pointer; }
   .kv-row.tap:active { background: var(--xb-fill); }
@@ -211,6 +231,18 @@ export const KIT_CSS = css`
   .kv-v { flex: 1 1 auto; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .kv-row.tap .kv-v:not([class*="tone-"]) { color: var(--xb-accent-text); }
   .kv-g, .kv-spin { width: 14px; height: 14px; flex: none; align-self: center; color: var(--xb-muted); }
+
+  /* agenda: the times in one column (subgrid: as wide as the widest), the titles after it */
+  xb-agenda { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; column-gap: 10px; min-width: 0; }
+  .ag-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; min-height: 26px; padding: 4px 0; font: var(--xb-font-subheadline); min-width: 0; }
+  .ag-row + .ag-row { border-top: 0.5px solid var(--xb-separator); }
+  .ag-row.tap { cursor: pointer; }
+  .ag-row.tap:active { background: var(--xb-fill); }
+  .ag-t { color: var(--xb-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ag-main { display: flex; flex-direction: column; min-width: 0; }
+  .ag-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .ag-d { font: var(--xb-font-footnote); color: var(--xb-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ag-row .kv-g, .ag-row .kv-spin { grid-column: 3; }
 
   xb-meter { display: flex; min-width: 0; }
   xb-meter.m-bar { flex-direction: column; gap: 4px; }

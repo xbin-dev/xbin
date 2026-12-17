@@ -242,3 +242,20 @@ func TestReach(t *testing.T) {
 		t.Error("no card entry: nil")
 	}
 }
+
+// A card's link actions (D350's second round) open nothing in the app unless
+// the tile holds cap:open-links: lint says so, and says which hosts it leaves for.
+func TestLinkFindings(t *testing.T) {
+	r := &probeResult{Links: []string{"https://github.com/acme/api/pull/142"}}
+	without := linkFindings(r, nativeComp{Path: "apps/gh"})
+	if len(without) != 1 || without[0].Level != "warn" || !strings.Contains(without[0].Message, "cap:open-links") {
+		t.Fatalf("without the grant: %+v", without)
+	}
+	with := linkFindings(r, nativeComp{Path: "apps/gh", Sandbox: []string{"allow-popups", "allow-popups-to-escape-sandbox"}})
+	if len(with) != 1 || with[0].Level != "ok" || !strings.Contains(with[0].Message, "github.com") {
+		t.Fatalf("with the grant: %+v", with)
+	}
+	if fs := linkFindings(&probeResult{}, nativeComp{}); fs != nil {
+		t.Fatalf("no links: %+v", fs)
+	}
+}

@@ -58,6 +58,21 @@ extension UIViewController {
     public func present(_ vc: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}
 }
 @MainActor open class UINavigationController: UIViewController {}
+public struct UIPopoverArrowDirection: OptionSet, Sendable {
+    public var rawValue: UInt
+    public init(rawValue: UInt) { self.rawValue = rawValue }
+}
+@MainActor public final class UIPopoverPresentationController {
+    public var sourceView: UIView?
+    public var sourceRect = CGRect.zero
+    public var permittedArrowDirections = UIPopoverArrowDirection(rawValue: 15)
+}
+@MainActor open class UIActivityViewController: UIViewController {
+    public init(activityItems: [Any], applicationActivities: [Any]?) { super.init() }
+}
+extension UIViewController {
+    public var popoverPresentationController: UIPopoverPresentationController? { nil }
+}
 @MainActor public protocol UINavigationControllerDelegate: AnyObject {}
 @MainActor public protocol UIImagePickerControllerDelegate: AnyObject {
     func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any])

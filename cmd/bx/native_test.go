@@ -501,14 +501,16 @@ func TestCoverage(t *testing.T) {
 		{Tile: "apps/b", Entry: "native.js", Findings: []lintFinding{{Level: "warn"}, {Level: "ok"}}},
 		{Tile: "apps/c", Entry: "native.js", Findings: []lintFinding{{Level: "error"}}},
 		{Tile: "apps/d", Findings: []lintFinding{{Level: "info"}}},
+		// a card alone (D350): no native view, linted for its card — neither native nor web only
+		{Tile: "apps/e", Card: "card.js", Findings: []lintFinding{{Level: "warn"}}},
 	}
 	c := coverage(reps, true)
-	if c.Tiles != 4 || len(c.Native) != 3 || !reflect.DeepEqual(c.Clean, []string{"apps/a"}) ||
-		!reflect.DeepEqual(c.Warn, []string{"apps/b"}) || !reflect.DeepEqual(c.Errors, []string{"apps/c"}) ||
-		!reflect.DeepEqual(c.WebOnly, []string{"apps/d"}) {
+	if c.Tiles != 5 || len(c.Native) != 3 || !reflect.DeepEqual(c.Clean, []string{"apps/a"}) ||
+		!reflect.DeepEqual(c.Warn, []string{"apps/b", "apps/e"}) || !reflect.DeepEqual(c.Errors, []string{"apps/c"}) ||
+		!reflect.DeepEqual(c.WebOnly, []string{"apps/d"}) || !reflect.DeepEqual(c.CardOnly, []string{"apps/e"}) {
 		t.Fatalf("%+v", c)
 	}
-	if e := coverage(nil, true); e.Native == nil || e.WebOnly == nil || e.Warn == nil { // JSON [] not null
+	if e := coverage(nil, true); e.Native == nil || e.WebOnly == nil || e.Warn == nil || e.CardOnly == nil { // JSON [] not null
 		t.Fatalf("empty coverage has nil lists: %+v", e)
 	}
 }

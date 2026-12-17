@@ -76,6 +76,11 @@ public enum AppEvent: Sendable, Equatable {
     /// appeared or was decided, a standing approval, a change set, the
     /// state — refetch the list `op` names.
     case delegate(DelegateEvent)
+    /// A tile's own code said its data changed (`tile-changed`, D349; `POST
+    /// /tile-changed`): the keys, in the tile's words (none: anything may
+    /// have), the person's partition or a deployment it came from. A kept
+    /// card is stale; a live runtime hears it.
+    case tileChanged(component: String, keys: [String], partition: String?, deployment: String?)
     /// The person's notification inbox changed (`notifications`, D347; only
     /// their own sockets get it): the rows it names, the counts, their seq.
     case notifications(InboxEvent)
@@ -129,6 +134,12 @@ public enum AppEvent: Sendable, Equatable {
         case "partitions":
             guard let op = j["data"]?["op"]?.stringValue, !op.isEmpty else { return .other(type: type) }
             return .partitions(component: component, op: op)
+        case "tile-changed":
+            guard !component.isEmpty else { return .other(type: type) }
+            let d = j["data"]
+            let keys = (d?["keys"]?.arrayValue ?? []).compactMap(\.stringValue)
+            return .tileChanged(component: component, keys: Array(keys.prefix(32)), partition: d?["partition"]?.stringValue ?? j["partition"]?.stringValue,
+                                deployment: d?["deployment"]?.stringValue)
         case "delegate":
             guard let op = j["data"]?["op"]?.stringValue, !op.isEmpty else { return .other(type: type) }
             return .delegate(DelegateEvent(op: op, id: j["data"]?["id"]?.stringValue ?? ""))

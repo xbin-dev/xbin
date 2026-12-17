@@ -74,3 +74,60 @@
   a shimmer on `skeleton` (nothing to still for Reduce Motion); diffing in
   the runtime at `ready` (the app holds the kept copy; the runtime never
   saw it).
+
+- **D350, its second round — the gaps real cards found** (2026-12-17).
+  Built on branch `nx/kit-gaps` after the shipped tiles' cards
+  (`nx/mobile-cards`) listed ten things the kit couldn't do. **Soft
+  props**: a prop marked `soft` beside its `since` is one an app below that
+  revision does without — the runtime leaves it out of that app's tree and,
+  for a moment the app can't format, writes the words itself (fixed when
+  rendered, the kit's clock with the locale's 12 or 24 hours), instead of
+  reporting `unsupported`; so an older app draws the card it always drew,
+  never "update the app". `row` rev 3 (`titleLines`, `subtitleLines` 1–4
+  with an ellipsis; `detailAt`/`detailFormat`, a trailing time the app
+  keeps current; `titleAt`/`titleFormat`, one `{time}` in the title;
+  `hour12`), `stat` rev 2 (`valueTone`), `time` rev 2 (`hour12`: true the
+  kit's "2:30 PM", false "14:30", absent the locale's — `kit-format.js`
+  `clock`, `kit-vectors.json` `clock`), `button` rev 4 (`labelAt`/
+  `labelFormat`/`hour12`, "Hold {time}" — one slot, no template language),
+  all soft. **`agenda`** (rev 1): a schedule — a muted time the app formats
+  and keeps current in a column as wide as the widest, then the title,
+  left-aligned, a quiet detail under it, a tone, an action each (`kv`
+  right-aligns values the tile formatted, which a kept copy can't keep
+  true, and an alignment prop on `kv` would still leave the times the
+  tile's words). **`{link: "https://…"}`**, an action kind behind the
+  feature `action.link`: the app opens it in the system browser (never a
+  web view of its own, never with the tile's credential or the person's
+  session), only when the tile holds `cap:open-links`, after naming the
+  host on the control; refused: every scheme but https, a scheme-relative
+  or relative URL, a user or password, a backslash, a space, a control or
+  format character, a non-ASCII host, a port outside 1–65535, over 2048
+  characters (`action-vectors.json`; XbinCore `NativeCardAction`/
+  `NativeLink` — `NativeAction` unchanged, so an app's runner refuses a
+  link until it opts in with `runsLinks`). **The card's box** gains the
+  reader's `textScale` and the box it grows to, `grownRows` and
+  `grownHeight` (an `auto` card's bound grows the same way), kept current
+  with `xbn.card`; the preview's `&textScale=`. **A card alone**:
+  `"mobile": {"screen"}` without a native entry boots the card entry alone
+  (`boot(null, {screen})`), its pack is the card entry's, `/components`
+  lists no `native` (the app opens the web page — an `open` action or an
+  inner screen at that fragment); the starter's and the admin console's
+  canvas wrappers are gone. **Metrics**: a row outside a list is at least
+  44 pt, 10 pt above and below its text, no side padding on a card — the
+  reference was right by the documented budget (44 / 62 pt) and the list's
+  row; iOS drew bare 40-pt rows there and is fixed — and
+  `native/spec/card-heights.json` holds every card fixture's content
+  height, which both renderers must meet within its tolerance and fit (or
+  not) alike; a long identifier breaks inside only when it is wider than
+  its line (iOS broke "ap|ps/calendar"); an `auto` card in the editor is
+  its content's height. The shipped cards use all of it and keep a fixture
+  of their older-kit path; a test draws every shipped card at each size
+  its manifest declares and fails on a clip. Rejected: a general template
+  language for labels (one `{time}` slot is all a kept copy needs); a
+  per-prop "older apps ignore this" list in the app (the runtime already
+  knows the app's revision: it strips the prop); a confirmation sheet
+  before every link (the host on the control and the system browser's
+  address say where it goes, and approvals stay preselected); opening
+  links in an in-app web view (it would carry the app's session); a
+  `kv` `align` prop instead of `agenda`; scaling every metric by
+  `textScale` in the tile (it gets the grown box and lays out in it).

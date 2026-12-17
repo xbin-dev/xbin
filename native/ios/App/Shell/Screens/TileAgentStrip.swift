@@ -276,17 +276,19 @@ struct WorkingMark: View {
 /// The working strip's top edge: a line in the agents' colour that keeps
 /// moving along it (the web's: the one thing on a tile whose page hasn't
 /// changed yet that says something is being done to it); a still line
-/// under Reduce Motion.
-private struct WorkingLine: View {
+/// under Reduce Motion. The one "working" mark (D313) — in the accent where
+/// the work isn't a coding agent's (a backend building, a refresh: D348).
+struct WorkingLine: View {
+    var color: Color = XbinColor.partAgent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var going = false
 
     var body: some View {
         GeometryReader { g in
             if reduceMotion || WorkingMark.held {
-                Rectangle().fill(XbinColor.partAgent.opacity(0.6)).frame(height: 2)
+                Rectangle().fill(color.opacity(0.6)).frame(height: 2)
             } else {
-                Rectangle().fill(XbinColor.partAgent)
+                Rectangle().fill(color)
                     .frame(width: g.size.width * 0.3, height: 2)
                     .offset(x: going ? g.size.width : -g.size.width * 0.3)
                     .onAppear {

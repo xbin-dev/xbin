@@ -1,0 +1,29 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Moments","style":"scroll"},"c":[
+  {"k":"r.0","t":"grid","p":{"columns":5,"gap":"s"},"c":[
+    {"k":"r.0.0:muted","t":"stat","p":{"label":"muted","value":"3","valueTone":"muted"}},
+    {"k":"r.0.0:accent","t":"stat","p":{"label":"accent","value":"12","valueTone":"accent"}},
+    {"k":"r.0.0:ok","t":"stat","p":{"label":"ok","value":"41","valueTone":"ok"}},
+    {"k":"r.0.0:warn","t":"stat","p":{"label":"warn","value":"2","valueTone":"warn"}},
+    {"k":"r.0.0:danger","t":"stat","p":{"label":"danger","value":"1","valueTone":"danger"}}
+  ]},
+  {"k":"r.1","t":"section","p":{"title":"Builds"},"c":[
+    {"k":"r.1.0:relative","t":"row","p":{"title":"nightly starts at {time}","titleAt":1790003600000,"titleFormat":"relative","hour12":true,"subtitle":"Runs the whole suite on every target, then publishes the images and the release notes for review","titleLines":1,"subtitleLines":1,"detailAt":1789999880000,"detailFormat":"relative"}},
+    {"k":"r.1.0:time","t":"row","p":{"title":"release starts at {time}","titleAt":1790007200000,"titleFormat":"time","hour12":false,"subtitle":"Runs the whole suite on every target, then publishes the images and the release notes for review","titleLines":1,"subtitleLines":2,"detailAt":1789999700000,"detailFormat":"time"}},
+    {"k":"r.1.0:date","t":"row","p":{"title":"docs starts at {time}","titleAt":1790010800000,"titleFormat":"date","hour12":true,"subtitle":"Runs the whole suite on every target, then publishes the images and the release notes for review","titleLines":1,"subtitleLines":3,"detailAt":1789999520000,"detailFormat":"date"}},
+    {"k":"r.1.0:datetime","t":"row","p":{"title":"canary starts at {time}","titleAt":1790014400000,"titleFormat":"datetime","hour12":false,"subtitle":"Runs the whole suite on every target, then publishes the images and the release notes for review","titleLines":1,"subtitleLines":4,"detailAt":1789999340000,"detailFormat":"datetime"}}
+  ]},
+  {"k":"r.2","t":"stack","p":{"axis":"h","gap":"m"},"c":[
+    {"k":"r.2.0","t":"time","p":{"at":1790002700000,"format":"time","hour12":true,"style":"headline"}},
+    {"k":"r.2.1","t":"time","p":{"at":1790002700000,"format":"time","hour12":false,"style":"headline"}},
+    {"k":"r.2.2","t":"time","p":{"at":1790093600000,"format":"datetime","hour12":false,"style":"footnote","tone":"muted"}}
+  ]},
+  {"k":"r.3","t":"stack","p":{"axis":"h","gap":"s","wrap":true},"c":[
+    {"k":"r.3.0:relative","t":"button","p":{"style":"bordered","size":"s","icon":"clock","labelAt":1790001800000,"labelFormat":"relative","hour12":false,"label":"Hold {time}"}},
+    {"k":"r.3.0:time","t":"button","p":{"style":"bordered","size":"s","icon":"clock","labelAt":1790003600000,"labelFormat":"time","hour12":true,"label":"Hold {time}"}},
+    {"k":"r.3.0:date","t":"button","p":{"style":"bordered","size":"s","icon":"clock","labelAt":1790005400000,"labelFormat":"date","hour12":false,"label":"Hold {time}"}},
+    {"k":"r.3.0:datetime","t":"button","p":{"style":"bordered","size":"s","icon":"clock","labelAt":1790007200000,"labelFormat":"datetime","hour12":true,"label":"Hold {time}"}}
+  ]},
+  {"k":"r.4","t":"group","p":{"title":"Opened line 3"},"c":[
+    {"k":"r.4.0","t":"agenda","p":{"hour12":false,"rows":[{"at":1790002400000,"title":"Standup","tone":"muted"},{"at":1790004800000,"title":"Design review","detail":"Room 4","tone":"accent"},{"at":1790007200000,"title":"Deploy window","tone":"ok"},{"at":1790009600000,"title":"Incident review","detail":"Room 4","tone":"warn"},{"at":1790072000000,"format":"datetime","title":"On-call handover","tone":"danger"}]},"e":["tap"]}
+  ]}
+]}}

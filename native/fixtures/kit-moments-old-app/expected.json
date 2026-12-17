@@ -1,0 +1,7 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stat","p":{"label":"Needs you","value":"3"}},
+  {"k":"r.1","t":"row","p":{"title":"Release notes for v2.14","subtitle":"Which branch should I tag: main or release/2.14?","icon":"question","detail":"10 min ago"}},
+  {"k":"r.2","t":"row","p":{"title":"Standup at 15:00"}},
+  {"k":"r.3","t":"time","p":{"at":1789999400000,"format":"time"}},
+  {"k":"r.4","t":"button","p":{"style":"filled","size":"s","icon":"clock","label":"Hold 2:30 PM"}}
+]}}

@@ -19,7 +19,7 @@
  *     xb/tile-resource.js): the tile's own /c/<self>/ and /api/<self>/
  *     paths only — never another tile's, a nested tile's, xbind's API or
  *     another site — and uploads by PUT, POST or PATCH only.
- * Query: &theme=light|dark, &text=large, &widget=small|wide — play an app
+ * Query: &theme=light|dark, &text=large, &textScale=<n> (a card grows by rows), &widget=small|wide — play an app
  * that shows widgets (caps list the "widget" feature, tree.md §13): the
  * tile's widget tree is drawn as a card of that size class instead of its
  * screen (whose tree still runs, hidden).
@@ -44,7 +44,8 @@
  * `card` is {span, rows, state} with &card=, else null.
  */
 import { attach } from '/vendor/xb-native.js';
-import { previewKit } from '/vendor/xb/preview-kit.js';
+import { previewKit, textScaleOf } from '/vendor/xb/preview-kit.js';
+import { cardBox as kitCardBox } from '/vendor/xb/kit-format.js';
 import '/vendor/xb/render.js';
 import { SCHEMES } from '/vendor/xb/render-theme.js';
 import { appearance } from '/vendor/bx-theme.js';
@@ -105,17 +106,28 @@ function start() {
     .xbn-card .xbn-none { position: absolute; inset: 0; z-index: 1; padding: ${GRID.inset}px; box-sizing: border-box; overflow: hidden;
       background: ${L.surface}; color: ${L.muted}; font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     html.dark .xbn-card .xbn-none { background: ${D.surface}; color: ${D.muted}; }
-    @media (prefers-color-scheme: dark) { html:not(.light) .xbn-card .xbn-none { background: ${D.surface}; color: ${D.muted}; } }`;
+    @media (prefers-color-scheme: dark) { html:not(.light) .xbn-card .xbn-none { background: ${D.surface}; color: ${D.muted}; } }
+    /* a card's frame is its body: below an auto card's content (whole rows) it is the card's surface, not the page's */
+    html.xbn-card-page, html.xbn-card-page body { background: ${L.surface}; }
+    html.dark.xbn-card-page, html.dark.xbn-card-page body { background: ${D.surface}; }
+    @media (prefers-color-scheme: dark) { html:not(.light).xbn-card-page, html:not(.light).xbn-card-page body { background: ${D.surface}; } }`;
   document.head.append(sheet, style);
   // the scheme: &theme=, else the person's choice where they made one (the
   // document's injected meta, D184), else the system's
   const asked = q.get('theme'), chose = appearance(document).theme;
   const theme = asked === 'light' || asked === 'dark' ? asked : chose === 'light' || chose === 'dark' ? chose : '';
   if (theme) document.documentElement.classList.add(theme);
+  if (cbox) document.documentElement.classList.add('xbn-card-page');
 
   const view = document.createElement('xb-view');
   view.theme = theme;
-  if (q.get('text') === 'large') view.text = 'large';
+  // the reader's text size (&textScale=, D350's second round): the reference
+  // draws its one large size above 1.2, and a card grows by whole rows
+  const scale = textScaleOf(q);
+  if (q.get('text') === 'large' || (scale ?? 1) > 1.2) view.text = 'large';
+  const grown = cbox && scale && card.rows !== 'auto' ? kitCardBox(card, screenW, scale) : null;
+  // an auto card's bound: 8 rows, grown by whole rows at a large text size as any card is
+  const autoMax = cbox && scale ? kitCardBox(card, screenW, scale).grownHeight + 2 * GRID.inset : rowsHeight(GRID.maxRows) - GRID.title;
   const strip = document.createElement('div');
   strip.id = 'xbn-strip';
   document.body.append(view, strip);
@@ -123,7 +135,7 @@ function start() {
   if (wsize) {
     const box = document.createElement('div');
     box.className = cbox ? 'xbn-widget xbn-card' : 'xbn-widget';
-    [box.style.width, box.style.height] = (cbox ? [cbox.bodyW, cbox.bodyH] : WIDGET_BOX[wsize]).map((x) => `${x}px`);
+    [box.style.width, box.style.height] = (cbox ? [cbox.bodyW, grown ? grown.grownHeight + 2 * GRID.inset : cbox.bodyH] : WIDGET_BOX[wsize]).map((x) => `${x}px`);
     cardEl = cbox ? box : null;
     widgetView = document.createElement('xb-view');
     widgetView.theme = view.theme;
@@ -219,9 +231,13 @@ function start() {
   const cardSay = (state) => {
     if (!cardEl) return;
     cardInfo.state = state;
-    const loose = widgetView.renderRoot?.querySelector('.loose, .root > *');
-    const content = state === 'widget' ? Math.ceil(loose?.scrollHeight ?? 0) : 0;
-    if (card.rows === 'auto') cardEl.style.height = `${Math.max(rowsHeight(1) - GRID.title, Math.min(content || cbox.bodyH, rowsHeight(GRID.maxRows) - GRID.title))}px`;
+    // the content's own height and the inset round it — not the body's
+    // scrollHeight, which is never less than the box it is drawn in (an
+    // "auto" card measured that way kept a row or two it didn't need)
+    const sr = widgetView.renderRoot;
+    const root = sr?.querySelector('.loose > *') ?? sr?.querySelector('.root > *');
+    const content = state === 'widget' && root ? Math.ceil(root.getBoundingClientRect().height + 2 * GRID.inset) : 0;
+    if (card.rows === 'auto') cardEl.style.height = `${Math.max(rowsHeight(1) - GRID.title, Math.min(content || cbox.bodyH, autoMax))}px`;
     cardEl.querySelector('.xbn-none')?.remove();
     if (state !== 'widget') {
       const none = document.createElement('div');

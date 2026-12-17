@@ -12,8 +12,11 @@ import XbinRenderer
 /// app's caps and the saved state injected at document start. The runtime
 /// posts JSON strings to the `xbn` handler; TreeStore applies them; the
 /// renderer draws the tree and sends events back with callAsyncJavaScript.
-/// No tree within 5 s, a crash, a bad patch or an unsupported primitive
-/// falls back to the web tile (§7.6).
+/// A slow start never falls back to the web tile by itself (D348): the
+/// tile's screen says "Still loading", why, and offers the web page for
+/// this visit (``NativeTileLifecycle``); a network failure keeps what the
+/// device has, with Retry. A module error, a bad patch, an unsupported
+/// primitive, a second crash, an HTTP refusal fall back (§7.6).
 ///
 /// The caps ask for the tile's widget too (D125): its `target:"widget"`
 /// trees land in `store.widget`, drawn by a phone screen's card through
@@ -31,6 +34,18 @@ final class NativeTileRuntime: NSObject {
     /// The card size the widget is drawn at (the runtime is told).
     private(set) var widgetSize: CardSize
     var lifecycle = NativeTileLifecycle()
+    /// While loading: the code download's progress (packs, D349), for the
+    /// stuck bar's "Downloading code: N of M files".
+    var codeProgress: PackLibrary.Progress?
+    /// The card's state the tile asked for (`cardState`, D350; nil: none).
+    var widgetCardState: NativeCardState?
+    /// The live mark the tile asked for (`meta({live})`, D350): `work`, `agent`, `needs`.
+    var liveMark: String?
+    /// The tile said it shows real data now (`ready()`, D350; once per
+    /// runtime): a kept card gives way only then, for a tile that says it.
+    var widgetReady = false
+    /// The card's box (`xbin.native.card`).
+    private(set) var cardBox: NativeCardBox
     var title: String?
     var shareItems: [Any]?
     var tileDialog: TileDialog?
@@ -44,7 +59,7 @@ final class NativeTileRuntime: NSObject {
     @ObservationIgnored private let widgets: WidgetCache
     @ObservationIgnored private var storeObservation: TreeStoreObservation?
     @ObservationIgnored private var widgetObservation: TreeStoreObservation?
-    @ObservationIgnored private var timeout: Task<Void, Never>?
+    @ObservationIgnored private var watch: Task<Void, Never>?
     @ObservationIgnored private var widgetProbe: Task<Void, Never>?
     @ObservationIgnored private var widgetRemounts = 3
     @ObservationIgnored private var limits = SpawnLimits()
@@ -63,13 +78,26 @@ final class NativeTileRuntime: NSObject {
     @ObservationIgnored var agentHost: AgentHost?
     /// What the chrome told the view before its first tree.
     @ObservationIgnored private var pendingAgentMessage: JSONValue?
+    /// What the document was opened for (D348): a card (the tile's card
+    /// entry first) or the whole tile.
+    @ObservationIgnored private(set) var surface: RuntimeSurface
+    /// The route its full view was opened at (`""`: the root) — the key of
+    /// the tree the device keeps for it (WidgetCache.screen).
+    @ObservationIgnored private(set) var route = ""
+    @ObservationIgnored private var keeping: Task<Void, Never>?
+    /// Opened whole before its card's document had loaded: `xbn.open()` then.
+    @ObservationIgnored private var pendingOpen = false
 
     /// How long after the tile's first mount a runtime that sent no widget
     /// counts as one without (its cards then stay standard for a day).
     static let widgetGrace: Duration = .seconds(3)
 
-    init(workspace: WorkspaceModel, tile: TileInfo, widgetSize: CardSize, widgets: WidgetCache) {
+    init(workspace: WorkspaceModel, tile: TileInfo, widgetSize: CardSize, widgets: WidgetCache, surface: RuntimeSurface = .full,
+         box: NativeCardBox? = nil) {
+        let cardBox = box ?? CardActionRunner.box(widgetSize)
+        self.cardBox = cardBox
         self.workspace = workspace
+        self.surface = surface
         self.tile = tile
         self.widgetSize = widgetSize
         self.widgets = widgets
@@ -79,8 +107,8 @@ final class NativeTileRuntime: NSObject {
         widgetModel = XbinTreeModel(store: store.widget ?? TreeStore())
         hatches = TileHatches(workspace: workspace, tile: tile)
         let config = WebTileController.configuration(for: workspace, bridge: false)
-        // D350: the widget is drawn as a kit card in today's card box (CardActionRunner.box)
-        var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios").withCard(CardActionRunner.box(widgetSize))
+        // D350: the widget is drawn as a kit card in the card's box; the app keeps the tile's store and delivers tile-changed
+        var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios").withCard(cardBox).withStoreAndChanged()
         // The screen's width class until a screen shows the tile and says
         // (setWidth): a phone's is compact, an iPad's regular at full width.
         caps.width = UIDevice.current.userInterfaceIdiom == .phone ? .compact : .regular
@@ -89,7 +117,7 @@ final class NativeTileRuntime: NSObject {
         isAgent = workspace.agent.isHolder(tile.path)
         if isAgent { caps = caps.withAgent() }
         self.caps = caps
-        Self.install(RuntimeScript.startScripts(caps: caps, state: saved), in: config.userContentController)
+        Self.install(RuntimeScript.startScripts(caps: caps, state: saved, surface: surface), in: config.userContentController)
         config.preferences.inactiveSchedulingPolicy = .none
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: config)
         super.init()
@@ -116,25 +144,36 @@ final class NativeTileRuntime: NSObject {
     /// Loads the runtime document — with a deep link's `fragment`, which the
     /// tile reads from `location.hash` as it starts (D189).
     func start(fragment: String? = nil) {
+        if let fragment { route = TileScheme.hash(fragment).replacingOccurrences(of: "#", with: "", options: .anchored) }
         guard let url = TileScheme.runtimeURL(workspace: workspace.id, tile: tile.path, fragment: fragment) else {
             fail(.loadFailed("bad tile path"))
             return
         }
         lifecycle.start(at: Date())
         webView.load(URLRequest(url: url))
-        armTimeout()
+        watchLoading()
     }
 
-    /// Falls back to the web page when the lifecycle's deadline passes —
-    /// re-armed when the document loads, which moves the deadline.
-    private func armTimeout() {
-        timeout?.cancel()
-        guard let deadline = lifecycle.deadline else { return }
-        timeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
-            guard let self, !Task.isCancelled else { return }
-            if self.lifecycle.check(at: Date()) { self.fallBack() }
+    /// While loading, follows the code download (the stuck bar's words);
+    /// ends once the tile is live, unreachable or fell back.
+    private func watchLoading() {
+        watch?.cancel()
+        watch = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.lifecycle.isLoading else { break }
+                let p = await self.workspace.packs.progress(of: self.tile.path)
+                if p != self.codeProgress { self.codeProgress = p }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            if let self, self.codeProgress != nil { self.codeProgress = nil }
         }
+    }
+
+    /// Retry after the workspace couldn't be reached (the bar's button,
+    /// the workspace reachable again): a new open.
+    func retry() {
+        guard !stopped, lifecycle.unreachable != nil else { return }
+        reload()
     }
 
     /// Caps and state before any page script (tree.md §1), then the tile ↔
@@ -150,7 +189,7 @@ final class NativeTileRuntime: NSObject {
     func stop() {
         guard !stopped else { return }
         stopped = true
-        timeout?.cancel()
+        watch?.cancel()
         widgetProbe?.cancel()
         hatches.stopAll()
         workspace.schemeHandler.unregister(webView)
@@ -170,9 +209,28 @@ final class NativeTileRuntime: NSObject {
         widgetProbe = nil
         widgetRemounts = 3
         lifecycle = NativeTileLifecycle()
+        codeProgress = nil
         hatches.reloadPages()
-        Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState), in: webView.configuration.userContentController)
+        Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState, surface: surface), in: webView.configuration.userContentController)
         start()
+    }
+
+    /// The person opened the tile whose card started this runtime: the
+    /// tile's full entry now (`xbn.open()`, D348), and a reload from now on
+    /// is the whole tile's.
+    func openFull() {
+        guard surface == .card, !stopped else { return }
+        surface = .full
+        Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState, surface: .full), in: webView.configuration.userContentController)
+        if lifecycle.phase == .live || lifecycle.documentLoaded { call(.open) } else { pendingOpen = true }
+    }
+
+    /// The tile's backend said its data changed (`tile-changed`, D349).
+    /// SEAM (the control kit, nx/mobile-kit): `xbin.native.on('changed')`
+    /// hears it; a runtime without it ignores the call.
+    func tileChanged(_ keys: [String]) {
+        guard !stopped, lifecycle.phase == .live else { return }
+        call(.changed(keys: keys))
     }
 
     // MARK: App → runtime
@@ -196,6 +254,7 @@ final class NativeTileRuntime: NSObject {
         #if DEBUG
         NSLog("xbin-nav runtime %@ navigate %@ live %@", tile.path, fragment, String(lifecycle.phase == .live))
         #endif
+        route = TileScheme.hash(fragment).replacingOccurrences(of: "#", with: "", options: .anchored)
         if lifecycle.phase == .live { call(.navigate(fragment)) } else { pendingNavigate = fragment }
     }
 
@@ -218,13 +277,17 @@ final class NativeTileRuntime: NSObject {
 
     /// The card showing the widget is `size` now: the runtime draws for it
     /// (and a reload starts with it).
-    func setWidgetSize(_ size: CardSize) {
-        guard size != widgetSize else { return }
-        widgetSize = size
-        caps.widgetSize = size
-        caps.card = CardActionRunner.box(size)
-        call(.widgetSize(size))
-        call(.card(CardActionRunner.box(size)))
+    func setWidgetSize(_ size: CardSize, box: NativeCardBox? = nil) {
+        let b = box ?? CardActionRunner.box(size)
+        if size != widgetSize {
+            widgetSize = size
+            caps.widgetSize = size
+            call(.widgetSize(size))
+        }
+        guard b != cardBox else { return }
+        cardBox = b
+        caps.card = b
+        call(.card(b))
     }
 
     /// The screen showing the tile is `width` wide now (a size class): the
@@ -243,6 +306,7 @@ final class NativeTileRuntime: NSObject {
             lifecycle.mounted()
             hatches.prune(store.tree)
             probeWidget()
+            keepScreen()
             if let f = pendingNavigate {
                 pendingNavigate = nil
                 call(.navigate(f))
@@ -253,7 +317,13 @@ final class NativeTileRuntime: NSObject {
             }
         case .meta:
             title = store.meta.title
+            if liveMark != store.meta.live { liveMark = store.meta.live }
             workspace.tileMeta.set(tile.path, store.meta)
+        case .ready:
+            widgetReady = true
+            widgets.noteReady(tile.path)
+        case .cardState(let c):
+            widgetCardState = c
         case .failed(let f):
             fail(.store(f))
         case .state(let v):
@@ -281,6 +351,20 @@ final class NativeTileRuntime: NSObject {
             call(.remount(.widget))
         default:
             break
+        }
+    }
+
+    /// Keeps what the full view shows (D348: painted at once the next time
+    /// the tile opens at this route, while its runtime starts) — a moment
+    /// after it last changed, not on every patch. A card's runtime that never
+    /// opened its full entry keeps nothing.
+    private func keepScreen() {
+        guard surface == .full, !isAgent else { return }
+        keeping?.cancel()
+        keeping = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, !Task.isCancelled, !self.stopped, let root = self.store.tree.root else { return }
+            self.widgets.recordScreen(self.tile.path, route: self.route, root: root, version: self.store.version ?? 1)
         }
     }
 
@@ -344,6 +428,14 @@ final class NativeTileRuntime: NSObject {
 
     private func perform(_ c: BridgeCall) {
         if c.what == BridgeCall.agentWhat { performAgent(c); return }
+        if c.what == BridgeCall.storeWhat {
+            // xbin.native.store (D350): the tile's own small store, kept by the app per workspace (and partition)
+            switch workspace.tileStore.handle(c.args, scope: workspace.storeScope(tile.path, partitioned: tile.isPartitioned)) {
+            case .success(let v): call(.resolve(id: c.id, value: v))
+            case .failure(let e): call(.resolve(id: c.id, value: .null, error: e.message))
+            }
+            return
+        }
         switch NativeCallAction.decide(c, canOpenLinks: tile.canOpenLinks) {
         case .copy(let text):
             UIPasteboard.general.string = text
@@ -444,7 +536,7 @@ final class NativeTileRuntime: NSObject {
     }
 
     private func fallBack() {
-        timeout?.cancel()
+        watch?.cancel()
         let banner = lifecycle.fallback?.banner ?? "Showing the web page."
         if case .store(let f)? = lifecycle.fallback { print("xbin native \(tile.path): \(f)") }
         onFallback?(banner)
@@ -481,24 +573,49 @@ extension NativeTileRuntime: WKNavigationDelegate, WKScriptMessageHandler {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         lifecycle.loaded(at: Date())
-        armTimeout()
+        if pendingOpen {
+            pendingOpen = false
+            call(.open)
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-        fail(.loadFailed(error.localizedDescription))
+        loadFailed(error)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        fail(.loadFailed(error.localizedDescription))
+        loadFailed(error)
     }
 
+    /// The runtime document didn't load: a network failure keeps what the
+    /// device has, with Retry (D348) — the web page would fail the same way;
+    /// anything else falls back. A navigation another load replaced
+    /// (a reload, Retry) is no failure.
+    private func loadFailed(_ error: any Error) {
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain, ns.code == NSURLErrorCancelled { return }
+        lifecycle.loadFailed(error.localizedDescription, network: NetworkFailure.isNetwork(error))
+        if lifecycle.isFallback { fallBack() }
+    }
+
+    /// WebKit's process died: restarted once in an open (memory pressure
+    /// takes hidden documents), the web page the second time.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        fail(.crashed)
+        guard !stopped else { return }
+        if lifecycle.crashed() {
+            store.reset()
+            Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState, surface: surface),
+                         in: webView.configuration.userContentController)
+            start()
+        } else {
+            fallBack()
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         if let h = navigationResponse.response as? HTTPURLResponse, !(200..<300).contains(h.statusCode) {
-            fail(.loadFailed("HTTP \(h.statusCode)"))
+            lifecycle.loadFailed("HTTP \(h.statusCode)", network: false)
+            fallBack()
             return .cancel
         }
         return .allow
@@ -550,10 +667,19 @@ struct NativeTileScreen: View {
     /// Whether the tile's own first screen holds this screen's ⋯ items.
     @State private var tileMenu = TileMenuPlace()
 
+    /// What the tile's view last showed at this route (D348): painted at
+    /// once while its runtime starts underneath.
+    private var kept: WidgetStore.Snapshot? {
+        let route = fragment.map { TileScheme.hash($0).replacingOccurrences(of: "#", with: "", options: .anchored) } ?? ""
+        guard let s = NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route),
+              !s.root.holdsWindowNavigation else { return nil }
+        return s
+    }
+
     /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
     private var hostMenu: XbinHostMenu {
         let place = tileMenu
-        return XbinHostMenu(items: [
+        let base: [XbinHostMenu.Item] = [
             .init("Reload", systemImage: "arrow.clockwise") { runtime?.reload() },
             .init("Open as web page", systemImage: "globe") {
                 AppSettings.setForcesWeb(workspace.id, tile.path, true)
@@ -566,7 +692,16 @@ struct NativeTileScreen: View {
             .init("New session…", systemImage: "plus.rectangle.on.rectangle") {
                 workspace.open(.sessions(tile: tile.path, show: .launcher), in: nav)
             },
-        ], merged: { on in if place.merged != on { place.merged = on } })
+        ]
+        // the tile's inner screens (D348): its view at that route
+        let ws = workspace
+        let path = tile.path
+        let window = nav
+        let inner: [XbinHostMenu.Item] = tile.innerScreens.map { sc in
+            let symbol = sc.icon.flatMap { XbinIcons.symbols[$0] } ?? "rectangle.portrait"
+            return XbinHostMenu.Item(sc.title, systemImage: symbol) { ws.open(.tile(path, fragment: sc.route), in: window) }
+        }
+        return XbinHostMenu(items: base + inner, merged: { on in if place.merged != on { place.merged = on } })
     }
 
     var body: some View {
@@ -581,8 +716,14 @@ struct NativeTileScreen: View {
                         .environment(\.xbinHostMenu, sizeClass == .compact ? hostMenu : nil)
                         .modifier(AttachPickers(picker: rt.hatches.attach.picker))
                         .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
+                } else if let why = rt.lifecycle.unreachable {
+                    // (D348) what the device kept, with Retry — never the web page, which would fail the same way
+                    KeptScreen(snapshot: kept)
+                        .overlay(alignment: .bottom) { UnreachableBar(message: why) { rt.retry() } }
                 } else {
-                    ProgressView().controlSize(.large)
+                    NativeLoadingView(workspace: workspace, runtime: rt, kept: kept) {
+                        fallBack("")
+                    }
                 }
             }
         }

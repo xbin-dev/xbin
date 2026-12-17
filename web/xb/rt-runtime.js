@@ -71,6 +71,13 @@ export function normalizeCard(c) {
   const out = { span, rows };
   if (int(c.cols, 1, 64)) out.cols = c.cols;
   for (const f of ['width', 'height']) if (typeof c[f] === 'number' && Number.isFinite(c[f]) && c[f] >= 0) out[f] = c[f];
+  // the reader's text size (1 at the default) and the box the card grows to
+  // at it (D350's second round): a card shows fewer things at large text
+  if (typeof c.textScale === 'number' && Number.isFinite(c.textScale) && c.textScale > 0 && c.textScale <= 8) {
+    out.textScale = c.textScale;
+    if (int(c.grownRows, 1, 64)) out.grownRows = c.grownRows;
+    if (typeof c.grownHeight === 'number' && Number.isFinite(c.grownHeight) && c.grownHeight >= 0) out.grownHeight = c.grownHeight;
+  }
   return out;
 }
 // The size class an app before cards tells a widget of a card that wide.

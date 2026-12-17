@@ -11,7 +11,7 @@
 //      question the scripted model asked), what runs (a turn still going) —
 //      and its tile-changed refreshes it: answering the question takes it
 //      off the card with no reload of the frame;
-//   3. an action reaches the tile's backend: the calendar's Hold next slot
+//   3. an action reaches the tile's backend: the calendar's Hold (its next free slot in its label)
 //      (a call the preview runs as the app does) adds an event, and the
 //      card shows it; an event added from outside (POST /events) reaches the
 //      card through the backend's TileChanged;
@@ -87,12 +87,16 @@ async function seedTiles(ctx, check) {
   for (const target of ['apps/calendar', 'res:apps/calendar/bus']) {
     await api(ctx, 'POST', '/api/xbin/grants', { from: 'apps/email', target, role: 'reader' });
   }
-  // every tile listed with its native entry and card (a Go backend builds meanwhile)
+  // every tile listed with its native entry, or its card entry alone (the
+  // starter's and the admin console's: no native view, D350's second round),
+  // and its card (a Go backend builds meanwhile)
   const listed = await until(async () => {
     const cs = await jsonOf(await api(ctx, 'GET', '/api/xbin/components'));
-    return TILES.every((t) => (cs || []).find((c) => c.path === t.path)?.native) && cs;
+    return TILES.every((t) => { const c = (cs || []).find((x) => x.path === t.path); return c?.native || c?.mobile?.screen; }) && cs;
   }, 60000);
-  check(!!listed, `every tile of the screen is listed with a native entry (${TILES.map((t) => t.path).join(', ')})`);
+  check(!!listed, `every tile of the screen is listed with a native entry or a card entry (${TILES.map((t) => t.path).join(', ')})`);
+  const alone = (listed || []).filter((c) => !c.native && c.mobile?.screen).map((c) => c.path).sort().join(', ');
+  check(alone === 'apps/starter, tiles/admin', `the starter and the admin console have a card alone, no native view (${alone})`);
   return listed || [];
 }
 
@@ -266,9 +270,9 @@ async function mobileCards(browser) {
     return n;
   };
   const before = await holds();
-  await page.frameLocator(`${ED} iframe[data-path="apps/calendar"]`).locator('xb-view').getByRole('button', { name: /Hold next slot/ }).click();
+  await page.frameLocator(`${ED} iframe[data-path="apps/calendar"]`).locator('xb-view').getByRole('button', { name: /^Hold / }).click(); // "Hold 14:30": the next free slot the card shows (D350's second round)
   const after = await until(async () => { const n = await holds(); return n > before && n; }, 10000);
-  check(after > before, `Hold next slot on the calendar's card: the call reached the backend (${before} → ${after} holds)`);
+  check(after > before, `Hold on the calendar's card: the call reached the backend (${before} → ${after} holds)`);
   check(await frameWait(page, 'apps/calendar', /Hold/), 'and the card shows the held slot (then: refresh)');
   // tile-changed from outside: an event POSTed past the cards — each open card that shows the calendar reads again
   const calBefore = await widgetJSON(page, 'apps/calendar'), emailBefore = await widgetJSON(page, 'apps/email');

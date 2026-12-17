@@ -109,7 +109,7 @@ public enum Axis: Sendable {
 public struct HorizontalAlignment: Sendable, Equatable { public static let leading = HorizontalAlignment(), center = HorizontalAlignment(), trailing = HorizontalAlignment() }
 public struct VerticalAlignment: Sendable, Equatable { public static let top = VerticalAlignment(), center = VerticalAlignment(), bottom = VerticalAlignment(), firstTextBaseline = VerticalAlignment() }
 public struct Alignment: Sendable, Equatable {
-    public static let leading = Alignment(), center = Alignment(), trailing = Alignment(), top = Alignment(), bottom = Alignment(), topLeading = Alignment(), topTrailing = Alignment(), bottomLeading = Alignment(), bottomTrailing = Alignment()
+    public static let leading = Alignment(), center = Alignment(), trailing = Alignment(), top = Alignment(), bottom = Alignment(), topLeading = Alignment(), topTrailing = Alignment(), bottomLeading = Alignment(), bottomTrailing = Alignment(), leadingFirstTextBaseline = Alignment()
 }
 public struct UnitPoint: Sendable, Hashable { public static let top = UnitPoint(), bottom = UnitPoint(), center = UnitPoint(), topLeading = UnitPoint() }
 public enum Edge: Sendable { case top, leading, bottom, trailing

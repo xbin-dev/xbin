@@ -1,7 +1,7 @@
 {"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
   {"k":"r.1","t":"grid","p":{"columns":2,"gap":"s"},"c":[
-    {"k":"r.1.0.0","t":"stat","p":{"label":"Needs you","value":"2","action":{"open":"c=39"}}},
+    {"k":"r.1.0.0","t":"stat","p":{"label":"Needs you","value":"2","valueTone":"warn","action":{"open":"c=39"}}},
     {"k":"r.1.0.1","t":"stat","p":{"label":"Running","value":"3","action":{"open":"c=45"}}}
   ]},
-  {"k":"r.2","t":"row","p":{"title":"Migrate the bil…","action":{"open":"c=39"}}}
+  {"k":"r.2","t":"row","p":{"title":"Migrate the billing tables","titleLines":1,"action":{"open":"c=39"}}}
 ]}}

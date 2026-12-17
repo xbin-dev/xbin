@@ -119,29 +119,68 @@ struct E2EServer: Sendable {
         }
     }
 
-    /// The screen the screens tests start from: the account's layout (as
-    /// the web shell writes it) with one screen of three tiles, and no
-    /// phone arrangement yet.
+    /// The screen the screens tests start from (D348): a mobile screen of
+    /// three tiles in the account's layout pref — beside the web screen it
+    /// was copied from, as the app writes it (mode "mobile", parked, each
+    /// card's place in `mobile`) — and no old phone arrangement.
     static let screenID = "e2escr1"
     static let screenName = "E2E screen"
+    /// The web screen beside it (what "From a web screen…" offers).
+    static let webScreenID = "e2eweb1"
+    static let webScreenName = "E2E web"
+
+    static func tile(_ path: String, _ x: Int, _ y: Int, _ card: (i: Int, span: Int, rows: Int)? = nil) -> [String: Any] {
+        var t: [String: Any] = ["path": path, "x": x, "y": y, "w": 576, "h": 384]
+        if let c = card { t["mobile"] = ["i": c.i, "span": c.span, "rows": c.rows] }
+        return t
+    }
 
     /// `folder`: also a personal sidebar folder, open, filing the counter
     /// and the screen — All tiles' tree then has a folder (D128).
     func seedScreens(folder: Bool = false) async throws {
-        let tile = { (path: String, x: Int, y: Int) -> [String: Any] in ["path": path, "x": x, "y": y, "w": 576, "h": 384] }
-        let folders: [Any] = folder ? [["id": "e2efold", "name": "E2E folder", "items": ["apps/counter", "#screen:\(Self.screenID)"],
+        let folders: [Any] = folder ? [["id": "e2efold", "name": "E2E folder", "items": ["apps/counter", "#mobile:\(Self.screenID)"],
                                         "open": true]] : []
-        try await setPref("layout", ["screens": [["id": Self.screenID, "name": Self.screenName,
-                                                  "tiles": [tile("apps/welcome", 0, 0), tile("apps/counter", 576, 0), tile("apps/wide", 0, 384)]]],
-                                     "active": Self.screenID, "side": ["folders": folders]])
+        let web: [String: Any] = ["id": Self.webScreenID, "name": Self.webScreenName,
+                                  "tiles": [Self.tile("apps/welcome", 0, 0), Self.tile("apps/counter", 576, 0), Self.tile("apps/wide", 0, 384)]]
+        let mobile: [String: Any] = ["id": Self.screenID, "name": Self.screenName, "mode": "mobile", "parked": true,
+                                     "arrange": ["mobile": ["v": 1]],
+                                     "tiles": [Self.tile("apps/welcome", 0, 0, (0, 2, 2)), Self.tile("apps/counter", 576, 0, (1, 2, 3)),
+                                               Self.tile("apps/wide", 0, 384, (2, 4, 2))]]
+        try await setPref("layout", ["screens": [web, mobile], "active": Self.webScreenID, "side": ["folders": folders]])
         try await setPref("mobile-screens", nil)
     }
 
-    /// The tile paths of a screen's phone arrangement, in order, with sizes.
-    func arrangement(_ screen: String) async throws -> [(path: String, size: String)] {
-        let m = try await pref("mobile-screens") as? [String: Any]
-        let s = (m?["screens"] as? [String: Any])?[screen] as? [String: Any]
-        return ((s?["tiles"] as? [[String: Any]]) ?? []).map { ($0["path"] as? String ?? "", $0["size"] as? String ?? "") }
+    /// The account as the update leaves it (D348): web screens only — one
+    /// the old app had arranged for the phone (the `mobile-screens` pref,
+    /// D125: the counter wide first, the welcome page hidden) — and no
+    /// mobile screen.
+    func seedWebScreensOnly() async throws {
+        let web: [String: Any] = ["id": Self.webScreenID, "name": Self.webScreenName,
+                                  "tiles": [Self.tile("apps/welcome", 0, 0), Self.tile("apps/counter", 576, 0), Self.tile("apps/wide", 0, 384)]]
+        try await setPref("layout", ["screens": [web], "active": Self.webScreenID, "side": ["folders": []]])
+        try await setPref("mobile-screens", ["v": 1, "screens": [Self.webScreenID: ["tiles": [["path": "apps/counter", "size": "wide"],
+                                                                                              ["path": "apps/wide", "size": "small"]],
+                                                                                    "hidden": ["apps/welcome"]]]])
+    }
+
+    /// A mobile screen's cards in the layout pref, in their order: path,
+    /// columns, rows (0 for "auto").
+    func mobileCards(_ screen: String) async throws -> [(path: String, span: Int, rows: Int)] {
+        try await mobileScreens().first { $0["id"] as? String == screen }.map(Self.cards) ?? []
+    }
+
+    /// The layout pref's mobile screens, as stored.
+    func mobileScreens() async throws -> [[String: Any]] {
+        let l = try await pref("layout") as? [String: Any]
+        return ((l?["screens"] as? [[String: Any]]) ?? []).filter { $0["mode"] as? String == "mobile" }
+    }
+
+    static func cards(_ screen: [String: Any]) -> [(path: String, span: Int, rows: Int)] {
+        let tiles = (screen["tiles"] as? [[String: Any]]) ?? []
+        return tiles.compactMap { t -> (Int, String, Int, Int)? in
+            guard let p = t["path"] as? String, let m = t["mobile"] as? [String: Any], let i = m["i"] as? Int else { return nil }
+            return (i, p, m["span"] as? Int ?? 0, m["rows"] as? Int ?? 0)
+        }.sorted { $0.0 < $1.0 }.map { ($0.1, $0.2, $0.3) }
     }
 
     /// The components the account sees (GET /api/xbin/components).
@@ -595,6 +634,11 @@ final class E2E {
     /// A tile's card on a screen.
     func card(_ path: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "card:\(path)").firstMatch
+    }
+
+    /// A card's title bar (D348): the tile's name; a tap opens the tile.
+    func cardBar(_ path: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "card-bar:\(path)").firstMatch
     }
 
     /// Opens a screen from Home.
