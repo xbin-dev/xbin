@@ -97,6 +97,18 @@ extension E2E {
         XCTAssertTrue(app.buttons.matching(identifier: "coding-agent:fake").firstMatch.waitForExistence(timeout: 30), "the coding agents' rows", file: file, line: line)
     }
 
+    /// Turns a switch to `on`: a tap on it, and once more at its knob's end where the first landed on its
+    /// label's place (XbinCodingAgentSettingsTests' rule).
+    func setSwitch(_ sw: XCUIElement, _ on: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let want = on ? "1" : "0"
+        guard (sw.value as? String) != want else { return }
+        sw.tap()
+        if !until(5, { (sw.value as? String) == want }) {
+            sw.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(until(10) { (sw.value as? String) == want }, "\(sw) is \(want)", file: file, line: line)
+    }
+
     /// Back from the Settings page titled `title` (its own bar's first button).
     func back(from title: String, file: StaticString = #filePath, line: UInt = #line) {
         let b = app.navigationBars[title].buttons.firstMatch

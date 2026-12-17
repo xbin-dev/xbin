@@ -46,12 +46,14 @@ struct UsageExceededView: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: "exclamationmark.octagon").accessibilityHidden(true)
-            Text(verbatim: text).accessibilityIdentifier("usage-exceeded")
-            if !reset.isEmpty { Text(verbatim: reset).padding(.leading, 2).accessibilityIdentifier("usage-exceeded-reset") }
+            Text(verbatim: text)
+            if !reset.isEmpty { Text(verbatim: reset).padding(.leading, 2) }
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(XbinColor.danger)
-        .accessibilityElement(children: .contain)
+        // one element, "Plan limit reached, resets in …" (a container inside the list row's combined label dropped out of it)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("usage-exceeded")
     }
 }
 
@@ -202,8 +204,11 @@ struct OwnLoginChip: View {
     let own: SignInsList.OwnLogin
 
     var body: some View {
-        Label { Text(verbatim: DeviceSignInWords.ownText(own)) } icon: { Image(systemName: "person.crop.circle") }
+        Label { Text(verbatim: DeviceSignInWords.ownText(own)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) } icon: {
+            Image(systemName: "person.crop.circle").accessibilityHidden(true)
+        }
             .font(.caption)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(XbinColor.muted)
             .accessibilityIdentifier("coding-agent-own")
     }
