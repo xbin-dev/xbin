@@ -686,6 +686,11 @@ struct SettingsView: View {
                             }
                             .accessibilityHint("Your own data in each partitioned tile, the consents and personal binds you gave, sign-ins waiting for you and the switches you decide")
                         }
+                        // deleted tiles held until their wipe (D351, D352): an admin's, and a tile manager's own
+                        if TileManage.seesDeleted(w.whoami) {
+                            NavigationLink { TilesDeletedView(workspace: w) } label: { Label(TileDeleteSay.screenTitle, systemImage: "trash") }
+                                .accessibilityIdentifier("settings-deleted-tiles")
+                        }
                     } header: { Text(verbatim: w.title) }
 
                     // the person's own coding agents and their saved sign-ins (D340)

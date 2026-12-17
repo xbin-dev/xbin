@@ -40,6 +40,9 @@ final class SceneModel: Identifiable {
     /// Where the agent's view is to go once it shows (D241's router: a
     /// conversation, `s=<id>`); the view takes it and it is cleared.
     var agentAddress: String?
+    /// A tile's Disable…, Delete… or the Deleted tiles screen (D351, D352),
+    /// presented by the window (TileLifecycleSheets).
+    var tileAct: TileAct?
     /// The window is on screen (foreground active or inactive): its
     /// workspace keeps an events socket.
     var isForeground = false
@@ -137,6 +140,13 @@ final class SceneModel: Identifiable {
             // The notification inbox's page (`xbin/inbox`, D347): the app's own, Needs you's Notifications.
             if case .page(_, .inbox) = link {
                 showInbox = true
+                return
+            }
+            // a deleted tile's record (`c/tiles/admin/#deleted=<id>`, the inbox's rows of D352): the app's Deleted
+            // tiles screen on it, for someone it shows records to — anyone else gets the admin console's page
+            if case .tile(_, let tile, let fragment) = link, let id = DeletedLink.record(tile: tile, fragment: fragment),
+               TileManage.seesDeleted(w.whoami) {
+                tileAct = .deleted(focus: id)
                 return
             }
             // …and so does a link to xbin's page for it (`xbin/agent`).
