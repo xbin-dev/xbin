@@ -879,6 +879,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   beside it — it keeps its place and says "starting" until its own session
   arrives (D357). Nothing changes on the wire; the fix is in xbind's own
   web files, so it arrives with the upgrade.
+- tile delete: **restoring a deleted tile says what you may put back** —
+  each offered binding and grant carries `may` (and `why`, `needsAdmin`);
+  the web, the shell's Undo and `bx tile restore` re-apply only what you
+  may and list the rest for a workspace admin, never ticked. The Delete…
+  dialog and `GET /tiles/delete-preview` mark what only an admin could put
+  back (`needsAdmin`, a NEEDS AN ADMIN warning).
+- **`/xbin/deleted`**: xbind's own page of the deleted tiles you may see,
+  with the acts you may take — for a tile's manager who is no workspace
+  admin and cannot open the admin console. xbind's notices and inbox rows
+  link it for them (`xbin/deleted#deleted=<id>`) and the admin console's
+  tab for an admin. It works with any shell
+  ([protocol/tiles.md](/docs/protocol/tiles.md)).
+- workspace agent: it knows its person's role (`admin` in `GET
+  /delegate/state`, additive), says on a delete or disable line whether
+  they manage the tile, and never offers to enable or wipe a tile.
+- agent sessions: a past session's trace that the home rule holds says
+  what is held, why, and how to read it again (it was worded about
+  resuming).
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
