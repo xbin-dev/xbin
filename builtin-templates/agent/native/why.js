@@ -57,7 +57,7 @@ async function load(s) {
   }
 }
 // (a head that may start one, with no offer: the source says nothing of models or budgets — nothing is started blind)
-const REFUSED_NONE = W.REFUSED.unsupported;
+const REFUSED_NONE = W.refusedWords('unsupported', '');
 
 // read(s, id): one analysis — followed while it runs, its answer once done
 async function read(s, id) {
@@ -108,10 +108,12 @@ async function stop(s) {
   ctx.paint();
 }
 
+// a citation: its words as a block quote, its mark beneath (verified, verified and moved, not supported, why rejected)
+const citeTpl = (quote, mark, ok) => html`<markdown source=${W.quoteMd(quote)}/><text style="caption" tone=${ok ? 'muted' : 'danger'}>${mark}</text>`;
 const claimTpl = (c, i) => html`<section title=${i === 0 ? W.WHY_WORDS.answer : nothing}>
   <text selectable>${c.text}</text>
-  ${c.supported ? repeat(c.quotes, (q, j) => j, (q) => html`<markdown source=${W.quoteMd(q)}/>`)
-    : html`<badge tone="danger" text=${W.WHY_WORDS.notSupported}/>`}
+  ${c.supported ? nothing : html`<badge tone="danger" text=${W.WHY_WORDS.notSupported}/>`}
+  ${repeat(c.cites, (x, j) => j, (x) => citeTpl(x.quote, x.mark, x.ok))}
 </section>`;
 
 // the line while it runs: the one working mark where the app draws it (card rev 2, D324), a moving status line else
@@ -128,6 +130,7 @@ export function whyTpl(s) {
   if (!s.loaded) { s.loaded = true; load(s); }
   const o = W.offerWords(s.offer);
   const claims = s.answer && s.answer.status === 'done' ? W.claimsOf(s.answer) : [];
+  const rejected = s.answer && s.answer.status === 'done' ? W.rejectedOf(s.answer) : [];
   return html`<screen title=${W.WHY_WORDS.title} subtitle=${`run ${s.run}`} style="form">
     <section title=${W.WHY_WORDS.about}><text style="footnote" tone="muted" lines=${4}>${s.text || `message ${s.msg}`}</text></section>
     <section>
@@ -143,6 +146,7 @@ export function whyTpl(s) {
     </section>
     ${claims.length ? repeat(claims, (c, i) => i, claimTpl)
       : s.answer && s.answer.status === 'done' ? html`<section><text tone="muted">${W.WHY_WORDS.nothing}</text></section>` : nothing}
+    ${rejected.length ? html`<section title=${W.WHY_WORDS.rejected}>${repeat(rejected, (x, j) => j, (x) => citeTpl(x.quote, x.why, false))}</section>` : nothing}
   </screen>`;
 }
 

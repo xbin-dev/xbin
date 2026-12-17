@@ -6,9 +6,11 @@ import XbinRenderer
 /// question, the model the server's offer names first and the budget an
 /// answer may spend — said before it starts, never the app's own numbers —
 /// then its progress with the one working mark and Stop, then the answer's
-/// claims, each verified citation a quoted block and a claim without one
-/// "not supported by the request". Where the source starts no analysis (a
-/// tile agent session in this release answers `unsupported`) it says so.
+/// claims, each citation a quoted block marked verified, verified and moved,
+/// or not supported, a claim without a verified one "not supported by the
+/// request", and the citations the host rejected (analyses.js `citeView`,
+/// `rejected`). Where the source starts no analysis it says why, in the
+/// refusal's own words (D356: xbind's for a tile agent session).
 struct TraceWhySection: View {
     let model: TraceSheetModel
 
@@ -49,40 +51,71 @@ struct TraceWhySection: View {
                     .accessibilityIdentifier("trace-why-working")
                 }
             } else {
-                Text(verbatim: TraceFormat.refusedUnsupported).font(.footnote).foregroundStyle(XbinColor.muted)
+                Text(verbatim: TraceFormat.refused(code: "unsupported", why: "")).font(.footnote).foregroundStyle(XbinColor.muted)
             }
             if let p = m.askProblem {
                 Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger)
             }
             if let a = m.answer, a.status == "done" {
                 ForEach(Array(a.claims.enumerated()), id: \.offset) { _, c in TraceClaimRow(claim: c) }
+                if !a.rejected.isEmpty { TraceRejectedRow(cites: a.rejected) }
             }
         }
     }
 }
 
-/// One claim: its words, then each verified citation as a quoted block.
+/// One claim: its words, a claim without a verified citation marked so,
+/// then each citation as a quoted block with its mark.
 private struct TraceClaimRow: View {
     let claim: TraceClaim
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: claim.text).font(.subheadline)
-            if claim.supported {
-                ForEach(Array(claim.verified.enumerated()), id: \.offset) { _, c in
-                    Text(verbatim: c.quote)
-                        .font(.footnote)
-                        .padding(.leading, 8)
-                        .overlay(alignment: .leading) { Rectangle().fill(XbinColor.border).frame(width: 2) }
-                        .accessibilityLabel(Text(verbatim: "Quoted from the request: \(c.quote)"))
-                }
-            } else {
-                Text(verbatim: TraceFormat.notSupported).font(.caption.weight(.semibold))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(XbinColor.danger.opacity(0.12), in: .xbinPlate)
-                    .foregroundStyle(XbinColor.danger)
-            }
+            if !claim.supported { TraceNotSupported() }
+            ForEach(Array(claim.cites.enumerated()), id: \.offset) { _, c in TraceQuote(quote: c.quote, mark: TraceFormat.citeMark(c), ok: c.ok) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("trace-claim")
+    }
+}
+
+/// "not supported by the request", on the danger tint.
+private struct TraceNotSupported: View {
+    var body: some View {
+        Text(verbatim: TraceFormat.notSupported).font(.caption.weight(.semibold))
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .background(XbinColor.danger.opacity(0.12), in: .xbinPlate)
+            .foregroundStyle(XbinColor.danger)
+    }
+}
+
+/// A quoted block and its mark beneath (verified, verified and moved, not supported, or why it was rejected).
+private struct TraceQuote: View {
+    let quote: String
+    let mark: String
+    let ok: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: quote).font(.footnote).foregroundStyle(ok ? XbinColor.text : XbinColor.muted)
+            Text(verbatim: mark).font(.caption2).foregroundStyle(ok ? XbinColor.muted : XbinColor.danger)
+        }
+        .padding(.leading, 8)
+        .overlay(alignment: .leading) { Rectangle().fill(ok ? XbinColor.border : XbinColor.danger.opacity(0.5)).frame(width: 2) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(verbatim: "Quoted from the request: \(quote). \(mark)"))
+        .accessibilityIdentifier(ok ? "trace-cite-ok" : "trace-cite-no")
+    }
+}
+
+/// The citations the host rejected in the last round, each with why.
+private struct TraceRejectedRow: View {
+    let cites: [TraceCite]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: TraceFormat.rejectedTitle).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+            ForEach(Array(cites.enumerated()), id: \.offset) { _, c in TraceQuote(quote: c.quote, mark: c.why, ok: false) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("trace-rejected")
     }
 }

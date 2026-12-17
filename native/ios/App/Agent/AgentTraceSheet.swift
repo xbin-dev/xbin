@@ -85,8 +85,10 @@ final class TraceSheetModel {
         findings = hd.caps.findings ? TraceFinding.list(fj) : nil
         let (aj, ar) = await a
         analyses = TraceAnalyses(json: aj)
-        if let ar { analysesRefused = ar.code == "forbidden" ? TraceFormat.refusedForbidden : TraceFormat.refusedUnsupported }
-        else if !hd.caps.analyse { analysesRefused = hd.source == "acp" ? "Nothing to analyse: no request of this trajectory was seen." : TraceFormat.refusedForbidden }
+        // a refusal in its own words (a session whose requests were not kept says so); a head that says no, plainly —
+        // Why? is offered only where caps.analyse is true (D356; xbind's for a tile agent session)
+        if let ar { analysesRefused = TraceFormat.refused(code: ar.code, why: ar.why) }
+        else if !hd.caps.analyse { analysesRefused = TraceFormat.cannotStart(source: hd.source, xbind: open.pageFragment != nil) }
         loaded = true
     }
 
@@ -101,7 +103,7 @@ final class TraceSheetModel {
         askBudget = offer.why
         let (j, refused) = await get(TraceRoute.why(open.target, question: q, model: offer.pick, msg: whyMsg))
         guard let id = j?["id"]?.stringValue else {
-            askProblem = refused.map { $0.code == "unsupported" ? TraceFormat.refusedUnsupported : $0.error } ?? "It didn't start."
+            askProblem = refused.map { TraceFormat.refused(code: $0.code, why: $0.why) } ?? "It didn't start."
             return
         }
         askBudget = TraceBudget(json: j?["budget"]) ?? askBudget

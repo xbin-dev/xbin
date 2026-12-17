@@ -175,15 +175,21 @@ public enum TraceRoute {
 public struct TraceRefusal: Sendable, Equatable {
     public var code: String
     public var error: String
+    /// The source said its own words (`error` in the body), not only a status.
+    public var said: Bool
 
-    public init(code: String, error: String) { self.code = code; self.error = error }
+    public init(code: String, error: String, said: Bool = true) { self.code = code; self.error = error; self.said = said }
+
+    /// The source's own words, '' where it said none.
+    public var why: String { said ? error : "" }
 
     public static func of(_ r: APIResponse) -> TraceRefusal? {
         guard !r.isSuccess else { return nil }
         let j = try? r.json()
         let byStatus = [400: "bad_request", 403: "forbidden", 404: "not_found", 410: "gone", 413: "too_large", 501: "unsupported", 503: "unavailable"]
         let code = j?["code"]?.stringValue ?? byStatus[r.status] ?? "error"
-        return TraceRefusal(code: code, error: j?["error"]?.stringValue ?? "xbind answered \(r.status)")
+        let said = j?["error"]?.stringValue
+        return TraceRefusal(code: code, error: said ?? "xbind answered \(r.status)", said: said != nil)
     }
 
     /// What the sheet says in its place (the kit's errors: docs/elements.md §`<bx-trace>`).

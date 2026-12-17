@@ -54,9 +54,19 @@ import Testing
 
     @Test func refusals() {
         let unsupported = TraceRefusal.of(APIResponse(status: 501, body: Data(#"{"error":"no analyst","code":"unsupported"}"#.utf8)))
-        #expect(unsupported?.code == "unsupported")
+        #expect(unsupported?.code == "unsupported" && unsupported?.why == "no analyst")
         #expect(TraceRefusal.of(APIResponse(status: 503))?.code == "unavailable")
+        #expect(TraceRefusal.of(APIResponse(status: 503))?.why == "", "a status alone says no words of its own")
         #expect(TraceRefusal.of(APIResponse(status: 200)) == nil)
+        // a refusal in its own words (analyses.js refusedWords); a head that says no, plainly (its paint)
+        #expect(TraceFormat.refused(code: "unsupported", why: "Codex's model requests were not kept for this session")
+                == "Analyses are not served for this trajectory: Codex's model requests were not kept for this session")
+        #expect(TraceFormat.refused(code: "unsupported", why: "") == "Analyses are not served for this trajectory.")
+        #expect(TraceFormat.refused(code: "too_large", why: "two run on this session already") == "two run on this session already")
+        #expect(TraceFormat.refused(code: "forbidden", why: "") == TraceFormat.refusedForbidden)
+        #expect(TraceFormat.cannotStart(source: "acp", xbind: true) == TraceFormat.nothingToAnalyse)
+        #expect(TraceFormat.cannotStart(source: "engine", xbind: true) == TraceFormat.cannotStartXbind)
+        #expect(TraceFormat.cannotStart(source: "engine", xbind: false) == TraceFormat.refusedForbidden)
     }
 
     @Test func head() throws {
@@ -98,9 +108,15 @@ import Testing
         let a = try #require(TraceAnalysis(json: try JSONValue(parsing: #"""
         {"id":"w2","kind":"why","status":"done","question":"Why?","model":"flash","error":"","answer":{"claims":[
           {"text":"The task said to keep the file.","supported":true,"cites":[{"part":"ab","start":3,"end":20,"quote":"keep the file","ok":true},{"part":"cd","start":0,"end":4,"quote":"zzz","ok":false,"why":"the quote occurs nowhere in the part"}]},
-          {"text":"It guessed.","supported":false,"cites":[]}]},"rounds":2,"rejected":[]}
+          {"text":"It guessed.","supported":false,"cites":[{"part":"ef","start":0,"end":3,"quote":"Friday","ok":true,"fixed":true}]}]},"rounds":2,
+         "rejected":[{"part":"gh","start":0,"end":2,"quote":"never said","ok":false,"why":"the quote occurs nowhere in the part or in the request"}]}
         """#)))
         #expect(a.claims.count == 2 && a.claims[0].verified.map(\.quote) == ["keep the file"] && !a.claims[1].supported)
+        // each citation's mark (citeView): verified, moved, or not; and the ones the host rejected, with why
+        #expect(a.claims[0].cites.map(TraceFormat.citeMark) == ["verified", "not supported by the request"])
+        #expect(a.claims[1].cites.map(TraceFormat.citeMark) == ["verified, moved"])
+        #expect(a.claims[0].cites[1].why == "the quote occurs nowhere in the part")
+        #expect(a.rejected.map(\.quote) == ["never said"] && a.rejected[0].why.hasPrefix("the quote occurs nowhere"))
         #expect(TraceAnalysis(json: ["id": "x", "kind": "why", "status": "stopped"])?.endWords == "The answer was stopped: the analyst wrote nothing")
     }
 }

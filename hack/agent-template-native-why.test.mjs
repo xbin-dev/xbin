@@ -6,6 +6,7 @@
 // the words held to the web debugger's. Run through hack/xbn/node.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { runNative } from './xbn/node.mjs';
 import { PHONE } from './agent-template-native-caps.mjs';
 import * as W from '../builtin-templates/agent/model/why.js';
@@ -101,9 +102,10 @@ test('Why? on an agent message: the item in its ⋯, the offer said before start
   assert.equal(secs[0].p.title, 'The answer');
   const quote = JSON.stringify(find(secs[0], { t: 'markdown' }).p.tokens || find(secs[0], { t: 'markdown' }).p.source);
   assert.ok(quote.includes('blockquote') && quote.includes('plan it'), `the verified citation, quoted: ${quote}`);
-  assert.equal(all(secs[0], { t: 'markdown' }).length, 1, 'a rejected citation is not quoted');
+  // every citation, each marked: verified, or not supported (the web debugger's citeView)
+  assert.deepEqual(all(secs[0], { t: 'text', p: { style: 'caption' } }).map((n) => [n.p.text, n.p.tone]), [['verified', 'muted'], ['not supported by the request', 'danger']]);
+  assert.equal(find(secs[0], { t: 'badge' }), null, 'a claim with a verified citation is supported');
   assert.equal(find(secs[1], { t: 'badge' }).p.text, 'not supported by the request');
-  assert.equal(find(secs[1], { t: 'markdown' }), null);
 });
 
 test('Why?: Stop asks the analysis to stop; a stopped one says so in the web\'s words', async () => {
@@ -132,7 +134,7 @@ test('Why?: Stop asks the analysis to stop; a stopped one says so in the web\'s 
 test('Why?: refusals in their own words — a reader who may not start one, a source that serves none, a backend from before', async () => {
   const cases = [
     [[['GET', '/runs/9/trace/head$', { ...HEAD, caps: { analyse: false } }], ['GET', '/runs/9/trace/analyses\\?', { from: 0, next: null, items: [] }]], W.REFUSED.forbidden],
-    [[['GET', '/runs/9/trace/head$', HEAD], ['GET', '/runs/9/trace/analyses\\?', { code: 'unsupported', error: 'no analyst' }, 400]], W.REFUSED.unsupported],
+    [[['GET', '/runs/9/trace/head$', HEAD], ['GET', '/runs/9/trace/analyses\\?', { code: 'unsupported', error: 'no analyst' }, 400]], 'Analyses are not served for this trajectory: no analyst'],
     [[['GET', '/runs/9/trace/head$', { error: 'not found' }, 404]], W.WHY_WORDS.predates],
   ];
   for (const [routes, words] of cases) {
@@ -186,6 +188,18 @@ test('Why?\'s words: the web debugger\'s numbers and budget, a verbatim quote, t
   assert.deepEqual(W.whyRequest({ question: '  why?  ', model: '', msg: '7' }), { kind: 'why', target: { msg: '7' }, question: 'why?' });
   assert.equal(W.msgIdOf({ id: 'm42' }), '42');
   assert.equal(W.msgIdOf({ id: 'draft-text' }), '');
-  assert.deepEqual(W.claimsOf({ answer: { claims: [{ text: 'a', cites: [{ quote: 'q', ok: true }] }, { text: 'b', cites: [] }] } }),
-    [{ text: 'a', supported: true, quotes: ['q'] }, { text: 'b', supported: false, quotes: [] }]);
+  assert.deepEqual(W.claimsOf({ answer: { claims: [{ text: 'a', cites: [{ quote: 'q', ok: true, fixed: true }] }, { text: 'b', cites: [] }] } }),
+    [{ text: 'a', supported: true, cites: [{ quote: 'q', ok: true, mark: 'verified, moved' }] }, { text: 'b', supported: false, cites: [] }]);
+  assert.equal(W.refusedWords('unsupported', ''), 'Analyses are not served for this trajectory.');
+  assert.equal(W.refusedWords('forbidden', ''), W.REFUSED.forbidden);
+  assert.equal(W.refusedWords('too_large', 'two run already'), 'two run already');
+  // the web debugger's words, held here for the template's view and for the app (TraceSheet.swift): its analyses view
+  // keeps them private, so its source is read
+  const web = readFileSync(new URL('../web/trace/views/analyses.js', import.meta.url), 'utf8').replace(/\\'/g, "'");
+  const swift = readFileSync(new URL('../native/ios/Packages/XbinCore/Sources/XbinCore/Client/TraceSheet.swift', import.meta.url), 'utf8');
+  const xbindNo = 'An analysis can\'t be started here now: this workspace runs one on its LLM connector, with xbin Agent, and one of them isn\'t available to you.';
+  for (const w of [W.REFUSED.unsupported, W.REFUSED.forbidden, W.WHY_WORDS.noRequests, W.WHY_WORDS.notSupported, W.WHY_WORDS.rejected, 'verified, moved', xbindNo]) {
+    assert.ok(web.includes(w), `the web says: ${w}`);
+    assert.ok(swift.includes(`"${w}"`), `the app says: ${w}`);
+  }
 });

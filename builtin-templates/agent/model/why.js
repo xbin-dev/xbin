@@ -29,13 +29,20 @@ export const WHY_WORDS = Object.freeze({
   nothing: 'It wrote nothing.',
   predates: 'This agent\'s backend predates the debugger: update the template to ask why.',
   notStarted: 'It didn\'t start.',
+  rejected: 'Citations the host rejected',
 });
 
 /** A refused analysis (analyses.js `REFUSED`). */
 export const REFUSED = Object.freeze({
-  unsupported: 'Analyses are not served for this trajectory yet: the analyst arrives with a later update.',
+  unsupported: 'Analyses are not served for this trajectory',
   forbidden: 'You may read this trajectory, but starting an analysis is a participant\'s.',
 });
+
+/** A refused list or start in its own words (analyses.js `refusedWords`): unsupported leads with that it isn't served, then the source's why. */
+export function refusedWords(code, why) {
+  if (code === 'unsupported') return `${REFUSED.unsupported}${why ? `: ${why}` : '.'}`;
+  return why || REFUSED[code] || '';
+}
 
 /** 1234 → "1.2k", 1234567 → "1.23M"; -1 or null → "–" (/vendor/trace/words.js `tok`). */
 export function tok(v) {
@@ -81,7 +88,7 @@ export function refusalWords(status, body, head) {
   if (status && status !== 200) {
     const code = body && body.code;
     if (status === 404 && !code) return WHY_WORDS.predates;
-    return REFUSED[code] || (body && body.error) || `HTTP ${status}`;
+    return refusedWords(code, (body && body.error) || '') || `HTTP ${status}`;
   }
   if (head && !(head.caps && head.caps.analyse)) return head.source === 'acp' ? WHY_WORDS.noRequests : REFUSED.forbidden;
   return '';
@@ -102,21 +109,28 @@ export const progressWords = (a, budget) => `Asking: ${(a && (a.progress || a.st
 /** The newest analysis of kind why about message `msg` in a list (newest first), or null. */
 export const priorWhy = (items, msg) => (Array.isArray(items) ? items.find((a) => a && a.kind === 'why' && a.target && String(a.target.msg || '') === String(msg)) : null) || null;
 
+/** A citation's mark (analyses.js `citeView`): verified, verified and moved, or not. */
+export const citeMark = (c) => (c && c.ok ? (c.fixed ? 'verified, moved' : 'verified') : WHY_WORDS.notSupported);
+
 /**
- * claimsOf(a): the answer's claims, each {text, supported, quotes} — the
- * verified citations' words (a claim without one is "not supported by the
- * request": `supported` false; absent, a claim is supported when a citation
- * is `ok`).
+ * claimsOf(a): the answer's claims, each {text, supported, cites} — every
+ * citation {quote, ok, mark} (a claim without a verified one is "not
+ * supported by the request": `supported` false; absent, a claim is
+ * supported when a citation is `ok`).
  */
 export function claimsOf(a) {
   const claims = (a && a.answer && Array.isArray(a.answer.claims)) ? a.answer.claims : [];
   return claims.map((c) => {
-    const cites = Array.isArray(c && c.cites) ? c.cites : [];
-    const quotes = cites.filter((x) => x && x.ok && String(x.quote || '').trim()).map((x) => String(x.quote));
-    const supported = typeof c.supported === 'boolean' ? c.supported : quotes.length > 0;
-    return { text: String((c && c.text) || ''), supported, quotes: supported ? quotes : [] };
+    const cites = (Array.isArray(c && c.cites) ? c.cites : []).filter((x) => x && String(x.quote || '').trim())
+      .map((x) => ({ quote: String(x.quote), ok: !!x.ok, mark: citeMark(x) }));
+    const supported = typeof c.supported === 'boolean' ? c.supported : cites.some((x) => x.ok);
+    return { text: String((c && c.text) || ''), supported, cites };
   });
 }
+
+/** The citations the host rejected in the last round (analyses.js `rejected`), each {quote, why}. */
+export const rejectedOf = (a) => (a && Array.isArray(a.rejected) ? a.rejected : []).filter((c) => c && String(c.quote || '').trim())
+  .map((c) => ({ quote: String(c.quote), why: String(c.why || '') }));
 
 /**
  * quoteMd(s): markdown that shows `s` verbatim as a block quote — every

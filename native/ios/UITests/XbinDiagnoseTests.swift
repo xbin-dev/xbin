@@ -80,8 +80,8 @@ final class XbinDiagnoseTests: XCTestCase {
         // toggle; the page has no heading of its own), never the app bar's title
         let web = e.app.webViews.firstMatch
         let proceed = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue as")).firstMatch
-        let page = web.descendants(matching: .any).matching(NSPredicate(format: "label IN %@",
-            ["Search the requests", "Close the debugger", "Show or hide the runs and sessions"])).firstMatch
+        let page = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR label == %@ OR label == %@",
+            "Search the requests", "Close the debugger", "Show or hide the runs and sessions")).firstMatch
         let seen = e.first(of: [proceed, page], timeout: 45)
         if seen == nil { e.shot("diag-\(name)-neither") }
         XCTAssertNotNil(seen, "the web ticket's page or the debugger", file: file, line: line)

@@ -103,10 +103,30 @@ public enum TraceFormat {
         return "\(u.calls)\(b.map { " of \($0.calls)" } ?? "") calls, \(tok(Double(u.tokens))) tokens"
     }
 
-    /// A refused analysis (analyses.js `REFUSED`).
-    public static let refusedUnsupported = "Analyses are not served for this trajectory yet: the analyst arrives with a later update."
+    /// A refused analysis (analyses.js `REFUSED`, `refusedWords`).
+    public static let refusedUnsupported = "Analyses are not served for this trajectory"
     public static let refusedForbidden = "You may read this trajectory, but starting an analysis is a participant's."
     public static let notSupported = "not supported by the request"
+    public static let rejectedTitle = "Citations the host rejected"
+    /// A head that says no (`caps.analyse` false; analyses.js `paint`): no request seen; xbind's own (a tile
+    /// agent session's: the connector or xbin Agent isn't the person's); anyone else's trajectory.
+    public static let nothingToAnalyse = "Nothing to analyse: no request of this trajectory was seen."
+    public static let cannotStartXbind = "An analysis can't be started here now: this workspace runs one on its LLM connector, with xbin Agent, and one of them isn't available to you."
+
+    /// A refused list or start in its own words (analyses.js `refusedWords`): `unsupported` leads with that
+    /// it isn't served, then the source's why (xbind: what was not kept); else the source's words.
+    public static func refused(code: String, why: String) -> String {
+        if code == "unsupported" { return refusedUnsupported + (why.isEmpty ? "." : ": \(why)") }
+        if !why.isEmpty { return why }
+        return code == "forbidden" ? refusedForbidden : "It was refused (\(code))."
+    }
+    /// Why nothing can be started where the head says `caps.analyse` false; `xbind`: xbind serves the
+    /// trajectory (a tile agent session's, live or ended).
+    public static func cannotStart(source: String, xbind: Bool) -> String {
+        source == "acp" ? nothingToAnalyse : xbind ? cannotStartXbind : refusedForbidden
+    }
+    /// A citation's mark (analyses.js `citeView`): verified, verified and moved, or not.
+    public static func citeMark(_ c: TraceCite) -> String { c.ok ? (c.fixed ? "verified, moved" : "verified") : notSupported }
 }
 
 /// `Head`, the parts the sheet shows.
@@ -239,6 +259,16 @@ public struct TraceOffer: Sendable, Equatable {
 /// One `Cite`.
 public struct TraceCite: Sendable, Equatable {
     public var part: String, start: Int, end: Int, quote: String, ok: Bool, fixed: Bool
+    /// Why the host rejected it ('' none).
+    public var why = ""
+    public init(part: String, start: Int, end: Int, quote: String, ok: Bool, fixed: Bool, why: String = "") {
+        self.part = part; self.start = start; self.end = end; self.quote = quote; self.ok = ok; self.fixed = fixed; self.why = why
+    }
+    init(json x: JSONValue) {
+        self.init(part: x["part"]?.stringValue ?? "", start: TraceHead.int(x["start"]), end: TraceHead.int(x["end"]),
+                  quote: x["quote"]?.stringValue ?? "", ok: x["ok"]?.boolValue ?? false, fixed: x["fixed"]?.boolValue ?? false,
+                  why: x["why"]?.stringValue ?? "")
+    }
 }
 
 /// One `Claim`.
@@ -259,6 +289,8 @@ public struct TraceAnalysis: Sendable, Equatable, Identifiable {
     public var used: TraceBudget?
     public var phases: [TracePhase] = []
     public var claims: [TraceClaim] = []
+    /// Citations the host rejected in the last round (they left their claims).
+    public var rejected: [TraceCite] = []
 
     public init?(json j: JSONValue?) {
         guard let j, let id = j["id"]?.stringValue else { return nil }
@@ -276,12 +308,10 @@ public struct TraceAnalysis: Sendable, Equatable, Identifiable {
                               outcome: p["outcome"]?.stringValue ?? "", from: c.first ?? 0, to: c.count > 1 ? c[1] : (c.first ?? 0))
         }
         claims = (j["answer"]?["claims"]?.arrayValue ?? []).map { c in
-            let cites = (c["cites"]?.arrayValue ?? []).map { x in
-                TraceCite(part: x["part"]?.stringValue ?? "", start: TraceHead.int(x["start"]), end: TraceHead.int(x["end"]),
-                          quote: x["quote"]?.stringValue ?? "", ok: x["ok"]?.boolValue ?? false, fixed: x["fixed"]?.boolValue ?? false)
-            }
+            let cites = (c["cites"]?.arrayValue ?? []).map(TraceCite.init(json:))
             return TraceClaim(text: c["text"]?.stringValue ?? "", supported: c["supported"]?.boolValue ?? cites.contains(where: \.ok), cites: cites)
         }
+        rejected = (j["rejected"]?.arrayValue ?? []).map(TraceCite.init(json:))
     }
 
     /// Still working: the one working mark and Stop.
