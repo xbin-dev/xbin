@@ -111,9 +111,11 @@ extension E2E {
         let want = on ? "1" : "0"
         guard revealSwitch(sw), (sw.value as? String) != want else { return }
         sw.tap() // (scrolls it in; on its label's place it doesn't switch)
-        if !until(3, { (sw.value as? String) == want }) { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
-        if !until(10, { (sw.value as? String) == want }) { shot("switch-\(want)-failed") }
-        XCTAssertTrue((sw.value as? String) == want, "\(sw) is \(want)", file: file, line: line)
+        // then at its knob's end — 0.85 of its frame, as XbinCodingAgentSettingsTests: further right, an iPad's sheet card
+        // ends before the row's frame does, and the tap lands on the dimmed window behind it (it closed the card, m30)
+        if !until(3, { sw.exists && (sw.value as? String) == want }) { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap() }
+        if !until(10, { sw.exists && (sw.value as? String) == want }) { shot("switch-\(want)-failed") }
+        XCTAssertTrue(sw.exists && (sw.value as? String) == want, "\(sw) is \(want)", file: file, line: line)
     }
 
     /// Back from the Settings page titled `title` (its own bar's first button).
