@@ -176,6 +176,7 @@ struct AgentJobView: View {
                 Text(verbatim: AgentJobWords.Field.minutes).foregroundStyle(XbinColor.muted)
             }
             field(AgentJobWords.Field.model, text: $draft.model, placeholder: AgentJobWords.Field.modelPlaceholder, id: "job-model")
+            AgentJobNotifyPicker(value: $draft.notify, id: "job-notify")
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: AgentJobWords.Field.prompt).font(.subheadline)
                 TextEditor(text: $draft.prompt)
@@ -309,6 +310,7 @@ struct AgentJobEditor: View {
                             .accessibilityIdentifier("job-new-limit")
                         Text(verbatim: AgentJobWords.Field.minutes).foregroundStyle(XbinColor.muted)
                     }
+                    AgentJobNotifyPicker(value: $draft.notify, id: "job-new-notify")
                 } header: { Text(verbatim: AgentJobWords.Field.deployment) } footer: {
                     Text(verbatim: AgentJobWords.whoRuns)
                 }
@@ -336,5 +338,21 @@ struct AgentJobEditor: View {
             }
         }
         .onAppear { model.message = nil }
+    }
+}
+
+/// "Notify me" (D347): one compact choice — the job's value, a new job's
+/// default (failures) preselected — with what it means under it.
+struct AgentJobNotifyPicker: View {
+    @Binding var value: String
+    let id: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Picker(selection: $value) {
+                ForEach(AgentJobWords.Notify.choices, id: \.0) { c in Text(verbatim: c.1).tag(c.0) }
+            } label: { Text(verbatim: AgentJobWords.Notify.label) }
+            .accessibilityIdentifier(id)
+            Text(verbatim: AgentJobWords.Notify.words(value)).font(.caption).foregroundStyle(XbinColor.muted)
+        }
     }
 }

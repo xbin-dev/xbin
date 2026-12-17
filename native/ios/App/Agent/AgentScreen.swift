@@ -904,6 +904,9 @@ struct AgentItemView: View {
             StepView(step: AgentChat.divider(d))
         case .gap(let g):
             StepView(step: ChatStep(glyph: "…", text: g.label, tone: .muted))
+        case .notice(let n):
+            // xbin's own line: quiet, its × where it is information alone
+            AgentNoticeRow(workspace: model.workspace, notice: n)
         }
     }
 }

@@ -111,6 +111,10 @@ struct XbindPageScreen: View {
             guard loading == false, let c = controller, c.loadError == nil, c.webView.url?.path == page.path else { return }
             PushManager.shared.clearDelivered(workspace: workspace.id, link: page.link)
         }
+        // a download the page makes (Your partitions' "Download my data", D352): the share sheet, as on a tile page
+        .sheet(isPresented: Binding(get: { controller?.shareItems != nil }, set: { if !$0 { controller?.shareItems = nil } })) {
+            ShareSheet(items: controller?.shareItems ?? [])
+        }
         .alert(controller?.jsDialog?.message ?? "", isPresented: Binding(get: { controller?.jsDialog != nil }, set: { _ in })) {
             JSDialogButtons(dialog: controller?.jsDialog) { ok, text in
                 let d = controller?.jsDialog

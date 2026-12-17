@@ -165,6 +165,12 @@ struct InboxView: View {
     /// — its place, and the row read everywhere (D347).
     private func openNotification(_ r: InboxRow, in w: WorkspaceModel) {
         Task { await w.inbox.markOpened(r.id) }
+        // the partitions page lands on the card of the row's tile (a deleted one's own data: D352's tile.deleted-mine)
+        if case .page(.partitions) = InboxPlace(link: r.link), !r.tile.isEmpty {
+            w.openPage(.partitions, fragment: "tile=\(r.tile)", in: scene.nav(for: w))
+            dismiss()
+            return
+        }
         scene.open(link: PushPayload(ws: "", kind: "", title: "", link: r.link).deepLink(appWorkspace: w.id))
         dismiss()
     }

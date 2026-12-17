@@ -59,6 +59,9 @@ public enum AgentEventType: String, Sendable, CaseIterable {
     case queue
     /// A sub-agent of this session as xbind follows it (D345): its card.
     case subagent
+    /// A line xbin itself says in the session, not the agent
+    /// (docs/protocol/agents.md → `notice`): a quiet row of its own.
+    case notice
 }
 
 public enum AgentEventPayload: Sendable, Hashable {
@@ -78,6 +81,9 @@ public enum AgentEventPayload: Sendable, Hashable {
     case queue(QueueUpdate)
     /// xbin's, not the agent's (D345): a sub-agent of this session moved.
     case subagent(SubagentInfo)
+    /// xbin's own line in the session (`notice {text, info?}`); `info`: it
+    /// is information alone, which its person may hide by its words.
+    case notice(NoticeLine)
     /// A type this client does not know, or a known type whose data is unreadable.
     case unknown(type: String, data: JSONValue)
 
@@ -99,6 +105,7 @@ public enum AgentEventPayload: Sendable, Hashable {
         case .gap: self = .gap(before: d["before"]?.uint64 ?? 0)
         case .queue: self = .queue(QueueUpdate(json: d))
         case .subagent: self = (d["id"]?.string ?? "").isEmpty ? .unknown(type: type, data: d) : .subagent(SubagentInfo(json: d))
+        case .notice: self = .notice(NoticeLine(id: "", text: d["text"]?.string ?? "", info: d["info"]?.bool == true))
         case nil: self = .unknown(type: type, data: d)
         }
     }

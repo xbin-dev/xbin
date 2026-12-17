@@ -65,6 +65,7 @@ function summarize(b) {
     case 'ask': Object.assign(o, { eid: b.eid, action: b.action, by: b.by, fields: tools.formFields(b.schema).map((f) => f.key) }); break;
     case 'changes': Object.assign(o, { turn: b.turn, files: b.changes.map((c) => c.path) }); break;
     case 'turn': Object.assign(o, { turn: b.turn, stopReason: b.stopReason, error: b.error || null }); break;
+    case 'notice': Object.assign(o, { text: b.text, info: b.info === true }); break; // xbin's own line (the app draws it, its × where info)
   }
   return o;
 }
