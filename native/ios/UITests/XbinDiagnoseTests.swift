@@ -200,16 +200,19 @@ final class XbinDiagnoseTests: XCTestCase {
                 return k == nil || k is NSNull || (k as? Bool) == true
             }
         }
-        // the admin's switch, where the account is a workspace admin
+        // the admin's switch (the e2e account is a workspace admin): on a phone and in an iPad's card alike — in reach
+        // inside the card's own list, never over the window's list behind it (A3, 2026-12-17)
         let ws = e.app.switches.matching(identifier: "keep-requests-workspace").firstMatch
-        if wsKeep != nil, e.revealInList(ws) {
+        if wsKeep != nil {
+            XCTAssertTrue(e.revealInList(ws), "the workspace's switch, in reach in the card's list")
             let before = ws.value as? String
             ws.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             let want = before != "1"
+            _ = e.until(1) { false }
+            e.shot("diag-08-keep-workspace")
             await e.eventually("sessions.keep \(want) on the server", timeout: 15) {
                 ((try await config())["sessions"] as? [String: Any])?["keep"] as? Bool == want
             }
-            e.shot("diag-08-keep-workspace")
         }
     }
 
@@ -279,9 +282,13 @@ final class XbinDiagnoseTests: XCTestCase {
         let win = e.app.windows.firstMatch.frame, f = web.frame
         XCTAssertTrue(f.height > win.height * 0.6 && f.width > win.width * 0.9, "the canvas fills the screen: \(f) in \(win)")
         e.shot("diag-12-row-debugger")
-        let back = e.navBack(timeout: 10)
-        XCTAssertNotNil(back, "Back leaves the debugger")
+        // an iPhone's Back; on an iPad the debugger has the whole width and, opened from the list, nothing under it to go
+        // Back to: the sidebar's button asks for the list, and the debugger goes (native/main.js)
+        let sidebar = e.app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ToggleSidebar", "Show Sidebar")).firstMatch
+        let back = e.navBack(timeout: pad ? 3 : 10) ?? (pad && sidebar.waitForExistence(timeout: 5) ? sidebar : nil)
+        XCTAssertNotNil(back, "Back (or an iPad's sidebar button) leaves the debugger")
         back?.tap()
+        XCTAssertTrue(e.until(10) { e.app.webViews.count == 0 }, "the debugger left")
         XCTAssertTrue(row.waitForExistence(timeout: 20), "back on the list")
     }
 

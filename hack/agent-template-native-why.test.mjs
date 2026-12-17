@@ -131,11 +131,18 @@ test('Diagnose context on a wide screen: the debugger\'s canvas has the whole wi
     { tap: { t: 'button', p: { label: 'Diagnose context' } } },
     { wait: 50 },
     { snapshot: 'debugger' },
+    // the sidebar's button asks for the list: the debugger goes (the way back where nothing is under it to go Back to)
+    { event: [{ t: 'split' }, 'columns', { value: 'all' }] },
+    { wait: 50 },
+    { snapshot: 'after' },
   ], { caps: FULLCAPS });
   const split = (t) => find(t, { t: 'split' });
   assert.notEqual(split(r.snapshots.before).p.columns, 'detail', 'the list beside the conversation');
   assert.ok(find(r.snapshots.debugger, { t: 'canvas' }), 'the debugger\'s canvas');
   assert.equal(split(r.snapshots.debugger).p.columns, 'detail', 'the detail alone while the debugger is on top');
+  assert.equal(find(r.snapshots.after, { t: 'canvas' }), null, 'the list asked for: the debugger left');
+  assert.equal(split(r.snapshots.after).p.columns, 'all', 'the list beside again');
+  assert.ok(find(r.snapshots.after, { t: 'composer' }), 'the conversation under it is still there');
 });
 
 test('Why?: Stop asks the analysis to stop; a stopped one says so in the web\'s words', async () => {

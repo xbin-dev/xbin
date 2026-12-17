@@ -67,7 +67,11 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         func band() -> (XCUIElement?, CGRect) {
             guard element.exists else { return (nil, window) } // (never a gone element's frame: that read fails the test)
             let f = element.frame
-            let lists = e.app.collectionViews.allElementsBoundByIndex.filter { $0.frame.contains(CGPoint(x: f.midX, y: f.minY)) }
+            // the list that holds it by its identifier: a row scrolled under the card's edge lies over the window's own
+            // list behind the card, which held its point and called it in reach (iPad, 2026-12-17)
+            let all = e.app.collectionViews.allElementsBoundByIndex.filter(\.exists), id = element.identifier
+            let holding = id.isEmpty ? [] : all.filter { $0.descendants(matching: .any).matching(identifier: id).firstMatch.exists }
+            let lists = holding.isEmpty ? all.filter { $0.frame.contains(CGPoint(x: f.midX, y: f.minY)) } : holding
             guard let list = lists.min(by: { $0.frame.height < $1.frame.height }) else { return (nil, window) }
             return (list, list.frame)
         }
@@ -84,7 +88,8 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
             nudges += 1
         }
         e.settled(element)
-        XCTAssertTrue(element.exists && e.hittableInWindow(element),
+        let (_, inside) = band()
+        XCTAssertTrue(element.exists && e.hittableInWindow(element) && element.frame.minY >= inside.minY && element.frame.maxY <= inside.maxY,
                       "\(element) in reach: frame \(element.exists ? element.frame : .zero), hittable \(element.exists && element.isHittable), list \(band().1), window \(window)",
                       file: file, line: line)
     }

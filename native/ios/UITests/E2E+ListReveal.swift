@@ -43,13 +43,21 @@ extension E2E {
         return f.minY >= band.minY && f.maxY <= band.maxY && element.isHittable
     }
 
-    /// The frame of the smallest scrolling list holding `element`'s middle,
-    /// within the window (the window where none does, or it is gone).
+    /// The frame of the scrolling list that holds `element` — found by its
+    /// identifier; without one, the smallest holding its middle — within the
+    /// window (the window where none does, or it is gone). By what it holds,
+    /// not where it is: on an iPad a row scrolled past the sheet card's edge
+    /// lies over the window's own list behind the card, which would call it
+    /// in reach (Diagnose test03's workspace switch, programme test02's
+    /// segment: the tap landed outside the card, 2026-12-17).
     func listBand(of element: XCUIElement) -> CGRect {
         let window = app.windows.firstMatch.frame
         guard element.exists else { return window }
         let f = element.frame, mid = CGPoint(x: f.midX, y: f.midY)
-        let lists = app.collectionViews.allElementsBoundByIndex.filter { $0.exists && $0.frame.contains(mid) }
+        let all = app.collectionViews.allElementsBoundByIndex.filter(\.exists)
+        let id = element.identifier
+        let holding = id.isEmpty ? [] : all.filter { $0.descendants(matching: .any).matching(identifier: id).firstMatch.exists }
+        let lists = holding.isEmpty ? all.filter { $0.frame.contains(mid) } : holding
         guard let list = lists.min(by: { $0.frame.height < $1.frame.height }) else { return window }
         return list.frame.intersection(window)
     }

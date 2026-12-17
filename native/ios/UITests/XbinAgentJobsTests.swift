@@ -160,6 +160,41 @@ final class XbinAgentJobsTests: XCTestCase {
         button(e, "job-done").tap()
     }
 
+    /// D347: a job's "Notify me": the job's value preselected (a new job's default, failures), what it means under
+    /// it; Every run's end, saved, is the job's on the server — and back.
+    @MainActor
+    func test05NotifyMe() async throws {
+        let s = try await prepare()
+        let id = try await s.createJob(["tile": Self.tile, "name": "Notify digest", "cadence": "@every 6h",
+                                        "prompt": "Summarise the new errors.", "state": "off"])
+        let before = try await s.job(id)["notify"] as? String ?? "failures"
+        let e = try launch()
+        openScheduled(e)
+        let row = button(e, "job:\(id)")
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "the job's row")
+        row.tap()
+        XCTAssertTrue(button(e, "job-done").waitForExistence(timeout: 15), "the job's view")
+        let picker = e.app.descendants(matching: .any).matching(identifier: "job-notify").firstMatch
+        e.revealInList(picker)
+        XCTAssertTrue(picker.exists, "Notify me")
+        XCTAssertTrue(e.containing("Failures, and when its agent tells me").exists || before == "always", "the job's value, preselected (failures)")
+        XCTAssertTrue(e.containing("its agent tells you what it finds").exists || before == "always", "what it means, under it")
+        e.shot("jobs-05-notify-me")
+        picker.tap()
+        let always = e.app.buttons["Every run’s end"]
+        XCTAssertTrue(always.waitForExistence(timeout: 10), "the choices")
+        always.tap()
+        XCTAssertTrue(e.containing("one notification a run, however it ended").waitForExistence(timeout: 5), "its words under it")
+        let save = button(e, "job-save")
+        e.revealInList(save)
+        XCTAssertTrue(save.isEnabled, "a change: Save")
+        save.tap()
+        await e.eventually("notify always on the server", timeout: 15) { try await s.job(id)["notify"] as? String == "always" }
+        e.shot("jobs-06-notify-saved")
+        button(e, "job-done").tap()
+        _ = try? await s.send("DELETE", "/api/xbin/agent/jobs/\(id)")
+    }
+
     /// Settings → Coding agents lists every tile's job, and its switch
     /// switches it there.
     @MainActor

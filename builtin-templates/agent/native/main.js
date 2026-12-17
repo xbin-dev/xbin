@@ -141,8 +141,13 @@ function layout(list, stack) {
   // the list (D355); the person's own choice of columns comes back when it goes
   const top = ui.stack[ui.stack.length - 1];
   const cols = top && top.kind === 'trace' ? 'detail' : ui.cols;
+  // the list asked for while the debugger has the whole width (an iPad's sidebar button): the debugger goes — the way
+  // back from it where it was opened from the list, with no screen under it to go Back to (Diagnose test05, iPad)
   return html`<split detail=${stack.length > 0} columns=${cols} @close=${() => pop({ depth: 1 })}
-      @columns=${(e) => { ui.cols = e.value; paint(); }}>
+      @columns=${(e) => {
+        if (top && top.kind === 'trace' && e.value !== 'detail') { ui.cols = e.value; pop({ depth: ui.stack.length }); return; }
+        ui.cols = e.value; paint();
+      }}>
     ${list.tpl()}
     <nav @pop=${(e) => pop({ depth: (Number(e.depth) || 1) + 1 })}>${repeat(detail, (s) => s.key, (s) => s.tpl())}</nav>
   </split>`;
