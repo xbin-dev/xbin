@@ -97,7 +97,20 @@ function draw() {
   const n = store.needs();
   const m = JSON.stringify({ title: W.title, badge: n ? String(n) : null });
   if (m !== meta) { meta = m; try { native.meta(JSON.parse(m)); } catch { /* no app */ } }
+  tellRun();
   chatDrawn();
+}
+
+// the conversation on screen, told to the app's chrome when it moves (D355: xbin:agent-waits' run — its shield's
+// Diagnose context opens this agent's own page in debug mode on it); the app reads nothing else of the message, and
+// an app that doesn't know it refuses it, which changes nothing here
+let toldRun;
+function tellRun() {
+  const v = store.session.current();
+  const run = v && v.run ? Number(v.run.id) || null : null;
+  if (run === toldRun || !has('agent')) return;
+  toldRun = run;
+  try { Promise.resolve(agentApi().agent(dock.waitsMessage({ run }))).catch(() => {}); } catch { /* an app from before the agent bridge */ }
 }
 
 // pop: the person went back to `depth` screens; the ones above leave, top first

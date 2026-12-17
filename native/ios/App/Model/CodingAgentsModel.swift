@@ -35,9 +35,13 @@ final class CodingAgentsModel {
     /// /workspace-settings`; nil: not read, or not an admin): the turn hold's
     /// switch (D344) is shown from it.
     private(set) var workspaceSettings: JSONValue?
+    /// Keeping agent sessions' model requests for Diagnose context (D354):
+    /// the person's switch, and the workspace's for an admin.
+    let keep: KeepRequestsModel
 
     init(workspace: WorkspaceModel) {
         self.workspace = workspace
+        keep = KeepRequestsModel(workspace: workspace)
     }
 
     var rows: [CodingAgentRow] {
@@ -68,7 +72,9 @@ final class CodingAgentsModel {
         async let s = get(SignInRoute.list)
         async let pol = get(APIRequest("GET", "/api/xbin/agents/policy"))
         async let ws = isAdmin ? get(APIRequest("GET", "/api/xbin/workspace-settings")) : nil
+        async let kept: Void = keep.load()
         let (pj, fj, sj) = await (p, f, s)
+        await kept
         subagentsOff = Subagents.policyOff(await pol)
         workspaceSettings = await ws
         if let pj {

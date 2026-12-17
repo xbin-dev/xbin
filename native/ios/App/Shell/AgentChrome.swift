@@ -188,6 +188,8 @@ struct AgentPane: View {
         // Over a sheet, the sheet presents the chrome's own sheets; beside
         // the panels (a column), the window does (WorkspaceView).
         .modifier(AgentChromeSheets(workspace: workspace, active: asSheet))
+        // the context debugger the view or the shield asked for (D355)
+        .diagnoseCover(Binding(get: { agent.trace }, set: { agent.trace = $0 }), workspace: workspace)
         .task(id: scene.agentOpened) { await agent.refresh() }
         // Back in front: what waits, and whether xbind can be reached, are read again.
         .onChange(of: phase) { _, p in if p == .active { Task { await agent.refresh() } } }
@@ -252,6 +254,10 @@ struct AgentChromeMenu: View {
                 Button("Approvals", systemImage: "checkmark.shield") { scene.agentPanel = .approvals }
                 Button("What my agent did", systemImage: "list.bullet.rectangle") { scene.agentPanel = .activity }
                 Button("Preferences", systemImage: "slider.horizontal.3") { scene.agentPanel = .prefs }
+                // the conversation on screen, in its own page's debugger (D355): only where the view says one
+                if let run = agent.shownRun, case let tile = agent.holderPath, !tile.isEmpty, TraceFeature.served(workspace.whoami) {
+                    DiagnoseMenuItem { agent.trace = TraceOpen(.run(tile: tile, run: run), title: "your workspace agent") }
+                }
                 Divider()
                 if agent.state?.paused == true {
                     Button("Resume my agent", systemImage: "play.fill") { set(paused: false) }

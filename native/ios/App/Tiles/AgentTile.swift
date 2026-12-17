@@ -199,6 +199,16 @@ struct AgentTileView: View {
                 case .needs: scene.showAgentInbox = true
                 }
                 return true
+            case .shown(let run):
+                // the conversation on screen: the shield's Diagnose context opens on it (D355)
+                workspace.agent.shownRun = run
+                return true
+            case .trace(let open):
+                // the context debugger, which only shows (D355): the pane presents it
+                guard TraceFeature.served(workspace.whoami) else { return false }
+                AgentKeyboard.dismiss()
+                workspace.agent.trace = open
+                return true
             case .refuse:
                 return false
             }
