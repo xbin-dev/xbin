@@ -50,23 +50,17 @@ type DeviceCode struct {
 // ErrDeviceBusy: a device-code sign-in is already under way on this client.
 var ErrDeviceBusy = errors.New("a device-code sign-in is already under way")
 
-// DevicePage reports whether raw is d's device page and nothing else:
-// https, no user part, the host exactly (no port, no other case), the path
-// exactly, no query, no fragment. Anything else a client shows as plain
-// text, never as a link — a url from an adapter is only as trustworthy as
-// the sandbox it runs in.
+// DevicePage reports whether raw is d's device page and nothing else: the
+// page exactly, character for character (an https URL with no user part,
+// port, query or fragment, as the catalog writes it). Anything else a
+// client shows as plain text, never as a link — a url from an adapter is
+// only as trustworthy as the sandbox it runs in.
 func (d *DeviceSignin) DevicePage(raw string) bool {
-	if d == nil || d.Page == "" || raw == "" || strings.TrimSpace(raw) != raw {
+	if d == nil || d.Page == "" || raw != d.Page {
 		return false
 	}
-	want, err := url.Parse(d.Page)
-	if err != nil {
-		return false
-	}
-	u, err := url.Parse(raw)
-	return err == nil && u.Scheme == "https" && u.User == nil && u.Opaque == "" &&
-		u.Host == want.Host && u.Port() == "" && u.Path == want.Path && u.RawPath == "" &&
-		!u.ForceQuery && u.RawQuery == "" && u.Fragment == "" && !strings.Contains(raw, "#")
+	u, err := url.Parse(d.Page)
+	return err == nil && u.Scheme == "https" && u.User == nil && u.Port() == "" && u.RawQuery == "" && u.Fragment == "" && !u.ForceQuery
 }
 
 // DeviceCodeOf reads the one-time code from an adapter's message — the words

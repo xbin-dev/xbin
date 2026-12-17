@@ -582,7 +582,8 @@ POST   /term/sessions/<id>/signin/device
                                    (until), on DELETE, or with the session;
                                    done, a session its agent refused to
                                    open signed out opens (its status goes
-                                   idle, without the login)
+                                   idle, without the login) and says so in
+                                   a notice (info) — no page, no code
 GET    /term/sessions/<id>/signin/device
                                    the session's own person. {state: none|
                                    waiting|done|failed, device? (the person

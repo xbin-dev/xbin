@@ -58,6 +58,10 @@ const PROFILES = {
   // of the scripted agent: its tile mode and its analyst mode on
   // hack/fakeopenai (D356)
   xbinreal: { env: { HARNESS_XBIN_AGENT: 'own' } },
+  // the plain harness with the scripted agent as codex-acp 2.15.0 signs in
+  // (session/new refused signed out; a device code, its login in the home
+  // 6 s after the card took it): Codex's "Sign in with ChatGPT"
+  codexdevice: { env: { HARNESS_AGENT_FAKE_ARGS: '--require-login --codex-auth --device-ms=6000' } },
   // the plain harness on a fixed machine (XBIN_TEST_MACHINE, a test knob
   // of xbind's: internal/boot/machineenv.go): 64 GiB of RAM with 48 free,
   // a 500 GiB workspace partition with 400 free. A limit's grant is checked
@@ -156,6 +160,7 @@ const PASSES = {
   approvalDock: { on: ['plain', 'iso'], parts: { plain: ['fake'], iso: ['real'] } },
   approvalUnseen: {},
   agentSigninWait: { on: ['own'] },
+  codexSignin: { on: ['codexdevice'] },
   settingsWindow: { on: ['plain', 'light'] }, // D341: the settings window, in both themes
   // D340: the coding agents in the settings window — the workspace's section
   // through every state on the backend's example answers (route

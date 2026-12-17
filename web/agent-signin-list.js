@@ -6,7 +6,8 @@
  * admins the workspace's switch and who has sign-ins (that, never what).
  * Templates over the element's state; agent-signin.js owns the element.
  */
-import { html, css, nothing } from '/vendor/lit-all.min.js';
+import { html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import { liveCssText } from '/vendor/bx-live.js';
 import '/vendor/bx-icons.js';
 import { whyNot, kindWords, dayWords, expiryWords, nextStep, homeCopyWords, fmtBytes, HOME_DOCS } from '/vendor/agent-signins.js';
 
@@ -101,6 +102,14 @@ export const signinCss = css`
   table.people th, table.people td { overflow-wrap: normal; white-space: nowrap; }
   label.switch { display: flex; gap: 8px; align-items: center; cursor: pointer; }
   label.switch input { flex: none; min-width: 0; min-height: 0; width: 16px; height: 16px; }
+  /* a device code (agent-signin-device.js): the code in the code face, large; a page xbin doesn't recognise as text */
+  .devcode { font: var(--bx-font-code, 13px/18px ui-monospace, monospace); font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: 0.12em; user-select: all; padding: 2px 8px; border: 1px solid var(--bx-border, #34374A); border-radius: var(--bx-radius, 2px); }
+  .code-label { color: var(--bx-muted, #A3A6B6); }
+  .url-plain { font: var(--bx-font-code, 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, 0); overflow-wrap: anywhere; color: var(--bx-muted, #A3A6B6); }
+  .hint.bad { color: var(--bx-danger, #F2685C); }
+  .hint.warn { color: var(--bx-text, #E9EAF0); }
+  .row.device { padding-top: 6px; }
+  ${unsafeCSS(liveCssText)}
 `;
 
 const set = (el, patch) => { el._m = { ...el._m, ...patch }; };

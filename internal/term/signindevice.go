@@ -40,6 +40,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -187,8 +188,11 @@ func deviceWhy(err error, d *sdkacp.DeviceSignin, timedOut bool) (string, bool) 
 
 // deviceOpened: the adapter signed in. A start it refused signed out has
 // its session open now — its error cleared, the brief it holds sent; the
-// row says so (needsSignin, the status went with the login).
+// row says so (needsSignin, the status went with the login), and the
+// session says it signed in (a notice: no page, no code — its viewers see
+// that it is signed in, as its status shows anyway).
 func (m *Manager) deviceOpened(s *Session, st *agentState) {
+	s.logEvent(m, agent.New(EvNotice, noticeData{Text: fmt.Sprintf("Signed in to %s. Its login is in the home this session mounts: the person's sessions there use it.", st.provider.Name), Info: true}))
 	if sess, ok := st.drv.(interface{ Session() (string, bool) }); ok {
 		id, loadable := sess.Session()
 		st.mu.Lock()

@@ -24,7 +24,7 @@ A credential the coding agent takes from its environment:
 | Coding agent | Guided sign-in | Or paste |
 |---|---|---|
 | Claude Code | `claude setup-token`: a token good for a year, for model requests only | an `sk-ant-oat…` token, or an Anthropic API key |
-| Codex | — | an OpenAI API key |
+| Codex | — (its ChatGPT sign-in stays in your home: [below](#codex-sign-in-with-chatgpt)) | an OpenAI API key |
 | Gemini CLI | — | a Gemini API key |
 | OpenCode | — | a provider's key (Anthropic, OpenRouter, OpenAI, Google, Groq, xAI) |
 
@@ -696,6 +696,42 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   was refused or expired. **Settings → Coding agents** says what each
   coding agent signs in with, and an agent's page lists its own. Trusting
   a tile, and your homes on tiles you haven't trusted, are on the web.
+
+## Codex: sign in with ChatGPT
+
+A Codex session that comes up signed out offers **Sign in with ChatGPT**
+first on its card (beside **Paste a key instead** and **Use a terminal
+instead**). One click, and the card shows ChatGPT's own sign-in page and a
+one-time code: open the page (on any device), sign in, enter the code —
+the card finishes by itself and the session opens. The code works for 15
+minutes; **Cancel** ends it at once.
+
+- **Where the login goes.** Codex signs itself in, in the session's
+  sandbox, and writes its login where it always does: your home on this
+  workspace (`~/.codex/auth.json`). Your sessions on your own tiles and on
+  the tiles you trust share that one file — never copied, nothing kept by
+  xbind (a copy of it would sign the original out at the first refresh).
+  A tile you haven't trusted has a fresh home and asks again. Sign out by
+  running `codex logout` in a session there (Settings → You → Coding
+  agents does it for you).
+- **Who sees the code.** Only you, the person whose session it is, in your
+  own signed-in session — never an admin, view-as, your workspace agent,
+  another viewer of the session, its events, its history or a log. Whoever
+  enters a code first signs the sandbox in as themselves, so: continue
+  only if you started this sign-in in xbin; if a website or another person
+  gave you a code, cancel.
+- **The link.** The page is a link only when it is exactly ChatGPT's own
+  device page (`https://auth.openai.com/codex/device`). Anything else is
+  shown as text with a line saying xbin doesn't recognise it — don't open
+  it or enter the code there.
+- **When ChatGPT refuses.** Device-code sign-in is switched off by
+  default: switch it on in ChatGPT's security settings (for a ChatGPT
+  workspace its admin switches it on), then **Try again**.
+- **A terminal instead.** **Use a terminal instead** runs `codex login
+  --device-auth` in a shell on the tile — the same sign-in, printed there.
+
+The wire: `POST /term/sessions/<id>/signin/device`
+([protocol/agents.md](/docs/protocol/agents.md)).
 
 ## When a session comes up signed out
 
