@@ -149,12 +149,15 @@ func (ag *Agent) notifyTargetOf(root *Run) notifyTarget {
 }
 
 // notifyRef is the collapse id of a notify_user call: its key's (scoped to
-// its place) or, without one, the call's own.
+// its place) or, without one, the call's own — "_<row>", in xbind's
+// collapse alphabet (A–Z a–z 0–9 . _ : -, which refused the "#" this once
+// used: every call without a key was "Not sent") and never a key's (a key
+// is a–z 0–9 -).
 func notifyCallRef(t notifyTarget, key string, id int64) string {
 	if key != "" {
 		return "notify:" + t.place + ":" + key
 	}
-	return fmt.Sprintf("notify:%s:#%d", t.place, id)
+	return fmt.Sprintf("notify:%s:_%d", t.place, id)
 }
 
 // toolNotify runs notify_user for run.

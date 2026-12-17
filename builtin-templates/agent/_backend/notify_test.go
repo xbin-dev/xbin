@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -35,7 +36,16 @@ func withWire(ag *Agent, grace time.Duration) *wireLog {
 	return l
 }
 
+// xbindCollapse is xbind's own rule for a collapse id and a resolved ref
+// (internal/push: collapseRe): the stand-in refuses what xbind refuses —
+// a real model's first keyless notify_user met that refusal, which no
+// test here had.
+var xbindCollapse = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,64}$`)
+
 func (l *wireLog) result(_ context.Context, n xbin.UserNotification) (xbin.NotifyResult, error) {
+	if n.CollapseID != "" && !xbindCollapse.MatchString(n.CollapseID) {
+		return xbin.NotifyResult{}, fmt.Errorf("notify: 400 Bad Request: collapseId: 1–64 of A–Z a–z 0–9 . _ : - (%q)", n.CollapseID)
+	}
 	l.mu.Lock()
 	l.sent = append(l.sent, n)
 	answer, on, noInbox := l.answer, l.onSend, l.noInbox
@@ -53,6 +63,9 @@ func (l *wireLog) result(_ context.Context, n xbin.UserNotification) (xbin.Notif
 }
 
 func (l *wireLog) resolve(_ context.Context, user, ref, state string) error {
+	if !xbindCollapse.MatchString(ref) {
+		return fmt.Errorf("notify/resolve: 400 Bad Request: refs: each 1–64 of A–Z a–z 0–9 . _ : - (%q)", ref)
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.resolves = append(l.resolves, user+"|"+ref+"|"+state)
@@ -255,7 +268,7 @@ func TestNotifyUserKeepsWatcherRound(t *testing.T) {
 	if !strings.Contains(transcript(db, s.RunID), "no change") {
 		t.Fatalf("the round that notified was discarded:\n%s", transcript(db, s.RunID))
 	}
-	if n := l.notes("notify")[0]; n.User != "bob" || n.CollapseID != fmt.Sprintf("notify:watcher:%d:#1", sid) {
+	if n := l.notes("notify")[0]; n.User != "bob" || n.CollapseID != fmt.Sprintf("notify:watcher:%d:_1", sid) {
 		t.Fatalf("notification: %+v", n)
 	}
 }
@@ -636,5 +649,23 @@ func TestUnwatchedLine(t *testing.T) {
 	}
 	if unwatchedLine(&Run{ID: 5, Origin: "schedule", ParentID: 4, Depth: 1}, cfg) != "" {
 		t.Error("a subagent is told of notify_user")
+	}
+}
+
+// Every collapse id notify_user sends is one xbind takes — with a key of
+// the longest kind or none, in a person's partition (conversation ids from
+// 2^40) and in an automation's runs — and a call's own never equals a
+// key's.
+func TestNotifyRefsFitXbind(t *testing.T) {
+	key := strings.Repeat("k", notifyKeyMax)
+	for _, tgt := range []notifyTarget{{place: fmt.Sprintf("c%d", int64(1)<<40+5)}, {place: "schedule:12", placeIsAuto: true}, {place: "trigger:3", placeIsAuto: true}} {
+		for _, ref := range []string{notifyCallRef(tgt, key, 0), notifyCallRef(tgt, "", int64(1)<<40+99), notifyCallRef(tgt, "", 1)} {
+			if !xbindCollapse.MatchString(ref) {
+				t.Errorf("%s: xbind refuses the collapse id %q", tgt.place, ref)
+			}
+		}
+		if own := notifyCallRef(tgt, "", 7); notifyKeyRE.MatchString(strings.TrimPrefix(own, "notify:"+tgt.place+":")) {
+			t.Errorf("a call's own ref %q could be a key's", own)
+		}
 	}
 }
