@@ -13,9 +13,10 @@ import XbinRenderer
 /// xbind answers that route "none" until the session's sign-in is settled,
 /// moments after its id is known: while the header has no key it asks again
 /// — on its first load, on every `agent-usage` event and on its minute tick
-/// (web/agent-usage.js, the same rule); the newest ask answers, a "none"
-/// that comes back late never takes a key away, and another session clears
-/// the key first.
+/// (web/agent-usage.js, the same rule). A key, once answered for the
+/// session shown, stays (a session's row never changes; a "none" — or an
+/// ask that failed — coming back late never takes it away), and another
+/// session clears it first.
 struct AgentUsageHeader: View {
     let workspace: WorkspaceModel
     let session: String?
@@ -26,13 +27,17 @@ struct AgentUsageHeader: View {
     /// The row's live count when the key was learnt: shown once said after
     /// that (or in the route's answer) — never a row kept from before.
     @State private var base = 0
-    /// Asks made; an answer counts only while its ask is the newest.
+    /// The session the asks are for (read live: the minute tick's ask runs on the view as it was when the
+    /// session began, and an answer for a session no longer shown is dropped).
+    @State private var askedFor: String?
+    /// Asks made (the DEBUG log numbers them).
     @State private var asks = 0
 
     var body: some View {
         let usage = workspace.usage
         let shown = key.flatMap { k in (usage.said[k] ?? 0) > base ? usage.row(k) : nil }
-        Group {
+        // (a container that is there with nothing in it: the asks below hang on it, not on the line they may draw)
+        VStack(spacing: 0) {
             if let h = AgentUsageWords.header(shown, now: usage.now) {
                 AgentChipFlow(spacing: 10) {
                     if !h.plan.isEmpty {
@@ -56,6 +61,7 @@ struct AgentUsageHeader: View {
         }
         // a session (another one: its key cleared first): asked at once, then on the minute while it has none
         .task(id: session) {
+            askedFor = session
             key = nil
             base = 0
             await ask()
@@ -70,7 +76,7 @@ struct AgentUsageHeader: View {
     }
 
     private func ask() async {
-        guard let s = session else { return }
+        guard let s = askedFor else { return }
         asks += 1
         let mine = asks
         var k = await workspace.usage.key(forSession: s)
@@ -83,8 +89,9 @@ struct AgentUsageHeader: View {
         #if DEBUG
         NSLog("xbin-usage ask %d: key %@ (usage %@), said %d", mine, k?.key ?? "none", k?.usage == nil ? "no" : "yes", k.map { workspace.usage.said[$0.key] ?? 0 } ?? -1)
         #endif
-        // the newest ask answers; a late "none", or a late answer at all, never takes a key away
-        guard mine == asks, s == session, key == nil, let k else { return }
+        // an answer with a key for the session still shown, while it has none (any such answer: a session's row
+        // never changes — waiting for the newest let a failed newer ask swallow every good one, 2026-12-17 m7)
+        guard s == askedFor, key == nil, let k else { return }
         base = (workspace.usage.said[k.key] ?? 0) - (k.usage == nil ? 0 : 1)
         key = k.key
     }

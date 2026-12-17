@@ -140,7 +140,10 @@ final class XbinPlanUsageTests: XCTestCase {
         e.openCodingAgents()
         e.app.buttons.matching(identifier: "coding-agent:fake").firstMatch.tap()
         let plan = any(e, "usage-plan:saved:\(id)")
-        XCTAssertTrue(plan.waitForExistence(timeout: 20), "the saved token's row says its plan")
+        // (on an iPad the page is a card over the window: its rows further down come into the list as it scrolls)
+        if !plan.waitForExistence(timeout: 10) { _ = e.revealInList(plan) }
+        if !plan.exists { e.shot("usage-07b-no-row") }
+        XCTAssertTrue(plan.waitForExistence(timeout: 10), "the saved token's row says its plan")
         XCTAssertEqual(plan.label, "Claude subscription")
         XCTAssertEqual(any(e, "usage-note:saved:\(id)").label, "usage appears after the first turn")
         XCTAssertFalse(any(e, "usage-account:saved:\(id)").exists, "a token has no email")
