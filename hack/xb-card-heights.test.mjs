@@ -1,7 +1,8 @@
 // A card's height is the same in both renderers (D350's second round): the
 // reference renderer (web/xb/render.js, headless Chromium) draws every card
 // fixture (data.json `card`) in its box on a 390-point phone at the default
-// text size and measures its content — the card's tree inside the 8-point
+// text size (a fixture with a `textScale`: at the large size, in the box the
+// card grows to) and measures its content — the card's tree inside the 8-point
 // inset — against native/spec/card-heights.json; the iOS renderer's snapshot
 // tests (XbinRendererTests, on the Mac) measure theirs against the same file.
 // Both within its tolerance, and both agreeing whether the content fits its
@@ -17,8 +18,11 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { serve, playwright } from '../native/tools/shots.mjs';
+import { installHooks } from './xbn/hooks.mjs';
+import { runNative } from './xbn/node.mjs';
+import { loadFixture, cardBoxOf } from '../native/tools/fixture-lib.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const FILE = join(ROOT, 'native/spec/card-heights.json');
@@ -65,9 +69,12 @@ test('the reference renderer\'s card heights are the file\'s (fits or clips alik
   for (const name of cards()) {
     const data = JSON.parse(readFileSync(join(FIX, name, 'data.json'), 'utf8'));
     const tree = JSON.parse(readFileSync(join(FIX, name, 'expected.json'), 'utf8'));
-    const box = cardBox(data.card, 390);
+    // a fixture at a text size (data.json textScale) is drawn at the large size, in the box it grows to
+    const box = cardBox(data.card, 390, data.textScale);
+    const limit = data.textScale ? box.grownHeight : box.height;
+    await p.evaluate((t) => window.xbnFixture.set({ text: t }), data.textScale ? 'large' : '');
     // an auto card's box is its bound: drawn as tall as the tallest card
-    await p.evaluate((b) => window.xbnFixture.card(b), { w: box.width + 16, h: box.height + 16 });
+    await p.evaluate((b) => window.xbnFixture.card(b), { w: box.width + 16, h: limit + 16 });
     await p.evaluate((ms) => window.xbnFixture.now(ms), Date.parse(data.now ?? '2026-09-21T14:13:20Z'));
     await p.evaluate((t) => window.xbnFixture.load(t), tree);
     const h = await p.evaluate(() => {
@@ -76,13 +83,13 @@ test('the reference renderer\'s card heights are the file\'s (fits or clips alik
       return root ? root.getBoundingClientRect().height : 0;
     });
     const content = Math.round(h);
-    const row = { card: data.card, box: box.height, content, fits: content <= box.height };
+    const row = { card: data.card, ...(data.textScale ? { textScale: data.textScale } : {}), box: limit, content, fits: content <= limit };
     out[name] = row;
     const want = old.cards[name];
     if (!update && want) {
       if (!within(content, want.content, old.tolerance)) bad.push(`${name}: ${content} pt, the file says ${want.content}`);
       // fits or clips alike — but within a few points of its box either way is the same card
-      if (row.fits !== want.fits && Math.abs(content - box.height) > old.tolerance.edge) bad.push(`${name}: ${row.fits ? 'fits' : 'clips'} its ${box.height} pt box, the file says ${want.fits ? 'fits' : 'clips'}`);
+      if (row.fits !== want.fits && Math.abs(content - limit) > old.tolerance.edge) bad.push(`${name}: ${row.fits ? 'fits' : 'clips'} its ${limit} pt box, the file says ${want.fits ? 'fits' : 'clips'}`);
     }
   }
   await ctx.close();
@@ -94,4 +101,75 @@ test('the reference renderer\'s card heights are the file\'s (fits or clips alik
     return;
   }
   assert.deepEqual(bad, []);
+});
+
+// The tiles xbin ships with a card (the scaffold, the templates, the
+// examples): each fixture of a shipped card imports the tile's own module,
+// so its tile is the one whose files it names.
+const shippedTile = (name) => {
+  const m = /from '\.\.\/\.\.\/\.\.\/([^']+)'|import '\.\.\/\.\.\/\.\.\/([^']+)'/.exec(readFileSync(join(FIX, name, 'native.js'), 'utf8'));
+  const file = m?.[1] ?? m?.[2];
+  if (!file) return null;
+  let dir = join(ROOT, file, '..');
+  while (dir.startsWith(ROOT) && dir !== ROOT && !existsSync(join(dir, 'xbin.json'))) dir = join(dir, '..');
+  return existsSync(join(dir, 'xbin.json')) ? dir : null;
+};
+// jsonc(text) → the manifest's JSON without its comments (xbin.json is JSONC)
+const jsonc = (text) => {
+  let out = '', i = 0, str = false;
+  while (i < text.length) {
+    const c = text[i], d = text[i + 1];
+    if (str) { out += c; if (c === '\\') { out += d ?? ''; i += 2; continue; } if (c === '"') str = false; i++; continue; }
+    if (c === '"') { str = true; out += c; i++; continue; }
+    if (c === '/' && d === '/') { while (i < text.length && text[i] !== '\n') i++; continue; }
+    if (c === '/' && d === '*') { i = text.indexOf('*/', i + 2); i = i < 0 ? text.length : i + 2; continue; }
+    out += c; i++;
+  }
+  return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1'));
+};
+const specOf = (b) => (b && b.span ? `${b.span}x${b.rows}` : null);
+
+// What `bx lint --native` checks against a live workspace, here against
+// each card's fixture data: every shipped card at its proposed size, its min
+// and its max (the manifest's "mobile".card) fits its box at the default
+// text size — a card that clips at a size it declares is what the lint
+// exists to stop us shipping. One fixture per tile (its base one), run
+// without its interactions at each size, drawn by the reference renderer.
+test('every shipped card fits each size its manifest declares (as bx lint --native checks)', { skip }, async () => {
+  installHooks();
+  const byTile = new Map();
+  for (const name of cards()) {
+    if (/-(old-kit|large|small|wide|refused)$/.test(name)) continue;
+    const dir = shippedTile(name);
+    if (dir && !byTile.has(dir)) byTile.set(dir, name);
+  }
+  assert.ok(byTile.size >= 8, `shipped cards found: ${[...byTile.keys()].map((d) => relative(ROOT, d))}`);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'UTC', locale: 'en-US' });
+  const p = await ctx.newPage();
+  await p.goto(`${base}/vendor/xb/fixture.html`);
+  await p.waitForFunction(() => window.xbnFixture);
+  const clips = [];
+  for (const [dir, name] of byTile) {
+    const m = jsonc(readFileSync(join(dir, 'xbin.json'), 'utf8')).mobile?.card;
+    const specs = [...new Set([specOf(m) ?? '2x3', specOf(m?.min), specOf(m?.max)].filter(Boolean))];
+    for (const spec of specs) {
+      const fx = loadFixture(name);
+      const box = cardBoxOf(spec);
+      const r = await runNative({ ...fx.run, card: box, widget: box.span <= 2 ? 'small' : 'wide', steps: [], timeout: 60000 });
+      const tree = r.widget;
+      if (!tree?.root) { clips.push(`${name} at ${spec}: no card`); continue; }
+      await p.evaluate(() => window.xbnFixture.set({ text: '' }));
+      await p.evaluate((b) => window.xbnFixture.card(b), { w: box.width + 16, h: box.height + 16 });
+      await p.evaluate((ms) => window.xbnFixture.now(ms), fx.run.now);
+      await p.evaluate((t) => window.xbnFixture.load(t), tree);
+      const h = Math.round(await p.evaluate(() => {
+        const sr = document.querySelector('xb-view').shadowRoot;
+        const root = sr.querySelector('.loose > *') ?? sr.querySelector('.root > *');
+        return root ? root.getBoundingClientRect().height : 0;
+      }));
+      if (h > box.height + 4) clips.push(`${relative(ROOT, dir)} (${name}) at ${spec}: ${h} pt of content in a ${box.height} pt box`);
+    }
+  }
+  await ctx.close();
+  assert.deepEqual(clips, [], 'a shipped card clips at a size it declares');
 });

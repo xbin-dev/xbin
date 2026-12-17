@@ -23,6 +23,15 @@
 // again only when the backend says the card changed (on('changed'): its
 // TileChanged) or the screen is pulled — never on a timer. An app without
 // the kit's cards gets no widget from it: that app shows its standard card.
+//
+// The kit's second round (D350): a row is held to one line each
+// (titleLines, subtitleLines), its trailing time is the app's to keep
+// current (detailAt: how long it has waited, how long it has run), "Needs
+// you" is in the warning tone (valueTone), and at a large text size the
+// card lays out in the box it grows to (grownHeight) with each line
+// textScale taller — fewer rows, never clipped ones. An app before that
+// round does without the soft props (the runtime leaves them out): there
+// the words are clipped here, as before.
 // The sealed workspace agent is no tile on a screen: nothing here runs for it.
 import { html, widget, native, repeat, nothing } from '/vendor/xb-native.js';
 import { cachedApi, peekCached } from '/vendor/bx-kit.js';
@@ -51,35 +60,49 @@ function box() {
   if (b && b.span) return b;
   return native.widgetSize === 'wide' ? { span: 4, rows: 4, height: 156 } : { span: 2, rows: 3, height: 104 };
 }
-// the content's height in points: an auto card's is up to 8 rows (8·44 + 7·8, less the title bar and the inset)
-const roomOf = (b) => (b.rows === 'auto' ? 364 : Number(b.height) || 104);
+// the content's height in points: an auto card's is up to 8 rows (8·44 + 7·8, less the title bar and the inset);
+// at a large text size the box the card grows to (grownHeight), where every line is `scale` taller
+const roomOf = (b) => Number(b.grownHeight) || (b.rows === 'auto' ? 364 : Number(b.height) || 104);
+const scaleOf = (b) => (Number(b.textScale) > 1 ? Number(b.textScale) : 1);
 
-// What each part costs, in points (a row with a second line, one without,
-// the counts' line, the gap between parts): a card is clipped, never
-// scrolled, so it draws only what fits — the rest is a tap away.
-const H = { row2: 62, row1: 44, head: 44, gap: 8, notice: 48 };
+// What each part costs, in points at the default text size (a row with a
+// second line, one without — the same in the app and the preview, held by
+// native/spec/card-heights.json — the counts' line, the gap between parts):
+// a card is clipped, never scrolled, so it draws only what fits — the rest
+// is a tap away.
+const ROW = { row2: 62, row1: 44, head: 52, gap: 8, notice: 48, line: 22 };
 
-// one line of words, at most n characters: a row's lines are clipped here,
-// so a row is one line tall or two, never three (the kit's row has no line
-// limit of its own); n follows the card's width (about 8 points a character)
+// one line of words: the app holds a row to one line (titleLines,
+// subtitleLines: rev 3); an app before it gets the words clipped here, at
+// about 8 points a character of the card's width, so a row is one line
+// tall or two there too, never three
 let fit = 40;
-const line = (s, n = fit) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
+let limits = true; // the app holds a row's lines itself (row rev 3)
+const line = (s, n = fit) => {
+  const t = String(s ?? '').replace(/\s+/g, ' ').trim();
+  return limits || t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`;
+};
+const at = (ms) => (Number(ms) > 0 ? Number(ms) : undefined); // a row's moment, or none
 
 // short: a small card's one line — the title alone, no glyph or tone mark (the width is the title's)
 const needRow = (n, short) => {
   const [words, icon, tone] = needOf(n);
   const sub = n.text || (n.agent ? `${n.agent}: ${words.toLowerCase()}` : words);
-  return short ? html`<row title=${line(n.title)} action=${{ open: n.open }}/>`
-    : html`<row title=${line(n.title)} subtitle=${line(sub)} icon=${icon} tone=${tone} action=${{ open: n.open }}/>`;
+  return short ? html`<row title=${line(n.title)} titleLines=${1} action=${{ open: n.open }}/>`
+    : html`<row title=${line(n.title)} subtitle=${line(sub)} titleLines=${1} subtitleLines=${1} detailAt=${limits ? at(n.at) : undefined}
+        icon=${icon} tone=${tone} action=${{ open: n.open }}/>`;
 };
 // what runs: its title, and the coding agent at work on it when one is (the glyph says it runs)
-const runRow = (r, short) => (short ? html`<row title=${line(r.title)} action=${{ open: r.open }}/>`
-  : html`<row title=${line(r.title, fit - (r.agent ? Math.ceil(r.agent.length * 1.2) + 3 : 0))} detail=${r.agent || nothing} icon="bolt" action=${{ open: r.open }}/>`);
-const lastRow = (l, short) => (short ? html`<row title=${line(l.title)} action=${{ open: l.open }}/>`
-  : html`<row title=${line(l.title)} subtitle=${line(l.text)} icon="check" tone="ok" action=${{ open: l.open }}/>`);
+// (its detail: the coding agent at work, else how long the turn has run — a moment the app keeps current)
+const runRow = (r, short) => (short ? html`<row title=${line(r.title)} titleLines=${1} action=${{ open: r.open }}/>`
+  : html`<row title=${line(r.title, fit - (r.agent ? Math.ceil(r.agent.length * 1.2) + 3 : 0))} titleLines=${1}
+      detail=${r.agent || nothing} detailAt=${r.agent || !limits ? undefined : at(r.at)} icon="bolt" action=${{ open: r.open }}/>`);
+const lastRow = (l, short) => (short ? html`<row title=${line(l.title)} titleLines=${1} action=${{ open: l.open }}/>`
+  : html`<row title=${line(l.title)} subtitle=${line(l.text)} titleLines=${1} subtitleLines=${1} detailAt=${limits ? at(l.at) : undefined}
+      icon="check" tone="ok" action=${{ open: l.open }}/>`);
 
 const counts = (c) => html`
-  <stat label="Needs you" value=${String(c.needs)} action=${{ open: c.needsTop[0]?.open ?? 'list' }}/>
+  <stat label="Needs you" value=${String(c.needs)} valueTone=${c.needs ? 'warn' : undefined} action=${{ open: c.needsTop[0]?.open ?? 'list' }}/>
   <stat label="Running" value=${String(c.running)} action=${{ open: c.runningTop[0]?.open ?? 'list' }}/>`;
 
 const newChat = (style = 'bordered') => html`<button style=${style} size="s" icon="pencil" action=${{ open: 'new' }}>New chat</button>`;
@@ -92,8 +115,14 @@ function paint() {
   }
   const c = card;
   const b = box();
-  // the characters a row's line holds: the content's width less the row's insets (and its glyph, on a wide card)
-  fit = Math.max(12, Math.floor(((Number(b.width) || (b.span <= 2 ? 167 : 358)) - (b.span <= 2 ? 36 : 64)) / 8));
+  limits = native.supports('row', 3);
+  // the characters a row's line holds: the content's width less the row's glyph (on a wide card) and its time
+  fit = Math.max(12, Math.floor(((Number(b.width) || (b.span <= 2 ? 167 : 358)) - (b.span <= 2 ? 8 : 64)) / 8));
+  // what each part costs at the reader's text size (the gap between parts stays)
+  // (from the largest sizes on, a row with a second line puts its time under its title: a third line)
+  const k = scaleOf(b);
+  const H = { row2: Math.ceil((ROW.row2 + (k >= 1.3 ? ROW.line : 0)) * k), row1: Math.ceil(ROW.row1 * k), head: Math.ceil(ROW.head * k),
+    gap: ROW.gap, notice: Math.ceil(ROW.notice * k) };
   const live = c.needs ? 'needs' : c.running ? 'work' : null;
   if (live !== shownLive) { shownLive = live; try { native.meta({ live }); } catch { /* an app before live marks */ } }
   const halted = c.halted ? html`<notice tone="warn" text="Halted: every run of this agent is stopped."/>` : nothing;
@@ -120,7 +149,7 @@ function paint() {
   for (const r of c.runningTop) { if (room < H.row1) break; runs.push(r); room -= H.row1; }
   const more = c.needs - needs.length + c.running - runs.length;
   const moreBtn = more > 0 && room >= H.row1 + H.row1 / 2;
-  if (moreBtn) room -= 32;
+  if (moreBtn) room -= Math.ceil(32 * k);
   const last = c.last && room >= H.row2 ? c.last : null;
   widget(html`<stack gap="s">
     ${halted}

@@ -1,0 +1,207 @@
+{
+ "about": "the scm-github card at 4 × 4 in an app that doesn't run links (`caps`: no `action.link`, D350's kit before its second round): each pull request's line opens its screen in the tile (`#pr=<owner>/<repo>/<n>`) as before — nothing unsupported",
+ "self": "apps/scm-github",
+ "card": "4x4",
+ "store": {
+  "api:/api/card": {
+   "etag": "\"g1\"",
+   "body": {
+    "mode": "user",
+    "configured": true,
+    "app": "acme-xbin",
+    "webhooks": "active",
+    "healthy": true,
+    "manager": false,
+    "signin": "done",
+    "login": "ada-codes",
+    "pulls": [
+     {
+      "repo": "acme/web",
+      "number": 142,
+      "title": "Retry the webhook delivery on a 502",
+      "url": "https://github.com/acme/web/pull/142",
+      "author": "ada-codes",
+      "draft": false,
+      "updated": 1789998500000,
+      "review": "required",
+      "checks": {
+       "state": "failure",
+       "passed": 5,
+       "total": 7,
+       "failing": [
+        "test (ubuntu)"
+       ]
+      }
+     },
+     {
+      "repo": "acme/api",
+      "number": 88,
+      "title": "Pin the Go toolchain to 1.26.3",
+      "url": "https://github.com/acme/api/pull/88",
+      "author": "ada-codes",
+      "draft": false,
+      "updated": 1789992800000,
+      "review": "approved",
+      "checks": {
+       "state": "success",
+       "passed": 6,
+       "total": 6
+      }
+     },
+     {
+      "repo": "acme/web",
+      "number": 139,
+      "title": "Dark mode for the settings page",
+      "url": "https://github.com/acme/web/pull/139",
+      "author": "ada-codes",
+      "draft": false,
+      "updated": 1789982000000,
+      "review": "changes",
+      "checks": {
+       "state": "pending",
+       "passed": 3,
+       "total": 6
+      }
+     },
+     {
+      "repo": "acme/infra",
+      "number": 31,
+      "title": "Rotate the staging certificates",
+      "url": "https://github.com/acme/infra/pull/31",
+      "author": "grace-h",
+      "draft": true,
+      "updated": 1789906400000,
+      "review": "",
+      "checks": {
+       "state": "none",
+       "passed": 0,
+       "total": 0
+      }
+     }
+    ],
+    "open": 5
+   }
+  }
+ },
+ "routes": {
+  "GET /api/apps/scm-github/api/card": [
+   {
+    "status": 304,
+    "headers": {
+     "ETag": "\"g1\""
+    }
+   }
+  ],
+  "GET /api/apps/scm-github/api/page": {
+   "json": {
+    "mode": "global",
+    "self": "apps/scm-github",
+    "manager": false,
+    "configured": true,
+    "app": {
+     "slug": "acme-xbin",
+     "installUrl": "https://github.com/apps/acme-xbin/installations/new",
+     "host": "github.com",
+     "deviceFlow": "on"
+    },
+    "events": {
+     "webhooks": "active",
+     "healthy": true,
+     "pollMinMs": 120000
+    }
+   }
+  }
+ },
+ "interactions": [
+  {
+   "select": "kv",
+   "type": "tap",
+   "payload": {
+    "index": 0
+   },
+   "target": "widget",
+   "note": "the failing pull request's line: the app opens the tile at #pr=acme/web/142"
+  }
+ ],
+ "expectActions": [
+  {
+   "kind": "open",
+   "ok": true,
+   "open": "pr=acme/web/142"
+  }
+ ],
+ "caps": {
+  "v": 1,
+  "renderer": "swiftui",
+  "app": "2.0 (120)",
+  "prims": {
+   "fragment": 1,
+   "nav": 1,
+   "screen": 2,
+   "toolbar": 2,
+   "section": 1,
+   "stack": 1,
+   "list": 2,
+   "row": 2,
+   "actions": 2,
+   "disclosure": 1,
+   "tabs": 1,
+   "tab": 1,
+   "sheet": 2,
+   "split": 3,
+   "spacer": 1,
+   "divider": 1,
+   "text": 1,
+   "markdown": 1,
+   "image": 1,
+   "icon": 1,
+   "badge": 1,
+   "notice": 1,
+   "progress": 1,
+   "chart": 1,
+   "code": 1,
+   "empty": 1,
+   "button": 3,
+   "toggle": 2,
+   "field": 1,
+   "picker": 2,
+   "menu": 2,
+   "transcript": 3,
+   "message": 2,
+   "thinking": 2,
+   "toolcard": 2,
+   "approval": 1,
+   "question": 2,
+   "plan": 2,
+   "diff": 1,
+   "activity": 1,
+   "step": 1,
+   "composer": 2,
+   "card": 2,
+   "connection": 1,
+   "request": 3,
+   "session": 2,
+   "terminal": 1,
+   "canvas": 2,
+   "grid": 1,
+   "group": 1,
+   "stat": 1,
+   "kv": 1,
+   "meter": 1,
+   "time": 1,
+   "avatar": 1,
+   "stepper": 1,
+   "slider": 1,
+   "skeleton": 1
+  },
+  "features": [
+   "chart.area",
+   "markdown.tables",
+   "chart.donut",
+   "chart.stackedBar",
+   "widget",
+   "cards"
+  ],
+  "widgetSize": "wide"
+ }
+}

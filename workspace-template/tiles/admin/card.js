@@ -75,7 +75,13 @@ function paint() {
     <icon name=${ICON[a.level] || 'info'} tone=${TONE[a.level] || 'muted'}/><text style="footnote" lines=${lines}>${a.message}</text></stack>`;
   const first = c.deleted[0];
   if (box.span <= 2) {
-    widget(html`<stack gap="s">${alerts}
+    // three rows hold the count and the worst alert's two lines: the count in
+    // its tone (valueTone, D350's second round), the alert's glyph and the
+    // title bar's mark say it needs you, so the count's words go
+    // (two rows: the count in its tone alone)
+    const tight = rows <= 2 || (rows === 3 && c.alerts[0]);
+    const tone = warns.some((a) => TONE[a.level] === 'danger') ? 'danger' : warns.length ? 'warn' : undefined;
+    widget(html`<stack gap="s">${tight ? html`<stat label="Alerts" value=${c.alerts.length} valueTone=${tone} action=${{ web: '' }}/>` : alerts}
       ${rows >= 3 && c.alerts[0] ? alertLine(c.alerts[0], rows >= 4 ? 3 : 2)
         : rows >= 3 && c.off.length ? html`<text style="footnote" tone="muted" lines="2">${n(c.off.length, 'tile switched off', 'tiles switched off')}</text>` : nothing}
     </stack>`);

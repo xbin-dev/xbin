@@ -32,10 +32,11 @@ Day defaults to today. In order: all-day events first, then by time.
 
 Today's events (the ones already past too: a reader decides what has
 passed) and the next days', `days` days in all (1–14, default 7), in order,
-at most 20. What the tile's card on the xbin app shows.
+at most 20, and `slot`: when `POST /events/quick` would hold an event now
+(ms since the epoch). What the tile's card on the xbin app shows.
 
 ```json
-{"day":"2026-07-02","days":7,"zone":"UTC","events":[{"id":"2026-07-02/17513…","day":"2026-07-02","time":"09:30","title":"standup","at":1782984600000}]}
+{"day":"2026-07-02","days":7,"zone":"UTC","events":[{"id":"2026-07-02/17513…","day":"2026-07-02","time":"09:30","title":"standup","at":1782984600000}],"slot":1782986400000}
 ```
 
 ### POST /events — role: writer
@@ -48,12 +49,15 @@ and open views refresh.
 
 ### POST /events/quick — role: writer
 
-Body (optional): `{"title":"…","in":30}`. An event at a time the backend
-picks: `in` minutes from now (5–720), else the next free full or half hour
-at least 10 minutes away (a slot an event already starts at is passed over,
-so a second tap holds the next) — today, or tomorrow past midnight; titled `title`
-(default `"Hold"`). Otherwise as `POST /events`. The card's **Hold next
-slot** sends it: a card drawn from a kept copy never replays a stale time.
+Body (optional): `{"title":"…","in":30,"at":1782986400000}`. An event at a
+time the backend picks: `in` minutes from now (5–720), else `at` — the
+`slot` the card showed — while it is still a free full or half hour at
+least 10 minutes away, else the next free full or half hour at least 10
+minutes away (a slot an event already starts at is passed over, so a
+second tap holds the next) — today, or tomorrow past midnight; titled
+`title` (default `"Hold"`). Otherwise as `POST /events`. The card's **Hold
+14:30** sends it with the slot it shows: a card drawn from a kept copy
+never holds a time that has passed.
 
 ## The card and the native view
 
@@ -61,9 +65,10 @@ slot** sends it: a card drawn from a kept copy never replays a stale time.
 `#new`, a new event's form, and `#day=YYYY-MM-DD`, that day's events, are
 inner screens pushed over it). `card.js` is its card on the app's mobile
 screens (`"mobile"` in `xbin.json`, docs/native.md §The control kit): the
-next event and how soon, the later ones (each opening its day), **New
-event** (`#new`) and **Hold next slot** (`POST /events/quick`) — four
-columns by four rows, from two columns by three up to full width.
+next event and how soon, the later ones as a schedule (each opening its
+day), **New event** (`#new`) and **Hold 14:30** (`POST /events/quick`,
+the next free slot in the reader's own clock) — four columns by four rows,
+from two columns by three up to full width.
 
 ## Bus topics — resource `res:apps/calendar/bus` (role: reader to subscribe)
 

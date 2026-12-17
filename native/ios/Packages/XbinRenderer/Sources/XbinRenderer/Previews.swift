@@ -103,8 +103,11 @@ public struct XbinFixturePreview: View {
 #Preview("tile-counter-card-small") { XbinFixturePreview("tile-counter-card-small") }
 #Preview("tile-agent-card") { XbinFixturePreview("tile-agent-card") }
 #Preview("tile-agent-card-small") { XbinFixturePreview("tile-agent-card-small") }
+#Preview("tile-agent-card-large") { XbinFixturePreview("tile-agent-card-large") }
+#Preview("tile-agent-card-old-kit") { XbinFixturePreview("tile-agent-card-old-kit") }
 #Preview("tile-calendar-card") { XbinFixturePreview("tile-calendar-card") }
 #Preview("tile-calendar-card-small") { XbinFixturePreview("tile-calendar-card-small") }
+#Preview("tile-calendar-card-old-kit") { XbinFixturePreview("tile-calendar-card-old-kit") }
 #Preview("tile-email-card") { XbinFixturePreview("tile-email-card") }
 #Preview("tile-email-card-small") { XbinFixturePreview("tile-email-card-small") }
 #Preview("tile-email-card-refused") { XbinFixturePreview("tile-email-card-refused") }
@@ -112,6 +115,7 @@ public struct XbinFixturePreview: View {
 #Preview("tile-coding-sandbox-card-small") { XbinFixturePreview("tile-coding-sandbox-card-small") }
 #Preview("tile-scm-github-card") { XbinFixturePreview("tile-scm-github-card") }
 #Preview("tile-scm-github-card-small") { XbinFixturePreview("tile-scm-github-card-small") }
+#Preview("tile-scm-github-card-old-kit") { XbinFixturePreview("tile-scm-github-card-old-kit") }
 #Preview("tile-messaging-bridge-card") { XbinFixturePreview("tile-messaging-bridge-card") }
 #Preview("tile-messaging-bridge-card-small") { XbinFixturePreview("tile-messaging-bridge-card-small") }
 #Preview("tile-starter-card") { XbinFixturePreview("tile-starter-card") }

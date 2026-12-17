@@ -121,6 +121,8 @@ function start() {
   const scale = textScaleOf(q);
   if (q.get('text') === 'large' || (scale ?? 1) > 1.2) view.text = 'large';
   const grown = cbox && scale && card.rows !== 'auto' ? kitCardBox(card, screenW, scale) : null;
+  // an auto card's bound: 8 rows, grown by whole rows at a large text size as any card is
+  const autoMax = cbox && scale ? kitCardBox(card, screenW, scale).grownHeight + 2 * GRID.inset : rowsHeight(GRID.maxRows) - GRID.title;
   const strip = document.createElement('div');
   strip.id = 'xbn-strip';
   document.body.append(view, strip);
@@ -230,7 +232,7 @@ function start() {
     const sr = widgetView.renderRoot;
     const root = sr?.querySelector('.loose > *') ?? sr?.querySelector('.root > *');
     const content = state === 'widget' && root ? Math.ceil(root.getBoundingClientRect().height + 2 * GRID.inset) : 0;
-    if (card.rows === 'auto') cardEl.style.height = `${Math.max(rowsHeight(1) - GRID.title, Math.min(content || cbox.bodyH, rowsHeight(GRID.maxRows) - GRID.title))}px`;
+    if (card.rows === 'auto') cardEl.style.height = `${Math.max(rowsHeight(1) - GRID.title, Math.min(content || cbox.bodyH, autoMax))}px`;
     cardEl.querySelector('.xbn-none')?.remove();
     if (state !== 'widget') {
       const none = document.createElement('div');

@@ -616,7 +616,8 @@ A card of the app's mobile screens (D350) is the tile's **widget tree**
   content's points) — `XbinCardGrid.box(span:rows:screenWidth:textScale:)`,
   `kit-format.js` `cardBox(spec, width, textScale)`, `kit-vectors.json`
   `cards` — and the app sends `xbn.card(box)` again when the reader changes
-  their text size.
+  their text size. An `auto` card's bound grows the same way: 8 rows at the
+  default size, `grownRows(8)` at a larger one (its `grownHeight`).
 - **its metrics**: a row outside a list and a card group is at least 44 pt
   tall, its text 10 pt from top and bottom, with no side padding on a card
   (XbinRendererModel `XbinRowMetrics`); each card fixture's content height

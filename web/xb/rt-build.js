@@ -19,6 +19,8 @@ import { timeText, fillTime } from '/vendor/xb/kit-format.js';
 // §8): the runtime writes the words into the prop that app does draw —
 // fixed when rendered, as a tile would have written them — [the moment, its
 // format, the prop it lands in, the default format, into a `{time}` slot].
+// localeHour12() → whether the runtime's locale reads a 12-hour clock
+const localeHour12 = () => { try { return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 === true; } catch { return false; } };
 const TIME_FALLBACK = {
   row: [['detailAt', 'detailFormat', 'detail', 'relative', false], ['titleAt', 'titleFormat', 'title', 'time', true]],
   button: [['labelAt', 'labelFormat', 'label', 'time', true]],
@@ -298,7 +300,10 @@ class Builder {
   timeFallback(tag, props, soft) {
     for (const [at, format, into, dflt, slot] of TIME_FALLBACK[tag]) {
       if (soft[at] === undefined) continue;
-      const words = timeText({ at: soft[at], format: soft[format], hour12: soft.hour12 }, Date.now(), undefined, undefined, dflt);
+      // the clock: the tile's, else the locale's choice of 12 or 24 hours on
+      // the kit's own clock ("3:30 PM", "15:30": the same words on every ICU)
+      const hour12 = typeof soft.hour12 === 'boolean' ? soft.hour12 : localeHour12();
+      const words = timeText({ at: soft[at], format: soft[format], hour12 }, Date.now(), undefined, undefined, dflt);
       if (slot) { if (typeof props[into] === 'string') props[into] = fillTime(props[into], words); } else if (props[into] === undefined) props[into] = words;
     }
   }

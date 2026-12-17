@@ -1,6 +1,6 @@
 {
  "about": "a tile written for the kit's second round in an app with D350's kit but before it (caps: row rev 2, stat and time rev 1, button rev 3, no agenda, no action.link): its soft props are left out — line limits, a value's tone — and the moments it can't format arrive as the runtime's words (the row's trailing time, the title's and the label's {time}); nothing is unsupported, so that app draws its card as before",
- "card": "4x4",
+ "card": "4xauto",
  "caps": {
   "v": 1,
   "renderer": "swiftui",

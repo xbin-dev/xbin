@@ -39,9 +39,12 @@ import XbinRendererModel
         for name in try set.names() {
             guard let box = try XbinFixtures.cardBox(name, in: set) else { continue }
             let want = try #require(cards[name], "\(name): not in card-heights.json (UPDATE_CARD_HEIGHTS=1 node --test hack/xb-card-heights.test.mjs)")
-            let content = Self.contentHeight(try XbinFixtures.store(name, in: set), box: box, now: try XbinFixtures.now(name, in: set))
+            // a fixture at a text size (its textScale): drawn at xxxLarge, in the box the card grows to
+            let large = want["textScale"] != nil
+            let content = Self.contentHeight(try XbinFixtures.store(name, in: set), box: box, now: try XbinFixtures.now(name, in: set),
+                                             type: large ? .xxxLarge : .large)
             let h = content.rounded()
-            let limit = box.height ?? 0
+            let limit = large ? (want["box"]?.doubleValue ?? 0) : (box.height ?? 0)
             let fits = h <= limit
             measured[name] = ["content": .double(h), "box": .double(limit), "fits": .bool(fits)]
             let w = want["content"]?.doubleValue ?? 0
@@ -60,15 +63,15 @@ import XbinRendererModel
 
     /// The tree's height laid out at the card's content width, unclipped
     /// (its ideal height), at the default text size.
-    static func contentHeight(_ store: TreeStore, box: NativeCardBox, now: Date) -> Double {
+    static func contentHeight(_ store: TreeStore, box: NativeCardBox, now: Date, type: DynamicTypeSize = .large) -> Double {
         let view = XbinTreeView(store: store, send: { _ in }, options: XbinRenderOptions(card: box, now: now))
             .frame(width: CGFloat(box.width ?? 0))
             .fixedSize(horizontal: false, vertical: true)
             .environment(\.locale, Locale(identifier: "en_US"))
-            .environment(\.dynamicTypeSize, .large)
+            .environment(\.dynamicTypeSize, type)
         let controller = UIHostingController(rootView: view)
         controller.safeAreaRegions = []
-        controller.traitOverrides.preferredContentSizeCategory = .large
+        controller.traitOverrides.preferredContentSizeCategory = UIContentSizeCategory(type)
         let size = controller.sizeThatFits(in: CGSize(width: CGFloat(box.width ?? 0), height: .greatestFiniteMagnitude))
         return Double(size.height)
     }

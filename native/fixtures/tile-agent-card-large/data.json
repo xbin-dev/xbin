@@ -1,0 +1,76 @@
+{
+ "about": "the agent template's card at its 4 × 4 at the largest text size before the accessibility ones (`textScale` 1.353): it lays out in the box it grows to (6 rows: `grownHeight` 260) with every line that much taller — the counts and the two needs that fit, none clipped (at the default size the same card holds one)",
+ "self": "apps/agent",
+ "now": 1790000000000,
+ "card": "4x4",
+ "store": {
+  "api:/card": {
+   "etag": "\"c1\"",
+   "body": {
+    "needs": 3,
+    "needsTop": [
+     {
+      "run": 41,
+      "open": "c=41",
+      "title": "Release notes for v2.14",
+      "reason": "question",
+      "text": "Which branch should I tag: main or release/2.14?",
+      "at": 1789999820000
+     },
+     {
+      "run": 38,
+      "open": "c=39",
+      "title": "Migrate the billing tables",
+      "reason": "approval",
+      "text": "Run psql against db-2 (it writes)",
+      "at": 1789999400000
+     },
+     {
+      "run": 35,
+      "open": "c=35",
+      "title": "Fix the flaky upload test",
+      "reason": "login",
+      "text": "Claude Code needs you to sign in.",
+      "at": 1789998000000,
+      "agent": "Claude Code"
+     }
+    ],
+    "running": 2,
+    "runningTop": [
+     {
+      "run": 44,
+      "open": "c=44",
+      "title": "Summarise this week's incidents",
+      "at": 1789999700000
+     },
+     {
+      "run": 43,
+      "open": "c=43",
+      "title": "Refactor the session store",
+      "at": 1789999100000,
+      "agent": "Codex"
+     }
+    ],
+    "last": {
+     "run": 40,
+     "open": "c=40",
+     "title": "Why did the nightly build fail?",
+     "text": "Root cause: the cache volume on ci-3 filled up at 02:10, so the build could not write its artefacts. I cleared it and re-ran the job, which passed.",
+     "at": 1789996400000
+    },
+    "halted": false
+   }
+  }
+ },
+ "routes": {
+  "GET /api/apps/agent/card": {
+   "status": 304,
+   "headers": {
+    "ETag": "\"c1\""
+   }
+  }
+ },
+ "interactions": [],
+ "expectActions": [],
+ "textScale": 1.353
+}

@@ -1,0 +1,162 @@
+{
+ "about": "the agent template's card in an app with D350's kit but before its second round (`caps`: row rev 2, stat rev 1): the card clips its rows' words itself and the soft props are left out — no line limits, no time the app keeps, no tone on Needs you — nothing unsupported, the card as it was",
+ "self": "apps/agent",
+ "now": 1790000000000,
+ "card": "4xauto",
+ "store": {
+  "api:/card": {
+   "etag": "\"c1\"",
+   "body": {
+    "needs": 3,
+    "needsTop": [
+     {
+      "run": 41,
+      "open": "c=41",
+      "title": "Release notes for v2.14",
+      "reason": "question",
+      "text": "Which branch should I tag: main or release/2.14?",
+      "at": 1789999820000
+     },
+     {
+      "run": 38,
+      "open": "c=39",
+      "title": "Migrate the billing tables",
+      "reason": "approval",
+      "text": "Run psql against db-2 (it writes)",
+      "at": 1789999400000
+     },
+     {
+      "run": 35,
+      "open": "c=35",
+      "title": "Fix the flaky upload test",
+      "reason": "login",
+      "text": "Claude Code needs you to sign in.",
+      "at": 1789998000000,
+      "agent": "Claude Code"
+     }
+    ],
+    "running": 2,
+    "runningTop": [
+     {
+      "run": 44,
+      "open": "c=44",
+      "title": "Summarise this week's incidents",
+      "at": 1789999700000
+     },
+     {
+      "run": 43,
+      "open": "c=43",
+      "title": "Refactor the session store",
+      "at": 1789999100000,
+      "agent": "Codex"
+     }
+    ],
+    "last": {
+     "run": 40,
+     "open": "c=40",
+     "title": "Why did the nightly build fail?",
+     "text": "Root cause: the cache volume on ci-3 filled up at 02:10, so the build could not write its artefacts. I cleared it and re-ran the job, which passed.",
+     "at": 1789996400000
+    },
+    "halted": false
+   }
+  }
+ },
+ "routes": {
+  "GET /api/apps/agent/card": {
+   "status": 304,
+   "headers": {
+    "ETag": "\"c1\""
+   }
+  }
+ },
+ "interactions": [
+  {
+   "select": "button[label=\"New chat\"]",
+   "type": "tap",
+   "target": "widget",
+   "note": "the app opens the tile at #new"
+  }
+ ],
+ "expectActions": [
+  {
+   "kind": "open",
+   "ok": true,
+   "open": "new"
+  }
+ ],
+ "caps": {
+  "v": 1,
+  "renderer": "swiftui",
+  "app": "2.0 (120)",
+  "prims": {
+   "fragment": 1,
+   "nav": 1,
+   "screen": 2,
+   "toolbar": 2,
+   "section": 1,
+   "stack": 1,
+   "list": 2,
+   "row": 2,
+   "actions": 2,
+   "disclosure": 1,
+   "tabs": 1,
+   "tab": 1,
+   "sheet": 2,
+   "split": 3,
+   "spacer": 1,
+   "divider": 1,
+   "text": 1,
+   "markdown": 1,
+   "image": 1,
+   "icon": 1,
+   "badge": 1,
+   "notice": 1,
+   "progress": 1,
+   "chart": 1,
+   "code": 1,
+   "empty": 1,
+   "button": 3,
+   "toggle": 2,
+   "field": 1,
+   "picker": 2,
+   "menu": 2,
+   "transcript": 3,
+   "message": 2,
+   "thinking": 2,
+   "toolcard": 2,
+   "approval": 1,
+   "question": 2,
+   "plan": 2,
+   "diff": 1,
+   "activity": 1,
+   "step": 1,
+   "composer": 2,
+   "card": 2,
+   "connection": 1,
+   "request": 3,
+   "session": 2,
+   "terminal": 1,
+   "canvas": 2,
+   "grid": 1,
+   "group": 1,
+   "stat": 1,
+   "kv": 1,
+   "meter": 1,
+   "time": 1,
+   "avatar": 1,
+   "stepper": 1,
+   "slider": 1,
+   "skeleton": 1
+  },
+  "features": [
+   "chart.area",
+   "markdown.tables",
+   "chart.donut",
+   "chart.stackedBar",
+   "widget",
+   "cards"
+  ],
+  "widgetSize": "wide"
+ }
+}
