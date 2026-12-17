@@ -6610,3 +6610,21 @@ here: cut from the old end, never reword.
     setup-token's meters appear after a turn, Codex Business credits —
     the owner's checklist is in the keep folder
     (nx-usage/real-account-checklist.md).
+  - **The app (D359 and D360 on iOS, 2026-12-18).** The app draws the
+    device sign-in and the usage from the answers the web's cards use and
+    nothing else: the page and the code from the person's own
+    `…/signin/device` answer (never an event, a push or a log), the usage
+    from `GET /agent/usage` and the `agent-usage` event. The banner's one
+    button starts the sign-in and opens the sheet; closing the sheet
+    leaves it running. The page opens in Safari, never an in-app web view;
+    a page that is not the provider's is selectable text only. The code
+    view is privacy-sensitive and blurred while the scene is not active,
+    and Copy writes a local-only pasteboard entry that expires with the
+    code. Sign out of a CLI's own login runs its logout line, never
+    deletes a file. The header shows usage only once its session's agent
+    said it; while it has no key it asks again on load, on every
+    agent-usage event and on its minute tick, and a late "none" never
+    takes a key away. A session whose status is an error WITH a device
+    sign-in offered is not ended (xbind keeps it up for the sign-in). A
+    read of the dismissals that began before a change made on the device
+    is dropped (it put a dismissed line back).

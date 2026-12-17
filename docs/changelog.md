@@ -971,6 +971,28 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `scrub` job (listed in its jobs, retried, taken up again after a
   restart). It ran on its own, and a restart in the middle could leave the
   files full and the credential `live`. (API-projects.md)
+- xbin app (iOS): **Sign in with ChatGPT** (D359). A signed-out Codex
+  session's banner offers it first: one tap opens a sheet with the page
+  (a link, opened in Safari, only when it is ChatGPT's own page; else
+  text with xbin's warning), the code large with Copy code, how long it
+  has left, the CLI's warning and Cancel. The code is blurred while the
+  app isn't in front and copied only on a tap, to that device alone.
+  Settings → Coding agents names the home login with Sign out; the paste
+  form says who can have an `at-…` access token.
+- xbin app (iOS): **plan usage and the account** (D360). Settings →
+  Coding agents shows each coding agent's binding meter or "Plan limit
+  reached", and its page each sign-in's plan, account, meters with their
+  resets, what can't be shown and how old it is; "Show my account's
+  email" is per device. An agent screen shows the plan and the binding
+  meter, and "Plan limit reached" with when it resets.
+- xbin app (iOS), fixes: a notice line dismissed with its × no longer
+  comes back when a read of the dismissals was on its way; Home says "No
+  results" for a search that finds nothing (it was a blank page); a Codex
+  session kept up for its sign-in is no longer shown as ended once it
+  has signed in.
+- fix (scheduled jobs): the service's "settled" now waits for a run's
+  owner to be told — a reader could count a finished run before its
+  notification was sent.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
