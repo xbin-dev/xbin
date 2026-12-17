@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -327,5 +329,55 @@ func TestSnapshotWaitsForGitSteps(t *testing.T) {
 	release()
 	if locked() {
 		t.Fatal("the snapshot's release left the lock")
+	}
+}
+
+// A git step's end and a snapshot asked for now meet: the snapshot is
+// taken. The step's row said it ended before the worker let go of its
+// lock on the sandbox, and a snapshot claimed in between found the lock
+// held — it waited 30 s for a step that was over ("a workspace job runs in
+// it"; TestForkLeftoversDeleted timed out under load once). The step is
+// held at both sides of its end's write: before it (its row still says
+// running) and after.
+func TestSnapshotAtGitStepEnd(t *testing.T) {
+	for _, written := range []bool{false, true} {
+		t.Run(map[bool]string{false: "before", true: "after"}[written], func(t *testing.T) {
+			entered, let := make(chan struct{}), make(chan struct{})
+			var armed atomic.Bool
+			old := projStepEnd
+			projStepEnd = func(j *ProjectJob, w bool) {
+				if j.Kind == pjRefs && w == written && armed.CompareAndSwap(true, false) {
+					close(entered)
+					<-let
+				}
+			}
+			t.Cleanup(func() { projStepEnd = old }) // before the fixture: put back after its engine stops
+			fx := newP2Fix(t)
+			p, k, _ := readyTask(t, fx.projFix, nil)
+			d := fx.ag.db
+			var letOnce sync.Once
+			t.Cleanup(func() { letOnce.Do(func() { close(let) }) })
+			armed.Store(true)
+			if _, err := d.queueJob(p.ID, k.ID, "", pjRefs, "", 0); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-entered:
+			case <-time.After(30 * time.Second):
+				t.Fatalf("the refs step never ended: %s", jobsDump(d, p.ID))
+			}
+			if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/fork-base", p.ID), map[string]any{"now": true}); w.Code != 202 {
+				t.Fatalf("POST fork-base now: %d %s", w.Code, w.Body)
+			}
+			hwait(t, "the snapshot job's step", func() bool {
+				return len(d.jobsWhere(`WHERE project_id=? AND kind=? AND state IN ('done','failed','waiting')`, p.ID, pjSnapshot)) == 1
+			})
+			js := d.jobsWhere(`WHERE project_id=? AND kind=?`, p.ID, pjSnapshot)
+			if pp, _ := d.getProject(p.ID); js[0].State != pjDone || pp.ForkSnap == "" {
+				t.Fatalf("a snapshot at a git step's end: %s %q, base %q", js[0].State, js[0].Step, pp.ForkSnap)
+			}
+			letOnce.Do(func() { close(let) })
+			waitJobsDone(t, fx.projFix, p.ID)
+		})
 	}
 }

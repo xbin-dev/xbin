@@ -38,6 +38,7 @@ type projWorker struct {
 
 	mu      sync.Mutex
 	busy    map[int64]bool  // jobs running here
+	over    map[int64]bool  // of those, the ones whose work is over: their end being written (run)
 	locked  map[string]bool // sandboxes a git step is running in
 	pending bool            // live jobs other than fetches exist (the hold)
 	swept   time.Time
@@ -74,7 +75,7 @@ func (e *Engine) startProjects() {
 	projAgent.Store(e.ag)
 	projEngine.Store(e)
 	ctx, cancel := context.WithCancel(e.base)
-	w := &projWorker{e: e, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), busy: map[int64]bool{}, locked: map[string]bool{}}
+	w := &projWorker{e: e, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), busy: map[int64]bool{}, over: map[int64]bool{}, locked: map[string]bool{}}
 	projWorkers.Lock()
 	if old := projWorkers.m[e]; old != nil {
 		old.cancel()
@@ -357,12 +358,17 @@ func (w *projWorker) claim(j *ProjectJob) bool {
 
 // run runs one step of j and records what it said.
 func (w *projWorker) run(j *ProjectJob, key string) {
+	unlock := func() { // under w.mu, once
+		if key != "" {
+			delete(w.locked, key)
+			key = ""
+		}
+	}
 	defer func() {
 		w.mu.Lock()
 		delete(w.busy, j.ID)
-		if key != "" {
-			delete(w.locked, key)
-		}
+		delete(w.over, j.ID)
+		unlock()
 		w.mu.Unlock()
 		w.updateHold()
 		kickProjectWorker()
@@ -395,8 +401,28 @@ func (w *projWorker) run(j *ProjectJob, key string) {
 	if w.ctx.Err() != nil {
 		return // shutting down or fenced out: the next owner takes it up again
 	}
+	// Its work in the sandbox is over: the lock goes before the end is
+	// written, so nothing that reads the end (a snapshot asked for once it
+	// says done) finds the sandbox still held by it; over tells
+	// holdGitSteps that its row, still running until then, is no work there.
+	w.mu.Lock()
+	unlock()
+	if w.over != nil {
+		w.over[j.ID] = true
+	}
+	w.mu.Unlock()
+	if projStepEnd != nil {
+		projStepEnd(j, false)
+	}
 	w.finish(p, k, j, out, err)
+	if projStepEnd != nil {
+		projStepEnd(j, true)
+	}
 }
+
+// projStepEnd, when set (tests: nil in production), is called as a job's
+// step ends: before its end is written (written false), and after.
+var projStepEnd func(j *ProjectJob, written bool)
 
 // safeJob runs fn, a panic being its error.
 func safeJob(fn projectJobFunc, ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (out jobOutcome, err error) {
