@@ -33,6 +33,16 @@ struct ScreenView: View {
     /// The person may change it: their own, or an org's they may edit.
     private var editable: Bool { screen.map { $0.kind == .personal || $0.canEdit } ?? false }
 
+    /// The bar's title: the screen's icon (when `icon`), its name in one line
+    /// (narrowed to `scale` before it is cut) and the refreshing mark.
+    private func screenTitle(icon: Bool, scale: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            if icon, let i = screen?.icon { Text(verbatim: i).accessibilityHidden(true) }
+            Text(verbatim: screen?.name ?? "Screen").font(.headline).lineLimit(1).minimumScaleFactor(scale)
+            if let m = workspace.refreshMark { RefreshMark(state: m) }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             if sizeClass == .regular, !workspace.home.isEmpty {
@@ -46,10 +56,12 @@ struct ScreenView: View {
         .trackVerticalBar($verticalBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                HStack(spacing: 6) {
-                    if let icon = screen?.icon { Text(verbatim: icon).accessibilityHidden(true) }
-                    Text(verbatim: screen?.name ?? "Screen").font(.headline).lineLimit(1)
-                    if let m = workspace.refreshMark { RefreshMark(state: m) }
+                // a phone's bar between its buttons holds about ten letters: the
+                // icon goes first, then the name narrows a little, before it is cut
+                ViewThatFits(in: .horizontal) {
+                    screenTitle(icon: true, scale: 1)
+                    screenTitle(icon: false, scale: 1)
+                    screenTitle(icon: false, scale: 0.8)
                 }
             }
             if let s = screen, editable {
