@@ -508,6 +508,9 @@ var routeClasses = map[string]RouteClass{
 	"POST /term/sessions/{id}/cancel":                      Neutral,
 	"POST /term/sessions/{id}/permissions/{pid}":           Neutral,
 	"POST /term/sessions/{id}/elicitations/{eid}":          Neutral,
+	"POST /term/sessions/{id}/signin/device":               PrimaryOnly, // a session's device-code sign-in: its person's alone
+	"GET /term/sessions/{id}/signin/device":                PrimaryOnly,
+	"DELETE /term/sessions/{id}/signin/device":             PrimaryOnly,
 	"POST /term/sessions/{id}/options":                     Neutral,
 	"GET /term/sessions/{id}/events":                       Neutral,
 	"GET /term/sessions/{id}/log":                          Neutral,

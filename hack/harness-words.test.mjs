@@ -230,3 +230,20 @@ test('xbin Agent (D342): part of xbin — xbind\'s version, no update, no latest
   assert.equal(isShown({ harnesses: ['claude', 'xbin'] }, 'xbin'), true);
 });
 
+
+// Codex's own login in the person's home (GET /agent/signins ownLogin):
+// named — "ChatGPT, signed in in your home" when xbin saw it made by its
+// device code — before a saved key where it wins (it does for Codex: a CLI
+// that keeps its key in a file starts on its home's), after one otherwise.
+test('the Sign-in column names a home login', async () => {
+  const { signinChip: chip } = await import('../web/harness-words.js');
+  const row = { id: 'codex', name: 'Codex' };
+  const sig = (own, saved = []) => ({ harnesses: [{ id: 'codex', signins: saved, ownLogin: own }] });
+  assert.equal(chip(row, sig({ via: 'chatgpt', wins: true })).text, 'ChatGPT, signed in in your home');
+  assert.equal(chip(row, sig({})).text, 'Signed in in your home');
+  const saved = [{ id: 's1', name: 'Work', default: true }];
+  assert.equal(chip(row, sig({ via: 'chatgpt', wins: true }, saved)).text, 'ChatGPT, signed in in your home');
+  assert.equal(chip(row, sig({ via: 'chatgpt' }, saved)).text, 'Saved: Work');
+  assert.equal(chip(row, sig(undefined, saved)).text, 'Saved: Work');
+  assert.ok(!chip(row, sig({ via: 'chatgpt', wins: true })).title.includes('·'));
+});

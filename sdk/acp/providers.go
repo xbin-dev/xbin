@@ -35,11 +35,22 @@ type Provider struct {
 	// terminal where the agent runs (its $HOME keeps the login); it prints a
 	// URL or a code rather than opening a browser.
 	LoginCmd string `json:"-"`
+	// Logout is the shell line that signs the CLI's own login out of the
+	// $HOME it runs with ("" none known): what a client runs, in a session
+	// of the person's, to end a home login — the CLI's own act, never a
+	// file a host deletes.
+	Logout string `json:"-"`
 	// Signin is the sign-in a client can drive for a person without showing
 	// them a terminal (signin.go): the command and how to read its output.
 	// nil: none — the person signs in at a terminal (Login). Shared:
 	// read-only.
 	Signin *Signin `json:"signin,omitempty"`
+	// Device is the device-code sign-in the adapter runs itself, its page
+	// and code reaching the client as a url elicitation (device.go) — for
+	// a client that advertises url elicitations and keeps them private.
+	// The login lands where the CLI keeps it ($HOME, LoginFiles). nil: none.
+	// Shared: read-only.
+	Device *DeviceSignin `json:"device,omitempty"`
 	// Mint is a sign-in driven the same way that prints a long-lived
 	// credential instead of keeping a login in $HOME (Signin.Token says what
 	// it looks like): claude's `claude setup-token`. A client keeps it as
@@ -133,11 +144,20 @@ type Key struct {
 	Env   string `json:"env"`   // CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY, …
 	Label string `json:"label"` // for people: "Anthropic API key"
 	// Kind is "setup-token" (a token Mint prints, or one pasted that Prefix
-	// says is such) or "api-key".
+	// says is such), "api-key", or "access-token" (a ChatGPT workspace's
+	// at-… token for Codex).
 	Kind string `json:"kind"`
 	// Prefix: a pasted value that starts with it goes here (the first such
 	// in Keys wins); "" takes a value no prefix claims.
 	Prefix string `json:"prefix,omitempty"`
+	// Login is the CLI's own login that takes this credential on its stdin
+	// (codex login --with-access-token): a host that keeps the credential
+	// runs it once before the adapter starts, its home the session's private
+	// KeyHome directory, and gives the agent neither the variable nor the
+	// key through authenticate — the CLI reads the file its login wrote.
+	// The credential is in no process argument. nil: the variable (or
+	// authenticate, under KeyHome) carries it.
+	Login []string `json:"-"`
 }
 
 // KeyFor is the key of p's Keys a pasted value goes to: the first whose
@@ -162,6 +182,21 @@ func (p Provider) KeyFor(value string) (Key, bool) {
 // as ANTHROPIC_API_KEY.
 var claudeKeys = []Key{{Env: "CLAUDE_CODE_OAUTH_TOKEN", Label: "Claude subscription token (claude setup-token)", Kind: "setup-token", Prefix: "sk-ant-oat"},
 	{Env: "ANTHROPIC_API_KEY", Label: "Anthropic API key", Kind: "api-key"}}
+
+// codexDevice is codex-acp 2.15.0's chat-gpt-device-code, offered to a
+// client that advertises url elicitations: the app-server's device login
+// (codex 0.177.4), whose page is {issuer}/codex/device on the default
+// issuer https://auth.openai.com and whose code lives 15 minutes; its
+// warning is the CLI's own (`codex login --device-auth` prints it), and a
+// provider that hasn't switched device codes on for the account answers
+// "device code login is not enabled for this Codex server" (all read from
+// the pinned binary). The page and the code reach only the person who
+// asked (device.go).
+var codexDevice = &DeviceSignin{Method: "chat-gpt-device-code", Label: "Sign in with ChatGPT",
+	Page: "https://auth.openai.com/codex/device", TTL: 15 * 60,
+	Warn:    "Continue only if you started this login in Codex. If a website or another person gave you this code, cancel.",
+	Enable:  "Device-code sign-in is switched off for this ChatGPT account: switch it on in ChatGPT's security settings (a workspace's admin switches it on for a ChatGPT workspace), then try again.",
+	Refused: "device code login is not enabled"}
 
 // Mode is one of a provider's session modes.
 type Mode struct {
@@ -248,15 +283,28 @@ var catalog = []Provider{
 	// (seen live), agent handed each to the guardian (none reached the
 	// person). In a confined sandbox (InSandbox) its full access lifts only
 	// its own sandbox and asks nothing more, so that is where it starts and
-	// works there.
-	{ID: "codex", Name: "Codex", Driver: "acp", Argv: []string{"codex-acp"}, Login: "codex login",
+	// works there. Its Login is the device-code line, as LoginCmd: a client
+	// runs Login in a terminal on the tile (the Agent tab's "Use a terminal
+	// instead"), and a bare `codex login` waits for a browser to come back to
+	// the sandbox's own localhost, which the person's browser can't reach.
+	{ID: "codex", Name: "Codex", Driver: "acp", Argv: []string{"codex-acp"}, Login: "codex login --device-auth",
 		Modes: []Mode{{ID: "read-only", Name: "Ask for approval"}, {ID: "workspace-write", Name: "Workspace access"},
 			{ID: "agent", Name: "Approve for me"}, {ID: "agent-full-access", Name: "Full access", Explicit: true}},
 		DefaultMode: "read-only", Env: map[string]string{"NO_BROWSER": "1"},
-		LoginCmd: "codex login --device-auth", Bins: []string{"codex-acp", "codex"}, AutoMode: "agent",
+		LoginCmd: "codex login --device-auth", Logout: "codex logout", Bins: []string{"codex-acp", "codex"}, AutoMode: "agent",
+		Device: codexDevice,
 		// codex's app-server reads no CODEX_API_KEY at start: a key goes
 		// through authenticate, which writes it to auth.json (its file store)
-		Keys:       []Key{{Env: "CODEX_API_KEY", Label: "OpenAI API key", Kind: "api-key"}},
+		// and a ChatGPT workspace's access token (Business and Enterprise: an
+		// at-… token a workspace member makes on the admin console's Access
+		// tokens page, once its owner allows them) is read by no variable of
+		// the app-server's either (CODEX_ACCESS_TOKEN set, account/read
+		// still answers no account — 0.177.4, tried offline): the CLI's own
+		// `codex login --with-access-token` takes it on stdin, into the
+		// session's private CODEX_HOME
+		Keys: []Key{{Env: "CODEX_API_KEY", Label: "OpenAI API key", Kind: "api-key"},
+			{Env: "CODEX_ACCESS_TOKEN", Label: "ChatGPT workspace access token", Kind: "access-token", Prefix: "at-",
+				Login: []string{"codex", "login", "--with-access-token"}}},
 		AuthFile:   `${CODEX_HOME:-$HOME/.codex}/auth.json`,
 		KeyHome:    &KeyHome{Env: "CODEX_HOME", Dir: `$HOME/.codex`, File: "auth.json"},
 		LoginFiles: []string{`${CODEX_HOME:-$HOME/.codex}/auth.json`},

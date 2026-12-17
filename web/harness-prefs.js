@@ -36,6 +36,7 @@ import { personRows, signinChip, modeChoice, neverWords, OFF_WORDS } from '/vend
 import { signinsApi, kindWords, dayWords, expiryWords, whyNot, nextStep } from '/vendor/agent-signins.js';
 import { agentPrefs, credentialsChoice } from '/vendor/agent-prefs.js';
 import { announcePrefs } from '/vendor/harness-hidden.js';
+import { ownWords, signOutOwn } from '/vendor/agent-signin-own.js';
 import { SUB, subPrefsOf, subRows } from '/vendor/subagent-words.js';
 import { KEEP, keepOn, keepPatch, wsKeep } from '/vendor/keep-requests.js';
 import '/vendor/bx-agent-jobs.js'; // every tile's scheduled jobs of yours, under the coding agents (D346)
@@ -147,7 +148,13 @@ export class BxHarnessPrefs extends LitElement {
     if (!h) return html`<p class="bxs-note" data-signins-none>xbind keeps no sign-in for ${r.name}: it signs in on each tile${r.row.login ? html`, with <code>${r.row.login}</code> in a terminal there` : ''}.</p>`;
     const sm = this._sm, busy = !!this._busy, now = Date.now(), list = h.signins || [];
     const adding = sm.adding === r.id;
-    return html`${not ? html`<p class="bxs-note">${not}</p>` : nothing}
+    const own = h.ownLogin, ow = own ? ownWords(own, r.name) : null;
+    // the CLI's own login in the person's home (Codex's ChatGPT one): named, and signed out by the CLI's own logout in a session of theirs
+    const ownRow = own ? html`<p class="bxs-note" data-own-login><b>${ow.text}</b> <span>${ow.title}</span>
+      ${own.logout && own.tile ? html`<button class="quiet" data-own-logout ?disabled=${busy} title=${`runs ${own.logout} in a session of yours on ${own.tile}`}
+        @click=${() => this._sigAct(`logout:${r.id}`, () => signOutOwn(own.tile, own.logout), r.id)}>Sign out</button>`
+        : own.logout ? html`<span>Sign out with <code>${own.logout}</code> in a terminal on one of your tiles.</span>` : nothing}</p>` : nothing;
+    return html`${not ? html`<p class="bxs-note">${not}</p>` : nothing}${ownRow}
       ${list.length ? html`<div class="scroll-x"><table class="bxs-table sg" aria-label=${`Your saved ${r.name} sign-ins`}>
         <thead><tr><th>Name</th><th>Kind</th><th>Saved</th><th>Last used</th><th>Status</th><th class="act"><span class="vh">Actions</span></th></tr></thead>
         <tbody>${list.map((s) => {

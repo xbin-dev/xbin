@@ -521,8 +521,13 @@ func (m *Manager) signinTake(pl signinPlan, id, rel string, prov agent.Provider,
 			sp.Unset = append(sp.Unset, k.Env)
 		}
 	}
-	if k := prov.KeyHome; k != nil && cred.Kind == signins.KindAPIKey {
+	if k := prov.KeyHome; k != nil && (cred.Kind == signins.KindAPIKey || cred.Kind == signins.KindAccessToken) {
 		sp.KeyHome = &acp.SpawnKeyHome{Env: k.Env, Dir: k.Dir, File: k.File}
+		for _, key := range prov.Keys { // a credential the CLI's own login takes on stdin (an access token)
+			if key.Env == cred.Env && len(key.Login) > 0 {
+				sp.Login = append([]string(nil), key.Login...)
+			}
+		}
 	}
 	return ss, sp
 }
@@ -575,7 +580,7 @@ func (s *Session) signinCredential(m *Manager, prov agent.Provider, sp *acp.Spaw
 	c := &sdkacp.Credential{OnRefused: func(msg string) {
 		m.Signins.MarkRefused(ss.user, ss.id, strings.ReplaceAll(msg, secret, signinMask))
 	}}
-	if sp.KeyHome != nil || prov.ID == "gemini" { // an adapter that takes a key only through authenticate
+	if (sp.KeyHome != nil && len(sp.Login) == 0) || prov.ID == "gemini" { // an adapter that takes a key only through authenticate (a CLI login's credential is in its file)
 		c.APIKey = secret
 	}
 	return c

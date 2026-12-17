@@ -180,3 +180,28 @@ func TestRedactorLeavesTheRestAlone(t *testing.T) {
 		t.Fatal("no redactor: nothing changes")
 	}
 }
+
+// Codex's ChatGPT tokens (JWTs) and a ChatGPT workspace's access token
+// (at-…) are credential shapes: masked whole and split across pieces; a
+// hyphenated English phrase, an email's word "at", a base64 blob that isn't
+// a JWT are left alone.
+func TestRedactorMasksCodexTokenShapes(t *testing.T) {
+	jwt := "eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6ImZha2VAZXhhbXBsZS5pbnZhbGlkIn0.c2lnbmF0dXJlLWZha2UtZmFrZQ"
+	at := "at-FAKE0fake1FAKE2fake3FAKE4fake5"
+	for _, size := range []int{3, 7, 200} {
+		var evs []agent.Event
+		for _, c := range chunks(`{"id_token": "`+jwt+`", "token": "`+at+`"}`+"\ndone", size) {
+			evs = append(evs, agent.New(agent.EvToolUpdate, map[string]any{"id": "t9", "outputDelta": c}))
+		}
+		evs = append(evs, agent.New(agent.EvToolUpdate, map[string]any{"id": "t9", "status": "completed"}))
+		got := textOf(t, said(newRedactor(nil), evs...))
+		if strings.Contains(got, "eyJlbWFp") || strings.Contains(got, "FAKE0fake") || !strings.Contains(got, `"id_token": "`+shapeMask+`"`) || !strings.Contains(got, `"token": "`+shapeMask+`"`) {
+			t.Fatalf("pieces of %d: %q", size, got)
+		}
+	}
+	for _, plain := range []string{"look at-the-moment-of-truth-and-more-words", "meet at noon", "eyJ is how a JSON object starts in base64", "a.b.c"} {
+		if got := newRedactor(nil).mask(plain); got != plain {
+			t.Errorf("%q came out as %q", plain, got)
+		}
+	}
+}

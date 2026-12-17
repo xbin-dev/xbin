@@ -135,8 +135,25 @@ PATCH  /term/sessions/<id>        creator or admin (on a partitioned tile
 GET    /agent/providers?cwd=<tile>
                                    authenticated. cwd is optional. the coding agents this daemon
                                    runs: [{id,name,modes:[{id,name,explicit?}],
-                                   defaultMode,login,signin?,llm?,version?,
-                                   hidden?}] — version (D339): what a new
+                                   defaultMode,login,signin?,device?,llm?,
+                                   version?,hidden?}] — device (codex
+                                   today): the device-code sign-in the
+                                   coding agent's adapter runs itself, its
+                                   login landing in the session's home —
+                                   {method, label, page, ttl, warn, enable,
+                                   refused}: label the button ("Sign in
+                                   with ChatGPT"), page the provider's own
+                                   device page (the only page a client
+                                   shows as a link: https, that host
+                                   exactly, that path, no user part, query
+                                   or fragment), ttl a code's lifetime in
+                                   seconds, warn the CLI's own warning to
+                                   show beside the code, enable what to
+                                   say when the provider refuses device
+                                   codes (refused: the words, lower case,
+                                   in its refusal); started on a session by
+                                   POST /term/sessions/<id>/signin/device.
+                                   version (D339): what a new
                                    session of it runs, as people read it (its
                                    CLI's version: the workspace's managed
                                    release, else the base image's —
@@ -537,6 +554,45 @@ POST   /term/sessions/<id>/elicitations/<eid>
                                    form's values (an object keyed by the
                                    schema's properties) with accept; the
                                    first answer wins (404 after)
+POST   /term/sessions/<id>/signin/device
+                                   the session's own person, as themselves
+                                   (403 for an admin, view-as, their
+                                   workspace agent, a session's or a tile's
+                                   token, the root token). The coding
+                                   agent's device-code sign-in (Codex: Sign
+                                   in with ChatGPT; the provider's `device`
+                                   on GET /agent/providers, and the
+                                   status's login.device while this session
+                                   can run it): its adapter signs the CLI
+                                   in, the login lands in the session's
+                                   home → 202 {state: "waiting", device:
+                                   {url, code, message, link}, until} —
+                                   the page, the one-time code and whether
+                                   the page is the provider's own (show it
+                                   as a link only when link is true) are in
+                                   this answer alone: never in the
+                                   session's events, history, row or log.
+                                   Asked again while it waits, the same
+                                   code. 200 {state: "done"} (signed in
+                                   already) or {state: "failed", error,
+                                   refused} (refused: the provider has
+                                   device codes switched off — the
+                                   provider's device.enable says what to
+                                   do). Ends after the code's lifetime
+                                   (until), on DELETE, or with the session;
+                                   done, a session its agent refused to
+                                   open signed out opens (its status goes
+                                   idle, without the login) and says so in
+                                   a notice (info) — no page, no code
+GET    /term/sessions/<id>/signin/device
+                                   the session's own person. {state: none|
+                                   waiting|done|failed, device? (the person
+                                   who started it, while it waits), until?,
+                                   error?, refused?}
+DELETE /term/sessions/<id>/signin/device
+                                   the session's own person → ok: the
+                                   adapter cancels the login it started
+                                   (none under way: ok)
 GET    /term/sessions/<id>/events creator or admin. ?since=<seq> → {events,
                                    next, truncated}; ?follow=1 streams NDJSON
                                    from the cursor until the client or the
@@ -1129,7 +1185,7 @@ them apart by `hasOlder`.
 | `elicitation.resolved` | `{eid, action, by, content?}` — action: accept \| decline \| cancel (by `agent`: withdrawn); `content` the submitted values (with accept) |
 | `permission.resolved` | `{pid, optionId, by}` — by: `user:<id>`, `owner`, `auto` (a session rule), `cancel` |
 | `turn.end` | `{turn, stopReason, usage?:{used, size, cost?}, error?}` — stopReason: end_turn \| max_tokens \| max_turn_requests \| refusal \| cancelled \| error. `{stopReason, detached: true}` (no `turn`) is xbind's, not the agent's: the end of a turn the agent ran on its own — codex-acp answers a steer that lands just after its turn ended by starting one (`sdk/acp` `SteerStartedNewTurn`), and no prompt's answer reports its end. xbind follows it as a running turn (a `status` `running` after the steer; a status the agent's client restates as idle meanwhile is served as `running`, or `waiting_permission` while a request waits) and ends it once the agent has sent nothing for 5 s with no request waiting (`end_turn`), or at a cancel (`cancelled`); an idle `status` follows and the held messages go in |
-| `status` | `{status, detail?, modes?, currentMode?, options?, commands?, agent?, login?, usage?, title?, why?}` — status: starting \| idle \| running \| waiting_permission \| cancelling \| error \| exited; `why` (D329) rides the last status — `exited` — of a session whose coding agent ended before it answered xbin: xbind's sentence of how its process ended (an exit status, a signal, an OOM kill) and what it wrote — its first line, then its last lines, `…` between, each line stripped of terminal escapes and invisible characters, about 600 bytes — the words a prompt's refusal gives (`the agent did not start: …`), for the person who opened the session and sent nothing yet; never on a session whose start was over (any other end), and the tail page's `state.status` keeps it; `title` is the agent's own name for the session (ACP `session_info_update` — most adapters generate one after the first turn); it names a session that has no name yet (SessionInfo `name`, announced by a `term` `rename` event) — a name the user gave is kept; `modes` (the agent's available modes), `options` (its settings: `[{id, name, category, type, currentValue, options:[{value, name}]}]` — model, effort, …, in the agent's priority order) and `agent` (`{name, version}`) ride every `idle`; `options` also rides a status whenever a setting changes; `commands` (the agent's slash commands, `[{name, description?, hint?}]` — `hint` says what to type after the name; a command is sent as ordinary prompt text, `/name args`) rides a status when the agent advertises them and every `idle` after; `login` (`{needed:true, provider, command}`) rides every status while the agent reports it is signed out (an `_auth/status_update{kind:none}`) or a turn hit auth-required — the frontend shows a sign-in: the provider's guided one when `GET /agent/providers` gives it a `signin` (D178: a link to open and a code to paste, the CLI running in a terminal session no tab shows), else — and on request — `command` run in a shell terminal sharing the agent's home; an `error` names what to do (no login → the command to sign the CLI in from a terminal) `detail` says something of the status it came with (a failed turn's error on `error`, how the process ended on `exited`): a reader keeps it while that status stands — the same status again without one, a partial update, leaves it — and drops it when a status that differs arrives without one, so a failed turn's error is not shown beside the turn that runs next. |
+| `status` | `{status, detail?, modes?, currentMode?, options?, commands?, agent?, login?, usage?, title?, why?}` — status: starting \| idle \| running \| waiting_permission \| cancelling \| error \| exited; `why` (D329) rides the last status — `exited` — of a session whose coding agent ended before it answered xbin: xbind's sentence of how its process ended (an exit status, a signal, an OOM kill) and what it wrote — its first line, then its last lines, `…` between, each line stripped of terminal escapes and invisible characters, about 600 bytes — the words a prompt's refusal gives (`the agent did not start: …`), for the person who opened the session and sent nothing yet; never on a session whose start was over (any other end), and the tail page's `state.status` keeps it; `title` is the agent's own name for the session (ACP `session_info_update` — most adapters generate one after the first turn); it names a session that has no name yet (SessionInfo `name`, announced by a `term` `rename` event) — a name the user gave is kept; `modes` (the agent's available modes), `options` (its settings: `[{id, name, category, type, currentValue, options:[{value, name}]}]` — model, effort, …, in the agent's priority order) and `agent` (`{name, version}`) ride every `idle`; `options` also rides a status whenever a setting changes; `commands` (the agent's slash commands, `[{name, description?, hint?}]` — `hint` says what to type after the name; a command is sent as ordinary prompt text, `/name args`) rides a status when the agent advertises them and every `idle` after; `login` (`{needed:true, provider, command, device?}`) rides every status while the agent reports it is signed out (an `_auth/status_update{kind:none}`) or a turn hit auth-required — the frontend shows a sign-in: the provider's guided one when `GET /agent/providers` gives it a `signin` (D178: a link to open and a code to paste, the CLI running in a terminal session no tab shows), else — and on request — `command` run in a shell terminal sharing the agent's home; `device` (the provider's `device`, as on `GET /agent/providers`) while this session's adapter can run its device-code sign-in now — the client offers it first (`POST /term/sessions/<id>/signin/device`: the page and the code reach the person who asked in that answer alone, never an event); a session whose agent refused to open signed out stays up for it then (its status `error` with the login) instead of ending; an `error` names what to do (no login → the command to sign the CLI in from a terminal) `detail` says something of the status it came with (a failed turn's error on `error`, how the process ended on `exited`): a reader keeps it while that status stands — the same status again without one, a partial update, leaves it — and drops it when a status that differs arrives without one, so a failed turn's error is not shown beside the turn that runs next. |
 | `subagent` | `{id, toolCallId?, label, task?, harness, harnessName, state, needs?, turn, runsOn, why?, stop?, error?, answer?, files?, filesKnown}` — xbin's, not the agent's (D345): a sub-agent of this session, logged when it is started and each time it moves. `id` its session; `toolCallId` the `agent_spawn` call of this log that started it, when xbind could tell (a client draws that call as the sub-agent's card; without it, a card of its own where the first event is); `state`: `starting` \| `working` \| `needs` (it waits for its person: `needs` `question` \| `approval` \| `signin`) \| `idle` (its turn is over: the result is there) \| `error` \| `ended`; `runsOn`: `signin` (its person's saved sign-in) \| `connector` (the workspace's models), `why` why the sign-in isn't used where it was chosen; with a result, `stop` (the turn's stopReason; `ended`: the session ended first), `error`, `answer` (its first 600 characters), `files` (how many changed, with `filesKnown`). Later events of a sub-agent replace the earlier one's fields. A client that doesn't know the type skips it |
 | `gap` | `{before}` — only on a `?follow=1` stream: the cursor predated the log's ring; earlier events were dropped |
 | `queue` | `{items:[{id, text, files?, at}], sent?, dropped?, returned?, reason?}` — xbin's, not the agent's (D197): the messages held for the running turn's end after a change (`POST`/`DELETE …/queue`) — the whole list, replacing the last; `text` is a preview (200 characters), `files` the attachments' names. `sent` lists the ids that just went in as a prompt (its user `message.delta` follows); `dropped` counts held messages that went without being sent, with `reason` (the session ended; a prompt refused for good — a `notice` says so too); `returned` lists held messages of the person's workspace agent that were not delivered because the session was switched meanwhile to a mode that acts without asking — the one it reports, or one a client asked for that the agent hasn't answered yet (D250; `reason` says so, and a `notice`; that agent's compact read of its sessions carries them too) — the person's own held messages go in as ever. A client that doesn't know the type skips it |

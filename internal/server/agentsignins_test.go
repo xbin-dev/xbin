@@ -601,6 +601,12 @@ func TestSigninsTrustRoutes(t *testing.T) {
 	if hr := here(view(alice)); hr.Without != "own" {
 		t.Fatalf("with the tile's own login in her home: without = %q", hr.Without)
 	}
+	// Settings names the home login (ownLogin): hers, never another's; Claude's doesn't outrank a saved token
+	for _, h := range view(alice).Harnesses {
+		if (h.ID == "claude") != (h.OwnLogin != nil) || (h.OwnLogin != nil && (h.OwnLogin.Wins || h.OwnLogin.Via != "")) {
+			t.Fatalf("her %s row's home login: %+v", h.ID, h.OwnLogin)
+		}
+	}
 	// only her own session answers it
 	bearer := func(tok, method, path, body string) int {
 		r := httptest.NewRequest(method, "/api/xbin/agent/signins"+path, strings.NewReader(body))
