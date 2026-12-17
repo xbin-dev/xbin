@@ -692,6 +692,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   and reports as errors an action the app would refuse and a card entry
   the pack does not hold. [native.md](/docs/native.md) gains "Build a
   card", a walk-through on the starter template's card.
+- agent template, workspace agent: **"Summarise this trajectory" and "Ask
+  why the agent did this here"** in Diagnose context (D356) — an analysis
+  runs as the agent's own `analyst` class, on the model you pick and your
+  quota, within a budget it states before it starts. Its only tools read
+  the one trajectory; everything it reads of it is quoted as data, never
+  instructions to it. Every claim cites the request's exact words — a
+  sentence of the system prompt, a tool's description, a message, a tool
+  result — and the agent's backend checks every citation: one it cannot
+  find gets one repair round, then shows as "not supported by the
+  request". A long trajectory is read in windows by sub-runs within the
+  budget. Routes: `GET/POST /runs/{id}/trace/analyses`, `GET
+  …/analyses/{aid}`, `POST …/analyses/{aid}/stop` (API.md); a viewer
+  reads finished analyses, a participant starts one. Tile agent sessions
+  answer `unsupported` for analyses in this version. Trace protocol
+  (additive): `AnalysesPage.offer`, `AnalysisStarted.budget`,
+  `AnalysisSummary.progress` and `.used`, `AnalyseReq.findings`; debugger
+  kit revision 3 (`TraceSource.stopAnalysis`). `sdk/acp`:
+  `CheckTraceCite`, `TraceAnalystReads`, `TraceAnalystEmits`,
+  `VerifyTraceOverview`, `VerifyTraceAnswer`.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

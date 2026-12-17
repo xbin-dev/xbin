@@ -6359,3 +6359,18 @@ here: cut from the old end, never reword.
     there is searched for once, the model gets one round to repair what
     was rejected, and a claim left without a valid citation is shown as
     not supported by the request.
+  - **As built (the engine's own conversations).** The analyst is the
+    template engine's `analyst` class: a run of origin `analysis`, private
+    to the asker, hidden from every list, captured like any run and never
+    part of its target. Its tools are the SDK's `traj_*` reads of one
+    trajectory and one emit tool — defined once in `sdk/acp`, with the
+    citation check, so the engine and xbind's door use the same code.
+    What it reads of the target sits between per-analysis nonce markers
+    that the data cannot close. A long trajectory is read in windows of
+    about 50 calls picked by the host (at most 24, four at once), each by
+    a sub-run. A ceiling of calls and tokens is held at every model call
+    and said before the start. Rejected: map-reduce chosen by the model
+    (no bound on its cost); the model offer on `Head` (a catalogue fetch
+    on every poll). **Mine, not confirmed by the owner:** three analyses
+    running a person and two a conversation; 16 calls for a "why", 20 and
+    6 a window for an overview; 20 kept a conversation.
