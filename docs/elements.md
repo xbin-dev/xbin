@@ -1870,6 +1870,20 @@ through the ordinary routes, saying row by row what couldn't be (a wipe
 asked at once has no Undo). A link to a deleted tile says it was deleted,
 by whom, and until when it can be restored.
 
+**The iOS app** (where `GET /whoami` lists `tile-delete/1`) offers the same
+to a tile's managers in its long-press menu — **Disable…** (the shell's
+question, then `POST /lifecycle`) and **Delete…**, a sheet with the same
+plan, words and rules (the path typed without autocorrect or capitals, the
+red button never the default and never Return's, an admin's *Wipe now
+instead of in 7 days* with the path again) — then the same notice with
+**Undo** over the window. Settings has **Deleted tiles** for an admin and a
+tile manager: each record with who and when, its wipe's date and countdown
+and its state; Restore and its re-apply checklist (every row ticked, one
+button), and for an admin Postpone and Wipe now (the path typed). The
+recovery archive is the admin console's: the row opens its Deleted tiles on
+the web, signed in. A notification's `c/tiles/admin/#deleted=<id>` opens
+the app's screen on that record.
+
 What a tile sees: nothing of its own changes until it is deleted; then its
 frames get the bare `reload` and it is gone (a direct URL to it answers
 404); the tiles that were bound to it, or granted it, get `grants` events
