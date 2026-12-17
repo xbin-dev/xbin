@@ -643,6 +643,7 @@ func signinSummary(d *DB, h *HarnessConfig, hs *harnessSession) map[string]any {
 func signinRoutes() []routeDef {
 	return []routeDef{
 		{"GET /prefs/harness-signins", needAny, handleSignins},
+		{"GET /prefs/harness-usage", needAny, handleHarnessUsage}, // its sandboxes' account and plan usage (harness_usage.go)
 		{"POST /prefs/harness-signins", needAny, handleNewSignin},
 		{"PUT /prefs/harness-signins/{id}", needAny, handlePutSignin},
 		{"DELETE /prefs/harness-signins/{id}", needAny, handleForgetSignin},
