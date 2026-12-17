@@ -11,9 +11,11 @@ import XCTest
 /// shell, removed after — and its scripts move the windows (`quota 85`) or
 /// use them up (`quota-out`: the turn refused -32003). No real account.
 ///
-/// - test01: the agent screen's header — the plan, the meter that binds, a
-///   warning, "Plan limit reached" and when it resets; Settings → Coding
-///   agents' row carries the limit.
+/// - test01: the agent screen's header — none while xbind answers "none" for
+///   the session (forced: -XbinUsageNoneUntilSends), then, asked again on the
+///   usage event, the plan and the meter that binds; a warning; "Plan limit
+///   reached" and when it resets; Settings → Coding agents' row carries the
+///   limit, the home login's row the account, and the email switch hides it.
 /// - test02: a saved Claude token (a setup-token): "Claude subscription" and
 ///   "usage appears after the first turn", no email.
 ///
@@ -63,27 +65,31 @@ final class XbinPlanUsageTests: XCTestCase {
         let e = try E2E(self)
         try await begin(e)
         let tile = try await homeWithAccount(e)
+        // xbind answers "none" for a session until its sign-in is settled: forced here (the web's pass does the
+        // same) — every ask answered "none" until the second message, then a turn that reports usage: the header
+        // must ask again on that event
+        e.app.launchArguments += ["-XbinUsageNoneUntilSends", "2"]
         e.launch()
         e.ensureWorkspace()
         e.newSession(tile, "Agent")
         e.sendToAgent("hello")
         XCTAssertTrue(e.containing("echo: hello").waitForExistence(timeout: 30), "a turn")
-
-        // the plan and the meter that binds (the weekly window, the fuller)
         let plan = any(e, "agent-usage-plan")
-        XCTAssertTrue(plan.waitForExistence(timeout: 30), "the header says the plan")
+        XCTAssertFalse(plan.waitForExistence(timeout: 5), "while xbind answers \"none\" for the session, no header")
+        e.sendToAgent("quota 64")
+        XCTAssertTrue(e.containing("quota: 64").waitForExistence(timeout: 30), "the script ran")
+        XCTAssertTrue(plan.waitForExistence(timeout: 20), "asked again on the usage event: the header says the plan")
         XCTAssertEqual(plan.label, "Claude Max")
-        let weekly = any(e, "usage-meter:seven_day")
-        XCTAssertTrue(weekly.waitForExistence(timeout: 10) && weekly.label.contains("42%"), "the meter that binds: \(weekly.label)")
+        let fiveHour = any(e, "usage-meter:five_hour")
+        XCTAssertTrue(fiveHour.waitForExistence(timeout: 10) && fiveHour.label.contains("64%"), "the meter that binds: \(fiveHour.label)")
+        XCTAssertTrue(fiveHour.label.contains("resets in"), "with its reset: \(fiveHour.label)")
         XCTAssertFalse(any(e, "agent-usage-header").label.contains("ada@example.test"), "no email in the header")
         e.shot("usage-01-header")
 
         // the 5-hour window at 85 %: it binds now, warned
         e.sendToAgent("quota 85")
         XCTAssertTrue(e.containing("quota: 85").waitForExistence(timeout: 30), "the script ran")
-        let fiveHour = any(e, "usage-meter:five_hour")
-        XCTAssertTrue(e.until(20) { fiveHour.exists && fiveHour.label.contains("85%") }, "the 5-hour window binds: \(fiveHour.label)")
-        XCTAssertTrue(fiveHour.label.contains("resets in"), "with its reset: \(fiveHour.label)")
+        XCTAssertTrue(e.until(20) { fiveHour.exists && fiveHour.label.contains("85%") }, "warned at 85 %: \(fiveHour.label)")
         e.shot("usage-02-warning")
 
         // used up: the turn refused, the header says the limit and when it resets

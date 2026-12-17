@@ -64,6 +64,8 @@ final class AgentScreenModel {
     /// Why the person's sign-in didn't go in (xbind's words, a 409's).
     var signInProblem: String?
     var restarting = false
+    /// Messages the person sent from this screen (the usage header's test knob counts them).
+    var sends = 0
     /// Files waiting to ride the next prompt (§13): photos, the camera, Files.
     var attachments: [PendingAttachment] = []
     /// The workspace's xbind takes messages while a turn runs (`POST …/queue`,
@@ -363,6 +365,7 @@ final class AgentScreenModel {
             Haptics.failed()
             return
         }
+        sends += 1
         suggested = nil // the person pressed Send: the words are theirs now
         if let sessionID { _ = workspace.takePendingDraft(session: sessionID) } // (nothing of it waits for a later screen)
         draft = ""
@@ -643,7 +646,7 @@ struct AgentScreen: View {
                 AgentSignInBanner(model: m, login: login, device: { deviceSheet = DeviceSignInOpen(m) }, terminal: { signingIn = true })
             }
             // the plan and the meter that binds, the person's own (D360)
-            if m.historyID == nil { AgentUsageHeader(workspace: workspace, session: m.sessionID, turn: m.state?.lastTurn ?? 0) }
+            if m.historyID == nil { AgentUsageHeader(workspace: workspace, session: m.sessionID, sends: m.sends) }
             // Agent output sits on the panel, a person's turns on the inset
             // panel (product-ui 8).
             AgentTranscriptList(model: m)

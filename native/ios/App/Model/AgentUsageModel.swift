@@ -53,7 +53,17 @@ final class AgentUsageModel {
     /// agent said, never one kept from before.
     private(set) var said: [String: Int] = [:]
 
-    /// One `agent-usage` event: its row, replaced whole.
+    /// `agent-usage` events heard: a header that has no key for its
+    /// session yet asks again on each.
+    private(set) var heard = 0
+
+    /// One `agent-usage` event (the person's own socket).
+    func hear(_ u: AgentUsage) {
+        heard += 1
+        apply(u)
+    }
+
+    /// A row said live: replaced whole.
     func apply(_ u: AgentUsage) {
         said[u.key, default: 0] += 1
         if rows[u.key] != u { rows[u.key] = u }

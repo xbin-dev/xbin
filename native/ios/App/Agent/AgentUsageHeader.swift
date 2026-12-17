@@ -9,15 +9,24 @@ import XbinRenderer
 /// /agent/usage?session=`), then that row's `agent-usage` events. Nothing on
 /// a session that isn't the person's own, in view-as, or before its agent
 /// said anything; never in a notification or a Live Activity.
+///
+/// xbind answers that route "none" until the session's sign-in is settled,
+/// moments after its id is known: while the header has no key it asks again
+/// — on its first load, on every `agent-usage` event and on its minute tick
+/// (web/agent-usage.js, the same rule); the newest ask answers, a "none"
+/// that comes back late never takes a key away, and another session clears
+/// the key first.
 struct AgentUsageHeader: View {
     let workspace: WorkspaceModel
     let session: String?
-    /// The session's last turn: a turn's end is when a coding agent reports.
-    var turn: Int = 0
+    /// The person's messages sent from this screen (only the test knob reads it).
+    var sends = 0
     @State private var key: String?
     /// The row's live count when the key was learnt: shown once said after
     /// that (or in the route's answer) — never a row kept from before.
     @State private var base = 0
+    /// Asks made; an answer counts only while its ask is the newest.
+    @State private var asks = 0
 
     var body: some View {
         let usage = workspace.usage
@@ -44,17 +53,35 @@ struct AgentUsageHeader: View {
                 .accessibilityIdentifier("agent-usage-header")
             }
         }
-        // the key once per session (and again after a turn, where none was known yet)
-        .task(id: "\(session ?? "")#\(key == nil ? turn : 0)") {
-            guard let s = session, key == nil, let k = await usage.key(forSession: s) else { return }
-            base = (usage.said[k.key] ?? 0) - (k.usage == nil ? 0 : 1)
-            key = k.key
-        }
+        // a session (another one: its key cleared first): asked at once, then on the minute while it has none
         .task(id: session) {
+            key = nil
+            base = 0
+            await ask()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 usage.tick()
+                if key == nil { await ask() }
             }
         }
+        // each agent-usage event, while it has none
+        .onChange(of: usage.heard) { _, _ in if key == nil { Task { await ask() } } }
+    }
+
+    private func ask() async {
+        guard let s = session else { return }
+        asks += 1
+        let mine = asks
+        var k = await workspace.usage.key(forSession: s)
+        #if DEBUG
+        // a test's knob (-XbinUsageNoneUntilSends <n>): every ask is answered "none" until the person sent n
+        // messages from this screen — the order of a session whose sign-in settles late, forced
+        let n = UserDefaults.standard.integer(forKey: "XbinUsageNoneUntilSends")
+        if n > 0, sends < n { k = nil }
+        #endif
+        // the newest ask answers; a late "none", or a late answer at all, never takes a key away
+        guard mine == asks, s == session, key == nil, let k else { return }
+        base = (workspace.usage.said[k.key] ?? 0) - (k.usage == nil ? 0 : 1)
+        key = k.key
     }
 }

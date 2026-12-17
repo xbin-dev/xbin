@@ -490,7 +490,7 @@ final class WorkspaceModel: Identifiable {
                 self?.inbox.handle(n)
             case .agentUsage(let u):
                 // what a coding agent of theirs said of its account and plan usage (D360): Settings and the agent header follow
-                self?.usage.apply(u)
+                self?.usage.hear(u)
             default:
                 break
             }
