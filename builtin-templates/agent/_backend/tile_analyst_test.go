@@ -227,6 +227,7 @@ func TestAnalystModeDoorToolsOnly(t *testing.T) {
 // when they are no ended analysis.
 func TestTileAnalysesKeptInTheSession(t *testing.T) {
 	tileTest(t)
+	t.Cleanup(func() { traceModeOn.Store(false) }) // traceServe's, below: never past this test
 	f := newTileFakeModel(t, func(r *tileReq) tileReply { return tileReply{Text: "Hello."} })
 	env := tileTestEnv(t, f)
 	h, err := startTile(t, env, t.TempDir(), tileStart{})
