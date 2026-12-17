@@ -31,7 +31,9 @@ func TestWsDangerWords(t *testing.T) {
 	if got := wsDangerOutcome(applied); !strings.Contains(got, "deleted, as your person") || !strings.Contains(got, "on 23 Dec 2026, 09:00 UTC") ||
 		!strings.Contains(got, "bx tile restore d20261216T090000Z-0a1b2c3d") || !strings.Contains(got, "Deleted tiles") ||
 		// the person's own way back first: the admin console is a workspace admin's alone
-		!strings.Contains(got, "by your person with Undo on the notice") || !strings.Contains(got, "or by a workspace admin from the admin console") ||
+		!strings.Contains(got, "by your person with Undo on the notice") || !strings.Contains(got, "a workspace admin also from the admin console") ||
+		// once the notice is gone: the page every manager can open (nx-fix-b B2)
+		!strings.Contains(got, "or from their Deleted tiles page (/xbin/deleted)") ||
 		// who can wipe sooner — a real model told "there is no such thing" said nobody could
 		!strings.Contains(got, "only a workspace admin wipes it sooner") {
 		t.Errorf("an applied delete: %s", got)
@@ -69,8 +71,10 @@ func TestWsDangerWords(t *testing.T) {
 // 7 days" said in one run of three that nobody could — and the plan tool's
 // rule that a switched-off tile's managers turn it back on.
 func TestWsDangerWhoUndoes(t *testing.T) {
-	if !strings.Contains(wsSystem(), "A sooner wipe is a workspace admin's (admin console, Deleted tiles).") {
-		t.Error("the base prompt says nothing of who wipes a deleted tile sooner")
+	// (who, by the person's role, under "# This session": ws_role.go, TestWsRoleFacts)
+	if !strings.Contains(wsSystem(), "No line turns a tile back on or wipes one: never offer either; say who can, and where (This session).") ||
+		!strings.Contains(wsRoleUser, "a wipe sooner than the 7 days is a workspace admin's alone") || !strings.Contains(wsRoleAdmin, "Wipe now") {
+		t.Error("the prompt says nothing of who wipes a deleted tile sooner")
 	}
 	for _, c := range wsPlanTools() {
 		if c.Spec.Function.Name == "plan_propose" && !strings.Contains(mustJSON(c.Spec.Function.Parameters), "its managers or an admin turn it back on") {

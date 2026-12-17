@@ -388,7 +388,7 @@ var routeClasses = map[string]RouteClass{
 	"DELETE /agent/signins/{id}":               PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"DELETE /agent/signins/notice":             PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"GET /agent/signins/uses":                  PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
-	"GET /agent/usage":                         PrimaryOnly, // a person's coding agents' account and plan usage (D358): never tile code
+	"GET /agent/usage":                         PrimaryOnly, // a person's coding agents' account and plan usage (D360): never tile code
 	"POST /agent/signins/guided":               PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"POST /agent/signins/guided/{flow}":        PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
 	"DELETE /agent/signins/guided/{flow}":      PrimaryOnly, // saved coding-agent sign-ins (D230): people's and admins', never tile code
@@ -509,6 +509,9 @@ var routeClasses = map[string]RouteClass{
 	"POST /term/sessions/{id}/cancel":                      Neutral,
 	"POST /term/sessions/{id}/permissions/{pid}":           Neutral,
 	"POST /term/sessions/{id}/elicitations/{eid}":          Neutral,
+	"POST /term/sessions/{id}/signin/device":               PrimaryOnly, // a session's device-code sign-in: its person's alone
+	"GET /term/sessions/{id}/signin/device":                PrimaryOnly,
+	"DELETE /term/sessions/{id}/signin/device":             PrimaryOnly,
 	"POST /term/sessions/{id}/options":                     Neutral,
 	"GET /term/sessions/{id}/events":                       Neutral,
 	"GET /term/sessions/{id}/log":                          Neutral,

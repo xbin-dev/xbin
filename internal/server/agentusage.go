@@ -1,7 +1,7 @@
 package server
 
 // agentusage.go — the account and plan usage a person's coding agents
-// reported over ACP (term/agentaccount.go, D358; docs/protocol/signins.md
+// reported over ACP (term/agentaccount.go, D360; docs/protocol/signins.md
 // "Plan usage and the account"):
 //
 //	GET /api/xbin/agent/usage                the caller's, per sign-in source

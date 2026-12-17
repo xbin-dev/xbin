@@ -12,7 +12,7 @@ import (
 // and AutoMode are the runner's and never appear in it.
 func TestProvidersJSON(t *testing.T) {
 	b, _ := json.Marshal(Providers())
-	want := `[{"id":"claude","name":"Claude Code","login":"claude auth login","modes":[{"id":"default","name":"Ask before acting"},{"id":"acceptEdits","name":"Accept edits"},{"id":"plan","name":"Plan"},{"id":"auto","name":"Auto"},{"id":"bypassPermissions","name":"Bypass permissions","explicit":true}],"defaultMode":"default","signin":{"command":"claude auth login --claudeai","argv":["claude","auth","login","--claudeai"],"tty":false,"fallback":"claude /exit","url":"https://(?:claude\\.com/cai|claude\\.ai)/oauth/authorize\\?\\S+","hosts":["claude.com","claude.ai"],"code":"Paste code here if prompted","invalid":"Invalid code","done":"Login successful","fail":"Login failed","invalidMore":["doesn't look like the full code","That's a web address, not the code","That address only works in a browser on this machine","That looks like a verification code"],"failMore":["Couldn't log in"]}},{"id":"codex","name":"Codex","login":"codex login","modes":[{"id":"read-only","name":"Ask for approval"},{"id":"workspace-write","name":"Workspace access"},{"id":"agent","name":"Approve for me"},{"id":"agent-full-access","name":"Full access","explicit":true}],"defaultMode":"read-only"},{"id":"gemini","name":"Gemini CLI","login":"gemini (then choose Login with Google)","modes":[{"id":"default","name":"Ask before acting"},{"id":"autoEdit","name":"Auto edit"},{"id":"plan","name":"Plan"},{"id":"yolo","name":"Auto-approve everything","explicit":true}],"defaultMode":""},{"id":"opencode","name":"OpenCode","login":"opencode auth login","modes":null,"defaultMode":""}]`
+	want := `[{"id":"claude","name":"Claude Code","login":"claude auth login","modes":[{"id":"default","name":"Ask before acting"},{"id":"acceptEdits","name":"Accept edits"},{"id":"plan","name":"Plan"},{"id":"auto","name":"Auto"},{"id":"bypassPermissions","name":"Bypass permissions","explicit":true}],"defaultMode":"default","signin":{"command":"claude auth login --claudeai","argv":["claude","auth","login","--claudeai"],"tty":false,"fallback":"claude /exit","url":"https://(?:claude\\.com/cai|claude\\.ai)/oauth/authorize\\?\\S+","hosts":["claude.com","claude.ai"],"code":"Paste code here if prompted","invalid":"Invalid code","done":"Login successful","fail":"Login failed","invalidMore":["doesn't look like the full code","That's a web address, not the code","That address only works in a browser on this machine","That looks like a verification code"],"failMore":["Couldn't log in"]}},{"id":"codex","name":"Codex","login":"codex login --device-auth","modes":[{"id":"read-only","name":"Ask for approval"},{"id":"workspace-write","name":"Workspace access"},{"id":"agent","name":"Approve for me"},{"id":"agent-full-access","name":"Full access","explicit":true}],"defaultMode":"read-only","device":{"method":"chat-gpt-device-code","label":"Sign in with ChatGPT","page":"https://auth.openai.com/codex/device","ttl":900,"warn":"Continue only if you started this login in Codex. If a website or another person gave you this code, cancel.","enable":"Device-code sign-in is switched off for this ChatGPT account: switch it on in ChatGPT's security settings (a workspace's admin switches it on for a ChatGPT workspace), then try again.","refused":"device code login is not enabled"}},{"id":"gemini","name":"Gemini CLI","login":"gemini (then choose Login with Google)","modes":[{"id":"default","name":"Ask before acting"},{"id":"autoEdit","name":"Auto edit"},{"id":"plan","name":"Plan"},{"id":"yolo","name":"Auto-approve everything","explicit":true}],"defaultMode":""},{"id":"opencode","name":"OpenCode","login":"opencode auth login","modes":null,"defaultMode":""}]`
 	if string(b) != want {
 		t.Fatalf("providers JSON\n got %s\nwant %s", b, want)
 	}
@@ -185,5 +185,38 @@ func TestProviderLoginFiles(t *testing.T) {
 	}
 	if f := Fake(nil); !slices.Equal(f.LoginFiles, []string{"$HOME/.fakeacp/credentials"}) {
 		t.Errorf("the fake's login files: %v", f.LoginFiles)
+	}
+}
+
+// A client runs a provider's Login in a terminal on the tile — the status's
+// login.command (status.go) is what the Agent tab's "Use a terminal instead"
+// types. Codex's must be the device-code line: a bare `codex login` waits
+// for a browser to come back to the sandbox's own localhost, which the
+// person's browser can't reach.
+func TestCodexLoginRunsDeviceAuth(t *testing.T) {
+	p, ok := Lookup("codex")
+	if !ok {
+		t.Fatal("no codex in the catalog")
+	}
+	if p.Login != "codex login --device-auth" || p.Login != p.LoginCmd {
+		t.Errorf("codex's login: %q (LoginCmd %q)", p.Login, p.LoginCmd)
+	}
+	c := NewWith(ClientOptions{})
+	c.cfg.Provider = p
+	if got := c.login()["command"]; got != "codex login --device-auth" {
+		t.Errorf("the status's login command: %v", got)
+	}
+}
+
+// A pasted value goes to the key its shape names: Codex's at-… access token
+// to its access-token key (taken by the CLI's own login on stdin), anything
+// else to its API key.
+func TestCodexKeyForAccessToken(t *testing.T) {
+	p, _ := Lookup("codex")
+	if k, ok := p.KeyFor("at-FAKEfakeFAKEfake0000"); !ok || k.Kind != "access-token" || k.Env != "CODEX_ACCESS_TOKEN" || !slices.Equal(k.Login, []string{"codex", "login", "--with-access-token"}) {
+		t.Errorf("an access token: %+v", k)
+	}
+	if k, ok := p.KeyFor("sk-proj-FAKE"); !ok || k.Kind != "api-key" || len(k.Login) != 0 {
+		t.Errorf("an API key: %+v", k)
 	}
 }

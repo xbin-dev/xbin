@@ -678,7 +678,7 @@ What the agent gets:
   authenticates exactly as the CLI would in a shell: from its own `$HOME`
   (`~/.claude/.credentials.json`, `~/.codex/auth.json`, `~/.gemini/`,
   `~/.local/share/opencode/`), which is the per-user home shared with every
-  terminal. So `claude auth login` (or `codex login`, `opencode auth
+  terminal. So `claude auth login` (or `codex login --device-auth`, `opencode auth
   login`, …) run once in a shell terminal signs the agent in on every tile.
   When the agent reports it is signed out (or a turn hits auth-required), the
   Agent tab shows a sign-in. For Claude Code it is **guided** (D178): **Sign
@@ -690,7 +690,9 @@ What the agent gets:
   again — or the CLI's own reason it failed, with **Try again**. **Use a
   terminal instead** opens a shell tab in the same window running the
   sign-in command, as for the other agents, whose sign-in always works that
-  way. A Claude Code too old for `claude auth login` ends without a link,
+  way (Codex's is `codex login --device-auth`: a page to open and a code to
+  enter there — a bare `codex login` would wait for a browser to come back
+  to the sandbox's own `localhost`, which yours can't reach). A Claude Code too old for `claude auth login` ends without a link,
   and the tab offers its fallback in a terminal instead: `claude /exit`,
   whose first-run screens ask for the sign-in, then exit. Links in any
   terminal open whole, too: an OSC 8 link (what Claude Code prints) opens

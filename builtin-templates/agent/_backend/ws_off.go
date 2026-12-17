@@ -88,6 +88,7 @@ func wsOffForget() {
 	wsOffCache.at = time.Time{}
 	wsOffCache.Unlock()
 	wsIdleSaid.Store(nil) // (what it said of the person's idle preference is read again too)
+	wsRoleSaid.Store(nil) // (and of their role: ws_role.go)
 }
 
 // switchWords is the switch in the person's words: what is on, who can

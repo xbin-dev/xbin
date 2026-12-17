@@ -51,7 +51,7 @@ test('the words: a plain headline, the button saying what it does, Decline', () 
   assert.equal(D.DANGER.decline, 'Decline');
   assert.ok(!/·/.test(Object.values(D.DANGER).filter((v) => typeof v === 'string').join(' ')), 'no middot');
   const done = del(1, 'apps/old', { result: 'applied', out: { id: 'd1', tile: 'apps/old', wipesAt: '2026-12-23T09:00:00Z' } });
-  assert.equal(D.dangerText(done), 'Deleted. It is held until 2026-12-23 09:00 UTC; until then a workspace admin or its managers restore it: the admin console’s Deleted tiles, or bx tile restore d1.');
+  assert.equal(D.dangerText(done), 'Deleted. It is held until 2026-12-23 09:00 UTC; until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore d1.');
 });
 
 test('the review keeps the rules: Enter declines, never presses the red button; the red button is disabled until confirmed and sits in the line, not in the foot', () => {

@@ -11,6 +11,14 @@
 //      sidebar doesn't list it, the record stands, the binding is gone; a
 //      notice with Undo; Undo restores it in place — the card back where it
 //      was, the binding and the grant re-applied
+//   2b. a manager who is no admin, once the notice is gone (nx-fix-b B1, B2):
+//      the provider's llm slot bound to the LLM connector (a workspace
+//      admin's binding); dev1 deletes it, dismisses the notice, finds it
+//      again from xbind's inbox row (its link the deleted tiles page, never
+//      the admin console), and restores it on /xbin/deleted — Restore alone
+//      offered; the checklist ticks the binding and grant dev1 may re-apply
+//      and lists the LLM connector's binding apart, for an admin, unticked;
+//      Re-apply puts back the rest and leaves it unbound
 //   3. the refusals, shown before anything can be typed: a tile holding
 //      another, a system component, a delete under way (the preview
 //      stubbed); an older xbind (the route answering a plain 404)
@@ -40,12 +48,13 @@ async function fixtures(request) {
   fs.mkdirSync(path.join(WS, NEST, 'inner'), { recursive: true });
   fs.writeFileSync(path.join(WS, NEST, 'inner', 'xbin.json'), '{}\n');
   fs.writeFileSync(path.join(WS, NEST, 'inner', 'index.html'), '<!doctype html><title>inner</title>\n');
-  fs.writeFileSync(path.join(WS, PROV, 'xbin.json'), '{\n  "provides": { "tdsvc": { "kind": "http", "service": "tdsvc" } }\n}\n');
+  fs.writeFileSync(path.join(WS, PROV, 'xbin.json'), '{\n  "provides": { "tdsvc": { "kind": "http", "service": "tdsvc" } },\n  "interfaces": { "llm": { "kind": "http", "service": "openai" } }\n}\n');
   fs.writeFileSync(path.join(WS, CONS, 'xbin.json'), '{\n  "interfaces": { "tdsvc": { "kind": "http", "service": "tdsvc" } }\n}\n');
   const deadline = Date.now() + 30000;
   for (;;) { // the watcher reads the manifests: the consumer's slot waits to be bound
     const b = await api('GET', '/bindings');
-    if ((b.body?.pending ?? []).some((p) => p.component === CONS && p.slot === 'tdsvc') || b.body?.bindings?.[CONS]?.tdsvc) break;
+    const has = (c, slot) => (b.body?.pending ?? []).some((p) => p.component === c && p.slot === slot) || b.body?.bindings?.[c]?.[slot];
+    if (has(CONS, 'tdsvc') && has(PROV, 'llm')) break;
     if (Date.now() > deadline) throw new Error('the consumer\'s slot never showed up');
     await sleep(200);
   }
@@ -59,8 +68,16 @@ async function fixtures(request) {
   if (bind.status >= 300) throw new Error(`bind: ${bind.status} ${JSON.stringify(bind.body)}`);
   const grant = await api('POST', '/grants', { from: CONS, target: PROV, role: 'reader' });
   if (grant.status >= 300) throw new Error(`grant: ${grant.status} ${JSON.stringify(grant.body)}`);
+  await bindLLM(api);
   return api;
 }
+
+// the provider's llm slot bound to the LLM connector: a workspace admin's binding (D226), which dev1 may not make
+async function bindLLM(api) {
+  const r = await api('POST', '/bindings', { component: PROV, slot: 'llm', provider: 'xbin:llm', add: true });
+  if (r.status >= 300 && !/duplicate/.test(JSON.stringify(r.body))) throw new Error(`bind llm: ${r.status} ${JSON.stringify(r.body)}`);
+}
+const llmBound = async (api) => JSON.stringify((await api('GET', '/bindings')).body?.bindings?.[PROV]?.llm ?? null).includes('xbin:llm');
 
 const bound = async (api) => {
   const b = await api('GET', '/bindings');
@@ -179,6 +196,57 @@ async function tileDelete(browser) {
   check(!(await sh(page, (t, p) => (t.routeMessage ?? []).some((m) => m.includes(p)), PROV)), 'the link\'s strip goes with Undo');
   check((((await api('GET', '/tiles/deleted')).body?.deleted) ?? []).every((r) => r.tile !== PROV), 'no record left');
   await shot(page, 'tile-delete-undone-1440-dark', { fullPage: false });
+  check(!(await llmBound(api)) && /Only a workspace admin puts this back: .*xbin:llm/.test(outcome),
+    `Undo left the LLM connector's binding for an admin, and said so (${outcome})`);
+
+  // ---- 2b. a manager who is no admin, once the notice is gone: the inbox row, /xbin/deleted, Restore ----
+  await bindLLM(api);
+  check(await llmBound(api), 'an admin bound the provider\'s llm slot to the LLM connector again');
+  let del2 = null;
+  for (let i = 0; i < 50; i++) { del2 = await dev.ctx.request.post(`${URL}/api/xbin/tiles/delete`, { data: { tile: PROV, confirm: PROV } }); if (del2.status() !== 409) break; await sleep(200); }
+  const id2 = (await del2.json().catch(() => null))?.id ?? '';
+  check(del2.ok() && !!id2, `dev1 deletes ${PROV} again (${del2.status()})`);
+  await page.goto(`${URL}/`);
+  await waitFor(page, (t) => !!t && t.screens.length > 0, null, { timeout: 15000, label: 'shell again' });
+  await waitSel(page, `[data-deleted-notice="${PROV}"] [data-dismiss]`);
+  await page.locator(`[data-deleted-notice="${PROV}"] [data-dismiss]`).click();
+  await sleep(300);
+  check(await page.locator(`[data-deleted-notice="${PROV}"]`).count() === 0, 'dismissed: no notice, no Undo');
+  let row = null;
+  for (let i = 0; i < 75 && !row; i++) {
+    const r = await dev.ctx.request.get(`${URL}/api/xbin/notifications?view=all&limit=500`);
+    row = ((r.ok() ? (await r.json()).items : null) ?? []).find((x) => x.kind === 'tile.deleted' && String(x.link ?? '').includes(id2)) ?? null;
+    if (!row) await sleep(200);
+  }
+  check(!!row && row.link === `xbin/deleted#deleted=${id2}` && !/admin console/.test(row.body ?? '') && /\/xbin\/deleted/.test(row.body ?? ''),
+    `xbind's inbox row for dev1 names the deleted tiles page, never the admin console (${JSON.stringify(row && { link: row.link, body: row.body })})`);
+  await page.goto(`${URL}/xbin/inbox`);
+  await page.locator(`bx-inbox[page] .row .open[data-id="${row?.id}"]`).click();
+  await page.waitForURL((u) => u.pathname === '/xbin/deleted', { timeout: 15000 }).catch(() => {});
+  check(new globalThis.URL(page.url()).pathname === '/xbin/deleted', `the row opens /xbin/deleted (${page.url()})`);
+  const dp = (fn, arg) => page.evaluate(([src, a]) => new Function('t', 'arg', `return (${src})(t, arg)`)(document.querySelector('bx-deleted-page')?.testApi?.() ?? null, a), [fn.toString(), arg ?? null]);
+  const dpWait = async (fn, arg, label) => { for (let i = 0; i < 150; i++) { if (await dp(fn, arg).catch(() => false)) return true; await sleep(100); } check(false, `waited: ${label}`); return false; };
+  await dpWait((t, id) => t?.list()?.state === 'ready' && t.list().hit === id, id2, 'the page, at the record');
+  const acts = await dp((t) => t.list().acts);
+  check(!(await dp((t) => t.admin)) && acts.filter((a) => a.startsWith(`${id2}:`)).join(',') === `${id2}:restore`,
+    `the page for a manager who is no admin: the record opened, Restore alone (${acts.join(', ')})`);
+  check(!(await page.locator('bx-deleted-page').innerText()).includes('·'), 'no "·" on the page');
+  await shot(page, 'tile-delete-page-manager-1440-dark', { fullPage: false });
+  await page.locator(`tr[data-rec="${id2}"] [data-act="restore"]`).click();
+  await dpWait((t) => t.list().sheet()?.kind === 'restored', null, 'the restored sheet');
+  const offer = await dp((t) => t.list().sheet().rows);
+  const llmRow = offer.find((r) => r.of === 'binding' && r.line?.provider === 'xbin:llm');
+  check(!!llmRow && llmRow.kind === 'admin' && llmRow.needsAdmin && !llmRow.checked, `the LLM connector's binding: apart, for an admin, never ticked (${JSON.stringify(llmRow)})`);
+  check(offer.filter((r) => r.kind === 'binding' || r.kind === 'grant').length === 2 && offer.filter((r) => r.kind === 'binding' || r.kind === 'grant').every((r) => r.checked),
+    `what dev1 may re-apply is ticked: the consumer's binding and the grant (${JSON.stringify(offer.map((r) => [r.kind, r.of, r.checked]))})`);
+  check(await page.locator('bx-deleted-sheet [data-needs-admin-head]').count() === 1, 'the sheet says "Needs a workspace admin"');
+  await shot(page, 'tile-delete-page-restored-1440-dark', { fullPage: false });
+  await page.locator('bx-deleted-sheet [data-reapply-go]').click();
+  await dpWait((t) => !!t.list().sheet()?.results, null, 'the re-apply');
+  check(await bound(api) && await granted(api) && !(await llmBound(api)), 'Re-apply: the binding and the grant back; the LLM connector\'s binding left for an admin');
+  check((((await api('GET', '/tiles/deleted')).body?.deleted) ?? []).every((r) => r.tile !== PROV), 'no record left');
+  await page.goto(`${URL}/`);
+  await waitFor(page, (t) => !!t && t.screens.length > 0, null, { timeout: 15000, label: 'shell again' });
 
   // ---- 3. refusals, before anything is typed ----
   await sh(page, (t, p) => t.openDelete(p), NEST);

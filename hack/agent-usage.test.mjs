@@ -1,5 +1,5 @@
 // hack/agent-usage.test.mjs — the words of a person's coding agents' account
-// and plan usage (web/agent-usage-words.js, D358), run by `make js-test`:
+// and plan usage (web/agent-usage-words.js, D360), run by `make js-test`:
 // the honest rows (a setup-token, a key, nothing yet), the binding meter,
 // the email hidden, a used-up plan — and the Swift port's vectors are fresh.
 import { test } from 'node:test';

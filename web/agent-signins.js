@@ -84,7 +84,10 @@ export function whyNot(view) {
 }
 
 /** kindWords(kind): a sign-in's kind for people. */
-export const kindWords = (kind) => (kind === 'setup-token' ? 'subscription token' : 'API key');
+export const kindWords = (kind) => ({ 'setup-token': 'subscription token', 'access-token': 'workspace access token' })[kind] || 'API key';
+
+/** ACCESS_TOKEN_WHO: who can have a ChatGPT workspace access token (Codex's access-token kind), said where one is pasted. */
+export const ACCESS_TOKEN_WHO = "An at-… token is a ChatGPT workspace access token, for ChatGPT Business and Enterprise: a member makes one on the workspace admin console's Access tokens page, once the workspace's owner allows them; it lasts as long as the owner's policy says. A Plus or Pro account signs in with ChatGPT instead.";
 
 const DAY = 86400000;
 

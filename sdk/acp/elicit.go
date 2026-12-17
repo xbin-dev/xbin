@@ -151,6 +151,9 @@ func (c *Client) onElicit(m *Message) (any, *Error) {
 		return nil, &Error{Code: CodeInvalidParams, Message: "bad elicitation/create params"}
 	}
 	url := p.Mode == "url" && c.elicitURL()
+	if url && c.opts.PrivateURL { // a device code: never an event (device.go)
+		return c.privateURL(p.URL, p.Message)
+	}
 	if p.Mode != "" && p.Mode != "form" && !url {
 		return map[string]string{"action": "decline"}, nil // a mode we did not advertise
 	}

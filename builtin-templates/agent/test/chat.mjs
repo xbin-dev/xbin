@@ -42,7 +42,9 @@ const seed = {
         msg(20, 'tool', 'Sent to alice as important. Opening it opens this conversation.', { toolCallId: 'n1', name: 'notify_user' }),
       ],
       links: [{ id: 1, parentId: 1, childId: 2, toolCallId: 's1', mode: 'fg', state: 'running', label: 'research', phase: 'working',
-        child: { id: 2, title: 'research', status: 'running', parentId: 1, llmCalls: 1 } }],
+        child: { id: 2, title: 'research', status: 'running', parentId: 1, llmCalls: 1 },
+        // the session files it was given (D358)
+        files: [{ path: 'docs', mode: 'ro', dir: true }, { path: 'notes.md', mode: 'copy', files: 1 }, { path: 'out', mode: 'rw', dir: true }, { path: 'refs', mode: 'copy', dir: true, files: 2 }] }],
     },
     2: {
       run: { id: 2, title: 'research', status: 'running', parentId: 1, rootId: 1 },
@@ -89,6 +91,10 @@ await page.waitForSelector('.acard .bxc-children .tcard .bxc-title', { timeout: 
 const nested = await page.$$eval('.acard .bxc-children .tcard .bxc-title', (els) => els.map((e) => e.textContent));
 ok('…with its own tool calls inside', nested.includes('Fetch the price list'), nested.join(' | '));
 ok('…and its task on the card, not as a message', (await page.textContent('.acard .bxc-task')).includes('research vendor prices'));
+// what it was given of the session files (D358): an item each, under its card, no "·"
+const given = await page.$$eval('.agiven[data-given] span', (els) => els.map((e) => e.textContent));
+ok('the card says which session files it was given', given.join('|') === '3 files copied|docs/ read-only|out/ read-write', given.join('|'));
+ok('…as separate items, without a middot', !(await page.textContent('.agiven')).includes('\u00b7'));
 
 // Thinking streams in live.
 await push({ type: 'thinking', run: 1, root: 1, data: { text: 'considering the budget', started: Date.now() } });

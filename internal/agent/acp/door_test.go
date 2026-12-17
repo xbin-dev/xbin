@@ -18,7 +18,7 @@ import (
 func doorRig(t *testing.T, door Door) (*Client, *fakeAgent) {
 	t.Helper()
 	f, spawn := newFake(echoEnd)
-	c := NewSession(nil, door, nil)
+	c := NewSession(nil, door)
 	cfg := agent.Config{Provider: agent.Provider{ID: "fake"}, Cwd: "/w/apps/x", Spawn: spawn, Perms: agent.NewPermissions(), Meta: map[string]string{"tile": "apps/x"}}
 	if err := c.Start(context.Background(), cfg); err != nil {
 		t.Fatal(err)

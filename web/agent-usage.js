@@ -1,6 +1,6 @@
 /**
  * <bx-agent-usage> — a person's coding agent's account and plan usage, as
- * the running adapter last reported it (D358; GET /agent/usage, the
+ * the running adapter last reported it (D360; GET /agent/usage, the
  * `agent-usage` event; words: agent-usage-words.js). The person's own:
  * the route answers only them (an admin, view-as, a tile get their own or
  * nothing), so the element draws nothing where it is refused.

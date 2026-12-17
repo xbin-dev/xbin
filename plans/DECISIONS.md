@@ -6471,3 +6471,92 @@ here: cut from the old end, never reword.
   - **Open.** In the rare wrong pairing (another browser's or a
     sub-agent's session while exactly one tab of that kind is starting),
     closing that tab still ends the paired session, as before.
+
+- **D358 — A subagent is given session files: one `files` list, shared or
+  copied** (2026-12-17; the owner's request: "when a subagent there is
+  spawned there is no way to give the subagent session file access - it
+  starts with a separate session filesystem - subagent spawn should be
+  able to either give a list of files/dirs to copy into subagent, or
+  share its session fs with the subagent, possibly saying what paths are
+  r/o which are r/w (eg document set ro, agent out dir r/w)").
+  - **What.** The agent template's `subagent_spawn` takes `files: [{path,
+    mode: "ro" | "rw" | "copy"}]`. `ro` and `rw` share the parent's file
+    or folder: the same key is the same row on both sides (a
+    `file_grants` row per grant, its owner worked out at spawn in the
+    giver's view, the longest grant winning), through every entry to the
+    store — the file tools, the REPL, the doc tools, links and the
+    person's download routes; shared binaries are referenced, never
+    duplicated. What is not named is not visible, and what the subagent
+    writes elsewhere stays its own. A write under a read-only path is
+    refused, naming the read-write paths. `copy` writes a snapshot into
+    the subagent's own files inside the spawn's transaction (at most 48
+    files, 512 KiB of text, 64 MiB of attachments; over that the copy is
+    refused whole and points to `ro`). **One writer at a time:** while a
+    live subagent holds a path read-write, it alone writes there — the
+    parent, siblings and a person's edit are refused, naming who holds
+    it; an overlapping read-write grant is refused at spawn unless
+    chained with `after`; reads are never blocked. **Nesting only
+    narrows.** A coding-agent subagent refuses `files` (it works in a
+    sandbox: `sandbox_upload`); the workspace agent, tile mode and
+    analyses are not offered the argument. The subagent's task says what
+    it was given, and its card shows it.
+  - **Why.** A subagent that summarises a document set or writes a
+    report needs the parent's files and a place the parent can read;
+    `rw` is the hand-back. One list with a mode per path is one shape to
+    learn: on the real model the first spawn used it correctly in 21 of
+    21 spawns, with no change to the tool's words.
+  - **Rejected.** Two arguments (a path could be named in both); a
+    strict share with no files of its own (doc pages, MCP output and
+    REPL scratch would have nowhere to go); sharing the whole store; a
+    copy by reference (an older backend beside it would delete the
+    shared object); last write wins (kept versions evicted);
+    compare-and-swap (read tracking everywhere); copying a subagent's
+    files back at its end.
+  - **Mine, not confirmed by the owner:** the copy limits; one writer at
+    a time rather than merging; a coding-agent subagent refusing `files`.
+
+- **D359 — Codex signs in with ChatGPT by its own device code, into the
+  person's home; a workspace access token is a saved sign-in** (2026-12-17;
+  the owner's request: "Codex acp - add support for sign in with
+  chatgpt/device code (ideally saved signin like claude)"; the study:
+  the keep folder's signin-usage findings).
+  - **What.** A Codex session's card offers "Sign in with ChatGPT": xbind's
+    ACP client advertises url elicitations to Codex's adapter, which then
+    offers its device-code method and runs the CLI's own sign-in; the page
+    and the one-time code are shown in xbin's card to the person who asked
+    and to nobody and nothing else — never a session event, its history,
+    its text log, another viewer, an admin, view-as, the workspace agent.
+    The page is a link only when it is exactly the provider's device page;
+    anything else is plain text. The login lands where Codex writes it:
+    `~/.codex/auth.json` in the person's home, the one file their sessions
+    on their own and trusted tiles share — never copied, nothing held by
+    xbind. A Codex session its adapter refuses to open signed out stays up
+    so it can sign in. A ChatGPT Business or Enterprise workspace's access
+    token (`at-…`) is a new saved kind, sealed like any other and handed to
+    Codex's own login on its stdin in the session's private `CODEX_HOME`.
+    The Agent tab's terminal sign-in for Codex now runs `codex login
+    --device-auth`: the bare `codex login` waited for a browser callback
+    the sandbox cannot receive. Settings names a home login, with Sign out
+    (the CLI's own logout, run in the person's session).
+  - **Why.** Codex's ChatGPT refresh tokens rotate, so a copy of its
+    credential file signs the other copy out within about an hour, and
+    Plus and Pro have no long-lived token: the CLI's own login in the one
+    shared home is the form that fits D179 and D230 (no proxy, no copy,
+    xbind calls no provider). Whoever enters a device code first signs the
+    sandbox in as themselves, so the code is the requester's alone.
+  - **Rejected.** An xbind-held ChatGPT login, vault-sealed and
+    multi-account ("saved like Claude's"): it puts a refresh-capable token
+    in every sandbox the trust rule admits and bends D230's "never a copy
+    of a CLI's credential file" — the spike found it feasible (Codex
+    writes by rename under a lock; a bind-mounted directory would hold one
+    file for several sessions) but it stays the owner's decision. A copy
+    with write-back under a lease (D179 forbids it; one session at a
+    time). A token broker (an internal-only API; xbind would call the
+    provider).
+  - **Mine, not confirmed by the owner:** all of the above as built; url
+    elicitations advertised to Codex alone, and one asked outside a
+    sign-in the person started is declined; Sign out by the CLI's logout.
+  - **Unverified without a real account:** the device page's exact URL and
+    the code's shape, completion into the home, a refresh across two
+    sessions, an access token end to end — the owner's checklist is in the
+    keep folder (nx-codex-signin/real-account-checklist.md).

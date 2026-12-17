@@ -86,6 +86,8 @@ test('times and kinds, in words', () => {
   assert.match(dayWords(now - 200 * DAY, now), /^2026-\d\d-\d\d$/);
   assert.equal(kindWords('setup-token'), 'subscription token');
   assert.equal(kindWords('api-key'), 'API key');
+  assert.equal(kindWords('access-token'), 'workspace access token');
+  assert.equal(kindWords('something-new'), 'API key');
   assert.equal(expiryWords({}, now), '');
   assert.equal(expiryWords({ expiresAt: now + 200 * DAY }, now), '');
   assert.equal(expiryWords({ expiresAt: now + 12 * DAY }, now), 'expires in 12 days');

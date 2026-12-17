@@ -1,5 +1,5 @@
 // native/tools/usage-words.mjs — the words of a person's coding agents'
-// account and plan usage (web/agent-usage-words.js, D358) over a corpus of
+// account and plan usage (web/agent-usage-words.js, D360) over a corpus of
 // GET /agent/usage snapshots, for the Swift port's parity test (XbinCore:
 // AgentUsage.swift, AgentUsageTests). Run after either changes:
 //

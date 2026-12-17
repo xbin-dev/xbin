@@ -1,7 +1,7 @@
 import Foundation
 
 // A person's coding agents' account and plan usage, as the running adapter
-// last reported it over ACP and xbind keeps it for them alone (D358;
+// last reported it over ACP and xbind keeps it for them alone (D360;
 // docs/protocol/signins.md §Plan usage and the account): GET /agent/usage,
 // GET /agent/usage?session=<id>, and the `agent-usage` event. xbind asks
 // no provider for it, and nothing here asks anything either: the app

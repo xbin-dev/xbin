@@ -276,7 +276,10 @@ export function signinChip(row, signins, now = Date.now()) {
   if (def && (def.refusedAt || (def.expiresAt && def.expiresAt <= now))) {
     return { text: 'Sign in again', tone: 'warn', needs: true, title: def.refusedAt ? `${def.name} was refused${def.refused ? `: ${def.refused}` : ''}` : `${def.name} expired` };
   }
+  const own = h && h.ownLogin; // the CLI's own login in the person's home (Codex's ChatGPT one): it outranks a saved key where it wins
+  if (own && own.wins) return ownChip(own, row.name);
   if (def) return { text: `Saved: ${def.name}`, tone: 'ok', needs: false, title: `New sessions use your saved sign-in ${def.name}, on your own tiles and on those you trust` };
+  if (own) return ownChip(own, row.name);
   const l = row.llm;
   if (l && l.use === 'connector') return { text: 'LLM connector', tone: '', needs: false, title: l.forced ? 'The workspace\'s LLM connector serves its model calls, metered to you' : 'Offered the workspace\'s LLM connector, metered to you' };
   if (l && l.use === 'own-first') return { text: 'LLM connector', tone: '', needs: false, title: 'Your own sign-in where a session has one, else the workspace\'s LLM connector, metered to you' };
@@ -285,6 +288,10 @@ export function signinChip(row, signins, now = Date.now()) {
   if (!h) return { text: 'Signs in on each tile', tone: '', needs: false, title: row.login ? `xbind keeps no sign-in for it: ${row.login} in a terminal on the tile` : 'xbind keeps no sign-in for it' };
   return { text: 'No saved sign-in', tone: '', needs: false, title: 'Save one here, or sign in on each tile' };
 }
+
+// ownChip: the column's word on a CLI's own login in the person's home (agent-signin-own.js words)
+const ownChip = (own, name) => ({ text: own.via === 'chatgpt' ? 'ChatGPT, signed in in your home' : 'Signed in in your home', tone: 'ok', needs: false,
+  title: `${name || 'The agent'}'s own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it` });
 
 /**
  * personRows({providers, prefs, signins, policy}): one row a coding agent —

@@ -572,7 +572,7 @@ var partitionClasses = map[string]PartitionClass{
 	"DELETE /agent/signins/{id}":               PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"DELETE /agent/signins/notice":             PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"GET /agent/signins/uses":                  PersonOnly, // a person's saved coding-agent sign-ins (D230)
-	"GET /agent/usage":                         PersonOnly, // a person's coding agents' account and plan usage (D358)
+	"GET /agent/usage":                         PersonOnly, // a person's coding agents' account and plan usage (D360)
 	"POST /agent/signins/guided":               PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"POST /agent/signins/trust":                PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"DELETE /agent/signins/trust/{id}":         PersonOnly, // a person's saved coding-agent sign-ins (D230)
@@ -700,6 +700,9 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /term/sessions/{id}/cancel":                      PartitionScoped,
 	"POST /term/sessions/{id}/permissions/{pid}":           PartitionScoped,
 	"POST /term/sessions/{id}/elicitations/{eid}":          PartitionScoped,
+	"POST /term/sessions/{id}/signin/device":               PersonOnly, // the session's person's own device-code sign-in
+	"GET /term/sessions/{id}/signin/device":                PersonOnly,
+	"DELETE /term/sessions/{id}/signin/device":             PersonOnly,
 	"POST /term/sessions/{id}/options":                     PartitionScoped,
 	"GET /term/sessions/{id}/events":                       PartitionNeutral,
 	"GET /term/sessions/{id}/log":                          PartitionNeutral,

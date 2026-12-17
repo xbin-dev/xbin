@@ -67,7 +67,7 @@ ext.register({
     const h = v ? harnessOf(v) : null;
     const home = !v && !app.page ? app.harness.picked() : null;
     if (h) app.harness.ensure();
-    if (h && partitionState() === 'user') { app.harness.ensureSignins(); app.harness.ensureUsage(); } // the account (D179), its plan usage (D358)
+    if (h && partitionState() === 'user') { app.harness.ensureSignins(); app.harness.ensureUsage(); } // the account (D179), its plan usage (D360)
     hctl.hidden = !(h || home);
     if (!h && !home) st.open = false;
     const acct = h ? accountOf(h, app.harness.signins) : null;

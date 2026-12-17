@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import XbinCore
 
-/// AgentUsageWords is a port of web/agent-usage-words.js (D358): the vectors
+/// AgentUsageWords is a port of web/agent-usage-words.js (D360): the vectors
 /// are that module's own output over a corpus of GET /agent/usage snapshots
 /// (native/tools/usage-words.mjs; `make js-test` fails while they are stale)
 /// — Settings → Coding agents and the agent screen's header say exactly what

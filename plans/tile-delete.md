@@ -28,6 +28,18 @@ approval.
   (recorded, so a restore offers it back), and frees the path at once: a
   new tile there inherits nothing. Until the wipe the tile is restored in
   place by the reverse moves. Details: the sections below.
+  *The restore's offer is judged for the person restoring (2026-12-17,
+  after the real-model run):* each offered binding and grant carries
+  `may`, and when not, `why` and `needsAdmin` — computed by `bindingCheck`
+  and `grantCheck`, the checks `POST /bindings` and `POST /grants`
+  themselves run, and those routes stay the gate. Clients re-apply only
+  what the person may and list the rest apart, never ticked; the delete's
+  preview says before the delete what only an admin could put back.
+  `/xbin/deleted` is xbind's own page of the deleted tiles a person may
+  see, for a manager who cannot open the admin console; notices and words
+  name a place their reader can open. Rejected: an apply step inside the
+  restore route (a second gate); a second copy of the binding rule;
+  opening the admin console to managers.
 - **D352 — The wipe and the recovery archive.** A deleted tile's held
   data is wiped when its record falls due — 7 days after the delete, at
   once when a workspace admin asks, later when one postpones it (1–30 days
@@ -75,6 +87,12 @@ approval.
   at most one tile (the coordinator's default), never one it makes; "wipe
   now" is no kind and no field. Details: §The workspace agent's lines,
   below.
+
+  *The agent knows its person's role (2026-12-17):* `GET /delegate/state`
+  says `admin`, and the agent's context says it by role; a danger line
+  says whether its person manages the tile; no plan line enables or wipes
+  a tile, and the agent offers neither. Rejected: role rules in the
+  stable prompt (its byte budget).
 
 ## Where it lives, and why
 

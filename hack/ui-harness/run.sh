@@ -166,7 +166,8 @@ seed_sh="$H/seed.sh" fake_args=()
 # the traceAnalyseTile pass drives on hack/fakeopenai)
 xbin_program="${HARNESS_XBIN_AGENT:-$REPO/bin/fakeacp}"
 [[ "$xbin_program" == own ]] && xbin_program=""
-fake_env=(PATH="$H/fakebin:$PATH" XBIN_AGENT_FAKE="${HARNESS_AGENT_FAKE:-$REPO/bin/fakeacp}"
+# (HARNESS_AGENT_FAKE_ARGS: flags for it — the codexdevice profile's)
+fake_env=(PATH="$H/fakebin:$PATH" XBIN_AGENT_FAKE="${HARNESS_AGENT_FAKE:-$REPO/bin/fakeacp}${HARNESS_AGENT_FAKE_ARGS:+ $HARNESS_AGENT_FAKE_ARGS}"
   FSB_HARNESS_FAKE="$REPO/bin/fakeacp --steer --auto-mode --require-login --persist"
   XBIN_AGENT_PROGRAM="$xbin_program")
 if [[ "$HARNESS_SEED" == demo ]]; then

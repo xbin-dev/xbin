@@ -10,7 +10,7 @@ import (
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
-// covers D358 in the agent template: its sandboxes' adapters' account and
+// covers D360 in the agent template: its sandboxes' adapters' account and
 // plan usage, kept per source in a person's own partition only, never for
 // the LLM connector, and served on GET /prefs/harness-usage to that person
 // alone — not another person, view-as, a tile's code or the shared space.

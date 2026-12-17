@@ -55,6 +55,7 @@ type Client struct {
 	toolKinds   map[string]string         // tool call id → its kind, this turn (a permission request may not repeat it)
 	steers      map[string]map[string]any // steer request id → the echo its answer emits, on the read loop (steer.go)
 	closed      bool
+	dev         *deviceRun // the device-code sign-in under way (device.go)
 	done        chan struct{}
 	// replaying: a session/load is streaming earlier turns back (Wire.Replay);
 	// set before the load is sent, cleared on the read loop by its response
@@ -139,7 +140,7 @@ func (c *Client) Start(ctx context.Context, cfg Config) error {
 	}
 	if err := c.handshake(); err != nil {
 		c.setStatus(StatusError, err.Error())
-		if !(c.opts.AwaitLogin && c.signedOut()) {
+		if !((c.opts.AwaitLogin || c.awaitDevice()) && c.signedOut()) {
 			c.Close()
 		}
 		return err

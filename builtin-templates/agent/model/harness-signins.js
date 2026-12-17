@@ -244,7 +244,7 @@ export const nameFor = (st, harness) => (st.list.some((s) => s.harness === harne
 export { nameOf };
 
 // usageLine: the account and plan usage the coding agent of h reported for
-// what it runs on (GET /prefs/harness-usage, D358 — the backend keeps
+// what it runs on (GET /prefs/harness-usage, D360 — the backend keeps
 // what its adapters say; a person's own partition only) → {shown, plan,
 // account, meter: {label, amount, tone, reset} | null, exceeded: {text,
 // reset} | null, note}. The words are xbind's (web/agent-usage-words.js):

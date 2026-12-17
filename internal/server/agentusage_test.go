@@ -16,7 +16,7 @@ import (
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
-// covers D358 — a person's coding agents' account and plan usage: on
+// covers D360 — a person's coding agents' account and plan usage: on
 // GET /agent/usage and the agent-usage event to that person alone — never
 // an admin (alice and dave are admins here), view-as, another person, a
 // tile's credentials, a terminal's or an agent session's token, or their

@@ -265,10 +265,12 @@ func (b *Broker) restoreDeleted(id string, p auth.Principal) (map[string]any, er
 	b.usersEvent()
 	b.Hub.Publish(events.Event{Type: "reload", Component: rec.Tile})
 	b.publishDeleted("restored", rec)
-	offer := rec.Unbound
-	offer.Admin = append(offer.Admin, c.leftOut...)
+	// the offer, each entry judged for p by POST /bindings' and POST
+	// /grants' own checks (tiledelete_offer.go): advice — those routes
+	// stay the gate when a client re-applies one
+	offer := b.restoreOffer(p, rec.Unbound, c.leftOut)
 	return map[string]any{"id": id, "tile": rec.Tile, "restored": true, "lifecycle": cmpOrStr(rec.Lifecycle, "enabled"),
-		"offer": offer, "note": "what was unbound is offered: each binding and grant is re-applied through POST /bindings and POST /grants, as you"}, nil
+		"offer": offer, "note": offerNote(offer)}, nil
 }
 
 // undoForRestore undoes the committed steps newest first, each marked; on a

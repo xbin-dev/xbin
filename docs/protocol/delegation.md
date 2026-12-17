@@ -1139,7 +1139,7 @@ request always answers its true state.
 ```
 GET    /delegate/state          the person, their agent's page, or their
                                  agent. {user, workspace, paused,
-                                 adminChanges, canAdminChanges,
+                                 adminChanges, canAdminChanges, admin,
                                  pendingRequests, standingApprovals,
                                  openChangeSets, workspaceAt?, pausedAt?,
                                  access?, agent?, held?, heldWhy?, who?}:
@@ -1147,7 +1147,12 @@ GET    /delegate/state          the person, their agent's page, or their
                                  switch (workspaceAt: when it was last
                                  set — absent: never); canAdminChanges
                                  whether the person is a workspace or org
-                                 admin; pausedAt while paused. Where this
+                                 admin; admin whether they are a
+                                 workspace admin (what the workspace
+                                 agent tells its model of its person's
+                                 role: a wipe at once, turning a tile on
+                                 in the admin console); pausedAt while
+                                 paused. Where this
                                  xbind ships an agent: access, whether
                                  the person was given one (nobody is
                                  until an access entry names the

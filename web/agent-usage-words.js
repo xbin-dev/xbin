@@ -1,6 +1,6 @@
 /**
  * agent-usage-words.js — the words for a person's coding agents' account
- * and plan usage (D358; docs/agent-signins.md "Plan usage and the
+ * and plan usage (D360; docs/agent-signins.md "Plan usage and the
  * account"): what GET /agent/usage's snapshot reads as in Settings → You
  * → Coding agents, the Agent tab's header and the app. Pure (no DOM, no
  * lit): <bx-agent-usage> (agent-usage.js) draws it; XbinCore's

@@ -178,6 +178,13 @@ type SpawnSignin struct {
 	// holds File (the CLI signed in on its own there), the saved sign-in is
 	// left out altogether: the CLI would start signed in by that file.
 	KeyHome *SpawnKeyHome `json:"keyHome,omitempty"`
+	// Login (with KeyHome) is the CLI's own login that takes the credential
+	// on its stdin (sdk/acp Key.Login: codex login --with-access-token): the
+	// host runs it in the private directory before the agent starts, and
+	// the agent gets neither Env nor the value — the CLI reads the file its
+	// login wrote. A login that fails is noted (masked) and the agent starts
+	// without the credential.
+	Login []string `json:"login,omitempty"`
 }
 
 // SpawnKeyHome is sdk/acp's KeyHome on the wire.

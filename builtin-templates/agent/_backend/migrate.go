@@ -76,6 +76,9 @@ func (d *DB) migrate() error {
 	if err := d.addFileMetaSchema(); err != nil { // D136: hashes, sources, earlier versions
 		return err
 	}
+	if err := d.addFileGrantSchema(); err != nil { // D358: the files a subagent was given (files_grant.go)
+		return err
+	}
 	if err := d.addTraceSchema(); err != nil { // D354: the trace of model calls (trace_store.go)
 		return err
 	}

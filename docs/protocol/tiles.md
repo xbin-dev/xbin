@@ -718,10 +718,17 @@ GET    /tiles/delete-preview?tile=P  a tile manager (a workspace admin, its
                                      stores, wipesAt, warnings, kept}.
                                      consumers/own: bindings to it and its
                                      own, [{consumer, slot, ref, provider,
-                                     cap?, mine?}]; grants: either way;
+                                     cap?, mine?, needsAdmin?, why?}];
+                                     grants: either way, [{from, target,
+                                     role, needsAdmin?, why?}] — needsAdmin:
+                                     after a restore by the caller, only a
+                                     workspace admin may put it back (why:
+                                     POST /bindings' or /grants' refusal of
+                                     them, in its words);
                                      warnings: ARCHIVER (it is the
                                      workspace's archiver), PUBLIC, PEOPLE'S
-                                     DATA, IMPORTED, NO DATA OF ITS OWN;
+                                     DATA, IMPORTED, NO DATA OF ITS OWN,
+                                     NEEDS AN ADMIN (names those entries);
                                      refusal: why this version can't delete
                                      it. 404 for no such tile.
 POST   /tiles/delete                 a tile manager. body {tile, confirm,
@@ -807,6 +814,15 @@ POST   /tiles/deleted/{id}/restore   the same callers. The tile back in
                                      back]}, note} — each is re-applied
                                      through POST /bindings and POST /grants
                                      as the restorer, under their checks.
+                                     Each binding and grant carries the
+                                     verdict of those very checks for the
+                                     restorer, now: may (the route would
+                                     take it), and when not why (its words)
+                                     and needsAdmin (a workspace admin
+                                     may). A client preselects what may
+                                     be, lists the rest apart, never
+                                     ticked; the route stays the gate (an
+                                     entry posted anyway is refused).
                                      409 while the path, its names or the
                                      place of one of its stores is taken (the
                                      record stays deleted, restoreError says
@@ -840,7 +856,10 @@ People are told through their inbox (sender `xbin`, group
 `xbin/deleted/<id>`, docs/protocol/notifications.md), each once: the
 workspace's admins, the root token's inbox and the tile's recorded managers
 at the delete (kind `tile.deleted`, "wiped on <date>", link
-`c/tiles/admin/#deleted=<id>`), a day before the wipe (`tile.wipe-soon`,
+`c/tiles/admin/#deleted=<id>` for an admin, `xbin/deleted#deleted=<id>` —
+the deleted tiles page, below — for a manager who is no admin, each row's
+words naming that place and only the acts that are the reader's), a day
+before the wipe (`tile.wipe-soon`,
 important), when a wipe waits its 24 hours after a start
 (`tile.wipe-grace`, important), on a failed wipe (`tile.wipe-failed`,
 important, waiting on them; resolved once the wipe ends) and after it
@@ -851,13 +870,23 @@ wipe.
 
 Where people do it (the surfaces, D351): the shell's tile menu, **Admin ▸
 Delete…** (its managers; the plan from the preview before anything is
-typed, the path typed, and for a workspace admin *Wipe now instead of in 7
+typed — what only a workspace admin may put back marked —, the path
+typed, and for a workspace admin *Wipe now instead of in 7
 days* with the path typed again), then a notice with **Undo** — a restore
-that re-applies every offered binding and grant as the person — for as
+that re-applies every offered binding and grant the person may, and says
+which are left for a workspace admin — for as
 long as the record stands; the admin console's **runtime → deleted
 tiles** (`#deleted=<id>` opens a record: the link of xbind's inbox rows
-about it); `bx tile delete | deleted | restore | wipe | postpone |
-archive` ([bx.md](/docs/bx.md) §Deleting a tile).
+about it, for an admin); **`/xbin/deleted`**, xbind's deleted tiles page
+(protocol/core.md), for everyone — the place a tile's manager who is no
+admin restores it once the Undo notice is gone: the records `GET
+/tiles/deleted` gives them, each with the acts the routes above allow them
+(Restore; Download my data where their partition data is in it; for a
+workspace admin also Download…, Postpone… and Wipe now…), `#deleted=<id>`
+opening one (the link of xbind's inbox rows and words for such a manager),
+served by xbind alone, so it works whatever the workspace's shell; `bx
+tile delete | deleted | restore | wipe | postpone | archive`
+([bx.md](/docs/bx.md) §Deleting a tile).
 
 ## Tile reports
 

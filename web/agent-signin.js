@@ -34,7 +34,11 @@
  * sign-in would be used there), spec (the provider's D178 `signin`, for
  * the tile's own flow), view, session (the agent session the card signs in
  * for: the tile's own sign-in runs in that session's home, D267) and
- * by-agent (the person's workspace agent started it: a saved sign-in goes
+ * device (the status's login.device: the session's adapter can run its
+ * device-code sign-in — Codex's "Sign in with ChatGPT", offered first; the
+ * page and the code come in xbind's answer to this person alone and are
+ * drawn from nothing else: agent-signin-device.js), by-agent (the person's
+ * workspace agent started it: a saved sign-in goes
  * in only by the person's act here — "Use my … sign-in in this session",
  * or "Sign in and use it in this session", armed like Allow). Events,
  * bubbling and composed: bx-signin-done {saved?} — signed in; `saved` is
@@ -48,9 +52,10 @@ import { LitElement, html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { SigninReader, typedLine, cleanCode } from '/vendor/signin-scan.js';
 import { SIGNIN_PURPOSE } from '/vendor/term-sessions.js';
-import { signinsApi, harnessOf, whyNot, nextStep, trustWords } from '/vendor/agent-signins.js';
+import { signinsApi, harnessOf, whyNot, nextStep, trustWords, ACCESS_TOKEN_WHO } from '/vendor/agent-signins.js';
 import { ArmedButtons } from '/vendor/agent-armed.js';
 import { signinCss, manageView, manageInit } from '/vendor/agent-signin-list.js';
+import { deviceApi, deviceBox, DEVICE } from '/vendor/agent-signin-device.js';
 
 const enc = new TextEncoder();
 const COLS = 1000; // the CLI's terminal: wide enough that no URL wraps
@@ -59,6 +64,7 @@ const REATTACH = 3; // a dropped socket reattaches this many times
 export class BxAgentSignin extends LitElement {
   static properties = {
     spec: { attribute: false },
+    device: { attribute: false }, // the session's device-code sign-in (the status's login.device: Codex's "Sign in with ChatGPT")
     provider: { type: String },
     harness: { type: String },
     component: { type: String },
@@ -110,11 +116,12 @@ export class BxAgentSignin extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     if (this.view !== 'button') this.reload(); // a button reads when it is opened
+    if (!this.view && this.device && this.session) this._devicePickUp(); // a device sign-in of theirs under way (a reload)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback();
-    this._stop();
+    this._stop(true); // (a device sign-in goes on: the session opens on it, or the card picks it up again)
     this._dialogKeys(false);
   }
 
@@ -346,7 +353,7 @@ export class BxAgentSignin extends LitElement {
 
   // stop: whatever runs ends — the socket and its session (unless the CLI
   // is ending it), xbind's flow
-  _stop() {
+  _stop(keepDevice = false) {
     const ws = this._ws, id = this._id, flow = this._flow;
     this._ws = null;
     this._flow = '';
@@ -354,10 +361,57 @@ export class BxAgentSignin extends LitElement {
     if (ws) { ws.onclose = null; ws.close(); }
     if (id && !this._exited && this._phase !== 'done') fetch(`/ws/term?session=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => { });
     if (flow && this._phase !== 'done') this.api.cancel(flow).catch(() => { });
+    clearTimeout(this._devPoll);
+    if (!keepDevice && this._dev && this._how === 'device' && (this._phase === 'starting' || this._phase === 'waiting')) this._dev.cancel().catch(() => { });
+    this._dev = null;
     this._exited = true;
   }
 
   _cancel() { this._stop(); this._phase = 'idle'; this._msg = ''; }
+
+  // ---- the session's device-code sign-in (Codex: "Sign in with ChatGPT") ----
+
+  async _startDevice() {
+    this._stop();
+    this._exited = false;
+    this._how = 'device';
+    this._phase = 'starting';
+    this._msg = '';
+    this._copied = false;
+    this._st = null;
+    this._dev = deviceApi(this.session);
+    try { this._deviceState(await this._dev.start()); } catch (e) { this._phase = 'failed'; this._msg = DEVICE.failed(e.message); }
+  }
+
+  async _devicePickUp() {
+    try {
+      const st = await deviceApi(this.session).state();
+      if (st.state === 'waiting' && st.device && this._phase === 'idle') { this._how = 'device'; this._dev = deviceApi(this.session); this._deviceState(st); }
+    } catch { /* an older xbind, or none: nothing to pick up */ }
+  }
+
+  // xbind's answer: waiting (the code shown, read again every 2 s until it ends), done, failed
+  _deviceState(st) {
+    if (this._how !== 'device') return;
+    clearTimeout(this._devPoll);
+    if (st.state === 'waiting') {
+      if (st.device) this._st = { ...st.device };
+      this._phase = this._st ? 'waiting' : 'starting';
+      this._devPoll = setTimeout(() => this._dev?.state().then((s) => this._deviceState(s), () => this._deviceState(st)), 2000);
+    } else if (st.state === 'done') {
+      this._st = null;
+      this._phase = 'done';
+      this.dispatchEvent(new CustomEvent('bx-signin-done', { detail: { saved: null, device: true }, bubbles: true, composed: true }));
+    } else {
+      this._st = null;
+      this._phase = 'failed';
+      this._msg = st.state === 'failed' ? (st.refused && this.device?.enable ? this.device.enable : DEVICE.failed(st.error)) : DEVICE.cancelled;
+    }
+  }
+
+  async _copyCode(code) {
+    try { await navigator.clipboard.writeText(code); this._copied = 'code'; } catch { this._msg = 'Copying was refused here: select the code and copy it with the keyboard.'; }
+  }
 
   _finish(e) {
     e?.preventDefault();
@@ -393,6 +447,7 @@ export class BxAgentSignin extends LitElement {
   // the card's main button: xbind's sign-in where one can be saved and
   // would be used on this tile, else the tile's own, else a pasted key
   get _primary() {
+    if (this.device && this.session) return 'device'; // the session's own sign-in, one click: what the person most likely wants
     const guided = this._canSave && this._harness?.guided;
     if (guided && (!this._here || this._here.inject || (this._here.trust && this._here.trust.allowed))) return 'saved';
     if (this.spec) return 'tile';
@@ -400,18 +455,18 @@ export class BxAgentSignin extends LitElement {
     return this._canSave ? 'paste' : '';
   }
 
-  _go() { if (this._primary === 'saved') this.startSaved(); else if (this._primary === 'tile') this.start(); else if (this._primary === 'paste') this._pasteForm(); }
+  _go() { if (this._primary === 'device') this._startDevice(); else if (this._primary === 'saved') this.startSaved(); else if (this._primary === 'tile') this.start(); else if (this._primary === 'paste') this._pasteForm(); }
 
   _status() {
     const name = this.provider || this._harness?.name || 'the agent', m = this._msg;
     switch (this._phase) {
       case 'idle': return ['', `Not signed in to ${name}.`];
-      case 'starting': return ['', `Starting ${name}'s sign-in…`];
-      case 'waiting': return [m ? 'bad' : '', m || 'Open the sign-in page and sign in there, then paste the code it shows and press Finish.'];
+      case 'starting': return ['', DEVICE.starting(name)];
+      case 'waiting': return [m ? 'bad' : '', m || (this._how === 'device' ? DEVICE.waiting : 'Open the sign-in page and sign in there, then paste the code it shows and press Finish.')];
       case 'paste': return [m ? 'bad' : '', m || `Paste ${this._keyWords()}. It is sealed with the workspace vault and never shown again.`];
       case 'checking': return ['', this._how === 'saved' && !this._flow ? 'Saving…' : 'Checking the code…'];
-      case 'done': return ['ok', this._saved ? `Saved as ${this._saved.name}. ${this._usedWords()}` : `Signed in to ${name}.`];
-      case 'failed': return ['bad', this._how === 'saved' ? m : `The sign-in failed: ${m}`];
+      case 'done': return ['ok', this._saved ? `Saved as ${this._saved.name}. ${this._usedWords()}` : this._how === 'device' ? DEVICE.done(name) : `Signed in to ${name}.`];
+      case 'failed': return ['bad', this._how === 'saved' || this._how === 'device' ? m : `The sign-in failed: ${m}`];
       case 'ended': return ['bad', `The sign-in ended before it finished${m ? `: ${m}` : '.'}`];
       case 'old': return ['bad', `This ${name} can't sign in here without a terminal${m ? ` (${m})` : ''}.`];
       default: return ['bad', m || 'The sign-in could not start.'];
@@ -435,6 +490,7 @@ export class BxAgentSignin extends LitElement {
   // the line under the status while idle: what the main button will do, or
   // why nothing can be saved
   _hint() {
+    if (this._primary === 'device') return DEVICE.where(this.provider || this._harness?.name || 'The agent');
     if (!this._data || !this._harness) return '';
     const not = whyNot(this._data);
     if (not) return not;
@@ -455,8 +511,8 @@ export class BxAgentSignin extends LitElement {
     const primary = this._primary, hint = p === 'idle' ? this._hint() : '';
     const guided = this._canSave && this._harness?.guided;
     const canPaste = this._canSave && (this._harness?.keys || []).length > 0;
-    const retry = () => (this._how === 'saved' ? this.startSaved() : this.start());
-    const label = primary === 'tile' && this._canSave ? 'Sign in on this tile' : primary === 'paste' ? 'Paste a key' : 'Sign in';
+    const retry = () => (this._how === 'device' ? this._startDevice() : this._how === 'saved' ? this.startSaved() : this.start());
+    const label = primary === 'device' ? this.device.label || 'Sign in' : primary === 'tile' && this._canSave ? 'Sign in on this tile' : primary === 'paste' ? 'Paste a key' : 'Sign in';
     // a session this card signs in for (D267): a usable saved sign-in is offered first — never a new one minted beside
     // it ("Sign in again instead" is the secondary path); on one the person's workspace agent started, signing in here
     // puts it in too. Their act here, armed like Allow
@@ -470,7 +526,7 @@ export class BxAgentSignin extends LitElement {
         ${p === 'failed' || p === 'ended' || p === 'error' ? html`<button class="go retry" @click=${retry}>Try again</button>` : nothing}
         ${p === 'old' ? html`<button class="go fallback" @click=${() => this._terminal(true)}>Sign in in a terminal</button>` : nothing}
       </div>
-      ${live ? html`
+      ${live && this._how === 'device' ? deviceBox(this) : live ? html`
         <div class="row">
           <a class="go open" href=${st.url} target="_blank" rel="noopener noreferrer">Open sign-in page<bx-icon name="popout"></bx-icon></a>
           <button class="copy" @click=${() => this._copy()}><bx-icon name=${this._copied ? 'check' : 'copy'}></bx-icon>${this._copied ? 'Copied' : 'Copy link'}</button>
@@ -491,6 +547,7 @@ export class BxAgentSignin extends LitElement {
             <input class="name" autocomplete="off" maxlength="40" aria-label="a name for this sign-in" placeholder="Name it (optional), e.g. Work" ?disabled=${p === 'checking'}>
             <button class="go save" type="submit" ?disabled=${p === 'checking'}>Save</button>
           </div>
+          ${(this._harness?.keys || []).some((k) => k.kind === 'access-token') ? html`<div class="hint" data-access-token>${ACCESS_TOKEN_WHO}</div>` : nothing}
         </form>` : nothing}
       ${this.byAgent && p !== 'done' ? html`<div class="hint" data-agent-started>Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here. A brief you approved for it that it couldn't take signed out is sent once it is signed in.</div>` : nothing}
       <div class="status ${cls}" role="status">${cls === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : cls === 'bad' ? html`<bx-icon name="error"></bx-icon>` : nothing}${line}</div>
@@ -502,7 +559,7 @@ export class BxAgentSignin extends LitElement {
         ${p === 'idle' && use && guided ? html`<button class="link save-other" @click=${() => this.startSaved()}>Sign in again instead</button>` : nothing}
         ${p === 'idle' && canPaste && primary !== 'paste' ? html`<button class="link paste-instead" @click=${() => this._pasteForm()}>Paste a key instead</button>` : nothing}
         ${p === 'idle' && primary === 'saved' && this.spec ? html`<button class="link tile-only" @click=${() => this.start()} title="the CLI's own sign-in: its login stays in your home on this workspace">Sign in on this tile only</button>` : nothing}
-        ${this.spec && (p === 'idle' || this._how === 'tile') ? html`<button class="link terminal" @click=${() => this._terminal(false)}>Use a terminal instead</button>` : nothing}
+        ${(this.spec || this.device) && (p === 'idle' || this._how === 'tile' || this._how === 'device') ? html`<button class="link terminal" @click=${() => this._terminal(false)}>Use a terminal instead</button>` : nothing}
         ${p === 'starting' || live || pasting ? html`<button class="link cancel" @click=${() => this._cancel()}>Cancel</button>` : nothing}
         ${p === 'idle' && this._data && this._data.available ? html`<button class="link manage" @click=${() => { this._open = true; }}>Saved sign-ins…</button>` : nothing}
       </div>`}
@@ -630,6 +687,9 @@ export class BxAgentSignin extends LitElement {
       get use() { return s._use; }, // a saved sign-in chosen for this session that waits for the trust card (D267)
       get byAgent() { return !!s.byAgent; },
       get usable() { return s._usable; }, // the saved default this card offers first (null: none that would serve)
+      // the device-code sign-in (Codex's "Sign in with ChatGPT"): what the card drew from xbind's answer
+      get device() { const b = q('[data-device-wait]'); return s._how === 'device' ? { link: q('a.go.open')?.getAttribute('href') || '', plain: q('[data-unrecognised]')?.textContent || '', code: q('output.devcode')?.textContent || '', working: !!b?.classList.contains('bx-working'), lifetime: q('[data-device-lifetime]')?.textContent || '', warn: q('[data-device-warn]')?.textContent || '', unrecognised: q('[data-unrecognised-why]')?.textContent || '' } : null; },
+      get label() { return q('button.go.start')?.textContent.trim() || ''; },
       start: () => s.start(), // the tile's own sign-in (D178)
       startSaved: (name) => s.startSaved(name), // xbind's guided sign-in
       go: () => s._go(), // the card's main button

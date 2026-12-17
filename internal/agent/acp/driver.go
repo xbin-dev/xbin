@@ -22,17 +22,34 @@ func New() *Client { return sdkacp.NewWith(xbindOptions) }
 // NewFor is New for a session that wants the host's hello (_xbin/hello: who
 // serves the agent's model calls, which providers are signed in — the LLM
 // connector's hook-up, term/llmhook.go). hello runs on the read loop.
-func NewFor(hello func(HelloParams)) *Client { return NewSession(hello, nil, nil) }
+func NewFor(hello func(HelloParams)) *Client { return NewSession(hello, nil) }
 
 // NewSession is NewFor for a session whose agent reaches xbind's tools
 // through the door (D343, door.go): door answers the MCP calls its host
-// relays (_xbin/mcp) — nil answers each that the session has none. account
-// hears what the agent says of its account and plan usage (sdk/acp
+// relays (_xbin/mcp) — nil answers each that the session has none.
+func NewSession(hello func(HelloParams), door Door) *Client {
+	return NewSessionFor(agent.Provider{}, hello, door, nil)
+}
+
+// NewSessionFor is NewSession for a session of prov: one whose adapter runs
+// a device-code sign-in itself (Provider.Device — codex-acp's ChatGPT one)
+// is offered url elicitations, kept private (sdk/acp device.go: the page and
+// the code reach the person who asked through POST /term/sessions/{id}/
+// signin/device, never the session's events or history), and a start
+// refused signed out keeps the agent running for that sign-in. Every other
+// provider's client is NewSession's as ever: advertising url questions to
+// one would move its MCP servers' sign-ins onto a path xbind declines.
+// account hears what the agent says of its account and plan usage (sdk/acp
 // ClientOptions.Account; nil: nothing is asked).
-func NewSession(hello func(HelloParams), door Door, account func(agent.Config, sdkacp.AccountReport)) *Client {
+func NewSessionFor(prov agent.Provider, hello func(HelloParams), door Door, account func(agent.Config, sdkacp.AccountReport)) *Client {
 	d := newDoorCalls(door)
 	o := xbindOptions
 	o.Account = account
+	if prov.Device != nil {
+		caps := sdkacp.DefaultCaps()
+		caps.Elicitation.URL = &struct{}{}
+		o.Caps, o.PrivateURL, o.AwaitDevice = &caps, true, true
+	}
 	o.OnExt = func(cfg agent.Config, m *Message) bool {
 		if d.cancel(m) {
 			return true

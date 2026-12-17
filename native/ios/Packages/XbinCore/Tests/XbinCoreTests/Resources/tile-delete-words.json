@@ -390,7 +390,9 @@
       "provider": "apps/crm",
       "route": "",
       "cap": "",
-      "mine": false
+      "mine": false,
+      "needsAdmin": false,
+      "why": ""
      },
      {
       "consumer": "every tile (the workspace default)",
@@ -398,7 +400,9 @@
       "provider": "apps/crm#main",
       "route": "crm.example.com",
       "cap": "",
-      "mine": false
+      "mine": false,
+      "needsAdmin": false,
+      "why": ""
      }
     ],
     "own": [
@@ -408,14 +412,18 @@
       "provider": "xbin/llm",
       "route": "",
       "cap": "",
-      "mine": true
+      "mine": true,
+      "needsAdmin": false,
+      "why": ""
      }
     ],
     "grants": [
      {
       "from": "apps/bot",
       "target": "apps/crm",
-      "role": "reader"
+      "role": "reader",
+      "needsAdmin": false,
+      "why": ""
      }
     ],
     "people": "3 people and orgs have access to it; their entries are held and come back with it.",
@@ -444,6 +452,7 @@
       "text": "A plain warning without a key."
      }
     ],
+    "needsAdmin": 0,
     "wipeNow": null
    }
   },
@@ -525,7 +534,9 @@
       "provider": "apps/crm",
       "route": "",
       "cap": "",
-      "mine": false
+      "mine": false,
+      "needsAdmin": false,
+      "why": ""
      },
      {
       "consumer": "every tile (the workspace default)",
@@ -533,7 +544,9 @@
       "provider": "apps/crm#main",
       "route": "crm.example.com",
       "cap": "",
-      "mine": false
+      "mine": false,
+      "needsAdmin": false,
+      "why": ""
      }
     ],
     "own": [
@@ -543,14 +556,18 @@
       "provider": "xbin/llm",
       "route": "",
       "cap": "",
-      "mine": true
+      "mine": true,
+      "needsAdmin": false,
+      "why": ""
      }
     ],
     "grants": [
      {
       "from": "apps/bot",
       "target": "apps/crm",
-      "role": "reader"
+      "role": "reader",
+      "needsAdmin": false,
+      "why": ""
      }
     ],
     "people": "3 people and orgs have access to it; their entries are held and come back with it.",
@@ -579,6 +596,7 @@
       "text": "A plain warning without a key."
      }
     ],
+    "needsAdmin": 0,
     "wipeNow": [
      "Its encryption keys are destroyed: its encrypted data and 1 archived backup become unreadable.",
      "Its files are removed.",
@@ -634,6 +652,7 @@
       "text": "Nothing held."
      }
     ],
+    "needsAdmin": 0,
     "wipeNow": null
    }
   },
@@ -684,6 +703,285 @@
       "text": "Nothing held."
      }
     ],
+    "needsAdmin": 0,
+    "wipeNow": [
+     "Its encryption keys are destroyed: its encrypted data and its archived backups become unreadable.",
+     "Its files are removed.",
+     "No restore and no recovery archive afterwards. This cannot be undone."
+    ]
+   }
+  },
+  {
+   "pv": {
+    "tile": "apps/mine",
+    "consumers": [
+     {
+      "consumer": "apps/z",
+      "slot": "x",
+      "ref": "apps/mine",
+      "provider": "apps/mine",
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     }
+    ],
+    "own": [
+     {
+      "consumer": "apps/mine",
+      "slot": "llm",
+      "ref": "xbin:llm",
+      "provider": "xbin:llm",
+      "mine": true,
+      "needsAdmin": true,
+      "why": "binding the workspace's LLM connector (xbin:llm) is a workspace-admin act"
+     },
+     {
+      "consumer": "apps/mine",
+      "slot": "notes",
+      "ref": "apps/w",
+      "provider": "apps/w",
+      "mine": true
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/mine",
+      "target": "apps/y",
+      "role": "reader",
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     },
+     {
+      "from": "apps/w",
+      "target": "apps/mine",
+      "role": "reader"
+     }
+    ],
+    "people": 0,
+    "partitions": 0,
+    "deployments": [
+     "main"
+    ],
+    "jobs": 0,
+    "sandboxes": 0,
+    "backupKeys": 0,
+    "wipesAt": "2026-12-23T10:00:00.000Z",
+    "warnings": [
+     "NEEDS AN ADMIN: after a restore by you, 3 bindings and grants only a workspace admin may put back: apps/z's slot x (bound to apps/mine), apps/mine's slot llm (bound to xbin:llm) and apps/mine's reader access to apps/y"
+    ],
+    "kept": []
+   },
+   "admin": false,
+   "model": {
+    "tile": "apps/mine",
+    "refusal": "",
+    "hint": "",
+    "stops": [
+     "Its backend stops now.",
+     "Its terminal and agent sessions end, and no new one opens on it.",
+     "It leaves every screen and listing, for everyone. The path is free at once: a new tile there starts empty."
+    ],
+    "consumers": [
+     {
+      "consumer": "apps/z",
+      "slot": "x",
+      "provider": "apps/mine",
+      "route": "",
+      "cap": "",
+      "mine": false,
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     }
+    ],
+    "own": [
+     {
+      "consumer": "apps/mine",
+      "slot": "llm",
+      "provider": "xbin:llm",
+      "route": "",
+      "cap": "",
+      "mine": true,
+      "needsAdmin": true,
+      "why": "binding the workspace's LLM connector (xbin:llm) is a workspace-admin act"
+     },
+     {
+      "consumer": "apps/mine",
+      "slot": "notes",
+      "provider": "apps/w",
+      "route": "",
+      "cap": "",
+      "mine": true,
+      "needsAdmin": false,
+      "why": ""
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/mine",
+      "target": "apps/y",
+      "role": "reader",
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     },
+     {
+      "from": "apps/w",
+      "target": "apps/mine",
+      "role": "reader",
+      "needsAdmin": false,
+      "why": ""
+     }
+    ],
+    "people": "",
+    "held": "Its code, data, vault, history and deployment state: moved aside, never copied, and restorable in place until the wipe.",
+    "wipeAt": "2026-12-23T10:00:00.000Z",
+    "partitions": "",
+    "notHeld": [],
+    "notBack": [
+     "The terminal and agent sessions that end now."
+    ],
+    "warnings": [
+     {
+      "key": "NEEDS AN ADMIN",
+      "text": "After a restore by you, 3 bindings and grants only a workspace admin may put back: apps/z's slot x (bound to apps/mine), apps/mine's slot llm (bound to xbin:llm) and apps/mine's reader access to apps/y."
+     }
+    ],
+    "needsAdmin": 3,
+    "wipeNow": null
+   }
+  },
+  {
+   "pv": {
+    "tile": "apps/mine",
+    "consumers": [
+     {
+      "consumer": "apps/z",
+      "slot": "x",
+      "ref": "apps/mine",
+      "provider": "apps/mine",
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     }
+    ],
+    "own": [
+     {
+      "consumer": "apps/mine",
+      "slot": "llm",
+      "ref": "xbin:llm",
+      "provider": "xbin:llm",
+      "mine": true,
+      "needsAdmin": true,
+      "why": "binding the workspace's LLM connector (xbin:llm) is a workspace-admin act"
+     },
+     {
+      "consumer": "apps/mine",
+      "slot": "notes",
+      "ref": "apps/w",
+      "provider": "apps/w",
+      "mine": true
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/mine",
+      "target": "apps/y",
+      "role": "reader",
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     },
+     {
+      "from": "apps/w",
+      "target": "apps/mine",
+      "role": "reader"
+     }
+    ],
+    "people": 0,
+    "partitions": 0,
+    "deployments": [
+     "main"
+    ],
+    "jobs": 0,
+    "sandboxes": 0,
+    "backupKeys": 0,
+    "wipesAt": "2026-12-23T10:00:00.000Z",
+    "warnings": [
+     "NEEDS AN ADMIN: after a restore by you, 3 bindings and grants only a workspace admin may put back: apps/z's slot x (bound to apps/mine), apps/mine's slot llm (bound to xbin:llm) and apps/mine's reader access to apps/y"
+    ],
+    "kept": []
+   },
+   "admin": true,
+   "model": {
+    "tile": "apps/mine",
+    "refusal": "",
+    "hint": "",
+    "stops": [
+     "Its backend stops now.",
+     "Its terminal and agent sessions end, and no new one opens on it.",
+     "It leaves every screen and listing, for everyone. The path is free at once: a new tile there starts empty."
+    ],
+    "consumers": [
+     {
+      "consumer": "apps/z",
+      "slot": "x",
+      "provider": "apps/mine",
+      "route": "",
+      "cap": "",
+      "mine": false,
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     }
+    ],
+    "own": [
+     {
+      "consumer": "apps/mine",
+      "slot": "llm",
+      "provider": "xbin:llm",
+      "route": "",
+      "cap": "",
+      "mine": true,
+      "needsAdmin": true,
+      "why": "binding the workspace's LLM connector (xbin:llm) is a workspace-admin act"
+     },
+     {
+      "consumer": "apps/mine",
+      "slot": "notes",
+      "provider": "apps/w",
+      "route": "",
+      "cap": "",
+      "mine": true,
+      "needsAdmin": false,
+      "why": ""
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/mine",
+      "target": "apps/y",
+      "role": "reader",
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     },
+     {
+      "from": "apps/w",
+      "target": "apps/mine",
+      "role": "reader",
+      "needsAdmin": false,
+      "why": ""
+     }
+    ],
+    "people": "",
+    "held": "Its code, data, vault, history and deployment state: moved aside, never copied, and restorable in place until the wipe.",
+    "wipeAt": "2026-12-23T10:00:00.000Z",
+    "partitions": "",
+    "notHeld": [],
+    "notBack": [
+     "The terminal and agent sessions that end now."
+    ],
+    "warnings": [
+     {
+      "key": "NEEDS AN ADMIN",
+      "text": "After a restore by you, 3 bindings and grants only a workspace admin may put back: apps/z's slot x (bound to apps/mine), apps/mine's slot llm (bound to xbin:llm) and apps/mine's reader access to apps/y."
+     }
+    ],
+    "needsAdmin": 3,
     "wipeNow": [
      "Its encryption keys are destroyed: its encrypted data and its archived backups become unreadable.",
      "Its files are removed.",
@@ -898,7 +1196,9 @@
       "provider": "apps/crm",
       "route": "",
       "cap": "",
-      "mine": false
+      "mine": false,
+      "needsAdmin": false,
+      "why": ""
      },
      "url": "/api/xbin/bindings",
      "body": {
@@ -918,7 +1218,9 @@
       "provider": "apps/crm#main",
       "route": "lan",
       "cap": "",
-      "mine": false
+      "mine": false,
+      "needsAdmin": false,
+      "why": ""
      },
      "url": "/api/xbin/bindings",
      "body": {
@@ -936,7 +1238,9 @@
      "line": {
       "from": "apps/bot",
       "target": "apps/crm",
-      "role": "reader"
+      "role": "reader",
+      "needsAdmin": false,
+      "why": ""
      },
      "url": "/api/xbin/grants",
      "body": {
@@ -957,6 +1261,185 @@
   [
    {},
    []
+  ],
+  [
+   {
+    "bindings": [
+     {
+      "consumer": "apps/x",
+      "slot": "llm",
+      "ref": "xbin:llm",
+      "provider": "xbin:llm",
+      "mine": true,
+      "may": false,
+      "needsAdmin": true,
+      "why": "binding the workspace's LLM connector (xbin:llm) is a workspace-admin act"
+     },
+     {
+      "consumer": "apps/x",
+      "slot": "web",
+      "ref": {
+       "ref": "runtime",
+       "host": "x.example.com"
+      },
+      "provider": "runtime",
+      "mine": true,
+      "may": false,
+      "why": "apps/x exposes no slot web"
+     },
+     {
+      "consumer": "apps/x",
+      "slot": "notes",
+      "ref": "apps/w",
+      "provider": "apps/w",
+      "mine": true,
+      "may": true
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/x",
+      "target": "apps/y",
+      "role": "reader",
+      "may": false,
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     },
+     {
+      "from": "apps/w",
+      "target": "apps/x",
+      "role": "reader",
+      "may": true
+     },
+     {
+      "from": "apps/x",
+      "target": "apps/gone",
+      "role": "reader",
+      "may": false
+     }
+    ],
+    "admin": [
+     "the default visibility: everyone"
+    ]
+   },
+   [
+    {
+     "key": "b:apps/x\nnotes\napps/w\n",
+     "kind": "binding",
+     "line": {
+      "consumer": "apps/x",
+      "slot": "notes",
+      "provider": "apps/w",
+      "route": "",
+      "cap": "",
+      "mine": true,
+      "needsAdmin": false,
+      "why": ""
+     },
+     "url": "/api/xbin/bindings",
+     "body": {
+      "component": "apps/x",
+      "slot": "notes",
+      "provider": "apps/w",
+      "add": true
+     },
+     "checked": true
+    },
+    {
+     "key": "g:apps/w\napps/x\nreader",
+     "kind": "grant",
+     "line": {
+      "from": "apps/w",
+      "target": "apps/x",
+      "role": "reader",
+      "needsAdmin": false,
+      "why": ""
+     },
+     "url": "/api/xbin/grants",
+     "body": {
+      "from": "apps/w",
+      "target": "apps/x",
+      "role": "reader"
+     },
+     "checked": true
+    },
+    {
+     "key": "a:b:apps/x\nllm\nxbin:llm\n",
+     "kind": "admin",
+     "of": "binding",
+     "line": {
+      "consumer": "apps/x",
+      "slot": "llm",
+      "provider": "xbin:llm",
+      "route": "",
+      "cap": "",
+      "mine": true,
+      "needsAdmin": true,
+      "why": "binding the workspace's LLM connector (xbin:llm) is a workspace-admin act"
+     },
+     "why": "binding the workspace's LLM connector (xbin:llm) is a workspace-admin act",
+     "needsAdmin": true,
+     "text": "apps/x llm bound to xbin:llm: binding the workspace's LLM connector (xbin:llm) is a workspace-admin act",
+     "checked": false
+    },
+    {
+     "key": "a:b:apps/x\nweb\nruntime\nx.example.com",
+     "kind": "admin",
+     "of": "binding",
+     "line": {
+      "consumer": "apps/x",
+      "slot": "web",
+      "provider": "runtime",
+      "route": "x.example.com",
+      "cap": "",
+      "mine": true,
+      "needsAdmin": false,
+      "why": "apps/x exposes no slot web"
+     },
+     "why": "apps/x exposes no slot web",
+     "needsAdmin": false,
+     "text": "apps/x web bound to runtime (x.example.com): no one can re-apply it as things stand (apps/x exposes no slot web)",
+     "checked": false
+    },
+    {
+     "key": "a:g:apps/x\napps/y\nreader",
+     "kind": "admin",
+     "of": "grant",
+     "line": {
+      "from": "apps/x",
+      "target": "apps/y",
+      "role": "reader",
+      "needsAdmin": true,
+      "why": "not approvable by you"
+     },
+     "why": "not approvable by you",
+     "needsAdmin": true,
+     "text": "apps/x may use apps/y (reader): not approvable by you",
+     "checked": false
+    },
+    {
+     "key": "a:g:apps/x\napps/gone\nreader",
+     "kind": "admin",
+     "of": "grant",
+     "line": {
+      "from": "apps/x",
+      "target": "apps/gone",
+      "role": "reader",
+      "needsAdmin": false,
+      "why": ""
+     },
+     "why": "",
+     "needsAdmin": false,
+     "text": "apps/x may use apps/gone (reader): no one can re-apply it as things stand",
+     "checked": false
+    },
+    {
+     "key": "a:the default visibility: everyone",
+     "kind": "admin",
+     "text": "the default visibility: everyone",
+     "checked": false
+    }
+   ]
   ]
  ],
  "summaries": [
@@ -1069,6 +1552,7 @@
     "acts": {
      "restore": true,
      "archive": true,
+     "mine": false,
      "postpone": true,
      "wipe": true
     }
@@ -1109,6 +1593,7 @@
     "acts": {
      "restore": true,
      "archive": true,
+     "mine": false,
      "postpone": true,
      "wipe": true
     }
@@ -1138,6 +1623,7 @@
     "acts": {
      "restore": true,
      "archive": true,
+     "mine": false,
      "postpone": true,
      "wipe": true
     }
@@ -1171,6 +1657,7 @@
     "acts": {
      "restore": false,
      "archive": false,
+     "mine": false,
      "postpone": false,
      "wipe": false
     }
@@ -1202,6 +1689,7 @@
     "acts": {
      "restore": true,
      "archive": true,
+     "mine": false,
      "postpone": true,
      "wipe": true
     }
@@ -1228,6 +1716,7 @@
     "acts": {
      "restore": false,
      "archive": false,
+     "mine": false,
      "postpone": false,
      "wipe": false
     }
@@ -1254,6 +1743,7 @@
     "acts": {
      "restore": false,
      "archive": false,
+     "mine": false,
      "postpone": false,
      "wipe": false
     }
@@ -1286,8 +1776,402 @@
     "acts": {
      "restore": true,
      "archive": false,
+     "mine": false,
      "postpone": true,
      "wipe": true
+    }
+   }
+  ],
+  [
+   {
+    "id": "d9",
+    "tile": "apps/i",
+    "state": "deleted",
+    "committed": "2026-12-15T10:00:00.000Z",
+    "mine": true,
+    "wipe": {
+     "at": "2026-12-22T10:00:00.000Z",
+     "state": "scheduled"
+    },
+    "archive": {
+     "available": false,
+     "mine": true,
+     "recipient": false
+    }
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": false,
+    "tone": "",
+    "detail": "its wipe is scheduled",
+    "state": "scheduled",
+    "word": "scheduled",
+    "acts": {
+     "restore": false,
+     "archive": false,
+     "mine": true,
+     "postpone": true,
+     "wipe": true
+    }
+   }
+  ],
+  [
+   {
+    "id": "d10",
+    "tile": "apps/j",
+    "state": "deleted",
+    "at": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana"
+    },
+    "wipe": {
+     "at": "2026-12-22T10:00:00.000Z",
+     "state": "scheduled"
+    },
+    "archive": {
+     "available": false,
+     "partitions": 1,
+     "mine": true,
+     "recipient": false
+    }
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": false,
+    "tone": "",
+    "detail": "its wipe is scheduled",
+    "state": "scheduled",
+    "word": "scheduled",
+    "acts": {
+     "restore": true,
+     "archive": false,
+     "mine": true,
+     "postpone": true,
+     "wipe": true
+    }
+   }
+  ]
+ ],
+ "recordsPerson": [
+  [
+   {
+    "id": "d1",
+    "tile": "apps/a",
+    "state": "deleted",
+    "at": "2026-12-15T10:00:00.000Z",
+    "committed": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana",
+     "via": "web"
+    },
+    "wipesAt": "2026-12-22T10:00:00.000Z"
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": false,
+    "tone": "",
+    "detail": "held until its wipe",
+    "state": "held",
+    "word": "held",
+    "acts": {
+     "restore": true,
+     "archive": false,
+     "mine": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d2",
+    "tile": "apps/b",
+    "state": "deleted",
+    "at": "2026-12-09T14:00:00.000Z",
+    "by": {
+     "owner": true,
+     "via": "bx"
+    },
+    "wipe": {
+     "at": "2026-12-16T15:00:00.000Z",
+     "state": "scheduled",
+     "shred": {
+      "viable": false,
+      "why": "btrfs copies on write"
+     }
+    },
+    "archive": {
+     "available": true,
+     "partitions": 0,
+     "mine": false,
+     "recipient": false
+    }
+   },
+   {
+    "wipeAt": "2026-12-16T15:00:00.000Z",
+    "working": false,
+    "tone": "warn",
+    "detail": "its wipe is scheduled",
+    "state": "scheduled",
+    "word": "scheduled",
+    "acts": {
+     "restore": true,
+     "archive": true,
+     "mine": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d3",
+    "tile": "apps/c",
+    "state": "deleted",
+    "at": "2026-12-07T10:00:00.000Z",
+    "by": {},
+    "wipe": {
+     "at": "2026-12-17T06:00:00.000Z",
+     "overdueSince": "2026-12-14T10:00:00.000Z",
+     "state": "grace"
+    },
+    "restoreError": "the path is taken"
+   },
+   {
+    "wipeAt": "2026-12-17T06:00:00.000Z",
+    "working": false,
+    "tone": "warn",
+    "detail": "its wipe was overdue when xbind started (since Mon 14 Dec 2026, 10:00): it waits 24 hours, until Thu 17 Dec 2026, 06:00; the last restore was refused: the path is taken",
+    "state": "grace",
+    "word": "waiting 24 hours",
+    "acts": {
+     "restore": true,
+     "archive": false,
+     "mine": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d4",
+    "tile": "apps/d",
+    "state": "deleted",
+    "at": "2026-12-09T10:00:00.000Z",
+    "by": {
+     "user": "bo"
+    },
+    "wipe": {
+     "at": "2026-12-16T09:00:00.000Z",
+     "state": "wiping",
+     "steps": {
+      "done": 2,
+      "of": 7
+     }
+    }
+   },
+   {
+    "wipeAt": "2026-12-16T09:00:00.000Z",
+    "working": true,
+    "tone": "warn",
+    "detail": "its keys are destroyed first, then its files removed",
+    "state": "wiping",
+    "word": "wiping",
+    "acts": {
+     "restore": false,
+     "archive": false,
+     "mine": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d5",
+    "tile": "apps/e",
+    "state": "deleted",
+    "at": "2026-12-09T10:00:00.000Z",
+    "by": {
+     "user": "bo"
+    },
+    "wipe": {
+     "at": "2026-12-16T08:00:00.000Z",
+     "state": "failed",
+     "error": "unlink: permission denied",
+     "nextTry": "2026-12-16T11:00:00.000Z"
+    }
+   },
+   {
+    "wipeAt": "2026-12-16T08:00:00.000Z",
+    "working": false,
+    "tone": "danger",
+    "detail": "unlink: permission denied",
+    "state": "wipe-failed",
+    "word": "wipe failed",
+    "acts": {
+     "restore": true,
+     "archive": false,
+     "mine": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d6",
+    "tile": "apps/f",
+    "state": "failed",
+    "at": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana"
+    },
+    "error": "a rollback could not move data back"
+   },
+   {
+    "wipeAt": "",
+    "working": false,
+    "tone": "danger",
+    "detail": "a rollback could not move data back",
+    "state": "failed",
+    "word": "failed",
+    "acts": {
+     "restore": false,
+     "archive": false,
+     "mine": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d7",
+    "tile": "apps/g",
+    "state": "restoring",
+    "at": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana"
+    },
+    "wipesAt": "2026-12-22T10:00:00.000Z"
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": true,
+    "tone": "",
+    "detail": "a restore is under way",
+    "state": "restoring",
+    "word": "restoring",
+    "acts": {
+     "restore": false,
+     "archive": false,
+     "mine": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d8",
+    "tile": "apps/h",
+    "state": "deleted",
+    "at": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana"
+    },
+    "wipe": {
+     "at": "2026-12-22T10:00:00.000Z",
+     "state": "scheduled"
+    },
+    "archive": {
+     "available": false
+    }
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": false,
+    "tone": "",
+    "detail": "its wipe is scheduled",
+    "state": "scheduled",
+    "word": "scheduled",
+    "acts": {
+     "restore": true,
+     "archive": false,
+     "mine": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d9",
+    "tile": "apps/i",
+    "state": "deleted",
+    "committed": "2026-12-15T10:00:00.000Z",
+    "mine": true,
+    "wipe": {
+     "at": "2026-12-22T10:00:00.000Z",
+     "state": "scheduled"
+    },
+    "archive": {
+     "available": false,
+     "mine": true,
+     "recipient": false
+    }
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": false,
+    "tone": "",
+    "detail": "its wipe is scheduled",
+    "state": "scheduled",
+    "word": "scheduled",
+    "acts": {
+     "restore": false,
+     "archive": false,
+     "mine": true,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d10",
+    "tile": "apps/j",
+    "state": "deleted",
+    "at": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana"
+    },
+    "wipe": {
+     "at": "2026-12-22T10:00:00.000Z",
+     "state": "scheduled"
+    },
+    "archive": {
+     "available": false,
+     "partitions": 1,
+     "mine": true,
+     "recipient": false
+    }
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": false,
+    "tone": "",
+    "detail": "its wipe is scheduled",
+    "state": "scheduled",
+    "word": "scheduled",
+    "acts": {
+     "restore": true,
+     "archive": false,
+     "mine": true,
+     "postpone": false,
+     "wipe": false
     }
    }
   ]

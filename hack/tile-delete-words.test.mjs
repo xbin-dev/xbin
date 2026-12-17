@@ -56,7 +56,7 @@ test('the preview: what stops, every binding and grant by name, held until, not 
   assert.deepEqual(m.consumers.map((b) => [b.consumer, b.slot, b.provider]),
     [['apps/web', 'crm', 'apps/crm#eu'], ['every tile (the workspace default)', '@archive', 'apps/crm']], 'both directions, by name, with the instance');
   assert.deepEqual(m.own.map((b) => [b.slot, b.provider, b.route]), [['db', 'apps/pg', ''], ['web', 'runtime', 'crm.example.com']]);
-  assert.deepEqual(m.grants, [{ from: 'apps/web', target: 'apps/crm', role: 'reader' }]);
+  assert.deepEqual(m.grants, [{ from: 'apps/web', target: 'apps/crm', role: 'reader', needsAdmin: false, why: '' }], 'an xbind before the verdict: nothing marked');
   assert.match(m.held, /4 backup keys/);
   assert.equal(m.wipeAt, PV.wipesAt);
   assert.match(m.partitions, /2 people have data in it.*never goes into an admin’s recovery archive.*download their own/);
@@ -144,11 +144,58 @@ test('re-applying: only the ticked rows, in order, each answer said on its row',
   assert.equal(restoredLine({ tile: 'apps/x', lifecycle: 'enabled' }), 'apps/x is back where it was.');
 });
 
+// nx-fix-b B1: xbind's offer judges each entry for the restorer (may, why, needsAdmin)
+const JUDGED = {
+  bindings: [
+    { consumer: 'apps/x', slot: 'llm', ref: 'xbin:llm', provider: 'xbin:llm', mine: true, may: false, needsAdmin: true,
+      why: 'binding the workspace\'s LLM connector (xbin:llm) is a workspace-admin act: its calls spend the workspace\'s LLM quota' },
+    { consumer: 'apps/x', slot: 'notes', ref: 'apps/w', provider: 'apps/w', mine: true, may: true },
+  ],
+  grants: [
+    { from: 'apps/x', target: 'apps/y', role: 'reader', may: false, needsAdmin: true, why: 'not approvable by you' },
+    { from: 'apps/x', target: 'apps/gone', role: 'reader', may: false, why: 'no such tile' },
+  ],
+  admin: ['default visibility for org:sales'],
+};
+
+test('the re-apply checklist with xbind\'s verdict: what the person may not is apart, never ticked, never sent', async () => {
+  const rows = offerRows(JUDGED);
+  assert.deepEqual(rows.map((r) => [r.kind, r.of ?? '', r.checked, !!r.needsAdmin]),
+    [['binding', '', true, false], ['admin', 'binding', false, true], ['admin', 'grant', false, true], ['admin', 'grant', false, false], ['admin', '', false, false]]);
+  assert.equal(rows[1].line.provider, 'xbin:llm');
+  assert.match(rows[1].why, /workspace-admin act/);
+  assert.equal(rows[1].text, 'apps/x llm bound to xbin:llm: binding the workspace\'s LLM connector (xbin:llm) is a workspace-admin act: its calls spend the workspace\'s LLM quota');
+  assert.equal(rows[3].text, 'apps/x may use apps/gone (reader): no one can re-apply it as things stand (no such tile)');
+  const calls = [];
+  const out = await reapply(rows, async (url, body) => { calls.push(body); return res(200, { ok: true }); });
+  assert.deepEqual(calls, [{ component: 'apps/x', slot: 'notes', provider: 'apps/w', add: true }], 'the one-click restore applies only what the person may');
+  assert.equal(reapplySummary(rows, out), '1 binding re-applied');
+  // a shell from before the verdict (v0.3.79's Undo) reads xbind's module: its admin lines are the rows' text
+  const oldAdmin = rows.filter((r) => r.kind === 'admin').map((r) => r.text);
+  assert.equal(oldAdmin.length, 4);
+  assert.ok(oldAdmin[0].startsWith('apps/x llm bound to xbin:llm: '), oldAdmin[0]);
+  // an xbind before the verdict: no may, every entry offered and ticked as before
+  const legacy = offerRows({ bindings: [{ consumer: 'apps/x', slot: 'llm', ref: 'xbin:llm' }] });
+  assert.deepEqual(legacy.map((r) => [r.kind, r.checked]), [['binding', true]]);
+});
+
+test('the preview\'s lines say what only a workspace admin may put back', () => {
+  const m = previewModel({ tile: 'apps/x', own: [{ consumer: 'apps/x', slot: 'llm', ref: 'xbin:llm', provider: 'xbin:llm', mine: true, needsAdmin: true, why: 'a workspace-admin act' }],
+    consumers: [], grants: [{ from: 'apps/x', target: 'apps/y', role: 'reader' }],
+    warnings: ['NEEDS AN ADMIN: after a restore by you, 1 binding or grant only a workspace admin may put back: apps/x\'s slot llm (bound to xbin:llm)'] });
+  assert.equal(m.own[0].needsAdmin, true);
+  assert.equal(m.own[0].why, 'a workspace-admin act');
+  assert.equal(m.grants[0].needsAdmin, false);
+  assert.equal(m.needsAdmin, 1);
+  assert.deepEqual(m.warnings.map((w) => w.key), ['NEEDS AN ADMIN']);
+  assert.match(m.warnings[0].text, /^After a restore by you, 1 binding or grant only a workspace admin may put back: apps\/x's slot llm/);
+});
+
 test('a record\'s state, countdown and acts', () => {
   const rec = (over) => ({ id: 'd1', tile: 'apps/x', state: 'deleted', wipesAt: iso(NOW + 5 * D), ...over });
   const held = recordView(rec(), NOW);
   assert.deepEqual([held.state, held.word, held.tone], ['held', 'held', ''], 'an xbind without the wipe: held until its date');
-  assert.deepEqual(held.acts, { restore: true, archive: true, postpone: true, wipe: true });
+  assert.deepEqual(held.acts, { restore: true, archive: true, mine: false, postpone: true, wipe: true });
   const sched = recordView(rec({ wipe: { at: iso(NOW + 12 * H), state: 'scheduled' } }), NOW);
   assert.deepEqual([sched.state, sched.tone], ['scheduled', 'warn'], 'the last day is tinted');
   assert.equal(sched.wipeAt, iso(NOW + 12 * H), 'the wipe\'s own date wins');
@@ -157,12 +204,18 @@ test('a record\'s state, countdown and acts', () => {
   assert.match(grace.detail, /overdue when xbind started .*waits 24 hours/);
   const wiping = recordView(rec({ wipe: { at: iso(NOW), state: 'wiping' } }), NOW);
   assert.equal(wiping.working, true);
-  assert.deepEqual(wiping.acts, { restore: false, archive: false, postpone: false, wipe: false }, 'nothing is offered while it wipes');
+  assert.deepEqual(wiping.acts, { restore: false, archive: false, mine: false, postpone: false, wipe: false }, 'nothing is offered while it wipes');
   const failed = recordView(rec({ wipe: { at: iso(NOW), state: 'failed', error: 'the archiver refused the erase' } }), NOW);
   assert.deepEqual([failed.state, failed.tone, failed.detail], ['wipe-failed', 'danger', 'the archiver refused the erase']);
   assert.equal(recordView(rec({ state: 'restoring' }), NOW).working, true);
   assert.equal(recordView(rec({ state: 'failed', error: 'x' }), NOW).acts.restore, false);
   assert.equal(recordView(rec({ archive: { available: false } }), NOW).acts.archive, false);
+  // nx-fix-b B2: /xbin/deleted shows a person only what xbind allows them
+  const mgr = recordView(rec({ archive: { available: false, mine: true } }), NOW, { admin: false });
+  assert.deepEqual(mgr.acts, { restore: true, archive: false, mine: true, postpone: false, wipe: false }, 'a manager who is no admin: restore, and their own data');
+  const own = recordView({ id: 'd2', tile: 'apps/x', state: 'deleted', mine: true, wipe: { at: iso(NOW + 5 * D), state: 'scheduled' }, archive: { available: false, mine: true } }, NOW, { admin: false });
+  assert.deepEqual(own.acts, { restore: false, archive: false, mine: true, postpone: false, wipe: false }, 'a record shown for the person\'s own data: its download alone');
+  assert.equal(recordView(rec({ archive: { available: true } }), NOW, { admin: false }).acts.archive, true, 'what the record says is theirs');
   assert.match(recordView(rec({ restoreError: 'apps/x is taken' }), NOW).detail, /last restore was refused: apps\/x is taken/);
   assert.equal(gpgOffered(rec()), false);
   assert.equal(gpgOffered(rec({ archive: { available: true, recipient: true } })), true);

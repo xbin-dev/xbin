@@ -1,4 +1,4 @@
-// hack/ui-harness/passes/agentusage.js — covers D358: a person's coding
+// hack/ui-harness/passes/agentusage.js — covers D360: a person's coding
 // agents' account and plan usage, as the running adapter reports it, on
 // the real API with the scripted coding agent — the admin's home holds
 // .fakeacp/account.json, which makes "fake" say an account and its usage

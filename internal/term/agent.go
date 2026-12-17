@@ -68,6 +68,7 @@ var (
 // agentState is the agent half of a KindAgent session.
 type agentState struct {
 	drv      agent.Driver
+	dev      *deviceSignin // a device-code sign-in on this session, under mu (signindevice.go)
 	log      *agent.Log
 	perms    *agent.Permissions
 	provider agent.Provider
@@ -138,6 +139,7 @@ func (st *agentState) logf(line string) {
 		line = st.redact(line) // …or the saved sign-in (signin.go)
 	}
 	st.mu.Lock()
+	line = st.dev.mask(line) // a device code that waits (signindevice.go)
 	st.text = append(st.text, line...)
 	st.text = append(st.text, '\n')
 	if len(st.text) > maxAgentText {
@@ -505,7 +507,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	}
 	st.redact = s.redact
 	door := m.openDoor(s, prov) // xbind's MCP server for the agent (agentdoor.go, D343)
-	drv := acp.NewSession(func(h acp.HelloParams) {
+	drv := acp.NewSessionFor(prov, func(h acp.HelloParams) {
 		s.llmHello(m, h)    // who serves its model calls (llmhook.go)
 		s.signinHello(m, h) // what it signs in with (signin.go)
 	}, door.call, s.accountHook(m)) // its account and plan usage: its person's alone (agentaccount.go)

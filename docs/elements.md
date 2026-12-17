@@ -1837,8 +1837,11 @@ source: "switched off", "deleted" (where the deleted record is known) or
 "no longer here". In the shell, opening it lands as any row does and the
 route strip says what became of the tile; `/xbin/inbox` says so in one
 line instead of following the link. xbind's rows about a deleted tile link
-`c/tiles/admin/#deleted=<id>`: the admin console's Deleted tiles, at that
-record. Under 600 px `/xbin/inbox` takes the phone layout.
+`c/tiles/admin/#deleted=<id>` for a workspace admin — the admin console's
+Deleted tiles, at that record — and `xbin/deleted#deleted=<id>` for its
+manager who is no admin: xbind's deleted tiles page at that record
+(protocol/tiles.md §Deleting a tile), a page link, which opens whatever
+became of the tile. Under 600 px `/xbin/inbox` takes the phone layout.
 
 **Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
 joined with the shell's Dismissed row): each source the person has heard
@@ -1871,10 +1874,13 @@ the plain words of what that destroys.
 After it the tile's card leaves every screen — its place is kept, so a
 restore brings it back where it was — and a notice above the canvas stands
 for as long as the record does: **Undo** restores the tile in place and
-re-applies every binding and grant the delete unbound, as the person,
-through the ordinary routes, saying row by row what couldn't be (a wipe
-asked at once has no Undo). A link to a deleted tile says it was deleted,
-by whom, and until when it can be restored.
+re-applies every binding and grant the delete unbound that the person may
+— xbind's offer says which (`may`) —, as the person, through the ordinary
+routes, saying row by row what couldn't be and what is left for a
+workspace admin (a wipe asked at once has no Undo). The dialog marks, before
+anything is typed, what only a workspace admin may put back after the
+person's restore (`needsAdmin`). A link to a deleted tile says it was
+deleted, by whom, and until when it can be restored.
 
 **The iOS app** (where `GET /whoami` lists `tile-delete/1`) offers the same
 to a tile's managers in its long-press menu — **Disable…** (the shell's
@@ -1898,10 +1904,17 @@ data it keeps in other tiles is theirs, and stays.
 
 The same acts elsewhere: the admin console's **runtime → deleted tiles**
 (`/vendor/bx-tiles-deleted.js`: every record, its wipe's date and state,
-Restore with the bindings and grants ticked to re-apply in one click,
+Restore with the bindings and grants the person may re-apply ticked to
+re-apply in one click and the rest listed under *Needs a workspace admin*,
 Download… its recovery archive with an optional password — *Generate*
 makes one, shown once, which xbin does not keep —, Postpone…, Wipe now…;
-`#deleted=<id>` opens one), a person's **Your partitions** (Download my
+`#deleted=<id>` opens one), **`/xbin/deleted`** (`/vendor/deleted-page.js`:
+the same list as a page of xbind's own, for anyone — the records `GET
+/tiles/deleted` gives the person, with only the acts they may take:
+`<bx-tiles-deleted admin>` false draws Restore and *Download my data…*,
+never Postpone or Wipe now; the place a manager who is no admin restores a
+tile once its Undo notice is gone, and where xbind's rows and words send
+them), a person's **Your partitions** (Download my
 data from a deleted partitioned tile, until its wipe), and `bx tile
 delete | deleted | restore | wipe | postpone | archive`
 ([bx.md](/docs/bx.md) §Deleting a tile). The routes:

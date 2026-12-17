@@ -89,6 +89,13 @@ const previews = [
   kept: ['people\'s homes stay where they are', 'data it stored in other tiles.'] },
   { tile: 'apps/tiny', consumers: [], own: [], grants: [], people: 0, partitions: 0, deployments: ['main'], jobs: 0, sandboxes: 0, backupKeys: 0, wipesAt: day(7, 3),
     warnings: ['NO DATA OF ITS OWN: nothing held'], kept: [] },
+  // a manager's preview (nx-fix-b B1): what only a workspace admin may put back after their restore
+  { tile: 'apps/mine', consumers: [{ consumer: 'apps/z', slot: 'x', ref: 'apps/mine', provider: 'apps/mine', needsAdmin: true, why: 'not approvable by you' }],
+    own: [{ consumer: 'apps/mine', slot: 'llm', ref: 'xbin:llm', provider: 'xbin:llm', mine: true, needsAdmin: true, why: 'binding the workspace\'s LLM connector (xbin:llm) is a workspace-admin act' },
+      { consumer: 'apps/mine', slot: 'notes', ref: 'apps/w', provider: 'apps/w', mine: true }],
+    grants: [{ from: 'apps/mine', target: 'apps/y', role: 'reader', needsAdmin: true, why: 'not approvable by you' }, { from: 'apps/w', target: 'apps/mine', role: 'reader' }],
+    people: 0, partitions: 0, deployments: ['main'], jobs: 0, sandboxes: 0, backupKeys: 0, wipesAt: day(7),
+    warnings: ['NEEDS AN ADMIN: after a restore by you, 3 bindings and grants only a workspace admin may put back: apps/z\'s slot x (bound to apps/mine), apps/mine\'s slot llm (bound to xbin:llm) and apps/mine\'s reader access to apps/y'], kept: [] },
 ];
 const records = [
   { id: 'd1', tile: 'apps/a', state: 'deleted', at: day(-1), committed: day(-1), by: { user: 'ana', via: 'web' }, wipesAt: day(6) },
@@ -100,12 +107,23 @@ const records = [
   { id: 'd6', tile: 'apps/f', state: 'failed', at: day(-1), by: { user: 'ana' }, error: 'a rollback could not move data back' },
   { id: 'd7', tile: 'apps/g', state: 'restoring', at: day(-1), by: { user: 'ana' }, wipesAt: day(6) },
   { id: 'd8', tile: 'apps/h', state: 'deleted', at: day(-1), by: { user: 'ana' }, wipe: { at: day(6), state: 'scheduled' }, archive: { available: false } },
+  // nx-fix-b B2: what a person who is no admin sees — a record for their own data alone, and one of a tile they managed
+  { id: 'd9', tile: 'apps/i', state: 'deleted', committed: day(-1), mine: true, wipe: { at: day(6), state: 'scheduled' }, archive: { available: false, mine: true, recipient: false } },
+  { id: 'd10', tile: 'apps/j', state: 'deleted', at: day(-1), by: { user: 'ana' }, wipe: { at: day(6), state: 'scheduled' }, archive: { available: false, partitions: 1, mine: true, recipient: false } },
 ];
 const offers = [
   { bindings: [{ consumer: 'apps/reports', slot: 'crm', ref: 'apps/crm', provider: 'apps/crm' }, { consumer: 'apps/reports', slot: 'crm', ref: 'apps/crm', provider: 'apps/crm' },
     { consumer: '*', slot: 'archiver', ref: { ref: 'apps/crm#main', zone: 'lan' } }, { consumer: '', slot: 'x', ref: 'y' }],
   grants: [{ from: 'apps/bot', target: 'apps/crm', role: 'reader' }, { from: 'apps/bot', target: '', role: 'reader' }], admin: ['the workspace default archiver binding'] },
   {},
+  // xbind's verdict for the restorer (nx-fix-b B1): what they may not re-apply is apart, never ticked
+  { bindings: [
+    { consumer: 'apps/x', slot: 'llm', ref: 'xbin:llm', provider: 'xbin:llm', mine: true, may: false, needsAdmin: true, why: 'binding the workspace\'s LLM connector (xbin:llm) is a workspace-admin act' },
+    { consumer: 'apps/x', slot: 'web', ref: { ref: 'runtime', host: 'x.example.com' }, provider: 'runtime', mine: true, may: false, why: 'apps/x exposes no slot web' },
+    { consumer: 'apps/x', slot: 'notes', ref: 'apps/w', provider: 'apps/w', mine: true, may: true }],
+  grants: [{ from: 'apps/x', target: 'apps/y', role: 'reader', may: false, needsAdmin: true, why: 'not approvable by you' },
+    { from: 'apps/w', target: 'apps/x', role: 'reader', may: true }, { from: 'apps/x', target: 'apps/gone', role: 'reader', may: false }],
+  admin: ['the default visibility: everyone'] },
 ];
 const typed = [['apps/crm', 'apps/crm'], ['apps/crm', '  apps/crm '], ['apps/crm', 'Apps/crm'], ['apps/crm', ''], ['', '']];
 export const tileDeleteWords = {
@@ -132,6 +150,7 @@ export const tileDeleteWords = {
   ].map(([rows, res]) => [rows.map((r) => ({ key: r.key, kind: r.kind })), res, TD.reapplySummary(rows, res)]),
   restored: [{ tile: 'apps/crm', lifecycle: 'enabled' }, { tile: 'apps/crm', lifecycle: 'disabled' }, { tile: 'apps/crm' }].map((a) => [a, TD.restoredLine(a)]),
   records: records.map((r) => [r, TD.recordView(r, TNOW)]),
+  recordsPerson: records.map((r) => [r, TD.recordView(r, TNOW, { admin: false })]), // /xbin/deleted for a person who is no admin (nx-fix-b B2)
   postponeDays: ['1', ' 30 ', '31', '0', '2.5', 'x', ''].map((v) => [v, TD.postponeDays(v)]),
   postponedTo: [[day(1), 3], [day(-2), 1]].map(([at, n]) => [at, n, TD.postponedTo(at, n, TNOW)]),
   sentence: ['', 'held', 'held.', 'Ends here!'].map((s) => [s, TD.sentence(s)]),

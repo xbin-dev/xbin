@@ -122,13 +122,18 @@ public enum TileDeleteWords {
 
     // MARK: The preview
 
-    /// One unbound binding by name (`bindingLine`).
+    /// One unbound binding by name (`bindingLine`). needsAdmin, why: only a
+    /// workspace admin may put it back after this person's restore, and the
+    /// route's words (xbind's verdict, a preview's or an offer's; an older
+    /// xbind says nothing).
     public struct Binding: Sendable, Equatable {
         public var consumer: String, slot: String, provider: String, route: String, cap: String, mine: Bool
+        public var needsAdmin = false, why = ""
     }
-    /// One revoked grant (`grantLine`).
+    /// One revoked grant (`grantLine`), with the same verdict.
     public struct Grant: Sendable, Equatable {
         public var from: String, target: String, role: String
+        public var needsAdmin = false, why = ""
     }
 
     struct Ref { var ref: String, host = "", zone = "", listen = ""; var route: String { !host.isEmpty ? host : !zone.isEmpty ? zone : listen } }
@@ -146,10 +151,12 @@ public enum TileDeleteWords {
         let c = b?["consumer"]?.stringValue ?? ""
         return Binding(consumer: c == "*" ? "every tile (the workspace default)" : c, slot: b?["slot"]?.stringValue ?? "",
                        provider: r.ref.isEmpty ? (b?["provider"]?.stringValue ?? "") : r.ref, route: r.route,
-                       cap: b?["cap"]?.stringValue ?? "", mine: b?["mine"]?.boolValue ?? false)
+                       cap: b?["cap"]?.stringValue ?? "", mine: b?["mine"]?.boolValue ?? false,
+                       needsAdmin: b?["needsAdmin"]?.boolValue ?? false, why: b?["why"]?.stringValue ?? "")
     }
     public static func grant(_ g: JSONValue?) -> Grant {
-        Grant(from: g?["from"]?.stringValue ?? "", target: g?["target"]?.stringValue ?? "", role: g?["role"]?.stringValue ?? "")
+        Grant(from: g?["from"]?.stringValue ?? "", target: g?["target"]?.stringValue ?? "", role: g?["role"]?.stringValue ?? "",
+              needsAdmin: g?["needsAdmin"]?.boolValue ?? false, why: g?["why"]?.stringValue ?? "")
     }
 
     /// A warning: its key and a sentence (`warningOf`).
@@ -202,6 +209,10 @@ public enum TileDeleteWords {
         public var warnings: [Warning] = []
         /// The admin's second confirmation's words (nil: not an admin).
         public var wipeNow: [String]?
+        /// How many of the lines only a workspace admin may put back after
+        /// this person's restore (each line's needsAdmin; NEEDS AN ADMIN, a
+        /// warning, names them).
+        public var needsAdmin = 0
     }
 
     static func int(_ v: JSONValue?) -> Int { v?.intValue.map { Int($0) } ?? 0 }
@@ -234,6 +245,7 @@ public enum TileDeleteWords {
         m.wipeAt = pv?["wipesAt"]?.stringValue ?? ""
         m.notHeld = (pv?["kept"]?.arrayValue ?? []).compactMap(\.stringValue).filter { !$0.isEmpty }.map(sentence)
         m.wipeNow = admin ? wipeNow(backupKeys: keys, partitions: parts, shred: nil) : nil
+        m.needsAdmin = m.consumers.filter(\.needsAdmin).count + m.own.filter(\.needsAdmin).count + m.grants.filter(\.needsAdmin).count
         return m
     }
 
@@ -280,8 +292,11 @@ public enum TileDeleteWords {
 
     // MARK: The restore's checklist
 
-    /// One row of the re-apply checklist — every binding and grant
-    /// PRESELECTED; an admin's row is told, not applied.
+    /// One row of the re-apply checklist — every binding and grant the
+    /// restorer may re-apply PRESELECTED; an admin's row is told, not
+    /// applied: what only an admin puts back, and each entry xbind's offer
+    /// says this person may not (`may: false`; of names its kind, its
+    /// binding or grant by name, why and needsAdmin xbind's words).
     public struct OfferRow: Sendable, Equatable, Identifiable {
         public enum Kind: String, Sendable { case binding, grant, admin }
         public var key: String, kind: Kind
@@ -291,6 +306,9 @@ public enum TileDeleteWords {
         public var url = ""
         public var body: JSONValue = .null
         public var checked: Bool
+        /// Of an admin row xbind's verdict held back: binding | grant (nil: the record's own admin entry).
+        public var of: Kind? = nil
+        public var why = "", needsAdmin = false
         public var id: String { key }
 
         /// The row in words (shell-delete.js `rowWords`).
@@ -306,7 +324,7 @@ public enum TileDeleteWords {
     /// `offerRows`: bindings first (re-applied with add: true), then
     /// grants, then what only an admin puts back.
     public static func offerRows(_ offer: JSONValue?) -> [OfferRow] {
-        var rows: [OfferRow] = [], seen = Set<String>()
+        var rows: [OfferRow] = [], held: [OfferRow] = [], seen = Set<String>()
         for b in offer?["bindings"]?.arrayValue ?? [] {
             let r = refOf(b)
             let comp = b["consumer"]?.stringValue ?? "", slot = b["slot"]?.stringValue ?? ""
@@ -318,20 +336,41 @@ public enum TileDeleteWords {
             let key = "b:\(comp)\n\(slot)\n\(prov)\n\(r.route)"
             if seen.contains(key) || comp.isEmpty || slot.isEmpty || prov.isEmpty { continue }
             seen.insert(key)
-            rows.append(OfferRow(key: key, kind: .binding, binding: binding(b), url: Route.bindings, body: .object(body), checked: true))
+            let line = binding(b)
+            if b["may"]?.boolValue == false {
+                held.append(OfferRow(key: "a:" + key, kind: .admin, binding: line, text: heldWords(.binding, binding: line), checked: false,
+                                     of: .binding, why: line.why, needsAdmin: line.needsAdmin))
+            } else {
+                rows.append(OfferRow(key: key, kind: .binding, binding: line, url: Route.bindings, body: .object(body), checked: true))
+            }
         }
         for g in offer?["grants"]?.arrayValue ?? [] {
             let f = g["from"]?.stringValue ?? "", t = g["target"]?.stringValue ?? "", role = g["role"]?.stringValue ?? ""
             let key = "g:\(f)\n\(t)\n\(role)"
             if seen.contains(key) || f.isEmpty || t.isEmpty || role.isEmpty { continue }
             seen.insert(key)
-            rows.append(OfferRow(key: key, kind: .grant, grant: grant(g), url: Route.grants,
-                                 body: ["from": .string(f), "target": .string(t), "role": .string(role)], checked: true))
+            let line = grant(g)
+            if g["may"]?.boolValue == false {
+                held.append(OfferRow(key: "a:" + key, kind: .admin, grant: line, text: heldWords(.grant, grant: line), checked: false,
+                                     of: .grant, why: line.why, needsAdmin: line.needsAdmin))
+            } else {
+                rows.append(OfferRow(key: key, kind: .grant, grant: line, url: Route.grants,
+                                     body: ["from": .string(f), "target": .string(t), "role": .string(role)], checked: true))
+            }
         }
         for text in (offer?["admin"]?.arrayValue ?? []).compactMap(\.stringValue) where !text.isEmpty {
-            rows.append(OfferRow(key: "a:\(text)", kind: .admin, text: text, checked: false))
+            held.append(OfferRow(key: "a:\(text)", kind: .admin, text: text, checked: false))
         }
-        return rows
+        return rows + held
+    }
+
+    /// `heldWords`: an entry the restorer may not re-apply, in one line.
+    public static func heldWords(_ of: OfferRow.Kind, binding b: Binding? = nil, grant g: Grant? = nil) -> String {
+        let what = of == .grant ? "\(g?.from ?? "") may use \(g?.target ?? "") (\(g?.role ?? ""))"
+            : "\(b?.consumer ?? "") \(b?.slot ?? "") bound to \(b?.provider ?? "")\((b?.route ?? "").isEmpty ? "" : " (\(b!.route))")"
+        let needs = of == .grant ? g?.needsAdmin ?? false : b?.needsAdmin ?? false, why = of == .grant ? g?.why ?? "" : b?.why ?? ""
+        if needs { return why.isEmpty ? what : "\(what): \(why)" }
+        return "\(what): no one can re-apply it as things stand\(why.isEmpty ? "" : " (\(why))")"
     }
 
     /// One re-apply's outcome.
@@ -364,9 +403,14 @@ public enum TileDeleteWords {
         public var state = "", word = "", tone = "", detail = "", wipeAt = ""
         public var working = false
         public var restore = false, archive = false, postpone = false, wipe = false
+        /// The person's own partition data in it, to download (part: mine).
+        public var mine = false
     }
 
-    public static func record(_ rec: JSONValue?, now: Double, tz: TimeZone = .current) -> RecordView {
+    /// admin: the viewer is a workspace admin (the admin console); false
+    /// for /xbin/deleted's person who is none — no postpone or wipe, the
+    /// whole archive only where the record says it is theirs.
+    public static func record(_ rec: JSONValue?, now: Double, tz: TimeZone = .current, admin: Bool = true) -> RecordView {
         let w = rec?["wipe"]
         let hasWipe = w?.objectValue != nil
         let at = (w?["at"]?.stringValue).flatMap { $0.isEmpty ? nil : $0 } ?? rec?["wipesAt"]?.stringValue ?? ""
@@ -394,11 +438,13 @@ public enum TileDeleteWords {
             } else { (v.state, v.word, v.detail) = ("scheduled", "scheduled", "its wipe is scheduled") }
         }
         if v.tone.isEmpty, held, !at.isEmpty, soon(at, now: now) { v.tone = "warn" }
-        let live = held && v.state != "wiping"
-        v.restore = live
-        v.archive = live && rec?["archive"]?["available"]?.boolValue != false
-        v.postpone = live
-        v.wipe = live
+        let live = held && v.state != "wiping", ownOnly = rec?["mine"]?.boolValue == true
+        let available = rec?["archive"]?["available"]?.boolValue
+        v.restore = live && !ownOnly
+        v.archive = live && !ownOnly && (admin ? available != false : available == true)
+        v.mine = live && rec?["archive"]?["mine"]?.boolValue == true
+        v.postpone = live && admin
+        v.wipe = live && admin
         if let re = rec?["restoreError"]?.stringValue, !re.isEmpty { v.detail += "; the last restore was refused: \(re)" }
         return v
     }

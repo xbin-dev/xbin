@@ -879,6 +879,52 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   beside it — it keeps its place and says "starting" until its own session
   arrives (D357). Nothing changes on the wire; the fix is in xbind's own
   web files, so it arrives with the upgrade.
+- tile delete: **restoring a deleted tile says what you may put back** —
+  each offered binding and grant carries `may` (and `why`, `needsAdmin`);
+  the web, the shell's Undo and `bx tile restore` re-apply only what you
+  may and list the rest for a workspace admin, never ticked. The Delete…
+  dialog and `GET /tiles/delete-preview` mark what only an admin could put
+  back (`needsAdmin`, a NEEDS AN ADMIN warning).
+- **`/xbin/deleted`**: xbind's own page of the deleted tiles you may see,
+  with the acts you may take — for a tile's manager who is no workspace
+  admin and cannot open the admin console. xbind's notices and inbox rows
+  link it for them (`xbin/deleted#deleted=<id>`) and the admin console's
+  tab for an admin. It works with any shell
+  ([protocol/tiles.md](/docs/protocol/tiles.md)).
+- workspace agent: it knows its person's role (`admin` in `GET
+  /delegate/state`, additive), says on a delete or disable line whether
+  they manage the tile, and never offers to enable or wipe a tile.
+- agent sessions: a past session's trace that the home rule holds says
+  what is held, why, and how to read it again (it was worded about
+  resuming).
+- agent template: **a subagent can be given session files** (D358).
+  `subagent_spawn` takes `files: [{path, mode}]`: `ro` and `rw` share the
+  parent's file or folder — what it writes under `rw` is the parent's
+  file at once, one writer at a time — and `copy` writes a snapshot into
+  the subagent's own files. Nothing else of the parent's is visible, a
+  nested subagent can only be given less, and a coding-agent subagent
+  refuses it (use `sandbox_upload`). The subagent's card says what it was
+  given. Spawns without `files` behave as before; the tool's schema
+  gains the argument. API.md "Giving a subagent session files".
+- coding agents: **Codex sessions offer "Sign in with ChatGPT"** (D359) —
+  Codex's own device-code sign-in, shown in xbin's card to the session's
+  person alone (the page a link only when it is OpenAI's own device
+  page), the login landing in your home for all your sessions on your own
+  and trusted tiles. Providers rows gain `device`, a status's `login`
+  gains `device`, new `POST/GET/DELETE /term/sessions/{id}/signin/device`
+  (the session's person only). A Codex session refused signed out stays
+  up for it instead of ending. For Codex alone, an MCP server's url-mode
+  question is now declined (it used to arrive as a permission request).
+- fix: Codex's terminal sign-in is `codex login --device-auth`; the bare
+  `codex login` waited for a browser callback the sandbox cannot receive.
+- sign-ins: a new saved kind, `access-token` — a ChatGPT workspace's
+  `at-…` token for Codex, taken by Codex's own login on stdin in the
+  session's private `CODEX_HOME`. `GET /agent/signins` rows gain
+  `ownLogin`; Settings → Coding agents names a login in your home, with
+  Sign out. Redaction masks JWT and `at-…` shapes.
+- sdk/acp: `Provider.Device` / `DeviceSignin`, `Key.Login`,
+  `Provider.Logout`, `ClientOptions.PrivateURL` / `AwaitDevice`,
+  `Client.AuthenticateDevice`, `DevicePage`, `DeviceCodeOf`.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

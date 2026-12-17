@@ -4,7 +4,7 @@ package term
 // account's plan usage, as the running adapter reports them over ACP
 // (sdk/acp accountclient.go: auth/status, quota/status, their updates, a
 // turn's -32003). xbind calls no provider and reads no credential file to
-// learn either: it keeps what its sessions' adapters already say (D358).
+// learn either: it keeps what its sessions' adapters already say (D360).
 //
 // What is kept: per person and per sign-in source — a saved sign-in (by
 // its id) or the CLI's own login in a home (per harness; a tile's fresh

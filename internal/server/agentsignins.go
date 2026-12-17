@@ -67,7 +67,7 @@ func (s *Server) registerAgentSigninsAPI() {
 	s.RegisterAPI("DELETE /agent/signins/homes/{id}", s.apiSigninsHomeForget) // signinshome.go (D245)
 	s.RegisterAPI("GET /agent/signins/home", s.apiSigninsHomeGet)             // signinshome.go (D255)
 	s.RegisterAPI("PUT /agent/signins/home", s.apiSigninsHomePut)
-	s.registerAgentUsageAPI() // their coding agents' account and plan usage (agentusage.go, D358)
+	s.registerAgentUsageAPI() // their coding agents' account and plan usage (agentusage.go, D360)
 }
 
 // signinsAvail is whether sign-ins are kept here, and why not.
@@ -136,6 +136,14 @@ func writeSigninsErr(w http.ResponseWriter, err error) {
 }
 
 // signinHarness is one coding agent in GET /agent/signins.
+// ownLoginRow is signinHarness.OwnLogin.
+type ownLoginRow struct {
+	Via    string `json:"via,omitempty"`
+	Wins   bool   `json:"wins,omitempty"`
+	Tile   string `json:"tile,omitempty"`
+	Logout string `json:"logout,omitempty"`
+}
+
 type signinHarness struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -146,9 +154,18 @@ type signinHarness struct {
 	// a pasted value is matched (by its prefix).
 	Keys []agentKey `json:"keys"`
 	// Login is the line that signs it in on one tile, in a terminal.
-	Login   string           `json:"login"`
-	Max     int              `json:"max"`
-	Signins []signins.Signin `json:"signins"`
+	Login string `json:"login"`
+	Max   int    `json:"max"`
+	// OwnLogin: the CLI's own login in the caller's home, as a session of
+	// theirs last found it (in memory; absent: none, or none seen) — how
+	// xbin saw it made (via "chatgpt": Codex's device code on a session's
+	// card), wins (it outranks a saved key there: a CLI that keeps a key
+	// in a file starts on its home's), the tile whose sessions mount that
+	// home and the line that signs it out there (logout: run in a session
+	// of the person's, never a file xbind deletes). The seam for what a
+	// session learns of the account (plan, usage) later.
+	OwnLogin *ownLoginRow     `json:"ownLogin,omitempty"`
+	Signins  []signins.Signin `json:"signins"`
 	// Here, with ?tile=: whether a session of the caller's on that tile
 	// would get a saved sign-in of this coding agent (term's rule) — and
 	// why not. Absent without a tile, or for one they can't open a
@@ -225,6 +242,11 @@ func (s *Server) signinsViewFor(r *http.Request, user string) (signinsView, erro
 			Keys: []agentKey{}, Signins: []signins.Signin{}}
 		for _, k := range prov.Keys {
 			h.Keys = append(h.Keys, agentKey{Env: k.Env, Label: k.Label, Kind: k.Kind})
+		}
+		if p := auth.PrincipalOf(r); s.Term != nil && p.UserID != "" {
+			if ol := s.Term.OwnLoginOf(term.HomeKey(p), prov.ID); ol != nil { // their real home's (a fresh home's is its tile's)
+				h.OwnLogin = &ownLoginRow{Via: ol.Via, Wins: prov.KeyHome != nil, Tile: ol.Tile, Logout: prov.Logout}
+			}
 		}
 		for _, sg := range all {
 			if sg.Harness == prov.ID {

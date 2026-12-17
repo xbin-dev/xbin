@@ -50,6 +50,7 @@ DELETE /screens/org	never
 DELETE /term/sessions/{id}	act	tile:bySession
 DELETE /term/sessions/{id}/queue	act	tile:bySession
 DELETE /term/sessions/{id}/queue/{qid}	act	tile:bySession
+DELETE /term/sessions/{id}/signin/device	never
 DELETE /users/{id}	never
 DELETE /users/{id}/sessions	never
 DELETE /vault/{rest...}	never
@@ -213,6 +214,7 @@ GET /term/sessions/{id}	read	tile:bySession
 GET /term/sessions/{id}/diff	read	audit	tile:bySession
 GET /term/sessions/{id}/events	read	tile:bySession
 GET /term/sessions/{id}/log	read	audit	tile:bySession
+GET /term/sessions/{id}/signin/device	never
 GET /term/sessions/{id}/trace/analyses/{aid}	refused
 GET /term/sessions/{id}/trace/body/{n}	refused
 GET /term/sessions/{id}/trace/call/{n}	refused
@@ -413,6 +415,7 @@ POST /term/sessions/{id}/permissions/{pid}	never
 POST /term/sessions/{id}/prompt	act	tile:bySession
 POST /term/sessions/{id}/queue	act	tile:bySession
 POST /term/sessions/{id}/restart	never
+POST /term/sessions/{id}/signin/device	never
 POST /term/sessions/{id}/trace/analyses	refused
 POST /term/sessions/{id}/trace/analyses/{aid}/stop	refused
 POST /tile-build	refused

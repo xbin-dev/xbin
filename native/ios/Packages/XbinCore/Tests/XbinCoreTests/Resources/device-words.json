@@ -1,0 +1,143 @@
+{
+ "device": {
+  "method": "chat-gpt-device-code",
+  "label": "Sign in with ChatGPT",
+  "page": "https://auth.openai.com/codex/device",
+  "ttl": 900
+ },
+ "where": "Codex signs in in your home on this workspace: your sessions on your own tiles and on the tiles you trust share the login, and xbind keeps no copy.",
+ "starting": "Starting Codex's sign-in…",
+ "waiting": "Open the sign-in page, sign in, and enter the code there. This card finishes by itself.",
+ "open": "Open sign-in page",
+ "copyLink": "Copy link",
+ "copyCode": "Copy code",
+ "copied": "Copied",
+ "codeLabel": "One-time code",
+ "lifetimes": [
+  {
+   "ttl": 900,
+   "words": "The code works for 15 minutes."
+  },
+  {
+   "ttl": 600,
+   "words": "The code works for 10 minutes."
+  },
+  {
+   "ttl": 60,
+   "words": "The code works for 1 minutes."
+  },
+  {
+   "ttl": 30,
+   "words": "The code works for 1 minutes."
+  },
+  {
+   "ttl": 0,
+   "words": "The code works for 15 minutes."
+  },
+  {
+   "ttl": null,
+   "words": "The code works for 15 minutes."
+  }
+ ],
+ "notRecognised": "xbin doesn't recognise this address: it isn't the provider's own sign-in page (auth.openai.com/codex/device). Don't open it or enter the code there.",
+ "done": "Signed in to Codex. The login is in your home: your sessions on your own tiles and on the tiles you trust use it.",
+ "failed": [
+  {
+   "why": "the code expired before the sign-in finished",
+   "words": "The sign-in didn't finish: the code expired before the sign-in finished"
+  },
+  {
+   "why": "",
+   "words": "The sign-in didn't finish."
+  }
+ ],
+ "cancelled": "The sign-in was cancelled.",
+ "pages": [
+  {
+   "url": "https://auth.openai.com/codex/device",
+   "link": true
+  },
+  {
+   "url": "http://auth.openai.com/codex/device",
+   "link": false
+  },
+  {
+   "url": "https://auth.openai.com/codex/device?x=1",
+   "link": false
+  },
+  {
+   "url": "https://auth.openai.com/codex/device#x",
+   "link": false
+  },
+  {
+   "url": "https://auth.openai.com/codex/device/",
+   "link": false
+  },
+  {
+   "url": "https://auth.openai.com:443/codex/device",
+   "link": false
+  },
+  {
+   "url": "https://user@auth.openai.com/codex/device",
+   "link": false
+  },
+  {
+   "url": "https://auth.openai.com.evil.example/codex/device",
+   "link": false
+  },
+  {
+   "url": "https://evil.example/https://auth.openai.com/codex/device",
+   "link": false
+  },
+  {
+   "url": "https://AUTH.openai.com/codex/device",
+   "link": false
+  },
+  {
+   "url": "https://auth.openai.com/codex/%64evice",
+   "link": false
+  },
+  {
+   "url": " https://auth.openai.com/codex/device",
+   "link": false
+  },
+  {
+   "url": "https://auth.openai.com/codex/../codex/device",
+   "link": false
+  },
+  {
+   "url": "",
+   "link": false
+  }
+ ],
+ "codes": [
+  {
+   "message": "Sign in to ChatGPT and enter this code: ABCD-12345",
+   "code": "ABCD-12345"
+  },
+  {
+   "message": "Sign in to ChatGPT and enter this code: ",
+   "code": ""
+  },
+  {
+   "message": "Open https://x and enter it",
+   "code": ""
+  },
+  {
+   "message": "code: <a href=x>",
+   "code": ""
+  },
+  {
+   "message": "code: ABC",
+   "code": ""
+  },
+  {
+   "message": "Enter code FAKE-1234 at https://example.invalid/device",
+   "code": ""
+  },
+  {
+   "message": "a: b: WXYZ-9876",
+   "code": "WXYZ-9876"
+  }
+ ]
+}

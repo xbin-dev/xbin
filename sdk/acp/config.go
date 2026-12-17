@@ -159,6 +159,18 @@ type ClientOptions struct {
 	// with the login, and Authenticate then signs in and opens the session.
 	// false = Start closes the agent (xbind's).
 	AwaitLogin bool
+	// AwaitDevice is AwaitLogin for a provider whose device-code sign-in
+	// this client can drive (Provider.Device, its method offered, url
+	// questions advertised and PrivateURL): a start refused signed out
+	// keeps the agent running for AuthenticateDevice (device.go); any other
+	// provider's closes as ever.
+	AwaitDevice bool
+	// PrivateURL keeps url elicitations out of the event stream (device.go):
+	// during AuthenticateDevice its one url question goes to its show
+	// callback alone, accepted; at any other time one is declined. For an
+	// embedder whose events others read — xbind's sessions have viewers and
+	// a history — where a device code must reach only the person who asked.
+	PrivateURL bool
 }
 
 // DefaultCaps is what a client advertises by default — xbind's: text files

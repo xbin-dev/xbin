@@ -3,7 +3,7 @@ package main
 // harness_usage.go — the account and plan usage a coding agent's adapter
 // reports over ACP in the sandboxes this agent runs (sdk/acp
 // accountclient.go: auth/status, quota/status, their updates, a turn's
-// -32003), as xbind keeps it for its own sessions (D358): the backend
+// -32003), as xbind keeps it for its own sessions (D360): the backend
 // calls no provider and reads no credential file — it keeps what the
 // adapters it already runs say.
 //

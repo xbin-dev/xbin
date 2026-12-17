@@ -394,6 +394,9 @@ var delegateClasses = map[string]delegateRow{
 	// ---- never: answering a tile agent, or deciding what it asks ----
 	"POST /term/sessions/{id}/permissions/{pid}":  dNever(neverAnswer),
 	"POST /term/sessions/{id}/elicitations/{eid}": dNever(neverAnswer),
+	"POST /term/sessions/{id}/signin/device":      dNever(neverSignins),
+	"GET /term/sessions/{id}/signin/device":       dNever(neverSignins),
+	"DELETE /term/sessions/{id}/signin/device":    dNever(neverSignins),
 	"POST /term/sessions/{id}/options":            dNever(neverSettings),
 	"POST /term/sessions/{id}/restart":            dNever(neverSettings),
 	"PATCH /term/sessions/{id}":                   dNever(neverSettings),

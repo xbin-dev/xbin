@@ -1,5 +1,5 @@
 // hack/agent-template-harness-usage.test.mjs — the agent template's harness
-// account line (D358): model/harness-signins.js usageLine over what
+// account line (D360): model/harness-signins.js usageLine over what
 // GET /prefs/harness-usage answers — the snapshot of what the conversation
 // runs on (its saved sign-in, else the sandbox's own login), the binding
 // meter, a used-up plan, a setup-token's and a key's honest words, and the

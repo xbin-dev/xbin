@@ -2,10 +2,12 @@ package acptest
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +49,12 @@ type Options struct {
 	// DeviceDelay is how long after the client accepts the device-code URL
 	// the sign-in completes (--device-ms): 0 = 1 s, negative = at once.
 	DeviceDelay time.Duration
+	// DeviceURL (--device-url=<url>) is the page the device code sends the
+	// person to ("" https://example.invalid/device); DeviceRefuse
+	// (--device-refuse) refuses device codes as a ChatGPT account that has
+	// them switched off does (codex-acp 2.15.0's wording).
+	DeviceURL    string
+	DeviceRefuse bool
 	// StartMode (--start-mode=<id>) is the mode a session opens in ("" ask):
 	// one other than the one a client asks for makes it set the mode.
 	StartMode string
@@ -175,6 +183,12 @@ func ParseArgs(args []string) Options {
 			if hasVal {
 				o.Trace = val
 			}
+		case "device-url":
+			if hasVal {
+				o.DeviceURL = val
+			}
+		case "device-refuse":
+			o.DeviceRefuse = on
 		case "device-ms":
 			if !hasVal && i+1 < len(args) {
 				if _, err := strconv.Atoi(args[i+1]); err == nil {
@@ -205,6 +219,12 @@ func Main() {
 	if len(args) > 0 && args[0] == AdapterArg {
 		self = append(self, AdapterArg)
 		args = args[1:]
+	}
+	if len(args) > 0 && args[0] == "logout" {
+		os.Exit(Logout(os.Stdout, os.Getenv))
+	}
+	if len(args) > 1 && args[0] == "login" && args[1] == "--with-access-token" {
+		os.Exit(AccessTokenLogin(os.Stdin, os.Stdout, os.Getenv))
 	}
 	if len(args) > 0 && args[0] == "login" {
 		os.Exit(Login(os.Stdin, os.Stdout, os.Getenv("HOME")))
@@ -276,6 +296,57 @@ func Command(flags ...string) []string {
 // Login is the terminal sign-in (`fakeacp login`): it asks for a code on
 // out and reads a line from in; "fake-code" writes <home>/.fakeacp/credentials
 // and answers 0, anything else 1.
+// AccessTokenLogin is `[acptest] login --with-access-token`, as codex's:
+// the token on stdin (an at-… one, else refused), kept in
+// ${CODEX_HOME:-$HOME/.codex}/auth.json as a personal access token login,
+// which --codex-auth signs in from at its next start. It contacts nothing.
+func AccessTokenLogin(in io.Reader, out io.Writer, getenv func(string) string) int {
+	fmt.Fprintln(out, "Reading access token from stdin...")
+	line, _ := bufio.NewReader(in).ReadString('\n')
+	tok := strings.TrimSpace(line)
+	if !strings.HasPrefix(tok, "at-") || len(tok) < 12 {
+		fmt.Fprintln(out, "Error logging in with access token: that is not an access token")
+		return 1
+	}
+	file := filepath.Join(getenv("HOME"), ".codex", "auth.json") // as the fake's codexFile reads it
+	if h := getenv("CODEX_HOME"); h != "" {
+		file = filepath.Join(h, "auth.json")
+	}
+	b, _ := json.MarshalIndent(map[string]any{"auth_mode": "personalAccessToken", "personal_access_token": tok}, "", "  ")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		fmt.Fprintln(out, "Error logging in with access token:", err)
+		return 1
+	}
+	if err := os.WriteFile(file, append(b, '\n'), 0o600); err != nil {
+		fmt.Fprintln(out, "Error logging in with access token:", err)
+		return 1
+	}
+	fmt.Fprintln(out, "Logged in using personal access token")
+	return 0
+}
+
+// Logout is `[acptest] logout`, as codex's: the CLI's own login in its
+// home removed (${CODEX_HOME:-$HOME/.codex}/auth.json, and the fake's
+// credentials file).
+func Logout(out io.Writer, getenv func(string) string) int {
+	file := filepath.Join(getenv("HOME"), ".codex", "auth.json")
+	if h := getenv("CODEX_HOME"); h != "" {
+		file = filepath.Join(h, "auth.json")
+	}
+	gone := false
+	for _, f := range []string{file, credentialsFile(getenv("HOME"))} {
+		if os.Remove(f) == nil {
+			gone = true
+		}
+	}
+	if !gone {
+		fmt.Fprintln(out, "Not logged in")
+		return 0
+	}
+	fmt.Fprintln(out, "Successfully logged out")
+	return 0
+}
+
 func Login(in io.Reader, out io.Writer, home string) int {
 	fmt.Fprintln(out, "Open https://example.invalid/login and paste the code:")
 	line, _ := bufio.NewReader(in).ReadString('\n')
