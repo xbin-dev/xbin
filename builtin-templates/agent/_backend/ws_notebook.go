@@ -475,6 +475,7 @@ func (ag *Agent) wsPromptFor(run *Run, cfg Config) string {
 		kind = " — your person's main, long-lived session —"
 	}
 	fmt.Fprintf(&b, "Session %q%s for %s, on the model %s. Connected: %s.\n", wsPlain(run.Title), kind, s.Owner, s.Model, wsConnLine(s.Conn.Connection))
+	b.WriteString(wsRoleLines()) // whether they are a workspace admin (ws_role.go)
 	b.WriteString(wsNotConnected(s.Conn.Connection))
 	if s.Scope != nil {
 		b.WriteString("Your person narrowed where this session looks; what is outside is not connected, by their choice.\n")

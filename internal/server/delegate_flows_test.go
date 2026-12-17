@@ -597,11 +597,12 @@ func TestDelegationAPICallers(t *testing.T) {
 
 	// the state: the person, the page, the agent
 	for name, c := range map[string]cred{"the person": person, "the page": page, "the agent": bob} {
-		if code, b := get("/delegate/state", c); code != 200 || !strings.Contains(b, `"user":"bob"`) || !strings.Contains(b, `"workspace":true`) || !strings.Contains(b, `"canAdminChanges":false`) {
+		if code, b := get("/delegate/state", c); code != 200 || !strings.Contains(b, `"user":"bob"`) || !strings.Contains(b, `"workspace":true`) || !strings.Contains(b, `"canAdminChanges":false`) ||
+			!strings.Contains(b, `"admin":false`) { // the person's role, which their agent tells its model (nx-fix-b B3)
 			t.Errorf("%s reads the state: %d %s", name, code, b)
 		}
 	}
-	if code, b := get("/delegate/state", w.cookie("alice")); code != 200 || !strings.Contains(b, `"user":"alice"`) || !strings.Contains(b, `"canAdminChanges":true`) {
+	if code, b := get("/delegate/state", w.cookie("alice")); code != 200 || !strings.Contains(b, `"user":"alice"`) || !strings.Contains(b, `"canAdminChanges":true`) || !strings.Contains(b, `"admin":true`) {
 		t.Errorf("alice's own state: %d %s", code, b)
 	}
 	for name, c := range others {

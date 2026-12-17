@@ -71,8 +71,10 @@ func TestWsDangerWords(t *testing.T) {
 // 7 days" said in one run of three that nobody could — and the plan tool's
 // rule that a switched-off tile's managers turn it back on.
 func TestWsDangerWhoUndoes(t *testing.T) {
-	if !strings.Contains(wsSystem(), "A sooner wipe is a workspace admin's (admin console, Deleted tiles).") {
-		t.Error("the base prompt says nothing of who wipes a deleted tile sooner")
+	// (who, by the person's role, under "# This session": ws_role.go, TestWsRoleFacts)
+	if !strings.Contains(wsSystem(), "No line turns a tile back on or wipes one: never offer either; say who can, and where (This session).") ||
+		!strings.Contains(wsRoleUser, "a wipe sooner than the 7 days is a workspace admin's alone") || !strings.Contains(wsRoleAdmin, "Wipe now") {
+		t.Error("the prompt says nothing of who wipes a deleted tile sooner")
 	}
 	for _, c := range wsPlanTools() {
 		if c.Spec.Function.Name == "plan_propose" && !strings.Contains(mustJSON(c.Spec.Function.Parameters), "its managers or an admin turn it back on") {

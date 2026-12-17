@@ -615,7 +615,7 @@ func wsPlanNotes(cs wsChangeSet) string {
 	for _, it := range cs.Items {
 		if wsDangerKind(it.Kind) && it.Blocked == "" && it.Result == "" { // D353: never preticked, its path typed — and the facts are xbind's, on the review
 			out += fmt.Sprintf("Line %d %s a tile: it starts unticked, and your person approves it only on xbin's red review, by typing the tile's path — nothing else approves it. xbin lists there what goes with it; say in one line why, and don't press. ",
-				it.N, map[bool]string{true: "deletes", false: "switches off"}[it.Kind == "tile.delete"])
+				it.N, map[bool]string{true: "deletes", false: "switches off"}[it.Kind == "tile.delete"]) + wsDangerManages(it.Admin) // (ws_role.go)
 		}
 	}
 	for _, it := range cs.Items {
