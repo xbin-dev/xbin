@@ -1529,7 +1529,18 @@ none. A stream that goes 90 s without a byte
 before the model starts answering is abandoned, and once it has, one that goes
 5 minutes without a byte: some upstreams send a tool call whole when it is
 done, so a large one (a file written in one call) is minutes of silence
-mid-stream. A call that failed before its first token is retried.
+mid-stream. A call that failed before its first token is retried. **An
+answer with no text, no tool call and no usage is a failed call** (D347: a
+stalling provider once ended a streamed answer after 68 s with nothing in
+it, and the turn showed an empty bubble): it is retried like a stall — the
+call's own retries, then the turn's (10 s, 30 s, 90 s, within 5 minutes),
+each said in the transcript — and a turn that still gets nothing stops
+with "The model answered nothing: ‹model› through ‹provider› ended its
+answer with no text, no tool call and no usage (chat wire) — N attempts in
+M tries…", saying nothing is lost and that an admin can test the provider
+on /xbin/llm; no empty message is recorded. An answer that carries usage
+is the model's, even an empty one — it said nothing and was billed for
+it: taken as it is, never asked again.
 
 **Tool summaries.** Every tool offered to the model gets a required `summary`
 argument — "one short line for the person watching: what this call does" — and

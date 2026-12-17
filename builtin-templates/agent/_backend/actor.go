@@ -690,6 +690,7 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 	// moment later (llm_failed.go): a bounded number of times, said in the transcript each time. The gate is
 	// not held while it waits.
 	var failedAt time.Time // the call's first failure
+	attempts := 0          // the times it went out, each call's own retries counted
 	req := LLMRequest{
 		Run: run.ID, Purpose: "turn",
 		Model: model, Msgs: msgs, Tools: specs, Stream: cfg.feature("streaming"),
@@ -714,12 +715,13 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 		if failedAt.IsZero() {
 			failedAt = time.Now()
 		}
+		attempts += callAttempts(err)
 		wait, again := turnRetry(err, try, time.Since(failedAt))
 		if !again || ctx.Err() != nil {
 			if e.tileOverflowRetry(ctx, ts, err) { // a tile agent: compact once and call again (tile_llm.go)
 				return e.modelStep(ctx, ts)
 			}
-			e.failTurn(ctx, ts, llmStopWords(err, try+1))
+			e.failTurn(ctx, ts, llmStopWords(err, try+1, attempts))
 			return LLMReply{}, false
 		}
 		note := heldNote(err, wait, try)
