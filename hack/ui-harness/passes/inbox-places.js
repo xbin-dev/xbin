@@ -426,7 +426,10 @@ async function gone(browser, check) {
     check(docs.length === 0, `no document of either tile was asked for (no 404 frame; ${docs.join(' ')})`);
     // xbind's row about the delete: the admin console at its Deleted tiles row
     await openRow(page, admin.id);
-    const hash = await soft(until(async () => { const h = await sh(page, (t) => t.frameFor('tiles/admin')?.hash); return h === `deleted=${delId}` ? h : null; }, 'the console at the fragment'));
+    // the console turns xbind's "deleted=<id>" into its own route for the record, "deleted/<id>", once it shows it:
+    // either is the console at that record (reading only the first was a race the console usually lost — once it won)
+    const atRecord = (h) => h === `deleted=${delId}` || h === `deleted/${delId}`;
+    const hash = await soft(until(async () => { const h = await sh(page, (t) => t.frameFor('tiles/admin')?.hash); return atRecord(h) ? h : null; }, 'the console at the fragment'));
     check(!!hash, `xbind's row (c/tiles/admin/#deleted=<id>) opens the admin console at that fragment (${await sh(page, (t) => t.frameFor('tiles/admin')?.hash)})`);
     await sh(page, (t) => t.closeTile('tiles/admin')).catch(() => {});
     await sh(page, (t) => t.flushSave()).catch(() => {});
