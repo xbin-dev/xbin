@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -494,7 +495,13 @@ func TestHarnessTask(t *testing.T) {
 // (nil: the defaults).
 func harnessTaskFix(t *testing.T, text string, policy map[string]any) (*projFix, int64) {
 	t.Helper()
-	fx := newProjFix(t)
+	return harnessTaskFixWith(t, nil, text, policy)
+}
+
+// harnessTaskFixWith is harnessTaskFix with the manager's handler wrapped.
+func harnessTaskFixWith(t *testing.T, wrap func(http.Handler) http.Handler, text string, policy map[string]any) (*projFix, int64) {
+	t.Helper()
+	fx := newProjFixWith(t, wrap)
 	fx.m.Caps = []string{"exec", "files", "tar"}
 	argv := acptest.Command()
 	fx.m.Harnesses = []fsbHarness{{ID: "fake", Title: "Fake agent (tests)", Argv: argv, Login: argv[0] + " acptest login"}}

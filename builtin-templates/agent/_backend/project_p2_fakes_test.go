@@ -230,6 +230,7 @@ func newP2FixWith(t *testing.T, wrap func(http.Handler) http.Handler) *p2Fix {
 	oldDelay := projStreamDelay.Load()
 	projStreamDelay.Store(int64(5 * time.Millisecond))
 	t.Cleanup(func() { ciBG.Wait(); scmFor, scmBotAllowed = oldFor, oldBot; projStreamDelay.Store(oldDelay) })
+	stopEngineFirst(t, ag) // its turns' ends read the SCM seams put back above (TestLinkHeadRefusals: a data race)
 	return &p2Fix{projFix: &projFix{ag: ag, mux: mux, m: m, scm: f, box: box, origin: u, odir: dir}, keep: kp, scm2: s2}
 }
 

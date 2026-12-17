@@ -250,7 +250,7 @@ func handleRemoveRepo(w http.ResponseWriter, r *http.Request) {
 		writeProjErr(w, err)
 		return
 	}
-	go scrubProject(p.ID, "", "repo-removed")
+	scrubProject(p.ID, scrubRepoRemoved)
 	w.WriteHeader(202)
 }
 

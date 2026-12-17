@@ -697,6 +697,57 @@ func TestTeamCoordinatorSeesBoard(t *testing.T) {
 	})
 }
 
+// A membership that leaves has its credentials scrubbed by the worker's
+// scrub job, which the engine's stop ends and joins: held at its calls
+// until the whole fixture is gone, the scrub ends with the engine (its
+// context) and goes no further; its row is left for the next owner. In a
+// goroutine of its own it went on after the engine, the database and the
+// fixture's seams (TestTeamCoordinatorSeesBoard/partition: a data race on
+// the SCM seam its cleanup put back).
+func TestTeamLeaveScrubJoined(t *testing.T) {
+	entered, let, done := make(chan struct{}), make(chan struct{}), make(chan bool, 1)
+	var armed, ended atomic.Bool
+	armed.Store(true)
+	old := scmScrubCreds
+	scmScrubCreds = func(ctx context.Context, p *Project, ref, why string) error {
+		if why == scrubLeft && armed.CompareAndSwap(true, false) {
+			close(entered)
+			select { // as the scrub's own calls wait: for their answer or their context
+			case <-let:
+			case <-ctx.Done():
+			}
+			done <- ended.Load()
+		}
+		return old(ctx, p, ref, why)
+	}
+	t.Cleanup(func() { // before the fixture: runs once all of it is gone
+		ended.Store(true)
+		close(let)
+		select {
+		case after := <-done:
+			if after {
+				t.Error("the scrub went on after the engine stopped and the fixture ended")
+			}
+		case <-time.After(30 * time.Second):
+			t.Error("the held scrub never went on")
+		}
+		scmScrubCreds = old
+	})
+	fx := newTeamFix(t)
+	fx.def(7, `{}`, "")
+	m := fx.join(t, 7, nil)
+	fx.waitRepoReady(t, m.ID)
+	fx.ag.teamLeave(m.ID, 404)
+	select {
+	case <-entered:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("no scrub: %s", jobsDump(fx.ag.db, m.ID))
+	}
+	if js := fx.ag.db.jobsWhere(`WHERE project_id=? AND kind=? AND state='running'`, m.ID, pjScrub); len(js) != 1 {
+		t.Fatalf("the scrub isn't the membership's job: %s", jobsDump(fx.ag.db, m.ID))
+	}
+}
+
 // A membership's re-reads run one at a time, each applied before the next
 // reads: a read that answered the older definition never lands after a
 // newer one (a page open's read slower than an accept's, say).

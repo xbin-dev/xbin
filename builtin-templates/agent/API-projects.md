@@ -620,6 +620,7 @@ no harm.
 | `bind` | binds the task's conversation to its checkout (as the project's owner, whose sandbox it is and who takes part in every task — a participant's task works there without being the sandbox's member — under every binding rule: §Coding sandboxes), a coding agent's sandbox and directory too: the workspace is `ready` |
 | `refs` | after each of a task's turns: whether its branch moved on the remote (what the task pushed itself) and which pull requests are open for it — recorded in the task, and told to the parts that follow a task's branch (events, CI) |
 | `cleanup` | a task's worktrees and branch (a clone: its directory), then its task directory; a project's deletion |
+| `scrub` | the project's credentials out of its sandboxes (a task's own fork: out of that one), as **Scrubbing** says: once the project is archived, a repo removed, a team membership left, or a task's pull requests are all over; asked again while one runs, it runs once more |
 
 A failed step is tried again after 10 s, doubling to 10 min, up to five
 tries; then the job fails — the task's workspace with it (`ws` `failed`, a

@@ -249,7 +249,9 @@ func quietWhy(ctx context.Context, d *DB, conn *sbxConn, id, ref string) (string
 // waiting, its time come) or claimed. Such a step makes this give way, and
 // the release then never clears a lock that a step of this sandbox the
 // worker runs holds (the worker sets it with the step as running: its own
-// end clears it).
+// end clears it). A step's end is two moves too, the other way round: its
+// lock goes, then its end is written — a step that is over (w.over) is no
+// work there, though its row still says running.
 func holdGitSteps(ref string) (func(), bool) {
 	projWorkers.Lock()
 	w := projWorkers.m[projEng()]
@@ -268,11 +270,24 @@ func holdGitSteps(ref string) (func(), bool) {
 		releaseGitSteps(w, ref)
 		kickProjectWorker() // the steps it held back
 	}
-	if len(gitStepsIn(projAg().db, ref, true)) > 0 {
+	if w.atWork(gitStepsIn(projAg().db, ref, true)) {
 		release()
 		return nil, false
 	}
 	return release, true
+}
+
+// atWork: one of ids (git steps, as gitStepsIn read them) is at work — not
+// a step that is over, its end being written (run).
+func (w *projWorker) atWork(ids []int64) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, id := range ids {
+		if !w.over[id] {
+			return true
+		}
+	}
+	return false
 }
 
 // releaseGitSteps clears the lock on sandbox ref unless a git step of it
@@ -283,7 +298,7 @@ func releaseGitSteps(w *projWorker, ref string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, id := range ids {
-		if w.busy[id] {
+		if w.busy[id] && !w.over[id] { // (one that is over let its lock go)
 			return
 		}
 	}

@@ -960,6 +960,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   whole, the starter drops its button rather than cut its sentence).
 - agent template: on an iPad, the context debugger opened from a
   conversation row closes when the sidebar's button asks for the list.
+- fix (agent template, projects): a fork base asked for as a git step of
+  the sandbox ends (`POST /projects/{pid}/fork-base`, or the owner loop's)
+  is taken. It could find the sandbox still held by that step after its
+  job said done, and wait 30 s ("waiting for the sandbox to be quiet: a
+  workspace job runs in it"); the loop's own was not taken, and not asked
+  for again for an hour.
+- fix (agent template, projects): the credential scrub after a project is
+  archived, a repo removed or a team membership left is the project's
+  `scrub` job (listed in its jobs, retried, taken up again after a
+  restart). It ran on its own, and a restart in the middle could leave the
+  files full and the credential `live`. (API-projects.md)
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
