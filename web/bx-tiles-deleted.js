@@ -1,19 +1,29 @@
 /**
  * <bx-tiles-deleted> — the admin console's runtime → deleted tiles tab
- * (D351, D352; tiles/admin/tabs/deleted.js hosts it): every deleted tile
- * xbind holds, newest first — its tile, who deleted it and when, its wipe
+ * (D351, D352; tiles/admin/tabs/deleted.js hosts it), and xbind's page
+ * /xbin/deleted (deleted-page.js, nx-fix-b B2) for everyone else: every
+ * deleted tile the viewer may see (GET /tiles/deleted scopes them), newest
+ * first — its tile, who deleted it and when, its wipe
  * as a date and a countdown, its state (scheduled; waiting its 24 hours
  * after a start that found it overdue; wiping, with the working mark;
  * failed, with why) — and the acts on each:
  *
  *   Restore    in place, at once; then the bindings and grants the delete
- *              unbound, as a checklist every row of which is ticked, one
- *              button to re-apply them (each through POST /bindings or
- *              /grants as the person driving the console)
+ *              unbound that the person may re-apply, as a checklist every
+ *              row of which is ticked, one button to re-apply them (each
+ *              through POST /bindings or /grants as the person driving the
+ *              console or the page); what only an admin may, listed apart
  *   Download…  the recovery archive (an optional password with Generate,
  *              a GPG key where offered; the browser's own download)
- *   Postpone…  the wipe, 1–30 days later
+ *   Download my data…  a person's own partition data in it (part: mine)
+ *   Postpone…  the wipe, 1–30 days later (a workspace admin)
  *   Wipe now…  the very red confirmation: what is destroyed, the path typed
+ *              (a workspace admin)
+ *
+ * Only the acts xbind allows the viewer are drawn (recordView's acts):
+ * `admin` (default true: the admin console, which only an admin drives)
+ * false draws no Postpone or Wipe now, and the whole tile's archive only
+ * where the record says it is theirs.
  *
  * Each act's sheet is <bx-deleted-sheet> (/vendor/tiles-deleted-sheets.js).
  * A route this xbind doesn't have says so on its sheet (an older xbind:
@@ -21,7 +31,7 @@
  * delete, restore, wipe, failure or postponement anywhere) and a tile's
  * `reload`; while a wipe runs, the list is read again every 3 s.
  *
- *   <bx-tiles-deleted .fetcher .urlOf .events .sub>
+ *   <bx-tiles-deleted .fetcher .urlOf .events .sub ?admin>
  *     fetcher(url, init) → Response; urlOf(path) → a download's URL;
  *     events(cb) → off: the host's event stream; sub: a record id to open
  *     (#deleted=<id>, the link of xbind's inbox rows about it)
@@ -42,6 +52,7 @@ export class BxTilesDeleted extends LitElement {
     urlOf: { attribute: false },
     events: { attribute: false },
     sub: { type: String },
+    admin: { type: Boolean },
     _recs: { state: true },     // null while loading
     _unread: { state: true },
     _st: { state: true },       // loading | ready | missing | failed
@@ -62,6 +73,7 @@ export class BxTilesDeleted extends LitElement {
     this.urlOf = (u) => u;
     this.events = null;
     this.sub = '';
+    this.admin = true;
     this._recs = null;
     this._unread = {};
     this._st = 'loading';
@@ -159,7 +171,7 @@ export class BxTilesDeleted extends LitElement {
         : this._st === 'missing' ? html`<p class="note" data-missing><bx-icon name="info"></bx-icon><span>${missingWords('list')}</span></p>`
         : this._st === 'failed' ? html`<p class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></p>`
         : this.#table()}
-      ${this._sheet ? html`<bx-deleted-sheet kind=${this._sheet.kind} .rec=${this._sheet.rec} .offer=${this._sheet.offer} .fetcher=${this.fetcher} .urlOf=${this.urlOf}
+      ${this._sheet ? html`<bx-deleted-sheet kind=${this._sheet.kind} .rec=${this._sheet.rec} .offer=${this._sheet.offer} .fetcher=${this.fetcher} .urlOf=${this.urlOf} ?mine=${!!this._sheet.mine}
         @bx-deleted-sheet-close=${(e) => this.#closed(e)}></bx-deleted-sheet>` : nothing}`;
   }
 
@@ -172,29 +184,30 @@ export class BxTilesDeleted extends LitElement {
     const recs = this._recs ?? [], bad = Object.entries(this._unread ?? {});
     return html`<table data-deleted>
         <tr><th></th><th>tile</th><th class="wide">deleted</th><th>wipe</th><th>state</th><th></th></tr>
-        ${recs.length ? recs.map((r) => this.#row(r)) : html`<tr><td></td><td colspan="5" class="empty" data-empty>No deleted tiles: nothing is held.</td></tr>`}
+        ${recs.length ? recs.map((r) => this.#row(r)) : html`<tr><td></td><td colspan="5" class="empty" data-empty>${this.admin ? 'No deleted tiles: nothing is held.' : 'No deleted tiles of yours: nothing you managed, and nothing with your data in it, is held.'}</td></tr>`}
       </table>
       ${bad.length ? html`<div class="unread"><h4>Records xbind couldn’t read</h4>
         <ul class="lines">${bad.map(([id, why]) => html`<li><bx-icon name="error"></bx-icon><span><span class="mono">${id}</span> ${why}</span></li>`)}</ul></div>` : nothing}`;
   }
 
   #row(r) {
-    const v = recordView(r, this._now), open = this._open.has(r.id), busy = this._busy === r.id;
+    const v = recordView(r, this._now, { admin: this.admin }), open = this._open.has(r.id), busy = this._busy === r.id;
     const at = v.wipeAt;
     // the working mark on the cell that names the tile (on a <tr> its line would be a cell of its own)
     return html`<tr class="rec ${this._hit === r.id ? 'hit' : ''}" data-rec=${r.id} data-tile=${r.tile} data-state=${v.state}>
         <td><button class="caret" aria-expanded=${open ? 'true' : 'false'} aria-label=${`details of ${r.tile}`} @click=${() => this.#toggle(r.id)}>
           <bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></button></td>
         <td class="tile mono ${v.working ? 'bx-working' : ''}">${r.tile}</td>
-        <td class="wide"><span class="when"><span>${byWords(r.by)}</span><span class="rel" title=${dateTimeWords(r.committed || r.at)}>${agoWords(r.committed || r.at, this._now)}</span></span></td>
+        <td class="wide"><span class="when"><span>${r.mine ? 'your data is in it' : byWords(r.by)}</span><span class="rel" title=${dateTimeWords(r.committed || r.at)}>${agoWords(r.committed || r.at, this._now)}</span></span></td>
         <td data-wipe-at=${at}><span class="when ${v.tone === 'warn' ? 'soon' : ''}"><span>${dateTimeWords(at)}</span><span class="rel" data-countdown>${untilWords(at, this._now)}</span></span></td>
         <td><span class="state ${v.tone}" data-state-word>${v.tone === 'danger' ? html`<bx-icon name="error"></bx-icon>` : v.tone === 'warn' ? html`<bx-icon name="clock"></bx-icon>` : nothing}${v.word}</span>
           ${v.tone === 'danger' ? html`<div class="detail danger-t" data-why>${v.detail}</div>` : nothing}</td>
         <td class="acts">
-          <button class="quiet" data-act="restore" ?disabled=${!v.acts.restore || busy} @click=${() => this.#restore(r)}><bx-icon name="refresh"></bx-icon>${busy ? 'Restoring…' : 'Restore'}</button>
-          <button class="quiet" data-act="archive" ?disabled=${!v.acts.archive || busy} @click=${() => { this._sheet = { kind: 'archive', rec: r }; }}><bx-icon name="download"></bx-icon>Download…</button>
-          <button class="quiet" data-act="postpone" ?disabled=${!v.acts.postpone || busy} @click=${() => { this._sheet = { kind: 'postpone', rec: r }; }}><bx-icon name="clock"></bx-icon>Postpone…</button>
-          <button class="danger" data-act="wipe" ?disabled=${!v.acts.wipe || busy} @click=${() => { this._sheet = { kind: 'wipe', rec: r }; }}>Wipe now…</button>
+          ${this.admin || v.acts.restore ? html`<button class="quiet" data-act="restore" ?disabled=${!v.acts.restore || busy} @click=${() => this.#restore(r)}><bx-icon name="refresh"></bx-icon>${busy ? 'Restoring…' : 'Restore'}</button>` : nothing}
+          ${this.admin || v.acts.archive ? html`<button class="quiet" data-act="archive" ?disabled=${!v.acts.archive || busy} @click=${() => { this._sheet = { kind: 'archive', rec: r }; }}><bx-icon name="download"></bx-icon>Download…</button>` : nothing}
+          ${!this.admin && v.acts.mine ? html`<button class="quiet" data-act="mine" ?disabled=${busy} @click=${() => { this._sheet = { kind: 'archive', rec: r, mine: true }; }}><bx-icon name="download"></bx-icon>Download my data…</button>` : nothing}
+          ${this.admin ? html`<button class="quiet" data-act="postpone" ?disabled=${!v.acts.postpone || busy} @click=${() => { this._sheet = { kind: 'postpone', rec: r }; }}><bx-icon name="clock"></bx-icon>Postpone…</button>
+          <button class="danger" data-act="wipe" ?disabled=${!v.acts.wipe || busy} @click=${() => { this._sheet = { kind: 'wipe', rec: r }; }}>Wipe now…</button>` : nothing}
         </td>
       </tr>
       ${open ? html`<tr class="more" data-more=${r.id}><td colspan="6">${this.#detail(r, v)}</td></tr>` : nothing}`;
@@ -229,7 +242,8 @@ export class BxTilesDeleted extends LitElement {
       get state() { return el._st; },
       get ids() { return (el._recs ?? []).map((r) => r.id); },
       get tiles() { return (el._recs ?? []).map((r) => r.tile); },
-      row: (id) => { const r = (el._recs ?? []).find((x) => x.id === id); return r ? { ...recordView(r, el._now), tile: r.tile } : null; },
+      row: (id) => { const r = (el._recs ?? []).find((x) => x.id === id); return r ? { ...recordView(r, el._now, { admin: el.admin }), tile: r.tile } : null; },
+      get acts() { return [...el.renderRoot.querySelectorAll('[data-act]')].map((b) => `${b.closest('tr')?.dataset.rec ?? ''}:${b.dataset.act}`); },
       get hit() { return el._hit; },
       get opened() { return [...el._open]; },
       get note() { return el._note; },

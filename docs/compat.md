@@ -1462,6 +1462,29 @@ What existing senders and apps see:
   tiles the shell no longer lists. Nothing is written by any of it but
   through the routes above, and a person's dismissed Undo notices
   (`localStorage`, this browser only).
+- **What a restore offers, judged for the restorer, and a page for every
+  manager (2026-12-17).** Additive wire: each binding and grant of a
+  restore's `offer` gains `may` (always, from this xbind), `why` and
+  `needsAdmin` — the verdict of `POST /bindings`' and `POST /grants`' own
+  checks for the person restoring, which stay the gate; the delete
+  preview's `consumers`, `own` and `grants` gain `needsAdmin` and `why`,
+  and its warnings `NEEDS AN ADMIN`; the page `GET /xbin/deleted` (rule 2)
+  and `/vendor/deleted-page.js`; inbox rows about a deleted tile link
+  `xbin/deleted#deleted=<id>` for its manager who is no admin (an admin's
+  stay `c/tiles/admin/#deleted=<id>`). **An older shell** (v0.3.79's
+  included) imports xbind's own `/vendor/tile-delete-words.js` when its
+  Undo runs, so it already ticks only what the person may: the rest are
+  `admin` rows, shown under its "Only a workspace admin puts this back"
+  with the binding by name and xbind's words, never sent. Its route
+  strip's words for a deleted tile stay its own ("by a workspace admin or
+  its managers"); xbind's notices and `/xbin/inbox` carry the page's link.
+  **An older `bx`** reads no `may`: it tries every entry as before, and an
+  entry the route refuses fails it (exit 1) with the route's words — the
+  tile itself is restored. **The app** reads the same offer: until it
+  learns `may`, it may preselect an entry the route then refuses.
+  **Downgrading:** an older xbind sends no `may` (every entry offered, as
+  before) and has no `/xbin/deleted` (404); a row already in the inbox
+  keeps its link, which then answers 404.
 
 ## Diagnose context (D355)
 

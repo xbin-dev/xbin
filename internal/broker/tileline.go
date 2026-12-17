@@ -230,7 +230,7 @@ func (b *Broker) previewTileDelete(p auth.Principal, op delegation.ChangeOp, pla
 		return pv, err
 	}
 	pv.Call.Body = mustJSON(map[string]string{"tile": tile, "confirm": tile}) // (confirm: what the person typed, at apply)
-	dp := b.deletePreview(tile)
+	dp := b.deletePreview(p, tile)
 	if dp.Refusal != "" {
 		pv.Blocked = dp.Refusal
 		return pv, nil
@@ -245,14 +245,19 @@ func (b *Broker) previewTileDelete(p auth.Principal, op delegation.ChangeOp, pla
 	pv.AfterText = fmt.Sprintf("deleted: held %d days, then wiped", days)
 	pv.Effects = append(pv.Effects, b.stopsWords(tile, "now")...)
 	pv.Effects = append(pv.Effects, "its terminals and agent sessions end")
-	for _, bd := range dp.Consumers {
-		pv.Effects = append(pv.Effects, "unbinds "+bindingFact(bd))
-	}
-	for _, bd := range dp.Own {
-		pv.Effects = append(pv.Effects, "unbinds "+bindingFact(bd))
+	for _, bd := range append(slices.Clone(dp.Consumers), dp.Own...) {
+		fact := "unbinds " + bindingFact(bd.Binding)
+		if bd.NeedsAdmin { // (nx-fix-b B1: the person may not put it back)
+			fact = needsAdminFact(fact)
+		}
+		pv.Effects = append(pv.Effects, fact)
 	}
 	for _, g := range dp.Grants {
-		pv.Effects = append(pv.Effects, fmt.Sprintf("revokes %s's %s access to %s", g.From, g.Role, g.Target))
+		fact := fmt.Sprintf("revokes %s's %s access to %s", g.From, g.Role, g.Target)
+		if g.NeedsAdmin {
+			fact = needsAdminFact(fact)
+		}
+		pv.Effects = append(pv.Effects, fact)
 	}
 	if len(dp.Names) > 0 {
 		pv.Effects = append(pv.Effects, fmt.Sprintf("%s lose their access to it: %s", countOf(len(dp.Names), "person or org", "people and orgs"), namesWords(dp.Names, 12)))
@@ -266,14 +271,15 @@ func (b *Broker) previewTileDelete(p auth.Principal, op delegation.ChangeOp, pla
 	if dp.BackupKeys > 0 {
 		pv.Effects = append(pv.Effects, fmt.Sprintf("its %s held with it: its archived backups become unreadable when it is wiped", countOf(dp.BackupKeys, "backup key is", "backup keys are")))
 	}
+	where := deletedWhereFor(b.IsAdmin(p)) // (a place this person can open: nx-fix-b B2)
 	pv.Effects = append(pv.Effects,
-		fmt.Sprintf("held %d days, then its data is wiped: until then a workspace admin or its managers restore it in place (the admin console's Deleted tiles, or bx tile restore)", days),
+		fmt.Sprintf("held %d days, then its data is wiped: until then a workspace admin or its managers restore it in place (%s)", days, where),
 		"the path "+tile+" is free at once: a new tile there starts with nothing of this one")
 	for _, k := range dp.Kept {
 		pv.Effects = append(pv.Effects, "not touched: "+k)
 	}
 	pv.Warnings = append(pv.Warnings, dp.Warnings...)
-	pv.UndoByHand = fmt.Sprintf("restoring %s is a workspace admin's or its managers', within %d days of the delete: the admin console's Deleted tiles, or bx tile restore", tile, days)
+	pv.UndoByHand = fmt.Sprintf("restoring %s is a workspace admin's or its managers', within %d days of the delete: %s", tile, days, where)
 	return pv, nil
 }
 

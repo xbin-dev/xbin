@@ -142,6 +142,11 @@ export class BxTileDelete extends LitElement {
     return html`<div class="btns"><button data-close @click=${() => this.#close(null)}>Close</button></div>`;
   }
 
+  // a line only a workspace admin may put back after this person's restore (xbind's verdict, B1)
+  #needTpl(x) {
+    return x.needsAdmin ? html`<span class="pill warn" title=${x.why}><bx-icon name="lock"></bx-icon>needs an admin to put back</span>` : nothing;
+  }
+
   #plan(m) {
     const busy = this._st === 'busy', ok = !!this.#body;
     const nb = m.consumers.length + m.own.length, ng = m.grants.length;
@@ -156,14 +161,16 @@ export class BxTileDelete extends LitElement {
       <h4>Unbound and revoked<span class="n">${plural(nb, 'binding')}, ${plural(ng, 'grant')}</span></h4>
       ${nb + ng === 0 ? html`<p class="muted" data-unbound>Nothing is bound to it, and no grant names it.</p>` : html`
         <ul class="lines" data-unbound>
-          ${m.consumers.map((b) => html`<li data-bind="to"><bx-icon name="link"></bx-icon><span class="bind"><span class="mono">${b.consumer}</span><span class="pill">${b.slot}</span>
-            <span class="arrow">bound to</span><span class="mono">${b.provider}</span>${b.route ? html`<span class="pill">${b.route}</span>` : nothing}</span></li>`)}
-          ${m.own.map((b) => html`<li data-bind="own"><bx-icon name="plug"></bx-icon><span class="bind"><span class="pill">${b.slot}</span>
-            <span class="arrow">bound to</span><span class="mono">${b.provider}</span>${b.route ? html`<span class="pill">${b.route}</span>` : nothing}</span></li>`)}
-          ${m.grants.map((g) => html`<li data-grant><bx-icon name="key"></bx-icon><span class="bind"><span class="mono">${g.from}</span>
-            <span class="arrow">may use</span><span class="mono">${g.target}</span><span class="pill">${g.role}</span></span></li>`)}
+          ${m.consumers.map((b) => html`<li data-bind="to" data-needs-admin=${String(b.needsAdmin)}><bx-icon name="link"></bx-icon><span class="bind"><span class="mono">${b.consumer}</span><span class="pill">${b.slot}</span>
+            <span class="arrow">bound to</span><span class="mono">${b.provider}</span>${b.route ? html`<span class="pill">${b.route}</span>` : nothing}${this.#needTpl(b)}</span></li>`)}
+          ${m.own.map((b) => html`<li data-bind="own" data-needs-admin=${String(b.needsAdmin)}><bx-icon name="plug"></bx-icon><span class="bind"><span class="pill">${b.slot}</span>
+            <span class="arrow">bound to</span><span class="mono">${b.provider}</span>${b.route ? html`<span class="pill">${b.route}</span>` : nothing}${this.#needTpl(b)}</span></li>`)}
+          ${m.grants.map((g) => html`<li data-grant data-needs-admin=${String(g.needsAdmin)}><bx-icon name="key"></bx-icon><span class="bind"><span class="mono">${g.from}</span>
+            <span class="arrow">may use</span><span class="mono">${g.target}</span><span class="pill">${g.role}</span>${this.#needTpl(g)}</span></li>`)}
         </ul>
-        <p class="muted">A restore offers each one back, ticked, to re-apply in one click.</p>`}
+        <p class="muted">${m.needsAdmin
+          ? `A restore offers each one back to re-apply in one click, except the ${m.needsAdmin === 1 ? 'one' : m.needsAdmin} marked: only a workspace admin may put ${m.needsAdmin === 1 ? 'it' : 'those'} back.`
+          : 'A restore offers each one back, ticked, to re-apply in one click.'}</p>`}
       <h4>Held until ${on}</h4>
       <p data-held>${m.held}</p>
       ${m.people ? html`<p class="muted">${m.people}</p>` : nothing}

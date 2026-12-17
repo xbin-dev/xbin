@@ -426,6 +426,9 @@ type wsState struct {
 	// agents (D334; tile_agent_nudge) — absent: on, and from an xbind
 	// before it.
 	Nudge *bool `json:"nudge,omitempty"`
+	// Admin: the person is a workspace admin (nx-fix-b B3; ws_role.go) —
+	// absent from an xbind before it: the prompt then says no role.
+	Admin *bool `json:"admin,omitempty"`
 }
 
 // wsNudged is what xbind answered a preset: sent (with the turn it began)

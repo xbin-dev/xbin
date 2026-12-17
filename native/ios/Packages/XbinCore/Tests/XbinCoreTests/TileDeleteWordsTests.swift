@@ -53,17 +53,17 @@ import Testing
 
     private func binding(_ b: TileDeleteWords.Binding, _ j: JSONValue?) -> Bool {
         b.consumer == s(j?["consumer"]) && b.slot == s(j?["slot"]) && b.provider == s(j?["provider"]) && b.route == s(j?["route"])
-            && b.cap == s(j?["cap"]) && b.mine == j?["mine"]?.boolValue
+            && b.cap == s(j?["cap"]) && b.mine == j?["mine"]?.boolValue && b.needsAdmin == j?["needsAdmin"]?.boolValue && b.why == s(j?["why"])
     }
     private func grant(_ g: TileDeleteWords.Grant, _ j: JSONValue?) -> Bool {
-        g.from == s(j?["from"]) && g.target == s(j?["target"]) && g.role == s(j?["role"])
+        g.from == s(j?["from"]) && g.target == s(j?["target"]) && g.role == s(j?["role"]) && g.needsAdmin == j?["needsAdmin"]?.boolValue && g.why == s(j?["why"])
     }
 
     @Test func previews() {
         for c in v["refusalHint"]?.arrayValue ?? [] { #expect(TileDeleteWords.refusalHint(s(c[0])) == s(c[1]), "\(c)") }
         for c in v["sentence"]?.arrayValue ?? [] { #expect(TileDeleteWords.sentence(s(c[0])) == s(c[1])) }
         let all = v["previews"]?.arrayValue ?? []
-        #expect(all.count == 8)
+        #expect(all.count == 10)
         for c in all {
             let m = TileDeleteWords.preview(c["pv"], admin: c["admin"]?.boolValue == true), w = c["model"]
             let tag = "\(m.tile) admin=\(c["admin"]?.boolValue == true)"
@@ -79,6 +79,7 @@ import Testing
             #expect(m.own.count == os.count && zip(m.own, os).allSatisfy(binding), "\(tag) own")
             #expect(m.grants.count == gs.count && zip(m.grants, gs).allSatisfy(grant), "\(tag) grants")
             if w?["wipeNow"] == .null { #expect(m.wipeNow == nil, "\(tag)") } else { #expect(m.wipeNow == strings(w?["wipeNow"]), "\(tag) \(m.wipeNow ?? [])") }
+            #expect(m.needsAdmin == Int(w?["needsAdmin"]?.intValue ?? -1), "\(tag) needsAdmin")
         }
         for c in v["wipeNowRecords"]?.arrayValue ?? [] { #expect(TileDeleteWords.wipeNow(record: c[0]) == strings(c[1]), "\(c[0] ?? .null)") }
     }
@@ -105,7 +106,12 @@ import Testing
                 switch r.kind {
                 case .binding: #expect(binding(r.binding!, w["line"]) && r.url == s(w["url"]) && r.body == w["body"], "\(r.key)")
                 case .grant: #expect(grant(r.grant!, w["line"]) && r.url == s(w["url"]) && r.body == w["body"], "\(r.key)")
-                case .admin: #expect(r.text == s(w["text"]))
+                case .admin:
+                    #expect(r.text == s(w["text"]), "\(r.key)")
+                    // an entry xbind's verdict held back (nx-fix-b B1): its kind, its line, the route's words
+                    #expect((r.of?.rawValue ?? "") == s(w["of"]) && r.why == s(w["why"]) && r.needsAdmin == (w["needsAdmin"]?.boolValue ?? false), "\(r.key)")
+                    if r.of == .binding { #expect(binding(r.binding!, w["line"]), "\(r.key)") }
+                    if r.of == .grant { #expect(grant(r.grant!, w["line"]), "\(r.key)") }
                 }
             }
             // every binding and grant is preselected; an admin's row never is
@@ -119,14 +125,16 @@ import Testing
     }
 
     @Test func records() {
-        for c in v["records"]?.arrayValue ?? [] {
-            let got = TileDeleteWords.record(c[0], now: now, tz: utc), w = c[1]
-            let tag = s(c[0]?["id"])
+        // an admin (the console), and /xbin/deleted's person who is no admin (nx-fix-b B2)
+        for (key, admin) in [("records", true), ("recordsPerson", false)] { for c in v[key]?.arrayValue ?? [] {
+            let got = TileDeleteWords.record(c[0], now: now, tz: utc, admin: admin), w = c[1]
+            let tag = "\(s(c[0]?["id"])) admin=\(admin)"
             #expect(got.state == s(w?["state"]) && got.word == s(w?["word"]) && got.tone == s(w?["tone"]), "\(tag) \(got)")
             #expect(got.detail == s(w?["detail"]) && got.wipeAt == s(w?["wipeAt"]) && got.working == w?["working"]?.boolValue, "\(tag) \(got.detail)")
             let a = w?["acts"]
-            #expect(got.restore == a?["restore"]?.boolValue && got.archive == a?["archive"]?.boolValue
+            #expect(got.restore == a?["restore"]?.boolValue && got.archive == a?["archive"]?.boolValue && got.mine == a?["mine"]?.boolValue
                     && got.postpone == a?["postpone"]?.boolValue && got.wipe == a?["wipe"]?.boolValue, "\(tag) acts")
-        }
+        } }
+        #expect((v["recordsPerson"]?.arrayValue ?? []).count == 10)
     }
 }

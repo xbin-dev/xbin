@@ -138,12 +138,6 @@ func (s *Server) devOwner(p auth.Principal) bool {
 	return s.DelegationDev && s.Auth != nil && s.Auth.NoAuth() && p.Owner && p.Via == "dev" && p.Component == "" && p.Agent == "" && p.Impersonator == ""
 }
 
-// mayOptInAdmin: a workspace admin or an org's admin.
-func mayOptInAdmin(p auth.Principal) bool {
-	p.Agent = "" // the person behind a delegate
-	return p.IsAdmin() || p.Access != nil && len(p.Access.AdminOrgs()) > 0
-}
-
 // ---- events and pushes ----
 
 // delegateChange is a `delegate` event's data: something about user's
@@ -219,6 +213,7 @@ func (s *Server) delegateStateView(a delegateActor) map[string]any {
 	out := map[string]any{
 		"user": a.user, "workspace": ws.Enabled,
 		"paused": st.Paused, "adminChanges": st.AdminChanges, "canAdminChanges": mayOptInAdmin(a.p),
+		"admin":           workspaceAdmin(a.p), // the person's role, as their workspace agent tells its model (nx-fix-b B3)
 		"pendingRequests": len(pend), "standingApprovals": len(aps), "openChangeSets": open,
 		// the web and MCP (D239): the person's own settings, and what the
 		// workspace policy lets them turn on
