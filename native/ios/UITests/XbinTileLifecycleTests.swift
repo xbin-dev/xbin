@@ -221,6 +221,15 @@ final class XbinTileLifecycleTests: XCTestCase {
         try await noticeDismiss(["-XbinNoticeReadDelay", "3"], shots: "life-slow")
     }
 
+    /// PROOF RUN ONLY (removed after): the same order without the fix (-XbinNoticeUnguarded) brings the line back.
+    @MainActor
+    func test09ProofUnguardedLoadBringsItBack() async throws {
+        let opts = XCTExpectedFailure.Options()
+        opts.isStrict = true
+        XCTExpectFailure("the unguarded load puts the dismissed line back", options: opts) // (every failure after this, expected; none: the test fails)
+        try await noticeDismiss(["-XbinNoticeReadDelay", "3", "-XbinNoticeUnguarded", "YES"], shots: "life-proof")
+    }
+
     @MainActor
     private func noticeDismiss(_ extra: [String], shots: String) async throws {
         let s = try XCTUnwrap(E2EServer.fromEnvironment())
@@ -241,7 +250,10 @@ final class XbinTileLifecycleTests: XCTestCase {
         let xbin = button(e, "launch:agent:xbin"), fake = button(e, "launch:agent:fake")
         let which = e.first(of: [xbin, fake], timeout: 30)
         XCTAssertNotNil(which, "an agent's box")
-        (which == 0 ? xbin : fake).tap()
+        // (settled first: tapped while the launcher still slid in, the tap started nothing — 2026-12-17, m1)
+        let box = which == 0 ? xbin : fake
+        e.settled(box)
+        box.tap()
         var session = ""
         await e.eventually("a session", timeout: 60) {
             session = try await s.sessions(cwd: tile).first { $0.provider == (which == 0 ? "xbin" : "fake") }?.id ?? ""
@@ -262,7 +274,10 @@ final class XbinTileLifecycleTests: XCTestCase {
         let line = e.app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch
         e.shot("\(shots)-09-notice")
         (notice?.buttons.matching(identifier: "agent-notice-dismiss").firstMatch ?? x).tap()
-        if !e.until(10, { !line.exists }) {
+        if e.until(10, { !line.exists }) {
+            // …and it stays gone (a read on its way when the × was tapped used to put it back)
+            XCTAssertFalse(e.until(6) { line.exists }, "the dismissed line came back")
+        } else {
             // what still says the words (a row of the store, or something else that draws them)
             let all = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).allElementsBoundByIndex
             let rows = e.app.descendants(matching: .any).matching(identifier: "agent-notice").allElementsBoundByIndex

@@ -162,16 +162,12 @@ final class XbinTileRestoreManagerTests: XCTestCase {
         XCTAssertFalse(grantedAfterDelete, "the delete revoked the grant")
 
         // Settings → Deleted tiles: her record, Restore alone (from Home: the tile was found in All tiles)
+        // (Home still held findTile's query — the deleted tile's path — so it listed only matches, none now: Settings,
+        // one of Home's own rows, wasn't there. The query cleared, Home's rows are back; 2026-12-17, mgr-01b)
         e.goHome()
+        e.endSearch()
         let settings = e.app.buttons["Settings"]
-        if !settings.waitForExistence(timeout: 10) {
-            // why Settings isn't there after the delete (2026-12-17: not found even after going Home)
-            let search = e.app.searchFields["Search tiles"]
-            print("xbin-e2e restore: no Settings after the delete; search field \(search.exists) value \(String(describing: search.value)) cancel \(e.app.buttons["Cancel"].exists) bars \(e.app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
-            e.shot("mgr-01b-no-settings")
-            e.endSearch()
-        }
-        XCTAssertTrue(settings.waitForExistence(timeout: 30))
+        XCTAssertTrue(e.revealInList(settings), "Home's Settings")
         settings.tap()
         let deletedRow = button(e, "settings-deleted-tiles")
         XCTAssertTrue(e.revealInList(deletedRow), "Settings → Deleted tiles")

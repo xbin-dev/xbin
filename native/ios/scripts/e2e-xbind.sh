@@ -40,7 +40,9 @@
 #                       it Codex-shaped and signed out, its device sign-in
 #                       offered (XbinCodexSigninTests; the web harness's
 #                       codexdevice profile). Every fake session gets them:
-#                       an xbind of its own for such suites
+#                       an xbind of its own for such suites, with
+#                       XBIN_E2E_WSAGENT=0 — the workspace agent's LLM
+#                       connector would serve the fake, never signed out
 #   XBIN_E2E_AGENT      1 (default): apps/agent, a copy of the agent builtin
 #                       template (unpartitioned) whose model is fake/fake-chat
 #                       through apps/llm-gw → fakeopenai; 0 leaves it out.
@@ -303,11 +305,17 @@ start)
     cp -r "$repo/examples/email" "$ws/apps/email"
   fi
   fakeacp=$bin/fakeacp
-  if [ "$wsagent" = 1 ]; then
+  if [ "$wsagent" = 1 ] || [ -n "${XBIN_E2E_FAKE_ARGS:-}" ]; then
     # apps/note: a note an agent may write (XbinWorkspaceAgentTests), with the
     # scripted coding agent's binary in its own directory — the one place
-    # that tile's sandbox has at the same path as xbind does.
-    for t in "$repo"/native/ios/scripts/testdata/e2e-wsagent-tiles/*/; do cp -r "$t" "$ws/apps/$(basename "$t")"; done
+    # that tile's sandbox has at the same path as xbind does. (A fake with
+    # flags and no workspace agent — the Codex suite's xbind, no LLM
+    # connector to serve it — needs that binary too: apps/note alone.)
+    if [ "$wsagent" = 1 ]; then
+      for t in "$repo"/native/ios/scripts/testdata/e2e-wsagent-tiles/*/; do cp -r "$t" "$ws/apps/$(basename "$t")"; done
+    else
+      cp -r "$repo/native/ios/scripts/testdata/e2e-wsagent-tiles/note" "$ws/apps/note"
+    fi
     mkdir -p "$ws/apps/note/.bin"
     cp "$bin/fakeacp" "$ws/apps/note/.bin/fakeacp"
     fakeacp=$ws/apps/note/.bin/fakeacp

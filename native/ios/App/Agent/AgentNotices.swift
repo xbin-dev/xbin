@@ -30,6 +30,12 @@ final class NoticeDismissals {
     @ObservationIgnored private var loading = false
     @ObservationIgnored private var renewed: Set<String> = []
     @ObservationIgnored private var chain: Task<Void, Never>?
+    /// Changes made here, and those whose write isn't answered yet: a read
+    /// that began before one, or lands while one is on its way, says the
+    /// store as it was and is never shown over it (a row's load used to put
+    /// a dismissed line back until the next read — 2026-12-17).
+    @ObservationIgnored private var changes = 0
+    @ObservationIgnored private var writing = 0
 
     private init(workspace: WorkspaceModel) { self.workspace = workspace }
 
@@ -37,17 +43,24 @@ final class NoticeDismissals {
         guard !loading else { return }
         loading = true
         defer { loading = false }
+        let before = changes
+        guard let v = await read() else { return }
         #if DEBUG
-        // forces the order a slow network makes (a test's knob, -XbinNoticeReadDelay <s>): the × lands while this read is on its way
+        // forces the order a slow network makes (a test's knob, -XbinNoticeReadDelay <s>): this read's answer
+        // lands after the × was tapped and its write answered
         let delay = UserDefaults.standard.double(forKey: "XbinNoticeReadDelay")
         if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+        // PROOF RUN ONLY (removed after): the answer applied as before the fix
+        let unguarded = UserDefaults.standard.bool(forKey: "XbinNoticeUnguarded")
+        #else
+        let unguarded = false
         #endif
-        if let v = await read() {
-            #if DEBUG
-            NSLog("xbin-notice load applied (hidden before %d after %d)", hiddenCount(value), hiddenCount(v))
-            #endif
-            value = v
-        }
+        let stale = before != changes || writing > 0
+        #if DEBUG
+        NSLog("xbin-notice load %@ (hidden here %d, read %d)", stale ? (unguarded ? "applied UNGUARDED over a change" : "dropped: a change since") : "applied",
+              hiddenCount(value), hiddenCount(v))
+        #endif
+        if !stale || unguarded { value = v }
     }
 
     #if DEBUG
@@ -75,17 +88,19 @@ final class NoticeDismissals {
 
     /// Read, change, write — after the change before it; shown at once.
     private func change(_ f: @escaping @MainActor (XbinCore.JSONValue?) -> XbinCore.JSONValue) {
+        changes += 1
+        writing += 1
         value = f(value)
         let before = chain
         chain = Task { [weak self] in
             await before?.value
-            guard let self, let cur = await self.read() else { return }
+            guard let self else { return }
+            defer { self.writing -= 1 }
+            guard let cur = await self.read() else { return }
             let next = f(cur)
-            if let r = try? await self.workspace.auth.send(NoticeDismiss.write(next)), r.isSuccess || r.status == 404 {
-                self.value = next
-            } else {
-                self.value = cur // not stored: shown again, never hidden here and kept nowhere
-            }
+            let stored = (try? await self.workspace.auth.send(NoticeDismiss.write(next))).map { $0.isSuccess || $0.status == 404 } ?? false
+            // the last change on its way says what is shown (an earlier one's answer would hide a later one's line again)
+            if self.writing == 1 { self.value = stored ? next : cur } // not stored: shown again, never hidden here and kept nowhere
         }
     }
 }

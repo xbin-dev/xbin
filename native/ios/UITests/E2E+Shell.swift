@@ -103,16 +103,49 @@ extension E2E {
 
 @MainActor
 extension E2E {
-    /// Home's search ended: findTile typed a path into it, and while a search
-    /// is active iOS hides the bar's items (Settings among them).
+    /// Home's search ended: findTile typed a path into it, and while Home
+    /// has a query it lists only the tiles that match — its other rows,
+    /// Settings among them, aren't there (2026-12-17: after a delete the
+    /// query matched nothing and Home was empty). The query cleared and the
+    /// keyboard put away.
     func endSearch() {
         let search = app.searchFields["Search tiles"]
-        guard search.exists else { return }
-        let cancel = app.buttons["Cancel"]
-        if cancel.exists, cancel.isHittable { cancel.tap() }
-        else if let v = search.value as? String, !v.isEmpty, v != "Search tiles" {
-            search.tap()
-            search.typeText(String(repeating: "\u{8}", count: v.count))
-        }
+        guard search.exists, let v = search.value as? String, !v.isEmpty, v != "Search tiles" else { return }
+        search.tap()
+        search.typeText(String(repeating: "\u{8}", count: v.count) + "\n")
     }
+}
+
+extension E2EServer {
+    /// A tile made for the test, whose sessions mount this account's real
+    /// home: an e2e workspace's tiles weren't always only the account's (its
+    /// admin made them), so a session there gets the tile's fresh home until
+    /// the person trusts its source (D255) — trusted here as the web's card
+    /// answers (`shown` "signin+home"). Where a CLI's own login and a fake's
+    /// `~/.fakeacp/*.json` land with the agent's home, and where Settings
+    /// names a home login. `drop` untrusts and deletes it (a teardown's).
+    func trustedTile(_ tag: String) async throws -> TrustedTile {
+        let path = "apps/e2e\(tag)\(Int(Date().timeIntervalSince1970) % 100000)"
+        _ = try await send("POST", "/api/xbin/create", json: ["path": path, "title": "E2E \(tag)"])
+        let q = path.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? path
+        let home = try JSONSerialization.jsonObject(with: try await send("GET", "/api/xbin/agent/signins/home?tile=\(q)")) as? [String: Any]
+        var trust = ""
+        if let basis = ((home?["home"] as? [String: Any])?["trust"] as? [String: Any])?["basis"] as? String {
+            let t = try JSONSerialization.jsonObject(with: try await send("POST", "/api/xbin/agent/signins/trust",
+                                                                            json: ["tile": path, "basis": basis, "shown": "signin+home"])) as? [String: Any]
+            trust = (t?["trust"] as? [String: Any])?["id"] as? String ?? ""
+        }
+        return TrustedTile(path: path, trust: trust)
+    }
+
+    /// The test's tile untrusted and deleted (its data wiped at once).
+    func drop(_ t: TrustedTile) async {
+        if !t.trust.isEmpty { _ = try? await send("DELETE", "/api/xbin/agent/signins/trust/\(t.trust)") }
+        _ = try? await send("POST", "/api/xbin/tiles/delete", json: ["tile": t.path, "confirm": t.path, "wipe": "now", "confirmWipe": t.path])
+    }
+}
+
+struct TrustedTile: Sendable {
+    let path: String
+    let trust: String
 }

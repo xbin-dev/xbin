@@ -293,3 +293,12 @@ public func XCTAssertLessThanOrEqual<T: Comparable>(_ expression1: @autoclosure 
                                                     _ message: @autoclosure () -> String = "", file: StaticString = #filePath, line: UInt = #line) {}
 public func XCTAssertNil(_ expression: @autoclosure () throws -> Any?, _ message: @autoclosure () -> String = "",
                          file: StaticString = #filePath, line: UInt = #line) {}
+
+/// XCTest's expected failures (Xcode 12.5+): the non-block form covers the rest of the test.
+open class XCTExpectedFailure {
+    open class Options {
+        public init() {}
+        open var isStrict: Bool = true
+    }
+}
+public func XCTExpectFailure(_ failureReason: String? = nil, options: XCTExpectedFailure.Options = XCTExpectedFailure.Options()) {}

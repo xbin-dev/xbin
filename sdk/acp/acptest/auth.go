@@ -411,8 +411,11 @@ func (f *fake) account() string {
 		f.mu.Lock()
 		k := f.codexKey
 		f.mu.Unlock()
-		if k == "" {
+		switch k {
+		case "":
 			return "none"
+		case "chatgpt": // a ChatGPT login (the device code's): the subscription, as codex-acp reports it — not a key
+			return "home"
 		}
 		return "key …" + k[max(0, len(k)-4):]
 	}

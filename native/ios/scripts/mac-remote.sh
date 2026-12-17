@@ -72,9 +72,10 @@
 #                      --isolate in XBIN_E2E_XBIND_ARGS — and
 #                      XbinWorkspaceAgentTests run, D233)
 #   XBIN_E2E_FAKE_ARGS (the scripted fake agent's flags, e2e-xbind.sh: with
-#                      "--require-login --codex-auth --device-ms=8000"
+#                      "--require-login --codex-auth --device-ms=20000
+#                      --account=codex" and XBIN_E2E_WSAGENT=0
 #                      XbinCodexSigninTests run, the rest of the bundle
-#                      doesn't hold — give it --only XbinCodexSigninTests)
+#                      doesn't hold — give it --only XbinUITests/XbinCodexSigninTests)
 #   XBIN_DUO           1: on an iPhone Duo (D200): run and e2e on the
 #                      simulator xbin-e2e-duo (made on the newest iOS runtime
 #                      from 27.1 on: the Duo is its device type), built with

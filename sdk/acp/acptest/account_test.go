@@ -176,6 +176,15 @@ func TestFakeAccountKinds(t *testing.T) {
 		t.Fatalf("codex's 5-hour window: %+v", q.Quota)
 	}
 
+	// Codex signed in with ChatGPT (its device code's auth.json): the subscription, as codex-acp says — not a key
+	chome := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(chome, ".codex"), 0o700)
+	_ = os.WriteFile(filepath.Join(chome, ".codex", "auth.json"), []byte(`{"auth_mode":"chatgpt","OPENAI_API_KEY":null}`), 0o600)
+	cg := startAcctFake(t, []string{"--account=codex", "--require-login", "--codex-auth"}, map[string]string{"HOME": chome})
+	if st := cg.until(t, "of a ChatGPT login", func(rep acp.AccountReport) bool { return rep.Status != nil }); st.Status.Primary().Label != "ChatGPT Plus" {
+		t.Fatalf("a ChatGPT login's account: %+v", st.Status.Primary())
+	}
+
 	// no flag: a home holding account.json turns it on (a harness's way, per person)
 	home := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(home, ".fakeacp"), 0o755)

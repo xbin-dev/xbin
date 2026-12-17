@@ -249,6 +249,15 @@ extension View {
 extension ContentUnavailableView where Label == SwiftUI.Label<Text, Image>, Description == Text?, Actions == EmptyView {
     @_disfavoredOverload public init<S: StringProtocol>(_ title: S, systemImage name: String, description: Text? = nil) {}
 }
+// a search's "no results" (HomeView)
+extension ContentUnavailableView where Label == SearchUnavailableContent.Label, Description == SearchUnavailableContent.Description, Actions == SearchUnavailableContent.Actions {
+    public static func search(text: String) -> Self { fatalError() }
+}
+public enum SearchUnavailableContent {
+    public struct Label: _Leaf {}
+    public struct Description: _Leaf {}
+    public struct Actions: _Leaf {}
+}
 
 // xbind's partitions page (Shell/XbindPageScreen.swift, D181): its load
 // progress as a bar, as a tile page's (Tiles/TileScreens.swift).

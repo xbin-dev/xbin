@@ -24,7 +24,8 @@ import XCTest
 ///
 /// Screenshots: `codex-NN-<what>.png`.
 final class XbinCodexSigninTests: XCTestCase {
-    static let tile = "apps/welcome"
+    /// This run's tile (`trustedTile`): its sessions mount the account's real home.
+    private var tile = ""
     static let code = "FAKE-12345"
     static let page = "https://example.invalid/device"
 
@@ -51,7 +52,12 @@ final class XbinCodexSigninTests: XCTestCase {
     @MainActor private func reset(_ e: E2E, device json: String? = nil) async throws {
         for s in try await e.server.allSessions() { await e.server.end(s.id) }
         let write = json.map { "mkdir -p ~/.fakeacp && printf '%s' '\($0)' > ~/.fakeacp/device.json" } ?? "rm -f ~/.fakeacp/device.json"
-        _ = try await e.server.shell(Self.tile, "rm -rf ~/.codex; \(write)")
+        if tile.isEmpty {
+            let s = e.server, t = try await s.trustedTile("cdx")
+            tile = t.path
+            addTeardownBlock { await s.drop(t) }
+        }
+        _ = try await e.server.shell(tile, "rm -rf ~/.codex; \(write)")
     }
 
     @MainActor private func any(_ e: E2E, _ id: String) -> XCUIElement { e.app.descendants(matching: .any).matching(identifier: id).firstMatch }
@@ -59,7 +65,7 @@ final class XbinCodexSigninTests: XCTestCase {
 
     /// A new fake session on the tile, signed out: its banner offers Sign in with ChatGPT first.
     @MainActor private func signedOut(_ e: E2E, shot name: String? = nil) {
-        e.newSession(Self.tile, "Agent")
+        e.newSession(tile, "Agent")
         let b = button(e, "device-signin-banner")
         XCTAssertTrue(b.waitForExistence(timeout: 60), "the signed-out session's banner offers the device sign-in")
         XCTAssertEqual(b.label, "Sign in with ChatGPT")

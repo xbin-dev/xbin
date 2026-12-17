@@ -20,7 +20,6 @@ import XCTest
 /// Skipped on an xbind whose fake is Codex-shaped (XbinCodexSigninTests'
 /// own: its sign-ins can't save a setup-token). Screenshots: `usage-NN-<what>.png`.
 final class XbinPlanUsageTests: XCTestCase {
-    static let tile = "apps/welcome"
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -28,17 +27,33 @@ final class XbinPlanUsageTests: XCTestCase {
                       "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
     }
 
-    /// The suite's xbind (its fake Claude-shaped, else skipped); whatever the
-    /// test does, the home loses the account and no session is left after it
-    /// (later suites see none of it).
+    /// The suite's xbind (its fake Claude-shaped, else skipped).
     @MainActor private func begin(_ e: E2E) async throws {
         let fake = try await XbinCodexSigninTests.fakeProvider(e.server)
         if fake == nil || fake?["device"] != nil { throw XCTSkip("the e2e xbind's fake agent is Codex-shaped (XbinCodexSigninTests' xbind)") }
+    }
+
+    /// A trusted tile of the test's (its sessions mount the real home) whose
+    /// home has the fake's own login (`~/.fakeacp/credentials`: the session
+    /// runs on it, not the workspace's connector — which has no plan) and the
+    /// account; whatever the test does, the home loses all three and no
+    /// session is left (later suites see none of it).
+    @MainActor private func homeWithAccount(_ e: E2E) async throws -> String {
         let s = e.server
+        for x in try await s.allSessions() { await s.end(x.id) }
+        let t = try await s.trustedTile("usage")
+        let tile = t.path
+        addTeardownBlock { await s.drop(t) } // (teardown blocks run last-first: this one after the one below)
         addTeardownBlock {
-            _ = try? await s.shell(Self.tile, "rm -f ~/.fakeacp/account.json ~/.fakeacp/quota.json")
+            // the plan's limit lifted (a snapshot with nothing used up): xbind keeps the last word in memory, and
+            // a later suite's Settings shouldn't say "Plan limit reached" for the fake
+            if let id = try? await s.startAgent(cwd: tile) { try? await s.prompt(id, "quota 10"); _ = try? await s.waitForTurnEnd(id, timeout: 30) }
+            _ = try? await s.shell(tile, "rm -f ~/.fakeacp/account.json ~/.fakeacp/quota.json ~/.fakeacp/credentials")
             for x in (try? await s.allSessions()) ?? [] { await s.end(x.id) }
         }
+        let account = #"{"label":"Claude Max","email":"ada@example.test","organization":"Example Org","plan":"max"}"#
+        _ = try await s.shell(tile, "mkdir -p ~/.fakeacp && printf '%s' '\(account)' > ~/.fakeacp/account.json && printf '%s' '{\"five_hour\":23,\"seven_day\":41.5}' > ~/.fakeacp/quota.json && echo e2e > ~/.fakeacp/credentials")
+        return tile
     }
 
     @MainActor private func any(_ e: E2E, _ id: String) -> XCUIElement { e.app.descendants(matching: .any).matching(identifier: id).firstMatch }
@@ -47,12 +62,10 @@ final class XbinPlanUsageTests: XCTestCase {
     func test01HeaderMeterAndLimit() async throws {
         let e = try E2E(self)
         try await begin(e)
-        for x in try await e.server.allSessions() { await e.server.end(x.id) }
-        let account = #"{"label":"Claude Max","email":"ada@example.test","organization":"Example Org","plan":"max"}"#
-        _ = try await e.server.shell(Self.tile, "mkdir -p ~/.fakeacp && printf '%s' '\(account)' > ~/.fakeacp/account.json && printf '%s' '{\"five_hour\":23,\"seven_day\":41.5}' > ~/.fakeacp/quota.json")
+        let tile = try await homeWithAccount(e)
         e.launch()
         e.ensureWorkspace()
-        e.newSession(Self.tile, "Agent")
+        e.newSession(tile, "Agent")
         e.sendToAgent("hello")
         XCTAssertTrue(e.containing("echo: hello").waitForExistence(timeout: 30), "a turn")
 
@@ -82,12 +95,29 @@ final class XbinPlanUsageTests: XCTestCase {
         XCTAssertTrue(e.containing("usage limit").waitForExistence(timeout: 10), "the turn's own sentence says it")
         e.shot("usage-03-limit")
 
-        // Settings → Coding agents: the fake's row carries the limit
+        // Settings → Coding agents: the fake's row carries the limit; opened, the home login's row its account
         e.openCodingAgents()
         let fake = e.app.buttons.matching(identifier: "coding-agent:fake").firstMatch
         XCTAssertTrue(e.until(20) { fake.label.contains("Plan limit reached") }, "the row carries the limit: \(fake.label)")
-        XCTAssertTrue(e.app.switches.matching(identifier: "usage-show-email").firstMatch.exists, "Show my account's email")
+        let email = e.app.switches.matching(identifier: "usage-show-email").firstMatch
+        XCTAssertTrue(email.exists && email.value as? String == "1", "Show my account's email, on")
         e.shot("usage-04-settings")
+        fake.tap()
+        let acct = any(e, "usage-account:home:fake")
+        XCTAssertTrue(acct.waitForExistence(timeout: 20), "the home login's account")
+        XCTAssertEqual(acct.label, "ada@example.test")
+        XCTAssertEqual(any(e, "usage-plan:home:fake").label, "Claude Max")
+        e.shot("usage-05-home-login")
+        e.back(from: "Fake agent (tests)")
+        email.tap()
+        XCTAssertTrue(e.until(5) { email.value as? String == "0" }, "the switch turns off")
+        fake.tap()
+        XCTAssertTrue(any(e, "usage-plan:home:fake").waitForExistence(timeout: 20))
+        XCTAssertFalse(any(e, "usage-account:home:fake").exists, "off: no email (and no name to show instead)")
+        e.shot("usage-06-email-off")
+        e.back(from: "Fake agent (tests)")
+        email.tap() // (back on: this device's default, for the tests after)
+        XCTAssertTrue(e.until(5) { email.value as? String == "1" })
     }
 
     @MainActor
@@ -108,6 +138,6 @@ final class XbinPlanUsageTests: XCTestCase {
         XCTAssertEqual(plan.label, "Claude subscription")
         XCTAssertEqual(any(e, "usage-note:saved:\(id)").label, "usage appears after the first turn")
         XCTAssertFalse(any(e, "usage-account:saved:\(id)").exists, "a token has no email")
-        e.shot("usage-05-setup-token")
+        e.shot("usage-07-setup-token")
     }
 }
