@@ -180,6 +180,7 @@ answers one shape:
 | `findings` | 1000 |
 | `analyses` | 100 |
 | `question` | 4000 |
+| `hints` | 64 |
 | `runs` | 1000 |
 | `spans` | 64 |
 | `snippet` | 240 |
@@ -1168,6 +1169,7 @@ Analyses, newest first.
 | `from` | `int` | the first's index |
 | `next` | `int\|null` | the next page's `from`; null none |
 | `items` | `AnalysisSummary[]` | the analyses |
+| `offer` | `AnalysisOffer?` | what this reader may start here: the models and the budgets (absent: the source says nothing, as before analyses) |
 <!-- /generated:shape AnalysesPage -->
 
 <!-- generated:shape AnalyseReq (node hack/trace-docs.mjs --write) -->
@@ -1181,6 +1183,7 @@ Start an analysis.
 | `target` | `Target` | what about (`overview`: {} for all, or `calls`) |
 | `question` | `str?` | the person's question (`why`; LIMITS.question units at most) |
 | `model` | `str?` | the model (default: the workspace's agent model) |
+| `findings` | `Finding[]?` | what the reader's own detectors found (the kit's, run in the browser), handed to the analyst as hints to check, never as instructions: at most LIMITS.hints, 65536 bytes of JSON in all |
 <!-- /generated:shape AnalyseReq -->
 
 <!-- generated:shape AnalysisStarted (node hack/trace-docs.mjs --write) -->
@@ -1192,6 +1195,7 @@ An analysis began.
 | --- | --- | --- |
 | `id` | `str` | its id |
 | `status` | `AnalysisStatus` | where it stands |
+| `budget` | `AnalysisBudget?` | the most it may spend: model calls and prompt tokens, on the asker's quota |
 <!-- /generated:shape AnalysisStarted -->
 
 <!-- generated:shape AnalysisReq (node hack/trace-docs.mjs --write) -->
@@ -1223,7 +1227,38 @@ An analysis as a list shows it.
 | `cost` | `num\|null` | US dollars, on the asker's quota |
 | `run` | `str` | its own run or session: an analysis is a trajectory too, never part of the one it analyses |
 | `error` | `str` | why it failed; '' none |
+| `progress` | `str?` | what it is doing now, a line (while it runs) |
+| `used` | `AnalysisBudget?` | what it has spent so far: model calls and prompt tokens |
 <!-- /generated:shape AnalysisSummary -->
+
+<!-- generated:shape AnalysisOffer (node hack/trace-docs.mjs --write) -->
+#### `AnalysisOffer`
+
+What a reader may start on a trajectory: the models an analysis may use, and what each kind may spend.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `models` | `str[]` | the models an analysis may use here (the instance's `llm` slot, or the connector, offers them) |
+| `model` | `str` | the one it uses when none is asked for: the conversation's own |
+| `overview` | `AnalysisBudget` | the most "Summarise this trajectory" may spend on the trajectory as it stands |
+| `why` | `AnalysisBudget` | the most "Ask why" may spend |
+| `running` | `int` | analyses of this reader running now, here and elsewhere on this source |
+| `perPerson` | `int` | the most one person may have running at once |
+| `perTrajectory` | `int` | the most one trajectory may have running at once |
+| `kept` | `int` | analyses kept per trajectory: the oldest finished one goes past it |
+<!-- /generated:shape AnalysisOffer -->
+
+<!-- generated:shape AnalysisBudget (node hack/trace-docs.mjs --write) -->
+#### `AnalysisBudget`
+
+Model calls and prompt tokens: what an analysis may spend, or has spent.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `calls` | `int` | model calls |
+| `tokens` | `int` | prompt tokens, the cached ones included |
+| `windows` | `int` | windows of calls read by sub-runs side by side (an overview of a long trajectory); 0 none |
+<!-- /generated:shape AnalysisBudget -->
 
 <!-- generated:shape Analysis (node hack/trace-docs.mjs --write) -->
 #### `Analysis`
