@@ -159,6 +159,13 @@
 // embeddedContext and loadSession: session/load replays one canned earlier
 // turn ("resumed <id>" and the agent's echo) before answering.
 //
+// With XBIN_AGENT_MODE=analyst in its environment it plays xbin Agent's
+// analyst mode instead (analyst.go, D356): initialize, session/new (the
+// analysis in its _meta) and session/prompt only, the task played as a
+// scripted analyst through the door named in session/new; with --trace it
+// also keeps the analyses handed to it (_xbin/trace/keep, analyses,
+// analysis) beside the session in the state folder.
+//
 // A start that fails (Main only): when $HOME/.fakeacp/start-dies exists the
 // program removes it, waits FailStartAfter, writes its text to stderr and
 // exits 1 before it answers initialize — once, as a coding agent that dies

@@ -51,6 +51,12 @@ type Session struct {
 	// Job is the scheduled job this session is a run of ("": none; D346) —
 	// a session xbind started with nobody connected.
 	Job string
+	// Analysis is the analysis a hidden analysis session runs ("": none,
+	// every other session; D356): set by the code that opened that session
+	// for its person, never from anything a session or a request says. Such
+	// a session is offered the tools marked Tool.Analysis and nothing else,
+	// and no other session is offered those (Registry.offered).
+	Analysis string
 	// Principal is what the same `bx` command run in this session would
 	// authenticate as — its terminal token's principal (the tile acting as
 	// itself, attributed to the person), resolved at each call. ok false:
@@ -85,6 +91,11 @@ type Tool struct {
 	// Offered says whether a session is given the tool (nil: every one).
 	// A tool not offered is neither listed nor callable.
 	Offered func(Session) bool
+	// Analysis marks a tool of the hidden analysis sessions (D356): offered
+	// to a session with Session.Analysis set — then Offered decides —, and
+	// never to any other. Every tool without it is never offered to an
+	// analysis session, whatever its Offered says.
+	Analysis bool
 	// Handle runs a call. args is the arguments object (never null; {} when
 	// none came); decode it with DecodeArgs. An error is the call's error,
 	// shown to the model as the tool's answer (the session goes on).
@@ -188,6 +199,9 @@ func (r *Registry) offered(s Session) []Tool {
 }
 
 func offeredTo(t Tool, s Session) (ok bool) {
+	if t.Analysis != (s.Analysis != "") { // an analysis session's tools are its own, and only they are offered it (D356)
+		return false
+	}
 	if t.Offered == nil {
 		return true
 	}
@@ -204,6 +218,15 @@ func offeredTo(t Tool, s Session) (ok bool) {
 // then each offered tool's rules.
 func (r *Registry) Instructions(s Session) string {
 	var b strings.Builder
+	if s.Analysis != "" { // a hidden analysis session (D356): it reads one trajectory and acts as nobody
+		b.WriteString("This server is xbind's own. Its tools read the one trajectory under analysis and take what the analysis writes; nothing else is reachable through it.")
+		for _, t := range r.offered(s) {
+			if t.Rules != "" {
+				b.WriteString("\n\n" + strings.TrimSpace(t.Rules))
+			}
+		}
+		return b.String()
+	}
 	b.WriteString("This server is xbind's own, the xbin workspace this coding session runs in")
 	if s.Tile != "" {
 		b.WriteString(" (on the tile " + s.Tile + ")")

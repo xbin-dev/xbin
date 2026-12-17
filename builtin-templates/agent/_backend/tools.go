@@ -64,6 +64,9 @@ func postedFinishSpec() toolSpec {
 // runToolSpecs is toolSpecs for run: a top-level run whose result is posted
 // (a channel's, a trigger's) gets postedFinishSpec's finish.
 func runToolSpecs(cfg Config, run *Run, mcp []toolSpec) []toolSpec {
+	if analystMode() { // an analysis's hidden session: the door's analyst tools alone (tile_analyst.go, D356)
+		return doorAnalystSpecs(mcp)
+	}
 	if cfg.Analysis != nil { // an analysis's run: the analyst's list alone (trace_analyst.go, D356)
 		return analystToolSpecs(cfg, run)
 	}
@@ -347,6 +350,9 @@ func sideEffect(name string, cfg Config) bool {
 func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string, args map[string]any) (string, error) {
 	if cfg.denied(name) {
 		return "", fmt.Errorf("%s is not available in this conversation", name)
+	}
+	if analystMode() { // an analysis's hidden session: the door's analyst tools, whatever was called (tile_analyst.go, D356)
+		return ag.runDoorAnalystTool(ctx, run, cfg, name, args)
 	}
 	if cfg.Analysis != nil { // an analysis's run: the trajectory's reads only, whatever was called (trace_analyst.go, D356)
 		return ag.runAnalystTool(ctx, run, cfg, name, args)

@@ -81,7 +81,7 @@ test('the page shows as route rows only the routes xbind mounts', () => {
     rows++;
     assert.match(line, /^(GET|POST)\s+\/(term\/sessions|agent\/history)\/<id>\/trace\//, line);
   }
-  assert.equal(rows, 10, 'the five routes of a live session and of an ended one');
+  assert.equal(rows, 12, 'the six routes of a live session and of an ended one (D356: an analysis\'s stop)');
 });
 
 test('validate: the shapes, the unions, the per-kind fields', () => {

@@ -72,11 +72,15 @@ func (f *fake) initialize() initializeResult {
 	if f.o.Steer {
 		res.Meta = map[string]any{"steering": map[string]any{"supported": true}}
 	}
+	if f.analystMode() { // analyst.go: an analysis session, nothing else
+		res.Meta = map[string]any{"analyst": map[string]any{"v": 1}}
+		return res
+	}
 	if f.o.Trace != "" { // trace.go
 		if res.Meta == nil {
 			res.Meta = map[string]any{}
 		}
-		res.Meta["trace"] = map[string]any{"v": 1}
+		res.Meta["trace"] = map[string]any{"v": 1, "analyses": 1}
 	}
 	return res
 }

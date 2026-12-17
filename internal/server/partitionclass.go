@@ -711,11 +711,13 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /term/sessions/{id}/trace/body/{n}":               PartitionNeutral,
 	"GET /term/sessions/{id}/trace/analyses/{aid}":         PartitionNeutral,
 	"POST /term/sessions/{id}/trace/analyses":              PartitionNeutral,
+	"POST /term/sessions/{id}/trace/analyses/{aid}/stop":   PartitionNeutral,
 	"GET /agent/history/{id}/trace/{read}":                 PartitionNeutral,
 	"GET /agent/history/{id}/trace/call/{n}":               PartitionNeutral,
 	"GET /agent/history/{id}/trace/body/{n}":               PartitionNeutral,
 	"GET /agent/history/{id}/trace/analyses/{aid}":         PartitionNeutral,
 	"POST /agent/history/{id}/trace/analyses":              PartitionNeutral,
+	"POST /agent/history/{id}/trace/analyses/{aid}/stop":   PartitionNeutral,
 	"DELETE /agent/history/{id}":                           PartitionNeutral,
 	// ---- delegation (D228, delegateapi.go): a person's workspace agent.
 	// Every handler judges its caller in one place (delegateCaller): the

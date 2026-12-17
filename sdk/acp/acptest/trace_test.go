@@ -75,9 +75,24 @@ func TestScriptedTrace(t *testing.T) {
 			t.Errorf("%+v: %v", tc, err)
 		}
 	}
-	var rpc *acp.Error
-	if _, err := acp.CallTrace(ctx, c, "fake-1", "analyses", nil); !errors.As(err, &rpc) || rpc.Code != acp.CodeMethodNotFound {
-		t.Errorf("analyses: %v", err)
+	// the analyses xbind hands it (D356, stage B): kept beside the session, read back, an unended one refused
+	if acp.TraceAnalysesV(init.Meta) != 1 {
+		t.Errorf("initialize says no analyses: %+v", init.Meta)
+	}
+	if got, err := acp.CallTrace(ctx, c, "fake-1", "analyses", nil); err != nil || !strings.Contains(string(got), `"items":[]`) {
+		t.Errorf("analyses, none: %s %v", got, err)
+	}
+	if _, err := acp.CallTrace(ctx, c, "fake-1", "keep", json.RawMessage(`{"analysis":{"id":"b1","kind":"why","status":"done","answer":{"claims":[]},"budget":{"calls":1}}}`)); err != nil {
+		t.Fatalf("keep: %v", err)
+	}
+	if _, err := acp.CallTrace(ctx, c, "fake-1", "keep", json.RawMessage(`{"analysis":{"id":"b2","kind":"why","status":"running"}}`)); err == nil {
+		t.Errorf("a running analysis was kept")
+	}
+	if got, err := acp.CallTrace(ctx, c, "fake-1", "analyses", nil); err != nil || !strings.Contains(string(got), `"id":"b1"`) || strings.Contains(string(got), "claims") {
+		t.Errorf("analyses: %s %v", got, err)
+	}
+	if got, err := acp.CallTrace(ctx, c, "fake-1", "analysis", json.RawMessage(`{"id":"b1"}`)); err != nil || !strings.Contains(string(got), "claims") || strings.Contains(string(got), "budget") {
+		t.Errorf("analysis: %s %v", got, err)
 	}
 }
 

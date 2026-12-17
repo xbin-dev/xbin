@@ -57,6 +57,9 @@ func detectWsMode() error {
 	case traceModeValue: // an ended tile session's trace, read-only (tile_trace.go, D354)
 		wsModeOn.Store(false)
 		traceModeOn.Store(true)
+	case analystModeValue: // an analysis's hidden session, xbind's alone to start (tile_analyst.go, D356)
+		wsModeOn.Store(false)
+		analystModeOn.Store(true)
 	default:
 		return fmt.Errorf("%s %q is a mode this agent doesn't know", wsModeEnv, v)
 	}
