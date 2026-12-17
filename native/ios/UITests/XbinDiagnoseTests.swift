@@ -19,7 +19,11 @@ import XCTest
 ///   connector's sessions.keep — each checked on the server;
 /// - test04 (with the workspace agent, XBIN_E2E_WSAGENT=1): the shield's
 ///   Diagnose context opens the agent's own page in debug mode on the
-///   conversation on screen, and Done leaves it.
+///   conversation on screen, and Done leaves it;
+/// - test05: an agent template's conversation row (apps/agent, its native
+///   view) carries Diagnose context in its menu: a canvas of its own page
+///   in debug mode, which keeps the fragment (`#debug&trace=<run>`) and
+///   fills the screen; Back leaves it.
 /// Shots: `diag-NN-<what>.png`.
 final class XbinDiagnoseTests: XCTestCase {
     static let tile = "apps/welcome"
@@ -220,5 +224,38 @@ final class XbinDiagnoseTests: XCTestCase {
         done.tap()
         XCTAssertTrue(e.until(10) { !done.exists }, "Done leaves it")
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "back on the agent")
+    }
+
+    /// D355: the agent template's own entry (native/convs.js, native/debug.js), in the app's canvas.
+    @MainActor
+    func test05TemplateConversationRow() async throws {
+        let e = try E2E(self)
+        try await e.server.prepareAgent()
+        let run = try await e.server.ask("hello", title: "E2E diagnose row")
+        try await e.server.waitForAnswer(run, "Hello from the fake model.")
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.openAgent()
+        let row = e.agentRow("E2E diagnose row")
+        e.expect(row, 60, "the conversation's row")
+        row.press(forDuration: 1.2)
+        let item = e.app.buttons["Diagnose context"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "the row's menu carries Diagnose context (the app draws canvas rev 2)")
+        e.shot("diag-11-row-menu")
+        item.tap()
+        // the canvas: the instance's own page in debug mode, at the conversation's run — the fragment kept
+        let web = e.app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 30), "the debugger's canvas")
+        XCTAssertTrue(e.until(60) { e.app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "run \(run)")).count > 0
+                                    || e.app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "E2E diagnose row")).count > 0 },
+                      "the debugger is on this conversation (the fragment reached the page)")
+        let win = e.app.windows.firstMatch.frame, f = web.frame
+        XCTAssertTrue(f.height > win.height * 0.6 && f.width > win.width * 0.9, "the canvas fills the screen: \(f) in \(win)")
+        e.shot("diag-12-row-debugger")
+        let back = e.navBack(timeout: 10)
+        XCTAssertNotNil(back, "Back leaves the debugger")
+        back?.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "back on the list")
     }
 }
