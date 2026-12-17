@@ -1,0 +1,1355 @@
+{
+ "now": "2026-12-16T10:00:00.000Z",
+ "routes": {
+  "preview": "/api/xbin/tiles/delete-preview?tile=apps%2Fa%20b",
+  "del": "/api/xbin/tiles/delete",
+  "list": "/api/xbin/tiles/deleted",
+  "restore": "/api/xbin/tiles/deleted/d1/restore",
+  "wipe": "/api/xbin/tiles/deleted/d1/wipe",
+  "postpone": "/api/xbin/tiles/deleted/d1/postpone",
+  "archive": "/api/xbin/tiles/deleted/d1/archive",
+  "bindings": "/api/xbin/bindings",
+  "grants": "/api/xbin/grants"
+ },
+ "routeMissing": [
+  [
+   404,
+   null,
+   true
+  ],
+  [
+   404,
+   {
+    "error": "no such deleted tile"
+   },
+   false
+  ],
+  [
+   405,
+   null,
+   true
+  ],
+  [
+   501,
+   {
+    "error": "x"
+   },
+   true
+  ],
+  [
+   409,
+   null,
+   false
+  ],
+  [
+   500,
+   null,
+   false
+  ]
+ ],
+ "missing": [
+  [
+   "delete",
+   "This xbind does not offer deleting tiles yet: update xbind."
+  ],
+  [
+   "list",
+   "This xbind does not offer a list of deleted tiles yet: update xbind."
+  ],
+  [
+   "restore",
+   "This xbind does not offer restoring a deleted tile yet: update xbind."
+  ],
+  [
+   "wipe",
+   "This xbind does not offer wiping a deleted tile at once yet: update xbind."
+  ],
+  [
+   "postpone",
+   "This xbind does not offer postponing a wipe yet: update xbind."
+  ],
+  [
+   "archive",
+   "This xbind does not offer recovery archives yet: update xbind."
+  ],
+  [
+   "mine",
+   "This xbind does not offer downloading your data from a deleted tile yet: update xbind."
+  ],
+  [
+   "other",
+   "This xbind does not offer other yet: update xbind."
+  ]
+ ],
+ "dates": [
+  {
+   "at": "2026-12-23T10:00:00.000Z",
+   "date": "Wed 23 Dec 2026",
+   "dateTime": "Wed 23 Dec 2026, 10:00",
+   "until": "in 7 days",
+   "ago": "just now",
+   "soon": false
+  },
+  {
+   "at": "2026-12-16T15:00:00.000Z",
+   "date": "Wed 16 Dec 2026",
+   "dateTime": "Wed 16 Dec 2026, 15:00",
+   "until": "in 5 hours",
+   "ago": "just now",
+   "soon": true
+  },
+  {
+   "at": "",
+   "date": "",
+   "dateTime": "",
+   "until": "",
+   "ago": "",
+   "soon": false
+  },
+  {
+   "at": "junk",
+   "date": "",
+   "dateTime": "",
+   "until": "",
+   "ago": "",
+   "soon": false
+  },
+  {
+   "at": "2026-12-13T10:00:00.000Z",
+   "date": "Sun 13 Dec 2026",
+   "dateTime": "Sun 13 Dec 2026, 10:00",
+   "until": "overdue by 3 days",
+   "ago": "3 days ago",
+   "soon": true
+  }
+ ],
+ "moreUntil": [
+  [
+   0.4,
+   "due now"
+  ],
+  [
+   1,
+   "in 1 minute"
+  ],
+  [
+   59,
+   "in 59 minutes"
+  ],
+  [
+   60,
+   "in 1 hour"
+  ],
+  [
+   61,
+   "in 1 hour"
+  ],
+  [
+   90,
+   "in 2 hours"
+  ],
+  [
+   2879,
+   "in 48 hours"
+  ],
+  [
+   2880,
+   "in 2 days"
+  ],
+  [
+   5000,
+   "in 3 days"
+  ],
+  [
+   -0.4,
+   "due now"
+  ],
+  [
+   -1,
+   "overdue by 1 minute"
+  ],
+  [
+   -100,
+   "overdue by 2 hours"
+  ],
+  [
+   -3000,
+   "overdue by 2 days"
+  ]
+ ],
+ "moreAgo": [
+  [
+   0.4,
+   "just now"
+  ],
+  [
+   1,
+   "1 minute ago"
+  ],
+  [
+   59,
+   "59 minutes ago"
+  ],
+  [
+   60,
+   "1 hour ago"
+  ],
+  [
+   2879,
+   "48 hours ago"
+  ],
+  [
+   2880,
+   "2 days ago"
+  ],
+  [
+   5000,
+   "3 days ago"
+  ]
+ ],
+ "by": [
+  [
+   {
+    "user": "ana"
+   },
+   "ana"
+  ],
+  [
+   {
+    "owner": true
+   },
+   "the root token"
+  ],
+  [
+   {},
+   "xbind"
+  ],
+  [
+   null,
+   "xbind"
+  ]
+ ],
+ "refusalHint": [
+  [
+   "a system component cannot be deleted",
+   "Switch it off instead: Admin, Disable."
+  ],
+  [
+   "apps/x holds other tiles",
+   "Delete or move the tiles inside it first."
+  ],
+  [
+   "it is offloaded",
+   "Restore it first (Admin, Enable), then delete it."
+  ],
+  [
+   "a backup runs on it",
+   "Try again when that is done."
+  ],
+  [
+   "a store on another filesystem",
+   "Ask a workspace admin: this version moves a tile’s stores by rename only."
+  ],
+  [
+   "the chrome stays",
+   "The shell and the admin console are how a workspace undoes things: they stay."
+  ],
+  [
+   "its storage name is taken",
+   "Settle its name first: bx tile-names."
+  ],
+  [
+   "something else",
+   ""
+  ]
+ ],
+ "previews": [
+  {
+   "pv": {
+    "tile": "apps/old",
+    "refusal": "apps/old holds other tiles (apps/old/sub): delete or move them first"
+   },
+   "admin": false,
+   "model": {
+    "tile": "apps/old",
+    "refusal": "apps/old holds other tiles (apps/old/sub): delete or move them first",
+    "hint": "Delete or move the tiles inside it first."
+   }
+  },
+  {
+   "pv": {
+    "tile": "apps/old",
+    "refusal": "apps/old holds other tiles (apps/old/sub): delete or move them first"
+   },
+   "admin": true,
+   "model": {
+    "tile": "apps/old",
+    "refusal": "apps/old holds other tiles (apps/old/sub): delete or move them first",
+    "hint": "Delete or move the tiles inside it first."
+   }
+  },
+  {
+   "pv": {
+    "tile": "xbin/wsagent",
+    "refusal": "a system component cannot be deleted"
+   },
+   "admin": false,
+   "model": {
+    "tile": "xbin/wsagent",
+    "refusal": "a system component cannot be deleted",
+    "hint": "Switch it off instead: Admin, Disable."
+   }
+  },
+  {
+   "pv": {
+    "tile": "xbin/wsagent",
+    "refusal": "a system component cannot be deleted"
+   },
+   "admin": true,
+   "model": {
+    "tile": "xbin/wsagent",
+    "refusal": "a system component cannot be deleted",
+    "hint": "Switch it off instead: Admin, Disable."
+   }
+  },
+  {
+   "pv": {
+    "tile": "apps/crm",
+    "consumers": [
+     {
+      "consumer": "apps/reports",
+      "slot": "crm",
+      "ref": "apps/crm",
+      "provider": "apps/crm"
+     },
+     {
+      "consumer": "*",
+      "slot": "archiver",
+      "ref": {
+       "ref": "apps/crm#main",
+       "host": "crm.example.com"
+      },
+      "provider": "apps/crm"
+     }
+    ],
+    "own": [
+     {
+      "consumer": "apps/crm",
+      "slot": "llm",
+      "ref": "xbin/llm",
+      "provider": "xbin/llm",
+      "mine": true
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/bot",
+      "target": "apps/crm",
+      "role": "reader"
+     }
+    ],
+    "people": 3,
+    "partitions": 2,
+    "deployments": [
+     "main",
+     "staging"
+    ],
+    "jobs": 1,
+    "sandboxes": 2,
+    "backupKeys": 1,
+    "stores": 6,
+    "wipesAt": "2026-12-23T10:00:00.000Z",
+    "warnings": [
+     "ARCHIVER: it is the archiver",
+     "PUBLIC: crm.example.com",
+     "PEOPLE'S DATA: 2 partitions",
+     "a plain warning without a key"
+    ],
+    "kept": [
+     "people's homes stay where they are",
+     "data it stored in other tiles."
+    ]
+   },
+   "admin": false,
+   "model": {
+    "tile": "apps/crm",
+    "refusal": "",
+    "hint": "",
+    "stops": [
+     "Its backend stops now, with every deployment (main, staging).",
+     "Its terminal and agent sessions end, and no new one opens on it.",
+     "2 people’s partitions stop.",
+     "1 scheduled agent job is switched off.",
+     "2 tile sandboxes are parked.",
+     "It leaves every screen and listing, for everyone. The path is free at once: a new tile there starts empty."
+    ],
+    "consumers": [
+     {
+      "consumer": "apps/reports",
+      "slot": "crm",
+      "provider": "apps/crm",
+      "route": "",
+      "cap": "",
+      "mine": false
+     },
+     {
+      "consumer": "every tile (the workspace default)",
+      "slot": "archiver",
+      "provider": "apps/crm#main",
+      "route": "crm.example.com",
+      "cap": "",
+      "mine": false
+     }
+    ],
+    "own": [
+     {
+      "consumer": "apps/crm",
+      "slot": "llm",
+      "provider": "xbin/llm",
+      "route": "",
+      "cap": "",
+      "mine": true
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/bot",
+      "target": "apps/crm",
+      "role": "reader"
+     }
+    ],
+    "people": "3 people and orgs have access to it; their entries are held and come back with it.",
+    "held": "Its code, data, vault, history and deployment state, 1 backup key: moved aside, never copied, and restorable in place until the wipe.",
+    "wipeAt": "2026-12-23T10:00:00.000Z",
+    "partitions": "2 people have data in it. It is held with the tile and never goes into an admin’s recovery archive: each of them can download their own from Your partitions until the wipe.",
+    "notHeld": [
+     "People's homes stay where they are.",
+     "Data it stored in other tiles."
+    ],
+    "notBack": [
+     "The terminal and agent sessions that end now.",
+     "People’s consents to it: a restore asks again."
+    ],
+    "warnings": [
+     {
+      "key": "ARCHIVER",
+      "text": "It is the workspace’s archiver: every scheduled backup stops until another is bound."
+     },
+     {
+      "key": "PUBLIC",
+      "text": "Its public hosts go offline."
+     },
+     {
+      "key": "",
+      "text": "A plain warning without a key."
+     }
+    ],
+    "wipeNow": null
+   }
+  },
+  {
+   "pv": {
+    "tile": "apps/crm",
+    "consumers": [
+     {
+      "consumer": "apps/reports",
+      "slot": "crm",
+      "ref": "apps/crm",
+      "provider": "apps/crm"
+     },
+     {
+      "consumer": "*",
+      "slot": "archiver",
+      "ref": {
+       "ref": "apps/crm#main",
+       "host": "crm.example.com"
+      },
+      "provider": "apps/crm"
+     }
+    ],
+    "own": [
+     {
+      "consumer": "apps/crm",
+      "slot": "llm",
+      "ref": "xbin/llm",
+      "provider": "xbin/llm",
+      "mine": true
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/bot",
+      "target": "apps/crm",
+      "role": "reader"
+     }
+    ],
+    "people": 3,
+    "partitions": 2,
+    "deployments": [
+     "main",
+     "staging"
+    ],
+    "jobs": 1,
+    "sandboxes": 2,
+    "backupKeys": 1,
+    "stores": 6,
+    "wipesAt": "2026-12-23T10:00:00.000Z",
+    "warnings": [
+     "ARCHIVER: it is the archiver",
+     "PUBLIC: crm.example.com",
+     "PEOPLE'S DATA: 2 partitions",
+     "a plain warning without a key"
+    ],
+    "kept": [
+     "people's homes stay where they are",
+     "data it stored in other tiles."
+    ]
+   },
+   "admin": true,
+   "model": {
+    "tile": "apps/crm",
+    "refusal": "",
+    "hint": "",
+    "stops": [
+     "Its backend stops now, with every deployment (main, staging).",
+     "Its terminal and agent sessions end, and no new one opens on it.",
+     "2 people’s partitions stop.",
+     "1 scheduled agent job is switched off.",
+     "2 tile sandboxes are parked.",
+     "It leaves every screen and listing, for everyone. The path is free at once: a new tile there starts empty."
+    ],
+    "consumers": [
+     {
+      "consumer": "apps/reports",
+      "slot": "crm",
+      "provider": "apps/crm",
+      "route": "",
+      "cap": "",
+      "mine": false
+     },
+     {
+      "consumer": "every tile (the workspace default)",
+      "slot": "archiver",
+      "provider": "apps/crm#main",
+      "route": "crm.example.com",
+      "cap": "",
+      "mine": false
+     }
+    ],
+    "own": [
+     {
+      "consumer": "apps/crm",
+      "slot": "llm",
+      "provider": "xbin/llm",
+      "route": "",
+      "cap": "",
+      "mine": true
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/bot",
+      "target": "apps/crm",
+      "role": "reader"
+     }
+    ],
+    "people": "3 people and orgs have access to it; their entries are held and come back with it.",
+    "held": "Its code, data, vault, history and deployment state, 1 backup key: moved aside, never copied, and restorable in place until the wipe.",
+    "wipeAt": "2026-12-23T10:00:00.000Z",
+    "partitions": "2 people have data in it. It is held with the tile and never goes into an admin’s recovery archive: each of them can download their own from Your partitions until the wipe.",
+    "notHeld": [
+     "People's homes stay where they are.",
+     "Data it stored in other tiles."
+    ],
+    "notBack": [
+     "The terminal and agent sessions that end now.",
+     "People’s consents to it: a restore asks again."
+    ],
+    "warnings": [
+     {
+      "key": "ARCHIVER",
+      "text": "It is the workspace’s archiver: every scheduled backup stops until another is bound."
+     },
+     {
+      "key": "PUBLIC",
+      "text": "Its public hosts go offline."
+     },
+     {
+      "key": "",
+      "text": "A plain warning without a key."
+     }
+    ],
+    "wipeNow": [
+     "Its encryption keys are destroyed: its encrypted data and 1 archived backup become unreadable.",
+     "Its files are removed.",
+     "2 people’s partition data in it goes too.",
+     "No restore and no recovery archive afterwards. This cannot be undone."
+    ]
+   }
+  },
+  {
+   "pv": {
+    "tile": "apps/tiny",
+    "consumers": [],
+    "own": [],
+    "grants": [],
+    "people": 0,
+    "partitions": 0,
+    "deployments": [
+     "main"
+    ],
+    "jobs": 0,
+    "sandboxes": 0,
+    "backupKeys": 0,
+    "wipesAt": "2026-12-23T13:00:00.000Z",
+    "warnings": [
+     "NO DATA OF ITS OWN: nothing held"
+    ],
+    "kept": []
+   },
+   "admin": false,
+   "model": {
+    "tile": "apps/tiny",
+    "refusal": "",
+    "hint": "",
+    "stops": [
+     "Its backend stops now.",
+     "Its terminal and agent sessions end, and no new one opens on it.",
+     "It leaves every screen and listing, for everyone. The path is free at once: a new tile there starts empty."
+    ],
+    "consumers": [],
+    "own": [],
+    "grants": [],
+    "people": "",
+    "held": "Its code, data, vault, history and deployment state: moved aside, never copied, and restorable in place until the wipe.",
+    "wipeAt": "2026-12-23T13:00:00.000Z",
+    "partitions": "",
+    "notHeld": [],
+    "notBack": [
+     "The terminal and agent sessions that end now."
+    ],
+    "warnings": [
+     {
+      "key": "NO DATA OF ITS OWN",
+      "text": "Nothing held."
+     }
+    ],
+    "wipeNow": null
+   }
+  },
+  {
+   "pv": {
+    "tile": "apps/tiny",
+    "consumers": [],
+    "own": [],
+    "grants": [],
+    "people": 0,
+    "partitions": 0,
+    "deployments": [
+     "main"
+    ],
+    "jobs": 0,
+    "sandboxes": 0,
+    "backupKeys": 0,
+    "wipesAt": "2026-12-23T13:00:00.000Z",
+    "warnings": [
+     "NO DATA OF ITS OWN: nothing held"
+    ],
+    "kept": []
+   },
+   "admin": true,
+   "model": {
+    "tile": "apps/tiny",
+    "refusal": "",
+    "hint": "",
+    "stops": [
+     "Its backend stops now.",
+     "Its terminal and agent sessions end, and no new one opens on it.",
+     "It leaves every screen and listing, for everyone. The path is free at once: a new tile there starts empty."
+    ],
+    "consumers": [],
+    "own": [],
+    "grants": [],
+    "people": "",
+    "held": "Its code, data, vault, history and deployment state: moved aside, never copied, and restorable in place until the wipe.",
+    "wipeAt": "2026-12-23T13:00:00.000Z",
+    "partitions": "",
+    "notHeld": [],
+    "notBack": [
+     "The terminal and agent sessions that end now."
+    ],
+    "warnings": [
+     {
+      "key": "NO DATA OF ITS OWN",
+      "text": "Nothing held."
+     }
+    ],
+    "wipeNow": [
+     "Its encryption keys are destroyed: its encrypted data and its archived backups become unreadable.",
+     "Its files are removed.",
+     "No restore and no recovery archive afterwards. This cannot be undone."
+    ]
+   }
+  }
+ ],
+ "wipeNowRecords": [
+  [
+   {
+    "id": "d2",
+    "tile": "apps/b",
+    "state": "deleted",
+    "at": "2026-12-09T14:00:00.000Z",
+    "by": {
+     "owner": true,
+     "via": "bx"
+    },
+    "wipe": {
+     "at": "2026-12-16T15:00:00.000Z",
+     "state": "scheduled",
+     "shred": {
+      "viable": false,
+      "why": "btrfs copies on write"
+     }
+    },
+    "archive": {
+     "available": true,
+     "partitions": 0,
+     "mine": false,
+     "recipient": false
+    }
+   },
+   [
+    "Its encryption keys are destroyed: its encrypted data and its archived backups become unreadable.",
+    "Its files are removed (not overwritten: btrfs copies on write).",
+    "No restore and no recovery archive afterwards. This cannot be undone."
+   ]
+  ],
+  [
+   {
+    "id": "d3",
+    "tile": "apps/c",
+    "state": "deleted",
+    "at": "2026-12-07T10:00:00.000Z",
+    "by": {},
+    "wipe": {
+     "at": "2026-12-17T06:00:00.000Z",
+     "overdueSince": "2026-12-14T10:00:00.000Z",
+     "state": "grace"
+    },
+    "restoreError": "the path is taken"
+   },
+   [
+    "Its encryption keys are destroyed: its encrypted data and its archived backups become unreadable.",
+    "Its files are removed.",
+    "No restore and no recovery archive afterwards. This cannot be undone."
+   ]
+  ]
+ ],
+ "typed": [
+  [
+   "apps/crm",
+   "apps/crm",
+   true
+  ],
+  [
+   "apps/crm",
+   "  apps/crm ",
+   true
+  ],
+  [
+   "apps/crm",
+   "Apps/crm",
+   false
+  ],
+  [
+   "apps/crm",
+   "",
+   false
+  ],
+  [
+   "",
+   "",
+   false
+  ]
+ ],
+ "body": [
+  [
+   "apps/crm",
+   "apps/crm",
+   false,
+   "",
+   {
+    "tile": "apps/crm",
+    "confirm": "apps/crm"
+   }
+  ],
+  [
+   "apps/crm",
+   "apps/crm",
+   true,
+   "",
+   null
+  ],
+  [
+   "apps/crm",
+   "apps/crm",
+   true,
+   "apps/crm",
+   {
+    "tile": "apps/crm",
+    "confirm": "apps/crm",
+    "wipe": "now",
+    "confirmWipe": "apps/crm"
+   }
+  ],
+  [
+   "apps/crm",
+   "apps/cr",
+   true,
+   "apps/crm",
+   null
+  ]
+ ],
+ "deleted": [
+  [
+   {
+    "tile": "apps/crm",
+    "wipesAt": "2026-12-23T10:00:00.000Z"
+   },
+   {
+    "text": "apps/crm was deleted. Its data is held until Wed 23 Dec 2026 (in 7 days), then wiped.",
+    "undo": true
+   }
+  ],
+  [
+   {
+    "tile": "apps/crm",
+    "wipeNow": true
+   },
+   {
+    "text": "apps/crm was deleted; its data is wiped now.",
+    "undo": false
+   }
+  ],
+  [
+   {
+    "tile": "apps/crm",
+    "wipesAt": "2026-12-16T13:00:00.000Z"
+   },
+   {
+    "text": "apps/crm was deleted. Its data is held until Wed 16 Dec 2026 (in 3 hours), then wiped.",
+    "undo": true
+   }
+  ]
+ ],
+ "offers": [
+  [
+   {
+    "bindings": [
+     {
+      "consumer": "apps/reports",
+      "slot": "crm",
+      "ref": "apps/crm",
+      "provider": "apps/crm"
+     },
+     {
+      "consumer": "apps/reports",
+      "slot": "crm",
+      "ref": "apps/crm",
+      "provider": "apps/crm"
+     },
+     {
+      "consumer": "*",
+      "slot": "archiver",
+      "ref": {
+       "ref": "apps/crm#main",
+       "zone": "lan"
+      }
+     },
+     {
+      "consumer": "",
+      "slot": "x",
+      "ref": "y"
+     }
+    ],
+    "grants": [
+     {
+      "from": "apps/bot",
+      "target": "apps/crm",
+      "role": "reader"
+     },
+     {
+      "from": "apps/bot",
+      "target": "",
+      "role": "reader"
+     }
+    ],
+    "admin": [
+     "the workspace default archiver binding"
+    ]
+   },
+   [
+    {
+     "key": "b:apps/reports\ncrm\napps/crm\n",
+     "kind": "binding",
+     "line": {
+      "consumer": "apps/reports",
+      "slot": "crm",
+      "provider": "apps/crm",
+      "route": "",
+      "cap": "",
+      "mine": false
+     },
+     "url": "/api/xbin/bindings",
+     "body": {
+      "component": "apps/reports",
+      "slot": "crm",
+      "provider": "apps/crm",
+      "add": true
+     },
+     "checked": true
+    },
+    {
+     "key": "b:*\narchiver\napps/crm#main\nlan",
+     "kind": "binding",
+     "line": {
+      "consumer": "every tile (the workspace default)",
+      "slot": "archiver",
+      "provider": "apps/crm#main",
+      "route": "lan",
+      "cap": "",
+      "mine": false
+     },
+     "url": "/api/xbin/bindings",
+     "body": {
+      "component": "*",
+      "slot": "archiver",
+      "provider": "apps/crm#main",
+      "add": true,
+      "zone": "lan"
+     },
+     "checked": true
+    },
+    {
+     "key": "g:apps/bot\napps/crm\nreader",
+     "kind": "grant",
+     "line": {
+      "from": "apps/bot",
+      "target": "apps/crm",
+      "role": "reader"
+     },
+     "url": "/api/xbin/grants",
+     "body": {
+      "from": "apps/bot",
+      "target": "apps/crm",
+      "role": "reader"
+     },
+     "checked": true
+    },
+    {
+     "key": "a:the workspace default archiver binding",
+     "kind": "admin",
+     "text": "the workspace default archiver binding",
+     "checked": false
+    }
+   ]
+  ],
+  [
+   {},
+   []
+  ]
+ ],
+ "summaries": [
+  [
+   [
+    {
+     "key": "b:apps/reports\ncrm\napps/crm\n",
+     "kind": "binding"
+    },
+    {
+     "key": "b:*\narchiver\napps/crm#main\nlan",
+     "kind": "binding"
+    },
+    {
+     "key": "g:apps/bot\napps/crm\nreader",
+     "kind": "grant"
+    },
+    {
+     "key": "a:the workspace default archiver binding",
+     "kind": "admin"
+    }
+   ],
+   [
+    {
+     "key": "b:apps/reports\ncrm\napps/crm\n",
+     "ok": true
+    },
+    {
+     "key": "b:*\narchiver\napps/crm#main\nlan",
+     "ok": true
+    },
+    {
+     "key": "g:apps/bot\napps/crm\nreader",
+     "ok": false
+    }
+   ],
+   "2 bindings re-applied; 1 row couldn’t be"
+  ],
+  [
+   [
+    {
+     "key": "b:apps/reports\ncrm\napps/crm\n",
+     "kind": "binding"
+    },
+    {
+     "key": "b:*\narchiver\napps/crm#main\nlan",
+     "kind": "binding"
+    },
+    {
+     "key": "g:apps/bot\napps/crm\nreader",
+     "kind": "grant"
+    },
+    {
+     "key": "a:the workspace default archiver binding",
+     "kind": "admin"
+    }
+   ],
+   [],
+   "nothing to re-apply"
+  ],
+  [
+   [],
+   [],
+   "nothing to re-apply"
+  ]
+ ],
+ "restored": [
+  [
+   {
+    "tile": "apps/crm",
+    "lifecycle": "enabled"
+   },
+   "apps/crm is back where it was."
+  ],
+  [
+   {
+    "tile": "apps/crm",
+    "lifecycle": "disabled"
+   },
+   "apps/crm is back where it was (disabled, as it was)."
+  ],
+  [
+   {
+    "tile": "apps/crm"
+   },
+   "apps/crm is back where it was."
+  ]
+ ],
+ "records": [
+  [
+   {
+    "id": "d1",
+    "tile": "apps/a",
+    "state": "deleted",
+    "at": "2026-12-15T10:00:00.000Z",
+    "committed": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana",
+     "via": "web"
+    },
+    "wipesAt": "2026-12-22T10:00:00.000Z"
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": false,
+    "tone": "",
+    "detail": "held until its wipe",
+    "state": "held",
+    "word": "held",
+    "acts": {
+     "restore": true,
+     "archive": true,
+     "postpone": true,
+     "wipe": true
+    }
+   }
+  ],
+  [
+   {
+    "id": "d2",
+    "tile": "apps/b",
+    "state": "deleted",
+    "at": "2026-12-09T14:00:00.000Z",
+    "by": {
+     "owner": true,
+     "via": "bx"
+    },
+    "wipe": {
+     "at": "2026-12-16T15:00:00.000Z",
+     "state": "scheduled",
+     "shred": {
+      "viable": false,
+      "why": "btrfs copies on write"
+     }
+    },
+    "archive": {
+     "available": true,
+     "partitions": 0,
+     "mine": false,
+     "recipient": false
+    }
+   },
+   {
+    "wipeAt": "2026-12-16T15:00:00.000Z",
+    "working": false,
+    "tone": "warn",
+    "detail": "its wipe is scheduled",
+    "state": "scheduled",
+    "word": "scheduled",
+    "acts": {
+     "restore": true,
+     "archive": true,
+     "postpone": true,
+     "wipe": true
+    }
+   }
+  ],
+  [
+   {
+    "id": "d3",
+    "tile": "apps/c",
+    "state": "deleted",
+    "at": "2026-12-07T10:00:00.000Z",
+    "by": {},
+    "wipe": {
+     "at": "2026-12-17T06:00:00.000Z",
+     "overdueSince": "2026-12-14T10:00:00.000Z",
+     "state": "grace"
+    },
+    "restoreError": "the path is taken"
+   },
+   {
+    "wipeAt": "2026-12-17T06:00:00.000Z",
+    "working": false,
+    "tone": "warn",
+    "detail": "its wipe was overdue when xbind started (since Mon 14 Dec 2026, 10:00): it waits 24 hours, until Thu 17 Dec 2026, 06:00; the last restore was refused: the path is taken",
+    "state": "grace",
+    "word": "waiting 24 hours",
+    "acts": {
+     "restore": true,
+     "archive": true,
+     "postpone": true,
+     "wipe": true
+    }
+   }
+  ],
+  [
+   {
+    "id": "d4",
+    "tile": "apps/d",
+    "state": "deleted",
+    "at": "2026-12-09T10:00:00.000Z",
+    "by": {
+     "user": "bo"
+    },
+    "wipe": {
+     "at": "2026-12-16T09:00:00.000Z",
+     "state": "wiping",
+     "steps": {
+      "done": 2,
+      "of": 7
+     }
+    }
+   },
+   {
+    "wipeAt": "2026-12-16T09:00:00.000Z",
+    "working": true,
+    "tone": "warn",
+    "detail": "its keys are destroyed first, then its files removed",
+    "state": "wiping",
+    "word": "wiping",
+    "acts": {
+     "restore": false,
+     "archive": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d5",
+    "tile": "apps/e",
+    "state": "deleted",
+    "at": "2026-12-09T10:00:00.000Z",
+    "by": {
+     "user": "bo"
+    },
+    "wipe": {
+     "at": "2026-12-16T08:00:00.000Z",
+     "state": "failed",
+     "error": "unlink: permission denied",
+     "nextTry": "2026-12-16T11:00:00.000Z"
+    }
+   },
+   {
+    "wipeAt": "2026-12-16T08:00:00.000Z",
+    "working": false,
+    "tone": "danger",
+    "detail": "unlink: permission denied",
+    "state": "wipe-failed",
+    "word": "wipe failed",
+    "acts": {
+     "restore": true,
+     "archive": true,
+     "postpone": true,
+     "wipe": true
+    }
+   }
+  ],
+  [
+   {
+    "id": "d6",
+    "tile": "apps/f",
+    "state": "failed",
+    "at": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana"
+    },
+    "error": "a rollback could not move data back"
+   },
+   {
+    "wipeAt": "",
+    "working": false,
+    "tone": "danger",
+    "detail": "a rollback could not move data back",
+    "state": "failed",
+    "word": "failed",
+    "acts": {
+     "restore": false,
+     "archive": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d7",
+    "tile": "apps/g",
+    "state": "restoring",
+    "at": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana"
+    },
+    "wipesAt": "2026-12-22T10:00:00.000Z"
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": true,
+    "tone": "",
+    "detail": "a restore is under way",
+    "state": "restoring",
+    "word": "restoring",
+    "acts": {
+     "restore": false,
+     "archive": false,
+     "postpone": false,
+     "wipe": false
+    }
+   }
+  ],
+  [
+   {
+    "id": "d8",
+    "tile": "apps/h",
+    "state": "deleted",
+    "at": "2026-12-15T10:00:00.000Z",
+    "by": {
+     "user": "ana"
+    },
+    "wipe": {
+     "at": "2026-12-22T10:00:00.000Z",
+     "state": "scheduled"
+    },
+    "archive": {
+     "available": false
+    }
+   },
+   {
+    "wipeAt": "2026-12-22T10:00:00.000Z",
+    "working": false,
+    "tone": "",
+    "detail": "its wipe is scheduled",
+    "state": "scheduled",
+    "word": "scheduled",
+    "acts": {
+     "restore": true,
+     "archive": false,
+     "postpone": true,
+     "wipe": true
+    }
+   }
+  ]
+ ],
+ "postponeDays": [
+  [
+   "1",
+   1
+  ],
+  [
+   " 30 ",
+   30
+  ],
+  [
+   "31",
+   0
+  ],
+  [
+   "0",
+   0
+  ],
+  [
+   "2.5",
+   0
+  ],
+  [
+   "x",
+   0
+  ],
+  [
+   "",
+   0
+  ]
+ ],
+ "postponedTo": [
+  [
+   "2026-12-17T10:00:00.000Z",
+   3,
+   "2026-12-20T10:00:00.000Z"
+  ],
+  [
+   "2026-12-14T10:00:00.000Z",
+   1,
+   "2026-12-17T10:00:00.000Z"
+  ]
+ ],
+ "sentence": [
+  [
+   "",
+   ""
+  ],
+  [
+   "held",
+   "Held."
+  ],
+  [
+   "held.",
+   "Held."
+  ],
+  [
+   "Ends here!",
+   "Ends here!"
+  ]
+ ]
+}

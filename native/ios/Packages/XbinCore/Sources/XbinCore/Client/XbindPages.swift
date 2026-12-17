@@ -34,6 +34,12 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
     /// the app's "Edit on the web". Served by an xbind whose whoami says
     /// `native.card`.
     case mobile
+    /// The context debugger's page (`/xbin/trace`, D355,
+    /// docs/protocol/trace.md): `#s=<session>` (a live tile agent session)
+    /// or `#h=<history id>` (an ended one), then `at=`, `view=` — the
+    /// "Diagnose context" of the app's agent menus (TraceEntry.swift).
+    /// Served by an xbind whose whoami lists `trace/1`.
+    case trace
 
     /// The page's path on the workspace's origin.
     public var path: String { "/xbin/\(rawValue)" }
@@ -41,8 +47,11 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
     /// Where the page's web view lands: its path, and `#<fragment>` (the
     /// mobile page: the screen it shows) when one is given.
     public func next(fragment: String?) -> String {
+        // the debugger's fragment is a grammar of its own (`s=…&at=…`, its
+        // values already encoded: TraceOpen.pageFragment): `=`, `&` and `%` stay
+        let keep = self == .trace ? "-_.~=&%" : "-_.~"
         guard let f = fragment, !f.isEmpty,
-              let e = f.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_.~"))) else { return path }
+              let e = f.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: keep))) else { return path }
         return path + "#" + e
     }
 
@@ -56,6 +65,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         case .agent: return "Workspace agent"
         case .inbox: return "Notifications"
         case .mobile: return "Mobile screens"
+        case .trace: return "Diagnose context"
         }
     }
 
@@ -67,6 +77,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         case .agent: return ""
         case .inbox: return InboxRoute.feature
         case .mobile: return "" // whoami's native.card (XbindPageAvailability.from)
+        case .trace: return TraceFeature.word
         }
     }
 
@@ -75,7 +86,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         switch self {
         case .partitions: return "/api/xbin/partitions"
         case .agent: return "/api/xbin/delegate/state"
-        case .inbox, .mobile: return "/api/xbin/whoami"
+        case .inbox, .mobile, .trace: return "/api/xbin/whoami"
         }
     }
 
