@@ -183,8 +183,15 @@ func TestServiceBounds(t *testing.T) {
 	}
 	built := make(chan struct{})
 	build := sync.OnceFunc(func() { close(built) })
+	// held: apps/t0's install reached the plane's wait — its deploy is recorded
+	// by then (check.go sets run.Deploy before WaitImport). Nine others done is
+	// not that: with four fetches at a time apps/t0 can still be fetching, its
+	// Installing without a deploy (1 run in ~900 under load, make check).
+	heldCh := make(chan struct{})
+	held := sync.OnceFunc(func() { close(heldCh) })
 	r.plane.Hold = func(tile string, deploy int64) {
 		if tile == "apps/t0" {
+			held()
 			<-built
 		}
 	}
@@ -200,6 +207,14 @@ func TestServiceBounds(t *testing.T) {
 	close(release)
 	// apps/t0's build waits; every other tile finishes
 	waitFor(t, "nine updates", func() bool { return len(installed(r.plane, true)) == 9 })
+	waitFor(t, "apps/t0's build waiting", func() bool {
+		select {
+		case <-heldCh:
+			return true
+		default:
+			return false
+		}
+	})
 	if it, _ := svc.Item("apps/t0"); it.Installing == nil || it.Installing.Deploy == 0 {
 		t.Fatalf("apps/t0 while its build runs: %+v", it.Installing)
 	}
