@@ -134,8 +134,10 @@ ended.
   `/access-requests`, a frame token for a tile on the screen, and
   `/ws/events`. Anything else answers 403 and is named in `leftOut`: the
   admin-only status reads the shell asks for are always there, and so are
-  the workspace agent's (`/delegate/state`, `/llm`) — the picture is the
-  screen, not the person's agent, and the shell draws no agent chip
+  the workspace agent's (`/delegate/state`, `/llm`) and the person's own
+  inbox and deleted-tile notices (`/notifications`, `/tiles/deleted`) — the
+  picture is the screen, not the person's agent or what waits for them,
+  and the shell draws no agent chip, no inbox bell and no such notice
   without them. A tile that
   loads another tile's files shows without them; a chrome tile on a screen
   (it acts as you) gets the same list, so what it reads beyond it is

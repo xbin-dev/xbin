@@ -40,7 +40,7 @@ const keep = (name) => { const dir = process.env.COPYMD_SHOTS; if (dir) { fs.mkd
 
 // a message row's button: how it looks, what it says, whether it covers the message's text (in the Agent tab's shadow root)
 const btn = (page, row) => page.locator(`${AG} ${row}`).last().evaluate((r) => {
-  const box = r.querySelector('.bxc-acts'), b = box && box.querySelector('.bxc-act');
+  const box = r.querySelector('.bxc-acts'), b = box && box.querySelector('.bxc-act:not([data-diagnose])');
   if (!b) return null;
   const q = b.getBoundingClientRect();
   const text = r.querySelector('.bxc-md, .bxc-text');
@@ -95,7 +95,7 @@ async function copyMarkdown(browser) {
     check(st.opacity === '1' && !st.over && st.w <= 22 && st.h <= 22 && st.text === textBefore, `…shown with the pointer on the message: small, over none of its text, and the text didn't move (${JSON.stringify(st)})`);
     await shotEl(page, POP, `copymd-tab-hover-${tag}`); keep(`copymd-tab-hover-${tag}`);
     await clearClip(page);
-    await page.locator(`${AG} ${A} .bxc-act`).last().click();
+    await page.locator(`${AG} ${A} .bxc-act:not([data-diagnose])`).last().click();
     await page.waitForFunction(() => true);
     await sleep(150);
     let c = await clipboard(page);
@@ -122,7 +122,7 @@ async function copyMarkdown(browser) {
     st = await btn(page, U);
     check(st && st.opacity === '1' && !st.over && st.label === 'Copy as Markdown', `the person's message has the same button, beside their bubble, over none of its text (${JSON.stringify(st)})`);
     await clearClip(page);
-    await page.locator(`${AG} ${U} .bxc-act`).last().click();
+    await page.locator(`${AG} ${U} .bxc-act:not([data-diagnose])`).last().click();
     await sleep(150);
     c = await clipboard(page);
     check(Object.keys(c).join() === 'text/plain' && c['text/plain'] === MD, `…and copies what they sent, as they wrote it (${JSON.stringify(c).slice(0, 160)})`);
@@ -133,7 +133,7 @@ async function copyMarkdown(browser) {
     for (let i = 0; i < 4 && !(focus && focus.on); i++) {
       await page.keyboard.press('Tab');
       focus = await page.evaluate(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
-        return a ? { on: a.matches('.bxc-act') && !!a.closest('.bxc-row[data-kind="assistant"]'), opacity: getComputedStyle(a).opacity, label: a.getAttribute('aria-label') } : null; });
+        return a ? { on: a.matches('.bxc-act:not([data-diagnose])') && !!a.closest('.bxc-row[data-kind="assistant"]'), opacity: getComputedStyle(a).opacity, label: a.getAttribute('aria-label') } : null; });
     }
     check(focus && focus.on && focus.opacity === '1' && focus.label === 'Copy as Markdown', `Tab from the person's message reaches the answer's button, shown on its focus (${JSON.stringify(focus)})`);
     await shotEl(page, POP, `copymd-tab-focus-${tag}`); keep(`copymd-tab-focus-${tag}`);
@@ -152,12 +152,12 @@ async function copyMarkdown(browser) {
     await openAgentTab(T.page);
     await waitFor(T.page, (t) => t.frameFor('apps/crawler')?.testApi().tabs.some((x) => x.kind === 'agent' && x.id), null, { timeout: 15000, label: 'the agent session is listed' });
     await fr(T.page, TILE, (f) => { const i = f.tabs.findIndex((x) => x.kind === 'agent'); f.setActiveTab(i); });
-    await waitSel(T.page, `${AG} ${A} .bxc-act`, { timeout: 15000, state: 'attached' });
+    await waitSel(T.page, `${AG} ${A} .bxc-act:not([data-diagnose])`, { timeout: 15000, state: 'attached' });
     const ta = await btn(T.page, A), tu = await btn(T.page, U);
     check(ta && tu && ta.opacity === '1' && tu.opacity === '1' && !ta.over && !tu.over, `on a touch screen both buttons are there without a hover, over none of the text (${JSON.stringify({ ta, tu })})`);
     await shotEl(T.page, POP, `copymd-tab-touch-${tag}`); keep(`copymd-tab-touch-${tag}`);
     await clearClip(T.page);
-    await T.page.locator(`${AG} ${A} .bxc-act`).last().tap();
+    await T.page.locator(`${AG} ${A} .bxc-act:not([data-diagnose])`).last().tap();
     await sleep(150);
     c = await clipboard(T.page);
     check(c['text/plain'] === `echo: ${MD}`, `…and a tap copies (${JSON.stringify(c).slice(0, 80)})`);
@@ -204,9 +204,9 @@ async function copyMarkdown(browser) {
     });
     await clearClip(page);
     await msg.locator('.bxc-md').hover();
-    const size = await msg.locator('.bxc-acts .bxc-act').evaluate((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(b).opacity, b.getAttribute('aria-label')]; });
+    const size = await msg.locator('.bxc-acts .bxc-act:not([data-diagnose])').evaluate((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(b).opacity, b.getAttribute('aria-label')]; });
     check(size[0] <= 22 && size[1] <= 22 && size[2] === '1' && size[3] === 'Copy as Markdown', `the template's button is the Agent tab's: the same size and words, shown with the pointer (${JSON.stringify(size)})`);
-    await msg.locator('.bxc-acts .bxc-act').click();
+    await msg.locator('.bxc-acts .bxc-act:not([data-diagnose])').click();
     await ag.waitForFunction(() => [...document.querySelectorAll('#timeline .msg.assistant .bxc-acts')].some((b) => b.dataset.copied === 'done'), null, { timeout: 5000, polling: 100 }).catch(() => {});
     const sent = await page.evaluate(() => window.__copyMsgs);
     check(sent.length === 1 && sent[0].text === want && sent[0].html === '' && /1\. \*\*first\*\* step/.test(want),
@@ -217,7 +217,7 @@ async function copyMarkdown(browser) {
     const user = ag.locator('#timeline .msg.user', { hasText: 'show markdown please' }).last();
     await user.locator('.bxc-text').hover();
     await clearClip(page);
-    await user.locator('.bxc-acts .bxc-act').click();
+    await user.locator('.bxc-acts .bxc-act:not([data-diagnose])').click();
     await sleep(300);
     const c2 = await clipboard(page);
     check(c2['text/plain'] === 'show markdown please' && Object.keys(c2).length === 1, `the person's message there copies what they wrote (${JSON.stringify(c2)})`);

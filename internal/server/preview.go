@@ -286,7 +286,12 @@ func (s *Server) previewAdmits(r *http.Request, sc *previewScope, label string, 
 // /status, /backends and /vault-status (admin-only: a member's shell gets
 // 403 for them anyway), and the workspace agent chip's /delegate/state and
 // /llm (D232: a preview draws the screen, not the person's agent — the
-// refused reads leave the chip hidden, as on an xbind without an agent).
+// refused reads leave the chip hidden, as on an xbind without an agent);
+// the inbox bell's /notifications (D347) and the deleted-tile notices'
+// /tiles/deleted (D351), for the same reason — a preview is a picture of
+// the screen, handed to the person's agent: what waits in their inbox and
+// which tiles they deleted are theirs, not the screen's. Refused, the bell
+// is not drawn and no notice is shown, as on an xbind without them.
 var shellReads = map[string]bool{
 	"/api/xbin/whoami": true, "/api/xbin/components": true, "/api/xbin/screens": true, "/api/xbin/branding": true,
 	"/api/xbin/tile-report": true, "/api/xbin/limits": true, "/api/xbin/alerts": true, "/api/xbin/prefs": true,

@@ -294,7 +294,7 @@ func TestNotificationInboxEndToEnd(t *testing.T) {
 
 	// ---- a scheduled job's run: its row in the job's group, linking its session ----
 	var j struct{ ID string }
-	d.Must(t, "POST", "/api/xbin/agent/jobs", map[string]any{"tile": tile, "name": "Nightly notes", "cadence": "@daily", "prompt": "hello from the job"}, 200, web).Decode(t, &j)
+	d.Must(t, "POST", "/api/xbin/agent/jobs", map[string]any{"tile": tile, "name": "Nightly notes", "cadence": "@daily", "prompt": "hello from the job", "notify": "always"}, 200, web).Decode(t, &j) // (a new job tells its person of failures alone, D347: this one of every run's end, whose row is what follows)
 	d.Must(t, "POST", "/api/xbin/agent/jobs/"+j.ID+"/run", nil, 200, web)
 	var jr inboxRow
 	xbindtest.Eventually(t, 2*time.Minute, "the job run's row", func() (bool, string) {

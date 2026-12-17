@@ -322,7 +322,8 @@ func run(t *testing.T, name string, wantHost string, args ...string) {
 	// on it nor one of the admin-only ones it leaves out on purpose shows
 	// up here: add it to the list, or to this set, deliberately.
 	leftOutOnPurpose := map[string]bool{"/api/xbin/status": true, "/api/xbin/backends": true, "/api/xbin/vault-status": true,
-		"/api/xbin/delegate/state": true, "/api/xbin/llm": true} // the agent chip's: a preview draws no agent (shellReads)
+		"/api/xbin/delegate/state": true, "/api/xbin/llm": true, // the agent chip's: a preview draws no agent (shellReads)
+		"/api/xbin/notifications": true, "/api/xbin/tiles/deleted": true} // the inbox bell's and the deleted-tile notices': the person's own, not the screen's (shellReads)
 	for _, p := range res.LeftOut {
 		if !leftOutOnPurpose[p] {
 			t.Errorf("screen: the shell asked for %s, which a preview doesn't serve: list it in shellReads (internal/server/preview.go) if a screen needs it to draw", p)
@@ -426,7 +427,8 @@ func TestPreviewAdminScreen(t *testing.T) {
 	}
 	want := map[string]bool{"/api/xbin/status": true, "/api/xbin/backends": true, "/api/xbin/vault-status": true,
 		"/api/xbin/grants": true, "/api/xbin/bindings": true, "/api/xbin/access-requests": true, "/ws/events": true}
-	agentReads := map[string]bool{"/api/xbin/delegate/state": true, "/api/xbin/llm": true} // left out when the chip asks (it asks once its words load)
+	agentReads := map[string]bool{"/api/xbin/delegate/state": true, "/api/xbin/llm": true, // left out when the chip asks (it asks once its words load)
+		"/api/xbin/notifications": true, "/api/xbin/tiles/deleted": true} // the inbox bell's and the deleted-tile notices', likewise (shellReads)
 	for _, p := range res.LeftOut {
 		if agentReads[p] {
 			continue

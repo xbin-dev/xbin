@@ -253,7 +253,7 @@ export const chatCssText = `
   .bxc-tool.bxc-agent[data-state="done"] { border-left-color: var(--bx-ok, #A3CF5E); }
   .bxc-tool.bxc-agent[data-state="error"], .bxc-tool.bxc-agent[data-state="stopped"] { border-left-color: var(--bx-danger, #FF7A7A); }
   .bxc-ref { flex: none; font: ${F.code}; color: var(--bx-muted, #A3A6B6); }
-  .bxc-tool > summary .bxc-open { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+  .bxc-tool > summary .bxc-open, .bxc-tool > summary .bxc-diag { flex: none; display: inline-flex; align-items: center; gap: 4px; }
   .bxc-k { font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); margin-right: 4px; }
   /* a task: its first two lines until asked for */
   .bxc-clamp { cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
