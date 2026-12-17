@@ -513,7 +513,8 @@ func TestCancelledSubagentReleasesItsPath(t *testing.T) {
 		return parentTool("stopped")(r) || (!isSubagent(r) && lastUser("(cancelled)")(r))
 	},
 		callTools(tc("w2", "file_write", `{"path":"out/d.md","content":"PARENT"}`))).once()
-	f.on(parentTool("wrote out/d.md"), say("parent done"))
+	// (the cancelled child's notice may come before or after that write: either way the turn ends)
+	f.on(func(r LLMRequest) bool { return !isSubagent(r) }, say("parent done"))
 	id := newRun(t, ag, Config{Subagents: true, Class: classInternal}, "go")
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -521,12 +522,37 @@ func TestCancelledSubagentReleasesItsPath(t *testing.T) {
 		}
 	})
 	waitFor(t, "the child's write", func() bool { fl, err := db.replFile(id, "out/d.md"); return err == nil && fl.Content == "DRAFT" })
-	waitFor(t, "the parent's answer", func() bool { return strings.Contains(transcript(db, id), "parent done") })
+	waitFor(t, "the parent's write after the cancel", func() bool {
+		fl, err := db.replFile(id, "out/d.md")
+		return err == nil && fl.Content == "PARENT" && statusOf(db, id) == statusIdle
+	})
 	f.release("kid")
 	got := fullText(db, id)
-	mustContain(t, "the parent's transcript", got, "being written by your subagent", "parent done")
+	mustContain(t, "the parent's transcript", got, "being written by your subagent", "stopped #", "wrote out/d.md")
 	if fl, _ := db.replFile(id, "out/d.md"); fl.Content != "PARENT" || fl.Version != 2 {
 		t.Fatalf("out/d.md: %+v", fl)
 	}
 	assertTranscriptValid(t, db, id)
+}
+
+// A coding agent spawned as a subagent works on the sandbox's files and has
+// no session-file tools: files is refused there, with the way to hand it
+// files. The spawn still offers files (for a subagent of our own engine).
+func TestCodingAgentIsNotGivenSessionFiles(t *testing.T) {
+	ag, mux, box := harnessFixture(t, false)
+	f := fakeOf(ag)
+	f.on(turnOnly(lastIs("user", "harness files")), callTools(tc("c1", "subagent_spawn",
+		`{"task":"perm","harness":"fake","files":[{"path":"docs/","mode":"ro"}]}`))).once()
+	f.on(turnOnly(lastIs("tool", "")), say("ok"))
+	parent := codingParent(t, mux, box, "harness files")
+	waitFor(t, "the refusal", func() bool {
+		return strings.Contains(fullText(ag.db, parent.ID), "a coding agent works on the sandbox's files") && statusOf(ag.db, parent.ID) == statusIdle
+	})
+	if n := len(children(ag.db, parent.ID)); n != 0 {
+		t.Fatalf("%d children started", n)
+	}
+	mustContain(t, "the refusal", fullText(ag.db, parent.ID), "sandbox_upload")
+	if props := spawnSpec(turnsOf(f, parent.ID)[0].Tools); props["files"] == nil {
+		t.Fatalf("a coding parent's spawn doesn't offer files: %v", props)
+	}
 }
