@@ -103,6 +103,39 @@ struct DirectTransport: WorkspaceTransport {
     func socketConfiguration() -> URLSessionConfiguration { Self.plainSocketConfiguration() }
 }
 
+#if DEBUG
+/// Debug builds' `-XbinUnreachable YES` (the UI tests, D348): a workspace
+/// the device can't reach — every request fails as an offline network's
+/// does — so a relaunch shows what the app painted from the device, with
+/// its "Offline" mark.
+struct UnreachableTransport: WorkspaceTransport {
+    let publicOrigin: ServerOrigin
+    var origin: ServerOrigin { publicOrigin }
+    var generation: Int { 0 }
+
+    static var on: Bool { UserDefaults.standard.bool(forKey: "XbinUnreachable") }
+    private static func failure() -> NSError { NetworkFailure.error(.notConnectedToInternet) }
+
+    func ready() async throws -> ServerOrigin { throw Self.failure() }
+
+    func send(_ request: APIRequest, to origin: ServerOrigin) async throws -> APIResponse { throw Self.failure() }
+
+    func stream(_ request: URLRequest, allowRedirect: @escaping @Sendable (URL) -> URL?,
+                onResponse: @escaping @Sendable (HTTPURLResponse) -> Void,
+                onData: @escaping @Sendable (Data) -> Void,
+                onDone: @escaping @Sendable ((any Error)?) -> Void) -> StreamingLoad {
+        AppTransport.shared.stream(after: { throw Self.failure() }, allowRedirect: allowRedirect, onResponse: onResponse,
+                                   onData: onData, onDone: onDone)
+    }
+
+    func upload(_ request: URLRequest, from data: Data, delegate: (any URLSessionTaskDelegate)?) async throws -> (Data, URLResponse) {
+        throw Self.failure()
+    }
+
+    func socketConfiguration() -> URLSessionConfiguration { Self.plainSocketConfiguration() }
+}
+#endif
+
 /// A workspace's transport that can move (D204): a device upgraded to its
 /// workspace's tunnel (§9) goes on through it without the workspace's
 /// session, sockets and pages being rebuilt. Everything holds this one; it

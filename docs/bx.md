@@ -1351,9 +1351,10 @@ and reports:
   the runtime can't know — and a refused one is an error naming the node's
   key, its primitive and why (`card action refused: <button "Reset">
   action: call.path …`);
-- how long the first tree took (the app falls back to the web page after
-  5 s without one), the tree's size, and which app revision each primitive
-  and feature flag needs;
+- how long the first tree took (after about 6 s without one the app says
+  "Still loading" and offers the web page; an app before D348 fell back to
+  it after 5 s), the tree's size, and which app revision each primitive and
+  feature flag needs;
 - the manifest's `"mobile"` key (D348): a part xbind left out is a warning
   (`mobile: …`), and the card entry's imports are checked like the entry's;
 - the tile's pack (D349, [native.md §Packs](/docs/native.md)): its files and

@@ -221,6 +221,15 @@ between them only grows:
   stored JSON with every other field kept, so it loses none. It reads `org`,
   never `orgMobile`. A newer app with an older xbind is out of scope
   (owner, 2026-11-21).
+- **The app from its new screens on** lists only mobile screens; a person's
+  web screens stay the web's, and "From a web screen…" makes a mobile copy
+  — nothing on the web changes. The D125 `mobile-screens` pref is read (the
+  copy takes its order and sizes), never written or deleted, so an older
+  app on another phone keeps its arrangement. What it writes into the
+  layout pref is held to the rules above: `hack/mobile-screens-app.test.mjs`
+  loads its writer's output (XbinCore's goldens) into v0.3.79's frozen
+  shell. Against an xbind without packs (`whoami` has no `native.packs`)
+  it fetches native code by URL, as before.
 - **A downgrade** to an xbind before D348: org mobile screens come back in
   `org` (that xbind returns every org screen there) and an old shell shows
   them as canvases of their tiles — their tiles were kept canvas-valid, so

@@ -223,9 +223,14 @@ sends only the changes — **an unchanged render sends nothing**. So keep
 state in plain variables and re-render after every change or poll (the
 examples' `paint()`); there is no component model to learn.
 
-**Render something at once.** The app shows the web page instead if no tree
-arrives within 5 s of opening, and a backend can take seconds to start: a
-screen with `<progress label="loading…"/>` is enough.
+**Render something at once.** A tile that has drawn nothing about 6 s after
+it was opened gets a quiet "Still loading" bar under its spinner — why, when
+the app knows (its code downloading, its backend being built or starting, the
+workspace not answering yet, the tile not having drawn), and a button to open
+its web page for this visit. The app never switches to the web page by itself
+for slowness (D348), so a tile that waits on its backend before drawing looks
+stuck: a screen with `<progress label="loading…"/>` is enough, and shows at
+once.
 
 ### Keys
 
@@ -344,12 +349,17 @@ previews `bx` draws); your web page does not have it.
 
 ## Widgets
 
-The app's screens show each tile as a card in a two-column grid. A tile
-with a native UI can draw its own card — a **widget** — with `widget()`,
-the twin of `render()`: same templates, events and keys, its own tree. It is
-a glance and a quick action (a count and a +1, a deploy's progress and a
-Promote), not a second app: a tap on the card anywhere but a button or a
-tappable row opens the tile.
+The app's mobile screens (§Mobile screens) show each tile as a card on a
+column grid, under a title bar the app draws — the tile's name (its
+`meta({title})`, else its title), its status, badge and sessions, the one
+"working" or "needs you" mark — and a tap on that bar opens the tile. A
+tile with a native UI can draw the card's body — a **widget** — with
+`widget()`, the twin of `render()`: same templates, events and keys, its own
+tree. It is a glance and a quick action (a count and a +1, a deploy's
+progress and a Promote), not a second app: its buttons and tappable rows
+take their taps, and the rest of the body takes none (only the bar
+navigates). A tile without a widget gets the default card: the bar and its
+status line, which opens the tile wherever it is tapped.
 
 ```js
 import { html, render, widget, native } from '/vendor/xb-native.js';
@@ -373,14 +383,16 @@ native.on('widgetsize', paint);   // the user made the card wide or small
 paint();
 ```
 
-- **Sizes.** `small` is one column of the grid (about 177 × 132 pt, the
-  widget's own box about 157 × 112), `wide` both (about 366 × 132 pt).
-  `xbin.native.widgetSize` is the current one;
-  `xbin.native.on('widgetsize', fn)` tells you when it changes. The card is
-  drawn at that fixed size, clipped — no scrolling, no screen chrome — so
-  keep it to a few lines. A reader's larger text size grows the card with
-  the text (about 179 pt tall at the largest non-accessibility size), so
-  the same lines still fit.
+- **Sizes.** A card is `span` columns by `rows` rows of the grid
+  (§Mobile screens; what your manifest proposes, adjusted by the person).
+  `xbin.native.widgetSize` is `small` for a card one or two columns wide and
+  `wide` for a wider one; `xbin.native.on('widgetsize', fn)` tells you when
+  it changes. On a 390-point phone (4 columns of about 88 pt, 8-pt gaps,
+  rows of 44 pt) a 2 × 3 card's widget box is about 167 × 104 pt (the card
+  less the 28-pt title bar and an 8-pt inset), a 4 × 3 one 366 × 104. The
+  body is drawn at that fixed size, clipped — no scrolling, no screen
+  chrome — so keep it to a few lines. A reader's larger text size grows the
+  rows with the text, so the same lines still fit.
 - **Vocabulary.** A widget may use `stack`, `text`, `icon`, `badge`,
   `chart`, `progress`, `button` and `row`. Anything else is dropped from the
   widget with a `widget-tag` error (`bx lint --native` fails on it).
@@ -388,12 +400,13 @@ paint();
   your handler — and belong to the tree they were rendered in: a widget's
   button never runs a screen handler, nor the reverse.
 - **Older apps.** An app that doesn't show widgets never receives the tree:
-  `widget()` does nothing there and the card is the standard one (icon,
-  title, badge, status). `xbin.native.supports('widget')` says which you
-  have — you need not branch on it.
+  `widget()` does nothing there and the card is the standard one (title,
+  badge, status). `xbin.native.supports('widget')` says which you have —
+  you need not branch on it.
 - **Keep it cheap.** The app may run your runtime just for the card while
   the tile is closed, and stop it when the card scrolls away; it shows the
-  last widget it received meanwhile. Render the widget from state you
+  last widget it received meanwhile, marked as a kept copy, taking no taps
+  until the runtime runs again. Render the widget from state you
   already have, at once: a tile that has sent no widget a few seconds
   after its first render is taken to have none — its card is the standard
   one, and the app doesn't start the tile just for its card again for a
@@ -458,6 +471,25 @@ rows. The tile says how it wants to show there with the manifest's
   directory's files (never `node_modules`, never hidden names; 512 entries
   for all of them together). At most 64.
 
+**How the app draws them** (D348). Cards are placed in order as CSS
+Grid's sparse auto-placement places them (`grid-auto-flow: row`: each at
+the first place at or after the previous card's row where it fits, so a
+short card may sit beside a tall one and nothing is reordered), with 8-pt
+margins and gaps; the web's editor draws the same grid. A card the person
+hasn't sized gets the size its tile proposes, else 2 × 3 when the tile draws
+its own card and 2 × 2 for the default card (its title bar and status
+line); a span wider than the screen's columns takes its width. A tile's
+inner screens are offered in its long press and its ⋯ menu, and open as a
+panel at their route — `xbin://<workspace>/c/<tile>#<route>` does the
+same. A runtime the app starts for a card boots the card entry; opening the
+tile imports the full entry into that same runtime. The app keeps what each
+card and each opened route last showed and draws it at once next time,
+marked as a kept copy, while the runtime starts underneath (a view with a
+`split` or `tabs` is not drawn from its copy: their columns and tabs belong
+to the window's bars); a kept kit card still runs its actions (§Actions). A screen's Edit mode offers **Edit on
+the web**: the web's editor of that screen, `/xbin/mobile#<screen>`, opened
+signed in.
+
 A part that can't be used is left out — the rest stands — and said in
 `/api/xbin/components`' `mobile.problem` and by `bx lint --native`. The key
 is never a manifest error: the tile loads as before. `screen`, `screens`
@@ -481,7 +513,7 @@ sizes are points.
 | Rows | 44 pt; a card is 1–8 rows, or `"auto"` |
 | Gaps, margins | 8 pt between columns and rows; 8 pt at the screen's edges |
 | A card's box | `span·col + (span − 1)·8` wide, `rows·44 + (rows − 1)·8` tall; a span wider than the screen is its width. A 2 × 3 card on a phone is 183 × 148 |
-| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 |
+| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8; the app draws it at 8 rows for now — the box it tells the tile — and doesn't yet shrink it to its content |
 | Flow | in order, never reordered: each card goes to the first place at or after the card before it — along that row, then the next row from its left — where its span and rows are free. A hole a card can't fill stays a hole |
 
 **The card** is drawn by the app (and the editor), never by the tile:
@@ -503,6 +535,14 @@ sizes are points.
   "Starting…", else (the editor's words) what a tap does, "Opens its web
   page". Its default size is 2 × 2; a tile with native code starts at
   2 × 3, and a tile's `card` proposal wins over both.
+- in the app, a card whose tile is **switched off** in the workspace
+  (`disabled` or `hidden`, D351) stays where it was placed, as a static
+  card: its name, and the web editor's words, "Switched off (disabled): an
+  admin enables it again in the admin console. …". It loads nothing and
+  opens nothing; the app lists the tile nowhere else, and its pickers don't
+  offer it. A tile **no longer in the workspace** (deleted, or not shared
+  with the person) says "No longer in this workspace, or not shared with
+  you." Either card comes back as it was when its tile does.
 - corners 2 pt (Base Two), a 1 pt border; no icon plate, no path, no
   "native" chip.
 
@@ -1791,18 +1831,28 @@ The app shows the tile's **web page** instead, with a short banner and the
 reason in the tile's report, when:
 
 - `native.js` fails to load (a syntax error, a missing import);
-- no tree arrives within 5 s of opening, or the first render throws (a later
-  render that throws keeps the previous tree);
+- the first render throws (a later render that throws keeps the previous
+  tree);
 - the tree needs something this app lacks — a primitive, a prop newer than
   the app's revision of it, a feature flag (an older app: "update the app for
   the native view");
-- the runtime crashes, or native views are switched off: by the user (the
+- the runtime crashes again after the app restarted it once, the runtime
+  document is refused (an HTTP error), or native views are switched off: by
+  the user (the
   app's Settings), for the whole workspace by an admin (admin console →
   workspace → xbin app; `whoami` then says `native: {runtime: 0}`, see
   [elements.md](/docs/elements.md) §Native app UI — an app showing the
   workspace follows the switch at once), or for an app build with a known
   problem (the app's remote switch — so a bad app release falls back to web
   pages without an update).
+
+Slowness is never a reason (D348, since the app's mobile screens): a tile
+that hasn't drawn after about 6 s — 12 s while the app shows the tile's kept
+copy — gets the "Still loading" bar described under `render()`, and the
+person decides. A network failure (offline, a tunnel that can't come up)
+keeps what the app has, with Retry, instead: the web page would fail the
+same way. An app before D348 still falls back when no tree arrives within
+5 s of the runtime document loading.
 
 Shipped apps lag behind xbind by months. The vocabulary only grows
 ([compat.md](/docs/compat.md)): a new prop or event raises its primitive's

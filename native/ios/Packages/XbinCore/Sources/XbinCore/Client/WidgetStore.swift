@@ -28,26 +28,36 @@ public final class WidgetStore {
         }
     }
 
-    /// What is known about one tile's widget.
+    /// What is known about one tile's widget — and, since D348, its
+    /// screens: the tree its full view last showed at each route it was
+    /// opened at (`""`: the root), painted at once when the tile opens again
+    /// while its runtime starts underneath.
     public struct Record: Sendable, Equatable {
         /// The last tree per card size.
         public var trees: [CardSize: Snapshot] = [:]
         /// When a runtime of the tile was seen to draw no widget (cleared by
         /// the next widget tree).
         public var noWidgetSince: Date?
+        /// The last full-view tree per route (at most ``maxScreensPerTile``).
+        public var screens: [String: Snapshot] = [:]
 
-        public init(trees: [CardSize: Snapshot] = [:], noWidgetSince: Date? = nil) {
+        public init(trees: [CardSize: Snapshot] = [:], noWidgetSince: Date? = nil, screens: [String: Snapshot] = [:]) {
             self.trees = trees
             self.noWidgetSince = noWidgetSince
+            self.screens = screens
         }
 
         var lastSeen: Date {
-            ([noWidgetSince].compactMap { $0} + trees.values.map(\.at)).max() ?? .distantPast
+            ([noWidgetSince].compactMap { $0} + trees.values.map(\.at) + screens.values.map(\.at)).max() ?? .distantPast
         }
     }
 
     /// The largest tree kept, as JSON text.
     public static let maxTreeBytes = 64 * 1024
+    /// The largest screen (full view) tree kept: a list of a few screens' worth.
+    public static let maxScreenBytes = 256 * 1024
+    /// The routes kept per tile (the least recently drawn go).
+    public static let maxScreensPerTile = 4
     /// The most tiles kept; the least recently drawn go first.
     public static let maxTiles = 200
     /// How long "draws no widget" holds before a screen starts the tile's
@@ -83,6 +93,30 @@ public final class WidgetStore {
         if unchanged && r.noWidgetSince == nil { return false }
         r.trees[size] = snap
         r.noWidgetSince = nil
+        records[tile] = r
+        trim()
+        isDirty = true
+        return true
+    }
+
+    /// The tree `tile`'s full view last showed when opened at `route`
+    /// (`""`: its root, D348).
+    public func screen(_ tile: String, route: String) -> Snapshot? { records[tile]?.screens[route] }
+
+    /// Keeps `root` as what `tile`'s full view shows at `route`. False when
+    /// it wasn't kept (too big) or nothing changed.
+    @discardableResult
+    public func recordScreen(_ tile: String, route: String, root: Node, version: Int = 1, at: Date) -> Bool {
+        let snap = Snapshot(version: version, root: root, size: .wide, at: at)
+        guard Self.encode(snap).jsonString.utf8.count <= Self.maxScreenBytes else { return false }
+        var r = records[tile] ?? Record()
+        if let old = r.screens[route], old.root == root, old.version == version { return false }
+        r.screens[route] = snap
+        if r.screens.count > Self.maxScreensPerTile {
+            for (k, _) in r.screens.sorted(by: { $0.value.at < $1.value.at }).prefix(r.screens.count - Self.maxScreensPerTile) {
+                r.screens[k] = nil
+            }
+        }
         records[tile] = r
         trim()
         isDirty = true
@@ -149,6 +183,9 @@ public final class WidgetStore {
             for (size, s) in r.trees { trees[size.rawValue] = encode(s) }
             if !trees.isEmpty { o["trees"] = .object(trees) }
             if let n = r.noWidgetSince { o["none"] = .int(Int64((n.timeIntervalSince1970 * 1000).rounded())) }
+            var screens: [String: JSONValue] = [:]
+            for (route, s) in r.screens { screens[route] = encode(s) }
+            if !screens.isEmpty { o["screens"] = .object(screens) }
             tiles[tile] = .object(o)
         }
         return ["v": 1, "tiles": .object(tiles)]
@@ -166,7 +203,12 @@ public final class WidgetStore {
                 r.trees[size] = Snapshot(version: v, root: root, size: size, at: date(s["at"]))
             }
             if let n = t["none"], !n.isNull { r.noWidgetSince = date(n) }
-            if !r.trees.isEmpty || r.noWidgetSince != nil { out[tile] = r }
+            for (route, s) in t["screens"]?.objectValue ?? [:] {
+                guard let rootJSON = s["root"], let root = try? Node(json: rootJSON) else { continue }
+                let v = s["v"]?.intValue.flatMap { Int(exactly: $0) } ?? 1
+                r.screens[route] = Snapshot(version: v, root: root, size: .wide, at: date(s["at"]))
+            }
+            if !r.trees.isEmpty || r.noWidgetSince != nil || !r.screens.isEmpty { out[tile] = r }
         }
         return out
     }

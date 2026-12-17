@@ -29,9 +29,22 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
     /// surface for a shell without its chip. The app has the inbox natively
     /// (Needs you's Notifications section) — a link to this page opens that.
     case inbox
+    /// The mobile screens page (`/xbin/mobile`, D348, docs/elements.md §The
+    /// mobile screen editor): `/xbin/mobile#<screen>` edits that screen —
+    /// the app's "Edit on the web". Served by an xbind whose whoami says
+    /// `native.card`.
+    case mobile
 
     /// The page's path on the workspace's origin.
     public var path: String { "/xbin/\(rawValue)" }
+
+    /// Where the page's web view lands: its path, and `#<fragment>` (the
+    /// mobile page: the screen it shows) when one is given.
+    public func next(fragment: String?) -> String {
+        guard let f = fragment, !f.isEmpty,
+              let e = f.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_.~"))) else { return path }
+        return path + "#" + e
+    }
 
     /// The link a push carries (`link`, workspace-relative).
     public var link: String { "xbin/\(rawValue)" }
@@ -42,6 +55,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         case .partitions: return "Your partitions"
         case .agent: return "Workspace agent"
         case .inbox: return "Notifications"
+        case .mobile: return "Mobile screens"
         }
     }
 
@@ -52,6 +66,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         case .partitions: return "partitions-page/1"
         case .agent: return ""
         case .inbox: return InboxRoute.feature
+        case .mobile: return "" // whoami's native.card (XbindPageAvailability.from)
         }
     }
 
@@ -60,7 +75,7 @@ public enum XbindPage: String, Sendable, Hashable, Codable, CaseIterable {
         switch self {
         case .partitions: return "/api/xbin/partitions"
         case .agent: return "/api/xbin/delegate/state"
-        case .inbox: return "/api/xbin/whoami"
+        case .inbox, .mobile: return "/api/xbin/whoami"
         }
     }
 
@@ -88,6 +103,7 @@ public enum XbindPageAvailability: Sendable, Equatable {
         guard let r = response else { return .unknown }
         if r.status == 404 { return .notServed }
         guard r.isSuccess else { return r.status == 403 && page.feature.isEmpty ? .notServed : .unknown }
+        if page == .mobile { return (try? r.json())?["native"]?["card"]?.intValue != nil ? .served : .notServed }
         if page.feature.isEmpty { return .served }
         guard let j = try? r.json(), let list = j["features"]?.arrayValue else { return .notServed }
         return list.contains { $0.stringValue == page.feature } ? .served : .notServed
@@ -107,9 +123,9 @@ public enum XbindPageTicket {
     /// `response` is the answer to `WebTicket.request(next: page.path)`
     /// (nil: the request failed outright).
     public static func outcome(_ response: APIResponse?, origin: ServerOrigin, signedOrigin: String? = nil,
-                               page: XbindPage) -> Outcome {
+                               page: XbindPage, fragment: String? = nil) -> Outcome {
         guard let r = response else { return .failed("The workspace can't be reached. Try again.") }
-        guard let d = WebTicket.destination(r, origin: origin, signedOrigin: signedOrigin, next: page.path) else {
+        guard let d = WebTicket.destination(r, origin: origin, signedOrigin: signedOrigin, next: page.next(fragment: fragment)) else {
             return .failed("The workspace's address can't open \(page.path).")
         }
         if !d.fellBack { return .open(d.url) }

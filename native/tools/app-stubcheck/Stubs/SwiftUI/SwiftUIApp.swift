@@ -339,3 +339,26 @@ public struct ViewDimensions {
 extension LayoutSubview {
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions { ViewDimensions() }
 }
+
+// Stepper (the mobile screen's list editor, D348): the SDK's
+// init(label:onIncrement:onDecrement:onEditingChanged:).
+public struct Stepper<Label: View>: _Leaf {
+    public init(@ViewBuilder label: () -> Label, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?,
+                onEditingChanged: @escaping (Bool) -> Void = { _ in }) {}
+}
+
+// A press, then a drag (the mobile screen's grid editor, D348): the SDK's
+// LongPressGesture, SequenceGesture and Gesture.sequenced(before:).
+public struct LongPressGesture: Gesture {
+    public typealias Value = Bool
+    public init(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10) {}
+}
+public struct SequenceGesture<First: Gesture, Second: Gesture>: Gesture {
+    public enum Value {
+        case first(First.Value)
+        case second(First.Value, Second.Value?)
+    }
+}
+extension Gesture {
+    public func sequenced<Other: Gesture>(before other: Other) -> SequenceGesture<Self, Other> { SequenceGesture() }
+}

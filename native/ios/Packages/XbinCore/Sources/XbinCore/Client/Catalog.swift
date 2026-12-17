@@ -30,6 +30,12 @@ public struct Whoami: Sendable, Equatable {
     /// `native.runtime` (this xbind serves runtime documents); nil on an
     /// xbind that predates them — every tile is then a web tile.
     public var nativeRuntime: Int?
+    /// `native.packs` (D349): this xbind serves native code as packs (by
+    /// hash, the runtime document's header, `GET /native/packs`); nil on an
+    /// xbind before them — the app then loads code by URL, as before.
+    public var nativePacks: Int?
+    /// `native.card` (D348): this xbind boots a tile's card entry.
+    public var nativeCard: Int?
     public var readOnly: Bool
     /// What this xbind does beyond the first version (`features`): `inbox/1`
     /// while the notification inbox is up (D347). [] on an older one.
@@ -50,6 +56,8 @@ public struct Whoami: Sendable, Equatable {
         personalTiles = json["personalTiles"]?.boolValue ?? (tileCreation != "org-only")
         orgs = (json["orgs"]?.arrayValue ?? []).compactMap(Org.init(json:))
         nativeRuntime = json["native"]?["runtime"]?.intValue.map { Int($0) }
+        nativePacks = json["native"]?["packs"]?.intValue.map { Int($0) }
+        nativeCard = json["native"]?["card"]?.intValue.map { Int($0) }
         readOnly = json["readOnly"]?.boolValue ?? false
     }
 
@@ -117,13 +125,20 @@ public struct TileInfo: Sendable, Hashable, Identifiable {
     /// in the app's tile lists (``isListed``), and resolves by its path —
     /// a link to it, its own files and API (``TileResource``).
     public var sealed: Bool
+    /// `native.pack`: the tile's current pack when xbind had it computed
+    /// (D349; never computed for the listing — absent is common).
+    public var nativePack: String?
+    /// `mobile`: how the tile wants to show on the app's mobile screens
+    /// (D348): its card entry, proposed card size, inner screens.
+    public var mobile: TileMobile?
 
     public var id: String { path }
 
     public init(path: String, scope: String = "", runtime: String = "", hasIndex: Bool = true, state: String = "",
                 owner: String = "", chrome: Bool = false, sandbox: [String] = [], nativeEntry: String? = nil,
                 manifestError: String = "", template: Bool = false, partition: TilePartition? = nil,
-                manifestTitle: String = "", manifestIcon: String? = nil, sealed: Bool = false) {
+                manifestTitle: String = "", manifestIcon: String? = nil, sealed: Bool = false,
+                nativePack: String? = nil, mobile: TileMobile? = nil) {
         self.path = path
         self.scope = scope
         self.runtime = runtime
@@ -139,6 +154,8 @@ public struct TileInfo: Sendable, Hashable, Identifiable {
         self.manifestTitle = String(manifestTitle.prefix(80))
         self.manifestIcon = manifestIcon.flatMap { $0.isEmpty || $0.count > 40 ? nil : $0 }
         self.sealed = sealed
+        self.nativePack = nativePack.flatMap { SHA256Hex.isHash($0) ? $0 : nil }
+        self.mobile = mobile
     }
 
     public init?(json: JSONValue) {
@@ -155,8 +172,13 @@ public struct TileInfo: Sendable, Hashable, Identifiable {
                   manifestError: json["manifestError"]?.stringValue ?? "", template: json["template"]?.boolValue ?? false,
                   partition: json["partition"].flatMap(TilePartition.init(json:)),
                   manifestTitle: json["title"]?.stringValue ?? "", manifestIcon: json["icon"]?.stringValue,
-                  sealed: json["sealed"]?.boolValue ?? false)
+                  sealed: json["sealed"]?.boolValue ?? false, nativePack: json["native"]?["pack"]?.stringValue,
+                  mobile: TileMobile(json: json["mobile"]))
     }
+
+    /// The inner screens the app may open (a native view's routes; none
+    /// for a tile that opens as its web page).
+    public var innerScreens: [TileMobile.InnerScreen] { opensNatively ? (mobile?.screens ?? []) : [] }
 
     /// What to call the tile: its manifest's title (D194), else the last
     /// path segment made readable: `apps/egress-approver` → "Egress approver".
@@ -323,7 +345,8 @@ public struct Catalog: Sendable, Equatable {
 }
 
 /// A screen: the user's own (from the layout pref), an org's shared one, or
-/// the workspace default seed.
+/// the workspace default seed — a web screen, or one of the app's own
+/// mobile screens (D348: `mode: "mobile"`).
 public struct ScreenInfo: Sendable, Hashable, Identifiable {
     public enum Kind: String, Sendable { case personal, org, workspaceDefault }
     public var id: String
@@ -331,15 +354,52 @@ public struct ScreenInfo: Sendable, Hashable, Identifiable {
     public var kind: Kind
     /// The owning org (org screens).
     public var org: String?
-    /// Tile paths, in the layout's reading order (top-left first).
+    /// Tile paths: a web screen's in the layout's reading order (top-left
+    /// first), a mobile screen's in its cards' order.
     public var tiles: [String]
+    /// Its emoji (``ScreenIcon``), nil when it has none (or a value that
+    /// isn't one).
+    public var icon: String?
+    /// One of the app's mobile screens (D348).
+    public var isMobile: Bool
+    /// A mobile screen's cards, in order, each with the size its entry
+    /// keeps (``MobileLayout``).
+    public var cards: [MobileCard]
+    /// An org screen the person may change (`canEdit`), and the revision
+    /// its tiles are at (`rev`, D55).
+    public var canEdit: Bool
+    public var rev: Int?
 
-    public init(id: String, name: String, kind: Kind, org: String? = nil, tiles: [String]) {
+    public init(id: String, name: String, kind: Kind, org: String? = nil, tiles: [String], icon: String? = nil,
+                isMobile: Bool = false, cards: [MobileCard] = [], canEdit: Bool = false, rev: Int? = nil) {
         self.id = id
         self.name = name
         self.kind = kind
         self.org = org
         self.tiles = tiles
+        self.icon = ScreenIcon.valid(icon)
+        self.isMobile = isMobile
+        self.cards = cards
+        self.canEdit = canEdit
+        self.rev = rev
+    }
+
+    /// A layout or org screen as stored: a mobile one (`mode: "mobile"`)
+    /// with its cards, else a web one.
+    static func parse(_ s: JSONValue, kind: Kind) -> ScreenInfo? {
+        guard let id = s["id"]?.stringValue, !id.isEmpty else { return nil }
+        let name = s["name"]?.stringValue ?? "Screen"
+        let icon = s["icon"]?.stringValue
+        let canEdit = s["canEdit"]?.boolValue ?? (kind == .personal)
+        let rev = s["rev"]?.intValue.map { Int($0) }
+        let org = kind == .org ? s["org"]?.stringValue : nil
+        if MobileLayout.isMobile(s) {
+            let cards = MobileLayout.cards(s["tiles"])
+            return ScreenInfo(id: id, name: name, kind: kind, org: org, tiles: cards.map(\.path), icon: icon, isMobile: true,
+                              cards: cards, canEdit: canEdit, rev: rev)
+        }
+        return ScreenInfo(id: id, name: name, kind: kind, org: org, tiles: tilePaths(s["tiles"]), icon: icon,
+                          canEdit: canEdit, rev: rev)
     }
 
     /// Tiles of a layout screen: `[{path, x, y, …}]`, top-to-bottom then
@@ -401,28 +461,32 @@ public struct FolderInfo: Sendable, Hashable, Identifiable {
 }
 
 /// The user's own layout — the shell's `layout` pref:
-/// `{screens:[{id,name,tiles}], active, side:{folders, sharedOpen}}`.
+/// `{screens:[{id,name,tiles}], active, side:{folders, sharedOpen}}`. Its
+/// web screens and its mobile screens (D348) apart.
 public struct PersonalLayout: Sendable, Equatable {
+    /// The web screens.
     public var screens: [ScreenInfo]
+    /// The app's own screens (`mode: "mobile"`).
+    public var mobile: [ScreenInfo]
     public var active: String?
     public var folders: [FolderInfo]
     /// Shared folders the user folded or opened on the web
     /// (`side.sharedOpen`: folder id → open; absent = open).
     public var sharedOpen: [String: Bool]
 
-    public init(screens: [ScreenInfo] = [], active: String? = nil, folders: [FolderInfo] = [], sharedOpen: [String: Bool] = [:]) {
+    public init(screens: [ScreenInfo] = [], mobile: [ScreenInfo] = [], active: String? = nil, folders: [FolderInfo] = [],
+                sharedOpen: [String: Bool] = [:]) {
         self.screens = screens
+        self.mobile = mobile
         self.active = active
         self.folders = folders
         self.sharedOpen = sharedOpen
     }
 
     public init(json: JSONValue?) {
-        screens = (json?["screens"]?.arrayValue ?? []).compactMap { s in
-            guard let id = s["id"]?.stringValue else { return nil }
-            return ScreenInfo(id: id, name: s["name"]?.stringValue ?? "Screen", kind: .personal,
-                              tiles: ScreenInfo.tilePaths(s["tiles"]))
-        }
+        let all = (json?["screens"]?.arrayValue ?? []).compactMap { ScreenInfo.parse($0, kind: .personal) }
+        screens = all.filter { !$0.isMobile }
+        mobile = all.filter(\.isMobile)
         active = json?["active"]?.stringValue
         folders = FolderInfo.list(json?["side"]?["folders"])
         var open: [String: Bool] = [:]
@@ -438,12 +502,16 @@ public struct SharedScreens: Sendable, Equatable {
     /// first personal screen is seeded with (LayoutPref.addingScreen).
     public var workspaceDefaultTiles: JSONValue?
     public var org: [ScreenInfo]
+    /// The orgs' mobile screens (`orgMobile`, D348): never in `org`.
+    public var orgMobile: [ScreenInfo]
     /// Scope (`ws`, `org:<id>`) → its curated folders.
     public var folders: [String: [FolderInfo]]
 
-    public init(workspaceDefault: [String]? = nil, org: [ScreenInfo] = [], folders: [String: [FolderInfo]] = [:]) {
+    public init(workspaceDefault: [String]? = nil, org: [ScreenInfo] = [], orgMobile: [ScreenInfo] = [],
+                folders: [String: [FolderInfo]] = [:]) {
         self.workspaceDefault = workspaceDefault
         self.org = org
+        self.orgMobile = orgMobile
         self.folders = folders
     }
 
@@ -452,11 +520,10 @@ public struct SharedScreens: Sendable, Equatable {
             workspaceDefault = ScreenInfo.tilePaths(d["tiles"])
             workspaceDefaultTiles = d["tiles"]
         }
-        org = (json?["org"]?.arrayValue ?? []).compactMap { s in
-            guard let id = s["id"]?.stringValue else { return nil }
-            return ScreenInfo(id: id, name: s["name"]?.stringValue ?? "Screen", kind: .org, org: s["org"]?.stringValue,
-                              tiles: ScreenInfo.tilePaths(s["tiles"]))
-        }
+        // (a mobile screen that came in `org` from some xbind is still the app's, never a web one)
+        let all = ((json?["org"]?.arrayValue ?? []) + (json?["orgMobile"]?.arrayValue ?? [])).compactMap { ScreenInfo.parse($0, kind: .org) }
+        org = all.filter { !$0.isMobile }
+        orgMobile = all.filter(\.isMobile)
         var f: [String: [FolderInfo]] = [:]
         for (scope, v) in json?["folders"]?.objectValue ?? [:] { f[scope] = FolderInfo.list(v["folders"]) }
         folders = f

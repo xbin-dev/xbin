@@ -196,12 +196,18 @@ struct TerminalKeyboardSettingsView: View {
     func forget(workspace id: String) {}
     func runtime(_ workspace: WorkspaceModel, _ tile: String) -> NativeTileRuntime? { nil }
     func widgets(_ workspace: WorkspaceModel) -> WidgetCache { WidgetCache() }
-    func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize) {}
+    func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox? = nil) {}
+    func refresh(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox) {}
+    func pullToRefresh(_ workspace: WorkspaceModel, tiles: [String]) {}
     func hide(_ workspace: WorkspaceModel, _ tile: String) {}
-    func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize) {}
+    func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize, box: NativeCardBox? = nil) {}
+    func tileChanged(_ workspace: WorkspaceModel, _ tile: String, keys: [String]) {}
 }
 @MainActor final class WidgetCache {
     func snapshot(_ tile: String, size: CardSize) -> WidgetStore.Snapshot? { nil }
+    func screen(_ tile: String, route: String) -> WidgetStore.Snapshot? { nil }
+    func remove(_ tile: String) {}
+    func usesReady(_ tile: String) -> Bool { false }
 }
 
 // Tiles/NativeTile.swift (what TileCard reads of a live runtime)
@@ -209,7 +215,31 @@ struct TerminalKeyboardSettingsView: View {
     let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     let widgetModel = XbinTreeModel(store: TreeStore())
     var widgetServices: XbinServices { XbinServices() }
+    var lifecycle = NativeTileLifecycle()
+    var widgetCardState: NativeCardState?
+    var liveMark: String?
+    var widgetReady = false
+    func retry() {}
     func call(_ c: RuntimeCall) {}
+}
+
+// Tiles/PackHash.swift (CryptoKit's SHA-256; D349)
+enum PackHash {
+    static let hex: @Sendable (Data) -> String = { SHA256Hex.hex($0) }
+}
+
+// Tiles/NetworkWatch.swift (Network.framework's NWPathMonitor; D348)
+@MainActor @Observable final class NetworkWatch {
+    static let shared = NetworkWatch()
+    private(set) var path = NetworkPath.unknown
+    var online: Bool { path.satisfied }
+    var mayPreload: Bool { PreloadSetting.current.allows(satisfied: path.satisfied, constrained: path.constrained, expensive: path.expensive) }
+}
+extension PreloadSetting {
+    static var current: PreloadSetting {
+        get { UserDefaults.standard.string(forKey: key).flatMap(PreloadSetting.init(rawValue:)) ?? fallback }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
+    }
 }
 
 // Tiles/TileSchemeHandler.swift
