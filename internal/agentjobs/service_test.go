@@ -1,6 +1,7 @@
 package agentjobs
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"testing"
@@ -535,6 +536,36 @@ func TestRunFails(t *testing.T) {
 	}
 	if j := r.job("alice", v.ID); j.State != StateOn {
 		t.Fatal("failed runs switched the job off") // (only skips do)
+	}
+}
+
+// A run's end is recorded first and its owner told after, outside the
+// service's lock: "settled" must mean told. Settle used to return between
+// the two — TestRunFails then counted "3 pushes for 4 runs" on two cores.
+// The telling is held here: Settle must wait for it.
+func TestSettleWaitsForTheTelling(t *testing.T) {
+	r := newRig(t)
+	v := r.create("alice", "apps/cal", "S", "@every 1h", "go", StateOn)
+	r.advance(time.Hour)
+	held := make(chan struct{})
+	release := sync.OnceFunc(func() { r.w.set(func(w *world) { w.holdPush = nil }); close(held) })
+	t.Cleanup(release) // a failure below must not leave the telling held (the rig's stop waits for it)
+	r.w.set(func(w *world) { w.holdPush = held })
+	r.ses.end(r.ses.opened()[0], "error", "nope")
+	r.eventually("the run recorded", func() bool {
+		j, err := r.s.Get("alice", v.ID)
+		return err == nil && j.Running == nil && len(j.Runs) == 1
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	err := r.s.Settle(ctx)
+	cancel()
+	if err == nil {
+		t.Fatalf("Settle said settled while the run's owner was still being told (%d pushes)", len(r.w.pushList()))
+	}
+	release()
+	r.settle()
+	if n := len(r.w.pushList()); n != 1 {
+		t.Fatalf("%d pushes once settled", n)
 	}
 }
 

@@ -278,6 +278,7 @@ func (s *Service) finish(id, runID, outcome, why, summary string) {
 		j.Updated = r.End
 		s.save(j)
 		snap = j.clone()
+		s.telling++ // recorded, its owner not told yet: the service is not settled (Settle)
 	}
 	s.cond.Broadcast()
 	s.mu.Unlock()
@@ -286,7 +287,13 @@ func (s *Service) finish(id, runID, outcome, why, summary string) {
 		s.emit(changedOf(snap))
 		s.tellEnd(snap, r)
 	}
-	s.Kick() // a queued run takes the slot
+	s.Kick()         // a queued run takes the slot
+	if snap != nil { // after the kick: Settle never sees "told" before the kick it must also wait for
+		s.mu.Lock()
+		s.telling--
+		s.cond.Broadcast()
+		s.mu.Unlock()
+	}
 }
 
 // tellEnd is the run's one push: how it ended. (A run that waited for its

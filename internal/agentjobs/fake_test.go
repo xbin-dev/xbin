@@ -278,6 +278,7 @@ type world struct {
 	on       bool
 	xbinWhy  string
 	pushes   []push
+	holdPush chan struct{} // while set, a push waits on it before it is recorded
 	events   []Event
 	switchOn func() bool
 }
@@ -327,6 +328,12 @@ func (w *world) env(ses Sessions) Env {
 		},
 		Sessions: ses,
 		Notify: func(n Notice) {
+			w.mu.Lock()
+			hold := w.holdPush
+			w.mu.Unlock()
+			if hold != nil {
+				<-hold // a test holds the owner's telling (TestSettleWaitsForTheTelling)
+			}
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			w.pushes = append(w.pushes, push{n.User, n.Title, n.Body, n.Link, n.Collapse, n})

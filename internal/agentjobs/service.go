@@ -143,6 +143,7 @@ type Service struct {
 	starting map[string]bool    // job ids taken from the queue whose run isn't written down yet (runOne)
 	started  time.Time          // the loop's start: due times before it were missed while xbind was down
 	launches int                // runs between their slot and their session's watch (Settle)
+	telling  int                // run ends recorded whose owner is still being told (finish): Settle waits for them
 	parked   bool
 	parkedAt time.Time
 	kicked   bool
@@ -283,7 +284,7 @@ func (s *Service) Settle(ctx context.Context) error {
 	defer stop()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for !(s.parked && !s.kicked && s.launches == 0 && (s.parkedAt.IsZero() || s.clock.Now().Before(s.parkedAt))) {
+	for !(s.parked && !s.kicked && s.launches == 0 && s.telling == 0 && (s.parkedAt.IsZero() || s.clock.Now().Before(s.parkedAt))) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
