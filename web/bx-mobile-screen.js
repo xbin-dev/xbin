@@ -160,7 +160,8 @@ export class BxMobileScreen extends LitElement {
 
   // ---- live cards: each tile's native runtime document, framed as <bx-frame> frames a tile ----
   // (never a switched-off tile's: its documents are xbind's "switched off" page)
-  _liveOf(c) { const comp = this._comp(c.path); return !!comp?.native && !comp.chrome && !switchedOff(comp); }
+  // (a tile with a card alone — a card entry, no native view, D350 — runs one too: its card)
+  _liveOf(c) { const comp = this._comp(c.path); return !!(comp?.native || comp?.mobile?.screen) && !comp.chrome && !switchedOff(comp); }
   _frameKey(c) { return `${cardParam({ span: this._spanNow(c), rows: c.rows })}|${this._W}|${this._frames.get(c.path)?.nonce ?? 0}`; }
   _wantFrames() {
     const cards = this._cards;
