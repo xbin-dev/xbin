@@ -19,10 +19,10 @@
  */
 import { html, css, nothing } from 'lit';
 import { loadHold } from '/vendor/frame-hold.js';
-import { uid, makeStore } from '/vendor/term-sessions.js';
+import { uid, makeStore, tabsFrom } from '/vendor/term-sessions.js';
 import { llmHint } from '/vendor/agent-fold.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
-import { loadDeployIfShown, launchBanner, launchTarget, targetQuery, targetRefused } from '/vendor/frame-deploy.js';
+import { loadDeployIfShown, launchBanner, launchTarget, targetQuery, targetRefused, keepTargets } from '/vendor/frame-deploy.js';
 import { mountedFrames } from '/vendor/events-socket.js';
 import { plainDraft, DRAFT_FROM } from '/vendor/agent-chrome-words.js';
 import { splitHidden, openHarnessSettings, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
@@ -208,6 +208,14 @@ export function handoff(f) {
     ${hiddenFold(hidden, cardOf)}
     <button class="lresume" data-handoff-cancel @click=${() => { f._handoff = null; }}>Not now</button>
   </div>`;
+}
+
+// listed(f, rows): the tab list after a session listing (term-sessions.js
+// tabsFrom; each tab keeps its target, keepTargets). The listing is kept
+// (f._listedRows; how many, f._lists) for the testApi.
+export function listed(f, rows) {
+  f._listedRows = rows; f._lists = (f._lists | 0) + 1;
+  f._sessions = keepTargets(tabsFrom(rows, f._sessions), f._sessions, rows);
 }
 
 // resumeHistory reopens a past session live (POST /term/sessions {resume}:

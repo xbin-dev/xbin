@@ -71,9 +71,9 @@ import '/vendor/bx-logs.js';
 import '/vendor/bx-prs.js'; // a <bx-frame> may use them having imported only this module: they stay defined (docs/compat.md)
 import '/vendor/bx-deploy.js';
 import { deepActive, clampBox, dragWindow, anchorBox, anchorOffsets, followBox } from '/vendor/bx-kit.js';
-import { makeStore, tabsFrom, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
+import { makeStore, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
 import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
-import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession } from '/vendor/frame-launcher.js';
+import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed } from '/vendor/frame-launcher.js';
 import { onHoldEvent } from '/vendor/frame-hold.js';
 import { emptyIde } from '/vendor/frame-ide.js';
 import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, openLayout, revealTabs } from '/vendor/frame-ide-view.js';
@@ -84,7 +84,7 @@ import { askHome, homeSheet } from '/vendor/frame-home.js';
 import '/vendor/bx-menu.js';
 import { infoFor, refreshFrameInfo, sandboxAttr, frameSource } from '/vendor/frame-info.js';
 import { testApi } from '/vendor/frame-testapi.js';
-import { deployCss, deployMount, onDeployEvent, keepTargets, setTarget, sessionEcho } from '/vendor/frame-deploy.js';
+import { deployCss, deployMount, onDeployEvent, setTarget, sessionEcho } from '/vendor/frame-deploy.js';
 import { importOpen } from '/vendor/frame-import.js';
 import { frameBaseCss, frameCss } from '/vendor/frame-css.js';
 import { resizeCorner, resizeCss } from '/vendor/win-resize.js'; // the window's corner (D217)
@@ -392,7 +392,7 @@ export class BxFrame extends LitElement {
     const rows = visibleRows(all); // never a sign-in's session (D178)
     if (!this.isConnected) return;
     for (const r of rows) if (legacy?.names?.[r.id] && !r.name) { r.name = legacy.names[r.id]; sessions.rename(r.id, r.name); }
-    this._sessions = keepTargets(tabsFrom(rows, this._sessions), this._sessions, rows);
+    listed(this, rows);
     const w = win ?? legacy?.window;
     if (w) {
       this._hadWindow = !!win;
@@ -422,7 +422,7 @@ export class BxFrame extends LitElement {
     const rows = visibleRows(all);
     if (gen !== this._idGen) return this._relist(); // a tab got its id meanwhile: this listing may predate that session
     const had = this._sessions.length;
-    this._sessions = keepTargets(tabsFrom(rows, this._sessions), this._sessions, rows);
+    listed(this, rows);
     this._reindex();
     loadTileState(this); // a session that ended is history now; a reset/rebuilt layer is current
     // the last tab's session ended: the window goes with it (a file tab keeps it open) — but a window open on its
