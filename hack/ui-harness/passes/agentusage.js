@@ -121,6 +121,9 @@ async function agentUsage(browser) {
       check(!(await homeRow.evaluate((e) => e.shadowRoot.textContent)).includes(EMAIL), `${L} off, the email is gone from the row`);
       await sw.evaluate((el) => el.click()); // back on, for the next run
       check(errs.length === 0, `${L} no page errors (${errs.join(' | ')})`);
+      // leave nothing for the next pass: the session, the two sign-ins
+      for (const s of (await get(`/term/sessions?cwd=${enc(TILE)}`)) || []) await ctx.request.delete(`${URL}/ws/term?session=${enc(s.id)}`);
+      for (const h of (await get('/agent/signins'))?.harnesses || []) for (const s of h.signins || []) await ctx.request.delete(`${API}/agent/signins/${s.id}`);
       await closeCtx(ctx, page);
     }
 
