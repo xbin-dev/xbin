@@ -261,7 +261,9 @@ struct ScreenRow: View {
         Button { nav.openScreen(screen.id) } label: {
             HStack(spacing: 8) {
                 Label {
-                    Text(verbatim: screen.name).lineLimit(1)
+                    // a narrow column at a large text size (an iPad's sidebar): the name wraps to a second line
+                    // before it is cut, and goes first — the counts keep their own width ("Shippe…", 2026-12-17)
+                    Text(verbatim: screen.name).lineLimit(2).layoutPriority(1)
                 } icon: {
                     if let icon = screen.icon {
                         Text(verbatim: icon)
