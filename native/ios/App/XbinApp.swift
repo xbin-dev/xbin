@@ -148,13 +148,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             InboxNotifications.shared.opened(info: strings, action: action)
             if await AgentNotifications.shared.handle(info: strings, action: action, text: text, identifier: identifier) { return }
             guard let w = AppModel.shared.workspace(app) else { return }
-            if action == "mute", link.hasPrefix("c/") {
-                let tile = PushPayload(ws: "", kind: "tile", title: "", link: link).deepLink(appWorkspace: w.id)
+            if action == "mute" {
                 // The action doesn't open the app: its request may bring the
-                // workspace's tunnel up in the background (D211).
-                if case .tile(_, let path, _) = tile {
-                    Task { await TunnelManager.shared.inBackground { await PushManager.shared.mute(tile: path, in: w) } }
-                }
+                // workspace's tunnel up in the background (D211). A tile
+                // agent session's notify_user (link `agent/<session>`, D347)
+                // mutes the session's tile (InboxMute).
+                Task { await TunnelManager.shared.inBackground {
+                    if let path = await InboxMute.tile(link: link, in: w) { await PushManager.shared.mute(tile: path, in: w) }
+                } }
                 return
             }
             let payload = PushPayload(ws: "", kind: "", title: "", link: link)

@@ -16,6 +16,7 @@ import { whoReads } from '../model/docs.js';
 import { ZOOMS, stepZoom, zoomLabel, loadZoom, saveZoom } from '../model/preview-zoom.js';
 import { linksOf } from '../model/report-links.js';
 import { traceScreens } from './debug.js'; // Diagnose context: the instance's debug page in a canvas (D355)
+import { whyScreens } from './why.js'; // an agent message's Why? (D356)
 
 const isHtml = (p) => /\.html?$/i.test(p || '');
 
@@ -52,7 +53,7 @@ const SCREENS = { task: taskTpl, memory: memoryTpl, files: filesTpl, file: fileT
 // how it is shown — {close} when it sits beside its conversation (the render
 // preview in halves, D208) rather than pushed.
 export function toolScreen(s, opts = {}) {
-  const tpl = SCREENS[s.kind] || settingsScreens[s.kind] || sandboxScreens[s.kind] || traceScreens[s.kind];
+  const tpl = SCREENS[s.kind] || settingsScreens[s.kind] || sandboxScreens[s.kind] || traceScreens[s.kind] || whyScreens[s.kind];
   // a kind this file doesn't know is a seam's (ctx.ext.screen, native/ext.js)
   return tpl ? tpl(s, opts) : ctx.ext.screen(s) || html`<screen title="?"/>`;
 }

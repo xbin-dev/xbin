@@ -1021,8 +1021,8 @@ pure modules — no DOM, no `crypto.subtle` — that read a trajectory through
 the reads above, so any JavaScript runtime with the web platform runs
 them too. Where a source does not serve `findings` (`Caps.findings`
 false), a client without the kit's views — the iOS app's compact sheet —
-runs those modules in a hidden WebKit document of xbind's over the same
-reads, rather than detectors of its own. A detector that cannot know says
+says so and opens the full debugger for them (the web debugger runs those
+modules), rather than run detectors of its own. A detector that cannot know says
 nothing: one whose reads a source cannot serve (an event-log-only
 trajectory has no calls) is skipped, and a finding read from inferred data
 says so (`possible`).

@@ -1,0 +1,182 @@
+{
+ "KEEP": {
+  "name": "Keep my agent sessions' model requests for Diagnose context",
+  "about": "What Codex, OpenCode and the other coding agents on the workspace's models send their model, kept exactly as sent with each session: sealed, for you alone, deleted with the session. xbin Agent keeps its own.",
+  "offWorkspace": "This workspace keeps no agent session's model requests: a workspace admin switched it off.",
+  "ask": "Delete the model requests kept so far? The sessions and their transcripts stay.",
+  "deleteWord": "Delete them",
+  "leaveWord": "Keep them",
+  "deleted": "Deleted. Nothing your agent sessions sent their models is kept now.",
+  "offSaid": "New sessions keep nothing, and running ones stop keeping."
+ },
+ "KEEP_WS": {
+  "name": "Model requests of agent sessions",
+  "about": "Keep: what each coding agent on the workspace's models sends its model is kept, sealed, with its session, for that session's person alone — no admin reads it — and deleted with the session. People can switch it off for their own. Off: nobody's is kept from now on.",
+  "label": "Keep for Diagnose context",
+  "host": "Set by your host"
+ },
+ "on": [
+  [
+   null,
+   true
+  ],
+  [
+   {},
+   true
+  ],
+  [
+   {
+    "keepRequests": true
+   },
+   true
+  ],
+  [
+   {
+    "keepRequests": false
+   },
+   false
+  ],
+  [
+   {
+    "keepRequests": null
+   },
+   true
+  ],
+  [
+   {
+    "harness": "codex"
+   },
+   true
+  ]
+ ],
+ "patch": [
+  [
+   null,
+   true,
+   null
+  ],
+  [
+   null,
+   false,
+   {
+    "keepRequests": false
+   }
+  ],
+  [
+   {},
+   true,
+   null
+  ],
+  [
+   {},
+   false,
+   {
+    "keepRequests": false
+   }
+  ],
+  [
+   {
+    "keepRequests": true
+   },
+   true,
+   null
+  ],
+  [
+   {
+    "keepRequests": true
+   },
+   false,
+   {
+    "keepRequests": false
+   }
+  ],
+  [
+   {
+    "keepRequests": false
+   },
+   true,
+   {
+    "keepRequests": null
+   }
+  ],
+  [
+   {
+    "keepRequests": false
+   },
+   false,
+   null
+  ],
+  [
+   {
+    "keepRequests": null
+   },
+   true,
+   null
+  ],
+  [
+   {
+    "keepRequests": null
+   },
+   false,
+   {
+    "keepRequests": false
+   }
+  ],
+  [
+   {
+    "harness": "codex"
+   },
+   true,
+   null
+  ],
+  [
+   {
+    "harness": "codex"
+   },
+   false,
+   {
+    "keepRequests": false
+   }
+  ]
+ ],
+ "ws": [
+  [
+   null,
+   null
+  ],
+  [
+   {},
+   null
+  ],
+  [
+   {
+    "sessions": {}
+   },
+   null
+  ],
+  [
+   {
+    "sessions": {
+     "keep": true
+    }
+   },
+   true
+  ],
+  [
+   {
+    "sessions": {
+     "keep": false
+    }
+   },
+   false
+  ],
+  [
+   {
+    "sessions": {
+     "keep": "yes"
+    }
+   },
+   null
+  ]
+ ]
+}

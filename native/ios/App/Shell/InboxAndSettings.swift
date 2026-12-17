@@ -35,6 +35,10 @@ struct InboxView: View {
     @State private var grouping = false
     /// A group decision's outcome, by workspace: its parts, each an element.
     @State private var outcome: [String: [String]] = [:]
+    /// The workspace whose group decision just came back: the list scrolls its outcome line into view (it sits at
+    /// the section's top, which a long list — an iPad's card — has scrolled away from where the bar was tapped).
+    @State private var outcomeAt: String?
+    @State private var outcomeStamp = 0
 
     /// Every row of the list, in order, and what each decides — the agent's
     /// and the sessions that wait, of every workspace: any of them coming or
@@ -157,6 +161,8 @@ struct InboxView: View {
             grouping = false
             selection = AgentSelection() // (decided, or to look at again: nothing stays selected for a second tap)
             outcome[w.id] = DecideWords.outcome(results)
+            outcomeAt = w.id
+            outcomeStamp += 1
             if results.contains(where: \.ok) { Haptics.settle() }
         }
     }
@@ -165,6 +171,12 @@ struct InboxView: View {
     /// — its place, and the row read everywhere (D347).
     private func openNotification(_ r: InboxRow, in w: WorkspaceModel) {
         Task { await w.inbox.markOpened(r.id) }
+        // the partitions page lands on the card of the row's tile (a deleted one's own data: D352's tile.deleted-mine)
+        if case .page(.partitions) = InboxPlace(link: r.link), !r.tile.isEmpty {
+            w.openPage(.partitions, fragment: "tile=\(r.tile)", in: scene.nav(for: w))
+            dismiss()
+            return
+        }
         scene.open(link: PushPayload(ws: "", kind: "", title: "", link: r.link).deepLink(appWorkspace: w.id))
         dismiss()
     }
@@ -182,6 +194,7 @@ struct InboxView: View {
 
     var body: some View {
         NavigationStack {
+          ScrollViewReader { proxy in
             List {
                 ForEach(app.workspaces) { w in
                     let waiting = w.needsYou
@@ -217,6 +230,7 @@ struct InboxView: View {
                                 }
                                 .accessibilityElement(children: .combine)
                                 .accessibilityIdentifier("inbox-group-done")
+                                .id("outcome:\(w.id)")
                             }
                             if canAllow.count > 1 {
                                 Button(DecideWords.Group.selectAll(canAllow.count)) { select(w, canAllow.map(\.id), true) }
@@ -357,6 +371,12 @@ struct InboxView: View {
             .onChange(of: app.workspaces.map { DelegationWords.stopRefusal($0.agent.state) }) { _, _ in
                 refused = refused.filter { id, _ in app.workspaces.first { $0.id == id }.map { !DelegationWords.stopRefusal($0.agent.state).isEmpty } ?? false }
             }
+            // a group decision's outcome, said where the person looks: its line scrolled into view
+            .onChange(of: outcomeStamp) { _, _ in
+                guard let id = outcomeAt else { return }
+                withAnimation { proxy.scrollTo("outcome:\(id)", anchor: .top) }
+            }
+          }
         }
     }
 }
@@ -685,6 +705,11 @@ struct SettingsView: View {
                                 }
                             }
                             .accessibilityHint("Your own data in each partitioned tile, the consents and personal binds you gave, sign-ins waiting for you and the switches you decide")
+                        }
+                        // deleted tiles held until their wipe (D351, D352): an admin's, and a tile manager's own
+                        if TileManage.seesDeleted(w.whoami) {
+                            NavigationLink { TilesDeletedView(workspace: w) } label: { Label(TileDeleteSay.screenTitle, systemImage: "trash") }
+                                .accessibilityIdentifier("settings-deleted-tiles")
                         }
                     } header: { Text(verbatim: w.title) }
 

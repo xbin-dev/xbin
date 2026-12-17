@@ -54,6 +54,8 @@ extension UIViewControllerRepresentable { public var body: Never { fatalError() 
 extension View {
     public func sheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                         @ViewBuilder content: @escaping (Item) -> Content) -> some View { _V(self) }
+    public func fullScreenCover<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
+                                                                  @ViewBuilder content: @escaping (Item) -> Content) -> some View { _V(self) }
     public func zIndex(_ value: Double) -> some View { _V(self) }
     public func blur(radius: CGFloat, opaque: Bool = false) -> some View { _V(self) }
     // Deprecated in the SDK, so a Color (a view and a style) takes the style overload.

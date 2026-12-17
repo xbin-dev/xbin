@@ -64,6 +64,8 @@ func summarize(_ it: TranscriptItem) -> JSONValue {
         guard case .object(var o) = summarize(SubagentView(c.sub)) else { return .null }
         o["kind"] = "sub"
         return .object(o)
+    case .notice(let n):
+        return ["kind": "notice", "text": .string(n.text), "info": .bool(n.info)]
     }
 }
 

@@ -156,7 +156,8 @@ already understand every form:
 | `agent/<session>` | `?tile=<row.tile>&session=<session>` (the row's `tile` is the session's) | `xbin://<ws>/agent/<session>` |
 | `xbin/agent#r=<id>` (`#cs=`, `#needs`) | the workspace agent's dock on the request, the change set or Needs you; else `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
 | `xbin/agent#c=<conversation>` | the dock on that conversation — opened, the agent's page told once its frame has loaded (`xbin:agent-conversation`, [delegation.md](/docs/protocol/delegation.md) §The chrome); else `/xbin/agent#c=<conversation>`, which does the same | `xbin://<ws>/xbin/agent#c=…`: the native view's address `c=<id>` |
-| `xbin/partitions` | `/xbin/partitions`, at the card of the row's `tile` when it names one (`#tile=<tile>`) | `xbin://<ws>/xbin/partitions` |
+| `xbin/partitions` | `/xbin/partitions`, at the card of the row's `tile` when it names one (`#tile=<tile>`) | `xbin://<ws>/xbin/partitions` (at the row's `tile` too) |
+| `c/tiles/admin/#deleted=<id>` (a deleted tile's rows, D352) | the admin console's Deleted tiles, at that record | the app's own Deleted tiles on that record, for an admin or a manager; else the admin console's page |
 | `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | `xbin://<ws>/agent-jobs/<job>`: the tile's Scheduled tool on that job |
 | `xbin/inbox` | `/xbin/inbox` | `xbin://<ws>/xbin/inbox`: Needs you's Notifications |
 

@@ -689,7 +689,9 @@ var zsListingGoldens = []zsListing{
 		want: `{
   "admin": true,
   "features": [
-    "inbox/1"
+    "inbox/1",
+    "trace/1",
+    "tile-delete/1"
   ],
   "id": "root",
   "kind": "root",
@@ -709,7 +711,9 @@ var zsListingGoldens = []zsListing{
   "admin": false,
   "canCreate": null,
   "features": [
-    "inbox/1"
+    "inbox/1",
+    "trace/1",
+    "tile-delete/1"
   ],
   "id": "ana",
   "kind": "user",
@@ -740,7 +744,9 @@ var zsListingGoldens = []zsListing{
 		want: `{
   "admin": false,
   "features": [
-    "inbox/1"
+    "inbox/1",
+    "trace/1",
+    "tile-delete/1"
   ],
   "id": "apps/zsnode",
   "kind": "element",

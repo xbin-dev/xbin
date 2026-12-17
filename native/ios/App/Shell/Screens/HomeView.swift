@@ -581,6 +581,8 @@ struct TileMenu: View {
                 }
             }
         }
+        // its managers: Disable…, Delete… (D351)
+        TileLifecycleItems(workspace: workspace, tile: tile)
     }
 
     /// Dragging a tile carries its activity: dropped outside the window it

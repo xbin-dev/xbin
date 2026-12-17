@@ -102,8 +102,17 @@ GET    /whoami                    any. caller identity + permissions; for
                                    features: what this xbind does beyond
                                    the first version — "inbox/1" while the
                                    notification inbox is up
-                                   (protocol/notifications.md); absent
-                                   when there is nothing
+                                   (protocol/notifications.md), then
+                                   always "trace/1" (the context
+                                   debugger's page /xbin/trace and a
+                                   session's trace routes,
+                                   protocol/trace.md) and "tile-delete/1"
+                                   (deleting a tile, its wipe and recovery
+                                   archive, protocol/tiles.md §Deleting a
+                                   tile) — the app shows its Diagnose
+                                   context and Delete… only where they are
+                                   listed. Absent from an xbind older than
+                                   them
 
 POST   /impersonate               admin. {user} → {url, user, expiresIn}:
                                    a one-shot ticket (2 min) to VIEW the

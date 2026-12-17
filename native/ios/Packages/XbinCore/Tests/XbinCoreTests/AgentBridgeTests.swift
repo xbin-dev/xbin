@@ -101,8 +101,29 @@ import Testing
                 }
             case .openView(let view):
                 #expect(want == ["type": "open", "view": .string(view.rawValue)], "\(msg.jsonString)")
+            case .shown, .trace:
+                #expect(!want.isNull, "the web reads \(msg.jsonString) too")
             }
         }
+    }
+
+    /// D355: the conversation on screen (`xbin:agent-waits`' run, nothing
+    /// else of it) and the debugger (`xbin:agent-trace`), which only shows.
+    @Test func waitsAndTrace() {
+        #expect(decide(["type": "xbin:agent-waits", "ids": [], "busy": false, "draft": false, "run": 12]) == .shown(run: 12))
+        #expect(decide(["type": "xbin:agent-waits", "ids": ["0123456789abcdef01234567"], "busy": true, "draft": false]) == .shown(run: nil))
+        #expect(decide(["type": "xbin:agent-waits", "run": -3]) == .shown(run: nil))
+        #expect(decide(["type": "xbin:agent-waits", "run": "12"]) == .shown(run: nil))
+        #expect(decide(["type": "xbin:agent-trace", "run": 7, "at": "msg:m4", "view": "why"])
+                == .trace(TraceOpen(.run(tile: "xbin/wsagent", run: 7), at: "msg:m4", view: "why")))
+        #expect(decide(["type": "xbin:agent-trace", "session": "0a1b2c3d4e5f6a7b"]) == .trace(TraceOpen(.session("0a1b2c3d4e5f6a7b"))))
+        #expect(decide(["type": "xbin:agent-trace", "run": 7, "at": "javascript:x"]) == .trace(TraceOpen(.run(tile: "xbin/wsagent", run: 7))))
+        for bad: JSONValue in [["type": "xbin:agent-trace"], ["type": "xbin:agent-trace", "session": "new"], ["type": "xbin:agent-trace", "session": "../x"],
+                               ["type": "xbin:agent-trace", "run": 0]] {
+            #expect(refused(decide(bad)), "\(bad.jsonString)")
+        }
+        // only the person's agent may ask
+        #expect(refused(AgentBridge.decide(["type": "xbin:agent-trace", "run": 7], tile: "apps/x", holder: "xbin/wsagent")))
     }
 
     @Test func views() {

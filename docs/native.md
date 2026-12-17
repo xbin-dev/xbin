@@ -1576,6 +1576,9 @@ await xbin.native.agent({ type: 'xbin:agent-open-request', id });       // an ap
 await xbin.native.agent({ type: 'xbin:agent-open-changeset', id });     // an admin change set
 await xbin.native.agent({ type: 'xbin:open-session', session, tile });  // one of the person's sessions
 await xbin.native.agent({ type: 'xbin:agent-open', view: 'approvals' }); // needs | approvals | activity
+// the conversation on screen (its run id), for the app's own Diagnose context (D355), and the debugger itself
+await xbin.native.agent({ type: 'xbin:agent-waits', ids: [], busy: false, draft: false, run });
+await xbin.native.agent({ type: 'xbin:agent-trace', run, at, view });     // or {session}: a tile agent's
 // …and hear what the chrome says: what the agent was opened about
 xbin.native.on('agent', (m) => { if (m.type === 'xbin:agent-context') about = m.tile ?? m.screen; });
 ```
@@ -1587,7 +1590,11 @@ then shows from xbind, and no message approves, denies, resumes or changes
 a preference — or opens Preferences, where the agent's reach widens: only
 views that change nothing open for a message. A new session's `draft`
 (`session: "new"`) is shown labelled as the view's suggestion, never as the
-person's own words, and waits unsent.
+person's own words, and waits unsent. Of `xbin:agent-waits` the app reads
+only `run` — the conversation its shield's **Diagnose context** opens on, the
+view's own page in debug mode (`#debug&trace=<run>`) full screen; what waits
+it reads from xbind itself. `xbin:agent-trace` only shows: a conversation's
+debugger (`run`), or xbind's on a tile agent's session (`session`).
 
 **For that one tile, the composer** (D241) labels its `replies` "Suggested
 by your agent — tap to edit, then send" (fill the composer on `@reply`;

@@ -1470,6 +1470,17 @@ What existing senders and apps see:
   `xbin:agent-waits`; an older dock ignores both (it reads only the fields
   it knows), and an older page sends neither: the dock's ⋯ then has no
   Diagnose context.
+- **`GET /whoami` lists `trace/1` and `tile-delete/1`** in `features`,
+  always, after `inbox/1` where the inbox is up — so `features` is now in
+  every answer (additive: a reader that looks for `inbox/1` still finds it
+  or not, as before). The iOS app shows its Diagnose context entries only
+  where `trace/1` is listed, its Delete… and Deleted tiles only where
+  `tile-delete/1` is: against an older xbind it shows none of them.
+- **The workspace agent's native view** tells the app the conversation on
+  screen with `xbin:agent-waits {ids: [], busy, draft, run}` through
+  `xbin.native.agent` (the app reads `run` alone; what waits it reads from
+  xbind). An app from before this refuses the message as a type it doesn't
+  know, which the view ignores; that app's shield has no Diagnose context.
 
 ## The workspace agent's lines that disable or delete a tile (D353)
 

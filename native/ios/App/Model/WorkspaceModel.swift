@@ -647,7 +647,7 @@ final class WorkspaceModel: Identifiable {
     /// One that doesn't (an older xbind) or can't say now opens the
     /// workspace, as an app that doesn't know the link does.
     func openPage(_ page: XbindPage, fragment: String? = nil, in nav: WorkspaceNav) {
-        pageFragments[page] = fragment
+        setPageFragment(page, fragment)
         Task {
             if await availability(of: page) == .served {
                 open(.page(page), in: nav)
@@ -656,6 +656,10 @@ final class WorkspaceModel: Identifiable {
             }
         }
     }
+
+    /// Where `page`'s next web ticket lands (its `#fragment`): the debugger's
+    /// cover sets it before its page loads (AgentDiagnose.swift).
+    func setPageFragment(_ page: XbindPage, _ fragment: String?) { pageFragments[page] = fragment }
 
     /// Whether the workspace serves `page`: asked once it said so (a
     /// feature xbind lists doesn't go away), asked again otherwise.

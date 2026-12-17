@@ -70,6 +70,15 @@ public enum AgentBridge {
         case openSession(session: String, tile: String, draft: String?)
         /// Show Approvals, What my agent did or Preferences.
         case openView(View)
+        /// The conversation on screen (`xbin:agent-waits`' `run`, D355): the
+        /// chrome's own Diagnose context opens on it (nil: none said). The
+        /// app reads nothing else of the message: what waits it reads from
+        /// xbind itself.
+        case shown(run: Int?)
+        /// The context debugger, which only shows (`xbin:agent-trace`, D355):
+        /// a conversation of the agent's (its own page in debug mode), or a
+        /// tile agent's session (xbind's debugger); `at` a node, `view` a view.
+        case trace(TraceOpen)
         /// Do nothing; reject the tile's promise with this.
         case refuse(String)
     }
@@ -80,6 +89,8 @@ public enum AgentBridge {
     public static let openViewType = "xbin:agent-open"
     public static let contextType = "xbin:agent-context"
     public static let dockedType = "xbin:agent-docked"
+    public static let waitsType = "xbin:agent-waits"
+    public static let traceType = "xbin:agent-trace"
 
     /// The words of the control beside a docked approval's Not now that
     /// sets it aside and puts the caret in the message box — the web
@@ -119,6 +130,13 @@ public enum AgentBridge {
         case openViewType:
             guard let v = o["view"]?.stringValue.flatMap(View.init(rawValue:)) else { return .refuse("agent: not a view") }
             return .openView(v)
+        case waitsType:
+            return .shown(run: runOf(o["run"]))
+        case traceType:
+            let at = o["at"]?.stringValue ?? "", view = o["view"]?.stringValue ?? ""
+            if let run = runOf(o["run"]) { return .trace(TraceOpen(.run(tile: holder, run: run), at: at, view: view)) }
+            if let s = o["session"]?.stringValue, isSession(s), s != "new" { return .trace(TraceOpen(.session(s), at: at, view: view)) }
+            return .refuse("agent: not a conversation or a session")
         default:
             return .refuse("agent: \(String(type.prefix(64))) is not something the app's chrome does")
         }
@@ -165,6 +183,12 @@ public enum AgentBridge {
     // MARK: The shapes (web/agent-chrome-words.js: ID, SESSION, tilePath, plainDraft)
 
     static func isID(_ s: String) -> Bool { DelegateID.isRequest(s) }
+
+    /// A run id as the page says it: a whole number above 0 (ws/dock.js).
+    static func runOf(_ v: JSONValue?) -> Int? {
+        guard let n = v?.intValue, n > 0, n <= Int64(Int32.max) else { return nil }
+        return Int(n)
+    }
     static func isSession(_ s: String) -> Bool { DelegateID.isSession(s) }
 
     /// A tile's path: slashes trimmed at the ends, at most 512 UTF-16

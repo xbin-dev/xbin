@@ -1474,6 +1474,31 @@ view opens it on the conversation in view.
   page says is on screen (`xbin:agent-waits`'s `run`), and frames the
   agent's own page in debug mode over the window; a tile agent's card opens
   xbind's own debugger on that session.
+- **The iOS app** (where `GET /whoami` lists `trace/1`): a tile agent
+  session's tab menu in a tile's sessions screen (a past session's too, and
+  a recent session's row in the launcher), the agent screen's ⋯ and an agent
+  message's **Why?** open it on that session; the workspace agent's shield
+  on the conversation its native view says is on screen (the view's
+  `xbin:agent-waits` `run`, [native.md](/docs/native.md) §The agent
+  bridge); an agent template's conversation rows carry it in their actions
+  (its own `native/debug.js`). The debugger is the web's, full screen in a
+  web view of the app's, signed in — xbind's `/xbin/trace#s=…` by a web
+  ticket, a conversation's own page in debug mode as a page of its tile —
+  with the app's **Done** (Esc on a keyboard) over it. On an iPhone a tile
+  agent session's entry opens a compact native sheet first — the truth of
+  what xbind holds, the totals, the context per call with its compactions,
+  the findings where the source serves them (else a line to the full
+  debugger, where the detectors run), the newest overview's phases, and
+  Why? (an analysis where the source serves one: its offer's first model
+  and budget said before it starts, its progress with Stop, then each
+  claim with its citations quoted and marked verified, moved or not
+  supported, and the ones the host rejected; where it can't be asked — the
+  head's `caps.analyse` false, a session whose requests were not kept — it
+  says so in the refusal's own words) — and **Open the full debugger** one
+  tap further. An agent message of an agent template's conversation (the
+  workspace agent's, an instance's) carries **Why?** in its ⋯: the
+  template's own native screen (`native/why.js`) asks its instance's
+  analyst the same way.
 
 ## The settings window (shell chrome, D341)
 
@@ -1850,6 +1875,20 @@ re-applies every binding and grant the delete unbound, as the person,
 through the ordinary routes, saying row by row what couldn't be (a wipe
 asked at once has no Undo). A link to a deleted tile says it was deleted,
 by whom, and until when it can be restored.
+
+**The iOS app** (where `GET /whoami` lists `tile-delete/1`) offers the same
+to a tile's managers in its long-press menu — **Disable…** (the shell's
+question, then `POST /lifecycle`) and **Delete…**, a sheet with the same
+plan, words and rules (the path typed without autocorrect or capitals, the
+red button never the default and never Return's, an admin's *Wipe now
+instead of in 7 days* with the path again) — then the same notice with
+**Undo** over the window. Settings has **Deleted tiles** for an admin and a
+tile manager: each record with who and when, its wipe's date and countdown
+and its state; Restore and its re-apply checklist (every row ticked, one
+button), and for an admin Postpone and Wipe now (the path typed). The
+recovery archive is the admin console's: the row opens its Deleted tiles on
+the web, signed in. A notification's `c/tiles/admin/#deleted=<id>` opens
+the app's screen on that record.
 
 What a tile sees: nothing of its own changes until it is deleted; then its
 frames get the bare `reload` and it is gone (a direct URL to it answers

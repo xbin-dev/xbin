@@ -4155,7 +4155,12 @@ It is **this instance's own page in debug mode** — `index.html` at
 which `boot.js` hands to `debug/boot.js` — opened as a window of its own
 (`xbin.window({src: xbin.self, hash})`, `debug-open.js`), so it runs with the
 tile's own identity and never in xbin's chrome; the app shows the same page
-in a canvas. It needs xbind's debugger kit at `NEEDS.trace`
+in a canvas. In the app an agent message's ⋯ also holds **Why?**: a native
+screen of this template's (`native/why.js`, its words in `model/why.js`)
+pushed over the conversation, which asks this instance's analyst about that
+message (`POST /runs/{id}/trace/analyses`, kind `why`, `target.msg`), says
+the offer's first model and the budget before it starts, follows it with
+Stop, and quotes each claim's citations with their marks. It needs xbind's debugger kit at `NEEDS.trace`
 (`model/debug-menu.js` `NEEDS_TRACE`): on an older xbind there is no entry,
 and a link says which xbind it needs. (Not a `debug/index.html`: a
 directory with its own index.html is a component of its own, refused this
