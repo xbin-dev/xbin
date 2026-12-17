@@ -64,6 +64,8 @@ final class AgentScreenModel {
     /// Why the person's sign-in didn't go in (xbind's words, a 409's).
     var signInProblem: String?
     var restarting = false
+    /// Messages the person sent from this screen (the usage header's test knob counts them).
+    var sends = 0
     /// Files waiting to ride the next prompt (§13): photos, the camera, Files.
     var attachments: [PendingAttachment] = []
     /// The workspace's xbind takes messages while a turn runs (`POST …/queue`,
@@ -363,6 +365,7 @@ final class AgentScreenModel {
             Haptics.failed()
             return
         }
+        sends += 1
         suggested = nil // the person pressed Send: the words are theirs now
         if let sessionID { _ = workspace.takePendingDraft(session: sessionID) } // (nothing of it waits for a later screen)
         draft = ""
@@ -598,6 +601,8 @@ struct AgentScreen: View {
     @Environment(WorkspaceNav.self) private var nav
     @State private var fullScreen = false
     @State private var signingIn = false
+    /// The device sign-in's sheet (AgentDeviceSignIn.swift), opened from the banner: it starts at once.
+    @State private var deviceSheet: DeviceSignInOpen?
     /// "Diagnose context" asked from the ⋯ or a message's Why? (D355).
     @State private var diagnose: TraceOpen?
     @Environment(\.scenePhase) private var scenePhase
@@ -635,31 +640,13 @@ struct AgentScreen: View {
             if m.waitsForSignin {
                 // started by the person's workspace agent and signed out (D267): it waits for them — only they can sign it
                 // in — its brief held; their saved sign-in, where one serves, goes in by their own tap here
-                AgentSigninWait(model: m) { signingIn = true }
+                AgentSigninWait(model: m, device: { deviceSheet = DeviceSignInOpen(m) }) { signingIn = true }
             } else if let login = m.signInCommand {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Label("\(login.provider) needs you to sign in", systemImage: "person.badge.key")
-                            .font(.subheadline)
-                        Spacer()
-                        Button("Sign in") { signingIn = true }.xbinPrimary()
-                    }
-                    // on the tile's fresh home the login is written there, where the
-                    // tile's code can read it: said before the button is pressed (D255)
-                    if m.homeIsFresh {
-                        Text(AgentSignInWords.freshHome)
-                            .font(.footnote)
-                    }
-                    // the truth about what this button does (D230): the app has no
-                    // guided sign-in, so it signs in on this tile; a sign-in saved
-                    // on the web is used here without any of this
-                    Text(AgentSignInWords.tileOnly)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(10)
-                .background(XbinColor.warnBackground)
+                // the device sign-in first where the session offers it (Codex: Sign in with ChatGPT), else the terminal
+                AgentSignInBanner(model: m, login: login, device: { deviceSheet = DeviceSignInOpen(m) }, terminal: { signingIn = true })
             }
+            // the plan and the meter that binds, the person's own (D360)
+            if m.historyID == nil { AgentUsageHeader(workspace: workspace, session: m.sessionID, sends: { m.sends }) }
             // Agent output sits on the panel, a person's turns on the inset
             // panel (product-ui 8).
             AgentTranscriptList(model: m)
@@ -719,6 +706,9 @@ struct AgentScreen: View {
             }
         }
         .sheet(item: Binding(get: { m.detail }, set: { m.detail = $0 })) { tool in ToolDetailSheet(tool: tool, source: m.reviewSource) }
+        .sheet(item: $deviceSheet) { o in
+            DeviceSignInSheet(workspace: workspace, open: o, terminal: { signingIn = true })
+        }
         .fullScreenCover(isPresented: $signingIn) {
             if let c = m.cwd, let login = m.signInCommand {
                 NavigationStack {

@@ -133,4 +133,15 @@ public enum DeviceSignInWords {
     public static func ownText(_ own: SignInsList.OwnLogin) -> String {
         own.via == "chatgpt" ? "ChatGPT, signed in in your home" : "Signed in in your home"
     }
+    /// The line beside it, what it is and where it is used (`ownWords().title`).
+    public static func ownTitle(_ own: SignInsList.OwnLogin, name: String) -> String {
+        "\(name)'s own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it.\(own.wins ? " It comes before a saved sign-in there." : "")"
+    }
+    /// Its Sign out, run for the person; where the app can't run it, the words
+    /// that say how.
+    public static let signOut = "Sign out"
+    public static func signOutByHand(_ line: String) -> String { "Sign out with `\(line)` in a terminal on one of your tiles." }
+    /// Who can have a ChatGPT workspace access token (Codex's `access-token`
+    /// kind), said where one is pasted (web/agent-signins.js ACCESS_TOKEN_WHO).
+    public static let accessTokenWho = "An at-… token is a ChatGPT workspace access token, for ChatGPT Business and Enterprise: a member makes one on the workspace admin console's Access tokens page, once the workspace's owner allows them; it lasts as long as the owner's policy says. A Plus or Pro account signs in with ChatGPT instead."
 }

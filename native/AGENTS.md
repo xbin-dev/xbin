@@ -1857,6 +1857,37 @@ The app's half of the web's You → Coding agents and You → Sign-ins:
 - The workspace agent's start sheet is drawn from xbind's start-defaults
   as before: hiding is for what a person is offered to start themselves.
 
+### Codex's Sign in with ChatGPT, plan usage and the account (D360)
+
+- **XbinCore `Client/DeviceSignIn.swift`** (the device sign-in's wire and
+  words, held to web/agent-signin-device.js, agent-signin-own.js and
+  agent-signins.js' `ACCESS_TOKEN_WHO` by `device-words.json`, from
+  `native/tools/device-words.mjs`) and **`Client/AgentUsage.swift`** (`GET
+  /agent/usage`, `?session=`, the `agent-usage` event as
+  `AppEvent.agentUsage`; the words by `usage-words.json`). XbinAgent's
+  `LoginNeeded.device` is the status's `login.device`.
+- **`App/Agent/AgentDeviceSignIn.swift`** — the signed-out banner (the
+  device sign-in first) and its sheet: the page and the code from the
+  POST/GET answer alone, read again every 2 s while the sheet is up;
+  privacy-sensitive, blurred off-active, copied to this device only, until
+  the code expires; the page opened with `openURL` (Safari).
+  **`App/Model/AgentUsageModel.swift`** (on `WorkspaceModel.usage`; a 403
+  or 404 draws nothing; `said` counts what was said live, so a header shows
+  only what its session's agent said), **`App/Agent/AgentUsageHeader.swift`**,
+  **`App/Shell/CodingAgentUsage.swift`** (meters, rows, the home login's
+  row and Sign out through **`App/Terminal/HiddenShell.swift`**: the CLI's
+  logout in a `purpose=signin` shell no tab shows), Show my account's email
+  (`UserDefaults` `usage.showEmail`).
+- **UI tests**: `XbinPlanUsageTests` on the bundle's xbind (the home's
+  `~/.fakeacp/account.json` and `quota.json`, written through
+  `E2EServer.shell`, removed after); `XbinCodexSigninTests` on an xbind of
+  its own — `XBIN_E2E_FAKE_ARGS="--require-login --codex-auth
+  --device-ms=20000 --account=codex" mac-remote.sh e2e --only
+  XbinUITests/XbinCodexSigninTests` (the fake Codex-shaped for every
+  session: the rest of the bundle doesn't hold there, and each suite skips
+  on the other's xbind). Its foreign page and refusal are the home's
+  `~/.fakeacp/device.json` (`{"url": …}`, `{"refuse": true}`).
+
 ### xbin Agent, the turn hold, sub-agents, Copy as Markdown (D342, D344, D345)
 
 The app's half of the xbin-tile-agent programme (docs/protocol/agents.md,

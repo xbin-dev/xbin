@@ -709,7 +709,8 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   vendor's page opens in your browser, you paste back the code it shows,
   Finish) or a pasted key, which becomes the default where the default
   was refused or expired. **Settings → Coding agents** says what each
-  coding agent signs in with, and an agent's page lists its own. Trusting
+  coding agent signs in with, and an agent's page lists its own — and
+  Codex's own login in your home, with Sign out (below). Trusting
   a tile, and your homes on tiles you haven't trusted, are on the web.
 
 ## Plan usage and the account
@@ -741,8 +742,14 @@ older coding agent that reports none of it shows nothing, never an error.
   read the session ("The plan's usage limit was reached: …"), and your
   header says **Plan limit reached** and when it resets.
 - **The list** (Sign-ins…) shows the same under each saved sign-in.
-- **The app (iOS)**: Settings → Coding agents and an agent's screen show
-  the same words (the app's screens follow).
+- **The app (iOS)**: Settings → Coding agents shows the same — each
+  coding agent's line carries the meter that binds (or **Plan limit
+  reached**), and its page each saved sign-in's plan, account, meters,
+  note and age, and the home login's row; **Show my account's email** is
+  that device's own switch. An agent's screen shows the plan and the meter
+  that binds under its title, from what that session's agent said (a row
+  kept from before isn't shown on a session that said nothing). None of it
+  reaches a notification, a widget, a Live Activity or the app's log.
 
 It is **yours alone**: an admin sees only their own (the people view still
 counts sign-ins, nothing more), and view-as, another viewer of your
@@ -782,6 +789,17 @@ minutes; **Cancel** ends it at once.
   workspace its admin switches it on), then **Try again**.
 - **A terminal instead.** **Use a terminal instead** runs `codex login
   --device-auth` in a shell on the tile — the same sign-in, printed there.
+- **In the app (iOS).** The session's banner offers **Sign in with
+  ChatGPT** first: one tap opens a sheet on it, started — the page (a
+  link that opens in Safari only when it is ChatGPT's own page; anything
+  else as text with the same warning), the code large with **Copy code**,
+  how long it has left, the CLI's warning, **Cancel**; **Use a terminal
+  instead** and **Paste a key instead** beside it. The code is blurred
+  while the app isn't in front, copied only when you tap Copy (to this
+  device alone, until the code expires), and never in a notification or
+  the app's log. Settings → Coding agents names the home login ("ChatGPT,
+  signed in in your home") and its **Sign out** runs `codex logout` for
+  you in a session on the tile xbin saw it on.
 
 The wire: `POST /term/sessions/<id>/signin/device`
 ([protocol/agents.md](/docs/protocol/agents.md)).

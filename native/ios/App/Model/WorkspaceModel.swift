@@ -123,6 +123,8 @@ final class WorkspaceModel: Identifiable {
     /// The person's workspace agent here (D233): its state, what waits, and
     /// everything that grants.
     @ObservationIgnored private(set) lazy var agent = WorkspaceAgentModel(workspace: self)
+    /// The person's coding agents' plan usage and accounts (D360; AgentUsageModel.swift).
+    @ObservationIgnored private(set) lazy var usage = AgentUsageModel(workspace: self)
     /// The person's notification inbox here (D347; InboxModel): only where
     /// xbind lists `inbox/1`.
     @ObservationIgnored private(set) lazy var inbox = InboxModel(workspace: self)
@@ -486,6 +488,9 @@ final class WorkspaceModel: Identifiable {
             case .notifications(let n):
                 // The person's inbox moved (D347): its counts, a sweep, the phone follows.
                 self?.inbox.handle(n)
+            case .agentUsage(let u):
+                // what a coding agent of theirs said of its account and plan usage (D360): Settings and the agent header follow
+                self?.usage.hear(u)
             default:
                 break
             }
@@ -505,6 +510,8 @@ final class WorkspaceModel: Identifiable {
             if self?.catalog.tiles.contains(where: { $0.partition != nil }) == true { self?.scheduleCatalog() }
             // …and the inbox's rows changed meanwhile (D347).
             self?.inbox.scheduleSweep()
+            // …and a usage snapshot said meanwhile (D360), where something reads it
+            if self?.usage.loaded == true { Task { await self?.usage.load() } }
             // …and a layout or arrangement written meanwhile (a `prefs`).
             Task {
                 await self?.reloadScreens(key: "layout")

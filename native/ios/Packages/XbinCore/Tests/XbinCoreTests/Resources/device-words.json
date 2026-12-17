@@ -139,5 +139,32 @@
    "message": "a: b: WXYZ-9876",
    "code": "WXYZ-9876"
   }
- ]
+ ],
+ "own": [
+  {
+   "own": {
+    "via": "chatgpt",
+    "wins": true
+   },
+   "text": "ChatGPT, signed in in your home",
+   "title": "Codex's own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it. It comes before a saved sign-in there."
+  },
+  {
+   "own": {
+    "via": "chatgpt",
+    "wins": false
+   },
+   "text": "ChatGPT, signed in in your home",
+   "title": "Codex's own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it."
+  },
+  {
+   "own": {
+    "via": "",
+    "wins": false
+   },
+   "text": "Signed in in your home",
+   "title": "Codex's own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it."
+  }
+ ],
+ "accessTokenWho": "An at-… token is a ChatGPT workspace access token, for ChatGPT Business and Enterprise: a member makes one on the workspace admin console's Access tokens page, once the workspace's owner allows them; it lasts as long as the owner's policy says. A Plus or Pro account signs in with ChatGPT instead."
 }

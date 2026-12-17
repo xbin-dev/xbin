@@ -616,14 +616,21 @@ public struct AgentInfo: Sendable, Hashable {
 }
 
 /// The agent says it is signed out: offer a one-tap sign-in running
-/// `command` in a terminal that shares the agent's home.
+/// `command` in a terminal that shares the agent's home — or, where
+/// `device` rides it (`login.device`: the provider's device-code sign-in,
+/// Codex's "Sign in with ChatGPT", that this session's adapter can run
+/// now), that one first. `device` is the catalog's description alone
+/// (method, label, page, ttl, warn, enable): the page and the code reach
+/// the person only in the answer to their own POST …/signin/device.
 public struct LoginNeeded: Sendable, Hashable {
     public var provider: String
     public var command: String
+    public var device: JSONValue?
 
-    public init(provider: String, command: String) {
+    public init(provider: String, command: String, device: JSONValue? = nil) {
         self.provider = provider
         self.command = command
+        self.device = device
     }
 }
 
@@ -681,7 +688,8 @@ public struct StatusUpdate: Sendable, Hashable {
             agent = AgentInfo(name: a["name"]?.string ?? "", version: a["version"]?.string ?? "", title: a["title"]?.string)
         }
         if let l = d["login"], l["needed"]?.truthy == true {
-            login = LoginNeeded(provider: l["provider"]?.string ?? "", command: l["command"]?.string ?? "")
+            let d = l["device"].flatMap { $0.object == nil ? nil : $0 }
+            login = LoginNeeded(provider: l["provider"]?.string ?? "", command: l["command"]?.string ?? "", device: d)
         }
         usage = Usage(json: d["usage"])
         title = d["title"]?.string.flatMap { $0.isEmpty ? nil : $0 }

@@ -262,6 +262,7 @@ open class XCUIApplication: XCUIElement {
     open func open(_ url: URL) {}
     public enum State: UInt, Sendable { case unknown, notRunning, runningBackgroundSuspended = 2, runningBackground, runningForeground }
     open var state: State { .unknown }
+    open func wait(for state: State, timeout: TimeInterval) -> Bool { false }
 }
 
 @MainActor
@@ -292,3 +293,12 @@ public func XCTAssertLessThanOrEqual<T: Comparable>(_ expression1: @autoclosure 
                                                     _ message: @autoclosure () -> String = "", file: StaticString = #filePath, line: UInt = #line) {}
 public func XCTAssertNil(_ expression: @autoclosure () throws -> Any?, _ message: @autoclosure () -> String = "",
                          file: StaticString = #filePath, line: UInt = #line) {}
+
+/// XCTest's expected failures (Xcode 12.5+): the non-block form covers the rest of the test.
+open class XCTExpectedFailure {
+    open class Options {
+        public init() {}
+        open var isStrict: Bool = true
+    }
+}
+public func XCTExpectFailure(_ failureReason: String? = nil, options: XCTExpectedFailure.Options = XCTExpectedFailure.Options()) {}

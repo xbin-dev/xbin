@@ -162,9 +162,14 @@ final class XbinTileRestoreManagerTests: XCTestCase {
         XCTAssertFalse(grantedAfterDelete, "the delete revoked the grant")
 
         // Settings → Deleted tiles: her record, Restore alone (from Home: the tile was found in All tiles)
+        // (Home still held findTile's query — the deleted tile's path — so it listed only matches, none now: Settings,
+        // one of Home's own rows, wasn't there; 2026-12-17, mgr-01b. A launch again starts Home without a query.)
+        e.app.terminate()
+        e.launch()
+        e.ensureWorkspace()
         e.goHome()
         let settings = e.app.buttons["Settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 30))
+        XCTAssertTrue(e.revealInList(settings), "Home's Settings")
         settings.tap()
         let deletedRow = button(e, "settings-deleted-tiles")
         XCTAssertTrue(e.revealInList(deletedRow), "Settings → Deleted tiles")

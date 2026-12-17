@@ -33,7 +33,8 @@ public final class UIImage: Sendable {
 @MainActor public final class UIPasteboard {
     public static let general = UIPasteboard()
     public var string: String?
-    public func setItems(_ items: [[String: Any]], options: [String: Any] = [:]) {}
+    public struct OptionsKey: Hashable, Sendable { public static let localOnly = OptionsKey(), expirationDate = OptionsKey() }
+    public func setItems(_ items: [[String: Any]], options: [OptionsKey: Any] = [:]) {}
 }
 public enum UIKeyboardType: Int, Sendable { case `default`, decimalPad, emailAddress, URL, webSearch, numberPad }
 public struct UITextContentType: Sendable, Hashable { public static let password = UITextContentType(), emailAddress = UITextContentType(), URL = UITextContentType() }

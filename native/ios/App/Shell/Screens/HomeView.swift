@@ -29,11 +29,14 @@ struct HomeView: View {
     var body: some View {
         List {
             if !query.isEmpty {
+                let found = workspace.catalog.search(query)
                 Section {
-                    ForEach(workspace.catalog.search(query)) {
+                    ForEach(found) {
                         TileRow(workspace: workspace, tile: $0, caption: $0.parent, pick: open)
                     }
                 }
+                // nothing matches (a tile just deleted from these results, a typo): said, not an empty page
+                if found.isEmpty { ContentUnavailableView.search(text: query).listRowBackground(Color.clear) }
             } else {
                 Section {
                     NeedsYouRow(workspace: workspace)
