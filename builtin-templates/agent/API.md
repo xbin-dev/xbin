@@ -1846,7 +1846,7 @@ Tools (all need `subagents` on and depth below `maxDepth`):
 
 | tool | what it does |
 |---|---|
-| `subagent_spawn {task, label?, wait?, timeout_s?, after?, system?, harness?, harness_mode?}` | start a subagent. `wait:true` (default) waits for its answer — several in one step run in parallel, and their answers land in call order in one step. Past `timeout_s` (default `subagentTimeout`) the wait ends with a progress digest and the subagent **moves to the background**; its answer arrives later. `wait:false` starts it in the background at once. `after:[ids]` starts it once those runs settled, with their results in its first message. `harness` starts a **coding agent** instead (§Coding agents, "The agent's coding agents") |
+| `subagent_spawn {task, label?, wait?, timeout_s?, after?, system?, files?, harness?, harness_mode?}` | start a subagent. `files` gives it session files of yours (**Giving a subagent session files**, below). `wait:true` (default) waits for its answer — several in one step run in parallel, and their answers land in call order in one step. Past `timeout_s` (default `subagentTimeout`) the wait ends with a progress digest and the subagent **moves to the background**; its answer arrives later. `wait:false` starts it in the background at once. `after:[ids]` starts it once those runs settled, with their results in its first message. `harness` starts a **coding agent** instead (§Coding agents, "The agent's coding agents") |
 | `subagent_wait {ids, mode?, timeout_s?}` | wait for background subagents: `all` or `any`; answers for the settled, digests for the rest |
 | `subagent_status {ids?}` | phase, elapsed time, model calls, its latest tool summaries, pending approval, queued messages |
 | `subagent_result {id, offset?, limit?}` | page through a long answer |
@@ -1883,6 +1883,70 @@ outlives the tree that made it).
 Every `subagent_*` id resolves through the caller's **own subtree**. That
 scoping is the security boundary: an unscoped id would let a web-lane run read
 a private-lane result by guessing.
+
+### Giving a subagent session files
+
+A subagent starts with session files of its own, empty — unless the spawn
+gives it some (D357, `files_give.go`, `files_grant.go`). `files` is a list of
+`{path, mode}`; `path` is a session file or folder (`docs/`, `report.md`), and:
+
+| mode | what the subagent gets |
+|---|---|
+| `ro` | **your** files under that path, read-only: it reads them as they are now and as they change |
+| `rw` | the same, and it writes there too: what it writes **is** your file, so you see it at once — give it a folder for its output (`out/`) |
+| `copy` | a snapshot written into its own files at its start; later changes on either side stay there (you don't see its edits) |
+
+```json
+{"task": "Write the report from docs/ into out/report.md",
+ "files": [{"path": "docs/", "mode": "ro"}, {"path": "out/", "mode": "rw"}]}
+```
+
+- **What isn't named isn't there.** Its own files and what it was given are
+  all it sees; reading anything else of yours is a miss that says what it
+  was given. It is told what it got at the end of its task, and its
+  `file_list` and the file tools' index mark a shared file `parent's,
+  read-only` / `parent's, read-write`. Everything else it writes stays its
+  own (as before: you don't see those).
+- **Same key, same file.** A shared path names the same file on both runs,
+  so every file tool, the REPL's `files.*`, `render_html`, the doc tools,
+  `sandbox_upload` and the file routes (`GET /runs/{child}/file|files|raw|dl`)
+  reach it through the grant — a report the subagent renders from `out/`, and
+  its links, open for the person on its run or yours. A binary file is
+  shared by reference (its object), never duplicated. A version a subagent
+  writes into your files records it (`written by file_write of subagent #7`).
+- **Refusals that teach.** A write under a read-only path is refused, naming
+  the paths it may write. Paths are session keys, normalized (`./` and a
+  trailing `/` dropped, `session:` accepted): a leading `/`, `~`, `..`, a
+  sandbox path or the whole store (`.`) is refused; a path named twice, or a
+  copy overlapping another entry, too. `ro` and `copy` need the path to
+  exist; `rw` doesn't (an output folder).
+- **One writer at a time.** While a subagent given a path `rw` is live
+  (running, parked, sleeping — not answered, finished, failed or cancelled,
+  and not one waiting on `after:[…]`), it alone writes there: the parent, a
+  sibling or a person's edit through the files route is refused with who
+  holds it, and a new `rw` grant overlapping it is refused at the spawn (give
+  each subagent its own folder, or chain it with `after`). Reads are never
+  blocked. Each write is one transaction, so a subagent cancelled or failing
+  mid-way leaves whole versions only; the version a write replaced is kept
+  (`file_diff`).
+- **Nesting only narrows.** A subagent passes on only what it sees, resolved
+  to the run that really holds the files: a path it was given read-only can
+  be passed on read-only or copied, never `rw`; a folder holding its own
+  grants passes them on no wider than it has them.
+- **Copies are bounded.** At most 48 files, 512 KiB of text and 64 MiB of
+  attachments per spawn (each attachment's object is duplicated); a copy over
+  that is refused whole, pointing at `ro`. Up to 32 entries.
+- **Coding agents.** A coding agent spawned with `harness` works on the
+  sandbox's files and has no session-file tools: `files` is refused there;
+  `sandbox_upload` puts session files into the sandbox first. A subagent of
+  a sandbox class shares the parent's sandbox (`/work`) as before; `files` is
+  about its session files only.
+- **The link says what was given.** The spawn's journal step and the link
+  view (`GET /runs/{id}` links, the stream's `link` events) carry `files:
+  [{path, mode, dir?, files?}]` (`files`: how many a copy wrote); both views
+  draw it beside the subagent's card ("3 files copied", "docs/ read-only",
+  "out/ read-write"). Older templates ignore it; a spawn without `files` is
+  unchanged.
 
 ## Loop & tools
 

@@ -65,6 +65,20 @@ type fileSource struct {
 	ETag    string `json:"etag,omitempty"`    // its etag when copied (sandbox)
 	Target  string `json:"target,omitempty"`  // the page (browser)
 	AtMs    int    `json:"atMs,omitempty"`    // the moment after its load (browser)
+	// Run is the subagent that wrote it into its parent's files through a
+	// read-write grant, or (kind parent) the run a copy was taken from (D357).
+	Run int64 `json:"run,omitempty"`
+}
+
+// byRun is src as written by run into owner's files: the same, naming the
+// subagent when it isn't the owner (D357).
+func byRun(src *fileSource, run, owner int64) *fileSource {
+	if src == nil || run == owner {
+		return src
+	}
+	c := *src
+	c.Run = run
+	return &c
 }
 
 func (s *fileSource) encode() string {
@@ -98,7 +112,12 @@ func (s *fileSource) words() string {
 	}
 	switch s.Kind {
 	case "tool":
+		if s.Run != 0 {
+			return fmt.Sprintf("written by %s of subagent #%d", orStr(s.Tool, "a tool"), s.Run)
+		}
 		return "written by " + orStr(s.Tool, "a tool")
+	case "parent":
+		return "copied from your parent's " + s.Path + " when you started"
 	case "sandbox":
 		w := fmt.Sprintf("copied from the sandbox %q: %s", orStr(s.Box, s.Sandbox), s.Path)
 		if s.ETag != "" {
@@ -255,6 +274,7 @@ func (d *DB) dropVersions(runID int64, path string) []string {
 // fileVersions lists a file's earlier versions, newest first, without their
 // content.
 func (d *DB) fileVersions(runID int64, path string) []*ReplFile {
+	runID, _ = d.fileHome(runID, path) // a shared file's are its owner's (D357)
 	rows, err := d.q.Query(`SELECT version, bytes, mime, blob, sha256, source, parent, updated FROM repl_file_versions
 		WHERE run_id=? AND path=? ORDER BY version DESC`, runID, path)
 	if err != nil {
@@ -283,13 +303,15 @@ func (d *DB) fileVersion(runID int64, path string, v int) (*ReplFile, error) {
 	if v <= 0 || v == cur.Version {
 		return cur, nil
 	}
+	asked := runID
+	runID, _ = d.fileHome(runID, path) // a shared file's are its owner's (D357)
 	f := &ReplFile{Path: path, Version: v}
 	var src string
 	err = d.q.QueryRow(`SELECT content, bytes, mime, blob, sha256, source, parent, updated FROM repl_file_versions
 		WHERE run_id=? AND path=? AND version=?`, runID, path, v).Scan(&f.Content, &f.Bytes, &f.Mime, &f.Blob, &f.SHA256, &src, &f.Parent, &f.Updated)
 	if err != nil {
 		var have []string
-		for _, e := range d.fileVersions(runID, path) {
+		for _, e := range d.fileVersions(asked, path) {
 			have = append(have, fmt.Sprintf("v%d", e.Version))
 		}
 		return nil, fmt.Errorf("%s has no v%d kept (it is at v%d; earlier ones kept: %s)", path, v, cur.Version, orStr(strings.Join(have, ", "), "none"))
@@ -314,8 +336,14 @@ func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data
 	if len(data) > maxBinaryFileBytes {
 		return nil, nil, false, errTooLarge
 	}
+	// where it lives: a subagent's shared path is its parent's row (D357)
+	asked := runID
+	if runID, err = ag.db.writeHome(runID, p); err != nil {
+		return nil, nil, false, err
+	}
+	src = byRun(src, asked, runID)
 	sum := shaHex(data)
-	cur, curErr := ag.db.replFile(runID, p)
+	cur, curErr := ag.db.replFileAt(runID, p)
 	if curErr == nil && ag.fileSHA(ctx, cur) == sum {
 		if src != nil { // where it is up to date with now
 			_, _ = ag.db.q.Exec(`UPDATE repl_files SET sha256=?, source=?, meta_ver=version WHERE run_id=? AND path=? AND version=?`,
@@ -334,7 +362,7 @@ func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data
 		prev = cur
 	}
 	if text && (curErr != nil || !cur.Binary) {
-		if f, err = ag.db.replPutFileSrc(runID, p, string(data), 0, src); err != nil {
+		if f, err = ag.db.replPutFileAt(runID, p, string(data), 0, src); err != nil {
 			return nil, nil, false, err
 		}
 		_, _ = ag.db.q.Exec(`UPDATE repl_files SET mime=? WHERE run_id=? AND path=?`, m, runID, p)
@@ -355,7 +383,7 @@ func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data
 		return nil, nil, false, err
 	}
 	if curErr != nil { // a new binary file
-		if f, err = ag.db.replPutBinarySrc(runID, p, m, len(data), blob, sum, src); err != nil {
+		if f, err = ag.db.replPutBinaryAt(runID, p, m, len(data), blob, sum, src); err != nil {
 			return fail(err)
 		}
 		ag.blobCache.put(blob, data)
@@ -401,7 +429,7 @@ func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data
 	if blob != "" {
 		ag.blobCache.put(blob, data)
 	}
-	f, err = ag.db.replFile(runID, p)
+	f, err = ag.db.replFileAt(runID, p)
 	return f, prev, false, err
 }
 

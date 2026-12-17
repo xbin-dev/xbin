@@ -58,12 +58,15 @@ func subagentToolSpecs(cfg Config, depth int) []toolSpec {
 	}
 	bg := cfg.feature("workflow")
 	spawnProps := map[string]any{
-		"task":      strProp("the complete, self-contained task — the subagent starts BLANK: it cannot see this conversation, your memory or your files, so include every id, name, date and constraint, and the shape and size of answer you want back"),
+		"task":      strProp("the complete, self-contained task — the subagent starts BLANK: it cannot see this conversation, your memory or your files (but the ones you give it), so include every id, name, date and constraint, and the shape and size of answer you want back"),
 		"label":     strProp("short name shown in the session, e.g. 'vendor pricing'"),
 		"timeout_s": intProp(fmt.Sprintf("how long to wait for the answer before it moves to the background (default %d, 30–3600)", cfg.subagentTimeout())),
 		"system":    strProp("optional system-prompt override for the subagent; it cannot change the capability lane"),
 	}
 	sandboxSpawnProps(cfg, spawnProps) // {sandbox, cwd} (sandbox_move.go)
+	if givesFiles(cfg) {
+		spawnProps["files"] = filesSpawnProp() // its session files (files_give.go, D357)
+	}
 	desc := "Start a subagent on a focused task in its own fresh context and wait for its answer. Emit several in one step to run them in parallel. " +
 		"If it takes longer than timeout_s it moves to the background: you get a progress digest now and its answer later as a message."
 	if harnessSpawnProps(cfg, spawnProps) { // {harness, harness_mode} (harness_spawn.go)
@@ -266,6 +269,23 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 	if err != nil {
 		return "", err
 	}
+	// the session files it is given (files_give.go, D357): worked out — and
+	// a copy's objects stored — before the transaction
+	give, err := parseGive(args["files"], sandboxToolsOn(cfg))
+	if err != nil {
+		return "", err
+	}
+	if len(give) > 0 && coder != nil {
+		return "", fmt.Errorf("files: a coding agent works on the sandbox's files and can't see session files — " +
+			"copy them in first (sandbox_upload) and name their sandbox paths in its task")
+	}
+	if len(give) > 0 && !givesFiles(cfg) {
+		return "", fmt.Errorf("files: this agent has no session files to give")
+	}
+	plan, err := e.ag.planFiles(ctx, run.ID, give, after)
+	if err != nil {
+		return "", err
+	}
 	label := strings.TrimSpace(str(args["label"]))
 	title := label
 	if title == "" {
@@ -315,6 +335,9 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 		if _, err := t.addMessage(&Message{RunID: childID, Role: "system", Content: child.System}); err != nil {
 			return err
 		}
+		if err := plan.apply(t, childID); err != nil {
+			return err
+		}
 		if coder != nil {
 			// a coding agent's task is its first prompt: its user row and the
 			// ledger's entry are written as it is delivered (harness_pass.go)
@@ -323,7 +346,7 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 			}
 			e.emitInbox(t, root, childID)
 		} else {
-			tm := &Message{RunID: childID, Role: "user", Content: task}
+			tm := &Message{RunID: childID, Role: "user", Content: task + plan.words(true)}
 			if _, err := t.addMessage(tm); err != nil {
 				return err
 			}
@@ -352,6 +375,9 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 		if coder != nil {
 			step["harness"] = coder.prov.ID
 		}
+		if plan != nil {
+			step["files"] = plan.grants
+		}
 		e.emitStep(t, root, t.journal(run.ID, "spawn", step))
 		if wait {
 			if ok, _ := t.setToolPlaceholder(run.ID, tc.ID, fmt.Sprintf("(waiting for subagent #%d…)", childID)); ok {
@@ -366,6 +392,7 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 		return nil
 	})
 	if err != nil {
+		plan.drop(e.ag)
 		return "", err
 	}
 	ts.spawnedThisStep++
@@ -378,6 +405,9 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 	}
 	if len(after) > 0 {
 		msg += fmt.Sprintf(" (it starts after %s finish, with their results)", idList(idsOf(after)))
+	}
+	if w := plan.words(false); w != "" {
+		msg += "; " + w
 	}
 	return msg, nil
 }
