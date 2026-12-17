@@ -1,0 +1,224 @@
+#if canImport(UIKit)
+import UIKit
+#endif
+import XCTest
+
+/// "Diagnose context" in the app (D355) and the capture switch (D354),
+/// against the e2e xbind (its fake agent: a session xbind serves no model
+/// requests for, so the debugger draws its event log — "as xbind saw it
+/// over ACP"):
+/// - test01: a tile agent session's tab menu opens the debugger on that
+///   session — on an iPhone its compact sheet first, "Open the full
+///   debugger" one tap further; on an iPad the web debugger at once, on
+///   `/xbin/trace#s=<session>` — and Done leaves it, back where it was;
+/// - test02: the agent screen's ⋯ has the same entry; a past session's
+///   screen (read-only) has it too, on `#h=`;
+/// - test03: Settings → Coding agents: the switch is on by default; off
+///   offers "Delete them" (which deletes, said in the web's words) or "Keep
+///   them"; on again removes the key; an admin's workspace switch sets the
+///   connector's sessions.keep — each checked on the server;
+/// - test04 (with the workspace agent, XBIN_E2E_WSAGENT=1): the shield's
+///   Diagnose context opens the agent's own page in debug mode on the
+///   conversation on screen, and Done leaves it.
+/// Shots: `diag-NN-<what>.png`.
+final class XbinDiagnoseTests: XCTestCase {
+    static let tile = "apps/welcome"
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        try XCTSkipIf(E2EServer.fromEnvironment() == nil,
+                      "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
+    }
+
+    @MainActor private func launch() throws -> E2E {
+        let e = try E2E(self)
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        return e
+    }
+
+    @MainActor private func any(_ e: E2E, _ id: String) -> XCUIElement { e.app.descendants(matching: .any).matching(identifier: id).firstMatch }
+
+    @MainActor private var pad: Bool {
+        #if canImport(UIKit)
+        return UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        return false
+        #endif
+    }
+
+    /// The entry, in whatever menu is open.
+    @MainActor private func tapDiagnose(_ e: E2E, file: StaticString = #filePath, line: UInt = #line) {
+        let item = e.app.buttons["Diagnose context"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "Diagnose context in the menu", file: file, line: line)
+        item.tap()
+    }
+
+    /// The debugger is up: on an iPhone the compact sheet, then the full one
+    /// a tap further; on an iPad the full one. Then Done, and it is gone.
+    @MainActor private func throughDebugger(_ e: E2E, shot name: String, file: StaticString = #filePath, line: UInt = #line) {
+        if !pad {
+            let full = e.app.buttons.matching(identifier: "trace-open-full").firstMatch
+            XCTAssertTrue(full.waitForExistence(timeout: 20), "the compact sheet's Open the full debugger", file: file, line: line)
+            // the sheet says what xbind holds of it: for the fake agent, nothing but its event log
+            let said = e.first(of: [any(e, "trace-failed"), any(e, "trace-truth")], timeout: 30)
+            XCTAssertNotNil(said, "the sheet says what xbind holds", file: file, line: line)
+            e.shot("diag-\(name)-sheet")
+            full.tap()
+        }
+        let done = e.app.buttons.matching(identifier: "trace-done").firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 20), "the full debugger's Done", file: file, line: line)
+        let web = any(e, "trace-web")
+        XCTAssertTrue(web.waitForExistence(timeout: 20), "the debugger's page", file: file, line: line)
+        // the page itself (xbind's /xbin/trace): its own heading, read in the web view
+        XCTAssertTrue(e.app.webViews.staticTexts["Diagnose context"].waitForExistence(timeout: 45)
+                      || e.app.staticTexts["Diagnose context"].exists, "the debugger's page loaded", file: file, line: line)
+        e.shot("diag-\(name)-full")
+        done.tap()
+        XCTAssertTrue(e.until(10) { !done.exists }, "Done leaves the debugger", file: file, line: line)
+    }
+
+    /// D355: a tab's long press → Diagnose context.
+    @MainActor
+    func test01TabMenuOpensTheDebugger() async throws {
+        let s = try XCTUnwrap(E2EServer.fromEnvironment())
+        addTeardownBlock { for x in (try? await s.sessions(cwd: Self.tile)) ?? [] where x.provider == "fake" { await s.end(x.id) } }
+        let e = try launch()
+        e.newSession(Self.tile, "Agent")
+        await e.eventually("a fake agent session on \(Self.tile)", timeout: 60) {
+            try await s.sessions(cwd: Self.tile).contains { $0.provider == "fake" }
+        }
+        let tab = e.sessionTabs.matching(NSPredicate(format: "label CONTAINS %@", "agent")).firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), "the agent's tab")
+        tab.press(forDuration: 1.2)
+        e.shot("diag-01-tab-menu")
+        tapDiagnose(e)
+        throughDebugger(e, shot: "02-tab")
+        XCTAssertTrue(tab.waitForExistence(timeout: 10), "back on the sessions screen, the tab still there")
+    }
+
+    /// D355: the agent screen's ⋯, live and past.
+    @MainActor
+    func test02AgentScreenMenu() async throws {
+        let s = try XCTUnwrap(E2EServer.fromEnvironment())
+        addTeardownBlock { for x in (try? await s.sessions(cwd: Self.tile)) ?? [] where x.provider == "fake" { await s.end(x.id) } }
+        let e = try launch()
+        e.newSession(Self.tile, "Agent")
+        await e.eventually("a fake agent session", timeout: 60) { try await s.sessions(cwd: Self.tile).contains { $0.provider == "fake" } }
+        let composer = e.element("Message the agent", in: e.app.textViews)
+        XCTAssertTrue(composer.waitForExistence(timeout: 60), "its composer")
+        let more = e.app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "More", "ellipsis.circle")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "the agent's ⋯")
+        more.tap()
+        tapDiagnose(e)
+        throughDebugger(e, shot: "03-agent-menu")
+        // the session ends: its tab is a past one, read-only, and its ⋯ still diagnoses it (#h=)
+        for x in try await s.sessions(cwd: Self.tile) where x.provider == "fake" { await s.end(x.id) }
+        let tab = e.sessionTabs.matching(NSPredicate(format: "label CONTAINS %@", "ended")).firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), "the tab says the session ended")
+        tab.press(forDuration: 1.2)
+        tapDiagnose(e)
+        throughDebugger(e, shot: "04-ended")
+    }
+
+    /// D354: the capture switch and its delete offer; the admin's switch.
+    @MainActor
+    func test03CaptureSwitch() async throws {
+        let s = try XCTUnwrap(E2EServer.fromEnvironment())
+        let prefs = { () async throws -> [String: Any] in
+            (try JSONSerialization.jsonObject(with: try await s.send("GET", "/api/xbin/agent/prefs")) as? [String: Any]) ?? [:]
+        }
+        let config = { () async throws -> [String: Any] in
+            (try JSONSerialization.jsonObject(with: try await s.send("GET", "/api/xbin/llm/config")) as? [String: Any]) ?? [:]
+        }
+        _ = try await s.send("PUT", "/api/xbin/agent/prefs", json: ["keepRequests": NSNull()])
+        let wsKeep = ((try? await config())?["sessions"] as? [String: Any])?["keep"] as? Bool
+        addTeardownBlock {
+            _ = try? await s.send("PUT", "/api/xbin/agent/prefs", json: ["keepRequests": NSNull()])
+            if let wsKeep { _ = try? await s.send("PUT", "/api/xbin/llm/config", json: ["sessions": ["keep": wsKeep]]) }
+        }
+        let e = try launch()
+        let settings = e.app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30))
+        settings.tap()
+        let row = e.app.buttons.matching(identifier: "settings-coding-agents").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        row.tap()
+        let sw = e.app.switches.matching(identifier: "keep-requests").firstMatch
+        XCTAssertTrue(sw.waitForExistence(timeout: 30), "the capture switch")
+        for _ in 0..<10 where !e.hittableInWindow(sw) { e.app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(any(e, "keep-requests-about").label.hasPrefix("What Codex, OpenCode"), "the web's words")
+        if wsKeep == false {
+            XCTAssertFalse(sw.isEnabled, "the workspace keeps none: off, and it says why")
+        } else {
+            XCTAssertEqual(sw.value as? String, "1", "on by default, preselected")
+            e.shot("diag-05-keep-on")
+            sw.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            await e.eventually("keepRequests false on the server", timeout: 15) { try await prefs()["keepRequests"] as? Bool == false }
+            let del = e.app.buttons.matching(identifier: "keep-requests-delete").firstMatch
+            let keep = e.app.buttons.matching(identifier: "keep-requests-leave").firstMatch
+            XCTAssertTrue(del.waitForExistence(timeout: 10) && keep.exists, "off offers Delete them or Keep them")
+            XCTAssertEqual(del.label, "Delete them")
+            XCTAssertEqual(keep.label, "Keep them")
+            e.shot("diag-06-keep-off-offer")
+            del.tap()
+            let said = any(e, "keep-requests-said")
+            XCTAssertTrue(said.waitForExistence(timeout: 15), "what the delete came to")
+            XCTAssertEqual(said.label, "Deleted. Nothing your agent sessions sent their models is kept now.")
+            XCTAssertFalse(del.exists, "the offer goes")
+            e.shot("diag-07-keep-deleted")
+            sw.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            await e.eventually("keepRequests back to the default", timeout: 15) {
+                let k = try await prefs()["keepRequests"]
+                return k == nil || k is NSNull || (k as? Bool) == true
+            }
+        }
+        // the admin's switch, where the account is a workspace admin
+        let ws = e.app.switches.matching(identifier: "keep-requests-workspace").firstMatch
+        if wsKeep != nil, ws.waitForExistence(timeout: 5) {
+            for _ in 0..<10 where !e.hittableInWindow(ws) { e.app.swipeUp(velocity: .slow) }
+            let before = ws.value as? String
+            ws.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            let want = before != "1"
+            await e.eventually("sessions.keep \(want) on the server", timeout: 15) {
+                ((try await config())["sessions"] as? [String: Any])?["keep"] as? Bool == want
+            }
+            e.shot("diag-08-keep-workspace")
+        }
+    }
+
+    /// D355: the workspace agent's shield.
+    @MainActor
+    func test04WorkspaceAgentShield() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["XBIN_E2E_WSAGENT"] != "1",
+                      "XBIN_E2E_WSAGENT unset: the e2e xbind has no workspace agent (e2e-xbind.sh)")
+        let e = try E2E(self)
+        _ = try await e.server.wsPrepare("E2E diagnose")
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.wsOpen()
+        let menu = e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch
+        e.expect(menu, 30, "the shield")
+        // the view tells the chrome which conversation is on screen once it drew it
+        var found = false
+        for _ in 0..<10 {
+            menu.tap()
+            if e.app.buttons["Diagnose context"].waitForExistence(timeout: 3) { found = true; break }
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap() // close the menu
+            _ = e.until(2) { false }
+        }
+        XCTAssertTrue(found, "Diagnose context in the shield")
+        e.shot("diag-09-shield")
+        e.app.buttons["Diagnose context"].tap()
+        let done = e.app.buttons.matching(identifier: "trace-done").firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 20), "the full debugger over the agent")
+        XCTAssertTrue(any(e, "trace-web").waitForExistence(timeout: 20))
+        _ = e.until(8) { false } // the page draws
+        e.shot("diag-10-shield-debugger")
+        done.tap()
+        XCTAssertTrue(e.until(10) { !done.exists }, "Done leaves it")
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "back on the agent")
+    }
+}
