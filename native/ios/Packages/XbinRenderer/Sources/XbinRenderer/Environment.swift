@@ -230,15 +230,24 @@ public struct XbinRenderOptions: Sendable, Equatable {
     /// D350: the clock a `time` reads (snapshots pin it); nil: the real one,
     /// redrawn as it moves.
     public var now: Date?
+    /// D348: the tree is a kept copy drawn as a still picture while its
+    /// runtime starts: what was in front, with no navigation of its own — a
+    /// `split` draws its front column (both side by side at a regular
+    /// width), a `nav` its top screen, and nothing is pushed or presented.
+    /// A kept split's or nav's own stack, nested in the app's, pushed its
+    /// kept screen onto the app's stack, where it stayed after the live view
+    /// came: inert, without the panel's bar items (XbinDuoBarTests test05).
+    public var still: Bool
 
     public init(inlineSheets: Bool = false, compact: CardSize? = nil, hostNavigation: Bool = false,
-                card: NativeCardBox? = nil, live: Bool = true, now: Date? = nil) {
+                card: NativeCardBox? = nil, live: Bool = true, now: Date? = nil, still: Bool = false) {
         self.inlineSheets = inlineSheets
         self.compact = compact ?? card.map { $0.span <= 2 ? .small : .wide }
         self.hostNavigation = hostNavigation
         self.card = card
         self.live = live
         self.now = now
+        self.still = still
     }
 }
 
@@ -249,7 +258,9 @@ public struct XbinRenderOptions: Sendable, Equatable {
 final class XbinRenderContext {
     let model: XbinTreeModel
     let services: XbinServices
-    let options: XbinRenderOptions
+    /// What the view was last given (``XbinTreeView`` keeps it current: a
+    /// card drawn from its kept copy becomes live in the same view, D350).
+    var options: XbinRenderOptions
     /// The tile's images, loaded with its frame token and cached per tree.
     let images: XbinImages
 
