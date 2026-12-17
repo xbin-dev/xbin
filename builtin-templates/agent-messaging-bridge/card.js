@@ -49,7 +49,10 @@ function paint() {
   }
   native.cardState(null);
   const box = native.card ?? { span: 2, rows: 3 };
-  const rows = box.rows === 'auto' ? 8 : box.rows;
+  // the rows it lays out in: the person's, or — at a large text size — what the box it grows to holds of rows
+  // whose every line is textScale taller (grownHeight, docs/native.md §Cards): never fewer
+  const k = Number(box.textScale) > 1 ? Number(box.textScale) : 1;
+  const rows = box.rows === 'auto' ? 8 : Math.max(box.rows, Number(box.grownHeight) ? Math.floor((box.grownHeight / k + 44) / 52) : 0);
   const ph = phaseOf(c.phase, c.detail);
   // the phase in words, and — where there is room beside it — what it is connected to (two columns: the phase alone)
   const head = html`<stack axis="h" gap="xs" align="center">

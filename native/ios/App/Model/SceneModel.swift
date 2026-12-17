@@ -146,11 +146,13 @@ final class SceneModel: Identifiable {
             // tiles screen on it, for someone it shows records to — anyone else gets the admin console's page
             if case .tile(_, let tile, let fragment) = link, let id = DeletedLink.record(tile: tile, fragment: fragment),
                TileManage.seesDeleted(w.whoami) {
-                Task {
-                    // the inbox goes first: two sheets in one moment would leave the second unshown
-                    if showInbox { showInbox = false; try? await Task.sleep(nanoseconds: 700_000_000) }
-                    tileAct = .deleted(focus: id)
-                }
+                showDeleted(focus: id)
+                return
+            }
+            // …and xbind's deleted tiles page (`xbin/deleted[#deleted=<id>]`, a manager's who is no admin: D353): the
+            // same screen, on the record or the list; one it shows no records to gets the workspace
+            if case .deletedTiles(_, let id) = link {
+                if TileManage.seesDeleted(w.whoami) { showDeleted(focus: id) } else { w.open(link: .workspace(w.id), in: nav(for: w)) }
                 return
             }
             // …and so does a link to xbin's page for it (`xbin/agent`).
@@ -164,6 +166,15 @@ final class SceneModel: Identifiable {
                 return
             }
             w.open(link: link, in: nav(for: w))
+        }
+    }
+
+    /// The Deleted tiles screen, on a record when a link names one — the
+    /// inbox goes first: two sheets in one moment would leave the second unshown.
+    private func showDeleted(focus id: String?) {
+        Task {
+            if showInbox { showInbox = false; try? await Task.sleep(nanoseconds: 700_000_000) }
+            tileAct = .deleted(focus: id)
         }
     }
 

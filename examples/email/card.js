@@ -81,13 +81,16 @@ export function paintCard() {
   }
   // wide: today's events as read from apps/calendar (as many as the box
   // holds), or the grant it waits for; the password's state
-  const h = box.height ?? (Number(box.rows) || 3) * 52 - 52;
-  const fit = box.rows === 'auto' ? 8 : Math.max(1, Math.floor((h - 70) / 27));
+  // (at a large text size: the box the card grows to, grownHeight, where every line is textScale taller —
+  // docs/native.md §Cards)
+  const k = Number(box.textScale) > 1 ? Number(box.textScale) : 1;
+  const h = Number(box.grownHeight) || (box.height ?? (Number(box.rows) || 3) * 52 - 52);
+  const fit = box.rows === 'auto' ? 8 : Math.max(1, Math.floor((h - 70 * k) / (27 * k)));
   const listed = events.slice(0, fit);
   widget(html`<stack gap="s">
     <group title=${c.state === 'ok' && events.length > listed.length ? `Today in apps/calendar: ${listed.length} of ${events.length}` : 'Today in apps/calendar'}
         tone=${c.state === 'ok' ? undefined : 'warn'}>
-      ${c.state !== 'ok' ? html`<text style="footnote">${refusal(c, h >= 130)}</text>`
+      ${c.state !== 'ok' ? html`<text style="footnote">${refusal(c, h >= 130 * k)}</text>`
         : listed.length ? html`<kv rows=${listed.map((e) => ({ label: e.time || 'all day', value: e.title }))}/>`
         : html`<text style="subheadline" tone="muted">Nothing more today</text>`}
     </group>

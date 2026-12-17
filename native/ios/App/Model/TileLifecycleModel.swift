@@ -148,10 +148,11 @@ final class TileLifecycleStore {
             let res = await TilesDeletedModel.reapply(rows, in: w)
             let byKey = Dictionary(rows.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
             var lines = res.filter { !$0.ok }.map { "\(byKey[$0.key]?.words ?? $0.key): \($0.error)" }
-            lines += rows.filter { $0.kind == .admin }.map { TileDeleteSay.adminPutsBack($0.text) }
+            // what the person may not put back (xbind's verdict): an admin's, or no one's as things stand (shell-delete.js)
+            lines += rows.filter { $0.kind == .admin }.map(TileDeleteSay.leftLine)
             notices[w.id]?.removeAll { $0.id == n.id }
             let text = "\(TileDeleteWords.restoredLine(ans)) \(TileDeleteWords.reapplySummary(rows, res))."
-            let ok = res.allSatisfy(\.ok)
+            let ok = res.allSatisfy(\.ok) && !rows.contains { $0.of != nil }
             results[w.id, default: []].removeAll { $0.id == n.id }
             results[w.id, default: []].append(Result(id: n.id, ok: ok, warn: !ok, text: text, lines: lines))
             NotificationCenter.default.post(name: .xbinTileRestored, object: w.id, userInfo: ["tile": n.tile, "record": n.id])
@@ -184,7 +185,7 @@ final class TilesDeletedModel {
     private(set) var error = ""
     private(set) var busy = ""
     var note: (ok: Bool, text: String)?
-    /// A restore's offer, for its checklist (every row preselected).
+    /// A restore's offer, for its checklist (every row the person may re-apply preselected; the rest apart).
     var restored: (record: DeletedTile, answer: JSONValue, rows: [TileDeleteWords.OfferRow])?
     private(set) var now = Date().timeIntervalSince1970 * 1000
     @ObservationIgnored private var poll: Task<Void, Never>?
@@ -216,7 +217,9 @@ final class TilesDeletedModel {
 
     func stop() { poll?.cancel() }
 
-    func view(_ r: DeletedTile) -> TileDeleteWords.RecordView { TileDeleteWords.record(r.json, now: now) }
+    /// A record's acts for this person: one who is no workspace admin gets no Postpone or Wipe now (the routes are
+    /// an admin's), and Download my data where their partition data is in it (D351, D353).
+    func view(_ r: DeletedTile) -> TileDeleteWords.RecordView { TileDeleteWords.record(r.json, now: now, admin: isAdmin) }
 
     static func restore(_ id: String, tile: String, in w: WorkspaceModel) async -> Restore {
         do {

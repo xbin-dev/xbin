@@ -10,6 +10,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/push"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/term"
+	"github.com/xbin-dev/xbin/internal/users"
 )
 
 // setupPush starts the push plane (plans/native.md §14, internal/push):
@@ -46,8 +47,7 @@ func (st *State) setupPush(srv *server.Server) error {
 			if userStore == nil {
 				return push.Account{}
 			}
-			u, ok := userStore.Get(user)
-			return push.Account{Exists: ok, Disabled: ok && u.Disabled, Created: u.Created}
+			return pushAccount(userStore.Get(user))
 		},
 		// a registration made by a login other than the device's own session
 		// goes with that login (logout, expiry, sign-out-everywhere, rotation)
@@ -225,4 +225,15 @@ func (st *State) setupPush(srv *server.Server) error {
 	srv.RegisterAPI("POST /notify", ps.NotifyHandler(st.held))
 	srv.RegisterAPI("POST /notify/resolve", ps.ResolveHandler(st.held))
 	return nil
+}
+
+// pushAccount is a user as the push plane reads it: none for one that isn't
+// there — a deleted account's notice (a wipe telling the tile's managers at
+// its delete, one of them deleted since) must not read the missing record:
+// that nil dereference took xbind down (the e2e run of 2026-12-17).
+func pushAccount(u *users.User, ok bool) push.Account {
+	if !ok || u == nil {
+		return push.Account{}
+	}
+	return push.Account{Exists: true, Disabled: u.Disabled, Created: u.Created}
 }

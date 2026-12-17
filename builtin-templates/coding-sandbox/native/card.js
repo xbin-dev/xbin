@@ -53,13 +53,15 @@ function power(s) {
 const facts = (list) => html`<kv rows=${list.map((s) => ({ label: s.name, value: s.state === 'error' && s.detail ? `error: ${s.detail}` : word(s),
   tone: stateTone(s.state), action: { open: `mine=${s.id}` } }))}/>`;
 
-// room: how many facts fit in the box's height under what is drawn already
-// (a fact is about 27 pt; the box is the one the person chose — larger text
-// grows the card, not the box)
+// room: how many facts fit in the card's height under what is drawn already
+// (a fact is about 27 pt, `used` in points at the default text size): at a
+// larger text size the box the card grows to (grownHeight), where every line
+// is textScale taller — docs/native.md §Cards
 const ROW = 27, GAP = 8;
 function room(box, used) {
-  const h = box.height ?? ((box.rows === 'auto' ? 8 : box.rows) * 52 - 8 - 28 - 16);
-  return Math.max(0, Math.floor((h - used) / ROW));
+  const k = Number(box.textScale) > 1 ? Number(box.textScale) : 1;
+  const h = Number(box.grownHeight) || (box.height ?? ((box.rows === 'auto' ? 8 : box.rows) * 52 - 8 - 28 - 16));
+  return Math.max(0, Math.floor((h - used * k) / (ROW * k)));
 }
 
 function paint() {

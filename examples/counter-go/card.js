@@ -46,7 +46,10 @@ export function paintCard() {
   if (!native.supports('cards')) { classic(); return; }
   if (!s) { widget(html`<grid columns="2"><skeleton kind="stat"/><skeleton kind="chart"/></grid>`); return; }
   const box = native.card ?? (native.widgetSize === 'wide' ? { span: 4, rows: 3 } : { span: 2, rows: 3 });
-  const rows = box.rows === 'auto' ? 8 : box.rows;
+  // the rows it lays out in: the person's, or — at a large text size — what the box it grows to holds of rows
+  // whose every line is textScale taller (grownHeight, docs/native.md §Cards): never fewer
+  const k = Number(box.textScale) > 1 ? Number(box.textScale) : 1;
+  const rows = box.rows === 'auto' ? 8 : Math.max(box.rows, Number(box.grownHeight) ? Math.floor((box.grownHeight / k + 44) / 52) : 0);
   const recent = s.history.map((h) => h.count).reverse();
   // the delta's line only where the card has room for it (two rows hold the count and +1 alone)
   const moved = rows >= 3 && s.history.length > 0;

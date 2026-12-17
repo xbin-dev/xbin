@@ -134,8 +134,11 @@ export function paintCard() {
   // wide: the next event, then the later ones — as many lines as the box
   // holds (28 pt a line under the next event and the buttons), each
   // opening its day — then the acts and how many more there are
-  const h = box.height ?? (Number(box.rows) || 3) * 52 - 52;
-  const fit = auto ? 6 : Math.max(0, Math.floor((h - 92) / 28));
+  // (at a large text size: the box the card grows to, grownHeight, where every line is textScale taller —
+  // docs/native.md §Cards: more of the later ones where it grew, none clipped)
+  const k = Number(box.textScale) > 1 ? Number(box.textScale) : 1;
+  const h = Number(box.grownHeight) || (box.height ?? (Number(box.rows) || 3) * 52 - 52);
+  const fit = auto ? 6 : Math.max(0, Math.floor((h - 92 * k) / (28 * k)));
   const listed = rest.slice(0, fit);
   const left = rest.length - listed.length;
   const schedule = native.supports('agenda')

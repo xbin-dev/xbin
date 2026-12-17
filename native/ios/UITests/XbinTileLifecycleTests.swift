@@ -20,7 +20,9 @@ import XCTest
 ///   it by its words (the dismissed pref's `notices`), for good;
 /// - test06 (with the workspace agent): a notification's link
 ///   `xbin/agent#c=<conversation>` opens the agent's view on that
-///   conversation — one made after the view read its list too.
+///   conversation — one made after the view read its list too;
+/// - test07: Disable… asks first (Cancel changes nothing), then switches
+///   the tile off.
 /// Shots: `life-NN-<what>.png`.
 final class XbinTileLifecycleTests: XCTestCase {
     override func setUpWithError() throws {
@@ -58,6 +60,13 @@ final class XbinTileLifecycleTests: XCTestCase {
             }
         }
         return path
+    }
+
+    /// A tile's lifecycle state as GET /components says it (absent: enabled; nil: not listed).
+    private static func state(_ s: E2EServer, _ tile: String) async throws -> String? {
+        let list = try JSONSerialization.jsonObject(with: await s.send("GET", "/api/xbin/components")) as? [[String: Any]] ?? []
+        guard let c = list.first(where: { ($0["path"] as? String) == tile }) else { return nil }
+        return c["state"] as? String ?? "enabled"
     }
 
     private static func record(_ s: E2EServer, _ tile: String) async throws -> [String: Any]? {
@@ -230,10 +239,16 @@ final class XbinTileLifecycleTests: XCTestCase {
             try XCTSkipUnless(log.contains("\"info\":true"), "this session's log holds no info notice to hide (\(which == 0 ? "xbin Agent" : "the fake"))")
             XCTFail("the log holds an info notice the app doesn't offer to hide")
         }
-        let words = any(e, "agent-notice").label
+        // the notice that has the × (a session shows more than one info line now — its home, its model calls: the ×
+        // query met the next line's × after the first went, 2026-12-17), by its words
+        let notice = e.app.descendants(matching: .any).matching(identifier: "agent-notice").allElementsBoundByIndex
+            .first { $0.buttons.matching(identifier: "agent-notice-dismiss").firstMatch.exists }
+        let words = notice?.staticTexts.firstMatch.label ?? ""
+        XCTAssertFalse(words.isEmpty, "the dismissible line's words")
+        let line = e.app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch
         e.shot("life-09-notice")
-        x.tap()
-        XCTAssertTrue(e.until(10) { !x.exists }, "the line goes")
+        (notice?.buttons.matching(identifier: "agent-notice-dismiss").firstMatch ?? x).tap()
+        XCTAssertTrue(e.until(10) { !line.exists }, "the line goes")
         await e.eventually("the dismissal stored", timeout: 15) {
             let v = try await s.pref("dismissed") as? [String: Any]
             return !((v?["notices"] as? [String: Any]) ?? [:]).isEmpty
@@ -243,8 +258,41 @@ final class XbinTileLifecycleTests: XCTestCase {
         e.ensureWorkspace()
         e.app.open(URL(string: "xbin://\(s.authority)/agent/\(session)")!)
         XCTAssertTrue(e.element("Message the agent", in: e.app.textViews).waitForExistence(timeout: 60), "the session again")
-        XCTAssertFalse(button(e, "agent-notice-dismiss").waitForExistence(timeout: 5), "hidden for good: \(words)")
+        _ = e.until(5) { false } // its notices drawn
+        XCTAssertFalse(line.exists, "hidden for good: \(words)")
         e.shot("life-10-notice-hidden")
+    }
+
+    /// D351: Disable… asks first, in the web's words, Cancel the default; Cancel changes nothing, Disable switches
+    /// it off (it leaves the listing) — enabled again here after.
+    @MainActor
+    func test07DisableConfirmation() async throws {
+        let s = try XCTUnwrap(E2EServer.fromEnvironment())
+        let tile = try await freshTile(s, "dis")
+        addTeardownBlock { _ = try? await s.send("POST", "/api/xbin/lifecycle", json: ["component": tile, "state": "enabled"]) }
+        let e = try launch()
+        e.app.terminate(); e.launch(); e.ensureWorkspace(); e.goHome() // the catalog lists the new tile
+        let row = e.findTile(tile)
+        row.press(forDuration: 1.2)
+        let disable = e.app.buttons["Disable…"]
+        XCTAssertTrue(disable.waitForExistence(timeout: 10), "Disable… in the tile's menu (its manager)")
+        disable.tap()
+        let alert = e.app.alerts["Disable"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "the confirmation")
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Disable \(tile)? It stops now and leaves everyone's screens")).count > 0,
+                      "the web's words")
+        e.shot("life-12-disable-confirm")
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(e.until(5) { !alert.exists }, "Cancel closes it")
+        let still = try await Self.state(s, tile)
+        XCTAssertEqual(still, "enabled", "Cancel changed nothing")
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(disable.waitForExistence(timeout: 10))
+        disable.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        alert.buttons["Disable"].tap()
+        await e.eventually("switched off on the server", timeout: 20) { try await Self.state(s, tile) == "disabled" }
+        e.shot("life-13-disabled")
     }
 
     /// D347: `xbin/agent#c=<id>` — the view's own address for a notification's conversation.

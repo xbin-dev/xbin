@@ -775,8 +775,8 @@ load();
   sizes) and the box the card grows to at it — `grownRows`, and
   `grownHeight`, its content's points. Lay out in `grownHeight` with each
   line `textScale` times its default height, and show fewer things rather
-  than clipping them (the agent template's card does); no `textScale`
-  means the default size. `on('card')` hears a new size.
+  than clipping them — every card xbin ships does, the starter's
+  `card.js` in a few lines; no `textScale` means the default size. `on('card')` hears a new size.
 - **The vocabulary** of a card is `vocab.json` `card.prims`: `stack`,
   `text`, `icon`, `badge`, `chart`, `progress`, `button`, `row` (the
   widget's), the kit's, and `toggle`, `picker`, `field`, `menu`, `divider`,

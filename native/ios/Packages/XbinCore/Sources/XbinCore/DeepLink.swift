@@ -12,6 +12,7 @@ import Foundation
 /// | `xbin://<ws>/agent-jobs/<id>` | ``agentJob(workspace:id:)`` (D346) |
 /// | `xbin://<ws>/xbin/<page>` | ``page(workspace:page:)`` |
 /// | `xbin://<ws>/xbin/agent#r=<id>` (`cs=`, `ts=`, `c=`, `needs`, `first`) | ``workspaceAgent(workspace:route:)`` (D241) |
+/// | `xbin://<ws>/xbin/deleted[#deleted=<id>]` | ``deletedTiles(workspace:record:)`` (D351) |
 /// | `xbin://enroll?u=<server>&c=<code>` | ``enroll(server:code:)`` |
 /// | `xbin://enroll?u&c&tv=1&t&k&p[&r][&rq=1]` | ``tunnelEnroll(_:)`` (``TunnelLink``) |
 /// | `xbin://sso?ticket=<ticket>` | ``sso(ticket:)`` |
@@ -40,6 +41,11 @@ public enum DeepLink: Sendable, Hashable {
     /// xbind's page link with a fragment — an app before it opens the agent
     /// (`xbin/agent`), an older one the workspace.
     case workspaceAgent(workspace: String, route: AgentRoute)
+    /// xbind's deleted tiles page (`xbin/deleted`, D351): the app's own
+    /// Deleted tiles screen, on the record `#deleted=<id>` names (nil: the
+    /// list) — the link of xbind's inbox rows for a tile's manager who is no
+    /// workspace admin. An older app refuses the page: the workspace.
+    case deletedTiles(workspace: String, record: String?)
     /// A device enrollment QR code from a signed-in browser (§5).
     case enroll(server: ServerOrigin, code: String)
     /// A device pairing through the workspace's app tunnel (D204,
@@ -70,7 +76,8 @@ public enum DeepLink: Sendable, Hashable {
     /// The workspace the link targets, when it targets one.
     public var workspace: String? {
         switch self {
-        case .workspace(let w), .tile(let w, _, _), .terminal(let w, _), .agent(let w, _), .agentJob(let w, _), .page(let w, _), .workspaceAgent(let w, _): return w
+        case .workspace(let w), .tile(let w, _, _), .terminal(let w, _), .agent(let w, _), .agentJob(let w, _), .page(let w, _), .workspaceAgent(let w, _),
+             .deletedTiles(let w, _): return w
         case .enroll, .tunnelEnroll, .sso, .ssoError: return nil
         }
     }
@@ -136,6 +143,10 @@ public enum DeepLink: Sendable, Hashable {
             self = .agentJob(workspace: ws, id: rest[0])
         case "xbin":
             guard rest.count == 1 else { throw Invalid(reason: "xbin: expected one page") }
+            if rest[0] == DeletedLink.pageName {
+                self = .deletedTiles(workspace: ws, record: DeletedLink.record(fragment: c.percentEncodedFragment))
+                return
+            }
             guard let page = XbindPage(linkName: rest[0]) else { throw Invalid(reason: "unknown xbind page \(rest[0])") }
             if page == .agent, let route = AgentRoute(fragment: c.fragment ?? "") {
                 self = .workspaceAgent(workspace: ws, route: route)
@@ -189,6 +200,8 @@ public enum DeepLink: Sendable, Hashable {
             return "xbin://\(w)/\(page.link)"
         case .workspaceAgent(let w, let route):
             return "xbin://\(w)/\(XbindPage.agent.link)#\(route.fragment)"
+        case .deletedTiles(let w, let record):
+            return "xbin://\(w)/xbin/\(DeletedLink.pageName)" + (record.map { "#deleted=\(Self.encodeSegment($0))" } ?? "")
         case .enroll(let server, let code):
             return "xbin://enroll?u=\(Self.encodeQueryValue(server.origin))&c=\(Self.encodeQueryValue(code))"
         case .tunnelEnroll(let link):
