@@ -95,6 +95,9 @@ public struct XbinFixturePreview: View {
 #Preview("card-people-small") { XbinFixturePreview("card-people-small") }
 #Preview("card-stepper") { XbinFixturePreview("card-stepper") }
 #Preview("kit-gallery") { XbinFixturePreview("kit-gallery") }
+#Preview("kit-moments") { XbinFixturePreview("kit-moments") }
+#Preview("kit-moments-old-app") { XbinFixturePreview("kit-moments-old-app") }
+#Preview("card-schedule") { XbinFixturePreview("card-schedule") }
 #Preview("old-app-kit") { XbinFixturePreview("old-app-kit") }
 #Preview("tile-counter-card") { XbinFixturePreview("tile-counter-card") }
 #Preview("tile-counter-card-small") { XbinFixturePreview("tile-counter-card-small") }
