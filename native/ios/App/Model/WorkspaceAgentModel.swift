@@ -84,7 +84,11 @@ final class WorkspaceAgentModel {
     /// The conversation on screen, as its view says it (`xbin:agent-waits`'
     /// `run`, D355): the shield's Diagnose context opens on it (nil: none
     /// said — an older view, no conversation yet).
-    var shownRun: Int?
+    var shownRun: Int? {
+        didSet { shownTold += 1 }
+    }
+    /// How many times the view said it (a Debug build's UI tests read it off the shield).
+    @ObservationIgnored private(set) var shownTold = 0
     /// The context debugger the view or the shield asked for (D355).
     var trace: TraceOpen?
     /// The person's own saved sign-ins (metadata only: `GET /agent/signins`)

@@ -274,7 +274,7 @@ struct AgentChromeMenu: View {
         .accessibilityIdentifier("agent-chrome-menu")
         #if DEBUG
         // a Debug build's UI tests read why the shield's Diagnose context is or isn't there (D355)
-        .accessibilityValue(Text(verbatim: "shown \(agent.shownRun.map(String.init) ?? "none"), holder \(agent.holderPath.isEmpty ? "none" : agent.holderPath), trace \(TraceFeature.served(workspace.whoami))"))
+        .accessibilityValue(Text(verbatim: "shown \(agent.shownRun.map(String.init) ?? "none") (told \(agent.shownTold)), holder \(agent.holderPath.isEmpty ? "none" : agent.holderPath), trace \(TraceFeature.served(workspace.whoami))"))
         #endif
         .alert("That didn't work", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
