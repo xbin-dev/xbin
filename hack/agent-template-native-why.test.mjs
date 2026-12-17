@@ -125,6 +125,19 @@ test('Why? on an iPad\'s split and on an app from before the live mark (a moving
   }
 });
 
+test('Diagnose context on a wide screen: the debugger\'s canvas has the whole width, the list comes back after', async () => {
+  const r = await run(seed([]), [
+    { snapshot: 'before' },
+    { tap: { t: 'button', p: { label: 'Diagnose context' } } },
+    { wait: 50 },
+    { snapshot: 'debugger' },
+  ], { caps: FULLCAPS });
+  const split = (t) => find(t, { t: 'split' });
+  assert.notEqual(split(r.snapshots.before).p.columns, 'detail', 'the list beside the conversation');
+  assert.ok(find(r.snapshots.debugger, { t: 'canvas' }), 'the debugger\'s canvas');
+  assert.equal(split(r.snapshots.debugger).p.columns, 'detail', 'the detail alone while the debugger is on top');
+});
+
 test('Why?: Stop asks the analysis to stop; a stopped one says so in the web\'s words', async () => {
   const r = await run(seed([
     ['GET', '/runs/9/trace/head$', HEAD],

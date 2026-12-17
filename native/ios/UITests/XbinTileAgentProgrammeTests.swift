@@ -53,15 +53,19 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
     /// (native/AGENTS.md: "A control is tapped only once it is wholly below a
     /// sheet's bar"): one near the top is dragged a little down.
     @MainActor private func reveal(_ e: E2E, _ element: XCUIElement, up: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
-        var tries = 0
-        while !(element.exists && e.hittableInWindow(element)), tries < 14 {
-            if up { e.app.swipeUp(velocity: .slow) } else { e.app.swipeDown(velocity: .slow) }
+        var tries = 0, dir = up
+        while !(element.exists && e.hittableInWindow(element)), tries < 21 {
+            // a row above where the list was scrolled to (an iPad's short card: the previous reveal went to its end)
+            // is never met going on down — seven swipes without it, the other way (2026-12-17)
+            if tries == 7, !element.exists { dir.toggle() }
+            if dir { e.app.swipeUp(velocity: .slow) } else { e.app.swipeDown(velocity: .slow) }
             tries += 1
         }
         // judged by the scrolling list it sits in — an iPad's sheet is a card in the middle of the window, whose
         // edges clip it while the window calls it hittable — never the window alone
         let window = e.app.windows.firstMatch.frame
         func band() -> (XCUIElement?, CGRect) {
+            guard element.exists else { return (nil, window) } // (never a gone element's frame: that read fails the test)
             let f = element.frame
             let lists = e.app.collectionViews.allElementsBoundByIndex.filter { $0.frame.contains(CGPoint(x: f.midX, y: f.minY)) }
             guard let list = lists.min(by: { $0.frame.height < $1.frame.height }) else { return (nil, window) }

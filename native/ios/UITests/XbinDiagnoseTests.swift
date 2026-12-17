@@ -172,8 +172,8 @@ final class XbinDiagnoseTests: XCTestCase {
         let sw = e.app.switches.matching(identifier: "keep-requests").firstMatch
         // a Form's rows past the fold are not in the tree until scrolled to: the page is its bar's title
         XCTAssertTrue(e.app.navigationBars["Coding agents"].waitForExistence(timeout: 30), "the page")
-        for _ in 0..<12 where !(sw.exists && e.hittableInWindow(sw)) { e.app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(sw.waitForExistence(timeout: 10), "the capture switch")
+        // (in reach inside the list: an iPad's Settings is a card whose edge clips a row the window calls hittable)
+        XCTAssertTrue(e.revealInList(sw), "the capture switch, in reach in the list")
         XCTAssertTrue(any(e, "keep-requests-about").label.hasPrefix("What Codex, OpenCode"), "the web's words")
         if wsKeep == false {
             XCTAssertFalse(sw.isEnabled, "the workspace keeps none: off, and it says why")
@@ -202,8 +202,7 @@ final class XbinDiagnoseTests: XCTestCase {
         }
         // the admin's switch, where the account is a workspace admin
         let ws = e.app.switches.matching(identifier: "keep-requests-workspace").firstMatch
-        for _ in 0..<8 where wsKeep != nil && !(ws.exists && e.hittableInWindow(ws)) { e.app.swipeUp(velocity: .slow) }
-        if wsKeep != nil, ws.waitForExistence(timeout: 5) {
+        if wsKeep != nil, e.revealInList(ws) {
             let before = ws.value as? String
             ws.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             let want = before != "1"
@@ -238,7 +237,7 @@ final class XbinDiagnoseTests: XCTestCase {
             _ = e.until(2) { false }
         }
         if !found { menu.tap(); _ = e.until(1) { false }; e.shot("diag-09-shield-no-item") }
-        XCTAssertTrue(found, "Diagnose context in the shield")
+        XCTAssertTrue(found, "Diagnose context in the shield (the shield says: \(menu.value as? String ?? "?"))")
         e.shot("diag-09-shield")
         e.app.buttons["Diagnose context"].tap()
         let done = e.app.buttons.matching(identifier: "trace-done").firstMatch
