@@ -89,6 +89,8 @@ type Store struct {
 	loaded map[string]*capture
 	order  []string // loaded, oldest first
 
+	amu sync.Mutex // the analyses beside the captures (analyses.go)
+
 	jobs    chan *job
 	pending atomic.Int64
 	busy    sync.WaitGroup
@@ -204,6 +206,7 @@ func (s *Store) Close(id, title string, kept bool) {
 		c.live = false
 		if !kept {
 			_ = os.Remove(c.path)
+			s.dropAnalyses(c.path) // what was written of it goes with it (analyses.go)
 			return
 		}
 		c.flushLost()
@@ -233,10 +236,12 @@ func (s *Store) Drop(id, path string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		s.o.Log.Warn("agenttrace: a capture not deleted", "session", id, "err", err)
 	}
+	s.dropAnalyses(path) // its analyses with it (analyses.go)
 }
 
 // Forget forgets every capture under dir, which its caller removes whole
-// (a partition's history wiped, a person's captures deleted).
+// (a partition's history wiped, a person's captures deleted) — with the
+// captures' analyses, which live inside it (analyses.go).
 func (s *Store) Forget(dir string) {
 	dir = filepath.Clean(dir) + string(filepath.Separator)
 	s.mu.Lock()

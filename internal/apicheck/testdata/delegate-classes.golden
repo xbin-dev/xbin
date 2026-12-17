@@ -250,6 +250,7 @@ POST /agent/harnesses/check	never
 POST /agent/harnesses/{id}/update	never
 POST /agent/harnesses/{id}/use	never
 POST /agent/history/{id}/trace/analyses	refused
+POST /agent/history/{id}/trace/analyses/{aid}/stop	refused
 POST /agent/jobs	never
 POST /agent/jobs/{id}/off	never
 POST /agent/jobs/{id}/on	never
@@ -412,6 +413,7 @@ POST /term/sessions/{id}/prompt	act	tile:bySession
 POST /term/sessions/{id}/queue	act	tile:bySession
 POST /term/sessions/{id}/restart	never
 POST /term/sessions/{id}/trace/analyses	refused
+POST /term/sessions/{id}/trace/analyses/{aid}/stop	refused
 POST /tile-build	refused
 POST /tile-changed	never
 POST /tile-names/assign	never

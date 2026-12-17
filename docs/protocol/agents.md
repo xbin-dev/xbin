@@ -1012,6 +1012,52 @@ client's revision when it is one of `2024-11-05`, `2025-03-26`,
 set up the session runs without it, and its log says why ("xbin's tools are
 not available in this session: …").
 
+### The analysis session
+
+An analysis of a tile agent session's trace — "Summarise this trajectory",
+"Ask why" ([protocol/trace.md](/docs/protocol/trace.md) §analyses, D356) —
+runs in a **hidden session** xbind opens for it and nothing else can open:
+no route, flag, option or provider of a session's start reaches it; the
+analysis's start does, after the trace's own gate admitted its person, as
+themselves. It is xbin Agent's program started with
+`XBIN_AGENT_MODE=analyst`:
+
+- **What it is.** No session: never in `/term/sessions`, the sessions
+  directory, the status bar or history; it holds no build (D344), says
+  nothing to anyone and counts against no person's session limit (3 per
+  person, 2 per session analysed, 8 on the workspace, of its own). It ends
+  when its analysis ends, and at 15 minutes.
+- **Its sandbox** holds nothing of the workspace — the base image with an
+  ephemeral upper, xbind's `bx` and the program read-only; no tile, no home
+  — and its network is `none` but the LLM connector's door, with a key
+  minted for it and metered to the asker on the session's tile. No tile API
+  token, no xbind URL, no MCP server of the tile's, no instruction file. Its
+  conversation is kept in the program's memory only.
+- **Its handshake.** `session/new` `{cwd: "/tmp", mcpServers: [the door],
+  _meta: {xbinAnalyst: {kind, nonce, model, calls}, tokens}}` (sdk/acp
+  `TraceAnalystStart`), then one `session/prompt`: its task. The program
+  answers `initialize` with `_meta.analyst: {v: 1}` and serves
+  `session/new` and `session/prompt` alone (anything else "method not
+  found"); it reports each model call as `usage_update`, its prompt tokens
+  in `_meta.xbinAnalyst.in`. A permission or a question it would ask is
+  refused by xbind.
+- **Its tools** are the door's analyst tools and nothing else: the read
+  tools `traj_overview`, `traj_calls`, `traj_call`, `traj_part`,
+  `traj_search`, `traj_steps`, `traj_diff`, `traj_compaction`,
+  `traj_findings`, and the emit — `answer_emit` for a "why",
+  `overview_emit` for an overview (their words: sdk/acp
+  `TraceAnalystReads`, `TraceAnalystEmits`). The door offers them **only**
+  to the session it opened for a running analysis — known by the analysis's
+  id and the session's own id that xbind put on the session's door, never
+  by anything the session says — and an analysis session is offered no
+  other door tool (agenttools' `Session.Analysis`, `Tool.Analysis`). Each
+  reads only the one trajectory the analysis's start was admitted to (no
+  argument names a target); what it quotes of it is data between markers
+  of the analysis's nonce. The emit's check — every citation verified
+  against that trajectory, one repair round — runs in xbind, which keeps
+  the result (protocol/trace.md §analyses); from the analysis's end on, the
+  tools answer nothing.
+
 ## Agent session events
 
 **A working session holds its tile** (D344). From the moment a session

@@ -118,8 +118,8 @@ func sameJSON(a, b []byte) bool {
 
 // covers D354 — xbind's trace routes for a tile agent session, live and
 // ended, over HTTP: the agent's answers relayed unchanged (each read's
-// shape), refusals as TraceErrors with their statuses, the analyses
-// unsupported; another admin admitted as /events admits but given none of the capture (unsupported: the event log), a person
+// shape) but head's caps.analyse (xbind's own, D356), refusals as
+// TraceErrors with their statuses, the analyses read under the same gate; another admin admitted as /events admits but given none of the capture (unsupported: the event log), a person
 // without terminal level learning nothing, the history route in the
 // history's own scope.
 func TestTraceRoutes(t *testing.T) {
@@ -167,7 +167,8 @@ func TestTraceRoutes(t *testing.T) {
 	for c, b = call("GET", base+"/head", "", alice); c != 200 && time.Now().Before(deadline); c, b = call("GET", base+"/head", "", alice) {
 		time.Sleep(50 * time.Millisecond) // the session is starting
 	}
-	if c != 200 || !sameJSON(b, eng["head"]) {
+	// caps.analyse is xbind's own: no analyst is wired here, so none may start (D356)
+	if c != 200 || !sameJSON(b, term.PatchCapsAnalyse(eng["head"], false)) {
 		t.Fatalf("head: %d %.300s", c, b)
 	}
 	var head map[string]any
@@ -196,10 +197,14 @@ func TestTraceRoutes(t *testing.T) {
 	refused("an unknown call", c, b, 404, tracewire.NotFound)
 	c, b = call("GET", base+"/steps?from=x", "", alice)
 	refused("a bad query", c, b, 400, tracewire.BadRequest)
-	c, b = call("GET", base+"/analyses", "", alice)
-	refused("analyses", c, b, 501, tracewire.Unsupported)
+	// the analyses (D356): read under the trace's gate — none kept by this agent, none offered (no analyst wired here)
+	if c, b := call("GET", base+"/analyses", "", alice); c != 200 || string(b) != `{"from":0,"items":[],"next":null}` {
+		t.Errorf("analyses: %d %s", c, b)
+	}
 	c, b = call("POST", base+"/analyses", `{"kind":"overview","target":{}}`, alice)
 	refused("analyse", c, b, 501, tracewire.Unsupported)
+	c, b = call("GET", base+"/analyses", "", dave)
+	refused("analyses, another admin", c, b, 501, tracewire.Unsupported)
 	c, b = call("GET", base+"/head", "", dave) // the route admits an admin's pass (as /events); the capture is alice's alone
 	refused("another admin", c, b, 501, tracewire.Unsupported)
 	c, b = call("GET", base+"/head", "", bob)

@@ -129,6 +129,9 @@ func (e *Engine) execTools(ctx context.Context, ts *turnState, calls []toolCall,
 	for i := 0; i < len(calls); {
 		name := calls[i].Function.Name
 		switch {
+		case analystMode() && !doorAnalystTools[name]: // an analysis's session: the door's analyst tools alone (tile_analyst.go, D356)
+			e.settleResult(ts, calls[i], "error: "+name+" is not available to the analyst: it reads one trajectory through its traj_* tools and writes with its emit tool")
+			i++
 		case cfg.denied(name): // hidden from this run; refused if called anyway
 			e.settleResult(ts, calls[i], "error: "+name+" is not available in this conversation")
 			i++
@@ -151,7 +154,12 @@ func (e *Engine) execTools(ctx context.Context, ts *turnState, calls []toolCall,
 			i++
 		default:
 			j := i
-			for j < len(calls) && !isControlTool(calls[j].Function.Name) && !isSubagentTool(calls[j].Function.Name) && !coordEngineTools[calls[j].Function.Name] && !analystEngineTools[calls[j].Function.Name] {
+			// (an analyst's own emits stop a batch only in an analysis's run, where
+			// the case above takes them: anywhere else a call of that name — a
+			// door tool in analyst mode, a model's invention — is an ordinary
+			// call, never a batch of none, which looped here forever)
+			for j < len(calls) && !isControlTool(calls[j].Function.Name) && !isSubagentTool(calls[j].Function.Name) && !coordEngineTools[calls[j].Function.Name] &&
+				!(cfg.Analysis != nil && analystEngineTools[calls[j].Function.Name]) {
 				j++
 			}
 			e.runToolBatch(ctx, ts, calls[i:j])

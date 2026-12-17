@@ -500,7 +500,8 @@ func (st *State) stepTerminals() error {
 	if bxDir != "" {                    // the agent host bound into agent sandboxes (D74)
 		tm.BxPath = filepath.Join(bxDir, "bx")
 	}
-	tm.AgentTools = st.agentTools() // every agent session's MCP server from xbind (D343, agenttools.go)
+	tm.AgentTools = st.agentTools()        // every agent session's MCP server from xbind (D343, agenttools.go)
+	tm.RegisterAnalystTools(tm.AgentTools) // …and the analyst's, an analysis's hidden session's alone (D356, term/analysistools.go)
 	// A tile's layer built on an older base moves to the current one at its
 	// next session start, while the workspace setting is on (D175).
 	st.settings = wssettings.New(filepath.Join(ws, "data", "workspace-settings.json"))

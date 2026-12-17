@@ -227,6 +227,45 @@ by field, how true each thing it shows is.
     of our own engine, as above — not a browser loop, and not a new model
     call path in xbind (xbind makes no model calls of its own; it starts
     the sealed engine).
+  - **Stage B, as built (2026-12-17): the analyst of tile agent
+    sessions.** xbind serves the two analyses for the Agent tab's sessions
+    — xbin Agent's, and the connector's captures — beside the trace
+    routes. *Admission once:* at the start, with the asker's principal, by
+    the trace's own gate, as themselves; the source the gate gives is held
+    as the binding for the analysis's lifetime. *The hidden session:* xbin
+    Agent's program in analyst mode (`XBIN_AGENT_MODE=analyst`, set only by
+    xbind), in a sandbox with nothing of the workspace, network none but
+    the LLM door, a key metered to the asker, its conversation in memory;
+    it is never a Session (no list, history, hold, notice or session
+    limit sees it); 3 per person, 2 per session, 8 per workspace, 15
+    minutes. *The door:* its only tools are the analyst's, marked
+    `Analysis`, offered only to that session (by the analysis id and the
+    session id xbind put on it) while it runs, and it is offered nothing
+    else; no argument names a target. *The check:* emit, verify, one
+    repair round — in xbind. *Where kept:* xbin Agent's by the session's
+    own program in its database (so as trustworthy as that database, like
+    the trace itself); a captured session's sealed beside its capture
+    under its person's key. *Ends:* written, stopped, the time limit, the
+    ceiling, its person signed out, disabled or deleted, the vault sealed
+    — each drops the binding, the tools answer nothing, and the analysis
+    says why. A session with an event log alone answers `unsupported`:
+    there is no request to cite.
+    *Why:* nothing of a person's is read or written as xbind; the
+    capture's access rule is unchanged; no credential a session holds
+    reaches it; the result never passes through the hidden session's own
+    storage. *Rejected:* running it in the target's live process (no
+    ended sessions; the check would sit in the target's storage); a full
+    Session with a hidden flag (every list, limit, hold and notice would
+    have to learn to skip it); the hidden session in the target's sandbox
+    and home (a reader of model output beside the person's files; sealed
+    captures' plaintext in the home); xbind keeping xbin Agent's analyses
+    (xbind holding a person's data); windows by sub-runs (the hidden
+    session is one run: a long session pages its index); a summary of an
+    event log. *Defaults (mine, unconfirmed):* ended analyses answered
+    from memory for 10 minutes; budgets — why 16 calls / 600k tokens,
+    overview 20 / 800k, or 30 / 1.2M past 60 calls; 20 kept per session;
+    the hidden session's own trajectory is kept nowhere (`run` is empty,
+    so unlike an agent-template analysis it cannot itself be debugged).
 
 ## The phases (the study's §3), and what each must keep
 

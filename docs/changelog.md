@@ -704,13 +704,37 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   request". A long trajectory is read in windows by sub-runs within the
   budget. Routes: `GET/POST /runs/{id}/trace/analyses`, `GET
   …/analyses/{aid}`, `POST …/analyses/{aid}/stop` (API.md); a viewer
-  reads finished analyses, a participant starts one. Tile agent sessions
-  answer `unsupported` for analyses in this version. Trace protocol
+  reads finished analyses, a participant starts one. Trace protocol
   (additive): `AnalysesPage.offer`, `AnalysisStarted.budget`,
   `AnalysisSummary.progress` and `.used`, `AnalyseReq.findings`; debugger
   kit revision 3 (`TraceSource.stopAnalysis`). `sdk/acp`:
   `CheckTraceCite`, `TraceAnalystReads`, `TraceAnalystEmits`,
   `VerifyTraceOverview`, `VerifyTraceAnswer`.
+- agent sessions: **"Summarise this trajectory" and "Ask why" for a
+  tile's agent sessions** in the Agent tab's Diagnose context (D356) —
+  xbin Agent's sessions, and a coding agent's whose model requests the LLM
+  connector kept. Routes: `GET|POST /term/sessions/<id>/trace/analyses`,
+  `GET …/analyses/<aid>`, `POST …/analyses/<aid>/stop`, and the same under
+  `/agent/history/<id>/trace`. Who may: the trace's own rule (its person,
+  signed in as themselves — no admin, no view-as, no tile). The list's
+  `offer` holds the models the connector offers you there and the
+  budgets; a head's `caps.analyse` says whether you may start one. Each
+  analysis runs in a hidden xbin Agent session in a sandbox of its own —
+  nothing of the workspace in it, no network but the connector, its only
+  tools reading that one session — on your quota, for at most 15 minutes;
+  xbind checks every citation before anything is kept. Kept with the
+  session: xbin Agent's in the session's own database, a captured
+  session's sealed beside its capture and deleted with it. A session whose
+  requests were not kept answers `unsupported`, saying why.
+  [protocol/trace.md](/docs/protocol/trace.md) §Analyses on xbind's
+  transport, [protocol/agents.md](/docs/protocol/agents.md) §The analysis
+  session, [isolation.md](/docs/isolation.md) §Sandboxes that are no
+  session.
+- xbin Agent: `initialize` says `_meta.trace.analyses: 1`; new methods
+  `_xbin/trace/keep`, `_xbin/trace/analyses`, `_xbin/trace/analysis`
+  (trace mode's one write is an analysis xbind hands it).
+- fix: the agent template's engine looped forever on a call named
+  `answer_emit` or `overview_emit` in a run that is not an analysis.
 - xbin app (iOS): **mobile screens are the app's own** (D348). Home lists
   only mobile screens — yours and your organisations', each with its emoji;
   web screens leave Home. After the update Home is empty: New screen, or

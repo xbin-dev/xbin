@@ -520,11 +520,13 @@ var routeClasses = map[string]RouteClass{
 	"GET /term/sessions/{id}/trace/body/{n}":               Neutral,
 	"GET /term/sessions/{id}/trace/analyses/{aid}":         Neutral,
 	"POST /term/sessions/{id}/trace/analyses":              Neutral,
+	"POST /term/sessions/{id}/trace/analyses/{aid}/stop":   Neutral,
 	"GET /agent/history/{id}/trace/{read}":                 Neutral,
 	"GET /agent/history/{id}/trace/call/{n}":               Neutral,
 	"GET /agent/history/{id}/trace/body/{n}":               Neutral,
 	"GET /agent/history/{id}/trace/analyses/{aid}":         Neutral,
 	"POST /agent/history/{id}/trace/analyses":              Neutral,
+	"POST /agent/history/{id}/trace/analyses/{aid}/stop":   Neutral,
 	"DELETE /agent/history/{id}":                           Neutral,
 
 	// ---- cross-tile partition edges (plans/partitions 05 §2, 06 §6.1): a

@@ -64,6 +64,10 @@ func main() {
 		log.Printf("xbin: %s: %v — refusing to serve (/docs/workspace-agent.md)", xbin.Self(), err)
 		os.Exit(3)
 	}
+	// an analysis's hidden session: the analyst alone, on stdio (tile_analyst.go, D356)
+	if analystMode() {
+		os.Exit(analystMain())
+	}
 	// a tile's coding agent serves no HTTP at all: it speaks ACP on its own
 	// stdio and ends with its session (tile_mode.go)
 	if tileMode() {

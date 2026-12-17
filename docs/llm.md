@@ -657,6 +657,23 @@ held at every call (a "why": 16 calls, 600,000 tokens; an overview: 20
 calls and 800,000 tokens, plus 6 calls and 100,000 tokens per window of a
 long trajectory — at most 24 windows).
 
+An analysis of a **tile agent session** (the Agent tab's debugger: xbin
+Agent's sessions, and the coding agents' whose requests this connector
+kept) runs in a hidden session xbind starts for it
+([protocol/agents.md](/docs/protocol/agents.md) §The analysis session): its
+calls are made through this connector with a key minted for that session,
+**metered to the person who asked and to the session's tile**, held by
+their quota and the workspace's like any session of theirs, on the model
+they picked from those this connector offers them there (the session's own
+by default, else the workspace's default). Its ceiling is said before it
+starts and held at every call (a "why": 16 calls, 600,000 prompt tokens;
+an overview: 20 calls and 800,000 tokens, 30 and 1,200,000 for a session
+of more than 60 calls — it reads a long one in one run, no windows). Its
+requests are not kept for Diagnose context (an analysis is xbin Agent's,
+which keeps none here); what it wrote is kept with the session it is about
+— xbin Agent's in that session's own database, a captured session's sealed
+beside its capture and deleted with it.
+
 ## Coding agents and terminals
 
 Once the connector serves calls, the coding tools people run on tiles are
@@ -993,6 +1010,12 @@ calls it asked for, its usage with cached tokens).
   20 per person and tile, a resume replacing it, a session that never took
   a prompt. At most 64 MiB a session: past it, the oldest calls' own parts
   go first, and those requests say they can no longer be shown whole.
+- **Its analyses with it.** What "Summarise" and "Why?" wrote of such a
+  session (it quotes the requests) is kept the same way: sealed under the
+  same key, beside the capture (`<id>.analyses/`, one file per analysis,
+  the newest 20), read under the same rule, and deleted on every path the
+  capture is (D356, [protocol/trace.md](/docs/protocol/trace.md)
+  §analyses).
 - **Switchable off.** Each person: Settings, You, Coding agents, "Keep my
   agent sessions' model requests for Diagnose context" (on by default;
   agent preferences `keepRequests`) — switched off, a session started then

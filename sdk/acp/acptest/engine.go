@@ -79,6 +79,9 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 	if f.traceMode() && m.Method != acp.MInitialize { // the read-only trace mode serves nothing else
 		return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method}
 	}
+	if f.analystMode() && m.Method != acp.MInitialize && m.Method != acp.MSessionNew && m.Method != acp.MSessionPrompt { // analyst.go
+		return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method + " (an analysis session runs its one analysis)"}
+	}
 	switch m.Method {
 	case acp.MInitialize:
 		f.clientCaps(m.Params)
@@ -93,6 +96,9 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 		}
 		var p acp.SessionNewParams
 		_ = json.Unmarshal(m.Params, &p)
+		if f.analystMode() { // the analysis it runs (analyst.go)
+			f.analystNew(m.Params)
+		}
 		f.mu.Lock()
 		f.cwd = p.Cwd
 		f.mcpServers = mcpServersOf(p.MCPServers)

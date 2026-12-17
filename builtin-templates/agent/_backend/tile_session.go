@@ -419,6 +419,9 @@ func (ss *tileSession) refreshMCP(ctx context.Context) {
 	dctx, cancel := context.WithTimeout(withMCPConversation(ctx, ss.root), 30*time.Second)
 	ss.ag.mcpTools(dctx, cfg)
 	cancel()
+	if analystMode() { // the analyst's instructions are its system prompt alone (tile_analyst.go, D356)
+		return
+	}
 	block := tileMCPBlock(ss.ag.sessionMCPInstructions(ss.root))
 	ss.mu.Lock()
 	base, same := ss.basePrompt, block == ss.mcpBlock

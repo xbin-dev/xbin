@@ -13,7 +13,9 @@
 // network, to read that session's trace (D78: nothing runs as xbind on the
 // person's home). It answers initialize and the trace methods on stdio,
 // nothing else, and exits when its stdin closes or after traceIdle with
-// no request.
+// no request. Its one write: an analysis xbind hands it to keep in the
+// session's database (_xbin/trace/keep, tile_analyses.go, D356) — the
+// analyses' table alone, opened for that write.
 package main
 
 import (
@@ -42,8 +44,10 @@ const traceModeValue = "trace"
 // traceIdle: trace mode exits after this long without a request.
 var traceIdle = 60 * time.Second
 
-// traceMeta is what initialize's _meta says of the trace extension.
-var traceMeta = map[string]any{"v": traceProtocol}
+// traceMeta is what initialize's _meta says of the trace extension: its
+// version, and that this program keeps the analyses xbind hands it
+// (tile_analyses.go, D356).
+var traceMeta = map[string]any{"v": traceProtocol, "analyses": tileAnalysesV}
 
 // traceACPError is a refusal as a JSON-RPC error.
 func traceACPError(e *traceErr) *acp.Error {
@@ -73,6 +77,13 @@ type traceParams struct {
 // when this process holds it, else from its file, read-only.
 func (s *tileServer) traceHandler(read string) tileHandler {
 	return func(ctx context.Context, params json.RawMessage) (any, *acp.Error) {
+		if tileAnalysesMethod(read) { // the analyses xbind ran of a session, kept here (tile_analyses.go, D356)
+			out, terr := s.tileAnalyses(ctx, read, params)
+			if terr != nil {
+				return nil, traceACPError(terr)
+			}
+			return out, nil
+		}
 		var p traceParams
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, traceACPError(traceRefuse("bad_request", "bad params: %v", err))
@@ -209,9 +220,12 @@ func traceServe(ctx context.Context, in io.Reader, out io.Writer, env tileEnv) i
 			var p traceParams
 			var res json.RawMessage
 			var terr *traceErr
-			if err := json.Unmarshal(params, &p); err != nil {
+			switch err := json.Unmarshal(params, &p); {
+			case err != nil:
 				terr = traceRefuse("bad_request", "bad params: %v", err)
-			} else {
+			case tileAnalysesMethod(read): // an analysis xbind ran, kept in the session's database (tile_analyses.go, D356)
+				res, terr = tileAnalysesFile(env.StateDir, p.SessionID, read, params)
+			default:
 				res, terr = traceFromFile(ctx, env.StateDir, p.SessionID, read, params)
 			}
 			if terr != nil {

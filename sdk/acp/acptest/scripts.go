@@ -29,6 +29,8 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		return
 	}
 	switch {
+	case f.analystMode(): // xbin Agent's analyst mode: its task (analyst.go)
+		f.analystTurn(text)
 	case strings.HasPrefix(text, "commands "): // advertise these slash commands instead (Claude Code's commands_changed)
 		f.update(map[string]any{"sessionUpdate": acp.UpAvailableCmds, "availableCommands": commandsOf(strings.TrimPrefix(text, "commands "))})
 		f.say("commands: " + strings.TrimSpace(strings.TrimPrefix(text, "commands ")))
