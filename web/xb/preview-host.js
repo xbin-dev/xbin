@@ -219,8 +219,12 @@ function start() {
   const cardSay = (state) => {
     if (!cardEl) return;
     cardInfo.state = state;
-    const loose = widgetView.renderRoot?.querySelector('.loose, .root > *');
-    const content = state === 'widget' ? Math.ceil(loose?.scrollHeight ?? 0) : 0;
+    // the content's own height and the inset round it — not the body's
+    // scrollHeight, which is never less than the box it is drawn in (an
+    // "auto" card measured that way kept a row or two it didn't need)
+    const sr = widgetView.renderRoot;
+    const root = sr?.querySelector('.loose > *') ?? sr?.querySelector('.root > *');
+    const content = state === 'widget' && root ? Math.ceil(root.getBoundingClientRect().height + 2 * GRID.inset) : 0;
     if (card.rows === 'auto') cardEl.style.height = `${Math.max(rowsHeight(1) - GRID.title, Math.min(content || cbox.bodyH, rowsHeight(GRID.maxRows) - GRID.title))}px`;
     cardEl.querySelector('.xbn-none')?.remove();
     if (state !== 'widget') {
