@@ -138,19 +138,6 @@ func (s *Server) devOwner(p auth.Principal) bool {
 	return s.DelegationDev && s.Auth != nil && s.Auth.NoAuth() && p.Owner && p.Via == "dev" && p.Component == "" && p.Agent == "" && p.Impersonator == ""
 }
 
-// mayOptInAdmin: a workspace admin or an org's admin.
-func mayOptInAdmin(p auth.Principal) bool {
-	p.Agent = "" // the person behind a delegate
-	return p.IsAdmin() || p.Access != nil && len(p.Access.AdminOrgs()) > 0
-}
-
-// workspaceAdmin: the person behind p (their agent included) is a
-// workspace admin — whose acts a wipe at once and the admin console are.
-func workspaceAdmin(p auth.Principal) bool {
-	p.Agent = ""
-	return p.IsAdmin()
-}
-
 // ---- events and pushes ----
 
 // delegateChange is a `delegate` event's data: something about user's
