@@ -525,7 +525,7 @@ sizes are points.
 | | |
 |---|---|
 | Columns | `cols = max(4, floor(width / 96))`, rounded down to an even number, at most 12 — 4 on a 390 pt phone, 6 on a 744 pt iPad mini, 8 on an 820 pt iPad, 12 in landscape. Each column is `(width − 2·8 − (cols − 1)·8) / cols` wide: 87.5 pt on a phone, 93.5 on an iPad |
-| Rows | 44 pt; a card is 1–8 rows, or `"auto"`. A larger text size grows every card by whole rows (its height times the text scale, rounded up: `grownRows` of §Cards), past 8 when the text asks — the cards keep their order and the grid flows them anew |
+| Rows | 44 pt; a card is 1–8 rows, or `"auto"`. A larger text size grows every card by whole rows (its height times the text scale, rounded up past a point's slack — a 2 × 3 card's 148 points at xxxLarge are 200.2, 4 rows: `grownRows` of §Cards), past 8 when the text asks — the cards keep their order and the grid flows them anew |
 | Gaps, margins | 8 pt between columns and rows; 8 pt at the screen's edges |
 | A card's box | `span·col + (span − 1)·8` wide, `rows·44 + (rows − 1)·8` tall; a span wider than the screen is its width. A 2 × 3 card on a phone is 183 × 148 |
 | `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 (grown with the text at a large size). The box the tile is told is that bound (8 rows); the app measures what the card draws and sizes the card to it, so it carries no blank band |

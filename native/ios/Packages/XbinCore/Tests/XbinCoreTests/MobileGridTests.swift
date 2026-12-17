@@ -52,8 +52,8 @@ import Testing
         let s = { (span: Int, rows: Int?) in CardSpan(span: span, rows: rows) }
         let large = 23.0 / 17.0
         #expect(MobileGrid.grownRows(3, textScale: 1) == 3 && MobileGrid.grownRows(3, textScale: 0.8) == 3)
-        // a 2 × 3's 148 points at 23/17 are 200.2, over 4 rows' 200: 5 rows
-        #expect(MobileGrid.grownRows(3, textScale: large) == 5 && MobileGrid.grownRows(2, textScale: large) == 3)
+        // a 2 × 3's 148 points at 23/17 are 200.2: 4 rows' 200 within a point's slack
+        #expect(MobileGrid.grownRows(3, textScale: large) == 4 && MobileGrid.grownRows(2, textScale: large) == 3)
         #expect(MobileGrid.grownRows(8, textScale: large) == 11 && MobileGrid.autoBound(textScale: large) == 11)
         #expect(MobileGrid.autoBound(textScale: 1) == 8)
         // at scale 1 the grown placement is the plain one
@@ -61,8 +61,8 @@ import Testing
         #expect(MobileGrid.place(cards, columns: 4, autoRows: [2: 5], textScale: 1) == MobileGrid.place(cards, columns: 4, autoRows: [2: 5]))
         // grown: rows by grownRows, an 8-row card at 11, an unmeasured auto card at its bound
         let p = MobileGrid.place(cards, columns: 4, textScale: large)
-        #expect(p.map(\.rows) == [5, 3, 11, 11])
-        #expect(p.map { [$0.column, $0.row] } == [[0, 0], [2, 0], [0, 5], [0, 16]])
+        #expect(p.map(\.rows) == [4, 3, 11, 11])
+        #expect(p.map { [$0.column, $0.row] } == [[0, 0], [2, 0], [0, 4], [0, 15]])
         // a measured auto card: its content, title bar and inset in whole rows, at most its bound
         #expect(MobileGrid.autoRows(content: 104) == 3, "a 2 × 3 card's content fills 3 rows")
         #expect(MobileGrid.autoRows(content: 105) == 4 && MobileGrid.autoRows(content: 0) == 1)

@@ -71,14 +71,14 @@ public enum MobileGrid {
 
     /// The rows a card of `rows` takes when body text is `scale` times its
     /// default size (Dynamic Type): its height grown with the text, rounded
-    /// UP to whole 44-point rows, never fewer — a card grows by rows
+    /// UP to whole 44-point rows (a point's slack), never fewer — a card grows by rows
     /// instead of clipping (D350's second round; XbinCardGrid.grownRows and
     /// kit-format.js `grownRows` give the same). Past ``maxRows`` too.
     public static func grownRows(_ rows: Int, textScale scale: Double) -> Int {
         let r = max(1, rows)
         guard scale.isFinite, scale > 1 else { return r }
         let h = Double(r) * rowHeight + Double(r - 1) * gap
-        return max(r, Int(((h * scale + gap) / (rowHeight + gap) - 1e-9).rounded(.up)))
+        return max(r, Int(((h * scale + gap - 1) / (rowHeight + gap)).rounded(.up)))
     }
 
     /// The most rows an `auto` card takes at a text scale: ``maxRows``

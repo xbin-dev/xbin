@@ -138,6 +138,6 @@ import XbinCore
         #expect(box.grownRows == MobileGrid.autoBound(textScale: large))
         // the person's box stays what they chose; the grown one is the room at this text size
         let small = XbinCardGrid.box(span: 2, rows: .count(3), screenWidth: 390, textScale: large)
-        #expect(small.height == 104 && small.grownRows == 5 && small.grownHeight == 5 * 44 + 4 * 8 - 28 - 16)
+        #expect(small.height == 104 && small.grownRows == 4 && small.grownHeight == 4 * 44 + 3 * 8 - 28 - 16)
     }
 }

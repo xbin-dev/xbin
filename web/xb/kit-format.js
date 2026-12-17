@@ -211,12 +211,13 @@ export function cardBox(spec, width = 390, textScale) {
 
 // grownRows(rows, scale) → the rows a card of `rows` takes when body text
 // is `scale` times its default size (Dynamic Type; 23/17 at xxxLarge): its
-// height grown with the text, rounded UP to whole rows, never fewer — a
-// card grows by rows instead of clipping its content (D350).
+// height grown with the text, rounded UP to whole rows (a point's slack: a
+// 3-row card at 23/17 is 200.2 points, 4 rows), never fewer — a card grows
+// by rows instead of clipping its content (D350).
 export function grownRows(rows, scale = 1) {
   const r = Math.max(1, Math.round(rows) || 1);
   if (!(scale > 1)) return r;
   const G = CARD_GRID;
   const h = r * G.row + (r - 1) * G.gap;
-  return Math.max(r, Math.ceil((h * scale + G.gap) / (G.row + G.gap) - 1e-9));
+  return Math.max(r, Math.ceil((h * scale + G.gap - 1) / (G.row + G.gap)));
 }

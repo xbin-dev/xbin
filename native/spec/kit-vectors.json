@@ -92,7 +92,7 @@
   "cards": [
     {"spec": "2x3", "width": 390, "box": {"span": 2, "rows": 3, "cols": 4, "width": 167, "height": 104}},
     {"spec": "2x3", "width": 390, "textScale": 1, "box": {"span": 2, "rows": 3, "cols": 4, "width": 167, "height": 104, "textScale": 1, "grownRows": 3, "grownHeight": 104}},
-    {"spec": "2x3", "width": 390, "textScale": 1.353, "box": {"span": 2, "rows": 3, "cols": 4, "width": 167, "height": 104, "textScale": 1.353, "grownRows": 5, "grownHeight": 208}},
+    {"spec": "2x3", "width": 390, "textScale": 1.353, "box": {"span": 2, "rows": 3, "cols": 4, "width": 167, "height": 104, "textScale": 1.353, "grownRows": 4, "grownHeight": 156}},
     {"spec": "4x4", "width": 390, "textScale": 1.176, "box": {"span": 4, "rows": 4, "cols": 4, "width": 358, "height": 156, "textScale": 1.176, "grownRows": 5, "grownHeight": 208}},
     {"spec": "4xauto", "width": 390, "textScale": 1.353, "box": {"span": 4, "rows": "auto", "cols": 4, "width": 358, "height": 364, "textScale": 1.353, "grownRows": 11, "grownHeight": 520}},
     {"spec": "6x5", "width": 820, "textScale": 0.882, "box": {"span": 6, "rows": 5, "cols": 8, "width": 585, "height": 208, "textScale": 0.882, "grownRows": 5, "grownHeight": 208}}
