@@ -84,6 +84,18 @@ public final class XbinCardMirror {
         take()
     }
 
+    /// No more waiting for `ready()` (the tile drew its card and didn't
+    /// say it in time): its tree is adopted now.
+    public func stopHolding() {
+        guard holdsForReady else { return }
+        holdsForReady = false
+        take()
+    }
+
+    /// Still showing the kept copy while the runtime has drawn the card
+    /// (waiting for its `ready()`).
+    public var holding: Bool { !live && store.isMounted && widget?.tree.root != nil }
+
     private func changed(_ e: TreeStoreEvent) {
         switch e {
         case .reset:

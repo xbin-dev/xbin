@@ -315,25 +315,22 @@ final class WidgetCache {
     func shouldProbe(_ tile: String) -> Bool { store.shouldProbe(tile, now: Date()) }
 
     /// Tiles seen to say `ready()` (D350): their kept copy gives way only at
-    /// their next `ready`, not at the first mount.
-    private var ready: Set<String> = []
-    private var readyLoaded = false
-
-    func usesReady(_ tile: String) -> Bool {
-        loadReady()
-        return ready.contains(tile)
-    }
+    /// their next `ready`, not at the first mount. Kept in the same file as
+    /// the kept cards (WidgetStore), so the two are written and dropped
+    /// together — a defaults key, written apart, could be lost when the app
+    /// was ended right after (XbinWidgetTests test06 on a fresh simulator).
+    func usesReady(_ tile: String) -> Bool { store.saysReady(tile) }
 
     func noteReady(_ tile: String) {
-        loadReady()
-        guard ready.insert(tile).inserted else { return }
-        UserDefaults.standard.set(Array(ready), forKey: "xbin.ready." + workspace)
+        guard store.noteReady(tile) else { return }
+        changed()
     }
 
-    private func loadReady() {
-        guard !readyLoaded else { return }
-        readyLoaded = true
-        ready = Set(UserDefaults.standard.stringArray(forKey: "xbin.ready." + workspace) ?? [])
+    /// `tile` drew its card and didn't say `ready()` in time: its kept card
+    /// waits for it no more.
+    func forgetReady(_ tile: String) {
+        store.forgetReady(tile)
+        changed()
     }
 
     func record(_ tile: String, root: Node, version: Int, size: CardSize) {

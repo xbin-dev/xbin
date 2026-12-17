@@ -40,11 +40,17 @@ public final class WidgetStore {
         public var noWidgetSince: Date?
         /// The last full-view tree per route (at most ``maxScreensPerTile``).
         public var screens: [String: Snapshot] = [:]
+        /// A runtime of the tile said `ready()` (D350): its kept card stays
+        /// until the next runtime says it too. Kept with the trees, so a kept
+        /// card and what it waits for are written (and dropped) together.
+        public var saysReady = false
 
-        public init(trees: [CardSize: Snapshot] = [:], noWidgetSince: Date? = nil, screens: [String: Snapshot] = [:]) {
+        public init(trees: [CardSize: Snapshot] = [:], noWidgetSince: Date? = nil, screens: [String: Snapshot] = [:],
+                    saysReady: Bool = false) {
             self.trees = trees
             self.noWidgetSince = noWidgetSince
             self.screens = screens
+            self.saysReady = saysReady
         }
 
         var lastSeen: Date {
@@ -123,6 +129,29 @@ public final class WidgetStore {
         return true
     }
 
+    /// Whether a runtime of `tile` was seen to say `ready()` (D350).
+    public func saysReady(_ tile: String) -> Bool { records[tile]?.saysReady ?? false }
+
+    /// A runtime of `tile` said `ready()`. Returns whether that is news.
+    @discardableResult
+    public func noteReady(_ tile: String) -> Bool {
+        var r = records[tile] ?? Record()
+        guard !r.saysReady else { return false }
+        r.saysReady = true
+        records[tile] = r
+        trim()
+        isDirty = true
+        return true
+    }
+
+    /// A runtime of `tile` drew its card and didn't say `ready()` in time:
+    /// its kept card no longer waits for it.
+    public func forgetReady(_ tile: String) {
+        guard records[tile]?.saysReady == true else { return }
+        records[tile]?.saysReady = false
+        isDirty = true
+    }
+
     /// A runtime of `tile` mounted its UI and drew no widget.
     public func noteNoWidget(_ tile: String, at: Date) {
         var r = records[tile] ?? Record()
@@ -168,7 +197,7 @@ public final class WidgetStore {
 
     // MARK: - The file
 
-    // {"v":1,"tiles":{"<path>":{"trees":{"small":{"v":1,"root":…,"at":<ms>}},"none":<ms>}}}
+    // {"v":1,"tiles":{"<path>":{"trees":{"small":{"v":1,"root":…,"at":<ms>}},"none":<ms>,"ready":true}}}
     // — through JSONValue, so the trees' booleans and integers survive.
 
     static func encode(_ s: Snapshot) -> JSONValue {
@@ -186,6 +215,7 @@ public final class WidgetStore {
             var screens: [String: JSONValue] = [:]
             for (route, s) in r.screens { screens[route] = encode(s) }
             if !screens.isEmpty { o["screens"] = .object(screens) }
+            if r.saysReady { o["ready"] = true }
             tiles[tile] = .object(o)
         }
         return ["v": 1, "tiles": .object(tiles)]
@@ -208,7 +238,8 @@ public final class WidgetStore {
                 let v = s["v"]?.intValue.flatMap { Int(exactly: $0) } ?? 1
                 r.screens[route] = Snapshot(version: v, root: root, size: .wide, at: date(s["at"]))
             }
-            if !r.trees.isEmpty || r.noWidgetSince != nil || !r.screens.isEmpty { out[tile] = r }
+            r.saysReady = t["ready"]?.boolValue ?? false
+            if !r.trees.isEmpty || r.noWidgetSince != nil || !r.screens.isEmpty || r.saysReady { out[tile] = r }
         }
         return out
     }

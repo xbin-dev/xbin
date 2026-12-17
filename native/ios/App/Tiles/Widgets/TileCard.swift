@@ -68,6 +68,20 @@ struct TileCard: View {
         .task(id: Follow(runtime: live.map(ObjectIdentifier.init), failed: live?.widgetModel.failure != nil, kept: kept?.at)) {
             follow(live, kept: kept)
         }
+        // a tile that said ready() before but draws its card and doesn't say it now: shown anyway after a while
+        .task(id: live.map(ObjectIdentifier.init)) {
+            guard let rt = live else { return }
+            var drawn: ContinuousClock.Instant?
+            while !Task.isCancelled, !mirror.live, !rt.stopped {
+                if !mirror.holding { drawn = nil } else if drawn == nil { drawn = .now }
+                if let d = drawn, ContinuousClock.now - d >= Self.readyWait, !rt.store.isReady {
+                    cache.forgetReady(tile.path)
+                    mirror.stopHolding()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
         // Paused (a partition mode switch waiting for a manager, D181): the
         // default body, and the card's runtime goes; it comes back when the
         // card next scrolls into view.
@@ -75,6 +89,10 @@ struct TileCard: View {
         // a new box — the person resized the card, or the reader's text size changed it (D350): the runtime is told
         .onChange(of: box) { if shown { NativeRuntimePool.shared.resize(workspace, tile.path, size: size, box: box) } }
     }
+
+    /// How long a kept card waits for its runtime's `ready()` once that has
+    /// drawn the card.
+    static let readyWait: Duration = .seconds(20)
 
     private struct Follow: Equatable {
         let runtime: ObjectIdentifier?
@@ -117,8 +135,8 @@ struct TileCard: View {
                 .overlay { if mirror.live, let s = live?.widgetCardState { XbinCardStateView(state: s) } }
         } else if runs, failure == nil, let rt = live, rt.widgetCardState != nil || waiting {
             // its runtime comes up with nothing kept: its card state (`empty` over an empty tree, D350), else grey shapes
+            // (an `auto` card keeps the height it had, its bound the first time: the tree measures it)
             XbinCardStateView(state: rt.widgetCardState ?? NativeCardState(.loading))
-                .modifier(AutoHeight(on: box.rows == .auto, report: measured))
         } else {
             // no card of its own, or its card's render failed (the runtime is asked for its last good tree)
             DefaultCardBody(workspace: workspace, tile: tile, opensNative: workspace.surfaceKind(for: tile) == .native)

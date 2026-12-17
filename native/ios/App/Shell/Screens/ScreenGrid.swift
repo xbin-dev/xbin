@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import XbinCore
 import XbinRenderer
 
@@ -28,9 +29,9 @@ struct ScreenGrid: View {
     /// can be restored.
     var deleted: [DeletedTileRecord] = []
 
-    /// Body text's size at the reader's Dynamic Type setting
-    /// (`UIFontMetrics(forTextStyle: .body).scaledValue(for: 17)`): the text scale.
-    @ScaledMetric(relativeTo: .body) private var scaledBody: CGFloat = 17
+    /// The reader's Dynamic Type setting: a change redraws the grid (and
+    /// tells every card's tile its new box).
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var dragging: String?
     @State private var drag: CGSize = .zero
     @State private var resizing: String?
@@ -41,8 +42,12 @@ struct ScreenGrid: View {
     /// Rows are 44 points at every text size: cards grow by whole rows.
     private var rowHeight: CGFloat { CGFloat(MobileGrid.rowHeight) }
     private var columns: Int { MobileGrid.columns(width: Double(width)) }
-    /// The reader's text scale (1 at the default size; XbinCardGrid).
-    private var textScale: Double { XbinCardGrid.textScale(scaledBody: Double(scaledBody)) }
+    /// The reader's text scale (1 at the default size; XbinCardGrid): body
+    /// text's size at their setting over its default 17 points.
+    private var textScale: Double {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
+        return XbinCardGrid.textScale(scaledBody: Double(UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traits)))
+    }
 
     var body: some View {
         let cols = columns

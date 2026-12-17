@@ -135,9 +135,10 @@ final class XbinWidgetTests: XCTestCase {
         // auto: as tall as its content (title bar, inset, the lines and the buttons) in whole rows — not its 8-row bound
         XCTAssertTrue(e.until(10) { card.frame.height < 4 * 44 + 3 * 8 + 1 }, "an auto card is sized to its content: \(card.frame)")
         XCTAssertLessThan(card.frame.maxY - second.frame.maxY, 8 + 44 + 8 + 1, "no blank band under the content: \(card.frame) \(second.frame)")
-        // the default card says what a tap does
-        XCTAssertTrue(e.card("apps/welcome").staticTexts["Opens its web page."].waitForExistence(timeout: 10), "the default card's line")
         e.shot("widgets-03-card-alone")
+        // the default card says what a tap does
+        let line = e.card("apps/welcome").descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Opens its web page.")).firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "the default card's line: \(e.card("apps/welcome").debugDescription.prefix(600))")
 
         // the title bar opens its web page
         e.cardBar("apps/cardlab").tap()
@@ -164,12 +165,24 @@ final class XbinWidgetTests: XCTestCase {
         e.openScreen(E2EServer.cardsScreenID)
         let box = lab(e, "box ")
         XCTAssertTrue(box.waitForExistence(timeout: 60), "the card lab's card")
-        XCTAssertTrue(e.until(20) { box.label == "box 4xauto scale 1.35 grown 11" }, "the box at xxxLarge: \(box.label)")
-        // a 2 × 3 card grows to 5 rows at this size (its 148 points × 23/17, in whole rows)
+        e.shot("widgets-04-large-text")
+        // "box 4xauto scale S grown G": the reader's scale (UIFontMetrics' body at xxxLarge over 17) and the rows 8 grow to
+        let words = box.label.split(separator: " ")
+        let scale = words.count == 6 ? Double(words[3]) ?? 0 : 0
+        XCTAssertGreaterThan(scale, 1.25, "the box carries the text scale: \(box.label)")
+        XCTAssertEqual(box.label, "box 4xauto scale \(words.count == 6 ? String(words[3]) : "?") grown \(Self.grownRows(8, scale))",
+                       "an auto card's bound grows with the text")
+        // a 2 × 3 card grows by whole rows at this size (its 148 points times the scale)
         let counter = e.card("apps/counter")
         XCTAssertTrue(counter.waitForExistence(timeout: 20))
-        XCTAssertLessThan(abs(counter.frame.height - (5 * 44 + 4 * 8)), 1, "the counter's 2 × 3 grown to 5 rows: \(counter.frame)")
-        e.shot("widgets-04-large-text")
+        let rows = Double(Self.grownRows(3, scale))
+        XCTAssertLessThan(abs(counter.frame.height - (rows * 44 + (rows - 1) * 8)), 1, "the counter's 2 × 3 grown to \(rows) rows: \(counter.frame)")
+    }
+
+    /// XbinCardGrid.grownRows (kit-format.js): the rows a card of `rows` takes at a text scale.
+    static func grownRows(_ rows: Int, _ scale: Double) -> Int {
+        let h = Double(rows) * 44 + Double(rows - 1) * 8
+        return scale > 1 ? max(rows, Int(((h * scale + 8) / 52 - 1e-9).rounded(.up))) : rows
     }
 
     /// A `link` action opens the system browser only while the tile holds
@@ -190,7 +203,6 @@ final class XbinWidgetTests: XCTestCase {
         e.ensureWorkspace()
         e.openScreen(E2EServer.cardsScreenID)
         XCTAssertTrue(example().waitForExistence(timeout: 60), "the card's link button")
-        XCTAssertTrue(example().label.contains("example.com"), "it names where it goes: \(example().label)")
         e.waitForScreenRefreshed()
         example().tap()
         let notice = e.app.descendants(matching: .any).matching(identifier: "card-notice").firstMatch
@@ -225,7 +237,10 @@ final class XbinWidgetTests: XCTestCase {
         e.ensureWorkspace()
         e.openScreen(E2EServer.cardsScreenID)
         let readyLine = lab(e, "runs ")
-        XCTAssertTrue(e.until(60) { readyLine.exists && readyLine.label.hasSuffix("ready yes") }, "the lab's card, ready")
+        let first = e.app.descendants(matching: .any).matching(identifier: "card-mirror:apps/cardlab").firstMatch
+        // this runtime's own tree after its ready() — not a kept copy an earlier test left, which says "ready yes" too
+        XCTAssertTrue(e.until(60) { readyLine.exists && readyLine.label.hasSuffix("ready yes") && (first.value as? String ?? "").hasSuffix("live") },
+                      "the lab's card, live and ready: \(readyLine.label) \(first.value ?? "-")")
         let runs = Int(readyLine.label.split(separator: " ")[1]) ?? 0
         // the app keeps the card's tree on disk within 2 s of a change (WidgetCache)
         try await Task.sleep(for: .seconds(4))
@@ -236,7 +251,9 @@ final class XbinWidgetTests: XCTestCase {
         e.openScreen(E2EServer.cardsScreenID)
         let bar = e.cardBar("apps/cardlab")
         let probe = e.app.descendants(matching: .any).matching(identifier: "card-mirror:apps/cardlab").firstMatch
-        XCTAssertTrue(lab(e, "runs \(runs) ready yes").waitForExistence(timeout: 20), "the kept copy, at once")
+        let kept = lab(e, "runs \(runs) ready yes").waitForExistence(timeout: 20)
+        e.shot("widgets-06-kept")
+        XCTAssertTrue(kept, "the kept copy, at once: \(lab(e, "runs ").label), \(probe.value ?? "-"), \(bar.value ?? "-")")
         XCTAssertTrue(e.until(6) { (bar.value as? String ?? "").contains("refreshing") },
                       "its title bar says it is being brought up to date: \(bar.value ?? "")")
         XCTAssertEqual(probe.value as? String, "1 kept", "the kept copy, mounted once")

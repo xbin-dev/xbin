@@ -66,6 +66,21 @@ import XbinCore
         #expect(m.live && m.model.node("w.0")?.props.string("value") == "50" && m.mounts == 1)
     }
 
+    /// A tile that said ready() before but doesn't now: once the app stops
+    /// waiting, its drawn card is adopted all the same (by key).
+    @Test func waitingForReadyEnds() throws {
+        let m = XbinCardMirror()
+        m.showKept(Self.kept, version: 1, at: Date())
+        #expect(!m.holding, "nothing drawn by a runtime yet")
+        var next = Self.kept
+        next.children[0].props["value"] = "60"
+        let rt = runtime(next)
+        m.follow(widget: rt.widget, main: rt, holdsForReady: true) { _ in }
+        #expect(m.holding && !m.live)
+        m.stopHolding()
+        #expect(m.live && !m.holding && m.model.node("w.0")?.props.string("value") == "60" && m.mounts == 1)
+    }
+
     @Test func actsGoToTheRuntimeAsTheWidgetsEventsWhileLive() throws {
         let m = XbinCardMirror()
         var sent: [RuntimeCall] = []

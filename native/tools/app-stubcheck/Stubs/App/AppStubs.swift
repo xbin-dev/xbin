@@ -210,6 +210,7 @@ struct TerminalKeyboardSettingsView: View {
     func remove(_ tile: String) {}
     func usesReady(_ tile: String) -> Bool { false }
     func shouldProbe(_ tile: String) -> Bool { true }
+    func forgetReady(_ tile: String) {}
     func lastSize(_ tile: String) -> CardSize? { nil }
 }
 

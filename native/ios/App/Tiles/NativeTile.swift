@@ -323,6 +323,7 @@ final class NativeTileRuntime: NSObject {
         case .ready:
             widgetReady = true
             widgets.noteReady(tile.path)
+            keepWidget() // the tree it shows real data in: what the next kept card is
         case .cardState(let c):
             widgetCardState = c
         case .failed(let f):
@@ -344,7 +345,7 @@ final class NativeTileRuntime: NSObject {
         guard let widget = store.widget else { return }
         switch event {
         case .tree:
-            if let root = widget.tree.root { widgets.record(tile.path, root: root, version: widget.version ?? 1, size: widgetSize) }
+            keepWidget()
         case .failed(let f):
             print("xbin native \(tile.path) widget: \(f)")
             guard widgetRemounts > 0 else { return }
@@ -353,6 +354,16 @@ final class NativeTileRuntime: NSObject {
         default:
             break
         }
+    }
+
+    /// Keeps the card's tree for its next kept copy — for a tile that says
+    /// `ready()`, only once this runtime has said it (D350): its renders
+    /// before (a skeleton, a stale count) are never kept over a good copy,
+    /// though the app was closed while they were on their way.
+    private func keepWidget() {
+        guard let widget = store.widget, let root = widget.tree.root else { return }
+        guard store.isReady || !widgets.usesReady(tile.path) else { return }
+        widgets.record(tile.path, root: root, version: widget.version ?? 1, size: widgetSize)
     }
 
     /// Keeps what the full view shows (D348: painted at once the next time
