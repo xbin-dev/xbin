@@ -313,7 +313,7 @@ function contextOf(b) {
 
 // (past: a row of a summarised turn — drawn `muted`, D324)
 function plainTpl(b, past = false) {
-  const o = { muted: past };
+  const o = { muted: past, why: true };
   switch (b.k) {
     case 'user': {
       const text = String(b.text || '');

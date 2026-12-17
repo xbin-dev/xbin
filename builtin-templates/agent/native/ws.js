@@ -52,6 +52,7 @@ import * as chat from './ws-chat.js';
 import * as panels from './ws-panels.js';
 import * as cmds from './ws-commands.js';
 import * as start from './ws-start.js';
+import { wsWhyScreens } from './why.js'; // an agent message's Why? (D356), pushed over the conversation
 
 const { has } = chat;
 
@@ -91,7 +92,7 @@ let meta = '';
 function draw() {
   // the last tile agent stopped: its sheet goes with the bar's control (as the web's pop-over does)
   if (store.S.pop === 'agents' && !store.activeAgents().list.length) store.S.pop = '';
-  screens = [{ key: 'main', tpl: mainScreen }, ...panels.notebookScreens(), ...panels.callScreens()];
+  screens = [{ key: 'main', tpl: mainScreen }, ...panels.notebookScreens(), ...panels.callScreens(), ...wsWhyScreens()];
   render(start.frame(screens, pop, html`${panels.sessionsSheet()}${panels.scopeSheet()}${panels.whatCanSheet()}${panels.agentsSheet()}`));
   // the tile's name and how many things wait for the person, for the app's own button
   const n = store.needs();
@@ -102,15 +103,25 @@ function draw() {
 }
 
 // the conversation on screen, told to the app's chrome when it moves (D355: xbin:agent-waits' run — its shield's
-// Diagnose context opens this agent's own page in debug mode on it); the app reads nothing else of the message, and
-// an app that doesn't know it refuses it, which changes nothing here
-let toldRun;
+// Diagnose context opens this agent's own page in debug mode on it); the app reads nothing else of the message. One
+// the app refused or didn't show (false: its chrome wasn't ready, or it didn't know yet whose agent this is) is told
+// again a second later, at most TELL_TRIES times — an app that doesn't know the message refuses it each time, which
+// changes nothing here
+const TELL_TRIES = 20;
+let toldRun, tellFails = 0, tellTimer = null;
 function tellRun() {
   const v = store.session.current();
   const run = v && v.run ? Number(v.run.id) || null : null;
-  if (run === toldRun || !has('agent')) return;
+  if (run === toldRun || tellTimer || !has('agent')) return; // (a retry pending: it tells the run on screen then)
   toldRun = run;
-  try { Promise.resolve(agentApi().agent(dock.waitsMessage({ run }))).catch(() => {}); } catch { /* an app from before the agent bridge */ }
+  const again = () => {
+    if (toldRun !== run) return;
+    toldRun = undefined;
+    if (++tellFails < TELL_TRIES && !tellTimer) tellTimer = setTimeout(() => { tellTimer = null; tellRun(); }, 1000);
+  };
+  try {
+    Promise.resolve(agentApi().agent(dock.waitsMessage({ run }))).then((shown) => { if (shown === false) again(); else tellFails = 0; }, again);
+  } catch { /* an app from before the agent bridge */ }
 }
 
 // pop: the person went back to `depth` screens; the ones above leave, top first

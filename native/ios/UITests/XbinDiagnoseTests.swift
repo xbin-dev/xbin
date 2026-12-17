@@ -75,20 +75,25 @@ final class XbinDiagnoseTests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 20), "the full debugger's Done", file: file, line: line)
         XCTAssertTrue(any(e, "trace-web").waitForExistence(timeout: 20), "the debugger's web view", file: file, line: line)
         // the page itself, signed in: through the web ticket's "Continue as …" (one tap, as every xbind page the app
-        // opens), then xbind's /xbin/trace — its own heading inside the web view, never the bar's title
+        // opens; a web view that kept the session from an earlier test goes straight on), then xbind's /xbin/trace —
+        // its own controls inside the web view (web/trace/app-head.js: the bar's search, its close, the tree's
+        // toggle; the page has no heading of its own), never the app bar's title
         let web = e.app.webViews.firstMatch
         let proceed = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue as")).firstMatch
-        let page = web.staticTexts.matching(NSPredicate(format: "label == %@", "Diagnose context")).firstMatch
+        let page = web.descendants(matching: .any).matching(NSPredicate(format: "label IN %@",
+            ["Search the requests", "Close the debugger", "Show or hide the runs and sessions"])).firstMatch
         let seen = e.first(of: [proceed, page], timeout: 45)
+        if seen == nil { e.shot("diag-\(name)-neither") }
         XCTAssertNotNil(seen, "the web ticket's page or the debugger", file: file, line: line)
         if seen == 0 {
             e.shot("diag-\(name)-continue")
             proceed.tap()
         }
-        XCTAssertTrue(page.waitForExistence(timeout: 45), "the debugger's page loaded, signed in", file: file, line: line)
-        XCTAssertFalse(web.secureTextFields.firstMatch.exists, "no password form", file: file, line: line)
-        _ = e.until(3) { false } // the debugger draws its event log
+        let loaded = page.waitForExistence(timeout: 45)
+        _ = e.until(loaded ? 3 : 0) { false } // the debugger draws its event log
         e.shot("diag-\(name)-full")
+        XCTAssertTrue(loaded, "the debugger's page loaded, signed in", file: file, line: line)
+        XCTAssertFalse(web.secureTextFields.firstMatch.exists, "no password form", file: file, line: line)
         done.tap()
         XCTAssertTrue(e.until(10) { !done.exists }, "Done leaves the debugger", file: file, line: line)
     }
@@ -160,8 +165,8 @@ final class XbinDiagnoseTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         row.tap()
         let sw = e.app.switches.matching(identifier: "keep-requests").firstMatch
-        // a Form's rows past the fold are not in the tree until scrolled to
-        XCTAssertTrue(e.app.buttons.matching(identifier: "coding-agents-signins").firstMatch.waitForExistence(timeout: 30), "the page")
+        // a Form's rows past the fold are not in the tree until scrolled to: the page is its bar's title
+        XCTAssertTrue(e.app.navigationBars["Coding agents"].waitForExistence(timeout: 30), "the page")
         for _ in 0..<12 where !(sw.exists && e.hittableInWindow(sw)) { e.app.swipeUp(velocity: .slow) }
         XCTAssertTrue(sw.waitForExistence(timeout: 10), "the capture switch")
         XCTAssertTrue(any(e, "keep-requests-about").label.hasPrefix("What Codex, OpenCode"), "the web's words")
@@ -227,6 +232,7 @@ final class XbinDiagnoseTests: XCTestCase {
             e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
             _ = e.until(2) { false }
         }
+        if !found { menu.tap(); _ = e.until(1) { false }; e.shot("diag-09-shield-no-item") }
         XCTAssertTrue(found, "Diagnose context in the shield")
         e.shot("diag-09-shield")
         e.app.buttons["Diagnose context"].tap()
