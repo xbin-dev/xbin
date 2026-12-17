@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -89,6 +90,60 @@ func TestTileACPTurn(t *testing.T) {
 		if strings.Contains(","+tools+",", ","+no+",") {
 			t.Errorf("tool %s offered to a tile agent", no)
 		}
+	}
+}
+
+// TestTileACPPromptBeforeTurn: a prompt's follower reads the run still
+// resting from before its turn; the engine then starts that turn and
+// delivers the prompt's message before the follower acts on what it read.
+// The prompt still ends with its turn, the answer inside it — it once
+// ended at once ("end_turn", nothing said; TestTileACPLoadMidTurn's "1
+// model calls" under load), the turn running on with no prompt open.
+func TestTileACPPromptBeforeTurn(t *testing.T) {
+	tileTest(t)
+	answer := make(chan struct{})
+	var answerOnce sync.Once
+	let := func() { answerOnce.Do(func() { close(answer) }) }
+	t.Cleanup(let)
+	f := newTileFakeModel(t, func(r *tileReq) tileReply { return tileReply{Text: "back", Gate: answer} })
+	env := tileTestEnv(t, f)
+	start := make(chan struct{}) // the turn's actor waits here before its first pass
+	var hold atomic.Bool
+	tileOpened = func(ss *tileSession) {
+		ss.eng.scope = func(int64) bool { // every run, as with none; first held while hold is set
+			if hold.Load() {
+				<-start
+			}
+			return true
+		}
+	}
+	t.Cleanup(func() { tileOpened, tileTurnRead = nil, nil })
+	h, err := startTile(t, env, t.TempDir(), tileStart{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold.Store(true)
+	reads := 0
+	tileTurnRead = func(ss *tileSession, run *Run, waiting bool) {
+		reads++
+		switch reads {
+		case 1: // the run as it was before the turn; now the engine starts it
+			if !resting(run.Status) {
+				t.Errorf("the first read found the run %s: its actor ran", run.Status)
+			}
+			hold.Store(false)
+			close(start)
+			deadline := time.Now().Add(15 * time.Second)
+			for len(f.calls("turn")) == 0 && time.Now().Before(deadline) {
+				time.Sleep(5 * time.Millisecond) // the message is delivered before the model is called
+			}
+		case 2:
+			let() // the follower read again: the model answers
+		}
+	}
+	stop, from, end := h.prompt("hello")
+	if got := h.text(from, end, false); stop != "end_turn" || got != "back" {
+		t.Fatalf("the prompt ended %q with %q said in it (%d reads); events:\n%s", stop, got, reads, dumpEvents(h.events()[from:]))
 	}
 }
 

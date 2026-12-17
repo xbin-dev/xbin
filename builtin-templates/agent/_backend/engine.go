@@ -58,6 +58,9 @@ type Engine struct {
 	// titling: conversations being named right now (title.go)
 	titleMu sync.Mutex
 	titling map[int64]bool
+	// bg: the titler's goroutines (title.go), which Shutdown waits for like
+	// actors: their write lands before the database closes, never after
+	bg sync.WaitGroup
 
 	// replayRuns: runs whose provider refused the plain reasoning sent back
 	// (llm_effort.go); under replayMu
@@ -542,6 +545,7 @@ func (e *Engine) Shutdown(wait time.Duration) {
 		t.Stop()
 	}
 	e.waitProjects(wait)
+	waitGroupFor(&e.bg, wait)
 	if s := traceStoreOf(e.db); s != nil {
 		s.flush(2 * time.Second) // the trace of the last calls (trace_store.go)
 	}
