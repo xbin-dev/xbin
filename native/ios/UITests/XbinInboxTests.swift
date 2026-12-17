@@ -265,6 +265,37 @@ final class XbinInboxTests: XCTestCase {
         e.shot("inbox-09-sources-unmuted")
     }
 
+    /// "Mute this tile" on what a tile agent session sent (its own notify_user
+    /// through the door — the fake's `mcp notify_user …` — sender the tile,
+    /// link `agent/<session>`): the session's tile is muted (InboxMute).
+    @MainActor
+    func test08MuteFromATileAgentSession() async throws {
+        try XCTSkipIf(relay.isEmpty, "XBIN_E2E_PUSH unset: no push relay spooling to the simulator (e2e-xbind.sh)")
+        let e = try E2E(self)
+        let s = e.server
+        try await s.inboxPrepare()
+        _ = try await s.send("PUT", "/api/xbin/notifications/prefs", json: ["sources": [:]])
+        let id = try await s.startAgent(cwd: "apps/welcome")
+        addTeardownBlock {
+            await s.end(id)
+            _ = try? await s.send("PUT", "/api/xbin/notifications/prefs", json: ["sources": [:]])
+            _ = try? await s.send("PUT", "/api/xbin/push/prefs", json: ["mutedTiles": []])
+        }
+        try await e.inboxPushReady(relay)
+        e.goHome()
+        try await s.prompt(id, #"mcp notify_user {"title":"E2E session says","body":"from its own notify_user","level":"important"}"#)
+        e.expect(e.notifyBanner("E2E session says"), 90, "the session's banner")
+        e.notifyActions("E2E session says", until: "Mute this tile")
+        let mute = e.springboard.buttons["Mute this tile"]
+        e.expect(mute, 15, "Mute this tile")
+        e.shot("inbox-12-session-mute")
+        mute.tap()
+        await e.eventually("the session's tile muted: capped quiet", timeout: 30) {
+            (try await s.inboxPrefs()["sources"] as? [String: Any])?["apps/welcome"] as? String == "quiet"
+        }
+        e.app.activate()
+    }
+
     @MainActor
     func test07Gallery() async throws {
         let e = try E2E(self)

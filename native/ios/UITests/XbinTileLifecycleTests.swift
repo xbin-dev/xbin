@@ -212,7 +212,17 @@ final class XbinTileLifecycleTests: XCTestCase {
 
     /// D347's notices: the × hides an info line by its words, for good.
     @MainActor
-    func test05NoticeDismiss() async throws {
+    func test05NoticeDismiss() async throws { try await noticeDismiss([], shots: "life") }
+
+    /// The order a slow network makes, forced (-XbinNoticeReadDelay: the store's read lands after the ×): the
+    /// dismissed line never comes back.
+    @MainActor
+    func test08NoticeDismissWhileItsReadIsOnItsWay() async throws {
+        try await noticeDismiss(["-XbinNoticeReadDelay", "3"], shots: "life-slow")
+    }
+
+    @MainActor
+    private func noticeDismiss(_ extra: [String], shots: String) async throws {
         let s = try XCTUnwrap(E2EServer.fromEnvironment())
         let tile = "apps/welcome"
         let before = try? await s.send("GET", "/api/xbin/prefs/dismissed")
@@ -222,7 +232,11 @@ final class XbinTileLifecycleTests: XCTestCase {
             else { try? await s.setPref("dismissed", nil) }
         }
         try? await s.setPref("dismissed", nil)
-        let e = try launch()
+        let e = try E2E(self)
+        e.app.launchArguments += extra
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
         e.openLauncher(tile)
         let xbin = button(e, "launch:agent:xbin"), fake = button(e, "launch:agent:fake")
         let which = e.first(of: [xbin, fake], timeout: 30)
@@ -246,9 +260,17 @@ final class XbinTileLifecycleTests: XCTestCase {
         let words = notice?.staticTexts.firstMatch.label ?? ""
         XCTAssertFalse(words.isEmpty, "the dismissible line's words")
         let line = e.app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch
-        e.shot("life-09-notice")
+        e.shot("\(shots)-09-notice")
         (notice?.buttons.matching(identifier: "agent-notice-dismiss").firstMatch ?? x).tap()
-        XCTAssertTrue(e.until(10) { !line.exists }, "the line goes")
+        if !e.until(10, { !line.exists }) {
+            // what still says the words (a row of the store, or something else that draws them)
+            let all = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).allElementsBoundByIndex
+            let rows = e.app.descendants(matching: .any).matching(identifier: "agent-notice").allElementsBoundByIndex
+            print("xbin-e2e notice: \(all.count) elements say it: \(all.map { "\($0.elementType.rawValue)@\($0.frame)" }); rows \(rows.count), with × \(rows.filter { $0.buttons.matching(identifier: "agent-notice-dismiss").firstMatch.exists }.count)")
+            e.shot("\(shots)-09b-still-there")
+            XCTAssertTrue(e.until(20) { !line.exists }, "the line goes (late)")
+            XCTFail("the line stayed 10 s after its ×")
+        }
         await e.eventually("the dismissal stored", timeout: 15) {
             let v = try await s.pref("dismissed") as? [String: Any]
             return !((v?["notices"] as? [String: Any]) ?? [:]).isEmpty
@@ -260,7 +282,7 @@ final class XbinTileLifecycleTests: XCTestCase {
         XCTAssertTrue(e.element("Message the agent", in: e.app.textViews).waitForExistence(timeout: 60), "the session again")
         _ = e.until(5) { false } // its notices drawn
         XCTAssertFalse(line.exists, "hidden for good: \(words)")
-        e.shot("life-10-notice-hidden")
+        e.shot("\(shots)-10-notice-hidden")
     }
 
     /// D351: Disable… asks first, in the web's words, Cancel the default; Cancel changes nothing, Disable switches

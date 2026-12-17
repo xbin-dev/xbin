@@ -37,8 +37,22 @@ final class NoticeDismissals {
         guard !loading else { return }
         loading = true
         defer { loading = false }
-        if let v = await read() { value = v }
+        #if DEBUG
+        // forces the order a slow network makes (a test's knob, -XbinNoticeReadDelay <s>): the × lands while this read is on its way
+        let delay = UserDefaults.standard.double(forKey: "XbinNoticeReadDelay")
+        if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+        #endif
+        if let v = await read() {
+            #if DEBUG
+            NSLog("xbin-notice load applied (hidden before %d after %d)", hiddenCount(value), hiddenCount(v))
+            #endif
+            value = v
+        }
     }
+
+    #if DEBUG
+    private func hiddenCount(_ v: XbinCore.JSONValue?) -> Int { v?["notices"]?.objectValue?.count ?? 0 }
+    #endif
 
     private func read() async -> XbinCore.JSONValue? {
         guard let r = try? await workspace.auth.send(APIRequest("GET", NoticeDismiss.path)) else { return nil }
