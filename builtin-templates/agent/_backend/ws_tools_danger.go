@@ -30,7 +30,7 @@ func wsDangerOutcome(it xbin.ChangeSetItem) string {
 	switch it.Result {
 	case "applied":
 		if it.Kind == "tile.disable" {
-			return " — switched off, as your person: its backend stopped and it left the tile listing; its terminals and agent sessions still work. A workspace admin turns it back on in the admin console (components, Enable), or its managers with bx enable. Tell your person that, in one line"
+			return " — switched off, as your person: its backend stopped and it left the tile listing; its terminals and agent sessions still work. Your person (its manager) turns it back on from its tile menu in xbin's sidebar (behind show hidden, Enable) or with bx enable; a workspace admin also in the admin console (components, Enable). Tell your person that, in one line"
 		}
 		var o struct{ ID, Tile, WipesAt string }
 		_ = json.Unmarshal(it.Out, &o)
@@ -38,7 +38,11 @@ func wsDangerOutcome(it xbin.ChangeSetItem) string {
 		if at, err := time.Parse(time.RFC3339Nano, o.WipesAt); err == nil {
 			when = "on " + at.UTC().Format("2 Jan 2006, 15:04 UTC")
 		}
-		return fmt.Sprintf(" — deleted, as your person. xbin holds it until its data is wiped %s; until then your person (if they manage it) or a workspace admin restores it in place: the admin console's Deleted tiles, or bx tile restore %s. Tell your person that, in one line — and propose nothing to speed the wipe: there is no such thing", when, orStr(clip(wsPlain(o.ID), 80), "<its id>"))
+		// Where your person restores it first: the notice their own delete
+		// raises above xbin's screen (Undo), which every manager has — the
+		// admin console is a workspace admin's alone, and a real model
+		// told only of it sent a person who isn't one there.
+		return fmt.Sprintf(" — deleted, as your person. xbin holds it until its data is wiped %s; until then it is restored in place: by your person with Undo on the notice xbin shows above their screen (or bx tile restore %s), or by a workspace admin from the admin console's Deleted tiles. Tell your person that, in one line — and propose nothing to speed the wipe: no plan can; only a workspace admin wipes it sooner, from the admin console's Deleted tiles", when, orStr(clip(wsPlain(o.ID), 80), "<its id>"))
 	case "rejected":
 		return " — your person declined it: " + nothing + ". Don't propose it again unless they ask for it"
 	case "failed", "stale", "blocked", "skipped":

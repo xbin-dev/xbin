@@ -1618,7 +1618,11 @@ A **watcher** schedule re-drives one persistent run with a "check now" nudge;
 a round where the model doesn't call `state_changed` (or `notify_user`) is
 rolled back, so history keeps only the changes. `lastStatus` is how its last
 run's turn ended (`ok`, `done`, `error: …`, `incomplete`). Changing a
-schedule's visibility changes its runs' too.
+schedule's visibility changes its runs' too. Its run is its own, whatever
+`mode` says: it never sees the files or messages of the conversation that
+made it. So the agent's `schedule` tool refuses `watcher` with `deliver`
+`"here"` or `"new"`, saying why and making nothing, and its answer for a
+watcher says where the rounds run.
 
 **Telling the owner.** A run that fails notifies its owner (§Needs you on
 your phone). One that finds what its goal is about tells them with

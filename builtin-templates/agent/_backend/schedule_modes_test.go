@@ -83,6 +83,40 @@ func TestScheduleModes(t *testing.T) {
 	}
 }
 
+// A watcher checks in a run of its own: the schedule tool refuses one asked
+// to deliver into this conversation (or a new run each time), saying why
+// and making nothing, and a watcher it makes says where its rounds run. A
+// real model asked "read status.txt here and notify me on ALERT" made a
+// watcher with deliver "here", whose every round found no such file.
+func TestScheduleToolWatcherSaysWhereItRuns(t *testing.T) {
+	ag, _ := accessFixture(t)
+	chat := runAs(t, ag, runStamp{Owner: "bob", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}, false)
+	r, _ := ag.db.getRun(chat)
+	count := func() (n int) {
+		_ = ag.db.q.QueryRow(`SELECT COUNT(*) FROM schedules`).Scan(&n)
+		return n
+	}
+	for _, d := range []string{"here", "new"} {
+		out, err := ag.runTool(t.Context(), r, defaultConfig(), "schedule", map[string]any{"cron": "@every 30m", "goal": "read status.txt and notify me on ALERT", "watcher": true, "deliver": d})
+		if err == nil || !strings.Contains(err.Error(), "conversation of its own") || !strings.Contains(err.Error(), "without watcher") || count() != 0 {
+			t.Fatalf("watcher with deliver %q: %q %v (schedules: %d)", d, out, err, count())
+		}
+	}
+	out, err := ag.runTool(t.Context(), r, defaultConfig(), "schedule", map[string]any{"cron": "@every 30m", "goal": "watch the build page", "watcher": true})
+	if err != nil || !strings.Contains(out, "a watcher") || !strings.Contains(out, "doesn't see this conversation's files") || count() != 1 {
+		t.Fatalf("a watcher: %q %v", out, err)
+	}
+	out, err = ag.runTool(t.Context(), r, defaultConfig(), "schedule", map[string]any{"cron": "@every 30m", "goal": "read status.txt and notify me on ALERT", "deliver": "here"})
+	if err != nil || out != fmt.Sprintf("scheduled #%d (@every 30m)", 2) {
+		t.Fatalf("no watcher, here: %q %v", out, err)
+	}
+	for _, s := range toolSpecs(defaultConfig(), 0, nil) {
+		if s.Function.Name == "schedule" && !strings.Contains(s.Function.Description, "never sees this conversation's files") {
+			t.Errorf("the schedule tool's description says nothing of where a watcher runs: %s", s.Function.Description)
+		}
+	}
+}
+
 // The agent's schedule tool reports into its own conversation by default.
 func TestScheduleToolDefaultsHere(t *testing.T) {
 	ag, _ := accessFixture(t)

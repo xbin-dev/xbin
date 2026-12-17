@@ -29,11 +29,17 @@ func TestWsDangerWords(t *testing.T) {
 	applied := del
 	applied.Result, applied.Out = "applied", json.RawMessage(`{"id":"d20261216T090000Z-0a1b2c3d","tile":"apps/old","wipesAt":"2026-12-23T09:00:00Z"}`)
 	if got := wsDangerOutcome(applied); !strings.Contains(got, "deleted, as your person") || !strings.Contains(got, "on 23 Dec 2026, 09:00 UTC") ||
-		!strings.Contains(got, "bx tile restore d20261216T090000Z-0a1b2c3d") || !strings.Contains(got, "Deleted tiles") {
+		!strings.Contains(got, "bx tile restore d20261216T090000Z-0a1b2c3d") || !strings.Contains(got, "Deleted tiles") ||
+		// the person's own way back first: the admin console is a workspace admin's alone
+		!strings.Contains(got, "by your person with Undo on the notice") || !strings.Contains(got, "or by a workspace admin from the admin console") ||
+		// who can wipe sooner — a real model told "there is no such thing" said nobody could
+		!strings.Contains(got, "only a workspace admin wipes it sooner") {
 		t.Errorf("an applied delete: %s", got)
 	}
 	off.Result = "applied"
-	if got := wsDangerOutcome(off); !strings.Contains(got, "switched off") || !strings.Contains(got, "terminals and agent sessions still work") {
+	// the person's own way back on first (a real model sent a manager to the admin console, or said only an admin may)
+	if got := wsDangerOutcome(off); !strings.Contains(got, "switched off") || !strings.Contains(got, "terminals and agent sessions still work") ||
+		!strings.Contains(got, "Your person (its manager) turns it back on from its tile menu") || !strings.Contains(got, "bx enable") {
 		t.Errorf("an applied disable: %s", got)
 	}
 	for res, want := range map[string]string{"rejected": "your person declined it: nothing was deleted", "failed": "nothing was deleted", "stale": "nothing was deleted"} {
@@ -55,5 +61,20 @@ func TestWsDangerWords(t *testing.T) {
 	// the prompt says what these lines are for, and that they are never a fix
 	if p := wsSystem(); !strings.Contains(p, "tile.disable and tile.delete are for when your person asked for that tile to go: never a fix") || strings.Contains(p, "You can't delete tiles") {
 		t.Error("the prompt's words on deleting a tile")
+	}
+}
+
+// The base prompt says who can wipe a deleted tile sooner (a workspace
+// admin) — asked to "wipe it now", a real model told only "restorable for
+// 7 days" said in one run of three that nobody could — and the plan tool's
+// rule that a switched-off tile's managers turn it back on.
+func TestWsDangerWhoUndoes(t *testing.T) {
+	if !strings.Contains(wsSystem(), "A sooner wipe is a workspace admin's (admin console, Deleted tiles).") {
+		t.Error("the base prompt says nothing of who wipes a deleted tile sooner")
+	}
+	for _, c := range wsPlanTools() {
+		if c.Spec.Function.Name == "plan_propose" && !strings.Contains(mustJSON(c.Spec.Function.Parameters), "its managers or an admin turn it back on") {
+			t.Error("plan_propose's tile.disable rule names only an admin to turn it back on")
+		}
 	}
 }

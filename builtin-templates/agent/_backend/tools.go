@@ -161,7 +161,8 @@ func toolSpecs(cfg Config, depth int, mcp []toolSpec) []toolSpec {
 				Name: "schedule", Description: "Schedule future work: create a cron-agent that runs goal on a cadence. cron is a 5-field expression or '@every 30m'. " +
 					"deliver says where each firing goes: \"here\" (default) — into this conversation, as a message you answer here (reminders, recurring checks the person wants to see); " +
 					"\"new\" — a fresh run each time, listed under Automations (reports); \"thread\" — one ongoing run that builds on the previous firings. " +
-					"Set watcher:true for a run that re-checks something and keeps only rounds where it reports a change.",
+					"Set watcher:true for a run that re-checks something and keeps only rounds where it reports a change: a watcher checks in a conversation of its own, " +
+					"so it never sees this conversation's files or messages and deliver doesn't apply — to check something here (this chat's files), leave watcher out.",
 				Parameters: obj([]string{"cron", "goal"}, map[string]any{
 					"cron":    strProp("5-field cron or @every <dur>"),
 					"goal":    strProp("what each run should do"),
@@ -464,6 +465,16 @@ func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string,
 		if s.Watcher && !cfg.feature("watcher") {
 			return "", fmt.Errorf("watcher mode is disabled in Features")
 		}
+		// A watcher re-checks in ONE run of its own (fireWatcher), whatever
+		// deliver says: asked to deliver here or a new run each time, a
+		// model meant something a watcher never does — one goal that read
+		// "this chat's status.txt" was checked where no such file exists,
+		// round after discarded round. Refused with why, nothing made.
+		if d, _ := args["deliver"].(string); s.Watcher && (d == "here" || d == "new") {
+			return "", fmt.Errorf("a watcher can't deliver %q: it checks in a conversation of its own, which never sees this conversation's files or messages, "+
+				"and keeps only the rounds that call state_changed or notify_user. To check something in this conversation (its files) on each firing, "+
+				"schedule it without watcher (deliver \"here\"); keep watcher only for a goal that names what it checks outside this conversation", d)
+		}
 		id, err := ag.db.createSchedule(s)
 		if err != nil {
 			return "", err
@@ -472,6 +483,10 @@ func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string,
 		if err := ag.registerScheduleCron(s); err != nil {
 			_ = ag.db.deleteSchedule(id)
 			return "", fmt.Errorf("bad schedule: %w", err)
+		}
+		if s.Watcher {
+			return fmt.Sprintf("scheduled #%d (%s): a watcher — each round runs in its own conversation, not this one (it doesn't see this conversation's files or messages), "+
+				"and is kept only when it calls state_changed or notify_user", id, s.Cron), nil
 		}
 		return fmt.Sprintf("scheduled #%d (%s)", id, s.Cron), nil
 
