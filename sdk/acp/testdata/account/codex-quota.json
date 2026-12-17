@@ -1,0 +1,1 @@
+{"pools":[{"poolId":"codex","meters":[{"meterId":"primary","usedPercent":62,"window":"PT5H","label":"5h limit","resetsAt":"2026-12-17T15:00:00.000Z"},{"meterId":"secondary","usedPercent":100,"window":"P7D","label":"Weekly limit","resetsAt":"2026-12-21T09:00:00.000Z","status":"exceeded"}]}]}

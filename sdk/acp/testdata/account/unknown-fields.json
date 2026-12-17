@@ -1,0 +1,1 @@
+{"state":"authenticated","accounts":[{"label":"Claude Max","active":true,"email":"ada@example.com","token":"sk-ant-oat01-secret","_meta":{"claudeCode":{"kind":"account","plan":"max","secret":"x"}}},{"label":7},{"description":"no label"}],"refreshToken":"rt-secret"}

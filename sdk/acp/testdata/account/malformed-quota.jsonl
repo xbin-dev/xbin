@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"quota/status_update","params":{"pools":"all of them"}}

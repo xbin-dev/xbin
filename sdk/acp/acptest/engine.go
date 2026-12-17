@@ -52,6 +52,12 @@ type fake struct {
 	mcpServers []acp.MCPServer
 
 	golden traceGolden // --trace's answers (trace.go)
+
+	// --account (account.go), under mu: turns that moved the usage, and the
+	// 5-hour window a `quota N` set (quotaSet)
+	quotaTurns int
+	quotaFive  float64
+	quotaSet   bool
 }
 
 func newFake(o Options) *fake {
@@ -85,7 +91,7 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 	switch m.Method {
 	case acp.MInitialize:
 		f.clientCaps(m.Params)
-		return f.initialize(), nil
+		return f.withAccountCaps(f.initialize()), nil // auth.status, quota with --account (account.go)
 	case acp.MAuthenticate:
 		return f.authenticate(m)
 	case acp.MSessionNew:
@@ -111,6 +117,7 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 			f.sleep(50 * time.Millisecond)
 			f.update(map[string]any{"sessionUpdate": acp.UpAvailableCmds, "availableCommands": fakeCommands})
 			f.probeStatus()
+			f.pushAccount() // --account: the account it runs on (account.go)
 		}()
 		return acp.SessionNewResult{SessionID: sid, Modes: f.modes(), ConfigOptions: f.configOptions()}, nil
 	case acp.MSessionLoad:
@@ -178,6 +185,10 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 	case mSteering:
 		if f.o.Steer {
 			return f.steer(m)
+		}
+	case acp.MAuthState, acp.MQuota:
+		if res, ok := f.accountRequest(m); ok { // --account (account.go)
+			return res, nil
 		}
 	}
 	return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method}

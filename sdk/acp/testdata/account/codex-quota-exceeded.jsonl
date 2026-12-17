@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":3,"error":{"code":-32003,"message":"You've hit your usage limit.","data":{"poolId":"codex","meterId":"secondary","resetsAt":"2026-12-21T09:00:00.000Z"}}}

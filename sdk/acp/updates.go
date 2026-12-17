@@ -40,6 +40,7 @@ func (c *Client) onNotify(m *Message) {
 		if json.Unmarshal(m.Params, &p) == nil && !(c.injected() && p.AuthStatus.Kind == "none") {
 			c.setAuthNeededW(w, p.AuthStatus.Kind == "none")
 		}
+		c.onLegacyAuth(m.Params) // its account, from an agent without auth/status (accountclient.go)
 	case MElicitComplete:
 		if !c.elicitURL() { // not advertised: an extension like any other
 			c.onExt(m)
@@ -47,7 +48,9 @@ func (c *Client) onNotify(m *Message) {
 		}
 		c.onElicitComplete(w, m)
 	default:
-		c.onExt(m)
+		if !c.onAccountNotify(m) { // auth/status_update, quota/status_update (accountclient.go)
+			c.onExt(m)
+		}
 	}
 }
 

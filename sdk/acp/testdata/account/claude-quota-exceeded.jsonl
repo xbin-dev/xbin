@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":3,"error":{"code":-32003,"message":"Claude AI usage limit reached|1797519600","data":{"poolId":"plan","meterId":"five_hour","resetsAt":"2026-12-17T15:00:00.000Z","errorKind":"rate_limit","rateLimit":{"status":"rejected","resetsAt":1797519600,"rateLimitType":"five_hour","utilization":1}}}}

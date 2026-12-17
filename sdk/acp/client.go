@@ -59,6 +59,7 @@ type Client struct {
 	// replaying: a session/load is streaming earlier turns back (Wire.Replay);
 	// set before the load is sent, cleared on the read loop by its response
 	replaying atomic.Bool
+	acct      accountState // its account and plan usage, as advertised and said (accountclient.go)
 }
 
 // New returns an unstarted client with the default options.

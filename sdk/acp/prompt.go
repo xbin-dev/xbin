@@ -168,8 +168,12 @@ func (c *Client) endTurn(turn uint64, id json.RawMessage, resp *Message, err err
 		if errors.Is(err, io.ErrClosedPipe) {
 			return // the exit status says it
 		}
-		detail := c.authHint(err).Error() // an auth error marks the session signed out
-		c.emitW(w, NewEvent(EvTurnEnd, map[string]any{"turn": turn, "stopReason": "error", "error": detail}))
+		detail, kind := c.turnError(err) // an auth error marks the session signed out; a used-up plan is said (accountclient.go)
+		end := map[string]any{"turn": turn, "stopReason": "error", "error": detail}
+		if kind != "" {
+			end["errorKind"] = kind
+		}
+		c.emitW(w, NewEvent(EvTurnEnd, end))
 		c.setStatusW(w, StatusError, detail)
 		return
 	}

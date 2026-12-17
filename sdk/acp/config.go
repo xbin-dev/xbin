@@ -131,6 +131,11 @@ type ClientOptions struct {
 	// and must not block: it answers through reply, once, now or later
 	// from any goroutine. Not taken (or nil): method not found, as ever.
 	OnExtRequest func(cfg Config, m *Message, reply func(result any, rerr *Error)) bool
+	// Account hears what the agent says of its account and plan usage
+	// (accountclient.go) — never an Event: who may see it is the
+	// embedder's to decide. Runs on the read loop or a background ask; it
+	// must not block. nil: none is asked for, and pushes are dropped.
+	Account func(cfg Config, r AccountReport)
 	// InlineBudget is how many bytes of images one prompt sends inline (as
 	// image blocks the model sees); an image past it is a file only. 0 =
 	// MaxInlineImagesBytes; negative = none inline.

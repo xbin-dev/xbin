@@ -28,6 +28,10 @@ type Options struct {
 	// session/load refused signed out (-32000).
 	CodexAuth bool
 	Persist   bool // --persist: sessions in $HOME/.fakeacp/sessions, replayed by session/load
+	// Account (--account, --account=codex): it says the account it runs on
+	// and its plan usage, as claude-agent-acp or codex-acp do (account.go):
+	// "" none, "claude", "codex".
+	Account string
 	// StepsFile (--steps-file=<path>): a prompt that carries no steps
 	// script plays the one this file holds (its first line: <cmd> ||| <cmd>
 	// …), read at each prompt; no file, or an empty one, changes nothing.
@@ -143,6 +147,14 @@ func ParseArgs(args []string) Options {
 			o.RequireLogin = on
 		case "persist":
 			o.Persist = on
+		case "account": // --account (claude's shapes) | --account=codex (account.go)
+			o.Account = ""
+			if on {
+				o.Account = "claude"
+			}
+			if hasVal && val == "codex" {
+				o.Account = "codex"
+			}
 		case "steps-file":
 			if hasVal {
 				o.StepsFile = val
