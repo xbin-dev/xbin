@@ -253,6 +253,35 @@ func holdCreates(hold *atomic.Pointer[chan struct{}]) func(http.Handler) http.Ha
 	}
 }
 
+// passHold holds, once armed, the first pass of run that reaches its gate's
+// credential check (scmCredsDue) with an input waiting: the pass has read the
+// task's workspace ready there and not yet written its turn's start.
+type passHold struct {
+	run     int64
+	armed   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+// holdPassAtGate swaps the gate's credential check for one that holds a
+// pass as the passHold stored says — before the fixture is made, so the
+// swap is the engine's from its start and is put back after it stops
+// (stopEngineFirst).
+func holdPassAtGate(t *testing.T) *atomic.Pointer[passHold] {
+	t.Helper()
+	var at atomic.Pointer[passHold]
+	old := scmCredsDue
+	scmCredsDue = func(d *DB, p *Project, k *ProjectTask) bool {
+		if h := at.Load(); h != nil && k != nil && k.RunID == h.run && d.turnInputWaits(h.run) && h.armed.CompareAndSwap(true, false) {
+			close(h.entered)
+			<-h.release
+		}
+		return old(d, p, k)
+	}
+	t.Cleanup(func() { scmCredsDue = old })
+	return &at
+}
+
 // waitRefsJobs waits for project pid's nth refs job to be over and no job
 // queued or at work. A task's turn queues its refs job in the transaction
 // that writes the turn's end, so counting them says that turn's job has
@@ -271,11 +300,15 @@ func (fx *projFix) waitRefsJobs(t *testing.T, pid int64, n int) {
 // A turn at work in a sandbox that is still there refuses a recreate, force
 // or not: it would go on in the old sandbox while its task is prepared
 // again in the new one and its credentials are revoked (unpushed work lost).
-// The turn is a real one held at the model, its status the engine's own: a
-// run's status written here under the live engine was taken up by it as a
-// turn to resume — its end put the status back and queued a refs job that
-// refused the recreate for its own reason (20 of 120 runs).
+// So does a turn about to start there: a pass that read the workspace ready
+// at its gate writes the turn's start after — a recreate taken in between
+// left that turn bound to the old sandbox. Both are the engine's own states,
+// held (the pass at its gate, the turn at the model): a run's status written
+// here under the live engine was taken up by it as a turn to resume — its
+// end put the status back and queued a refs job that refused the recreate
+// for its own reason (20 of 120 runs).
 func TestRecreateRefusesATurnAtWork(t *testing.T) {
+	gate := holdPassAtGate(t)
 	var creates atomic.Pointer[chan struct{}]
 	fx := newProjFixWith(t, holdCreates(&creates))
 	fakeOf(fx.ag).on(lastUser("Now the footer"), say("The footer is fixed.")).block("footer")
@@ -304,8 +337,22 @@ func TestRecreateRefusesATurnAtWork(t *testing.T) {
 		}
 	}
 
-	// a person's message: its turn at work, held at the model
+	// a person's message: its pass held at the gate, the workspace read ready, the turn's start not written
+	h := &passHold{run: runID, entered: make(chan struct{}), release: make(chan struct{})}
+	h.armed.Store(true)
+	gate.Store(h)
+	releasePass := sync.OnceFunc(func() { close(h.release) })
+	t.Cleanup(releasePass)
 	send(t, fx.ag, runID, "Now the footer")
+	select {
+	case <-h.entered:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the message's pass never reached the gate")
+	}
+	refused("a turn about to start")
+
+	// its turn at work, held at the model: the run's status is the engine's
+	releasePass()
 	hwait(t, "the turn at the model", func() bool {
 		asked := false
 		for _, c := range fakeOf(fx.ag).callsFor(runID) {
