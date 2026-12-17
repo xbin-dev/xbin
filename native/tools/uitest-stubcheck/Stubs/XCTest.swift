@@ -262,6 +262,7 @@ open class XCUIApplication: XCUIElement {
     open func open(_ url: URL) {}
     public enum State: UInt, Sendable { case unknown, notRunning, runningBackgroundSuspended = 2, runningBackground, runningForeground }
     open var state: State { .unknown }
+    open func wait(for state: State, timeout: TimeInterval) -> Bool { false }
 }
 
 @MainActor

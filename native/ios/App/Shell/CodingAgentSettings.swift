@@ -79,7 +79,9 @@ struct CodingAgentsView: View {
                     ProgressView().frame(maxWidth: .infinity)
                 }
                 ForEach(rows) { r in
+                    let h = model.signins?.harness(r.id)
                     CodingAgentRowView(row: r, busy: model.busy == r.id, problem: model.problems[r.id] ?? "", showVersion: versions,
+                                       own: h?.ownLogin, usage: usage.served && !r.agent.connectorOnly ? usage.binding(for: h, harness: r.id).usage : nil, now: usage.now,
                                        makeDefault: { Task { await model.makeDefault(r.id) } },
                                        setShown: { on in Task { await model.setHidden(r.id, !on) } },
                                        open: { router.open(.agent(r.id)) })
@@ -96,6 +98,8 @@ struct CodingAgentsView: View {
                     Text(verbatim: CodingAgents.Words.shownFooter)
                 }
             }
+            // this device's choice for the rows' account words (D360)
+            if usage.served, !rows.isEmpty { ShowEmailSection(usage: usage) }
             if !rows.isEmpty { SubagentsSection(model: model) }
             // what coding agents send their models, kept for Diagnose context (D354)
             KeepRequestsSection(model: model.keep)
@@ -116,7 +120,10 @@ struct CodingAgentsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load() }
         .task { if !model.loaded { await model.load() } }
+        .modifier(UsageFollow(usage: usage))
     }
+
+    private var usage: AgentUsageModel { model.workspace.usage }
 
     private var signInsNeedingYou: Int { (model.signins?.all ?? []).filter { SignInWords.needsYou($0) }.count }
 }
@@ -145,6 +152,11 @@ struct CodingAgentRowView: View {
     let problem: String
     /// The rows show their versions (only where a CLI other than xbin Agent has one, D342).
     var showVersion = true
+    /// The CLI's own login in the person's home: before the saved default where it wins, after it otherwise.
+    var own: SignInsList.OwnLogin? = nil
+    /// What its sessions' sign-in last said of the plan's usage (D360): the meter that binds.
+    var usage: AgentUsage? = nil
+    var now = Date()
     let makeDefault: () -> Void
     let setShown: (Bool) -> Void
     let open: () -> Void
@@ -177,7 +189,10 @@ struct CodingAgentRowView: View {
                                         .accessibilityLabel(Text(verbatim: "\(CodingAgents.Words.version) \(row.agent.version)"))
                                 }
                             }
+                            if let own, own.wins { OwnLoginChip(own: own) }
                             CodingAgentSignInLabel(state: row.signIn)
+                            if let own, !own.wins { OwnLoginChip(own: own) }
+                            CodingAgentUsageLine(usage: usage, now: now)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.subtle)
@@ -312,6 +327,7 @@ struct CodingAgentDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load() }
         .task { if !model.loaded { await model.load() } }
+        .modifier(UsageFollow(usage: model.workspace.usage))
         .sheet(item: $adding) { t in AddSignInSheet(model: model, harness: t.harness, start: t.start) }
     }
 
@@ -467,6 +483,7 @@ struct SignInsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.load() }
         .task { if !model.loaded { await model.load() } }
+        .modifier(UsageFollow(usage: model.workspace.usage))
         .sheet(item: $adding) { t in AddSignInSheet(model: model, harness: t.harness, start: t.start) }
     }
 
@@ -514,9 +531,12 @@ struct SignInsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("signins-none:\(harness.id)")
             }
+            // the CLI's own login in the home: before the saved sign-ins where it comes first there, after them otherwise
+            if let own = harness.ownLogin, own.wins { OwnLoginRow(model: model, harness: harness, own: own) }
             ForEach(harness.signins) { sg in
                 SignInRow(model: model, signIn: sg, harnessName: harness.name, canChange: canChange)
             }
+            if let own = harness.ownLogin, !own.wins { OwnLoginRow(model: model, harness: harness, own: own) }
             if canChange, harness.canAdd {
                 HStack(spacing: 10) {
                     if harness.guided {
@@ -563,6 +583,11 @@ struct SignInRow: View {
                     Text(verbatim: f.text).font(.caption)
                         .foregroundStyle(f.tone.isEmpty ? XbinColor.muted : AgentTone.color(f.tone))
                 }
+            }
+            // its account and plan usage (D360)
+            let usage = model.workspace.usage
+            if usage.served {
+                UsageRowView(row: AgentUsageWords.row(usage.row("saved:\(sg.id)"), kind: sg.kind, showEmail: usage.showEmail, now: usage.now), id: "saved:\(sg.id)")
             }
             if let p = model.problems[sg.id], !p.isEmpty {
                 Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger).fixedSize(horizontal: false, vertical: true)
@@ -684,6 +709,10 @@ struct AddSignInSheet: View {
                 .accessibilityIdentifier("signin-name")
         } footer: {
             Text(verbatim: SignInWords.pasteLine(harness))
+            // Codex's workspace access token: who can have one (the web's words)
+            if harness.keys.contains(where: { $0.kind == "access-token" }) {
+                Text(verbatim: DeviceSignInWords.accessTokenWho).accessibilityIdentifier("signin-access-token-who")
+            }
         }
         Section {
             Button {

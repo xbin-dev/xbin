@@ -19,6 +19,8 @@ import XbinRenderer
 /// the app's), or on this tile in a terminal.
 struct AgentSigninWait: View {
     let model: AgentScreenModel
+    /// The session's device sign-in (Codex: Sign in with ChatGPT), where it offers one.
+    var device: (() -> Void)? = nil
     /// The tile's own sign-in, in a terminal (the app's existing one).
     let signInHere: () -> Void
     @State private var arming = AgentArming()
@@ -64,6 +66,14 @@ struct AgentSigninWait: View {
                         .accessibilityIdentifier("agent-signin-not-here")
                 }
             } else {
+                // the session's own sign-in, one tap, where it offers one (the web's card: device first)
+                if let d = m.deviceSignin, let device {
+                    Button(action: device) { Text(verbatim: d.label.isEmpty ? "Sign in" : d.label).frame(maxWidth: .infinity, minHeight: 44) }
+                        .xbinPrimary()
+                        .accessibilityIdentifier("device-signin-wait")
+                    Text(verbatim: DeviceSignInWords.whereWords(name)).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let stale = m.staleSignIn {
                     // the default that can't serve any more: said, never offered (the web's card's words)
                     Text(verbatim: stale.refusedAt != nil ? "\(name) refused your saved sign-in \(stale.name) when a session last used it: sign in again — the new one becomes your default."

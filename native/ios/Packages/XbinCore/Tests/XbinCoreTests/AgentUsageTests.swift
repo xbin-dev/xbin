@@ -102,4 +102,14 @@ import Testing
         #expect(s.key == "" && s.usage == nil)
         #expect(AgentUsage.list(try JSONValue(parsing: Data(#"{"error":"this is a person's own act"}"#.utf8))).isEmpty)
     }
+
+    /// The routes, and the live change on the person's own events socket.
+    @Test func routeAndEvent() throws {
+        #expect(DelegateRoute.agentUsage.path == "/api/xbin/agent/usage" && DelegateRoute.agentUsage.method == "GET")
+        #expect(DelegateRoute.agentUsage(session: "a b").path == "/api/xbin/agent/usage?session=a%20b")
+        let e = AppEvent.parse(#"{"type":"agent-usage","data":{"key":"home:claude","harness":"claude","source":"home","account":{"label":"Claude Max","email":"ada@example.com"},"accountAt":1794844000000}}"#)
+        guard case .agentUsage(let u)? = e else { Issue.record("not an agent-usage event: \(String(describing: e))"); return }
+        #expect(u.key == "home:claude" && u.account?.email == "ada@example.com")
+        #expect(AppEvent.parse(#"{"type":"agent-usage","data":{"harness":"claude"}}"#) == .other(type: "agent-usage"))
+    }
 }

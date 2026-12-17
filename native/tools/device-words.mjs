@@ -15,6 +15,8 @@ globalThis.HTMLElement ??= class {};
 globalThis.customElements ??= { define() {}, get() {} };
 globalThis.document ??= { createTreeWalker: () => ({}), createElement: () => ({ content: {} }), createComment: () => ({}), addEventListener() {}, documentElement: {} };
 const D = await import(new URL('../../web/agent-signin-device.js', import.meta.url).href);
+const O = await import(new URL('../../web/agent-signin-own.js', import.meta.url).href);
+const S = await import(new URL('../../web/agent-signins.js', import.meta.url).href);
 
 // Codex's catalog entry (GET /agent/providers `device`), as sdk/acp's providers.go writes it
 const codex = { method: 'chat-gpt-device-code', label: 'Sign in with ChatGPT', page: 'https://auth.openai.com/codex/device', ttl: 900 };
@@ -38,6 +40,10 @@ export const deviceWords = {
   cancelled: D.DEVICE.cancelled,
   pages: PAGES.map((url) => ({ url, link: D.devicePage(codex, url) })),
   codes: MESSAGES.map((message) => ({ message, code: D.deviceCodeOf(message) })),
+  // Settings' row of a CLI's own login in the person's home (agent-signin-own.js ownWords)
+  own: [{ via: 'chatgpt', wins: true }, { via: 'chatgpt', wins: false }, { via: '', wins: false }].map((own) => ({ own, ...O.ownWords(own, 'Codex') })),
+  // who can have a ChatGPT workspace access token, said where one is pasted (agent-signins.js)
+  accessTokenWho: S.ACCESS_TOKEN_WHO,
 };
 
 export default deviceWords;

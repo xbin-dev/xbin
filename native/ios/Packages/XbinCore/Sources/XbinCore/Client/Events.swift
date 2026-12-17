@@ -84,6 +84,10 @@ public enum AppEvent: Sendable, Equatable {
     /// The person's notification inbox changed (`notifications`, D347; only
     /// their own sockets get it): the rows it names, the counts, their seq.
     case notifications(InboxEvent)
+    /// What a coding agent of the person's said of its account and plan
+    /// usage changed (`agent-usage`, D360; only their own sockets get it):
+    /// one snapshot, replacing the row with its key.
+    case agentUsage(AgentUsage)
     /// Anything else (`bus`, `pr`, future types): ignored by the app.
     case other(type: String)
 
@@ -146,6 +150,9 @@ public enum AppEvent: Sendable, Equatable {
         case "notifications":
             guard let e = InboxEvent(json: j["data"]) else { return .other(type: type) }
             return .notifications(e)
+        case "agent-usage":
+            guard let d = j["data"], let u = AgentUsage(json: d) else { return .other(type: type) }
+            return .agentUsage(u)
         case "status":
             let d = j["data"]
             return .tileStatus(component: component, level: d?["level"]?.stringValue ?? "",

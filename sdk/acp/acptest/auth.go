@@ -132,7 +132,7 @@ func (f *fake) authenticate(m *acp.Message) (any, *acp.Error) {
 		if !ok {
 			return nil, &acp.Error{Code: acp.CodeInvalidRequest, Message: "device code needs URL elicitation"}
 		}
-		if f.o.DeviceRefuse { // as codex-acp 2.15.0 relays the app-server's refusal
+		if f.deviceHome().refuse { // as codex-acp 2.15.0 relays the app-server's refusal
 			return nil, &acp.Error{Code: acp.CodeInternal, Message: "Internal error: device code login is not enabled for this Codex server"}
 		}
 		cancel := make(chan struct{})
@@ -165,7 +165,8 @@ func (f *fake) device(id json.RawMessage, cancel chan struct{}) {
 		f.mu.Unlock()
 	}()
 	elicitation, msg := "fake-device-1", "Enter code FAKE-1234 at https://example.invalid/device"
-	page := f.o.DeviceURL
+	o := f.deviceHome()
+	page := o.url
 	if page == "" {
 		page = "https://example.invalid/device"
 	}
@@ -183,7 +184,7 @@ func (f *fake) device(id json.RawMessage, cancel chan struct{}) {
 		return
 	}
 	wait := time.Second
-	switch d := f.o.DeviceDelay; {
+	switch d := o.delay; {
 	case d > 0:
 		wait = d
 	case d < 0:
@@ -202,6 +203,47 @@ func (f *fake) device(id json.RawMessage, cancel chan struct{}) {
 	}
 	_ = f.conn.Notify(acp.MElicitComplete, map[string]any{"elicitationId": elicitation})
 	_ = f.conn.Reply(id, map[string]any{}, nil)
+}
+
+// deviceOpts is how a device sign-in goes: the flags (--device-url,
+// --device-refuse, --device-ms), each overridden by
+// $HOME/.fakeacp/device.json where that file says it — {"url": "<page>",
+// "refuse": true, "ms": N} — read at each sign-in: a harness that runs one
+// xbind for several cases (a foreign page, a refusal) sets it per person's
+// home, as account.json turns the account on.
+type deviceOpts struct {
+	url    string
+	refuse bool
+	delay  time.Duration
+}
+
+func (f *fake) deviceHome() deviceOpts {
+	o := deviceOpts{url: f.o.DeviceURL, refuse: f.o.DeviceRefuse, delay: f.o.DeviceDelay}
+	b, err := os.ReadFile(filepath.Join(f.getenv("HOME"), ".fakeacp", "device.json"))
+	if err != nil {
+		return o
+	}
+	var h struct {
+		URL    *string `json:"url"`
+		Refuse *bool   `json:"refuse"`
+		MS     *int    `json:"ms"`
+	}
+	if json.Unmarshal(b, &h) != nil {
+		return o
+	}
+	if h.URL != nil {
+		o.url = *h.URL
+	}
+	if h.Refuse != nil {
+		o.refuse = *h.Refuse
+	}
+	if h.MS != nil && *h.MS >= 0 {
+		o.delay = time.Duration(*h.MS) * time.Millisecond
+		if *h.MS == 0 {
+			o.delay = -1
+		}
+	}
+	return o
 }
 
 // after is a channel that fires once d passed (the scripts' timer when a

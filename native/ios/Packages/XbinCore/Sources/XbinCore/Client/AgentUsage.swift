@@ -135,6 +135,15 @@ public struct AgentUsage: Sendable, Equatable, Identifiable {
 }
 
 /// The web's words (web/agent-usage-words.js), for Settings → Coding agents and the agent screen.
+extension DelegateRoute {
+    /// `GET /agent/usage`: every sign-in source of the person's that reported.
+    public static let agentUsage = APIRequest("GET", "/api/xbin/agent/usage")
+    /// `GET /agent/usage?session=<id>`: the row that session reports into.
+    public static func agentUsage(session: String) -> APIRequest {
+        APIRequest("GET", "/api/xbin/agent/usage?session=" + URLComponent.encode(session))
+    }
+}
+
 public enum AgentUsageWords {
     public static let tokenPlan = "Claude subscription"
     public static let tokenNoUsage = "usage appears after the first turn"

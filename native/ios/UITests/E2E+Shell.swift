@@ -1,0 +1,118 @@
+import Foundation
+import XCTest
+
+extension E2EServer {
+    /// Runs `line` in a shell of this account's on `tile` that no tab shows
+    /// (`/ws/term?…&purpose=signin`, as the app's and the web's Sign out
+    /// do) and returns what it printed once the shell is gone: for a test's
+    /// setup of the person's home (the fake agent's `~/.fakeacp/*.json`, a
+    /// CLI's login) where no agent session can run it — one signed out.
+    func shell(_ tile: String, _ line: String, timeout: TimeInterval = 60) async throws -> String {
+        var c = try XCTUnwrap(URLComponents(string: address))
+        c.scheme = c.scheme == "https" ? "wss" : "ws"
+        c.path = "/ws/term"
+        c.queryItems = [URLQueryItem(name: "cwd", value: tile), URLQueryItem(name: "gpu", value: "none"),
+                        URLQueryItem(name: "api", value: "0"), URLQueryItem(name: "purpose", value: "signin")]
+        var r = URLRequest(url: try XCTUnwrap(c.url))
+        r.setValue("Bearer \(try await bearer())", forHTTPHeaderField: "Authorization")
+        let ws = URLSession.shared.webSocketTask(with: r)
+        ws.resume()
+        defer { ws.cancel(with: .goingAway, reason: nil) }
+        var text = ""
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            switch try await ws.receive() {
+            case .string(let s):
+                guard let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any], let op = o["op"] as? String else { continue }
+                if op == "session" { try await ws.send(.data(Data("\(line); exit\r".utf8))) }
+                if op == "exit" { return text }
+            case .data(let d):
+                text += String(decoding: d, as: UTF8.self)
+            @unknown default: break
+            }
+        }
+        throw Failure(description: "the shell on \(tile) did not finish within \(Int(timeout)) s")
+    }
+
+    /// A person of the workspace's own (a plain user, a password of its own)
+    /// for what another signed-in person may see: made by this (admin)
+    /// account, removed by `removeUser`.
+    func makeUser(_ prefix: String) async throws -> E2EServer {
+        let n = Int.random(in: 100_000...999_999)
+        let user = "\(prefix)\(n)", password = "e2e-\(prefix)-\(Int.random(in: 100_000...999_999))"
+        _ = try await send("POST", "/api/xbin/users", json: ["id": user, "name": "E2E \(prefix)", "role": "user", "password": password])
+        return E2EServer(url: url, user: user, password: password)
+    }
+
+    func removeUser(_ id: String) async {
+        _ = try? await send("DELETE", "/api/xbin/users/\(id)")
+    }
+
+    /// One request's status and body, whatever the status (a refusal is what a gate check reads).
+    func raw(_ method: String, _ path: String) async throws -> (status: Int, body: String) {
+        var r = URLRequest(url: URL(string: address + path)!)
+        r.httpMethod = method
+        r.setValue("Bearer \(try await bearer())", forHTTPHeaderField: "Authorization")
+        r.timeoutInterval = 15
+        let (data, response) = try await URLSession.shared.data(for: r)
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))
+    }
+}
+
+@MainActor
+extension E2E {
+    /// The agent screen's composer (its text view, or a field).
+    func agentComposer(timeout: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let composer = element("Message the agent", in: app.textViews)
+        let field = element("Message the agent", in: app.textFields)
+        guard let which = first(of: [composer, field], timeout: timeout) else {
+            XCTFail("the agent's composer", file: file, line: line)
+            return composer
+        }
+        return which == 0 ? composer : field
+    }
+
+    /// Types `text` into the agent's composer and sends it.
+    func sendToAgent(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let input = agentComposer(file: file, line: line)
+        input.tap()
+        input.typeText(text)
+        tapAfterTyping(app.buttons["Send"])
+    }
+
+    /// Home → Settings → Coding agents (its rows shown).
+    func openCodingAgents(file: StaticString = #filePath, line: UInt = #line) {
+        goHome()
+        let settings = app.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 30), "Home's Settings", file: file, line: line)
+        settings.tap()
+        let row = app.buttons.matching(identifier: "settings-coding-agents").firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "Settings → Coding agents", file: file, line: line)
+        row.tap()
+        XCTAssertTrue(app.buttons.matching(identifier: "coding-agent:fake").firstMatch.waitForExistence(timeout: 30), "the coding agents' rows", file: file, line: line)
+    }
+
+    /// Back from the Settings page titled `title` (its own bar's first button).
+    func back(from title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let b = app.navigationBars[title].buttons.firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 10) && b.isHittable, "\(title)'s Back", file: file, line: line)
+        b.tap()
+        XCTAssertTrue(until(10) { !self.app.navigationBars[title].exists }, "left \(title)", file: file, line: line)
+    }
+}
+
+@MainActor
+extension E2E {
+    /// Home's search ended: findTile typed a path into it, and while a search
+    /// is active iOS hides the bar's items (Settings among them).
+    func endSearch() {
+        let search = app.searchFields["Search tiles"]
+        guard search.exists else { return }
+        let cancel = app.buttons["Cancel"]
+        if cancel.exists, cancel.isHittable { cancel.tap() }
+        else if let v = search.value as? String, !v.isEmpty, v != "Search tiles" {
+            search.tap()
+            search.typeText(String(repeating: "\u{8}", count: v.count))
+        }
+    }
+}

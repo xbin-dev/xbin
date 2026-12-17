@@ -34,6 +34,13 @@
 #                       sides: http://127.0.0.1:P)
 #   XBIN_E2E_DIR        default ${TMPDIR:-/tmp}/xbin-e2e: ws/ (the workspace),
 #                       xbind.log, xbind.pid, env
+#   XBIN_E2E_FAKE_ARGS  flags for the scripted "fake" coding agent (sdk/acp/
+#                       acptest ParseArgs; none by default) — e.g.
+#                       "--require-login --codex-auth --device-ms=8000" makes
+#                       it Codex-shaped and signed out, its device sign-in
+#                       offered (XbinCodexSigninTests; the web harness's
+#                       codexdevice profile). Every fake session gets them:
+#                       an xbind of its own for such suites
 #   XBIN_E2E_AGENT      1 (default): apps/agent, a copy of the agent builtin
 #                       template (unpartitioned) whose model is fake/fake-chat
 #                       through apps/llm-gw → fakeopenai; 0 leaves it out.
@@ -326,7 +333,7 @@ start)
   # does the same). xbin Agent is offered only where the LLM connector
   # serves the person: with XBIN_E2E_WSAGENT=1 (fakeopenai), else it is
   # listed as unavailable with xbind's reason.
-  envs=(XBIN_AGENT_FAKE="$fakeacp" XBIN_AGENT_PROGRAM="$fakeacp" XBIN_BIN="$bin" XBIN_SDK_PATH="$repo/sdk")
+  envs=(XBIN_AGENT_FAKE="$fakeacp${XBIN_E2E_FAKE_ARGS:+ $XBIN_E2E_FAKE_ARGS}" XBIN_AGENT_PROGRAM="$fakeacp" XBIN_BIN="$bin" XBIN_SDK_PATH="$repo/sdk")
   # XBIN_AGENT_JOBS_MIN_EVERY (D346, tests only): scheduled jobs' runs may come
   # 1 minute apart (15 in a workspace), so a test can schedule one
   envs+=(XBIN_AGENT_JOBS_MIN_EVERY="${XBIN_E2E_JOBS_MIN_EVERY:-1m}")

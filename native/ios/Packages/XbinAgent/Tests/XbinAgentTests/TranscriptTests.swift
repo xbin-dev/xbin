@@ -204,6 +204,19 @@ let allFixtures = ["basic", "permissions", "plan", "ask", "subagent", "shell", "
                                lastError: "Authentication required (-32000)") == LoginNeeded(provider: "Claude Code", command: "claude /login"))
     }
 
+    /// Codex's device sign-in rides the login (`login.device`, the catalog's
+    /// description — never a page or a code); a login without it, or with a
+    /// non-object, has none; a later status's login replaces it whole.
+    @Test func loginCarriesTheDeviceSignIn() throws {
+        var s = AgentTranscript()
+        s.apply(events: [ev(1, "status", j(#"{"status":"error","login":{"needed":true,"provider":"Codex","command":"codex login","device":{"method":"chat-gpt-device-code","label":"Sign in with ChatGPT","page":"https://auth.openai.com/codex/device","ttl":900}}}"#))])
+        let d = try #require(s.state.login?.device)
+        #expect(d["label"]?.string == "Sign in with ChatGPT" && d["ttl"] != nil && d["code"] == nil)
+        s.receiveLive(ev(2, "status", j(#"{"status":"error","login":{"needed":true,"provider":"Codex","command":"codex login","device":"x"}}"#)))
+        #expect(s.state.login == LoginNeeded(provider: "Codex", command: "codex login"))
+        #expect(s.state.login?.device == nil)
+    }
+
     @Test func planChecklistPerTurn() {
         var t = AgentTranscript()
         t.apply(events: [

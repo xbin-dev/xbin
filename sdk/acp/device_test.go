@@ -233,3 +233,37 @@ func TestDevicePageAndCode(t *testing.T) {
 		}
 	}
 }
+
+// $HOME/.fakeacp/device.json sets a sign-in's page and refusal per home, read
+// at each sign-in: one xbind serves several cases (the app's UI tests).
+func TestDeviceHomeOverrides(t *testing.T) {
+	r, home, _ := startDevice(t, acptest.Options{DeviceDelay: time.Hour}, acp.ClientOptions{PrivateURL: true, AwaitDevice: true})
+	dir := filepath.Join(home, ".fakeacp")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(s string) {
+		if err := os.WriteFile(filepath.Join(dir, "device.json"), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"refuse": true}`)
+	err := r.AuthenticateDevice(context.Background(), "fake-device", func(acp.DeviceCode) { t.Error("a refused sign-in showed a code") })
+	var re *acp.Error
+	if !errors.As(err, &re) || !strings.Contains(strings.ToLower(re.Message), deviceProv(t).Device.Refused) {
+		t.Fatalf("the home's refusal: %v", err)
+	}
+	write(`{"url": "https://evil.example/device"}`)
+	got := make(chan acp.DeviceCode, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = r.AuthenticateDevice(ctx, "fake-device", func(d acp.DeviceCode) { got <- d }) }()
+	select {
+	case d := <-got:
+		if d.URL != "https://evil.example/device" || d.Link {
+			t.Fatalf("the home's page: %+v", d)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no code shown")
+	}
+}

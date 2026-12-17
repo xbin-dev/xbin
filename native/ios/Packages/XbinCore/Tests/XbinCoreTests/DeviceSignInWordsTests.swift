@@ -67,4 +67,14 @@ import Testing
         #expect(l.harness("claude")?.ownLogin == nil)
         #expect(SignInWords.kind("access-token") == "workspace access token")
     }
+
+    /// Settings' home-login row and the paste form's access-token sentence say the web's words.
+    @Test func ownLoginAndAccessTokenWords() throws {
+        for c in try #require(v["own"]?.arrayValue) {
+            let own = SignInsList.OwnLogin(json: c["own"])
+            #expect(DeviceSignInWords.ownText(own) == c["text"]?.stringValue)
+            #expect(DeviceSignInWords.ownTitle(own, name: "Codex") == c["title"]?.stringValue)
+        }
+        #expect(DeviceSignInWords.accessTokenWho == v["accessTokenWho"]?.stringValue)
+    }
 }
