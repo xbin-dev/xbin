@@ -27,8 +27,10 @@ import (
 //     its characters (spaces, newlines, dashes, one character per line);
 //   - its base64 (either alphabet, wrapped, at any offset in a longer
 //     encoded string) and its hex or %XX form, in either case;
-//   - anything shaped like a harness credential (sk-…, AIza…, …) — another
-//     key a tool printed, or the tail of this one;
+//   - anything shaped like a harness credential (sk-…, AIza…, …, a JWT —
+//     Codex's ChatGPT id and access tokens, eyJ….eyJ….… — and a ChatGPT
+//     workspace's at-… access token) — another key a tool printed, or the
+//     tail of this one;
 //
 // on the JOINED text of a stream, not chunk by chunk: an agent's message,
 // its thinking and a tool's output arrive in pieces, and a value split
@@ -51,8 +53,13 @@ var (
 		regexp.MustCompile(`\bAIza[A-Za-z0-9_-]{20,}`),
 		regexp.MustCompile(`\bgsk_[A-Za-z0-9]{20,}`),
 		regexp.MustCompile(`\bxai-[A-Za-z0-9]{20,}`),
+		// a JWT: two base64url JSON parts ({"… is eyJ) and a signature
+		regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*`),
+		// a ChatGPT workspace's access token (opaque; no English word runs
+		// 20 letters past at- without a dash)
+		regexp.MustCompile(`\bat-[A-Za-z0-9_]{20,}[A-Za-z0-9_-]*`),
 	}
-	shapeTail = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]*|AIza[A-Za-z0-9_-]*|gsk_[A-Za-z0-9]*|xai-[A-Za-z0-9]*|s|sk|A|AI|AIz|g|gs|gsk|x|xa|xai)$`)
+	shapeTail = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]*|AIza[A-Za-z0-9_-]*|gsk_[A-Za-z0-9]*|xai-[A-Za-z0-9]*|eyJ[A-Za-z0-9_.-]*|at-[A-Za-z0-9_]*|s|sk|A|AI|AIz|g|gs|gsk|x|xa|xai|e|ey|a|at)$`)
 )
 
 const (

@@ -46,6 +46,8 @@ type fake struct {
 	signedIn  bool            // --require-login
 	codexKey  string          // --codex-auth: the key signing it in (in memory)
 	elicitURL bool            // the client takes URL elicitation (device code)
+	devCancel chan struct{}   // the device sign-in under way: closed by the client's $/cancel_request for it
+	devID     string          // its authenticate's request id (idKey form)
 	termAuth  bool            // the client takes _meta terminal-auth
 	asks      int             // perm2's requests so far (their ids: "perm2-<n>")
 	// mcpServers: the session's, from session/new or session/load (mcp.go)
@@ -206,6 +208,10 @@ func (f *fake) configOptions() []acp.ConfigOption {
 }
 
 func (f *fake) onNotify(m *acp.Message) {
+	if m.Method == acp.MCancelRequest { // the client withdraws the device sign-in (auth.go)
+		f.deviceCancelled(m.Params)
+		return
+	}
 	if m.Method == acp.MSessionCancel {
 		f.mu.Lock()
 		var c chan struct{}

@@ -39,6 +39,13 @@ func (c *Client) Authenticate(ctx context.Context, methodID string, meta map[str
 	if err := c.conn.CallCtx(ctx, MAuthenticate, AuthenticateParams{MethodID: methodID, Meta: meta}, nil); err != nil {
 		return err
 	}
+	return c.authenticated()
+}
+
+// authenticated follows an authenticate the agent answered: the session
+// opened when the start awaited the login, else the signed-out state
+// cleared.
+func (c *Client) authenticated() error {
 	if c.signedOut() { // no session yet: open it (a Start that awaited the login)
 		c.mu.Lock()
 		c.authNeeded = false // the idle status says so

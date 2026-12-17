@@ -40,6 +40,12 @@ type Provider struct {
 	// nil: none — the person signs in at a terminal (Login). Shared:
 	// read-only.
 	Signin *Signin `json:"signin,omitempty"`
+	// Device is the device-code sign-in the adapter runs itself, its page
+	// and code reaching the client as a url elicitation (device.go) — for
+	// a client that advertises url elicitations and keeps them private.
+	// The login lands where the CLI keeps it ($HOME, LoginFiles). nil: none.
+	// Shared: read-only.
+	Device *DeviceSignin `json:"device,omitempty"`
 	// Mint is a sign-in driven the same way that prints a long-lived
 	// credential instead of keeping a login in $HOME (Signin.Token says what
 	// it looks like): claude's `claude setup-token`. A client keeps it as
@@ -163,6 +169,21 @@ func (p Provider) KeyFor(value string) (Key, bool) {
 var claudeKeys = []Key{{Env: "CLAUDE_CODE_OAUTH_TOKEN", Label: "Claude subscription token (claude setup-token)", Kind: "setup-token", Prefix: "sk-ant-oat"},
 	{Env: "ANTHROPIC_API_KEY", Label: "Anthropic API key", Kind: "api-key"}}
 
+// codexDevice is codex-acp 2.15.0's chat-gpt-device-code, offered to a
+// client that advertises url elicitations: the app-server's device login
+// (codex 0.177.4), whose page is {issuer}/codex/device on the default
+// issuer https://auth.openai.com and whose code lives 15 minutes; its
+// warning is the CLI's own (`codex login --device-auth` prints it), and a
+// provider that hasn't switched device codes on for the account answers
+// "device code login is not enabled for this Codex server" (all read from
+// the pinned binary). The page and the code reach only the person who
+// asked (device.go).
+var codexDevice = &DeviceSignin{Method: "chat-gpt-device-code", Label: "Sign in with ChatGPT",
+	Page: "https://auth.openai.com/codex/device", TTL: 15 * 60,
+	Warn:    "Continue only if you started this login in Codex. If a website or another person gave you this code, cancel.",
+	Enable:  "Device-code sign-in is switched off for this ChatGPT account: switch it on in ChatGPT's security settings (a workspace's admin switches it on for a ChatGPT workspace), then try again.",
+	Refused: "device code login is not enabled"}
+
 // Mode is one of a provider's session modes.
 type Mode struct {
 	ID       string `json:"id"`
@@ -257,6 +278,7 @@ var catalog = []Provider{
 			{ID: "agent", Name: "Approve for me"}, {ID: "agent-full-access", Name: "Full access", Explicit: true}},
 		DefaultMode: "read-only", Env: map[string]string{"NO_BROWSER": "1"},
 		LoginCmd: "codex login --device-auth", Bins: []string{"codex-acp", "codex"}, AutoMode: "agent",
+		Device: codexDevice,
 		// codex's app-server reads no CODEX_API_KEY at start: a key goes
 		// through authenticate, which writes it to auth.json (its file store)
 		Keys:       []Key{{Env: "CODEX_API_KEY", Label: "OpenAI API key", Kind: "api-key"}},

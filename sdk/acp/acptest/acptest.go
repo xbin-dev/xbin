@@ -43,6 +43,12 @@ type Options struct {
 	// DeviceDelay is how long after the client accepts the device-code URL
 	// the sign-in completes (--device-ms): 0 = 1 s, negative = at once.
 	DeviceDelay time.Duration
+	// DeviceURL (--device-url=<url>) is the page the device code sends the
+	// person to ("" https://example.invalid/device); DeviceRefuse
+	// (--device-refuse) refuses device codes as a ChatGPT account that has
+	// them switched off does (codex-acp 2.15.0's wording).
+	DeviceURL    string
+	DeviceRefuse bool
 	// StartMode (--start-mode=<id>) is the mode a session opens in ("" ask):
 	// one other than the one a client asks for makes it set the mode.
 	StartMode string
@@ -163,6 +169,12 @@ func ParseArgs(args []string) Options {
 			if hasVal {
 				o.Trace = val
 			}
+		case "device-url":
+			if hasVal {
+				o.DeviceURL = val
+			}
+		case "device-refuse":
+			o.DeviceRefuse = on
 		case "device-ms":
 			if !hasVal && i+1 < len(args) {
 				if _, err := strconv.Atoi(args[i+1]); err == nil {

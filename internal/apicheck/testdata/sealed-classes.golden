@@ -49,6 +49,7 @@ DELETE /screens/org	no-tile
 DELETE /term/sessions/{id}	no-tile
 DELETE /term/sessions/{id}/queue	no-tile
 DELETE /term/sessions/{id}/queue/{qid}	no-tile
+DELETE /term/sessions/{id}/signin/device	no-tile
 DELETE /users/{id}	no-tile
 DELETE /users/{id}/sessions	no-tile
 DELETE /vault/{rest...}	self	path
@@ -211,6 +212,7 @@ GET /term/sessions/{id}	no-tile
 GET /term/sessions/{id}/diff	no-tile
 GET /term/sessions/{id}/events	no-tile
 GET /term/sessions/{id}/log	no-tile
+GET /term/sessions/{id}/signin/device	no-tile
 GET /term/sessions/{id}/trace/analyses/{aid}	no-tile
 GET /term/sessions/{id}/trace/body/{n}	no-tile
 GET /term/sessions/{id}/trace/call/{n}	no-tile
@@ -411,6 +413,7 @@ POST /term/sessions/{id}/permissions/{pid}	no-tile
 POST /term/sessions/{id}/prompt	no-tile
 POST /term/sessions/{id}/queue	no-tile
 POST /term/sessions/{id}/restart	no-tile
+POST /term/sessions/{id}/signin/device	no-tile
 POST /term/sessions/{id}/trace/analyses	no-tile
 POST /term/sessions/{id}/trace/analyses/{aid}/stop	no-tile
 POST /tile-build	refused	?tile

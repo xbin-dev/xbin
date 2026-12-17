@@ -52,6 +52,11 @@ func Providers() []Provider {
 		if slices.Contains(fake.Argv, "--codex-auth") { // …or as for Codex: a key through authenticate, kept in a file
 			x, _ := acp.Lookup("codex")
 			fake.Mint, fake.Keys, fake.KeyHome = nil, x.Keys, x.KeyHome
+			// and Codex's ChatGPT sign-in, played by the fake's device code
+			// (its page example.invalid's: --device-url sends it elsewhere)
+			d := *x.Device
+			d.Method, d.Page = "fake-device", "https://example.invalid/device"
+			fake.Device = &d
 		}
 		out = append(out, fake)
 	}
