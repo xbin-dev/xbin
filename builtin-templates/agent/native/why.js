@@ -78,6 +78,7 @@ function follow(s, id) {
   s.timer = setTimeout(tick, POLL_MS);
 }
 
+// (Ask is never disabled: the field repaints nothing per keystroke, so an empty question is said on the tap)
 async function ask(s) {
   if (s.asking || !s.offer) return;
   const q = String(s.question || '').trim();
@@ -141,7 +142,7 @@ export function whyTpl(s) {
               @input=${(e) => { s.question = String(e.value ?? ''); }}/>
             ${o.model ? html`<text style="caption" tone="muted" mono>${o.model}</text>` : nothing}
             ${o.budget ? html`<text style="caption" tone="muted">${o.budget}</text>` : nothing}
-            <button role="primary" ?busy=${!!s.starting} ?disabled=${!String(s.question || '').trim()} @tap=${() => ask(s)}>${W.WHY_WORDS.ask}</button>`}
+            <button role="primary" ?busy=${!!s.starting} @tap=${() => ask(s)}>${W.WHY_WORDS.ask}</button>`}
       ${s.problem ? html`<notice tone="danger" text=${s.problem}/>` : nothing}
     </section>
     ${claims.length ? repeat(claims, (c, i) => i, claimTpl)

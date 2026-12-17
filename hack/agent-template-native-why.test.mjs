@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs';
+import { PHONE, FULL as FULLCAPS, OLD } from './agent-template-native-caps.mjs';
 import * as W from '../builtin-templates/agent/model/why.js';
 import { tok as webTok } from '../web/trace/words.js';
 import { marked } from '../web/vendor/marked.esm.js';
@@ -106,6 +106,23 @@ test('Why? on an agent message: the item in its ⋯, the offer said before start
   assert.deepEqual(all(secs[0], { t: 'text', p: { style: 'caption' } }).map((n) => [n.p.text, n.p.tone]), [['verified', 'muted'], ['not supported by the request', 'danger']]);
   assert.equal(find(secs[0], { t: 'badge' }), null, 'a claim with a verified citation is supported');
   assert.equal(find(secs[1], { t: 'badge' }).p.text, 'not supported by the request');
+});
+
+test('Why? on an iPad\'s split and on an app from before the live mark (a moving status line, no button size)', async () => {
+  for (const [caps, mark] of [[FULLCAPS, 'card'], [OLD, 'activity']]) {
+    const r = await run(seed([
+      ['GET', '/runs/9/trace/head$', HEAD],
+      ['GET', '/runs/9/trace/analyses\\?', { from: 0, next: null, items: [], offer: OFFER }],
+      ['POST', '/runs/9/trace/analyses$', { id: 'a1', status: 'queued' }],
+      ['GET', '/runs/9/trace/analyses/a1$', { ...DONE, status: 'running', answer: null, progress: 'reading' }],
+    ]), [{ tap: WHY_ITEM }, { wait: 50 }, { tap: { t: 'button', p: { label: 'Ask' } } }, { wait: 1600 }], { caps });
+    const s = find(r.tree, { t: 'screen', p: { title: 'Why?' } });
+    assert.ok(s, 'the screen is up');
+    const live = find(s, { t: mark });
+    assert.ok(live, `the working line as a ${mark}`);
+    assert.equal(live.p.live, mark === 'card' ? 'work' : true);
+    assert.equal(find(s, { t: 'button', p: { label: 'Stop' } }).p.size, mark === 'card' ? 's' : undefined);
+  }
 });
 
 test('Why?: Stop asks the analysis to stop; a stopped one says so in the web\'s words', async () => {
