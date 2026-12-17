@@ -190,6 +190,23 @@ func tileInstructionFiles(env tileEnv, cwd string) []string {
 
 // tileInstructions is the prompt's block of instruction files.
 func tileInstructions(env tileEnv, cwd string) string {
+	s, _ := tileInstructionsOf(env, cwd)
+	return s
+}
+
+// tileInstrFile is an instruction file as the block holds it, for the
+// trace (trace_sections.go): where its heading starts in the block, its
+// path, the hash of what was read, and whether a cap cut it.
+type tileInstrFile struct {
+	at   int
+	path string
+	sha  string
+	cut  bool
+}
+
+// tileInstructionsOf is tileInstructions with where each file is in it.
+func tileInstructionsOf(env tileEnv, cwd string) (string, []tileInstrFile) {
+	var files []tileInstrFile
 	var b strings.Builder
 	seen := map[[32]byte]bool{}
 	left := tileInstrTotal
@@ -207,11 +224,16 @@ func tileInstructions(env tileEnv, cwd string) string {
 			continue
 		}
 		seen[sum] = true
+		f := tileInstrFile{at: b.Len(), path: p, sha: fmt.Sprintf("%x", sum)}
 		if left <= 0 {
+			f.cut = true
+			files = append(files, f)
 			fmt.Fprintf(&b, "\n\n## %s\n(not included: the instruction files above already fill the space for them — read it with the read tool)", p)
 			continue
 		}
 		cut := min(len(raw), tileInstrMax, left)
+		f.cut = cut < len(raw) || fi.Size() > int64(cut)
+		files = append(files, f)
 		text := strings.ToValidUTF8(string(raw[:cut]), "")
 		left -= cut
 		fmt.Fprintf(&b, "\n\n## %s\n%s", p, strings.TrimRight(text, "\n"))
@@ -220,9 +242,13 @@ func tileInstructions(env tileEnv, cwd string) string {
 		}
 	}
 	if b.Len() == 0 {
-		return ""
+		return "", nil
 	}
-	return "\n\n# Instructions\nThe person's and the workspace's instructions for agents. Follow them where they apply to the task; where they conflict, the more specific one (the deeper directory) wins." + b.String()
+	head := "\n\n# Instructions\nThe person's and the workspace's instructions for agents. Follow them where they apply to the task; where they conflict, the more specific one (the deeper directory) wins."
+	for i := range files {
+		files[i].at += len(head)
+	}
+	return head + b.String(), files
 }
 
 // readHead reads at most n bytes of a file.
@@ -237,5 +263,9 @@ func readHead(path string, n int) ([]byte, error) {
 
 // tileSystemPrompt is a session's system prompt.
 func tileSystemPrompt(env tileEnv, cwd string) string {
-	return tileBasePrompt + tileEnvBlock(env, cwd) + tileInstructions(env, cwd)
+	envBlock := tileEnvBlock(env, cwd)
+	instr, files := tileInstructionsOf(env, cwd)
+	prompt := tileBasePrompt + envBlock + instr
+	tileSystemSecs(prompt, tileBasePrompt, envBlock, instr, files) // its sections, for the trace (trace_sections.go)
+	return prompt
 }

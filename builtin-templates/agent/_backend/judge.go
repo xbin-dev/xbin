@@ -173,7 +173,7 @@ func (e *Engine) judge(runID int64) {
 	}
 	reply, err := e.chat(ctx, LLMRequest{
 		Run: runID, Purpose: "judge", Model: modelFor(ctx, cfg, "memory"), Wire: cfg.Wire,
-		Msgs: []wireMsg{{Role: "system", Content: judgePrompt + note},
+		Msgs: []wireMsg{{Role: "system", Content: judgePrompt + note, trace: &msgTrace{kind: "sys.base", src: goProv("judgePrompt")}},
 			{Role: "user", Content: "The person's last request:\n" + clip(ask, judgeClip) + "\n\nThe agent's final message:\n" + clip(answer, judgeClip)}},
 	}, nil)
 	if err != nil {

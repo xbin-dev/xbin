@@ -9,14 +9,16 @@ a trajectory serves, and the three transports it travels on, with the same
 shapes on all three.
 
 > **Status: the contract of phases being built.** The shapes on this page
-> and the debugger kit's model layer (`/vendor/trace/…`, kit revision 1,
-> D355) are served by this xbind. **The routes and ACP methods below arrive
-> with D354**: none is mounted yet, so they are listed in tables here, not
-> as route rows; each moves into a route block of its page (and
-> `internal/server/openapi.go`) in the change that mounts it. Until then an
-> agent's `…/trace/head` answers 404, which a host reads as "this agent's
-> backend predates the debugger: update its template". Analyses (D356)
-> arrive after the routes.
+> and the debugger kit (`/vendor/trace/…`, D355: revision 1 its model
+> layer, revision 2 the debugger itself — `createDebugger`, `<bx-trace>`,
+> its sources and views, [frontend-kit.md](/docs/frontend-kit.md) §The
+> debugger kit) are served by this xbind, and so are xbind's routes for tile
+> agent sessions and the ACP methods ([Transports](#transports)). An agent
+> template instance serves its own `/runs/{id}/trace/…` once its template
+> has them (its `API.md`); an older instance's `…/trace/head` answers 404,
+> which a host reads as "this agent's backend predates the debugger: update
+> its template". Analyses (D356) arrive after the routes: until then every
+> analysis read answers `unsupported`.
 
 The shapes are made from one table, `/vendor/trace/model/shapes.js`; the
 tables on this page, the kit's typedefs (`/vendor/trace/model/schema.js`)
@@ -1446,10 +1448,9 @@ A refused read.
 
 ## Transports
 
-The same reads, request objects and answers travel three ways. *Arrive
-with D354* — none is mounted yet.
+The same reads, request objects and answers travel three ways:
 
-| Read | An agent template instance's backend | xbind | ACP (client → agent) |
+| Read | An agent template instance's backend | xbind (`…`: below) | ACP (client → agent) |
 |---|---|---|---|
 | `head` | `GET /runs/{id}/trace/head` | `GET …/trace/head` | `_xbin/trace/head` |
 | `calls` | `GET /runs/{id}/trace/calls?from=&limit=&fields=` | `GET …/trace/calls?…` | `_xbin/trace/calls` |
@@ -1463,31 +1464,125 @@ with D354* — none is mounted yet.
 | `analyse` | `POST /runs/{id}/trace/analyses` | `POST …/trace/analyses` | (xbind's own) |
 | `analysis` | `GET /runs/{id}/trace/analyses/{aid}` | `GET …/trace/analyses/<aid>` | (xbind's own) |
 
-- **An agent template instance** — AgTT, and the sealed workspace agent —
-  serves a run's trajectory on its own backend, `/runs/{id}/trace/…`,
-  reached by its pages as `selfApi(…)`. Who may read: the conversation's
-  own levels — a viewer reads (raw requests included: a request is what the
-  model saw in a conversation the viewer may already read), a participant
-  also starts analyses; no manager pass into others' private
-  conversations; the workspace agent's, its person only.
-- **xbind** serves a tile agent session's trajectory below `/api/xbin/`:
-  `…` is `/api/xbin/term/sessions/<id>` for a live session and
-  `/api/xbin/agent/history/<id>` for an ended one. Who may read: whoever
-  may drive the session (its creator) and, for history, its owner — never
-  through an admin's pass, and never by who may see its live events. For
-  xbin Agent it relays the agent's own trace over ACP (an ended session's
-  through the sealed binary started read-only in the session's sandbox);
-  for a coding agent through the workspace's LLM connector, the capture
-  kept with the session's history; for any other, the event log alone.
-  A connector capture is narrower still: its session's own person, signed
-  in as themselves — not the creator's terminal or agent token, not an
-  admin, not view-as ([The connector's capture](#the-connectors-capture)).
-- **ACP**, between xbind and xbin Agent's process: the methods
-  `_xbin/trace/<read>`, client to agent, params the read's request object
-  plus `sessionId`, result its answer. An agent that serves them says so in
-  its `initialize` result: `_meta.trace: {"v": 1}` beside
-  `_meta.steering`; one that does not answers "method not found". No frame
-  passes `limits.answer`.
+### An agent template instance
+
+AgTT, and the sealed workspace agent, serve a run's trajectory on their own
+backend, `/runs/{id}/trace/…` (the template's `API.md` lists the routes),
+reached by its pages as `selfApi(…)`. Who may read: the conversation's own
+levels — a viewer reads (raw requests included: a request is what the model
+saw in a conversation the viewer may already read), a participant also
+starts analyses; no manager pass into others' private conversations; the
+workspace agent's, its person only.
+
+### xbind: a tile agent session
+
+xbind serves a tile agent session's trajectory below `/api/xbin/`: `…` is
+`/term/sessions/<id>` for a live session, `/agent/history/<id>` for an
+ended one. The request object is the query (arrays comma-separated, a
+part's hashes as `h`; `call` and `body` name their `n` in the path); the
+answer is the source's, relayed as it came (never shaped again) and never
+past `limits.answer` (413 `too_large` otherwise). Every refusal is a
+`TraceError` with its code's status. A person's workspace agent reads none
+of it (the delegation cap: what a session's model was sent is its person's
+to inspect). What a session's model was sent — xbin Agent's own trace and
+a connector capture alike — is read by one rule: its session's own
+person, signed in as themselves (a browser's session, a device's, the
+app's, or the root token for its own) — not the person's terminal or
+agent-session token (code that runs beside an agent does not read what the
+agent was sent), not a tile's frame or backend, not an admin, not view-as
+([The connector's capture](#the-connectors-capture)); any other reader the
+route admits is answered `unsupported` for such a session, and the
+debugger draws its event log, which follows the session's own rule.
+
+```
+GET    /term/sessions/<id>/trace/<read>
+                                   who may drive the session (MayDrive,
+                                   as its /events: 403 as that refuses;
+                                   another person's session 404); its
+                                   captured requests are its own
+                                   person's alone (xbin Agent's: at
+                                   terminal level on its tile, as
+                                   themselves) — any other reader the
+                                   route admits (an admin's pass,
+                                   view-as) gets 501 unsupported, never
+                                   the capture. <read>: head | calls | parts |
+                                   steps | search | findings | analyses,
+                                   the request object as the query
+                                   (?from=&limit=&fields=&h=&offset=
+                                   &kinds=&q=). xbin Agent's own trace
+                                   over the session's ACP connection; a
+                                   coding agent's the workspace's LLM
+                                   connector captured, to its own person
+                                   only (anyone else 501 unsupported: the
+                                   event log); 503 unavailable while the
+                                   vault is sealed; any other session
+                                   (and a shell) 501 unsupported — the
+                                   debugger draws its event log instead
+GET    /term/sessions/<id>/trace/call/<n>
+                                   as above. ?from= → Call (its recipe
+                                   paged from that entry)
+GET    /term/sessions/<id>/trace/body/<n>
+                                   as above. ?offset=&limit=&wire= →
+                                   BodyAnswer
+GET    /term/sessions/<id>/trace/analyses/<aid>
+                                   as above. → Analysis: 501 until the
+                                   analyst (D356)
+POST   /term/sessions/<id>/trace/analyses
+                                   as above. AnalyseReq → AnalysisStarted:
+                                   501 until the analyst (D356)
+GET    /agent/history/<id>/trace/<read>
+                                   terminal-level (own past sessions, on
+                                   tiles you may still open a terminal on;
+                                   404 otherwise); never view-as (403).
+                                   The reads as for a live session. xbin
+                                   Agent's: xbind starts its program again
+                                   in the session's sandbox — the tile, the
+                                   home and the partition a resume would
+                                   open — in a read-only trace mode (no
+                                   model, no key, network none, no tile
+                                   API, its database read-only), kept 60 s
+                                   after the last read; 410 gone when the
+                                   home it ran on can't be had now (the
+                                   history row's resumeGone says why) or
+                                   no longer holds the conversation. A
+                                   coding agent's: the connector's capture
+                                   kept with the history; any other 501
+GET    /agent/history/<id>/trace/call/<n>
+                                   as above. ?from= → Call
+GET    /agent/history/<id>/trace/body/<n>
+                                   as above. ?offset=&limit=&wire= →
+                                   BodyAnswer
+GET    /agent/history/<id>/trace/analyses/<aid>
+                                   as above. 501 until the analyst (D356)
+POST   /agent/history/<id>/trace/analyses
+                                   as above. 501 until the analyst (D356)
+```
+
+### ACP: xbin Agent
+
+Between xbind and xbin Agent's process: the methods `_xbin/trace/<read>`
+(every read but the analyses, which are xbind's own), client to agent,
+params the read's request object plus `sessionId` (the agent's own id for
+the session: `session/new`'s, a history entry's `acpSessionId`), result its
+answer. A refusal is a JSON-RPC error whose `data` is the `TraceError`
+(code -32602 for `bad_request`, -32000 otherwise). An agent that serves
+them says so in its `initialize` result, `_meta.trace: {"v": 1}` beside
+`_meta.steering`; one that does not answers "method not found" (-32601),
+which xbind answers `unsupported`. No frame passes `limits.answer`.
+
+The frames travel as every other ACP frame of the session does: the agent
+host in the session's sandbox (`bx __agent-host`) passes them through
+unchanged in both directions (a request of the daemon's that isn't the
+host's own, and every response of the agent's), and both ends read a frame
+as one line of any length (`sdk/acp`'s decoder), so a 1 MiB answer arrives
+whole.
+
+The read-only **trace mode** of an ended session is the same program
+started with `XBIN_AGENT_MODE=trace` and no model in its environment: it
+answers `initialize` and the trace methods only (anything else "method not
+found"), opens `~/.local/state/xbin-agent/<sessionId>.db` read-only (no
+engine lock, no migration; `gone` when the file isn't there), and exits when
+its stdin closes or after 60 s without a request.
 
 ### The connector's capture
 

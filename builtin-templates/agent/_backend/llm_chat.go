@@ -75,7 +75,17 @@ type chatBody struct {
 	ReasoningEffort string             `json:"reasoning_effort,omitempty"`
 }
 
-func (chatCodec) encode(req LLMRequest) ([]byte, error) {
+func (c chatCodec) encode(req LLMRequest) ([]byte, error) {
+	tb, err := c.build(req)
+	if err != nil {
+		return nil, err
+	}
+	return tb.b, nil
+}
+
+// build is the request's body and its recipe (trace_recipe.go): the body
+// json.Marshal(chatBody) wrote before D354, written by appending its parts.
+func (chatCodec) build(req LLMRequest) (*traceBody, error) {
 	b := chatBody{Model: req.Model, Tools: req.Tools, ReasoningEffort: req.ReasoningEffort}
 	if req.Reasons == reasonsNo { // its record says it has no reasoning: a strict provider refuses the field
 		b.ReasoningEffort = ""
@@ -105,7 +115,7 @@ func (chatCodec) encode(req LLMRequest) ([]byte, error) {
 		}
 		b.Messages = append(b.Messages, cm)
 	}
-	return json.Marshal(b)
+	return buildChat(b, req.ToolSrc)
 }
 
 // chatUsageBlock is a usage block as its provider counted it: nothing is
@@ -156,6 +166,27 @@ type chatAcc struct {
 	usage    usageBlock
 	sawPlain bool
 	field    string // the plain reasoning's field: reasoning_content, else reasoning
+	// the trace's (D354): the answer's id, its cached prompt tokens
+	id          string
+	cached      int
+	cachedKnown bool
+}
+
+// noteUsage takes a usage block, with its cached tokens when it says them.
+func (a *chatAcc) noteUsage(u *llm.ChatUsage) {
+	a.usage = chatUsageBlock(u)
+	a.cached, a.cachedKnown = chatCached(u)
+}
+
+// chatCached is a chat usage block's cached prompt tokens, when it says.
+func chatCached(u *llm.ChatUsage) (int, bool) {
+	switch {
+	case u.PromptTokensDetails != nil:
+		return int(u.PromptTokensDetails.CachedTokens), true
+	case u.PromptCacheHitTokens > 0:
+		return int(u.PromptCacheHitTokens), true
+	}
+	return 0, false
 }
 
 // plainField is the field a delta's plain reasoning came in ("" none).
@@ -246,7 +277,8 @@ func (a *chatAcc) reply() LLMReply {
 	for _, idx := range a.order {
 		msg.ToolCalls = append(msg.ToolCalls, *a.tcs[idx])
 	}
-	rep := LLMReply{Msg: msg, Reasoning: a.thinking(), ReasoningRaw: a.details.raw(), Usage: a.usage, Finish: a.finish}
+	rep := LLMReply{Msg: msg, Reasoning: a.thinking(), ReasoningRaw: a.details.raw(), Usage: a.usage, Finish: a.finish,
+		ResponseID: a.id, CachedTokens: a.cached, CachedKnown: a.cachedKnown}
 	switch {
 	case a.sawPlain:
 		rep.ReplayField = a.field
@@ -273,8 +305,11 @@ func (chatCodec) parseStream(r io.Reader, emit func(LLMEvent)) (LLMReply, error)
 		if err := upstreamError(c.Error); err != nil {
 			return err
 		}
+		if c.ID != "" && a.id == "" {
+			a.id = c.ID
+		}
 		if c.Usage != nil {
-			a.usage = chatUsageBlock(c.Usage)
+			a.noteUsage(c.Usage)
 		}
 		if len(c.Choices) == 0 {
 			return nil
@@ -336,7 +371,9 @@ func parseChatBody(raw []byte) (LLMReply, error) {
 	}
 	if cr.Usage != nil {
 		rep.Usage = chatUsageBlock(cr.Usage)
+		rep.CachedTokens, rep.CachedKnown = chatCached(cr.Usage)
 	}
+	rep.ResponseID = cr.ID
 	rep.Finish = cr.Choices[0].FinishReason
 	if rep.Finish == "" {
 		rep.Finish = "stop"

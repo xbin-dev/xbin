@@ -147,6 +147,8 @@ func (s *Server) setFor(a delegateActor, cs delegation.ChangeSet) delegation.Cha
 			cs.Items[i] = builtinForAgent(it)
 		case delegation.KindTileImport, delegation.KindImportUpdate, delegation.KindImportSettings, delegation.KindImportAttach, delegation.KindImportDetach: // its arguments, unless it could apply it (D291; changeset_import.go)
 			cs.Items[i] = importForAgent(it)
+		case delegation.KindTileDisable, delegation.KindTileDelete: // the line, its outcome, where it is undone — never xbind's facts of the tile (D353; changeset_danger.go)
+			cs.Items[i] = dangerForAgent(it)
 		}
 	}
 	if s.optedIn(a.user) {
@@ -346,6 +348,10 @@ type planLines struct {
 	planned []delegation.PlannedTile
 	imports []string // the tiles earlier tile.import lines make: no later line names them (changeset_import.go)
 	items   []delegation.ChangeItem
+	// the lines so far that disable or delete a tile, and that make one:
+	// held apart (changeset_danger.go, D353)
+	dangers, makes []planTile
+	deletes        int
 }
 
 func (s *Server) planDescriber(person auth.Principal, a planAgent, started ...delegation.PlannedStart) *planLines {
@@ -354,10 +360,14 @@ func (s *Server) planDescriber(person auth.Principal, a planAgent, started ...de
 
 // add describes op as the plan's next line, and keeps it.
 func (d *planLines) add(op delegation.ChangeOp, why string) error {
+	if err := d.dangerPlan(len(d.items)+1, op); err != nil {
+		return err
+	}
 	it, made, err := d.line(op, why)
 	if err != nil {
 		return err
 	}
+	d.dangerKept(len(d.items)+1, op)
 	if made != nil {
 		d.planned = append(d.planned, *made)
 		if op.Kind == delegation.KindTileImport {
@@ -380,6 +390,7 @@ func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeI
 	if err != nil {
 		return delegation.ChangeItem{}, nil, fmt.Errorf("line %d (%s): %w", n, op.Kind, err)
 	}
+	dangerHidden(op, &pv, person.UserID) // (a tile that isn't there and one the person can't see: one answer)
 	it := delegation.ChangeItem{ChangeOp: op, Line: pv.Line, Before: pv.Before, After: pv.After, BeforeText: pv.BeforeText, AfterText: pv.AfterText,
 		Effects: pv.Effects, Warnings: pv.Warnings, Notes: pv.Notes, Blocked: pv.Blocked, Power: pv.Power, Inverse: pv.Inverse, Basis: changeBasis(pv),
 		Admin: pv.Admin, Needs: pv.Uses, Deferred: pv.Deferred, Start: pv.Start, UndoByHand: pv.UndoByHand, Pin: pv.Pin}

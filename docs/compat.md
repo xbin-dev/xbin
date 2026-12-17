@@ -280,6 +280,36 @@ in `hack/mobile-screens.test.mjs`:
   served on the workspace origin, where its modules couldn't load. The
   app and `bx` (a header credential) are served in place, as before.
 
+**The shipped tiles' cards (D350's content).** Each card is new files and
+new keys, additive in every direction:
+
+- **Builtin templates and examples** (the agent template, coding-sandbox,
+  scm-github, agent-messaging-bridge, starter; examples/counter-go,
+  calendar, email) gain a card entry, a `"mobile"` key and, for the card,
+  one small read under an ETag (`GET /card`, `/api/card`, `/upcoming`) and
+  `xbin.TileChanged` calls. A tile you already made from a template is a
+  copy no upgrade rewrites: it gets its card when you merge the template's
+  update (`git merge template/main`) — on an xbind with D349's SDK, which
+  its backend then calls (a newer template on an older xbind is not
+  promised, below). A new route answers only what the tile's page could
+  read already, for the person asking.
+- **The workspace's own tiles** (`tiles/admin`'s `card.js` and `native.js`,
+  its manifest's `"mobile"`; the workspace `AGENTS.md`'s note on cards) are
+  scaffold: an existing workspace gets them only through `bx builtin
+  update` (rule 4: new siblings, nothing renamed), never at boot. Until
+  then its admin console has no card — the app shows its default card —
+  and opens as its page, as before. With them, the app opens the console
+  as its page inside a native screen (a `canvas` that fills it), and an app
+  without `fill` shows the page itself.
+- **An app without the kit's cards** gets no widget from a new card entry
+  (each draws nothing without `supports('cards')`): it shows its standard
+  card, as before. `examples/counter-go` keeps the widget it always drew.
+- **Native views gain addresses** for the card's inner screens (the agent
+  template's `#new` and `#list`, coding-sandbox's `#mine`, `#mine=<id>`,
+  `#ops`, `#images`, `#settings`, `#new`, scm-github's `#pulls` and
+  `#pr=<owner>/<repo>/<n>`, calendar's `#new` and `#day=<date>`): an
+  address a view didn't know before shows its root, as it always did.
+
 ## The app tunnel and device limits (D204)
 
 - **Additive.** Nothing changes for an app or a shell until an admin turns
@@ -1329,8 +1359,8 @@ What existing senders and apps see:
   is on another filesystem) is xbind's own: under `data/`, which no
   sandbox sees and no periodic walk reads, one directory per deleted tile
   with its record and its stores at their workspace-relative paths, and
-  `data/deleted/log.jsonl`, a line per delete, rollback and restore.
-  Nothing in it is removed by this release (the wipe is a later one's).
+  `data/deleted/log.jsonl`, a line per delete, rollback, restore and wipe.
+  A record is removed only by its wipe (below) or by its restore.
 - **Answers that change, and only for a deleted tile's path:** `POST
   /restore` of a path whose tile was deleted, with no tile there since, is
   409 naming the record (it was a restore from the archiver); `GET
@@ -1346,6 +1376,58 @@ What existing senders and apps see:
   boots the previous release on a workspace holding a tile). It may make a
   new tile at the path; this xbind then refuses that record's restore until
   the path is free again.
+- **The wipe (D352).** What an upgrade does to records an earlier build
+  of this release left: a record is wiped when its time comes — 7 days
+  after its delete, at once when an admin asks, later when one postpones
+  it — and **a record that was already due when xbind starts waits 24
+  hours from that start**, its admins and managers told: an upgrade, a
+  restart after a long stop, or a host snapshot restored never wipes
+  anything at once. Additive: the routes `POST /tiles/deleted/{id}/wipe`,
+  `…/postpone`, `…/archive` and `GET …/archive/{ticket}`; the record's
+  state `wiping` and its fields `wipe` and `postponed` (a record of state
+  `wiping` is refused for every act an older build knows — restore,
+  archive); `wipe`, `archive` and `postponed` in `GET /tiles/deleted`, and
+  the records a person whose partition data they hold now sees there;
+  the `deleted-tiles` event's ops `wiping`, `grace`, `postponed`,
+  `wipe-failed`, `wiped`; `/alerts` kind `tile-wipe`; the inbox kinds
+  `tile.deleted`, `tile.deleted-mine`, `tile.wipe-soon`, `tile.wipe-grace`,
+  `tile.wipe-failed`, `tile.wiped` (sender `xbin`, group
+  `xbin/deleted/<id>`); `data/vault/.backup-keys/erased.json` gains a
+  tombstone per wiped backup key, as a key erase always wrote; the area's
+  log gains `wiped` lines with `deleted`, `began`, `destroyed` and
+  `shred`. `POST /tiles/delete {wipe: "now"}` now begins the wipe (it
+  recorded it due before, and a restore of it worked until a wipe ran).
+  The test knob `XBIN_TEST_WIPE_CLOCK` shifts the wipe service's clock and
+  is for tests only. **Narrowed:** a person's page or frame request for a
+  deleted tile's path, while its record stands and no tile is there, is
+  xbind's 410 page saying it was deleted (`X-XBin-Lifecycle: deleted`)
+  where it was a 404; an older shell that still draws the card shows it. **Downgrading:** an older xbind never wipes and never
+  reads `data/deleted/` — a record it meets waits, `wiping` ones included,
+  and nothing in the area changes (`TestDowngradeWipingTile`); back on
+  this release, a wipe a crash or a downgrade cut short goes on forward,
+  and one that fell due meanwhile waits its 24 hours from the start.
+- **The surfaces (phase 3).** An **older shell has no Delete…**: its tile
+  menu offers Disable as before, and a workspace that keeps it deletes from
+  the admin console and `bx` — both new with this release, the console's
+  tab arriving with `bx builtin update` like the shell's line (rule 4: new
+  siblings, `shell/shell-delete.js` and `tiles/admin/tabs/deleted.js`,
+  imported relatively by files that keep their names). The dialog, the
+  console's tab, its sheets and the partitions page's card are xbind's own
+  modules (`/vendor/bx-tile-delete.js`, `/vendor/bx-tiles-deleted.js`,
+  `/vendor/tiles-deleted-sheets.js`, `/vendor/tile-delete-words.js`,
+  `/vendor/tile-delete-css.js`, `/vendor/partitions-deleted.js`), which
+  the scaffold imports only when first asked for, so a **current shell or
+  console on an older xbind** (a downgrade) draws as before and its
+  Delete… or Deleted tiles says in one line that this xbind doesn't offer
+  it yet. An xbind whose routes are older than a control — the wipe's
+  `wipe`, `postpone` and `archive` routes, a GPG recipient — answers a
+  plain 404 or 405 (or 501): the control says the same, and `bx` exits 6
+  with those words. The `deleted-tiles` event now also reaches the admin
+  console's frame an admin drives (additive). The components list's
+  lifecycle filter and its *switched off* count find the switched-off
+  tiles the shell no longer lists. Nothing is written by any of it but
+  through the routes above, and a person's dismissed Undo notices
+  (`localStorage`, this browser only).
 
 ## Diagnose context (D355)
 
@@ -1368,6 +1450,32 @@ What existing senders and apps see:
   `xbin:agent-waits`; an older dock ignores both (it reads only the fields
   it knows), and an older page sends neither: the dock's ⋯ then has no
   Diagnose context.
+
+## The workspace agent's lines that disable or delete a tile (D353)
+
+- **What an upgrade does to an existing workspace:** nothing. A plan holds
+  such a line only when a person's agent proposes one after the upgrade.
+- **Additive wire:** the plan kinds `tile.disable` and `tile.delete`;
+  `confirm` in `POST /delegate/changesets/<id>/approve` and its `409
+  {confirm}` and `409 {changed, danger: true}`; `danger` in an
+  `agent.changeset` push's `changeset`; `line` in a row of the person's
+  log; `plan` in a deleted tile's record's `by` (`data/deleted/`, which no
+  older xbind reads). The lifecycle and delete routes are as they were, and
+  still refuse every delegate.
+- **An older page or app** shows such a line as a kind it doesn't know,
+  which it can't tick (as every client since plans does). It can't approve
+  the rest past it either: while a set holds one that is undecided, xbind
+  applies nothing from a client that doesn't name the kind in `knows` (409
+  "this app or page is older…" — review it on the web, or update the app).
+  It may still reject the set. An older app offers Reject and Review on the
+  notification, as for any plan, and shows xbind's title and body, which
+  say what is asked.
+- **Downgrading:** an older xbind (v0.3.98 and before) knows no such kind.
+  A set proposed before the downgrade is listed as it was; at an approve
+  its line is described again, which fails ("no such kind of change"), so
+  it is never applied — the line reads `failed`, nothing is disabled or
+  deleted. A plan proposed to it with such a line is refused (400). The
+  `plan` of a held tile's record and a log row's `line` are ignored.
 
 ## What this does *not* promise
 

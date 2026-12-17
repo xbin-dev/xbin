@@ -27,5 +27,36 @@
  *      TraceExt, ViewDef, DetectorDef, KindDef, ProvDef, MenuDef, DbgCtx),
  *      HOSTS, MENU_WHERE, checkExt, and createDebugger — which throws
  *      (NOT_BUILT) until the kit's views are built
+ *   2  the debugger: createDebugger mounts `<bx-trace>` (app.js; mount.js
+ *      paints its grey layout first and loads the app), VIEW_IDS; the
+ *      sources — sources/http.js (HttpSource, TraceFail, queryOf),
+ *      sources/synth.js (SynthSource), sources/compose.js (composeSource),
+ *      sources/cache.js (cachedSource, PartStore), sources/watch.js
+ *      (pollWatch), sources/index.js (all of them); the model layer's
+ *      model/index.js (CallIndex, StepIndex, GROUPS, FLAG, groupOf,
+ *      INDEX_FIELDS), model/lod.js (XScale, representatives, clusterTools,
+ *      callTicks, timeTicks), model/diff.js (diffCalls, commonPrefix,
+ *      compactionsBetween, partEntries), model/attribution.js (attribute,
+ *      groupColumns), model/search.js (callMask, filterCalls, findText);
+ *      link.js (encodeState, decodeState, refOfState: the deep-link state),
+ *      words.js, nav.js, store.js (Dbg), defaults.js (the default
+ *      extensions, the detectors, the citation check, the compaction
+ *      inference, the 3D views where this xbind has them);
+ *      the views (views/: graph, inspector, prompts, findings, analyses);
+ *      ViewApi's rev. 2 members, DbgCtx.onState and .poll,
+ *      DebuggerOpts.state and .range, Debugger.refresh, .el, .ready;
+ *      sources/compose.js mergeSteps, LOG_SEQ (a capture's steps and its
+ *      event log's beside each other); DetectorDef.wants, .cols and an async
+ *      run, FindingDraft.key. With them, the pure analysis modules:
+ *      detect/index.js (DETECTORS, runDetectors, findingOf, T, TrajModel),
+ *      detect/thresholds.js (T, CUT_MARKERS, READ_ON, STUB_READ_TOOLS),
+ *      detect/traj.js (TrajModel), model/cite.js (verifyCites, partReader,
+ *      checkCite, findQuote, normWs, repairText, WHY, WS), model/from-acp.js
+ *      (fromAcpLog), model/acp-fold.js (AcpFold, ACP_COMPACT_DROP),
+ *      model/infer.js (inferCompaction, align); and what opens the
+ *      debugger: open.js (openTrace, openTraceOn, parseLink, linkHash,
+ *      linkFor, atOf, isTraceKey, shortcutWord, WORDS) and hosts/xbind.js
+ *      (mount, sessionSource, httpSource, loadKit, refusal, …: xbind's own
+ *      chrome)
  */
-export const TRACE = 1;
+export const TRACE = 2;

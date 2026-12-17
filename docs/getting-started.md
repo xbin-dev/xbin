@@ -134,7 +134,10 @@ read-only until you click *edit layout*, and nothing changes for anyone else
 until you *Save and update for everyone*. Right-click the canvas to reopen a
 recent tile or create one, and it opens where you clicked; right-click a card (or press its ⋯) for its
 terminal, logs, source and proposals, the same workspace lines (open, create, new screen — what they open
-lands beside that tile) and, if you administer it, **Admin ▸**.
+lands beside that tile) and, if you administer it, **Admin ▸** — Disable
+(it leaves every screen; its terminals keep working; an admin enables it
+again in the admin console) and **Delete…** (what it does, shown first;
+its path typed; Undo for a week).
 
 The xbin app on your phone has screens of its own, **mobile screens**:
 build them in the sidebar's *Mobile screens* group (`+`, or a screen's

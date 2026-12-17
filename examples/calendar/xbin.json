@@ -1,5 +1,16 @@
 {
   "runtime": "go",
+  // Its card on the xbin app's mobile screens (docs/native.md §Mobile
+  // screens, §The control kit): card.js, four columns by four rows — the
+  // next event, the rest of the week, New event and Hold next slot; a
+  // person may make it two columns (the next event and Hold) or full width
+  // and as tall as it needs. #new and #day=YYYY-MM-DD are inner screens of
+  // native.js that the card opens.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 4, "rows": 4, "min": { "span": 2, "rows": 3 }, "max": { "span": 6, "rows": "auto" } },
+    "screens": [ { "route": "new", "title": "New event", "icon": "plus" } ]
+  },
   "expose": {
     "roles": {
       "reader": "Read events and calendars",

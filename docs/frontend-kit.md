@@ -51,10 +51,10 @@ import '/vendor/bx-frame.js';
 | `/vendor/chat/composer.js` | `<bx-chat-composer>` (`BxChatComposer`, light DOM) — the message box: text, files (a button, a paste, a drop; staged as chips until sent), the slash-command menu, pickers (`<select>`s the host describes: the agent, its mode, its model), the messages held while a turn runs with a × that takes one back, Send and Stop. Properties `draft`, `placeholder`, `label` (the box's accessible name; default the placeholder — revision 5), `sendLabel`, `sendTitle`, `stopTitle`, `disabled`, `sending`, `busy`, `commands`, `queue`, `queueHint`, `attach`, `limits`, `pickers`, `unavailable`, `fit`, and (revision 6) `xbinCommands`, `noun`, `agentName`; events `bx-chat-draft {text}`, `bx-chat-send {text, files: [{name, mime, size, data}], interrupt, sent()}` (data is base64; the host calls `sent()` once the message went), `bx-chat-stop`, `bx-chat-take-back {id}`, `bx-chat-pick {id, value}`, `bx-chat-command {name, args, alias, say(text, tone)}` (revision 6); methods `send(interrupt)`, `addFiles(files)`, `removeFile(i)`, `slashItems()`, `pickSlash(command)`, `focus()`, `menu()`, `say(text, tone)` (revision 6), and `files`. It sends nothing itself. **xbin's own commands** (revision 6, D316): `xbinCommands` is the list of `/vendor/chat/commands.js` commands this host runs, `[{name, disabled}]` (`disabled`: why it can't run now, `''` it can). The menu then lists them — each with an "xbin" chip, one that can't run now with why in its description's place — before the agent's `commands`; the agent's own command of the same name wins (its row, its text). Sending an exact one (that module's `commandOf`) empties the box, emits `bx-chat-command` and sends no message — the host runs it and says what came of it with `say(text, tone)` (`'ok'`, `'bad'` or `''`), a line over the box in a `role="status"` region; a disabled one is said instead (`/stop: nothing is running`), `/help` is drawn over the box (the commands, whose each is, why one can't run, how to send a line that starts with `/` as it is), a command with files staged is refused with a note and the files kept. `noun` is what the host calls a conversation in those words (`'conversation'`; the Agent tab says `'session'`), `agentName` whose the advertised commands are. Without `xbinCommands` (the default) the menu and Send are as before. Enter or Tab on a menu row puts the command in the box, as it always did; the next Enter runs it |
 | `/vendor/chat/window.js` | `ChatWindow` — a long transcript as a window of its rows over `/vendor/scroll-window.js`: `place(blocks)` → `{start, end}` right before a render, `after(scroller)` right after; `fill()`, `older()`, `latest()`, `loadAll()`, `unload()`, `load(fn)`, `keepView()`, `toBottom()`, `pill()` ("3 new — jump to latest"), `reset()`, `detach()`, `atBottom`. The host passes a `source` (`version`, `hasOlder`, `hasNewer`, `fresh`, `loadOlder()`, `loadNewer()`, `latest()`, `keep(lo, hi, dropTail)`, `follow(atBottom)`) and `changed()`; options `keyOf`, `page`, `trim`, `unload`, `minMargin`, `growFirst`, `holdWhileBusy`, `retrim`, `paused`, `onUnload` |
 | `/vendor/chat/css.js` | `chatCssText` — the kit's one stylesheet as text: every class starts with `bxc-`, every colour and size is a theme token with Night's value as its fallback. Put it in a shadow root (`unsafeCSS(chatCssText)`) or in a document's `<style>`; it styles nothing outside its prefix (and the two elements above). Pure text — no lit |
-| `/vendor/trace/rev.js`, `/vendor/trace/kit.js`, `/vendor/trace/model/…` | the **debugger kit** for "Diagnose context" (D355) — kit revision 1 holds its contract ([protocol/trace.md](/docs/protocol/trace.md)); its views come later. `rev.js`: `TRACE`, a revision that only grows (a page shipped apart from xbind guards on it, as on the chat kit's `KIT`). `model/schema.js`: the typedefs of every request, answer and node of the trace protocol, re-exporting `model/shapes.js` (the one table they are made from: `SHAPES`, `ENUMS`, `CALL_COLS`, `LIMITS`, …) and `model/validate.js` (`validate(shape, value, {strict})` → problems, `parseType`, `fieldsOf`). `model/sha256.js`: `Sha256` (incremental), `sha256Hex`, `utf8Len` — synchronous, where `crypto.subtle` is missing. `model/synth.js`: `synth({seed, calls, scenarios, flavor, captureFrom})` — a synthetic trajectory serving every read, with seeded scenarios and their ground truth (`planted`), for testing a view, a detector or a source. `kit.js`: the extension points' typedefs (`TraceSource`, `TraceExt`, `ViewDef`, `DetectorDef`, `KindDef`, `ProvDef`, `MenuDef`, `DbgCtx`), `checkExt(ext)`, and `createDebugger`, which throws until the views are built. The model modules are pure (no lit, no DOM). `open.js` is the only trace module a page loads before a person asks (xbind's chrome: [elements.md](/docs/elements.md) §Diagnose context): `openTrace({kind: 'session' \| 'history', id, at?, view?, range?, title?})` — a full-viewport overlay, its grey layout at once, Esc and × close it, the focus goes back — then `hosts/xbind.js`, imported lazily, reads a tile agent session (its trace routes, else its event log) and mounts the kit; `parseLink`/`linkHash`/`linkFor` (the grammar of `/xbin/trace#s=<session>&call=<n>&part=<hash>&range=a-b&at=<ref>&view=<id>`, `#h=<history id>`), `isTraceKey(e)` (Ctrl/⌘+Shift+D), `WORDS`. A tile's page doesn't import it: an agent template instance opens its own page in debug mode |
+| `/vendor/trace/rev.js`, `/vendor/trace/kit.js`, `/vendor/trace/model/…` | the **debugger kit** for "Diagnose context" (D355) — revision 1 its contract ([protocol/trace.md](/docs/protocol/trace.md)), revision 2 the debugger itself: `createDebugger`, the `<bx-trace>` app and its views, the sources (`sources/index.js`: `HttpSource`, `SynthSource`, `composeSource`, `cachedSource`, `pollWatch`), the model layer's `model/index.js`, `lod.js`, `diff.js`, `attribution.js`, `search.js`, and `link.js`, `defaults.js` ([The debugger kit](#the-debugger-kit) below says how they fit). `rev.js`: `TRACE`, a revision that only grows (a page shipped apart from xbind guards on it, as on the chat kit's `KIT`). `model/schema.js`: the typedefs of every request, answer and node of the trace protocol, re-exporting `model/shapes.js` (the one table they are made from: `SHAPES`, `ENUMS`, `CALL_COLS`, `LIMITS`, …) and `model/validate.js` (`validate(shape, value, {strict})` → problems, `parseType`, `fieldsOf`). `model/sha256.js`: `Sha256` (incremental), `sha256Hex`, `utf8Len` — synchronous, where `crypto.subtle` is missing. `model/synth.js`: `synth({seed, calls, scenarios, flavor, captureFrom})` — a synthetic trajectory serving every read, with seeded scenarios and their ground truth (`planted`), for testing a view, a detector or a source. `kit.js`: the extension points' typedefs (`TraceSource`, `TraceExt`, `ViewDef`, `DetectorDef`, `KindDef`, `ProvDef`, `MenuDef`, `DbgCtx`), `checkExt(ext)`, `VIEW_IDS` and `createDebugger` (revision 1's threw `NOT_BUILT`). The model modules are pure (no lit, no DOM). `open.js` is the only trace module a page loads before a person asks (xbind's chrome: [elements.md](/docs/elements.md) §Diagnose context): `openTrace({kind: 'session' \| 'history', id, at?, view?, range?, title?})` — a full-viewport overlay, its grey layout at once, Esc and × close it, the focus goes back — then `hosts/xbind.js`, imported lazily, reads a tile agent session (its trace routes, else its event log) and mounts the kit; `parseLink`/`linkHash`/`linkFor` (the grammar of `/xbin/trace#s=<session>&call=<n>&part=<hash>&range=a-b&at=<ref>&view=<id>`, `#h=<history id>`), `isTraceKey(e)` (Ctrl/⌘+Shift+D), `WORDS`. A tile's page doesn't import it: an agent template instance opens its own page in debug mode |
 | `/vendor/trace/detect/…`, `/vendor/trace/model/cite.js`, `from-acp.js`, `infer.js` | the debugger kit's **pure analysis modules** (D354, D356) — no DOM, no `crypto.subtle`, so a page, a worker, the app's WebKit runtime and node load them alike. `detect/index.js`: `DETECTORS` (the sixteen `DetectorDef`s of [protocol/trace.md](/docs/protocol/trace.md)'s findings, a module each) and `runDetectors(source, defs, emit, {yield, progress, thresholds, model})` → `{rev, findings, skipped, errors, model}` — it pages the trajectory through a `TraceSource`'s reads, reads parts only when a detector asks, yields between pages and detectors, skips a detector whose `needs` the source cannot serve (and says why), and makes each draft a `Finding` whose id holds across revs; an instance's own detectors (`x.<name>`) run beside the kit's. A detector's `run(model, emit, T)` gets a `TrajModel` (`head`, `calls` as columns, `steps`, `tools`, `await parts(hashes)`, `await text(hash)`, `await call(n)`, `prev(n)`: the call before in its conversation, `callAt(ms)`); beside `needs` a def may name `wants` (reads it uses when there) and `cols` (call-index columns). `detect/thresholds.js`: `T`, every number with its reason. `model/cite.js`: `verifyCites(answer, readPart, {request, drop})` → `{answer, rejected, repair}` — the [citation checks](/docs/protocol/trace.md#citation-checks) — with `partReader(source)`, `checkCite`, `normWs`, `WHY`. `model/from-acp.js`: `fromAcpLog(events, meta)` — a tile agent session's event log as a `TraceSource` (the `acp` flavor); `push(...events)` extends a live one. `model/infer.js`: `inferCompaction(prev, next, opts)` → `{compacted, why, step}` — a harness's compaction read from two of its requests |
 | `/vendor/scroll-window.js` | `ScrollWindow` — a long list that renders a window of its rows and never moves what the reader is looking at (D124, D130; the Agent tab's, framework-free): `attach(scroller)` (it sets `overflow-anchor: none`), then `before()` right before every render and `after()` right after it, in the same frame — the bottom stays pinned while the reader is there, else the first visible row keeps its place. Rows are the scroller's direct children with a key (`rows`: a selector, default `:scope > [data-k]`; `keyOf(el)`). `wantsAbove()` / `wantsBelow()` say when to render (or fetch) more rows, `trimAbove()` / `trimBelow()` the key of the last row to keep once more than 6 views of rows lie beyond the view (keep 2.5: never ping-pongs with the 1.5-view fill); `onScroll`, `onResize`, `atBottom`, `keepView`, `toBottom()`, `firstVisible()`, `rowsPerView()`. A touch scroll grows the window only once it settles. Dependency-free |
-| `/vendor/xb-native.js` | a tile's **native UI** for the xbin mobile app: `html`, `render`, `repeat`, `nothing` (lit-shaped), and `widget` (the tile's card on the app's screens) over the native vocabulary (`/vendor/xb/vocab.js`: `screen`, `section`, `row`, `field`, `button`, …). A tile's `native.js` imports it; the app runs that file in a hidden document with the tile's own identity and draws what it renders with platform UI, re-rendering by patches. Also exports `native` — in the app the same object as `xbin.native` (`caps`, `supports()`, `meta()`, `copy()`, `share()`, `open()`, `state`, `saveState()`, `widgetSize`, `on('widgetsize')`). Outside the app nothing loads `native.js`; browsers keep showing `index.html`. The reference — templates, every primitive, the rules — is [native.md](/docs/native.md). Worked examples: `examples/counter-go/native.js` (one round trip, and a widget) and `examples/calendar/native.js` (a list, a form, a bus refresh); the builtin chat, egress-approver, prometheus-viewer, s3-archiver and webhooks tiles ship one too — logic a page and its native view share lives in a plain module both import (chat's `chat-core.js`, the viewer's `prom.js`) |
+| `/vendor/xb-native.js` | a tile's **native UI** for the xbin mobile app: `html`, `render`, `repeat`, `nothing` (lit-shaped), and `widget` (the tile's card on the app's screens) over the native vocabulary (`/vendor/xb/vocab.js`: `screen`, `section`, `row`, `field`, `button`, …). A tile's `native.js` imports it; the app runs that file in a hidden document with the tile's own identity and draws what it renders with platform UI, re-rendering by patches. Also exports `native` — in the app the same object as `xbin.native` (`caps`, `supports()`, `meta()`, `copy()`, `share()`, `open()`, `state`, `saveState()`, `widgetSize`, `on('widgetsize')`). Outside the app nothing loads `native.js`; browsers keep showing `index.html`. The reference — templates, every primitive, the rules — is [native.md](/docs/native.md). Worked examples: `examples/counter-go/native.js` (one round trip, and a widget) and `examples/calendar/native.js` (a list, a form, a bus refresh, inner screens) — each with its card on the app's mobile screens, `card.js`, as `examples/email` has (D350); the builtin chat, egress-approver, prometheus-viewer, s3-archiver and webhooks tiles ship one too — logic a page and its native view share lives in a plain module both import (chat's `chat-core.js`, the viewer's `prom.js`) |
 | `/vendor/xbin-client.js` | injected into every tile document by xbind — do not import it yourself. Besides `xbin.self` (the tile path in every deployment) it sets `xbin.deployment` only in a document of a tile deployment other than the primary (`/c/<tile>+<name>/`): its name; absent means the primary. Likewise `xbin.partition`, only in a partitioned tile's document: the partition the viewer reaches, `user:<id>` or `global` ([partitions.md](/docs/partitions.md)) |
 
 ## The chat kit
@@ -164,6 +164,193 @@ it did not write.
 spans rows and a host measures them as the scroller's children; only the
 widgets with state of their own are elements, and those are light DOM —
 they wear the stylesheet of the root they sit in.
+
+## The debugger kit
+
+`/vendor/trace/…` is "Diagnose context" (D355): the debugger that shows an
+agent's trajectory — every model call's request exactly as it was sent, its
+context over time, its compactions, prompts, findings and analyses. One
+kit, three hosts: xbind's chrome for tile agent sessions, an agent template
+instance's own `debug/` page (AgTT — its builders change it), the workspace
+agent's. The wire shapes are [protocol/trace.md](/docs/protocol/trace.md)'s.
+Kit revision 2 (`/vendor/trace/rev.js` `TRACE`) builds the debugger; a page
+shipped apart from xbind guards on it as on the chat kit's `KIT`:
+
+```js
+let TRACE = 0;
+try { ({ TRACE } = await import('/vendor/trace/rev.js')); } catch { /* an xbind from before the kit */ }
+if (TRACE < 2) return showNeedsXbind();            // say which xbind this page needs
+const { createDebugger } = await import('/vendor/trace/kit.js');
+const { HttpSource } = await import('/vendor/trace/sources/index.js');
+const dbg = createDebugger({
+  el: document.getElementById('debugger'),          // it fills this element
+  source: HttpSource(selfApi(`/runs/${run}/trace`), fetch),   // the read interface, over any transport
+  host: { id: 'agtt', me, role: 'participant', close: () => xbin.closeWindow?.(),
+          link: (ref) => `#${ref}`, onState: (st, text) => history.replaceState(null, '', `#${text}`) },
+  extensions: [myExt],
+  state: location.hash.slice(1),                    // a deep link: view, call, part, range
+});
+```
+
+It has three layers, and a page can stop at any of them:
+
+1. **The model** (pure: no lit, no DOM; node and a native view load it) —
+   `model/shapes.js` and `model/schema.js` (the contract), `model/synth.js`
+   (a synthetic trajectory with planted scenarios), and revision 2's
+   `model/index.js` (`CallIndex`: the columnar `calls` answer as typed
+   arrays, `num(col, n)`, `str(col, n)`, `group(g, n)`, `runCalls()`,
+   `stepInRun(n, ±1)`, `atTime(t)`; `StepIndex`: the timeline, `anchor(step,
+   calls)` — where on the call axis a step happened — and `turns(calls,
+   run)`; `GROUPS`, the context stack's groups bottom to top, `FLAG`,
+   `groupOf(kind)`, `INDEX_FIELDS`), `model/lod.js` (`XScale`: calls or time
+   to units — a fold's gap before the first call after a compaction, idle
+   gaps over a minute drawn a minute long, each a break —
+   `representatives(calls, x, view, width)`: one call a pixel, the largest
+   prompt; `clusterTools(toolSteps)`: tool loops as one glyph; the axes'
+   ticks), `model/diff.js` (`diffCalls(a, b, {meta, compactions})`: what
+   entered, left, was masked, was folded into a summary, was replaced by a
+   new version of the same source, with tokens that add up; `need` lists
+   the parts whose metadata would refine it; `commonPrefix(a, b)`: the
+   stable prefix), `model/attribution.js` (`attribute(call)`: tokens by
+   group and by part, estimates scaled to the provider's total, the cached
+   prefix as the recipe entries the provider's cached count covers),
+   `model/search.js` (`callMask`, `filterCalls`, `findText`).
+2. **The sources** (`sources/index.js`): `HttpSource(base, fetch, {poll})`
+   — the read interface over any transport's HTTP form (a request object
+   becomes its query, a refusal a `TraceFail` with the protocol's `code`,
+   or the kit's own `unreachable`, and `old` for a backend whose `head` is a
+   plain 404: it predates the debugger); `fetch` may also be an `api`-style
+   function that resolves to the answer. `SynthSource(opts)` — `synth()` as
+   a source, with `latency`, `fail: {read: code}` and `bump()` for tests.
+   `composeSource({trace, log, fromLog, merge})` — the trace routes first,
+   and the session's event log under the reads they refuse as
+   `unsupported` (the host hands the reducer: the model's `fromAcpLog`); for
+   a capture of the LLM connector (`merge`: `'auto'` by its head's
+   `source`, or `true`) the log's steps beside the capture's — the
+   approvals, questions, plans and turn ends only the log holds, a tool
+   call matched by its id (`mergeSteps`), the log's numbered from
+   1,000,000. `cachedSource(src)` —
+   what the debugger reads through: parts' text kept once a page (they are
+   content-addressed), their metadata per source, read in batches of
+   `limits.hashes`, a text read on in ranges as a view asks; whole calls
+   (`whole(n)`: every page of a recipe merged). `pollWatch(readHead, every,
+   cb)` — `watch` for a source with no push: the head again every `every`
+   ms, while it runs (`DbgCtx.poll` is the host's hint).
+3. **The app** — `<bx-trace>` ([elements.md](/docs/elements.md)
+   §`<bx-trace>`), mounted by `createDebugger`, and its views (`views/`):
+   Graph, Prompts, Request, Findings, Analyses, each a `ViewDef` loaded when
+   first shown.
+
+**Extension points** (the typedefs in `/vendor/trace/kit.js` are the
+reference). A builder adds, as data, in its own tree — never by editing
+the kit:
+
+| Field of a `TraceExt` | What it adds |
+|---|---|
+| `views` | a `ViewDef` `{id, title, icon, order, pane, replaces, when(head), load}`: a tab; `load()` imports a module exporting `mount(el, api) → {select(ref), update(), destroy(), focus?()}`. The same `id` as a kit view (`VIEW_IDS`: `graph`, `inspector`, `prompts`, `findings`, `analyses`), or `replaces: '<id>'`, stands in for it. `pane`: `main` or `side` (the person can move it) |
+| `detectors` | a `DetectorDef` `{id: 'x.<name>', title, severity, needs, run(trajectory, emit)}`: run in the browser by the detector runner the kit is given (the built-in detectors' own), its findings listed beside the source's |
+| `kinds` | a `KindDef` `{kind: 'x.<name>', label, token, lane, detail}`: a step kind of the builder's own journal, drawn in the events lane in its theme token's colour |
+| `provenance` | a `ProvDef` `{match(part), label(part), open?(part, host)}`: where a part came from, in the builder's words, and opening it |
+| `menus` | a `MenuDef` `{id, where, label, when?(ref), run(ref, host)}`: an item of a node's context menu (`where`: `call`, `part`, `step`, `run`, `session`, `analysis`) |
+
+`checkExt(ext)` says what is wrong with one; `createDebugger` refuses an
+extension with problems — the debugger opens without it and names it in a
+banner — and throws only when `el`, `source` or `host` (with `close`) is
+missing. A wrapped source adds what a builder's own tables hold: a
+`TraceSource` whose reads call the real one and add fields (readers ignore
+fields they do not know).
+
+**What a view is given** (`ViewApi`; revision 2's members beside the
+contract's): `source` (cached), `head`, `ctx` (the host's `DbgCtx`),
+`select(ref)`, `selection()`, `on(evt, cb)` (`select`, `head`, `index`,
+`steps`, `findings`, `analyses`, `search`, `theme`), `calls` (the
+`CallIndex`), `steps` (the `StepIndex`), `parts` (`meta(h)`, `text(h)`,
+`ensure(hashes)`, `more(h, end)`, `on(cb)`), `whole(n)`, `findings()`,
+`current()` (the call the selection is about), `range()` and
+`selectRange(ref, {h, start, end})` (a span of a part's text), `show(id)`,
+`menu(ref, event, items)`, `provLabel(part)`, `kind(kind)`, `color(token)`
+(a theme token's value now: paint with it, and again on `theme`), `why(target)`.
+
+**The default extensions** are `/vendor/trace/defaults.js`: `EXTENSIONS`
+(added before a host's own), `detectors()` (the built-in detectors and
+`runDetectors`: the kit runs the built-in ones in the browser only for a
+source that runs none itself — its `findings` are theirs — and an
+extension's own always; the Findings view lists what a detector could not
+know on this source, `skipped`, and what failed) and `citeCheck()` (an
+analysis's citations checked again on display, each against the request
+it is of: `model/cite.js`) — each a lazy import, so nothing loads before
+the debugger opens. It also infers a connector capture's compactions —
+its steps hold none of the harness's own — from successive requests where
+the prompt shrank (`compactionInference()`: `model/infer.js`), drawn as
+dashed folds marked inferred; and imports the 3D views where this xbind has
+them (`views3d()`: `views3d/index.js`, an absent module tolerated).
+
+**What the hosts pass**: `createDebugger({el, source, host, extensions, at,
+view, range, state})`. `at` is a ref to select first; one the source does
+not hold (a message id of another source) opens the debugger with nothing
+selected and no error. `view` is a view's id, or `why`: the Analyses view,
+asking about `at`. `range` is `[a, b]` of `at`'s part text (`part:<hash>`),
+marked. `state` (a deep link's, `link.js`) wins over the three. A host's
+`DbgCtx.truth` (`engine`, `connector`, `acp`) is the truth chip's word
+where the trajectory's own says nothing.
+
+### Worked example: a view and a detector of an agent template's own
+
+An AgTT instance keeps a `jobs` table of its own and wants (1) a view
+listing each job with the calls it spent, and (2) a finding when a job
+outlived its budget. Both live in the instance's tree (`debug/ext.js`), so
+a template update merges around them:
+
+```js
+// debug/ext.js — this instance's additions to the debugger (kit revision ≥ 2)
+import { selfApi } from '/vendor/bx-kit.js';
+
+export const ext = {
+  id: 'jobs',
+  views: [{
+    id: 'x.jobs', title: 'Jobs', icon: 'list', order: 60, pane: 'side',
+    when: (head) => head.kind === 'run',                 // only for this engine's runs
+    load: () => import('./jobs-view.js'),                // loaded when its tab is first shown
+  }],
+  detectors: [{
+    id: 'x.job-over-budget', title: 'A job outlived its budget', severity: 'warn', needs: ['steps'],
+    run(model, emit) {                                    // model: the runner's TrajModel (detect/index.js); may be async
+      for (const s of model.steps) {
+        if (s.kind !== 'x.job' || s.ms <= 600000) continue;
+        emit({ key: `job-${s.seq}`, refs: [`step:${s.seq}`], text: `${s.text} ran ${Math.round(s.ms / 60000)} min (budget 10 min)`, calls: [s.call, s.call] });
+      }
+    },
+  }],
+  kinds: [{ kind: 'x.job', label: 'Job', token: '--bx-term-green' }],   // its steps, in the events lane
+  menus: [{ id: 'job-log', where: 'step', label: 'Open the job\'s log', when: (ref) => ref.startsWith('step:'),
+            run: (ref) => xbin.window({ path: `jobs/?step=${ref.slice(5)}` }) }],
+};
+```
+
+```js
+// debug/jobs-view.js — the view: plain DOM here; lit from /vendor/lit-all.min.js works too
+export function mount(el, api) {
+  const root = el.attachShadow({ mode: 'open' });   // a view's styles are its own
+  const paint = () => {
+    const jobs = api.steps.of('x.job');
+    const ul = document.createElement('ul');
+    for (const s of jobs) {                          // a step's words are data: textContent, never innerHTML
+      const li = ul.appendChild(document.createElement('li'));
+      li.textContent = `${s.text} (${Math.round(s.ms / 1000)} s)`;
+      li.addEventListener('click', () => api.select(`step:${s.seq}`));
+    }
+    root.replaceChildren(ul);
+  };
+  const off = api.on('steps', paint);                // more of the timeline arrived
+  paint();
+  return { select() {}, update: paint, destroy: off };
+}
+```
+
+Then `createDebugger({…, extensions: [ext]})`. Selecting a job selects its
+step in every view (the graph's events lane, the request of its call);
+the finding is listed with the built-in ones and marks its calls in the
+graph.
 
 ## Shell-only modules
 

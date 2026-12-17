@@ -1,0 +1,140 @@
+{
+  "about": "the agent-messaging-bridge template's card (card.js, D350) at full width, 4 rows: painted from the kept copy (store, a 304), ready(); not connected — the error in words — the messages either way and the channels with one to claim, the last message in by whom and when (never its words), Reconnect: a call the app sends to the tile's own API, then a refresh shows it connected",
+  "self": "apps/messaging-bridge",
+  "card": "4x4",
+  "store": {
+    "api:/card": {
+      "etag": "\"b1\"",
+      "body": {
+        "platform": "slack",
+        "title": "Slack",
+        "phase": "error",
+        "detail": "slack: invalid_auth (the bot token was revoked)",
+        "since": 1789913600000,
+        "accounts": 2,
+        "claimed": 1,
+        "unclaimed": 1,
+        "in": 14,
+        "out": 11,
+        "lastIn": {
+          "at": 1789999280000,
+          "where": "#support",
+          "who": "Lena Ortiz"
+        },
+        "lastOut": {
+          "at": 1789999340000,
+          "where": "#support"
+        },
+        "lastError": {
+          "at": 1789999880000,
+          "text": "slack: invalid_auth (the bot token was revoked)"
+        },
+        "agent": true
+      }
+    }
+  },
+  "routes": {
+    "GET /api/apps/messaging-bridge/card": [
+      {
+        "status": 304,
+        "headers": {
+          "ETag": "\"b1\""
+        }
+      },
+      {
+        "json": {
+          "platform": "slack",
+          "title": "Slack",
+          "phase": "connected",
+          "detail": "",
+          "since": 1790000000000,
+          "accounts": 2,
+          "claimed": 1,
+          "unclaimed": 1,
+          "in": 14,
+          "out": 11,
+          "lastIn": {
+            "at": 1789999280000,
+            "where": "#support",
+            "who": "Lena Ortiz"
+          },
+          "lastOut": {
+            "at": 1789999340000,
+            "where": "#support"
+          },
+          "lastError": {
+            "at": 1789999880000,
+            "text": "slack: invalid_auth (the bot token was revoked)"
+          },
+          "agent": true
+        },
+        "headers": {
+          "ETag": "\"b2\""
+        }
+      }
+    ],
+    "POST /api/apps/messaging-bridge/reconnect": {
+      "json": {
+        "ok": "true"
+      }
+    },
+    "GET /api/apps/messaging-bridge/status": {
+      "json": {
+        "state": {
+          "platform": "slack",
+          "phase": "connected",
+          "since": 1790000000,
+          "accounts": [
+            {
+              "id": "T1",
+              "name": "Acme Slack",
+              "channelId": 7,
+              "claimed": "active"
+            },
+            {
+              "id": "T2",
+              "name": "Acme Labs",
+              "channelId": 8,
+              "claimed": "unclaimed"
+            }
+          ]
+        },
+        "info": {
+          "name": "slack",
+          "title": "Slack",
+          "secrets": [
+            {
+              "name": "bot-token",
+              "label": "Bot token"
+            }
+          ]
+        },
+        "secretsSet": {
+          "bot-token": true
+        },
+        "events": [],
+        "platforms": [
+          "console",
+          "slack"
+        ],
+        "agent": true
+      }
+    }
+  },
+  "interactions": [
+    {
+      "select": "button[label=Reconnect]",
+      "type": "tap",
+      "target": "widget",
+      "note": "the app POSTs /reconnect, then refreshes"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "call",
+      "ok": true,
+      "status": 200,
+      "refresh": true
+    }
+  ]
+}

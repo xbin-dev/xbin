@@ -1,9 +1,29 @@
 # Working on this tile
 
-A copy of the **starter** template: a static page (`index.html`) and a
-manifest (`xbin.json`). The workspace's own `AGENTS.md` (at its root) and
-`/docs/elements.md` say how a tile is built — a backend, grants, resources,
-views. This file is about one thing that is easy to miss.
+A copy of the **starter** template: a static page (`index.html`), a
+manifest (`xbin.json`) and its card on the xbin app's mobile screens
+(`card.js`, with `native.js`, which shows the page in the app). The
+workspace's own `AGENTS.md` (at its root) and `/docs/elements.md` say how a
+tile is built — a backend, grants, resources, views. This file is about two
+things that are easy to miss.
+
+## Its card on a phone
+
+The xbin app's mobile screens show each tile as a card; `card.js` draws
+this one, and its comments are the outline of `/docs/native.md` "Build a
+card". When the tile has something worth seeing at a glance — a count, a
+state, the newest few items — or doing in one tap, make the card show it:
+one small read of your backend, an action or two. Look at it without a
+phone:
+
+```sh
+bx preview --native <this tile> --card 2x3 --out /tmp/card.png   # then 4x3, 4xauto, --dark
+bx lint --native <this tile>
+```
+
+The app shows the page (`index.html`) when the tile is opened: `native.js`
+puts it in the app's screen. Replace that with a native view only if you
+build one.
 
 ## A person's workspace agent
 

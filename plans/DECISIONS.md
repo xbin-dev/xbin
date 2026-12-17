@@ -6086,6 +6086,26 @@ here: cut from the old end, never reword.
     that reach another tile or xbind (a deciding route refuses a tile's
     credential in any case, and a test holds it); a separate card tree;
     probing free space for the store's size; a shimmering skeleton.
+  - **The shipped tiles' cards, as built.** Every shipped tile a person
+    acts on from a phone has a card entry, which boots alone for the card
+    and is also loaded by the tile's native entry. One small per-person
+    read per card under `xbin.JSONETag`; the backend calls
+    `xbin.TileChanged` only when what the card shows changed, at most once
+    a second — for the agent template a conversation's state, title,
+    waits, coding agents or access, never its words or steps. Every tap is
+    an action the app runs, so a kept copy works with no runtime, and a
+    call's body never fixes a time at render (the backend picks it). The
+    agent's card is the caller's own (the needs list's items, their own
+    conversations at work, their last answer); the sealed workspace agent
+    draws no card. A new card draws nothing in an app without the kit's
+    cards (the app shows its standard card). A tile whose UI is its web
+    page carries a native entry that shows the page in a fill canvas
+    (starter, the admin console). Skipped, with reasons: manager (form
+    work at a desk), organisations (trusted chrome never has a native UI),
+    apidocs (nothing changes or waits). Rejected: the whole team's running
+    conversations on the agent's card; a run's `result` as the last answer
+    (it can hold a parked question or an error); a text field on a card;
+    invented mail in the email example; any timer refresh.
 
 - **D351 — Deleting a tile: the holding area, unbinding, restore**
   (2026-12-16; the owner: "add tile disable, delete … delete - by default
@@ -6128,8 +6148,96 @@ here: cut from the old end, never reword.
     console's frame deleting; re-applying bindings on a restore; Disable
     as an alias of `hidden` (existing `disabled` tiles and the wire stay
     as they are).
+  - **The surfaces, as built.** A tile's managers delete it from its tile
+    menu, **Admin ▸ Delete…**, never offered for the chrome and the
+    essential tiles. The dialog is xbind's own (`/vendor/bx-tile-delete.js`),
+    so an older xbind's shell says it is not offered. It reads the preview
+    and shows, before anything can be typed, the refusal with what to do,
+    or the plan; the path is typed; the red button is never focused,
+    never answers Enter, and takes Space or a click only once it has been
+    seen. An admin may tick wipe now, typing the path twice. The deleter
+    gets a notice with Undo while the record stands. The admin console's
+    **runtime → deleted tiles** shows each record and its acts: Restore,
+    then a preselected checklist of the bindings and grants to re-apply
+    and one button; the recovery archive's sheet (an optional password
+    with Generate, shown once and never kept; the password in the POST
+    body alone; the browser's own download through a one-time link);
+    Postpone; Wipe now, a red confirmation with the path typed. The
+    components list's "switched off" filter is where a disabled tile is
+    found again. `bx tile …` does the same from a terminal, with no
+    password ever on a command line.
   - **Mine, not confirmed by the owner:** a tile's managers may delete
-    (not admins alone); the path is free at once.
+    (not admins alone); the path is free at once; Undo re-applies the
+    bindings and grants without a checklist where the console's Restore
+    asks; only the deleter gets the notice; a generated archive password
+    is 150 bits of Crockford base32.
+
+- **D352 — The wipe of a deleted tile, and its recovery archive**
+  (2026-12-16; the owner: "related data wipe is scheduled for one week
+  later, and before that data can be retrieved from admin UI as recovery
+  archive … admin can override data wipe to happen immediately … data wipe
+  should shred if viable, also should remove encryption keys to that
+  tile", and his answers: "recovery archive - makes sense to be raw, allow
+  passing password (+generate button)/gpg key in the download ui maybe …
+  wipe and backups - makes sense, overdue wipe - makes sense to wait 24h";
+  the full entry: [tile-delete.md](tile-delete.md)).
+  - **Decided.** One timer service and one listing of `data/deleted/` per
+    pass — never a walk, nothing per save or request. A wipe begins with a
+    compare-and-set (deleted → wiping) under the record's lock, so a
+    restore racing it wins or loses whole, and never goes back. Keys
+    first: the tile's backup keys (tombstoned, destroyed, dropped at the
+    archiver by key), each volume's `gocryptfs.conf`, the vault-sealed
+    files — after which the data is unreadable whatever follows. Then a
+    confined overwrite, only where the filesystem makes it mean something,
+    and a confined unlink, each in a throwaway sandbox with that record's
+    holding root alone; xbind destroys only what is its own (key files),
+    through descriptors opened with no link on the way. Every step is
+    journaled and resumed forward; a failure is retried with backoff and
+    told. A wipe overdue at a start waits 24 hours from that start (a
+    restart inside the 24 hours does not lengthen it). The archive is a
+    raw tar streamed from a confined `tar`, optionally an age file
+    encrypted to a password; people's partitions are never in an admin's
+    archive.
+  - **Rejected.** Acting as xbind on held trees; `shred` (it follows a
+    final link); overwriting ciphertext whose key is gone; saying
+    "shredded" on copy-on-write, network or solid-state storage;
+    compacting `kv.db` to scrub freed pages (said in the docs instead);
+    listing the archiver; OpenPGP (x/crypto no longer ships it: a new
+    dependency, or CFB and MDC by hand).
+  - **Mine, not confirmed by the owner:** postpone (1–30 days at a time);
+    the backoff; the 60-second single-use link; what the archive holds and
+    leaves out; age and its work factor; no GPG recipient; the person's
+    restricted view of a record; the 410 page for a deleted tile's path.
+
+- **D353 — The workspace agent may propose disabling or deleting a tile;
+  only its person's approval of that one line does it** (2026-12-16; the
+  owner: "make those possible to be proposed by workspace agent (with very
+  red, danger danger danger wrapped around approval dialog)"; the full
+  entry: [tile-delete.md](tile-delete.md)).
+  - **Decided.** Two plan line kinds, `tile.disable {tile}` and
+    `tile.delete {tile}`. Each is xbind's description and words until the
+    person approves that line on xbin's own review, which is framed red
+    with DANGER bands. The line is never preticked and is chosen only by
+    its own confirmation — the path typed, or a tick naming the tile —
+    always with a recent sign-in, only from a client that draws the kind
+    (a set holding one undecided is approved by no other client, whatever
+    is chosen of it), and only as it reads now: a preview that moved is
+    shown anew and asked again, nothing applied. xbind then makes the act
+    as that person, through the routes their own click uses, so who may
+    is those routes' rule; the delete and lifecycle routes still refuse
+    every delegate. The record and the audit lines name the plan's line.
+    The agent reads the outcome and where it is undone, never xbind's
+    facts of the tile. The push says what is asked and offers Review only.
+  - **Why.** It is the one path by which a model's words can lead to a
+    tile being deleted: every step that turns words into an act is the
+    person's own, exact and current, and a habit click lands on Decline.
+  - **Rejected.** A `tile.enable` undo kind (undo is by hand); asking
+    admins to delete a tile the person does not manage; amber for a
+    disable; a separate approve per danger line; letting an older client
+    apply the other lines past a line it cannot draw.
+  - **Mine, not confirmed by the owner:** at most one `tile.delete` a
+    plan; never a tile the same plan makes; "wipe now" is neither a kind
+    nor a field.
 
 - **D354 — The agent trajectory model, its truth per source, and capture**
   (2026-12-16; the owner: "build a deep diagnostic agent context UI …
@@ -6158,6 +6266,26 @@ here: cut from the old end, never reword.
     (`web/trace/model/shapes.js`), from which the page, the typedefs and
     the Go and Swift fixture are generated; `internal/tracewire` is the Go
     seam every server meets at.
+  - **The engine's capture, as built.** Both wires build the request
+    body as its recipe — the envelope, each message's parts, each tool's
+    JSON, the closing — so the bytes sent ARE the recipe's concatenation;
+    a golden test holds the builders to the old encoders over the whole
+    wire corpus, and a second test, which needs no corpus, sets every
+    member of every request struct by reflection and holds the builders to
+    encoding/json's bytes — a field added to a struct later fails it until
+    the builder writes it. Recipes are stored as edits against the run's
+    previous call; one writer per database hashes, deflates and writes off
+    the call's path, so capture adds no measurable time and can fail
+    without failing a call. The reminder is a part of its own, so a tool
+    result is never stored twice. xbin Agent serves its trace over ACP
+    and, for an ended session, from its own program run read-only in the
+    session's sandbox — nothing reads a person's data as xbind. One rule
+    decides who reads what a session's model was sent, whichever kept it:
+    its person, signed in as themselves (`asThemselves`,
+    `agenttrace.MayRead`). Rejected: storing bodies whole; re-marshalling
+    a request to record it; a Go port of the reads' validator kept by
+    hand (it is checked against the golden file). **Mine, not confirmed
+    by the owner:** 256 MiB a conversation.
   - **The connector's capture, as built.** Captures are sealed per
     account through the workspace's vault — an HKDF subkey labelled
     `agent-trace/<user>/<account stamp>`, AES-256-GCM per frame bound to
@@ -6194,6 +6322,18 @@ here: cut from the old end, never reword.
     xbind's chrome for tile agent sessions, an agent-template instance's
     own editable `debug/` page, and the sealed workspace agent's. It is
     loaded only when opened.
+  - **The debugger, as built (kit revision 2).** One app element with two
+    panes of lazily loaded views, on a canvas of our own — no graph or 3D
+    library. The built-in detectors run in the browser only where the
+    source runs none; a detector that cannot know on a source is listed as
+    not run, with why. Citations are checked again on display, each
+    against its own request. A connector capture is composed with its
+    session's event log by tool-call id, so approvals and turn ends show
+    beside exact requests. The Agent tab and the debugger name a message
+    by one rule (`msgRef`: the agent's own message id, else the seq of the
+    event that began it), held by a test over the shared transcripts.
+    Rejected: hatching the cached prefix (it hid the stacks);
+    re-sequencing merged steps (it would break `step:` refs).
   - **The entries, as built.** The agent template's debugger is its own
     `index.html` in a debug mode (`#debug&trace=<run>`), opened with
     `xbin.window({src: xbin.self, hash})`, with the builder's code in

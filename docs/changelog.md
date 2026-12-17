@@ -416,6 +416,101 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `GET /backups` leaves out a deleted tile's versions (`hidden`); `POST
   /restore` of a deleted tile's path with no tile there is 409. Event
   `deleted-tiles` (admins); alerts kind `tile-delete`.
+- shell: **a tile's menu has Admin ▸ Delete…** for its managers (D351).
+  xbind's dialog shows what the delete does — or why this tile cannot be
+  deleted — before anything is typed: what stops, every binding and grant
+  unbound both ways by name, what is held until the wipe's date, people's
+  data, what is never held. It asks for the path typed; the red button is
+  never focused and never answers Enter. A workspace admin may tick "Wipe
+  now instead of in 7 days", with the path typed a second time.
+  Afterwards the card leaves every screen, its place kept, and a notice
+  offers **Undo** (a restore in place, with the bindings and grants
+  re-applied) for as long as the record stands.
+- admin console: **runtime → deleted tiles** (D351) — every held tile
+  with its wipe's date, countdown and state; Restore, with the unbound
+  bindings and grants ticked to re-apply in one click; Download… the
+  recovery archive, with an optional password (Generate, shown once, never
+  kept by xbin) or a GPG key where offered; Postpone…; Wipe now…. Live
+  through `deleted-tiles`, which also reaches the console's frame when an
+  admin drives it; `#deleted=<id>` opens one record. The components
+  list's lifecycle filter and "switched off" count find the tiles the
+  shell no longer lists.
+- partitions: Your partitions lists deleted tiles that hold your data,
+  each with **Download my data** until its wipe (D351).
+- bx: `bx tile delete <tile> [--wipe-now] [--yes <tile>] [--dry-run]
+  [--json]` shows the preview, then asks for the path typed (exit 4 with
+  no terminal and no `--yes`); `bx tile deleted`, `restore <id|tile>`
+  (re-applies bindings and grants; `--no-rebind`), `wipe`, `postpone
+  --days N`, `archive [-o] [--password-file|--generate-password]
+  [--gpg-key-file] [--mine]` — never a password on a command line — and
+  `bx tile disable|enable`. A route an older xbind lacks exits 6 with
+  "does not offer … yet" ([bx.md](/docs/bx.md), "Deleting a tile").
+- mobile screens, notifications: the mobile screen editor's picker leaves
+  out switched-off tiles; a card whose tile was switched off after it was
+  placed is drawn as switched off in its place, never a frame, and a tile
+  no longer in the workspace says so. An inbox row whose tile is switched
+  off or deleted stays listed and readable, marked, and says what happened
+  instead of opening a missing page (D351).
+- tiles: **deleted tiles are wiped** (D352) — 7 days after the delete; at
+  once when a workspace admin asks (`POST
+  /api/xbin/tiles/deleted/{id}/wipe`, with the path typed, or `wipe:
+  "now"` at the delete, which now begins the wipe); later when an admin
+  postpones it (`…/postpone {days: 1..30}`). **Keys first** — the tile's
+  backup keys tombstoned and dropped at the archiver by key (its archived
+  backups become unreadable), each encrypted volume's `gocryptfs.conf`,
+  the vault-sealed files — then the held data is overwritten where that
+  means something (ext4 or xfs on a local spinning disk; elsewhere the
+  record says why not, and nothing claims "shredded") and unlinked, in a
+  throwaway sandbox that sees that record's holding folder alone. A wipe
+  resumes forward after a crash and never goes back; a restore is refused
+  once it began. A wipe already due when xbind starts waits 24 hours from
+  that start, and the admins are told. One line in
+  `data/deleted/log.jsonl` records who deleted, who wiped, and what was
+  destroyed and how ([protocol/tile-wipe.md](/docs/protocol/tile-wipe.md)).
+- tiles: **the recovery archive** (D352) — `POST
+  /api/xbin/tiles/deleted/{id}/archive` answers a one-time link (60 s,
+  single use, this login's) to a raw tar of a deleted tile with its data
+  decrypted, streamed and never written to disk in the clear; with a
+  password it is an age file (`age -d -o x.tar x.tar.age` opens it). A
+  GPG recipient is not offered (501). People's partition data is never in
+  it: each person downloads their own (`part: "mine"`).
+- tiles, notifications: deleted-tile notices reach the inboxes of the
+  workspace's admins and the tile's managers — at the delete, a day
+  before the wipe, on the 24-hour wait, on a failed wipe, after it — and,
+  once, each person whose partition data a deleted tile holds. `GET
+  /tiles/deleted` gains `wipe` and `archive` and shows people the records
+  that hold their own data; `/alerts` gains kind `tile-wipe`; event
+  `deleted-tiles` gains ops `wiping`, `grace`, `postponed`, `wipe-failed`,
+  `wiped`. A deleted tile's page answers 410, "deleted on <date>"
+  (`X-XBin-Lifecycle: deleted`), for as long as its record stands and no
+  tile is at its path.
+- workspace agent: **your agent can propose switching a tile off or
+  deleting it, and only you can do it** (D353). A plan's `tile.disable
+  {tile}` or `tile.delete {tile}` line is xbind's own description — for a
+  delete: what stops, every binding and grant unbound, who loses access,
+  that it is held 7 days and restorable from the admin console's deleted
+  tiles or `bx tile restore` — with your agent's reason shown as its own.
+  xbin's review frames it in red with DANGER bands; the line is never
+  ticked: you type the tile's path (for a disable: "Yes, disable …") and
+  press its red button, which Enter never presses; Decline is the default.
+  A recent sign-in always. It runs as you, through the same checks as the
+  tile menu; nothing else approves it — not Apply, a standing approval, a
+  notification, the agent's own page. If what it would do changed since it
+  was proposed, nothing is applied and the review asks again. A plan
+  deletes at most one tile, never one it also creates, and your agent can
+  never propose a wipe. Its notification says what is asked and offers
+  Review only. The iOS app has the same review
+  ([workspace-agent.md](/docs/workspace-agent.md#disabling-or-deleting-a-tile),
+  [protocol/delegation.md](/docs/protocol/delegation.md), "Lines that
+  disable or delete a tile").
+- delegation API: `POST /delegate/changesets/{id}/approve` takes `confirm:
+  {"<n>": "<tile>"}` for a chosen `tile.disable`/`tile.delete` line (409
+  `{confirm}` without it; 409 `{changed, danger: true}` when the line reads
+  otherwise now); `knows` gains both kinds, and a set holding one undecided
+  is approved only by a client that names it; a log row gains `line`; an
+  `agent.changeset` push gains `changeset.danger`; a deleted tile's record
+  gains `by.plan`. theme: `--bx-danger-ink`, `--bx-hazard-dark`,
+  `--bx-hazard-ink`.
 - docs, vendor: **the agent trace protocol and the "Diagnose context"
   kit's contract** (D354, D355) —
   [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how
@@ -519,6 +614,84 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   came". Each such command now says when it is set up, and the case runs it
   with a longer timeout (200 ms, then up to 12.8 s) until it was; what is
   asserted is unchanged, and a manager that sends no KILL fails as before.
+- agent template, xbin Agent, workspace agent: **every model request of
+  xbin's own engine is kept exactly as it was sent** (D354) — as its byte
+  recipe over content-addressed parts in the conversation's own database
+  (the bytes sent are the recipe's concatenation by construction; a system
+  prompt shared by thousands of calls is stored once), with each part's
+  kind and where it came from, the attempts, timings, cached tokens and
+  the answer; additive tables, at most 256 MiB a conversation, deleted
+  with it. Capture never costs a call: a failure to record is logged and
+  the call goes on. Served as the trace protocol's reads at `GET
+  /runs/{id}/trace/<read>` under the conversation's own access rules
+  (API.md); conversations from before are served as reconstructed, with
+  what may differ named. xbin Agent in a tile serves the same over ACP
+  (`_xbin/trace/<read>`, `_meta.trace: {v:1}`), has a read-only trace mode
+  for an ended session (`XBIN_AGENT_MODE=trace`, run in the session's own
+  sandbox), and its message chunks carry `messageId`.
+- agent sessions: `GET /api/xbin/term/sessions/<id>/trace/<read>` and `GET
+  /api/xbin/agent/history/<id>/trace/<read>` — a tile agent session's
+  trajectory ([protocol/trace.md](/docs/protocol/trace.md)). The routes
+  admit whoever may drive the session; what its model was sent is read by
+  its own person alone, signed in as themselves — never a terminal's or an
+  agent session's token, a tile's credential, an admin's pass or view-as —
+  and any other reader is answered 501 `unsupported` and shown the
+  session's event log.
+- vendor: **"Diagnose context": the debugger itself** (D355, kit revision
+  2) — a graph of the context over time (each call a column stacked by
+  part group, compactions drawn as folds with what was masked and folded
+  reachable from the fold, sub-runs and sub-agent sessions as lanes,
+  approvals, holds and retries, a minimap, keyboard navigation), the exact
+  request of every call (its parts with kind, source, tokens and bytes;
+  the raw body; a diff against any other call; the response and each
+  attempt), the prompts with where each section came from and how it
+  changed, findings, and analyses with their citations checked against
+  the real text. It works on any source: an engine's run (exact), a
+  connector capture laid beside its session's event log (its compactions
+  inferred from its requests and drawn dashed), or an event log alone ("As
+  xbind saw it over ACP"). Every pane says how true it is. A 5,000-call
+  conversation is interactive in under half a second.
+  `createDebugger({el, source, host, extensions, at, view, range, state})`
+  and `<bx-trace>` ([elements.md](/docs/elements.md)); the kit's sources
+  and model modules for builders, with a worked example of adding a view
+  and a detector ([frontend-kit.md](/docs/frontend-kit.md), "The debugger
+  kit").
+- agent template, templates, examples: **the tiles xbin ships have cards
+  on the xbin app's mobile screens** (D350) — each usable at a glance,
+  acted on without opening the tile, and refreshed only when its backend
+  says its data changed (one small per-person read under an ETag, and
+  `TileChanged`; no card polls).
+  - **Agent template:** what waits for you (questions, approvals,
+    sign-ins) with what it asks, what runs for you (with its coding
+    agent), your last answer, and New chat; every tap opens that
+    conversation or the new-chat screen natively, from the app's kept copy
+    too; two columns show the counts and the top need. `GET /card` (the
+    caller's own) and inner screens `#list`, `#new`, `#auto` (API.md, "The
+    card"). Merge the template's update into an instance to get it.
+  - **coding-sandbox:** your sandboxes with Start and Stop (Stop
+    confirmed) and New sandbox; an operator's fleet and failed builds.
+    **scm-github:** in your partition, your open pull requests with their
+    checks and reviews, each opening its screen in the tile; Sign in when
+    signed out. **agent-messaging-bridge:** a native view and a card —
+    connected or not and why, Reconnect, the last message either way (who
+    and when, never the words). **starter:** `card.js`, the smallest
+    correct card, commented as the outline of "Build a card".
+  - **examples/calendar:** the next event and how soon, later events
+    opening their day, New event, and Hold next slot (`POST /events/quick`
+    picks the next free slot); `GET /upcoming`. **examples/email:** a
+    native view and a card — today's events read from apps/calendar (or
+    the grant it waits for and who approves it). **examples/counter-go:**
+    its card fits its smallest boxes.
+  - **The admin console** (workspace scaffold; existing workspaces get it
+    with `bx builtin update`): alerts worst first with the needs-you mark,
+    tiles switched off, deleted tiles and the next wipe.
+- bx: `bx native tree <tile> --card <span>x<rows>` and `bx preview
+  --native <tile> --card <span>x<rows> [--width <pt>]` draw a tile's card
+  at that size and say when it does not fit; `bx lint --native` draws a
+  card at each size its `"mobile"` key declares and warns when it clips,
+  and reports as errors an action the app would refuse and a card entry
+  the pack does not hold. [native.md](/docs/native.md) gains "Build a
+  card", a walk-through on the starter template's card.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

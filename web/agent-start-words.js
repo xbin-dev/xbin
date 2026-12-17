@@ -18,6 +18,7 @@
  * session the start would continue) — and a message's preview.message.
  */
 import { needTitle, heading, asked as askedJoined, left, toMs, clock, needChangeTitle, sessionRows, MODE_FACT, reveal, TRY_AGAIN, approveBody, SIGNIN_START, waitWhat } from './agent-chrome-words.js';
+import { DANGER, dangerOf } from './agent-danger-words.js';
 
 /** FROM: where a start's choice came from, as the sheet says it under each picker. */
 export const FROM = Object.freeze({
@@ -617,7 +618,9 @@ export function batch({ requests = [], failed = [], changesets = [], sessions = 
     }
     if (c.state !== 'proposed') continue;
     const w = needChangeTitle(c), e = toMs(c.expires);
-    rows.push({ kind: 'changeset', id: c.id, title: w.title, chips: [], review: true, action: 'Review…', at: toMs(c.created),
+    const danger = dangerOf(c); // a plan that disables or deletes a tile says what it asks, in the danger tone (D353)
+    rows.push({ kind: 'changeset', id: c.id, title: danger.length ? DANGER.need(c) : w.title, chips: [], review: true, action: 'Review…', at: toMs(c.created),
+      ...(danger.length ? { danger: danger[0].kind === 'tile.delete' ? 'delete' : 'disable' } : {}),
       // (the shared words join a proposal's notes with "·": the batch, new, shows each as its own element)
       parts: [...String(w.note || '').split(' · ').filter(Boolean), e > now ? `expires in ${left(e - now)}` : ''].filter(Boolean) });
   }

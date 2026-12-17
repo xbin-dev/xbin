@@ -29,6 +29,13 @@ test('the end words vectors are what agent-end-words.js and the page\'s ws/words
     'run: node native/tools/delegation-words.mjs --end-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/end-words.json');
 });
 
+test('the danger words vectors are what agent-danger-words.js says now (D353)', async () => {
+  const { dangerWords } = await import('../native/tools/delegation-words.mjs');
+  const file = new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/danger-words.json', import.meta.url);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(dangerWords)),
+    'run: node native/tools/delegation-words.mjs --danger-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/danger-words.json');
+});
+
 test("the app's Debug demo data is that corpus, as generated now", async () => {
   const { demoSwift } = await import('../native/tools/delegation-words.mjs');
   const file = new URL('../native/ios/App/Model/AgentDemoData.swift', import.meta.url);

@@ -146,9 +146,15 @@ func (e *Engine) chat(ctx context.Context, req LLMRequest, onEvent func(LLMEvent
 		}
 	}
 	e.replayOf(&req) // what the run remembers of its provider refusing reasoning sent back (llm_effort.go)
+	if req.Trace == nil {
+		req.Trace = e.traceFor(req.Run, req.Purpose) // the trace of its request (trace_capture.go, D354)
+	}
 	reply, err := e.llm.Chat(ctx, req, onEvent)
 	if err == nil {
 		e.replayLearn(req, reply)
+	}
+	if p, _ := ctx.Value(traceKeyOut{}).(*string); p != nil {
+		*p = reply.trace.keyOf()
 	}
 	return reply, err
 }
@@ -532,6 +538,9 @@ func (e *Engine) Shutdown(wait time.Duration) {
 		t.Stop()
 	}
 	e.waitProjects(wait)
+	if s := traceStoreOf(e.db); s != nil {
+		s.flush(2 * time.Second) // the trace of the last calls (trace_store.go)
+	}
 	if owned && e.wake != nil {
 		e.wake() // a host's engine (hosted_engine.go)
 	} else if owned && e.ag != nil {

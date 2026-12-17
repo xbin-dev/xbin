@@ -387,11 +387,15 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /builtins/update":  GlobalOnlyRefused,
 	"POST /lifecycle":        GlobalOnlyRefused,
 	// deleting a tile (D351): a person's own act, never a tile's credential
-	"GET /tiles/delete-preview":        GlobalOnlyRefused,
-	"POST /tiles/delete":               GlobalOnlyRefused,
-	"GET /tiles/deleted":               GlobalOnlyRefused,
-	"GET /tiles/deleted/{id}":          GlobalOnlyRefused,
-	"POST /tiles/deleted/{id}/restore": GlobalOnlyRefused,
+	"GET /tiles/delete-preview":                GlobalOnlyRefused,
+	"POST /tiles/delete":                       GlobalOnlyRefused,
+	"GET /tiles/deleted":                       GlobalOnlyRefused,
+	"GET /tiles/deleted/{id}":                  GlobalOnlyRefused,
+	"POST /tiles/deleted/{id}/restore":         GlobalOnlyRefused,
+	"POST /tiles/deleted/{id}/wipe":            GlobalOnlyRefused, // D352
+	"POST /tiles/deleted/{id}/postpone":        GlobalOnlyRefused,
+	"POST /tiles/deleted/{id}/archive":         GlobalOnlyRefused,
+	"GET /tiles/deleted/{id}/archive/{ticket}": GlobalOnlyRefused,
 
 	// ---- grants, bindings, ownership and access ----
 	"GET /grants":                   PartitionNeutral,
@@ -702,6 +706,16 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /agent/providers":                                 PartitionNeutral,
 	"GET /agent/history":                                   PartitionNeutral,
 	"GET /agent/history/{id}/events":                       PartitionNeutral,
+	"GET /term/sessions/{id}/trace/{read}":                 PartitionNeutral,
+	"GET /term/sessions/{id}/trace/call/{n}":               PartitionNeutral,
+	"GET /term/sessions/{id}/trace/body/{n}":               PartitionNeutral,
+	"GET /term/sessions/{id}/trace/analyses/{aid}":         PartitionNeutral,
+	"POST /term/sessions/{id}/trace/analyses":              PartitionNeutral,
+	"GET /agent/history/{id}/trace/{read}":                 PartitionNeutral,
+	"GET /agent/history/{id}/trace/call/{n}":               PartitionNeutral,
+	"GET /agent/history/{id}/trace/body/{n}":               PartitionNeutral,
+	"GET /agent/history/{id}/trace/analyses/{aid}":         PartitionNeutral,
+	"POST /agent/history/{id}/trace/analyses":              PartitionNeutral,
 	"DELETE /agent/history/{id}":                           PartitionNeutral,
 	// ---- delegation (D228, delegateapi.go): a person's workspace agent.
 	// Every handler judges its caller in one place (delegateCaller): the

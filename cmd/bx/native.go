@@ -15,7 +15,7 @@ import (
 
 // Native UIs for agents (plans/native.md §16, docs/bx.md "Native UIs"):
 //
-//	bx native tree <tile> [--widget]      the rendered tree JSON (cheapest, diffable)
+//	bx native tree <tile> [--widget|--card 2x3]  the rendered tree JSON (cheapest, diffable)
 //	bx lint --native [tile…]              static checks + a headless run; coverage
 //	bx preview --native <tile> --out f.png  the reference renderer's picture
 //
@@ -33,16 +33,23 @@ var moreCmds = map[string]func([]string) error{
 
 const nativeUsage = `  bx native tree <tile> [--data d.json] the tile's rendered native tree (JSON)
              [--widget [--size small|wide]]
-                                        --widget: its widget's tree instead
+             [--card <span>x<rows> [--width 390]]
+                                        --widget: its widget's tree instead;
+                                        --card 2x3: its card on a mobile screen
+                                        (rows 1-8 or auto; --width: the screen)
   bx lint --native [tile…] [--static] [--json]
-                                        check native UIs (screen and widget, at
-                                        both sizes); no tile = the whole
-                                        workspace, with its native coverage
+                                        check native UIs (screen, widget, and
+                                        each card size the tile declares: does
+                                        it fit, would the app run its actions);
+                                        no tile = the whole workspace, with its
+                                        native coverage
   bx preview --native <tile> [--dark] [--size 390x844] [--large-text]
              [--data d.json] [--full] [--out shot.png]
              [--widget [--size small|wide]]
+             [--card <span>x<rows> [--width 390]]
                                         screenshot a native UI (reference renderer);
-                                        --widget: its widget's card
+                                        --widget: its widget's card; --card 4x3:
+                                        its card's body on a mobile screen
 `
 
 type nativeArgs struct {
@@ -61,13 +68,15 @@ type nativeArgs struct {
 	static    bool
 	timeout   time.Duration
 	widget    string // --widget: the widget's size class ("small" | "wide"); "" = the screen
+	card      string // --card: a mobile screen's card box, "<span>x<rows>" (D348); "" = none
+	cardWidth int    // --width: the screen the card is cut from, in points; 0 = a phone's 390
 }
 
 // flag sets per command: which flags each takes, and whether they take a value
 var nativeFlags = map[string]map[string]bool{
-	"tree":    {"--native": false, "--data": true, "--steps": true, "--timeout": true, "--widget": false, "--size": true},
+	"tree":    {"--native": false, "--data": true, "--steps": true, "--timeout": true, "--widget": false, "--size": true, "--card": true, "--width": true},
 	"lint":    {"--native": false, "--json": false, "--static": false, "--timeout": true},
-	"preview": {"--native": false, "--data": true, "--steps": true, "--timeout": true, "--dark": false, "--light": false, "--size": true, "--large-text": false, "--out": true, "-o": true, "--full": false, "--widget": false},
+	"preview": {"--native": false, "--data": true, "--steps": true, "--timeout": true, "--dark": false, "--light": false, "--size": true, "--large-text": false, "--out": true, "-o": true, "--full": false, "--widget": false, "--card": true, "--width": true},
 }
 
 func parseNativeArgs(cmd string, args []string) (nativeArgs, error) {
@@ -122,6 +131,18 @@ func parseNativeArgs(cmd string, args []string) (nativeArgs, error) {
 			a.steps = val
 		case "--out", "-o":
 			a.out = val
+		case "--card":
+			c, err := parseCardFlag(val)
+			if err != nil {
+				return a, err
+			}
+			a.card = c
+		case "--width":
+			w, err := parseCardWidth(val)
+			if err != nil {
+				return a, err
+			}
+			a.cardWidth = w
 		case "--size":
 			if val == "small" || val == "wide" { // the widget's size class
 				a.widget = val
@@ -142,6 +163,12 @@ func parseNativeArgs(cmd string, args []string) (nativeArgs, error) {
 			}
 			a.timeout = d
 		}
+	}
+	if a.card != "" && a.widget != "" {
+		return a, errors.New("--card and --widget (or --size small|wide) both draw the tile's card: --card <span>x<rows> for a mobile screen's card, --widget for an app before them — pick one")
+	}
+	if a.cardWidth != 0 && a.card == "" {
+		return a, errors.New("--width is the width of the screen a card is cut from: give --card <span>x<rows> too (--size WxH sets the page)")
 	}
 	switch cmd {
 	case "lint", "preview":
@@ -273,7 +300,8 @@ func (a nativeArgs) probeConfig(mode string, tiles []string) (probeConfig, error
 		return probeConfig{}, err
 	}
 	cfg := probeConfig{Mode: mode, Tiles: tiles, Width: a.width, Height: a.height, Scale: 2,
-		Data: d, Steps: s, Timeout: a.timeout.Milliseconds(), Settle: 400, Full: a.full, Widget: a.widget}
+		Data: d, Steps: s, Timeout: a.timeout.Milliseconds(), Settle: 400, Full: a.full, Widget: a.widget,
+		Card: a.card, CardWidth: a.cardWidth}
 	if mode == "lint" {
 		cfg.Widget = "small" // lint renders the widget too, at both sizes (the probe resizes it)
 	}
@@ -313,7 +341,7 @@ func runtimeFailed(r *probeResult) bool {
 // cmdNative: bx native tree <tile> [--data d.json] [--steps s.json] [--timeout 30s]
 func cmdNative(args []string) error {
 	if len(args) == 0 || args[0] != "tree" {
-		return errors.New("usage: bx native tree <tile> [--data fixture.json] [--steps steps.json] [--widget [--size small|wide]] (docs/bx.md)")
+		return errors.New("usage: bx native tree <tile> [--data fixture.json] [--steps steps.json] [--widget [--size small|wide] | --card <span>x<rows> [--width pt]] (docs/bx.md)")
 	}
 	a, err := parseNativeArgs("tree", args[1:])
 	if err != nil {
@@ -337,9 +365,9 @@ func cmdNative(args []string) error {
 		return fmt.Errorf("%s: no tree", r.Tile)
 	}
 	tree := r.Tree
-	if a.widget != "" {
+	if a.widget != "" || a.card != "" {
 		if len(r.WidgetTree) == 0 || string(r.WidgetTree) == "null" {
-			return fmt.Errorf("%s: renders no widget (widget() from /vendor/xb-native.js, docs/native.md \"Widgets\" — or this xbind's runtime predates widgets)", r.Tile)
+			return noCardError(r.Tile, a.card)
 		}
 		tree = r.WidgetTree
 	}
@@ -439,11 +467,15 @@ func cmdPreview(args []string) error {
 	if r.FirstTreeMs != nil {
 		ms = fmt.Sprintf(", first tree in %.0f ms", *r.FirstTreeMs)
 	}
-	if a.widget != "" {
+	if a.widget != "" || a.card != "" {
 		if r.WidgetStats == nil {
-			return fmt.Errorf("%s: renders no widget (widget() from /vendor/xb-native.js, docs/native.md \"Widgets\" — or this xbind's runtime predates widgets)", tile)
+			return noCardError(tile, a.card)
 		}
-		fmt.Printf("wrote %s (the %s widget @2x, %s%s; %d nodes)\n", out, a.widget, scheme, text, r.WidgetStats.Nodes)
+		what := "the " + a.widget + " widget"
+		if a.card != "" {
+			what = fmt.Sprintf("the %s card's body on a %d pt screen", a.card, a.screenWidth())
+		}
+		fmt.Printf("wrote %s (%s @2x, %s%s; %d nodes)\n", out, what, scheme, text, r.WidgetStats.Nodes)
 	} else {
 		fmt.Printf("wrote %s (%dx%d @2x, %s%s; %d nodes%s)\n", out, a.width, a.height, scheme, text, r.Stats.Nodes, ms)
 	}
@@ -459,6 +491,17 @@ type tileLint struct {
 	Entry    string        `json:"entry,omitempty"`
 	Findings []lintFinding `json:"findings"`
 	Runtime  *probeResult  `json:"runtime,omitempty"`
+}
+
+// blocked: an error the headless run would be no use past (a broken entry,
+// an import that won't resolve) — a pack's finding is not one.
+func (t tileLint) blocked() bool {
+	for _, f := range t.Findings {
+		if f.Level == "error" && !f.soft {
+			return true
+		}
+	}
+	return false
 }
 
 func (t tileLint) worst() string {
@@ -515,7 +558,7 @@ func cmdLint(args []string) error {
 			rep.Findings = staticLint(xbindGet, c)
 		}
 		if c.entry() != "" {
-			if rep.worst() != "error" {
+			if !rep.blocked() {
 				probe = append(probe, c.Path)
 			} else if !a.static {
 				rep.Findings = append(rep.Findings, lintFinding{Level: "info", Message: "headless run skipped until the errors above are fixed"})
@@ -532,6 +575,15 @@ func cmdLint(args []string) error {
 		cfg, err := a.probeConfig("lint", probe)
 		if err != nil {
 			return err
+		}
+		cfg.Known = compPaths(comps) // an action's paths are checked against nested tiles too
+		for _, t := range probe {
+			if boxes := lintCardBoxes(byPath[t]); len(boxes) > 0 {
+				if cfg.Cards == nil {
+					cfg.Cards = map[string][]string{}
+				}
+				cfg.Cards[t] = boxes // a tile with a "mobile" key: its card boxes, not the two size classes
+			}
 		}
 		res, err := runProbe(cfg, compPaths(comps))
 		var nb *errNoBrowser

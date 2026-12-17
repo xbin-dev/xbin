@@ -1,0 +1,23 @@
+{
+  "about": "examples/email's card while its grant to read apps/calendar waits for the owner (4 × 4): the warning group says who approves it and where; the password set",
+  "self": "apps/email",
+  "card": "4x4",
+  "routes": {
+    "GET /api/apps/email/card": {
+      "json": {
+        "imap": {
+          "configured": true
+        },
+        "calendar": {
+          "state": "refused",
+          "status": 403,
+          "error": "apps/email has no grant on apps/calendar",
+          "events": []
+        }
+      },
+      "headers": {
+        "ETag": "\"c3\""
+      }
+    }
+  }
+}

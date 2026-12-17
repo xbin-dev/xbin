@@ -13,11 +13,13 @@ import Foundation
 public enum PlanWords {
     /// The kinds this app knows how to show.
     public static let kinds = ["grant.add", "grant.revoke", "binding.set", "binding.remove", "org.share", "limits.set", "tile.create", "agent.start", "access.set", "builtin.update",
-                               "tile.import", "import.update", "import.settings", "import.attach", "import.detach"]
+                               "tile.import", "import.update", "import.settings", "import.attach", "import.detach", "tile.disable", "tile.delete"]
     /// The kinds newer than the eight every app knows: an apply names the
     /// ones it shows for what they are (`knows`), and xbind applies a line
-    /// of such a kind only then (D246; imported tiles D291).
-    public static let newerKinds = ["access.set", "builtin.update", "tile.import", "import.update", "import.settings", "import.attach", "import.detach"]
+    /// of such a kind only then (D246; imported tiles D291) — and a set
+    /// that holds an undecided line that disables or deletes a tile only
+    /// from a client that names its kind, whatever is chosen of it (D353).
+    public static let newerKinds = ["access.set", "builtin.update", "tile.import", "import.update", "import.settings", "import.attach", "import.detach", "tile.disable", "tile.delete"]
     public static func knownKind(_ kind: String) -> Bool { kinds.contains(kind) }
 
     /// What stands between a line and its tick.
@@ -93,6 +95,7 @@ public enum PlanWords {
         var ticks: [Int] = []
         let asked = !c.from.isEmpty
         for it in c.items {
+            if DangerWords.isDanger(it) { continue } // never preticked: chosen only by its own confirmation (D353)
             if AgentChoices.warnedStartUnticked, !it.warnings.isEmpty { continue }
             if namesSignin(it), StartWords.truthy(it.start?["signInTrust"]) { continue } // trusting the tile is its own lasting answer
             if it.admin, !asked, !adminTicked.contains(it.kind) { continue }
@@ -291,6 +294,19 @@ public enum PlanWords {
         guard let r = DelegateRequest(json: .object(["id": .string("line"), "kind": .string("session"), "tile": tile,
                                                       "preview": .object(["tile": tile, "session": s])])) else { return nil }
         return DelegationWords.sessionRows(r)
+    }
+
+    /// A plan (or a request from another person) as a row of Needs you (the
+    /// web's planNeed): `danger` "delete" | "disable" | "" — a plan that
+    /// disables or deletes a tile says what it asks, in the danger tone (D353).
+    public static func planNeed(_ c: AdminChangeSet) -> (danger: String, title: String, note: String) {
+        let w = c.items.filter { !$0.warnings.isEmpty }.count, a = c.items.filter { $0.admin && !$0.needsAdmin }.count
+        let na = c.items.filter { $0.needsAdmin && $0.result.isEmpty }.count
+        let act = DangerWords.act(c)
+        let title = !c.from.isEmpty ? "\(c.from) asks for \(plural(c.items.count, "admin change"))" : !act.isEmpty ? DangerWords.need(c) : "A plan of \(plural(c.items.count, "change"))"
+        let note = [w > 0 ? "\(w) \(w == 1 ? "has" : "have") a warning" : "", c.from.isEmpty && a > 0 ? "\(a) \(a == 1 ? "is" : "are") an admin's" : "",
+                    na > 0 ? "\(na) \(na == 1 ? "needs" : "need") an admin" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return (act, title, note)
     }
 
     /// The results' line about what was sent to, or waits for, an admin.

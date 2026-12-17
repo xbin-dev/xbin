@@ -16,7 +16,8 @@
  * `not_found`, `gone`) is said as such and never answered from the log.
  *
  * Loaded by /vendor/trace/open.js when the debugger opens, never before;
- * loadKit() below is the one place that names the kit's modules.
+ * loadKit() below names the kit's debugger; a connector's capture also takes
+ * the kit's composing source (/vendor/trace/sources/compose.js), the log beside it.
  *
  *   mount(el, {kind, id, at, view, range, title, ctx}, ui) → Debugger
  *   sessionSource({kind, id}) → {source, truth, note}
@@ -136,7 +137,17 @@ async function sourceAt(st, f, model) {
   const base = traceBase(st);
   const r = await f(`${base}/head`);
   const body = await r.json().catch(() => null);
-  if (r.ok && body && body.caps) return { source: httpSource(base, { fetch: f, head: body }), kind: body.source || 'engine', head: body, st };
+  if (r.ok && body && body.caps) {
+    const http = httpSource(base, { fetch: f, head: body });
+    // the connector's capture holds what reached the model; the approvals, questions, plans and turn ends are the
+    // session's event log's: the kit's composing source lays the log's steps beside the capture's (matched by tool call id)
+    if (body.source === 'connector') {
+      const { composeSource } = await import('/vendor/trace/sources/compose.js');
+      const source = composeSource({ trace: http, merge: true, log: () => readLog(st, f), fromLog: async ({ events, meta }) => (await model()).fromAcpLog(events, logMeta(st, meta)) });
+      return { source, kind: 'connector', head: body, st };
+    }
+    return { source: http, kind: body.source || 'engine', head: body, st };
+  }
   const code = body && body.code;
   // xbind serves this session no trace (unsupported), or has no trace routes at all (a 404 that is no TraceError): the log
   if (r.status === 501 || code === 'unsupported' || (r.status === 404 && !code)) return { source: await logSource(st, f, model), kind: 'acp', head: null, st };
@@ -207,6 +218,7 @@ export function refusal(e) {
   const code = e && e.body && e.body.code, st = e && e.status;
   if (code === 'forbidden' || st === 403) return ['You may not read this session\'s trace', 'Its trace is for whoever may drive the session — its creator — and, once it ended, its owner; an admin\'s pass doesn\'t reach it.'];
   if (code === 'gone' || code === 'not_found' || st === 410) return ['This session is gone', 'Its history was forgotten or is no longer kept: there is nothing left to show.'];
+  if (code === 'unavailable' || st === 503) return ['The workspace\'s vault is sealed', 'This session\'s requests are kept sealed in the vault: ask again once the vault is unsealed.'];
   if (/not built yet/.test((e && e.message) || '')) return ['The debugger isn\'t built in this xbind yet', 'This xbind serves the trace\'s contract only (kit revision 1): its views come with a later xbind.'];
   return ['The context debugger couldn\'t read this session', 'Try again in a moment; if it stays so, the session\'s agent may have stopped answering.'];
 }

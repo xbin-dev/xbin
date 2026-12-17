@@ -1114,6 +1114,128 @@ Escape goes to the program in the terminal — don't put it in a modal
 `<dialog>`, which closes on Escape (the agent template's terminal pane is a
 fixed panel for that reason).
 
+### `<bx-trace>`
+
+"Diagnose context" (D355): the debugger of one agent trajectory — what an
+agent did, call by call, and every model request exactly as it was sent
+([protocol/trace.md](/docs/protocol/trace.md) is what it reads;
+[frontend-kit.md](/docs/frontend-kit.md) §The debugger kit how it is
+built and extended). A host mounts it with `createDebugger` — it paints
+its grey layout at once, then loads — or as an element:
+
+```js
+import { createDebugger } from '/vendor/trace/kit.js';   // kit revision ≥ 2 (/vendor/trace/rev.js)
+import { HttpSource } from '/vendor/trace/sources/index.js';
+const dbg = createDebugger({ el: box, source: HttpSource(base, fetch), host: { id: 'agtt', me, role, close } });
+// or: const t = document.createElement('bx-trace'); t.source = src; t.host = ctx; t.extensions = []; box.append(t);
+dbg.select('call:12'); dbg.show('prompts'); dbg.refresh(); dbg.destroy();
+```
+
+It fills its box (give the box a size: the shell's opener mounts it over
+the page). What is on it:
+
+- **The top bar**: the trajectory's title, its agent and models, whether
+  it is a run, a live session or an ended one; the **truth chip** —
+  "Exact", "Reconstructed: may differ in N ways", "As seen over ACP" —
+  whose list says what this trajectory cannot show; the totals (calls and
+  resends, tokens in with the cached share, out with reasoning, cost, wall
+  and model time, tools, compactions, the window, the source); a search
+  over the text of every part of every request (`/`), whose hits mark the
+  calls that hold them; the tree's toggle, the keys, Close.
+- **The tree** on the left: the runs (the root and its sub-runs, with
+  their class, status and outcome), the sessions it started (a double
+  click opens one in its host), the turns, each with the person's first
+  words.
+- **Two panes of views**, each a tab strip: Graph and Prompts in the wide
+  one, Request, Findings and Analyses beside it. A view moves to the other
+  pane (its tab's right-click, or the arrow at the strip's end); the
+  divider drags and takes ← →. The panes' sizes, which pane each view is
+  in and the tree are kept per browser (`localStorage`, when the document
+  has one). Under 1000 px the panes stack and the tree folds away.
+  - **Graph** — the trajectory over time: the root run's context, a column
+    a call, its height the prompt's tokens stacked by group in the prompt's
+    order (tool definitions and the system prompt at the bottom), the cached
+    prefix a bar at each column's edge (a line when columns are narrower
+    than a few pixels), a compaction a fold where each group's band flows
+    from the stack before to the stack after (a tight one in the danger
+    colour), the window and the compaction budget dashed, a switch of model
+    or wire a line through it, the summariser's and the titler's calls
+    faint; above it the overview's phases and the findings; below it each
+    sub-run's lane joined by its spawn and its delivery, the sessions it
+    started (a sub-agent's wait for its person on its row), the turns, the
+    tool calls (a loop one bracket: "go test ×4"), the events (an approval
+    as long as it waited, holds, retries, errors, caps), a strip of out
+    tokens, latency, cost, cached share or held time, the axis — calls, or
+    time with idle over a minute drawn a minute long and marked — and the
+    minimap. Wide enough, a column is its recipe: every part a segment, in
+    order. Wheel or + − zoom, a drag or the minimap pans, 0 fits, t
+    switches the axis, l the scale; a click selects, a double-click
+    inspects, a right-click is the menu of what is under the pointer.
+  - **Request** — the selected call's request as sent: its head (run,
+    purpose, the model and the one that answered, how it ended, the truth
+    chip with its drift list, the tokens, cost, attempts and holds; Why?
+    and Copy request) and its tabs: **Parts** (the recipe in order, a row a
+    part — its kind, where it came from, its first words, tokens, bytes,
+    whether the provider read it from its cache — virtualised; open, its
+    text read a range at a time, the analyses' citations, the selected range
+    and the search's hits marked; select words for Why? or a link to them;
+    ↑ ↓ and Enter), **Wire** (the body as sent, read on as it scrolls; the
+    connector's two bodies side by side; indented once all of it is read),
+    **Diff** (against the run's call before for the same purpose, or any
+    call: entered, left, masked to stubs, folded into a summary, replaced by
+    a new version of its source — with a line diff — and the tokens of
+    each), **Tokens** (by group and the largest parts, estimates scaled to
+    the provider's count; the cached prefix and the first part after it),
+    **Response** (its text, reasoning and the tool calls it asked for, each
+    linked to its result), **Attempts** (each sending of the body, its
+    status, timings, holds and error; the parameters).
+  - **Prompts** — the system prompt and the tool prompts at the selected
+    call (or a pinned one), section by section, grouped (system prompt,
+    instruction files, MCP instructions, tool definitions, summaries, the
+    harness's own): where each came from (a constant's file and line, the
+    class, the file and whether a cap cut it, the server, the note's key,
+    the compaction a summary is of), its share of the context, a strip of
+    the calls that held it, and its versions with the change from the one
+    before.
+  - **Findings** — the detectors' findings by severity (a possible one
+    says so), each selecting its calls in every view and listing its refs as
+    links; the detectors that could not know on this source and why; a
+    detector that failed.
+  - **Analyses** — "Summarise this trajectory" and "Ask why" (about the
+    selected call, tool call, finding or words) on a chosen model, through
+    the source's `analyse` (a source that does not analyse says so); a
+    finished overview's phases as a graph (each selects its calls), its
+    decisions and problems; an answer's claims; every citation a link that
+    shows the cited words in the request and the prompts — verified, moved,
+    or shown as not supported by the request.
+- **The status line**: the selection in words, what is still being read
+  (the working mark), the main keys.
+
+Keys (`?` lists them): ← → the call before or after in its run (Alt: any
+run), Shift+← → or PageUp/PageDown the turn, `[` `]` the compaction, `n`
+`N` the finding, Home End, Enter the request; `g` `p` `i` `f` `a` the
+views; `/` search; Escape closes a menu. The debugger keeps the keyboard:
+a view that cannot take the focus leaves it on the frame.
+
+The selection is one ref (`call:12`, `part:<hash>`, `tool:<id>`,
+`cmp:<id>`, `step:<seq>`, `run:<id>`, `session:<id>`, `finding:<id>`):
+every view follows it. The deep-link state — the view, the call, the part,
+a range of its text, another ref — is read from `createDebugger({state})`
+and told to the host as it moves (`DbgCtx.onState(state, text)`, the text
+`view=inspector&call=12&part=…&range=67-117`; `/vendor/trace/link.js`
+encodes and decodes it). A host's `at` the source does not hold opens it
+with nothing selected; `view: 'why'` opens Analyses asking about `at`.
+Errors say what to do: a backend from before the debugger ("update its
+template"), a trajectory the reader may not read, one deleted, a sealed
+vault (`unavailable`: "ask again once the vault is unsealed"), a connection
+lost (Try again). A session through the LLM connector shows its capture
+and its event log together (the approvals, waits and turn ends are the
+log's), its compactions read from its requests and drawn dashed, marked
+inferred. Colours are the theme's tokens,
+read again when the appearance changes; motion follows
+`prefers-reduced-motion`. `testApi()` is the harness's view of it
+(`hack/ui-harness/passes/tracedebug.js`).
+
 ### Native app UI (`native.js`)
 
 Every tile works in the xbin app as its web page. A tile may also ship a
@@ -1555,6 +1677,21 @@ the default card. A save of the tile's code reloads its card. The cards
 keep one DOM order whatever their order on the screen, so a move never
 reloads a frame.
 
+**Tiles switched off or gone (D351).** A card whose tile is switched off
+after it was placed (disabled or hidden) keeps its place and size and is
+a static card in the editor's own look — never a frame of the tile:
+"Switched off (disabled): an admin enables it again in the admin console.
+Its terminals and agent sessions keep working." Enabling the tile brings
+the live card back where it was. A card whose tile is no longer a
+component (deleted, or not readable by this person) is drawn the same
+way: "No longer in this workspace, or not shared with you", or, where the
+host holds the tile's deleted record (`data.deleted`, `GET /tiles/deleted`:
+workspace admins and the tile's recorded managers), "No longer in this
+workspace: deleted on <date>; it can be restored until <date>". Both move
+and go like any card; Open the tile is off for them. No picker offers a
+switched-off tile, and adding one (a sidebar row behind *show hidden*, an
+older shell's picker) adds no card and says why in the bar.
+
 Gestures and keys: drag a card by its title bar to move it (the others
 reflow; the place it lands is outlined; Escape cancels), its corner to
 resize it (it snaps to columns and rows within the tile's range; a chip
@@ -1570,10 +1707,10 @@ html`<bx-mobile-screen .data=${{ screen, kind: 'personal', components, status }}
 
 | Property | |
 |---|---|
-| `data` | `screen` (as shown: an org screen with its draft applied), `kind` (`personal` \| `org`), `org` (`{org, rev, updatedBy, updatedAt, canEdit, canMeta, draft, newer}`), `components` (`GET /components`), `status`, `building`, `prompts`, `adminOrgs`, `recent`, `whoLabel(id)` |
+| `data` | `screen` (as shown: an org screen with its draft applied), `kind` (`personal` \| `org`), `org` (`{org, rev, updatedBy, updatedAt, canEdit, canMeta, draft, newer}`), `components` (`GET /components`), `status`, `building`, `prompts`, `adminOrgs`, `recent`, `whoLabel(id)`, `deleted` (`GET /tiles/deleted`'s records, optional: a gone card's dates) |
 | `ops` | `edit(fn)` (fn(screen) → screen), `meta({name?, icon?})`, `remove()`, `enterDraft()`, `discardDraft()`, `publish(force)`, `copy()`, `share(org)` — each → `{ok, message?}`; `pickTile(anchor, onScreen)` → a path (the host's picker; without it the element's own), `openTile(path)` |
 | `width` | `phone` \| `ipad` |
-| methods | `addTile(path)`, `reload(path)`, `testApi()` (`cards` — order, size, place, `state` — `selected`, `select(path)`, `card(path)`, `frame(path)`, `width`, `setWidth`, `scale`) |
+| methods | `addTile(path)`, `reload(path)`, `testApi()` (`cards` — order, size, place, `state` (`off` \| `gone` for a switched-off or missing tile, with `words` and `deleted`) — `selected`, `select(path)`, `card(path)`, `frame(path)`, `width`, `setWidth`, `scale`) |
 
 The element holds no layout: each host keeps the writer's rules
 (`/vendor/mobile-screens.js`; the page's store is `/vendor/mobile-store.js`,
@@ -1657,11 +1794,24 @@ html`<bx-inbox ?open=${open} ?full=${narrow} .titleOf=${(tile) => title}
 |---|---|
 | `open`, `page`, `full` | shown under a chip; the page variant (no Close, a link back to the workspace); the whole page under the top bar |
 | `titleOf(tile)` | a tile's title for its source heading (else the page reads `GET /components`) |
+| `tileState(tile)` | the host's: `null` (listed, or not known yet) \| `{state: disabled \| hidden \| gone, at?, wipesAt?, wiping?}` — a row of such a tile is marked (D351, below). Without it the page reads `GET /components` itself, and `GET /tiles/deleted` for a tile it misses |
 | `bx-inbox-open {row, target}` | cancelable, composed: a row opened (in the panel or a popup); `target` is where its link leads (`{kind: tile \| session \| wsagent \| jobs \| page \| none, …, href}`). Taken (`preventDefault`): the host lands there and the panel closes; untaken: the row's `href` is followed |
 | `bx-inbox-close {how}` | `key`, `button`, `outside` or `open`: a host gives the focus back to its chip unless the person clicked elsewhere or opened a row |
 | `bx-inbox-show` | the popups' "N more in your inbox" |
 | `inboxStore()` | `/vendor/inbox-client.js`: the page's one store — `state` (`ready`, `off` with `why`: no inbox for this person here), `inbox.counts`, `chip()` `{shown, unread, needsYou, label}`, `subscribe(cb)`, `atSource` (the host's `(row) → bool`), `change(op, selector)`, `open(row)` |
-| `testApi()` | the panel's: `live()`, `history()`, `drawn()`, `setFilter`, `setSource`, `showHistory`, `open(id)`, `dismiss(id)`, `restore(id)`; the popups': `shown()`, `more`, `close(id)` |
+| `testApi()` | the panel's: `live()`, `history()`, `drawn()` (each with `mark`), `markShown`, `note`, `setFilter`, `setSource`, `showHistory`, `open(id)`, `dismiss(id)`, `restore(id)`; the popups': `shown()`, `more`, `close(id)` |
+
+**A tile switched off or deleted (D351).** A row stays whatever happens to
+its tile: a deleted tile's rows stay listed and readable (its heading falls
+back to the path). A row whose tile — the one its link opens (a tile, a
+session, a job), or the row's `tile` for a link to one of xbind's pages —
+is switched off or no longer a component wears a small mark beside its
+source: "switched off", "deleted" (where the deleted record is known) or
+"no longer here". In the shell, opening it lands as any row does and the
+route strip says what became of the tile; `/xbin/inbox` says so in one
+line instead of following the link. xbind's rows about a deleted tile link
+`c/tiles/admin/#deleted=<id>`: the admin console's Deleted tiles, at that
+record. Under 600 px `/xbin/inbox` takes the phone layout.
 
 **Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
 joined with the shell's Dismissed row): each source the person has heard
@@ -1669,6 +1819,52 @@ from, when it last sent and how many of its rows are kept, and its cap —
 All, Up to normal, Quiet (a muted tile), Off — saved as it is clicked,
 with Unmute on a capped one; quiet hours, kept with the preferences and
 said to do nothing yet.
+
+## Deleting a tile (shell chrome, D351)
+
+A tile's managers — a workspace admin, its user-owner, an admin of its
+owning org — delete it from its tile menu, **Admin ▸ Delete…** (never
+offered for the chrome and the essential tiles under `tiles/`). The dialog
+is xbind's, `/vendor/bx-tile-delete.js`, which the shell loads when it is
+first asked for (`shell/shell-delete.js`; an older xbind has none, and the
+shell says so). It reads `GET /tiles/delete-preview` and shows, before
+anything can be typed, either why this tile can't be deleted (a system
+component — switch it off instead —, a tile holding others, an offloaded
+one, an act under way) or what deleting it does: what stops, every binding
+and grant that is unbound and revoked — both directions, by name — what
+is held and until which date, how many people have data in it (each
+downloads their own from Your partitions), what is never held or wiped and
+what a restore doesn't bring back. Then the tile's path, typed: the red
+**Delete** button is enabled only then, is never the focused control,
+never answers Enter, and takes a click (or Space on it) only once it has
+been in front of the person a moment. A workspace admin may tick **Wipe
+now instead of in 7 days**, which asks for the path a second time below
+the plain words of what that destroys.
+
+After it the tile's card leaves every screen — its place is kept, so a
+restore brings it back where it was — and a notice above the canvas stands
+for as long as the record does: **Undo** restores the tile in place and
+re-applies every binding and grant the delete unbound, as the person,
+through the ordinary routes, saying row by row what couldn't be (a wipe
+asked at once has no Undo). A link to a deleted tile says it was deleted,
+by whom, and until when it can be restored.
+
+What a tile sees: nothing of its own changes until it is deleted; then its
+frames get the bare `reload` and it is gone (a direct URL to it answers
+404); the tiles that were bound to it, or granted it, get `grants` events
+and their bindings to it are unbound. Nothing calls a tile on its way out:
+data it keeps in other tiles is theirs, and stays.
+
+The same acts elsewhere: the admin console's **runtime → deleted tiles**
+(`/vendor/bx-tiles-deleted.js`: every record, its wipe's date and state,
+Restore with the bindings and grants ticked to re-apply in one click,
+Download… its recovery archive with an optional password — *Generate*
+makes one, shown once, which xbin does not keep —, Postpone…, Wipe now…;
+`#deleted=<id>` opens one), a person's **Your partitions** (Download my
+data from a deleted partitioned tile, until its wipe), and `bx tile
+delete | deleted | restore | wipe | postpone | archive`
+([bx.md](/docs/bx.md) §Deleting a tile). The routes:
+[protocol/tiles.md](/docs/protocol/tiles.md) §Deleting a tile.
 
 ## Status & notifications
 

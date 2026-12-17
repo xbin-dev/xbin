@@ -72,6 +72,12 @@ func (f *fake) initialize() initializeResult {
 	if f.o.Steer {
 		res.Meta = map[string]any{"steering": map[string]any{"supported": true}}
 	}
+	if f.o.Trace != "" { // trace.go
+		if res.Meta == nil {
+			res.Meta = map[string]any{}
+		}
+		res.Meta["trace"] = map[string]any{"v": 1}
+	}
 	return res
 }
 

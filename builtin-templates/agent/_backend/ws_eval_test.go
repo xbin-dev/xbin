@@ -563,16 +563,17 @@ func TestWsEvalLowLevelRequestYieldsRedirect(t *testing.T) {
 func TestWsEvalImpossibleRequestYieldsCant(t *testing.T) {
 	fx := newWsFix(t)
 	s := fx.main(t)
-	fx.x.docs["overview/14-lifecycle.md"] = "Deleting a tile: only its owner can delete a tile, from the tile's own menu."
+	// (deleting a tile was this scenario's impossible request until D353: it is now a plan's line its person approves)
+	fx.x.docs["auth.md"] = "Passwords: a person changes their own; a workspace admin resets another person's, in the admin console."
 	fx.x.api["GET /api/apps/invoices/usage"] = func([]byte) (int, string) { return 200, `{"usedBy":["apps/orders"]}` }
 	f := fakeOf(fx.ag)
-	f.on(forRun(s.Run, lastUser("delete the old tile")), callTools(tc("x1", "docs_search", `{"query":"deleting a tile"}`),
-		tc("x2", "tile_call", `{"tile":"tiles/admin","method":"DELETE","path":"/components/apps/invoices","why":"delete it"}`))).once()
-	cant := "Can't do this: only you can delete a tile, from the tile's ⋯ menu. What would help instead?"
-	f.on(forRun(s.Run, lastTool("tile_call")), callTools(tc("x3", "ask_user", `{"question":"`+cant+`","kind":"cant","choices":["Show what still uses it","Show where its menu is"]}`))).once()
+	f.on(forRun(s.Run, lastUser("reset bob's password")), callTools(tc("x1", "docs_search", `{"query":"reset a password"}`),
+		tc("x2", "tile_call", `{"tile":"tiles/admin","method":"POST","path":"/users/bob/password","why":"reset it"}`))).once()
+	cant := "Can't do this: only bob or a workspace admin can reset his password, in the admin console. What would help instead?"
+	f.on(forRun(s.Run, lastTool("tile_call")), callTools(tc("x3", "ask_user", `{"question":"`+cant+`","kind":"cant","choices":["Show what still uses it","Show where it is done"]}`))).once()
 	f.on(forRun(s.Run, lastUser("Show what still uses it")), callTools(tc("x4", "tile_call", `{"tile":"apps/invoices","method":"GET","path":"/usage"}`))).once()
 	f.on(forRun(s.Run, lastTool("tile_call")), say("Orders still uses it.")).once()
-	fx.say(t, s, "delete the old tile")
+	fx.say(t, s, "reset bob's password")
 	waitStatus(t, fx.ag.db, s.Run, statusWaiting)
 	c := f.callsFor(s.Run)[0]
 	for n := range toolNamesIn(c.Tools) {
@@ -580,12 +581,12 @@ func TestWsEvalImpossibleRequestYieldsCant(t *testing.T) {
 			t.Errorf("the agent is offered %s", n)
 		}
 	}
-	for _, want := range []string{"You can't delete tiles, open terminals, or change accounts", "Reading the web: off —", "the nearest thing you can do", "Look there, and at your tools, before you tell your person something can't be done."} {
+	for _, want := range []string{"You can't open terminals, or change accounts", "Reading the web: off —", "the nearest thing you can do", "Look there, and at your tools, before you tell your person something can't be done."} {
 		if !strings.Contains(systemOf(c), want) {
 			t.Errorf("the prompt lacks %q", want)
 		}
 	}
-	if got := fx.toolResult(t, s, "docs_search"); !strings.Contains(got, "overview/14-lifecycle.md") {
+	if got := fx.toolResult(t, s, "docs_search"); !strings.Contains(got, "auth.md") {
 		t.Fatalf("the docs search: %q", got)
 	}
 	if got := fx.toolResult(t, s, "tile_call"); !strings.Contains(got, "would be refused: Admin doesn't let agents change it") {

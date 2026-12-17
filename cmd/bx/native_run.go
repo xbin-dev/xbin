@@ -45,6 +45,16 @@ type probeConfig struct {
 	Timeout int64           `json:"timeout"`
 	Settle  int64           `json:"settle"`
 	Widget  string          `json:"widget,omitempty"` // "small" | "wide": an app that shows widgets
+	// Card: a mobile screen's card box, "<span>x<rows>" (D348) — the
+	// preview host's &card=, on a screen CardWidth points wide (&width=).
+	Card      string `json:"card,omitempty"`
+	CardWidth int    `json:"cardWidth,omitempty"`
+	// Cards (lint): per tile, the card boxes to draw its card at — in place
+	// of the two widget size classes for a tile with a "mobile" key.
+	Cards map[string][]string `json:"cards,omitempty"`
+	// Known (lint): every component path — an action's paths are checked
+	// against nested tiles as the app checks them.
+	Known []string `json:"known,omitempty"`
 }
 
 type probeMsg struct {
@@ -94,6 +104,8 @@ type probeResult struct {
 	Unmatched  []string          `json:"unmatched,omitempty"`
 	Warnings   []string          `json:"warnings"`
 	Shot       string            `json:"shot,omitempty"`
+	Cards      []cardCheck       `json:"cards,omitempty"`   // each card box the card was drawn at
+	Actions    []actionCheck     `json:"actions,omitempty"` // actions the app would refuse
 }
 
 // errNoBrowser: node, Playwright or Chromium is missing — lint degrades to

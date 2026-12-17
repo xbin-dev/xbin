@@ -693,9 +693,10 @@ rename into the holding area `data/deleted/<id>/` (`.xbin/deleted/<id>/`
 for the stores under `.xbin` when `.xbin` is on another filesystem), and
 its names are released: **the path is free at once**, and a new tile there
 inherits nothing — no kv bucket, vault, data, deployment or terminal state,
-agent history or job, lifecycle row or backup key. Nothing is destroyed:
-until the wipe (a later release; due 7 days after the delete) the tile is
-**restored in place**. No backup destination is involved. Each step is
+agent history or job, lifecycle row or backup key. Nothing is destroyed at
+the delete: until its **wipe** (D352, 7 days after the delete; below) the
+tile is **restored in place**, and a workspace admin can download its
+**recovery archive**. No backup destination is involved. Each step is
 journaled first: a failure before the commit undoes everything, and a boot
 that finds a delete left open undoes it and says so (`/alerts` kind
 `tile-delete`). An older xbind never reads `data/deleted/`.
@@ -729,8 +730,10 @@ POST   /tiles/delete                 a tile manager. body {tile, confirm,
                                      otherwise). wipe: "now" — a workspace
                                      admin only (403), with confirmWipe the
                                      path again (409 {error, confirmWipe}) —
-                                     records the wipe due at once. → {id,
-                                     tile, state: deleted, wipesAt, wipeNow,
+                                     begins the wipe at once (state wiping) —
+                                     never on a plan's line (403). → {id,
+                                     tile, state: deleted | wiping,
+                                     wipesAt, wipeNow,
                                      unbound: {bindings, grants}, moved: [the
                                      paths moved], kept: [what stays
                                      elsewhere, and why]}. Refused with
@@ -747,16 +750,50 @@ GET    /tiles/deleted                a workspace admin (every record) or a
                                      person recorded as one of the tile's
                                      managers when it was deleted (theirs).
                                      {deleted: [{id, tile, state: deleting |
-                                     deleted | restoring | failed, at, by:
-                                     {user?, owner?, via}, committed,
-                                     wipesAt, wipeNow, owner, unbound, kept,
-                                     partitions, backupKeys, stores, error?,
-                                     restoreError?}], unreadable?: {id:
-                                     why} (admins)}, newest first.
+                                     deleted | restoring | failed | wiping,
+                                     at, by: {user?, owner?, via, plan?: {set,
+                                     line, agent}} (plan: the act was a line
+                                     of the person's workspace agent's plan
+                                     they approved — protocol/delegation.md
+                                     §Lines that disable or delete a tile),
+                                     committed, wipesAt, wipeNow, owner,
+                                     unbound, kept, partitions, backupKeys,
+                                     stores, error?, restoreError?, wipe?,
+                                     archive, postponed?}], unreadable?:
+                                     {id: why} (admins)}, newest first.
+                                     wipe (D352): {at, overdueSince?, state:
+                                     scheduled | grace | wiping | failed,
+                                     error?, nextTry?, failures?, keysGone?,
+                                     began?, by?, steps?: {done, of}, shred:
+                                     {viable, why}} — at is when it runs
+                                     (scheduled, grace) or began (wiping,
+                                     failed); grace: it was due when xbind
+                                     started and waits 24 hours from that
+                                     start; failed: a step failed (error),
+                                     tried again at nextTry; keysGone: its
+                                     keys are destroyed, its data
+                                     unreadable whatever is left; shred:
+                                     whether its holding roots' filesystems
+                                     make an overwrite mean something, and
+                                     why in words. archive: {available (the
+                                     whole tile's, for this caller: a
+                                     workspace admin while it is deleted),
+                                     partitions (how many people's it
+                                     holds), mine (the caller's own is in
+                                     it), recipient (POST …/archive takes a
+                                     GPG key: false in this version)}. postponed: [{by, days, from, to}].
+                                     A person whose partition data it holds,
+                                     neither admin nor manager, gets the
+                                     record as {id, tile, state, committed,
+                                     wipe: {at, state}, archive: {available,
+                                     mine, recipient}, mine: true} — nothing
+                                     of who did what, or of other people.
 GET    /tiles/deleted/{id}           the same callers. The record, with its
                                      journal: [{n, op, store, from?, to?,
-                                     done, undone?}]. 404 for one the caller
-                                     may not see.
+                                     done, undone?}] and, once its wipe
+                                     began, wipeSteps: [{n, op, target?,
+                                     done, note?, at?}]. 404 for one the
+                                     caller may not see.
 POST   /tiles/deleted/{id}/restore   the same callers. The tile back in
                                      place, in the lifecycle state it had:
                                      its stores moved back, its rows put
@@ -774,8 +811,15 @@ POST   /tiles/deleted/{id}/restore   the same callers. The tile back in
                                      place of one of its stores is taken (the
                                      record stays deleted, restoreError says
                                      why), or the record isn't deleted (one
-                                     restore wins a race: {error, state}).
+                                     restore wins a race: {error, state};
+                                     once its wipe began, nothing restores
+                                     it).
 ```
+
+The wipe and its routes — wipe now, postpone, the recovery archive and its
+one-time download — what the archive holds, what a wipe destroys and what
+"shredded" means where, and the page a deleted tile's path answers:
+[protocol/tile-wipe.md](/docs/protocol/tile-wipe.md) (D352).
 
 `POST /restore` (a backup's) of a path whose tile was deleted, with no
 tile there since, is refused (409, naming the record): what is held is
@@ -785,9 +829,35 @@ sealed under a backup key a deleted tile's record holds, and says how many
 one's archives (archives made before sealing carry no key, and are listed
 as before).
 
-The admin-only event `deleted-tiles` `{op: deleted | restored, id, tile}`
-reaches workspace admins' own sockets; the tile's frames get the bare
-`reload`, and `grants` and `users` follow the unbinding.
+The admin-only event `deleted-tiles` `{op: deleted | restored | wiping |
+grace | postponed | wipe-failed | wiped, id, tile}` reaches workspace
+admins' own sockets and the admin console's frame an admin drives (its
+Deleted tiles tab follows it; never a non-admin's console, a terminal's
+frame or view-as); the tile's frames get the bare `reload`, and `grants`
+and `users` follow the unbinding.
+
+People are told through their inbox (sender `xbin`, group
+`xbin/deleted/<id>`, docs/protocol/notifications.md), each once: the
+workspace's admins, the root token's inbox and the tile's recorded managers
+at the delete (kind `tile.deleted`, "wiped on <date>", link
+`c/tiles/admin/#deleted=<id>`), a day before the wipe (`tile.wipe-soon`,
+important), when a wipe waits its 24 hours after a start
+(`tile.wipe-grace`, important), on a failed wipe (`tile.wipe-failed`,
+important, waiting on them; resolved once the wipe ends) and after it
+(`tile.wiped`); each person whose partition data it holds at the delete
+(`tile.deleted-mine`, link `xbin/partitions`, the row's tile the deleted
+one: the page lands on its card, where they download theirs) and after the
+wipe.
+
+Where people do it (the surfaces, D351): the shell's tile menu, **Admin ▸
+Delete…** (its managers; the plan from the preview before anything is
+typed, the path typed, and for a workspace admin *Wipe now instead of in 7
+days* with the path typed again), then a notice with **Undo** — a restore
+that re-applies every offered binding and grant as the person — for as
+long as the record stands; the admin console's **runtime → deleted
+tiles** (`#deleted=<id>` opens a record: the link of xbind's inbox rows
+about it); `bx tile delete | deleted | restore | wipe | postpone |
+archive` ([bx.md](/docs/bx.md) §Deleting a tile).
 
 ## Tile reports
 

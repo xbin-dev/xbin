@@ -171,6 +171,16 @@ func (b *builtImage) runtimes() []string {
 // store is the sqlite file.
 type store struct {
 	db *sql.DB
+	// onWrite hears every write of a sandbox's record ("sandboxes") or an
+	// image's build ("images"): the card's changed signal (card.go). nil: none.
+	onWrite func(kind string)
+}
+
+func (s *store) wrote(kind string, err error) error {
+	if err == nil && s.onWrite != nil {
+		s.onWrite(kind)
+	}
+	return err
 }
 
 func openStore(path string) (*store, error) {
@@ -228,7 +238,7 @@ func (s *store) putRecord(r *record) error {
 		return err
 	}
 	_, err = s.db.Exec(`INSERT INTO sandboxes (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, r.ID, string(b))
-	return err
+	return s.wrote("sandboxes", err)
 }
 
 // deleteRecord forgets a sandbox and the clientIds that named it.
@@ -237,7 +247,7 @@ func (s *store) deleteRecord(id string) error {
 		return err
 	}
 	_, err := s.db.Exec(`DELETE FROM idem WHERE target = ? OR target LIKE ?`, id, id+"/%")
-	return err
+	return s.wrote("sandboxes", err)
 }
 
 // idem finds a clientId: what it made (a sandbox id, or <id>/<snapshot>)
@@ -289,12 +299,12 @@ func (s *store) putImage(im *builtImage) error {
 		return err
 	}
 	_, err = s.db.Exec(`INSERT INTO images (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data`, im.ID, string(b))
-	return err
+	return s.wrote("images", err)
 }
 
 func (s *store) deleteImage(id string) error {
 	_, err := s.db.Exec(`DELETE FROM images WHERE id = ?`, id)
-	return err
+	return s.wrote("images", err)
 }
 
 func (s *store) setting(key string) (string, error) {

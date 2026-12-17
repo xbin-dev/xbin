@@ -40,6 +40,8 @@ async function keep(page, name) {
 // the instance's default model (fakeopenai's), through its own config API, and new chats in the internal class —
 // as the agentTemplate pass sets them
 async function prep(f) {
+  // the page's markup (#msg) is there before its injected client (a module script) has run: wait for xbin itself
+  await f.waitForFunction(() => typeof globalThis.xbin?.fetch === 'function', null, { timeout: 30000, polling: 100 });
   await f.evaluate(async () => {
     const base = `/api/${location.pathname.split('/').slice(2, -1).join('/')}`;
     const c = await (await xbin.fetch(`${base}/config`)).json();
@@ -57,9 +59,11 @@ const HEAD = (id) => ({ v: 1, id: String(id), kind: 'run', title: 'stub head', s
 async function traceAgtt(browser) {
   const { check, skip, done } = checker('trace-agtt');
   if (!process.env.FAKEOPENAI_ADDR) { skip('no FAKEOPENAI_ADDR: the agent template has no model to answer'); return done(); }
-  // ---- 1. no kit that draws (the real rev.js: TRACE 1): no entry ----
+  // ---- 1. no kit that draws (an xbind of kit revision 1: its rev.js says TRACE 1): no entry ----
   {
     const A = await login(browser, 'admin', 'admin', VIEW);
+    // this xbind's kit draws (revision 2): an older one is stood for by its rev.js
+    await A.ctx.route(/\/vendor\/trace\/rev\.js$/, (r) => r.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: 'export const TRACE = 1;\n' }));
     await openShell(A.page);
     await usePersonalScreen(A.page);
     await openTile(A.page, TILE);
@@ -134,7 +138,9 @@ async function traceAgtt(browser) {
     check(c1.extensions.length === 1 && ext.id === 'agent-template' && ext.views.join() === 'x.tool-time' && ext.detectors.join() === 'x.slow-tool' && ext.kinds.join() === 'x.render' && ext.problems.length === 0,
       `the builder's extensions: a view, a detector, a node kind, no problems (${JSON.stringify(c1.extensions)})`);
     const winTitle = (await page.locator('.spawn .shead').first().innerText()).replace(/\s+/g, ' ');
-    check(/Diagnose context: .*traceAgtt two/.test(winTitle), `the window says what it is (${winTitle})`);
+    // (the conversation is named by its first words until the scripted model's title lands — "Titled <its first
+    // four words>" — which may be before the window opened or after: either is this conversation's name)
+    check(/Diagnose context: .*(traceAgtt two|Titled hello from traceAgtt)/.test(winTitle), `the window says what it is, by the conversation's name (${winTitle})`);
     await settle(page);
     await keep(page, `trace-agtt-window-${THEME}`);
     // one window at a time: the shortcut replaces it

@@ -57,6 +57,7 @@ type tileReq struct {
 	Auth     string
 	Purpose  string // turn | title | compact
 	received time.Time
+	raw      []byte // the body as it came
 }
 
 func (r *tileReq) system() string { return msgText(r.Msgs[0]) }
@@ -185,11 +186,12 @@ func (f *tileFakeModel) serve(w http.ResponseWriter, r *http.Request) {
 		Tools           []toolSpec       `json:"tools"`
 		ReasoningEffort string           `json:"reasoning_effort"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	raw, _ := io.ReadAll(r.Body)
+	if err := json.Unmarshal(raw, &body); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	req := &tileReq{Model: body.Model, Stream: body.Stream, Msgs: body.Messages, Effort: body.ReasoningEffort, received: time.Now(), Purpose: "turn"}
+	req := &tileReq{Model: body.Model, Stream: body.Stream, Msgs: body.Messages, Effort: body.ReasoningEffort, received: time.Now(), Purpose: "turn", raw: raw}
 	for _, t := range body.Tools {
 		req.Tools = append(req.Tools, t.Function.Name)
 	}
@@ -228,9 +230,9 @@ func (f *tileFakeModel) serve(w http.ResponseWriter, r *http.Request) {
 	if len(rep.Calls) > 0 && rep.Finish == "" {
 		finish = "tool_calls"
 	}
-	raw, _ := json.Marshal(body.Messages)
+	msgsJSON, _ := json.Marshal(body.Messages)
 	tools, _ := json.Marshal(body.Tools)
-	usage := map[string]any{"prompt_tokens": (len(raw) + len(tools)) / 4, "completion_tokens": 20} // about what a provider counts
+	usage := map[string]any{"prompt_tokens": (len(msgsJSON) + len(tools)) / 4, "completion_tokens": 20} // about what a provider counts
 	if !body.Stream {
 		msg := map[string]any{"role": "assistant", "content": rep.Text}
 		if rep.Think != "" {

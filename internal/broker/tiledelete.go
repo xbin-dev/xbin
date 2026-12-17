@@ -23,6 +23,8 @@ package broker
 //	POST /tiles/delete {tile, confirm, wipe?, confirmWipe?}
 //	GET  /tiles/deleted, GET /tiles/deleted/{id}
 //	POST /tiles/deleted/{id}/restore
+//	POST /tiles/deleted/{id}/wipe, …/postpone       (D352, tiledelete_wipe.go)
+//	POST /tiles/deleted/{id}/archive, GET …/archive/{ticket}  (D352, tiledelete_archive.go)
 
 import (
 	"errors"
@@ -35,6 +37,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/delegation"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/tiledelete"
@@ -73,6 +76,11 @@ type tileDeleteWiring struct {
 	// begun before the hold has finished when the hold is set, and none
 	// begins after (mountVolume, holdScopeForDelete)
 	mountMu sync.RWMutex
+	// notice: how a deleted tile's notices leave (D352, tiledelete_notice.go)
+	notice *tileNoticeWiring
+	// archives: the downloads of records' archives under way (D352,
+	// tiledelete_archive.go): record id → their cancels
+	archives map[string]map[*archiveRun]struct{}
 }
 
 var tileDeleteWirings sync.Map // *Broker → *tileDeleteWiring
@@ -145,6 +153,10 @@ func (b *Broker) registerTileDelete(srv *server.Server) {
 	srv.RegisterAPI("GET /tiles/deleted", b.apiTilesDeleted)
 	srv.RegisterAPI("GET /tiles/deleted/{id}", b.apiTileDeleted)
 	srv.RegisterAPI("POST /tiles/deleted/{id}/restore", b.apiTileRestore)
+	srv.RegisterAPI("POST /tiles/deleted/{id}/wipe", b.apiTileWipe)               // D352
+	srv.RegisterAPI("POST /tiles/deleted/{id}/postpone", b.apiTilePostpone)       // D352
+	srv.RegisterAPI("POST /tiles/deleted/{id}/archive", b.apiTileArchiveTicket)   // D352
+	srv.RegisterAPI("GET /tiles/deleted/{id}/archive/{ticket}", b.apiTileArchive) // D352
 }
 
 // ---- who ----
@@ -264,7 +276,15 @@ func (b *Broker) apiTileDelete(w http.ResponseWriter, r *http.Request) {
 		server.WriteError(w, http.StatusBadRequest, `wipe is "now" or absent`, tileDeleteDocs)
 		return
 	}
-	rec, err := b.deleteTile(tile, p, now)
+	var plan *tiledelete.PlanRef
+	if l, ok := delegation.PlanLineOf(r.Context()); ok { // a plan's line the person approved, applied as them (D353; the server's changeset_danger.go)
+		if now {
+			server.WriteError(w, http.StatusForbidden, "a plan's line never wipes at once: a deleted tile is held its 7 days", tileDeleteDocs)
+			return
+		}
+		plan = &tiledelete.PlanRef{Set: l.Set, Line: l.Line, Agent: l.Agent}
+	}
+	rec, err := b.deleteTile(tile, p, now, plan)
 	var ref *deleteRefusal
 	switch {
 	case errors.As(err, &ref):
@@ -303,8 +323,9 @@ func refuse(code int, format string, args ...any) error {
 
 // deleteTile deletes tile as p (the route has checked who and the typed
 // confirmation): refused up front with nothing done, rolled back on a
-// failure before the commit, the committed record otherwise.
-func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool) (*tiledelete.Record, error) {
+// failure before the commit, the committed record otherwise. plan: the
+// plan's line p approved, when it was one (the record's by names it).
+func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool, plan *tiledelete.PlanRef) (*tiledelete.Record, error) {
 	if why := b.deleteRefusalOf(tile); why != nil {
 		return nil, why
 	}
@@ -341,8 +362,10 @@ func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool) (*tiled
 		return nil, err
 	}
 	t.setHolds(id)
+	by := whoOf(p, at)
+	by.Plan = plan
 	rec := &tiledelete.Record{Schema: tiledelete.Schema, ID: id, Tile: tile, State: tiledelete.Deleting, At: at,
-		By: whoOf(p, at), Lifecycle: b.Reg.LifecycleState(tile), RootsScope: t.RootsScope, Holds: t.holds(),
+		By: by, Lifecycle: b.Reg.LifecycleState(tile), RootsScope: t.RootsScope, Holds: t.holds(),
 		Managers: b.tileManagersNow(tile), Archiver: b.archiverOf(tile), Journal: []tiledelete.Step{}}
 	if b.Users != nil {
 		rec.Owner = b.Users.Owner(tile)
@@ -354,7 +377,7 @@ func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool) (*tiled
 		rec.Kept = append(rec.Kept, "its data: "+tile+" doesn't root its scope, so its data is "+t.Scope+"'s and stays there")
 	}
 	rec.Kept = append(rec.Kept, deleteKeptAlways...)
-	unlock := area.Lock(id)
+	unlock := sync.OnceFunc(area.Lock(id)) // released early for a wipe asked at once (below)
 	defer unlock()
 	if err := area.Create(rec); err != nil {
 		return nil, err
@@ -392,6 +415,18 @@ func (b *Broker) deleteTile(tile string, p auth.Principal, wipeNow bool) (*tiled
 	_ = area.Log(tiledelete.LogLine{Op: "deleted", ID: id, Tile: tile, By: rec.By, At: rec.Committed})
 	slog.Warn("tile deleted", "tile", tile, "id", id, "by", rec.By.Name(), "wipesAt", rec.WipeAt, "wipeNow", wipeNow)
 	b.afterDelete(c)
+	unlock() // the record's acts from here take its lock themselves
+	if wipeNow {
+		// asked while xbind runs: the wipe begins now (D352), not overdue
+		if got, err := b.beginWipe(id, rec.WipeNow, false); err == nil {
+			rec = got
+		} else {
+			slog.Error("tile delete: the wipe asked at once didn't begin; the service tries it", "tile", tile, "id", id, "err", err)
+		}
+	} else {
+		b.tellDeleted(rec)
+		b.wipes().kickNow()
+	}
 	return rec, nil
 }
 
@@ -434,15 +469,34 @@ type deletedEvent struct {
 	Op   string `json:"op"`
 	ID   string `json:"id"`
 	Tile string `json:"tile"`
+	// console: the admin console's frame under an admin's own login — its
+	// Deleted tiles tab follows the event (b.adminConsoleOf; nil: none).
+	console func(auth.Principal) bool
 }
 
-// VisibleTo: workspace admins' own sockets only.
-func (deletedEvent) VisibleTo(p auth.Principal) bool {
-	return p.IsAdmin() && p.Component == "" && p.Agent == ""
+// VisibleTo: workspace admins' own sockets, and the admin console's frame
+// an admin drives (the frame stands in for its person: AdminFrameDriver).
+func (e deletedEvent) VisibleTo(p auth.Principal) bool {
+	if p.IsAdmin() && p.Component == "" && p.Agent == "" {
+		return true
+	}
+	return e.console != nil && e.console(p)
+}
+
+// adminConsoleOf reports whether p is the admin console's frame minted under
+// a workspace admin's own login (never a terminal's or agent's frame, never
+// view-as, never a tile without xbin admin).
+func (b *Broker) adminConsoleOf(p auth.Principal) bool {
+	if p.Component == "" || p.Agent != "" {
+		return false
+	}
+	d, ok := b.AdminFrameDriver(p)
+	return ok && b.IsAdmin(d)
 }
 
 func (b *Broker) publishDeleted(op string, rec *tiledelete.Record) {
-	b.Hub.Publish(events.Event{Type: "deleted-tiles", Data: deletedEvent{Op: op, ID: rec.ID, Tile: rec.Tile}})
+	b.dropDeletedIndex() // every change of a record is published: the paths' index is read again (tiledelete_index.go)
+	b.Hub.Publish(events.Event{Type: "deleted-tiles", Data: deletedEvent{Op: op, ID: rec.ID, Tile: rec.Tile, console: b.adminConsoleOf}})
 }
 
 // archiverOf is the archiver bound for tile's backups now (its own @archive

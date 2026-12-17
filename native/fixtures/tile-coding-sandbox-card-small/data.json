@@ -1,0 +1,175 @@
+{
+  "about": "the same card at one column, 3 rows, in today's app (no store, the changed signal from the document's event stream): yours running and the one used last; a tile-changed reloads it — a stop elsewhere",
+  "self": "apps/coding-sandbox",
+  "card": "2x3",
+  "routes": {
+    "GET /api/apps/coding-sandbox/card": [
+      {
+        "json": {
+          "user": "ada",
+          "write": true,
+          "operator": true,
+          "sandboxes": [
+            {
+              "id": "sb-3f2a91c0d4",
+              "name": "api-dev",
+              "state": "running",
+              "image": "Ubuntu with git, Go, Node and Python",
+              "size": "medium",
+              "lastActive": 1789999520000,
+              "mine": true
+            },
+            {
+              "id": "sb-77c1e0a9b2",
+              "name": "web-preview",
+              "state": "stopped",
+              "image": "Ubuntu with git, Go, Node and Python",
+              "size": "small",
+              "lastActive": 1789913600000,
+              "mine": true
+            },
+            {
+              "id": "sb-0c9d4e1f88",
+              "name": "rust-tools",
+              "state": "error",
+              "detail": "its image failed to build",
+              "image": "Rust",
+              "size": "small",
+              "lastActive": 1789800000000,
+              "mine": true
+            },
+            {
+              "id": "sb-a41b7c3e90",
+              "name": "team-docs",
+              "state": "running",
+              "image": "Ubuntu with git, Go, Node and Python",
+              "size": "small",
+              "lastActive": 1789996400000,
+              "mine": false
+            }
+          ],
+          "total": 4,
+          "running": 2,
+          "fleet": {
+            "running": 5,
+            "stopped": 3,
+            "failed": 1,
+            "total": 9,
+            "consumers": 3,
+            "building": [
+              "Rust"
+            ],
+            "buildFailed": [],
+            "images": 3
+          }
+        },
+        "headers": {
+          "ETag": "\"c1\""
+        }
+      },
+      {
+        "json": {
+          "user": "ada",
+          "write": true,
+          "operator": true,
+          "sandboxes": [
+            {
+              "id": "sb-3f2a91c0d4",
+              "name": "api-dev",
+              "state": "stopped",
+              "image": "Ubuntu with git, Go, Node and Python",
+              "size": "medium",
+              "lastActive": 1789999520000,
+              "mine": true
+            },
+            {
+              "id": "sb-77c1e0a9b2",
+              "name": "web-preview",
+              "state": "stopped",
+              "image": "Ubuntu with git, Go, Node and Python",
+              "size": "small",
+              "lastActive": 1789913600000,
+              "mine": true
+            },
+            {
+              "id": "sb-0c9d4e1f88",
+              "name": "rust-tools",
+              "state": "error",
+              "detail": "its image failed to build",
+              "image": "Rust",
+              "size": "small",
+              "lastActive": 1789800000000,
+              "mine": true
+            },
+            {
+              "id": "sb-a41b7c3e90",
+              "name": "team-docs",
+              "state": "running",
+              "image": "Ubuntu with git, Go, Node and Python",
+              "size": "small",
+              "lastActive": 1789996400000,
+              "mine": false
+            }
+          ],
+          "total": 4,
+          "running": 1,
+          "fleet": {
+            "running": 5,
+            "stopped": 3,
+            "failed": 1,
+            "total": 9,
+            "consumers": 3,
+            "building": [
+              "Rust"
+            ],
+            "buildFailed": [],
+            "images": 3
+          }
+        },
+        "headers": {
+          "ETag": "\"c3\""
+        }
+      }
+    ],
+    "GET /api/apps/coding-sandbox/me": {
+      "json": {
+        "user": "ada",
+        "level": "write",
+        "write": true,
+        "operator": false,
+        "self": "apps/coding-sandbox"
+      }
+    },
+    "GET /api/apps/coding-sandbox/sbx/hello": {
+      "json": {
+        "protocol": 1,
+        "images": [],
+        "sizes": [],
+        "egress": [
+          "none"
+        ],
+        "caps": [
+          "exec",
+          "files",
+          "tty"
+        ],
+        "limits": {}
+      }
+    },
+    "GET /api/apps/coding-sandbox/sbx/sandboxes": {
+      "json": {
+        "sandboxes": []
+      }
+    }
+  },
+  "interactions": [
+    {
+      "changed": {
+        "keys": [
+          "sandboxes"
+        ]
+      },
+      "note": "the backend said a sandbox changed (api-dev stopped)"
+    }
+  ]
+}

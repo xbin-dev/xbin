@@ -1,0 +1,23 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.0.0","t":"icon","p":{"name":"check","tone":"ok"}},
+    {"k":"r.0.1","t":"text","p":{"style":"headline","lines":1,"text":"Connected"}},
+    {"k":"r.0.2.0","t":"spacer"},
+    {"k":"r.0.2.1","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"Slack"}}
+  ]},
+  {"k":"r.2","t":"grid","p":{"columns":3,"gap":"s"},"c":[
+    {"k":"r.2.0","t":"stat","p":{"label":"In","value":"14","unit":"messages"}},
+    {"k":"r.2.1","t":"stat","p":{"label":"Replies","value":"11"}},
+    {"k":"r.2.2","t":"stat","p":{"label":"Channels","value":"1 of 2","delta":"1 to claim","deltaTone":"warn"}}
+  ]},
+  {"k":"r.3","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.3.0","t":"text","p":{"style":"footnote","lines":1,"text":"Lena Ortiz in #support"}},
+    {"k":"r.3.1","t":"spacer"},
+    {"k":"r.3.2","t":"time","p":{"at":1789999280000,"style":"footnote","tone":"muted"}}
+  ]},
+  {"k":"r.4","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.4.0","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"The agent replied in #support"}},
+    {"k":"r.4.1","t":"spacer"},
+    {"k":"r.4.2","t":"time","p":{"at":1789999340000,"style":"footnote","tone":"muted"}}
+  ]}
+]}}

@@ -32,6 +32,22 @@ bx new <path> [--runtime R] [--expose] [--title "Pretty Name"] [--owner user:U|o
                                        scopes (org-owned needs the org's
                                        Create knob; D25, D82)
 bx tile ls | import <name> [as <path>] list/install builtin tiles
+bx tile delete <tile> [--wipe-now] [--yes <tile>] [--dry-run] [--json]
+                                       delete a tile (its managers, in their own
+                                       session): what it stops, unbinds and keeps
+                                       shown first, then its path typed; restorable
+                                       in place until its wipe (§Deleting a tile)
+bx tile deleted [--json]               deleted tiles: id, state, by whom, when, the
+                                       wipe date and the wipe's state
+bx tile restore <id|tile> [--no-rebind] [--json]
+                                       put one back, then re-apply its bindings and
+                                       grants as you
+bx tile wipe <id|tile> [--yes <tile>]  a workspace admin: wipe it now, no way back
+bx tile postpone <id|tile> --days N    a workspace admin: its wipe N (1 to 30) days later
+bx tile archive <id|tile> [-o <file>] [--password-file <f> | --generate-password]
+                [--gpg-key-file <f>] [--mine] [--force]
+                                       download its recovery archive (a tar)
+bx tile disable | enable <tile>        the same as bx disable | enable
 bx template ls | new <source> [as <path>] [--no-partition] | updates
                                        list/instantiate template components (blueprints);
                                        --no-partition: the copy doesn't start in
@@ -487,7 +503,8 @@ bx agent jobs notify <id> always|failures
                                        when you are told of its runs (D347;
                                        signed in as yourself)
 bx cron ls                             scheduled jobs
-bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md):
+bx enable | disable <component>        lifecycle: pause/resume a tile (docs/overview/14-lifecycle.md;
+                                       also bx tile enable | disable):
                                        a disabled tile leaves every screen and
                                        listing until enabled; its terminals and
                                        agent sessions keep working (D351)
@@ -1290,7 +1307,18 @@ name of its own each time, and prints the path — look at it). With `--widget` 
 wide): `tree` prints the widget's tree
 and `preview` pictures its card, at the size class `--size small|wide`
 names (default small; `--size small|wide` alone implies `--widget`, and
-`preview` still takes `--size WxH` for the page). `lint` adds static checks
+`preview` still takes `--size WxH` for the page). With `--card
+<span>x<rows>` both draw the tile's card on a mobile screen (D348, D350;
+[native.md §Mobile screens](/docs/native.md)): the box of that many columns
+of the screen's grid and rows (1–8, or `auto`: the whole width, as tall as
+its content up to 8 rows), cut from a phone's 390-point screen, or from a
+screen `--width <pt>` wide (820 is an iPad: 8 columns) — the preview's
+`&card=` and `&width=`. `tree` prints the card's tree, `preview` pictures
+the card's body (the box under the 28-point title bar the app draws, its
+content inset 8 points) with a margin of the page round it, and both say on
+stderr when the drawn content doesn't fit the box. `--card` and `--widget`
+are two ways to draw the card — for an app with mobile screens, for one
+before them — so they don't go together. `lint` adds static checks
 and reports:
 
 - the entry exists (a broken `native` declaration in `xbin.json` is an
@@ -1305,7 +1333,24 @@ and reports:
   tokens, uncaught exceptions, a module that fails to load), page errors —
   the widget's included: lint renders it small, then wide, and a finding
   about it starts with `widget` (`widget-tag`: a primitive a widget may not
-  use);
+  use); `bad-action`, an action the runtime dropped because the app would
+  refuse it, is an error;
+- **the card**, for a tile with a `"mobile"` key (D348, D350): lint draws
+  it at each box the tile declares — its proposed `card` size (else 2 × 3),
+  then its `min` and `max`, an `auto` one last — resizing it in place as the
+  app does when a person resizes a card (`xbin.native.on('card')`), and
+  says per box (`card 2x3`) whether the content fits at the default text
+  size (`ok … fits: 140 × 88 pt of content in its 167 × 104 pt box`) or is
+  clipped (a warning, with both sizes — for `auto`, past its 8 rows), and
+  whether the card ended in a `cardState` (`error` warns). A tile with no
+  `"mobile"` key keeps the two widget size classes;
+- **actions the app would refuse** (D350, [native.md
+  §Actions](/docs/native.md)): every `action` of the card's and the
+  screen's trees (each `kv` row's too) is checked as the app checks it,
+  with the workspace's tiles — a call to a nested tile's API, say, which
+  the runtime can't know — and a refused one is an error naming the node's
+  key, its primitive and why (`card action refused: <button "Reset">
+  action: call.path …`);
 - how long the first tree took (after about 6 s without one the app says
   "Still loading" and offers the web page; an app before D348 fell back to
   it after 5 s), the tree's size, and which app revision each primitive and
@@ -1313,9 +1358,12 @@ and reports:
 - the manifest's `"mobile"` key (D348): a part xbind left out is a warning
   (`mobile: …`), and the card entry's imports are checked like the entry's;
 - the tile's pack (D349, [native.md §Packs](/docs/native.md)): its files and
-  size, each file it skips (a warning, with why: it loads by URL, uncached)
-  and each `import()` it couldn't follow (name its targets in
-  `"mobile": {"files"}`) — from an xbind that serves packs.
+  size, each file it skips (a warning, with why: it loads by URL, uncached;
+  one the card entry loads says so) and each `import()` it couldn't follow
+  (name its targets in `"mobile": {"files"}`) — from an xbind that serves
+  packs. A card entry the pack doesn't hold, or doesn't name as its
+  `screen`, is an error: the app can't keep the card on the device (the
+  headless run still goes ahead).
 
 With no tile, `lint` checks every native tile and ends with the
 workspace's **native coverage** (which tiles have a native UI, which render
@@ -1361,6 +1409,8 @@ bx preview --native apps/counter --dark --out /tmp/counter.png
 bx preview --native apps/counter --data fixtures/busy.json --out /tmp/busy.png
 bx native tree apps/counter --widget --size wide   # the widget, wide
 bx preview --native apps/counter --widget --out /tmp/counter-card.png
+bx native tree apps/counter --card 2x3             # its card on a phone's mobile screen
+bx preview --native apps/counter --card 4xauto --width 820 --dark --out /tmp/card-ipad.png
 ```
 
 **`bx logs`** — reads `.xbin/log/<compkey>.log` directly where it can see
@@ -1502,7 +1552,89 @@ bx agent run --deployment <name> …  an agent session whose calls reach that de
 | 5 | still running when bx stopped waiting | check later with `bx deployment log` |
 | 6 | this xbind has no tile deployments (`this xbind has no tile deployments (no /api/xbin/deployments); upgrade xbind`) | don't retry here |
 
-Every other command keeps exiting 1 on any error and 2 on usage.
+Every other command keeps exiting 1 on any error and 2 on usage, but
+those of [§Deleting a tile](#deleting-a-tile).
+
+## Deleting a tile
+
+A tile's managers — its owner, its org's admins, a workspace admin — delete
+it in their own session: bx with a login, or on the host with the root
+token. xbind refuses a tile's credential, a terminal's or an agent
+session's token, cron, the bus, view-as and the workspace agent (403), and
+bx prints its words as they are, exit 3. What deleting does, and what is
+kept: [protocol/tiles.md §Deleting a tile](/docs/protocol/tiles.md).
+
+```sh
+bx tile delete apps/crm                  # the preview, then: Type the tile's path to delete it
+bx tile delete apps/crm --yes apps/crm   # no question: --yes repeats the path exactly
+bx tile deleted                          # the records you may restore (an admin: every one)
+bx tile restore apps/crm                 # back in place; its bindings and grants re-applied
+bx tile archive apps/crm --generate-password -o crm.tar
+```
+
+- **The preview first.** `bx tile delete` reads `GET
+  /tiles/delete-preview` and prints what the delete does: every binding to
+  the tile and of its own and every grant naming it, by name (all unbound
+  and revoked, recorded, offered back on a restore), what stops (jobs,
+  deployments), the people with an entry for it and the partitions it
+  holds, its warnings (ARCHIVER, PUBLIC, PEOPLE'S DATA, IMPORTED, NO DATA OF
+  ITS OWN), the wipe date (absolute, and "in 7 days") and what is kept. A
+  tile this xbind can't delete prints the refusal and exits 1 before asking
+  anything. `--dry-run` stops there; with `--json` the preview is stdout.
+- **Confirmation.** On a terminal bx asks for the tile's path, typed.
+  `--yes <tile>` repeats it instead — an agent's statement that the user
+  asked; a `--yes` that isn't the path is a usage error and nothing is
+  sent. With neither a terminal nor `--yes`, bx exits 4 having deleted
+  nothing. `--wipe-now` (a workspace admin) asks for the path a second
+  time, saying that the data is wiped at once — no restore, no recovery
+  archive, its archived backups unreadable; with `--yes` it sends the
+  path as both `confirm` and `confirmWipe`.
+- **Which record.** `restore`, `wipe`, `postpone` and `archive` take a
+  record id (`d20261216T120000Z-0a1b2c3d`, from `bx tile deleted`) or a
+  tile's path, which stands for that path's one record in state
+  `deleted`; a path with several is a usage error listing their ids.
+- **Restore re-binds.** After the restore, bx re-applies every binding
+  and grant it offers, as you, through `POST /bindings` (`add`: one ref
+  appended to the slot, with its host, zone or listen) and `POST /grants`,
+  under their ordinary checks: one line each, `re-applied …` or `not
+  re-applied: … — <the server's reason>`. Entries only a workspace admin
+  puts back are listed as such. A row refused exits 1 once every row was
+  tried — the tile itself is back. `--no-rebind` lists the offer and
+  applies nothing.
+- **Wipe and postpone** (a workspace admin). `bx tile wipe` says what is
+  destroyed — its encryption keys and with them its data; its archived
+  backups become unreadable; nothing restores it or downloads its archive
+  afterwards — and asks for the path typed, or `--yes <tile>`; without
+  either, exit 4. `bx tile postpone --days N` moves the wipe 1 to 30 days
+  later; any other N is a usage error, sent nowhere.
+- **The recovery archive.** `bx tile archive` asks xbind for a one-time
+  link (60 seconds, single use, bound to bx's credential) and streams the
+  tar to `-o <file>` — by default the name xbind gives, else
+  `<tile-with-dashes>-<id>.tar`, in the current directory — through a
+  temporary file beside it, renamed once whole: a download cut short
+  leaves nothing (run the command again: the link is used). An existing
+  file is refused unless `--force`. No flag takes a password on the
+  command line: `--password-file <f>` (`-` reads stdin; one trailing
+  newline is dropped) or `--generate-password`, which makes a 150-bit
+  password (6 groups of 5 from `0-9a-z` without i, l, o, u) and prints it
+  once on stderr — xbin does not keep it: store it then, or the archive
+  can't be opened. The password goes in the request body only, never in a
+  URL. `--gpg-key-file <f>` encrypts to an armored OpenPGP public key (an
+  xbind that doesn't offer it: "this xbind does not encrypt to a GPG
+  key"); `--mine` downloads your own partition of a partitioned tile.
+- **`--json`** (every one but `archive`, whose stdout is one `wrote <file>`
+  line) prints the route's answer verbatim as stdout's only content; the
+  rest goes to stderr. `bx tile disable | enable` are `bx disable | enable`
+  by another name.
+
+| Exit | Meaning |
+|---|---|
+| 0 | done, or a dry run |
+| 1 | refused by the server (its words), a preview's refusal, a re-binding not re-applied, a download that failed |
+| 2 | usage: a `--yes` that isn't the path, `--days` out of 1 to 30, several records for a path, a password flag |
+| 3 | refused by authority (HTTP 403): not yours, or not from this credential |
+| 4 | not confirmed: mistyped, or no terminal and no `--yes` |
+| 6 | this xbind doesn't offer the act yet: `this xbind does not offer <act> yet (update xbind)` |
 
 ## Unknown flags
 

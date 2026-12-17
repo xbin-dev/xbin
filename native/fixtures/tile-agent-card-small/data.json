@@ -1,0 +1,150 @@
+{
+  "about": "the agent template's card made small (two columns, 3 rows) in today's app — no store, tile-changed on the document's event stream: loading in the app's own look, then the counts and the top need (one line), opening it; the backend says the card changed (an answered question) and it reads again",
+  "self": "apps/agent",
+  "now": 1790000000000,
+  "card": "2x3",
+  "routes": {
+    "GET /api/apps/agent/card": [
+      {
+        "json": {
+          "needs": 3,
+          "needsTop": [
+            {
+              "run": 41,
+              "open": "c=41",
+              "title": "Release notes for v2.14",
+              "reason": "question",
+              "text": "Which branch should I tag: main or release/2.14?",
+              "at": 1789999820000
+            },
+            {
+              "run": 38,
+              "open": "c=39",
+              "title": "Migrate the billing tables",
+              "reason": "approval",
+              "text": "Run psql against db-2 (it writes)",
+              "at": 1789999400000
+            },
+            {
+              "run": 35,
+              "open": "c=35",
+              "title": "Fix the flaky upload test",
+              "reason": "login",
+              "text": "Claude Code needs you to sign in.",
+              "at": 1789998000000,
+              "agent": "Claude Code"
+            }
+          ],
+          "running": 2,
+          "runningTop": [
+            {
+              "run": 44,
+              "open": "c=44",
+              "title": "Summarise this week's incidents",
+              "at": 1789999700000
+            },
+            {
+              "run": 43,
+              "open": "c=43",
+              "title": "Refactor the session store",
+              "at": 1789999100000,
+              "agent": "Codex"
+            }
+          ],
+          "last": {
+            "run": 40,
+            "open": "c=40",
+            "title": "Why did the nightly build fail?",
+            "text": "Root cause: the cache volume on ci-3 filled up at 02:10, so the build could not write its artefacts. I cleared it and re-ran the job, which passed.",
+            "at": 1789996400000
+          },
+          "halted": false
+        },
+        "headers": {
+          "ETag": "\"c1\""
+        }
+      },
+      {
+        "json": {
+          "needs": 2,
+          "needsTop": [
+            {
+              "run": 38,
+              "open": "c=39",
+              "title": "Migrate the billing tables",
+              "reason": "approval",
+              "text": "Run psql against db-2 (it writes)",
+              "at": 1789999400000
+            },
+            {
+              "run": 35,
+              "open": "c=35",
+              "title": "Fix the flaky upload test",
+              "reason": "login",
+              "text": "Claude Code needs you to sign in.",
+              "at": 1789998000000,
+              "agent": "Claude Code"
+            }
+          ],
+          "running": 3,
+          "runningTop": [
+            {
+              "run": 45,
+              "open": "c=45",
+              "title": "Answer the release question",
+              "at": 1790000010000
+            },
+            {
+              "run": 44,
+              "open": "c=44",
+              "title": "Summarise this week's incidents",
+              "at": 1789999700000
+            },
+            {
+              "run": 43,
+              "open": "c=43",
+              "title": "Refactor the session store",
+              "at": 1789999100000,
+              "agent": "Codex"
+            }
+          ],
+          "last": {
+            "run": 40,
+            "open": "c=40",
+            "title": "Why did the nightly build fail?",
+            "text": "Root cause: the cache volume on ci-3 filled up at 02:10, so the build could not write its artefacts. I cleared it and re-ran the job, which passed.",
+            "at": 1789996400000
+          },
+          "halted": false
+        },
+        "headers": {
+          "ETag": "\"c2\""
+        }
+      }
+    ]
+  },
+  "interactions": [
+    {
+      "after": 10,
+      "changed": {
+        "keys": [
+          "card"
+        ]
+      },
+      "note": "TileChanged: the question was answered"
+    },
+    {
+      "select": "row",
+      "type": "tap",
+      "target": "widget",
+      "note": "the top need opens its conversation"
+    }
+  ],
+  "expectActions": [
+    {
+      "kind": "open",
+      "ok": true,
+      "open": "c=39"
+    }
+  ]
+}

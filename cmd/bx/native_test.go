@@ -296,10 +296,7 @@ func TestStaticLint(t *testing.T) {
 			`"skipped":[{"path":"big.json","why":"over 2 MiB"}],"unfollowed":[{"in":"native.js","line":3}]}`},
 	}
 	mob := nativeComp{Path: "apps/x", Native: native("native.js")}
-	mob.Mobile = &struct {
-		Screen  string `json:"screen"`
-		Problem string `json:"problem"`
-	}{"card.js", "mobile.card: span must be 1–12"}
+	mob.Mobile = &nativeMobile{Screen: "card.js", Problem: "mobile.card: span must be 1–12"}
 	fs = staticLint(withPack.get, mob)
 	for _, w := range []struct{ level, substr string }{
 		{"warn", "mobile: mobile.card: span must be 1–12"},

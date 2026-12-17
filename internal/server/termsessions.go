@@ -25,6 +25,7 @@ func (s *Server) registerTermAPI() {
 	s.registerAgentPrefsAPI()   // a person's agent preferences (agentprefsapi.go, D229)
 	s.registerAgentSigninsAPI() // their saved coding-agent sign-ins (agentsignins.go, D230)
 	s.registerHarnessesAPI()    // the coding agents' managed versions (harnessapi.go, D339)
+	s.registerTraceAPI()        // a session's model requests, for Diagnose context (traceapi.go, D354)
 }
 
 // termChange is a `term` event's data: which session changed, whose, and
@@ -244,4 +245,19 @@ func (s *Server) apiTermRename(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteOK(w)
+}
+
+// handleTermKill ends a terminal session by id (?session=). The UI uses it to
+// restart a session under a new network scope (DELETE /ws/term).
+func (s *Server) handleTermKill(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("session")
+	if !s.Term.CanTouch(id, auth.PrincipalOf(r)) {
+		http.Error(w, "session belongs to another user", http.StatusForbidden)
+		return
+	}
+	if id == "" || !s.Term.Kill(id) {
+		http.Error(w, "no such session", http.StatusNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

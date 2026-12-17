@@ -180,6 +180,7 @@ const (
 	noSandboxes   = "tile sandboxes are driven by the tile that owns them"
 	noDeployments = "a tile's deployments are the work of the people on it"
 	noNotYet      = "not delegated: nothing a workspace agent does needs it"
+	noTrace       = "what a session's model was sent is its person's to inspect, in Diagnose context — not their workspace agent's (D354)"
 	noAgentRules  = "the agent rules and the connection view are read by the person and applied by xbind: an agent's listings already leave out what the rules keep it from"
 	noLLM         = "a component calls the LLM connector as itself, through its llm binding: never as a person"
 	neverLLMKey   = "an LLM key is asked for by a tile's backend with its own credential: never in a person's name"
@@ -271,6 +272,17 @@ var delegateClasses = map[string]delegateRow{
 	"GET /term/sessions/{id}/diff":   dRead().on(bySession).logged(), // code: where the person may read the tile's
 	"GET /agent/history":             dRead(),
 	"GET /agent/history/{id}/events": dRead().on(byHistory),
+	// a session's trace (traceapi.go, D354): the person's own
+	"GET /term/sessions/{id}/trace/{read}":         dNo(noTrace),
+	"GET /term/sessions/{id}/trace/call/{n}":       dNo(noTrace),
+	"GET /term/sessions/{id}/trace/body/{n}":       dNo(noTrace),
+	"GET /term/sessions/{id}/trace/analyses/{aid}": dNo(noTrace),
+	"POST /term/sessions/{id}/trace/analyses":      dNo(noTrace),
+	"GET /agent/history/{id}/trace/{read}":         dNo(noTrace),
+	"GET /agent/history/{id}/trace/call/{n}":       dNo(noTrace),
+	"GET /agent/history/{id}/trace/body/{n}":       dNo(noTrace),
+	"GET /agent/history/{id}/trace/analyses/{aid}": dNo(noTrace),
+	"POST /agent/history/{id}/trace/analyses":      dNo(noTrace),
 
 	// ---- code reads, for the research sub-agent: read on the tile ----
 	"GET /code/tree": dRead().on(byComponent).logged(),
@@ -395,11 +407,18 @@ var delegateClasses = map[string]delegateRow{
 	"GET /tiles/deleted":               dNever(neverDelete),
 	"GET /tiles/deleted/{id}":          dNever(neverDelete),
 	"POST /tiles/deleted/{id}/restore": dNever(neverDelete),
-	"POST /create":                     dNever(neverCode),
-	"POST /clone":                      dNever(neverCode),
-	"POST /git/import":                 dNever(neverCode),
-	"POST /imports/attach":             dNever(neverCode), // nor does a tile that exists start following a repository by a call (D292)
-	"POST /imports":                    dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
+	// the wipe (D352): wiping now and postponing are a workspace admin's
+	// own acts; a recovery archive is a person's own download — never the
+	// workspace agent's
+	"POST /tiles/deleted/{id}/wipe":            dNever(neverDelete),
+	"POST /tiles/deleted/{id}/postpone":        dNever(neverDelete),
+	"POST /tiles/deleted/{id}/archive":         dNever(neverDelete),
+	"GET /tiles/deleted/{id}/archive/{ticket}": dNever(neverDelete),
+	"POST /create":         dNever(neverCode),
+	"POST /clone":          dNever(neverCode),
+	"POST /git/import":     dNever(neverCode),
+	"POST /imports/attach": dNever(neverCode), // nor does a tile that exists start following a repository by a call (D292)
+	"POST /imports":        dNever(neverCode), // an imported tile is made by a plan line a person approves, never by a call (D288)
 	// an imported tile's update, roll back, settings, stop following and a
 	// version fetched for its diff: plan lines a person approves (D291)
 	"POST /imports/update":   dNever(neverCode),

@@ -19,12 +19,13 @@ documented in exactly one of them:
 | [protocol/grants.md](/docs/protocol/grants.md) | `/auth-overview`, `/grants`, `/bindings`, `/iface-instances`, `/ingress…` |
 | [protocol/workspace.md](/docs/protocol/workspace.md) | `/prefs`, `/screens`, `/branding`, `/native-runtime`, `/workspace-settings`, `/workspace-policies`, `/chrome`, `/defaults` |
 | [protocol/tiles.md](/docs/protocol/tiles.md) | `/components`, `/tile-assets`, `/create`, `/clone`, `/builtins`, `/templates`, `/lifecycle`, `/tiles/delete`, `/tiles/deleted`, `/tile-report` |
+| [protocol/tile-wipe.md](/docs/protocol/tile-wipe.md) | `/tiles/deleted/{id}/wipe`, `…/postpone`, `…/archive` — a deleted tile's wipe and recovery archive |
 | [protocol/code.md](/docs/protocol/code.md) | `/code/…`, `/git/…`, change proposals (`/code/prs`, `/code/pr`) |
 | [protocol/imports.md](/docs/protocol/imports.md) | `/imports…`: a tile imported from a git repository; what the API answers for one |
 | [protocol/runtime.md](/docs/protocol/runtime.md) | `/status`, `/backends`, `/runtime`, `/gpus`, `/go-build-versions`, `/vm`, `/sandboxes?tile=`, `/tile-status`, `/term-net`, `/logs`, `/alerts` |
 | [protocol/agents.md](/docs/protocol/agents.md) | `/term/sessions…`, `/agent/providers`, `/agent/history`, `/agent/prefs`, `/agents/connection`; agent session events |
 | [protocol/agent-jobs.md](/docs/protocol/agent-jobs.md) | `/agent/jobs…`: scheduled tile-agent jobs — a person's prompts xbin Agent runs on a schedule; proposals, runs, the `agent-jobs` event |
-| [protocol/trace.md](/docs/protocol/trace.md) | `…/trace/…`: an agent's trajectory for "Diagnose context" — the trajectory model and how true each field is, the read interface every source serves (an agent template instance's `/runs/{id}/trace/…`, `/term/sessions/<id>/trace/…`, `/agent/history/<id>/trace/…`, ACP's `_xbin/trace/*`); the routes arrive with D354 |
+| [protocol/trace.md](/docs/protocol/trace.md) | `…/trace/…`: an agent's trajectory for "Diagnose context" — the trajectory model and how true each field is, the read interface every source serves (an agent template instance's `/runs/{id}/trace/…`, `/term/sessions/<id>/trace/…`, `/agent/history/<id>/trace/…`, ACP's `_xbin/trace/*`); xbind's routes and the ACP methods are mounted, an instance serves its own once its template has them |
 | [protocol/harnesses.md](/docs/protocol/harnesses.md) | `/agent/harnesses…`: the coding agents' versions — built in, a managed release, the latest; checking, updating, switching back |
 | [protocol/signins.md](/docs/protocol/signins.md) | `/agent/signins…`: the coding-agent sign-ins xbind holds for each person — the list, the guided sign-in, the admins' view, the workspace's switch |
 | [protocol/terminals.md](/docs/protocol/terminals.md) | `/ws/term`, the terminal wire |

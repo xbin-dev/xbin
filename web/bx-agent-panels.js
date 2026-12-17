@@ -412,7 +412,7 @@ export class BxAgentNeeds extends StoreView {
           data-inline=${(r.inline || r.allow) ? (r.inline || r.allow).kind : nothing}>
         ${r.deny && this._picks ? html`<input type="checkbox" class="pick" data-pick=${k || 'none'} .checked=${this._sel.has(r.id)} ?disabled=${!k || !!this._busy}
           aria-label=${`${GROUP.select}: ${r.title}`} title=${k ? GROUP.select : 'Show all of it to select it'} @change=${(e) => this._select([r], e.target.checked)}>` : nothing}
-        <span class="tx"><b>${r.title}</b>
+        <span class="tx">${r.danger ? html`<span class="tag bad" data-row-danger=${r.danger}><bx-icon name="warning"></bx-icon>${r.danger}</span> ` : nothing}<b>${r.title}</b>
           ${(r.allow ? r.allow.chips : r.chips).length ? html`<span class="chips" data-chips>${(r.allow ? r.allow.chips : r.chips).map((c) => html`<span class="chip">${shown(c)}</span>`)}${signinName(r.signInId)}</span>` : nothing}
           ${this._shows(r)}
           ${r.hold ? html`<span class="small" data-row-hold>${r.hold}</span>` : nothing}

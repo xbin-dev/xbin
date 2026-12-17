@@ -471,6 +471,10 @@ struct AgentInlineRow: View {
     @ViewBuilder private var content: some View {
         let agent = workspace.agent
         VStack(alignment: .leading, spacing: 6) {
+            // a plan that deletes or disables a tile (D353): the row says what is asked, in the danger tone
+            if !need.danger.isEmpty {
+                AgentTag(text: need.danger.uppercased(), symbol: "exclamationmark.triangle.fill", tone: "danger").accessibilityIdentifier("inbox-danger:\(need.id)")
+            }
             Text(verbatim: need.title).font(.body.weight(.semibold)).foregroundStyle(XbinColor.text)
                 .accessibilityIdentifier("inbox-title:\(need.id)")
             if !need.chips.isEmpty {

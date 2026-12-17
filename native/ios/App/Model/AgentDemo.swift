@@ -57,6 +57,12 @@ import XbinCore
 //   plan-signin a plan whose start lines run on the person's sign-in (D268):
 //               Apply accepts it for each; its `signin` and `seen` are held
 //               to the lines as xbind holds them
+//   plan-danger a plan that deletes a tile beside a binding (D353): its approve
+//               is held as xbind holds it — the kinds known, the tile's path
+//               in confirm, a recent sign-in (`demo-password`); the first one
+//               that passes is refused as changed (a binding came since: the
+//               line is described anew), the next one deletes it
+//   plan-disable a plan that switches a tile off (D353), held the same way
 // Any demo's Deny and Reject keep the person's words (D269): the request's
 // settled line says it was denied with a note.
 
@@ -95,6 +101,9 @@ final class AgentDemo {
     }
     /// `offline`: set once the app has been to the background.
     private var cut = false
+    /// `plan-danger`: the first approve that passes xbind's checks is refused
+    /// as changed — what the line does moved since it was proposed (D353).
+    private var dangerStale = false
     private var observer: NSObjectProtocol?
 
     private init(_ name: String) {
@@ -212,6 +221,17 @@ final class AgentDemo {
             state["canAdminChanges"] = .bool(name != "plan-user")
             state["adminChanges"] = false
         }
+        if name == "plan-danger" || name == "plan-disable" {
+            // a plan that deletes or disables a tile (D353): written here, not in the corpus — what xbind would describe
+            var cs = (try? JSONValue(parsing: name == "plan-danger" ? Self.dangerPlan : Self.disablePlan))?.objectValue ?? [:]
+            let now = Date()
+            cs["created"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(-60)))
+            cs["expires"] = .string(DelegateTime.rfc3339(now.addingTimeInterval(7 * 86_400 - 60)))
+            changesets = [cs]
+            dangerStale = name == "plan-danger"
+            state["canAdminChanges"] = true
+            state["adminChanges"] = false
+        }
         if name == "offline" {
             observer = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationDidEnterBackgroundNotification"),
                                                               object: nil, queue: .main) { [weak self] _ in
@@ -327,6 +347,8 @@ final class AgentDemo {
                     return .object(it)
                 })
                 return ok(.object(changesets[i]))
+            case "approve" where changesets[i]["plan"] == true && (changesets[i]["items"]?.arrayValue ?? []).contains(where: Self.undecidedDanger):
+                return dangerApprove(i, body)
             case "approve" where changesets[i]["plan"] == true:
                 // a plan: an admin's line needs the recent sign-in — the admin's own tick is the consent for it —;
                 // personal lines need nothing
@@ -382,6 +404,81 @@ final class AgentDemo {
             return err(404, ["error": "not in the demo"])
         }
     }
+
+    // MARK: A plan that deletes or disables a tile (D353)
+
+    private static func undecidedDanger(_ it: JSONValue) -> Bool {
+        DangerWords.kinds.contains(it["kind"]?.stringValue ?? "") && it["result"] == nil
+    }
+
+    /// An approve of a plan holding a line that deletes or disables a tile,
+    /// as xbind holds it (internal/server/changeset_danger.go): a client that
+    /// draws the kind, each chosen such line confirmed with its tile's path,
+    /// the line as described now (`plan-danger`: once not), a recent sign-in.
+    private func dangerApprove(_ i: Int, _ body: JSONValue) -> APIResponse {
+        func json(_ status: Int, _ v: JSONValue) -> APIResponse { APIResponse(status: status, headers: ["Content-Type": "application/json"], body: v.jsonData) }
+        let ticked = (body["items"]?.arrayValue ?? []).compactMap { $0.intValue.map(Int.init) }
+        var items = (changesets[i]["items"]?.arrayValue ?? []).compactMap(\.objectValue)
+        let knows = (body["knows"]?.arrayValue ?? []).compactMap(\.stringValue)
+        let unknown = Set(items.filter { Self.undecidedDanger(.object($0)) }.compactMap { $0["kind"]?.stringValue }).subtracting(knows)
+        if !unknown.isEmpty {
+            return json(409, ["error": "this plan holds a line that disables or deletes a tile, which this app or page can't show: nothing was applied", "kinds": .array(unknown.sorted().map { .string($0) })])
+        }
+        let lines = items.filter { ticked.contains(Int($0["n"]?.intValue ?? 0)) && DangerWords.kinds.contains($0["kind"]?.stringValue ?? "") }
+        var want: [String: JSONValue] = [:]
+        for it in lines {
+            let n = String(it["n"]?.intValue ?? 0), tile = it["args"]?["tile"]?.stringValue ?? ""
+            if body["confirm"]?[n]?.stringValue != tile { want[n] = .string(tile) }
+        }
+        if !want.isEmpty {
+            return json(409, ["error": "a line that disables or deletes a tile is approved with its tile's path: type it on the line to confirm — nothing was applied", "confirm": .object(want)])
+        }
+        if !lines.isEmpty, dangerStale {
+            // a binding came since it was proposed: xbind describes the line anew, and refuses
+            dangerStale = false
+            if let k = items.firstIndex(where: { $0["kind"] == "tile.delete" }) {
+                let more = "unbinds apps/new-report's slot source (bound to apps/old-export)"
+                items[k]["effects"] = .array((items[k]["effects"]?.arrayValue ?? []) + [.string(more)])
+                changesets[i]["items"] = .array(items.map { .object($0) })
+            }
+            return json(409, ["error": "what line 1 does changed since your agent proposed it: read it again, and confirm it again — nothing was applied", "changed": [1], "danger": true])
+        }
+        if !lines.isEmpty, body["password"]?.stringValue != Self.password {
+            return json(403, ["error": body["password"] == nil ? "a recent sign-in is needed" : "wrong password", "stepUp": "password"])
+        }
+        changesets[i]["items"] = .array(items.map { item in
+            var it = item
+            let n = Int(it["n"]?.intValue ?? 0)
+            it["result"] = ticked.contains(n) ? "applied" : "rejected"
+            if ticked.contains(n), it["kind"] == "tile.delete" {
+                it["out"] = ["id": "d20261216T120000Z-0a1b2c3d", "tile": it["args"]?["tile"] ?? "", "wipesAt": .string(DelegateTime.rfc3339(Date().addingTimeInterval(7 * 86_400)))]
+            }
+            return .object(it)
+        })
+        changesets[i]["state"] = "applied"
+        changesets[i]["decided"] = .string(DelegateTime.rfc3339(Date()))
+        return json(200, .object(changesets[i]))
+    }
+
+    static let dangerPlan = #"""
+    {"id":"pl_danger","user":"demo","agent":"xbin/wsagent","plan":true,"session":"h1","title":"Remove the old export","state":"proposed","items":[
+     {"n":1,"kind":"tile.delete","args":{"tile":"apps/old-export"},"line":"Delete the tile apps/old-export","beforeText":"a tile, on","afterText":"deleted: held 7 days, then wiped",
+      "effects":["its backend stops now","its terminals and agent sessions end","unbinds apps/reports's slot export (bound to apps/old-export)","revokes apps/reports's reader access to apps/old-export",
+       "2 people and orgs lose their access to it: bob, org:fin","held 7 days, then its data is wiped: until then a workspace admin or its managers restore it in place (the admin console's Deleted tiles, or bx tile restore)",
+       "the path apps/old-export is free at once: a new tile there starts with nothing of this one"],
+      "warnings":["PUBLIC: its public hosts go offline"],"why":"You asked me to remove the old export tile: the new one replaced it last week.",
+      "undoByHand":"restoring apps/old-export is a workspace admin's or its managers', within 7 days of the delete: the admin console's Deleted tiles, or bx tile restore"},
+     {"n":2,"kind":"binding.set","args":{"component":"apps/reports","slot":"export","provider":"apps/export"},"line":"Bind apps/reports's export to apps/export","beforeText":"apps/old-export","afterText":"apps/export",
+      "effects":["apps/reports's backend restarts"],"why":"Point the reports at the new export."}]}
+    """#
+
+    static let disablePlan = #"""
+    {"id":"pl_disable","user":"demo","agent":"xbin/wsagent","plan":true,"session":"h1","title":"Pause the crawler","state":"proposed","items":[
+     {"n":1,"kind":"tile.disable","args":{"tile":"apps/crawler"},"line":"Disable the tile apps/crawler","beforeText":"on, and listed","afterText":"switched off: not listed, its backend stopped",
+      "effects":["its backend stops now","it leaves the tile listing and every screen, for everyone (a screen keeps its place)","its terminals and agent sessions keep working: that is how it is repaired",
+       "nothing is deleted or unbound: a workspace admin turns it back on in the admin console (components, Enable), or bx enable apps/crawler"],
+      "why":"You asked me to stop it until the API key is renewed."}]}
+    """#
 
     /// What xbind answers an approve of a text that doesn't say all of it was
     /// on screen: knows "seen-text" without a length is 400; another length

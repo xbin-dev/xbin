@@ -100,6 +100,9 @@ public struct AgentNoticeData: Sendable, Equatable {
         public var warned = 0
         public var plan = false
         public var asks = false
+        /// A plan that disables or deletes a tile (D353): "delete" |
+        /// "disable" — its notification offers Review only; "" none.
+        public var danger = ""
     }
 
     public var badge: Int?
@@ -123,7 +126,8 @@ public struct AgentNoticeData: Sendable, Equatable {
         }
         if let c = j["changeset"], c.objectValue != nil, let id = c["id"]?.stringValue, DelegateID.isRequest(id) {
             changeset = ChangeSet(id: id, items: AgentBadge.clamp(c["items"]?.intValue ?? 0), warned: AgentBadge.clamp(c["warned"]?.intValue ?? 0),
-                                  plan: c["plan"]?.boolValue ?? false, asks: c["asks"]?.boolValue ?? false)
+                                  plan: c["plan"]?.boolValue ?? false, asks: c["asks"]?.boolValue ?? false,
+                                  danger: ["delete", "disable"].contains(c["danger"]?.stringValue ?? "") ? c["danger"]?.stringValue ?? "" : "")
         }
         if let id = j["conversation"]?["id"]?.stringValue, AgentRoute.isConversation(id) { conversation = id }
         ask = j["ask"]?.stringValue.map { String($0.prefix(400)) }
@@ -282,7 +286,9 @@ public enum AgentNotice {
             case (false, false): return requestReview
             }
         case "agent.changeset":
-            return prefs.lockDeny && data?.changeset != nil ? changesetReject : changesetReview
+            // a plan that disables or deletes a tile is decided on its full review, never from a notification — not even
+            // declined from it: what is asked is read first (D353)
+            return prefs.lockDeny && data?.changeset != nil && data?.changeset?.danger.isEmpty == true ? changesetReject : changesetReview
         case "agent.ask", "agent.done":
             return data?.conversation != nil ? conversation : followup
         default:

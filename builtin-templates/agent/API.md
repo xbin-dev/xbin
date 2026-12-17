@@ -255,6 +255,40 @@ whom to tell and what opens, past these budgets — and a toast reaches every
 signed-in person. It answers with an error that names `notify_user`.
 Reading the tiles' reports (`GET /tile-report`) still works.
 
+### The card (D350)
+
+The tile's card on the xbin app's mobile screens (`native/card.js`, the
+manifest's `"mobile"`; [/docs/native.md](/docs/native.md) §Mobile screens)
+reads one route, for the person asking:
+
+| Method & path | Body | Purpose |
+|---|---|---|
+| `GET /card` | — | the caller's glance → `{needs, needsTop: [row], running, runningTop: [row], last: row \| null, halted}`, under an ETag of its bytes (`If-None-Match` → 304). `needs`: `GET /needs`'s items, counted, the newest four as rows; `running`: their own conversations and automations at work now (the list's own scope — theirs, joined, unowned — whose root or a run below it owes the engine work, or whose coding agent works, and where nothing waits for a person), the four most recently active; `last`: their newest conversation whose turn ended with an answer. A row is `{run, open, title, reason?, text?, at, agent?}`: `open` the address its tap opens (`c=<id>` — a subagent's own run for its question, where its card is), `text` what it asks or the answer's first words (160 characters, plain), `at` unix ms (since when it waits, when its turn began, when it answered), `agent` the coding agent's name. Never someone else's: a team conversation of another person is on their card, not yours |
+
+- **The changed signal.** The backend calls xbind's `POST /tile-changed`
+  (`xbin.TileChanged`, keys `["card"]`, D349) when what a card shows may
+  have changed — a conversation's status, title, what waits in it, its
+  coding agents, who may see it; one made, deleted or revoked; a person's
+  own state of one (read, pinned) — and never for a message's words or a
+  step: at most one call a second (`card.go`). From a person's partition
+  the event reaches that person alone; an xbind before D349 answers 404,
+  which changes nothing. The sealed workspace agent and tile mode send
+  none.
+- **What the card draws** (two columns: the counts and the top need; three
+  or more: the counts beside New chat, then what needs you with what it
+  asks, what runs with its coding agent, the last answer; `auto`: as many
+  as fit in 8 rows), and every tap is an action the app runs from its kept
+  copy too: a row opens `#c=<id>`, New chat `#new` (the new chat screen),
+  the counts their first row (else `#list`, the conversation list). The
+  title bar's live mark is `needs` while something waits, else `work`
+  while something runs. An app without the kit's cards gets no card from
+  it (its standard card); the sealed workspace agent draws none.
+- **Inner screens** (`"mobile"` `screens`): `list` (the conversations),
+  `new` (a new chat), `auto` (Automations and their runs) — deep links into
+  the native view (`native/nav.js` `link()`), as `#c=<id>` always was.
+- A person's workspace agent may not read it (`agentMay`): it reads `GET
+  /needs` and `GET /conversations` as before.
+
 ### Sharing
 
 | Method & path | Body | Purpose |
@@ -1069,6 +1103,71 @@ next ask and names `PUT /ask/upload?draft=<key>&name={name}`:
   must be attached again;
 - a draft nobody sent is deleted, files and all, when its owner starts
   another more than a day later.
+
+### The trace (Diagnose context, D354)
+
+Every model call the engine makes — a turn's, the summariser's, the
+titler's, the judge's, a research sub-run's — is kept exactly as sent, in
+the conversation's own database, for the "Diagnose context" debugger. The
+protocol is xbind's `docs/protocol/trace.md` (the shapes, the truth of each
+field, the bounds); this backend serves it for a conversation's trajectory
+(its root and every sub-run):
+
+```
+GET  /runs/{id}/trace/head                          Head
+GET  /runs/{id}/trace/calls?from=&limit=&fields=    CallsPage (columnar; 5,000 calls a page)
+GET  /runs/{id}/trace/call/{n}?from=                Call (its recipe paged from entry `from`)
+GET  /runs/{id}/trace/parts?h=<hash>,…&offset=&limit=   PartsAnswer (text in UTF-16 units)
+GET  /runs/{id}/trace/body/{n}?offset=&limit=       BodyAnswer (bytes; `wire=upstream` is 501)
+GET  /runs/{id}/trace/steps?from=&limit=&kinds=     StepsPage
+GET  /runs/{id}/trace/search?q=&from=&limit=&kinds= SearchAnswer
+GET  /runs/{id}/trace/findings                      501 unsupported (the debugger runs its detectors)
+GET  /runs/{id}/trace/analyses, …/analyses/{aid}    501 unsupported (D356, to come)
+POST /runs/{id}/trace/analyses                      501 unsupported (a participant's, once built)
+```
+
+`{id}` may be any run of the conversation: the trajectory is its root's. A
+refusal is the protocol's `TraceError` (`{error, code, docs}`) with its
+code's status (400, 404, 410 for bytes past the retention cap, 413, 501).
+**Who may read** is who may read the conversation (`needViewer`): a viewer
+reads it all, raw requests included (a request is what the model saw in a
+conversation they may already read; tool results were redacted before they
+were stored); a manager has no pass into another person's private
+conversation; view-as sees team-visible ones; a person's partition and a
+hosted conversation as the other run routes; the workspace agent's, its
+person's alone.
+
+**Capture.** A request's body is built as its recipe — the envelope, each
+message's parts, each tool's definition, the closing, appended in order —
+so the bytes sent are the recipe's concatenation by construction, the same
+bytes the encoder wrote before (a golden test holds both wires to it). The
+system message is cut into its sections as it is assembled, each with its
+kind and source (a constant of this build by file and line — `promptSources`
+in `trace_prompts.go`, kept true by a test —, the run's configuration, the
+class, an instruction file with its path, hash and cut, the MCP servers'
+instructions, live state, the notes, the task ledger, the summary). Two
+additive tables, which an older binary ignores: `trace_chunk` (a part's
+bytes, content-addressed per conversation, deflated from 1 KiB) and
+`trace_req` (one row per call: its number, run, purpose, wire, model,
+parameters, its recipe written against its run's previous call, the body's
+SHA-256 and length, attempts with their statuses, timings, held time and
+error bodies, usage with cached tokens, the response id). The journal's
+`llm_call` step gains `trace` (the call's key), `msg` (the message its
+answer became) and `cachedTokens`; a `compaction` step gains `maskedIds`,
+`foldedIds` and `summaryTrace`. **Capture never costs a call**: one writer
+per database writes off the call's path; a failing store, a full queue (64
+MiB of bodies waiting) or a closed database loses the trace, logged once,
+never the call. Captures live and die with their conversation; past 256
+MiB of parts a conversation's oldest calls lose the parts no later call
+holds, and read back as reconstructed (`cap.evicted`).
+
+**Before capture.** A conversation older than capture is served best
+effort: its calls come from the journal's `llm_call` steps, numbered first,
+each request re-assembled from what the store holds now (the configured
+prompt, the ledger, the date of the call, the notes, the summary in force
+then, the messages before its answer) and marked `reconstructed` with the
+ways it may differ (`Request.drift`); the calls captured after it are
+numbered on from them.
 
 ## Agent classes (D116) and the toolset firewall
 
@@ -5006,17 +5105,21 @@ the system prompt, under the server's name, from the next turn on.
 
 | Method | |
 |---|---|
-| `initialize` | → `{protocolVersion: 1, agentCapabilities: {loadSession: true, promptCapabilities: {image: true, audio: false, embeddedContext: true}, mcpCapabilities: {http: true, sse: false}}, authMethods: [], agentInfo: {name: "xbin-agent", title: "xbin Agent", version}, _meta: {steering: {supported: true}}}` |
+| `initialize` | → `{protocolVersion: 1, agentCapabilities: {loadSession: true, promptCapabilities: {image: true, audio: false, embeddedContext: true}, mcpCapabilities: {http: true, sse: false}}, authMethods: [], agentInfo: {name: "xbin-agent", title: "xbin Agent", version}, _meta: {steering: {supported: true}, trace: {v: 1}}}` |
 | `session/new` | `{cwd, mcpServers}` → `{sessionId, modes, configOptions}`; no model connected: an error whose message says so and where an admin connects one |
 | `session/load` | `{sessionId, cwd, mcpServers}`: the stored conversation streamed back as the updates a live turn produced (below; a prompt's text as `user_message_chunk`), then `{modes, configOptions}`. A turn the earlier process was in the middle of is cancelled first; what waited in its inbox is dropped. Unknown id: `-32002` with a sentence |
 | `session/prompt` | `{sessionId, prompt}` → `{stopReason}` once the turn is over. Text; an embedded resource as its text under its path; a resource link as the file's name and path; an image as a file of the conversation, shown to a model that sees images |
 | `session/cancel` | notification: the engine's interrupt (every tool still running answered "interrupted"); queued steers dropped; open questions and permission requests withdrawn → `stopReason: "cancelled"`. The next prompt reaches the model with xbin's line before it: the person stopped the previous turn, not to be carried on unless asked again, and jobs started in the background still run (the transcript shows the person's words alone) |
 | `_session/steering` | `{sessionId, prompt}` → `{outcome: "injected"}` (queued for the turn's next step boundary, or answered in the same turn when it came as the turn ended), or `{outcome: "promptRequired", reason: "noRunningTurn"}` with no turn running |
+| `_xbin/trace/<read>` | `{sessionId, …the read's request}` → the read's answer (§The trace (D354), below) |
 | `session/set_mode` | `auto` — "Work without asking" (the default, D312) — or `ask` — "Ask before changes" |
 | `session/set_config_option` | `model` (category `model`: the connector's models) or `effort` (category `thought_level`: `default`, then `none` … `max`) → `{configOptions}`; applies from the next turn. `session/set_model {modelId}` is the same as `model` |
 
 **Updates** (`session/update`): `agent_message_chunk` and
-`agent_thought_chunk` as the model streams; `tool_call` `{toolCallId,
+`agent_thought_chunk` as the model streams, each with its answer's
+`messageId` (the key it streams under from its first byte and its row
+keeps, `meta.key`; a replayed message without one: its row id) — the id
+the trace names the answer by (D354); `tool_call` `{toolCallId,
 title, kind, status: "pending", rawInput, locations, name}` when the model
 wrote the call — `kind` `read` (read, ls, message_get), `edit` (write,
 edit), `execute` (bash, bash_output, bash_kill, jobs), `search` (glob, grep,
@@ -5078,7 +5181,28 @@ tile API, the deployment), and the instruction files: the person's own
 `~/.config/xbin-agent/AGENTS.md`, then `AGENTS.md` and `CLAUDE.md` from
 the workspace root down to the working directory, each under its path, at
 most 80 KB each and 128 KB together. Rendered when a session is made or
-reopened, never per step.
+reopened, never per step. Its sections — the coding prompt, the
+environment block, each instruction file with its path, hash and cut, the
+MCP servers' instructions — are what the trace names as the parts' sources.
+
+**The trace (D354).** Every model call is captured as in any instance
+(§The trace (Diagnose context, D354)), in the session's own database. xbind reads it over ACP:
+`initialize` says `_meta.trace: {"v": 1}`, and the methods
+`_xbin/trace/<read>` (head, calls, call, parts, body, steps, search,
+findings), client → agent, take the read's request object plus
+`sessionId` and answer its answer (at most 1 MiB, the frame bound); a
+refusal is a JSON-RPC error whose `data` is the `TraceError` (-32602 for
+`bad_request`, -32000 otherwise). Analyses are never asked over ACP.
+A session this process does not hold is read from its file, read-only.
+
+**Trace mode.** `XBIN_AGENT_MODE=trace`: xbind starts the same program in
+an ended session's sandbox — as a resume would, with no model key and no
+network — to read that session's trace (D78: nothing runs as xbind on the
+person's home). It answers `initialize` (with `_meta.trace`) and the trace
+methods for any session in its state folder, opening the database
+read-only (no engine lock, no migration; a session no longer kept is
+`gone`), answers every other method "method not found", and exits when its
+stdin closes or after 60 s with no request.
 
 ## The frontend: one model, thin views
 

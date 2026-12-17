@@ -2,7 +2,8 @@
  * mobile-screens.js — the xbin app's mobile screens as every writer keeps
  * them (D348; docs/protocol/workspace.md §Mobile screens): the shape of one,
  * its cards' order and sizes, a mobile copy of a web screen, and the layout
- * pref's rules. Pure — no DOM, no fetch — so hack/mobile-screens.test.mjs
+ * pref's rules, and what a card of a tile that is switched off or no longer
+ * in the workspace says (D351). Pure — no DOM, no fetch — so hack/mobile-screens.test.mjs
  * runs it under node beside the frozen v0.3.79 shell. Used by the editor
  * (/vendor/bx-mobile-screen.js), the /xbin/mobile page's store and, by a
  * dynamic import, the scaffold's shell (shell/shell-mobile.js).
@@ -28,6 +29,7 @@
  *     `mobileDrafts` {v: 1, org: {<id>: {tiles, arrange?, baseRev}}}.
  */
 import { GRID, validSpan, validRows } from './xb/card-grid.js';
+import { dateWords } from './tile-delete-words.js'; // (the dates every surface of a delete says: "Wed 23 Dec 2026")
 
 export const MOBILE = 'mobile';
 export const DRAFTS_PREF = 'mobileDrafts';
@@ -82,6 +84,78 @@ export function clampCard(card, range) {
   if (range.onlyAuto) return { span, rows: 'auto' };
   if (card?.rows === 'auto') return { span, rows: range.auto ? 'auto' : range.maxRows };
   return { span, rows: clamp(validRows(card?.rows) ?? range.minRows, range.minRows, range.maxRows) };
+}
+
+// ---- a card's tile: listed, switched off, or no longer in the workspace (D351) ----
+
+/** switchedOff(component) → 'disabled' | 'hidden' | '': a switched-off tile leaves every listing and draws no card; a screen keeps its place. */
+export const switchedOff = (c) => (c?.state === 'disabled' || c?.state === 'hidden' ? c.state : '');
+/** pickable(component) → a tile picker lists it: a tile (not root, not a template), neither offloaded nor switched off (the shell's Open tile rule). */
+export const pickable = (c) => !!c?.path && c.path !== 'root' && !c.template && c.state !== 'offloaded' && c.state !== 'offloaded-full' && !switchedOff(c);
+
+/**
+ * pickRows({components, tiles, recent, q}) → [{path, title, dir, on, recent}]:
+ * the editor's own tile picker (mobile-picker.js) — the recently opened
+ * tiles not on the screen (five at most), then every other pickable one by
+ * what it calls itself; on: its card is on the screen (tiles); q filters by
+ * title and path.
+ */
+export function pickRows({ components, tiles, recent, q } = {}) {
+  const comps = (Array.isArray(components) ? components : []).filter(pickable);
+  const by = new Map(comps.map((c) => [c.path, c]));
+  const on = new Set((Array.isArray(tiles) ? tiles : []).map((t) => t?.path));
+  const base = (p) => p.slice(p.lastIndexOf('/') + 1), dir = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+  const title = (p) => by.get(p)?.title || base(p);
+  const rec = (Array.isArray(recent) ? recent : []).filter((p) => by.has(p) && !on.has(p)).slice(0, 5);
+  const rest = comps.filter((c) => !rec.includes(c.path)).sort((a, b) => title(a.path).localeCompare(title(b.path)));
+  const rows = [...rec.map((p) => ({ path: p, recent: true })), ...rest.map((c) => ({ path: c.path, recent: false }))]
+    .map((r) => ({ ...r, title: title(r.path), dir: dir(r.path), on: on.has(r.path) }));
+  const k = String(q ?? '').trim().toLowerCase();
+  return k ? rows.filter((r) => `${r.title} ${r.path}`.toLowerCase().includes(k)) : rows;
+}
+
+/**
+ * deletedRecord(records, path) → the newest record of GET /tiles/deleted
+ * for path whose tile is held (state "deleted"), or null. Only workspace
+ * admins and the people recorded as the tile's managers get records; an
+ * older xbind none.
+ */
+export function deletedRecord(records, path) {
+  let best = null;
+  for (const r of Array.isArray(records) ? records : []) {
+    if (r?.tile !== path || r.state !== 'deleted') continue;
+    if (!best || Date.parse(r.at) > Date.parse(best.at)) best = r;
+  }
+  return best;
+}
+
+/**
+ * cardKind(component, record) → what a card of the tile is:
+ *   {kind: 'tile'}                       listed: a live card or the default card
+ *   {kind: 'off', state}                 switched off (disabled | hidden): a static card, never a frame
+ *   {kind: 'gone', at?, wipesAt?, wiping?}  no longer a component (deleted, or not readable by
+ *                                        this person); from its deleted record where one is
+ *                                        known: when the delete committed, when its wipe is due
+ *                                        (and whether it runs now: no restore then)
+ */
+export function cardKind(comp, rec = null) {
+  if (comp) { const st = switchedOff(comp); return st ? { kind: 'off', state: st } : { kind: 'tile' }; }
+  if (!rec) return { kind: 'gone' };
+  return { kind: 'gone', at: rec.committed || rec.at || '', wipesAt: rec.wipe?.at || rec.wipesAt || '', wiping: rec.wipe?.state === 'wiping' };
+}
+
+/**
+ * cardWords(kind) → {head, rest, line}: what a card that draws no tile says
+ * — head (drawn strong), then rest (its own punctuation first); line the
+ * two as one sentence. All '' for a listed tile's.
+ */
+export function cardWords(k) {
+  const w = (head, rest) => ({ head, rest, line: head + rest });
+  if (k?.kind === 'off') return w(`Switched off (${k.state})`, ': an admin enables it again in the admin console. Its terminals and agent sessions keep working.');
+  if (k?.kind !== 'gone') return w('', '');
+  const on = dateWords(k.at), until = k.wiping ? '' : dateWords(k.wipesAt);
+  if (!on) return w('No longer in this workspace', ', or not shared with you.');
+  return w('No longer in this workspace', `: deleted on ${on}${until ? `; it can be restored until ${until}` : ''}.`);
 }
 
 // ---- a screen's cards ----

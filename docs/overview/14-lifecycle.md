@@ -464,8 +464,8 @@ finds a delete left open undoes it, and says so (`/alerts` kind
 `tile-delete`). After the commit nothing rolls back.
 
 Until the wipe — due 7 days after the delete, or at once when a workspace
-admin asks (a second typed confirmation); the wipe itself, keys first, is a
-later release's — **restore** puts the tile back in place
+admin asks (a second typed confirmation), later when one postpones it —
+**restore** puts the tile back in place
 (`POST /api/xbin/tiles/deleted/{id}/restore`, an admin or one of the
 managers it had): the reverse moves, its rows, its jobs (on as they were),
 its names, the lifecycle state it had. What was unbound is offered back,
@@ -483,6 +483,55 @@ area, and an act under way on it; system components, the chrome and the
 essential tiles are never deleted. `POST /restore` (a backup's) of a
 deleted tile's path is refused while its record exists and no tile stands
 there: what is held is newer than any backup.
+
+**The wipe (D352).** When a deleted tile's time comes, xbind wipes what
+its record holds, keys first: its backup keys are erased (tombstoned, so
+a restore of one of its archives says why it can't, and the archiver it
+had is asked to drop every version sealed under them), each encrypted
+volume's `gocryptfs.conf` is destroyed, then what the vault's own key
+seals; from that point its data is unreadable whatever else happens.
+Then its files are overwritten where that means something (ext4 or xfs
+on a local spinning disk; never on btrfs, ceph, an overlay, tmpfs or a
+solid-state disk, where the record says why not) and unlinked, both by
+fixed tools in a throwaway sandbox that sees the record's holding root
+alone. One line in `data/deleted/log.jsonl` keeps who deleted it, who or
+what wiped it, when, and what was destroyed how; then the record goes.
+A wipe that was already due when xbind started waits **24 hours** from
+that start, its admins told at once (the owner's decision: someone who
+counted on the week can still restore or postpone it). Each step is
+journaled: a crash goes on forward, a failure is retried and said. Before
+it, a workspace admin downloads the tile's **recovery archive** (a raw
+tar, its data decrypted, optionally an age file encrypted to a
+password); people's partition data is never in it — each person
+downloads their own. docs/protocol/tile-wipe.md §The wipe says what it never
+reaches.
+
+**Where people do it.** In the shell, a tile's menu, **Admin ▸ Delete…**
+(its managers; never offered for the chrome and the essential tiles): a
+dialog that reads the preview first and shows, before anything can be
+typed, why this tile can't be deleted (a system component, a tile holding
+others, an offloaded one, an act under way) or what deleting it does —
+what stops, every binding and grant unbound in both directions by name,
+what is held and until which date, people's data in it (each person
+downloads their own), what is never held. Then the tile's path, typed; the
+red Delete button is never the focused one and never answers Enter. A
+workspace admin may tick *Wipe now instead of in 7 days*, which asks for
+the path a second time below what that destroys. After it the card leaves
+every screen (its place kept, so a restore brings it back where it was)
+and a notice with **Undo** stands for as long as the record does: Undo
+restores the tile and re-applies every binding and grant the delete
+unbound, as the person, saying what couldn't be. The admin console's
+**runtime → deleted tiles** lists every record — tile, who deleted it and
+when, the wipe's date and countdown, its state — with **Restore** (then
+the bindings and grants, ticked, re-applied in one click), **Download…**
+(the recovery archive: an optional password with *Generate*, shown once),
+**Postpone…** and **Wipe now…**; `#deleted=<id>` opens one record. A
+person whose partition a deleted tile holds downloads their own data from
+Your partitions until the wipe. From a terminal: `bx tile delete |
+deleted | restore | wipe | postpone | archive`. **Disable** stays the
+lighter act: the tile leaves the listing, its terminals and agent sessions
+keep working, and it is enabled again from the admin console's components
+list (its *switched off* filter finds it).
 
 ## Scheduled backups (LC-5)
 
@@ -596,7 +645,7 @@ thing to read (or have an agent read) after upgrading the daemon.
 | action | API | CLI |
 |---|---|---|
 | set state | `POST /api/xbin/lifecycle {component, state}` | `bx enable\|disable <c>`, `bx offload <c> [--full]` |
-| delete, restore | `GET /api/xbin/tiles/delete-preview?tile=`, `POST /tiles/delete {tile, confirm}`, `GET /tiles/deleted`, `POST /tiles/deleted/{id}/restore` | — (a later release) |
+| delete, restore | `GET /api/xbin/tiles/delete-preview?tile=`, `POST /tiles/delete {tile, confirm}`, `GET /tiles/deleted`, `POST /tiles/deleted/{id}/restore` | `bx tile delete <c> [--wipe-now]`, `bx tile deleted`, `bx tile restore <id\|c>`, `bx tile wipe\|postpone\|archive <id>` |
 | back up now | `POST /api/xbin/backup {component}` | `bx backup <c>` |
 | list versions | `GET /api/xbin/backups?component=` | `bx backups <c>` |
 | restore | `POST /api/xbin/restore {component, version?, file?}` | `bx restore <c> [--version v] [--file path]` |

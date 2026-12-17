@@ -23,6 +23,7 @@ const ACT = Object.freeze({
   'import.attach': ['branch', 'follow a repository'], 'import.detach': ['branch', 'stop following a repository'],
   'grant.add': ['key', 'let a tile use another'], 'grant.revoke': ['key', 'take a use away'], 'org.share': ['org', 'share a tile with an org'],
   'limits.set': ['cpu', 'raise a limit'], 'access.set': ['person', 'a person’s own access'], 'builtin.update': ['refresh', 'update a builtin'],
+  'tile.disable': ['power', 'switch a tile off'], 'tile.delete': ['trash', 'delete a tile'], // (D353: the person's own act, approved on xbin's red review)
 });
 
 /** The glyph of a tile.create line's template (no template has an icon of its own). */
@@ -60,6 +61,10 @@ export function rowParts(l) {
         ...(str(s.model) ? [{ t: 'chip', part: 'model', text: `model ${s.model}` }] : []),
         ...(str(s.mode) ? [{ t: 'chip', part: 'mode', text: `mode ${s.mode}` }] : []),
         ...(typeof s.asks === 'boolean' ? [{ t: 'chip', part: 'asks', text: s.asks ? 'asks before acting' : 'acts without asking' }] : [])] };
+    }
+    case 'tile.disable': case 'tile.delete': { // the tile it switched off or deleted: the act says the rest (D353)
+      const tile = str(a.tile);
+      return tile ? { tile, els: [] } : null;
     }
     case 'binding.set': case 'binding.remove': {
       const comp = str(a.component), slot = str(a.slot);

@@ -1,0 +1,4 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"xs"},"c":[
+  {"k":"r.0","t":"stat","p":{"label":"Open pull requests","value":"5","delta":"none failing","deltaTone":"ok","action":{"open":"pulls"}}},
+  {"k":"r.1","t":"text","p":{"style":"footnote","tone":"ok","lines":1,"text":"#142 Retry the webhook delivery on a 502"}}
+]}}

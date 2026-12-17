@@ -6,12 +6,15 @@
 //   node native/tools/delegation-words.mjs > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/delegation-words.json
 //   node native/tools/delegation-words.mjs --start-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/start-words.json
 //   node native/tools/delegation-words.mjs --end-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/end-words.json
+//   node native/tools/delegation-words.mjs --danger-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/danger-words.json
 //
 // (the second: web/agent-start-words.js — the start the person picks, a
 // follow-up, a message, a Try again, the rows — for StartWords, D253; the
 // third: an end of the person's sessions, web/agent-end-words.js, and the
 // agent's page's plan card and Dismiss, ws/words.js — EndWords, PageWords,
-// D325 — in a file of its own: the first is at the repository's 1 MiB cap)
+// D325 — in a file of its own: the first is at the repository's 1 MiB cap;
+// the fourth: a plan's lines that disable or delete a tile, D353 — the
+// review's rule and words, web/agent-danger-words.js, DelegationDangerWords)
 //
 // hack/delegation-words.test.mjs fails while the checked-in file differs.
 // Times are said in UTC here and in the Swift test.
@@ -997,6 +1000,42 @@ const waitSets = [
 endWords.waits = waitSets.map((c) => ({ json: c, waitingWords: P.waitingWords(c), ticks: P.planTicks(c),
   items: c.items.map((it) => ({ n: it.n, waitWhat: it.wait ? W.waitWhat(it.wait) : '', result: W.resultOf(it) })) }));
 
+// ---- lines that disable or delete a tile (D353; web/agent-danger-words.js — DelegationDangerWords.swift) ----
+// A plan whose line deletes a tile beside a binding; one that switches two off; one blocked; one an older page drew
+// (decided); the review's rule over what the person gave (nothing, a typo, the path, a tick) — what Apply names, the
+// approve's confirm, whether the red button may be pressed and its words; the Needs-you row; the card's rows (D337).
+// In a file of its own: delegation-words.json is at the repository's 1 MiB cap.
+const DGW = await import(new URL('../../web/agent-danger-words.js', import.meta.url).href);
+const DEL = (n, tile, o = {}) => ({ n, kind: 'tile.delete', args: { tile }, line: `Delete the tile ${tile}`, beforeText: 'a tile, on', afterText: 'deleted: held 7 days, then wiped',
+  effects: ['its backend stops now', `unbinds apps/reports's slot export (bound to ${tile})`, 'held 7 days, then its data is wiped'], why: 'You asked me to remove it.', ...o });
+const OFF = (n, tile, o = {}) => ({ n, kind: 'tile.disable', args: { tile }, line: `Disable the tile ${tile}`, beforeText: 'on, and listed', afterText: 'switched off: not listed, its backend stopped',
+  effects: ['its backend stops now', 'its terminals and agent sessions keep working: that is how it is repaired'], why: 'Pause it for the week.', ...o });
+const DS = (id, items, o = {}) => ({ id, user: 'ana', agent: 'xbin/wsagent', plan: true, session: 'h1', title: 'Tidy up', state: 'proposed', created: t('09:00:00'), expires: '2026-11-23T09:00:00Z', items, ...o });
+const dangerSets = [
+  DS('dg_delete', [DEL(1, 'apps/old'), { n: 2, kind: 'binding.set', args: {}, line: "Bind apps/reports's export to apps/export", beforeText: 'apps/old', afterText: 'apps/export' }]),
+  DS('dg_off', [OFF(1, 'apps/a'), OFF(2, 'apps/b', { warnings: ['PUBLIC: its public hosts stop answering while it is off'] })]),
+  DS('dg_blocked', [DEL(1, 'apps/held', { blocked: 'apps/held holds other tiles (apps/held/x): this version deletes a tile that holds none', effects: [] }), OFF(2, 'apps/c')]),
+  DS('dg_done', [DEL(1, 'apps/old', { result: 'applied', out: { id: 'd20261216T090000Z-0a1b2c3d', tile: 'apps/old', wipesAt: '2026-12-23T09:00:00Z' } }), OFF(2, 'apps/c', { result: 'rejected' })], { state: 'applied' }),
+  DS('dg_asked', [DEL(1, 'apps/old')], { from: 'bob' }),
+];
+const GIVEN = [{}, { 1: 'apps/ol' }, { 1: 'apps/old' }, { 1: 'apps/old', 2: 'apps/b' }, { 1: 'apps/a' }, { 1: 'apps/a', 2: 'apps/b' }, { 2: 'apps/c' }];
+export const dangerWords = {
+  kinds: [...DGW.DANGER_KINDS],
+  words: { band: DGW.DANGER.band, facts: DGW.DANGER.facts, reason: DGW.DANGER.reason, decline: DGW.DANGER.decline, enter: DGW.DANGER.enter, stale: DGW.DANGER.stale, others: [1, 2].map((n) => DGW.DANGER.others(n)) },
+  sets: dangerSets.map((c) => {
+    const ticks = P.planTicks(c), others = ticks.filter((n) => !DGW.isDanger(c.items[n - 1])).length;
+    return { json: c, of: DGW.dangerOf(c).map((it) => it.n), heading: DGW.DANGER.heading(c), need: DGW.DANGER.need(c), planNeed: P.planNeed(c), ticks,
+      lines: c.items.map((it) => ({ danger: DGW.isDanger(it), tile: DGW.dangerTile(it), verb: DGW.DANGER.verb(it), type: DGW.isDanger(it) ? DGW.DANGER.type(it) : '', tick: DGW.isDanger(it) ? DGW.DANGER.tick(it) : '',
+        stays: DGW.isDanger(it) ? DGW.DANGER.stays(it) : '', text: DGW.dangerText(it), tag: W.kindTag(it.kind), known: P.knownKind(it.kind), state: P.lineState(it), result: W.resultOf(it) })),
+      given: GIVEN.map((g) => ({ given: g, chosen: DGW.dangerChosen(c, ticks, g), body: DGW.dangerBody(c, g), armed: DGW.dangerArmed(c, g), button: DGW.DANGER.button(c, g, others),
+        confirmed: c.items.map((it) => DGW.dangerConfirmed(it, g[it.n])) })),
+      rows: SW.batch({ changesets: [c] }, NOW).map((r) => ({ title: r.title, danger: r.danger || '', parts: r.parts })) };
+  }),
+  // the card's rows on the agent's page (D337): a deleted tile and one switched off
+  cards: [{ id: 1, kind: 'changeset', state: 'applied', plan: true, lines: [{ n: 1, kind: 'tile.delete', line: 'Delete the tile apps/old', result: 'applied', args: { tile: 'apps/old' } },
+    { n: 2, kind: 'tile.disable', line: 'Disable the tile apps/c', result: 'rejected', args: { tile: 'apps/c' } }] }].map((r) => ({ json: r, rows: PR.planRows(r) })),
+};
+
 // ---- the app's Debug demo (-XbinAgentDemo <state>, native/AGENTS.md): the same corpus, as xbind would answer it ----
 //
 //   node native/tools/delegation-words.mjs --demo-swift > native/ios/App/Model/AgentDemoData.swift
@@ -1073,7 +1112,7 @@ export function demoSwift() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const which = process.argv.includes('--start-words') ? startWords : process.argv.includes('--end-words') ? endWords : out;
+  const which = process.argv.includes('--start-words') ? startWords : process.argv.includes('--end-words') ? endWords : process.argv.includes('--danger-words') ? dangerWords : out;
   process.stdout.write(process.argv.includes('--demo-swift') ? demoSwift() : `${JSON.stringify(which, null, 1)}\n`);
 }
 export default out;

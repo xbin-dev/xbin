@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/deployments"
 	"github.com/xbin-dev/xbin/internal/inbox"
 	"github.com/xbin-dev/xbin/internal/push"
@@ -107,6 +108,12 @@ func (st *State) setupPush(srv *server.Server) error {
 		// wipe notice to each person whose partition went (F13a)
 		st.Broker.SetPartitionPush(ps.Notice)
 		st.Broker.SetPartitionNotice(ps.NoticeAbout) // …each the person's inbox row about its tile (D347)
+		// a deleted tile's notices: at the delete, a day before its wipe, a
+		// wipe that waits 24 hours after a start, a failure, the wipe (D352)
+		st.Broker.SetTileNotices(func(n broker.TileNotice) {
+			ps.XbinNotice(push.XbinNote{User: n.User, Tile: n.Tile, Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link,
+				Collapse: n.Ref, Group: &inbox.Group{Key: n.Group, Title: n.GroupTitle}, Important: n.Important, Needs: n.Needs})
+		}, ps.ResolveXbinGroup)
 		if ib != nil {
 			st.Broker.Features = func() []string { return []string{inbox.Feature} } // GET /whoami → features
 		}

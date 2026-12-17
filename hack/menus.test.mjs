@@ -8,7 +8,7 @@
 // tile deployments line (absent in the zero state).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canvasMenuItems, openTileItems, tileMenuItems, offloaded, hidden, unlisted, shownTiles, keepUnlisted, disableQuestion,
+import { canvasMenuItems, openTileItems, tileMenuItems, offloaded, hidden, unlisted, shownTiles, keepUnlisted, disableQuestion, deletable,
   useDeployLookup, deploySummary, deployHint, deployCheckpoint, deployFailed,
   deployNames, shownDeployment, deployMenu } from '../workspace-template/shell/menus.js';
 
@@ -186,7 +186,7 @@ test('tile menu: the admin block per lifecycle state', () => {
   const admin = { canAdminTile: () => true };
   const { a, calls } = spy();
   const enabled = tileMenuItems('apps/a', state(admin), a);
-  assert.deepEqual(adminLines(enabled), ['Disable', '<sep>',
+  assert.deepEqual(adminLines(enabled), ['Disable', 'Delete…', '<sep>',
     'Access…', 'Runtime…', 'Vault…', 'Roles & grants…', 'Interfaces…', 'Backup…', 'Cron…']);
   assertInOrder(enabled, ['Open full page', '<sep>', '<header>', 'New screen', '<sep>', 'Admin'], 'Admin ▸ is last, under the workspace section');
   assert.equal(labels(enabled).at(-1), 'Admin');
@@ -194,7 +194,8 @@ test('tile menu: the admin block per lifecycle state', () => {
   assert.equal(adminLine(enabled, 'Disable').danger, true);
   adminLine(enabled, 'Disable').action();
   adminLine(enabled, 'Interfaces…').action();
-  assert.deepEqual(calls.filter((c) => c[0] !== 'confirm'), [['lifecycle', 'apps/a', 'disabled'], ['openAdminWin', 'apps/a', 'interfaces']]);
+  adminLine(enabled, 'Delete…').action();
+  assert.deepEqual(calls.filter((c) => c[0] !== 'confirm'), [['lifecycle', 'apps/a', 'disabled'], ['openAdminWin', 'apps/a', 'interfaces'], ['deleteTile', 'apps/a']]);
   assert.deepEqual(calls.filter((c) => c[0] === 'confirm'), [['confirm', disableQuestion('apps/a')]], 'Disable asks first, in the owner\'s words');
   assert.match(disableQuestion('apps/a'), /stops now.*leaves everyone's screens.*admin console.*terminals and agent sessions keep working/);
   assert.equal(adminLine(enabled, 'Hide'), undefined, 'Hide is offered no more: Disable takes a tile out of every listing');
@@ -269,7 +270,7 @@ test('tile menu: the deployments line from the summary', () => {
   assert.equal(live.hint, 'main follows the work tree');
   const admin = tileMenuItems('apps/a', state({ components: withSummary(pinnedSum), deployState: () => undefined, canAdminTile: () => true }), a);
   assertInOrder(admin, ['Open full page', DEP, '<sep>', '<header>', 'Open tile', 'Admin'], 'among the tile\'s own lines, before the workspace section and Admin');
-  assert.deepEqual(adminLines(admin), ['Disable', '<sep>', 'Access…', 'Runtime…', 'Vault…', 'Roles & grants…', 'Interfaces…', 'Backup…', 'Cron…']);
+  assert.deepEqual(adminLines(admin), ['Disable', 'Delete…', '<sep>', 'Access…', 'Runtime…', 'Vault…', 'Roles & grants…', 'Interfaces…', 'Backup…', 'Cron…']);
 });
 
 // covers 10-ux §7 — once the state is loaded it decides: the checkpoint in
@@ -460,4 +461,42 @@ test('switched-off tiles: unlisted, not drawn, kept in the screen', () => {
   // enabled again: the card is drawn where it was
   const back = comps.map((c) => (c.path === 'apps/f' ? { ...c, state: 'enabled' } : c));
   assert.deepEqual(shownTiles(next, back).map((o) => [o.path, o.x]), [['apps/a', 4], ['apps/f', 24]]);
+});
+
+// covers D351 (phase 3, the surfaces) — Admin ▸ Delete…: a danger line
+// under Disable/Enable in every lifecycle state, firing deleteTile(path)
+// with no question of its own (the dialog shows the plan and asks for the
+// path typed); never for the chrome and the essential tiles; absent when
+// the shell has no deleteTile (an older shell's actions).
+test('tile menu: Admin ▸ Delete…', () => {
+  const admin = { canAdminTile: () => true };
+  const { a, calls } = spy();
+  for (const p of ['apps/a', 'apps/f', 'apps/c', 'apps/d']) {
+    const line = adminLine(tileMenuItems(p, state(admin), a), 'Delete…');
+    assert.ok(line, `${p}: Delete… offered`);
+    assert.equal(line.danger, true);
+    assert.equal(line.icon, 'trash');
+  }
+  adminLine(tileMenuItems('apps/a', state(admin), a), 'Delete…').action();
+  assert.deepEqual(calls, [['deleteTile', 'apps/a']], 'no confirm of its own: the dialog asks');
+  for (const p of ['root', 'shell', 'tiles/admin', 'tiles/organisations']) {
+    assert.equal(deletable(p), false, `${p} is never deleted`);
+    assert.equal(adminLine(tileMenuItems(p, state(admin), a), 'Delete…'), undefined, `${p}: no Delete…`);
+  }
+  assert.equal(deletable('xbin/wsagent'), true, 'a system component is asked: the dialog says why it is refused');
+  const older = new Proxy({}, { get: (_, k) => (k === 'deleteTile' ? undefined : () => true) }); // an older shell's actions
+  assert.equal(adminLine(tileMenuItems('apps/a', state(admin), older), 'Delete…'), undefined, 'no deleteTile action: no line');
+  assert.equal(adminLines(tileMenuItems('apps/a', state(), a)), null, 'a non-manager has no Admin row at all');
+});
+
+// covers D351 — a deleted tile (the shell's gone set) is drawn on no screen
+// and keeps its place: a restore brings the card back where it was.
+test('shownTiles / keepUnlisted: deleted tiles keep their place', () => {
+  const tiles = [{ path: 'apps/a', x: 0 }, { path: 'apps/gone', x: 4 }, { path: 'apps/f', x: 8 }];
+  const gone = new Set(['apps/gone']);
+  assert.deepEqual(shownTiles(tiles, comps, gone).map((o) => o.path), ['apps/a'], 'neither the deleted nor the disabled one is drawn');
+  assert.deepEqual(shownTiles(tiles, comps).map((o) => o.path), ['apps/a', 'apps/gone'], 'without the gone set, as before');
+  const kept = keepUnlisted([{ path: 'apps/a', x: 2 }], tiles, comps, gone);
+  assert.deepEqual(kept.map((o) => o.path), ['apps/a', 'apps/gone', 'apps/f'], 'a move of another card keeps the deleted one');
+  assert.equal(kept.find((o) => o.path === 'apps/gone').x, 4, 'in its place');
 });

@@ -223,7 +223,8 @@ test('the model has no lit and no DOM; the native view imports the model and the
     assert.doesNotMatch(src, /lit-all|\bdocument\.|\bwindow\.|\b(alert|confirm|prompt)\(/, `model/${f}: no lit, no DOM, no dialogs`);
   }
   const files = ['native.js', 'native-features.js', ...readdirSync(TPL + 'native').map((f) => 'native/' + f)];
-  const allowed = (spec) => spec === '/vendor/xb-native.js' || /^(model|native)\//.test(spec);
+  // /vendor/bx-kit.js: the card's kept answers (cachedApi, peekCached — D350), plain functions, no view
+  const allowed = (spec) => spec === '/vendor/xb-native.js' || spec === '/vendor/bx-kit.js' || /^(model|native)\//.test(spec);
   for (const f of files) {
     const src = strip(readFileSync(TPL + f, 'utf8'));
     assert.doesNotMatch(src, /lit-all|\b(document|window)\.|\b(alert|confirm|prompt)\(|innerHTML|querySelector/, `${f}: no lit, no DOM`);
@@ -400,4 +401,20 @@ test('native: an operator sees who may use a sandbox, and changes nothing about 
   assert.ok(who && find(who, { t: 'row', p: { title: 'Here', detail: 'everyone its consumer serves' } }) && find(who, { t: 'row', p: { title: 'apps/agent' } }));
   assert.equal(find(op, { t: 'button', p: { label: 'Share' } }), null);
   assert.equal(find(op, { t: 'button', p: { label: 'Stop sharing' } }), null);
+});
+
+test('native: its addresses — one of yours, the images, the new sandbox sheet (the card\'s inner screens)', async () => {
+  const r = await run(SEED, [
+    { navigate: '#mine=sb-own' }, { snapshot: 'own' },
+    { navigate: '#images' }, { snapshot: 'images' },
+    { navigate: '#new' }, { snapshot: 'new' },
+    { navigate: '#elsewhere' },
+  ]);
+  assert.equal(topScreen(r.snapshots.own).p.title, 'mine', '#mine=<id>: that sandbox over Yours');
+  const images = find(r.snapshots.images, { t: 'screen', p: { title: 'Coding sandboxes' } });
+  assert.equal(find(images, { t: 'picker', p: { label: 'Show' } }).p.value, 'images');
+  assert.equal(topScreen(r.snapshots.images).p.title, 'Coding sandboxes', 'a tab: nothing pushed over it');
+  assert.equal(find(r.snapshots.new, { t: 'sheet', p: { title: 'New sandbox' } }).p.open, true, '#new: the new sandbox sheet');
+  assert.equal(find(r.snapshots.new, { t: 'picker', p: { label: 'Show' } }).p.value, 'mine');
+  assert.equal(find(r.tree, { t: 'sheet', p: { title: 'New sandbox' } }).p.open, true, 'an unknown address leaves the view where it is');
 });

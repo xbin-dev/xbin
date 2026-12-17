@@ -1,0 +1,1069 @@
+{
+ "kinds": [
+  "tile.disable",
+  "tile.delete"
+ ],
+ "words": {
+  "band": "DANGER",
+  "facts": "What xbin says this does",
+  "reason": "The agent’s reason — not checked by xbin",
+  "decline": "Decline",
+  "enter": "Enter declines. Nothing is deleted or switched off until you confirm the line and press its red button.",
+  "stale": "What this line does changed since your agent proposed it: xbin shows it as it is now. Read it again, and confirm it again.",
+  "others": [
+   "Apply 1 other change — not this",
+   "Apply 2 other changes — not this"
+  ]
+ },
+ "sets": [
+  {
+   "json": {
+    "id": "dg_delete",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Tidy up",
+    "state": "proposed",
+    "created": "2026-11-16T09:00:00Z",
+    "expires": "2026-11-23T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.delete",
+      "args": {
+       "tile": "apps/old"
+      },
+      "line": "Delete the tile apps/old",
+      "beforeText": "a tile, on",
+      "afterText": "deleted: held 7 days, then wiped",
+      "effects": [
+       "its backend stops now",
+       "unbinds apps/reports's slot export (bound to apps/old)",
+       "held 7 days, then its data is wiped"
+      ],
+      "why": "You asked me to remove it."
+     },
+     {
+      "n": 2,
+      "kind": "binding.set",
+      "args": {},
+      "line": "Bind apps/reports's export to apps/export",
+      "beforeText": "apps/old",
+      "afterText": "apps/export"
+     }
+    ]
+   },
+   "of": [
+    1
+   ],
+   "heading": "The workspace agent wants to DELETE the tile apps/old",
+   "need": "Your agent wants to delete the tile apps/old",
+   "planNeed": {
+    "danger": "delete",
+    "title": "Your agent wants to delete the tile apps/old",
+    "note": ""
+   },
+   "ticks": [
+    2
+   ],
+   "lines": [
+    {
+     "danger": true,
+     "tile": "apps/old",
+     "verb": "DELETE",
+     "type": "Type apps/old to delete it",
+     "tick": "Yes, disable apps/old",
+     "stays": "It is held for 7 days after you delete it: until then a workspace admin or its managers restore it — the admin console’s Deleted tiles, or bx tile restore.",
+     "text": "",
+     "tag": "delete",
+     "known": true,
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "danger": false,
+     "tile": "",
+     "verb": "",
+     "type": "",
+     "tick": "",
+     "stays": "",
+     "text": "",
+     "tag": "binding",
+     "known": true,
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    }
+   ],
+   "given": [
+    {
+     "given": {},
+     "chosen": [
+      2
+     ],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/old, and apply 1 other change",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/ol"
+     },
+     "chosen": [
+      2
+     ],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/old, and apply 1 other change",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old"
+     },
+     "chosen": [
+      1,
+      2
+     ],
+     "body": {
+      "1": "apps/old"
+     },
+     "armed": true,
+     "button": "Delete apps/old, and apply 1 other change",
+     "confirmed": [
+      true,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old",
+      "2": "apps/b"
+     },
+     "chosen": [
+      1,
+      2
+     ],
+     "body": {
+      "1": "apps/old"
+     },
+     "armed": true,
+     "button": "Delete apps/old, and apply 1 other change",
+     "confirmed": [
+      true,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a"
+     },
+     "chosen": [
+      2
+     ],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/old, and apply 1 other change",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a",
+      "2": "apps/b"
+     },
+     "chosen": [
+      2
+     ],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/old, and apply 1 other change",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "2": "apps/c"
+     },
+     "chosen": [
+      2
+     ],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/old, and apply 1 other change",
+     "confirmed": [
+      false,
+      false
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "title": "Your agent wants to delete the tile apps/old",
+     "danger": "delete",
+     "parts": [
+      "expires in 6 days"
+     ]
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "dg_off",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Tidy up",
+    "state": "proposed",
+    "created": "2026-11-16T09:00:00Z",
+    "expires": "2026-11-23T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.disable",
+      "args": {
+       "tile": "apps/a"
+      },
+      "line": "Disable the tile apps/a",
+      "beforeText": "on, and listed",
+      "afterText": "switched off: not listed, its backend stopped",
+      "effects": [
+       "its backend stops now",
+       "its terminals and agent sessions keep working: that is how it is repaired"
+      ],
+      "why": "Pause it for the week."
+     },
+     {
+      "n": 2,
+      "kind": "tile.disable",
+      "args": {
+       "tile": "apps/b"
+      },
+      "line": "Disable the tile apps/b",
+      "beforeText": "on, and listed",
+      "afterText": "switched off: not listed, its backend stopped",
+      "effects": [
+       "its backend stops now",
+       "its terminals and agent sessions keep working: that is how it is repaired"
+      ],
+      "why": "Pause it for the week.",
+      "warnings": [
+       "PUBLIC: its public hosts stop answering while it is off"
+      ]
+     }
+    ]
+   },
+   "of": [
+    1,
+    2
+   ],
+   "heading": "The workspace agent wants to DISABLE the tile apps/a — and 1 more tile",
+   "need": "Your agent wants to disable the tile apps/a (and 1 more tile)",
+   "planNeed": {
+    "danger": "disable",
+    "title": "Your agent wants to disable the tile apps/a (and 1 more tile)",
+    "note": "1 has a warning"
+   },
+   "ticks": [],
+   "lines": [
+    {
+     "danger": true,
+     "tile": "apps/a",
+     "verb": "DISABLE",
+     "type": "Type apps/a to delete it",
+     "tick": "Yes, disable apps/a",
+     "stays": "Nothing is deleted or unbound: a workspace admin turns it back on in the admin console.",
+     "text": "",
+     "tag": "disable",
+     "known": true,
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "danger": true,
+     "tile": "apps/b",
+     "verb": "DISABLE",
+     "type": "Type apps/b to delete it",
+     "tick": "Yes, disable apps/b",
+     "stays": "Nothing is deleted or unbound: a workspace admin turns it back on in the admin console.",
+     "text": "",
+     "tag": "disable",
+     "known": true,
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    }
+   ],
+   "given": [
+    {
+     "given": {},
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Disable apps/a",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/ol"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Disable apps/a",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Disable apps/a",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old",
+      "2": "apps/b"
+     },
+     "chosen": [
+      2
+     ],
+     "body": {
+      "2": "apps/b"
+     },
+     "armed": true,
+     "button": "Disable apps/b",
+     "confirmed": [
+      false,
+      true
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a"
+     },
+     "chosen": [
+      1
+     ],
+     "body": {
+      "1": "apps/a"
+     },
+     "armed": true,
+     "button": "Disable apps/a",
+     "confirmed": [
+      true,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a",
+      "2": "apps/b"
+     },
+     "chosen": [
+      1,
+      2
+     ],
+     "body": {
+      "1": "apps/a",
+      "2": "apps/b"
+     },
+     "armed": true,
+     "button": "Disable apps/a and apps/b",
+     "confirmed": [
+      true,
+      true
+     ]
+    },
+    {
+     "given": {
+      "2": "apps/c"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Disable apps/a",
+     "confirmed": [
+      false,
+      false
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "title": "Your agent wants to disable the tile apps/a (and 1 more tile)",
+     "danger": "disable",
+     "parts": [
+      "1 has a warning",
+      "expires in 6 days"
+     ]
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "dg_blocked",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Tidy up",
+    "state": "proposed",
+    "created": "2026-11-16T09:00:00Z",
+    "expires": "2026-11-23T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.delete",
+      "args": {
+       "tile": "apps/held"
+      },
+      "line": "Delete the tile apps/held",
+      "beforeText": "a tile, on",
+      "afterText": "deleted: held 7 days, then wiped",
+      "effects": [],
+      "why": "You asked me to remove it.",
+      "blocked": "apps/held holds other tiles (apps/held/x): this version deletes a tile that holds none"
+     },
+     {
+      "n": 2,
+      "kind": "tile.disable",
+      "args": {
+       "tile": "apps/c"
+      },
+      "line": "Disable the tile apps/c",
+      "beforeText": "on, and listed",
+      "afterText": "switched off: not listed, its backend stopped",
+      "effects": [
+       "its backend stops now",
+       "its terminals and agent sessions keep working: that is how it is repaired"
+      ],
+      "why": "Pause it for the week."
+     }
+    ]
+   },
+   "of": [
+    1,
+    2
+   ],
+   "heading": "The workspace agent wants to DELETE the tile apps/held — and 1 more tile",
+   "need": "Your agent wants to delete the tile apps/held (and 1 more tile)",
+   "planNeed": {
+    "danger": "delete",
+    "title": "Your agent wants to delete the tile apps/held (and 1 more tile)",
+    "note": ""
+   },
+   "ticks": [],
+   "lines": [
+    {
+     "danger": true,
+     "tile": "apps/held",
+     "verb": "DELETE",
+     "type": "Type apps/held to delete it",
+     "tick": "Yes, disable apps/held",
+     "stays": "It is held for 7 days after you delete it: until then a workspace admin or its managers restore it — the admin console’s Deleted tiles, or bx tile restore.",
+     "text": "",
+     "tag": "delete",
+     "known": true,
+     "state": "blocked",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    },
+    {
+     "danger": true,
+     "tile": "apps/c",
+     "verb": "DISABLE",
+     "type": "Type apps/c to delete it",
+     "tick": "Yes, disable apps/c",
+     "stays": "Nothing is deleted or unbound: a workspace admin turns it back on in the admin console.",
+     "text": "",
+     "tag": "disable",
+     "known": true,
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    }
+   ],
+   "given": [
+    {
+     "given": {},
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/held",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/ol"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/held",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/held",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old",
+      "2": "apps/b"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/held",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/held",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a",
+      "2": "apps/b"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "Delete apps/held",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "2": "apps/c"
+     },
+     "chosen": [
+      2
+     ],
+     "body": {
+      "2": "apps/c"
+     },
+     "armed": true,
+     "button": "Disable apps/c",
+     "confirmed": [
+      false,
+      true
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "title": "Your agent wants to delete the tile apps/held (and 1 more tile)",
+     "danger": "delete",
+     "parts": [
+      "1 can't be applied",
+      "expires in 6 days"
+     ]
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "dg_done",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Tidy up",
+    "state": "applied",
+    "created": "2026-11-16T09:00:00Z",
+    "expires": "2026-11-23T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.delete",
+      "args": {
+       "tile": "apps/old"
+      },
+      "line": "Delete the tile apps/old",
+      "beforeText": "a tile, on",
+      "afterText": "deleted: held 7 days, then wiped",
+      "effects": [
+       "its backend stops now",
+       "unbinds apps/reports's slot export (bound to apps/old)",
+       "held 7 days, then its data is wiped"
+      ],
+      "why": "You asked me to remove it.",
+      "result": "applied",
+      "out": {
+       "id": "d20261216T090000Z-0a1b2c3d",
+       "tile": "apps/old",
+       "wipesAt": "2026-12-23T09:00:00Z"
+      }
+     },
+     {
+      "n": 2,
+      "kind": "tile.disable",
+      "args": {
+       "tile": "apps/c"
+      },
+      "line": "Disable the tile apps/c",
+      "beforeText": "on, and listed",
+      "afterText": "switched off: not listed, its backend stopped",
+      "effects": [
+       "its backend stops now",
+       "its terminals and agent sessions keep working: that is how it is repaired"
+      ],
+      "why": "Pause it for the week.",
+      "result": "rejected"
+     }
+    ]
+   },
+   "of": [],
+   "heading": "",
+   "need": "",
+   "planNeed": {
+    "danger": "",
+    "title": "A plan of 2 changes",
+    "note": ""
+   },
+   "ticks": [],
+   "lines": [
+    {
+     "danger": true,
+     "tile": "apps/old",
+     "verb": "DELETE",
+     "type": "Type apps/old to delete it",
+     "tick": "Yes, disable apps/old",
+     "stays": "It is held for 7 days after you delete it: until then a workspace admin or its managers restore it — the admin console’s Deleted tiles, or bx tile restore.",
+     "text": "Deleted. It is held until 2026-12-23 09:00 UTC; until then a workspace admin or its managers restore it: the admin console’s Deleted tiles, or bx tile restore d20261216T090000Z-0a1b2c3d.",
+     "tag": "delete",
+     "known": true,
+     "state": "decided",
+     "result": {
+      "word": "applied",
+      "icon": "ok",
+      "tone": "ok",
+      "text": ""
+     }
+    },
+    {
+     "danger": true,
+     "tile": "apps/c",
+     "verb": "DISABLE",
+     "type": "Type apps/c to delete it",
+     "tick": "Yes, disable apps/c",
+     "stays": "Nothing is deleted or unbound: a workspace admin turns it back on in the admin console.",
+     "text": "",
+     "tag": "disable",
+     "known": true,
+     "state": "decided",
+     "result": {
+      "word": "left out by you",
+      "icon": "minus",
+      "tone": "",
+      "text": ""
+     }
+    }
+   ],
+   "given": [
+    {
+     "given": {},
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/ol"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      true,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old",
+      "2": "apps/b"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      true,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a",
+      "2": "apps/b"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false,
+      false
+     ]
+    },
+    {
+     "given": {
+      "2": "apps/c"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false,
+      true
+     ]
+    }
+   ],
+   "rows": []
+  },
+  {
+   "json": {
+    "id": "dg_asked",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Tidy up",
+    "state": "proposed",
+    "created": "2026-11-16T09:00:00Z",
+    "expires": "2026-11-23T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "tile.delete",
+      "args": {
+       "tile": "apps/old"
+      },
+      "line": "Delete the tile apps/old",
+      "beforeText": "a tile, on",
+      "afterText": "deleted: held 7 days, then wiped",
+      "effects": [
+       "its backend stops now",
+       "unbinds apps/reports's slot export (bound to apps/old)",
+       "held 7 days, then its data is wiped"
+      ],
+      "why": "You asked me to remove it."
+     }
+    ],
+    "from": "bob"
+   },
+   "of": [],
+   "heading": "",
+   "need": "",
+   "planNeed": {
+    "danger": "",
+    "title": "bob asks for 1 admin change",
+    "note": ""
+   },
+   "ticks": [],
+   "lines": [
+    {
+     "danger": true,
+     "tile": "apps/old",
+     "verb": "DELETE",
+     "type": "Type apps/old to delete it",
+     "tick": "Yes, disable apps/old",
+     "stays": "It is held for 7 days after you delete it: until then a workspace admin or its managers restore it — the admin console’s Deleted tiles, or bx tile restore.",
+     "text": "",
+     "tag": "delete",
+     "known": true,
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     }
+    }
+   ],
+   "given": [
+    {
+     "given": {},
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/ol"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      true
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/old",
+      "2": "apps/b"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      true
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false
+     ]
+    },
+    {
+     "given": {
+      "1": "apps/a",
+      "2": "apps/b"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false
+     ]
+    },
+    {
+     "given": {
+      "2": "apps/c"
+     },
+     "chosen": [],
+     "body": {},
+     "armed": false,
+     "button": "",
+     "confirmed": [
+      false
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "title": "bob asks for 1 admin change",
+     "danger": "",
+     "parts": [
+      "expires in 6 days"
+     ]
+    }
+   ]
+  }
+ ],
+ "cards": [
+  {
+   "json": {
+    "id": 1,
+    "kind": "changeset",
+    "state": "applied",
+    "plan": true,
+    "lines": [
+     {
+      "n": 1,
+      "kind": "tile.delete",
+      "line": "Delete the tile apps/old",
+      "result": "applied",
+      "args": {
+       "tile": "apps/old"
+      }
+     },
+     {
+      "n": 2,
+      "kind": "tile.disable",
+      "line": "Disable the tile apps/c",
+      "result": "rejected",
+      "args": {
+       "tile": "apps/c"
+      }
+     }
+    ]
+   },
+   "rows": [
+    {
+     "n": 1,
+     "kind": "tile.delete",
+     "result": "applied",
+     "shape": "parts",
+     "act": {
+      "glyph": "trash",
+      "label": "delete a tile"
+     },
+     "tile": "apps/old",
+     "els": [],
+     "text": "",
+     "status": {
+      "glyph": "check",
+      "tone": "ok",
+      "word": "Applied"
+     },
+     "subs": [],
+     "open": false
+    },
+    {
+     "n": 2,
+     "kind": "tile.disable",
+     "result": "rejected",
+     "shape": "parts",
+     "act": {
+      "glyph": "power",
+      "label": "switch a tile off"
+     },
+     "tile": "apps/c",
+     "els": [],
+     "text": "",
+     "status": {
+      "glyph": "xmark",
+      "tone": "",
+      "word": "Left out"
+     },
+     "subs": [],
+     "open": false
+    }
+   ]
+  }
+ ]
+}

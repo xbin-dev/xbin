@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -250,12 +251,50 @@ const LogFile = "log.jsonl"
 
 // LogLine is one line of the area's log.
 type LogLine struct {
-	Op   string    `json:"op"` // deleted | rolled-back | restored | restore-rolled-back
+	Op   string    `json:"op"` // deleted | rolled-back | restored | restore-rolled-back | wiped
 	ID   string    `json:"id"`
 	Tile string    `json:"tile"`
-	By   Who       `json:"by"`
+	By   Who       `json:"by"` // a wipe's: who asked it at once, or {via: "schedule"}
 	At   time.Time `json:"at"`
 	Note string    `json:"note,omitempty"`
+	// A wipe's line (D352): who deleted the tile and when, when the wipe
+	// began, what each step destroyed and how, and what overwriting meant
+	// on each holding root.
+	Deleted   *Who      `json:"deleted,omitempty"`
+	Began     time.Time `json:"began,omitzero"`
+	Destroyed []string  `json:"destroyed,omitempty"`
+	Shred     []Shred   `json:"shred,omitempty"`
+}
+
+// logTail bounds what Logged reads of the log: its end, where a line a run
+// cut short just wrote is.
+const logTail = 256 << 10
+
+// Logged reports whether the log's end holds a line of op for record id
+// (a wipe's line is written once, even when a crash came between writing
+// it and noting it written).
+func (a *Area) Logged(op, id string) bool {
+	f, err := openNoFollow(filepath.Join(a.Root, filepath.FromSlash(Dir), LogFile))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	off := max(fi.Size()-logTail, 0)
+	buf := make([]byte, fi.Size()-off)
+	if _, err := f.ReadAt(buf, off); err != nil && !errors.Is(err, io.EOF) {
+		return false
+	}
+	for _, line := range strings.Split(string(buf), "\n") {
+		var l LogLine
+		if json.Unmarshal([]byte(line), &l) == nil && l.Op == op && l.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // Log appends l to the area's log (synced).
