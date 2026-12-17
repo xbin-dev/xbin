@@ -20,7 +20,11 @@ import XbinCore
 @Observable
 final class NativeRuntimePool {
     static let shared = NativeRuntimePool()
-    static let capacity = 6
+    /// Six on a phone (its screen shows four to six cards at once); twelve on
+    /// an iPad, whose screen shows nine or more — with six, the cards past
+    /// the sixth were evicted as they came on screen and one with no kept
+    /// copy said only what a tap does (ipad1, 2026-12-17).
+    static let capacity = UIDevice.current.userInterfaceIdiom == .pad ? 12 : 6
     /// After a runtime failed, how long a card waits before starting it
     /// again (opening the tile always tries).
     static let failureBackoff: TimeInterval = 600
