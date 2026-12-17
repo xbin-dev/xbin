@@ -29,7 +29,9 @@ func TestWsDangerWords(t *testing.T) {
 	applied := del
 	applied.Result, applied.Out = "applied", json.RawMessage(`{"id":"d20261216T090000Z-0a1b2c3d","tile":"apps/old","wipesAt":"2026-12-23T09:00:00Z"}`)
 	if got := wsDangerOutcome(applied); !strings.Contains(got, "deleted, as your person") || !strings.Contains(got, "on 23 Dec 2026, 09:00 UTC") ||
-		!strings.Contains(got, "bx tile restore d20261216T090000Z-0a1b2c3d") || !strings.Contains(got, "Deleted tiles") {
+		!strings.Contains(got, "bx tile restore d20261216T090000Z-0a1b2c3d") || !strings.Contains(got, "Deleted tiles") ||
+		// the person's own way back first: the admin console is a workspace admin's alone
+		!strings.Contains(got, "by your person with Undo on the notice") || !strings.Contains(got, "or by a workspace admin from the admin console") {
 		t.Errorf("an applied delete: %s", got)
 	}
 	off.Result = "applied"
