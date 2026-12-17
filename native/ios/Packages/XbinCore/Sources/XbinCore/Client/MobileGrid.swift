@@ -31,8 +31,10 @@ public enum MobileGrid {
     public static let inset: Double = 8
     /// The card's title bar (the app's, never the tile's).
     public static let titleBar: Double = 28
-    /// Rows an `auto` card takes until its content is measured.
-    public static let autoRowsGuess = 4
+    /// An `auto` card's rows until it is measured: the most an `auto` card
+    /// takes (8, the box XbinCardGrid tells its tile — content budgeted for
+    /// it fits; D350).
+    public static let autoRowsGuess = 8
     /// The default rows of a card when nothing says otherwise.
     public static let defaultRows = 3
 

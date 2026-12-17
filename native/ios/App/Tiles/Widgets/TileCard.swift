@@ -76,7 +76,9 @@ struct TileCard: View {
             } else {
                 defaultBody
             }
-        } else if let rt = live, rt.widgetModel.root != nil, !Self.holdsKept(rt, kept: kept, tile: tile.path, in: workspace) {
+        } else if let rt = live, rt.widgetModel.root != nil || rt.widgetCardState != nil,
+                  !Self.holdsKept(rt, kept: kept, tile: tile.path, in: workspace) {
+            // (a card state over an empty tree too: `empty`, D350)
             XbinTreeView(model: rt.widgetModel,
                          services: services(refresh: { [weak rt] in rt?.call(.refresh("action")) }, base: rt.widgetServices),
                          options: XbinRenderOptions(card: box, live: true))

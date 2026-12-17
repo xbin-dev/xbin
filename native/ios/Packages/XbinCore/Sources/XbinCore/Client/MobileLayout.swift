@@ -23,10 +23,11 @@ import Foundation
 // Every edit works on the stored JSON (read fresh), so what another client
 // wrote — drafts, recents, the sidebar, a newer app's fields — stays.
 
-/// What a placed card stands for now (D348): its tile, listed and running;
-/// switched off in the workspace (disabled, hidden, archived) — drawn as a
-/// static card that never loads its code; or gone (or not shared with the
-/// person) — drawn saying so.
+/// What a placed card stands for now (D348, D351; the web's `cardKind`,
+/// web/mobile-screens.js): its tile; switched off in the workspace
+/// (`disabled` or `hidden`) — drawn as a static card that never loads its
+/// code; or no longer in the workspace (deleted, or not readable by the
+/// person) — drawn saying so. The screen keeps the card's place either way.
 public enum MobileCardKind: Sendable, Equatable {
     case tile(TileInfo)
     case switchedOff(TileInfo)
@@ -34,15 +35,20 @@ public enum MobileCardKind: Sendable, Equatable {
 
     public init(path: String, catalog: Catalog) {
         guard let t = catalog[path] else { self = .gone; return }
-        self = t.isListed ? .tile(t) : .switchedOff(t)
+        self = Self.isSwitchedOff(t) ? .switchedOff(t) : .tile(t)
     }
 
-    /// The card's words when it isn't a running tile (the web editor's).
+    /// Switched off: `disabled` or `hidden` (the web's `switchedOff`).
+    public static func isSwitchedOff(_ t: TileInfo) -> Bool { t.state == "disabled" || t.state == "hidden" }
+
+    /// The card's words when it isn't a tile's (the web's `cardWords`, its
+    /// line; a deleted record's dates are the web's only).
     public var words: String? {
         switch self {
         case .tile: return nil
-        case .switchedOff: return "Switched off: this tile is off in the workspace."
-        case .gone: return "Not available to you: this tile is gone or not shared with you."
+        case .switchedOff(let t):
+            return "Switched off (\(t.state)): an admin enables it again in the admin console. Its terminals and agent sessions keep working."
+        case .gone: return "No longer in this workspace, or not shared with you."
         }
     }
 }

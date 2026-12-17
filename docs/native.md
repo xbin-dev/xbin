@@ -512,7 +512,7 @@ sizes are points.
 | Rows | 44 pt; a card is 1–8 rows, or `"auto"` |
 | Gaps, margins | 8 pt between columns and rows; 8 pt at the screen's edges |
 | A card's box | `span·col + (span − 1)·8` wide, `rows·44 + (rows − 1)·8` tall; a span wider than the screen is its width. A 2 × 3 card on a phone is 183 × 148 |
-| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 |
+| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8; the app draws it at 8 rows for now — the box it tells the tile — and doesn't yet shrink it to its content |
 | Flow | in order, never reordered: each card goes to the first place at or after the card before it — along that row, then the next row from its left — where its span and rows are free. A hole a card can't fill stays a hole |
 
 **The card** is drawn by the app (and the editor), never by the tile:
@@ -535,12 +535,12 @@ sizes are points.
   page". Its default size is 2 × 2; a tile with native code starts at
   2 × 3, and a tile's `card` proposal wins over both.
 - in the app, a card whose tile is **switched off** in the workspace
-  (disabled, hidden or archived) stays where it was placed, as a static
-  card: its name, and
-  "Switched off: this tile is off in the workspace." It loads nothing and
+  (`disabled` or `hidden`, D351) stays where it was placed, as a static
+  card: its name, and the web editor's words, "Switched off (disabled): an
+  admin enables it again in the admin console. …". It loads nothing and
   opens nothing; the app lists the tile nowhere else, and its pickers don't
-  offer it. A tile **gone** from the workspace, or not shared with the
-  person, says "Not available to you: this tile is gone or not shared with
+  offer it. A tile **no longer in the workspace** (deleted, or not shared
+  with the person) says "No longer in this workspace, or not shared with
   you." Either card comes back as it was when its tile does.
 - corners 2 pt (Base Two), a 1 pt border; no icon plate, no path, no
   "native" chip.

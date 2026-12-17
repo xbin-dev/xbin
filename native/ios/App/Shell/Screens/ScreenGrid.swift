@@ -33,7 +33,7 @@ struct ScreenGrid: View {
     var body: some View {
         let cols = columns
         let sizes = cards.map { previewSize($0, columns: cols) }
-        // SEAM (the control kit): an `auto` card's measured rows go in `autoRows` (until then MobileGrid.autoRowsGuess)
+        // SEAM: an `auto` card's measured rows would go in `autoRows`; until then it takes MobileGrid.autoRowsGuess (8, its box)
         let placed = MobileGrid.place(sizes, columns: cols)
         let frames = placed.map { MobileGrid.frame($0, columns: cols, width: Double(width), rowHeight: Double(rowHeight)) }
         let height = MobileGrid.height(rows: MobileGrid.rowCount(placed), rowHeight: Double(rowHeight))
