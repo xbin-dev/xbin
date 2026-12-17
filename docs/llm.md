@@ -644,6 +644,19 @@ person driving a frame, a terminal or an agent session. A backend that
 serves everyone (not a person's partition) acts for nobody: its calls are
 metered to the tile and held by the workspace quota only.
 
+**An analysis is model calls on the asker's quota** (D356): "Summarise this
+trajectory" and "Ask why" in the "Diagnose context" debugger
+([protocol/trace.md](/docs/protocol/trace.md) §analyses) run as the agent's
+own `analyst` class — in an agent template instance, its own engine, on the
+model the person picked from what its `llm` slot offers (the conversation's
+own by default). Its calls are metered as every call of that backend: to
+the person it acts for (their partition, their workspace agent) and to the
+tile, held by their quota and the workspace's. Each analysis has a ceiling
+of model calls and prompt tokens, said to the person before it starts and
+held at every call (a "why": 16 calls, 600,000 tokens; an overview: 20
+calls and 800,000 tokens, plus 6 calls and 100,000 tokens per window of a
+long trajectory — at most 24 windows).
+
 ## Coding agents and terminals
 
 Once the connector serves calls, the coding tools people run on tiles are

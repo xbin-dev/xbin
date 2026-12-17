@@ -173,7 +173,8 @@ context over time, its compactions, prompts, findings and analyses. One
 kit, three hosts: xbind's chrome for tile agent sessions, an agent template
 instance's own `debug/` page (AgTT — its builders change it), the workspace
 agent's. The wire shapes are [protocol/trace.md](/docs/protocol/trace.md)'s.
-Kit revision 2 (`/vendor/trace/rev.js` `TRACE`) builds the debugger; a page
+Kit revision 2 (`/vendor/trace/rev.js` `TRACE`) builds the debugger,
+revision 3 makes its analyses real (below); a page
 shipped apart from xbind guards on it as on the chat kit's `KIT`:
 
 ```js
@@ -284,6 +285,49 @@ its steps hold none of the harness's own — from successive requests where
 the prompt shrank (`compactionInference()`: `model/infer.js`), drawn as
 dashed folds marked inferred; and imports the 3D views where this xbind has
 them (`views3d()`: `views3d/index.js`, an absent module tolerated).
+
+**Analyses** (kit revision 3, D356): the Analyses view starts "Summarise
+this trajectory" and "Ask why" through the source's `analyse`, offering the
+models the source names (`AnalysesPage.offer.models`, the conversation's
+own first) and saying, before anything starts, what each kind may spend
+(`offer.overview`, `offer.why`: model calls, prompt tokens, windows — on
+the asker's quota); the kit's own findings go with a start as hints
+(`AnalyseReq.findings`, at most 64, 64 KiB: `store.js` `hintsOf`). A
+running analysis shows what it is doing and what it spent
+(`AnalysisSummary.progress`, `.used`) under the one working mark, with Stop
+when the source has `stopAnalysis({id})` (optional: `HttpSource`, the
+cached and composed sources and xbind's host carry it — POST
+`…/analyses/<id>/stop`); one that failed says why. A source whose
+`analyses` answers `unsupported` shows the panel's own words and nothing
+breaks.
+
+**Changing the analyst** (an agent template instance — AgTT stays
+modifiable): the analyst runs in the instance's own engine as its
+`analyst` class, `_backend/trace_analyst.go`. Its prompts are Go functions
+there (`analystSystemWhy`, `analystSystemOverview`, `analystSystemWindow`)
+— edit them in your instance; keep the data rule (`analystDataRule`:
+everything read of the trajectory is quoted data between the analysis's
+nonce markers) and the citation rule. A read tool of your own is one more
+`acp.TraceAnalystTool` appended to `analystTools` in an `init` of a file of
+yours:
+
+```go
+func init() {
+	analystTools = append(analystTools, acp.TraceAnalystTool{
+		Name: "traj_jobs", Description: "The jobs this conversation ran, with the calls each spent.",
+		Parameters: obj(nil, map[string]any{}),
+		Run: func(ctx context.Context, read acp.TraceReader, env *acp.TraceAnalystEnv, args map[string]any) (string, error) {
+			rows := myJobs(ctx) // your own table
+			return "Jobs, quoted from the trajectory:\n" + env.Quote(rows), nil // what came from the trajectory is data
+		}})
+}
+```
+
+`read` is the trajectory's own read interface (`read(ctx, "calls",
+map[string]any{"from": 1, "limit": 50})` → the protocol's answer as JSON).
+Answer bounded text (8 KiB is the built-in tools' bound). The citation
+check, the one repair round, who may start one and the limits are the
+contract's and stay as they are.
 
 **What the hosts pass**: `createDebugger({el, source, host, extensions, at,
 view, range, state})`. `at` is a ref to select first; one the source does
