@@ -157,7 +157,7 @@ test('the card\'s box carries the text scale and the grown box; xbn.card keeps t
   const heard = [];
   rt.native.on('card', (b) => heard.push([b.textScale, b.grownRows, b.grownHeight]));
   assert.equal(rt.xbn.card(K.cardBox('2x3', 390, 1.353)), true);
-  assert.deepEqual(heard, [[1.353, 5, 208]]);
+  assert.deepEqual(heard, [[1.353, 4, 156]]);
   assert.equal(rt.xbn.card({ ...K.cardBox('2x3', 390), textScale: -1, grownRows: 'x' }), true, 'no scale: the box without it');
   assert.equal(rt.native.card.textScale, undefined);
 });

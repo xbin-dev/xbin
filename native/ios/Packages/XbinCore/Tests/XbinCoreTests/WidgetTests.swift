@@ -281,6 +281,26 @@ import Testing
         try s.save()
         #expect(!WidgetStore(file: file).shouldProbe("apps/notes", now: Self.t0.addingTimeInterval(10)))
     }
+
+    /// A tile that says ready() (D350) is remembered in the same file as
+    /// its kept card — written together, dropped together.
+    @Test func readyIsKeptWithTheCard() throws {
+        let file = tempFile()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let s = WidgetStore(file: file)
+        #expect(!s.saysReady("apps/lab"))
+        s.record("apps/lab", root: tree("kept"), size: .wide, at: Self.t0)
+        #expect(s.noteReady("apps/lab") && !s.noteReady("apps/lab"), "news once")
+        try s.save()
+        let back = WidgetStore(file: file)
+        #expect(back.saysReady("apps/lab") && back.snapshot("apps/lab", size: .wide) != nil)
+        back.remove("apps/lab")
+        #expect(!back.saysReady("apps/lab"), "it goes with the tile's kept data")
+        // a tile that said ready and has nothing kept yet is still remembered
+        let only = WidgetStore(file: nil)
+        only.noteReady("apps/b")
+        #expect(WidgetStore.decode(WidgetStore.encode(only.records))["apps/b"]?.saysReady == true)
+    }
 }
 
 @Suite struct RuntimePoolPolicyTests {

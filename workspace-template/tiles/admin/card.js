@@ -46,6 +46,8 @@ async function load() {
 const TONE = { crit: 'danger', error: 'danger', warn: 'warn', info: 'muted' };
 const ICON = { crit: 'error', error: 'error', warn: 'warning', info: 'info' };
 const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
+// an alert's words on the card: what it says before xbind's " — " (what follows explains it, on the console's page)
+const alertWords = (a) => a.message.split(' — ')[0];
 
 let live = '';
 function mark(needs) {
@@ -72,7 +74,7 @@ function paint() {
     deltaTone=${warns.some((a) => TONE[a.level] === 'danger') ? 'danger' : warns.length ? 'warn' : 'ok'} action=${{ web: '' }}/>`;
   // an alert: its glyph in its tone, its words (two lines at most); the stat opens the page that has them all
   const alertLine = (a, lines = 2) => html`<stack axis="h" gap="xs" align="start">
-    <icon name=${ICON[a.level] || 'info'} tone=${TONE[a.level] || 'muted'}/><text style="footnote" lines=${lines}>${a.message}</text></stack>`;
+    <icon name=${ICON[a.level] || 'info'} tone=${TONE[a.level] || 'muted'}/><text style="footnote" lines=${lines}>${alertWords(a)}</text></stack>`;
   const first = c.deleted[0];
   if (box.span <= 2) {
     // three rows hold the count and the worst alert's two lines: the count in
@@ -87,13 +89,25 @@ function paint() {
     </stack>`);
     return;
   }
-  const room = rows === 8 ? 5 : Math.max(0, rows - 2);
+  // wide: the counts (57 pt), then as many alerts as the box holds, worst first, at most five — each
+  // one line or two as its words need at the box's width (a footnote's character is under 7 pt; 18 pt a
+  // line, 8 the gap) — over the next wipe's line from 4 rows and the switched-off tiles' from 5
+  const h = Number(box.height) || rows * 52 - 8 - 28 - 16;
+  const perLine = Math.max(20, Math.floor(((Number(box.width) || 358) - 24) / 7));
+  let budget = h - 57 - (first && rows >= 4 ? 26 : 0) - (c.off.length && rows >= 5 ? 44 : 0);
+  const shown = [];
+  for (const a of c.alerts) {
+    const cost = 8 + 18 * Math.min(2, Math.ceil(alertWords(a).length / perLine));
+    if (shown.length >= 5 || budget < cost) break;
+    budget -= cost;
+    shown.push(a);
+  }
   widget(html`<stack gap="s">
     <grid columns="3" gap="s">${alerts}
       <stat label="Switched off" value=${c.off.length} action=${{ web: '#components' }}/>
       <stat label="Deleted" value=${c.deleted.length} delta=${first?.wipesAt ? 'held until wiped' : undefined} deltaTone="muted" action=${{ web: '#deleted' }}/>
     </grid>
-    ${room ? repeat(c.alerts.slice(0, room), (a, i) => `${a.kind}:${a.tile}:${i}`, (a) => alertLine(a, 1)) : nothing}
+    ${shown.length ? repeat(shown, (a, i) => `${a.kind}:${a.tile}:${i}`, (a) => alertLine(a, 2)) : nothing}
     ${first && rows >= 4 ? html`<stack axis="h" gap="xs" align="center">
       <icon name="trash" tone="muted"/><text style="footnote" tone="muted" lines="1">${`Next wiped: ${first.tile}`}</text>
       <spacer/>${first.wipesAt ? html`<time at=${first.wipesAt} style="footnote" tone="muted"/>` : nothing}

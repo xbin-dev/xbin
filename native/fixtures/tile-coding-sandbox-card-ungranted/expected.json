@@ -1,0 +1,16 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"grid","p":{"columns":3,"gap":"s"},"c":[
+    {"k":"r.0.0","t":"stat","p":{"label":"Yours running","value":"0","unit":"of 0","action":{"open":"mine"}}},
+    {"k":"r.0.1","t":"stat","p":{"label":"All running","value":"0","unit":"of 0","deltaTone":"muted","action":{"open":"ops"}}},
+    {"k":"r.0.2","t":"stat","p":{"label":"Need a look","value":"0","deltaTone":"warn","action":{"open":"ops"}}}
+  ]},
+  {"k":"r.1","t":"stack","p":{"axis":"h","gap":"xs","align":"start"},"c":[
+    {"k":"r.1.0","t":"icon","p":{"name":"error","tone":"danger"}},
+    {"k":"r.1.1","t":"text","p":{"style":"footnote","tone":"danger","lines":2,"text":"Waits for an admin to approve its cap:sandboxes grant"}}
+  ]},
+  {"k":"r.2","t":"text","p":{"style":"footnote","tone":"muted","text":"No sandbox of yours here yet"}},
+  {"k":"r.3","t":"stack","p":{"axis":"h","gap":"s","align":"center"},"c":[
+    {"k":"r.3.1","t":"button","p":{"style":"tinted","size":"s","icon":"plus","action":{"open":"new"},"label":"New"}},
+    {"k":"r.3.2","t":"spacer"}
+  ]}
+]}}

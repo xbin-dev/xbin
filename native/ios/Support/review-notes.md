@@ -29,10 +29,23 @@ names, fetches only what changed and, unless Settings → Preload code says
 otherwise, those of the tiles on the screen shown. It is interpreted
 JavaScript in WebKit, never native code: nothing is compiled or installed,
 and it changes what a tile shows, not what the app does. Tile code gets no
-native APIs (only the screen, dialogs, the tile's title, copy, share and
-links the user taps); files reach it only when the user picks them. Settings
+native APIs (only the screen, dialogs, the tile's title, copy, share, links
+the user taps and the small store below); files reach it only when the user
+picks them. Settings
 → Native views, or the app's remote switch for a faulty build, turns native
 screens off; neither enables anything. Example: the demo's <Counter> tile.
+
+**Cards on the person's screens.** A screen shows each tile as a card. A
+card's buttons may carry an action the app runs itself, also from the copy of
+the card it keeps for when the tile's script isn't running: a request to that
+tile's own API on the user's server (as the tile, never another tile's or the
+server's own API), opening the tile's page, copy, share, and an https link,
+which opens in Safari only when the user's server gave the tile the "open
+links" permission (otherwise nothing opens and the screen says why). A tile's
+script may keep small values on the device for its card (at most 5 MB a
+tile, 50 MB a workspace), out of backups; they go when the tile leaves the
+workspace, at sign-out and when the workspace is removed. Example: the
+<Counter> card's +1.
 
 **App tunnels (pairing).** An administrator can require that the app
 connects only through an encrypted tunnel. To test: sign in to the demo in a

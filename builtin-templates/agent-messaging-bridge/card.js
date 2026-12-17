@@ -11,12 +11,13 @@ import { html, widget, native, nothing } from '/vendor/xb-native.js';
 import { cachedApi, peekCached } from '/vendor/bx-kit.js';
 
 // phaseOf: the connection's phase in words, with its glyph and tone (the
-// native view says it the same way).
+// native view says it the same way); `short`, the words a half-width card's
+// headline holds.
 export function phaseOf(phase, detail = '') {
   switch (phase) {
     case 'connected': return { word: 'Connected', detail: '', icon: 'check', tone: 'ok' };
-    case 'needs-agent': return { word: 'Not bound to an agent', detail: 'Bind its agent interface to an agent', icon: 'warning', tone: 'warn' };
-    case 'needs-secrets': return { word: 'Needs its credentials', detail: detail ? `${detail}, on the web page` : 'On the web page', icon: 'key', tone: 'warn' };
+    case 'needs-agent': return { word: 'Not bound to an agent', short: 'No agent', detail: 'Bind its agent interface to an agent', icon: 'warning', tone: 'warn' };
+    case 'needs-secrets': return { word: 'Needs its credentials', short: 'No credentials', detail: detail ? `${detail}, on the web page` : 'On the web page', icon: 'key', tone: 'warn' };
     case 'error': return { word: 'Not connected', detail, icon: 'error', tone: 'danger' };
     default: return { word: 'Connecting…', detail, icon: 'clock', tone: 'warn' };
   }
@@ -52,7 +53,7 @@ function paint() {
   const ph = phaseOf(c.phase, c.detail);
   // the phase in words, and — where there is room beside it — what it is connected to (two columns: the phase alone)
   const head = html`<stack axis="h" gap="xs" align="center">
-    <icon name=${ph.icon} tone=${ph.tone}/><text style="headline" tone=${ph.tone === 'ok' ? undefined : ph.tone} lines="1">${ph.word}</text>
+    <icon name=${ph.icon} tone=${ph.tone}/><text style="headline" tone=${ph.tone === 'ok' ? undefined : ph.tone} lines="1">${box.span > 2 ? ph.word : ph.short ?? ph.word}</text>
     ${box.span > 2 ? html`<spacer/><text style="footnote" tone="muted" lines="1">${c.title}</text>` : nothing}</stack>`;
   const lastIn = c.lastIn ? at(`${c.lastIn.who || 'Someone'} in ${c.lastIn.where || 'a chat'}`, c.lastIn.at, false) : html`<text style="footnote" tone="muted">No message yet</text>`;
   const fix = c.phase === 'error' || c.phase === 'connecting'

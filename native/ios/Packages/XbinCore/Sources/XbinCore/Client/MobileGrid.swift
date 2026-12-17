@@ -69,11 +69,59 @@ public enum MobileGrid {
         public var rows: Int
     }
 
+    /// The rows a card of `rows` takes when body text is `scale` times its
+    /// default size (Dynamic Type): its height grown with the text, rounded
+    /// UP to whole 44-point rows (a point's slack), never fewer — a card grows by rows
+    /// instead of clipping (D350's second round; XbinCardGrid.grownRows and
+    /// kit-format.js `grownRows` give the same). Past ``maxRows`` too.
+    public static func grownRows(_ rows: Int, textScale scale: Double) -> Int {
+        let r = max(1, rows)
+        guard scale.isFinite, scale > 1 else { return r }
+        let h = Double(r) * rowHeight + Double(r - 1) * gap
+        return max(r, Int(((h * scale + gap - 1) / (rowHeight + gap)).rounded(.up)))
+    }
+
+    /// The most rows an `auto` card takes at a text scale: ``maxRows``
+    /// grown with the text (the bound its tile is told as `grownRows`).
+    public static func autoBound(textScale scale: Double) -> Int { grownRows(maxRows, textScale: scale) }
+
+    /// The rows an `auto` card whose content (its tile's tree) is `content`
+    /// points tall takes: that, its title bar and its inset, in whole rows
+    /// of 44 points — at least one, at most ``autoBound(textScale:)``.
+    public static func autoRows(content: Double, textScale scale: Double = 1) -> Int {
+        guard content.isFinite, content > 0 else { return 1 }
+        let h = content + titleBar + 2 * inset
+        return min(max(Int(((h + gap) / (rowHeight + gap) - 1e-9).rounded(.up)), 1), autoBound(textScale: scale))
+    }
+
+    /// Places `cards` (their sizes, in order) on a grid of `columns` at a
+    /// reader's text scale (D350's second round): CSS Grid's sparse
+    /// auto-placement (above), every card at its rows grown with the text
+    /// (``grownRows(_:textScale:)``: whole 44-point rows, past ``maxRows``
+    /// when the text asks), an `auto` one at its measured rows (`autoRows`,
+    /// index → rows) up to ``autoBound(textScale:)`` — that bound until it
+    /// is measured. At a scale of 1 or less: ``place(_:columns:autoRows:)``.
+    public static func place(_ cards: [CardSpan], columns: Int, autoRows: [Int: Int] = [:], textScale: Double) -> [Placed] {
+        let bound = autoBound(textScale: textScale)
+        let cols = max(1, columns)
+        let grown = cards.map { raw -> CardSpan in
+            let s = fitted(raw, columns: cols)
+            return s.rows.map { CardSpan(span: s.span, rows: grownRows($0, textScale: textScale)) } ?? s
+        }
+        return place(grown, columns: cols, autoRows: autoRows, rowLimit: bound, autoGuess: bound)
+    }
+
     /// Places `cards` (their sizes, in order) on a grid of `columns`:
     /// CSS Grid's sparse auto-placement (above). `autoRows` gives an `auto`
     /// card's measured rows (index → rows; ``autoRowsGuess`` until then).
     public static func place(_ cards: [CardSpan], columns: Int, autoRows: [Int: Int] = [:]) -> [Placed] {
-        let cols = max(1, columns)
+        place(cards.map { fitted($0, columns: max(1, columns)) }, columns: max(1, columns), autoRows: autoRows,
+              rowLimit: maxRows, autoGuess: autoRowsGuess)
+    }
+
+    /// The placement itself: `cards` already fitted to the columns, rows
+    /// at most `rowLimit`, an unmeasured `auto` card `autoGuess` rows.
+    private static func place(_ cards: [CardSpan], columns cols: Int, autoRows: [Int: Int], rowLimit: Int, autoGuess: Int) -> [Placed] {
         var occupied: [[Bool]] = []
         func free(_ r: Int, _ c: Int, _ w: Int, _ h: Int) -> Bool {
             for y in r..<(r + h) where y < occupied.count {
@@ -87,10 +135,9 @@ public enum MobileGrid {
         }
         var out: [Placed] = []
         var cursor = (row: 0, column: 0)
-        for (i, raw) in cards.enumerated() {
-            let s = fitted(raw, columns: cols)
-            let w = s.span
-            let h = s.rows ?? min(max(autoRows[i] ?? autoRowsGuess, 1), maxRows)
+        for (i, s) in cards.enumerated() {
+            let w = min(max(s.span, 1), cols)
+            let h = min(max(s.rows ?? autoRows[i] ?? autoGuess, 1), rowLimit)
             while true {
                 var c = cursor.column
                 var found: Int?

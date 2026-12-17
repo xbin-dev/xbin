@@ -221,12 +221,12 @@ public enum XbinCardGrid {
 
     /// The rows a card of `rows` takes when body text is `textScale` times
     /// its default size (Dynamic Type; UIFontMetrics' factor): its height
-    /// grown with the text, rounded UP to whole rows, never fewer — a card
+    /// grown with the text, rounded UP to whole rows (a point's slack), never fewer — a card
     /// grows by rows instead of clipping (kit-format.js `grownRows`).
     public static func grownRows(_ rows: Int, textScale scale: Double) -> Int {
         let r = Swift.max(1, rows)
         guard scale > 1 else { return r }
-        return Swift.max(r, Int(((height(rows: r) * scale + gap) / (row + gap) - 1e-9).rounded(.up)))
+        return Swift.max(r, Int(((height(rows: r) * scale + gap - 1) / (row + gap)).rounded(.up)))
     }
 
     /// The box a card's tree is told (`xbin.native.card`) on a screen

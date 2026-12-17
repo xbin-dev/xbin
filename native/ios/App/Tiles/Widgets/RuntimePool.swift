@@ -20,7 +20,11 @@ import XbinCore
 @Observable
 final class NativeRuntimePool {
     static let shared = NativeRuntimePool()
-    static let capacity = 6
+    /// Six on a phone (its screen shows four to six cards at once); twelve on
+    /// an iPad, whose screen shows nine or more — with six, the cards past
+    /// the sixth were evicted as they came on screen and one with no kept
+    /// copy said only what a tap does (ipad1, 2026-12-17).
+    static let capacity = UIDevice.current.userInterfaceIdiom == .pad ? 12 : 6
     /// After a runtime failed, how long a card waits before starting it
     /// again (opening the tile always tries).
     static let failureBackoff: TimeInterval = 600
@@ -145,15 +149,25 @@ final class NativeRuntimePool {
         policy.hide(key)
     }
 
+    /// A card's action asked for a refresh (`then: "refresh"`, D350), from
+    /// the live card or its kept copy: ``refresh(_:_:size:box:)`` at the box
+    /// the card was last shown at.
+    func refreshCard(_ workspace: WorkspaceModel, _ tile: TileInfo) {
+        let key = Key(workspace: workspace.id, tile: tile.path)
+        let box = boxes[key] ?? CardActionRunner.box(widgets(workspace).lastSize(tile.path) ?? .small)
+        refresh(workspace, tile, size: box.span <= 2 ? .small : .wide, box: box)
+    }
+
     /// The screen was pulled (D350): every live card on it refreshes.
     func pullToRefresh(_ workspace: WorkspaceModel, tiles: [String]) {
         for t in tiles { runtimes[Key(workspace: workspace.id, tile: t)]?.call(.refresh("pull")) }
     }
 
     /// The tile's own code said its data changed (`tile-changed`, D349): a
-    /// live runtime hears it (SEAM, the control kit: `xbin.native.on('changed')`);
-    /// a card on screen whose runtime isn't live starts it — its kept copy
-    /// is stale — when there is room.
+    /// live runtime hears it (`xbin.native.on('changed')`, D350); a card on
+    /// screen whose runtime isn't live starts it — its kept copy is stale,
+    /// and its title bar carries the working mark until the runtime's tree
+    /// is adopted — when there is room.
     func tileChanged(_ workspace: WorkspaceModel, _ tile: String, keys: [String]) {
         let key = Key(workspace: workspace.id, tile: tile)
         if let rt = runtimes[key] {
@@ -161,7 +175,7 @@ final class NativeRuntimePool {
         } else if policy.isShown(key), let info = workspace.tile(tile) {
             let evicted = policy.show(key)
             policy.hide(key)
-            _ = start(key, workspace, info, size: widgets(workspace).lastSize(tile) ?? .small, surface: .card)
+            _ = start(key, workspace, info, size: widgets(workspace).lastSize(tile) ?? .small, surface: .card)  // (a card alone's too)
             finish(evicted)
         }
     }
@@ -305,25 +319,22 @@ final class WidgetCache {
     func shouldProbe(_ tile: String) -> Bool { store.shouldProbe(tile, now: Date()) }
 
     /// Tiles seen to say `ready()` (D350): their kept copy gives way only at
-    /// their next `ready`, not at the first mount.
-    private var ready: Set<String> = []
-    private var readyLoaded = false
-
-    func usesReady(_ tile: String) -> Bool {
-        loadReady()
-        return ready.contains(tile)
-    }
+    /// their next `ready`, not at the first mount. Kept in the same file as
+    /// the kept cards (WidgetStore), so the two are written and dropped
+    /// together — a defaults key, written apart, could be lost when the app
+    /// was ended right after (XbinWidgetTests test06 on a fresh simulator).
+    func usesReady(_ tile: String) -> Bool { store.saysReady(tile) }
 
     func noteReady(_ tile: String) {
-        loadReady()
-        guard ready.insert(tile).inserted else { return }
-        UserDefaults.standard.set(Array(ready), forKey: "xbin.ready." + workspace)
+        guard store.noteReady(tile) else { return }
+        changed()
     }
 
-    private func loadReady() {
-        guard !readyLoaded else { return }
-        readyLoaded = true
-        ready = Set(UserDefaults.standard.stringArray(forKey: "xbin.ready." + workspace) ?? [])
+    /// `tile` drew its card and didn't say `ready()` in time: its kept card
+    /// waits for it no more.
+    func forgetReady(_ tile: String) {
+        store.forgetReady(tile)
+        changed()
     }
 
     func record(_ tile: String, root: Node, version: Int, size: CardSize) {

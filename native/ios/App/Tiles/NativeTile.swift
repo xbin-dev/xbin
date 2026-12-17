@@ -107,8 +107,9 @@ final class NativeTileRuntime: NSObject {
         widgetModel = XbinTreeModel(store: store.widget ?? TreeStore())
         hatches = TileHatches(workspace: workspace, tile: tile)
         let config = WebTileController.configuration(for: workspace, bridge: false)
-        // D350: the widget is drawn as a kit card in the card's box; the app keeps the tile's store and delivers tile-changed
-        var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios").withCard(cardBox).withStoreAndChanged()
+        // D350: the widget is drawn as a kit card in the card's box; the app keeps the tile's store, delivers
+        // tile-changed and opens a card's `link` actions in the system browser (`action.link`, CardActionRunner)
+        var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios", runsLinks: true).withCard(cardBox).withStoreAndChanged()
         // The screen's width class until a screen shows the tile and says
         // (setWidth): a phone's is compact, an iPad's regular at full width.
         caps.width = UIDevice.current.userInterfaceIdiom == .phone ? .compact : .regular
@@ -225,11 +226,11 @@ final class NativeTileRuntime: NSObject {
         if lifecycle.phase == .live || lifecycle.documentLoaded { call(.open) } else { pendingOpen = true }
     }
 
-    /// The tile's backend said its data changed (`tile-changed`, D349).
-    /// SEAM (the control kit, nx/mobile-kit): `xbin.native.on('changed')`
-    /// hears it; a runtime without it ignores the call.
+    /// The tile's backend said its data changed (`tile-changed`, D349):
+    /// `xbin.native.on('changed')` hears it (D350) — in a runtime that drew
+    /// its view, or only its card (a card's runtime mounts no view tree).
     func tileChanged(_ keys: [String]) {
-        guard !stopped, lifecycle.phase == .live else { return }
+        guard !stopped, lifecycle.phase == .live || store.widget?.isMounted == true else { return }
         call(.changed(keys: keys))
     }
 
@@ -322,6 +323,7 @@ final class NativeTileRuntime: NSObject {
         case .ready:
             widgetReady = true
             widgets.noteReady(tile.path)
+            keepWidget() // the tree it shows real data in: what the next kept card is
         case .cardState(let c):
             widgetCardState = c
         case .failed(let f):
@@ -343,7 +345,7 @@ final class NativeTileRuntime: NSObject {
         guard let widget = store.widget else { return }
         switch event {
         case .tree:
-            if let root = widget.tree.root { widgets.record(tile.path, root: root, version: widget.version ?? 1, size: widgetSize) }
+            keepWidget()
         case .failed(let f):
             print("xbin native \(tile.path) widget: \(f)")
             guard widgetRemounts > 0 else { return }
@@ -352,6 +354,16 @@ final class NativeTileRuntime: NSObject {
         default:
             break
         }
+    }
+
+    /// Keeps the card's tree for its next kept copy — for a tile that says
+    /// `ready()`, only once this runtime has said it (D350): its renders
+    /// before (a skeleton, a stale count) are never kept over a good copy,
+    /// though the app was closed while they were on their way.
+    private func keepWidget() {
+        guard let widget = store.widget, let root = widget.tree.root else { return }
+        guard store.isReady || !widgets.usesReady(tile.path) else { return }
+        widgets.record(tile.path, root: root, version: widget.version ?? 1, size: widgetSize)
     }
 
     /// Keeps what the full view shows (D348: painted at once the next time
@@ -668,12 +680,11 @@ struct NativeTileScreen: View {
     @State private var tileMenu = TileMenuPlace()
 
     /// What the tile's view last showed at this route (D348): painted at
-    /// once while its runtime starts underneath.
+    /// once while its runtime starts underneath — a still picture of what
+    /// was in front (KeptScreen), a split's or nav's included.
     private var kept: WidgetStore.Snapshot? {
         let route = fragment.map { TileScheme.hash($0).replacingOccurrences(of: "#", with: "", options: .anchored) } ?? ""
-        guard let s = NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route),
-              !s.root.holdsWindowNavigation else { return nil }
-        return s
+        return NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route)
     }
 
     /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).

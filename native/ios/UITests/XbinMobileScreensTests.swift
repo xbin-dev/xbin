@@ -214,6 +214,48 @@ final class XbinMobileScreensTests: XCTestCase {
         }
     }
 
+    /// A card whose tile was deleted (D351): the e2e account is an admin,
+    /// so it may see the tile's deleted record, and the card says when it
+    /// was deleted and until when it can be restored — the web editor's
+    /// words and dates; the screen keeps the card's place.
+    @MainActor
+    func test07GoneCardSaysWhenItWasDeleted() async throws {
+        let e = try E2E(self)
+        let path = "apps/gone\(Int.random(in: 1000...9999))"
+        _ = try await e.server.send("POST", "/api/xbin/templates/new", json: ["source": "starter", "path": path])
+        await e.eventually("\(path) in the workspace", timeout: 60) { try await e.server.components().contains(path) }
+        try await e.server.seedCardScreen([(path, 2, 2), ("apps/counter", 2, 3)])
+        _ = try await e.server.send("POST", "/api/xbin/tiles/delete", json: ["tile": path, "confirm": path])
+        let list = try JSONSerialization.jsonObject(with: await e.server.send("GET", "/api/xbin/tiles/deleted")) as? [String: Any]
+        let record = try XCTUnwrap((list?["deleted"] as? [[String: Any]])?.first { $0["tile"] as? String == path && $0["state"] as? String == "deleted" },
+                                   "the deleted record of \(path)")
+        let on = try XCTUnwrap(Self.dateWords(record["committed"] ?? record["at"]), "when it was deleted: \(record)")
+        let until = try XCTUnwrap(Self.dateWords((record["wipe"] as? [String: Any])?["at"] ?? record["wipesAt"]), "when its wipe is due: \(record)")
+        e.launch()
+        e.ensureWorkspace()
+        e.openScreen(E2EServer.cardsScreenID)
+        let gone = e.card(path).descendants(matching: .any).matching(identifier: "static-card").firstMatch
+        XCTAssertTrue(gone.waitForExistence(timeout: 30), "the gone tile's card keeps its place")
+        let words = "No longer in this workspace: deleted on \(on); it can be restored until \(until)."
+        XCTAssertTrue(e.until(20) { gone.label.contains(words) }, "it says when it was deleted and until when it can be restored: \(gone.label)")
+        XCTAssertTrue(e.cardBar("apps/counter").exists, "the others as they were")
+        e.shot("mobile-32-gone-card")
+    }
+
+    /// "Wed 23 Dec 2026" (web/tile-delete-words.js `dateWords`) of an RFC 3339 time, in this device's zone.
+    static func dateWords(_ v: Any?) -> String? {
+        guard let s = v as? String else { return nil }
+        let p = ISO8601DateFormatter()
+        p.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var d = p.date(from: s)
+        if d == nil { p.formatOptions = [.withInternetDateTime]; d = p.date(from: s) }
+        guard let d else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "EEE d MMM yyyy"
+        return f.string(from: d)
+    }
+
     /// The new surfaces light and dark (iPhone and iPad alike): Home with
     /// a screen, the grid, edit mode, the name and emoji sheet.
     @MainActor

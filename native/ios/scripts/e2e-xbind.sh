@@ -71,6 +71,13 @@
 #                       takes it (mac-remote.sh hands each file to the
 #                       simulator); the env file gains XBIN_E2E_PUSH_RELAY
 #                       (the app's relay: -pushRelay). 0 (default): none
+#   XBIN_E2E_CARDS      1: the shipped examples whose cards a mobile screen
+#                       shows (D350; XbinCardsGalleryTests): examples/calendar
+#                       and examples/email as apps/calendar and apps/email
+#                       (Go backends, built on first use). The templates'
+#                       tiles (starter, coding sandbox, GitHub, messaging
+#                       bridge) the gallery makes through the API. 0
+#                       (default): none of it
 #   XBIN_E2E_BIN        where start builds xbind, bx, fakeacp and fakeopenai
 #                       (default <repo>/bin; a directory elsewhere keeps a
 #                       full disk's checkout small)
@@ -284,6 +291,10 @@ start)
   # and wider than a phone, and apps/phone, with a mobile viewport; and
   # apps/parted, a partitioned tile (XbinPartitionsTests, D181).
   for t in "$repo"/native/ios/scripts/testdata/e2e-tiles/*/; do cp -r "$t" "$ws/apps/$(basename "$t")"; done
+  if [ "${XBIN_E2E_CARDS:-0}" = 1 ]; then
+    cp -r "$repo/examples/calendar" "$ws/apps/calendar"
+    cp -r "$repo/examples/email" "$ws/apps/email"
+  fi
   fakeacp=$bin/fakeacp
   if [ "$wsagent" = 1 ]; then
     # apps/note: a note an agent may write (XbinWorkspaceAgentTests), with the

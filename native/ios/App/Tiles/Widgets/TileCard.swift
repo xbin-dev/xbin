@@ -8,101 +8,155 @@ import XbinRenderer
 /// kit in the card's box), else the default body (its status line; a tap
 /// anywhere opens the tile).
 ///
-/// A native tile's card runs the tile's runtime while it is on screen
-/// (``NativeRuntimePool``: a few at most, least recently used first out)
-/// and draws its card live; otherwise — the pool's room is taken, the
-/// runtime is still starting, the app just launched, the workspace can't be
-/// reached — the card it drew last (``WidgetCache``), which the bar marks
-/// "kept". A kept kit card still acts: its actions are the app's to run
-/// (CardActionRunner — a call to the tile's own API with its frame token);
-/// a classic widget's controls need the runtime, so its kept copy takes no
-/// taps. A tile that draws no card of its own, or whose card just failed to
-/// render, gets the default body; a card that needs a newer app keeps its
-/// copy and says so. Only the bar navigates.
+/// A tile whose card is its own code's (a native tile, or a card alone:
+/// ``WorkspaceModel/cardRuns(_:)``) runs its runtime while the card is on
+/// screen (``NativeRuntimePool``: a few at most, least recently used first
+/// out). The card draws ONE tree for its whole life (``XbinCardMirror``):
+/// the card the tile drew last (``WidgetCache``), at once, then the live
+/// runtime's adopted by key — so it changes only where the data did, never
+/// swapped whole; a tile that says `ready()` keeps its kept copy until its
+/// runtime says it. While the kept copy is being revalidated the title bar
+/// carries the one working mark; a kept copy nothing revalidates (the pool's
+/// room is taken, the workspace can't be reached) says "kept". A kept kit
+/// card still acts: its actions are the app's to run (CardActionRunner — a
+/// call to the tile's own API with its frame token); a classic widget's
+/// controls need the runtime, so its kept copy takes no taps. A card that
+/// needs a newer app keeps its copy and says so. Only the bar navigates.
 struct TileCard: View {
     let tile: TileInfo
     /// The card's box (`xbin.native.card`): its span, rows, the screen's
-    /// columns and the content's size in points (XbinCardGrid).
+    /// columns, the content's size, the reader's text scale and the box it
+    /// grows to (XbinCardGrid).
     let box: NativeCardBox
     let workspace: WorkspaceModel
     /// Opens the tile at a route (`""`: its root) — the bar, the default
-    /// body, a card's `open` action (an inner screen).
+    /// body, a card's `open` action (an inner screen; a card alone's web page
+    /// at that fragment).
     let open: (String) -> Void
     /// Opens the tile's web page at a sub-path and fragment (a card's `web` action).
     var web: (_ sub: String, _ fragment: String?) -> Void = { _, _ in }
+    /// An `auto` card's content as drawn, in points: its grid sizes the card to it (D350).
+    var measured: (CGFloat) -> Void = { _ in }
 
     /// On screen as far as the pool knows (appeared and scrolled into view).
     @State private var shown = false
+    /// What the body draws, kept for the card's life.
+    @State private var mirror = XbinCardMirror()
 
     /// The widget size class an app before cards tells a tile (span ≤ 2: small).
     private var size: CardSize { box.span <= 2 ? .small : .wide }
 
     var body: some View {
-        let native = workspace.surfaceKind(for: tile) == .native
-        let live = runtime(native: native)
+        let runs = workspace.cardRuns(tile)
+        let live = runtime(runs: runs)
+        let cache = NativeRuntimePool.shared.widgets(workspace)
+        let kept = runs ? cache.snapshot(tile.path, size: size) : nil
+        // (a tile seen to draw no card is no longer waited for)
+        let refreshing = Self.refreshing(runs: runs, live: live, mirror: mirror) && (mirror.hasTree || cache.shouldProbe(tile.path))
         VStack(spacing: 0) {
-            CardTitleBar(workspace: workspace, tile: tile, keptAt: keptAt(native: native, live: live),
-                         live: live?.liveMark.flatMap(LiveMark.init(rawValue:))) { open("") }
-            content(native: native, live: live)
+            CardTitleBar(workspace: workspace, tile: tile, keptAt: refreshing || !runs ? nil : mirror.keptAt,
+                         live: live?.liveMark.flatMap(LiveMark.init(rawValue:)), refreshing: refreshing) { open("") }
+            content(runs: runs, live: live, waiting: refreshing)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
         }
-        .onAppear { setShown(native) }
+        .background { MirrorProbe(path: tile.path, mirror: mirror) }
+        .onAppear { setShown(runs) }
         .onDisappear { setShown(false) }
-        .onScrollVisibilityChange(threshold: 0.2) { setShown($0 && native) }
+        .onScrollVisibilityChange(threshold: 0.2) { setShown($0 && runs) }
+        // the runtime that came or went, a newer kept copy: the mirror follows (adopting by key)
+        .task(id: Follow(runtime: live.map(ObjectIdentifier.init), failed: live?.widgetModel.failure != nil, kept: kept?.at)) {
+            follow(live, kept: kept)
+        }
+        // a tile that said ready() before but draws its card and doesn't say it now: shown anyway after a while
+        .task(id: live.map(ObjectIdentifier.init)) {
+            guard let rt = live else { return }
+            var drawn: ContinuousClock.Instant?
+            while !Task.isCancelled, !mirror.live, !rt.stopped {
+                if !mirror.holding { drawn = nil } else if drawn == nil { drawn = .now }
+                if let d = drawn, ContinuousClock.now - d >= Self.readyWait, !rt.store.isReady {
+                    cache.forgetReady(tile.path)
+                    mirror.stopHolding()
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
         // Paused (a partition mode switch waiting for a manager, D181): the
         // default body, and the card's runtime goes; it comes back when the
         // card next scrolls into view.
-        .onChange(of: native) { _, now in if !now { setShown(false) } }
+        .onChange(of: runs) { _, now in if !now { setShown(false) } }
+        // a new box — the person resized the card, or the reader's text size changed it (D350): the runtime is told
         .onChange(of: box) { if shown { NativeRuntimePool.shared.resize(workspace, tile.path, size: size, box: box) } }
     }
 
+    /// How long a kept card waits for its runtime's `ready()` once that has
+    /// drawn the card.
+    static let readyWait: Duration = .seconds(20)
+
+    private struct Follow: Equatable {
+        let runtime: ObjectIdentifier?
+        let failed: Bool
+        let kept: Date?
+    }
+
     /// The live runtime of the tile, if any (never under Debug's -XbinCardsKept).
-    private func runtime(native: Bool) -> NativeTileRuntime? {
-        guard native, !CardActionRunner.keptOnly else { return nil }
+    private func runtime(runs: Bool) -> NativeTileRuntime? {
+        guard runs, !CardActionRunner.keptOnly else { return nil }
         return NativeRuntimePool.shared.runtime(workspace, tile.path)
     }
 
-    @ViewBuilder private func content(native: Bool, live: NativeTileRuntime?) -> some View {
-        let pool = NativeRuntimePool.shared
-        let kept = native ? pool.widgets(workspace).snapshot(tile.path, size: size) : nil
-        if let rt = live, let failure = rt.widgetModel.failure {
-            // The card's render failed: one that needs a newer app keeps its
-            // copy and says so (D350); anything else the default body while
-            // the runtime is asked for its last good tree.
-            if let kept, Self.needsNewerApp(failure) {
-                CachedWidget(snapshot: kept, box: box, services: services(refresh: {}, base: XbinServices()))
-                    .overlay(alignment: .bottom) { XbinCardUpdateNotice() }
-            } else {
-                defaultBody
-            }
-        } else if let rt = live, rt.widgetModel.root != nil || rt.widgetCardState != nil,
-                  !Self.holdsKept(rt, kept: kept, tile: tile.path, in: workspace) {
-            // (a card state over an empty tree too: `empty`, D350)
-            XbinTreeView(model: rt.widgetModel,
-                         services: services(refresh: { [weak rt] in rt?.call(.refresh("action")) }, base: rt.widgetServices),
-                         options: XbinRenderOptions(card: box, live: true))
-                .xbinCardInset()
-                .overlay { if let s = rt.widgetCardState { XbinCardStateView(state: s) } }
-                .id(ObjectIdentifier(rt))
-        } else if let kept {
-            // a kept copy (its bar says so): its actions still run; after a call that asks, the runtime starts
-            let ws = workspace, info = tile, b = box
-            CachedWidget(snapshot: kept, box: box, services: services(refresh: {
-                NativeRuntimePool.shared.refresh(ws, info, size: b.span <= 2 ? .small : .wide, box: b)
-            }, base: XbinServices()))
-                .id(kept.at)
+    /// A kept copy (or nothing yet) is on the card while its runtime comes
+    /// up behind it: the one working mark on the bar, nothing else moves.
+    static func refreshing(runs: Bool, live: NativeTileRuntime?, mirror: XbinCardMirror) -> Bool {
+        guard runs, let rt = live, !rt.stopped, rt.widgetModel.failure == nil, rt.lifecycle.unreachable == nil else { return false }
+        return !mirror.live
+    }
+
+    /// The mirror follows `rt` (nil, or one whose card failed: none) and
+    /// shows `kept` while nothing live is shown.
+    private func follow(_ rt: NativeTileRuntime?, kept: WidgetStore.Snapshot?) {
+        let holds = NativeRuntimePool.shared.widgets(workspace).usesReady(tile.path)
+        if let rt, rt.widgetModel.failure == nil {
+            mirror.follow(widget: rt.store.widget, main: rt.store, holdsForReady: holds) { [weak rt] c in rt?.call(c) }
         } else {
-            defaultBody
+            mirror.follow(widget: nil, main: nil, holdsForReady: holds)
+        }
+        if let kept { mirror.showKept(kept.root, version: kept.version, at: kept.at) }
+    }
+
+    /// `waiting`: its runtime is coming up (``refreshing(runs:live:mirror:)``).
+    @ViewBuilder private func content(runs: Bool, live: NativeTileRuntime?, waiting: Bool) -> some View {
+        let failure = live?.widgetModel.failure
+        if runs, mirror.hasTree, failure.map(Self.needsNewerApp) ?? true {
+            // the tile's card: kept, then live, in one view; one that needs a newer app keeps its copy and says so
+            cardTree
+                .overlay(alignment: .bottom) { if failure != nil { XbinCardUpdateNotice() } }
+                .overlay { if mirror.live, let s = live?.widgetCardState { XbinCardStateView(state: s) } }
+        } else if runs, failure == nil, let rt = live, rt.widgetCardState != nil || waiting {
+            // its runtime comes up with nothing kept: its card state (`empty` over an empty tree, D350), else grey shapes
+            // (an `auto` card keeps the height it had, its bound the first time: the tree measures it)
+            XbinCardStateView(state: rt.widgetCardState ?? NativeCardState(.loading))
+        } else {
+            // no card of its own, or its card's render failed (the runtime is asked for its last good tree)
+            DefaultCardBody(workspace: workspace, tile: tile, opensNative: workspace.surfaceKind(for: tile) == .native)
+                .modifier(AutoHeight(on: box.rows == .auto, report: measured))
+                .contentShape(Rectangle())
+                .onTapGesture { open("") }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(named: Text("Open")) { open("") }
         }
     }
 
-    /// A tile that says `ready()` (D350) keeps its kept copy on screen until
-    /// this runtime says it too; any other gives way at its first mount.
-    /// SEAM (the kit's `TreeStore.adopt`): the change could be diffed into
-    /// the shown tree by key instead of swapping the view.
-    static func holdsKept(_ rt: NativeTileRuntime, kept: WidgetStore.Snapshot?, tile: String, in ws: WorkspaceModel) -> Bool {
-        kept != nil && !rt.widgetReady && NativeRuntimePool.shared.widgets(ws).usesReady(tile)
+    /// The card's tree in its box: taps on its controls only while live, or
+    /// when a kept copy's nodes carry actions (a classic widget's controls
+    /// need the runtime); an `auto` card reports its content's height.
+    private var cardTree: some View {
+        let acts = mirror.live || (mirror.store.tree.root?.hasActions ?? false)
+        return XbinTreeView(model: mirror.model, services: cardServices, options: XbinRenderOptions(card: box, live: mirror.live))
+            .modifier(AutoHeight(on: box.rows == .auto, report: measured))
+            .xbinCardInset()
+            .allowsHitTesting(acts)
     }
 
     /// A card the app's renderer can't draw because it is older than the
@@ -115,29 +169,17 @@ struct TileCard: View {
         }
     }
 
-    /// When the kept copy the body shows was drawn (nil: the body is live,
-    /// or the default one).
-    private func keptAt(native: Bool, live: NativeTileRuntime?) -> Date? {
-        guard native else { return nil }
-        if let rt = live, rt.widgetModel.root != nil, rt.widgetModel.failure == nil,
-           !Self.holdsKept(rt, kept: NativeRuntimePool.shared.widgets(workspace).snapshot(tile.path, size: size), tile: tile.path, in: workspace) {
-            return nil
-        }
-        return NativeRuntimePool.shared.widgets(workspace).snapshot(tile.path, size: size)?.at
-    }
-
-    private var defaultBody: some View {
-        DefaultCardBody(workspace: workspace, tile: tile)
-            .contentShape(Rectangle())
-            .onTapGesture { open("") }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction(named: Text("Open")) { open("") }
-    }
-
-    /// The card's services with its actions run by the app (D350).
-    private func services(refresh: @escaping @MainActor () -> Void, base: XbinServices) -> XbinServices {
-        var s = base
-        let runner = CardActionRunner(workspace: workspace, tile: tile.path, open: open, refresh: refresh, web: web)
+    /// The card's services (D350): its actions run by the app; its images
+    /// fetched with the tile's frame token; a refresh reaches the live
+    /// runtime, or starts it for a kept copy. The tree's view keeps the first
+    /// it is given, so each looks up what runs when it is called.
+    private var cardServices: XbinServices {
+        let ws = workspace, info = tile
+        let runner = CardActionRunner(workspace: ws, tile: info.path, open: open, refresh: {
+            NativeRuntimePool.shared.refreshCard(ws, info)
+        }, web: web)
+        let imageData: @MainActor (String) async throws -> Data = { src in try await runner.tileData(src) }
+        var s = XbinServices(imageData: imageData)
         s.action = { req in await runner.run(req) }
         return s
     }
@@ -154,27 +196,42 @@ struct TileCard: View {
     }
 }
 
-/// The card a tile drew last, while its runtime isn't live: drawn as it
-/// was. A kit card's kept copy takes taps — its actions run without the
-/// runtime (D350); a classic widget's doesn't (its controls need it).
-struct CachedWidget: View {
-    @State private var model: XbinTreeModel
-    private let box: NativeCardBox
-    private let services: XbinServices
-    private let acts: Bool
+/// An `auto` card's body (D350): drawn at its content's own height (clipped
+/// at the card's bound) and that height reported — the grid sizes the card
+/// to it, so it carries no blank band. Any other card fills its box.
+struct AutoHeight: ViewModifier {
+    let on: Bool
+    let report: (CGFloat) -> Void
 
-    init(snapshot: WidgetStore.Snapshot, box: NativeCardBox, services: XbinServices) {
-        let store = TreeStore()
-        store.apply(.mount(version: snapshot.version, root: snapshot.root))
-        _model = State(initialValue: XbinTreeModel(store: store))
-        self.box = box
-        self.services = services
-        acts = snapshot.root.hasActions
+    func body(content: Content) -> some View {
+        if on {
+            content
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { report($0) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            content
+        }
     }
+}
+
+/// Debug builds under the UI tests (`-XbinUITesting`): the card's mirror as
+/// an element of its own — `card-mirror:<path>`, its value "<mounts>
+/// <live|kept|none>" — so a test can tell a kept card adopted its live tree
+/// by key (one mount) from one swapped whole (a second).
+private struct MirrorProbe: View {
+    let path: String
+    let mirror: XbinCardMirror
 
     var body: some View {
-        XbinTreeView(model: model, services: services, options: XbinRenderOptions(card: box, live: false))
-            .xbinCardInset()
-            .allowsHitTesting(acts)
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "XbinUITesting") {
+            Color.clear.frame(width: 1, height: 1)
+                .accessibilityElement()
+                .accessibilityLabel(Text(verbatim: "card mirror"))
+                .accessibilityValue(Text(verbatim: "\(mirror.mounts) \(mirror.live ? "live" : mirror.hasTree ? "kept" : "none")"))
+                .accessibilityIdentifier("card-mirror:\(path)")
+        }
+        #endif
     }
 }

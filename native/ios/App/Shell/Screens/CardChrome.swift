@@ -18,6 +18,9 @@ struct CardTitleBar: View {
     var keptAt: Date? = nil
     /// The tile's own live mark (`meta({live})`, D350).
     var live: LiveMark? = nil
+    /// The card's kept copy is being revalidated (its runtime comes up
+    /// behind it, D348): the one working mark — nothing else moves.
+    var refreshing = false
     let open: () -> Void
 
     var body: some View {
@@ -28,7 +31,9 @@ struct CardTitleBar: View {
         // a tile's own `xbin.native.meta({live})` (D350) joins the app's two marks
         let needsYou = needsYouSessions || live == .needs
         let agentWorking = (sessions?.busy ?? 0) > 0 || live == .agent
-        let working = !needsYou && (agentWorking || live == .work || workspace.building[tile.path] != nil)
+        let busy = agentWorking || live == .work || workspace.building[tile.path] != nil
+        // a kept copy being revalidated shows the same one mark (its words: "refreshing")
+        let working = !needsYou && (busy || refreshing)
         HStack(spacing: 6) {
             // the bar's name: its button for VoiceOver (the marks beside it are elements of their own)
             Text(verbatim: Self.title(meta, tile))
@@ -37,8 +42,9 @@ struct CardTitleBar: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .accessibilityLabel(Text(verbatim: Self.title(meta, tile)))
-                .accessibilityValue(Text(verbatim: Self.spoken(status: status, badge: meta?.badge, sessions: sessions, working: working,
-                                                               needsYou: needsYou, tile: tile)))
+                .accessibilityValue(Text(verbatim: Self.spoken(status: status, badge: meta?.badge, sessions: sessions,
+                                                               working: !needsYou && busy, needsYou: needsYou, tile: tile,
+                                                               refreshing: working && !busy)))
                 .accessibilityHint(Text("Opens the tile"))
                 .accessibilityAddTraits([.isHeader, .isButton])
                 .accessibilityAction { open() }
@@ -80,9 +86,9 @@ struct CardTitleBar: View {
 
     /// The marks in words, one phrase each (VoiceOver reads them in order).
     static func spoken(status: TileStatuses.Status?, badge: String?, sessions: TileSessions?, working: Bool, needsYou: Bool,
-                       tile: TileInfo) -> String {
+                       tile: TileInfo, refreshing: Bool = false) -> String {
         var out: [String] = []
-        if needsYou { out.append("needs you") } else if working { out.append("working") }
+        if needsYou { out.append("needs you") } else if working { out.append("working") } else if refreshing { out.append("refreshing") }
         if let s = status { out.append(s.message.isEmpty ? s.level : "\(s.level): \(s.message)") }
         if let badge { out.append(badge) }
         if let sessions, !sessions.isEmpty { out.append(sessions.spoken) }
@@ -92,20 +98,35 @@ struct CardTitleBar: View {
     }
 }
 
-/// The body of a tile's card when the tile draws none of its own (D348):
-/// its status line — what it reported, or its backend building — or
-/// nothing. A tap anywhere on such a card opens the tile. SEAM (the control
-/// kit): a tile's `xbin.native.cardState({state, text})` is drawn here.
+/// The body of a tile's card when the tile draws none of its own (D348;
+/// docs/native.md §The grid and the card): one line — its status message
+/// (warn and error in their colour, with the glyph), else "Building…" or
+/// "Starting…", else what a tap does: "Opens its web page." (the web
+/// editor's words), or "Opens the tile." for a tile that opens as its
+/// native view. A tap anywhere on such a card opens the tile.
 struct DefaultCardBody: View {
     let workspace: WorkspaceModel
     let tile: TileInfo
+    /// The tile opens as its native view (a tap opens that, not its page).
+    var opensNative = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if let phase = workspace.building[tile.path] {
+            if let status = workspace.statuses[tile.path], !status.message.isEmpty {
+                let tone: Color = status.level == "error" ? XbinColor.danger : status.level == "warn" ? XbinColor.warn : .secondary
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    if status.level == "warn" || status.level == "error" {
+                        Image(systemName: status.level == "error" ? "xmark.octagon" : "exclamationmark.triangle")
+                            .accessibilityLabel(Text(verbatim: status.level))
+                    }
+                    Text(verbatim: status.message).lineLimit(3)
+                }
+                .font(.caption)
+                .foregroundStyle(tone)
+            } else if let phase = workspace.building[tile.path] {
                 Text(phase == .starting ? "Starting…" : "Building…").font(.caption).foregroundStyle(XbinColor.accent).lineLimit(1)
-            } else if let status = workspace.statuses[tile.path], !status.message.isEmpty {
-                Text(verbatim: status.message).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+            } else {
+                Text(opensNative ? "Opens the tile." : "Opens its web page.").font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
         }
         .padding(MobileGrid.inset)
@@ -130,8 +151,10 @@ struct StaticCard: View {
                 .frame(maxWidth: .infinity, minHeight: MobileGrid.titleBar, maxHeight: MobileGrid.titleBar, alignment: .leading)
                 .background(XbinColor.surface2)
                 .accessibilityAddTraits(.isHeader)
+            // (a deleted tile's dates fill four lines of a 2 × 2 card: the small caption, a little smaller still if need be)
             Text(verbatim: words)
-                .font(.caption)
+                .font(.caption2)
+                .minimumScaleFactor(0.85)
                 .foregroundStyle(.secondary)
                 .padding(MobileGrid.inset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -142,8 +165,10 @@ struct StaticCard: View {
     }
 }
 
-/// The title bar's word for a card that shows a kept copy (taps on it do
-/// nothing until the tile runs): a clock and "kept", the age for VoiceOver.
+/// The title bar's word for a card that shows a kept copy nothing is
+/// revalidating now (the pool's room is taken, the workspace can't be
+/// reached): a clock and "kept", the age for VoiceOver. Its actions still
+/// run (D350); a classic widget's controls wait for the tile.
 struct KeptMark: View {
     let at: Date
 
@@ -156,7 +181,7 @@ struct KeptMark: View {
         .foregroundStyle(.secondary)
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Showing a kept copy from \(KeptCopyNote.age(at)); it takes no taps until the tile runs"))
+        .accessibilityLabel(Text("Showing a kept copy from \(KeptCopyNote.age(at)); it is brought up to date when the tile runs again"))
         .accessibilityIdentifier("kept-copy")
     }
 }

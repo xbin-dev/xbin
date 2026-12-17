@@ -82,8 +82,8 @@ import XbinCore
         #expect(XbinCardGrid.box(span: 4, rows: .count(5), screenWidth: 390) == NativeCardBox(span: 4, rows: .count(5), cols: 4, width: 358, height: 208))
         #expect(XbinCardGrid.box(span: 2, rows: .auto, screenWidth: 390) == NativeCardBox(span: 4, rows: .auto, cols: 4, width: 358, height: 364))
         #expect(XbinCardGrid.box(span: 9, rows: .count(2), screenWidth: 390).span == 4)
-        // larger text grows a card by whole rows (xxxLarge: 23 / 17)
-        #expect(XbinCardGrid.grownRows(3, textScale: 1) == 3 && XbinCardGrid.grownRows(3, textScale: 23.0 / 17) == 5)
+        // larger text grows a card by whole rows (xxxLarge: 23 / 17; a point's slack: 200.2 points are 4 rows)
+        #expect(XbinCardGrid.grownRows(3, textScale: 1) == 3 && XbinCardGrid.grownRows(3, textScale: 23.0 / 17) == 4)
         #expect(XbinCardGrid.grownRows(2, textScale: 23.0 / 17) == 3)
         #expect(XbinCardGrid.bodySize(NativeCardBox(span: 2, rows: .count(3), width: 167, height: 104)) == (183, 120))
     }
