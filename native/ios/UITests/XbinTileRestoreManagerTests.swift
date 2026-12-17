@@ -163,9 +163,11 @@ final class XbinTileRestoreManagerTests: XCTestCase {
 
         // Settings → Deleted tiles: her record, Restore alone (from Home: the tile was found in All tiles)
         // (Home still held findTile's query — the deleted tile's path — so it listed only matches, none now: Settings,
-        // one of Home's own rows, wasn't there. The query cleared, Home's rows are back; 2026-12-17, mgr-01b)
+        // one of Home's own rows, wasn't there; 2026-12-17, mgr-01b. A launch again starts Home without a query.)
+        e.app.terminate()
+        e.launch()
+        e.ensureWorkspace()
         e.goHome()
-        e.endSearch()
         let settings = e.app.buttons["Settings"]
         XCTAssertTrue(e.revealInList(settings), "Home's Settings")
         settings.tap()

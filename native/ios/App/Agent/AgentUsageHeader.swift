@@ -79,6 +79,9 @@ struct AgentUsageHeader: View {
         let n = UserDefaults.standard.integer(forKey: "XbinUsageNoneUntilSends")
         if n > 0, sends < n { k = nil }
         #endif
+        #if DEBUG
+        NSLog("xbin-usage ask %d: key %@ (usage %@), said %d", mine, k?.key ?? "none", k?.usage == nil ? "no" : "yes", k.map { workspace.usage.said[$0.key] ?? 0 } ?? -1)
+        #endif
         // the newest ask answers; a late "none", or a late answer at all, never takes a key away
         guard mine == asks, s == session, key == nil, let k else { return }
         base = (workspace.usage.said[k.key] ?? 0) - (k.usage == nil ? 0 : 1)

@@ -265,15 +265,16 @@ final class XbinTileLifecycleTests: XCTestCase {
             try XCTSkipUnless(log.contains("\"info\":true"), "this session's log holds no info notice to hide (\(which == 0 ? "xbin Agent" : "the fake"))")
             XCTFail("the log holds an info notice the app doesn't offer to hide")
         }
-        // the notice that has the × (a session shows more than one info line now — its home, its model calls: the ×
-        // query met the next line's × after the first went, 2026-12-17), by its words
-        let notice = e.app.descendants(matching: .any).matching(identifier: "agent-notice").allElementsBoundByIndex
-            .first { $0.buttons.matching(identifier: "agent-notice-dismiss").firstMatch.exists }
-        let words = notice?.staticTexts.firstMatch.label ?? ""
+        // the line the × is on, by where it is: the × and its words share a row. (A row looked up by its
+        // identifier and asked for its × found the × of the line below it — the fresh home's line has none — so the
+        // test watched a line it never dismissed, 2026-12-17 m2: "rows 1, with × 0" after the tap)
+        let xf = x.frame
+        let words = e.app.staticTexts.allElementsBoundByIndex
+            .first { $0.frame.minY <= xf.midY && $0.frame.maxY >= xf.minY && $0.frame.maxX <= xf.minX + 2 }?.label ?? ""
         XCTAssertFalse(words.isEmpty, "the dismissible line's words")
         let line = e.app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch
         e.shot("\(shots)-09-notice")
-        (notice?.buttons.matching(identifier: "agent-notice-dismiss").firstMatch ?? x).tap()
+        x.tap()
         if e.until(10, { !line.exists }) {
             // …and it stays gone (a read on its way when the × was tapped used to put it back)
             XCTAssertFalse(e.until(6) { line.exists }, "the dismissed line came back")

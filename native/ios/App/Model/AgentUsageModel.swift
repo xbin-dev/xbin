@@ -60,6 +60,9 @@ final class AgentUsageModel {
     /// One `agent-usage` event (the person's own socket).
     func hear(_ u: AgentUsage) {
         heard += 1
+        #if DEBUG
+        NSLog("xbin-usage event %d: %@", heard, u.key) // (the key alone: never an account's name or email)
+        #endif
         apply(u)
     }
 
