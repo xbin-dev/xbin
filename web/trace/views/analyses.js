@@ -58,8 +58,14 @@ const CSS = `
 `;
 const PHASE_TOKEN = { explore: '--bx-term-blue', implement: '--bx-term-green', verify: '--bx-term-cyan', detour: '--bx-term-yellow', stuck: '--bx-term-red', recover: '--bx-term-magenta', wait: '--bx-subtle' };
 const REFUSED = {
-  unsupported: 'Analyses are not served for this trajectory yet: the analyst arrives with a later update.',
+  unsupported: 'Analyses are not served for this trajectory',
   forbidden: 'You may read this trajectory, but starting an analysis is a participant\'s.',
+};
+/** A refused start in words: the source says why (xbind: what was not kept, what it can't run); unsupported leads with that it isn't served. */
+const refusedWords = (e) => {
+  const code = e?.body?.code, why = e?.body?.error || '';
+  if (code === 'unsupported') return `${REFUSED.unsupported}${why ? `: ${why}` : '.'}`;
+  return why || REFUSED[code] || e?.message || String(e);
 };
 /** What an AnalysisBudget comes to, in words. */
 const budgetWords = (b) => (b ? `up to ${b.calls} model calls and ${tok(b.tokens)} prompt tokens${b.windows ? `, ${b.windows} windows read side by side` : ''}` : '');
@@ -112,7 +118,7 @@ export function mount(el, api) {
         if (a.status === 'error' || a.status === 'stopped') S.err = `${kind === 'overview' ? 'The overview' : 'The answer'} ${a.status === 'stopped' ? 'was stopped' : 'failed'}: ${a.error || 'the analyst wrote nothing'}`;
       }
     } catch (e) {
-      S.err = e?.body?.error || REFUSED[e?.body?.code] || e?.message || String(e); // the source's own words first: it says why
+      S.err = refusedWords(e);
     }
     S.busy = ''; S.busyId = ''; S.state = ''; S.progress = '';
     later();

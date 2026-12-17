@@ -337,7 +337,7 @@ async function traceDebug(browser) {
     await page.locator('bx-trace .vw[data-view=analyses] button', { hasText: 'Ask why' }).click();
     await sleep(500);
     const aw = await page.evaluate(() => document.querySelector('bx-trace').shadowRoot.querySelector('.vw[data-view=analyses]').shadowRoot.textContent.replace(/\s+/g, ' '));
-    c.check(/About call 200/.test(aw) && /not served for this trajectory yet/.test(aw), `Why? from the request: the question is about its call, and a source that does not analyse says so ("${(aw.match(/Analyses are not served[^.]*/) || [''])[0]}")`);
+    c.check(/About call 200/.test(aw) && /Analyses are not served for this trajectory: analyse: refused/.test(aw), `Why? from the request: the question is about its call, and a source that does not analyse says so, in its words ("${(aw.match(/Analyses are not served[^)]*\)?/) || [''])[0]}")`);
     await page.screenshot({ path: path.join(dir, 'why-unsupported.png') });
     await closeCtx(ctx, page);
   }
