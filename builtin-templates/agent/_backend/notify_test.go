@@ -382,6 +382,57 @@ func TestNotifyUserBudgetConcurrent(t *testing.T) {
 	}
 }
 
+// covers D347 — past xbind's flood bound and its quiet room a call is
+// refused: the answer gives xbind's words and how many of the turn's calls
+// it refused (the real-model run's A4: "the agent stopped at 10", told no
+// number); refused calls spend none of the template's budgets; a new turn
+// counts afresh.
+func TestNotifyUserRefusedCount(t *testing.T) {
+	db := newTestDB(t)
+	ag := newTestAgent(t, db)
+	l := withWire(ag, 0)
+	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, Origin: "chat"}, false)
+	r, _ := db.getRun(id)
+	call := func() string {
+		t.Helper()
+		out, err := ag.toolNotify(context.Background(), r, defaultConfig(), map[string]any{"title": "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	const words = "this tile is past xbin's flood bound (20 at once, 120 an hour as asked, then 120 at once, 120 an hour kept quiet); this one was refused, not stored"
+	l.answer = func(xbin.UserNotification) (xbin.NotifyResult, error) {
+		return xbin.NotifyResult{}, fmt.Errorf("%w: %s", xbin.ErrNotifyRateLimited, words)
+	}
+	call()
+	call()
+	if out := call(); out != "Not sent: "+words+". xbin has refused 3 notify_user calls of yours this turn: say what they held in your answer instead; it stays in this conversation." {
+		t.Fatalf("the third refused: %q", out)
+	}
+	// they spent nothing: the next three still interrupt
+	l.mu.Lock()
+	l.answer = nil
+	l.mu.Unlock()
+	for i := 0; i < 3; i++ {
+		if out := call(); !strings.HasPrefix(out, "Sent to alice as normal.") {
+			t.Fatalf("after refusals, call %d: %q", i+1, out)
+		}
+	}
+	// a new turn counts its own (the earlier calls a minute back, the turn started this second)
+	_, _ = db.q.Exec(`UPDATE notify_log SET at_ms=at_ms-60000`)
+	_, _ = db.q.Exec(`UPDATE runs SET turn_started=? WHERE id=?`, now(), id)
+	r, _ = db.getRun(id)
+	l.mu.Lock()
+	l.answer = func(xbin.UserNotification) (xbin.NotifyResult, error) {
+		return xbin.NotifyResult{}, fmt.Errorf("%w: %s", xbin.ErrNotifyRateLimited, words)
+	}
+	l.mu.Unlock()
+	if out := call(); !strings.Contains(out, "xbin has refused 1 notify_user call of yours this turn") {
+		t.Fatalf("a new turn's first refused: %q", out)
+	}
+}
+
 // What xbind made of it is what the answer says: the person's cap, xbind's
 // budget, the person's "off", a deployment that isn't the primary, the
 // tile's call limit, an xbind with no inbox.
@@ -426,7 +477,10 @@ func TestNotifyUserAnswers(t *testing.T) {
 			level: "normal", want: "Not sent: this agent runs as a deployment that is not its tile's primary, which never notifies anyone (xbin lists it as would-notify)."},
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) {
 			return xbin.NotifyResult{}, fmt.Errorf("%w: slow down", xbin.ErrNotifyRateLimited)
-		}, level: "normal", want: "Not sent: xbin is holding this agent's notifications back for now (too many this hour). Say it in your answer instead; it stays in this conversation."},
+		}, level: "normal", want: "Not sent: slow down. xbin has refused 1 notify_user call of yours this turn: say what they held in your answer instead; it stays in this conversation."},
+		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) { // xbind's flood bound kept it quiet (D347): its words
+			return xbin.NotifyResult{ID: "n", Level: "quiet", Limited: true, Why: "this tile sent more than xbin's flood bound (20 at once, 120 an hour), so it was stored quiet"}, nil
+		}, level: "normal", want: "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: this tile sent more than xbin's flood bound (20 at once, 120 an hour), so it was stored quiet. Opening it opens this conversation."},
 		{noInbox: true, level: "important", want: "Sent to alice as a push to their phone: this xbind keeps no notification inbox and no levels. Opening it opens this conversation."},
 		{noInbox: true, level: "quiet", want: "Not sent: this xbind keeps no notification inbox, so a quiet notification has nowhere to go. Your answer stays in this conversation."},
 		{level: "normal", key: "build", want: "Sent to alice as normal. Opening it opens this conversation."},
@@ -443,11 +497,12 @@ func TestNotifyUserAnswers(t *testing.T) {
 			t.Errorf("case %d:\n got: %s\nwant: %s", i, got, c.want)
 		}
 	}
-	// a call xbind refused spends no budget: rows not sent are 'unsent'
-	var unsent int
+	// a call xbind didn't take spends no budget: rows not sent are 'unsent', the one past its flood bound 'refused'
+	var unsent, refused int
 	_ = db.q.QueryRow(`SELECT count(*) FROM notify_log WHERE state='unsent'`).Scan(&unsent)
-	if unsent != 2 { // the suppressed one and the rate-limited one
-		t.Fatalf("%d rows unsent (want 2)", unsent)
+	_ = db.q.QueryRow(`SELECT count(*) FROM notify_log WHERE state='refused'`).Scan(&refused)
+	if unsent != 1 || refused != 1 { // the suppressed one; the rate-limited one
+		t.Fatalf("%d rows unsent (want 1), %d refused (want 1)", unsent, refused)
 	}
 	// bad arguments are the model's to fix
 	for _, args := range []map[string]any{{}, {"title": "x", "level": "urgent"}, {"title": "x", "key": "Has Spaces"}} {

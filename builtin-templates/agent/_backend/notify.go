@@ -16,7 +16,10 @@
 // over one is recorded as quiet — kept in the person's inbox, never pushed —
 // or, over the important ones, as normal, and the answer says which budget
 // with its numbers. The answer says what xbind made of it too: a person's
-// cap for this agent, or xbind's budget, may store it lower.
+// cap for this agent, or xbind's budget, may store it lower — past its flood
+// bound xbind keeps it quiet and says why, in its words — and past that
+// xbind refuses it: the answer then gives xbind's words and how many of the
+// turn's calls it refused (D347).
 package main
 
 import (
@@ -217,9 +220,25 @@ func (ag *Agent) toolNotify(ctx context.Context, run *Run, cfg Config, args map[
 	res, err := p.sendWithResult(sctx, un)
 	cancel()
 	ag.db.settleNotify(id, ref, tgt.user, err == nil && !res.Suppressed)
+	refused := 0
+	if errors.Is(err, xbin.ErrNotifyRateLimited) {
+		refused = ag.db.refuseNotify(id, root.ID)
+	}
 	inbox := p.hasInbox(ctx)
 	return notifyAnswer(notifyOutcome{target: tgt, asked: asked, sent: level, budgetWhy: why, res: res, err: err,
-		inbox: inbox, key: key, replaced: replaced, cut: cutT || cutB}), nil
+		inbox: inbox, key: key, replaced: replaced, cut: cutT || cutB, refused: refused}), nil
+}
+
+// refuseNotify marks a call xbind refused past its flood bound (an unsent
+// row of its own kind: no budget spent) and answers how many of root's
+// calls this turn xbind refused, this one included.
+func (d *DB) refuseNotify(id, root int64) int {
+	_, _ = d.q.Exec(`UPDATE notify_log SET state='refused' WHERE id=?`, id)
+	var started int64
+	_ = d.q.QueryRow(`SELECT turn_started FROM runs WHERE id=?`, root).Scan(&started)
+	n := 0
+	_ = d.q.QueryRow(`SELECT count(*) FROM notify_log WHERE root=? AND kind='notify' AND state='refused' AND at_ms>=?`, root, started*1000).Scan(&n)
+	return max(n, 1)
 }
 
 // sendWithResult sends n and answers what xbind made of it (sendResult),
@@ -242,7 +261,7 @@ func (d *DB) notifyBudget(root *Run, tgt notifyTarget, asked string, nowMs int64
 	}
 	count := func(where string, args ...any) int {
 		var n int
-		_ = d.q.QueryRow(`SELECT count(*) FROM notify_log WHERE kind='notify' AND state<>'unsent' AND `+where, args...).Scan(&n)
+		_ = d.q.QueryRow(`SELECT count(*) FROM notify_log WHERE kind='notify' AND state NOT IN ('unsent','refused') AND `+where, args...).Scan(&n)
 		return n
 	}
 	hour, day := nowMs-time.Hour.Milliseconds(), nowMs-24*time.Hour.Milliseconds()
@@ -316,6 +335,7 @@ type notifyOutcome struct {
 	inbox, replaced bool
 	key             string
 	cut             bool
+	refused         int // xbind refused it past its flood bound: how many of this turn's it refused
 }
 
 // notifyAnswer is the tool's answer: its first line says what was sent, to
@@ -325,8 +345,16 @@ type notifyOutcome struct {
 func notifyAnswer(o notifyOutcome) string {
 	u := o.target.user
 	switch {
-	case errors.Is(o.err, xbin.ErrNotifyRateLimited):
-		return "Not sent: xbin is holding this agent's notifications back for now (too many this hour). Say it in your answer instead; it stays in this conversation."
+	case errors.Is(o.err, xbin.ErrNotifyRateLimited): // past xbind's flood bound and its quiet room: its words, and the count
+		words := strings.TrimPrefix(strings.TrimPrefix(o.err.Error(), xbin.ErrNotifyRateLimited.Error()), ": ")
+		if words == "" {
+			words = "xbin is holding this agent's notifications back for now"
+		}
+		calls := "1 notify_user call"
+		if o.refused > 1 {
+			calls = fmt.Sprintf("%d notify_user calls", o.refused)
+		}
+		return fmt.Sprintf("Not sent: %s. xbin has refused %s of yours this turn: say what they held in your answer instead; it stays in this conversation.", words, calls)
 	case o.err != nil:
 		return "Not sent: " + o.err.Error()
 	case o.res.Suppressed:
@@ -352,6 +380,8 @@ func notifyAnswer(o notifyOutcome) string {
 		switch {
 		case o.budgetWhy != "":
 			b.WriteString(o.budgetWhy + ".")
+		case o.res.Limited && o.res.Why != "":
+			b.WriteString(o.res.Why + ".") // xbind's flood bound, in its words with its numbers
 		case o.res.Limited:
 			b.WriteString("xbin's budget for this agent's notifications to them is spent for now, so it was stored lower.")
 		default:

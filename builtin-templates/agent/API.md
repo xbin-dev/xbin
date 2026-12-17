@@ -244,8 +244,14 @@ that wasn't sent costs nothing.
 <person> as <level>.`, `Kept in <person>'s inbox as quiet: not pushed, not
 counted.`, `Sent to <person> as a push…` (an xbind without the inbox) or
 `Not sent: <why>` — then, when the level is lower than asked, why: this
-agent's budget, xbind's budget for it (`limited`), or the person's cap for
-this tile ("their settings hold this agent's notifications to normal").
+agent's budget, xbind's budget for it (`limited`; past xbind's flood bound
+— 20 at once, 120 an hour — its `why`, in xbind's words with the numbers:
+kept quiet, not pushed), or the person's cap for this tile ("their settings
+hold this agent's notifications to normal"). Past the flood bound's quiet
+room xbind refuses the call: `Not sent: <xbind's words>. xbin has refused N
+notify_user calls of yours this turn: say what they held in your answer
+instead…` (such a call costs no budget; `notify_log` keeps it as
+`refused`).
 The chat's card reads it: its chip is `important → alice`, `quiet → alice`
 or `not sent` (`model/tool-heads.js`, the web page and the native view).
 

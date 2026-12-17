@@ -43,7 +43,7 @@ const notifyLogSchema = `CREATE TABLE IF NOT EXISTS notify_log (
   asked TEXT    NOT NULL DEFAULT '',  -- notify_user: the level the model asked
   level TEXT    NOT NULL,             -- the level it was sent at ('' not sent)
   needs INTEGER NOT NULL DEFAULT 0,   -- it waits for the person
-  state TEXT    NOT NULL DEFAULT '',  -- '' live | read | resolved | over (a later send with its ref took it over) | unsent
+  state TEXT    NOT NULL DEFAULT '',  -- '' live | read | resolved | over (a later send with its ref took it over) | unsent | refused (xbind's flood bound: unsent)
   at_ms INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notify_log_root ON notify_log(root, user, state);

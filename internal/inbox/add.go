@@ -89,6 +89,13 @@ func (s *Store) Add(n Note) (Result, error) {
 			}
 			level, push = Quiet, false
 		}
+		// past its sender's flood bound (push.Limits.TileQuiet): quiet, never pushed, waiting for nobody — the
+		// badge doesn't move — whatever it asked; what was quiet anyway stays as it was
+		flood := n.Flood != "" && level != Quiet
+		needs := n.Needs
+		if flood {
+			level, push, why, needs = Quiet, false, n.Flood, false
+		}
 		a := s.bud.admit(n.Sender+"\x00"+n.Tile, n.User, name, level)
 		if a.why != "" {
 			why = a.why
@@ -113,8 +120,8 @@ func (s *Store) Add(n Note) (Result, error) {
 			r = &Row{ID: s.newID(), Sender: n.Sender, Source: src, Tile: n.Tile, Ref: rowRef, Count: 1, Created: now}
 		}
 		r.Kind, r.Title, r.Body, r.Link, r.Group = kind, title, body, link, grp
-		r.Level, r.Needs, r.Expires = level, n.Needs, exp
-		r.Asked, r.Why, r.Limited = "", why, a.own || a.whole
+		r.Level, r.Needs, r.Expires = level, needs, exp
+		r.Asked, r.Why, r.Limited = "", why, a.own || a.whole || flood
 		if level != lvl {
 			r.Asked = lvl
 		}
@@ -127,7 +134,7 @@ func (s *Store) Add(n Note) (Result, error) {
 		if err := p.save(r, was); err != nil {
 			return err
 		}
-		res = Result{Stored: true, ID: r.ID, Level: r.Level, Group: grp, Told: a.told, ToldLimited: a.own, Push: push}
+		res = Result{Stored: true, ID: r.ID, Level: r.Level, Group: grp, Told: a.told, ToldLimited: a.own || flood, Push: push}
 		return nil
 	})
 	if err != nil {

@@ -219,7 +219,7 @@ POST   /notify                           element: a tile's backend (instance
                                          token). body {user, title, body?, link?,
                                          kind?, collapseId?, level?, group?,
                                          expires?, needs?} → 202 {ok:true, id?,
-                                         level?, limited?}. The person's inbox
+                                         level?, limited?, why?}. The person's inbox
                                          row (protocol/notifications.md: level
                                          quiet|normal|important, group {key,
                                          title?}, expires, needs; collapseId is
@@ -248,10 +248,18 @@ POST   /notify                           element: a tile's backend (instance
                                          not). kind (a–z 0–9 -) makes the push
                                          kind tile.<kind>; collapseId (≤64 of
                                          A–Z a–z 0–9 . _ : -) makes later ones
-                                         replace earlier ones. 429 + Retry-After
-                                         over the per-tile limit (a frontend's
-                                         or terminal's: per tile and person, so
-                                         a reader can't spend the backend's).
+                                         replace earlier ones. Over the per-tile
+                                         limit (a frontend's or terminal's: per
+                                         tile and person, so a reader can't
+                                         spend the backend's) a notification is
+                                         stored quiet and never pushed — 202
+                                         {level: quiet, limited: true, why} —
+                                         up to the flood bound
+                                         (protocol/notifications.md §Budgets);
+                                         past it 429 + Retry-After, the error
+                                         saying it was refused, not stored (an
+                                         xbind without the inbox: 429 past the
+                                         limit itself).
                                          202 also when
                                          push is off, the user has no device for
                                          the kind, muted the tile (nothing is
@@ -465,7 +473,9 @@ opens the workspace; `tile.partition-reset` and `account.credential` link
 it too), all spending the person's budget and ignoring tile
 mutes. Limits (token
 buckets): 120/hour per tile (burst 20) — a tile's frontend and terminals
-have a bucket per tile and person, apart from its backend's; 240/hour per
+have a bucket per tile and person, apart from its backend's; past it
+120/hour more (burst 120) are stored quiet, unpushed, then refused (429;
+protocol/notifications.md §Budgets, the flood bound); 240/hour per
 user from all tiles together (burst 40); agent sessions have their own
 240/hour per user (burst 40) and 120/hour per session (burst 20), so tiles
 cannot crowd out a permission request; 60/hour (burst 10) of `POST

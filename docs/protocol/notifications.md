@@ -260,6 +260,25 @@ gives the level its own budgets and the person's cap for it allow, with
 `limited` when its own budget lowered it — never that the person-wide
 important budget did, which would tell it what others send.
 
+**The flood bound.** Before the rows, the push plane bounds a tile's `POST
+/notify` calls ([devices.md](/docs/protocol/devices.md) §Push
+notifications): 20 at once and 120 an hour per tile — a frontend's or
+terminal's per tile and person — go as asked. Past that a notification is
+**not lost**: up to 120 more an hour (120 at once) are stored as **quiet**
+rows — never pushed, no pop-up, the badge doesn't move, `needs` dropped —
+marked `limited`, with `asked` and the `why` "Stored as quiet: ‹tile› sent
+more notifications than xbin pushes from one tile (20 at once, 120 an
+hour); past that they are kept here without a push." Its sender is told
+`{level: "quiet", limited: true, why}`, `why` in xbind's words with the
+numbers (a `quiet` it asked is stored as asked, with nothing to say). Past
+both the call is refused: `429` + `Retry-After`, its `error` saying it was
+refused and not stored, with the numbers. The 120 is the quiet budget of
+one source above, so what a tile keeps in an inbox past its bucket never
+outgrows what the inbox keeps of one source before folding the rest into
+"N more" (and one tile's burst, ≤ 131 rows, stays inside the person's 300).
+Without an inbox nothing can be kept quiet: such an xbind refuses past the
+20/120 as before; the person's workspace agent's notices too.
+
 ## The event
 
 ```jsonc
