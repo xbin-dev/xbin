@@ -76,8 +76,11 @@ final class AgentUsageModel {
     /// (`?session=`; its snapshot, where one was said, kept in ``rows``):
     /// nil — someone else's session, the connector, an unknown one, a 403.
     func key(forSession id: String) async -> (key: String, usage: AgentUsage?)? {
-        guard let w = workspace, let r = try? await w.auth.send(DelegateRoute.agentUsage(session: id)), r.isSuccess,
-              let j = try? r.json() else { return nil }
+        guard let w = workspace, let r = try? await w.auth.send(DelegateRoute.agentUsage(session: id)) else { return nil }
+        #if DEBUG
+        NSLog("xbin-usage route session …%@: %d %@", String(id.suffix(4)), r.status, (try? r.json()).map { AgentUsage.forSession($0).key } ?? "-")
+        #endif
+        guard r.isSuccess, let j = try? r.json() else { return nil }
         let s = AgentUsage.forSession(j)
         guard !s.key.isEmpty else { return nil }
         if let u = s.usage { apply(u) }
