@@ -73,11 +73,21 @@ final class XbinDiagnoseTests: XCTestCase {
         }
         let done = e.app.buttons.matching(identifier: "trace-done").firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 20), "the full debugger's Done", file: file, line: line)
-        let web = any(e, "trace-web")
-        XCTAssertTrue(web.waitForExistence(timeout: 20), "the debugger's page", file: file, line: line)
-        // the page itself (xbind's /xbin/trace): its own heading, read in the web view
-        XCTAssertTrue(e.app.webViews.staticTexts["Diagnose context"].waitForExistence(timeout: 45)
-                      || e.app.staticTexts["Diagnose context"].exists, "the debugger's page loaded", file: file, line: line)
+        XCTAssertTrue(any(e, "trace-web").waitForExistence(timeout: 20), "the debugger's web view", file: file, line: line)
+        // the page itself, signed in: through the web ticket's "Continue as …" (one tap, as every xbind page the app
+        // opens), then xbind's /xbin/trace — its own heading inside the web view, never the bar's title
+        let web = e.app.webViews.firstMatch
+        let proceed = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue as")).firstMatch
+        let page = web.staticTexts.matching(NSPredicate(format: "label == %@", "Diagnose context")).firstMatch
+        let seen = e.first(of: [proceed, page], timeout: 45)
+        XCTAssertNotNil(seen, "the web ticket's page or the debugger", file: file, line: line)
+        if seen == 0 {
+            e.shot("diag-\(name)-continue")
+            proceed.tap()
+        }
+        XCTAssertTrue(page.waitForExistence(timeout: 45), "the debugger's page loaded, signed in", file: file, line: line)
+        XCTAssertFalse(web.secureTextFields.firstMatch.exists, "no password form", file: file, line: line)
+        _ = e.until(3) { false } // the debugger draws its event log
         e.shot("diag-\(name)-full")
         done.tap()
         XCTAssertTrue(e.until(10) { !done.exists }, "Done leaves the debugger", file: file, line: line)
@@ -150,8 +160,10 @@ final class XbinDiagnoseTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         row.tap()
         let sw = e.app.switches.matching(identifier: "keep-requests").firstMatch
-        XCTAssertTrue(sw.waitForExistence(timeout: 30), "the capture switch")
-        for _ in 0..<10 where !e.hittableInWindow(sw) { e.app.swipeUp(velocity: .slow) }
+        // a Form's rows past the fold are not in the tree until scrolled to
+        XCTAssertTrue(e.app.buttons.matching(identifier: "coding-agents-signins").firstMatch.waitForExistence(timeout: 30), "the page")
+        for _ in 0..<12 where !(sw.exists && e.hittableInWindow(sw)) { e.app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(sw.waitForExistence(timeout: 10), "the capture switch")
         XCTAssertTrue(any(e, "keep-requests-about").label.hasPrefix("What Codex, OpenCode"), "the web's words")
         if wsKeep == false {
             XCTAssertFalse(sw.isEnabled, "the workspace keeps none: off, and it says why")
@@ -180,8 +192,8 @@ final class XbinDiagnoseTests: XCTestCase {
         }
         // the admin's switch, where the account is a workspace admin
         let ws = e.app.switches.matching(identifier: "keep-requests-workspace").firstMatch
+        for _ in 0..<8 where wsKeep != nil && !(ws.exists && e.hittableInWindow(ws)) { e.app.swipeUp(velocity: .slow) }
         if wsKeep != nil, ws.waitForExistence(timeout: 5) {
-            for _ in 0..<10 where !e.hittableInWindow(ws) { e.app.swipeUp(velocity: .slow) }
             let before = ws.value as? String
             ws.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
             let want = before != "1"
@@ -206,11 +218,13 @@ final class XbinDiagnoseTests: XCTestCase {
         let menu = e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch
         e.expect(menu, 30, "the shield")
         // the view tells the chrome which conversation is on screen once it drew it
+        XCTAssertTrue(e.containing("E2E diagnose").waitForExistence(timeout: 30), "the agent on the prepared conversation")
         var found = false
         for _ in 0..<10 {
             menu.tap()
             if e.app.buttons["Diagnose context"].waitForExistence(timeout: 3) { found = true; break }
-            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap() // close the menu
+            // the menu closes on a tap inside the sheet (above it the sheet would go)
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
             _ = e.until(2) { false }
         }
         XCTAssertTrue(found, "Diagnose context in the shield")

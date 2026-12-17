@@ -32,6 +32,10 @@ final class TraceSheetModel {
     /// Why analyses can't be asked here, in the web's words (nil: they can).
     private(set) var analysesRefused: String?
     private(set) var failed: String?
+    /// The head was refused as a read this source doesn't serve (a session
+    /// xbind keeps no model requests of): said quietly — it is no failure,
+    /// the full debugger draws what xbind saw over ACP.
+    private(set) var onlyACP = false
     private(set) var loaded = false
 
     // Why? on a message
@@ -65,6 +69,7 @@ final class TraceSheetModel {
     func load() async {
         let (h, refused) = await get(TraceRoute.head(open.target))
         guard let h else {
+            onlyACP = refused?.code == "unsupported"
             failed = refused?.words ?? "xbind could not be reached."
             loaded = true
             return
@@ -160,7 +165,18 @@ struct TraceSheetView: View {
     @ViewBuilder private func content(_ m: TraceSheetModel) -> some View {
         List {
             if let f = m.failed {
-                Section { Text(verbatim: f).font(.callout).foregroundStyle(XbinColor.danger).accessibilityIdentifier("trace-failed") }
+                Section {
+                    if m.onlyACP {
+                        let t = TraceFormat.truthOf("acp", notes: 0)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: t.label).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.info)
+                                .accessibilityIdentifier("trace-truth")
+                            Text(verbatim: f).font(.callout).foregroundStyle(XbinColor.muted).accessibilityIdentifier("trace-failed")
+                        }
+                    } else {
+                        Text(verbatim: f).font(.callout).foregroundStyle(XbinColor.danger).accessibilityIdentifier("trace-failed")
+                    }
+                }
             }
             if let h = m.head {
                 Section {
