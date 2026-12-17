@@ -41,8 +41,15 @@ public struct AgentSessionState: Sendable, Hashable {
 
     /// A turn is in flight.
     public var isBusy: Bool { status.isBusy }
-    /// The session is over.
-    public var isEnded: Bool { status.isFinal }
+    /// The session is over — but not an `error` that carries a device
+    /// sign-in (`login.device`): a session whose agent refused to open signed
+    /// out stays up for it (docs/protocol/agents.md), and once signed in its
+    /// status goes idle. Followed as ended, the screen kept "The session
+    /// ended" after the sign-in opened it (2026-12-17).
+    public var isEnded: Bool {
+        if status == .error, login?.device != nil { return false }
+        return status.isFinal
+    }
 
     mutating func apply(_ s: StatusUpdate, ts: Int64) {
         if let v = s.status {

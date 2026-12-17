@@ -212,7 +212,13 @@ let allFixtures = ["basic", "permissions", "plan", "ask", "subagent", "shell", "
         s.apply(events: [ev(1, "status", j(#"{"status":"error","login":{"needed":true,"provider":"Codex","command":"codex login","device":{"method":"chat-gpt-device-code","label":"Sign in with ChatGPT","page":"https://auth.openai.com/codex/device","ttl":900}}}"#))])
         let d = try #require(s.state.login?.device)
         #expect(d["label"]?.string == "Sign in with ChatGPT" && d["ttl"] != nil && d["code"] == nil)
+        // kept up for the device sign-in: not ended (the screen goes on following it); signed in, it goes idle
+        #expect(!s.state.isEnded)
+        var opened = s
+        opened.receiveLive(ev(2, "status", j(#"{"status":"idle","currentMode":"default"}"#)))
+        #expect(!opened.state.isEnded && opened.state.login == nil)
         s.receiveLive(ev(2, "status", j(#"{"status":"error","login":{"needed":true,"provider":"Codex","command":"codex login","device":"x"}}"#)))
+        #expect(s.state.isEnded) // an error with no device sign-in to wait for: over, as before
         #expect(s.state.login == LoginNeeded(provider: "Codex", command: "codex login"))
         #expect(s.state.login?.device == nil)
     }
