@@ -6150,8 +6150,17 @@ here: cut from the old end, never reword.
     and gates; the recovery archive stays a download on the web.
     *Open (the owner's):* whether a full-width `auto` card's last row may
     be partial (it changes the app, the web editor and the docs
-    together); most shipped cards lay out against the person's box, not
-    the grown height at large text.
+    together).
+  - **The app, final pass (2026-12-17).** A view's run id is any positive
+    safe integer, the view's own rule (an Int32 bound refused every
+    partitioned workspace's conversation, so the workspace agent's menu
+    had no Diagnose context). The app draws xbind's verdict on a restore's
+    offer (`may`, `why`, `needsAdmin`) and never decides it — the routes
+    stay the gate; `xbin/deleted` has its own deep link (a page link would
+    drop its fragment). A request for the list while an agent template's
+    debugger is on top takes the debugger off (an iPad had no way back).
+    Shipped cards budget in the grown height times the text scale, each in
+    its own file (a kit helper would be new public API for one formula).
   - **The shipped tiles' cards, as built.** Every shipped tile a person
     acts on from a phone has a card entry, which boots alone for the card
     and is also loaded by the tile's native entry. One small per-person

@@ -942,6 +942,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   provider for it. `turn.end` may carry `errorKind: "quota_exceeded"`
   with a fixed sentence. Agent template: `GET /prefs/harness-usage`, and
   the harness's Account section shows the plan and its binding meter.
+- fix: **a notification for a user who no longer exists crashed xbind** —
+  a tile's wipe telling a manager recorded at its delete whose account
+  was deleted since (a nil record read in the push plane; in every
+  release since v0.3.60). Such a notice now reaches nobody.
+- xbin app (iOS): the workspace agent's menu offers **Diagnose context**
+  (a conversation's id on a partitioned workspace is past 2^31, and the
+  app refused it); a tile's manager who is no workspace admin sees in
+  Delete… what only an admin can put back, the restore checklist ticks
+  only what they may re-apply and lists the rest under "Needs a workspace
+  admin", Deleted tiles shows them Restore and Download my data (never
+  Postpone or Wipe now), and their inbox rows (`xbin/deleted#deleted=<id>`)
+  open the record; a screen's name in an iPad's sidebar wraps before it is
+  cut.
+- mobile cards: every shipped card lays out in the box it grows to at
+  large text sizes (the calendar lists more events, GitHub's words are
+  whole, the starter drops its button rather than cut its sentence).
+- agent template: on an iPad, the context debugger opened from a
+  conversation row closes when the sidebar's button asks for the list.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
