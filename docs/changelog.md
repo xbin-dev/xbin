@@ -802,6 +802,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   messages, so a model that asked for both got a check that could never
   see what it was told to watch. Its description and its answer for a
   watcher say so too (API.md). Found with a real model.
+- fix (agent template's engine; xbin Agent's tile mode): a prompt could,
+  rarely, end at once with nothing said while its turn ran on — the
+  prompt's follower read the run before the message's delivery, and the
+  turn could start between the two reads. And ending the agent right
+  after an answer could lose the conversation's title, or write it after
+  the database had closed: the engine now waits for the titler as it
+  waits for its actors.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
