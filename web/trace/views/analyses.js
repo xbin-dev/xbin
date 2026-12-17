@@ -8,10 +8,16 @@
  * calls; every citation a link that shows the cited words in the request
  * and the prompts, verified or shown as not supported. A source that does
  * not analyse says so here, and nothing else breaks.
+ *
+ * Rev. 3: the model picker offers what the source says an analysis may use
+ * (AnalysesPage.offer) and the budget each kind may spend is said before it
+ * starts; a running one shows what it is doing and what it spent, under the
+ * one working mark, with Stop (a source with stopAnalysis); the kit's own
+ * findings go with a start as hints (store.js hintsOf).
  */
 import { html, svg, render, nothing } from '/vendor/lit-all.min.js';
 import { styleTag } from './css.js';
-import { dur, usd, stamp, pct, refParts, kindWords } from '../words.js';
+import { dur, usd, stamp, pct, refParts, kindWords, tok } from '../words.js';
 
 const CSS = `
 .ask { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--bx-border); display: flex; flex-direction: column; gap: 6px; }
@@ -44,19 +50,28 @@ const CSS = `
 .cite q { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); padding: 0 3px; background: var(--bx-ok-bg); outline: 1px solid var(--bx-ok); border-radius: var(--bx-radius); }
 .cite.no q { background: var(--bx-danger-bg); outline-color: var(--bx-danger); text-decoration: line-through; }
 .cite:hover q { outline-width: 2px; }
+.budget { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.budget.big { color: var(--bx-warn); }
+.state { display: flex; gap: 8px; align-items: center; }
+.state .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.det .err { white-space: pre-wrap; }
 `;
 const PHASE_TOKEN = { explore: '--bx-term-blue', implement: '--bx-term-green', verify: '--bx-term-cyan', detour: '--bx-term-yellow', stuck: '--bx-term-red', recover: '--bx-term-magenta', wait: '--bx-subtle' };
 const REFUSED = {
   unsupported: 'Analyses are not served for this trajectory yet: the analyst arrives with a later update.',
   forbidden: 'You may read this trajectory, but starting an analysis is a participant\'s.',
 };
+/** What an AnalysisBudget comes to, in words. */
+const budgetWords = (b) => (b ? `up to ${b.calls} model calls and ${tok(b.tokens)} prompt tokens${b.windows ? `, ${b.windows} windows read side by side` : ''}` : '');
+const usedWords = (u, b) => (u ? `${u.calls}${b ? ` of ${b.calls}` : ''} calls, ${tok(u.tokens)} tokens` : '');
 
 export function mount(el, api) {
   const root = el.attachShadow({ mode: 'open' });
   root.innerHTML = `${styleTag(CSS)}<div class="v"></div>`;
   const v = root.querySelector('.v');
   const d = api.dbg;
-  const S = { open: '', model: '', question: '', target: null, busy: '', state: '', err: '' };
+  const S = { open: '', model: '', question: '', target: null, busy: '', busyId: '', state: '', progress: '', used: null, budget: null, err: '' };
+  const followed = new Set(); // running analyses this view polls (one it started, or one found running)
   let raf = 0;
   const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
 
@@ -67,6 +82,7 @@ export function mount(el, api) {
     const r = api.range();
     if (k === 'part' && r?.h === id) return { call: n || undefined, part: id, start: r.start, end: r.end };
     if (k === 'tool') return { tool: id, call: n || undefined };
+    if (k === 'msg') return { msg: id, call: n || undefined };
     if (k === 'finding') { const f = api.findings().find((x) => x.id === id); if (f?.calls) return { calls: f.calls }; }
     return n ? { call: n } : {};
   }
@@ -86,16 +102,36 @@ export function mount(el, api) {
     const req = { kind, target };
     if (kind === 'why') { if (!S.question.trim()) { S.err = 'Say what you want to know: the question is what the analyst answers.'; later(); return; } req.question = S.question.trim(); }
     if (S.model) req.model = S.model;
-    S.busy = kind; S.err = ''; S.state = 'queued';
+    S.busy = kind; S.busyId = ''; S.err = ''; S.state = 'starting'; S.progress = ''; S.used = null; S.budget = d.offer?.[kind] || null;
     later();
     try {
-      const a = await d.analyse(req, { onState: (x) => { S.state = x.status; later(); } });
-      if (a) { S.open = a.id; if (kind === 'why') { S.question = ''; S.target = null; } }
+      const a = await d.analyse(req, { onState: (x) => { S.busyId = x.id; S.open = x.id; S.state = x.status; S.progress = x.progress || ''; S.used = x.used || null; later(); } });
+      if (a) {
+        S.open = a.id;
+        if (a.status === 'done' && kind === 'why') { S.question = ''; S.target = null; }
+        if (a.status === 'error' || a.status === 'stopped') S.err = `${kind === 'overview' ? 'The overview' : 'The answer'} ${a.status === 'stopped' ? 'was stopped' : 'failed'}: ${a.error || 'the analyst wrote nothing'}`;
+      }
     } catch (e) {
       S.err = REFUSED[e?.body?.code] || e?.body?.error || e?.message || String(e);
     }
-    S.busy = ''; S.state = '';
+    S.busy = ''; S.busyId = ''; S.state = ''; S.progress = '';
     later();
+  }
+
+  /** Stop a running analysis: the one being started here, or the one open. */
+  async function stop(id) {
+    if (!id) return;
+    try { await d.stopAnalysis(id); } catch (e) { S.err = `Could not stop it: ${e?.body?.error || e?.message || e}`; }
+    later();
+  }
+  /** A running analysis found in the list (started elsewhere, or before a reload): follow it so its progress shows. */
+  function followRunning() {
+    for (const a of d.analyses) {
+      if ((a.status === 'running' || a.status === 'queued') && !followed.has(a.id) && a.id !== S.busyId) {
+        followed.add(a.id);
+        d.follow(a.id).catch(() => null).finally(() => { followed.delete(a.id); later(); });
+      }
+    }
   }
 
   /** Show a cited range in the request and the prompts. */
@@ -129,8 +165,14 @@ export function mount(el, api) {
 
   function detail(a) {
     if (!a) return nothing;
-    const meta = html`<div class="m">${a.model}, asked by ${a.by || 'someone'} ${a.at ? `on ${stamp(a.at)}` : ''}, took ${dur(a.ms)}, ${usd(a.cost)}${a.rounds > 1 ? ', after one repair round' : ''}</div>`;
-    if (a.status !== 'done') return html`<div class="det"><h3>${a.kind === 'overview' ? 'Overview' : 'Why'}: ${a.status}</h3>${meta}${a.error ? html`<div class="err">${a.error}</div>` : nothing}</div>`;
+    const meta = html`<div class="m">${a.model}, asked by ${a.by || 'someone'} ${a.at ? `on ${stamp(a.at)}` : ''}, took ${dur(a.ms)}${a.used ? `, ${usedWords(a.used)}` : ''}${a.cost != null ? `, ${usd(a.cost)}` : ''}${a.rounds > 1 ? ', after one repair round' : ''}</div>`;
+    const live = a.status === 'running' || a.status === 'queued';
+    if (a.status !== 'done') {
+      const words = { running: 'running', queued: 'waiting to start', error: 'failed', stopped: 'stopped' }[a.status] || a.status;
+      return html`<div class="det"><h3>${a.kind === 'overview' ? 'Overview' : 'Why'}: ${words}</h3>${meta}
+        ${live && a.id !== S.busyId ? html`<div class="state bx-working"><span class="grow">${a.progress || 'reading the trajectory'}</span>${typeof d.src.stopAnalysis === 'function' ? html`<button class="ib" @click=${() => stop(a.id)}>Stop</button>` : nothing}</div>` : nothing}
+        ${a.error ? html`<div class="err" role="alert">${a.status === 'error' ? 'Why it failed: ' : ''}${a.error}</div>` : nothing}</div>`;
+    }
     if (a.overview) {
       const ov = a.overview;
       return html`<div class="det"><h3>How this trajectory went</h3>${meta}
@@ -155,8 +197,12 @@ export function mount(el, api) {
   function paint() {
     const h = api.head;
     const can = !!h?.caps?.analyse;
-    const models = [...new Set([h?.agent?.model, ...(h?.models || [])].filter(Boolean))];
+    const offer = d.offer;
+    const models = offer?.models?.length ? offer.models : [...new Set([h?.agent?.model, ...(h?.models || [])].filter(Boolean))];
     const list = d.analyses;
+    followRunning();
+    const running = list.find((a) => a.id === S.busyId) || null;
+    const big = (offer?.overview?.windows || 0) > 0;
     if (!S.open && list.length) S.open = list[0].id;
     const open = S.open ? d.analysis.get(S.open) : null;
     if (S.open && !open && !S.reading) { S.reading = S.open; d.readAnalysis(S.open).then(() => { S.reading = ''; later(); }); }
@@ -164,8 +210,8 @@ export function mount(el, api) {
     render(html`
       <div class="ask">
         <div class="row">
-          <select aria-label="The model that analyses" @change=${(e) => { S.model = e.target.value; }}>
-            <option value="">the workspace's agent model</option>${models.map((m) => html`<option value=${m} ?selected=${S.model === m}>${m}</option>`)}
+          <select aria-label="The model that analyses" ?disabled=${!can} @change=${(e) => { S.model = e.target.value; }}>
+            <option value="">${offer?.model ? `the conversation's model (${offer.model})` : 'the workspace\'s agent model'}</option>${models.filter((m) => m !== offer?.model).map((m) => html`<option value=${m} ?selected=${S.model === m}>${m}</option>`)}
           </select>
           <button class="ib primary" ?disabled=${!can || !!S.busy} @click=${() => start('overview')} title=${can ? 'A model reads the trajectory and writes its phases, decisions and problems' : 'Starting an analysis is a participant\'s'}>Summarise this trajectory</button>
         </div>
@@ -173,16 +219,18 @@ export function mount(el, api) {
           @input=${(e) => { S.question = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) start('why'); }}></textarea>
         <div class="row"><span class="m">About ${targetWords(t)}</span>${S.target ? html`<button class="lnk" @click=${() => { S.target = null; later(); }}>use the selection instead</button>` : nothing}
           <span style="flex:1"></span><button class="ib" ?disabled=${!can || !!S.busy} @click=${() => start('why')}>Ask why</button></div>
+        ${can && offer ? html`<div class="budget ${big ? 'big' : ''}">Summarising ${big ? 'this long trajectory' : 'it'}: ${budgetWords(offer.overview)}. Asking why: ${budgetWords(offer.why)}. On your quota.</div>` : nothing}
         ${!can && h ? html`<div class="m">${h.source === 'acp' ? 'Nothing to analyse: no request of this trajectory was seen.' : 'You may read this trajectory, but starting an analysis is a participant\'s.'}</div>` : nothing}
       </div>
-      ${S.busy ? html`<div class="state bx-working">${S.busy === 'overview' ? 'Summarising' : 'Asking'}: ${S.state || 'starting'}…</div>` : nothing}
+      ${S.busy ? html`<div class="state bx-working" role="status"><span class="grow">${S.busy === 'overview' ? 'Summarising' : 'Asking'}: ${S.progress || S.state || 'starting'}${S.used ? `, ${usedWords(S.used, S.budget)}` : ''}</span>
+        ${S.busyId && typeof d.src.stopAnalysis === 'function' && running ? html`<button class="ib" @click=${() => stop(S.busyId)}>Stop</button>` : nothing}</div>` : nothing}
       ${S.err ? html`<div class="err">${S.err}</div>` : nothing}
       ${d.analysesError ? html`<div class="err">${d.analysesError}</div>` : nothing}
       ${list.length ? html`<div class="al" role="list">${list.map((a) => html`<div class="ar ${S.open === a.id ? 'on' : ''} ${a.status === 'running' || a.status === 'queued' ? 'bx-working' : ''}" role="listitem" tabindex="0"
           @click=${() => { S.open = a.id; later(); }} @keydown=${(e) => { if (e.key === 'Enter') { S.open = a.id; later(); } }}>
           <span class="chip ${a.kind === 'overview' ? 'info' : ''}">${a.kind === 'overview' ? 'overview' : 'why'}</span>
           <span class="q">${a.question || (a.kind === 'overview' ? 'How the trajectory went' : targetWords(a.target))}</span>
-          <span class="m">${a.status === 'done' ? a.model : a.status}</span></div>`)}</div>`
+          <span class="m">${a.status === 'done' ? a.model : a.status === 'error' ? 'failed' : a.status}</span></div>`)}</div>`
         : html`<div class="empty"><b>No analyses yet</b>${can ? 'Summarise the trajectory, or select a call, a tool call or words of a part and ask why.' : 'None were written for this trajectory.'}</div>`}
       <div class="scroll">${detail(open)}</div>`, v);
   }
@@ -194,6 +242,14 @@ export function mount(el, api) {
     update() { later(); },
     focus() { root.querySelector('textarea, button')?.focus({ preventScroll: true }); },
     destroy() { for (const f of offs) f(); cancelAnimationFrame(raf); },
-    test() { return { open: S.open, list: d.analyses.length, busy: S.busy, err: S.err }; },
+    test() {
+      const a = S.open ? d.analysis.get(S.open) : null;
+      const cites = (l) => (l || []).map((c) => ({ ok: !!c.ok, fixed: !!c.fixed, part: c.part, start: c.start, end: c.end }));
+      return { open: S.open, list: d.analyses.length, busy: S.busy, busyId: S.busyId, err: S.err, progress: S.progress, offer: d.offer ? { models: d.offer.models, model: d.offer.model, overview: d.offer.overview } : null,
+        statuses: d.analyses.map((x) => x.status),
+        detail: a ? { status: a.status, kind: a.kind, rounds: a.rounds, rejected: (a.rejected || []).length, error: a.error || '',
+          claims: (a.answer?.claims || []).map((c) => ({ supported: !!c.supported, cites: cites(c.cites) })),
+          phases: (a.overview?.phases || []).length, decisions: (a.overview?.decisions || []).map((x) => cites(x.cites)) } : null };
+    },
   };
 }

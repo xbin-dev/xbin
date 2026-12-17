@@ -72,6 +72,7 @@ import { mountDebugger } from './mount.js';
  * @property {function(AnalysesReq=): Promise<AnalysesPage>} analyses
  * @property {function(AnalyseReq): Promise<AnalysisStarted>} analyse
  * @property {function(AnalysisReq): Promise<Analysis>} analysis
+ * @property {function(AnalysisReq): Promise<AnalysisSummary>} [stopAnalysis]  (rev. 3) stop a running analysis (POST …/analyses/<id>/stop); absent: no Stop
  * @property {function(function(Head): void): function(): void} [watch]  call back with each new head while it runs (Head.rev moved); returns the unsubscribe
  */
 

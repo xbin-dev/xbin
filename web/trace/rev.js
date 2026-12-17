@@ -58,5 +58,10 @@
  *      linkFor, atOf, isTraceKey, shortcutWord, WORDS) and hosts/xbind.js
  *      (mount, sessionSource, httpSource, loadKit, refusal, …: xbind's own
  *      chrome)
+ *   3  analyses made real (D356): TraceSource.stopAnalysis (optional; HttpSource,
+ *      cachedSource, composeSource and hosts/xbind.js httpSource carry it);
+ *      the Analyses view reads AnalysesPage.offer (the models an analysis may
+ *      use, its budgets), hands the browser's findings as AnalyseReq.findings,
+ *      shows AnalysisSummary.progress and .used while one runs, stops one
  */
-export const TRACE = 2;
+export const TRACE = 3;

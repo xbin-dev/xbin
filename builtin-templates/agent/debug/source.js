@@ -2,6 +2,7 @@
 // conversation's trajectory: this instance's own backend, through the
 // page's own API client (xbin.fetch: the tile's identity, the reader's
 // partition) — GET /runs/{id}/trace/<read>, POST /runs/{id}/trace/analyses
+// (and …/analyses/{aid}/stop)
 // (API.md §Diagnose context; the request and answer shapes are
 // /docs/protocol/trace.md's). Yours to change: wrap a read to add fields
 // from your own tables, or serve another node kind (ext.js says how it is
@@ -30,7 +31,7 @@ function queryOf(req, skip = []) {
   return q.length ? `?${q.join('&')}` : '';
 }
 const pathOf = (read, req = {}) => (read === 'call' || read === 'body' ? `/${read}/${enc(req.n)}${queryOf(req, ['n'])}`
-  : read === 'analysis' ? `/analyses/${enc(req.id)}` : read === 'analyse' ? '/analyses' : `/${read}${queryOf(req)}`);
+  : read === 'analysis' ? `/analyses/${enc(req.id)}` : read === 'analyse' ? '/analyses' : read === 'stop' ? `/analyses/${enc(req.id)}/stop` : `/${read}${queryOf(req)}`);
 
 /** A refused read, as the kit types it: an Error whose body is the TraceError (null: not one — a route that isn't there). */
 export class Refused extends Error {
@@ -38,8 +39,8 @@ export class Refused extends Error {
 }
 
 async function read(run, name, req) {
-  const r = await tileFetch(`/runs/${enc(run)}/trace${pathOf(name, req)}`, name === 'analyse'
-    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req || {}) } : undefined);
+  const r = await tileFetch(`/runs/${enc(run)}/trace${pathOf(name, req)}`, name === 'analyse' || name === 'stop'
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(name === 'stop' ? {} : req || {}) } : undefined);
   const body = await r.json().catch(() => null);
   if (!r.ok) throw new Refused(r.status, body);
   return body;
@@ -62,6 +63,7 @@ export function source(run, head) {
     },
   };
   for (const name of ['calls', 'call', 'parts', 'body', 'steps', 'search', 'findings', 'analyses', 'analyse', 'analysis']) s[name] = (req) => read(run, name, req);
+  s.stopAnalysis = (req) => read(run, 'stop', req); // POST /runs/{id}/trace/analyses/{aid}/stop
   return s;
 }
 

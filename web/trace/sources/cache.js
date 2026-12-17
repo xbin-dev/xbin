@@ -168,6 +168,7 @@ export function cachedSource(source) {
     analyses: (req) => source.analyses(req),
     analyse: (req) => source.analyse(req),
     analysis: (req) => source.analysis(req),
+    ...(typeof source.stopAnalysis === 'function' ? { stopAnalysis: (req) => source.stopAnalysis(req) } : {}), // rev. 3
     /** A call with its whole recipe: every page read and merged. */
     whole(n) {
       let p = calls.get(n);

@@ -15,7 +15,8 @@
  *
  * A request object becomes the query its read's row names: arrays
  * comma-separated, `hashes` as `h`; `call` and `body` take `n` in the path,
- * `analysis` its `id`; `analyse` is a POST of its JSON. A refusal rejects
+ * `analysis` its `id`; `analyse` is a POST of its JSON, `stopAnalysis` a POST
+ * to `…/analyses/<id>/stop` (rev. 3). A refusal rejects
  * with a TraceFail: `body` the TraceError, `status` the HTTP status, `code`
  * — the protocol's codes, and the kit's own `unreachable` (no answer at
  * all) and `old` (a 404 that is no TraceError on `head`: the agent's
@@ -96,6 +97,8 @@ export function HttpSource(base, fetchFn = globalThis.fetch?.bind(globalThis), o
     analyses: (req = {}) => get('/analyses', req, 'analyses'),
     analyse: (req) => send('/analyses', { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'application/json' } }, 'analyse'),
     analysis: (req) => get(`/analyses/${encodeURIComponent(req.id)}`, null, 'analysis'),
+    /** (rev. 3) stop a running analysis: its AnalysisSummary as it stands */
+    stopAnalysis: (req) => send(`/analyses/${encodeURIComponent(req.id)}/stop`, { method: 'POST' }, 'stop'),
     base: root,
   };
   if (opts.poll > 0) src.watch = (cb) => pollWatch(() => src.head(), opts.poll, cb);

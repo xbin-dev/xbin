@@ -127,6 +127,7 @@ export function composeSource({ trace, log, fromLog, merge = 'auto' }) {
     const end = from - 1 + items.length;
     return { from, next: end < list.length ? end + 1 : null, total: list.length, items };
   }
+  if (typeof trace.stopAnalysis === 'function') out.stopAnalysis = (req) => trace.stopAnalysis(req); // rev. 3: the routes' own
   if (typeof trace.watch === 'function') out.watch = (cb) => trace.watch((h) => { derived = null; merged = null; cb(h); });
   return out;
 }
