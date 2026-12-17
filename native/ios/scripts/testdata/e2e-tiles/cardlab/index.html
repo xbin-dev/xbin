@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card lab</title>
+<h1 id="where">cardlab-page</h1>
+<script>
+  // the page at a fragment (an inner screen of a card alone): it says which
+  const say = () => { document.getElementById('where').textContent = location.hash === '#second' ? 'cardlab-second' : 'cardlab-page'; };
+  addEventListener('hashchange', say);
+  say();
+</script>

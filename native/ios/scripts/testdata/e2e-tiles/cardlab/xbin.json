@@ -1,0 +1,17 @@
+{
+  // A card alone for the UI tests (XbinWidgetTests, XbinMobileScreensTests;
+  // D350's second round): a card entry and no native view, so its title bar
+  // and its `open` action open its web page (at that fragment). Its card is
+  // `auto` (the app sizes it to what it draws), says the box the app told it
+  // (the text scale and the rows it grows to), counts its runtime's starts
+  // in the app's store, holds ready() a few seconds (the app keeps its kept
+  // copy meanwhile, its title bar marked refreshing) and carries a `link`
+  // action, which the app opens only while the tile holds cap:open-links
+  // (the tests grant and revoke it).
+  "uses": [ { "target": "cap:open-links", "role": "writer" } ],
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 4, "rows": "auto", "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } },
+    "screens": [ { "route": "second", "title": "Second", "icon": "list" } ]
+  }
+}
