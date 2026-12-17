@@ -1,0 +1,1 @@
+{"pools":[{"poolId":"plan","meters":[{"meterId":"five_hour","usedPercent":"high"},{"meterId":"seven_day","usedPercent":12,"window":"seven days","resetsAt":"next week","status":"Weird Status!"}]},{"label":"no id","meters":[]}]}

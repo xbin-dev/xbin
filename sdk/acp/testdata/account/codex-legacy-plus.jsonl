@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"_auth/status_update","params":{"authStatus":{"kind":"account","label":"ChatGPT Plus","account":{"email":"ada@example.com","plan":"plus"}}}}

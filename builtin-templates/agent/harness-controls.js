@@ -29,7 +29,7 @@ import { controls, settingOf, steerWords, steerTrack, ownerOf, modeConfirm } fro
 import { access } from './model/rules.js';
 import { leftAfter } from './model/sent.js';
 import { barredWhy } from './model/harness-homes.js'; // one in the shared space isn't driven: its mode and options are shown, not switched
-import { accountOf, switchWords } from './model/harness-signins.js';
+import { accountOf, switchWords, usageLine } from './model/harness-signins.js';
 import { partitionState } from './model/partition.js';
 import { openSignins } from './harness-catalog.js';
 
@@ -67,7 +67,7 @@ ext.register({
     const h = v ? harnessOf(v) : null;
     const home = !v && !app.page ? app.harness.picked() : null;
     if (h) app.harness.ensure();
-    if (h && partitionState() === 'user') app.harness.ensureSignins(); // the account (D179)
+    if (h && partitionState() === 'user') { app.harness.ensureSignins(); app.harness.ensureUsage(); } // the account (D179), its plan usage (D360)
     hctl.hidden = !(h || home);
     if (!h && !home) st.open = false;
     const acct = h ? accountOf(h, app.harness.signins) : null;
@@ -135,7 +135,11 @@ function accountTpl(runId, h, c) {
     st.note = '';
     patch(async () => { await app.harness.pickSignin(runId, ch.value); st.note = switchWords(c.name, ch); });
   };
+  const u = usageLine(h, app.harness.usage);
   return html`<div class="hsec">Account</div>
+    ${u.shown ? html`<div class="hacct-usage small" id="hctl-usage">${u.plan ? html`<span class="hu-plan">${u.plan}</span>` : nothing}${u.account ? html`<span class="muted">${u.account}</span>` : nothing}${
+      u.exceeded ? html`<span class="err">${u.exceeded.text}</span>${u.exceeded.reset ? html`<span class="muted">${u.exceeded.reset}</span>` : nothing}` : u.meter ? html`<span class=${u.meter.tone === 'ok' ? '' : u.meter.tone === 'warn' ? 'warn' : 'err'}>${u.meter.label} ${u.meter.amount}</span>${u.meter.reset ? html`<span class="muted">${u.meter.reset}</span>` : nothing}` : nothing}${
+      u.note ? html`<span class="muted">${u.note}</span>` : nothing}</div>` : nothing}
     ${acct.choices.map((ch) => html`<label class="hmode hacct ${ch.disabled ? 'off' : ''}" data-signin=${ch.value} title=${ch.why || nothing}>
       <input type="radio" name="hctl-acct" .checked=${live(ch.current)} ?disabled=${ch.disabled || st.busy || !c.talk} @change=${() => pick(ch)}>
       <span>${ch.label}${ch.why ? html`<span class="muted small"> — ${ch.why}</span>` : nothing}</span></label>`)}
@@ -220,6 +224,8 @@ style.textContent = `
   .hctl .hctlb { min-width: 0; max-width: 34ch; }
   .hctl .hctlb .hctlt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hctlpop .hacct.off { opacity: .55; }
+  .hctlpop .hacct-usage { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0 0 6px; }
+  .hctlpop .hacct-usage .warn { color: var(--bx-warn); }
   .hctlpop, .hsteer { position: fixed; z-index: 30; }
   .hctlpop { box-sizing: border-box; width: min(340px, calc(100vw - 16px)); max-height: 70vh; overflow: auto; background: var(--bx-panel);
     border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 8px 12px; box-shadow: var(--bx-shadow-pop); }

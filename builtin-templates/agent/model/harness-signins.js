@@ -242,3 +242,37 @@ export const isHttps = (u) => /^https:\/\/[^\s]+$/i.test(String(u || ''));
 export const nameFor = (st, harness) => (st.list.some((s) => s.harness === harness) ? '' : 'Personal');
 
 export { nameOf };
+
+// usageLine: the account and plan usage the coding agent of h reported for
+// what it runs on (GET /prefs/harness-usage, D360 — the backend keeps
+// what its adapters say; a person's own partition only) → {shown, plan,
+// account, meter: {label, amount, tone, reset} | null, exceeded: {text,
+// reset} | null, note}. The words are xbind's (web/agent-usage-words.js):
+// a setup-token names no email and has no usage before a turn; a key has
+// no plan usage; separate elements, no middle dot.
+export function usageLine(h, usage, now = Date.now()) {
+  const none = { shown: false, plan: '', account: '', meter: null, exceeded: null, note: '' };
+  if (!h || !Array.isArray(usage)) return none;
+  const using = h.signin && h.signin.using;
+  const key = using && using.id ? `saved:${using.id}` : `sandbox:${h.provider}`;
+  const s = usage.find((u) => u && u.key === key);
+  if (!s) return none;
+  const span = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); if (m < 60) return `${m} min`; const hh = Math.floor(m / 60), mm = m % 60; if (hh < 24) return mm ? `${hh} h ${mm} min` : `${hh} h`; const d = Math.round(hh / 24); return d === 1 ? '1 day' : `${d} days`; };
+  const reset = (iso) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? (t <= now ? 'resets now' : `resets in ${span(t - now)}`) : ''; };
+  const a = s.account || null;
+  const key_ = !!a && (a.kind === 'api_key' || /\b(API key|access token)$/i.test(a.label || ''));
+  let meter = null;
+  const rank = { bad: 2, warn: 1, ok: 0 };
+  for (const p of (s.quota && s.quota.pools) || []) {
+    for (const m of p.meters || []) {
+      if (m.usedPercent == null) continue;
+      const tone = m.status === 'exceeded' || m.usedPercent >= 100 ? 'bad' : m.status === 'warning' || m.usedPercent >= 80 ? 'warn' : 'ok';
+      const c = { label: m.label || m.meterId, amount: `${Math.round(m.usedPercent)}%`, tone, reset: reset(m.resetsAt), fill: m.usedPercent };
+      if (!meter || rank[tone] > rank[meter.tone] || (rank[tone] === rank[meter.tone] && c.fill > meter.fill)) meter = c;
+    }
+  }
+  const ex = s.exceeded && !(s.exceeded.resetsAt && Date.parse(s.exceeded.resetsAt) <= now) ? { text: 'Plan limit reached', reset: reset(s.exceeded.resetsAt) } : null;
+  const token = !!a && a.description === 'OAuth token';
+  const note = key_ ? 'an API key has no plan usage' : !meter && token ? 'usage appears after the first turn' : '';
+  return { shown: true, plan: a ? a.label : '', account: a ? a.email || a.name || '' : '', meter: key_ ? null : meter, exceeded: ex, note };
+}

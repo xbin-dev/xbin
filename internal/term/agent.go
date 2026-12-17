@@ -510,7 +510,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	drv := acp.NewSessionFor(prov, func(h acp.HelloParams) {
 		s.llmHello(m, h)    // who serves its model calls (llmhook.go)
 		s.signinHello(m, h) // what it signs in with (signin.go)
-	}, door.call)
+	}, door.call, s.accountHook(m)) // its account and plan usage: its person's alone (agentaccount.go)
 	st.drv = drv // before the session is visible: info() and the API read it
 	if m.beforeRegister != nil {
 		m.beforeRegister()

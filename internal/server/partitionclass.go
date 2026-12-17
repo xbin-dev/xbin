@@ -572,6 +572,7 @@ var partitionClasses = map[string]PartitionClass{
 	"DELETE /agent/signins/{id}":               PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"DELETE /agent/signins/notice":             PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"GET /agent/signins/uses":                  PersonOnly, // a person's saved coding-agent sign-ins (D230)
+	"GET /agent/usage":                         PersonOnly, // a person's coding agents' account and plan usage (D360)
 	"POST /agent/signins/guided":               PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"POST /agent/signins/trust":                PersonOnly, // a person's saved coding-agent sign-ins (D230)
 	"DELETE /agent/signins/trust/{id}":         PersonOnly, // a person's saved coding-agent sign-ins (D230)

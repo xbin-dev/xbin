@@ -61,6 +61,7 @@ export const AGENT = 'agent'; // prefs/agent: the built-in agent answers
 
 export function createHarnessStore(app) {
   let loaded = false, inflight = null, signinsInflight = null;
+  let usageInflight = null, usageAt = 0; // ensureUsage (D360)
   const emit = () => app.emit('harness');
   // the view's own run (not current()'s merged copy): its park
   const parkOf = (runId) => app.session.views.get(runId)?.run?.pendingState?.park || app.session.runs.get(runId)?.pendingState?.park;
@@ -191,6 +192,15 @@ export function createHarnessStore(app) {
       return hs.signins;
     },
     ensureSignins() { if (!hs.signins.loaded && !signinsInflight) signinsInflight = hs.loadSignins().finally(() => { signinsInflight = null; }); },
+    // usage: its sandboxes' account and plan usage (GET /prefs/harness-usage, D360;
+    // model/harness-signins.js usageLine) — a person's own partition only; read
+    // again at most every 20 s while the harness controls are drawn
+    usage: [],
+    ensureUsage() {
+      if (partitionState() !== 'user' || usageInflight || Date.now() - usageAt < 20000) return;
+      usageAt = Date.now();
+      usageInflight = call('/prefs/harness-usage').then((r) => { hs.usage = (r && r.usage) || []; emit(); }, () => {}).finally(() => { usageInflight = null; });
+    },
     // saveSignin: a pasted key or token — the secret goes once and is kept
     // by the backend; the answer is its row.
     async saveSignin({ harness, name, secret, env, isDefault } = {}) {

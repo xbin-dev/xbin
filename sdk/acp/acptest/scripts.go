@@ -77,6 +77,10 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		if !f.steered(t) {
 			return
 		}
+	case strings.HasPrefix(text, "quota") && f.accountMode() != "": // --account: plan usage mid-turn, a used-up plan (account.go)
+		if !f.quotaScript(text) {
+			return
+		}
 	case strings.Contains(text, "rpcerr"):
 		// a turn that fails with the agent's internal error and nothing else (no
 		// sign-out): the session is idle-able again, its next prompt runs
@@ -376,6 +380,7 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		}
 		f.update(map[string]any{"sessionUpdate": acp.UpSessionInfo, "title": "fake: " + t})
 	}
+	f.afterTurnQuota() // --account: the usage the turn moved (account.go)
 	f.end("end_turn")
 }
 

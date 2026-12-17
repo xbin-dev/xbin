@@ -14,7 +14,7 @@ const (
 	EvPermissionResolved = "permission.resolved"  // {pid, optionId, by}
 	EvElicitRequest      = "elicitation.request"  // {eid, toolCallId?, message, schema, mode?, url?, elicitationId?}
 	EvElicitResolved     = "elicitation.resolved" // {eid, action, by, content?} — action "complete" (by "agent"): a url one's elicitation/complete; "cancel" by "agent": withdrawn ($/cancel_request)
-	EvTurnEnd            = "turn.end"             // {turn, stopReason, usage?, error?}
+	EvTurnEnd            = "turn.end"             // {turn, stopReason, usage?, error?, errorKind?}
 	EvStatus             = "status"               // {status, detail?, modes?, currentMode?, options?, commands?, usage?, agent?, title?, login?}
 )
 

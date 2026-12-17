@@ -34,6 +34,7 @@ import { settingsCssText } from '/vendor/settings-css.js';
 import { harnessCssText } from '/vendor/harness-css.js';
 import { personRows, signinChip, modeChoice, neverWords, OFF_WORDS } from '/vendor/harness-words.js';
 import { signinsApi, kindWords, dayWords, expiryWords, whyNot, nextStep } from '/vendor/agent-signins.js';
+import { emailRow, usageKeyOf } from '/vendor/agent-usage.js'; // <bx-agent-usage>: each sign-in's plan, account and usage (D360)
 import { agentPrefs, credentialsChoice } from '/vendor/agent-prefs.js';
 import { announcePrefs } from '/vendor/harness-hidden.js';
 import { ownWords, signOutOwn } from '/vendor/agent-signin-own.js';
@@ -145,7 +146,8 @@ export class BxHarnessPrefs extends LitElement {
     const not = whyNot(this._sig);
     if (!this._sig.available) return html`<p class="bxs-note" data-signins-why>${not}</p>`;
     if (r.row.connectorOnly) return html`<p class="bxs-note" data-signins-none>${r.name} has no sign-in: it runs on the workspace's language models, metered to you.${r.row.unavailable ? html` Not available now: ${r.row.unavailable}` : ''}</p>`; // xbin Agent (D342)
-    if (!h) return html`<p class="bxs-note" data-signins-none>xbind keeps no sign-in for ${r.name}: it signs in on each tile${r.row.login ? html`, with <code>${r.row.login}</code> in a terminal there` : ''}.</p>`;
+    if (!h) return html`<p class="bxs-note" data-signins-none>xbind keeps no sign-in for ${r.name}: it signs in on each tile${r.row.login ? html`, with <code>${r.row.login}</code> in a terminal there` : ''}.</p>
+      <bx-agent-usage face="row" data-home-usage label="Your own login in your home" key=${`home:${r.id}`}></bx-agent-usage>`;
     const sm = this._sm, busy = !!this._busy, now = Date.now(), list = h.signins || [];
     const adding = sm.adding === r.id;
     const own = h.ownLogin, ow = own ? ownWords(own, r.name) : null;
@@ -153,31 +155,33 @@ export class BxHarnessPrefs extends LitElement {
     const ownRow = own ? html`<p class="bxs-note" data-own-login><b>${ow.text}</b> <span>${ow.title}</span>
       ${own.logout && own.tile ? html`<button class="quiet" data-own-logout ?disabled=${busy} title=${`runs ${own.logout} in a session of yours on ${own.tile}`}
         @click=${() => this._sigAct(`logout:${r.id}`, () => signOutOwn(own.tile, own.logout), r.id)}>Sign out</button>`
-        : own.logout ? html`<span>Sign out with <code>${own.logout}</code> in a terminal on one of your tiles.</span>` : nothing}</p>` : nothing;
+        : own.logout ? html`<span>Sign out with <code>${own.logout}</code> in a terminal on one of your tiles.</span>` : nothing}</p>
+      <bx-agent-usage face="row" data-home-usage key=${`home:${r.id}`}></bx-agent-usage>` : nothing; // its account, plan and meters (D360)
     return html`${not ? html`<p class="bxs-note">${not}</p>` : nothing}${ownRow}
       ${list.length ? html`<div class="scroll-x"><table class="bxs-table sg" aria-label=${`Your saved ${r.name} sign-ins`}>
-        <thead><tr><th>Name</th><th>Kind</th><th>Saved</th><th>Last used</th><th>Status</th><th class="act"><span class="vh">Actions</span></th></tr></thead>
+        <thead><tr><th>Name</th><th>Kind</th><th>Account and usage</th><th>Saved</th><th>Last used</th><th>Status</th><th class="act"><span class="vh">Actions</span></th></tr></thead>
         <tbody>${list.map((s) => {
           const exp = expiryWords(s, now), bad = s.refusedAt ? `refused ${dayWords(s.refusedAt, now)}: sign in again` : exp;
           if (sm.renaming === s.id) {
             const save = (e) => { e.preventDefault(); const v = e.currentTarget.querySelector('input').value.trim(); if (v && v !== s.name) this._sigAct(`ren:${s.id}`, () => this.api.rename(s.id, v), r.id); else this._sm = {}; };
-            return html`<tr data-signin=${s.id}><td colspan="6"><form class="st-cell" @submit=${save} @keydown=${(e) => { if (e.key === 'Escape') { e.stopPropagation(); this._sm = {}; } }}>
+            return html`<tr data-signin=${s.id}><td colspan="7"><form class="st-cell" @submit=${save} @keydown=${(e) => { if (e.key === 'Escape') { e.stopPropagation(); this._sm = {}; } }}>
               <input class="rename" maxlength="40" aria-label="The sign-in's name" .value=${s.name} ?disabled=${busy}>
               <button class="primary" type="submit" ?disabled=${busy}>Save</button><button type="button" @click=${() => { this._sm = {}; }}>Cancel</button></form></td></tr>`;
           }
           if (sm.removing === s.id) {
-            return html`<tr data-signin=${s.id}><td colspan="6"><div class="banner bad" role="alert"><bx-icon name="warning"></bx-icon>
+            return html`<tr data-signin=${s.id}><td colspan="7"><div class="banner bad" role="alert"><bx-icon name="warning"></bx-icon>
               <span>Remove <b>${s.name}</b>? Coding agents running on it are ended. The ${kindWords(s.kind)} itself stays valid at ${r.name}'s provider until it expires or you revoke it there.</span>
               <button class="danger" data-remove-yes ?disabled=${busy} @click=${() => this._sigAct(`rm:${s.id}`, () => this.api.remove(s.id), r.id)}>Remove</button>
               <button @click=${() => { this._sm = {}; }}>Cancel</button></div></td></tr>`;
           }
           return html`<tr data-signin=${s.id}>
             <th scope="row">${s.name}${s.default ? html` <span class="bxs-chip ok">Default</span>` : nothing}</th>
-            <td>${kindWords(s.kind)}</td><td>${dayWords(s.createdAt, now)}</td><td>${s.lastUsedAt ? dayWords(s.lastUsedAt, now) : 'not yet'}</td>
+            <td>${kindWords(s.kind)}</td><td><bx-agent-usage face="row" key=${`saved:${s.id}`} kind=${s.kind}></bx-agent-usage></td><td>${dayWords(s.createdAt, now)}</td><td>${s.lastUsedAt ? dayWords(s.lastUsedAt, now) : 'not yet'}</td>
             <td>${bad ? html`<span class="sw bad" title=${s.refused || nothing}><bx-icon name="warning"></bx-icon><span>${bad}</span></span>` : html`<span class="muted">usable</span>`}</td>
             <td class="act">${s.default || not ? nothing : html`<button data-make-default ?disabled=${busy} @click=${() => this._sigAct(`def:${s.id}`, () => this.api.makeDefault(s.id), r.id)}>Make default</button>`}<button data-rename ?disabled=${busy}
               @click=${() => { this._sm = { renaming: s.id }; this.updateComplete.then(() => this.renderRoot.querySelector('input.rename')?.select()); }}>Rename</button><button data-remove ?disabled=${busy} @click=${() => { this._sm = { removing: s.id }; }}>Remove</button></td></tr>`;
         })}</tbody></table></div>` : html`<p class="bxs-note" data-signins-none>None saved. ${h.guided ? `Sign in once and xbind uses it for your ${r.name} sessions.` : `${r.name} takes a pasted key (${(h.keys || []).map((k) => k.label).join(', or ')}).`}</p>`}
+      ${own ? nothing : html`<bx-agent-usage face="row" data-home-usage label="Your own login in your home" key=${`home:${r.id}`}></bx-agent-usage>`}
       ${adding ? html`<bx-agent-signin class="adding" harness=${r.id} provider=${r.name} data-add
           @bx-signin-done=${(e) => { e.stopPropagation(); this._sigAct('added', async () => {}, r.id); }}></bx-agent-signin>
           <div><button class="quiet" data-add-done @click=${() => { this._sm = {}; }}>Done adding</button></div>`
@@ -237,7 +241,7 @@ export class BxHarnessPrefs extends LitElement {
         <th scope="row">${r.name}${r.hidden && !r.off ? html`<span class="bxs-chip nm-chip">Hidden from you</span>` : nothing}</th>
         ${withVer ? html`<td class="ver c-in ${r.version ? '' : 'none'}" data-label="Version">${r.version || 'unknown'}</td>` : nothing}
         ${r.off ? html`<td class="c-wide off-why" colspan=${withVer ? 3 : 3}><span class="muted" data-off>${OFF_WORDS}</span></td><td class="c-x"></td>` : html`
-        <td class="c-wide" data-label="Sign-in"><span class="bxs-chip ${chip.tone} ${chip.needs ? 'bx-needs-you' : ''}" data-signin-chip title=${chip.title || nothing}>${chip.tone === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : chip.tone === 'warn' ? html`<bx-icon name="warning"></bx-icon>` : nothing}${chip.text}</span></td>
+        <td class="c-wide" data-label="Sign-in"><span class="bxs-chip ${chip.tone} ${chip.needs ? 'bx-needs-you' : ''}" data-signin-chip title=${chip.title || nothing}>${chip.tone === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : chip.tone === 'warn' ? html`<bx-icon name="warning"></bx-icon>` : nothing}${chip.text}</span><bx-agent-usage face="chip" key=${usageKeyOf(this._sig, r.id)}></bx-agent-usage></td>
         <td class="c-dflt c-wide" data-label="Default"><input type="radio" name="hp-default" data-default-radio .checked=${r.isDefault} ?disabled=${ro || r.hidden}
           aria-label=${`Start ${r.name} by default`} title=${r.hidden ? `Show ${r.name} to make it your default` : r.isDefault && !r.picked ? `New sessions start ${r.name}: xbin's default while you have picked none` : `New sessions start ${r.name} unless you pick another`}
           @change=${() => this._put(`dflt:${r.id}`, { harness: r.id }, r.id)}></td>
@@ -266,6 +270,7 @@ export class BxHarnessPrefs extends LitElement {
         ${rows.map((r) => this._row(r, withVer, span))}
       </table>` : html`<p class="bxs-note">This workspace runs no coding agent.</p>`}
       <p class="bxs-note">Hidden from you: your launchers leave it out, under Hidden by you. Starting it still works, and a session already running on it goes on.</p>
+      ${rows.length && this._prefs !== null ? emailRow() : nothing}
     </div>${rows.length ? this._subagents(rows) : nothing}${this._keep()}${this._prefs === null ? nothing : html`<div class="bxs-block" data-setting="agent-jobs"><bx-agent-jobs all></bx-agent-jobs></div>`}</div>`;
   }
 

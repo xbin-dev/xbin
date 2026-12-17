@@ -85,6 +85,10 @@ type AgentCapabilities struct {
 	LoadSession         bool                 `json:"loadSession,omitempty"`
 	PromptCapabilities  *PromptCapabilities  `json:"promptCapabilities,omitempty"`
 	SessionCapabilities *SessionCapabilities `json:"sessionCapabilities,omitempty"`
+	// Auth and Quota: auth/status and quota/status, with their updates
+	// (accountclient.go).
+	Auth  *AuthCapabilities `json:"auth,omitempty"`
+	Quota *struct{}         `json:"quota,omitempty"`
 }
 
 // SessionCapabilities is what the agent takes beyond the baseline session

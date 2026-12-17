@@ -101,6 +101,12 @@ type Manager struct {
 	Listen   string          // xbind's listen addr (host:port) — for the relay host-forward
 	Env      func() []string // extra env for shells (token, HOME, …)
 
+	// OnAccount is told each change of the account and plan usage a
+	// person's coding agent reported (agentaccount.go) — the server sends
+	// it to that person's own sockets alone, never anyone else's. Optional.
+	OnAccount func(person string, snap AccountSnapshot)
+	accounts  accountBook
+
 	// Isolate + Rootfs run terminals in a rootfs sandbox (plans/runtime.md RT-4):
 	// the base rootfs userland (toolchains + agent CLIs), the workspace mounted
 	// read-write (editing plane), a persistent per-user $HOME (homes/<user> —

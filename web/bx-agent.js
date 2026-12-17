@@ -62,6 +62,7 @@ import { seenWhile } from '/vendor/inbox-seen.js';
 import { queueURL, stop, takeBack } from '/vendor/agent-queue.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import '/vendor/agent-signin.js';
+import '/vendor/agent-usage.js'; // <bx-agent-usage face="header">: the plan and its binding meter, or its limit reached — the person's alone (D360)
 import { signinChip, savedHint, homeLoginNote } from '/vendor/agent-signins.js';
 import { splitHidden, onPrefsChanged } from '/vendor/harness-hidden.js';
 import { hiddenLine } from '/vendor/harness-hidden-line.js';
@@ -876,6 +877,7 @@ export class BxAgent extends LitElement {
           ${tx.st.usage ? html`<span>${usageView(tx.st.usage)}</span>` : nothing}
           ${this.session && llmLabel(tx.st) ? html`<span title=${llmLabel(tx.st).title}>${llmLabel(tx.st).text}</span>` : nothing}
           ${this.session && signinChip(tx.st.signin, this._provName()) ? html`<span class="signin-chip ${signinChip(tx.st.signin).tone}" title=${signinChip(tx.st.signin, this._provName()).title}>${signinChip(tx.st.signin).text}</span>` : nothing}
+          ${this.session && !this.history ? html`<bx-agent-usage face="header" session=${this.session}></bx-agent-usage>` : nothing}
           ${this._followUp ? html`<span title=${this._followUp.text}>your feedback goes in when the turn ends</span>` : nothing}
           ${this._error || this._statusDetail() ? html`<span class="err">${this._error || this._statusDetail()}</span>` : nothing}
           ${this._trustNeed(true) && !this._trustNeed() ? html`<button class="link trust-again" title="xbin asks whether you trust this tile's source" @click=${() => this._setDeclined('')}>Use my sign-in here…</button>` : nothing}

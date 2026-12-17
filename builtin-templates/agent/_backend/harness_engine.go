@@ -671,7 +671,7 @@ func (e *Engine) spawnHarness(ctx context.Context, run *Run, cfg Config, hs *har
 		return nil, errHandoff
 	}
 	s.c = acp.NewWith(acp.ClientOptions{Caps: harnessCaps(), IDPrefix: fmt.Sprintf("h%d.%d", run.ID, gen), AwaitLogin: true,
-		AuthHint: s.authHint})
+		AuthHint: s.authHint, Account: usageHook(prov.ID, s.credID, cred == nil && secret != "")}) // its account and plan usage, the person's alone (harness_usage.go, D360)
 	s.e.consumers.Add(1)
 	go s.consume()
 	opts := map[string]string{}
@@ -939,7 +939,7 @@ func (e *Engine) attachHarness(ctx context.Context, run *Run, cfg Config, hs *ha
 		return nil, errHandoff
 	}
 	s.c = acp.NewWith(acp.ClientOptions{Caps: harnessCaps(), AwaitLogin: true, Attach: &st, AuthHint: s.authHint,
-		IDPrefix: fmt.Sprintf("h%d.%de%da%d", run.ID, hs.Gen, epoch, seq)})
+		IDPrefix: fmt.Sprintf("h%d.%de%da%d", run.ID, hs.Gen, epoch, seq), Account: attachUsageHook(prov.ID, hs.Cred)})
 	s.e.consumers.Add(1)
 	go s.consume()
 	acfg := acp.Config{Provider: prov, Mode: s.startMode(cfg.Harness), Cwd: hs.Cwd, Argv: prov.Argv, Perms: s.perms, Log: s.log,

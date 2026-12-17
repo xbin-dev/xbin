@@ -820,6 +820,7 @@ var sealedRules = map[string]SealedRule{
 	"DELETE /agent/signins/{id}":               {Class: SealedNoTile},
 	"DELETE /agent/signins/notice":             {Class: SealedNoTile},
 	"GET /agent/signins/uses":                  {Class: SealedNoTile},
+	"GET /agent/usage":                         {Class: SealedNoTile},
 	"POST /agent/signins/guided":               {Class: SealedNoTile},
 	"POST /agent/signins/guided/{flow}":        {Class: SealedNoTile},
 	"DELETE /agent/signins/guided/{flow}":      {Class: SealedNoTile},

@@ -149,7 +149,7 @@ const PASSES = {
   journeyRealMore: { all: false, why: 'attaches to a journey against a real model that journeyReal holds up (JOURNEY_REAL_HOLD; hack/wsagent-real-run.sh --hold): never scripted' },
   firstRun: { on: ['own'], parts: { own: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] } }, // its ten states (G–J a temporary demo, D304), each on xbinds of its own
   mcpTemplate: { on: ['iso'] },
-  agentSavedSignin: {}, agentSigninTrust: {}, agentSigninRows: {}, agentDecide: {},
+  agentSavedSignin: {}, agentSigninTrust: {}, agentSigninRows: {}, agentUsage: {}, agentDecide: {},
   // D255: the question before a first session on a tile that isn't only
   // the person's is asked only with sandboxes; the approval's Home line is
   // drawn from xbind's own question there, and from the written-out facts

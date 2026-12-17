@@ -43,6 +43,7 @@ func (c *Client) handshake() error {
 	c.authMethods = init.AuthMethods
 	c.initialized = true
 	c.mu.Unlock()
+	c.noteAccountCaps(init.AgentCapabilities) // auth/status, quota/status (accountclient.go)
 	if init.ProtocolVersion != ProtocolVersion {
 		c.logf("agent speaks protocol version %d, we speak %d — continuing", init.ProtocolVersion, ProtocolVersion)
 	}
@@ -60,6 +61,9 @@ func (c *Client) handshake() error {
 		} else {
 			c.refusedCredential("the agent took no saved key: " + err.Error())
 		}
+	}
+	if err == nil {
+		c.askAccount() // its account and plan usage, once (accountclient.go)
 	}
 	return err
 }

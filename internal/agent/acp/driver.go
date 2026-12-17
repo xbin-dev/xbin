@@ -28,7 +28,7 @@ func NewFor(hello func(HelloParams)) *Client { return NewSession(hello, nil) }
 // through the door (D343, door.go): door answers the MCP calls its host
 // relays (_xbin/mcp) — nil answers each that the session has none.
 func NewSession(hello func(HelloParams), door Door) *Client {
-	return NewSessionFor(agent.Provider{}, hello, door)
+	return NewSessionFor(agent.Provider{}, hello, door, nil)
 }
 
 // NewSessionFor is NewSession for a session of prov: one whose adapter runs
@@ -39,9 +39,12 @@ func NewSession(hello func(HelloParams), door Door) *Client {
 // refused signed out keeps the agent running for that sign-in. Every other
 // provider's client is NewSession's as ever: advertising url questions to
 // one would move its MCP servers' sign-ins onto a path xbind declines.
-func NewSessionFor(prov agent.Provider, hello func(HelloParams), door Door) *Client {
+// account hears what the agent says of its account and plan usage (sdk/acp
+// ClientOptions.Account; nil: nothing is asked).
+func NewSessionFor(prov agent.Provider, hello func(HelloParams), door Door, account func(agent.Config, sdkacp.AccountReport)) *Client {
 	d := newDoorCalls(door)
 	o := xbindOptions
+	o.Account = account
 	if prov.Device != nil {
 		caps := sdkacp.DefaultCaps()
 		caps.Elicitation.URL = &struct{}{}

@@ -73,6 +73,7 @@ GET /agent/signins	no-tile
 GET /agent/signins/home	handled
 GET /agent/signins/people	no-tile
 GET /agent/signins/uses	no-tile
+GET /agent/usage	no-tile
 GET /agents/connection	no-tile
 GET /agents/policy	no-tile
 GET /alerts	no-tile

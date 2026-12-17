@@ -65,6 +65,11 @@ GET    /agent/signins/home        a person. ?tile=<p> → {home}: the home a
 PUT    /agent/signins/home        a person. {tile, choice: "fresh" |
                                    "trust", basis?, shown?} → {home,
                                    ended?, trust?}: your answer
+GET    /agent/usage               a person (or the root token, for its own
+                                   home). {usage: [snapshot]}: the account
+                                   and plan usage your coding agents
+                                   reported (below); ?session=<id> →
+                                   {key, usage: snapshot|null}
 ```
 
 **No answer of any route carries a secret, or a part of one** — not a
@@ -514,6 +519,75 @@ Every save, removal, revoke, switch and use is in xbind's audit log
 `signin.revoke`, `signin.policy`, `signin.use`, `signin.trust`,
 `signin.untrust`) — ids, names, the tile and
 the session; never a secret.
+
+## Plan usage and the account
+
+What a person's running coding agents say over ACP of the account they run
+on and of its plan usage (D360). xbind asks no provider and reads no
+credential file for it: it keeps what the adapters already send —
+`auth/status` and `auth/status_update` (the account), `quota/status` and
+`quota/status_update` (the usage; ACP marks these unstable), the older
+`_auth/status_update` from an adapter without `auth/status`, and a turn
+answered -32003 (Quota exceeded). It asks a session's agent once, when the
+session opens, for what the agent advertised; everything else is pushed.
+Claude Code (claude-agent-acp 0.117.1) and Codex (codex-acp 2.15.0) send
+both; an agent that sends neither leaves nothing — no row, no error.
+
+`GET /agent/usage`:
+
+```
+{ "usage": [
+  { "key": "home:claude",        saved:<sign-in id> | home:<harness> | home:<harness>:tile:<id> (a tile's fresh home)
+    "harness": "claude",
+    "source": "home",            saved (a saved sign-in) | home (the CLI's own login in your home)
+    "signin": "si_3f0c…",        source saved: the sign-in
+    "tile": "apps/crm",          a tile's fresh home: the tile its session ran on
+    "state": "authenticated",    as the agent said: authenticated | unauthenticated | not_required | unknown
+    "account": {"label": "Claude Max", "email": "ada@example.com", "organization": "Example Org",
+                "active": true, "kind": "account", "plan": "max"},   name, description too where said
+    "accountAt": 1794844000000,
+    "quota": {"pools": [ {"poolId": "plan", "label": "Plan usage", "state": "available",
+               "meters": [ {"meterId": "five_hour", "label": "5-hour limit", "usedPercent": 23,
+                            "window": "PT5H", "resetsAt": "2026-12-17T15:00:00Z", "status": "ok"},
+                           {"meterId": "seven_day", "label": "Weekly limit", "usedPercent": 41.5,
+                            "window": "P7D", "resetsAt": "2026-12-21T09:00:00Z"} ]} ]},
+    "quotaAt": 1794844100000,
+    "exceeded": {"poolId": "plan", "meterId": "five_hour", "resetsAt": "2026-12-17T15:00:00Z"},
+    "exceededAt": 1794844100000 } ] }
+```
+
+- One row per sign-in source that reported since xbind started: a saved
+  sign-in (a removed one is not answered), the CLI's own login in your
+  home, a tile's fresh home apart. Never the workspace's LLM connector (it
+  has no plan). Kept in memory only: an xbind restart forgets them until
+  the agents speak again. Times are Unix milliseconds — when each part was
+  last said; a client says how old it is.
+- `account` is the agent's active account as it named it, every field
+  optional but `label`. Claude Code on a saved setup-token says
+  `"Claude subscription"`, description `"OAuth token"`, and no email; an
+  API key is `"Anthropic API key"` / `"OpenAI API key"`.
+- `quota.pools` replaces the last snapshot whole. No pools: none known —
+  an API key has no plan usage, and Claude Code says nothing before a turn
+  ran. A meter's values are optional; `status` ok | warning | exceeded; a
+  pool `state` a client doesn't know reads as unavailable.
+- `exceeded`: a turn the limit refused, until a later snapshot shows
+  nothing used up or `resetsAt` passed. The session's own `turn.end` says
+  only `errorKind: "quota_exceeded"` and a fixed sentence
+  ([agents.md](/docs/protocol/agents.md)).
+- With `?session=<id>`: the row one of your own live agent sessions
+  reports into — `key` `""` for someone else's session, an unknown one,
+  or one the connector serves; `usage` `null` until its agent said
+  something.
+- The `agent-usage` event ([events.md](/docs/protocol/events.md)) carries
+  a changed row, to your own sockets alone.
+
+**Yours alone.** The route and the event follow the saved sign-ins' rule:
+a person's own session, app or device (the root token for its own home).
+An admin sees only their own — the people view stays counts —, view-as, a
+preview, another viewer of a session, a tile's credentials, a terminal's
+or an agent session's token and your workspace agent get 403 or nothing.
+None of it is in a session's events, its history or its log, and xbind
+logs none of it (ACP asks clients not to log name, email or organisation).
 
 ## What other routes say
 

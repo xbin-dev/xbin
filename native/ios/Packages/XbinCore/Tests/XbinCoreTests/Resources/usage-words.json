@@ -1,0 +1,1090 @@
+{
+ "now": 1797508800000,
+ "words": {
+  "tokenPlan": "Claude subscription",
+  "tokenNoUsage": "usage appears after the first turn",
+  "keyNoUsage": "an API key has no plan usage",
+  "noUsageYet": "no usage reported yet",
+  "signedOut": "not signed in",
+  "exceeded": "Plan limit reached",
+  "showEmail": "Show my account's email",
+  "showEmailAbout": "On this device: your coding agents' sign-ins show the account's email (else its name). Off, they show the plan alone — for a shared screen.",
+  "usageTitle": "Plan usage, as the coding agent last reported it"
+ },
+ "snaps": {
+  "claudeMax": {
+   "key": "home:claude",
+   "harness": "claude",
+   "source": "home",
+   "state": "authenticated",
+   "accountAt": 1797508080000,
+   "quotaAt": 1797508620000,
+   "account": {
+    "label": "Claude Max",
+    "email": "ada@example.com",
+    "organization": "Example Org",
+    "active": true,
+    "kind": "account",
+    "plan": "max"
+   },
+   "quota": {
+    "pools": [
+     {
+      "poolId": "plan",
+      "label": "Plan usage",
+      "state": "available",
+      "meters": [
+       {
+        "meterId": "five_hour",
+        "label": "5-hour limit",
+        "usedPercent": 23,
+        "window": "PT5H",
+        "resetsAt": "2026-12-17T14:14:00Z",
+        "status": "ok"
+       },
+       {
+        "meterId": "seven_day",
+        "label": "Weekly limit",
+        "usedPercent": 41.5,
+        "window": "P7D",
+        "resetsAt": "2026-12-21T12:30:00Z"
+       }
+      ]
+     },
+     {
+      "poolId": "extra_usage",
+      "label": "Extra usage",
+      "description": "Extra usage is not set up",
+      "state": "unavailable",
+      "meters": []
+     }
+    ]
+   }
+  },
+  "claudeToken": {
+   "key": "saved:si_1",
+   "harness": "claude",
+   "source": "saved",
+   "signin": "si_1",
+   "state": "authenticated",
+   "accountAt": 1797508770000,
+   "account": {
+    "label": "Claude subscription",
+    "description": "OAuth token",
+    "active": true,
+    "kind": "account"
+   },
+   "quota": {
+    "pools": []
+   },
+   "quotaAt": 1797508770000
+  },
+  "claudeTokenTurned": {
+   "key": "saved:si_1",
+   "harness": "claude",
+   "source": "saved",
+   "signin": "si_1",
+   "state": "authenticated",
+   "accountAt": 1797498000000,
+   "quotaAt": 1797336000000,
+   "account": {
+    "label": "Claude subscription",
+    "description": "OAuth token",
+    "active": true,
+    "kind": "account"
+   },
+   "quota": {
+    "pools": [
+     {
+      "poolId": "plan",
+      "label": "Plan usage",
+      "state": "available",
+      "meters": [
+       {
+        "meterId": "five_hour",
+        "label": "5-hour limit",
+        "usedPercent": 87,
+        "window": "PT5H",
+        "resetsAt": "2026-12-17T12:45:00Z",
+        "status": "warning"
+       },
+       {
+        "meterId": "seven_day",
+        "label": "Weekly limit",
+        "usedPercent": 12,
+        "window": "P7D",
+        "resetsAt": "2026-12-23T12:00:00Z"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "claudeKey": {
+   "key": "saved:si_2",
+   "harness": "claude",
+   "source": "saved",
+   "signin": "si_2",
+   "state": "authenticated",
+   "accountAt": 1797508740000,
+   "account": {
+    "label": "Anthropic API key",
+    "description": "ANTHROPIC_API_KEY",
+    "active": true,
+    "kind": "api_key"
+   }
+  },
+  "codexPlus": {
+   "key": "home:codex",
+   "harness": "codex",
+   "source": "home",
+   "state": "authenticated",
+   "accountAt": 1797508500000,
+   "quotaAt": 1797508500000,
+   "account": {
+    "label": "ChatGPT Plus",
+    "email": "ada@example.com",
+    "organization": "Example Workspace",
+    "active": true
+   },
+   "quota": {
+    "pools": [
+     {
+      "poolId": "codex",
+      "meters": [
+       {
+        "meterId": "primary",
+        "label": "5h limit",
+        "usedPercent": 62,
+        "window": "PT5H",
+        "resetsAt": "2026-12-17T13:30:00Z"
+       },
+       {
+        "meterId": "secondary",
+        "label": "Weekly limit",
+        "usedPercent": 100,
+        "window": "P7D",
+        "resetsAt": "2026-12-19T12:00:00Z",
+        "status": "exceeded"
+       }
+      ]
+     }
+    ]
+   },
+   "exceeded": {
+    "poolId": "codex",
+    "meterId": "secondary",
+    "resetsAt": "2026-12-19T12:00:00Z"
+   },
+   "exceededAt": 1797508500000
+  },
+  "codexKey": {
+   "key": "home:codex",
+   "harness": "codex",
+   "source": "home",
+   "state": "authenticated",
+   "accountAt": 1797508800000,
+   "account": {
+    "label": "OpenAI API key",
+    "active": true
+   },
+   "quota": {
+    "pools": []
+   },
+   "quotaAt": 1797508800000
+  },
+  "signedOut": {
+   "key": "home:claude",
+   "harness": "claude",
+   "source": "home",
+   "state": "unauthenticated",
+   "accountAt": 1797508740000
+  },
+  "nameOnly": {
+   "key": "home:gemini",
+   "harness": "gemini",
+   "source": "home",
+   "state": "authenticated",
+   "accountAt": 1797508710000,
+   "account": {
+    "label": "Gemini",
+    "name": "Ada L.",
+    "active": true
+   }
+  },
+  "amounts": {
+   "key": "home:codex",
+   "harness": "codex",
+   "source": "home",
+   "state": "authenticated",
+   "accountAt": 1797508800000,
+   "quotaAt": 1797505140000,
+   "account": {
+    "label": "ChatGPT Team",
+    "email": "ada@example.com"
+   },
+   "quota": {
+    "pools": [
+     {
+      "poolId": "credits",
+      "label": "Credits",
+      "state": "available",
+      "meters": [
+       {
+        "meterId": "balance",
+        "unit": "credits",
+        "remaining": 380
+       },
+       {
+        "meterId": "spend_cap",
+        "label": "Monthly spend limit",
+        "window": "P1M",
+        "unit": "USD",
+        "used": 12.4,
+        "limit": 50,
+        "resetsAt": "2026-12-26T12:00:00Z"
+       },
+       {
+        "meterId": "odd"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "pastReset": {
+   "key": "home:claude",
+   "harness": "claude",
+   "source": "home",
+   "state": "authenticated",
+   "accountAt": 1797336000000,
+   "quotaAt": 1797422400000,
+   "account": {
+    "label": "Claude Pro",
+    "email": "ada@example.com"
+   },
+   "quota": {
+    "pools": [
+     {
+      "poolId": "plan",
+      "meters": [
+       {
+        "meterId": "five_hour",
+        "usedPercent": 100,
+        "window": "PT5H",
+        "resetsAt": "2026-12-17T11:50:00Z",
+        "status": "exceeded"
+       }
+      ]
+     }
+    ]
+   },
+   "exceeded": {
+    "poolId": "plan",
+    "meterId": "five_hour",
+    "resetsAt": "2026-12-17T11:50:00Z"
+   }
+  }
+ },
+ "rows": [
+  {
+   "snap": "claudeMax",
+   "kind": "",
+   "showEmail": true,
+   "view": {
+    "plan": "Claude Max",
+    "account": "ada@example.com",
+    "meters": [
+     {
+      "pool": "plan",
+      "id": "five_hour",
+      "label": "5-hour limit",
+      "amount": "23%",
+      "fill": 23,
+      "tone": "ok",
+      "reset": "resets in 2 h 14 min"
+     },
+     {
+      "pool": "plan",
+      "id": "seven_day",
+      "label": "Weekly limit",
+      "amount": "42%",
+      "fill": 41.5,
+      "tone": "ok",
+      "reset": "resets in 4 days"
+     }
+    ],
+    "note": "",
+    "seen": "seen 3 min ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "claudeMax",
+   "kind": "",
+   "showEmail": false,
+   "view": {
+    "plan": "Claude Max",
+    "account": "",
+    "meters": [
+     {
+      "pool": "plan",
+      "id": "five_hour",
+      "label": "5-hour limit",
+      "amount": "23%",
+      "fill": 23,
+      "tone": "ok",
+      "reset": "resets in 2 h 14 min"
+     },
+     {
+      "pool": "plan",
+      "id": "seven_day",
+      "label": "Weekly limit",
+      "amount": "42%",
+      "fill": 41.5,
+      "tone": "ok",
+      "reset": "resets in 4 days"
+     }
+    ],
+    "note": "",
+    "seen": "seen 3 min ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "claudeToken",
+   "kind": "setup-token",
+   "showEmail": true,
+   "view": {
+    "plan": "Claude subscription",
+    "account": "",
+    "meters": [],
+    "note": "usage appears after the first turn",
+    "seen": "seen just now",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "claudeToken",
+   "kind": "setup-token",
+   "showEmail": false,
+   "view": {
+    "plan": "Claude subscription",
+    "account": "",
+    "meters": [],
+    "note": "usage appears after the first turn",
+    "seen": "seen just now",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "claudeTokenTurned",
+   "kind": "setup-token",
+   "showEmail": true,
+   "view": {
+    "plan": "Claude subscription",
+    "account": "",
+    "meters": [
+     {
+      "pool": "plan",
+      "id": "five_hour",
+      "label": "5-hour limit",
+      "amount": "87%",
+      "fill": 87,
+      "tone": "warn",
+      "reset": "resets in 45 min"
+     },
+     {
+      "pool": "plan",
+      "id": "seven_day",
+      "label": "Weekly limit",
+      "amount": "12%",
+      "fill": 12,
+      "tone": "ok",
+      "reset": "resets in 6 days"
+     }
+    ],
+    "note": "",
+    "seen": "seen 3 h ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "claudeTokenTurned",
+   "kind": "setup-token",
+   "showEmail": false,
+   "view": {
+    "plan": "Claude subscription",
+    "account": "",
+    "meters": [
+     {
+      "pool": "plan",
+      "id": "five_hour",
+      "label": "5-hour limit",
+      "amount": "87%",
+      "fill": 87,
+      "tone": "warn",
+      "reset": "resets in 45 min"
+     },
+     {
+      "pool": "plan",
+      "id": "seven_day",
+      "label": "Weekly limit",
+      "amount": "12%",
+      "fill": 12,
+      "tone": "ok",
+      "reset": "resets in 6 days"
+     }
+    ],
+    "note": "",
+    "seen": "seen 3 h ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "claudeKey",
+   "kind": "api-key",
+   "showEmail": true,
+   "view": {
+    "plan": "Anthropic API key",
+    "account": "",
+    "meters": [],
+    "note": "an API key has no plan usage",
+    "seen": "seen 1 min ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "claudeKey",
+   "kind": "api-key",
+   "showEmail": false,
+   "view": {
+    "plan": "Anthropic API key",
+    "account": "",
+    "meters": [],
+    "note": "an API key has no plan usage",
+    "seen": "seen 1 min ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "codexPlus",
+   "kind": "",
+   "showEmail": true,
+   "view": {
+    "plan": "ChatGPT Plus",
+    "account": "ada@example.com",
+    "meters": [
+     {
+      "pool": "codex",
+      "id": "primary",
+      "label": "5h limit",
+      "amount": "62%",
+      "fill": 62,
+      "tone": "ok",
+      "reset": "resets in 1 h 30 min"
+     },
+     {
+      "pool": "codex",
+      "id": "secondary",
+      "label": "Weekly limit",
+      "amount": "100%",
+      "fill": 100,
+      "tone": "bad",
+      "reset": "resets in 2 days"
+     }
+    ],
+    "note": "",
+    "seen": "seen 5 min ago",
+    "exceeded": {
+     "text": "Plan limit reached",
+     "reset": "resets in 2 days"
+    }
+   }
+  },
+  {
+   "snap": "codexPlus",
+   "kind": "",
+   "showEmail": false,
+   "view": {
+    "plan": "ChatGPT Plus",
+    "account": "",
+    "meters": [
+     {
+      "pool": "codex",
+      "id": "primary",
+      "label": "5h limit",
+      "amount": "62%",
+      "fill": 62,
+      "tone": "ok",
+      "reset": "resets in 1 h 30 min"
+     },
+     {
+      "pool": "codex",
+      "id": "secondary",
+      "label": "Weekly limit",
+      "amount": "100%",
+      "fill": 100,
+      "tone": "bad",
+      "reset": "resets in 2 days"
+     }
+    ],
+    "note": "",
+    "seen": "seen 5 min ago",
+    "exceeded": {
+     "text": "Plan limit reached",
+     "reset": "resets in 2 days"
+    }
+   }
+  },
+  {
+   "snap": "codexKey",
+   "kind": "",
+   "showEmail": true,
+   "view": {
+    "plan": "OpenAI API key",
+    "account": "",
+    "meters": [],
+    "note": "an API key has no plan usage",
+    "seen": "seen just now",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "codexKey",
+   "kind": "",
+   "showEmail": false,
+   "view": {
+    "plan": "OpenAI API key",
+    "account": "",
+    "meters": [],
+    "note": "an API key has no plan usage",
+    "seen": "seen just now",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "signedOut",
+   "kind": "",
+   "showEmail": true,
+   "view": {
+    "plan": "not signed in",
+    "account": "",
+    "meters": [],
+    "note": "",
+    "seen": "seen 1 min ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "signedOut",
+   "kind": "",
+   "showEmail": false,
+   "view": {
+    "plan": "not signed in",
+    "account": "",
+    "meters": [],
+    "note": "",
+    "seen": "seen 1 min ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "nameOnly",
+   "kind": "",
+   "showEmail": true,
+   "view": {
+    "plan": "Gemini",
+    "account": "Ada L.",
+    "meters": [],
+    "note": "no usage reported yet",
+    "seen": "seen 2 min ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "nameOnly",
+   "kind": "",
+   "showEmail": false,
+   "view": {
+    "plan": "Gemini",
+    "account": "Ada L.",
+    "meters": [],
+    "note": "no usage reported yet",
+    "seen": "seen 2 min ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "amounts",
+   "kind": "",
+   "showEmail": true,
+   "view": {
+    "plan": "ChatGPT Team",
+    "account": "ada@example.com",
+    "meters": [
+     {
+      "pool": "credits",
+      "id": "balance",
+      "label": "balance",
+      "amount": "380 credits left",
+      "fill": null,
+      "tone": "ok",
+      "reset": ""
+     },
+     {
+      "pool": "credits",
+      "id": "spend_cap",
+      "label": "Monthly spend limit",
+      "amount": "12.4 / 50 USD",
+      "fill": 24.8,
+      "tone": "ok",
+      "reset": "resets in 9 days"
+     }
+    ],
+    "note": "",
+    "seen": "seen just now",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "amounts",
+   "kind": "",
+   "showEmail": false,
+   "view": {
+    "plan": "ChatGPT Team",
+    "account": "",
+    "meters": [
+     {
+      "pool": "credits",
+      "id": "balance",
+      "label": "balance",
+      "amount": "380 credits left",
+      "fill": null,
+      "tone": "ok",
+      "reset": ""
+     },
+     {
+      "pool": "credits",
+      "id": "spend_cap",
+      "label": "Monthly spend limit",
+      "amount": "12.4 / 50 USD",
+      "fill": 24.8,
+      "tone": "ok",
+      "reset": "resets in 9 days"
+     }
+    ],
+    "note": "",
+    "seen": "seen just now",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "pastReset",
+   "kind": "",
+   "showEmail": true,
+   "view": {
+    "plan": "Claude Pro",
+    "account": "ada@example.com",
+    "meters": [
+     {
+      "pool": "plan",
+      "id": "five_hour",
+      "label": "5h",
+      "amount": "100%",
+      "fill": 100,
+      "tone": "bad",
+      "reset": "resets now"
+     }
+    ],
+    "note": "",
+    "seen": "seen 1 day ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": "pastReset",
+   "kind": "",
+   "showEmail": false,
+   "view": {
+    "plan": "Claude Pro",
+    "account": "",
+    "meters": [
+     {
+      "pool": "plan",
+      "id": "five_hour",
+      "label": "5h",
+      "amount": "100%",
+      "fill": 100,
+      "tone": "bad",
+      "reset": "resets now"
+     }
+    ],
+    "note": "",
+    "seen": "seen 1 day ago",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": null,
+   "kind": "setup-token",
+   "showEmail": true,
+   "view": {
+    "plan": "Claude subscription",
+    "account": "",
+    "meters": [],
+    "note": "usage appears after the first turn",
+    "seen": "",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": null,
+   "kind": "setup-token",
+   "showEmail": false,
+   "view": {
+    "plan": "Claude subscription",
+    "account": "",
+    "meters": [],
+    "note": "usage appears after the first turn",
+    "seen": "",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": null,
+   "kind": "api-key",
+   "showEmail": true,
+   "view": {
+    "plan": "",
+    "account": "",
+    "meters": [],
+    "note": "an API key has no plan usage",
+    "seen": "",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": null,
+   "kind": "api-key",
+   "showEmail": false,
+   "view": {
+    "plan": "",
+    "account": "",
+    "meters": [],
+    "note": "an API key has no plan usage",
+    "seen": "",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": null,
+   "kind": "",
+   "showEmail": true,
+   "view": {
+    "plan": "",
+    "account": "",
+    "meters": [],
+    "note": "",
+    "seen": "",
+    "exceeded": null
+   }
+  },
+  {
+   "snap": null,
+   "kind": "",
+   "showEmail": false,
+   "view": {
+    "plan": "",
+    "account": "",
+    "meters": [],
+    "note": "",
+    "seen": "",
+    "exceeded": null
+   }
+  }
+ ],
+ "headers": [
+  {
+   "snap": "claudeMax",
+   "view": {
+    "plan": "Claude Max",
+    "meter": {
+     "pool": "plan",
+     "id": "seven_day",
+     "label": "Weekly limit",
+     "amount": "42%",
+     "fill": 41.5,
+     "tone": "ok",
+     "reset": "resets in 4 days"
+    },
+    "exceeded": null,
+    "seen": "seen 3 min ago"
+   }
+  },
+  {
+   "snap": "claudeToken",
+   "view": {
+    "plan": "Claude subscription",
+    "meter": null,
+    "exceeded": null,
+    "seen": "seen just now"
+   }
+  },
+  {
+   "snap": "claudeTokenTurned",
+   "view": {
+    "plan": "Claude subscription",
+    "meter": {
+     "pool": "plan",
+     "id": "five_hour",
+     "label": "5-hour limit",
+     "amount": "87%",
+     "fill": 87,
+     "tone": "warn",
+     "reset": "resets in 45 min"
+    },
+    "exceeded": null,
+    "seen": "seen 3 h ago"
+   }
+  },
+  {
+   "snap": "claudeKey",
+   "view": {
+    "plan": "Anthropic API key",
+    "meter": null,
+    "exceeded": null,
+    "seen": "seen 1 min ago"
+   }
+  },
+  {
+   "snap": "codexPlus",
+   "view": {
+    "plan": "ChatGPT Plus",
+    "meter": {
+     "pool": "codex",
+     "id": "secondary",
+     "label": "Weekly limit",
+     "amount": "100%",
+     "fill": 100,
+     "tone": "bad",
+     "reset": "resets in 2 days"
+    },
+    "exceeded": {
+     "text": "Plan limit reached",
+     "reset": "resets in 2 days"
+    },
+    "seen": "seen 5 min ago"
+   }
+  },
+  {
+   "snap": "codexKey",
+   "view": {
+    "plan": "OpenAI API key",
+    "meter": null,
+    "exceeded": null,
+    "seen": "seen just now"
+   }
+  },
+  {
+   "snap": "signedOut",
+   "view": {
+    "plan": "not signed in",
+    "meter": null,
+    "exceeded": null,
+    "seen": "seen 1 min ago"
+   }
+  },
+  {
+   "snap": "nameOnly",
+   "view": {
+    "plan": "Gemini",
+    "meter": null,
+    "exceeded": null,
+    "seen": "seen 2 min ago"
+   }
+  },
+  {
+   "snap": "amounts",
+   "view": {
+    "plan": "ChatGPT Team",
+    "meter": {
+     "pool": "credits",
+     "id": "spend_cap",
+     "label": "Monthly spend limit",
+     "amount": "12.4 / 50 USD",
+     "fill": 24.8,
+     "tone": "ok",
+     "reset": "resets in 9 days"
+    },
+    "exceeded": null,
+    "seen": "seen just now"
+   }
+  },
+  {
+   "snap": "pastReset",
+   "view": {
+    "plan": "Claude Pro",
+    "meter": {
+     "pool": "plan",
+     "id": "five_hour",
+     "label": "5h",
+     "amount": "100%",
+     "fill": 100,
+     "tone": "bad",
+     "reset": "resets now"
+    },
+    "exceeded": null,
+    "seen": "seen 1 day ago"
+   }
+  },
+  {
+   "snap": null,
+   "view": null
+  }
+ ],
+ "spans": [
+  {
+   "ms": 1,
+   "words": "1 min"
+  },
+  {
+   "ms": 30000,
+   "words": "1 min"
+  },
+  {
+   "ms": 60000,
+   "words": "1 min"
+  },
+  {
+   "ms": 3540000,
+   "words": "59 min"
+  },
+  {
+   "ms": 3600000,
+   "words": "1 h"
+  },
+  {
+   "ms": 4440000,
+   "words": "1 h 14 min"
+  },
+  {
+   "ms": 86340000,
+   "words": "23 h 59 min"
+  },
+  {
+   "ms": 86400000,
+   "words": "1 day"
+  },
+  {
+   "ms": 129600000,
+   "words": "2 days"
+  },
+  {
+   "ms": 604800000,
+   "words": "7 days"
+  }
+ ],
+ "windows": [
+  {
+   "window": "PT5H",
+   "words": "5h"
+  },
+  {
+   "window": "P7D",
+   "words": "weekly"
+  },
+  {
+   "window": "P1W",
+   "words": "weekly"
+  },
+  {
+   "window": "P1M",
+   "words": "monthly"
+  },
+  {
+   "window": "PT30M",
+   "words": "30m"
+  },
+  {
+   "window": "P2D",
+   "words": "2d"
+  },
+  {
+   "window": "P1Y",
+   "words": "1y"
+  },
+  {
+   "window": "",
+   "words": ""
+  },
+  {
+   "window": "weekly",
+   "words": ""
+  },
+  {
+   "window": "P",
+   "words": ""
+  }
+ ],
+ "resets": [
+  {
+   "resetsAt": null,
+   "words": ""
+  },
+  {
+   "resetsAt": "nope",
+   "words": ""
+  },
+  {
+   "resetsAt": "2026-12-17T11:59:00Z",
+   "words": "resets now"
+  },
+  {
+   "resetsAt": "2026-12-17T12:00:00Z",
+   "words": "resets now"
+  },
+  {
+   "resetsAt": "2026-12-17T12:01:00Z",
+   "words": "resets in 1 min"
+  },
+  {
+   "resetsAt": "2026-12-17T14:14:00Z",
+   "words": "resets in 2 h 14 min"
+  },
+  {
+   "resetsAt": "2026-12-21T12:30:00Z",
+   "words": "resets in 4 days"
+  }
+ ],
+ "seen": [
+  {
+   "ms": 0,
+   "words": ""
+  },
+  {
+   "ms": 1797508800000,
+   "words": "seen just now"
+  },
+  {
+   "ms": 1797508741000,
+   "words": "seen just now"
+  },
+  {
+   "ms": 1797508740000,
+   "words": "seen 1 min ago"
+  },
+  {
+   "ms": 1797508080000,
+   "words": "seen 12 min ago"
+  },
+  {
+   "ms": 1797498000000,
+   "words": "seen 3 h ago"
+  },
+  {
+   "ms": 1797336000000,
+   "words": "seen 2 days ago"
+  }
+ ]
+}
