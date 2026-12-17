@@ -489,6 +489,7 @@ func cmdPreview(args []string) error {
 type tileLint struct {
 	Tile     string        `json:"tile"`
 	Entry    string        `json:"entry,omitempty"`
+	Card     string        `json:"card,omitempty"` // a card entry with no native view (D350): its UI is its web page
 	Findings []lintFinding `json:"findings"`
 	Runtime  *probeResult  `json:"runtime,omitempty"`
 }
@@ -554,6 +555,9 @@ func cmdLint(args []string) error {
 	idx := map[string]int{}
 	for _, c := range targets {
 		rep := tileLint{Tile: c.Path, Entry: c.entry(), Findings: []lintFinding{}}
+		if c.cardOnly() {
+			rep.Card = c.Mobile.Screen
+		}
 		if c.runs() || !workspace { // the workspace sweep reads only tiles with a runtime (a native view, or a card alone)
 			rep.Findings = staticLint(xbindGet, c)
 		}
@@ -622,22 +626,29 @@ func cmdLint(args []string) error {
 }
 
 type nativeCoverage struct {
-	Tiles   int      `json:"tiles"`
-	Native  []string `json:"native"`
-	Clean   []string `json:"clean"`
-	Warn    []string `json:"warnings"`
-	Errors  []string `json:"errors"`
-	WebOnly []string `json:"webOnly"`
+	Tiles  int      `json:"tiles"`
+	Native []string `json:"native"`
+	// CardOnly: tiles whose UI is their web page with a card of their own
+	// (a card entry, no native entry; D350) — linted as the native ones are
+	CardOnly []string `json:"cardOnly"`
+	Clean    []string `json:"clean"`
+	Warn     []string `json:"warnings"`
+	Errors   []string `json:"errors"`
+	WebOnly  []string `json:"webOnly"`
 }
 
 func coverage(reports []tileLint, workspace bool) nativeCoverage {
-	cov := nativeCoverage{Tiles: len(reports), Native: []string{}, Clean: []string{}, Warn: []string{}, Errors: []string{}, WebOnly: []string{}}
+	cov := nativeCoverage{Tiles: len(reports), Native: []string{}, CardOnly: []string{}, Clean: []string{}, Warn: []string{}, Errors: []string{}, WebOnly: []string{}}
 	for _, r := range reports {
-		if r.Entry == "" {
+		switch {
+		case r.Entry != "":
+			cov.Native = append(cov.Native, r.Tile)
+		case r.Card != "":
+			cov.CardOnly = append(cov.CardOnly, r.Tile)
+		default:
 			cov.WebOnly = append(cov.WebOnly, r.Tile)
 			continue
 		}
-		cov.Native = append(cov.Native, r.Tile)
 		switch r.worst() {
 		case "error":
 			cov.Errors = append(cov.Errors, r.Tile)
@@ -660,12 +671,15 @@ func formatFinding(f lintFinding) string {
 
 func printLint(reports []tileLint, cov nativeCoverage, runtime string, workspace bool) {
 	for _, r := range reports {
-		if workspace && r.Entry == "" {
+		if workspace && r.Entry == "" && r.Card == "" {
 			continue // listed in the coverage line
 		}
 		head := r.Tile
-		if r.Entry != "" {
+		switch {
+		case r.Entry != "":
 			head += "  (" + r.Entry + ")"
+		case r.Card != "":
+			head += "  (card " + r.Card + ", no native view)"
 		}
 		fmt.Println(head)
 		for _, f := range r.Findings {
@@ -681,8 +695,15 @@ func printLint(reports []tileLint, cov nativeCoverage, runtime string, workspace
 		if !rendered {
 			how = " (static checks only, not rendered)"
 		}
-		fmt.Printf("native coverage: %d of %d tiles have a native UI — %d clean, %d with warnings, %d with errors%s\n",
-			len(cov.Native), cov.Tiles, len(cov.Clean), len(cov.Warn), len(cov.Errors), how)
+		cards := ""
+		if len(cov.CardOnly) > 0 { // a card of its own and its web page for the rest (D350)
+			cards = fmt.Sprintf(", %d more a card alone (its web page for the rest)", len(cov.CardOnly))
+		}
+		fmt.Printf("native coverage: %d of %d tiles have a native UI%s — %d clean, %d with warnings, %d with errors%s\n",
+			len(cov.Native), cov.Tiles, cards, len(cov.Clean), len(cov.Warn), len(cov.Errors), how)
+		if workspace && len(cov.CardOnly) > 0 {
+			fmt.Printf("card alone: %s\n", strings.Join(cov.CardOnly, ", "))
+		}
 		if workspace && len(cov.WebOnly) > 0 {
 			fmt.Printf("web only: %s\n", strings.Join(cov.WebOnly, ", "))
 		}
