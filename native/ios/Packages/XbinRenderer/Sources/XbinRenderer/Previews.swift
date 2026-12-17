@@ -113,10 +113,12 @@ public struct XbinFixturePreview: View {
 #Preview("tile-email-card-refused") { XbinFixturePreview("tile-email-card-refused") }
 #Preview("tile-coding-sandbox-card") { XbinFixturePreview("tile-coding-sandbox-card") }
 #Preview("tile-coding-sandbox-card-small") { XbinFixturePreview("tile-coding-sandbox-card-small") }
+#Preview("tile-coding-sandbox-card-ungranted") { XbinFixturePreview("tile-coding-sandbox-card-ungranted") }
 #Preview("tile-scm-github-card") { XbinFixturePreview("tile-scm-github-card") }
 #Preview("tile-scm-github-card-small") { XbinFixturePreview("tile-scm-github-card-small") }
 #Preview("tile-scm-github-card-old-kit") { XbinFixturePreview("tile-scm-github-card-old-kit") }
 #Preview("tile-scm-github-card-unset") { XbinFixturePreview("tile-scm-github-card-unset") }
+#Preview("tile-scm-github-card-unset-signin") { XbinFixturePreview("tile-scm-github-card-unset-signin") }
 #Preview("tile-messaging-bridge-card") { XbinFixturePreview("tile-messaging-bridge-card") }
 #Preview("tile-messaging-bridge-card-small") { XbinFixturePreview("tile-messaging-bridge-card-small") }
 #Preview("tile-starter-card") { XbinFixturePreview("tile-starter-card") }
