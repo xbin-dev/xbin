@@ -39,6 +39,7 @@ type tileTranslator struct {
 	calls map[string]*tileCallState
 	title string
 	used  int // the last call's tokens (prompt and completion)
+	in    int // …its prompt tokens (said to xbind in analyst mode: tile_analyst.go)
 	model string
 	quiet bool // a session being reopened: nothing is said until its replay
 }
@@ -175,7 +176,7 @@ func (t *tileTranslator) message(m *Message, replay bool) {
 			t.send(f)
 		}
 		if meta.Usage != nil {
-			t.used, t.model = meta.Usage.PromptTokens+meta.Usage.CompletionTokens, meta.Model
+			t.used, t.in, t.model = meta.Usage.PromptTokens+meta.Usage.CompletionTokens, meta.Usage.PromptTokens, meta.Model
 			if !replay {
 				t.sendUsage()
 			}
@@ -207,6 +208,9 @@ func (t *tileTranslator) sendUsage() {
 	u := map[string]any{"sessionUpdate": acp.UpUsage, "used": t.used, "size": 0}
 	if w := tileWindow(t.model); w > 0 {
 		u["size"] = w
+	}
+	if analystMode() { // the call's prompt tokens, which xbind counts against the analysis's ceiling (D356)
+		u["_meta"] = map[string]any{acp.TraceAnalystMetaKey: map[string]any{"in": t.in}}
 	}
 	t.send(u)
 }

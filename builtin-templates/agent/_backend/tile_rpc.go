@@ -46,6 +46,7 @@ type tileServer struct {
 	forms    atomic.Bool    // the client takes form questions (initialize's clientCapabilities.elicitation.form)
 	wg       sync.WaitGroup // request handlers in flight
 	reqID    atomic.Int64   // this agent's own request ids (tileCall)
+	analyst  bool           // the analyst mode: its methods alone (tile_analyst.go, D356)
 }
 
 func newTileServer(ctx context.Context, in io.Reader, out io.Writer, env tileEnv) *tileServer {
@@ -120,11 +121,56 @@ type tileHandler func(ctx context.Context, params json.RawMessage) (any, *acp.Er
 // to a permission request.
 func (s *tileServer) onRequest(m *acp.Message) (any, *acp.Error) {
 	var h tileHandler
+	switch {
+	case s.analyst: // an analysis's session: its own methods alone (tile_analyst.go, D356)
+		var res any
+		var rerr *acp.Error
+		if h, res, rerr = s.analystHandler(m); h == nil {
+			return res, rerr
+		}
+	default:
+		h = s.tileMethod(m)
+		if h == nil {
+			return s.tileAnswer(m)
+		}
+	}
+	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		return nil, &acp.Error{Code: acp.CodeInternal, Message: "the agent is shutting down"}
+	}
+	s.wg.Add(1)
+	s.mu.Unlock()
+	id, params := m.ID, m.Params
+	go func() {
+		defer s.wg.Done()
+		res, rerr := h(s.ctx, params)
+		if rerr == nil && res == nil {
+			res = map[string]any{}
+		}
+		_ = s.conn.Reply(id, res, rerr)
+	}()
+	return nil, nil
+}
+
+// tileAnswer is a tile-mode method answered at once on the read loop.
+func (s *tileServer) tileAnswer(m *acp.Message) (any, *acp.Error) {
 	switch m.Method {
 	case acp.MInitialize:
 		return s.initialize(m.Params)
 	case acp.MAuthenticate:
 		return map[string]any{}, nil // nothing to sign in to: the connector's key is the session's
+	}
+	return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method}
+}
+
+// tileMethod is a tile-mode method's handler, run off the read loop (nil:
+// tileAnswer answers it).
+func (s *tileServer) tileMethod(m *acp.Message) tileHandler {
+	var h tileHandler
+	switch m.Method {
+	case acp.MInitialize, acp.MAuthenticate:
+		return nil
 	case acp.MSessionNew:
 		h = s.sessionNew
 	case acp.MSessionLoad:
@@ -146,27 +192,11 @@ func (s *tileServer) onRequest(m *acp.Message) (any, *acp.Error) {
 	default:
 		read := traceMethod(m.Method) // the trace extension, _xbin/trace/<read> (tile_trace.go, D354)
 		if read == "" {
-			return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method}
+			return nil
 		}
 		h = s.traceHandler(read)
 	}
-	s.mu.Lock()
-	if s.closing {
-		s.mu.Unlock()
-		return nil, &acp.Error{Code: acp.CodeInternal, Message: "the agent is shutting down"}
-	}
-	s.wg.Add(1)
-	s.mu.Unlock()
-	id, params := m.ID, m.Params
-	go func() {
-		defer s.wg.Done()
-		res, rerr := h(s.ctx, params)
-		if rerr == nil && res == nil {
-			res = map[string]any{}
-		}
-		_ = s.conn.Reply(id, res, rerr)
-	}()
-	return nil, nil
+	return h
 }
 
 func (s *tileServer) onNotify(m *acp.Message) {

@@ -233,6 +233,9 @@ var errAnalysisCeiling = errors.New("the analysis reached its ceiling")
 
 // analysisAdmit refuses a model call of an analysis past its budget.
 func (e *Engine) analysisAdmit(req LLMRequest) error {
+	if analystMode() { // an analysis's hidden session: the ceiling xbind gave it (tile_analyst.go)
+		return analystAdmit()
+	}
 	id := e.analysisOfCall(req.Run)
 	if id == "" {
 		return nil
@@ -249,6 +252,10 @@ func (e *Engine) analysisAdmit(req LLMRequest) error {
 
 // analysisSpent counts a model call of an analysis.
 func (e *Engine) analysisSpent(req LLMRequest, rep LLMReply, err error) {
+	if analystMode() {
+		analystSpent(rep.Usage.PromptTokens)
+		return
+	}
 	id := e.analysisOfCall(req.Run)
 	if id == "" {
 		return
