@@ -106,6 +106,7 @@ type probeResult struct {
 	Shot       string            `json:"shot,omitempty"`
 	Cards      []cardCheck       `json:"cards,omitempty"`   // each card box the card was drawn at
 	Actions    []actionCheck     `json:"actions,omitempty"` // actions the app would refuse
+	Links      []string          `json:"links,omitempty"`   // link actions it would run (D350): pages outside the workspace
 }
 
 // errNoBrowser: node, Playwright or Chromium is missing — lint degrades to

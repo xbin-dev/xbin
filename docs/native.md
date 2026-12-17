@@ -1982,7 +1982,8 @@ is clipped (`card 2x2  its content is 167 × 66 pt in a 167 × 52 pt
 box…`); a tile without one has its widget rendered at both size classes.
 Every `action` in the trees is checked as the app checks it, with the
 workspace's tiles (a call into a nested tile's API is refused): a refused
-one is an error naming the node. It also lints the card entry's imports,
+one is an error naming the node; a `link` action in a tile without
+`cap:open-links` is a warning (the app opens nothing for it). It also lints the card entry's imports,
 warns about a part of `"mobile"` xbind left out, and reports the pack: its
 files and size, what it skips (and why, and whether the card loads it), the
 `import()` calls it couldn't follow, and — an error — a card entry the pack

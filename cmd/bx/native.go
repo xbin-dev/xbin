@@ -597,6 +597,7 @@ func cmdLint(args []string) error {
 				r := res[i]
 				rep := &reports[idx[r.Tile]]
 				rep.Findings = append(rep.Findings, runtimeFindings(&r)...)
+				rep.Findings = append(rep.Findings, linkFindings(&r, byPath[r.Tile])...)
 				r.Tree, r.WidgetTree = nil, nil // bx native tree prints trees; lint reports on them
 				rep.Runtime = &r
 			}

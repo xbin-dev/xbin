@@ -43,6 +43,31 @@ type nativeComp struct {
 		Entry string `json:"entry"`
 	} `json:"native"`
 	Mobile *nativeMobile `json:"mobile"` // the "mobile" key's usable part (native_card.go)
+	// Sandbox: the iframe sandbox tokens its grants unlock; allow-popups is
+	// cap:open-links (ND11), which a link action needs (D350)
+	Sandbox []string `json:"sandbox"`
+}
+
+// canOpenLinks: the tile holds cap:open-links (its frame may open popups).
+func (c nativeComp) canOpenLinks() bool {
+	for _, t := range c.Sandbox {
+		if t == "allow-popups" {
+			return true
+		}
+	}
+	return false
+}
+
+// linkFindings: a card's link actions (D350's second round) open nothing in
+// the app unless the tile holds cap:open-links.
+func linkFindings(r *probeResult, c nativeComp) []lintFinding {
+	if len(r.Links) == 0 {
+		return nil
+	}
+	if c.canOpenLinks() {
+		return []lintFinding{{Level: "ok", Message: fmt.Sprintf("links out of the workspace (cap:open-links): %s", strings.Join(r.Links, ", "))}}
+	}
+	return []lintFinding{{Level: "warn", Message: fmt.Sprintf("%d link action(s) (%s) open nothing in the app: the tile doesn't hold cap:open-links — grant it, or drop the links", len(r.Links), strings.Join(r.Links, ", "))}}
 }
 
 func (c nativeComp) entry() string {

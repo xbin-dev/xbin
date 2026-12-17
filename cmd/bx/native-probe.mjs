@@ -212,7 +212,7 @@ export function collectActions(tree) {
     if (!n || typeof n !== 'object') return;
     const p = n.p || {};
     if (own(p, 'action')) out.push({ k: n.k, t: n.t, at: 'action', label: label(p), action: p.action });
-    if (n.t === 'kv' && Array.isArray(p.rows)) {
+    if ((n.t === 'kv' || n.t === 'agenda') && Array.isArray(p.rows)) { // a kv's rows, an agenda's lines (D350)
       p.rows.forEach((r, i) => { if (r && typeof r === 'object' && own(r, 'action')) out.push({ k: n.k, t: n.t, at: `rows[${i}].action`, label: String(r.label ?? '').slice(0, 60), action: r.action }); });
     }
     for (const c of n.c || []) walk(c);
@@ -437,6 +437,7 @@ export async function probeTile(browser, cfg, tile) {
       res.settled = await settle(page, inflight, cfg, Math.max(deadline, Date.now() + 2000));
     }
     const found = new Map(); // refused actions, once each
+    const links = new Set(); // link actions it would run
     const checkActions = async () => {
       if (cfg.mode !== 'lint') return;
       const trees = await page.evaluate(() => ({ screen: window.xbnPreview.tree(), card: window.xbnPreview.widgetTree?.() ?? null }));
@@ -448,6 +449,8 @@ export async function probeTile(browser, cfg, tile) {
         return list.map((x) => ({ ...x, error: A.checkAction(x.action, { self, known, valued: A.VALUED.has(x.t) }).error ?? '' }));
       }, { list, self: tile, known: Array.isArray(cfg.known) ? cfg.known : [] }).catch(() => []);
       for (const x of checked) {
+        // a link the app would run (D350's second round): which hosts the card leaves for
+        if (!x.error && x.action && typeof x.action.link === 'string') links.add(x.action.link);
         if (!x.error) continue;
         const key = `${x.target} ${x.k} ${x.at} ${JSON.stringify(x.action)}`;
         if (!found.has(key)) found.set(key, { target: x.target, k: x.k, t: x.t, at: x.at, label: x.label, error: x.error });
@@ -464,6 +467,7 @@ export async function probeTile(browser, cfg, tile) {
     }
     if (!boxes.length) await checkActions();
     res.actions = [...found.values()];
+    if (links.size) res.links = [...links].sort();
     if (!res.settled && inflight.size) res.warnings.push(`still waiting on ${[...inflight].slice(0, 3).map((r) => `${r.method()} ${new URL(r.url()).pathname}`).join(', ')}`);
     const got = await page.evaluate(async () => {
       const p = window.xbnPreview;
