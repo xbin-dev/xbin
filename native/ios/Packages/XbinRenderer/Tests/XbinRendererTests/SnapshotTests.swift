@@ -72,7 +72,10 @@ import XbinRendererModel
         // to be — off the edge at its first frame — and two runs would differ
         UserDefaults.standard.set(true, forKey: "XbinUITesting")
         let set = try #require(XbinFixtures.locate(from: #filePath), "native/fixtures not found")
-        let names = try set.names()
+        // SNAPSHOT_ONLY (TEST_RUNNER_SNAPSHOT_ONLY; mac-remote.sh's XBIN_SNAPSHOT_ONLY): a targeted run — the
+        // fixtures whose names contain one of its comma-separated words
+        let only = (ProcessInfo.processInfo.environment["SNAPSHOT_ONLY"] ?? "").split(separator: ",").map(String.init).filter { !$0.isEmpty }
+        let names = try set.names().filter { n in only.isEmpty || only.contains { n.contains($0) } }
         #expect(!names.isEmpty)
         let out = Self.outputDirectory
         if let out { try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true) }
