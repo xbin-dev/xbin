@@ -317,7 +317,10 @@ type tileHarness struct {
 	more  chan struct{}
 	done  chan int
 	read  chan struct{}
+	flush chan chan struct{} // a read of the log: closed once the pump has what the client emitted before it
 	stop  context.CancelFunc
+	hold  chan struct{} // tileStart.holdPump: closed by the first read of the log
+	held  sync.Once
 }
 
 type tileStart struct {
@@ -325,6 +328,9 @@ type tileStart struct {
 	mode    string
 	options map[string]string
 	mcp     []acp.MCPServer
+	// holdPump: the pump that copies the client's events into the log takes
+	// none until the log is first read — the latest it can run.
+	holdPump bool
 }
 
 // startTile runs a fresh agent process (tileServe over pipes) and opens a
@@ -333,7 +339,7 @@ func startTile(t *testing.T, env tileEnv, cwd string, st tileStart) (*tileHarnes
 	t.Helper()
 	ctx, stop := context.WithCancel(context.Background())
 	h := &tileHarness{t: t, env: env, cwd: cwd, perms: acp.NewPermissions(), more: make(chan struct{}, 1),
-		done: make(chan int, 1), read: make(chan struct{}), stop: stop}
+		done: make(chan int, 1), read: make(chan struct{}), flush: make(chan chan struct{}), stop: stop}
 	spawn := func(_ context.Context, cfg acp.Config) (*acp.Process, error) {
 		cr, aw := io.Pipe() // the agent's stdout
 		ar, cw := io.Pipe() // its stdin
@@ -345,16 +351,32 @@ func startTile(t *testing.T, env tileEnv, cwd string, st tileStart) (*tileHarnes
 		}()
 		return &acp.Process{Stdin: cw, Stdout: cr, Kill: func() { _ = cw.Close() }}, nil
 	}
+	if st.holdPump {
+		h.hold = make(chan struct{})
+	}
 	h.c = acp.New()
 	go func() {
 		defer close(h.read)
-		for e := range h.c.Events() {
-			h.mu.Lock()
-			h.evs = append(h.evs, e)
-			h.mu.Unlock()
+		if h.hold != nil {
+			<-h.hold
+		}
+		evs := h.c.Events()
+		for {
 			select {
-			case h.more <- struct{}{}:
-			default:
+			case e, ok := <-evs:
+				if !ok {
+					return
+				}
+				h.add(e)
+			case done := <-h.flush:
+				// what the client emitted before the read asked is in the
+				// channel's buffer (or already taken): take that much
+				for n := len(evs); n > 0; n-- {
+					if e, ok := <-evs; ok {
+						h.add(e)
+					}
+				}
+				close(done)
 			}
 		}
 	}()
@@ -378,11 +400,41 @@ func (h *tileHarness) close() {
 		h.stop()
 	}
 	h.stop()
+	h.release()
 	<-h.read
 	h.c = nil
 }
 
+// release lets a held pump go (tileStart.holdPump).
+func (h *tileHarness) release() {
+	if h.hold != nil {
+		h.held.Do(func() { close(h.hold) })
+	}
+}
+
+func (h *tileHarness) add(e acp.Event) {
+	h.mu.Lock()
+	h.evs = append(h.evs, e)
+	h.mu.Unlock()
+	select {
+	case h.more <- struct{}{}:
+	default:
+	}
+}
+
+// events is the log as it stands, with every event the client had emitted
+// by the call: the client emits on its read loop, in the order the frames
+// came, into a buffered channel the pump copies from — so what came before
+// an answer (session/load's replay) is in the channel once the call that
+// waited on the answer returns, but maybe not yet in the log.
 func (h *tileHarness) events() []acp.Event {
+	h.release()
+	done := make(chan struct{})
+	select {
+	case h.flush <- done:
+		<-done
+	case <-h.read: // the pump has ended: the log has every event
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return append([]acp.Event(nil), h.evs...)

@@ -6,8 +6,10 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -112,7 +114,47 @@ func TestTileACPLoad(t *testing.T) {
 // TestTileACPLoadMidTurn: a process that ended in the middle of a turn
 // leaves the conversation to be cancelled when it is reopened — nothing
 // runs on with no prompt open.
-func TestTileACPLoadMidTurn(t *testing.T) {
+func TestTileACPLoadMidTurn(t *testing.T) { loadMidTurn(t, midTurn{}) }
+
+// TestTileACPLoadMidTurnLatePump: the reopened session's log is read
+// before the harness's pump has copied any of the replay into it (the
+// order TestTileACPLoadMidTurn once failed in, "0 notes", under load):
+// the replay arrives before session/load's answer, so a read after
+// startTile has all of it.
+func TestTileACPLoadMidTurnLatePump(t *testing.T) {
+	loadMidTurn(t, midTurn{reopen: tileStart{holdPump: true}})
+}
+
+// TestTileACPLoadMidTurnTeardownFirst: the process's end closes the
+// session's database while the turn's actor is still out in the model
+// call that end cancelled — held there until the database has closed.
+// What it does then lands nowhere: the conversation is left running, and
+// the reopen cancels it.
+func TestTileACPLoadMidTurnTeardownFirst(t *testing.T) {
+	loadMidTurn(t, midTurn{teardownFirst: true})
+}
+
+// TestTileACPLoadMidTurnActorFirst: the engine is stopped as the
+// process's end stops it, and the turn's actor unwinds the cancelled
+// model call to its end while the database is still open; only then does
+// the process end. The unwinding writes nothing: the conversation is
+// left running, and the reopen cancels it.
+func TestTileACPLoadMidTurnActorFirst(t *testing.T) {
+	loadMidTurn(t, midTurn{actorFirst: true})
+}
+
+// midTurn is one way TestTileACPLoadMidTurn's first process ends, and
+// what the second one's harness does.
+type midTurn struct {
+	teardownFirst bool      // the database closes before the turn's actor has unwound
+	actorFirst    bool      // the turn's actor has unwound before the database closes
+	reopen        tileStart // the second process's start (its resume is set)
+}
+
+// loadMidTurn: a process ends while its turn's model call hangs; the
+// session reopened in a new process says once, in its replay, that the
+// turn was cancelled because the process ended, and goes on.
+func loadMidTurn(t *testing.T, how midTurn) {
 	tileTest(t)
 	never := make(chan struct{})
 	t.Cleanup(func() { close(never) })
@@ -124,17 +166,55 @@ func TestTileACPLoadMidTurn(t *testing.T) {
 	})
 	env := tileTestEnv(t, f)
 	cwd := t.TempDir()
+	var first *tileSession
+	tileOpened = func(ss *tileSession) {
+		if first == nil {
+			first = ss
+		}
+	}
+	t.Cleanup(func() { tileOpened = nil })
 	h, err := startTile(t, env, cwd, tileStart{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sid, _ := h.c.Session()
+	eng := first.eng
+	held := &heldCall{let: make(chan struct{})}
+	if how.teardownFirst {
+		conn := tileLLMConn.Load() // this process's connector
+		held.base, conn.http.Transport = conn.http.Transport, held
+	}
 	if err := h.c.Send(context.Background(), "hang"); err != nil {
 		t.Fatal(err)
 	}
 	tileWait(t, "the model call", func() bool { return len(f.calls("turn")) == 1 })
-	h.close()
-	h2, err := startTile(t, env, cwd, tileStart{resume: sid})
+	switch {
+	case how.actorFirst:
+		eng.BeginShutdown() // what the end's Shutdown does first: the call is cancelled
+		if idle := engineIdle(eng); idle != nil {
+			<-idle // every actor has unwound
+		}
+		if st := storedRun(t, env, sid, "status"); !active(st) {
+			t.Fatalf("the actor left the conversation %q before the process ended", st)
+		}
+		h.close()
+	case how.teardownFirst:
+		h.close() // Shutdown gives up on the held actor after its wait; the database closes
+		idle := engineIdle(eng)
+		if idle == nil {
+			t.Fatal("the turn's actor unwound before the database closed")
+		}
+		close(held.let)
+		<-idle
+	default:
+		h.close()
+	}
+	if st := storedRun(t, env, sid, "status"); !active(st) {
+		t.Fatalf("the ended process left the conversation %q, not mid-turn", st)
+	}
+	st := how.reopen
+	st.resume = sid
+	h2, err := startTile(t, env, cwd, st)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +238,104 @@ func TestTileACPLoadMidTurn(t *testing.T) {
 	if n := len(f.calls("turn")); n != 2 {
 		t.Fatalf("%d model calls: the old turn ran on", n)
 	}
+}
+
+// TestTileACPEndMidTitle: the agent's end comes after the titler has its
+// title and before it writes it. The end waits for it: the title is kept,
+// and nothing of the titler runs once the agent has ended — it once wrote
+// into a closed session's files after the end (TestTileACPLoadMidTurn's
+// "TempDir RemoveAll cleanup: … directory not empty" under load).
+func TestTileACPEndMidTitle(t *testing.T) {
+	tileTest(t)
+	f := newTileFakeModel(t, func(r *tileReq) tileReply { return tileReply{Text: "back"} })
+	env := tileTestEnv(t, f)
+	var eng *Engine
+	titled := make(chan struct{})
+	tileOpened = func(ss *tileSession) {
+		eng = ss.eng
+		ss.eng.llm = &endMidTitle{LLM: ss.eng.llm, e: ss.eng, titled: titled}
+	}
+	t.Cleanup(func() { tileOpened = nil })
+	h, err := startTile(t, env, t.TempDir(), tileStart{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid, _ := h.c.Session()
+	if stop, _, _ := h.prompt("hello"); stop != "end_turn" {
+		t.Fatalf("stop %q", stop)
+	}
+	select {
+	case <-titled:
+	case <-time.After(15 * time.Second):
+		t.Fatal("no title call within 15s")
+	}
+	h.close()
+	eng.titleMu.Lock()
+	naming := len(eng.titling)
+	eng.titleMu.Unlock()
+	if naming != 0 {
+		t.Fatal("the titler runs on after the agent ended")
+	}
+	if got := storedRun(t, env, sid, "title_src"); got != "auto" {
+		t.Fatalf("the title the titler had is lost (title_src %q)", got)
+	}
+}
+
+// endMidTitle holds the titler's answered call until its engine begins
+// to stop.
+type endMidTitle struct {
+	LLM
+	e      *Engine
+	titled chan struct{}
+}
+
+func (l *endMidTitle) Chat(ctx context.Context, req LLMRequest, on func(LLMEvent)) (LLMReply, error) {
+	r, err := l.LLM.Chat(ctx, req, on)
+	if req.Purpose == "title" && err == nil {
+		close(l.titled)
+		<-l.e.closingCh
+	}
+	return r, err
+}
+
+// heldCall is a connector transport that keeps a model call whose
+// context has ended (and the actor making it) from returning until let is
+// closed.
+type heldCall struct {
+	base http.RoundTripper
+	let  chan struct{}
+}
+
+func (c *heldCall) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := c.base.RoundTrip(r)
+	if err != nil && r.Context().Err() != nil {
+		<-c.let
+	}
+	return resp, err
+}
+
+// engineIdle is what a stopping engine closes once its last actor has
+// ended (nil: none was left when it began stopping, or it has closed).
+func engineIdle(e *Engine) chan struct{} {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.idleCh
+}
+
+// storedRun is a column of the session's conversation as its database
+// file holds it (read without the engine, nothing migrated).
+func storedRun(t *testing.T, env tileEnv, sid, col string) string {
+	t.Helper()
+	db, err := sql.Open("sqlite", dsn(filepath.Join(env.StateDir, sid+".db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var v string
+	if err := db.QueryRow(`SELECT `+col+` FROM runs WHERE id=(SELECT CAST(v AS INTEGER) FROM settings WHERE k=?)`, setTileRoot).Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
 }
 
 // TestTileACPTwoSessions: one process, two sessions at once — two

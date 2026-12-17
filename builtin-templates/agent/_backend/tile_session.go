@@ -63,6 +63,14 @@ const (
 
 type tileSessKey struct{}
 
+// Test seams, nil in production: tileOpened sees each session as it opens,
+// before its engine starts; tileTurnRead sees what a prompt's follower
+// (runTurn) read, before it acts on it.
+var (
+	tileOpened   func(ss *tileSession)
+	tileTurnRead func(ss *tileSession, run *Run, waiting bool)
+)
+
 // tileSessOf is the session whose engine ctx belongs to (every turn's and
 // tool's context derives from its engine's base); nil outside tile mode.
 func tileSessOf(ctx context.Context) *tileSession {
@@ -258,6 +266,9 @@ func (s *tileServer) open(id, cwd string, fresh bool) (*tileSession, error) {
 	ss.mode.Store(tileModeAuto)
 	eng.base = context.WithValue(eng.base, tileSessKey{}, ss)
 	eng.hub.tap = ss.onEvent
+	if tileOpened != nil {
+		tileOpened(ss)
+	}
 	return ss, nil
 }
 
@@ -465,17 +476,27 @@ func (ss *tileSession) runTurn(ctx context.Context, cancelCh chan struct{}) stri
 			ss.endTurn()
 			return "cancelled"
 		}
+		// The inbox before the run: the engine writes a turn's start (running)
+		// before it delivers the message that woke it, so with the message
+		// found delivered here the run read next is that turn's or later. Read
+		// the other way round, the run could be resting from before the turn
+		// while its message was delivered in between: the prompt ended at once,
+		// its turn running on with no prompt open.
+		waiting := ss.queued()
 		run, err := ss.db.getRun(ss.root)
 		if err != nil {
 			ss.endTurn()
 			return "end_turn"
 		}
+		if tileTurnRead != nil {
+			tileTurnRead(ss, run, waiting)
+		}
 		switch {
 		case resting(run.Status):
 			ss.mu.Lock()
-			if ss.queued() {
+			if waiting || ss.queued() {
 				ss.mu.Unlock()
-				continue // a steer that came as the turn ended: the engine answers it now
+				continue // its message still to be delivered, or a steer that came as the turn ended: the engine answers it now
 			}
 			ss.turnOpen = false
 			cancelled := ss.cancelled

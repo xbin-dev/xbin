@@ -16,14 +16,23 @@ const titlePrompt = "Name this conversation in 3 to 7 words, in the language it 
 
 // maybeTitle is called after a root's turn ends with an answer.
 func (e *Engine) maybeTitle(runID int64) {
+	e.mu.Lock()
+	if e.closing {
+		e.mu.Unlock()
+		return // the next owner names it after its next answer
+	}
+	e.bg.Add(1) // before closing is set: Shutdown's wait sees it
+	e.mu.Unlock()
 	e.titleMu.Lock()
 	if e.titling[runID] {
 		e.titleMu.Unlock()
+		e.bg.Done()
 		return
 	}
 	e.titling[runID] = true
 	e.titleMu.Unlock()
 	go func() {
+		defer e.bg.Done()
 		defer func() { e.titleMu.Lock(); delete(e.titling, runID); e.titleMu.Unlock() }()
 		e.autoTitle(runID)
 	}()
