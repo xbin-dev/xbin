@@ -1,0 +1,22 @@
+{
+ "about": "the scm-github card at its proposed 4 × 4 in a person's own partition before a manager set the GitHub App up, seen by a manager: not signed in, what the card will show once it is, and Set it up (the web page)",
+ "self": "apps/scm-github",
+ "card": "4x4",
+ "routes": {
+  "GET /api/apps/scm-github/api/card": {
+   "json": {
+    "configured": false,
+    "manager": true,
+    "signin": "none",
+    "app": "",
+    "webhooks": "",
+    "healthy": false,
+    "open": 0,
+    "pulls": []
+   }
+  },
+  "GET /api/apps/scm-github/api/page": {
+   "json": {}
+  }
+ }
+}

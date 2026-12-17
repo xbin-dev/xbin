@@ -1,0 +1,8 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stack","p":{"axis":"h","gap":"xs","align":"center"},"c":[
+    {"k":"r.0.0","t":"icon","p":{"name":"person","tone":"muted"}},
+    {"k":"r.0.1","t":"text","p":{"style":"headline","lines":1,"text":"Not signed in"}}
+  ]},
+  {"k":"r.1","t":"text","p":{"style":"footnote","tone":"muted","lines":2,"text":"The GitHub App isn't set up yet. Then your pull requests and their checks show here."}},
+  {"k":"r.2","t":"button","p":{"style":"bordered","size":"s","icon":"external","action":{"web":""},"label":"Set it up"}}
+]}}

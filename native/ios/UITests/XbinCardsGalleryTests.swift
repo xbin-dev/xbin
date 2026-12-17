@@ -54,6 +54,11 @@ final class XbinCardsGalleryTests: XCTestCase {
                 _ = try? await server.send("POST", "/api/xbin/grants", json: ["from": "apps/email", "target": target, "role": "reader"])
             }
         }
+        if shown.contains("apps/sandbox") {
+            // the sandbox manager in its normal state: its cap:sandboxes approved, as a workspace admin does
+            // (unapproved, its card says so: native/fixtures/tile-coding-sandbox-card-ungranted)
+            _ = try? await server.send("POST", "/api/xbin/grants", json: ["from": "apps/sandbox", "target": "cap:sandboxes", "role": "writer"])
+        }
         if shown.contains("apps/agent") {
             try? await server.resetAgent()
             _ = try? await server.ask("hello", title: "Plan the week")
