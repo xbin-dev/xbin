@@ -59,10 +59,10 @@ export function clock(ms) {
   const p = (x) => String(x).padStart(2, '0');
   return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
 }
-/** A date and time, UTC: "2026-01-05 09:14". */
+/** A date and time, UTC, and saying so: "2026-01-05 09:14 UTC" (an analysis's "asked on" read an hour off in Warsaw without it). */
 export function stamp(ms) {
   if (!Number.isFinite(ms)) return '–';
-  return new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
+  return new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 }
 
 /** A ref's kind and id: "call:12" → ['call', '12']. */

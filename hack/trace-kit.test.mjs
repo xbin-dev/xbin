@@ -33,7 +33,7 @@ import { pollWatch } from '../web/trace/sources/watch.js';
 import { Dbg } from '../web/trace/store.js';
 import { encodeState, decodeState, refOfState } from '../web/trace/link.js';
 import { navTarget } from '../web/trace/nav.js';
-import { tok, dur, usd, truthOf } from '../web/trace/words.js';
+import { tok, dur, usd, truthOf, stamp } from '../web/trace/words.js';
 import { buildModel, layoutLanes } from '../web/trace/views/graph-model.js';
 
 const GOLDEN = JSON.parse(readFileSync(new URL('../sdk/acp/testdata/trace/golden.json', import.meta.url), 'utf8'));
@@ -761,4 +761,10 @@ test('a source whose watch returns a promise of its unsubscribe (a host that mad
   d.destroy();
   await new Promise((r) => setTimeout(r, 5));
   assert.equal(off, 1, 'unsubscribed');
+});
+
+// A stamp says it is UTC: the Analyses panel's "asked … on" read an hour off for a person in Warsaw (nx-real E).
+test('stamp says UTC', () => {
+  assert.equal(stamp(Date.UTC(2026, 11, 17, 7, 59)), '2026-12-17 07:59 UTC');
+  assert.equal(stamp(NaN), '–');
 });
