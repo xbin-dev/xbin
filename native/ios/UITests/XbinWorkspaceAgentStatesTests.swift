@@ -383,7 +383,8 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         XCTAssertEqual(e.wsHomeRow.label, "Workspace agent, 5 need you")
         XCTAssertEqual(e.wsHomeRow.value as? String, "idle · 5 need you", "the row keeps its status in words")
         XCTAssertFalse(e.wsHomeRow.staticTexts["5"].exists, "…and has no count badge of its own")
-        XCTAssertEqual(e.app.buttons["Needs you"].value as? String, "5", "Needs you carries the count")
+        // Needs you counts what the app's badge counts (D347/D348): the 5 requests and the inbox's rows
+        XCTAssertGreaterThanOrEqual(Int(e.app.buttons["Needs you"].value as? String ?? "") ?? 0, 5, "Needs you carries the count")
 
         e.wsInbox("inbox-request:rq_call")
         let heading = e.element("approval-heading")

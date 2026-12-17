@@ -369,7 +369,9 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.goHome()
         let needs = e.app.buttons["Needs you"]
         e.expect(needs, 60, "Home's Needs you row")
-        XCTAssertTrue(e.until(30) { (needs.value as? String) == "1" }, "it counts the request: \(needs.value ?? "")")
+        // Home's Needs you counts what the app's badge counts (D347/D348): the request, and the inbox's rows
+        // other checks on this xbind left — at least the one request
+        XCTAssertTrue(e.until(30) { (Int(needs.value as? String ?? "") ?? 0) >= 1 }, "it counts the request: \(needs.value ?? "")")
         XCTAssertTrue(e.until(10) { e.wsButton.label.contains("1 needs you") }, "the agent's button counts it: \(e.wsButton.label)")
         XCTAssertTrue(e.until(10) { (e.wsHomeRow.value as? String ?? "").contains("1 needs you") }, "…and so does its Home row, in words")
         XCTAssertFalse(e.wsHomeRow.staticTexts["1"].exists, "…with no second badge: Needs you and the bar's item carry the count")
