@@ -1209,9 +1209,30 @@ paints Home and the screen from the device with the Offline mark
 `scripts/testdata/e2e-tiles/slow`) shows the stuck bar (`stuck-bar`,
 `stuck-reason`) and never its web page by itself until Open the web page
 (`stuck-open-web`); `apps/inner` (`mobile.screens` [orders]) lists Orders
-in its long press and opens the panel at `#orders`; `test05Gallery`
+in its long press and opens the panel at `#orders`; a card whose tile was
+deleted says when, and until when it can be restored (`test07`, from the
+admin's `GET /tiles/deleted`); `test05Gallery`
 shoots Home, the grid, edit mode, the name sheet and the list editor
 (`mobile-<light|dark>-NN-*.png`).
+`XbinWidgetTests` (D125, D350): the counter's kit card and its +1, live and
+from a kept copy (`-XbinCardsKept YES`); then `apps/cardlab`
+(`scripts/testdata/e2e-tiles/cardlab`, a card alone whose `auto` card says
+the box it is told and its runtime's starts, holds `ready()` 8 s and
+carries a `link` action): its card drawn from its card entry and sized to
+its content, its title bar and `open` action opening its web page (at
+`#second`), the box at xxxLarge (`scale 1.35 grown 11`, a 2 × 3 card at 5
+rows), the link refused in a line (`card-notice`) without cap:open-links
+and opening Safari with it (the test grants and takes it back through
+`/grants`), and a relaunch's kept card under the working mark (the title
+bar's value says "refreshing") adopting its runtime's tree by key — Debug's
+`card-mirror:<path>` element reads "1 live", never a second mount.
+`XbinCardsGalleryTests` (D350) shoots a mobile screen of the cards xbin
+ships — the agent template, the calendar and email examples (copied in only
+with `XBIN_E2E_CARDS=1`), the counter, the coding sandbox, GitHub and
+messaging bridge templates (made through the API), the starter, the admin
+console — light and dark, at the default text size and xxxLarge, top to
+bottom (`cards-<light|dark>-<default|large>-NN.png`): pictures to look at,
+not a check of any one card.
 `XbinSessionsTests` (D132): a tile's sessions screen — the launcher from
 the long press, a Bash tab, `+`, an agent tab beside it, switching and a
 tab's End session; then Tools → Live reload & deployments on `apps/wide`
