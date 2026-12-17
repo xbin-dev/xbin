@@ -225,7 +225,7 @@ style.textContent = `
   .hctl .hctlb .hctlt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hctlpop .hacct.off { opacity: .55; }
   .hctlpop .hacct-usage { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0 0 6px; }
-  .hctlpop .hacct-usage .warn { color: var(--warn, #c9a227); }
+  .hctlpop .hacct-usage .warn { color: var(--bx-warn); }
   .hctlpop, .hsteer { position: fixed; z-index: 30; }
   .hctlpop { box-sizing: border-box; width: min(340px, calc(100vw - 16px)); max-height: 70vh; overflow: auto; background: var(--bx-panel);
     border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 8px 12px; box-shadow: var(--bx-shadow-pop); }

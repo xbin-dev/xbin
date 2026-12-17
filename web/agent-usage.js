@@ -95,21 +95,21 @@ class BxAgentUsage extends LitElement {
   };
 
   static styles = css`
-    :host { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font: var(--bx-font-meta, 12.5px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.02em); color: var(--bx-muted, #A3A7B7); }
+    :host { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font: var(--bx-font-meta, 12.5px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     :host([hidden]), .none { display: none; }
     :host([face="row"]) { display: flex; margin-top: 2px; }
     :host([face="chip"]) { margin-left: 8px; vertical-align: middle; }
     .plan { color: var(--bx-text, #E9EAF0); }
     .acct { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 28ch; }
     .m { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-    .bar { position: relative; display: inline-block; width: 44px; height: 5px; border-radius: 3px; background: var(--bx-border-strong, #3A3E4D); overflow: hidden; }
-    .bar > i { position: absolute; inset: 0 auto 0 0; background: var(--bx-ok, #5BC48A); }
-    .warn .bar > i { background: var(--bx-warn, #E0B04A); }
-    .bad .bar > i { background: var(--bx-danger, #E5646B); }
-    .warn .amt { color: var(--bx-warn, #E0B04A); }
-    .bad, .bad .amt { color: var(--bx-danger, #E5646B); }
-    .reset, .seen, .note { color: var(--bx-muted, #A3A7B7); }
-    .ex { display: inline-flex; align-items: center; gap: 6px; color: var(--bx-danger, #E5646B); }
+    .bar { position: relative; display: inline-block; width: 44px; height: 5px; border-radius: var(--bx-radius, 2px); background: var(--bx-border-strong, #666A7E); overflow: hidden; }
+    .bar > i { position: absolute; inset: 0 auto 0 0; background: var(--bx-ok, #A3CF5E); }
+    .warn .bar > i { background: var(--bx-warn, #F2994A); }
+    .bad .bar > i { background: var(--bx-danger, #FF7A7A); }
+    .warn .amt { color: var(--bx-warn, #F2994A); }
+    .bad, .bad .amt { color: var(--bx-danger, #FF7A7A); }
+    .reset, .seen, .note { color: var(--bx-muted, #A3A6B6); }
+    .ex { display: inline-flex; align-items: center; gap: 6px; color: var(--bx-danger, #FF7A7A); }
   `;
 
   constructor() {
