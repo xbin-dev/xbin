@@ -14,7 +14,9 @@ import XbinCore
         var spec: [String: Int] = [:]
         for (name, p) in prims { spec[name] = p["rev"]?.intValue.map { Int($0) } }
         #expect(spec == XbinVocabulary.primitives)
-        #expect(Set((v["features"]?.arrayValue ?? []).compactMap(\.stringValue)) == Set(XbinVocabulary.features))
+        #expect(Set((v["features"]?.arrayValue ?? []).compactMap(\.stringValue)) == Set(XbinVocabulary.features + XbinVocabulary.appFeatures))
+        // the link action is the app's to run: listed only when it says so
+        #expect(!XbinVocabulary.caps(app: "1").supports("action.link") && XbinVocabulary.caps(app: "1", runsLinks: true).supports("action.link"))
     }
 
     /// Widgets (tree.md §13): the caps feature the app sends, the card

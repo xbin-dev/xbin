@@ -75,6 +75,11 @@ extension View {
     public func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> some View { _V(self) }
     public func accessibilityHint(_ hint: LocalizedStringKey) -> some View { _V(self) }
     @_disfavoredOverload public func accessibilityHint<S: StringProtocol>(_ hint: S) -> some View { _V(self) }
+    public func accessibilityHint(_ hint: Text) -> some View { _V(self) }
+    public func hidden() -> some View { _V(self) }
+    public func gridCellUnsizedAxes(_ axes: Axis.Set) -> some View { _V(self) }
+    public func onGeometryChange<T: Equatable>(for type: T.Type, of transform: @escaping (GeometryProxy) -> T,
+                                               action: @escaping (T) -> Void) -> some View { _V(self) }
     public func accessibilityAction(_ actionKind: AccessibilityActionKind = .default, _ handler: @escaping () -> Void) -> some View { _V(self) }
     public func accessibilityAction(named name: Text, _ handler: @escaping () -> Void) -> some View { _V(self) }
     public func menuStyle<S: MenuStyle>(_ style: S) -> some View { _V(self) }

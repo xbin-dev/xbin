@@ -29,13 +29,27 @@ public struct NativeCardBox: Sendable, Equatable, Hashable {
     public var cols: Int?
     public var width: Double?
     public var height: Double?
+    /// The reader's text size, 1 at the default (Dynamic Type's body scale;
+    /// D350's second round): with it the card shows fewer things at a large
+    /// size instead of clipping them. Nil: the app doesn't say (1).
+    public var textScale: Double?
+    /// The rows the card grows to at ``textScale`` (whole rows, never fewer
+    /// than ``rows``; XbinCardGrid.grownRows).
+    public var grownRows: Int?
+    /// The content's height in points in the grown card (under the title
+    /// bar, inside the inset) — the room a card lays out in at that size.
+    public var grownHeight: Double?
 
-    public init(span: Int, rows: Rows, cols: Int? = nil, width: Double? = nil, height: Double? = nil) {
+    public init(span: Int, rows: Rows, cols: Int? = nil, width: Double? = nil, height: Double? = nil,
+                textScale: Double? = nil, grownRows: Int? = nil, grownHeight: Double? = nil) {
         self.span = span
         self.rows = rows
         self.cols = cols
         self.width = width
         self.height = height
+        self.textScale = textScale
+        self.grownRows = grownRows
+        self.grownHeight = grownHeight
     }
 
     /// A box from its JSON, or nil when span or rows are out of bounds
@@ -51,6 +65,9 @@ public struct NativeCardBox: Sendable, Equatable, Hashable {
         cols = json["cols"]?.intValue.flatMap { (1...64).contains($0) ? Int($0) : nil }
         width = json["width"]?.doubleValue.flatMap { $0 >= 0 ? $0 : nil }
         height = json["height"]?.doubleValue.flatMap { $0 >= 0 ? $0 : nil }
+        textScale = json["textScale"]?.doubleValue.flatMap { $0 > 0 && $0 <= 8 ? $0 : nil }
+        grownRows = textScale == nil ? nil : json["grownRows"]?.intValue.flatMap { (1...64).contains($0) ? Int($0) : nil }
+        grownHeight = textScale == nil ? nil : json["grownHeight"]?.doubleValue.flatMap { $0 >= 0 ? $0 : nil }
     }
 
     public var json: JSONValue {
@@ -58,6 +75,11 @@ public struct NativeCardBox: Sendable, Equatable, Hashable {
         if let cols { o["cols"] = .int(Int64(cols)) }
         if let width { o["width"] = Self.number(width) }
         if let height { o["height"] = Self.number(height) }
+        if let textScale {
+            o["textScale"] = Self.number(textScale)
+            if let grownRows { o["grownRows"] = .int(Int64(grownRows)) }
+            if let grownHeight { o["grownHeight"] = Self.number(grownHeight) }
+        }
         return .object(o)
     }
 

@@ -50,11 +50,26 @@ struct ButtonNodeView: View {
     @State private var running = false
 
     var body: some View {
+        // rev 4 (D350's second round): the label's {time}, a moment the app
+        // formats in the reader's locale and keeps current
+        if let at = XbinKit.date(node.props.raw["labelAt"]) {
+            XbinMoment(at: at, format: node.props.string("labelFormat"), hour12: node.props.raw["hour12"]?.boolValue, fallback: "time") {
+                content(XbinKit.fillTime(node.props.string("label") ?? "", $0))
+            }
+        } else {
+            content(node.props.string("label") ?? "")
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ label: String) -> some View {
         let p = node.props
         let role = p.string("role")
         let busy = p.bool("busy") || running
-        let text = copied ? "Copied" : (p.string("label") ?? "")
-        let symbol = copied ? XbinIcons.UI.checkmark : XbinIcons.symbol(p.string("icon"))
+        let text = copied ? "Copied" : label
+        // a link action leaves the app: its glyph when the tile gave none, its host named (tree.md §14)
+        let leaving = StatNodeView.leaving(p.raw["action"])
+        let symbol = copied ? XbinIcons.UI.checkmark : XbinIcons.symbol(p.string("icon")) ?? (leaving != nil ? XbinIcons.symbol("external") : nil)
         // On a widget's card a button beside other things keeps its size
         // (one line, not filling), and labels never wrap.
         let hugs = compact != nil && inHStack
@@ -72,6 +87,7 @@ struct ButtonNodeView: View {
         }
         .disabled(p.bool("disabled") || busy)
         .accessibilityLabel(Text(verbatim: text))
+        .accessibilityHint(Text(verbatim: leaving ?? ""))
         // The renderer's accent tint would otherwise win over the destructive
         // role's red outside a list (bordered buttons, bar items).
         let danger = DangerTint(on: destructive)

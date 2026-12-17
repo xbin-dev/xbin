@@ -51,6 +51,54 @@ public enum XbinKit {
         return days <= 6 ? say(days, "d") : nil
     }
 
+    /// A moment's time of day on the kit's own clock (kit-format.js
+    /// `clock`, kit-vectors.json `clock`), where a tile set `hour12`:
+    /// true "9:05 AM", "12:30 PM", "12:00 AM" at midnight; false "09:05",
+    /// "14:30", "00:00" — in `timeZone`. Without `hour12` a renderer formats
+    /// the time as the reader's locale does (``timeText(_:format:hour12:now:locale:timeZone:fallback:)``).
+    public static func clock(_ at: Date, hour12: Bool, timeZone: TimeZone = .current) -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let c = cal.dateComponents([.hour, .minute], from: at)
+        let h = (c.hour ?? 0) % 24, m = c.minute ?? 0
+        let mm = m < 10 ? "0\(m)" : "\(m)"
+        if hour12 { return "\(h % 12 == 0 ? 12 : h % 12):\(mm) \(h < 12 ? "AM" : "PM")" }
+        return "\(h < 10 ? "0\(h)" : "\(h)"):\(mm)"
+    }
+
+    /// The one place in a button's label or a row's title where the app
+    /// puts a moment it formats (`labelAt`, `titleAt`): "Hold {time}".
+    public static let timeSlot = "{time}"
+
+    /// `text` with its first `{time}` replaced by `time` (no slot: as it is).
+    public static func fillTime(_ text: String, _ time: String) -> String {
+        guard let r = text.range(of: timeSlot) else { return text }
+        return text.replacingCharacters(in: r, with: time)
+    }
+
+    /// What a moment shows (`time`, a row's `detailAt`, a `{time}` slot, an
+    /// agenda's line; kit-format.js `timeText`): relative words (the date
+    /// past 6 days), else the locale's time, date or both — the time on the
+    /// kit's own clock when `hour12` is set. `format` nil: `fallback`.
+    public static func timeText(_ at: Date, format: String?, hour12: Bool? = nil, now: Date, locale: Locale,
+                                timeZone: TimeZone = .current, fallback: String = "relative") -> String {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let sameYear = cal.component(.year, from: at) == cal.component(.year, from: now)
+        var date = sameYear ? Date.FormatStyle(date: .omitted, time: .omitted).month(.abbreviated).day()
+            : Date.FormatStyle(date: .omitted, time: .omitted).month(.abbreviated).day().year()
+        date.timeZone = timeZone
+        var time = Date.FormatStyle(date: .omitted, time: .shortened)
+        time.timeZone = timeZone
+        let clockText = hour12.map { clock(at, hour12: $0, timeZone: timeZone) }
+        switch format ?? fallback {
+        case "time": return clockText ?? at.formatted(time.locale(locale))
+        case "date": return at.formatted(date.locale(locale))
+        case "datetime": return at.formatted(date.locale(locale)) + ", " + (clockText ?? at.formatted(time.locale(locale)))
+        default: return relativeWords(at, now: now) ?? at.formatted(date.locale(locale))
+        }
+    }
+
     /// How long until a relative time's words may change.
     public static func refreshInterval(_ at: Date, now: Date) -> TimeInterval {
         let s = abs(now.timeIntervalSince(at))
@@ -142,6 +190,17 @@ public enum XbinCardGrid {
     public static let titleBar: Double = 28
     public static let inset: Double = 8
     public static let maxRows = 8
+    /// The text scale of the largest size before the accessibility ones
+    /// (xxxLarge: body 23 pt for 17), what the reference's `text=large` draws.
+    public static let largeTextScale: Double = 23.0 / 17.0
+
+    /// The reader's text scale from the body text's point size at their
+    /// Dynamic Type setting (`UIFontMetrics(forTextStyle: .body)
+    /// .scaledValue(for: 17)`), to a thousandth: 1 at the default (Large).
+    public static func textScale(scaledBody: Double) -> Double {
+        guard scaledBody.isFinite, scaledBody > 0 else { return 1 }
+        return (scaledBody / 17 * 1000).rounded() / 1000
+    }
 
     /// The columns of a screen `width` points wide.
     public static func columns(_ width: Double) -> Int {
@@ -173,7 +232,14 @@ public enum XbinCardGrid {
     /// The box a card's tree is told (`xbin.native.card`) on a screen
     /// `width` points wide: `span` clamped to its columns (an `auto` card is
     /// the whole width, at most 8 rows tall), its content's size.
-    public static func box(span: Int, rows: NativeCardBox.Rows, screenWidth width: Double) -> NativeCardBox {
+    ///
+    /// With `textScale` (the reader's text size, ``textScale(scaledBody:)``;
+    /// D350's second round) the box also carries it, and the box the card
+    /// grows to at it — ``NativeCardBox/grownRows`` and its content's
+    /// ``NativeCardBox/grownHeight`` — as kit-format.js `cardBox` does
+    /// (kit-vectors.json `cards`). The app sends the box again
+    /// (``RuntimeCall/card(_:)``) when the reader changes their text size.
+    public static func box(span: Int, rows: NativeCardBox.Rows, screenWidth width: Double, textScale: Double? = nil) -> NativeCardBox {
         let cols = columns(width)
         let s: Int
         let r: Int
@@ -182,12 +248,39 @@ public enum XbinCardGrid {
         case .count(let n): s = Swift.min(Swift.max(1, span), cols); r = Swift.min(Swift.max(1, n), maxRows)
         }
         let w = Double(s) * columnWidth(width) + Double(s - 1) * gap
-        return NativeCardBox(span: s, rows: rows, cols: cols, width: w - 2 * inset, height: height(rows: r) - titleBar - 2 * inset)
+        var box = NativeCardBox(span: s, rows: rows, cols: cols, width: w - 2 * inset, height: height(rows: r) - titleBar - 2 * inset)
+        if let t = textScale, t.isFinite, t > 0 {
+            let scale = (t * 1000).rounded() / 1000
+            let g = grownRows(r, textScale: scale)
+            box.textScale = scale
+            box.grownRows = g
+            box.grownHeight = height(rows: g) - titleBar - 2 * inset
+        }
+        return box
     }
 
     /// The card's body (under its title bar): its content's box and the
     /// inset round it.
     public static func bodySize(_ box: NativeCardBox) -> (width: Double, height: Double) {
         ((box.width ?? 0) + 2 * inset, (box.height ?? 0) + 2 * inset)
+    }
+}
+
+/// A row's metrics outside a list and a card group — on a card, a scroll
+/// screen, in a stack (D350's second round): the list's row and the
+/// reference's (render-structure.js `.row-main`, its compact rules), so a
+/// card that fits its box in one renderer fits in the other — 44 pt for one
+/// line, about 62 for a title and a subtitle at the default text size
+/// (RowMetricsParityTests holds the reference's CSS to these).
+public enum XbinRowMetrics {
+    /// The least height: a tap target.
+    public static let minHeight: Double = 44
+    /// The space above and below its text.
+    public static let freePadding: Double = 10
+
+    /// A row's `titleLines` / `subtitleLines` (rev 3): 1 to 4, nil for none.
+    public static func lines(_ v: Double?) -> Int? {
+        guard let v, v.isFinite else { return nil }
+        return Swift.min(4, Swift.max(1, Int(v.rounded())))
     }
 }

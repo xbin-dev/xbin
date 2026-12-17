@@ -198,7 +198,7 @@ struct NodeView: View {
     ]
     // the control kit (D350, KitViews.swift)
     static let kit: Set<String> = [
-        "grid", "group", "stat", "kv", "meter", "time", "avatar", "stepper", "slider", "skeleton",
+        "grid", "group", "stat", "kv", "meter", "time", "avatar", "stepper", "slider", "skeleton", "agenda",
     ]
 
     var body: some View {
@@ -323,6 +323,7 @@ private struct KitNode: View {
         case "group": GroupNodeView(node: node)
         case "stat": StatNodeView(node: node)
         case "kv": KVNodeView(node: node)
+        case "agenda": AgendaNodeView(node: node)
         case "meter": MeterNodeView(node: node)
         case "time": TimeNodeView(node: node)
         case "avatar": AvatarNodeView(node: node)

@@ -219,3 +219,123 @@ public struct NativeActionResult: Sendable, Equatable {
         return .object(o)
     }
 }
+
+// MARK: - link (D350's second round)
+
+/// A `{link: "https://…"}` action (native/spec/tree.md §14): an https page
+/// outside the workspace, which the app opens in the system browser —
+/// never an in-app web view, never with the tile's credential or the
+/// person's session — after naming its ``host`` (the control's
+/// accessibility label says where a tap goes). `web/xb/actions.js`
+/// `checkLink` gives the same answers (action-vectors.json).
+public struct NativeLink: Sendable, Equatable {
+    /// The URL, its scheme lower-cased.
+    public var url: String
+    /// Its host (and port), lower-cased: what the app names before leaving.
+    public var host: String
+
+    /// The longest URL a link may carry (UTF-16 units, as JavaScript counts).
+    public static let max = 2048
+
+    /// Whether `s` is a URL a link action may open: https only (no other
+    /// scheme — javascript:, data:, file:, http:, a custom one — and no
+    /// scheme-relative or relative URL), no user or password before the
+    /// host, no backslash, space, control or format character (C0, DEL,
+    /// C1, bidi overrides, zero-widths), a host of plain ASCII letters,
+    /// digits and hyphens (punycode for others) or a bracketed IPv6
+    /// address, a port 1–65535, at most 2048 characters.
+    public static func check(_ s: String) -> Result<NativeLink, NativeActionError> {
+        if s.utf16.count > max { return .failure("over \(max) characters") }
+        for u in s.unicodeScalars {
+            let v = u.value
+            if v <= 0x20 || (0x7F...0x9F).contains(v) || u == "\\" { return .failure("no spaces, backslashes, control or format characters") }
+            switch u.properties.generalCategory {
+            case .format, .spaceSeparator, .lineSeparator, .paragraphSeparator:
+                return .failure("no spaces, backslashes, control or format characters")
+            default: break
+            }
+        }
+        guard s.utf8.count >= 8, s.prefix(8).lowercased() == "https://" else {
+            return .failure("https only (no other scheme, no relative URL)")
+        }
+        let rest = String(s.dropFirst(8))
+        let authority = String(rest.prefix { $0 != "/" && $0 != "?" && $0 != "#" }).lowercased()
+        if authority.contains("@") { return .failure("no user or password in the URL") }
+        var host = authority
+        var port: Substring?
+        if authority.hasPrefix("[") {
+            guard let close = authority.firstIndex(of: "]") else { return .failure("not a host and port") }
+            host = String(authority[...close])
+            let after = authority[authority.index(after: close)...]
+            if !after.isEmpty {
+                guard after.first == ":" else { return .failure("not a host and port") }
+                port = after.dropFirst()
+            }
+            let inner = host.dropFirst().dropLast()
+            guard !inner.isEmpty, inner.allSatisfy({ $0.isHexDigit || $0 == ":" || $0 == "." }) else { return .failure("not a host and port") }
+        } else if let colon = authority.firstIndex(of: ":") {
+            host = String(authority[..<colon])
+            port = authority[authority.index(after: colon)...]
+        }
+        if let port {
+            guard (1...5).contains(port.count), port.allSatisfy({ $0.isASCII && $0.isNumber }) else { return .failure("not a host and port") }
+            guard let n = Int(port), (1...65535).contains(n) else { return .failure("a port is 1–65535") }
+        }
+        if host.isEmpty { return .failure("no host") }
+        if !host.hasPrefix("[") && !host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy(label) {
+            return .failure("the host is ASCII letters, digits and hyphens (punycode for others)")
+        }
+        return .success(NativeLink(url: "https://" + rest, host: authority))
+    }
+
+    private static func label(_ l: Substring) -> Bool {
+        guard (1...63).contains(l.count), l.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return false }
+        return l.first != "-" && l.last != "-"
+    }
+
+    /// The URL to hand the system browser when the tile may open links
+    /// (`cap:open-links`, ND11 — as `xbin.native.open`); else why not.
+    public func open(canOpenLinks: Bool) -> Result<URL, NativeActionError> {
+        guard canOpenLinks else { return .failure("link: this tile may not open links (cap:open-links)") }
+        guard let u = URL(string: url) else { return .failure("link: not a URL") }
+        return .success(u)
+    }
+
+    /// What VoiceOver adds to the control's name: where a tap goes.
+    public var accessibilityWords: String { "opens \(host) outside the app" }
+}
+
+/// Every action a node may carry, the link included (D350's second round):
+/// ``NativeAction`` (open, web, copy, share, call — what ``NativeAction/check(_:tile:known:valued:)``
+/// answers, unchanged) or a ``NativeLink``. The app runs a link only when
+/// its caps list the feature `action.link` (``NativeCaps/linkFeature``),
+/// in the system browser, when the tile holds `cap:open-links`.
+public enum NativeCardAction: Sendable, Equatable {
+    case action(NativeAction)
+    case link(NativeLink)
+
+    /// The rules of action-vectors.json for every kind.
+    public static func check(_ json: JSONValue, tile: String, known: [String] = [], valued: Bool = false) -> Result<NativeCardAction, NativeActionError> {
+        guard case .object(let o) = json, let l = o["link"], l != .null else {
+            return NativeAction.check(json, tile: tile, known: known, valued: valued).map { .action($0) }
+        }
+        let present = (NativeAction.kinds + ["link"]).filter { o[$0] != nil && o[$0] != .null }
+        let extra = o.keys.filter { !NativeAction.kinds.contains($0) && $0 != "link" }.sorted()
+        if !extra.isEmpty { return .failure("unknown kind \(extra.map { "\"\($0)\"" }.joined(separator: ", "))") }
+        if present.count != 1 { return .failure("one kind per action, got \(present.joined(separator: " and "))") }
+        if valued { return .failure("a control's action is a call (got link)") }
+        guard case .string(let s) = l else { return .failure("link: an https URL (a string)") }
+        switch NativeLink.check(s) {
+        case .success(let x): return .success(.link(x))
+        case .failure(let e): return .failure(NativeActionError("link: \(e.reason)"))
+        }
+    }
+
+    /// The resolved action's JSON, as the vectors write it.
+    public var json: JSONValue {
+        switch self {
+        case .action(let a): return a.json
+        case .link(let l): return ["kind": "link", "url": .string(l.url), "host": .string(l.host)]
+        }
+    }
+}
