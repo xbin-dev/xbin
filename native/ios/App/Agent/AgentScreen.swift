@@ -646,7 +646,7 @@ struct AgentScreen: View {
                 AgentSignInBanner(model: m, login: login, device: { deviceSheet = DeviceSignInOpen(m) }, terminal: { signingIn = true })
             }
             // the plan and the meter that binds, the person's own (D360)
-            if m.historyID == nil { AgentUsageHeader(workspace: workspace, session: m.sessionID, sends: m.sends) }
+            if m.historyID == nil { AgentUsageHeader(workspace: workspace, session: m.sessionID, sends: { m.sends }) }
             // Agent output sits on the panel, a person's turns on the inset
             // panel (product-ui 8).
             AgentTranscriptList(model: m)

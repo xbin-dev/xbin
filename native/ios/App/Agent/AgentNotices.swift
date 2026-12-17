@@ -50,17 +50,12 @@ final class NoticeDismissals {
         // lands after the × was tapped and its write answered
         let delay = UserDefaults.standard.double(forKey: "XbinNoticeReadDelay")
         if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
-        // PROOF RUN ONLY (removed after): the answer applied as before the fix
-        let unguarded = UserDefaults.standard.bool(forKey: "XbinNoticeUnguarded")
-        #else
-        let unguarded = false
         #endif
         let stale = before != changes || writing > 0
         #if DEBUG
-        NSLog("xbin-notice load %@ (hidden here %d, read %d)", stale ? (unguarded ? "applied UNGUARDED over a change" : "dropped: a change since") : "applied",
-              hiddenCount(value), hiddenCount(v))
+        NSLog("xbin-notice load %@ (hidden here %d, read %d)", stale ? "dropped: a change since" : "applied", hiddenCount(value), hiddenCount(v))
         #endif
-        if !stale || unguarded { value = v }
+        if !stale { value = v }
     }
 
     #if DEBUG

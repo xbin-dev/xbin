@@ -221,15 +221,6 @@ final class XbinTileLifecycleTests: XCTestCase {
         try await noticeDismiss(["-XbinNoticeReadDelay", "3"], shots: "life-slow")
     }
 
-    /// PROOF RUN ONLY (removed after): the same order without the fix (-XbinNoticeUnguarded) brings the line back.
-    @MainActor
-    func test09ProofUnguardedLoadBringsItBack() async throws {
-        let opts = XCTExpectedFailure.Options()
-        opts.isStrict = true
-        XCTExpectFailure("the unguarded load puts the dismissed line back", options: opts) // (every failure after this, expected; none: the test fails)
-        try await noticeDismiss(["-XbinNoticeReadDelay", "3", "-XbinNoticeUnguarded", "YES"], shots: "life-proof")
-    }
-
     @MainActor
     private func noticeDismiss(_ extra: [String], shots: String) async throws {
         let s = try XCTUnwrap(E2EServer.fromEnvironment())

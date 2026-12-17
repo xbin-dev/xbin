@@ -19,8 +19,9 @@ import XbinRenderer
 struct AgentUsageHeader: View {
     let workspace: WorkspaceModel
     let session: String?
-    /// The person's messages sent from this screen (only the test knob reads it).
-    var sends = 0
+    /// The person's messages sent from this screen, read live (only the test knob reads it: the minute
+    /// tick's ask runs on the view as it was when the session began).
+    var sends: @MainActor () -> Int = { 0 }
     @State private var key: String?
     /// The row's live count when the key was learnt: shown once said after
     /// that (or in the route's answer) — never a row kept from before.
@@ -77,7 +78,7 @@ struct AgentUsageHeader: View {
         // a test's knob (-XbinUsageNoneUntilSends <n>): every ask is answered "none" until the person sent n
         // messages from this screen — the order of a session whose sign-in settles late, forced
         let n = UserDefaults.standard.integer(forKey: "XbinUsageNoneUntilSends")
-        if n > 0, sends < n { k = nil }
+        if n > 0, sends() < n { k = nil }
         #endif
         #if DEBUG
         NSLog("xbin-usage ask %d: key %@ (usage %@), said %d", mine, k?.key ?? "none", k?.usage == nil ? "no" : "yes", k.map { workspace.usage.said[$0.key] ?? 0 } ?? -1)
