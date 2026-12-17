@@ -60,6 +60,7 @@ const TOKEN_DOC = {
 // Feature flags the runtime acts on itself (not through a prop's `features`).
 const FEATURE_DOC = {
   'markdown.tables': 'markdown tables; without it the runtime sends each table as a `code` block of its source',
+  'action.link': 'an `action` of the kind `link` (an https page outside the workspace, §Actions); the app lists it once its action runner opens links',
 };
 
 const esc = (s) => String(s).replace(/\|/g, '\\|');
