@@ -295,12 +295,28 @@ func TestForkLeftoversDeleted(t *testing.T) {
 	}
 	pp, _ := d.getProject(p.ID)
 
-	// a closed task whose fork's create answered nothing (Ref "")
+	// a closed task whose fork's create answered nothing (Ref ""), closed
+	// while its turn is at the model (held there): the close cancels the
+	// turn, whose end comes after it and queues the task's refs job, a git
+	// step in the sandbox. What follows waits for that end; "no job right
+	// now" alone let the refs job land as the fork base was asked for below,
+	// which then waited 30 s for it (once under load).
+	letTwo := make(chan struct{})
+	var letOnce sync.Once
+	let := func() { letOnce.Do(func() { close(letTwo) }) }
+	t.Cleanup(let)
+	answer := say("Two is done.")
+	fakeOf(fx.ag).on(lastUser("two"), func(r LLMRequest) (LLMReply, error) { <-letTwo; return answer(r) })
 	tv, run2 := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "two"})
 	fx.waitWS(t, p.ID, tv.N, wsReady)
+	hwait(t, "task two's turn at the model", func() bool {
+		return len(fakeOf(fx.ag).callsFor(run2)) == 1 && statusOf(d, run2) == statusRunning
+	})
 	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/runs/%d/task/close", run2), map[string]any{}); w.Code != 200 {
 		t.Fatalf("close: %d %s", w.Code, w.Body)
 	}
+	let()
+	hwait(t, "task two's cancelled turn over", func() bool { return resting(statusOf(d, run2)) })
 	lost := mkSandbox(t, "apps/cs", "alice", sbxCreate{Name: "lost", Labels: map[string]string{projectLabel: pp.UID, taskLabel: fmt.Sprint(tv.N)}})
 	if err := putForkEntry(d, p.ID, tv.N, &forkEntry{Mode: forkFresh, Client: "agent:proj:x", User: sbxUserOf(binderWho(pp.Owner)),
 		Created: nowMs(), Provider: "apps/cs", UID: pp.UID, N: tv.N}); err != nil {
