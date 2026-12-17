@@ -212,7 +212,7 @@ extension WorkspaceModel {
         let now = Date()
         if let last = preloadedAt[s.id], now.timeIntervalSince(last) < 60 { return }
         preloadedAt[s.id] = now
-        let tiles = s.tiles.filter { p in catalog[p].map { $0.isListed && surfaceKind(for: $0) == .native } ?? false }
+        let tiles = s.tiles.filter { p in catalog[p].map { $0.isListed && cardRuns($0) } ?? false }
         guard !tiles.isEmpty else { return }
         let auth = self.auth
         await packs.preload(tiles: tiles) { path in try await auth.send(APIRequest("GET", path)) }

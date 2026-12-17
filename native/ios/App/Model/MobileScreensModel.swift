@@ -30,7 +30,19 @@ extension WorkspaceModel {
 
     func defaultCardSize(_ path: String) -> CardSpan {
         let t = catalog[path]
-        return MobileGrid.defaultSize(proposal: t?.mobile?.card, drawsOwnCard: t.map { surfaceKind(for: $0) == .native } ?? false)
+        return MobileGrid.defaultSize(proposal: t?.mobile?.card, drawsOwnCard: t.map { cardRuns($0) } ?? false)
+    }
+
+    /// The tile's card is its own code's, run for the card (D348, D350):
+    /// it opens as its native view, or it is a card alone (a card entry
+    /// and no native view, ``TileInfo/cardAlone``) on an xbind that boots
+    /// card entries (`whoami.native.card`) — runtimes not off, the tile not
+    /// paused. Such a card's runtime boots its card entry; opening a card
+    /// alone opens its web page.
+    func cardRuns(_ t: TileInfo) -> Bool {
+        if surfaceKind(for: t) == .native { return true }
+        guard t.cardAlone, !t.isPaused, (whoami?.nativeCard ?? 0) >= 1, (whoami?.nativeRuntime ?? 0) >= 1 else { return false }
+        return AppModel.shared.runtimeGate == nil
     }
 
     /// The widget size class a card of `span` columns tells an app before

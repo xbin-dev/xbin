@@ -198,6 +198,7 @@ struct TerminalKeyboardSettingsView: View {
     func widgets(_ workspace: WorkspaceModel) -> WidgetCache { WidgetCache() }
     func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox? = nil) {}
     func refresh(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox) {}
+    func refreshCard(_ workspace: WorkspaceModel, _ tile: TileInfo) {}
     func pullToRefresh(_ workspace: WorkspaceModel, tiles: [String]) {}
     func hide(_ workspace: WorkspaceModel, _ tile: String) {}
     func resize(_ workspace: WorkspaceModel, _ tile: String, size: CardSize, box: NativeCardBox? = nil) {}
@@ -208,12 +209,16 @@ struct TerminalKeyboardSettingsView: View {
     func screen(_ tile: String, route: String) -> WidgetStore.Snapshot? { nil }
     func remove(_ tile: String) {}
     func usesReady(_ tile: String) -> Bool { false }
+    func shouldProbe(_ tile: String) -> Bool { true }
+    func lastSize(_ tile: String) -> CardSize? { nil }
 }
 
 // Tiles/NativeTile.swift (what TileCard reads of a live runtime)
 @MainActor final class NativeTileRuntime {
     let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
+    let store = TreeStore()
     let widgetModel = XbinTreeModel(store: TreeStore())
+    private(set) var stopped = false
     var widgetServices: XbinServices { XbinServices() }
     var lifecycle = NativeTileLifecycle()
     var widgetCardState: NativeCardState?

@@ -551,8 +551,9 @@ struct TileMenu: View {
                 }
             }
         }
-        // The tile's inner screens (D348, its manifest's mobile.screens): each a panel at its route.
-        let inner = workspace.surfaceKind(for: tile) == .native ? tile.innerScreens : []
+        // The tile's inner screens (D348, its manifest's mobile.screens): each a panel at its route — a card alone's
+        // its web page at that fragment (D350's second round).
+        let inner = workspace.surfaceKind(for: tile) == .native || tile.cardAlone ? tile.innerScreens : []
         if !inner.isEmpty {
             Section {
                 ForEach(inner) { sc in

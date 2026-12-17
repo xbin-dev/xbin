@@ -145,15 +145,25 @@ final class NativeRuntimePool {
         policy.hide(key)
     }
 
+    /// A card's action asked for a refresh (`then: "refresh"`, D350), from
+    /// the live card or its kept copy: ``refresh(_:_:size:box:)`` at the box
+    /// the card was last shown at.
+    func refreshCard(_ workspace: WorkspaceModel, _ tile: TileInfo) {
+        let key = Key(workspace: workspace.id, tile: tile.path)
+        let box = boxes[key] ?? CardActionRunner.box(widgets(workspace).lastSize(tile.path) ?? .small)
+        refresh(workspace, tile, size: box.span <= 2 ? .small : .wide, box: box)
+    }
+
     /// The screen was pulled (D350): every live card on it refreshes.
     func pullToRefresh(_ workspace: WorkspaceModel, tiles: [String]) {
         for t in tiles { runtimes[Key(workspace: workspace.id, tile: t)]?.call(.refresh("pull")) }
     }
 
     /// The tile's own code said its data changed (`tile-changed`, D349): a
-    /// live runtime hears it (SEAM, the control kit: `xbin.native.on('changed')`);
-    /// a card on screen whose runtime isn't live starts it — its kept copy
-    /// is stale — when there is room.
+    /// live runtime hears it (`xbin.native.on('changed')`, D350); a card on
+    /// screen whose runtime isn't live starts it — its kept copy is stale,
+    /// and its title bar carries the working mark until the runtime's tree
+    /// is adopted — when there is room.
     func tileChanged(_ workspace: WorkspaceModel, _ tile: String, keys: [String]) {
         let key = Key(workspace: workspace.id, tile: tile)
         if let rt = runtimes[key] {
@@ -161,7 +171,7 @@ final class NativeRuntimePool {
         } else if policy.isShown(key), let info = workspace.tile(tile) {
             let evicted = policy.show(key)
             policy.hide(key)
-            _ = start(key, workspace, info, size: widgets(workspace).lastSize(tile) ?? .small, surface: .card)
+            _ = start(key, workspace, info, size: widgets(workspace).lastSize(tile) ?? .small, surface: .card)  // (a card alone's too)
             finish(evicted)
         }
     }

@@ -4,9 +4,12 @@ import XbinRenderer
 
 /// A mobile screen's cards on the column grid (D348, ``MobileGrid``):
 /// columns about 96 points wide — 4 on a phone, more in landscape and on
-/// an iPad — rows of 44 points growing with the text size, 8-point margins
-/// and gaps, each card `span` columns by `rows` rows, placed in order as
-/// CSS Grid places them (the web's editor draws the same grid). In edit
+/// an iPad — rows of 44 points, 8-point margins and gaps, each card `span`
+/// columns by `rows` rows, placed in order as CSS Grid places them (the
+/// web's editor draws the same grid). A larger text size grows every card
+/// by whole rows (D350's second round: the box its tile is told carries the
+/// text scale and the rows it grew to); an `auto` card is as tall as its
+/// content, up to 8 rows grown with the text. In edit
 /// mode a card is dragged to reorder, its corner handle resizes it in grid
 /// steps within its tile's range, its badge removes it; VoiceOver gets the
 /// same as actions (and the list editor, ScreenListEditor).
@@ -20,21 +23,32 @@ struct ScreenGrid: View {
     let open: (_ path: String, _ route: String) -> Void
     /// Opens a tile's web page at a sub-path and fragment (a card's `web` action).
     var web: (_ path: String, _ sub: String, _ fragment: String?) -> Void = { _, _, _ in }
+    /// The workspace's deleted-tile records the person may see (D351): a
+    /// card whose tile is gone says when it was deleted and until when it
+    /// can be restored.
+    var deleted: [DeletedTileRecord] = []
 
-    @ScaledMetric(relativeTo: .body) private var scaledRow: CGFloat = CGFloat(MobileGrid.rowHeight)
+    /// Body text's size at the reader's Dynamic Type setting
+    /// (`UIFontMetrics(forTextStyle: .body).scaledValue(for: 17)`): the text scale.
+    @ScaledMetric(relativeTo: .body) private var scaledBody: CGFloat = 17
     @State private var dragging: String?
     @State private var drag: CGSize = .zero
     @State private var resizing: String?
     @State private var stretch: CGSize = .zero
+    /// Each `auto` card's content height as drawn (by path).
+    @State private var measured: [String: CGFloat] = [:]
 
-    private var rowHeight: CGFloat { CGFloat(MobileGrid.rowHeight(textScale: Double(scaledRow) / MobileGrid.rowHeight)) }
+    /// Rows are 44 points at every text size: cards grow by whole rows.
+    private var rowHeight: CGFloat { CGFloat(MobileGrid.rowHeight) }
     private var columns: Int { MobileGrid.columns(width: Double(width)) }
+    /// The reader's text scale (1 at the default size; XbinCardGrid).
+    private var textScale: Double { XbinCardGrid.textScale(scaledBody: Double(scaledBody)) }
 
     var body: some View {
         let cols = columns
+        let scale = textScale
         let sizes = cards.map { previewSize($0, columns: cols) }
-        // SEAM: an `auto` card's measured rows would go in `autoRows`; until then it takes MobileGrid.autoRowsGuess (8, its box)
-        let placed = MobileGrid.place(sizes, columns: cols)
+        let placed = MobileGrid.place(sizes, columns: cols, autoRows: autoRows(sizes, scale: scale), textScale: scale)
         let frames = placed.map { MobileGrid.frame($0, columns: cols, width: Double(width), rowHeight: Double(rowHeight)) }
         let height = MobileGrid.height(rows: MobileGrid.rowCount(placed), rowHeight: Double(rowHeight))
         MobileGridLayout(frames: frames.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) },
@@ -46,16 +60,24 @@ struct ScreenGrid: View {
         // (no identifier on the grid itself: one set on a container reaches every card in it, and each card has its own)
     }
 
+    /// Each `auto` card's rows: its content as drawn, its title bar and
+    /// inset, up to 8 rows grown with the text (the bound until measured).
+    private func autoRows(_ sizes: [CardSpan], scale: Double) -> [Int: Int] {
+        var out: [Int: Int] = [:]
+        for (i, c) in cards.enumerated() where sizes[i].isAuto {
+            if let h = measured[c.path] { out[i] = MobileGrid.autoRows(content: Double(h), textScale: scale) }
+        }
+        return out
+    }
+
     /// The box a card's tree is told (`xbin.native.card`, D350): its span
-    /// and rows (grown with the text, as its frame is — XbinCardGrid's
-    /// rule), the screen's columns, and its content's size: the frame the
-    /// grid gives it, under the title bar, inside the inset.
-    private func box(_ size: CardSpan, frame: (x: Double, y: Double, width: Double, height: Double), columns: Int) -> NativeCardBox {
-        let scale = Double(scaledRow) / MobileGrid.rowHeight
-        let rows: NativeCardBox.Rows = size.rows.map { .count(XbinCardGrid.grownRows($0, textScale: scale)) } ?? .auto
-        return NativeCardBox(span: size.span, rows: rows, cols: columns,
-                             width: max(0, frame.width - 2 * MobileGrid.inset),
-                             height: max(0, frame.height - MobileGrid.titleBar - 2 * MobileGrid.inset))
+    /// and rows as the person chose them, the screen's columns, its
+    /// content's size in that box, and at the reader's text size the box it
+    /// grows to (`textScale`, `grownRows`, `grownHeight` — what its frame
+    /// is; an `auto` card's bound: 8 rows grown) — XbinCardGrid's rule, which
+    /// the reference renderer and the web editor share.
+    private func box(_ size: CardSpan) -> NativeCardBox {
+        XbinCardGrid.box(span: size.span, rows: size.rows.map { .count($0) } ?? .auto, screenWidth: Double(width), textScale: textScale)
     }
 
     /// A card's size while it is being resized (the handle's steps), else its own.
@@ -64,7 +86,8 @@ struct ScreenGrid: View {
         guard resizing == c.path else { return MobileGrid.fitted(s, columns: columns) }
         let cw = MobileGrid.columnWidth(columns: columns, width: Double(width)) + MobileGrid.gap
         let dSpan = Int((Double(stretch.width) / cw).rounded())
-        let dRows = Int((Double(stretch.height) / (Double(rowHeight) + MobileGrid.gap)).rounded())
+        // (a step of the person's rows; at a large text size each shows grown)
+        let dRows = Int((Double(stretch.height) / ((Double(rowHeight) + MobileGrid.gap) * max(1, textScale))).rounded())
         return MobileGrid.fitted(MobileGrid.resized(s, dSpan: dSpan, dRows: dRows, proposal: workspace.tile(c.path)?.mobile?.card,
                                                     columns: columns), columns: columns)
     }
@@ -78,11 +101,12 @@ struct ScreenGrid: View {
         Group {
             let kind = MobileCardKind(path: c.path, catalog: workspace.catalog)
             if case .tile = kind {
-                TileCard(tile: tile, box: box(size, frame: frame, columns: columns), workspace: workspace,
-                         open: { route in open(c.path, route) }, web: { sub, f in web(c.path, sub, f) })
+                TileCard(tile: tile, box: box(size), workspace: workspace,
+                         open: { route in open(c.path, route) }, web: { sub, f in web(c.path, sub, f) },
+                         measured: { h in let h = h.rounded(.up); if measured[c.path] != h { measured[c.path] = h } })
             } else {
-                // switched off, or gone: a static card that loads nothing (D348)
-                StaticCard(title: tile.title, words: kind.words ?? "")
+                // switched off, or gone (with its deleted record's dates where the person may see them): a static card that loads nothing (D348)
+                StaticCard(title: tile.title, words: kind.words(deleted: DeletedTileRecord.held(deleted, path: c.path)) ?? "")
             }
         }
             .allowsHitTesting(editor == nil)
