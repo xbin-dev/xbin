@@ -1009,7 +1009,7 @@ diagnostic (§Checking it) — the render goes on.
 | `section` | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool | `toggle` {collapsed} | any |
 | `stack` | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool | — | any |
 | `list` (rev 2) | a lazy list | `style` plain·inset·grouped, `anchor` (rev 2+), `scrollTo` (rev 2+) | `more`, `edge` {edge, at} (rev 2+) | `row`, `section`, `empty`, `progress`, `notice` |
-| `row` (rev 2) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call} (rev 2+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
+| `row` (rev 3) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call, link} (rev 2+), `titleLines` number (rev 3+), `subtitleLines` number (rev 3+), `detailAt` number\|string (rev 3+), `detailFormat` relative·time·date·datetime (rev 3+), `titleAt` number\|string (rev 3+), `titleFormat` relative·time·date·datetime (rev 3+), `hour12` bool (rev 3+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
 | `actions` (rev 2) | a row's swipe actions and context menu; a row may have one per `edge` | `edge` trailing·leading (rev 2+), `full` bool (rev 2+) | — | `button` |
 | `disclosure` | a collapsible group | `title`, `open` bool | `toggle` {open} | any |
 | `tabs` | segmented tabs; only the selected tab is materialized | `selected`, `style` segmented·bar | `change` {key} | `tab`; only the selected one is built |
@@ -1028,7 +1028,14 @@ diagnostic (§Checking it) — the render goes on.
 - `toolbar` `place`: where its items go: the bar's trailing end (the default), its leading end, or a bottom toolbar.
 - `list` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `list` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
-- `row` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
+- `row` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
+- `row` `titleLines`: the title's lines at most, 1 to 4, the last ending in "…" (absent: it wraps).
+- `row` `subtitleLines`: the subtitle's lines at most, 1 to 4, the last ending in "…" (absent: it wraps).
+- `row` `detailAt`: the trailing detail is this moment, formatted and kept current by the app as `time` is (in place of `detail`; an app before rev 3 shows the runtime's words for it, fixed when rendered).
+- `row` `detailFormat`: how `detailAt` reads (default relative).
+- `row` `titleAt`: the moment the title's `{time}` stands for, formatted by the app ("Standup at {time}").
+- `row` `titleFormat`: how `titleAt` reads (default time).
+- `row` `hour12`: the clock `detailAt` and `titleAt` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
 - `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out).
@@ -1093,7 +1100,7 @@ diagnostic (§Checking it) — the render goes on.
 <!-- generated:prims-control (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `button` (rev 3) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call} (rev 3+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
+| `button` (rev 4) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call, link} (rev 3+), `labelAt` number\|string (rev 4+), `labelFormat` relative·time·date·datetime (rev 4+), `hour12` bool (rev 4+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
 | `toggle` (rev 2) | an on/off switch | `label`, `value` bool, `disabled` bool, `action` {call} (rev 2+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
 | `field` | a text field; app-owned while focused | `label`, `value`, `kind` text·secure·number·email·url·multiline·search·date·time, `placeholder`, `hint`, `error`, `disabled` bool, `submit` | `input` {value}, `change` {value}, `submit` {value} | — |
 | `picker` (rev 2) | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon}], `style` menu·segmented·inline, `action` {call} (rev 2+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
@@ -1103,7 +1110,10 @@ diagnostic (§Checking it) — the render goes on.
 - `button` `copyFormat`: `markdown`: `copy` is a message's Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message's Copy as Markdown; the app also draws a message's one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is.
 - `button` `style`: the button's look, whatever its place: `filled` the role's colour, `tinted` its tint, `bordered` a line round it, `plain` its words alone; absent: as its place draws it (rev 2).
 - `button` `size`: `s` a compact button (a card's row of small actions); `m` (the default) the regular size.
-- `button` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
+- `button` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
+- `button` `labelAt`: the moment the label's `{time}` stands for, formatted by the app in the reader's locale ("Hold {time}" → "Hold 14:30"; an app before rev 4 shows the runtime's words for it, fixed when rendered).
+- `button` `labelFormat`: how `labelAt` reads (default time).
+- `button` `hour12`: the clock `labelAt` reads on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `toggle` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
 - `field` `submit`: the return-key label (go, send, done, search, next).
 - `picker` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
@@ -1150,10 +1160,11 @@ by both renderers; each is at home on a card and on a screen.
 |---|---|---|---|---|
 | `grid` | children in equal columns, row by row (stats side by side, a card's tiles) | `columns` number, `gap` *gap* | — | any |
 | `group` | an inset panel: a quiet surface around related content inside a card or a screen | `title`, `tone` *tone* | — | any |
-| `stat` | a number that matters: its label, the value large with a unit, how it moved, a sparkline | `label`, `value`, `unit`, `delta`, `deltaTone` *tone*, `trend` up·down·flat, `spark` [number], `action` {open, web, copy, share, call} | `tap`, `done` {status, ok, body} | — |
+| `stat` (rev 2) | a number that matters: its label, the value large with a unit, how it moved, a sparkline | `label`, `value`, `unit`, `valueTone` *tone* (rev 2+), `delta`, `deltaTone` *tone*, `trend` up·down·flat, `spark` [number], `action` {open, web, copy, share, call, link} | `tap`, `done` {status, ok, body} | — |
 | `kv` | label/value lines, aligned: a card's facts | `rows` [{label, value, mono, tone, action}] | `tap` {index}, `done` {index, status, ok, body} | — |
+| `agenda` | a schedule: a line each — a muted time the app formats and keeps current, then the title, left-aligned, tappable | `rows` [{at, format, label, title, detail, tone, action}], `hour12` bool | `tap` {index}, `done` {index, status, ok, body} | — |
 | `meter` | how full: a bar or a ring with its label and figure | `value` number, `max` number, `kind` bar·ring, `label`, `detail`, `tone` *tone* | — | — |
-| `time` | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime, `style` *type*, `tone` *tone* | — | — |
+| `time` (rev 2) | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime, `style` *type*, `tone` *tone*, `hour12` bool (rev 2+) | — | — |
 | `avatar` | a person or a thing: its picture, else its initials on its tint | `name`, `src`, `size` s·m·l, `tone` *tone* | — | — |
 | `stepper` | a number set with − and + (a quantity, a limit) | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
 | `slider` | a number in a range, dragged; the change is reported when the finger lifts | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
@@ -1163,17 +1174,21 @@ by both renderers; each is at home on a card and on a screen.
 - `grid` `gap`: between cells, across and down (default s).
 - `group` `title`: a small heading inside the panel.
 - `group` `tone`: a tinted panel (its tone's tint, a rule down the leading edge).
+- `stat` `valueTone`: the value's colour ("Needs you 3" in warn); the words around it still say what it means.
 - `stat` `delta`: how it moved, as the tile words it ("+12%", "−3").
 - `stat` `deltaTone`: the delta's colour (a rise is not always good: the tile says).
 - `stat` `trend`: an arrow by the delta.
 - `stat` `spark`: a few recent values: a sparkline under the value.
-- `stat` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call.
+- `stat` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
+- `agenda` `rows`: the lines: their times in one column as wide as the widest, the titles after it.
+- `agenda` `hour12`: the clock the times read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `meter` `max`: default 1.
 - `meter` `kind`: default bar.
 - `meter` `detail`: the figure beside it (default: the percentage).
 - `meter` `tone`: the fill (default accent).
 - `time` `at`: ms since the epoch, or an ISO 8601 time.
 - `time` `format`: default relative.
+- `time` `hour12`: the clock `time` and `datetime` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `avatar` `name`: whose: its initials, and what VoiceOver reads.
 - `avatar` `src`: a picture of the tile's own, as an image's src.
 - `avatar` `size`: 24, 32 (the default) or 44 pt.
@@ -1646,7 +1661,7 @@ renderer.
 <!-- generated:tokens (node hack/native-docs.mjs --write) -->
 | Token set | Values | What | Used by |
 |---|---|---|---|
-| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat deltaTone`, `kv rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
+| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat valueTone`, `stat deltaTone`, `kv rows[].tone`, `agenda rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
 | `noticeTone` | `info`, `muted`, `accent`, `ok`, `warn`, `danger` | `tone` plus `info`, a neutral banner | `notice tone`, `card tone` |
 | `type` | `largeTitle`, `title`, `title2`, `title3`, `headline`, `body`, `callout`, `subheadline`, `footnote`, `caption`, `caption2`, `mono` | a type role (Dynamic Type text styles on iOS, so text scales with the user's setting) | `text style`, `time style` |
 | `gap` | `none` 0, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32 | the space between a stack's children | `stack gap`, `grid gap` |
@@ -1708,6 +1723,7 @@ html`<chart kind=${xbin.native.supports('chart.area') ? 'area' : 'line'} series=
 | `markdown.tables` | markdown tables; without it the runtime sends each table as a `code` block of its source |
 | `chart.donut` | `<chart kind="donut">` |
 | `chart.stackedBar` | `<chart kind="stackedBar">` |
+| `action.link` | — |
 <!-- /generated:features -->
 
 More names answer `supports()` without being vocabulary features — they

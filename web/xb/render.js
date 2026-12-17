@@ -283,7 +283,7 @@ export class XbView extends LitElement {
       this.actions.push({ k: n.k, action: a, result: r ?? null });
       if (r?.kind === 'call' && !r.refused && !r.cancelled && this.live && Array.isArray(n.e) && n.e.includes('done')) {
         const done = { status: r.status ?? 0, ok: !!r.ok, body: r.body ?? null };
-        if (n.t === 'kv') done.index = payload.index;
+        if (payload.index != null) done.index = payload.index; // a kv's or an agenda's line
         this.emit(n, 'done', done);
       }
     }, (e) => console.error('[xb-view] action failed', e)).finally(() => { u.acting = false; this.requestUpdate(); });
@@ -296,7 +296,7 @@ export class XbView extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this._tick = setInterval(() => { if (!Number.isFinite(this.now) && this.renderRoot?.querySelector?.('xb-time')) this.requestUpdate(); }, 15000);
+    this._tick = setInterval(() => { if (!Number.isFinite(this.now) && this.renderRoot?.querySelector?.('xb-time, [data-ticks]')) this.requestUpdate(); }, 15000);
   }
   disconnectedCallback() { clearInterval(this._tick); super.disconnectedCallback(); }
 

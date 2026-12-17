@@ -309,12 +309,13 @@ async function appAction(k, type, payload, tgt, handled) {
     share: async (o) => { log.share = o; return data.calls?.share ?? true; },
     open: async (route) => { log.open = route; rt.xbn.navigate(route); },
     web: async (path) => { log.web = path; },
+    link: async (url, host) => { log.link = url; log.host = host; return data.calls?.link ?? true; },
     refresh: async () => { log.refresh = true; rt.xbn.refresh('action'); },
   });
   actions.push({ ...log, ...r });
   if (r.kind === 'call' && !r.refused && !r.cancelled && (node.e || []).includes('done')) {
     const done = { status: r.status ?? 0, ok: !!r.ok, body: r.body ?? null };
-    if (node.t === 'kv') done.index = Number(payload?.index);
+    if (node.t === 'kv' || node.t === 'agenda') done.index = Number(payload?.index);
     rt.xbn.event(k, 'done', done, undefined, tgt);
   }
 }

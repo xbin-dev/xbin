@@ -19,6 +19,7 @@
  */
 import { css } from '/vendor/lit-all.min.js';
 import { html, nothing, P, cls, icon, spinner, str, composing } from '/vendor/xb/render-base.js';
+import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
 
 // press(n, view): a button's tap — its confirmation first, then the native
 // copy, then the tile's `tap`.
@@ -44,8 +45,14 @@ function button(n, cx) {
   const u = cx.ui(n.k);
   const copied = u.copied;
   const busy = !!p.busy || !!u.acting;
-  const label = copied ? 'Copied' : str(p.label);
-  const ic = busy ? spinner() : copied ? icon('check') : p.icon ? icon(p.icon) : nothing;
+  // rev 4 (D350): the label's {time} is a moment the app formats
+  const at = atMs(p.labelAt) !== null;
+  const text = at ? fillTime(str(p.label), timeText({ at: p.labelAt, format: p.labelFormat, hour12: typeof p.hour12 === 'boolean' ? p.hour12 : undefined },
+    cx.v.clock(), cx.v.locale || undefined, undefined, 'time')) : str(p.label);
+  const label = copied ? 'Copied' : text;
+  // a link action leaves the app: the external glyph, and its host named (tree.md §14)
+  const host = typeof p.action?.link === 'string' ? (/^https:\/\/([^/?#]*)/i.exec(p.action.link)?.[1] ?? '').toLowerCase() : '';
+  const ic = busy ? spinner() : copied ? icon('check') : p.icon ? icon(p.icon) : host ? icon('external') : nothing;
   const iconOnly = place === 'toolbar' && (p.icon || busy) && label;
   const inner = place === 'menu'
     ? html`<span class="b-label">${label}</span>${ic}`
@@ -53,7 +60,8 @@ function button(n, cx) {
   const look = ['filled', 'tinted', 'bordered', 'plain'].includes(p.style) && place !== 'menu' ? `s-${p.style}` : '';
   return html`<xb-button data-k=${n.k} class=${cls('button', `in-${place}`, place === 'group' && 'cell', p.size === 's' && 'small')}>
     <button class=${cls('btn', `b-${place}`, `r-${role}`, look, p.size === 's' && 'z-s', busy && 'busy')} ?disabled=${!!p.disabled || busy}
-      aria-label=${iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
+      aria-label=${host ? `${label}, opens ${host} outside the app` : iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
+      title=${host || nothing} data-ticks=${at ? '' : nothing}
       @click=${() => { if (place === 'menu') cx.v.closeOverlay(); press(n, cx.v); }}>${inner}</button>
   </xb-button>`;
 }

@@ -12,7 +12,17 @@
 import { VOCAB, TOKENS } from '/vendor/xb/vocab.js';
 import { parse, isTemplate, isRepeat, isLitTemplate, nothing } from '/vendor/xb/rt-template.js';
 import { cloneJSON } from '/vendor/xb/rt-diff.js';
-import { checkAction, VALUED } from '/vendor/xb/actions.js';
+import { checkAction, VALUED, ROWED } from '/vendor/xb/actions.js';
+import { timeText, fillTime } from '/vendor/xb/kit-format.js';
+
+// A moment an app below a soft prop's revision can't format itself (tree.md
+// §8): the runtime writes the words into the prop that app does draw —
+// fixed when rendered, as a tile would have written them — [the moment, its
+// format, the prop it lands in, the default format, into a `{time}` slot].
+const TIME_FALLBACK = {
+  row: [['detailAt', 'detailFormat', 'detail', 'relative', false], ['titleAt', 'titleFormat', 'title', 'time', true]],
+  button: [['labelAt', 'labelFormat', 'label', 'time', true]],
+};
 
 const PRIMS = VOCAB.prims;
 export const TEXT_PROPS = Object.fromEntries(Object.entries(PRIMS).filter(([, p]) => p.text).map(([n, p]) => [n, p.text]));
@@ -177,6 +187,7 @@ class Builder {
     } else if (capsRev == null) env.unsupported(`the app does not support <${tag}>`, where);
 
     const props = {};
+    const soft = {}; // soft props this app's revision lacks: left out of its tree (tree.md §8)
     const events = [];
     let handlers = null;
     let key;
@@ -188,7 +199,10 @@ class Builder {
       const r = checkValue(isStatic ? fromStatic(v, schema) : v, schema,
         (msg) => env.diag('warn', 'bad-value', `<${tag}> ${name}: ${msg}`, where));
       if (r.bad) { env.diag('warn', schema.token ? 'bad-token' : 'bad-type', `<${tag}> ${name}: ${r.bad} — dropped`, where); return; }
-      if (schema.since && capsRev != null && schema.since > capsRev) env.unsupported(`the app does not support <${tag}> ${name} (rev ${schema.since})`, where);
+      if (schema.since && capsRev != null && schema.since > capsRev) {
+        if (schema.soft) { soft[name] = r.v; return; } // the app does without it
+        env.unsupported(`the app does not support <${tag}> ${name} (rev ${schema.since})`, where);
+      }
       if (capsRev != null) {
         for (const x of [].concat(r.v)) {
           const es = typeof x === 'string' && (schema.enumSince?.[x] ?? schema.of?.enumSince?.[x]);
@@ -238,6 +252,7 @@ class Builder {
       }
     }
 
+    if (spec && TIME_FALLBACK[tag]) this.timeFallback(tag, props, soft);
     if (spec) this.actions(tag, props, where);
 
     const k = this.uniq(key !== undefined && key !== null && key !== nothing ? `${P}:${str(key)}` : P);
@@ -277,6 +292,17 @@ class Builder {
     out.push(node);
   }
 
+  // timeFallback(tag, props, soft): for an app below the revision of a
+  // moment's prop (`detailAt`, `titleAt`, `labelAt`), the words it would
+  // have shown, in the runtime's locale at render time.
+  timeFallback(tag, props, soft) {
+    for (const [at, format, into, dflt, slot] of TIME_FALLBACK[tag]) {
+      if (soft[at] === undefined) continue;
+      const words = timeText({ at: soft[at], format: soft[format], hour12: soft.hour12 }, Date.now(), undefined, undefined, dflt);
+      if (slot) { if (typeof props[into] === 'string') props[into] = fillTime(props[into], words); } else if (props[into] === undefined) props[into] = words;
+    }
+  }
+
   // actions(tag, props, where): a node's `action` (and a kv's rows') checked
   // as the app will run them (D350, tree.md §14, xb/actions.js) — one kind,
   // a call only to the tile's own API, a control's only a call; a broken one
@@ -286,10 +312,12 @@ class Builder {
     const check = (a, at) => {
       const c = checkAction(a, opts);
       if (c.error) this.env.diag('warn', 'bad-action', `<${tag}> ${at}: ${c.error} — dropped`, where);
+      // a link (an https page outside the workspace) needs the app's `action.link`
+      else if (c.ok.kind === 'link' && !this.features.has('action.link')) this.env.unsupported(`the app does not support <${tag}> ${at} link (action.link)`, where);
       return !c.error;
     };
     if (props.action !== undefined && !check(props.action, 'action')) delete props.action;
-    if (tag === 'kv' && Array.isArray(props.rows)) {
+    if (ROWED.has(tag) && Array.isArray(props.rows)) {
       props.rows.forEach((r, i) => { if (r && r.action !== undefined && !check(r.action, `rows[${i}].action`)) delete r.action; });
     }
   }

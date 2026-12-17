@@ -17,6 +17,10 @@
  *                                     own credential: POST (default), PUT,
  *                                     PATCH or DELETE; JSON body; a control's
  *                                     new value rides as the body's `value`
+ *   {link: "https://…"}               an https page outside the workspace, in
+ *                                     the system browser — never the tile's
+ *                                     credential, never another scheme
+ *                                     (checkLink; the feature `action.link`)
  *
  * Exactly one kind. Paths go through the app's confinement (xb/tile-resource.js,
  * the rule images and uploads follow, D103): `call.path` only ever reaches
@@ -25,20 +29,53 @@
  * anyway, D233) — `web` only /c/<self>/…, `share.file` only the tile's own.
  *
  *   checkAction(a, {self, known, valued})  → {ok: normalized} | {error}
+ *   checkLink(url)                         → {url, host} | {error}
  *   callBody(body, value)                  → the body a control's call sends
  *   runAction(a, ctx)                      → what happened (see below)
  */
 import { apiPath, assetPath, pagePath } from '/vendor/xb/tile-resource.js';
 
-export const ACTION_KINDS = ['open', 'web', 'copy', 'share', 'call'];
+export const ACTION_KINDS = ['open', 'web', 'copy', 'share', 'call', 'link'];
+const KINDS_WORDS = ACTION_KINDS.join(', ');
 export const CALL_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 // The longest route, copied text and shared text an action may carry.
 export const ACTION_TEXT_MAX = 64 * 1024;
 const ROUTE_MAX = 512;
+// The longest URL a link action may carry (UTF-16 units).
+export const LINK_MAX = 2048;
 
 const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 const ctl = (s) => /[\u0000-\u001f\u007f]/.test(s);
+
+// checkLink(url) — an https URL the app may open outside itself (D350's
+// `link`, tree.md §14) → {url, host}: the URL with its scheme lower-cased,
+// and its host (and port) lower-cased, which the app names before leaving;
+// or {error}. Refused: any scheme but https (javascript:, data:, file:,
+// http:, a custom one), a scheme-relative or relative URL, a user or
+// password before the host, a backslash, a space, a control or format
+// character (C0, DEL, C1, bidi overrides, zero-widths), a host that isn't
+// plain ASCII letters, digits and hyphens (punycode for others) or a
+// bracketed IPv6 address, a port outside 1–65535, more than 2048 characters.
+const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export function checkLink(url) {
+  if (typeof url !== 'string') return { error: 'an https URL (a string)' };
+  if (url.length > LINK_MAX) return { error: `over ${LINK_MAX} characters` };
+  if (/[\u0000-\u0020\u007f-\u009f\\]|[\p{Cf}\p{Z}]/u.test(url)) return { error: 'no spaces, backslashes, control or format characters' };
+  if (!/^https:\/\//i.test(url)) return { error: 'https only (no other scheme, no relative URL)' };
+  const rest = url.slice(8);
+  const end = rest.search(/[/?#]/);
+  const authority = (end < 0 ? rest : rest.slice(0, end)).toLowerCase();
+  if (authority.includes('@')) return { error: 'no user or password in the URL' };
+  const m = /^(\[[0-9a-f:.]+\]|[^:]*)(?::(\d{1,5}))?$/.exec(authority);
+  if (!m) return { error: 'not a host and port' };
+  if (!m[1]) return { error: 'no host' };
+  const port = m[2];
+  if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) return { error: 'a port is 1–65535' };
+  const host = m[1];
+  if (!host.startsWith('[') && !host.split('.').every((l) => HOST_LABEL.test(l))) return { error: 'the host is ASCII letters, digits and hyphens (punycode for others)' };
+  return { url: `https://${rest}`, host: authority };
+}
 
 /**
  * checkAction(a, {self, known, valued}) — is `a` an action the app would
@@ -49,11 +86,11 @@ const ctl = (s) => /[\u0000-\u001f\u007f]/.test(s);
  * paths are checked for shape only.
  */
 export function checkAction(a, { self = '', known = [], valued = false } = {}) {
-  if (!isObj(a)) return { error: 'an action is an object with one of open, web, copy, share, call' };
+  if (!isObj(a)) return { error: `an action is an object with one of ${KINDS_WORDS}` };
   const kinds = ACTION_KINDS.filter((k) => own(a, k) && a[k] !== undefined && a[k] !== null);
   const extra = Object.keys(a).filter((k) => !ACTION_KINDS.includes(k));
-  if (extra.length) return { error: `unknown kind ${extra.map((k) => JSON.stringify(k)).join(', ')} (open, web, copy, share, call)` };
-  if (kinds.length !== 1) return { error: kinds.length ? `one kind per action, got ${kinds.join(' and ')}` : 'no kind (open, web, copy, share, call)' };
+  if (extra.length) return { error: `unknown kind ${extra.map((k) => JSON.stringify(k)).join(', ')} (${KINDS_WORDS})` };
+  if (kinds.length !== 1) return { error: kinds.length ? `one kind per action, got ${kinds.join(' and ')}` : `no kind (${KINDS_WORDS})` };
   const kind = kinds[0];
   if (valued && kind !== 'call') return { error: `a control's action is a call (got ${kind})` };
   const v = a[kind];
@@ -108,6 +145,11 @@ export function checkAction(a, { self = '', known = [], valued = false } = {}) {
       if (v.then) out.then = v.then;
       return { ok: out };
     }
+    case 'link': {
+      const l = checkLink(v);
+      if (l.error) return { error: `link: ${l.error}` };
+      return { ok: { kind, url: l.url, host: l.host } };
+    }
     default: return { error: 'unknown kind' };
   }
 }
@@ -130,7 +172,8 @@ export function callBody(body, value) {
  *   value                   a control's new value (calls carry it)
  *   fetch(path, init)       the tile's own credential (xbin.fetch, the app's transport)
  *   confirm(opts)           → bool: asks first (call.confirm); default yes
- *   copy(text), share({text, url, file}), open(route), web(path)   the app's
+ *   copy(text), share({text, url, file}), open(route), web(path),
+ *   link(url, host)                                                the app's
  *   refresh()               a call's then: "refresh" after a 2xx
  * → {kind, ok, status?, body?, error?}. A refused action runs nothing.
  */
@@ -141,6 +184,7 @@ export async function runAction(a, ctx = {}) {
   switch (x.kind) {
     case 'open': await ctx.open?.(x.route); return { kind: x.kind, ok: true };
     case 'web': await ctx.web?.(x.path); return { kind: x.kind, ok: true };
+    case 'link': return { kind: x.kind, ok: (await ctx.link?.(x.url, x.host)) !== false };
     case 'copy': return { kind: x.kind, ok: (await ctx.copy?.(x.text)) !== false };
     case 'share': {
       const s = {};
@@ -172,7 +216,7 @@ export async function runAction(a, ctx = {}) {
  */
 export function actionOf(node, payload = {}) {
   if (!node) return null;
-  if (node.t === 'kv') {
+  if (ROWED.has(node.t)) {
     const i = Number(payload?.index);
     const row = Array.isArray(node.p?.rows) && Number.isInteger(i) ? node.p.rows[i] : null;
     return row?.action ?? null;
@@ -180,6 +224,8 @@ export function actionOf(node, payload = {}) {
   return node.p?.action ?? null;
 }
 
+// Primitives whose actions sit on their `rows` (a tap {index} runs that row's).
+export const ROWED = new Set(['kv', 'agenda']);
 // Primitives whose action follows a change of their value (a call carrying it).
 export const VALUED = new Set(['toggle', 'picker', 'stepper', 'slider']);
 // The event each primitive's action follows.

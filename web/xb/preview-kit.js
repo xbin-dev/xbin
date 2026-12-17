@@ -69,6 +69,8 @@ export function previewKit({ q, view, widgetView = null, note = () => {}, known 
       share: (o) => { note(`share: ${JSON.stringify(o)} — the xbin app shows its share sheet; a preview has none`); return false; },
       open: async (route) => { await G.xbn?.open?.(); G.xbn?.navigate?.(route); },
       web: (path) => { G.open(path, '_blank', 'noopener'); },
+      // a link leaves the app for the system browser: never the tile's credential, no referrer (tree.md §14)
+      link: (url, host) => { note(`link: opens ${host} outside the app`); G.open(url, '_blank', 'noopener,noreferrer'); },
       refresh: () => { G.xbn?.refresh?.('action'); },
     });
     kit.actions.push({ k: n.k, action, result: r });
