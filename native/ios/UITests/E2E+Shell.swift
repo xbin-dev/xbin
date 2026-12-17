@@ -101,12 +101,13 @@ extension E2E {
     /// label's place (XbinCodingAgentSettingsTests' rule).
     func setSwitch(_ sw: XCUIElement, _ on: Bool, file: StaticString = #filePath, line: UInt = #line) {
         let want = on ? "1" : "0"
+        if !(sw.exists && hittableInWindow(sw)) { _ = revealInList(sw) }
         guard (sw.value as? String) != want else { return }
-        sw.tap()
-        if !until(5, { (sw.value as? String) == want }) {
-            sw.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
-        }
-        XCTAssertTrue(until(10) { (sw.value as? String) == want }, "\(sw) is \(want)", file: file, line: line)
+        // the knob first (a tap on the row's middle lands on the label, which a Form's switch doesn't take)
+        sw.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        if !until(5, { (sw.value as? String) == want }) { sw.tap() }
+        if !until(10, { (sw.value as? String) == want }) { shot("switch-\(want)-failed") }
+        XCTAssertTrue((sw.value as? String) == want, "\(sw) is \(want)", file: file, line: line)
     }
 
     /// Back from the Settings page titled `title` (its own bar's first button).
