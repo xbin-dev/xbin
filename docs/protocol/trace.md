@@ -18,9 +18,10 @@ shapes on all three.
 > has them (its `API.md`); an older instance's `…/trace/head` answers 404,
 > which a host reads as "this agent's backend predates the debugger: update
 > its template". Analyses (D356) are served by an agent template instance
-> (AgTT, the workspace agent) for its own conversations (kit revision 3
-> draws them); xbind's routes for tile agent sessions and the connector's
-> captures answer `unsupported` for them until their analyst is built.
+> (AgTT, the workspace agent) for its own conversations, and by xbind for
+> tile agent sessions — xbin Agent's and the connector's captures alike
+> ([analyses on xbind's transport](#analyses-on-xbinds-transport)); kit
+> revision 3 draws them.
 
 The shapes are made from one table, `/vendor/trace/model/shapes.js`; the
 tables on this page, the kit's typedefs (`/vendor/trace/model/schema.js`)
@@ -1127,6 +1128,59 @@ ranges — by the rules below.
   transport that keeps analyses serves it beside them.
 - **An analysis is a trajectory too**: its own run (`AnalysisSummary.run`)
   opens in the debugger for its asker, and no read of its target lists it.
+  (On xbind's transport its hidden session is kept nowhere: `run` is ''.)
+
+#### Analyses on xbind's transport
+
+For a tile agent session — live (`/api/xbin/term/sessions/<id>/trace`) or
+ended (`/api/xbin/agent/history/<id>/trace`) — xbind serves `analyses`,
+`analysis`, `analyse` and the stop itself (D356, stage B):
+
+- **Who may.** The analyses are read under the trace's own gate and no
+  wider: whoever the route and the reads admit to what the session's model
+  was sent — its person, signed in as themselves — reads its analyses; any
+  other reader gets the reads' own refusal (an admin's pass, view-as, a
+  terminal's or agent session's token, a tile's credential, a person's
+  workspace agent: `unsupported`; another person's session: `not_found`;
+  the vault sealed: `unavailable`). Starting one, and stopping one, is that
+  person's, as themselves. A head's `caps.analyse` is xbind's own: true
+  when this reader may start one here.
+- **What runs it.** xbind admits the person once, at the start, and holds
+  the source the gate gave them for the analysis's lifetime. It starts a
+  hidden session for it — xbin Agent's program in its analyst mode, with
+  no workspace, no home, no tile API and network `none` but the LLM
+  connector ([protocol/agents.md](/docs/protocol/agents.md) §The analysis
+  session) — whose only tools are the door's analyst tools, offered to
+  that session alone and reading only that source; xbind checks every
+  citation of its emit (§Citation checks, the one repair round) before it
+  keeps anything. When the analysis ends — written, stopped, failed, past
+  its ceiling or its 15 minutes, its person signed out, disabled or
+  deleted, the vault sealed under it — the binding is dropped, its tools
+  answer nothing, its session ends, and the analysis says why (`error`).
+- **The offer**: the models the workspace's LLM connector offers this
+  person on the session's tile, the session's own model first when it is
+  one of them (else the connector's default); the budgets: a "why" 16
+  model calls and 600,000 prompt tokens, an overview 20 and 800,000 — 30
+  and 1,200,000 for a session of more than 60 calls, which it reads in one
+  run (`windows` 0); metered to the asker on the connector. At most 3
+  analyses of one person run at once, 2 of one session, 8 on the
+  workspace (the `analyse` read answers `too_large` past the first two,
+  `unavailable` past the third).
+- **Where an analysis is kept** — with what it quotes, under the same rule,
+  and deleted with it: an xbin Agent session's in that session's own
+  database in its person's home (its `trace_analysis` table), written by
+  the session's own program (its live process, or its trace mode for an
+  ended one: `_xbin/trace/keep`, [ACP](#acp-xbin-agent)), going with the
+  database; a connector-captured session's sealed beside its capture
+  ([The connector's capture](#the-connectors-capture)). The newest 20 per
+  session are kept. A running analysis, and for ten minutes an ended one,
+  is answered from xbind's memory.
+- **What cannot be analysed** says so: a session whose model requests were
+  not kept — a coding agent on its own sign-in, capture switched off, a
+  session from before capture, a shell — answers its trace's own
+  `unsupported` ("…'s model requests were not kept for this session"), for
+  "Summarise" as for "Why?": the event log alone has no request to cite, so
+  no analysis of it could point at words the model was sent.
 
 #### Citation checks
 
@@ -1588,11 +1642,15 @@ GET    /term/sessions/<id>/trace/body/<n>
                                    as above. ?offset=&limit=&wire= →
                                    BodyAnswer
 GET    /term/sessions/<id>/trace/analyses/<aid>
-                                   as above. → Analysis: 501 until the
-                                   analyst (D356)
+                                   as above. → Analysis (D356: §Analyses
+                                   on xbind's transport)
 POST   /term/sessions/<id>/trace/analyses
-                                   as above. AnalyseReq → AnalysisStarted:
-                                   501 until the analyst (D356)
+                                   as above; the person as themselves.
+                                   AnalyseReq → AnalysisStarted (413 past
+                                   the limits on analyses running at once)
+POST   /term/sessions/<id>/trace/analyses/<aid>/stop
+                                   as above; the person as themselves.
+                                   → its AnalysisSummary, stopped
 GET    /agent/history/<id>/trace/<read>
                                    terminal-level (own past sessions, on
                                    tiles you may still open a terminal on;
@@ -1616,9 +1674,12 @@ GET    /agent/history/<id>/trace/body/<n>
                                    as above. ?offset=&limit=&wire= →
                                    BodyAnswer
 GET    /agent/history/<id>/trace/analyses/<aid>
-                                   as above. 501 until the analyst (D356)
+                                   as above. → Analysis
 POST   /agent/history/<id>/trace/analyses
-                                   as above. 501 until the analyst (D356)
+                                   as above; the person as themselves.
+                                   AnalyseReq → AnalysisStarted
+POST   /agent/history/<id>/trace/analyses/<aid>/stop
+                                   as above. → its AnalysisSummary
 ```
 
 ### ACP: xbin Agent
@@ -1633,6 +1694,14 @@ them says so in its `initialize` result, `_meta.trace: {"v": 1}` beside
 `_meta.steering`; one that does not answers "method not found" (-32601),
 which xbind answers `unsupported`. No frame passes `limits.answer`.
 
+Beside the reads, the analyses xbind ran of the session, kept by the
+session's own program in its database (D356): `_xbin/trace/keep`
+`{sessionId, analysis}` → `{}` (the ended Analysis as xbind checked it,
+its budget beside; replaced by id; past 20 the oldest go),
+`_xbin/trace/analyses` `{sessionId, from?, limit?}` → AnalysesPage (no
+offer: starting one is xbind's), `_xbin/trace/analysis` `{sessionId, id}`
+→ Analysis. A program that serves them says `_meta.trace.analyses: 1`.
+
 The frames travel as every other ACP frame of the session does: the agent
 host in the session's sandbox (`bx __agent-host`) passes them through
 unchanged in both directions (a request of the daemon's that isn't the
@@ -1645,7 +1714,9 @@ started with `XBIN_AGENT_MODE=trace` and no model in its environment: it
 answers `initialize` and the trace methods only (anything else "method not
 found"), opens `~/.local/state/xbin-agent/<sessionId>.db` read-only (no
 engine lock, no migration; `gone` when the file isn't there), and exits when
-its stdin closes or after 60 s without a request.
+its stdin closes or after 60 s without a request. Its one write is
+`_xbin/trace/keep`: the database opened for that alone, the analyses'
+table made if it is not there yet.
 
 ### The connector's capture
 
@@ -1656,10 +1727,14 @@ its person's alone, deleted with the session) — the `connector` column:
 
 - **`head`**: `source` `connector`, `kind` `session` while it runs
   (`caps.watch`) and `history` once it ended; `runs` none; `sessions` the
-  sub-agent sessions it started; `window` null. `caps.findings` and
-  `caps.analyse` are false: `findings`, `analyses`, `analyse` and
-  `analysis` answer `unsupported` — the kit runs the detectors in the
-  browser. `notes`: `calls.missing` when calls were not kept (the vault was
+  sub-agent sessions it started; `window` null. `caps.findings` is false:
+  `findings` answers `unsupported` — the kit runs the detectors in the
+  browser. `caps.analyse` is xbind's ([analyses on xbind's
+  transport](#analyses-on-xbinds-transport)): its analyses are kept sealed
+  under the same person's key beside the capture (`<id>.analyses/`, one
+  file per analysis named by its start and id, the newest 20; the content
+  AES-256-GCM, bound to the session and the analysis) and deleted on every
+  path the capture is. `notes`: `calls.missing` when calls were not kept (the vault was
   sealed when they were made, capture fell behind), `cap.evicted` once the
   capture passed its cap.
 - **`calls`, `call`**: one call per body the connector sent on — a probe of

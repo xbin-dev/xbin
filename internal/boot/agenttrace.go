@@ -36,6 +36,19 @@ func (st *State) setupAgentTrace(svc *llm.Service) {
 		st.Term.LLMCapture = traceAdapter{store}
 		st.Term.KeepRequests = st.agentPrefs().KeepRequests // the person's own switch (agent prefs keepRequests)
 		st.Term.ConnectorTrace = store.Source               // a session's capture for the trace routes, once ConnectorTraceAdmit admitted the reader
+		// a person signed out everywhere, disabled or deleted: their running
+		// analyses end, their binding to the session they read dropped (D356)
+		prevOut := st.Broker.OnUserSignedOut
+		st.Broker.OnUserSignedOut = func(id string, deleted bool) {
+			if prevOut != nil {
+				prevOut(id, deleted)
+			}
+			why := "you were signed out of this workspace, so your analysis was ended"
+			if deleted {
+				why = "your account was deleted, so your analysis was ended"
+			}
+			st.Term.EndPersonAnalyses(id, why)
+		}
 	}
 }
 
@@ -50,6 +63,31 @@ func (a traceAdapter) Close(id, title string, kept bool) { a.s.Close(id, title, 
 func (a traceAdapter) Drop(id, path string)              { a.s.Drop(id, path) }
 func (a traceAdapter) Forget(dir string)                 { a.s.Forget(dir) }
 func (a traceAdapter) SetPerson(user string, on bool)    { a.s.SetPerson(user, on) }
+
+// The analyses of a captured session, sealed beside it (term.CaptureAnalyses, D356).
+func (a traceAdapter) PutAnalysis(id, path, aid string, created int64, plain []byte) error {
+	return analysesErr(a.s.PutAnalysis(id, path, aid, created, plain))
+}
+func (a traceAdapter) Analyses(id, path string) ([][]byte, error) {
+	out, err := a.s.Analyses(id, path)
+	return out, analysesErr(err)
+}
+func (a traceAdapter) Analysis(id, path, aid string) ([]byte, error) {
+	out, err := a.s.Analysis(id, path, aid)
+	return out, analysesErr(err)
+}
+
+// analysesErr is the store's refusal in term's words.
+func analysesErr(err error) error {
+	switch {
+	case errors.Is(err, agenttrace.ErrSealed):
+		return fmt.Errorf("%w", term.ErrTraceSealed)
+	case errors.Is(err, agenttrace.ErrNotKept):
+		return fmt.Errorf("%w", term.ErrTraceNotKept)
+	}
+	return err
+}
+
 func (a traceAdapter) Admit(p auth.Principal, id, path string) error {
 	err := a.s.Admit(p, id, path)
 	if errors.Is(err, agenttrace.ErrNotKept) {

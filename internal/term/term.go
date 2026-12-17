@@ -262,6 +262,9 @@ type Manager struct {
 	copies   homeCopies             // the fresh homes of people on tiles they haven't trusted (homefresh.go)
 	ended    endedSessions          // agent sessions that ended this boot leaving no transcript (agentended.go)
 	traces   traceReaders           // past sessions' trace readers (tracehist.go, D354)
+	analyses analysisSet            // analyses running or just ended, each with its hidden session (analysis.go, D356)
+	// analystTools: the door holds the analyst's tools (RegisterAnalystTools)
+	analystTools bool
 	// judged counts the sweeps of running sessions (HomeSweep, the sign-in
 	// sweep and ends): a session whose plan was made under an earlier count
 	// is judged again when it registers (home.go registered)

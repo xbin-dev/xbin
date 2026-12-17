@@ -426,6 +426,7 @@ func (m *Manager) pruneHistory(dir string) {
 // hosts go with xbind, and the sessions' own teardown will not run).
 func (m *Manager) FlushAgents() {
 	defer m.CloseTraceReaders() // past sessions' trace readers end with xbind (tracehist.go)
+	defer m.CloseAnalyses()     // and, first, the analyses' hidden sessions (analysis.go, D356)
 	for _, s := range m.sorted() {
 		if s.agent != nil {
 			m.traceClose(s, m.saveHistory(s)) // its kept requests with it (llmtrace.go)

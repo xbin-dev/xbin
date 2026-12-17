@@ -33,11 +33,13 @@ func (s *Server) registerTraceAPI() {
 	s.RegisterAPI("GET /term/sessions/{id}/trace/body/{n}", s.apiSessionTrace)
 	s.RegisterAPI("GET /term/sessions/{id}/trace/analyses/{aid}", s.apiSessionTrace)
 	s.RegisterAPI("POST /term/sessions/{id}/trace/analyses", s.apiSessionTrace)
+	s.RegisterAPI("POST /term/sessions/{id}/trace/analyses/{aid}/stop", s.apiSessionTrace)
 	s.RegisterAPI("GET /agent/history/{id}/trace/{read}", s.apiHistoryTrace)
 	s.RegisterAPI("GET /agent/history/{id}/trace/call/{n}", s.apiHistoryTrace)
 	s.RegisterAPI("GET /agent/history/{id}/trace/body/{n}", s.apiHistoryTrace)
 	s.RegisterAPI("GET /agent/history/{id}/trace/analyses/{aid}", s.apiHistoryTrace)
 	s.RegisterAPI("POST /agent/history/{id}/trace/analyses", s.apiHistoryTrace)
+	s.RegisterAPI("POST /agent/history/{id}/trace/analyses/{aid}/stop", s.apiHistoryTrace)
 }
 
 // writeTraceErr writes a refusal as the protocol has it.
@@ -55,12 +57,16 @@ func (s *Server) apiSessionTrace(w http.ResponseWriter, r *http.Request) {
 		writeTraceErr(w, tracewire.Errorf(tracewire.Unsupported, "terminals are not enabled"))
 		return
 	}
-	src, terr := s.Term.SessionTrace(r.Context(), r.PathValue("id"), auth.PrincipalOf(r))
+	p := auth.PrincipalOf(r)
+	if s.serveAnalyses(w, r, p, false, term.HistoryScope{}) { // the analyses: the same gate, inside (term/analysis.go, D356)
+		return
+	}
+	src, terr := s.Term.SessionTrace(r.Context(), r.PathValue("id"), p)
 	if terr != nil {
 		writeTraceErr(w, terr)
 		return
 	}
-	s.serveTrace(w, r, src)
+	s.serveTrace(w, r, p, src)
 }
 
 // apiHistoryTrace is an ended session's trace, in the history's own scope
@@ -77,23 +83,30 @@ func (s *Server) apiHistoryTrace(w http.ResponseWriter, r *http.Request) {
 		writeTraceErr(w, tracewire.Errorf(tracewire.NotFound, "no such past session")) // the level of the tile it ran on
 		return
 	}
+	if s.serveAnalyses(w, r, p, true, h) { // the analyses: the same gate, inside (term/analysis.go, D356)
+		return
+	}
 	src, terr := s.Term.HistoryTrace(p, h, id)
 	if terr != nil {
 		writeTraceErr(w, terr)
 		return
 	}
-	s.serveTrace(w, r, src)
+	s.serveTrace(w, r, p, src)
 }
 
 // serveTrace answers one read of src: the request object from the route,
-// the answer as the source gave it.
-func (s *Server) serveTrace(w http.ResponseWriter, r *http.Request, src tracewire.Source) {
+// the answer as the source gave it — but a head's caps.analyse, which is
+// xbind's own: whether this reader may start an analysis here.
+func (s *Server) serveTrace(w http.ResponseWriter, r *http.Request, p auth.Principal, src tracewire.Source) {
 	read, req, terr := traceRequest(r)
 	if terr != nil {
 		writeTraceErr(w, terr)
 		return
 	}
 	raw, terr := src.Read(r.Context(), read, req)
+	if terr == nil && read == tracewire.ReadHead {
+		raw = term.PatchCapsAnalyse(raw, s.Term.MayAnalyse(p, src))
+	}
 	if terr == nil && len(raw) > tracewire.MaxAnswer {
 		terr = tracewire.Errorf(tracewire.TooLarge, fmt.Sprintf("the answer is %d bytes, past the bound of %d", len(raw), tracewire.MaxAnswer))
 	}
@@ -137,6 +150,9 @@ func traceRequest(r *http.Request) (string, json.RawMessage, *tracewire.Error) {
 	}
 	path := r.URL.Path
 	switch {
+	case r.Method == http.MethodPost && r.PathValue("aid") != "": // …/trace/analyses/<aid>/stop
+		b, _ := json.Marshal(map[string]string{"id": r.PathValue("aid")})
+		return term.ReadStop, b, nil
 	case r.Method == http.MethodPost: // …/trace/analyses: the body is the request object
 		b, err := io.ReadAll(io.LimitReader(r.Body, maxAnalyseBody+1))
 		if err != nil || len(b) > maxAnalyseBody || !json.Valid(b) || !strings.HasPrefix(strings.TrimSpace(string(b)), "{") {
@@ -213,4 +229,29 @@ func traceQuery(read string, q url.Values) (map[string]any, *tracewire.Error) {
 		}
 	}
 	return obj, nil
+}
+
+// serveAnalyses answers the analyses' reads of a session — analyses,
+// analysis, analyse, stop — when the route names one (false otherwise):
+// term judges them by the trace's own gate, then the analyses' rules.
+func (s *Server) serveAnalyses(w http.ResponseWriter, r *http.Request, p auth.Principal, past bool, h term.HistoryScope) bool {
+	read, req, terr := traceRequest(r)
+	switch {
+	case terr != nil:
+		return false // serveTrace says why
+	case read != tracewire.ReadAnalyses && read != tracewire.ReadAnalysis && read != tracewire.ReadAnalyse && read != term.ReadStop:
+		return false
+	}
+	raw, terr := s.Term.TraceAnalyses(r.Context(), p, past, h, r.PathValue("id"), read, req)
+	if terr == nil && len(raw) > tracewire.MaxAnswer {
+		terr = tracewire.Errorf(tracewire.TooLarge, fmt.Sprintf("the answer is %d bytes, past the bound of %d", len(raw), tracewire.MaxAnswer))
+	}
+	if terr != nil {
+		writeTraceErr(w, terr)
+		return true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(raw)
+	return true
 }

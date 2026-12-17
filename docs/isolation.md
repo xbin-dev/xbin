@@ -1444,6 +1444,38 @@ limit set for an account never names it).
   on the page and is never overwritten — fix or remove it by hand. An older
   xbind ignores the file: the built-in 32 and 64 hold there.
 
+### Sandboxes that are no session (D354, D356)
+
+Two kinds of sandbox xbind starts for "Diagnose context" are no session:
+no list, directory, status bar or history shows them, they hold no build
+of their tile (D344), they say nothing to anyone, and they count against
+no person's session limit — each kind is bounded on its own instead.
+
+- **A trace reader** reads an ended xbin Agent session's trace: xbin
+  Agent's program started again in that session's sandbox — its tile, its
+  home, its partition, as a resume would open it — in a read-only trace
+  mode: no model, no key, network none, no tile API, the session's database
+  opened read-only but for the one write of an analysis xbind hands it
+  (below). One per past session, 2 per person, 8 in all; it ends 60 s after
+  its last read ([protocol/trace.md](/docs/protocol/trace.md)
+  §Transports).
+- **An analysis's session** runs one "Summarise" or "Why?" of a tile agent
+  session's trace for its person: xbin Agent's program in its analyst mode,
+  in a sandbox of its own that holds **nothing of the workspace** — the
+  base image with an ephemeral upper, xbind's `bx` and the program
+  read-only; no tile, no home, no instruction file — with network `none`
+  but the LLM connector's door, a key of its own metered to the asker, no
+  tile API token and no xbind URL. Its conversation lives in the program's
+  memory: nothing it read of the trace is written to any disk. Its one MCP
+  server is xbind's door, which offers it the analyst's tools alone — each
+  reading only the one trajectory the analysis was admitted to — and
+  nothing else (it is offered no other door tool, and no other session is
+  offered its tools). It asks nobody anything, and it ends with its
+  analysis — written, stopped, past its ceiling or its 15 minutes, its
+  person signed out, disabled or deleted, the vault sealed under it. At
+  most 3 per person, 2 per session analysed, 8 in all
+  ([protocol/agents.md](/docs/protocol/agents.md) §The analysis session).
+
 ### Asking for more (D203)
 
 A tile that needs more than the defaults asks in its manifest — `"limits":

@@ -86,6 +86,9 @@ func (f *fake) traceRead(m *acp.Message) (any, *acp.Error) {
 	if json.Unmarshal(p["sessionId"], &sid) != nil || sid == "" {
 		return nil, traceRefusal("bad_request", "no sessionId")
 	}
+	if f.analystMode() {
+		return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method + " (an analysis session runs its one analysis)"}
+	}
 	if f.traceMode() {
 		state := f.getenv("XDG_STATE_HOME")
 		if state == "" {
@@ -110,6 +113,8 @@ func (f *fake) traceRead(m *acp.Message) (any, *acp.Error) {
 		return 0, false
 	}
 	switch read {
+	case "keep", "analyses", "analysis": // the analyses xbind ran, kept beside the session (analyst.go)
+		return f.analysesRead(read, sid, p)
 	case "head":
 		if !f.traceMode() {
 			return f.golden.eng["head"], nil
