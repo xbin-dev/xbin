@@ -2106,7 +2106,11 @@ POST   /delegate/changesets/<id>/approve
                                  [n, …], password?, signin?: [n, …],
                                  trust?: [n, …], seen?: {"<n>":
                                  {signInId}}, knows?: [kind, …], picks?:
-                                 {"<n>": {provider, pin}}} (picks: a
+                                 {"<n>": {provider, pin}}, confirm?:
+                                 {"<n>": "<tile>"}} (confirm: each chosen
+                                 line that disables or deletes a tile, as
+                                 its person confirmed it — §Lines that
+                                 disable or delete a tile; picks: a
                                  plan's binding lines whose provider the
                                  person changed on the review, applied as
                                  picked — §The person's pick of a
@@ -2132,7 +2136,8 @@ POST   /delegate/changesets/<id>/approve
                                  eight every client knows — access.set,
                                  builtin.update, tile.import,
                                  import.update, import.settings,
-                                 import.attach, import.detach — that
+                                 import.attach, import.detach,
+                                 tile.disable, tile.delete — that
                                  this client shows
                                  for what they are, and "notes" when it
                                  shows a line's notes: a chosen line of
@@ -2655,12 +2660,14 @@ POST   /delegate/changesets/<id>/describe
                                  is stored
 ```
 
-A plan may hold the kinds above and three more:
+A plan may hold the kinds above and five more:
 
 | `kind` | `args` | Applies as |
 |---|---|---|
 | `tile.create` | `{template, path, owner?}` — `owner` absent: the person's (an admin's too); or `"org:<id>"` | `POST /templates/new` |
 | `tile.import` | `{source, name?, owner?, follow?}` — a tile from a git repository; no later line names it (§An imported tile's lines) | `POST /imports` |
+| `tile.disable` | `{tile}` — switch a tile off, as the person (§Lines that disable or delete a tile) | `POST /lifecycle {component, state: "disabled"}` |
+| `tile.delete` | `{tile}` — delete a tile, as the person: held 7 days, then wiped; there is no field for a wipe (§Lines that disable or delete a tile) | `POST /tiles/delete {tile, confirm}` |
 | `agent.start` | `{tile, brief, harness?, mode?}` — the brief is the session's first prompt, sent exactly as written; or `{"template": "update"}`, xbind's update brief for the tile, which xbind writes (§Updates) — the review labels it xbin's, and any text the agent's | `POST /term/sessions`, as the conversation that proposed the plan |
 
 and its items carry, beside a change set's:
@@ -3090,6 +3097,81 @@ D336: the approval is pinned to that) or `binding.remove` takes a pick
   is over (nothing is offered: a pick is held to that conversation's
   scope).
 
+### Lines that disable or delete a tile
+
+A person's workspace agent never disables or deletes anything (D353): the
+lifecycle and delete routes refuse every delegate (`dNever`), and so do
+their previews. It may **propose** either as a plan's line — `tile.disable
+{tile}`, `tile.delete {tile}` — which is words until its person approves
+that line on xbin's own review; xbind then makes the act **as that
+person**, through the route their own click makes it through (`POST
+/lifecycle`, `POST /tiles/delete` with what they typed), so who may is the
+route's rule: a tile's managers (its owner, its org's admins) and a
+workspace admin.
+
+- **The line is xbind's.** A delete's `effects` are the delete's own
+  preview (`GET /tiles/delete-preview`, protocol/tiles.md): what stops
+  (every deployment, people's partitions, its terminals and agent
+  sessions), each binding unbound both ways and each grant revoked, who
+  loses access (names, for the manager who reads it), its jobs,
+  sandboxes and backup keys, that it is held 7 days and how it is
+  restored, that the path is free at once, and what it never touches; its
+  `warnings` the preview's (`ARCHIVER:`, `PUBLIC:`, `PEOPLE'S DATA:`,
+  `IMPORTED:`, `NO DATA OF ITS OWN:`); `after` `{tile, deleted: true,
+  holdDays: 7}` — the wipe's date is counted from the approval, never
+  written into the line. A disable's say that its backend stops in every
+  deployment, it leaves the listing and every screen, its jobs and public
+  hosts pause, its terminals and agent sessions keep working, nothing is
+  deleted or unbound, and an admin turns it back on in the admin console;
+  which tiles bound to it get errors meanwhile. `undoByHand` says where it
+  is undone. The agent's `why` is its own.
+- **Personal, an admin's, or nobody's.** A line on a tile the person
+  manages is personal; on another's tile, for a workspace admin, an
+  admin's line; for anyone else it is `blocked` with the route's refusal
+  and nothing of the tile (`forbidden`) — never `needsAdmin`, never asked
+  of an admin (`…/ask` refuses it). Refused as a proposal (`400`, nothing
+  stored): a system component, a workspace agent, the chrome and the
+  essential tiles (`root`, `shell`, `tiles/…`), arguments other than
+  `{tile}` (a `wipe` among them); **more than one `tile.delete` in a plan**
+  (a default of the coordinator's, not the owner's: each delete is a review
+  line of its own); one tile named twice; a tile the same plan makes with
+  `tile.create` or `tile.import`, or one inside or around it, in either
+  order. `blocked` with the delete's own refusal: a tile that holds others,
+  an act under way on it, a store on another filesystem; a tile switched
+  off already (a disable); a tile that isn't there and one the person
+  can't see, in one sentence.
+- **Approved one line at a time.** Such a line is never ticked by xbin's
+  review and nothing approves it for the person — no standing approval,
+  preference or rule reaches a change set, a notification never approves
+  one, and `…/approve` takes no `via`. An approve that chooses one must
+  carry, in `confirm`, its tile's path exactly (`409 {error, confirm:
+  {"<n>": "<tile>"}}` otherwise, nothing applied — approve-all included);
+  always needs the step-up, whatever else it holds; and — while the set
+  holds any such line not decided, whatever is chosen of it — must name
+  its kind in `knows` (`409 {error, kinds}`: an older app shows it as a
+  kind it doesn't know, and would apply the rest past it). A `confirm`
+  naming any other line is `400`.
+- **As it is now.** Each chosen such line is described again as the
+  approving person would make the act; when that differs from what they
+  were shown (a binding came or went, the tile is no longer theirs to
+  manage), the stored line becomes the new description and the approve is
+  `409 {error, changed: [n, …], danger: true}`, nothing applied: the
+  review reads the set again, shows it as it is now, and asks for the path
+  again. At apply each line is held once more to the route's own checks
+  (`stale`, `failed` with the route's words).
+- **The act and its record.** A delete's `out` is `{id, tile, wipesAt}`
+  (the record in `data/deleted/`, protocol/tiles.md); the record's `by` is
+  the person, with `plan: {set, line, agent}`; the person's log row names
+  the set (`ticket`) and the line (`line`), and the daemon's audit line
+  `plan`, `line` and `agent`. A disable's `out` is empty. The agent reads
+  of such a line its sentence, its reason, whose it is, its result and
+  error, `out` and `undoByHand` — never `before`, `after`, `effects` or
+  `warnings`.
+- **The push and the row.** The set's notification names what is asked
+  ("Your workspace agent wants to delete the tile apps/x — open to
+  review."), its `changeset` carries `danger: "delete" | "disable"` (the
+  app offers Review only), and its inbox row is `important`.
+
 ## A tile's agent level
 
 A tile's `"agent"` (`off`, `read`, `full`) governs a person's agent's
@@ -3146,7 +3228,8 @@ GET    /delegate/audit          the person, in their own session, app or
 ```
 
 A row: `{ts, user, agent, method, path, tile?, class, effect?, dryRun?,
-status, refused?, ticket?, under?, from?, by?, via?, n?, sessions?}` — `via`
+status, refused?, ticket?, line?, under?, from?, by?, via?, n?, sessions?}` —
+`line` the number of a change set's line that `ticket` names (D353); `via`
 `notification` on a decision the person made from a notification's action;
 `sessions` the ids of the person's sessions an end ended (D321), never what
 ran in them. A line an admin
@@ -3208,7 +3291,11 @@ names a saved sign-in, a plan with waiting lines and a tile agent's
 permission prompt never have Allow once. The push says so (`offer: "once"`), the app checks
 the same fields again, and `via: "notification"` holds the approval to it.
 A change set is never approved from a notification; it may be rejected
-(`POST …/changesets/<id>/reject {via: "notification"}`, logged so).
+(`POST …/changesets/<id>/reject {via: "notification"}`, logged so). A set
+that disables or deletes a tile (§Lines that disable or delete a tile)
+says what it asks in its title and body, carries `changeset.danger`
+(`"delete"` | `"disable"`) — the app offers Review only — and its inbox
+row is `important`.
 
 ## The chrome
 

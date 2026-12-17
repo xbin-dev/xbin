@@ -184,7 +184,7 @@ extension E2E {
         // (the decision bar's parts, or — decided — the results' bar: Undo, Done, the closing line; one query)
         let ids = ["approval-note", "approval-signed-out", "approval-ask-changes", "approval-deny", "approval-done", "changeset-signin-foot",
                    "changeset-note", "changeset-ask-changes", "changeset-deny", "changeset-undo", "changeset-done", "changeset-closing",
-                   "wider-note", "wider-deny"]
+                   "wider-note", "wider-deny", "danger-decline", "danger-others", "danger-stopped", "danger-band-bottom"]
         let either = NSPredicate(format: ids.map { "identifier == '\($0)'" }.joined(separator: " OR "))
         let tops = app.descendants(matching: .any).matching(either).allElementsBoundByIndex
             .map(\.frame).filter { $0.height > 0 && window.intersects($0) }.map(\.minY)

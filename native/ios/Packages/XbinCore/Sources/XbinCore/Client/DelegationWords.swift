@@ -839,6 +839,8 @@ public enum DelegationWords {
         case "import.settings": return "settings"
         case "import.attach": return "follow"
         case "import.detach": return "stop following"
+        case "tile.disable": return "disable" // (D353)
+        case "tile.delete": return "delete"
         default: return kind.split(separator: ".").first.map(String.init) ?? ""
         }
     }
@@ -1351,6 +1353,9 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
     /// "" unknown, and for a proposal): consecutive rows of one share a
     /// header (D269, ``DecideWords/groupsOf``).
     public var conversation: String = ""
+    /// A proposal that disables or deletes a tile (D353): "delete" |
+    /// "disable" — the row says what is asked, in the danger tone; "" none.
+    public var danger: String = ""
 
     public init(kind: Kind, id: String, title: String, note: String, at: Date?, inline: InPlace? = nil, chips: [String] = [], parts: [String] = [], signInId: String = "",
                 allow: RowAllow? = nil, deny: String = "", conversation: String = "") {
@@ -1392,10 +1397,13 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
         for c in changesets where c.isProposed {
             let w = DelegationWords.needChangeTitle(c)
             let exp = c.expires.flatMap { $0 > now ? "expires in \(DelegationWords.left($0.timeIntervalSince(now)))" : nil } ?? ""
+            let danger = DangerWords.act(c) // a plan that disables or deletes a tile says what it asks (D353)
             // (the shared words join a proposal's notes with "·": the row shows each as its own element, as the web's batch does)
-            rows.append(AgentNeed(kind: .changeset, id: c.id, title: w.title, note: [w.note, exp].filter { !$0.isEmpty }.joined(separator: " · "),
-                                  at: c.created, parts: (w.note.components(separatedBy: " · ") + [exp]).filter { !$0.isEmpty },
-                                  deny: RowWords.rowDeny(kind: "changeset", review: true)))
+            var row = AgentNeed(kind: .changeset, id: c.id, title: danger.isEmpty ? w.title : DangerWords.need(c), note: [w.note, exp].filter { !$0.isEmpty }.joined(separator: " · "),
+                                at: c.created, parts: (w.note.components(separatedBy: " · ") + [exp]).filter { !$0.isEmpty },
+                                deny: RowWords.rowDeny(kind: "changeset", review: true))
+            row.danger = danger
+            rows.append(row)
         }
         return rows.sorted { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }
     }

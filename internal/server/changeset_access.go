@@ -28,9 +28,11 @@ import (
 
 // newerKinds are the line kinds a client must say it knows (approve's
 // knows) before a line of one is applied: those added after the eight
-// every chrome and app since plans knows.
+// every chrome and app since plans knows. (A set that holds an undecided
+// line that disables or deletes a tile is approved, whatever is chosen of
+// it, only by a client that knows that kind: changeset_danger.go.)
 var newerKinds = []string{delegation.KindAccessSet, delegation.KindBuiltinUpdate, delegation.KindTileImport, delegation.KindImportUpdate, delegation.KindImportSettings,
-	delegation.KindImportAttach, delegation.KindImportDetach}
+	delegation.KindImportAttach, delegation.KindImportDetach, delegation.KindTileDisable, delegation.KindTileDelete}
 
 // accessForAgent is an access.set line as a person's agent reads it.
 func accessForAgent(it delegation.ChangeItem) delegation.ChangeItem {

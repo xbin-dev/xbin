@@ -157,8 +157,11 @@ func (b *Broker) preview(p auth.Principal, op delegation.ChangeOp, planned []del
 	if op.Kind == ChangeTileImport && !plan {
 		return delegation.ChangePreview{}, errors.New("tile.import is a plan's line, as a new tile from a template is: propose it as a plan")
 	}
+	if delegation.DangerKind(op.Kind) && !plan {
+		return delegation.ChangePreview{}, errDangerNotPlan // (tileline.go, D353)
+	}
 	pv, err := b.previewChange(p, op, planned, starts)
-	if err == nil && plan && pv.Blocked == "" && op.Kind != ChangeAccessSet && op.Kind != ChangeBuiltinUpdate && !delegation.ImportKind(op.Kind) { // (who may use a tile is not how it is wired; nor is its code xbin's copy, or a repository's)
+	if err == nil && plan && pv.Blocked == "" && op.Kind != ChangeAccessSet && op.Kind != ChangeBuiltinUpdate && !delegation.ImportKind(op.Kind) && !delegation.DangerKind(op.Kind) { // (who may use a tile is not how it is wired; nor is its code xbin's copy, or a repository's; nor is switching it off or deleting it)
 		b.readOnlyNote(&pv)
 	}
 	if err == nil {
@@ -262,13 +265,19 @@ func (b *Broker) previewChange(p auth.Principal, op delegation.ChangeOp, planned
 		pv, err = b.previewBuiltinUpdate(p, op, planned) // always an admin's: POST /builtins/update {mode: "safe"} (builtinline.go)
 	case ChangeTileImport, ChangeImportUpdate, ChangeImportSettings, ChangeImportAttach, ChangeImportDetach:
 		pv, err = b.previewImport(p, op, planned) // written without dialing: POST /imports, …/update, …/settings, …/attach, …/detach (importline.go)
+	case ChangeTileDisable:
+		pv, err = b.previewTileDisable(p, op, planned) // personal for a tile's manager, else an admin's: POST /lifecycle (tileline.go, D353)
+	case ChangeTileDelete:
+		pv, err = b.previewTileDelete(p, op, planned) // the same rule: POST /tiles/delete, from the delete's own preview (tileline.go, D353)
 	default:
 		return delegation.ChangePreview{}, fmt.Errorf("no such kind of change (one of %s)", strings.Join(ChangeKinds(), ", "))
 	}
 	if err == nil && pv.Forbidden {
 		// not theirs to change, so not theirs to read through a proposal:
-		// the line and the refusal, nothing of what is there now
-		pv = delegation.ChangePreview{Line: pv.Line, Call: pv.Call, Blocked: pv.Blocked, Forbidden: true, Admin: true, Tiles: pv.Tiles}
+		// the line and the refusal, nothing of what is there now — and a line
+		// that disables or deletes a tile stays theirs and blocked: it is never
+		// a line to ask an admin for (D353)
+		pv = delegation.ChangePreview{Line: pv.Line, Call: pv.Call, Blocked: pv.Blocked, Forbidden: true, Admin: !delegation.DangerKind(op.Kind), Tiles: pv.Tiles}
 	}
 	return pv, err
 }

@@ -45,3 +45,61 @@ func (s *Service) NoticeAbout(user, tile, kind, title, body, link, collapse stri
 	}
 	s.enqueue(n)
 }
+
+// XbinNote is one of xbind's own notices with the inbox's own fields: a
+// group, a level, and whether it waits on the person (D352: a deleted
+// tile's notices — its group xbin/deleted/<id>).
+type XbinNote struct {
+	User, Tile        string
+	Kind, Title, Body string
+	Link              string // workspace-relative
+	Collapse          string // a later note of the same collapse takes the row over
+	Group             *inbox.Group
+	Important         bool
+	Needs             bool
+}
+
+// XbinNotice is n's row (sender xbin; governance: the person's caps don't
+// apply, as for the partition notices) and its push. Nothing is sent to a
+// disabled or unknown account; while push is off only the row is kept.
+func (s *Service) XbinNotice(n XbinNote) {
+	if s == nil || n.User == "" {
+		return
+	}
+	if _, ok := s.account(n.User); !ok {
+		return
+	}
+	lvl := xbindLevel(n.Kind)
+	if n.Important {
+		lvl = inbox.Important
+	}
+	_, ref, _ := s.addRow(inbox.Note{User: n.User, Sender: inbox.SenderXbin, Tile: n.Tile, Group: n.Group, Ref: n.Collapse,
+		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: lvl, Needs: n.Needs, Governance: true, SourceTitle: "xbin"})
+	if !s.Enabled() {
+		return
+	}
+	pn := note{user: n.User, kind: n.Kind, title: n.Title, body: n.Body, link: n.Link, row: ref}
+	if n.Collapse != "" {
+		pn.collapse = "xbin:" + n.Collapse
+	}
+	posts := s.posts(n.User, pn.kind)
+	if posts == 0 {
+		return
+	}
+	if ok, _ := s.user.allowN(n.User, posts); !ok {
+		s.snd.limited.Add(1)
+		return
+	}
+	s.enqueue(pn)
+}
+
+// ResolveXbinGroup resolves the rows of xbind's own about tile in group
+// that still wait on user (a deleted tile's failed wipe, once it ended).
+func (s *Service) ResolveXbinGroup(user, tile, group string) {
+	if s == nil || s.o.Inbox == nil || user == "" {
+		return
+	}
+	if _, err := s.o.Inbox.ResolveGroup(user, inbox.SenderXbin, tile, group, true); err != nil {
+		s.o.Log.Warn("inbox: resolving xbind's waiting rows", "user", user, "group", group, "err", err)
+	}
+}

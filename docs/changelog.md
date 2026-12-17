@@ -451,6 +451,66 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   no longer in the workspace says so. An inbox row whose tile is switched
   off or deleted stays listed and readable, marked, and says what happened
   instead of opening a missing page (D351).
+- tiles: **deleted tiles are wiped** (D352) — 7 days after the delete; at
+  once when a workspace admin asks (`POST
+  /api/xbin/tiles/deleted/{id}/wipe`, with the path typed, or `wipe:
+  "now"` at the delete, which now begins the wipe); later when an admin
+  postpones it (`…/postpone {days: 1..30}`). **Keys first** — the tile's
+  backup keys tombstoned and dropped at the archiver by key (its archived
+  backups become unreadable), each encrypted volume's `gocryptfs.conf`,
+  the vault-sealed files — then the held data is overwritten where that
+  means something (ext4 or xfs on a local spinning disk; elsewhere the
+  record says why not, and nothing claims "shredded") and unlinked, in a
+  throwaway sandbox that sees that record's holding folder alone. A wipe
+  resumes forward after a crash and never goes back; a restore is refused
+  once it began. A wipe already due when xbind starts waits 24 hours from
+  that start, and the admins are told. One line in
+  `data/deleted/log.jsonl` records who deleted, who wiped, and what was
+  destroyed and how ([protocol/tile-wipe.md](/docs/protocol/tile-wipe.md)).
+- tiles: **the recovery archive** (D352) — `POST
+  /api/xbin/tiles/deleted/{id}/archive` answers a one-time link (60 s,
+  single use, this login's) to a raw tar of a deleted tile with its data
+  decrypted, streamed and never written to disk in the clear; with a
+  password it is an age file (`age -d -o x.tar x.tar.age` opens it). A
+  GPG recipient is not offered (501). People's partition data is never in
+  it: each person downloads their own (`part: "mine"`).
+- tiles, notifications: deleted-tile notices reach the inboxes of the
+  workspace's admins and the tile's managers — at the delete, a day
+  before the wipe, on the 24-hour wait, on a failed wipe, after it — and,
+  once, each person whose partition data a deleted tile holds. `GET
+  /tiles/deleted` gains `wipe` and `archive` and shows people the records
+  that hold their own data; `/alerts` gains kind `tile-wipe`; event
+  `deleted-tiles` gains ops `wiping`, `grace`, `postponed`, `wipe-failed`,
+  `wiped`. A deleted tile's page answers 410, "deleted on <date>"
+  (`X-XBin-Lifecycle: deleted`), for as long as its record stands and no
+  tile is at its path.
+- workspace agent: **your agent can propose switching a tile off or
+  deleting it, and only you can do it** (D353). A plan's `tile.disable
+  {tile}` or `tile.delete {tile}` line is xbind's own description — for a
+  delete: what stops, every binding and grant unbound, who loses access,
+  that it is held 7 days and restorable from the admin console's deleted
+  tiles or `bx tile restore` — with your agent's reason shown as its own.
+  xbin's review frames it in red with DANGER bands; the line is never
+  ticked: you type the tile's path (for a disable: "Yes, disable …") and
+  press its red button, which Enter never presses; Decline is the default.
+  A recent sign-in always. It runs as you, through the same checks as the
+  tile menu; nothing else approves it — not Apply, a standing approval, a
+  notification, the agent's own page. If what it would do changed since it
+  was proposed, nothing is applied and the review asks again. A plan
+  deletes at most one tile, never one it also creates, and your agent can
+  never propose a wipe. Its notification says what is asked and offers
+  Review only. The iOS app has the same review
+  ([workspace-agent.md](/docs/workspace-agent.md#disabling-or-deleting-a-tile),
+  [protocol/delegation.md](/docs/protocol/delegation.md), "Lines that
+  disable or delete a tile").
+- delegation API: `POST /delegate/changesets/{id}/approve` takes `confirm:
+  {"<n>": "<tile>"}` for a chosen `tile.disable`/`tile.delete` line (409
+  `{confirm}` without it; 409 `{changed, danger: true}` when the line reads
+  otherwise now); `knows` gains both kinds, and a set holding one undecided
+  is approved only by a client that names it; a log row gains `line`; an
+  `agent.changeset` push gains `changeset.danger`; a deleted tile's record
+  gains `by.plan`. theme: `--bx-danger-ink`, `--bx-hazard-dark`,
+  `--bx-hazard-ink`.
 - docs, vendor: **the agent trace protocol and the "Diagnose context"
   kit's contract** (D354, D355) —
   [protocol/trace.md](/docs/protocol/trace.md): the trajectory model, how

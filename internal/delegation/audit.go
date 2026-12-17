@@ -56,6 +56,7 @@ type Call struct {
 	Status  int       `json:"status"`            // the HTTP status answered
 	Refused string    `json:"refused,omitempty"` // why the gate refused it, when it did
 	Ticket  string    `json:"ticket,omitempty"`  // the approved request it ran under
+	Line    int       `json:"line,omitempty"`    // …and, of a change set's line, its number (the set is Ticket)
 	Session string    `json:"session,omitempty"` // the agent session (handle) the call ran under
 	Under   string    `json:"under,omitempty"`   // …or the standing approval, or "preference" for a session started unasked
 	Bytes   int64     `json:"bytes,omitempty"`   // what a web fetch read (D239)

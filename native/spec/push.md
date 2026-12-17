@@ -157,7 +157,12 @@ sets, their agent sessions that wait). `request` (`agent.approval`): `id`,
 lock-screen rule (protocol/delegation.md §Events and pushes): the app may
 offer Allow once on the lock screen if its own check of the same fields
 agrees and the person turned it on. `changeset` (`agent.changeset`):
-`{id, items, warned, plan, asks, expires}`. `conversation`
+`{id, items, warned, plan, asks, expires, danger?}` — `danger` (D353):
+`delete` or `disable` when the plan holds a line that deletes or disables a
+tile, which is approved on the full review only (its path typed): such a
+notification offers Review alone, and its title and body say what is asked
+("Your workspace agent wants to delete the tile apps/x — open to review.");
+any other word is none. `conversation`
 (`agent.ask`, `agent.done`): `{id}` — where a Reply goes; `ask`: the
 agent's question, at most 200 characters, for the app to draw quoted as the
 agent's own words (revealed). `clear` (`agent.clear`): `[collapse id]`. An
@@ -189,7 +194,7 @@ The kinds' categories and groups (§4):
 | `tile`, `tile.<kind>` (a tile's link), unknown kinds | `xbin.tile` — Open, Mute this tile | `<ws>`; with an inbox row per tile and group (§2.2) |
 | `agent.permission`, `agent.question` / `agent.turn` / `test` | as before | `<ws>`; with an inbox row `<ws>/agent/<session>` (§2.2) |
 | `agent.approval` | by the action matrix (plans/wsagent/ios-stage2.md §3.5): `xbin.agent.request.allow-deny` (Allow once · Deny · Review…), `.allow`, `.deny`, `.review` | `<ws>/xbin/agent` |
-| `agent.changeset` | `xbin.agent.changeset.reject` (Reject · Review…) or `.review` | `<ws>/xbin/agent` |
+| `agent.changeset` | `xbin.agent.changeset.reject` (Reject · Review…) or `.review` — always `.review` for a plan that deletes or disables a tile (`danger`, D353) | `<ws>/xbin/agent` |
 | `agent.ask`, `agent.done` | `xbin.agent.conversation` (Reply · Open) | `<ws>/xbin/agent` |
 
 `collapseId` collapses through the relay (APNs' collapse id) as for every

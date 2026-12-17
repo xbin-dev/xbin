@@ -387,6 +387,10 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
             public var proposal: Int
         }
         public var builtinOut: BuiltinOut?
+        /// What applying it made, as xbind says it (an object; nil none) —
+        /// of a tile.delete line, the deleted tile's record and when it is
+        /// wiped (D353: ``DangerWords/text(_:)``).
+        public var out: JSONValue?
         /// The person's pick of a binding's provider (D280): `pickable`, xbind
         /// marks a line whose tile can be changed on the web's review (the app
         /// has no picker); `picked`, it was changed there before it was applied
@@ -431,6 +435,7 @@ public struct AdminChangeSet: Sendable, Equatable, Identifiable {
             picked = json["picked"]?.boolValue ?? false
             let p = json["proposed"]
             proposed = p?["provider"]?.stringValue ?? ((p?["providers"]?.arrayValue).flatMap { $0.count == 1 ? $0[0].stringValue : nil } ?? "")
+            out = json["out"].flatMap { $0.objectValue != nil ? $0 : nil }
             if let o = json["out"], o.objectValue != nil, kind == "builtin.update" {
                 builtinOut = BuiltinOut(update: o["update"]?.stringValue ?? "", files: Int(o["files"]?.intValue ?? 0),
                                         tile: o["tile"]?.stringValue ?? "", proposal: Int(o["proposal"]?.intValue ?? 0))
@@ -670,13 +675,16 @@ public enum DelegateRoute {
     /// review warned names it and its person didn't start without (D268:
     /// Apply accepts them, ``PlanWords/signinLines``); `seen`: per such line,
     /// the sign-in its review showed (`{"<n>": {signInId}}`, plan-seen) —
-    /// nil for an xbind that doesn't take it.
-    public static func apply(_ id: String, items: [Int], password: String = "", signin: [Int] = [], seen: [Int: String]? = nil) -> APIRequest {
+    /// nil for an xbind that doesn't take it. `confirm`: each chosen line
+    /// that disables or deletes a tile, its tile's path as its person typed
+    /// or toggled it (D353, ``DangerWords/body(_:given:)``): `{"<n>": "<tile>"}`.
+    public static func apply(_ id: String, items: [Int], password: String = "", signin: [Int] = [], seen: [Int: String]? = nil, confirm: [Int: String] = [:]) -> APIRequest {
         // knows: the line kinds newer than every client's that this app shows for what they are —
         // xbind applies a line of one only then, so an older app never applies one (D246) — and
         // "notes": this app shows a line's notes (D294), without which a line carrying them isn't applied
         var o: [String: JSONValue] = ["items": .array(items.map { .int(Int64($0)) }), "knows": .array((PlanWords.newerKinds + ["notes"]).map { .string($0) })]
         if !password.isEmpty { o["password"] = .string(password) }
+        if !confirm.isEmpty { o["confirm"] = .object(Dictionary(uniqueKeysWithValues: confirm.map { (String($0.key), JSONValue.string($0.value)) })) }
         if !signin.isEmpty {
             o["signin"] = .array(signin.map { .int(Int64($0)) })
             if let seen { o["seen"] = .object(Dictionary(uniqueKeysWithValues: seen.map { (String($0.key), JSONValue.object(["signInId": .string($0.value)])) })) }
@@ -776,6 +784,13 @@ public enum DelegateOutcome: Sendable, Equatable {
             return .unseen(size: Int(j["bodySize"]?.intValue ?? 0), sha256: j["bodySha256"]?.stringValue ?? "")
         }
         if r.status == 409, let refusal = j["refusal"]?.stringValue, !refusal.isEmpty { return .stopped(refusal: refusal, message: msg) }
+        // a line that disables or deletes a tile (D353): what it does changed since it was proposed — xbind stored it as it
+        // is now, nothing was applied: read the set again, confirm again ("danger:<n>,…"); its confirmation missing or not
+        // the tile's path, or a kind this app doesn't say it draws: refused, still waiting, xbind's words
+        if r.status == 409, j["danger"]?.boolValue == true, let lines = j["changed"]?.arrayValue {
+            return .changed(what: "danger:" + lines.compactMap { $0.intValue.map(String.init) }.joined(separator: ","), message: msg)
+        }
+        if r.status == 409, j["confirm"]?.objectValue != nil || j["kinds"]?.arrayValue != nil { return .failed(msg) }
         // (a refusal of what a sign-in's line showed says changed: true without reload — the trust a line asked for, a
         // sign-in gone: the same, nothing decided)
         if r.status == 409, j["reload"]?.boolValue == true || j["changed"]?.boolValue == true {

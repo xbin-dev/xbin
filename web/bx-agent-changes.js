@@ -62,6 +62,18 @@
  *               bx-agent-review {kind: 'changeset', id}   (Undo made a new set: review it)
  *               bx-agent-full {id}   (docked: the person wants the whole dialog — the same set, its ticks kept)
  *
+ * A LINE THAT DISABLES OR DELETES A TILE (D353; agent-danger.js,
+ * agent-danger-words.js) wraps the whole review in the danger frame — a red
+ * border, hazard bands top and bottom saying DANGER — under a plain
+ * headline. Such a line is never ticked by anything: it is chosen by its own
+ * confirmation (the tile's path typed, or a tick naming the tile), and its
+ * red button — on the line, at the left, disabled until it is confirmed,
+ * armed a moment after — applies it with the other ticked lines. The foot's
+ * end holds Decline, the default (Enter declines from anywhere but a field
+ * or a control); its quiet Apply applies the other lines and never this
+ * one. If what the line does changed since it was proposed, xbind refuses
+ * the apply and the line shows as it is now, to confirm again.
+ *
  * DOCKED (`docked`, D302): the same review, in the dock's foot where the
  * input is — a dialog that is not modal: no scrim, the dock's width (its lines'
  * before and after one above the other below 560 px), no focus of its own
@@ -77,6 +89,8 @@ import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import { uncovered, onUnsettled, shown, hiddenLine, signinRow, WidenGuard, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
+import { dangerCss, band, heading as dangerHeading, card as dangerCard } from '/vendor/agent-danger.js';
+import { DANGER, isDanger, dangerOf, dangerChosen, dangerBody, dangerArmed, dangerText } from '/vendor/agent-danger-words.js';
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipNote, briefShown } from '/vendor/agent-chrome-words.js';
 import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
@@ -101,9 +115,11 @@ export class BxAgentChanges extends LitElement {
     _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
     _picks: { state: true }, // the person's picks of a provider (D280): {n: {provider, pin, item}}
     _pickOpen: { state: true }, // the list of tiles a line could take: {n, loading?, error?, proposed?, choices?, more?} | null
+    _given: { state: true }, // a line that disables or deletes a tile: n → what its person typed, or the tile when they ticked it (D353)
+    _goArmed: { state: true }, _stale: { state: true }, // …its red button armed; what it does changed since it was proposed
   };
 
-  static styles = [chromeCss, css`
+  static styles = [chromeCss, dangerCss, css`
     :host { position: fixed; inset: 0; z-index: 2147483000; display: flex; align-items: center; justify-content: center; }
     .scrim { position: absolute; inset: 0; background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
     .dlg { position: relative; display: flex; flex-direction: column; width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
@@ -171,6 +187,7 @@ export class BxAgentChanges extends LitElement {
     this.set = null; this.person = ''; this.docked = false;
     this._ticks = []; this._view = 'review'; this._step = null; this._busy = false; this._err = ''; this._armed = false;
     this._stopped = ''; this._briefs = []; this._closing = false; this._note = null; this._picks = {}; this._pickOpen = null; this._created = [];
+    this._given = {}; this._goArmed = false; this._stale = false; this._goTimer = 0;
     this._signins = {}; // n → {signin, trust, all}: a start line's own sign-in lines, ticked ("Use my … sign-in", "I trust this tile's source")
     this._widen = new WidenGuard(this); // …a tick held like Apply: the person's own click, a moment after it shows
     this._timer = 0; this._closeTimer = 0;
@@ -185,6 +202,7 @@ export class BxAgentChanges extends LitElement {
     const cs = this.set;
     if ((ch.get('set') || {}).id !== cs.id) { // another set: nothing of the last one's closing, its words, its lines' sign-in answers, what an Apply created
       this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = []; this._applied = false;
+      this._given = {}; this._stale = false; this._goArmed = false; // (a path typed for one set is never another's)
       this._picks = keptPicks(cs); this._pickOpen = null; // its own picks, as kept across signing in again (D280)
     }
     if (cs.state !== 'proposed') { this._picks = {}; this._pickOpen = null; }
@@ -220,7 +238,17 @@ export class BxAgentChanges extends LitElement {
     this._unsub = this.store.subscribe(() => this.requestUpdate());
     this._offSettle = onUnsettled(() => this._arm()); // back in front of the person (their attention, the dock opening): Apply waits again
   }
-  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); clearTimeout(this._closeTimer); if (this._unsub) this._unsub(); this._offSettle?.(); this._offSettle = null; }
+  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); clearTimeout(this._closeTimer); clearTimeout(this._goTimer); if (this._unsub) this._unsub(); this._offSettle?.(); this._offSettle = null; }
+
+  /** the lines of the review that disable or delete a tile and wait for their confirmation (D353): what wears the frame. */
+  _danger() { return this.set && !this.asked && this._view !== 'results' ? dangerOf(this.set) : []; }
+
+  // a line's confirmation typed or ticked: the red button is ready once it matches, armed a moment after — again at every change
+  _give(n, value) { this._given = { ...this._given, [n]: value }; this._rearmGo(); }
+  _rearmGo() {
+    this._goArmed = false; clearTimeout(this._goTimer);
+    if (this.set && dangerArmed(this.set, this._given)) this._goTimer = setTimeout(() => { this._goArmed = true; }, CHOICES.armMs);
+  }
 
   /** stopped: why nothing can be applied now ('' when it can) — xbind's 409, else the state (the asker's agent's, for a request from someone else: only xbind knows it). */
   get stopped() { return this._stopped || (this.asked ? '' : stopRefusal(this.store.state)); }
@@ -231,7 +259,10 @@ export class BxAgentChanges extends LitElement {
       <span><b>${w.title}.</b> ${w.text} ${w.still}</span></div>`;
   }
 
-  _arm() { this._armed = false; clearTimeout(this._timer); this._timer = setTimeout(() => { this._armed = true; }, CHOICES.armMs); }
+  _arm() {
+    this._armed = false; clearTimeout(this._timer); this._timer = setTimeout(() => { this._armed = true; }, CHOICES.armMs);
+    this._rearmGo(); // (the red button waits again too, whenever Apply does)
+  }
 
   _done(verdict, self = false) {
     // a review whose plan was applied here closes as applied, whatever closed it — Esc, its ✕, while it says it is
@@ -333,22 +364,28 @@ export class BxAgentChanges extends LitElement {
     return signinLines(this.set, this._ticks, this._signins);
   }
 
-  async _apply(e, password = '') {
-    if (!e || !e.isTrusted || !this._armed || this._busy || !document.hasFocus() || !uncovered(e.currentTarget)) return;
-    if (!this._ticks.length) return this._reject(e);
+  // danger: the red button's apply — the ticked lines and each line that disables or deletes a tile its person confirmed
+  // (D353); otherwise never such a line, whatever was typed
+  async _apply(e, password = '', danger = false) {
+    if (!e || !e.isTrusted || !(danger ? this._goArmed : this._armed) || this._busy || !document.hasFocus() || !uncovered(e.currentTarget)) return;
+    if (danger && !dangerArmed(this.set, this._given)) return;
+    const items = this.set.items || [];
+    const chosen = danger ? dangerChosen(this.set, this._ticks, this._given) : this._ticks.filter((n) => !isDanger(items[n - 1]));
+    const confirm = danger ? dangerBody(this.set, this._given) : {};
+    if (!chosen.length) return this._reject(e);
     if (this.stopped) return; // "Apply none" ends the set rejected
     this._busy = true; this._err = '';
-    const r = await this.store.apply(this.set.id, this._ticks, password, this._signinTicks(), this.asked ? {} : pickBody(this._picks, this._ticks));
+    const r = await this.store.apply(this.set.id, chosen, password, signinLines(this.set, chosen, this._signins), this.asked ? {} : pickBody(this._picks, chosen), confirm);
     this._busy = false;
     if (r.ok) {
       try { sessionStorage.removeItem(KEEP + this.set.id); sessionStorage.removeItem(PICKS + this.set.id); } catch { /* nothing kept */ }
-      const chosen = this._ticks;
       this._created = createdTiles(r.set, chosen); // opened on the screen once the review closes (D281)
       this._applied = true; // (its results are this review's own: a docked one stays until they are done, D302)
       this.set = r.set; this._view = 'results'; this._step = null;
       // every chosen line applied, nothing left to do here: the results show for a moment and the review closes
-      // itself — the plan's card in the conversation keeps them. A failure stays open until the person closes it
-      if (closesItself(r.set, chosen)) { this._closing = true; this._closeTimer = setTimeout(() => this._done('applied', true), PLAN_CLOSE_MS); }
+      // itself — the plan's card in the conversation keeps them. A failure stays open until the person closes it, and
+      // so does a tile deleted or switched off: where it comes back is said here (D353)
+      if (!danger && closesItself(r.set, chosen)) { this._closing = true; this._closeTimer = setTimeout(() => this._done('applied', true), PLAN_CLOSE_MS); }
       return;
     }
     if (r.stopped) { // never sent again: the reason shows where Apply was, and focus moves to Reject all
@@ -357,10 +394,16 @@ export class BxAgentChanges extends LitElement {
       this.renderRoot.querySelector('button[data-reject]')?.focus();
       return;
     }
-    if (r.stepUp) { this._step = { kind: r.stepUp, error: r.error || '' }; this._arm(); return; }
+    if (r.stepUp) { this._step = { kind: r.stepUp, error: r.error || '', danger }; this._arm(); return; }
     if (r.changed) { // what a line showed changed since (its sign-in, a picked line): nothing was applied — read the set again, say why, wait again
       const fresh = await this.store.changeset(this.set.id);
       if (fresh) this.set = fresh;
+      if (r.danger) { // a line that disables or deletes a tile, described as it is now (D353): read again, confirmed again
+        this._stale = true; this._step = null;
+        const gone = new Set(Array.isArray(r.changed) ? r.changed : []);
+        this._given = Object.fromEntries(Object.entries(this._given).filter(([n]) => !gone.has(Number(n))));
+        this._rearmGo();
+      }
       if (Array.isArray(r.changed)) await this._redescribe(r.changed); // (D280: the picked lines xbind describes otherwise now)
       await this.updateComplete;
     }
@@ -415,7 +458,10 @@ export class BxAgentChanges extends LitElement {
       return;
     }
     if (e.key === 'Escape') { e.preventDefault(); this._done('later'); return; }
-    if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-apply]')) { e.preventDefault(); return; }
+    if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-apply], button[data-danger-go]')) { e.preventDefault(); return; }
+    if (e.key === 'Enter' && this._danger().length && !this._step && this._view === 'review' && e.target instanceof HTMLElement && !e.target.closest('button, input, textarea, select, a, summary, label')) {
+      e.preventDefault(); this._reject(e); return; // a review that disables or deletes a tile: Enter declines (D353)
+    }
     if (e.key !== 'Tab' || this.docked) return; // (docked: no trap — it is the input's place, not a modal)
     const f = [...this.renderRoot.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea')].filter((x) => x.offsetParent !== null);
     if (!f.length) return;
@@ -426,13 +472,16 @@ export class BxAgentChanges extends LitElement {
   render() {
     const cs = this.set;
     if (!cs) return nothing;
+    const danger = this._danger().length > 0;
     return html`<div class="scrim"></div>
-      <div class="dlg" role="dialog" aria-modal=${this.docked ? nothing : 'true'} aria-labelledby="h" data-view=${this._step ? 'stepup' : this._view} @keydown=${this._key}>
+      <div class="dlg ${danger ? 'danger' : ''}" role="dialog" aria-modal=${this.docked ? nothing : 'true'} aria-labelledby="h" data-view=${this._step ? 'stepup' : this._view} ?data-danger=${danger} @keydown=${this._key}>
         <div class="xbar"><bx-icon name="shield"></bx-icon><span data-bar>${cs.plan ? planWords(cs, this._ticks).bar : 'xbin · admin changes'}</span>${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
           ${this.docked && this._view === 'review' && !this._step && !this._busy ? html`<button class="quiet full" data-full @click=${() => this.dispatchEvent(new CustomEvent('bx-agent-full', { detail: { id: cs.id }, bubbles: true, composed: true }))}><bx-icon name="expand"></bx-icon>Open full review</button>` : nothing}
           ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${this._view === 'review' ? 'Close — decide later' : 'Close'}
             title=${this._view === 'review' ? 'Close — decide later' : 'Close'} @click=${() => this._done('later')}><bx-icon name="xmark"></bx-icon></button></div>
+        ${danger ? band('top') : nothing}
         ${this._step ? this._stepUp(cs) : this._view === 'results' ? this._results(cs) : this._review(this._shown())}
+        ${danger ? band('bottom') : nothing}
       </div>`;
   }
 
@@ -466,7 +515,7 @@ export class BxAgentChanges extends LitElement {
         ${picked || (!review && it.picked) ? html`<div class="small pickline" data-picked><span>${PICK.changed(proposedOf(review ? orig : it))}</span>${picked ? html`<button class="link" data-pick-undo ?disabled=${this._busy} @click=${() => this._unpick(it.n)}>${PICK.use}</button>` : nothing}</div>` : nothing}
         ${(it.effects || []).length ? html`<div class="small" data-effects>${[].concat(it.effects).join(' · ')}</div>` : nothing}
         ${review && (notes.needs || notes.neededBy) ? html`<div class="small muted" data-needs>${[notes.needs, notes.neededBy].filter(Boolean).join(' · ')}</div>` : nothing}
-        ${!review && it.result === 'applied' && it.undoByHand ? html`<div class="small muted" data-byhand>${it.undoByHand}.</div>` : nothing}
+        ${!review && dangerText(it) ? html`<div class="small" data-danger-done>${dangerText(it)}</div>` : !review && it.result === 'applied' && it.undoByHand ? html`<div class="small muted" data-byhand>${it.undoByHand}.</div>` : nothing}
         ${it.why ? html`<div class="quote"><span class="ql">Agent's reason — not checked by xbin</span>${hiddenLine(it.why)}<span class="qt">${shown(it.why)}</span></div>` : nothing}
       </div></li>`;
   }
@@ -490,6 +539,7 @@ export class BxAgentChanges extends LitElement {
 
   _review(cs) {
     const w = cs.plan ? planWords(cs, this._ticks) : { ...reviewWords(cs, this._ticks), reject: 'Reject all', ask: null, byHand: [] };
+    if (this._danger().length) return this._dangerReview(cs, w);
     const items = cs.items || [];
     return html`<div class="in">
         <h2 id="h" tabindex="-1">${w.heading}</h2>
@@ -511,6 +561,35 @@ export class BxAgentChanges extends LitElement {
         ${this.stopped ? this._stop() : html`<button class="primary" data-apply aria-disabled=${this._armed && !this._busy ? 'false' : 'true'} @click=${this._apply}>${w.apply}</button>`}</div>`;
   }
 
+  // the review of a plan that disables or deletes a tile (D353): the danger lines first, each with its confirmation; the red
+  // button on the last of them; the plan's other lines after; Decline at the foot's end, the default
+  _dangerReview(cs, w) {
+    const lines = this._danger(), items = cs.items || [];
+    const others = items.filter((it) => !lines.includes(it) && !isDanger(it));
+    const ticked = this._ticks.filter((n) => !isDanger(items[n - 1]));
+    const ready = dangerArmed(cs, this._given), last = lines.filter((it) => !it.blocked).pop();
+    const button = { label: DANGER.button(cs, this._given, ticked.length), ready, armed: this._goArmed, go: (e) => this._apply(e, '', true) };
+    return html`<div class="in">
+        ${dangerHeading(cs, lines)}
+        ${cs.replaces && cs.replaces.line ? html`<div class="banner" data-replaces><bx-icon name="info"></bx-icon><span>${shown(cs.replaces.line)}</span></div>` : nothing}
+        ${cs.title ? html`<div class="quote"><span class="ql">The agent's title — not checked by xbin</span>${hiddenLine(cs.title)}<span class="qt">${shown(cs.title)}</span></div>` : nothing}
+        ${this._stale ? html`<div class="banner bad" role="alert" data-danger-stale><bx-icon name="refresh"></bx-icon><span>${DANGER.stale}</span></div>` : nothing}
+        ${lines.map((it) => dangerCard(it, { given: this._given, set: (n, v) => this._give(n, v), review: true, busy: this._busy, adminTag: lineNotes(cs, it).tag,
+    button: it === last ? button : null }))}
+        <p class="small muted" data-danger-enter>${DANGER.enter}</p>
+        ${others.length ? html`<h3 class="others-h">The other lines of this plan</h3><ul class="items">${others.map((it, i) => this._item(it, i, others.length, true))}</ul>` : nothing}
+        ${w.ask ? this._askRow(w.ask) : nothing}
+        ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
+      </div>
+      ${this._note !== null ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; }, send: (e, note) => this._reject(e, note), label: NOTE.reject, busy: this._busy }) : nothing}
+      <div class="foot"><span class="fw"></span>
+        <button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy}
+          @click=${async () => { this._note = this._note === null ? '' : null; await this.updateComplete; if (this._note !== null) this.renderRoot.querySelector('textarea[data-note]')?.focus(); }}>${NOTE.ask}</button>
+        ${ticked.length && !this.stopped ? html`<button data-apply data-apply-others aria-disabled=${this._armed && !this._busy ? 'false' : 'true'} @click=${(e) => this._apply(e)}>${DANGER.others(ticked.length)}</button>` : nothing}
+        ${this.stopped ? this._stop() : nothing}
+        <button class="primary decline" data-reject data-decline ?disabled=${this._busy} @click=${this._reject}>${DANGER.decline}</button></div>`;
+  }
+
   _askRow(a) {
     return html`<div class="ask" data-ask><span class="fw"><b>${a.text}</b> <span class="small muted">${a.why}</span></span>
       ${a.can && !this.stopped ? html`<button data-ask-admin aria-disabled=${this._armed && !this._busy ? 'false' : 'true'} @click=${this._ask}>${a.button}</button>` : nothing}</div>`;
@@ -528,8 +607,8 @@ export class BxAgentChanges extends LitElement {
       </div></div>
       <div class="foot"><span class="fw"></span>
         <button data-notnow @click=${() => { this._step = null; this._arm(); }}>Not now</button>
-        ${this.stopped ? this._stop() : s.password ? html`<button class="primary" data-apply aria-disabled=${this._armed && !this._busy ? 'false' : 'true'}
-            @click=${(e) => this._apply(e, this.renderRoot.getElementById('pw').value)}>${s.action}</button>`
+        ${this.stopped ? this._stop() : s.password ? html`<button class="primary ${this._step.danger ? 'danger' : ''}" data-apply aria-disabled=${this._armed && !this._busy ? 'false' : 'true'}
+            @click=${(e) => this._apply(e, this.renderRoot.getElementById('pw').value, !!this._step.danger)}>${s.action}</button>`
           : html`<button class="primary" data-signin @click=${() => this._signIn()}>${s.action}</button>`}</div>`;
   }
 

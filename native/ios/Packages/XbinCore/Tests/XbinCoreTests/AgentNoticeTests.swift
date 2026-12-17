@@ -489,6 +489,19 @@ private let shown = AgentShownRequest(id: rid, kind: "call", tile: "apps/notes",
         #expect(category(changeset()) == AgentNotice.changesetReject)
     }
 
+    /// A plan that disables or deletes a tile (D353): its notification
+    /// offers Review only — not Reject either: what is asked is read on the
+    /// full review first; an unknown `danger` word is none.
+    @Test func aDangerPlanIsReviewedOnly() throws {
+        for (word, want) in [("delete", AgentNotice.changesetReview), ("disable", AgentNotice.changesetReview), ("", AgentNotice.changesetReject), ("wipe", AgentNotice.changesetReject)] {
+            let p = PushPayload(ws: "wspush", kind: "agent.changeset", title: "Danger: your agent wants to delete a tile", body: "…", link: "xbin/agent#cs=\(sid)",
+                                collapseID: "agent-changeset:\(sid)",
+                                agent: .object(["v": 1, "changeset": .object(["id": .string(sid), "items": 1, "warned": 0, "plan": true, "asks": false, "danger": .string(word)])]))
+            #expect(category(p) == want, "danger \(word)")
+            #expect(AgentNoticeData(json: p.agent)?.changeset?.danger == (["delete", "disable"].contains(word) ? word : ""))
+        }
+    }
+
     /// Without a passcode, iOS's device authentication asks nothing: Allow
     /// once is never offered; Deny stays.
     @Test func noPasscodeNoAllowOnce() {
