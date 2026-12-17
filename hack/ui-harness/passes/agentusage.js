@@ -65,6 +65,17 @@ async function agentUsage(browser) {
       await usePersonalScreen(page);
       await openTile(page, TILE);
       await page.locator(`.card[data-path="${TILE}"]`).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      // The header asks which snapshot its session reports into as soon as it
+      // knows the session's id — and xbind answers "none" until the session's
+      // sign-in is settled, moments later. An ask that early used to be the
+      // only one: the header stayed empty for good (one run in a loaded whole
+      // harness; a person who opened a session quickly). Forced here: every
+      // such ask is answered "none" until the first turn is over, then a turn
+      // makes the agent report its usage — the header must ask again.
+      let early = true;
+      await page.route(/\/api\/xbin\/agent\/usage\?session=/, (route) => (early
+        ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ key: '', usage: null }) })
+        : route.continue()));
       await fr(page, TILE, (f) => f.open('term'));
       await fr(page, TILE, (f) => f.newAgent());
       await waitSel(page, `${FRAME} bx-agent`, { timeout: 15000 });
@@ -73,6 +84,10 @@ async function agentUsage(browser) {
       await fr(page, TILE, (f) => f.agent().send('hello'));
       await waitFor(page, (t, p) => t.frameFor(p)?.testApi().agent()?.status === 'idle' && !!t.frameFor(p)?.testApi().agent()?.sessionId, TILE, { timeout: 15000, label: 'the first turn ended' });
       const head = page.locator(HEAD);
+      check((await head.locator('[data-usage-meter]').count()) === 0, `${L} while xbind answers "none" for the session, the header shows no meter`);
+      early = false;
+      await fr(page, TILE, (f) => f.agent().send('quota 64'));
+      await waitFor(page, (t, p) => t.frameFor(p)?.testApi().agent()?.status === 'idle', TILE, { timeout: 15000, label: 'the turn that reports usage ended' });
       await head.locator('[data-usage-meter]').waitFor({ timeout: 10000 });
       const plan = await head.locator('[data-usage-plan]').innerText();
       const meter = await head.locator('[data-usage-meter]').innerText();

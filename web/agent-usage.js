@@ -115,7 +115,11 @@ class BxAgentUsage extends LitElement {
   constructor() {
     super();
     this.face = 'row';
-    this._on = () => { this._tick = (this._tick || 0) + 1; };
+    // a change (an agent-usage event, the first load, the minute's tick): a
+    // header whose session has no key yet asks again — xbind answers "none"
+    // until the session's sign-in is settled, moments after its id is known,
+    // and an ask that early was the only one: the header stayed empty
+    this._on = () => { this._tick = (this._tick || 0) + 1; if (this.session && !this._key) this._resolve(); };
   }
 
   connectedCallback() {
@@ -132,15 +136,18 @@ class BxAgentUsage extends LitElement {
   }
 
   updated(changed) {
-    if (changed.has('session') || changed.has('key')) this._resolve();
+    if (!changed.has('session') && !changed.has('key')) return;
+    if (changed.has('session')) this._key = ''; // another session: its own key, asked for below
+    this._resolve();
   }
 
   async _resolve() {
-    if (this.session) {
-      const want = this.session;
-      const k = await sessionKey(want);
-      if (want === this.session) this._key = k;
-    } else this._key = this.key || '';
+    if (!this.session) { this._key = this.key || ''; return; }
+    const want = this.session, gen = (this._gen = (this._gen || 0) + 1);
+    const k = await sessionKey(want);
+    // the newest ask for this session answers; a "none" that was asked earlier and came back later never takes a key away
+    if (want !== this.session || gen !== this._gen || (!k && this._key)) return;
+    this._key = k;
   }
 
   render() {
