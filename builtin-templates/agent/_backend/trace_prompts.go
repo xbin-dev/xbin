@@ -27,7 +27,7 @@ var promptSources = map[string]promptDecl{
 	"tileMCPBlock":     {"tile_tools.go", 632},
 	"sandboxPrompt":    {"sandbox_tools.go", 251},
 	"notesBlock":       {"recall.go", 241},
-	"unwatchedLine":    {"notify.go", 87},
+	"unwatchedLine":    {"notify.go", 90},
 	"projectPromptFor": {"project_gate.go", 314},
 	"coordPromptFor":   {"coord_prompt.go", 75},
 	"coordSystemFor":   {"coord_prompt.go", 89},
