@@ -4,4 +4,6 @@
 build/
 DerivedData/
 .build/
+# (also a link to a build directory elsewhere, e.g. on /dev/shm: never tracked)
+.build
 .swiftpm/
