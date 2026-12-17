@@ -373,6 +373,8 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         // Home's row counts xbind's live tile agents in a demo state too ("idle · 1 tile agent · 5 need you"):
         // none of an earlier test's is left for the words read here
         try await e.server.wsEndTileAgents()
+        // the inbox rows other tests left are things of their own (the demo's requests have no rows): gone, Needs you counts the five
+        try await e.server.inboxDismissLeftovers()
         e.wsDemo("grants")
         e.app.launchArguments += ["-XbinAgentGate", "allow"]
         e.launch()
@@ -383,8 +385,10 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         XCTAssertEqual(e.wsHomeRow.label, "Workspace agent, 5 need you")
         XCTAssertEqual(e.wsHomeRow.value as? String, "idle · 5 need you", "the row keeps its status in words")
         XCTAssertFalse(e.wsHomeRow.staticTexts["5"].exists, "…and has no count badge of its own")
-        // Needs you counts what the app's badge counts (D347/D348): the 5 requests and the inbox's rows
-        XCTAssertGreaterThanOrEqual(Int(e.app.buttons["Needs you"].value as? String ?? "") ?? 0, 5, "Needs you carries the count")
+        // Needs you counts what the app's badge counts (D347/D348): the inbox and Needs you, each thing once — here the 5 requests
+        try await e.server.inboxDismissLeftovers() // (a row an earlier test's turn sent after the first pass)
+        XCTAssertTrue(e.until(30) { (e.app.buttons["Needs you"].value as? String) == "5" },
+                      "Needs you carries the count: \(e.app.buttons["Needs you"].value ?? "")")
 
         e.wsInbox("inbox-request:rq_call")
         let heading = e.element("approval-heading")

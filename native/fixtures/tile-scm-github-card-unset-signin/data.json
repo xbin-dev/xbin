@@ -1,0 +1,22 @@
+{
+ "about": "the scm-github card at its proposed 4 × 4 in a person's own partition before the GitHub App is set up (at the tile's global instance, by a manager there): not signed in, and what shows once it is — in two lines, nothing to tap",
+ "self": "apps/scm-github",
+ "card": "4x4",
+ "routes": {
+  "GET /api/apps/scm-github/api/card": {
+   "json": {
+    "configured": false,
+    "manager": false,
+    "signin": "none",
+    "app": "",
+    "webhooks": "",
+    "healthy": false,
+    "open": 0,
+    "pulls": []
+   }
+  },
+  "GET /api/apps/scm-github/api/page": {
+   "json": {}
+  }
+ }
+}

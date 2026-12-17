@@ -1,0 +1,58 @@
+{
+ "about": "the coding-sandbox template's card at its proposed 4 × 4 in a workspace where its cap:sandboxes grant still waits for an admin: xbind refuses the backend's calls, and the card says so in its own short words over two lines (not xbind's refusal cut on one), with no sandbox of yours yet and New",
+ "self": "apps/coding-sandbox",
+ "card": "4x4",
+ "routes": {
+  "GET /api/apps/coding-sandbox/card": {
+   "json": {
+    "user": "ada",
+    "write": true,
+    "operator": true,
+    "sandboxes": [],
+    "total": 0,
+    "running": 0,
+    "fleet": {
+     "running": 0,
+     "stopped": 0,
+     "failed": 0,
+     "total": 0,
+     "consumers": 0,
+     "building": [],
+     "buildFailed": [],
+     "images": 1
+    },
+    "problem": "tile sandboxes are driven by manager tiles only: the backend of a tile holding cap:sandboxes"
+   }
+  },
+  "GET /api/apps/coding-sandbox/me": {
+   "json": {
+    "user": "ada",
+    "level": "write",
+    "write": true,
+    "operator": false,
+    "self": "apps/coding-sandbox"
+   }
+  },
+  "GET /api/apps/coding-sandbox/sbx/hello": {
+   "json": {
+    "protocol": 1,
+    "images": [],
+    "sizes": [],
+    "egress": [
+     "none"
+    ],
+    "caps": [
+     "exec",
+     "files",
+     "tty"
+    ],
+    "limits": {}
+   }
+  },
+  "GET /api/apps/coding-sandbox/sbx/sandboxes": {
+   "json": {
+    "sandboxes": []
+   }
+  }
+ }
+}

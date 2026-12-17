@@ -38,7 +38,7 @@ function builtInTpl(b, depth) {
     case 'user': return userTpl(b);
     case 'notice': return noticeTpl(b);
     case 'think': return thinkTpl(b);
-    case 'assistant': return assistantTpl(b);
+    case 'assistant': return assistantTpl(b, depth ? undefined : { why: true }); // (a subagent's message is its own run's)
     case 'draft': return draftTpl(b);
     case 'tool': return toolTpl(b, depth, blockTpl);
     case 'agent': return agentTpl(b, depth, blockTpl, { approval: approvalTpl, open: openChild });

@@ -414,12 +414,16 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		return
 	}
 	var res inbox.Result
+	floodWhy := "" // the caller's words when the flood bound stored it quiet (flood.go)
 	accepted := func() {
 		out := map[string]any{"ok": true}
 		if res.Stored { // the row; told only what this tile's own budget and the person's cap for it made of it
 			out["id"], out["level"] = res.ID, res.Told
 			if res.ToldLimited {
 				out["limited"] = true
+			}
+			if floodWhy != "" && res.Told == inbox.Quiet && lvl != inbox.Quiet {
+				out["why"] = floodWhy
 			}
 		}
 		server.WriteJSON(w, http.StatusAccepted, out)
@@ -433,13 +437,15 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	// the tile's budget next: refused calls spend it too, so a tile cannot
 	// probe who reads it without bound. A frontend or terminal (which
 	// notifies only its own person) has a bucket per tile and person: a
-	// reader holding the tile's frame token can't spend the backend's.
+	// reader holding the tile's frame token can't spend the backend's. Past
+	// it, a bounded number more are stored quiet, never pushed (flood.go).
 	budget := tile
 	if self != "" {
 		budget = tile + "\x00" + self
 	}
-	if ok, wait := s.tile.allow(budget); !ok {
-		tooMany(w, wait, "this tile is sending too many notifications; try later")
+	ok, over, wait := s.floodAdmit(budget, s.o.Inbox != nil && !auth.HoldsDelegation(tile))
+	if !ok {
+		tooMany(w, wait, s.floodRefusal())
 		return
 	}
 	if !s.o.CanRead(user, tile) {
@@ -457,8 +463,9 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	// a tile agent session's notify_user, through the door (door.go): it
 	// opens the session and joins its group — the person and the rest were
 	// judged above as its terminal's own POST /notify
-	if d, ok := doorOf(r, p, tile); ok {
-		n.link, grp = "agent/"+d.session, s.sessionGroup(d.session, tile)
+	door, isDoor := doorOf(r, p, tile)
+	if isDoor {
+		n.link, grp = "agent/"+door.session, s.sessionGroup(door.session, tile)
 	}
 	if body.CollapseID != "" {
 		n.collapse = "tile:" + tile + ":" + body.CollapseID
@@ -466,10 +473,17 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	// the row first (D347): kept whether push is on or not; the person's
 	// cap for the tile (a mute is quiet) and the sender's own quiet decide
 	// whether it is pushed — nothing else changes what a phone gets
+	flood := ""
+	if over {
+		flood, floodWhy = s.floodWords(tileBase(tile))
+	}
 	res, n.row, _ = s.addRow(inbox.Note{User: user, Sender: inbox.SenderTile, Tile: tile, Group: grp, Ref: body.CollapseID,
 		Kind: n.kind, Title: title, Body: body.Body, Link: n.link, Level: lvl, Needs: body.Needs, Expires: exp,
-		SourceTitle: tileBase(tile)})
-	if !res.Push || s.o.Inbox != nil && !res.Stored && s.muted(user, tile) {
+		SourceTitle: tileBase(tile), Flood: flood})
+	if isDoor && s.reachedAt(res, lvl) {
+		s.told.mark(door.session) // its turn's end raises no "Agent finished" (turntold.go)
+	}
+	if over || !res.Push || s.o.Inbox != nil && !res.Stored && s.muted(user, tile) {
 		accepted()
 		return
 	}

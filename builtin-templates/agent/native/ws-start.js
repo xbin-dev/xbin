@@ -28,7 +28,7 @@ const has = (name, rev = 1) => { try { return !!native.supports?.(name, rev); } 
  * composer). The view and the starting screen draw through it, so their
  * nodes share keys.
  */
-export const shell = (p) => html`<screen title=${p.title} style="scroll">${p.toolbar ?? nothing}${p.connection ?? nothing}${p.top ?? nothing}${p.err ?? nothing}${p.note ?? nothing}${p.body ?? nothing}${p.after ?? nothing}${p.composer ?? nothing}</screen>`;
+export const shell = (p) => html`<screen title=${p.title} style="scroll" @appear=${p.appear || nothing}>${p.toolbar ?? nothing}${p.connection ?? nothing}${p.top ?? nothing}${p.err ?? nothing}${p.note ?? nothing}${p.body ?? nothing}${p.after ?? nothing}${p.composer ?? nothing}</screen>`;
 
 /** frame(screens, pop, sheets): the view's tree — its nav of screens ({key, tpl}), the sheets over it. */
 export const frame = (screens, pop, sheets = nothing) => html`<nav @pop=${pop || nothing}>${repeat(screens, (s) => s.key, (s) => s.tpl())}</nav>${sheets}`;

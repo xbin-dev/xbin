@@ -124,8 +124,8 @@ struct DefaultMark: View {
 }
 
 /// The workspace's own settings for coding agents, for an admin: the turn
-/// hold's switch (D344) and scheduled jobs' (D346), each shown by an xbind
-/// that has it.
+/// hold's switch (D344), scheduled jobs' (D346) and keeping sessions' model
+/// requests (D354), each shown by an xbind that has it.
 struct WorkspaceAgentsSection: View {
     let model: CodingAgentsModel
 
@@ -146,6 +146,10 @@ struct WorkspaceAgentsSection: View {
                 if let p = model.problems["agent-jobs"], !p.isEmpty {
                     Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger)
                 }
+            }
+            KeepRequestsWorkspaceRow(model: model.keep)
+            if let s = model.keep.said, s.of == "ws", !s.ok {
+                Text(verbatim: s.text).font(.footnote).foregroundStyle(XbinColor.danger)
             }
         } header: {
             Text(verbatim: TileHoldWords.Setting.section)

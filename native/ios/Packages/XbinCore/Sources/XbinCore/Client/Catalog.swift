@@ -176,9 +176,17 @@ public struct TileInfo: Sendable, Hashable, Identifiable {
                   mobile: TileMobile(json: json["mobile"]))
     }
 
-    /// The inner screens the app may open (a native view's routes; none
-    /// for a tile that opens as its web page).
-    public var innerScreens: [TileMobile.InnerScreen] { opensNatively ? (mobile?.screens ?? []) : [] }
+    /// The inner screens the app may open: a native view's routes, or a
+    /// card-alone tile's (``cardAlone``) — its web page's own fragments
+    /// then; none for any other tile.
+    public var innerScreens: [TileMobile.InnerScreen] { opensNatively || cardAlone ? (mobile?.screens ?? []) : [] }
+
+    /// A card without a native view (D350's second round): a card entry
+    /// (`mobile.screen`) and no native entry. Its runtime boots the card
+    /// entry alone, for its card; opening the tile — the card's title bar,
+    /// an `open` action, an inner screen — opens its web page at that
+    /// fragment. (An xbind before this leaves such a card entry out.)
+    public var cardAlone: Bool { nativeEntry == nil && !chrome && !(mobile?.screen ?? "").isEmpty }
 
     /// What to call the tile: its manifest's title (D194), else the last
     /// path segment made readable: `apps/egress-approver` → "Egress approver".

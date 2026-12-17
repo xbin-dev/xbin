@@ -115,14 +115,24 @@ import Testing
         #expect(d.complete && !AgentJobDraft().complete)
         let c = AgentJobRoute.create(d, tile: "apps/crawler", timezone: "UTC")
         let cb = try JSONValue(parsing: try #require(c.body))
-        let cw = try parse(#"{"tile":"apps/crawler","name":"Nightly","cadence":"0 9 * * 1-5","prompt":"Check go.mod.","limitMinutes":30,"timezone":"UTC"}"#)
+        // "Notify me" (D347): a new job's default, failures, preselected — as the web's EMPTY
+        let cw = try parse(#"{"tile":"apps/crawler","name":"Nightly","cadence":"0 9 * * 1-5","prompt":"Check go.mod.","limitMinutes":30,"notify":"failures","timezone":"UTC"}"#)
         #expect(cb == cw)
+        #expect(AgentJobWords.Notify.choices.map(\.0) == ["failures", "always"])
+        #expect(AgentJobWords.Notify.words("always") == "one notification a run, however it ended")
+        #expect(AgentJobWords.Notify.words("failures") == "its agent tells you what it finds; a quiet run tells nobody")
         d.deployment = "dev"
         let db = try JSONValue(parsing: try #require(AgentJobRoute.create(d, tile: "apps/crawler", timezone: "").body))
         #expect(db["deployment"]?.stringValue == "dev")
         // a change sends only what changed; nothing changed is no request
         var e = AgentJobDraft(j)
         #expect(AgentJobRoute.update(j.id, from: j, to: e) == nil && !e.changed(from: j))
+        // a job from before D347 says always: its draft keeps it, and a change of it is sent
+        #expect(e.notify == j.notify)
+        var n = e
+        n.notify = j.notify == "always" ? "failures" : "always"
+        let nb = try JSONValue(parsing: try #require(AgentJobRoute.update(j.id, from: j, to: n)?.body))
+        #expect(nb == ["notify": .string(n.notify)])
         e.limitMinutes = 45
         e.cadence = "@every 8h"
         let u = try #require(AgentJobRoute.update(j.id, from: j, to: e))

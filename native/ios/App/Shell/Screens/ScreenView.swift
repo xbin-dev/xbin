@@ -25,10 +25,23 @@ struct ScreenView: View {
     @State private var confirmDelete = false
     /// An iPhone Duo's vertical bar holds the bar's items (D200).
     @State private var verticalBar = false
+    /// The deleted-tile records the person may see (D351), read while a
+    /// card of the screen stands for a tile no longer here.
+    @State private var deleted: [DeletedTileRecord] = []
 
     private var screen: ScreenInfo? { workspace.home.screen(screenID) }
     /// The person may change it: their own, or an org's they may edit.
     private var editable: Bool { screen.map { $0.kind == .personal || $0.canEdit } ?? false }
+
+    /// The bar's title: the screen's icon (when `icon`), its name in one line
+    /// (narrowed to `scale` before it is cut) and the refreshing mark.
+    private func screenTitle(icon: Bool, scale: CGFloat) -> some View {
+        HStack(spacing: 6) {
+            if icon, let i = screen?.icon { Text(verbatim: i).accessibilityHidden(true) }
+            Text(verbatim: screen?.name ?? "Screen").font(.headline).lineLimit(1).minimumScaleFactor(scale)
+            if let m = workspace.refreshMark { RefreshMark(state: m) }
+        }
+    }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -43,10 +56,12 @@ struct ScreenView: View {
         .trackVerticalBar($verticalBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                HStack(spacing: 6) {
-                    if let icon = screen?.icon { Text(verbatim: icon).accessibilityHidden(true) }
-                    Text(verbatim: screen?.name ?? "Screen").font(.headline).lineLimit(1)
-                    if let m = workspace.refreshMark { RefreshMark(state: m) }
+                // a phone's bar between its buttons holds about ten letters: the
+                // icon goes first, then the name narrows a little, before it is cut
+                ViewThatFits(in: .horizontal) {
+                    screenTitle(icon: true, scale: 1)
+                    screenTitle(icon: false, scale: 1)
+                    screenTitle(icon: false, scale: 0.8)
                 }
             }
             if let s = screen, editable {
@@ -73,6 +88,10 @@ struct ScreenView: View {
         .onChange(of: active) { _, now in if !now, let editor { save(editor) } }
         // The code of the tiles on it, before they are opened (D348; not in Low Data Mode, per Settings).
         .task(id: screen?.tiles ?? []) { if let s = screen { await workspace.preload(s) } }
+        // A card whose tile is gone: why, when the person may know (its deleted record's dates, D351).
+        .task(id: goneCards) { await readDeleted() }
+        // why a card's act did nothing (a link its tile may not open), for a moment
+        .overlay(alignment: .bottom) { CardNoticeBar(notice: CardNotice.shared) }
         .alert("Couldn't save the screen", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -127,7 +146,8 @@ struct ScreenView: View {
                             if cards.isEmpty, editor == nil { empty(s) }
                             ScreenGrid(workspace: workspace, cards: cards, width: geo.size.width, editor: editor,
                                        open: { path, route in workspace.open(.tile(path, fragment: route.isEmpty ? nil : route), in: nav) },
-                                       web: { path, sub, f in workspace.open(.tile(path, sub: sub, fragment: f), in: nav) })
+                                       web: { path, sub, f in workspace.open(.tile(path, sub: sub, fragment: f), in: nav) },
+                                       deleted: deleted)
                             if editor != nil { editFooter(s) }
                         }
                     }
@@ -190,6 +210,22 @@ struct ScreenView: View {
             Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
+    }
+
+    /// The screen's cards whose tile is no longer in the workspace.
+    private var goneCards: [String] {
+        (screen?.cards ?? []).map(\.path).filter { MobileCardKind(path: $0, catalog: workspace.catalog) == .gone }
+    }
+
+    /// Reads the deleted-tile records (`GET /tiles/deleted`): a workspace
+    /// admin's, a manager's, a person's whose partition data one holds —
+    /// anyone else, and an xbind before tile deletes, gets none (the card
+    /// then says only that the tile is no longer here).
+    private func readDeleted() async {
+        guard !goneCards.isEmpty, workspace.catalogLoaded else { return }
+        let json = try? await workspace.auth.json(APIRequest("GET", DeletedTileRecord.route))
+        let records = DeletedTileRecord.list(json)
+        if records != deleted { deleted = records }
     }
 
     @discardableResult

@@ -20,27 +20,33 @@ import XbinRendererModel
 /// (§7.6); the view itself only draws a placeholder. Create the view once
 /// per store (or pass an ``XbinTreeModel`` you keep): the model it builds is
 /// kept for the view's lifetime, with the `send` and services it was given.
+/// Its options follow what it is given each time (a card's kept copy
+/// becoming live in the same view: ``XbinRenderOptions/live``, D350).
 public struct XbinTreeView: View {
     @State private var context: XbinRenderContext
+    private let options: XbinRenderOptions
 
     public init(store: TreeStore, send: @escaping @MainActor (RuntimeCall) -> Void,
                 services: XbinServices = XbinServices(), options: XbinRenderOptions = XbinRenderOptions()) {
         let model = XbinTreeModel(store: store, send: send)
         _context = State(initialValue: XbinRenderContext(model: model, services: services, options: options))
+        self.options = options
     }
 
     public init(model: XbinTreeModel, services: XbinServices = XbinServices(),
                 options: XbinRenderOptions = XbinRenderOptions()) {
         _context = State(initialValue: XbinRenderContext(model: model, services: services, options: options))
+        self.options = options
     }
 
     public var body: some View {
-        RootView(model: context.model, compact: context.options.compact)
+        RootView(model: context.model, compact: options.compact)
             .environment(\.xbin, context)
-            .environment(\.xbinCompact, context.options.compact)
+            .environment(\.xbinCompact, options.compact)
             .environment(\.xbinImages, context.images)
             .modifier(ConfirmHostModifier())
             .tint(XbinColor.tint)
+            .onChange(of: options) { _, now in context.options = now }
     }
 }
 

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -315,7 +318,20 @@ func (fx *projFix) keptSpec(t *testing.T, pid int64) sandboxNew {
 // shows it, and a later recreate without new makes the same again (never the
 // manager's default).
 func TestRecreateWithAnotherSize(t *testing.T) {
-	fx := newProjFix(t)
+	// The manager's create is held while the test reads what the status
+	// says "while it is made": unheld, the sandbox job could make the new
+	// sandbox before that read (the status then named it already — one run
+	// in a loaded tile-check), and the read was of whichever moment won.
+	var hold atomic.Pointer[chan struct{}]
+	wrap := func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if g := hold.Load(); g != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/sbx/sandboxes") {
+				<-*g
+			}
+			h.ServeHTTP(w, r)
+		})
+	}
+	fx := newProjFixWith(t, wrap)
 	fx.sizesSL(t)
 	p := fx.newProject(t, asAlice, map[string]any{"sandbox": map[string]any{"new": map[string]any{"provider": "apps/cs", "egress": "internet"}}})
 	fx.waitRepoReady(t, p.ID)
@@ -345,6 +361,10 @@ func TestRecreateWithAnotherSize(t *testing.T) {
 	}
 	// a sandbox still there: force (the form says it stays), the bigger size
 	large := sandboxNew{Provider: "apps/cs", Image: "base", Size: "large", Egress: "internet"}
+	held := make(chan struct{})
+	hold.Store(&held)
+	release := sync.OnceFunc(func() { hold.Store(nil); close(held) })
+	t.Cleanup(release) // a failure before the release below must not leave the job waiting
 	w := callAs(t, fx.mux, asAlice, "POST", recreate, map[string]any{"new": large, "force": true})
 	if w.Code != 202 {
 		t.Fatalf("recreate with size large: %d %s", w.Code, w.Body)
@@ -358,6 +378,7 @@ func TestRecreateWithAnotherSize(t *testing.T) {
 	if sb := fx.statusSandbox(t, p.ID); sb.Size != "large" || sb.Ref != "" {
 		t.Fatalf("while it is made the status says the settings it waits with: %+v", sb)
 	}
+	release()
 	fx.waitRepoReady(t, p.ID)
 	fx.waitJobsIdle(t, p.ID)
 	second, _ := fx.ag.db.getProject(p.ID)

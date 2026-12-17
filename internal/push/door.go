@@ -168,6 +168,7 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 		ID         string `json:"id"`
 		Level      string `json:"level"`
 		Limited    bool   `json:"limited"`
+		Why        string `json:"why"`
 		Suppressed bool   `json:"suppressed"`
 	}
 	_ = json.Unmarshal(w.buf.Bytes(), &out)
@@ -176,9 +177,10 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 		cut = " (Cut to 80 characters of title and 400 of body.)"
 	}
 	switch {
-	case w.status == http.StatusTooManyRequests:
+	case w.status == http.StatusTooManyRequests: // past the flood bound and its quiet room (flood.go): xbind's words, with the numbers
 		undo()
-		return agenttools.Result{Text: "Not sent: xbin is holding this tile's notifications back for now (too many this hour). Say it in your reply instead."}
+		return agenttools.Result{Text: "Not sent: " + orText(out.Error, "xbin is holding this tile's notifications back for now") +
+			". xbin takes more in " + orText(w.header.Get("Retry-After"), "a few") + " s; say it in your reply instead."}
 	case w.status >= 300:
 		undo()
 		return agenttools.Result{Text: "Not sent: " + orText(out.Error, http.StatusText(w.status)) + "."}
@@ -201,6 +203,8 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 		switch {
 		case why != "":
 			t.WriteString(why + ".")
+		case out.Limited && out.Why != "":
+			t.WriteString(out.Why + ".") // the flood bound (flood.go)
 		case out.Limited:
 			t.WriteString("xbin's budget for this tile's notifications to them is spent for now, so it was stored lower.")
 		default:

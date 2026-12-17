@@ -13,6 +13,7 @@
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ctx, push, secs, clip, cardState, FAMILY_ICON } from './ui.js';
 import { argsShown } from '../model/tool-heads.js';
+import { whyItem } from './why.js'; // an agent message's Why? (D356): o.why on a row of the conversation itself
 
 export const CUT = 1200; // a long result is cut here; the card's ↗ opens all of it
 
@@ -54,7 +55,7 @@ export const copyTpl = (text) => html`<button icon="copy" copy=${text} copyForma
 export const thinkTpl = (b, o) => html`<thinking text=${b.text} ?live=${b.live} seconds=${b.live ? nothing : b.ms ? secs(b.ms) : nothing}
   open=${isOpen(b.id, b.live)} @toggle=${setOpen(b.id)} muted=${m(o)}/>`;
 export const assistantTpl = (b, o) => html`<message role="assistant" markdown text=${b.text} muted=${m(o)}>
-  <actions>${copyTpl(b.text)}</actions></message>`;
+  <actions>${copyTpl(b.text)}${o && o.why ? whyItem(b) : nothing}</actions></message>`;
 // (an answer still being written copies what has arrived)
 export const draftTpl = (b) => html`<message role="assistant" markdown streaming text=${b.text}>
   ${b.text ? html`<actions>${copyTpl(b.text)}</actions>` : nothing}</message>`;

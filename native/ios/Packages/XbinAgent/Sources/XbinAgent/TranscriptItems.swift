@@ -21,6 +21,8 @@ public enum TranscriptItem: Sendable, Hashable, Identifiable {
     /// A sub-agent (D345) whose card no tool call of the log holds: a card
     /// of its own where its first event is.
     case subagent(SubagentCard)
+    /// xbin's own line (`notice`): drawn quiet, as the web's Agent tab does.
+    case notice(NoticeLine)
 
     public var id: String {
         switch self {
@@ -34,6 +36,7 @@ public enum TranscriptItem: Sendable, Hashable, Identifiable {
         case .turnEnd(let x): x.id
         case .gap(let x): x.id
         case .subagent(let x): x.id
+        case .notice(let x): x.id
         }
     }
 }
@@ -284,6 +287,16 @@ public struct TurnDivider: Sendable, Hashable, Identifiable {
 }
 
 /// Events were dropped here (the log's ring outran this client).
+/// A line xbin says in the session (docs/protocol/agents.md → `notice`):
+/// its words, and whether it is information alone (`info`: the person may
+/// hide it by its words, in every later session too — NoticeDismiss).
+public struct NoticeLine: Sendable, Hashable, Identifiable {
+    public let id: String
+    public var text: String
+    public var info: Bool
+    public init(id: String, text: String, info: Bool) { self.id = id; self.text = text; self.info = info }
+}
+
 public struct GapMarker: Sendable, Hashable, Identifiable {
     public let id: String
     /// The last seq before the gap.

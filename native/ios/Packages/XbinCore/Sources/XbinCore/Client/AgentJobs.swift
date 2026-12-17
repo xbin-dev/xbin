@@ -67,6 +67,10 @@ public struct AgentJob: Sendable, Equatable, Identifiable {
     /// "" the tile's default.
     public var deployment: String
     public var limitMinutes: Int
+    /// When its person is told of a run (D347): `failures` (a failed,
+    /// stopped or needs-you run, and what its agent tells them — a new job's
+    /// default) or `always` (every run's end; a job from before D347).
+    public var notify: String
     /// The state as xbind says it (an unknown one reads as off: nothing to run).
     public var stateRaw: String
     /// person | agent | terminal
@@ -97,6 +101,7 @@ public struct AgentJob: Sendable, Equatable, Identifiable {
         model = j["model"]?.stringValue ?? ""
         deployment = j["deployment"]?.stringValue ?? ""
         limitMinutes = Int(j["limitMinutes"]?.intValue ?? 30)
+        notify = j["notify"]?.stringValue ?? "always"
         stateRaw = j["state"]?.stringValue ?? ""
         by = j["by"]?.stringValue ?? ""
         proposedIn = j["proposedIn"]?.stringValue ?? ""
@@ -229,17 +234,19 @@ public struct AgentJobDraft: Sendable, Equatable {
     public var limitMinutes: Int
     public var model: String
     public var prompt: String
+    /// "Notify me" (D347): `failures` (a new job's default, preselected) or `always`.
+    public var notify: String
 
-    /// A new job's fields (the web's EMPTY: weekdays at 09:00, 30 minutes).
+    /// A new job's fields (the web's EMPTY: weekdays at 09:00, 30 minutes, failures).
     public init(name: String = "", cadence: String = "0 9 * * 1-5", timezone: String = "", deployment: String = "", limitMinutes: Int = 30,
-                model: String = "", prompt: String = "") {
+                model: String = "", prompt: String = "", notify: String = "failures") {
         self.name = name; self.cadence = cadence; self.timezone = timezone; self.deployment = deployment
-        self.limitMinutes = limitMinutes; self.model = model; self.prompt = prompt
+        self.limitMinutes = limitMinutes; self.model = model; self.prompt = prompt; self.notify = notify
     }
 
     public init(_ j: AgentJob) {
         self.init(name: j.name, cadence: j.cadence, timezone: j.timezone, deployment: j.deployment, limitMinutes: j.limitMinutes, model: j.model,
-                  prompt: j.prompt)
+                  prompt: j.prompt, notify: j.notify)
     }
 
     static func trim(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -250,7 +257,7 @@ public struct AgentJobDraft: Sendable, Equatable {
     /// The create's body (the web's: name, cadence, prompt, limitMinutes, deployment when set).
     var body: [String: JSONValue] {
         var b: [String: JSONValue] = ["name": .string(Self.trim(name)), "cadence": .string(Self.trim(cadence)), "prompt": .string(prompt),
-                                      "limitMinutes": .int(Int64(limitMinutes > 0 ? limitMinutes : 30))]
+                                      "limitMinutes": .int(Int64(limitMinutes > 0 ? limitMinutes : 30)), "notify": .string(notify)]
         if !Self.trim(deployment).isEmpty { b["deployment"] = .string(Self.trim(deployment)) }
         if !Self.trim(model).isEmpty { b["model"] = .string(Self.trim(model)) }
         return b
@@ -266,6 +273,7 @@ public struct AgentJobDraft: Sendable, Equatable {
         if limitMinutes != j.limitMinutes { p["limitMinutes"] = .int(Int64(limitMinutes)) }
         if model != j.model { p["model"] = .string(model) }
         if prompt != j.prompt { p["prompt"] = .string(prompt) }
+        if notify != j.notify { p["notify"] = .string(notify) }
         return p
     }
 
@@ -318,6 +326,15 @@ public enum AgentJobs {
 /// The words every surface says about a job (the web's agent-jobs.js,
 /// bx-agent-jobs.js, agent-job-card.js).
 public enum AgentJobWords {
+    /// "Notify me" (D347; web/bx-agent-jobs.js NOTIFY): the choice and what each means.
+    public enum Notify {
+        public static let label = "Notify me"
+        public static let choices: [(String, String)] = [("failures", "Failures, and when its agent tells me"), ("always", "Every run’s end")]
+        public static func words(_ v: String) -> String {
+            v == "always" ? "one notification a run, however it ended" : "its agent tells you what it finds; a quiet run tells nobody"
+        }
+    }
+
     // MARK: outcome, state
 
     /// An outcome in words and the tone of its chip ("" neutral, ok, warn, bad).

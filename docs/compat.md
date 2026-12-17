@@ -1238,7 +1238,21 @@ What existing senders and apps see:
   same mutes.
 - **xbind's own pushes** — agent sessions' requests, questions and turn
   ends, scheduled jobs, partition and account notices, the workspace
-  agent's — go out as before; each is also a row.
+  agent's — go out as before; each is also a row. One exception: a tile
+  agent session's turn whose own `notify_user` reached its person at
+  `normal` or `important` ends without xbind's "Agent finished" row and
+  push beside it (one notification for one finish; a turn that ends in an
+  error is still said).
+- **Past its call limit, a tile's notification is kept quiet.** Over 120
+  calls an hour (20 at once) a tile was refused (429: nothing stored or
+  pushed). Now up to 120 more an hour are stored as quiet rows — never
+  pushed, no badge — answered 202 `{level: "quiet", limited: true, why}`;
+  only past those is it refused (429 + `Retry-After`, as before). Nothing
+  a tile got before is taken away: what was refused may now be kept. A
+  tile that retried after `ErrNotifyRateLimited` now gets no error for
+  those (`NotifyUserResult` says `Limited`, `Why`), so it doesn't send them
+  again: they are in the inbox, quiet, not pushed later. An xbind without
+  the inbox refuses past the limit as before.
 - **An old app** ignores the payload's new fields (`id`, `level`, `group`,
   `badge`) and taps open the same links. It gets no new kind of push: the
   clearing push `inbox.clear` goes only to a registration that lists the
@@ -1493,6 +1507,17 @@ What existing senders and apps see:
   `xbin:agent-waits`; an older dock ignores both (it reads only the fields
   it knows), and an older page sends neither: the dock's ⋯ then has no
   Diagnose context.
+- **`GET /whoami` lists `trace/1` and `tile-delete/1`** in `features`,
+  always, after `inbox/1` where the inbox is up — so `features` is now in
+  every answer (additive: a reader that looks for `inbox/1` still finds it
+  or not, as before). The iOS app shows its Diagnose context entries only
+  where `trace/1` is listed, its Delete… and Deleted tiles only where
+  `tile-delete/1` is: against an older xbind it shows none of them.
+- **The workspace agent's native view** tells the app the conversation on
+  screen with `xbin:agent-waits {ids: [], busy, draft, run}` through
+  `xbin.native.agent` (the app reads `run` alone; what waits it reads from
+  xbind). An app from before this refuses the message as a type it doesn't
+  know, which the view ignores; that app's shield has no Diagnose context.
 
 ## The workspace agent's lines that disable or delete a tile (D353)
 

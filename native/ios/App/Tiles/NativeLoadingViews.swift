@@ -3,7 +3,7 @@ import XbinCore
 import XbinRenderer
 
 /// A native tile loading (D348): what the device kept of its view, drawn at
-/// once (taking no taps until the runtime is live), else the spinner; and
+/// once as a still picture (taking no taps until the runtime is live), else the spinner; and
 /// once nothing new has shown for ``NativeTileLifecycle/stuckAfter`` (12 s
 /// over a kept copy) the stuck bar — why, and the web page for this visit
 /// if the person wants it. Nothing opens by itself. SEAM (the control kit:
@@ -58,8 +58,9 @@ private struct KeptTree: View {
     }
 
     var body: some View {
-        // (its own stacks, not the panel's: nothing of a kept copy reaches the window's navigation)
-        XbinTreeView(model: model, options: XbinRenderOptions())
+        // a still picture (D348): what was in front, no stack, column or sheet of its own — a kept split's or nav's own
+        // stack pushed its kept screen onto the panel's, where it outlived the copy without the panel's bar items
+        XbinTreeView(model: model, options: XbinRenderOptions(still: true))
             .allowsHitTesting(false)
             .opacity(0.85)
             // nothing in it acts yet: VoiceOver (and the UI tests) meet the live view's controls, the note says what this is

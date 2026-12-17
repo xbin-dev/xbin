@@ -27,6 +27,9 @@
 #                         loopback forwarder, as through an app tunnel (D204)
 #   XBIN_E2E_ONLY         run only these tests (-only-testing: values, space
 #                         separated, e.g. XbinUITests/XbinE2ETests/test03NativeCounter)
+#   XBIN_E2E_ITERATIONS=N run each selected test N times (-test-iterations):
+#                         a fix for a race is shown under repetition, never by
+#                         one pass alone
 #   XBIN_E2E_RECORD=1     film the simulator for the whole test run (simctl io
 #                         recordVideo, H.264) into $TEST_RUNNER_E2E_DIR/
 #                         recording.mov, its first frame's wall-clock time in
@@ -177,6 +180,11 @@ if [ -n "${udid:-}" ]; then xcrun simctl terminate "$udid" dev.xbin.app >/dev/nu
 
 only=()
 for t in ${XBIN_E2E_ONLY:-}; do only+=("-only-testing:$t"); done
+case ${XBIN_E2E_ITERATIONS:-} in
+  '' | 1) ;;
+  *[!0-9]*) ci_error "XBIN_E2E_ITERATIONS=$XBIN_E2E_ITERATIONS: a count"; exit 2 ;;
+  *) only+=(-test-iterations "$XBIN_E2E_ITERATIONS") ;;
+esac
 rm -rf "$XBIN_CI_OUT/uitests.xcresult"
 status=0
 # "${only[@]+…}": an empty array under set -u is an error in bash 3.2.

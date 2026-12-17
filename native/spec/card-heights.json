@@ -25,6 +25,7 @@
   "tile-calendar-card-small": {"card":"2x3","box":104,"content":104,"fits":true},
   "tile-coding-sandbox-card": {"card":"4x4","box":156,"content":148,"fits":true},
   "tile-coding-sandbox-card-small": {"card":"2x3","box":104,"content":83,"fits":true},
+  "tile-coding-sandbox-card-ungranted": {"card":"4x4","box":156,"content":137,"fits":true},
   "tile-counter-card": {"card":"4xauto","box":364,"content":356,"fits":true},
   "tile-counter-card-small": {"card":"2x3","box":104,"content":102,"fits":true},
   "tile-email-card": {"card":"4x4","box":156,"content":133,"fits":true},
@@ -36,6 +37,7 @@
   "tile-scm-github-card-old-kit": {"card":"4x4","box":156,"content":122,"fits":true},
   "tile-scm-github-card-small": {"card":"2x3","box":104,"content":88,"fits":true},
   "tile-scm-github-card-unset": {"card":"2x2","box":52,"content":22,"fits":true},
+  "tile-scm-github-card-unset-signin": {"card":"4x4","box":156,"content":66,"fits":true},
   "tile-starter-card": {"card":"2x3","box":104,"content":96,"fits":true},
   "tile-starter-card-wide": {"card":"4x4","box":156,"content":112,"fits":true}
  }

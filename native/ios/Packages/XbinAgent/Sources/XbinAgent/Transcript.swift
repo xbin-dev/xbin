@@ -567,6 +567,9 @@ private struct Reducer: Sendable, Hashable {
             state.queue = q.items
         case .subagent(let d): // a sub-agent as xbind follows it (D345): the spawn call's card, else a card of its own
             subagent(&items, e, d)
+        case .notice(let n): // xbin's own line (the web's agent-fold: a block of its own; a run of text ends at it)
+            setCur(&items, box: nil, to: nil)
+            items.append(.notice(NoticeLine(id: "notice\(e.seq)", text: n.text, info: n.info)))
         case .unknown:
             break
         }

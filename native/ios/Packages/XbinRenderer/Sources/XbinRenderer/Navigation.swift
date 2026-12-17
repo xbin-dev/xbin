@@ -21,6 +21,17 @@ struct NavView: View {
     @State private var popped = 0
 
     var body: some View {
+        if cx?.options.still == true {
+            // a kept copy: its top screen, as a picture (XbinRenderOptions.still)
+            if let top = node.children.last {
+                NodeView(node: top).environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: false, inSheet: nav.inSheet))
+            }
+        } else {
+            stack
+        }
+    }
+
+    @ViewBuilder private var stack: some View {
         let screens = node.children
         let keys = screens.map(\.key)
         let path = mainBinding(
@@ -117,8 +128,20 @@ struct SplitView: View {
     @ViewBuilder private func layouts(_ layout: SplitLayout) -> some View {
         let kids = node.children
         let flags = XbinNavFlags(inNavigation: true, pushed: false, inSheet: nav.inSheet)
-        let _ = navTrace("split \(node.key) layout \(layout) width \(String(describing: width)) detail \(SplitState(node).detail)")
-        if layout == .columns {
+        let _ = navTrace("split \(node.key) layout \(layout) width \(String(describing: width)) detail \(SplitState(node).detail)\(cx?.options.still == true ? " still" : "")")
+        if cx?.options.still == true, layout != .stacked {
+            // a kept copy, as a picture (XbinRenderOptions.still): what was in front, no stack or columns of its own
+            if layout == .columns {
+                HStack(spacing: 0) {
+                    NodeView(node: kids[0]).frame(width: 320)
+                    Rectangle().fill(XbinColor.border).frame(width: 1)
+                    NodeView(node: kids[1]).frame(maxWidth: .infinity)
+                }
+                .environment(\.xbinNav, flags)
+            } else {
+                NodeView(node: SplitState(node).detail ? kids[1] : kids[0]).environment(\.xbinNav, flags)
+            }
+        } else if layout == .columns {
             #if canImport(SwiftUI, _version: 8.0.85) // the iOS 27.1 SDK or later (VerticalBar.swift)
             if #available(iOS 27.1, *), verticalBar {
                 // halves (rev 3) too: the arrangement puts one pane each
@@ -668,7 +691,10 @@ struct SheetView: View {
 
     var body: some View {
         let props = SheetProps(node)
-        if props.isDrawer {
+        if cx?.options.still == true && !props.isDrawer {
+            // a kept copy presents nothing (XbinRenderOptions.still)
+            EmptyView()
+        } else if props.isDrawer {
             // A drawer reached here (not laid over a container: the root,
             // a list row) draws itself in place.
             DrawerLayer(node: node)

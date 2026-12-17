@@ -288,6 +288,9 @@ const briefSeed = () => {
   return seedOf({ cards: { 1: cards }, views: { 1: view } });
 };
 
+// the view tells the app the conversation on screen (xbin:agent-waits' run, D355): kept apart where a test counts asks
+const notWaits = (m) => m.type !== 'xbin:agent-waits';
+
 test('the brief: editable, and its one button files the start and asks the app to show it — never an Allow', async () => {
   const r = await run(briefSeed(), [{ snapshot: 'brief' }, { tap: { t: 'button', p: { label: 'Edit' } } }, { snapshot: 'editing' },
     { input: [{ t: 'field', p: { label: 'Goal' } }, 'Export as CSV and XLSX'] }, { tap: { t: 'button', p: { label: 'Save' } } }, { wait: 100 },
@@ -301,7 +304,9 @@ test('the brief: editable, and its one button files the start and asks the app t
   assert.deepEqual(all(find(r.snapshots.editing, { t: 'card', p: { title: 'Brief for Orders’ agent' } }), { t: 'field' }).map((f) => [f.p.label, f.p.kind]), [['Goal', 'multiline'], ['Done when', 'multiline'], ['Leave alone', 'multiline'], ['Check by', 'multiline']]);
   assert.equal(JSON.parse(sent(r, 'PUT', /\/briefs\/4$/)[0].body).goal, 'Export as CSV and XLSX');
   assert.equal(sent(r, 'POST', /\/briefs\/4\/start$/).length, 1);
-  assert.deepEqual(r.asked, [{ type: 'xbin:agent-open-request', id: 'rq-brief-4' }], 'the app opens xbind\'s request by its id');
+  assert.deepEqual(r.asked.filter(notWaits), [{ type: 'xbin:agent-open-request', id: 'rq-brief-4' }], 'the app opens xbind\'s request by its id');
+  // the conversation on screen, told once (D355: the shield's Diagnose context opens on it) — nothing else of the view
+  assert.deepEqual(r.asked.filter((m) => !notWaits(m)), [{ type: 'xbin:agent-waits', ids: [], busy: false, draft: false, run: 1 }]);
   assert.equal(find(r.snapshots.brief, { t: 'composer' }).p.placeholder, W.placeholderBrief);
 });
 
@@ -313,7 +318,7 @@ test('what the view asks of the app\'s chrome: its panels, a redirect\'s hand-of
   const steps = [{ tap: { t: 'button', p: { label: 'Approvals' } } }, { tap: { t: 'button', p: { label: 'What my agent did' } } }, { tap: { t: 'button', p: { label: W.needsYou } } },
     { tap: { t: 'button', p: { label: 'Hand this to Orders’ own agent' } } }];
   const r = await run(seed(), steps);
-  assert.deepEqual(r.asked, [{ type: 'xbin:agent-open', view: 'approvals' }, { type: 'xbin:agent-open', view: 'activity' }, { type: 'xbin:agent-open', view: 'needs' },
+  assert.deepEqual(r.asked.filter(notWaits), [{ type: 'xbin:agent-open', view: 'approvals' }, { type: 'xbin:agent-open', view: 'activity' }, { type: 'xbin:agent-open', view: 'needs' },
     { type: 'xbin:open-session', session: 'new', tile: 'sales/orders', draft: 'change line 40 in export.go' }]);
   // the views the chrome takes (web/agent-chrome-words.js PAGE_VIEWS): never Preferences — those are the app's own
   assert.deepEqual([...VIEWS].sort(), [...PAGE_VIEWS].sort());

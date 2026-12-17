@@ -28,6 +28,11 @@ async function load() {
 }
 
 const word = (s) => (s.state ? STATES[s.state] || s.state : 'unknown');
+
+// problemWords: xbind's refusal while this tile's cap:sandboxes grant waits
+// for a workspace admin, in the card's few words (the web's operations page
+// says where to approve it); any other problem in its own words
+const problemWords = (p) => (/cap:sandboxes/.test(p) ? 'Waits for an admin to approve its cap:sandboxes grant' : p);
 const q = (id) => encodeURIComponent(id);
 
 // power: Start or Stop one sandbox, as the app sends it (a stop asks first:
@@ -66,7 +71,7 @@ function paint() {
   }
   const f = c.fleet;
   if (!c.total && !c.write && !f) {
-    native.cardState({ state: 'empty', text: c.problem || 'No sandbox you may use here yet' });
+    native.cardState({ state: 'empty', text: c.problem ? problemWords(c.problem) : 'No sandbox you may use here yet' });
     widget(html`<stack/>`);
     return;
   }
@@ -76,9 +81,10 @@ function paint() {
     action=${{ open: 'mine' }}/>`;
   const create = c.write ? html`<button style="tinted" size="s" icon="plus" action=${{ open: 'new' }}>New</button>` : nothing;
   // the backend's or the substrate's problem in its words, in the danger tone: one line on a card of
-  // up to 4 rows (a banner doesn't fit a 3-row card beside the counts; the counts open the whole), three on a tall one
+  // up to 3 rows (a banner doesn't fit a 3-row card beside the counts; the counts open the whole), two on
+  // 4 rows, three on a tall one — the first hurdle, the grant an admin approves, in short words
   const problemLine = (lines) => (c.problem ? html`<stack axis="h" gap="xs" align="start"><icon name="error" tone="danger"/>
-    <text style="footnote" tone="danger" lines=${lines}>${c.problem}</text></stack>` : nothing);
+    <text style="footnote" tone="danger" lines=${lines}>${problemWords(c.problem)}</text></stack>` : nothing);
   const first = c.sandboxes[0];
   const STAT = 48, BUTTONS = 30 + GAP;
   if (box.span <= 2) {
@@ -104,16 +110,18 @@ function paint() {
     : html`<grid columns="2" gap="s">${yours}<stat label="Stopped" value=${c.sandboxes.filter((s) => s.state === 'stopped').length}/></grid>`;
   const statH = f && tall ? STAT + 20 : STAT;
   const buttons = c.write;
-  const n = Math.min(c.sandboxes.length, room(box, statH + GAP + (buttons ? BUTTONS : 0) + (c.problem ? (tall ? 60 : 24) : 0)));
+  const pLines = tall ? 3 : box.rows >= 4 ? 2 : 1;
+  const pH = c.problem ? 6 + 18 * pLines : 0;
+  const n = Math.min(c.sandboxes.length, room(box, statH + GAP + (buttons ? BUTTONS : 0) + pH));
   const shown = c.sandboxes.slice(0, n);
   const more = c.total - shown.length;
   // the one to start or stop: the sandbox used last that can be
   const next = c.sandboxes.find((s) => s.state === 'running' || s.state === 'stopped');
   widget(html`<stack gap="s">
     ${stats}
-    ${problemLine(tall ? 3 : 1)}
+    ${problemLine(pLines)}
     ${shown.length ? facts(shown) : !c.total ? html`<text style="footnote" tone="muted">No sandbox of yours here yet</text>` : nothing}
-    ${buttons && room(box, statH + GAP + (c.problem ? (tall ? 60 : 24) : 0)) >= 1 ? html`<stack axis="h" gap="s" align="center">
+    ${buttons && room(box, statH + GAP + pH) >= 1 ? html`<stack axis="h" gap="s" align="center">
       ${next ? power(next) : nothing}${create}<spacer/>
       ${more > 0 && tall ? html`<button style="plain" size="s" action=${{ open: 'mine' }}>${`${more} more`}</button>` : nothing}
     </stack>` : nothing}

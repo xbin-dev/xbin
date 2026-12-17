@@ -40,6 +40,9 @@ final class SceneModel: Identifiable {
     /// Where the agent's view is to go once it shows (D241's router: a
     /// conversation, `s=<id>`); the view takes it and it is cleared.
     var agentAddress: String?
+    /// A tile's Disable…, Delete… or the Deleted tiles screen (D351, D352),
+    /// presented by the window (TileLifecycleSheets).
+    var tileAct: TileAct?
     /// The window is on screen (foreground active or inactive): its
     /// workspace keeps an events socket.
     var isForeground = false
@@ -139,6 +142,17 @@ final class SceneModel: Identifiable {
                 showInbox = true
                 return
             }
+            // a deleted tile's record (`c/tiles/admin/#deleted=<id>`, the inbox's rows of D352): the app's Deleted
+            // tiles screen on it, for someone it shows records to — anyone else gets the admin console's page
+            if case .tile(_, let tile, let fragment) = link, let id = DeletedLink.record(tile: tile, fragment: fragment),
+               TileManage.seesDeleted(w.whoami) {
+                Task {
+                    // the inbox goes first: two sheets in one moment would leave the second unshown
+                    if showInbox { showInbox = false; try? await Task.sleep(nanoseconds: 700_000_000) }
+                    tileAct = .deleted(focus: id)
+                }
+                return
+            }
             // …and so does a link to xbin's page for it (`xbin/agent`).
             if case .page(_, .agent) = link {
                 openAgentFromLink(w)
@@ -203,7 +217,9 @@ final class SceneModel: Identifiable {
                 showAgent = false
                 w.open(.agent(cwd: w.sessions.first { $0.id == id }?.cwd, session: id), in: nav(for: w))
             case .conversation(let id):
-                agentAddress = "s=" + id
+                // the view's own address for a notification's conversation (D347: `c=<id>`): shown as a pick in
+                // its switcher shows it, its list read again when it doesn't hold it, said when it is gone
+                agentAddress = "c=" + id
                 openAgent()
                 AgentNotifications.shared.seen(conversation: id, in: w)
             case .needs:

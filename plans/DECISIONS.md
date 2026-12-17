@@ -5997,6 +5997,26 @@ here: cut from the old end, never reword.
     dialogs for a bulk dismiss (Undo instead); counts recomputed in the
     client.
 
+  - **After the real-model run (2026-12-17).** *Each thing once:* the
+    door marks a session when its `notify_user` reached its person at
+    normal or important (stored and pushable); the session's next
+    `end_turn` then raises no automatic "Agent finished" row. A turn that
+    ends in an error is still said; a notify that was quiet, lowered,
+    muted or refused marks nothing. Rejected: a born-read row (still two
+    rows for one finish); suppressing errors. *The flood bound:* past a
+    tile's budget (20 at once, 120 an hour), up to 120 more an hour are
+    stored quiet — unpushed, `needs` dropped, `limited`, with the why —
+    and the caller is told so; past both, 429 with words that say it was
+    not stored. Without an inbox, and for the workspace agent's notices,
+    refused as before. (The bound on probing who reads a tile rises to 140
+    at once, 240 an hour: accepted.) Rejected: collapsing past the bound;
+    one bigger bucket, which would push more. *An empty answer:* no text,
+    no tool call and no usage is a failed call in the template's engine,
+    retried like a stall, then said in words that name the model, the
+    provider and the attempts; an empty answer that carries usage is the
+    model's and is taken once. The connector stays a byte relay (it would
+    have to hold its 200 or inject an error event into every client's
+    stream).
 - **D348 — Mobile screens are their own kind, and every screen may carry
   an emoji** (2026-12-16; the owner: "iOS screens should be separate from
   web screens (after build when I open my app the screens list should be
@@ -6109,6 +6129,29 @@ here: cut from the old end, never reword.
     back to its web page by itself (hard failures only). Kept cards, the
     store and the Home snapshot are per workspace and per person on the
     device, out of backups.
+  - **The app, second round (2026-12-17).** *Cards:* the text scale is
+    the system's body size at the reader's setting ÷ 17, and the grid
+    places cards in whole 44-pt rows grown by it (a point of slack
+    forgiven, so 200.24 pt is four rows); an `auto` card is measured at
+    its ideal height and takes whole rows up to its bound; shipped cards
+    keep fixed proposals and say in their empty and setup states what
+    will show (`auto` would force full width on an iPad and make the grid
+    jump as data changes); one tree per card for its life, the runtime's
+    adopted into it by key; a kept view with a split or nav is drawn as a
+    still picture (a kept split's own stack pushed its detail onto the
+    panel's and outlived the copy); the runtime pool holds 12 on an iPad
+    and 6 on a phone; a refused link says why in a line. *Debugger:* the
+    app has the entries, a compact native sheet and Why?; the graph and
+    the 3D views are the web debugger in a signed-in web view; Why? on a
+    template conversation's message is the template's own native screen,
+    not the app's sheet through the agent bridge; the app and the
+    template say the web debugger's words, held by a test. *Lifecycle:*
+    the app deletes, restores, postpones and wipes with the web's words
+    and gates; the recovery archive stays a download on the web.
+    *Open (the owner's):* whether a full-width `auto` card's last row may
+    be partial (it changes the app, the web editor and the docs
+    together); most shipped cards lay out against the person's box, not
+    the grown height at large text.
   - **The shipped tiles' cards, as built.** Every shipped tile a person
     acts on from a phone has a card entry, which boots alone for the card
     and is also loaded by the tile's native entry. One small per-person

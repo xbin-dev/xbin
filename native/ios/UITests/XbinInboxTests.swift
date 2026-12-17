@@ -388,6 +388,26 @@ extension E2E {
 extension E2EServer {
     struct InboxJob: Sendable { let id: String; let name: String }
 
+    /// Dismisses the e2e account's live inbox rows other tests left on this
+    /// xbind (finished turns, tile agents' ends, notices — each a thing of
+    /// its own, which Home's Needs you rightly counts: D347's badge, each
+    /// thing once), all but those whose link is in `keeping`: Needs you then
+    /// counts only what the test made. An xbind without the inbox: nothing.
+    func inboxDismissLeftovers(keeping: Set<String> = []) async throws {
+        guard let data = try? await send("GET", "/api/xbin/notifications?view=inbox&limit=500"),
+              let o = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let ids = (o["items"] as? [[String: Any]] ?? []).compactMap { r -> String? in
+            keeping.contains(r["link"] as? String ?? "") ? nil : r["id"] as? String
+        }
+        if !ids.isEmpty { _ = try await send("POST", "/api/xbin/notifications/dismiss", json: ["ids": ids]) }
+    }
+
+    /// Whether the e2e account's inbox holds a live row linking to `link`.
+    func inboxHasRow(link: String) async throws -> Bool {
+        let o = try JSONSerialization.jsonObject(with: await send("GET", "/api/xbin/notifications?view=inbox&limit=500")) as? [String: Any]
+        return (o?["items"] as? [[String: Any]] ?? []).contains { $0["link"] as? String == link }
+    }
+
     /// A clean inbox: every live row dismissed, no caps (quiet hours kept off).
     func inboxPrepare() async throws {
         let who = (try JSONSerialization.jsonObject(with: await send("GET", "/api/xbin/whoami")) as? [String: Any]) ?? [:]

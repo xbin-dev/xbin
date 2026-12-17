@@ -446,8 +446,10 @@ level; nothing else:
 It is the session's own `POST /notify` — what `curl` with its terminal's
 `XBIN_TOKEN` could send, served in-process as that token
 ([devices.md](/docs/protocol/devices.md) §Push notifications): only the
-session's person, only while they may read the tile; the tile's call limit
-(120 an hour for its terminals, per person), its deployment (a non-primary
+session's person, only while they may read the tile; the tile's flood
+bound (for its terminals, per person: 20 at once and 120 an hour as asked,
+then up to 120 more an hour kept quiet, then refused — protocol/notifications.md
+§Budgets), its deployment (a non-primary
 one never notifies) and the person's cap for the tile (they can hold it to
 normal, quiet or off) all apply as there. Offered to every session that
 holds the tile API — every coding agent, sub-agents and scheduled runs
@@ -460,10 +462,18 @@ per person. Over a budget the call goes `quiet` — over an important one,
 `normal` — and the answer says which budget, with its numbers. A call xbind
 refused costs nothing.
 
+**One finish, one notification.** A turn whose `notify_user` reached the
+person at `normal` or `important` raises no automatic "Agent finished" row
+of xbind's beside it when it ends: the agent's own opens the same session.
+One that went `quiet` (asked so, or lowered by a budget or the person's
+cap) or was not sent leaves xbind's as before, and a turn that ends in an
+error or another stop reason is still said.
+
 **The answer** says what was sent: `Sent to <person> as <level>.` or `Kept
 in <person>'s inbox as quiet…` — then, when the level is lower than asked,
-why (this budget, xbind's budget for the tile, or the person's settings) —
-or `Not sent: <why>`. Its structured content: `{sentTo, level, asked, ref}`.
+why (this budget, xbind's flood bound or budget for the tile — in xbind's
+words with its numbers — or the person's settings) — or `Not sent: <why>`
+(past the flood bound: xbind's words and when it takes more). Its structured content: `{sentTo, level, asked, ref}`.
 
 The server's instructions carry one sentence: use it while the person is
 not watching, a few an hour, never for progress, questions or the end of a

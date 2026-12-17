@@ -1,0 +1,110 @@
+import Observation
+import SwiftUI
+import XbinAgent
+import XbinCore
+import XbinRenderer
+
+/// xbin's own lines at the top of a tile agent session (docs/protocol/agents.md
+/// → `notice`): drawn as the web's Agent tab draws them, a quiet line; one
+/// that is information alone (`info`) has a small × — "Don't show this
+/// again" — that hides it by its words, here and in every later session, on
+/// every device: the person's `dismissed` pref, kind `notices`, written
+/// read-modify-write so every other kind and unknown key stays
+/// (NoticeDismiss: the web's bx-dismiss.js rules — the key, the newest 100,
+/// 180 days, renewed once 30 days old while still said). A hidden line keeps
+/// its row, empty, so the transcript doesn't move.
+@MainActor
+@Observable
+final class NoticeDismissals {
+    private static var stores: [String: NoticeDismissals] = [:]
+    static func of(_ w: WorkspaceModel) -> NoticeDismissals {
+        if let s = stores[w.id] { return s }
+        let s = NoticeDismissals(workspace: w)
+        stores[w.id] = s
+        return s
+    }
+
+    let workspace: WorkspaceModel
+    /// The stored value (nil: not read yet — nothing hidden, nothing pruned).
+    private(set) var value: XbinCore.JSONValue?
+    @ObservationIgnored private var loading = false
+    @ObservationIgnored private var renewed: Set<String> = []
+    @ObservationIgnored private var chain: Task<Void, Never>?
+
+    private init(workspace: WorkspaceModel) { self.workspace = workspace }
+
+    func load() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        if let v = await read() { value = v }
+    }
+
+    private func read() async -> XbinCore.JSONValue? {
+        guard let r = try? await workspace.auth.send(APIRequest("GET", NoticeDismiss.path)) else { return nil }
+        if r.status == 404 { return .object(NoticeDismiss.normalize(nil)) }
+        guard r.isSuccess else { return nil }
+        return .object(NoticeDismiss.normalize(try? r.json()))
+    }
+
+    func hidden(_ key: String) -> Bool { NoticeDismiss.isDismissed(value, key) }
+
+    /// The × : the line's words dismissed, stored one change at a time.
+    func dismiss(_ key: String) { change { NoticeDismiss.dismiss($0, key: key, at: Date()) } }
+
+    /// A dismissal applied here and due for renewal is renewed, once a page.
+    func applied(_ key: String) {
+        guard hidden(key), !renewed.contains(key), NoticeDismiss.stale(value, key: key, now: Date()) else { return }
+        renewed.insert(key)
+        change { NoticeDismiss.isDismissed($0, key) ? NoticeDismiss.dismiss($0, key: key, at: Date()) : ($0 ?? .object(NoticeDismiss.normalize(nil))) }
+    }
+
+    /// Read, change, write — after the change before it; shown at once.
+    private func change(_ f: @escaping @MainActor (XbinCore.JSONValue?) -> XbinCore.JSONValue) {
+        value = f(value)
+        let before = chain
+        chain = Task { [weak self] in
+            await before?.value
+            guard let self, let cur = await self.read() else { return }
+            let next = f(cur)
+            if let r = try? await self.workspace.auth.send(NoticeDismiss.write(next)), r.isSuccess || r.status == 404 {
+                self.value = next
+            } else {
+                self.value = cur // not stored: shown again, never hidden here and kept nowhere
+            }
+        }
+    }
+}
+
+/// One notice row.
+struct AgentNoticeRow: View {
+    let workspace: WorkspaceModel
+    let notice: NoticeLine
+
+    var body: some View {
+        let store = NoticeDismissals.of(workspace)
+        let key = NoticeDismiss.offer(text: notice.text, info: notice.info)
+        if let key, store.hidden(key) {
+            Color.clear.frame(height: 0).onAppear { store.applied(key) }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: XbinGlyphs.symbol("info")).font(.caption).foregroundStyle(XbinColor.muted)
+                Text(verbatim: notice.text).font(.footnote).foregroundStyle(XbinColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let key {
+                    Button { store.dismiss(key) } label: { Image(systemName: "xmark").font(.caption2.weight(.semibold)) }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(XbinColor.muted)
+                        .accessibilityLabel(NoticeDismiss.label)
+                        .accessibilityHint(NoticeDismiss.title)
+                        .accessibilityIdentifier("agent-notice-dismiss")
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("agent-notice")
+            .task { await store.load() }
+        }
+    }
+}

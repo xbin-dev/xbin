@@ -97,6 +97,8 @@ struct CodingAgentsView: View {
                 }
             }
             if !rows.isEmpty { SubagentsSection(model: model) }
+            // what coding agents send their models, kept for Diagnose context (D354)
+            KeepRequestsSection(model: model.keep)
             Section {
                 Button { router.open(.signIns(nil)) } label: {
                     SettingsLinkLabel(title: CodingAgents.Words.signinsTitle, symbol: "person.badge.key", count: signInsNeedingYou)
@@ -107,7 +109,7 @@ struct CodingAgentsView: View {
             // the person's scheduled jobs across tiles (D346)
             PersonJobsSection(workspace: model.workspace)
             // an admin's: the workspace's own settings for coding agents (D344, D346)
-            if model.turnHold != nil || model.jobsSwitch != nil { WorkspaceAgentsSection(model: model) }
+            if model.turnHold != nil || model.jobsSwitch != nil || model.keep.adminKeep != nil { WorkspaceAgentsSection(model: model) }
         }
         .concreteBackground()
         .navigationTitle(CodingAgents.Words.title)

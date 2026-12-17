@@ -405,8 +405,10 @@ paint();
   you need not branch on it.
 - **Keep it cheap.** The app may run your runtime just for the card while
   the tile is closed, and stop it when the card scrolls away; it shows the
-  last widget it received meanwhile, marked as a kept copy, taking no taps
-  until the runtime runs again. Render the widget from state you
+  last widget it received meanwhile — a kept copy, whose title bar carries
+  the working mark while the runtime comes up behind it and "kept" while
+  nothing does — and its controls wait for the runtime (a kit card's
+  actions don't, §The control kit). Render the widget from state you
   already have, at once: a tile that has sent no widget a few seconds
   after its first render is taken to have none — its card is the standard
   one, and the app doesn't start the tile just for its card again for a
@@ -484,9 +486,11 @@ panel at their route — `xbin://<workspace>/c/<tile>#<route>` does the
 same. A runtime the app starts for a card boots the card entry; opening the
 tile imports the full entry into that same runtime. The app keeps what each
 card and each opened route last showed and draws it at once next time,
-marked as a kept copy, while the runtime starts underneath (a view with a
-`split` or `tabs` is not drawn from its copy: their columns and tabs belong
-to the window's bars); a kept kit card still runs its actions (§Actions). A screen's Edit mode offers **Edit on
+marked as a kept copy, while the runtime starts underneath — a still
+picture of what was in front (a `split`'s front column, or both columns
+side by side at a regular width; a `nav`'s top screen), with no navigation
+of its own: nothing is pushed or presented until the live view takes over;
+a kept kit card still runs its actions (§Actions). A screen's Edit mode offers **Edit on
 the web**: the web's editor of that screen, `/xbin/mobile#<screen>`, opened
 signed in.
 
@@ -521,10 +525,10 @@ sizes are points.
 | | |
 |---|---|
 | Columns | `cols = max(4, floor(width / 96))`, rounded down to an even number, at most 12 — 4 on a 390 pt phone, 6 on a 744 pt iPad mini, 8 on an 820 pt iPad, 12 in landscape. Each column is `(width − 2·8 − (cols − 1)·8) / cols` wide: 87.5 pt on a phone, 93.5 on an iPad |
-| Rows | 44 pt; a card is 1–8 rows, or `"auto"` |
+| Rows | 44 pt; a card is 1–8 rows, or `"auto"`. A larger text size grows every card by whole rows (its height times the text scale, rounded up past a point's slack — a 2 × 3 card's 148 points at xxxLarge are 200.2, 4 rows: `grownRows` of §Cards), past 8 when the text asks — the cards keep their order and the grid flows them anew |
 | Gaps, margins | 8 pt between columns and rows; 8 pt at the screen's edges |
 | A card's box | `span·col + (span − 1)·8` wide, `rows·44 + (rows − 1)·8` tall; a span wider than the screen is its width. A 2 × 3 card on a phone is 183 × 148 |
-| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8; the app draws it at 8 rows for now — the box it tells the tile — and doesn't yet shrink it to its content |
+| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 (grown with the text at a large size). The box the tile is told is that bound (8 rows); the app and the editor measure what the card draws and size the card to it in whole rows, so it ends within a row of its content (no band the size of its bound) |
 | Flow | in order, never reordered: each card goes to the first place at or after the card before it — along that row, then the next row from its left — where its span and rows are free. A hole a card can't fill stays a hole |
 
 **The card** is drawn by the app (and the editor), never by the tile:
@@ -544,8 +548,9 @@ sizes are points.
   to load: the title bar over one line, the tile's status message (its
   glyph and colour for `warn` and `error`), else "Building…" or
   "Starting…", else (the editor's words) what a tap does, "Opens its web
-  page". Its default size is 2 × 2; a tile with native code starts at
-  2 × 3, and a tile's `card` proposal wins over both.
+  page." — in the app "Opens the tile." for a tile that opens as its
+  native view, which a tap opens. Its default size is 2 × 2; a tile with
+  native code starts at 2 × 3, and a tile's `card` proposal wins over both.
 - in the app, a card whose tile is **switched off** in the workspace
   (`disabled` or `hidden`, D351) stays where it was placed, as a static
   card: its name, and the web editor's words, "Switched off (disabled): an
@@ -553,7 +558,12 @@ sizes are points.
   opens nothing; the app lists the tile nowhere else, and its pickers don't
   offer it. A tile **no longer in the workspace** (deleted, or not shared
   with the person) says "No longer in this workspace, or not shared with
-  you." Either card comes back as it was when its tile does.
+  you." — or, where the person may see the tile's deleted record (`GET
+  /api/xbin/tiles/deleted`: a workspace admin, a manager recorded when it
+  was deleted, a person whose own data it holds), as the web editor says
+  it: "No longer in this workspace: deleted on Wed 23 Dec 2026; it can be
+  restored until Wed 30 Dec 2026." (no restore date while its wipe runs).
+  Either card comes back as it was when its tile does.
 - corners 2 pt (Base Two), a 1 pt border; no icon plate, no path, no
   "native" chip.
 
@@ -844,7 +854,16 @@ while the tile's runtime starts behind it. Two calls make that seamless:
   an unchanged card changes nothing on screen. Call it once, after the
   first render that shows what your backend said (a kept answer from the
   store is real data too). A tile that never calls it is shown at its
-  first tree, as before.
+  first tree, as before — matched by key the same way. The app keeps a
+  ready-saying tile's card only from its `ready()` on (what it renders
+  before is never kept over a good copy), and a tile that drew its card and
+  doesn't say `ready()` within 20 seconds is shown all the same and no
+  longer waited for.
+- While the app brings a kept card up to date this way, the card's title
+  bar carries the one working mark (and says "refreshing" to VoiceOver);
+  nothing else on the card moves until the new tree is in. A card no
+  runtime is refreshing (the app's room for runtimes is taken, the
+  workspace can't be reached) says "kept" there instead.
 - **`cachedApi(path)`** (`/vendor/bx-kit.js`) is `selfApi` through your
   store: it keeps `{etag, body}` per path, sends `If-None-Match` with the
   kept ETag, and answers `{data, etag, unchanged}` — `unchanged: true` on a
@@ -1557,6 +1576,9 @@ await xbin.native.agent({ type: 'xbin:agent-open-request', id });       // an ap
 await xbin.native.agent({ type: 'xbin:agent-open-changeset', id });     // an admin change set
 await xbin.native.agent({ type: 'xbin:open-session', session, tile });  // one of the person's sessions
 await xbin.native.agent({ type: 'xbin:agent-open', view: 'approvals' }); // needs | approvals | activity
+// the conversation on screen (its run id), for the app's own Diagnose context (D355), and the debugger itself
+await xbin.native.agent({ type: 'xbin:agent-waits', ids: [], busy: false, draft: false, run });
+await xbin.native.agent({ type: 'xbin:agent-trace', run, at, view });     // or {session}: a tile agent's
 // …and hear what the chrome says: what the agent was opened about
 xbin.native.on('agent', (m) => { if (m.type === 'xbin:agent-context') about = m.tile ?? m.screen; });
 ```
@@ -1568,7 +1590,11 @@ then shows from xbind, and no message approves, denies, resumes or changes
 a preference — or opens Preferences, where the agent's reach widens: only
 views that change nothing open for a message. A new session's `draft`
 (`session: "new"`) is shown labelled as the view's suggestion, never as the
-person's own words, and waits unsent.
+person's own words, and waits unsent. Of `xbin:agent-waits` the app reads
+only `run` — the conversation its shield's **Diagnose context** opens on, the
+view's own page in debug mode (`#debug&trace=<run>`) full screen; what waits
+it reads from xbind itself. `xbin:agent-trace` only shows: a conversation's
+debugger (`run`), or xbind's on a tile agent's session (`session`).
 
 **For that one tile, the composer** (D241) labels its `replies` "Suggested
 by your agent — tap to edit, then send" (fill the composer on `@reply`;

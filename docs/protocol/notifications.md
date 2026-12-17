@@ -18,7 +18,7 @@ is on or not and whether they have a device or not:
 |---|---|---|
 | `tile` | a tile's `POST /notify` (a backend, a frontend for its own person, a person's partition) — everything the agent template sends, its model's `notify_user` too | `c/<tile>/<tile-relative link>` |
 | `tile` | a tile agent session's `notify_user` through the door (D347; [agent-tools.md](/docs/agent-tools.md#notify_user)): that session's terminal's own `POST /notify`, to its person, kind `tile.notify`, in the session's group | `agent/<session>` |
-| `xbin` | an agent session's permission request or question still unanswered 3 s later (`needs`), and its turn's end (kinds `agent.permission`, `agent.question`, `agent.turn`) | `agent/<session>` |
+| `xbin` | an agent session's permission request or question still unanswered 3 s later (`needs`), and its turn's end (kinds `agent.permission`, `agent.question`, `agent.turn`) — not the end (`end_turn`) of a turn whose own `notify_user` reached the person at `normal` or `important`: that row opens the same session, so one thing is said once (one that went `quiet` — asked so, lowered by a budget or the person's cap — or was refused leaves it as before; a turn that ends in an error or another stop reason is still said) | `agent/<session>` |
 | `xbin` | a scheduled job's run: its end — every run's on `notify: always`, a failed or stopped one's (and one that waited) on `failures` — or that its agent waits (`needs`); a job switched off (kind `agent.turn`) | `agent/<session>`, or `agent-jobs/<job>` for a run without a session |
 | `xbin` | xbind's partition and account notices (`tile.partition-*`, `account.credential`) and an imported tile's update notices — these ignore the person's caps, as they ignored a mute | `xbin/partitions`, `c/<tile>/` |
 | `wsagent` | the person's workspace agent: a request or change set that waits (`agent.approval`, `agent.changeset`, `needs`), its question and its report (`agent.ask`, `agent.done`), in xbind's words | `xbin/agent#r=<id>`, `#cs=<id>`, `#c=<conversation>` |
@@ -156,7 +156,8 @@ already understand every form:
 | `agent/<session>` | `?tile=<row.tile>&session=<session>` (the row's `tile` is the session's) | `xbin://<ws>/agent/<session>` |
 | `xbin/agent#r=<id>` (`#cs=`, `#needs`) | the workspace agent's dock on the request, the change set or Needs you; else `/xbin/agent#…` | `xbin://<ws>/xbin/agent#…` |
 | `xbin/agent#c=<conversation>` | the dock on that conversation — opened, the agent's page told once its frame has loaded (`xbin:agent-conversation`, [delegation.md](/docs/protocol/delegation.md) §The chrome); else `/xbin/agent#c=<conversation>`, which does the same | `xbin://<ws>/xbin/agent#c=…`: the native view's address `c=<id>` |
-| `xbin/partitions` | `/xbin/partitions`, at the card of the row's `tile` when it names one (`#tile=<tile>`) | `xbin://<ws>/xbin/partitions` |
+| `xbin/partitions` | `/xbin/partitions`, at the card of the row's `tile` when it names one (`#tile=<tile>`) | `xbin://<ws>/xbin/partitions` (at the row's `tile` too) |
+| `c/tiles/admin/#deleted=<id>` (a deleted tile's rows, D352) | the admin console's Deleted tiles, at that record | the app's own Deleted tiles on that record, for an admin or a manager; else the admin console's page |
 | `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | `xbin://<ws>/agent-jobs/<job>`: the tile's Scheduled tool on that job |
 | `xbin/inbox` | `/xbin/inbox` | `xbin://<ws>/xbin/inbox`: Needs you's Notifications |
 
@@ -259,6 +260,25 @@ when. **A sender learns only about its own budget**: `POST /notify`'s answer
 gives the level its own budgets and the person's cap for it allow, with
 `limited` when its own budget lowered it — never that the person-wide
 important budget did, which would tell it what others send.
+
+**The flood bound.** Before the rows, the push plane bounds a tile's `POST
+/notify` calls ([devices.md](/docs/protocol/devices.md) §Push
+notifications): 20 at once and 120 an hour per tile — a frontend's or
+terminal's per tile and person — go as asked. Past that a notification is
+**not lost**: up to 120 more an hour (120 at once) are stored as **quiet**
+rows — never pushed, no pop-up, the badge doesn't move, `needs` dropped —
+marked `limited`, with `asked` and the `why` "Stored as quiet: ‹tile› sent
+more notifications than xbin pushes from one tile (20 at once, 120 an
+hour); past that they are kept here without a push." Its sender is told
+`{level: "quiet", limited: true, why}`, `why` in xbind's words with the
+numbers (a `quiet` it asked is stored as asked, with nothing to say). Past
+both the call is refused: `429` + `Retry-After`, its `error` saying it was
+refused and not stored, with the numbers. The 120 is the quiet budget of
+one source above, so what a tile keeps in an inbox past its bucket never
+outgrows what the inbox keeps of one source before folding the rest into
+"N more" (and one tile's burst, ≤ 131 rows, stays inside the person's 300).
+Without an inbox nothing can be kept quiet: such an xbind refuses past the
+20/120 as before; the person's workspace agent's notices too.
 
 ## The event
 

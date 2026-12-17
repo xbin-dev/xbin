@@ -364,14 +364,20 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         let e = try E2E(self)
         let run = try await e.server.wsPrepare("E2E needs you")
         let ref = try await e.server.wsFileNoteRequest(run, note: "from the inbox")
+        // what other tests left goes — all but the request's own row: Needs you must count the request once though its
+        // row and the agent's Needs you both stand for it (InboxBadge)
+        let own: Set<String> = ["xbin/agent#r=\(ref)"]
+        try await e.server.inboxDismissLeftovers(keeping: own)
         e.launch()
         e.ensureWorkspace()
         e.goHome()
         let needs = e.app.buttons["Needs you"]
         e.expect(needs, 60, "Home's Needs you row")
-        // Home's Needs you counts what the app's badge counts (D347/D348): the request, and the inbox's rows
-        // other checks on this xbind left — at least the one request
-        XCTAssertTrue(e.until(30) { (Int(needs.value as? String ?? "") ?? 0) >= 1 }, "it counts the request: \(needs.value ?? "")")
+        // the request's row is there (written after xbind's 3 s grace), so the count below proves it is counted once
+        let server = e.server
+        await e.eventually("the request's inbox row", timeout: 30) { try await server.inboxHasRow(link: "xbin/agent#r=\(ref)") }
+        try await e.server.inboxDismissLeftovers(keeping: own) // (a row an earlier test's turn sent after the first pass)
+        XCTAssertTrue(e.until(30) { (needs.value as? String) == "1" }, "it counts the request once: \(needs.value ?? "")")
         XCTAssertTrue(e.until(10) { e.wsButton.label.contains("1 needs you") }, "the agent's button counts it: \(e.wsButton.label)")
         XCTAssertTrue(e.until(10) { (e.wsHomeRow.value as? String ?? "").contains("1 needs you") }, "…and so does its Home row, in words")
         XCTAssertFalse(e.wsHomeRow.staticTexts["1"].exists, "…with no second badge: Needs you and the bar's item carry the count")

@@ -97,6 +97,8 @@ final class TileWorkspaceModel: SessionTabHost {
     private(set) var openJob: String?
     /// The tab last in front: its session's target is the Dev API tag.
     private(set) var lastTab: String?
+    /// "Diagnose context" asked from a tab's or a recent session's menu (D355).
+    var diagnose: TraceOpen?
 
     @ObservationIgnored private var links: [String: SessionTabLink] = [:]
     /// A new shell's options, until its tab learns its session.
@@ -474,6 +476,7 @@ private struct TileWorkspaceBody: View {
         }
         .navigationTitle(Text(verbatim: model.title))
         .modifier(DeploymentsAlerts(model: model.deploy))
+        .diagnoseCover($model.diagnose, workspace: model.workspace)
         .alert("Rename session", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
             Button("Cancel", role: .cancel) { renaming = nil }
@@ -619,6 +622,12 @@ private struct SessionStrip: View {
         .contextMenu {
             if t.session != nil, !t.ended {
                 Button("Rename…", systemImage: "pencil") { newName = t.name; renaming = t.key }
+            }
+            // an agent session's, live or past (a shell has none): the context debugger (D355)
+            if t.kind == .agent, Diagnose.served(model.workspace), let target = TraceTarget.session(t.session, ended: t.ended) {
+                DiagnoseMenuItem { model.diagnose = TraceOpen(target, title: label) }
+            }
+            if t.session != nil, !t.ended {
                 Button("End session", systemImage: "stop.circle", role: .destructive) { Task { await model.end(t.key) } }
             }
             Button(t.ended || t.session == nil ? "Close" : "Close tab (keeps running)", systemImage: "xmark") { model.close(t.key) }
@@ -754,6 +763,12 @@ private struct SessionLauncherView: View {
                                         .disabled(model.starting)
                                 } else {
                                     Text("read-only").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            // its menu (the web launcher's recentItems): Diagnose context on the past session (D355)
+                            .contextMenu {
+                                if Diagnose.served(model.workspace), let target = TraceTarget.session(r.id, ended: true) {
+                                    DiagnoseMenuItem { model.diagnose = TraceOpen(target, title: r.title) }
                                 }
                             }
                         }

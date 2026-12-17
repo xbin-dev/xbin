@@ -283,11 +283,16 @@ func (g *gatewayLLM) call(ctx context.Context, base string, req LLMRequest, onEv
 		}
 	}
 	var lastErr error
+	tries := 0
 	for attempt := 0; attempt <= llmRetries; attempt++ {
 		if attempt > 0 && !wireBackoff(ctx, attempt) {
 			break
 		}
+		tries++
 		rep, retry, err := g.attempt(ctx, base, req, w, body, emit, tc)
+		if err == nil && emptyAnswer(rep) {
+			err, retry = emptyErr(req, w.name()), true // no text, no tool call, no usage: no answer at all (llm_empty.go)
+		}
 		if err == nil {
 			rep.Wire, rep.Model = w.name(), req.Model
 			if !thinkStart.IsZero() {
@@ -299,6 +304,10 @@ func (g *gatewayLLM) call(ctx context.Context, base string, req LLMRequest, onEv
 			return rep, nil
 		}
 		lastErr = failedLLM(err, retry)
+		var f *llmFailed
+		if errors.As(lastErr, &f) {
+			f.Attempts = tries
+		}
 		if !retry || emitted || ctx.Err() != nil {
 			rep.Wire, rep.Model = w.name(), req.Model
 			return rep, lastErr

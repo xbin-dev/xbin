@@ -31,6 +31,18 @@ type llmFailed struct {
 	// answered this refusal (X-XBin-LLM-Held, D333).
 	Held      time.Duration
 	HeldTries int
+	// Attempts: how many times the call was made before it failed for good
+	// (its quick retries counted; 0: not said).
+	Attempts int
+}
+
+// callAttempts is how many times a failed call was made (1 when not said).
+func callAttempts(err error) int {
+	var f *llmFailed
+	if errors.As(err, &f) && f.Attempts > 0 {
+		return f.Attempts
+	}
+	return 1
 }
 
 // heldNote is the transcript's note before the turn makes again a call
@@ -97,11 +109,15 @@ func turnRetry(err error, try int, failing time.Duration) (time.Duration, bool) 
 
 // llmStopWords is what a turn that stops on err says: the failure, then —
 // for a provider's — whether trying again helps, that nothing is lost, and
-// who can fix it. tries is how many times the call was made.
-func llmStopWords(err error, tries int) string {
+// who can fix it. tries is how many times the turn made the call, attempts
+// how many times it went out in all (each call's own retries counted).
+func llmStopWords(err error, tries, attempts int) string {
 	var f *llmFailed
 	if !errors.As(err, &f) {
 		return err.Error()
+	}
+	if errors.Is(err, errLLMEmpty) {
+		return emptyStopWords(err, tries, attempts) // llm_empty.go
 	}
 	base := err.Error()
 	const kept = "Nothing is lost — write again"

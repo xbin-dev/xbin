@@ -137,7 +137,11 @@ function layout(list, stack) {
   }
   ui.docCols = '';
   const detail = stack.length ? stack : [{ key: 'home', tpl: newScreen }];
-  return html`<split detail=${stack.length > 0} columns=${ui.cols} @close=${() => pop({ depth: 1 })}
+  // the context debugger on top (native/debug.js) has the whole width: a desktop-sized tool, never squeezed beside
+  // the list (D355); the person's own choice of columns comes back when it goes
+  const top = ui.stack[ui.stack.length - 1];
+  const cols = top && top.kind === 'trace' ? 'detail' : ui.cols;
+  return html`<split detail=${stack.length > 0} columns=${cols} @close=${() => pop({ depth: 1 })}
       @columns=${(e) => { ui.cols = e.value; paint(); }}>
     ${list.tpl()}
     <nav @pop=${(e) => pop({ depth: (Number(e.depth) || 1) + 1 })}>${repeat(detail, (s) => s.key, (s) => s.tpl())}</nav>

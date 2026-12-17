@@ -13,6 +13,16 @@ import (
 
 // GET /whoami — who the caller is and what they may do (docs/protocol.md).
 
+// Feature words GET /whoami always lists (docs/protocol/users.md): this
+// xbind serves the context debugger's page and a session's trace routes
+// (D355, docs/protocol/trace.md), and deletes tiles with their wipe and
+// recovery archive (D351, D352, docs/protocol/tiles.md). The app shows its
+// Diagnose context and Delete… entries only where they are listed.
+const (
+	TraceFeature      = "trace/1"
+	TileDeleteFeature = "tile-delete/1"
+)
+
 // apiWhoami reports the caller's identity + permissions (any authenticated
 // principal — a tile uses it to adapt its UI to the current user).
 func (b *Broker) apiWhoami(w http.ResponseWriter, r *http.Request) {
@@ -26,12 +36,13 @@ func (b *Broker) apiWhoami(w http.ResponseWriter, r *http.Request) {
 		"native": nativeView(b.Users),
 	}
 	// what this xbind does beyond the first version, for a shell or the app
-	// to feature-detect: "inbox/1" while the notification inbox is up (D347)
+	// to feature-detect: "inbox/1" while the notification inbox is up (D347),
+	// then the words it always lists (above)
+	var feats []string
 	if b.Features != nil {
-		if f := b.Features(); len(f) > 0 {
-			out["features"] = f
-		}
+		feats = append(feats, b.Features()...)
 	}
+	out["features"] = append(feats, TraceFeature, TileDeleteFeature)
 	if b.Users != nil { // workspace tile-creation policy (D52) — owner pickers adapt to it
 		out["tileCreation"] = b.Users.TileCreation()
 		// personalTiles (D88): may THIS caller (the human behind a tile call)
