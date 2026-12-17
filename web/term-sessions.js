@@ -141,31 +141,49 @@ export function newest(fn) {
 // clamp must not read as a new request. A tab first seen here takes the
 // server's values (it reattaches by id; the pickers are display then).
 // Then the local tabs the server does not know yet — the ones still
-// spawning (id null). A server row with no local tab is absorbed into the
-// first spawning tab, if any: an "open" event can reach this browser before
-// the socket that spawned it gets its session frame, and a fresh tab beside
-// a spawning one would double it (_gotSession dedupes the rare
-// mis-absorption when two browsers spawn at once). A spawning tab's one-shot
-// `run` command (a sign-in) rides along: the listing can land before the
-// terminal's session frame, which is when bx-terminal types it.
+// spawning (id null).
+//
+// A server row no local tab has is a spawning tab's only where nothing else
+// can pair: exactly one tab of the row's kind is spawning and the row is the
+// only unknown one of that kind — an "open" event can reach this browser
+// before the socket that spawned it gets its session frame, and a fresh tab
+// beside the spawning one would show the session twice. That is a GUESS
+// (`guess`: the tab as it was, to go back to — claimTab): the tab keeps all
+// it asked for and starts with (its element is never handed a guessed id:
+// frame-ide-view.js), and shows the row's name, label, status and the scopes
+// its picker offers. With more than one to pair, which session is whose is
+// unknown until each element says: those rows wait, in no tab, and the
+// frame lists again once a tab learns its session (frame-launcher.js
+// claimed). (The first spawning tab used to take the row: with a slow start
+// among several, the wrong one — and the dedupe then removed that tab,
+// 2026-12-17.) With no tab of its kind spawning, the row is a tab of its own
+// (another browser's start, a sub-agent's): never one of another kind. A
+// guessed tab whose row is gone is spawning again. A spawning tab's
+// one-shot `run` command (a sign-in) rides along: the listing can land
+// before the terminal's session frame, which is when bx-terminal types it.
 export function tabsFrom(server, local) {
+  const listed = new Set(server.map((s) => s.id));
   const byId = new Map(local.filter((t) => t.id).map((t) => [t.id, t]));
   // A PAST-session tab (history: a persisted transcript, read-only) has no
-  // live id and never gets one: kept as is, never absorbed into a server row.
+  // live id and never gets one: kept as is, never paired with a server row.
   const past = local.filter((t) => !t.id && t.history);
-  const pending = local.filter((t) => !t.id && !t.history);
-  // Absorb a server row with no id match into a pending tab of the SAME kind
-  // first (an "open" event can arrive before the socket/element that spawned
-  // it fires bx-session): otherwise a fresh shell tab beside a spawning agent
-  // could swap kinds. Falls back to the first pending of any kind.
-  const takePending = (kind) => {
-    const i = pending.findIndex((t) => (t.kind || 'shell') === kind);
-    return i >= 0 ? pending.splice(i, 1)[0] : pending.shift();
+  const pending = local.filter((t) => !t.history && (!t.id || (isGuess(t) && !listed.has(t.id))))
+    .map((t) => (t.id ? t.guess : withoutGuess(t)));
+  const kindOf = (t) => t.kind || 'shell';
+  const unknown = server.filter((s) => !byId.has(s.id));
+  const pairFor = (kind) => {
+    const mine = pending.filter((t) => kindOf(t) === kind);
+    if (!mine.length) return null;
+    return mine.length === 1 && unknown.filter((s) => kindOf(s) === kind).length === 1 ? mine[0] : WAIT;
   };
   const tabs = [];
   for (const s of server) {
-    const kind = s.kind || 'shell';
-    const was = byId.get(s.id) ?? takePending(kind);
+    const kind = kindOf(s);
+    const was = byId.get(s.id);
+    if (was && isGuess(was)) { tabs.push(guessed(s, was, was.guess)); continue; } // still a guess
+    const p = was ? null : pairFor(kind);
+    if (p === WAIT) continue;
+    if (p) { pending.splice(pending.indexOf(p), 1); const as = { ...p, key: p.key ?? uid(), ref: p.ref ?? uid() }; tabs.push(guessed(s, as, as)); continue; }
     tabs.push({
       key: was?.key ?? uid(), ref: was?.ref ?? uid(), id: s.id, kind,
       provider: s.provider || was?.provider || '', status: s.status || was?.status || '',
@@ -184,9 +202,36 @@ export function tabsFrom(server, local) {
   // crash) must outlive the session, until the user dismisses the tab. A
   // shell tab that vanished is dropped as before (its scrollback is gone
   // with the PTY; the emulator convention is that an exited shell closes).
-  const listed = new Set(server.map((s) => s.id));
-  const ended = local.filter((t) => t.id && !listed.has(t.id) && t.kind === 'agent').map((t) => ({ ...t, ended: true }));
+  const ended = local.filter((t) => t.id && !isGuess(t) && !listed.has(t.id) && t.kind === 'agent').map((t) => ({ ...t, ended: true }));
   return [...tabs, ...ended, ...past, ...pending];
+}
+
+const WAIT = {}; // pairFor: more than one session and spawning tab of a kind to pair
+// a tab's id is a listing's guess its element has not confirmed (an id-less tab's `guess` is left from before)
+const isGuess = (t) => !!(t.id && t.guess);
+const withoutGuess = (t) => { if (!('guess' in t)) return t; const { guess, ...rest } = t; return rest; };
+// guessed(s, t, as) → spawning tab t (as it was: `as`) shown as row s's
+const guessed = (s, t, as) => ({ ...t, id: s.id, name: s.name || t.name || '', label: s.label || t.label || '', status: s.status || t.status || '', scopes: s.scopes ?? t.scopes ?? null, guess: as });
+
+// claimTab(tabs, key, id, fields) → the tabs once the element on tab `key`
+// said its session is `id` (bx-terminal's session frame, bx-agent's start,
+// an agent restart's answer): that tab has it, no guess any more, with
+// fields(tab) applied — to the tab as it was before, where a listing had
+// guessed another session for it. One tab per session: another tab that
+// only GUESSED this one (tabsFrom) goes back to spawning, as it was — the
+// same key and ref, its element still starting its own session, the strip
+// and the layout unchanged — and a tab that holds it for real (a listing's
+// tab of the same session) goes: the element's own tab wins. A key no tab
+// has changes nothing.
+export function claimTab(tabs, key, id, fields = (t) => t) {
+  if (!tabs.some((t) => t.key === key)) return tabs;
+  const out = [];
+  for (const t of tabs) {
+    if (t.key === key) out.push({ ...fields(withoutGuess(isGuess(t) && t.id !== id ? t.guess : t)), id });
+    else if (t.id !== id) out.push(t);
+    else if (isGuess(t)) out.push(t.guess);
+  }
+  return out;
 }
 
 // clampActive(i, n): the active index inside the tab list.

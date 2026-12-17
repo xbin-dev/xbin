@@ -15,14 +15,16 @@
  * the chooser leads with its banner while live reload is paused. A coding
  * agent the person hid (Shown to me off, D340: harness-hidden.js) is left
  * out of the cards and the menu, under one "Hidden by you" fold — which
- * still starts it, and leads to the setting.
+ * still starts it, and leads to the setting. And how the tabs follow the
+ * sessions: a listing (listed), a tab's element saying its session
+ * (gotSession, restartAgent's answer: claimed, one tab per session).
  */
 import { html, css, nothing } from 'lit';
 import { loadHold } from '/vendor/frame-hold.js';
-import { uid, makeStore } from '/vendor/term-sessions.js';
+import { uid, makeStore, tabsFrom, claimTab } from '/vendor/term-sessions.js';
 import { llmHint } from '/vendor/agent-fold.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
-import { loadDeployIfShown, launchBanner, launchTarget, targetQuery, targetRefused } from '/vendor/frame-deploy.js';
+import { loadDeployIfShown, launchBanner, launchTarget, targetQuery, targetRefused, keepTargets, sessionEcho } from '/vendor/frame-deploy.js';
 import { mountedFrames } from '/vendor/events-socket.js';
 import { plainDraft, DRAFT_FROM } from '/vendor/agent-chrome-words.js';
 import { splitHidden, openHarnessSettings, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
@@ -210,6 +212,43 @@ export function handoff(f) {
   </div>`;
 }
 
+// listed(f, rows): the tab list after a session listing (term-sessions.js
+// tabsFrom; each tab keeps its target, keepTargets). The listing is kept
+// (f._listedRows; how many, f._lists) for claimed() and the testApi.
+export function listed(f, rows) {
+  f._listedRows = rows; f._lists = (f._lists | 0) + 1;
+  f._sessions = keepTargets(tabsFrom(rows, f._sessions), f._sessions, rows);
+}
+
+// claimed(f, key, id, fields): the element on tab `key` said its session is
+// `id` — one tab per session (term-sessions.js claimTab). A listing already
+// in flight can't know it (bx-frame _relist reads _idGen); a row the last
+// listing left in no tab (whose it was, unknown then, or a guess that named
+// another session) is placed by a listing now.
+export function claimed(f, key, id, fields) {
+  if (!f._sessions.some((t) => t.key === key)) return;
+  f._sessions = claimTab(f._sessions, key, id, fields);
+  f._idGen = (f._idGen | 0) + 1;
+  f._reindex();
+  if ((f._listedRows || []).some((r) => !f._sessions.some((t) => t.id === r.id))) f._relist();
+}
+
+// gotSession(f, key, ev): the element on tab `key` learned its session id
+// (bx-session: bx-terminal's session frame, bx-agent's create).
+export function gotSession(f, key, ev) {
+  const d = ev.detail;
+  claimed(f, key, d.id, (cur) => {
+    // The one-shot `run` (a sign-in) is spent: bx-terminal typed it before
+    // it said so, and a new element for this tab (the window reopened) must
+    // not type it into the live shell again. (A draft, too: its <bx-agent>
+    // holds it now.) The server reports the EFFECTIVE scope plus the scopes
+    // this user may pick on this tile — the select renders that list (D54).
+    const { run, draft, ...c } = cur;
+    return { ...c, kind: d.kind || c.kind || 'shell', name: c.name || d.name || '', net: d.net || c.net || null, scopes: d.scopes || c.scopes || null,
+      label: d.label || '', baseOutdated: !!d.baseOutdated, ...sessionEcho(f, ev, key) };
+  });
+}
+
 // resumeHistory reopens a past session live (POST /term/sessions {resume}:
 // the agent replays the earlier turns, then continues). replaceKey swaps the
 // read-only tab it was being viewed in for the live one, in place.
@@ -226,7 +265,8 @@ export function resumeHistory(f, row, replaceKey) {
 // shell it keeps its conversation: the server ends the session and opens a
 // new one that resumes it where the agent can (POST …/restart). The tab
 // turns PENDING (new key, no id) at once, so a listing arriving meanwhile
-// absorbs the new row into it (term-sessions.js) instead of a ghost tab;
+// pairs the new row with it, or holds the row (term-sessions.js tabsFrom),
+// instead of a ghost tab;
 // its <bx-agent> shows "restarting" and creates nothing (bx-frame withholds
 // the provider). A tab whose target changed restarts onto it (?deployment=);
 // one the server doesn't echo ends (targetRefused, 11-contract §7.4).
@@ -254,13 +294,11 @@ export async function restartAgent(f, i, patch, what, quiet, signin) {
     const s = j.session;
     const refused = targetRefused(f, want, s);
     if (refused) throw new Error(refused);
-    f._sessions = f._sessions
-      .filter((t) => t.id !== s.id || t.key === key) // a listing may already have shown the new row
-      .map((t) => (t.key === key ? { ...t, id: s.id, restarting: false, net: t.net ?? s.net ?? null, scopes: s.scopes ?? t.scopes, label: s.label || '' } : t));
-    f._reindex();
+    // (a listing may already have shown the new row: one tab per session, this one)
+    claimed(f, key, s.id, (t) => ({ ...t, restarting: false, net: t.net ?? s.net ?? null, scopes: s.scopes ?? t.scopes, label: s.label || '' }));
   } catch (e) {
     // ended, with its (now gone) id: a pending-looking tab would absorb an unrelated row
-    f._sessions = f._sessions.map((t) => (t.key === key ? { ...t, id: cur.id, restarting: false, ended: true } : t));
+    f._sessions = f._sessions.map((t) => (t.key === key ? { ...t, id: cur.id, guess: null, restarting: false, ended: true } : t));
     f._confirm('The agent could not restart', String(e.message || e), 'OK');
   }
   return true;

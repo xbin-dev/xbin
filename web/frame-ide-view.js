@@ -359,6 +359,10 @@ function paneTpl(f, r, n) {
   </section>`;
 }
 
+// the session a tab's element is told: never a listing's guess (term-sessions.js
+// tabsFrom) — it is starting its own, and says which (bx-session)
+const told = (t) => (t.id && !t.guess ? t.id : nothing);
+
 // the stage: every session, in one stable order, over its pane's body
 function stage(f, placed) {
   const order = [...f._sessions].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
@@ -368,7 +372,7 @@ function stage(f, placed) {
     const focus = () => { const id = M.paneOf(f._ide, refOf(t)); if (id) activateTab(f, id, refOf(t)); };
     return t.kind === 'agent'
       ? html`<bx-agent style=${style} data-key=${t.key} .ask=${(spec) => f._ask(spec)} @pointerdown=${focus} @focusin=${focus}
-          component=${f.src} session=${t.id ?? nothing} provider=${t.history || t.restarting ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm} ?home-ask=${!!t.homeAsk} .home=${t.home || null} ?by-agent=${t.origin === 'agent'}
+          component=${f.src} session=${told(t)} provider=${t.history || t.restarting ? nothing : (t.provider || nothing)} ?ended=${!!t.ended} ?restarting=${!!t.restarting} ?vm=${!!t.vm} ?home-ask=${!!t.homeAsk} .home=${t.home || null} ?by-agent=${t.origin === 'agent'}
           history=${t.history || nothing} resume=${t.resume || nothing} .draft=${t.draft || ''}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
           @bx-resume=${(ev) => resumeHistory(f, ev.detail, t.key)} @bx-new-agent=${(ev) => { ev.preventDefault(); const from = ev.detail.replace ? t.key : ''; f._startKind('agent', ev.detail.provider).then((ok) => { if (ok && from) f._closeTerm(from); }); }}
@@ -377,7 +381,7 @@ function stage(f, placed) {
           @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}
           @bx-exit=${() => f._endTab(t.key)}></bx-agent>`
       : html`<bx-terminal style=${style} data-key=${t.key} @pointerdown=${focus} @focusin=${focus}
-          cwd=${f.src} session=${t.id ?? nothing} net=${t.net || nothing} gpu=${t.gpu || 'none'} deployment=${t.deployment || nothing} api=${t.api === false ? '0' : '1'} vm=${t.vm ? '1' : '0'} run=${t.run || nothing} home=${t.homeAsk ? 'ask' : nothing} for=${t.for || nothing}
+          cwd=${f.src} session=${told(t)} net=${t.net || nothing} gpu=${t.gpu || 'none'} deployment=${t.deployment || nothing} api=${t.api === false ? '0' : '1'} vm=${t.vm ? '1' : '0'} run=${t.run || nothing} home=${t.homeAsk ? 'ask' : nothing} for=${t.for || nothing}
           @bx-session=${(ev) => f._gotSession(t.key, ev)}
           @bx-home-refused=${(ev) => homeRefused(f, t.key, ev)}
           @bx-exit=${() => f._closeTerm(t.key, true)}></bx-terminal>`;
