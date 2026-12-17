@@ -240,44 +240,138 @@ func (fx *projFix) waitJobsIdle(t *testing.T, pid int64) {
 	}
 }
 
+// holdCreates is a manager handler wrap that holds its creates (POST
+// …/sbx/sandboxes) while hold names a channel, until that channel closes.
+func holdCreates(hold *atomic.Pointer[chan struct{}]) func(http.Handler) http.Handler {
+	return func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if g := hold.Load(); g != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/sbx/sandboxes") {
+				<-*g
+			}
+			h.ServeHTTP(w, r)
+		})
+	}
+}
+
+// passHold holds, once armed, the first pass of run that reaches its gate's
+// credential check (scmCredsDue) with an input waiting: the pass has read the
+// task's workspace ready there and not yet written its turn's start.
+type passHold struct {
+	run     int64
+	armed   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+// holdPassAtGate swaps the gate's credential check for one that holds a
+// pass as the passHold stored says — before the fixture is made, so the
+// swap is the engine's from its start and is put back after it stops
+// (stopEngineFirst).
+func holdPassAtGate(t *testing.T) *atomic.Pointer[passHold] {
+	t.Helper()
+	var at atomic.Pointer[passHold]
+	old := scmCredsDue
+	scmCredsDue = func(d *DB, p *Project, k *ProjectTask) bool {
+		if h := at.Load(); h != nil && k != nil && k.RunID == h.run && d.turnInputWaits(h.run) && h.armed.CompareAndSwap(true, false) {
+			close(h.entered)
+			<-h.release
+		}
+		return old(d, p, k)
+	}
+	t.Cleanup(func() { scmCredsDue = old })
+	return &at
+}
+
+// waitRefsJobs waits for project pid's nth refs job to be over and no job
+// queued or at work. A task's turn queues its refs job in the transaction
+// that writes the turn's end, so counting them says that turn's job has
+// come and gone; "none right now" alone can be read before a turn ends.
+func (fx *projFix) waitRefsJobs(t *testing.T, pid int64, n int) {
+	t.Helper()
+	hwait(t, fmt.Sprintf("the project's refs job #%d over and no job at work", n), func() bool {
+		return len(fx.ag.db.jobsWhere(`WHERE project_id=? AND kind=? AND state IN ('done','failed')`, pid, pjRefs)) >= n &&
+			len(fx.ag.db.jobsWhere(`WHERE project_id=? AND state IN ('queued','running')`, pid)) == 0
+	})
+	if got := len(fx.ag.db.jobsWhere(`WHERE project_id=? AND kind=?`, pid, pjRefs)); got != n {
+		t.Fatalf("%d refs jobs, not %d: a turn nobody asked for ran%s", got, n, jobsDump(fx.ag.db, pid))
+	}
+}
+
 // A turn at work in a sandbox that is still there refuses a recreate, force
 // or not: it would go on in the old sandbox while its task is prepared
 // again in the new one and its credentials are revoked (unpushed work lost).
+// So does a turn about to start there: a pass that read the workspace ready
+// at its gate writes the turn's start after — a recreate taken in between
+// left that turn bound to the old sandbox. Both are the engine's own states,
+// held (the pass at its gate, the turn at the model): a run's status written
+// here under the live engine was taken up by it as a turn to resume — its
+// end put the status back and queued a refs job that refused the recreate
+// for its own reason (20 of 120 runs).
 func TestRecreateRefusesATurnAtWork(t *testing.T) {
-	fx := newProjFix(t)
+	gate := holdPassAtGate(t)
+	var creates atomic.Pointer[chan struct{}]
+	fx := newProjFixWith(t, holdCreates(&creates))
+	fakeOf(fx.ag).on(lastUser("Now the footer"), say("The footer is fixed.")).block("footer")
 	p := fx.newProject(t, asAlice, nil)
 	fx.waitRepoReady(t, p.ID)
 	_, runID := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "Fix the login page"})
 	fx.waitWS(t, p.ID, 1, wsReady)
-	// its own turn over first: the engine writes the run's status while it
-	// works, and would put back another over the one set here
-	// its first turn over and the project's own jobs (a refs fetch after it)
-	// done: the engine writes the run's status while it works, and a job at
-	// work refuses a recreate as busy for its own reason
-	hwait(t, "the task's first turn", func() bool {
+	hwait(t, "the task's first turn over", func() bool {
 		r, err := fx.ag.db.getRun(runID)
 		return err == nil && resting(r.Status) && strings.Contains(fullText(fx.ag.db, runID), "Fix the login page")
 	})
-	fx.waitJobsIdle(t, p.ID)
+	fx.waitRefsJobs(t, p.ID, 1)
 	old := sandboxRef("apps/cs", fx.box.ID)
-	if _, err := fx.ag.db.q.Exec(`UPDATE runs SET status=? WHERE id=?`, statusRunning, runID); err != nil {
-		t.Fatal(err)
+	refused := func(what string) {
+		t.Helper()
+		w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/sandbox/recreate", p.ID), map[string]any{"force": true})
+		var out struct {
+			Refusal string `json:"refusal"`
+		}
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		if w.Code != 409 || out.Refusal != "busy" || !strings.Contains(w.Body.String(), "task #1") {
+			t.Fatalf("%s: %d %s", what, w.Code, w.Body)
+		}
+		if q, _ := fx.ag.db.getProject(p.ID); q.SandboxRef != old || fx.ag.db.getSetting(sbxNewKey(p.ID)) != "" {
+			t.Fatalf("%s: a refusal changed the project: %s", what, q.SandboxRef)
+		}
 	}
-	w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/sandbox/recreate", p.ID), map[string]any{"force": true})
-	var refused struct {
-		Refusal string `json:"refusal"`
+
+	// a person's message: its pass held at the gate, the workspace read ready, the turn's start not written
+	h := &passHold{run: runID, entered: make(chan struct{}), release: make(chan struct{})}
+	h.armed.Store(true)
+	gate.Store(h)
+	releasePass := sync.OnceFunc(func() { close(h.release) })
+	t.Cleanup(releasePass)
+	send(t, fx.ag, runID, "Now the footer")
+	select {
+	case <-h.entered:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the message's pass never reached the gate")
 	}
-	_ = json.Unmarshal(w.Body.Bytes(), &refused)
-	if w.Code != 409 || refused.Refusal != "busy" || !strings.Contains(w.Body.String(), "task #1") {
-		t.Fatalf("a turn at work: %d %s", w.Code, w.Body)
-	}
-	if q, _ := fx.ag.db.getProject(p.ID); q.SandboxRef != old || fx.ag.db.getSetting(sbxNewKey(p.ID)) != "" {
-		t.Fatalf("a refusal changed the project: %s", q.SandboxRef)
-	}
-	if _, err := fx.ag.db.q.Exec(`UPDATE runs SET status=? WHERE id=?`, statusDone, runID); err != nil {
-		t.Fatal(err)
-	}
-	fx.waitJobsIdle(t, p.ID)
+	refused("a turn about to start")
+
+	// its turn at work, held at the model: the run's status is the engine's
+	releasePass()
+	hwait(t, "the turn at the model", func() bool {
+		asked := false
+		for _, c := range fakeOf(fx.ag).callsFor(runID) {
+			asked = asked || lastUser("Now the footer")(c)
+		}
+		return asked && fakeOf(fx.ag).inFlight() > 0 && statusOf(fx.ag.db, runID) == statusRunning
+	})
+	refused("a turn at work")
+
+	// the turn over, and the refs job its end queued come and gone
+	fakeOf(fx.ag).release("footer")
+	hwait(t, "the turn over", func() bool { return resting(statusOf(fx.ag.db, runID)) })
+	fx.waitRefsJobs(t, p.ID, 2)
+	// the new sandbox's create held until the second recreate is answered:
+	// made before, the project would have a sandbox again to judge it by
+	held := make(chan struct{})
+	creates.Store(&held)
+	releaseCreate := sync.OnceFunc(func() { creates.Store(nil); close(held) })
+	t.Cleanup(releaseCreate)
 	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/sandbox/recreate", p.ID), map[string]any{"force": true}); w.Code != 202 {
 		t.Fatalf("once the turn ended: %d %s", w.Code, w.Body)
 	}
@@ -285,6 +379,7 @@ func TestRecreateRefusesATurnAtWork(t *testing.T) {
 	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/sandbox/recreate", p.ID), map[string]any{"force": true}); w.Code != 409 {
 		t.Fatalf("a second recreate at once: %d %s", w.Code, w.Body)
 	}
+	releaseCreate()
 	fx.waitRepoReady(t, p.ID)
 }
 
@@ -323,15 +418,7 @@ func TestRecreateWithAnotherSize(t *testing.T) {
 	// sandbox before that read (the status then named it already — one run
 	// in a loaded tile-check), and the read was of whichever moment won.
 	var hold atomic.Pointer[chan struct{}]
-	wrap := func(h http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if g := hold.Load(); g != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/sbx/sandboxes") {
-				<-*g
-			}
-			h.ServeHTTP(w, r)
-		})
-	}
-	fx := newProjFixWith(t, wrap)
+	fx := newProjFixWith(t, holdCreates(&hold))
 	fx.sizesSL(t)
 	p := fx.newProject(t, asAlice, map[string]any{"sandbox": map[string]any{"new": map[string]any{"provider": "apps/cs", "egress": "internet"}}})
 	fx.waitRepoReady(t, p.ID)
