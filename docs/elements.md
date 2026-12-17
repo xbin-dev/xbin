@@ -1491,8 +1491,14 @@ view opens it on the conversation in view.
   debugger, where the detectors run), the newest overview's phases, and
   Why? (an analysis where the source serves one: its offer's first model
   and budget said before it starts, its progress with Stop, then each
-  claim with its verified citations quoted; a source that serves none says
-  so) — and **Open the full debugger** one tap further.
+  claim with its citations quoted and marked verified, moved or not
+  supported, and the ones the host rejected; where it can't be asked — the
+  head's `caps.analyse` false, a session whose requests were not kept — it
+  says so in the refusal's own words) — and **Open the full debugger** one
+  tap further. An agent message of an agent template's conversation (the
+  workspace agent's, an instance's) carries **Why?** in its ⋯: the
+  template's own native screen (`native/why.js`) asks its instance's
+  analyst the same way.
 
 ## The settings window (shell chrome, D341)
 
