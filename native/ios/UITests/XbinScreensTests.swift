@@ -317,8 +317,10 @@ final class XbinScreensTests: XCTestCase {
             e.app.buttons["All tiles"].tap()
             XCTAssertTrue(e.app.descendants(matching: .any).matching(identifier: "folder:top/e2efold").firstMatch
                 .waitForExistence(timeout: 10), "All tiles' personal folder")
-            XCTAssertTrue(e.tileRow("apps/welcome").exists, "a workspace tile in All tiles")
             e.shot("gallery-\(appearance)-06-all-tiles")
+            // (a lazy list: a workspace with more tiles than the e2e one's first few has apps/welcome below the fold)
+            for _ in 0..<5 where !e.tileRow("apps/welcome").exists { e.app.swipeUp() }
+            XCTAssertTrue(e.tileRow("apps/welcome").exists, "a workspace tile in All tiles")
             // All tiles' Back (on an iPhone Duo in the vertical bar: not a navigation bar's)
             XCTAssertNotNil(e.navBack(), "All tiles' Back")
             e.navBack()?.tap()

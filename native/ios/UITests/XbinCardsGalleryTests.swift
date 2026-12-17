@@ -34,6 +34,11 @@ final class XbinCardsGalleryTests: XCTestCase {
             _ = try? await server.send("POST", "/api/xbin/templates/new", json: ["source": source, "path": t.path])
         }
         let wanted = Self.tiles.map(\.path)
+        // the tiles made here go again afterwards (held as deleted): other tests list the workspace's tiles
+        let made = Self.tiles.filter { $0.template != nil && !have.contains($0.path) }.map(\.path)
+        addTeardownBlock {
+            for p in made { _ = try? await server.send("POST", "/api/xbin/tiles/delete", json: ["tile": p, "confirm": p]) }
+        }
         let deadline = Date().addingTimeInterval(90)
         while Date() < deadline {
             have = try await server.components()
@@ -42,6 +47,13 @@ final class XbinCardsGalleryTests: XCTestCase {
         }
         let shown = wanted.filter { have.contains($0) }
         print("xbin-e2e cards gallery: \(shown.joined(separator: " ")); missing: \(wanted.filter { !have.contains($0) }.joined(separator: " "))")
+        if shown.contains("apps/calendar") { try await server.seedCalendarWeek() }
+        if shown.contains("apps/email") {
+            // the email card reads the calendar once its owner allowed it (examples/email's grants)
+            for target in ["apps/calendar", "res:apps/calendar/bus"] {
+                _ = try? await server.send("POST", "/api/xbin/grants", json: ["from": "apps/email", "target": target, "role": "reader"])
+            }
+        }
         if shown.contains("apps/agent") {
             try? await server.resetAgent()
             _ = try? await server.ask("hello", title: "Plan the week")
@@ -74,6 +86,27 @@ final class XbinCardsGalleryTests: XCTestCase {
 }
 
 extension E2EServer {
+    /// A week of the calendar example's events (its agenda on the card):
+    /// two later today, one tomorrow, one the day after — once.
+    func seedCalendarWeek() async throws {
+        let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
+        day.dateFormat = "yyyy-MM-dd"
+        let now = Date()
+        let today = day.string(from: now)
+        let existing = (try? JSONSerialization.jsonObject(with: await send("GET", "/api/apps/calendar/upcoming?days=7"))) as? [String: Any]
+        if ((existing?["events"] as? [Any]) ?? []).count >= 3 { return }
+        let hour = Calendar.current.component(.hour, from: now)
+        let later = { (h: Int) in String(format: "%02d:%02d", min(23, hour + h), h == 1 ? 30 : 0) }
+        let events: [[String: Any]] = [
+            ["day": today, "time": later(1), "title": "Design review"],
+            ["day": today, "time": later(3), "title": "Ship the release notes"],
+            ["day": day.string(from: now.addingTimeInterval(86_400)), "time": "09:30", "title": "Standup"],
+            ["day": day.string(from: now.addingTimeInterval(2 * 86_400)), "time": "14:00", "title": "Dentist"],
+        ]
+        for e in events { _ = try await send("POST", "/api/apps/calendar/events", json: e) }
+    }
+
     /// A mobile screen of `paths`, each card at the size its tile proposes
     /// (no span or rows in its entry: the app takes the tile's).
     func seedShippedScreen(_ id: String, _ paths: [String]) async throws {

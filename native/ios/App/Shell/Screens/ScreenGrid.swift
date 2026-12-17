@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 import XbinCore
 import XbinRenderer
 
@@ -44,9 +43,30 @@ struct ScreenGrid: View {
     private var columns: Int { MobileGrid.columns(width: Double(width)) }
     /// The reader's text scale (1 at the default size; XbinCardGrid): body
     /// text's size at their setting over its default 17 points.
-    private var textScale: Double {
-        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
-        return XbinCardGrid.textScale(scaledBody: Double(UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traits)))
+    private var textScale: Double { XbinCardGrid.textScale(scaledBody: Self.bodyPoints(typeSize)) }
+
+    /// Body text's point size at a Dynamic Type size (the system's own
+    /// table: 17 at the default, 23 at xxxLarge — the kit's `largeTextScale`
+    /// — 53 at the largest accessibility size). Read from the table: on the
+    /// simulator (iOS 27.2) UIFontMetrics with a trait collection made from
+    /// the environment's size gave the default scale at xxxLarge, and
+    /// @ScaledMetric 22.3 points (XbinWidgetTests test04).
+    static func bodyPoints(_ size: DynamicTypeSize) -> Double {
+        switch size {
+        case .xSmall: return 14
+        case .small: return 15
+        case .medium: return 16
+        case .large: return 17
+        case .xLarge: return 19
+        case .xxLarge: return 21
+        case .xxxLarge: return 23
+        case .accessibility1: return 28
+        case .accessibility2: return 33
+        case .accessibility3: return 40
+        case .accessibility4: return 47
+        case .accessibility5: return 53
+        @unknown default: return 17
+        }
     }
 
     var body: some View {

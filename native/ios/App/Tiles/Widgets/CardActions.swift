@@ -183,11 +183,10 @@ struct CardActionRunner {
     static var keptOnly: Bool { UserDefaults.standard.bool(forKey: "XbinCardsKept") }
 
     /// The box a runtime starts with before any screen showed its card: a
-    /// 2 × 3 (small) or 4 × 3 (wide) card on a phone's grid, at the reader's
-    /// text size (XbinCardGrid, D350).
+    /// 2 × 3 (small) or 4 × 3 (wide) card on a phone's grid (XbinCardGrid,
+    /// D350); the screen that shows the card tells it its own box.
     static func box(_ size: CardSize) -> NativeCardBox {
-        XbinCardGrid.box(span: size == .small ? 2 : 4, rows: .count(3), screenWidth: 390,
-                         textScale: XbinCardGrid.textScale(scaledBody: Double(UIFontMetrics(forTextStyle: .body).scaledValue(for: 17))))
+        XbinCardGrid.box(span: size == .small ? 2 : 4, rows: .count(3), screenWidth: 390)
     }
 }
 

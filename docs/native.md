@@ -854,7 +854,11 @@ while the tile's runtime starts behind it. Two calls make that seamless:
   an unchanged card changes nothing on screen. Call it once, after the
   first render that shows what your backend said (a kept answer from the
   store is real data too). A tile that never calls it is shown at its
-  first tree, as before — matched by key the same way.
+  first tree, as before — matched by key the same way. The app keeps a
+  ready-saying tile's card only from its `ready()` on (what it renders
+  before is never kept over a good copy), and a tile that drew its card and
+  doesn't say `ready()` within 20 seconds is shown all the same and no
+  longer waited for.
 - While the app brings a kept card up to date this way, the card's title
   bar carries the one working mark (and says "refreshing" to VoiceOver);
   nothing else on the card moves until the new tree is in. A card no
