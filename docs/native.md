@@ -484,8 +484,9 @@ panel at their route — `xbin://<workspace>/c/<tile>#<route>` does the
 same. A runtime the app starts for a card boots the card entry; opening the
 tile imports the full entry into that same runtime. The app keeps what each
 card and each opened route last showed and draws it at once next time,
-marked as a kept copy, while the runtime starts underneath; a kept kit card
-still runs its actions (§Actions). A screen's Edit mode offers **Edit on
+marked as a kept copy, while the runtime starts underneath (a view with a
+`split` or `tabs` is not drawn from its copy: their columns and tabs belong
+to the window's bars); a kept kit card still runs its actions (§Actions). A screen's Edit mode offers **Edit on
 the web**: the web's editor of that screen, `/xbin/mobile#<screen>`, opened
 signed in.
 

@@ -147,6 +147,18 @@ struct CardActionRunner {
 }
 
 extension Node {
+    /// Whether the tree has a `split` or `tabs`: its columns and tabs join
+    /// the window's bars, so a kept copy of it isn't painted (the panel's
+    /// own bar items went missing behind one, XbinDuoBarTests test05).
+    var holdsWindowNavigation: Bool {
+        var work = [self]
+        while let n = work.popLast() {
+            if n.type == "split" || n.type == "tabs" { return true }
+            work.append(contentsOf: n.children)
+        }
+        return false
+    }
+
     /// Whether any node of the tree carries an action (a kept card takes
     /// taps only then: a classic widget's controls need its runtime).
     var hasActions: Bool {

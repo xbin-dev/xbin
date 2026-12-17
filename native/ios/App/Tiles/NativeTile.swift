@@ -671,7 +671,9 @@ struct NativeTileScreen: View {
     /// once while its runtime starts underneath.
     private var kept: WidgetStore.Snapshot? {
         let route = fragment.map { TileScheme.hash($0).replacingOccurrences(of: "#", with: "", options: .anchored) } ?? ""
-        return NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route)
+        guard let s = NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route),
+              !s.root.holdsWindowNavigation else { return nil }
+        return s
     }
 
     /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
