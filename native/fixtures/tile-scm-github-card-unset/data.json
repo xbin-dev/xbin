@@ -1,0 +1,22 @@
+{
+ "about": "the scm-github card at its smallest (2 \u00d7 2) on the shared instance before a manager set the GitHub App up: the state in one line (`Not set up yet`) \u2014 its words and Set it up need a third row",
+ "self": "apps/scm-github",
+ "card": "2x2",
+ "routes": {
+  "GET /api/apps/scm-github/api/card": {
+   "json": {
+    "configured": false,
+    "manager": true,
+    "signin": "",
+    "app": "",
+    "webhooks": "",
+    "healthy": false,
+    "open": 0,
+    "pulls": []
+   }
+  },
+  "GET /api/apps/scm-github/api/page": {
+   "json": {}
+  }
+ }
+}

@@ -69,11 +69,12 @@ function paint() {
   const box = native.card ?? { span: 2, rows: 3 };
   const rows = box.rows === 'auto' ? 8 : box.rows;
   const small = box.span <= 2;
+  // (two rows: the state in a line — its words below need a third)
   if (!c.signin) { // no person here: the shared instance or an unpartitioned copy — the App
     widget(html`<stack gap="s">
       <stack axis="h" gap="xs" align="center"><icon name=${c.configured ? 'check' : 'warning'} tone=${c.configured ? 'ok' : 'warn'}/>
         <text style="headline" lines="1">${c.configured ? 'GitHub App set up' : 'Not set up yet'}</text></stack>
-      ${c.configured ? html`<kv rows=${[{ label: 'App', value: c.app || '?', mono: true },
+      ${rows <= 2 ? nothing : c.configured ? html`<kv rows=${[{ label: 'App', value: c.app || '?', mono: true },
         { label: 'Webhooks', value: c.webhooks, tone: c.webhooks === 'active' && c.healthy ? 'ok' : 'muted' }]}/>`
         : html`<text style="footnote" tone="muted" lines="2">A manager sets it up on the web page.</text>`}
       ${!c.configured && c.manager && rows >= 3 ? html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Set it up</button>` : nothing}
@@ -84,8 +85,8 @@ function paint() {
     widget(html`<stack gap="s">
       <stack axis="h" gap="xs" align="center"><icon name=${c.signin === 'pending' ? 'clock' : 'person'} tone=${c.signin === 'pending' ? 'warn' : 'muted'}/>
         <text style="headline" lines="1">${c.signin === 'pending' ? 'Sign-in waiting' : 'Not signed in'}</text></stack>
-      <text style="footnote" tone="muted" lines=${small ? 3 : 2}>${c.signin === 'pending' ? 'Enter your code on GitHub to finish.'
-        : c.configured ? 'Sign in with GitHub to see your pull requests and their checks here.' : 'The GitHub App isn\'t set up yet.'}</text>
+      ${rows <= 2 ? nothing : html`<text style="footnote" tone="muted" lines=${small ? 3 : 2}>${c.signin === 'pending' ? 'Enter your code on GitHub to finish.'
+        : c.configured ? 'Sign in with GitHub to see your pull requests and their checks here.' : 'The GitHub App isn\'t set up yet.'}</text>`}
       ${c.configured && rows >= 3 ? html`<button style="filled" size="s" icon="person" action=${{ open: 'signin' }}>${c.signin === 'pending' ? 'Show the code' : 'Sign in'}</button>` : nothing}
     </stack>`);
     return;

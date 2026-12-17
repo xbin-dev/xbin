@@ -134,15 +134,18 @@ const specOf = (b) => (b && b.span ? `${b.span}x${b.rows}` : null);
 // each card's fixture data: every shipped card at its proposed size, its min
 // and its max (the manifest's "mobile".card) fits its box at the default
 // text size — a card that clips at a size it declares is what the lint
-// exists to stop us shipping. One fixture per tile (its base one), run
-// without its interactions at each size, drawn by the reference renderer.
+// exists to stop us shipping. Every fixture of the tile (a state of its
+// data each) but an older app's or a text size's, run without its
+// interactions at each size, drawn by the reference renderer.
 test('every shipped card fits each size its manifest declares (as bx lint --native checks)', { skip }, async () => {
   installHooks();
+  // every fixture of a shipped card (each is a state its data puts it in) at every size its tile declares
+  // (but the ones at a text size: the reference draws the default one here)
   const byTile = new Map();
   for (const name of cards()) {
-    if (/-(old-kit|large|small|wide|refused)$/.test(name)) continue;
-    const dir = shippedTile(name);
-    if (dir && !byTile.has(dir)) byTile.set(dir, name);
+    const data = JSON.parse(readFileSync(join(FIX, name, 'data.json'), 'utf8'));
+    const dir = data.textScale || data.caps ? null : shippedTile(name);
+    if (dir) byTile.set(dir, [...(byTile.get(dir) ?? []), name]);
   }
   assert.ok(byTile.size >= 8, `shipped cards found: ${[...byTile.keys()].map((d) => relative(ROOT, d))}`);
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'UTC', locale: 'en-US' });
@@ -150,7 +153,7 @@ test('every shipped card fits each size its manifest declares (as bx lint --nati
   await p.goto(`${base}/vendor/xb/fixture.html`);
   await p.waitForFunction(() => window.xbnFixture);
   const clips = [];
-  for (const [dir, name] of byTile) {
+  for (const [dir, names] of byTile) for (const name of names) {
     const m = jsonc(readFileSync(join(dir, 'xbin.json'), 'utf8')).mobile?.card;
     const specs = [...new Set([specOf(m) ?? '2x3', specOf(m?.min), specOf(m?.max)].filter(Boolean))];
     for (const spec of specs) {

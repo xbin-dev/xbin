@@ -116,6 +116,7 @@ public struct XbinFixturePreview: View {
 #Preview("tile-scm-github-card") { XbinFixturePreview("tile-scm-github-card") }
 #Preview("tile-scm-github-card-small") { XbinFixturePreview("tile-scm-github-card-small") }
 #Preview("tile-scm-github-card-old-kit") { XbinFixturePreview("tile-scm-github-card-old-kit") }
+#Preview("tile-scm-github-card-unset") { XbinFixturePreview("tile-scm-github-card-unset") }
 #Preview("tile-messaging-bridge-card") { XbinFixturePreview("tile-messaging-bridge-card") }
 #Preview("tile-messaging-bridge-card-small") { XbinFixturePreview("tile-messaging-bridge-card-small") }
 #Preview("tile-starter-card") { XbinFixturePreview("tile-starter-card") }

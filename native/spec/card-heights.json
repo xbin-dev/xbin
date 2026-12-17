@@ -35,6 +35,7 @@
   "tile-scm-github-card": {"card":"4x4","box":156,"content":122,"fits":true},
   "tile-scm-github-card-old-kit": {"card":"4x4","box":156,"content":122,"fits":true},
   "tile-scm-github-card-small": {"card":"2x3","box":104,"content":88,"fits":true},
+  "tile-scm-github-card-unset": {"card":"2x2","box":52,"content":22,"fits":true},
   "tile-starter-card": {"card":"2x3","box":104,"content":96,"fits":true},
   "tile-starter-card-wide": {"card":"4x4","box":156,"content":112,"fits":true}
  }
