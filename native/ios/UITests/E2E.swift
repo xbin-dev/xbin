@@ -247,6 +247,14 @@ final class E2E {
         self.app = XCUIApplication()
     }
 
+    /// Drives the app as another account of the e2e xbind (a test's own,
+    /// signed in by ``signIn(shots:file:line:)`` in a fresh start).
+    init(_ test: XCTestCase, as server: E2EServer) {
+        self.server = server
+        self.test = test
+        self.app = XCUIApplication()
+    }
+
     /// Every test runs with -XbinUITesting (Debug builds): the terminal's
     /// cursor doesn't blink, so the app idles and XCUITest's steps don't
     /// each wait 60 s for animations to end. With XBIN_E2E_TUNNEL_FORWARD=1

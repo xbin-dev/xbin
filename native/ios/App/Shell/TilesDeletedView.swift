@@ -2,15 +2,18 @@ import SwiftUI
 import XbinCore
 import XbinRenderer
 
-/// Deleted tiles (D351, D352; the admin console's tab, its words): each
-/// record with who deleted it and when, its wipe as a date and a countdown,
-/// its state — scheduled, waiting 24 hours, wiping, failed with why. Restore
-/// then the re-apply checklist, every row preselected, one button; for a
+/// Deleted tiles (D351, D352; the admin console's tab and xbind's
+/// /xbin/deleted page, their words): each record with who deleted it and
+/// when, its wipe as a date and a countdown, its state — scheduled, waiting
+/// 24 hours, wiping, failed with why. Restore then the re-apply checklist:
+/// every row the person may re-apply preselected, the rest apart (what needs
+/// a workspace admin, what no one can as things stand), one button; for a
 /// workspace admin Postpone (days) and Wipe now (red, the path typed), and
 /// the recovery archive "Download on the web" — a large download with a
-/// password, which the admin console's tab makes. A person whose own data a
-/// deleted partitioned tile holds sees its row, and downloads theirs from
-/// Your partitions.
+/// password, which the admin console's tab makes. A tile's manager who is no
+/// admin gets Restore alone (D353), and Download my data where their own
+/// partition data is in it; a person whose own data a deleted partitioned
+/// tile holds sees its row, and downloads theirs from Your partitions.
 struct TilesDeletedView: View {
     let workspace: WorkspaceModel
     var focus: String?
@@ -57,7 +60,8 @@ struct TilesDeletedView: View {
         ScrollViewReader { proxy in
             List {
                 Section {
-                    Text(verbatim: TileDeleteSay.screenAbout).font(.footnote).foregroundStyle(XbinColor.muted)
+                    Text(verbatim: m.isAdmin ? TileDeleteSay.screenAbout : TileDeleteSay.screenAboutPerson).font(.footnote).foregroundStyle(XbinColor.muted)
+                        .accessibilityIdentifier("deleted-about")
                     if let n = m.note {
                         Label { Text(verbatim: n.text).fixedSize(horizontal: false, vertical: true) } icon: {
                             Image(systemName: XbinGlyphs.symbol(n.ok ? "ok" : "warn"))
@@ -75,7 +79,10 @@ struct TilesDeletedView: View {
                     Section { Text(verbatim: m.error).font(.callout).foregroundStyle(XbinColor.danger) }
                 case .ready:
                     if m.records.isEmpty {
-                        Section { Text(verbatim: TileDeleteSay.empty).font(.callout).foregroundStyle(XbinColor.muted).accessibilityIdentifier("deleted-empty") }
+                        Section {
+                            Text(verbatim: m.isAdmin ? TileDeleteSay.empty : TileDeleteSay.emptyPerson).font(.callout).foregroundStyle(XbinColor.muted)
+                                .accessibilityIdentifier("deleted-empty")
+                        }
                     }
                     ForEach(m.records) { r in Section { row(m, r) }.id(r.id) }
                     if !m.unreadable.isEmpty {
@@ -166,9 +173,21 @@ struct TilesDeletedView: View {
             .font(.footnote)
         } else {
             HStack(spacing: 8) {
-                Button(busy ? TileDeleteSay.restoring : TileDeleteSay.restore) { Task { await m.restore(r) } }
-                    .buttonStyle(.bordered).controlSize(.small).disabled(!v.restore || busy)
-                    .accessibilityIdentifier("deleted-restore")
+                // (one who is no admin sees Restore only where xbind's record allows it them)
+                if m.isAdmin || v.restore {
+                    Button(busy ? TileDeleteSay.restoring : TileDeleteSay.restore) { Task { await m.restore(r) } }
+                        .buttonStyle(.bordered).controlSize(.small).disabled(!v.restore || busy)
+                        .accessibilityIdentifier("deleted-restore")
+                }
+                if !m.isAdmin, v.mine {
+                    // their own partition data in it (act `mine`): Your partitions downloads it, on the web
+                    Button(TileDeleteSay.downloadMine, systemImage: "arrow.down.circle") {
+                        dismiss()
+                        workspace.openPage(.partitions, fragment: "tile=\(r.tile)", in: scene.nav(for: workspace))
+                    }
+                    .buttonStyle(.bordered).controlSize(.small).disabled(busy)
+                    .accessibilityIdentifier("deleted-mine")
+                }
                 if m.isAdmin {
                     Button(TileDeleteSay.postpone) { postponing = r }
                         .buttonStyle(.bordered).controlSize(.small).disabled(!v.postpone || busy)
@@ -198,8 +217,11 @@ struct TilesDeletedView: View {
     }
 }
 
-/// After a restore: the bindings and grants the delete unbound, every one
-/// preselected, re-applied as the person with one button.
+/// After a restore: the bindings and grants the delete unbound that the
+/// person may re-apply (xbind's verdict, `may`), every one preselected and
+/// re-applied as the person with one button; the rest apart, never ticked
+/// and never posted — "Needs a workspace admin" (what only an admin puts
+/// back, with xbind's words), then what can't be re-applied as things stand.
 private struct RestoredSheet: View {
     let model: TilesDeletedModel
     @State private var rows: [TileDeleteWords.OfferRow] = []
@@ -208,21 +230,23 @@ private struct RestoredSheet: View {
 
     var body: some View {
         let r = model.restored
+        let apply = rows.filter { $0.kind != .admin }, apart = rows.filter { $0.kind == .admin }
+        let admin = apart.filter { $0.needsAdmin || $0.of == nil }, none = apart.filter { $0.of != nil && !$0.needsAdmin }
         NavigationStack {
             List {
                 Section {
                     Text(verbatim: r.map { TileDeleteWords.restoredLine($0.answer) } ?? "").font(.headline).accessibilityIdentifier("restored-line")
-                    let apply = rows.filter { $0.kind != .admin }
                     if apply.isEmpty {
-                        Text(verbatim: TileDeleteSay.restoredNothing).font(.callout).foregroundStyle(XbinColor.muted)
+                        Text(verbatim: apart.isEmpty ? TileDeleteSay.restoredNothing : TileDeleteSay.nothingYours).font(.callout).foregroundStyle(XbinColor.muted)
+                            .accessibilityIdentifier("restored-nothing")
                     } else {
                         Text(verbatim: results.map { TileDeleteWords.reapplySummary(rows, $0) + "." } ?? TileDeleteSay.restoredAsk).font(.callout)
                             .accessibilityIdentifier("restored-summary")
                     }
                 }
-                Section {
-                    ForEach(rows) { row in
-                        if row.kind != .admin {
+                if !apply.isEmpty {
+                    Section {
+                        ForEach(apply) { row in
                             let out = results?.first { $0.key == row.key }
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 if let out {
@@ -233,32 +257,41 @@ private struct RestoredSheet: View {
                                     })).labelsHidden().disabled(model.busy == "reapply")
                                 }
                                 VStack(alignment: .leading, spacing: 2) {
-                                    if let b = row.binding {
-                                        UnboundLine(symbol: "link", from: b.consumer, pill: b.slot, verb: TileDeleteSay.boundTo, to: b.provider, extra: b.route)
-                                    } else if let g = row.grant {
-                                        UnboundLine(symbol: "key", from: g.from, pill: "", verb: TileDeleteSay.mayUse, to: g.target, extra: g.role)
-                                    }
+                                    OfferLine(row: row)
                                     if let out, !out.ok { Text(verbatim: out.error).font(.caption).foregroundStyle(XbinColor.danger) }
                                 }
                             }
+                            .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("restored-row")
                         }
                     }
                 }
-                let admin = rows.filter { $0.kind == .admin }
                 if !admin.isEmpty {
-                    Section(TileDeleteSay.adminOnly) { ForEach(admin) { Text(verbatim: $0.text).font(.footnote) } }
+                    Section {
+                        ForEach(admin) { ApartLine(row: $0) }
+                    } header: {
+                        Text(verbatim: TileDeleteSay.needsAdminHead).accessibilityIdentifier("restored-needs-admin")
+                    } footer: {
+                        Text(verbatim: TileDeleteSay.needsAdminAbout(admin.count))
+                    }
+                }
+                if !none.isEmpty {
+                    Section {
+                        ForEach(none) { ApartLine(row: $0) }
+                    } header: {
+                        Text(verbatim: TileDeleteSay.notAsThingsStand).accessibilityIdentifier("restored-not-now")
+                    }
                 }
             }
             .navigationTitle(TileDeleteSay.restore)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if results != nil {
-                    ToolbarItem(placement: .confirmationAction) { Button(TileDeleteSay.close) { dismiss() } }
+                if results != nil || apply.isEmpty {
+                    ToolbarItem(placement: .confirmationAction) { Button(TileDeleteSay.close) { dismiss() }.accessibilityIdentifier("restored-close") }
                 } else {
                     ToolbarItem(placement: .cancellationAction) { Button(TileDeleteSay.skip) { dismiss() }.disabled(model.busy == "reapply") }
                     ToolbarItem(placement: .confirmationAction) {
-                        let n = rows.filter { $0.checked && $0.kind != .admin }.count
+                        let n = apply.filter(\.checked).count
                         Button(model.busy == "reapply" ? TileDeleteSay.reapplying : TileDeleteSay.reapply(n)) {
                             Task {
                                 model.restored?.rows = rows
@@ -272,6 +305,38 @@ private struct RestoredSheet: View {
             }
         }
         .onAppear { if rows.isEmpty { rows = r?.rows ?? [] } }
+    }
+}
+
+/// A checklist row's binding or grant, by name.
+private struct OfferLine: View {
+    let row: TileDeleteWords.OfferRow
+    var body: some View {
+        if let b = row.binding {
+            UnboundLine(symbol: "link", from: b.consumer, pill: b.slot, verb: TileDeleteSay.boundTo, to: b.provider, extra: b.route)
+        } else if let g = row.grant {
+            UnboundLine(symbol: "key", from: g.from, pill: "", verb: TileDeleteSay.mayUse, to: g.target, extra: g.role)
+        }
+    }
+}
+
+/// A row the person may not re-apply: by name with xbind's words, or the record's own admin entry; no toggle.
+private struct ApartLine: View {
+    let row: TileDeleteWords.OfferRow
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: row.needsAdmin || row.of == nil ? "lock" : "info.circle").foregroundStyle(XbinColor.muted)
+            VStack(alignment: .leading, spacing: 2) {
+                if row.of != nil {
+                    OfferLine(row: row)
+                    if !row.why.isEmpty { Text(verbatim: row.why).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true) }
+                } else {
+                    Text(verbatim: row.text).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(row.needsAdmin || row.of == nil ? "restored-apart-admin" : "restored-apart-none")
     }
 }
 

@@ -143,8 +143,11 @@ final class AppModel {
         guard let link = pendingLink, let w = resolve(link) else { return false }
         pendingLink = nil
         scene.select(w.id)
-        // a cold start from a notification on the agent: its router (D241)
-        if case .workspaceAgent = link { scene.open(link: link) } else { w.open(link: link, in: scene.nav(for: w)) }
+        // a cold start from a notification on the agent: its router (D241); on a deleted tile: its screen (D353)
+        switch link {
+        case .workspaceAgent, .deletedTiles: scene.open(link: link)
+        default: w.open(link: link, in: scene.nav(for: w))
+        }
         return true
     }
 

@@ -158,6 +158,7 @@ already understand every form:
 | `xbin/agent#c=<conversation>` | the dock on that conversation — opened, the agent's page told once its frame has loaded (`xbin:agent-conversation`, [delegation.md](/docs/protocol/delegation.md) §The chrome); else `/xbin/agent#c=<conversation>`, which does the same | `xbin://<ws>/xbin/agent#c=…`: the native view's address `c=<id>` |
 | `xbin/partitions` | `/xbin/partitions`, at the card of the row's `tile` when it names one (`#tile=<tile>`) | `xbin://<ws>/xbin/partitions` (at the row's `tile` too) |
 | `c/tiles/admin/#deleted=<id>` (a deleted tile's rows, D352) | the admin console's Deleted tiles, at that record | the app's own Deleted tiles on that record, for an admin or a manager; else the admin console's page |
+| `xbin/deleted#deleted=<id>` (the same rows for a manager who is no admin, D353) | `/xbin/deleted#deleted=<id>`, xbind's deleted tiles page at that record | `xbin://<ws>/xbin/deleted#deleted=…`: the app's own Deleted tiles on that record (`xbin/deleted` alone: the list), with the acts that are the reader's |
 | `agent-jobs/<job>` | `?tile=<row.tile>&job=<job>`: the tile's window on Scheduled, the job open (a request taken on landing, like `session`) | `xbin://<ws>/agent-jobs/<job>`: the tile's Scheduled tool on that job |
 | `xbin/inbox` | `/xbin/inbox` | `xbin://<ws>/xbin/inbox`: Needs you's Notifications |
 

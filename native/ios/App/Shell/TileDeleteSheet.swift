@@ -129,16 +129,19 @@ struct TileDeleteSheet: View {
             Text(verbatim: TileDeleteSay.nothingBound).font(.callout).foregroundStyle(XbinColor.muted)
         } else {
             VStack(alignment: .leading, spacing: 4) {
+                // (each line only a workspace admin may put back after this person's restore is marked, with xbind's words)
                 ForEach(Array((p.consumers + p.own).enumerated()), id: \.offset) { i, b in
                     UnboundLine(symbol: i < p.consumers.count ? "link" : "powerplug", from: i < p.consumers.count ? b.consumer : "", pill: b.slot,
-                                verb: TileDeleteSay.boundTo, to: b.provider, extra: b.route)
+                                verb: TileDeleteSay.boundTo, to: b.provider, extra: b.route, needsAdmin: b.needsAdmin, why: b.why)
                 }
                 ForEach(Array(p.grants.enumerated()), id: \.offset) { _, g in
-                    UnboundLine(symbol: "key", from: g.from, pill: "", verb: TileDeleteSay.mayUse, to: g.target, extra: g.role)
+                    UnboundLine(symbol: "key", from: g.from, pill: "", verb: TileDeleteSay.mayUse, to: g.target, extra: g.role,
+                                needsAdmin: g.needsAdmin, why: g.why)
                 }
             }
             .accessibilityIdentifier("tile-delete-unbound")
-            Text(verbatim: TileDeleteSay.offeredBack).font(.footnote).foregroundStyle(XbinColor.muted)
+            Text(verbatim: TileDeleteSay.offeredBack(except: p.needsAdmin)).font(.footnote).foregroundStyle(XbinColor.muted)
+                .accessibilityIdentifier("tile-delete-offered")
         }
         head(TileDeleteSay.heldUntil(on))
         Text(verbatim: p.held).font(.callout).fixedSize(horizontal: false, vertical: true)
@@ -207,6 +210,8 @@ struct TileDeleteSheet: View {
 }
 
 /// One binding or grant a delete unbinds, by name: each part an element.
+/// needsAdmin: only a workspace admin may put it back after this person's
+/// restore — its mark, and xbind's words under it.
 struct UnboundLine: View {
     let symbol: String
     let from: String
@@ -214,17 +219,27 @@ struct UnboundLine: View {
     let verb: String
     let to: String
     let extra: String
+    var needsAdmin = false
+    var why = ""
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: symbol).foregroundStyle(XbinColor.muted)
-            if !from.isEmpty { Text(verbatim: from).font(XbinFont.code) }
-            if !pill.isEmpty { Pill(text: pill) }
-            Text(verbatim: verb).font(.caption).foregroundStyle(XbinColor.muted)
-            Text(verbatim: to).font(XbinFont.code)
-            if !extra.isEmpty { Pill(text: extra) }
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: symbol).foregroundStyle(XbinColor.muted)
+                if !from.isEmpty { Text(verbatim: from).font(XbinFont.code) }
+                if !pill.isEmpty { Pill(text: pill) }
+                Text(verbatim: verb).font(.caption).foregroundStyle(XbinColor.muted)
+                Text(verbatim: to).font(XbinFont.code)
+                if !extra.isEmpty { Pill(text: extra) }
+            }
+            if needsAdmin {
+                Label { Text(verbatim: TileDeleteSay.needsAdminMark) } icon: { Image(systemName: "lock") }
+                    .font(.caption.weight(.semibold)).foregroundStyle(XbinColor.warn)
+                if !why.isEmpty { Text(verbatim: why).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true) }
+            }
         }
         .font(.callout)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(needsAdmin ? "unbound-needs-admin" : "unbound-line")
     }
 }
 
