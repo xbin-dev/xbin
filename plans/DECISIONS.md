@@ -5997,6 +5997,26 @@ here: cut from the old end, never reword.
     dialogs for a bulk dismiss (Undo instead); counts recomputed in the
     client.
 
+  - **After the real-model run (2026-12-17).** *Each thing once:* the
+    door marks a session when its `notify_user` reached its person at
+    normal or important (stored and pushable); the session's next
+    `end_turn` then raises no automatic "Agent finished" row. A turn that
+    ends in an error is still said; a notify that was quiet, lowered,
+    muted or refused marks nothing. Rejected: a born-read row (still two
+    rows for one finish); suppressing errors. *The flood bound:* past a
+    tile's budget (20 at once, 120 an hour), up to 120 more an hour are
+    stored quiet — unpushed, `needs` dropped, `limited`, with the why —
+    and the caller is told so; past both, 429 with words that say it was
+    not stored. Without an inbox, and for the workspace agent's notices,
+    refused as before. (The bound on probing who reads a tile rises to 140
+    at once, 240 an hour: accepted.) Rejected: collapsing past the bound;
+    one bigger bucket, which would push more. *An empty answer:* no text,
+    no tool call and no usage is a failed call in the template's engine,
+    retried like a stall, then said in words that name the model, the
+    provider and the attempts; an empty answer that carries usage is the
+    model's and is taken once. The connector stays a byte relay (it would
+    have to hold its 200 or inject an error event into every client's
+    stream).
 - **D348 — Mobile screens are their own kind, and every screen may carry
   an emoji** (2026-12-16; the owner: "iOS screens should be separate from
   web screens (after build when I open my app the screens list should be

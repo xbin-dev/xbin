@@ -856,6 +856,24 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   after an answer could lose the conversation's title, or write it after
   the database had closed: the engine now waits for the titler as it
   waits for its actors.
+- notifications: a tile agent session's turn whose own `notify_user`
+  reached its person at normal or important no longer also raises xbind's
+  "Agent finished" row and push — one notification for one finish (D347);
+  a turn that ends in an error is still said.
+- `POST /api/xbin/notify` past a tile's limit (20 at once, 120 an hour) no
+  longer refuses outright: up to 120 more an hour are stored quiet, never
+  pushed, and answered `202 {level: "quiet", limited: true, why}`; past
+  that, `429` with words saying it was not stored. A caller that retried
+  on the old 429 now gets no error for those calls (compat.md). SDK:
+  `NotifyResult.Why`. The door's and the agent template's `notify_user`
+  say xbind's words, the template also how many of the turn's calls were
+  refused ([protocol/notifications.md](/docs/protocol/notifications.md)
+  §Budgets).
+- agent template's engine (the workspace agent and xbin Agent too): a
+  model answer with no text, no tool call and no usage is a failed call —
+  retried like a stall, then "The model answered nothing: …" naming the
+  model, the provider and the attempts — never an empty message. An empty
+  answer that carries usage is taken as before.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
