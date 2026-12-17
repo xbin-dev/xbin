@@ -80,8 +80,13 @@ extension E2E {
         tapAfterTyping(app.buttons["Send"])
     }
 
-    /// Home → Settings → Coding agents (its rows shown).
+    /// Home → Settings → Coding agents (its rows shown). Launched again first: Home keeps the query findTile
+    /// typed, and with a query it lists only the tiles that match — Settings, one of Home's own rows, isn't there
+    /// (2026-12-17: the restore test's mgr-01b; m10).
     func openCodingAgents(file: StaticString = #filePath, line: UInt = #line) {
+        app.terminate()
+        launch()
+        ensureWorkspace()
         goHome()
         let settings = app.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 30), "Home's Settings", file: file, line: line)

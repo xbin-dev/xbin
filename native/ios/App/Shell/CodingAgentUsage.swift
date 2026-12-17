@@ -44,14 +44,14 @@ struct UsageExceededView: View {
     let reset: String
 
     var body: some View {
-        HStack(spacing: 6) {
-            Label { Text(verbatim: text) } icon: { Image(systemName: "exclamationmark.octagon").accessibilityHidden(true) }
-                .accessibilityIdentifier("usage-exceeded")
-            if !reset.isEmpty { Text(verbatim: reset).accessibilityIdentifier("usage-exceeded-reset") }
+        HStack(spacing: 4) {
+            Image(systemName: "exclamationmark.octagon").accessibilityHidden(true)
+            Text(verbatim: text).accessibilityIdentifier("usage-exceeded")
+            if !reset.isEmpty { Text(verbatim: reset).padding(.leading, 2).accessibilityIdentifier("usage-exceeded-reset") }
         }
         .font(.caption.weight(.semibold))
         .foregroundStyle(XbinColor.danger)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 
