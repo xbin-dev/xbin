@@ -71,6 +71,8 @@ final class TraceSheetModel {
         guard let h else {
             onlyACP = refused?.code == "unsupported"
             failed = refused?.words ?? "xbind could not be reached."
+            // Why? on a message of a session xbind keeps no requests of: not available, in the refusal's own words
+            if onlyACP, let r = refused { analysesRefused = TraceFormat.refused(code: r.code, why: r.why) }
             loaded = true
             return
         }
@@ -177,6 +179,11 @@ struct TraceSheetView: View {
                         }
                     } else {
                         Text(verbatim: f).font(.callout).foregroundStyle(XbinColor.danger).accessibilityIdentifier("trace-failed")
+                    }
+                }
+                if m.head == nil, !m.whyMsg.isEmpty, let r = m.analysesRefused {
+                    Section(TraceWords.why) {
+                        Text(verbatim: r).font(.footnote).foregroundStyle(XbinColor.muted).accessibilityIdentifier("trace-why-refused")
                     }
                 }
             }

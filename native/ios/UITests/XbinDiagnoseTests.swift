@@ -284,6 +284,38 @@ final class XbinDiagnoseTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 20), "back on the list")
     }
 
+    /// D356: "Why?" on a tile agent session's message: xbind's analyses for tile sessions (stage B). The e2e's fake
+    /// agent keeps no model requests, so the sheet says plainly, in the refusal's own words, that it can't be asked
+    /// (an iPad opens the full debugger at its Why view at once).
+    @MainActor
+    func test07TileSessionWhy() async throws {
+        let s = try XCTUnwrap(E2EServer.fromEnvironment())
+        addTeardownBlock { for x in (try? await s.sessions(cwd: Self.tile)) ?? [] where x.provider == "fake" { await s.end(x.id) } }
+        let e = try launch()
+        e.newSession(Self.tile, "Agent")
+        await e.eventually("a fake agent session", timeout: 60) { try await s.sessions(cwd: Self.tile).contains { $0.provider == "fake" } }
+        for x in try await s.sessions(cwd: Self.tile) where x.provider == "fake" {
+            _ = try await s.send("POST", "/api/xbin/term/sessions/\(x.id)/prompt", json: ["text": "why test"])
+        }
+        let why = e.app.buttons.matching(identifier: "agent-why").firstMatch
+        e.expect(why, 60, "Why? under the agent's answer")
+        e.shot("diag-16-session-why-button")
+        why.tap()
+        if pad {
+            throughDebugger(e, shot: "17-session-why")
+            return
+        }
+        let refused = any(e, "trace-why-refused")
+        XCTAssertTrue(refused.waitForExistence(timeout: 30), "Why? says it can't be asked here")
+        e.shot("diag-17-session-why-sheet")
+        XCTAssertTrue(refused.label.hasPrefix("Analyses are not served for this trajectory"), "in the refusal's own words: \(refused.label)")
+        XCTAssertFalse(e.app.buttons.matching(identifier: "trace-why-ask").firstMatch.exists, "nothing to start")
+        let full = e.app.buttons.matching(identifier: "trace-open-full").firstMatch
+        XCTAssertTrue(full.exists, "the full debugger one tap further")
+        e.app.swipeDown(velocity: .fast)
+        XCTAssertTrue(e.until(10) { !refused.exists }, "the sheet goes")
+    }
+
     /// D356: "Why?" on an agent message of a template conversation (native/why.js): the offer's model and budget
     /// before starting, then it runs on the instance's analyst and ends — answered, or failed in its own words (the
     /// e2e's fake model writes no analysis) — and Back leaves it.
