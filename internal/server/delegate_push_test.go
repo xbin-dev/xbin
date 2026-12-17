@@ -332,3 +332,39 @@ func TestDelegatePushAskNamesTheIDFirst(t *testing.T) {
 		t.Errorf("the ask's title: %q", p.Title)
 	}
 }
+
+// covers D353 — a plan that would delete or switch off a tile: its push
+// says what is asked, carries danger (the app offers Review only) and an
+// important row; another person's ask never does (xbind makes none there).
+func TestDelegatePushSaysWhatADangerPlanAsks(t *testing.T) {
+	w, _ := pushWorld(t)
+	line := func(n int, kind, tile string) delegation.ChangeItem {
+		return delegation.ChangeItem{N: n, ChangeOp: delegation.ChangeOp{Kind: kind, Args: json.RawMessage(`{"tile":"` + tile + `"}`)}}
+	}
+	for _, c := range []struct {
+		items       []delegation.ChangeItem
+		title, body string
+		danger      string
+	}{
+		{[]delegation.ChangeItem{line(1, delegation.KindTileDelete, "apps/old")}, "Danger: your agent wants to delete a tile", "Your workspace agent wants to delete the tile apps/old — open to review.", "delete"},
+		{[]delegation.ChangeItem{line(1, delegation.KindTileDisable, "apps/a"), line(2, delegation.KindTileDisable, "apps/b")}, "Danger: your agent wants to disable a tile",
+			"Your workspace agent wants to disable the tiles apps/a and apps/b — open to review.", "disable"},
+		{[]delegation.ChangeItem{line(1, delegation.KindTileDisable, "apps/a"), line(2, delegation.KindTileDelete, "apps/old"), {N: 3, ChangeOp: delegation.ChangeOp{Kind: "binding.set"}}},
+			"Danger: your agent wants to delete a tile", "Your workspace agent wants to delete the tile apps/old, and to disable the tile apps/a — open to review.", "delete"},
+	} {
+		p := w.s.setPush(delegation.ChangeSet{ID: "x", User: "bob", Plan: true, Items: c.items})
+		set, _ := p.Agent["changeset"].(map[string]any)
+		if p.Title != c.title || p.Body != c.body || set["danger"] != c.danger || !p.Important {
+			t.Errorf("the push: %q / %q / %v / important %v", p.Title, p.Body, set["danger"], p.Important)
+		}
+	}
+	// decided, or a plan without such a line: as before
+	done := line(1, delegation.KindTileDelete, "apps/old")
+	done.Result = delegation.ItemRejected
+	for _, items := range [][]delegation.ChangeItem{{done}, {{N: 1, ChangeOp: delegation.ChangeOp{Kind: "binding.set"}}}} {
+		p := w.s.setPush(delegation.ChangeSet{ID: "x", User: "bob", Plan: true, Items: items})
+		if set, _ := p.Agent["changeset"].(map[string]any); p.Title != "A plan to review" || set["danger"] != nil || p.Important {
+			t.Errorf("a plan with no undecided danger line: %q %v %v", p.Title, set["danger"], p.Important)
+		}
+	}
+}

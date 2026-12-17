@@ -60,6 +60,7 @@ extension PageWords {
         "import.attach": ("branch", "follow a repository"), "import.detach": ("branch", "stop following a repository"),
         "grant.add": ("key", "let a tile use another"), "grant.revoke": ("key", "take a use away"), "org.share": ("org", "share a tile with an org"),
         "limits.set": ("cpu", "raise a limit"), "access.set": ("person", "a person’s own access"), "builtin.update": ("refresh", "update a builtin"),
+        "tile.disable": ("power", "switch a tile off"), "tile.delete": ("trash", "delete a tile"), // (D353)
     ]
 
     /// A line's row from the backend's parts of it: the tile it is about and
@@ -94,6 +95,9 @@ extension PageWords {
             if !str("mode").isEmpty { els.append(RowElement(t: "chip", text: "mode \(str("mode"))", part: "mode")) }
             if let asks = st?["asks"]?.boolValue { els.append(RowElement(t: "chip", text: asks ? "asks before acting" : "acts without asking", part: "asks")) }
             return (tile, els)
+        case "tile.disable", "tile.delete": // the tile it switched off or deleted: the act says the rest (D353)
+            let tile = s("tile")
+            return tile.isEmpty ? nil : (tile, [])
         case let k where k == "binding.set" || k == "binding.remove":
             let comp = s("component"), slot = s("slot")
             if comp.isEmpty || slot.isEmpty || set("host") || set("zone") || set("listen") || set("add") { return nil }

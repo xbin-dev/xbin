@@ -224,6 +224,13 @@
   --bx-danger-bg: color-mix(in srgb, var(--bx-danger) 12%, var(--bx-panel)); /* #3A2B32 */
   --bx-info: #A9B4C6;
   --bx-info-bg: color-mix(in srgb, var(--bx-info) 12%, var(--bx-panel));     /* #30323B */
+  /* an act that destroys (D353: the workspace agent's line that deletes or
+     disables a tile): text on a danger fill, and the hazard band around
+     its approval — stripes of the danger colour and a dark one, the word
+     DANGER on the dark */
+  --bx-danger-ink: var(--bx-bg);  /* #0B0C12 */
+  --bx-hazard-dark: #1C0D10;
+  --bx-hazard-ink: #FF9A9A;
 
   /* old names: in an opted-in document they are ok, warn and danger (a
      document that didn't opt in keeps their old values: the next block) */
@@ -442,6 +449,9 @@
   --bx-warn-bg: #FBEEDF;
   --bx-danger: #C81E1E;
   --bx-danger-bg: #FBE7E7;
+  --bx-danger-ink: #FFFFFF;
+  --bx-hazard-dark: #2B0B0E;
+  --bx-hazard-ink: #FFFFFF;
   --bx-info: #3D4A5C;
   --bx-info-bg: #ECEEF2;
   --bx-part: #1F8778;
@@ -528,6 +538,9 @@
     --bx-warn-bg: #FBEEDF;
     --bx-danger: #C81E1E;
     --bx-danger-bg: #FBE7E7;
+    --bx-danger-ink: #FFFFFF;
+    --bx-hazard-dark: #2B0B0E;
+    --bx-hazard-ink: #FFFFFF;
     --bx-info: #3D4A5C;
     --bx-info-bg: #ECEEF2;
     --bx-part: #1F8778;

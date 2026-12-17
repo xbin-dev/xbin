@@ -180,6 +180,7 @@ const PASSES = {
   inbox: { on: ['plain', 'light'] }, // D347: the web inbox against the real routes (the Agent tab's step: the scripted agent, unisolated)
   tileDelete: {}, // D351 (phase 3): the shell's Delete… — both themes and three sizes inside the pass
   adminDeleted: {}, // D351/D352 (phase 3): the admin console's Deleted tiles — both themes inside the pass; the wipe's routes stood in for until they merge
+  agentDanger: { on: ['plain', 'light'] }, // D353: a plan's line that deletes or disables a tile on xbin's review — faked; three sizes inside the pass, each theme a run of its own
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
   agentNotify: { on: ['plain'] }, // D347: notify_user through the real stack and xbind's inbox (the scripted model on llm-gw)
   traceTile: { on: ['plain', 'light'] },

@@ -1442,6 +1442,32 @@ What existing senders and apps see:
   it knows), and an older page sends neither: the dock's ⋯ then has no
   Diagnose context.
 
+## The workspace agent's lines that disable or delete a tile (D353)
+
+- **What an upgrade does to an existing workspace:** nothing. A plan holds
+  such a line only when a person's agent proposes one after the upgrade.
+- **Additive wire:** the plan kinds `tile.disable` and `tile.delete`;
+  `confirm` in `POST /delegate/changesets/<id>/approve` and its `409
+  {confirm}` and `409 {changed, danger: true}`; `danger` in an
+  `agent.changeset` push's `changeset`; `line` in a row of the person's
+  log; `plan` in a deleted tile's record's `by` (`data/deleted/`, which no
+  older xbind reads). The lifecycle and delete routes are as they were, and
+  still refuse every delegate.
+- **An older page or app** shows such a line as a kind it doesn't know,
+  which it can't tick (as every client since plans does). It can't approve
+  the rest past it either: while a set holds one that is undecided, xbind
+  applies nothing from a client that doesn't name the kind in `knows` (409
+  "this app or page is older…" — review it on the web, or update the app).
+  It may still reject the set. An older app offers Reject and Review on the
+  notification, as for any plan, and shows xbind's title and body, which
+  say what is asked.
+- **Downgrading:** an older xbind (v0.3.98 and before) knows no such kind.
+  A set proposed before the downgrade is listed as it was; at an approve
+  its line is described again, which fails ("no such kind of change"), so
+  it is never applied — the line reads `failed`, nothing is disabled or
+  deleted. A plan proposed to it with such a line is refused (400). The
+  `plan` of a held tile's record and a log row's `line` are ignored.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

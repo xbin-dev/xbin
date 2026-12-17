@@ -27,8 +27,10 @@ import (
 
 // wsPlanKinds are a plan's line kinds: a tile made from a template or
 // imported from a repository (D291: a plan's alone, like tile.create), a
-// tile agent's start, and every admin change kind.
-var wsPlanKinds = append([]string{"tile.create", "tile.import", "agent.start"}, wsChangeKinds...)
+// tile agent's start, a tile switched off or deleted (D353: a plan's alone
+// too, approved on xbin's red review with the tile's path typed), and
+// every admin change kind.
+var wsPlanKinds = append([]string{"tile.create", "tile.import", "agent.start", "tile.disable", "tile.delete"}, wsChangeKinds...)
 
 func wsPlanTools() []coordTool {
 	return []coordTool{
@@ -47,6 +49,7 @@ func wsPlanTools() []coordTool {
 							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or the path of one this plan creates; harness or mode only when your person named one: theirs to choose — none named, xbin picks one they are signed in to, else one the workspace's model serves); " +
 							"binding.set {component, slot, provider, provides?} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; provides {service, role?} only when the provider is a tile this plan's own tile agent is still to build too: what it is to provide (role reader if left out) — the line goes after both starts, waits for both ends, and xbin adds to each brief what to declare; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; " +
 							"tile.import {source, name?, follow?} — a new tile whose code is a git repository's, kept up to date by xbin (source as your person gave it: github.com/acme/tiles/calendar, @v1.2.0 pins a tag; repo_look first when you can read the web): xbin's line says it runs that repository's code (CODE:), and a line of its own — what uses the new tile is planned once it is there; " +
+							"tile.disable {tile} — switch a tile off: its backend stops and it leaves the tile listing, its terminals stay (an admin turns it back on); tile.delete {tile} — delete it: held 7 days, restorable until then, then wiped. Both only when your person asked for exactly that, never as a fix; xbin writes what goes with it (what uses it, who loses access) and your person approves it by typing the tile's path. At most one tile.delete a plan, never a tile the plan makes; " +
 							"import.update {tile, to?} — an imported tile's update (updates and import_check say what waits); import.settings {tile, mode?: \"auto\"|\"notify\", wait?: \"24h\", follow?, hold?: true|false} — how it is updated; import.attach {tile, source, follow?} — a tile that exists follows a repository from then on (its code moved into one; xbin's line says CODE: too); import.detach {tile} — it stops following, keeping what it runs; and admin_propose's other kinds. " +
 							"A tile you have built that must call another tile's http interface gets it through a slot: ask its tile agent for an http interface slot and bind it to that tile (binding.set) in the same plan — the binding is the call grant. grant.add {from, target, role} only for a target that provides no interface: an admin's line of a later plan (tile_status says when a use is pending)"},
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
@@ -610,6 +613,12 @@ func wsPlanNotes(cs wsChangeSet) string {
 		out += "Line " + strings.Join(imports, ", ") + " imports a repository's code: xbin says so on the line, which starts ticked — applying the plan imports it, and your person can untick it. Tell them in one line which repository it is, and that the tile runs its code — and its later versions, unless it is pinned. "
 	}
 	for _, it := range cs.Items {
+		if wsDangerKind(it.Kind) && it.Blocked == "" && it.Result == "" { // D353: never preticked, its path typed — and the facts are xbind's, on the review
+			out += fmt.Sprintf("Line %d %s a tile: it starts unticked, and your person approves it only on xbin's red review, by typing the tile's path — nothing else approves it. xbin lists there what goes with it; say in one line why, and don't press. ",
+				it.N, map[bool]string{true: "deletes", false: "switches off"}[it.Kind == "tile.delete"])
+		}
+	}
+	for _, it := range cs.Items {
 		if it.Kind == "agent.start" && it.Blocked == "" {
 			// (two real-model conversations read Codex's mode "read-only" as "it can't write", and warned their
 			// person the work could not be done: the feedback run, 2026-11-17)
@@ -681,6 +690,7 @@ func (ag *Agent) wsPlanDecided(ctx context.Context, s *wsSession, r *wsReq, cs w
 	if failed > 0 {
 		b.WriteString("\nA line failed, so the lines after it were skipped and the earlier ones stay. Say which, in xbin's words, and what you would propose instead — don't file the skipped steps as single requests.")
 	}
+	b.WriteString(wsDangerDeclined(cs)) // a plan that would have deleted or switched off a tile, turned down whole (ws_tools_danger.go)
 	for _, it := range cs.Items {
 		if it.Kind == "agent.start" && it.Result == "failed" && it.Cause == "limit" { // the limit was reached after it was proposed (D329)
 			fmt.Fprintf(&b, "\nLine %d met your person's session limit: %s — then propose that line again.", it.N, wsLimitWords)

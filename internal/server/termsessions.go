@@ -246,3 +246,18 @@ func (s *Server) apiTermRename(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteOK(w)
 }
+
+// handleTermKill ends a terminal session by id (?session=). The UI uses it to
+// restart a session under a new network scope (DELETE /ws/term).
+func (s *Server) handleTermKill(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("session")
+	if !s.Term.CanTouch(id, auth.PrincipalOf(r)) {
+		http.Error(w, "session belongs to another user", http.StatusForbidden)
+		return
+	}
+	if id == "" || !s.Term.Kill(id) {
+		http.Error(w, "no such session", http.StatusNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

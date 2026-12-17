@@ -490,21 +490,6 @@ func (s *Server) authedTerminal(next http.Handler) http.Handler {
 	}))
 }
 
-// handleTermKill ends a terminal session by id (?session=). The UI uses it to
-// restart a session under a new network scope (DELETE /ws/term).
-func (s *Server) handleTermKill(w http.ResponseWriter, r *http.Request) {
-	id := r.URL.Query().Get("session")
-	if !s.Term.CanTouch(id, auth.PrincipalOf(r)) {
-		http.Error(w, "session belongs to another user", http.StatusForbidden)
-		return
-	}
-	if id == "" || !s.Term.Kill(id) {
-		http.Error(w, "no such session", http.StatusNotFound)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, value string) {
 	http.SetCookie(w, &http.Cookie{
 		Name: s.Auth.SessionCookieName(r), Value: value, Path: "/", // __Host- in origins mode (auth/tilebinding.go)
@@ -780,6 +765,9 @@ func (s *Server) handleAPI(w http.ResponseWriter, r *http.Request) {
 			}
 			if dep != "" {
 				args = append(args, "deployment", dep)
+			}
+			if l, ok := delegation.PlanLineOf(r.Context()); ok { // a plan's line its person approved, applied as them (D353)
+				args = append(args, "plan", l.Set, "line", l.Line, "agent", l.Agent)
 			}
 			slog.Info("audit", args...)
 			return

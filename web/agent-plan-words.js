@@ -13,20 +13,21 @@
  * ticked.
  */
 import { CHOICES, sessionRows } from './agent-chrome-words.js';
+import { isDanger, dangerOf, DANGER } from './agent-danger-words.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const items = (cs) => (cs && cs.items) || [];
 
 /** PLAN_KINDS: the kinds this chrome knows how to show. A line of any other kind is shown, and can't be ticked. */
 export const PLAN_KINDS = Object.freeze(['grant.add', 'grant.revoke', 'binding.set', 'binding.remove', 'org.share', 'limits.set', 'tile.create', 'agent.start', 'access.set', 'builtin.update',
-  'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach']);
+  'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete']);
 export const knownKind = (kind) => PLAN_KINDS.includes(kind);
 /**
  * NEWER_KINDS: the kinds newer than the eight every client knows that this
  * chrome draws for what they are — an Apply names them (`knows`), and xbind
  * applies a line of one only then (D246, D248; imported tiles D291).
  */
-export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach']);
+export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete']);
 
 /**
  * lineState(item): what stands between a line and its tick — 'ok'
@@ -90,6 +91,7 @@ export const ADMIN_TICKED = Object.freeze(['binding.set', 'binding.remove']);
 export function planTicks(cs) {
   const ticks = [], asked = !!(cs && cs.from);
   for (const it of items(cs)) {
+    if (isDanger(it)) continue; // never preticked: chosen only by its own confirmation (D353, agent-danger-words.js)
     if (CHOICES.warnedStartUnticked && it.warnings && it.warnings.length) continue;
     if (namesSignin(it) && it.start.signInTrust) continue; // trusting the tile is its own lasting answer: theirs to give
     if (it.admin && !asked && !ADMIN_TICKED.includes(it.kind)) continue;
@@ -251,12 +253,14 @@ export function startRows(item) {
   return sessionRows({ kind: 'session', tile: s.tile, preview: { tile: s.tile, session: s } });
 }
 
-/** planNeed(cs): a plan (or a request from another person) as a row of Needs you. */
+/** planNeed(cs): a plan (or a request from another person) as a row of Needs you — danger: 'delete' | 'disable' | '' (D353: the row says what is asked, in the danger tone). */
 export function planNeed(cs) {
   const all = items(cs);
   const w = all.filter((it) => it.warnings && it.warnings.length).length, a = all.filter((it) => it.admin && !it.needsAdmin).length, na = all.filter((it) => it.needsAdmin && !it.result).length;
+  const danger = dangerOf(cs);
   return {
-    title: cs.from ? `${cs.from} asks for ${plural(all.length, 'admin change')}` : `A plan of ${plural(all.length, 'change')}`,
+    danger: danger.length ? (danger[0].kind === 'tile.delete' ? 'delete' : 'disable') : '',
+    title: cs.from ? `${cs.from} asks for ${plural(all.length, 'admin change')}` : danger.length ? DANGER.need(cs) : `A plan of ${plural(all.length, 'change')}`,
     note: [w ? `${w} ${w === 1 ? 'has' : 'have'} a warning` : '', !cs.from && a ? `${a} ${a === 1 ? 'is' : 'are'} an admin's` : '', na ? `${na} ${na === 1 ? 'needs' : 'need'} an admin` : ''].filter(Boolean).join(' · '),
   };
 }

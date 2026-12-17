@@ -15,6 +15,7 @@ package tilesbx
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -232,10 +233,18 @@ func (e *execRec) closeIn() error {
 		return nil
 	}
 	e.inClosed = true
+	var err error
 	if cw, ok := e.in.(interface{ CloseWrite() error }); ok {
-		return cw.CloseWrite()
+		err = cw.CloseWrite()
+	} else {
+		err = e.in.Close()
 	}
-	return e.in.Close()
+	if errors.Is(err, net.ErrClosed) {
+		// the stream went with the exec, which ended just now (its state may
+		// not say so yet): its stdin is closed, which is what was asked
+		return nil
+	}
+	return err
 }
 
 // resize resizes a tty's terminal.

@@ -112,6 +112,13 @@ func startWsAgent(t *testing.T) *wsEnv { return startWsAgentAt(t, wsNoteTile) }
 // "fake" provider's command (sdk/acp's Fake reads some: --no-default-mode).
 func startWsAgentAt(t *testing.T, fakeTile string, fakeArgs ...string) *wsEnv {
 	t.Helper()
+	return startWsAgentEnv(t, fakeTile, nil, fakeArgs...)
+}
+
+// startWsAgentEnv is startWsAgentAt with more of xbind's environment (env:
+// a push relay's, say).
+func startWsAgentEnv(t *testing.T, fakeTile string, env []string, fakeArgs ...string) *wsEnv {
+	t.Helper()
 	a := xbindtest.Require(t)
 	if a.Gocryptfs == "" {
 		xbindtest.Skip(t, "no gocryptfs: people's partitions keep their data in encrypted volumes")
@@ -125,7 +132,7 @@ func startWsAgentAt(t *testing.T, fakeTile string, fakeArgs ...string) *wsEnv {
 	ws := filepath.Join(dir, "ws")
 	acp := filepath.Join(ws, fakeTile, ".bin", "fakeacp")
 	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Production: true, WS: ws,
-		Env: []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault", "XBIN_AGENT_FAKE=" + strings.Join(append([]string{acp}, fakeArgs...), " ")}})
+		Env: append([]string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault", "XBIN_AGENT_FAKE=" + strings.Join(append([]string{acp}, fakeArgs...), " ")}, env...)})
 	if err := os.MkdirAll(filepath.Dir(acp), 0o755); err != nil {
 		t.Fatal(err)
 	}

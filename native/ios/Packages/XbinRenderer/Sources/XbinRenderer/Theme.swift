@@ -49,6 +49,11 @@ public enum XbinColor {
     public static let warnBackground = shade(XbinPalette.warnBg)
     public static let dangerBackground = shade(XbinPalette.dangerBg)
     public static let infoBackground = shade(XbinPalette.infoBg)
+    /// An act that destroys (D353): text on a ``danger`` fill, and the
+    /// hazard band's dark stripe and its word.
+    public static let dangerInk = shade(XbinPalette.dangerInk)
+    public static let hazardDark = shade(XbinPalette.hazardDark)
+    public static let hazardInk = shade(XbinPalette.hazardInk)
 
     /// The part tabs: what a card is (product-ui 3, 10).
     public static let partShell = shade(XbinPalette.partShell)

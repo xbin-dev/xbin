@@ -39,6 +39,9 @@ type AgentPush struct {
 	Kind, Title, Body, Link, Collapse string
 	Agent                             map[string]any
 	Priority                          int
+	// Important: its inbox row is important, not normal (a plan that
+	// disables or deletes a tile, D353).
+	Important bool
 	// Row is the thing's inbox row (D347): its id, level, group and the
 	// badge ride the payload. nil: none.
 	Row *inbox.Result
@@ -177,7 +180,7 @@ func (s *Server) dpushRow(user string, n *AgentPush, expires time.Time) (push bo
 		return s.AgentPush != nil
 	}
 	res, err := s.Inbox.Add(inbox.Note{User: user, Sender: inbox.SenderWSAgent, Group: inbox.WSAgentGroup(), Ref: n.Collapse,
-		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: inbox.Normal, Needs: true, Expires: expires})
+		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: map[bool]inbox.Level{false: inbox.Normal, true: inbox.Important}[n.Important], Needs: true, Expires: expires})
 	if err == nil && res.Stored {
 		n.Row = &res
 	}
@@ -453,8 +456,48 @@ func (s *Server) setPush(cs delegation.ChangeSet) AgentPush {
 		body = fmt.Sprintf("Your workspace agent proposes a plan of %s. Nothing is applied until you approve.", plural(n, "step", "steps"))
 	}
 	set := map[string]any{"id": cs.ID, "items": n, "warned": warned, "plan": cs.Plan, "asks": cs.From != "", "expires": cs.Expires.Unix()}
+	danger := cs.Danger()
+	if len(danger) > 0 && cs.From == "" {
+		// a plan that disables or deletes a tile (D353): its words say what is
+		// asked, its row is important, and the app offers Review only — it is
+		// approved on the full review, never from a notification
+		title, body = dangerPushWords(danger)
+		set["danger"] = map[bool]string{true: "delete", false: "disable"}[slices.ContainsFunc(danger, func(it delegation.ChangeItem) bool { return it.Kind == delegation.KindTileDelete })]
+	}
 	return AgentPush{Kind: "agent.changeset", Title: title, Body: body, Link: "xbin/agent#cs=" + cs.ID,
-		Collapse: collapseSet + cs.ID, Agent: map[string]any{"changeset": set}, Priority: 10}
+		Collapse: collapseSet + cs.ID, Agent: map[string]any{"changeset": set}, Priority: 10, Important: len(danger) > 0 && cs.From == ""}
+}
+
+// dangerPushWords are the title and body of a plan that disables or deletes
+// a tile: xbind's, naming what is asked ("wants to delete the tile apps/x —
+// open to review"), a delete first.
+func dangerPushWords(danger []delegation.ChangeItem) (title, body string) {
+	var dels, offs []string
+	for _, it := range danger {
+		if it.Kind == delegation.KindTileDelete {
+			dels = append(dels, delegation.TileOf(it.ChangeOp))
+		} else {
+			offs = append(offs, delegation.TileOf(it.ChangeOp))
+		}
+	}
+	tiles := func(ts []string) string {
+		if len(ts) == 1 {
+			return "the tile " + ts[0]
+		}
+		if len(ts) > 3 {
+			return fmt.Sprintf("the tiles %s and %d more", strings.Join(ts[:2], ", "), len(ts)-2)
+		}
+		return "the tiles " + strings.Join(ts[:len(ts)-1], ", ") + " and " + ts[len(ts)-1]
+	}
+	var asks []string
+	if len(dels) > 0 {
+		asks = append(asks, "delete "+tiles(dels))
+	}
+	if len(offs) > 0 {
+		asks = append(asks, "disable "+tiles(offs))
+	}
+	verb := map[bool]string{true: "delete", false: "disable"}[len(dels) > 0]
+	return "Danger: your agent wants to " + verb + " a tile", "Your workspace agent wants to " + strings.Join(asks, ", and to ") + " — open to review."
 }
 
 // quotedTileName is a name someone else chose — a tile's title, a person's
