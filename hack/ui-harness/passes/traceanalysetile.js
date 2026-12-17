@@ -68,10 +68,17 @@ async function traceAnalyseTile(browser) {
     await fr(page, TILE, (f) => f.open('term'));
     await fr(page, TILE, (f, t, b) => f.setPop(b), { x: 120, y: 30, w: 1300, h: 900 });
     await fr(page, TILE, (f) => f.startKind('agent', 'xbin'));
-    const sid = await until(async () => (await fr(page, TILE, (f) => (f.agent()?.provider === 'xbin' ? f.agent()?.sessionId : null))), 'xbin Agent\'s session', 240000);
-    await until(async () => (await sessions()).some((s) => s.id === sid && s.status === 'idle'), 'it idles', 240000);
+    // (the first xbin session of an instance waits for the development build of the program: minutes)
+    const sid = await until(async () => (await fr(page, TILE, (f) => (f.agent()?.provider === 'xbin' ? f.agent()?.sessionId : null))), 'xbin Agent\'s session', 900000);
+    await until(async () => (await sessions()).some((s) => s.id === sid && s.status === 'idle'), 'it idles', 900000);
     await fr(page, TILE, (f, t, s) => f.agent().send(s), SAID);
-    await until(async () => { const h = await get(`/term/sessions/${enc(sid)}/trace/head`); return h && h.status !== 'running' && h.totals && h.totals.calls >= 1 ? h : null; }, 'the first answer, captured', 60000);
+    await until(async () => { const h = await get(`/term/sessions/${enc(sid)}/trace/head`); return h && h.status !== 'running' && h.totals && h.totals.calls >= 1 ? h : null; }, 'the first answer, captured', 60000)
+      .catch(async (e) => {
+        const ev = await get(`/term/sessions/${enc(sid)}/events?since=0&limit=200`);
+        const head = await get(`/term/sessions/${enc(sid)}/trace/head`);
+        console.log('[traceAnalyseTile] events:', JSON.stringify((ev?.events || []).slice(-25).map((x) => [x.type, JSON.stringify(x.data || {}).slice(0, 160)])), 'head:', JSON.stringify(head).slice(0, 400));
+        throw e;
+      });
     await until(async () => (await sessions()).some((s) => s.id === sid && s.status === 'idle'), 'its turn over', 60000);
     const listed = async () => (await sessions()).map((s) => s.id).sort().join(',');
     const before = await listed();
@@ -82,7 +89,7 @@ async function traceAnalyseTile(browser) {
     await page.locator('[data-bx-trace]').waitFor({ timeout: 10000 });
     await until(async () => (await state(page))?.phase === 'ready', 'the debugger ready', 40000)
       .catch(async (e) => { await keep(page, `trace-analyse-tile-stuck-${THEME}`); throw e; });
-    const chip = (await page.locator('[data-bx-trace] [data-truth]').innerText()).trim();
+    const chip = (await page.locator('[data-bx-trace] span.truth[data-truth]').first().innerText()).trim();
     check(/^Exact/.test(chip), `xbin Agent's own trace: exact (${chip})`);
     await page.evaluate(() => document.querySelector('[data-bx-trace] bx-trace').show('analyses'));
     const s1 = await until(async () => { const s = await state(page); return s?.view?.offer ? s : null; }, 'the Analyses view with the offer');

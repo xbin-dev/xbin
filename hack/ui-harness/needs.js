@@ -54,6 +54,11 @@ const PROFILES = {
   // copies from $HARNESS_DIR/harness-fixture (no registry, no network), and
   // the scripted agent is that release's program by its bare name
   isoharness: { env: { HARNESS_ISOLATE: '1', HARNESS_GO_TAGS: 'harnessfixture', HARNESS_AGENT_FAKE: 'fakeacp' }, needs: ['rootfs', 'userns', 'xbind-harnessfixture'] },
+  // the plain harness with xbin Agent's real program (the development
+  // xbind's own build of it, compiled at the first xbin session) in place
+  // of the scripted agent: its tile mode and its analyst mode on
+  // hack/fakeopenai (D356)
+  xbinreal: { env: { HARNESS_XBIN_AGENT: 'own' } },
   // no harness xbind: the pass boots its own, as an install runs one
   // (--isolate, no --dev, the release's build of the workspace agent)
   own: { env: { HARNESS_ISOLATE: '1' }, boot: false, needs: ['rootfs', 'userns', 'sealed'] },
@@ -186,7 +191,7 @@ const PASSES = {
   traceTile: { on: ['plain', 'light'] },
   traceAgtt: { on: ['plain', 'light'] },
   traceAnalyse: { on: ['plain', 'light'] }, // D356: the analyst on the seeded apps/agent (fakeopenai), the real kit in its debug page
-  traceAnalyseTile: { on: ['plain', 'light'] }, // D356 stage B: the analyst on a tile agent session (xbin Agent on fakeopenai), the real kit through xbind's host
+  traceAnalyseTile: { on: ['xbinreal', 'xbinreallight'] }, // D356 stage B: the analyst on a tile agent session (xbin Agent's real program on fakeopenai), the real kit through xbind's host
   traceWs: { on: ['plain', 'light'] }, // D355: the workspace agent's dock: its ⋯, the page's ask, the overlay (the delegation faked) // D355: the agent template's own debug page and its entries (apps/agent on fakeopenai) // D355: what opens the context debugger in a tile's window (the scripted agent, a sub-agent of xbin Agent on fakeopenai: unisolated)
   agentJobs: { on: ['plain'] }, // D346: scheduled jobs — the start page's table, Run now, a proposal's card and Enable, the Scheduled tab, a job's view, both settings sections (the scripted agent: unisolated)
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
@@ -210,5 +215,6 @@ const PASSES = {
 PROFILES.light = { ...PROFILES.plain, passEnv: { HARNESS_THEME: 'light' } };
 PROFILES.gitcalight = { ...PROFILES.gitca, passEnv: { HARNESS_THEME: 'light' } };
 PROFILES.isoharnesslight = { ...PROFILES.isoharness, passEnv: { HARNESS_THEME: 'light' } };
+PROFILES.xbinreallight = { ...PROFILES.xbinreal, passEnv: { HARNESS_THEME: 'light' } };
 
 module.exports = { PROFILES, PASSES, ISO_ONLY };

@@ -161,10 +161,14 @@ seed_sh="$H/seed.sh" fake_args=()
 # sandbox's PATH); and the same scripted agent as xbin Agent's program
 # (XBIN_AGENT_PROGRAM, D342: a development xbind would compile the agent
 # template's backend, whose tile mode a harness can't script — the
-# xbinAgent pass; HARNESS_XBIN_AGENT: another command)
+# xbinAgent pass; HARNESS_XBIN_AGENT: another command, or `own`: no
+# stand-in, the development xbind's own build of the real program, which
+# the traceAnalyseTile pass drives on hack/fakeopenai)
+xbin_program="${HARNESS_XBIN_AGENT:-$REPO/bin/fakeacp}"
+[[ "$xbin_program" == own ]] && xbin_program=""
 fake_env=(PATH="$H/fakebin:$PATH" XBIN_AGENT_FAKE="${HARNESS_AGENT_FAKE:-$REPO/bin/fakeacp}"
   FSB_HARNESS_FAKE="$REPO/bin/fakeacp --steer --auto-mode --require-login --persist"
-  XBIN_AGENT_PROGRAM="${HARNESS_XBIN_AGENT:-$REPO/bin/fakeacp}")
+  XBIN_AGENT_PROGRAM="$xbin_program")
 if [[ "$HARNESS_SEED" == demo ]]; then
   seed_sh="$REPO/hack/demo/seed.sh" fake_env=()
   # the set's clock (hack/demo/clock.py: one zone, one now, one day, TZ for
