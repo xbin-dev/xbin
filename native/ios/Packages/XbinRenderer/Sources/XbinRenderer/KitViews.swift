@@ -4,7 +4,7 @@ import XbinCore
 import XbinRendererModel
 
 // The control kit (D350, docs/native.md §The control kit): grid, group,
-// stat, kv, meter, time, avatar, stepper, slider, skeleton — drawn as the
+// stat, kv, agenda, meter, time, avatar, stepper, slider, skeleton — drawn as the
 // reference renderer draws them (web/xb/render-kit.js), tokens only, Base
 // Two's square corners, Dynamic Type throughout. What they compute is
 // XbinRendererModel's XbinKit (held to native/spec/kit-vectors.json). A tap
@@ -92,7 +92,9 @@ struct StatNodeView: View {
                 Text(verbatim: label).font(.footnote).foregroundStyle(XbinColor.muted).lineLimit(1)
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
+                // rev 2 (D350's second round): the value in its tone ("Needs you 3" in warn)
                 Text(verbatim: value).font(.title2.weight(.semibold)).monospacedDigit().lineLimit(1)
+                    .foregroundStyle(XbinTone(p.string("valueTone")).map(XbinColor.tone) ?? XbinColor.text)
                 if let unit = p.nonEmpty("unit") { Text(verbatim: unit).font(.subheadline).foregroundStyle(XbinColor.muted).lineLimit(1) }
                 if running { ProgressView().controlSize(.mini) }
             }
@@ -113,7 +115,8 @@ struct StatNodeView: View {
         .fixedSize(horizontal: inHStack, vertical: false)
         .modifier(Busy(on: running))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: [p.nonEmpty("label"), XbinKit.figure(p.raw["value"], unit: p.string("unit")), p.nonEmpty("delta")]
+        .accessibilityLabel(Text(verbatim: [p.nonEmpty("label"), XbinKit.figure(p.raw["value"], unit: p.string("unit")), p.nonEmpty("delta"),
+                                            Self.leaving(p.raw["action"])]
             .compactMap { $0 }.joined(separator: ", ")))
         if tappable {
             Button { cx?.act(node, "tap", confirm: confirm) { running = $0 } } label: { content.contentShape(Rectangle()) }
@@ -123,6 +126,12 @@ struct StatNodeView: View {
         } else {
             content
         }
+    }
+
+    /// A link action's words for VoiceOver: where a tap goes (tree.md §14).
+    static func leaving(_ action: JSONValue?) -> String? {
+        guard let a = action, case .success(.link(let l)) = NativeCardAction.check(a, tile: "") else { return nil }
+        return l.accessibilityWords
     }
 
     static func trendSymbol(_ t: String) -> String {
@@ -195,7 +204,7 @@ struct KVNodeView: View {
             } label: { line }
                 .buttonStyle(.plain)
                 .disabled(running != nil)
-                .accessibilityLabel(Text(verbatim: "\(label), \(value)"))
+                .accessibilityLabel(Text(verbatim: [label, value, StatNodeView.leaving(action)].compactMap { $0 }.joined(separator: ", ")))
         } else {
             line.accessibilityElement(children: .combine)
         }
@@ -205,6 +214,7 @@ struct KVNodeView: View {
         guard let a = action else { return nil }
         if a["copy"] != nil { return XbinIcons.symbol("copy") }
         if a["share"] != nil { return XbinIcons.symbol("share") }
+        if a["link"] != nil { return XbinIcons.symbol("external") } // it leaves the app
         if a["call"] != nil { return nil }
         return XbinIcons.symbol("forward")
     }
@@ -266,8 +276,6 @@ struct MeterNodeView: View {
 /// current — relative words redraw as time passes, without a render.
 struct TimeNodeView: View {
     let node: XbinNode
-    @Environment(\.xbin) private var cx
-    @Environment(\.locale) private var locale
 
     var body: some View {
         let p = node.props
@@ -276,13 +284,8 @@ struct TimeNodeView: View {
         let color = XbinTone(p.string("tone")).map(XbinColor.tone) ?? XbinColor.text
         Group {
             if let at {
-                if let pinned = cx?.options.now {
-                    Text(verbatim: Self.text(at, p.string("format"), now: pinned, locale: locale))
-                } else {
-                    TimelineView(.periodic(from: .now, by: XbinKit.refreshInterval(at, now: Date()))) { ctx in
-                        Text(verbatim: Self.text(at, p.string("format"), now: ctx.date, locale: locale))
-                    }
-                }
+                // rev 2 (D350's second round): hour12 puts the time on the kit's own clock
+                XbinMoment(at: at, format: p.string("format"), hour12: p.raw["hour12"]?.boolValue) { Text(verbatim: $0) }
             } else {
                 Text(verbatim: "")
             }
@@ -294,22 +297,115 @@ struct TimeNodeView: View {
     }
 
     /// What a `time` shows: relative words (the date past 6 days), else the
-    /// locale's time, date or both (the reference's Intl formats).
-    static func text(_ at: Date, _ format: String?, now: Date, locale: Locale) -> String {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = .current
-        let sameYear = cal.component(.year, from: at) == cal.component(.year, from: now)
-        let date = sameYear ? Date.FormatStyle(date: .omitted, time: .omitted).month(.abbreviated).day()
-            : Date.FormatStyle(date: .omitted, time: .omitted).month(.abbreviated).day().year()
-        let time = Date.FormatStyle(date: .omitted, time: .shortened)
-        switch format {
-        case "time": return at.formatted(time.locale(locale))
-        case "date": return at.formatted(date.locale(locale))
-        case "datetime": return at.formatted(date.locale(locale)) + ", " + at.formatted(time.locale(locale))
-        default: return XbinKit.relativeWords(at, now: now) ?? at.formatted(date.locale(locale))
-        }
+    /// locale's time, date or both — on the kit's clock with `hour12`.
+    static func text(_ at: Date, _ format: String?, now: Date, locale: Locale, hour12: Bool? = nil) -> String {
+        XbinKit.timeText(at, format: format, hour12: hour12, now: now, locale: locale)
     }
 }
+
+/// A moment the app formats and keeps current (`time`, a row's `detailAt`
+/// and `titleAt`, a button's `labelAt`, an agenda's lines): the words at the
+/// pinned clock (previews, snapshots), else redrawn as relative words
+/// change. `content` draws the words.
+struct XbinMoment<Content: View>: View {
+    let at: Date
+    let format: String?
+    var hour12: Bool?
+    var fallback = "relative"
+    @ViewBuilder let content: (String) -> Content
+    @Environment(\.xbin) private var cx
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        if let pinned = cx?.options.now {
+            content(words(pinned))
+        } else if (format ?? fallback) == "relative" {
+            TimelineView(.periodic(from: .now, by: XbinKit.refreshInterval(at, now: Date()))) { ctx in content(words(ctx.date)) }
+        } else {
+            content(words(Date()))
+        }
+    }
+
+    private func words(_ now: Date) -> String {
+        XbinKit.timeText(at, format: format, hour12: hour12, now: now, locale: locale, fallback: fallback)
+    }
+}
+
+/// `agenda` (D350's second round): a schedule — a line each, its time (the
+/// app's words, default `time`; `label` before it or instead of it) muted in
+/// a column as wide as the widest, the title left-aligned after it with its
+/// quiet detail under it, a hairline between lines; a line with an action
+/// (or a tile listening to `tap`) is a button, its glyph saying what a tap
+/// does — as the reference's (render-kit.js).
+struct AgendaNodeView: View {
+    let node: XbinNode
+    @Environment(\.xbin) private var cx
+    @Environment(\.xbinConfirm) private var confirm
+    @State private var running: Int?
+
+    var body: some View {
+        let rows = node.props.array("rows")
+        let h12 = node.props.raw["hour12"]?.boolValue
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 0) {
+            ForEach(rows.indices, id: \.self) { i in
+                if i > 0 { Rectangle().fill(XbinColor.border).frame(height: 0.5).gridCellUnsizedAxes(.horizontal) }
+                line(rows[i], i, hour12: h12)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func line(_ r: JSONValue, _ i: Int, hour12: Bool?) -> some View {
+        let action = r["action"]
+        let tappable = action != nil || node.listens(to: "tap")
+        let label = Props.text(r["label"])
+        let at = XbinKit.date(r["at"])
+        let title = Props.text(r["title"]) ?? ""
+        let detail = Props.text(r["detail"]).flatMap { $0.isEmpty ? nil : $0 }
+        let tone = XbinTone(Props.text(r["tone"]))
+        let tap: @MainActor () -> Void = {
+            guard tappable, running == nil else { return }
+            cx?.act(node, "tap", ["index": .int(Int64(i))], confirm: confirm) { running = $0 ? i : nil }
+        }
+        GridRow {
+            Group {
+                if let at {
+                    XbinMoment(at: at, format: Props.text(r["format"]), hour12: hour12, fallback: "time") { w in
+                        Text(verbatim: [label, w].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "))
+                    }
+                } else {
+                    Text(verbatim: label ?? "")
+                }
+            }
+            .font(.subheadline).monospacedDigit().foregroundStyle(XbinColor.muted).lineLimit(1).fixedSize()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: title).font(.subheadline).foregroundStyle(tone.map(XbinColor.tone) ?? XbinColor.text).lineLimit(1)
+                if let detail { Text(verbatim: detail).font(.footnote).foregroundStyle(XbinColor.muted).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if running == i {
+                    ProgressView().controlSize(.mini)
+                } else if let g = KVNodeView.glyph(action) {
+                    Image(systemName: g).font(.caption).foregroundStyle(XbinColor.muted)
+                } else {
+                    Color.clear.frame(width: 0, height: 0)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(minHeight: 26)
+        .contentShape(Rectangle())
+        .onTapGesture { tap() }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(tappable ? .isButton : [])
+        .accessibilityAction { tap() }
+        .accessibilityHint(Text(verbatim: StatNodeView.leaving(action) ?? ""))
+    }
+}
+
 
 /// `avatar`: its picture, else its initials on its tone's tint — square
 /// corners (Base Two).

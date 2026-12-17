@@ -209,7 +209,8 @@
   "chart.area",
   "markdown.tables",
   "chart.donut",
-  "chart.stackedBar"
+  "chart.stackedBar",
+  "action.link"
  ],
  "prims": {
   "fragment": {
@@ -494,7 +495,7 @@
    }
   },
   "row": {
-   "rev": 2,
+   "rev": 3,
    "group": "structure",
    "doc": "a list row; optional swipe/context actions and content",
    "props": {
@@ -614,10 +615,74 @@
         }
        },
        "doc": "a request the app sends with the tile's own credential"
+      },
+      "link": {
+       "type": "string",
+       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
       }
      },
-     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call",
+     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link",
      "since": 2
+    },
+    "titleLines": {
+     "type": "number",
+     "doc": "the title's lines at most, 1 to 4, the last ending in \"…\" (absent: it wraps)",
+     "since": 3,
+     "soft": true
+    },
+    "subtitleLines": {
+     "type": "number",
+     "doc": "the subtitle's lines at most, 1 to 4, the last ending in \"…\" (absent: it wraps)",
+     "since": 3,
+     "soft": true
+    },
+    "detailAt": {
+     "type": [
+      "number",
+      "string"
+     ],
+     "doc": "the trailing detail is this moment, formatted and kept current by the app as `time` is (in place of `detail`; an app before rev 3 shows the runtime's words for it, fixed when rendered)",
+     "since": 3,
+     "soft": true
+    },
+    "detailFormat": {
+     "type": "string",
+     "enum": [
+      "relative",
+      "time",
+      "date",
+      "datetime"
+     ],
+     "doc": "how `detailAt` reads (default relative)",
+     "since": 3,
+     "soft": true
+    },
+    "titleAt": {
+     "type": [
+      "number",
+      "string"
+     ],
+     "doc": "the moment the title's `{time}` stands for, formatted by the app (\"Standup at {time}\")",
+     "since": 3,
+     "soft": true
+    },
+    "titleFormat": {
+     "type": "string",
+     "enum": [
+      "relative",
+      "time",
+      "date",
+      "datetime"
+     ],
+     "doc": "how `titleAt` reads (default time)",
+     "since": 3,
+     "soft": true
+    },
+    "hour12": {
+     "type": "bool",
+     "doc": "the clock `detailAt` and `titleAt` read on: true a 12-hour clock (\"2:30 PM\"), false a 24-hour one (\"14:30\"); absent, the reader's locale's",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -1165,7 +1230,7 @@
    }
   },
   "button": {
-   "rev": 3,
+   "rev": 4,
    "group": "control",
    "text": "label",
    "props": {
@@ -1319,10 +1384,41 @@
         }
        },
        "doc": "a request the app sends with the tile's own credential"
+      },
+      "link": {
+       "type": "string",
+       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
       }
      },
-     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call",
+     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link",
      "since": 3
+    },
+    "labelAt": {
+     "type": [
+      "number",
+      "string"
+     ],
+     "doc": "the moment the label's `{time}` stands for, formatted by the app in the reader's locale (\"Hold {time}\" → \"Hold 14:30\"; an app before rev 4 shows the runtime's words for it, fixed when rendered)",
+     "since": 4,
+     "soft": true
+    },
+    "labelFormat": {
+     "type": "string",
+     "enum": [
+      "relative",
+      "time",
+      "date",
+      "datetime"
+     ],
+     "doc": "how `labelAt` reads (default time)",
+     "since": 4,
+     "soft": true
+    },
+    "hour12": {
+     "type": "bool",
+     "doc": "the clock `labelAt` reads on: true a 12-hour clock (\"2:30 PM\"), false a 24-hour one (\"14:30\"); absent, the reader's locale's",
+     "since": 4,
+     "soft": true
     }
    },
    "events": {
@@ -2597,7 +2693,7 @@
    }
   },
   "stat": {
-   "rev": 1,
+   "rev": 2,
    "group": "kit",
    "doc": "a number that matters: its label, the value large with a unit, how it moved, a sparkline",
    "props": {
@@ -2609,6 +2705,13 @@
     },
     "unit": {
      "type": "string"
+    },
+    "valueTone": {
+     "type": "string",
+     "token": "tone",
+     "doc": "the value's colour (\"Needs you 3\" in warn); the words around it still say what it means",
+     "since": 2,
+     "soft": true
     },
     "delta": {
      "type": "string",
@@ -2713,9 +2816,13 @@
         }
        },
        "doc": "a request the app sends with the tile's own credential"
+      },
+      "link": {
+       "type": "string",
+       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
       }
      },
-     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call"
+     "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link"
     }
    },
    "events": {
@@ -2834,12 +2941,172 @@
            }
           },
           "doc": "a request the app sends with the tile's own credential"
+         },
+         "link": {
+          "type": "string",
+          "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
          }
         },
-        "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call"
+        "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link"
        }
       }
      }
+    }
+   },
+   "events": {
+    "tap": {
+     "payload": {
+      "index": "number"
+     }
+    },
+    "done": {
+     "payload": {
+      "index": "number",
+      "status": "number",
+      "ok": "bool",
+      "body": "json"
+     }
+    }
+   },
+   "children": {
+    "none": true
+   }
+  },
+  "agenda": {
+   "rev": 1,
+   "group": "kit",
+   "doc": "a schedule: a line each — a muted time the app formats and keeps current, then the title, left-aligned, tappable",
+   "props": {
+    "rows": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "at": {
+        "type": [
+         "number",
+         "string"
+        ],
+        "doc": "ms since the epoch, or an ISO 8601 time"
+       },
+       "format": {
+        "type": "string",
+        "enum": [
+         "relative",
+         "time",
+         "date",
+         "datetime"
+        ],
+        "doc": "how `at` reads (default time)"
+       },
+       "label": {
+        "type": "string",
+        "doc": "words before the time (\"Tomorrow\"), or instead of it without `at` (\"All day\")"
+       },
+       "title": {
+        "type": "string"
+       },
+       "detail": {
+        "type": "string",
+        "doc": "a quiet line under the title (where, with whom)"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone"
+       },
+       "action": {
+        "type": "object",
+        "shape": {
+         "open": {
+          "type": "string",
+          "doc": "an inner screen of the tile: its route (the view's location.hash without #)"
+         },
+         "web": {
+          "type": "string",
+          "doc": "the tile's web page at this path of the tile (`reports/q3.html`, `#billing`; \"\" its page)"
+         },
+         "copy": {
+          "type": "string",
+          "doc": "this text to the clipboard"
+         },
+         "share": {
+          "type": "object",
+          "shape": {
+           "text": {
+            "type": "string"
+           },
+           "url": {
+            "type": "string"
+           },
+           "file": {
+            "type": "string"
+           }
+          },
+          "doc": "the share sheet; `file` a path of the tile, downloaded with its credential"
+         },
+         "call": {
+          "type": "object",
+          "shape": {
+           "method": {
+            "type": "string",
+            "enum": [
+             "POST",
+             "PUT",
+             "PATCH",
+             "DELETE"
+            ],
+            "doc": "the HTTP method (default POST)"
+           },
+           "path": {
+            "type": "string",
+            "doc": "the tile's OWN API only: relative to /api/<self>/ (`count`, `/count`) or /api/<self>/… itself — never another tile's, never xbind's; anything else is refused"
+           },
+           "body": {
+            "type": "json",
+            "doc": "sent as JSON; a control's call carries its new value as the body's `value`"
+           },
+           "confirm": {
+            "type": "object",
+            "shape": {
+             "title": {
+              "type": "string"
+             },
+             "message": {
+              "type": "string"
+             },
+             "label": {
+              "type": "string"
+             },
+             "destructive": {
+              "type": "bool"
+             }
+            },
+            "doc": "the app asks first"
+           },
+           "then": {
+            "type": "string",
+            "enum": [
+             "refresh"
+            ],
+            "doc": "`refresh`: after a 2xx the card refreshes (a live runtime hears `on('refresh')`)"
+           }
+          },
+          "doc": "a request the app sends with the tile's own credential"
+         },
+         "link": {
+          "type": "string",
+          "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
+         }
+        },
+        "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link"
+       }
+      }
+     },
+     "doc": "the lines: their times in one column as wide as the widest, the titles after it"
+    },
+    "hour12": {
+     "type": "bool",
+     "doc": "the clock the times read on: true a 12-hour clock (\"2:30 PM\"), false a 24-hour one (\"14:30\"); absent, the reader's locale's"
     }
    },
    "events": {
@@ -2900,7 +3167,7 @@
    }
   },
   "time": {
-   "rev": 1,
+   "rev": 2,
    "group": "kit",
    "doc": "a moment, formatted by the app in the reader's locale and kept current by it (\"3 min ago\" ticks without a render)",
    "props": {
@@ -2928,6 +3195,12 @@
     "tone": {
      "type": "string",
      "token": "tone"
+    },
+    "hour12": {
+     "type": "bool",
+     "doc": "the clock `time` and `datetime` read on: true a 12-hour clock (\"2:30 PM\"), false a 24-hour one (\"14:30\"); absent, the reader's locale's",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {},
@@ -3300,6 +3573,7 @@
    "stepper",
    "slider",
    "skeleton",
+   "agenda",
    "toggle",
    "picker",
    "field",

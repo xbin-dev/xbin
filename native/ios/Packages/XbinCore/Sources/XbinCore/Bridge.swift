@@ -582,6 +582,13 @@ public struct NativeCaps: Sendable, Equatable {
     /// messages come. Not `card`: `supports('card')` is the chat family's
     /// primitive.
     public static let cardsFeature = "cards"
+    /// The feature flag for the `link` action (D350's second round, tree.md
+    /// §14): the app opens an https page in the system browser for a tap
+    /// on a node whose action is `{link}` (``NativeCardAction``). An app
+    /// lists it only once its action runner opens links; without it the
+    /// runtime reports such an action `unsupported`, and a card branches on
+    /// `supports('action.link')`.
+    public static let linkFeature = "action.link"
     /// The wire feature for `xbin.native.store` (D350, tree.md §16): the app
     /// keeps the tile's store and answers `{op:"call", what:"store"}`.
     public static let storeFeature = "store"

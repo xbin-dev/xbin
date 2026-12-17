@@ -5,8 +5,10 @@
 //
 // 1. Where it comes from. xbin.json's "mobile" names this file as the card
 //    entry ("screen": "./card.js"): the app boots it alone for the card, so
-//    it stays small. native.js imports it too, so a runtime the app opened
-//    for the whole tile draws the card as well.
+//    it stays small. The tile has no native view (no native.js): opening it
+//    opens its page, index.html. When you build one (docs/native.md), have
+//    its native.js import this file, so a runtime opened for the whole tile
+//    draws the card as well.
 import { html, widget, native } from '/vendor/xb-native.js';
 
 function paint() {
@@ -18,15 +20,16 @@ function paint() {
   //    smaller ones. null where the app says nothing: lay out for 2 × 3.
   const box = native.card ?? { span: 2, rows: 3 };
   const small = box.span <= 2;
+  const short = box.rows !== 'auto' && box.rows <= 2; // two rows hold two lines of words: the title bar opens the page
   const roomy = !small && (box.rows === 'auto' || box.rows >= 4); // room for one more line: a fact
   // 4. widget() draws the card: the same templates as render(), with the
   //    card's vocabulary (stat, kv, meter, time, row, button, …).
   //    `action` is what THE APP does on a tap, even from its kept copy of
   //    this card while this code isn't running: open the web page here.
   widget(html`<stack gap="s">
-    <text style="subheadline" tone="muted" lines=${small ? 3 : 2}>A blank tile. Edit card.js to show what matters here at a glance.</text>
+    <text style="subheadline" tone="muted" lines=${small && !short ? 3 : 2}>A blank tile. Edit card.js to show what matters here at a glance.</text>
     ${roomy ? html`<kv rows=${[{ label: 'Tile', value: xbin.self, mono: true, action: { copy: xbin.self } }]}/>` : ''}
-    <button style="bordered" size="s" icon="external" action=${{ web: '' }}>Open the page</button>
+    ${short ? '' : html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Open the page</button>`}
   </stack>`);
 }
 

@@ -1,0 +1,10 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stack","p":{"axis":"h","gap":"s","align":"center"},"c":[
+    {"k":"r.0.0","t":"text","p":{"style":"subheadline","lines":1,"text":"5 open"}},
+    {"k":"r.0.1","t":"text","p":{"style":"subheadline","tone":"danger","lines":1,"text":"1 failing"}},
+    {"k":"r.0.2","t":"text","p":{"style":"subheadline","tone":"ok","lines":1,"text":"1 approved"}},
+    {"k":"r.0.3","t":"spacer"},
+    {"k":"r.0.4","t":"button","p":{"style":"plain","size":"s","action":{"open":"pulls"},"label":"All"}}
+  ]},
+  {"k":"r.2","t":"kv","p":{"rows":[{"label":"#142 failing","value":"Retry the webhook delivery on a 502","tone":"danger","action":{"open":"pr=acme/web/142"}},{"label":"#88 passing","value":"Pin the Go toolchain to 1.26.3","tone":"ok","action":{"open":"pr=acme/api/88"}},{"label":"#139 running","value":"Dark mode for the settings page","tone":"warn","action":{"open":"pr=acme/web/139"}}]}}
+]}}

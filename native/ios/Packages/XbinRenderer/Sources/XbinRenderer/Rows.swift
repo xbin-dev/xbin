@@ -28,6 +28,10 @@ struct RowView: View {
         let tap: @MainActor () -> Void = { cx?.act(node, "tap", confirm: confirm) { running = $0 } }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 4) {
+                // a row outside a list or a card group (a card, a scroll
+                // screen, a stack): at least 44 pt, its text 10 pt from top
+                // and bottom — the list's row, and the reference's
+                // (D350's second round: 44 pt for one line, about 62 for two)
                 if tappable {
                     if placement == .list {
                         Button { tap() } label: { RowLabel(props: p).contentShape(Rectangle()) }
@@ -54,6 +58,8 @@ struct RowView: View {
                     .environment(\.xbinPlacement, .free)
             }
         }
+        .padding(.vertical, placement == .free ? XbinRowMetrics.freePadding : 0)
+        .frame(minHeight: placement == .free ? XbinRowMetrics.minHeight : nil, alignment: .leading)
         .opacity(disabled ? 0.5 : 1)
         .modifier(RowActionsModifier(actions: actions, swipe: placement == .list, cx: cx, confirm: confirm))
     }
@@ -74,7 +80,9 @@ struct RowLabel: View {
         let mono = props.string("mono")
         let tone = props.tone()
         let badge = props.nonEmpty("badge")
-        let detail = props.nonEmpty("detail")
+        // rev 3: a moment the app formats in place of the detail
+        let detailAt = XbinKit.date(props.raw["detailAt"])
+        let detail: String? = detailAt == nil ? props.nonEmpty("detail") : "-" // with detailAt: detailView draws the moment
         let stacked = typeSize.isAccessibilitySize
             || (typeSize >= .xxxLarge && (props.nonEmpty("subtitle") != nil || badge != nil))
         if stacked {
@@ -82,21 +90,22 @@ struct RowLabel: View {
                 lead(tone: tone, badge: badge, gap: 0)
                 VStack(alignment: .leading, spacing: 4) {
                     titles(mono: mono)
-                    if let detail { detailText(detail, mono: mono) }
+                    if let detail { detailView(detail, at: detailAt, mono: mono) }
                     if let badge { Pill(text: badge, tone: tone).fixedSize() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 trailing(gap: 0)
             }
             .accessibilityElement(children: .combine)
+            .accessibilityHint(Text(verbatim: StatNodeView.leaving(props.raw["action"]) ?? ""))
         } else {
             HStack(alignment: .center, spacing: 0) {
                 lead(tone: tone, badge: badge, gap: 12)
                 titles(mono: mono).layoutPriority(2)
                 Spacer(minLength: 12)
                 if let detail {
-                    if RowLabel.shortDetail(detail) {
-                        detailText(detail, mono: mono).fixedSize()
+                    if detailAt != nil || RowLabel.shortDetail(detail) {
+                        detailView(detail, at: detailAt, mono: mono).fixedSize()
                     } else {
                         detailText(detail, mono: mono)
                             .multilineTextAlignment(.trailing)
@@ -107,6 +116,7 @@ struct RowLabel: View {
                 trailing(gap: 8)
             }
             .accessibilityElement(children: .combine)
+            .accessibilityHint(Text(verbatim: StatNodeView.leaving(props.raw["action"]) ?? ""))
         }
     }
 
@@ -129,14 +139,32 @@ struct RowLabel: View {
     }
 
     private func titles(mono: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            WrappingText(text: props.string("title") ?? "", mono: mono == "title" || mono == "all")
-                .font(.body)
-                .foregroundStyle(XbinColor.text)
+        // rev 3: line limits, the last line ending in "…" (the reference's line clamp)
+        let titleLines = XbinRowMetrics.lines(props.number("titleLines"))
+        let subtitleLines = XbinRowMetrics.lines(props.number("subtitleLines"))
+        let title = props.string("title") ?? ""
+        let titleMono = mono == "title" || mono == "all"
+        return VStack(alignment: .leading, spacing: 2) {
+            Group {
+                if let at = XbinKit.date(props.raw["titleAt"]) {
+                    // rev 3: the title's {time}, a moment the app formats
+                    XbinMoment(at: at, format: props.string("titleFormat"), hour12: props.raw["hour12"]?.boolValue, fallback: "time") {
+                        WrappingText(text: XbinKit.fillTime(title, $0), mono: titleMono)
+                    }
+                } else {
+                    WrappingText(text: title, mono: titleMono)
+                }
+            }
+            .font(.body)
+            .foregroundStyle(XbinColor.text)
+            .lineLimit(titleLines)
+            .truncationMode(.tail)
             if let s = props.nonEmpty("subtitle") {
                 WrappingText(text: s, mono: mono == "subtitle" || mono == "all")
                     .font(.subheadline)
                     .foregroundStyle(XbinColor.muted)
+                    .lineLimit(subtitleLines)
+                    .truncationMode(.tail)
             }
         }
     }
@@ -147,12 +175,34 @@ struct RowLabel: View {
             .foregroundStyle(XbinColor.muted)
     }
 
-    /// Check and chevron, `gap` points after what precedes them.
+    /// The detail, or (rev 3) the moment `detailAt` the app keeps current.
+    @ViewBuilder
+    private func detailView(_ d: String, at: Date?, mono: String?) -> some View {
+        if let at {
+            XbinMoment(at: at, format: props.string("detailFormat"), hour12: props.raw["hour12"]?.boolValue) {
+                Text(verbatim: $0).monospacedDigit().lineLimit(1)
+            }
+            .font(.body)
+            .foregroundStyle(XbinColor.muted)
+        } else {
+            detailText(d, mono: mono)
+        }
+    }
+
+    /// Check and chevron (or, for a link action, the glyph that says it
+    /// leaves the app), `gap` points after what precedes them.
     @ViewBuilder
     private func trailing(gap: CGFloat) -> some View {
         let selected = props.bool("selected")
         let nav = props.bool("nav")
-        if selected || nav {
+        let leaves = !nav && props.raw["action"]?["link"] != nil
+        if leaves && !selected {
+            Image(systemName: XbinIcons.symbol("external") ?? "arrow.up.right.square")
+                .font(.footnote)
+                .foregroundStyle(XbinColor.muted)
+                .padding(.leading, gap)
+                .accessibilityHidden(true)
+        } else if selected || nav {
             HStack(spacing: 8) {
                 if selected {
                     Image(systemName: XbinIcons.UI.checkmark)
@@ -253,19 +303,35 @@ public struct CopyMarkdownButton: View {
 }
 
 /// Text that wraps a long identifier at characters rather than
-/// hyphenating it (``TextBreaks``): hostnames, hashes, metric names. Not
-/// for selectable text — the break opportunities would be copied along.
+/// hyphenating it (``TextBreaks``): hostnames, hashes, metric names — and
+/// only one wider than the line, as `overflow-wrap: anywhere` does; the
+/// others wrap at spaces (D350's second round: "ap|ps/calendar"). Each
+/// candidate word is measured in a hidden copy in the same font. Not for
+/// selectable text — the break opportunities would be copied along.
 struct WrappingText: View {
     let text: String
     var mono = false
+    @State private var line: Double = 0
+    @State private var widths: [String: Double] = [:]
 
     var body: some View {
-        if TextBreaks.applies(to: text, mono: mono) {
-            Text(verbatim: TextBreaks.anywhere(text, mono: mono))
+        let words = TextBreaks.candidates(text, mono: mono)
+        if words.isEmpty {
+            Text(verbatim: text).monospaced(mono)
+        } else {
+            Text(verbatim: TextBreaks.anywhere(text, mono: mono, only: TextBreaks.tooWide(words, widths: widths, line: line)))
                 .monospaced(mono)
                 .accessibilityLabel(Text(verbatim: text))
-        } else {
-            Text(verbatim: text).monospaced(mono)
+                .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { line = $0 }
+                .background(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        ForEach(words, id: \.self) { w in
+                            Text(verbatim: w).monospaced(mono).fixedSize().hidden()
+                                .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { widths[w] = $0 }
+                        }
+                    }
+                    .accessibilityHidden(true)
+                }
         }
     }
 }

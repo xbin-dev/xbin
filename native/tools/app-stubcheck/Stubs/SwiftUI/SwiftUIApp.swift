@@ -295,10 +295,8 @@ extension View {
 }
 
 // A hint as Text (the workspace agent's armed controls say "Available in a
-// moment" while they are not; D233).
-extension View {
-    public func accessibilityHint(_ hint: Text) -> some View { _V(self) }
-}
+// moment" while they are not; D233): in the shared stubs since the
+// renderer's kit uses it too (swiftui-stubcheck, D350).
 
 // A sheet's size where sheets are cards (iOS 18): the app's grant sheets ask for a page at accessibility sizes.
 public protocol PresentationSizing {}
@@ -327,9 +325,7 @@ extension AccessibilityNotification where Self == _AccessibilityAnnouncement {
 
 // A decided plan's table on the agent's card (D337, App/Shell/AgentCards.swift): a grid aligned on the first text
 // baseline, and a Layout's own first baseline from its first subview's dimensions.
-extension Alignment {
-    public static let leadingFirstTextBaseline = Alignment()
-}
+// (Alignment.leadingFirstTextBaseline: in the shared stubs, as the renderer's agenda uses it, D350)
 public struct ViewDimensions {
     public var width: CGFloat { 0 }
     public var height: CGFloat { 0 }

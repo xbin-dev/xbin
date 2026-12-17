@@ -711,6 +711,59 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   kit revision 3 (`TraceSource.stopAnalysis`). `sdk/acp`:
   `CheckTraceCite`, `TraceAnalystReads`, `TraceAnalystEmits`,
   `VerifyTraceOverview`, `VerifyTraceAnswer`.
+- xbin app (iOS): **mobile screens are the app's own** (D348). Home lists
+  only mobile screens — yours and your organisations', each with its emoji;
+  web screens leave Home. After the update Home is empty: New screen, or
+  From a web screen…, which makes a COPY (the web screen is never
+  changed). A screen is a column grid (4 columns on a phone, up to 12; 44
+  pt rows), each card the size its screen or its tile says; Edit drags a
+  card by its bar, resizes it by its corner within the tile's range,
+  removes it; Edit on the web opens `/xbin/mobile#<screen>`.
+- xbin app (iOS): every card has the app's own title bar — the tile's
+  name, its status, and the one working or needs-you mark; a tap on it
+  opens the tile. Under it the tile's own kit card draws in its real box
+  (D350) and takes taps on its controls: its actions run from the app's
+  kept copy too (a call to the tile's own API, its web page at a path, the
+  share sheet), `xbin.native.store` is kept on the device per workspace,
+  a tile that calls `ready()` keeps its kept card until it has, and a card
+  refreshes when its tile says its data changed — or on pull. A placed
+  card whose tile is switched off stays as a static "Switched off" card;
+  one no longer in the workspace says so. Home's Needs you counts what the
+  badge counts.
+- xbin app (iOS): **a slow native tile no longer switches to its web page
+  by itself**: after about 6 s (12 s over a kept copy) it says "Still
+  loading", why, and offers the web page for this visit; a network failure
+  keeps what the app has, with Retry. Native code is kept by content hash
+  (D349) and the tiles on a screen are preloaded unless Settings → Preload
+  code or Low Data Mode says not now; Home and each opened screen paint
+  from the device at once.
+- native cards (D350, second round — what real cards found missing):
+  `row` rev 3 (`titleLines`, `subtitleLines`; `detailAt`/`detailFormat`,
+  a trailing time the app keeps current; `titleAt`/`titleFormat`), `stat`
+  rev 2 (`valueTone`), `time` rev 2 (`hour12`), `button` rev 4
+  (`labelAt`/`labelFormat`: one `{time}` in the label, "Hold {time}") —
+  all **soft**: an older app gets the tree without them and words for the
+  times, never "update the app". New primitive `agenda` (a schedule: a
+  time column the app formats and keeps current, a tappable title). New
+  action `{link: "https://…"}` (feature `action.link`; needs the tile's
+  `cap:open-links` grant): the system browser, the host named on the
+  control; https only — every other scheme, a user or password, control
+  or format characters, a non-ASCII host and an over-long URL are refused.
+  `xbin.native.card` carries the reader's `textScale` and the grown box;
+  the preview takes `&textScale=`.
+- mobile screens: **a card without a native view** — a manifest's
+  `"mobile": {"screen"}` alone boots the card entry and the app opens the
+  tile's web page; the starter template and the admin console ship no
+  `native.js` wrapper any more. `bx lint --native` counts such tiles as "a
+  card alone", checks `agenda` actions, and warns about a link without
+  `cap:open-links`. No shipped card clips at a size it declares (a test
+  draws every one at its proposed, smallest and largest size).
+- native renderers: a row outside a list is at least 44 pt on iOS too,
+  small buttons are 28 pt in both, iOS breaks a long word only when it is
+  wider than its line, and card heights are held level between the two
+  renderers (`native/spec/card-heights.json`). The mobile screen editor
+  sizes an `auto` card to its content. examples/calendar: `/upcoming`
+  returns `slot`; `/events/quick` takes `at`.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

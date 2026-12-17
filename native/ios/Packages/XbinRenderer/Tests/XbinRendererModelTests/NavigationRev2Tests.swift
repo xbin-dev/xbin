@@ -161,14 +161,18 @@ import XbinCore
         // the navigation revision (D189), button's copyFormat (#34), the
         // document reader's canvas (D208), the workspace agent's question,
         // plan and composer (D233), the docked request (D302), a summarised
-        // turn's muted rows and the live marks (D324), the app's own tile agent card muted there too, and the
-        // actions of a row, a toggle and a picker (D350)
+        // turn's muted rows and the live marks (D324), the app's own tile agent card muted there too, the
+        // actions of a row, a toggle and a picker (D350), and a stat's valueTone and a time's hour12 (its second round)
         #expect(rev2 == ["screen", "toolbar", "list", "actions", "sheet", "split", "menu", "transcript", "button", "canvas",
                          "question", "plan", "composer", "request", "message", "thinking", "toolcard", "card", "session",
-                         "row", "toggle", "picker"])
+                         "row", "toggle", "picker", "stat", "time"])
         // split's halves (D208), the transcript's empty slot (D233), a decided request muted in a summarised turn (D324),
-        // a button's style, size and action (D350)
-        #expect(rev3 == ["split", "transcript", "request", "button"])
+        // a button's style, size and action (D350), a row's line limits and moments (its second round)
+        #expect(rev3 == ["split", "transcript", "request", "button", "row"])
+        // a button's time in its label (D350's second round)
+        var rev4: Set<String> = []
+        for (name, p) in prims { for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == 4 { rev4.insert(name) } }
+        #expect(rev4 == ["button"] && rev4 == Set(XbinVocabulary.primitives.filter { $0.value >= 4 }.keys))
     }
 
     /// D208: a report beside its conversation — a halves split, columns on

@@ -1,0 +1,6 @@
+{
+  "about": "the kit's second round on a full screen (D350): rows with a trailing time the app keeps current (`detailAt`) and a time in the title (`titleAt`) in every format, on both clocks (`hour12`), held to a line or a few (`titleLines`, `subtitleLines`); `time` on both clocks; buttons with a time in the label (`labelAt`) in every format; a stat's value in every tone (`valueTone`); an `agenda` in every tone whose lines the tile answers (@tap)",
+  "interactions": [
+    {"select": "agenda", "type": "tap", "payload": {"index": 2}, "note": "the tile's own handler: the group's title says which line"}
+  ]
+}

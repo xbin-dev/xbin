@@ -2,7 +2,8 @@
  * xb/kit-format.js — what the control kit's primitives compute from their
  * props, the same in every renderer (D350): a `time`'s relative words, an
  * `avatar`'s initials, a `meter`'s fill, a `stepper`'s next value, a
- * `slider`'s snapped one. The reference renderer (xb/render-kit.js) draws
+ * `slider`'s snapped one, a clock time on an explicit 12- or 24-hour clock,
+ * a label's `{time}` slot, a card's box at a text size. The reference renderer (xb/render-kit.js) draws
  * with these; XbinRendererModel's Kit.swift computes the same, and both
  * answer native/spec/kit-vectors.json (hack/xb-kit.test.mjs, KitTests).
  * Pure; its one import is the mobile screens' grid (xb/card-grid.js, pure
@@ -38,6 +39,63 @@ export function relativeWords(at, now) {
   const days = Math.max(1, Math.round(s / 86400));
   if (days <= 6) return say(days, 'd');
   return null;
+}
+
+// clock(at, hour12, timeZone) → a moment's time of day on the kit's own
+// clock, the same in every renderer (kit-vectors.json `clock`): hour12
+// true "9:05 AM", "12:30 PM", "12:00 AM" at midnight; false "09:05",
+// "14:30", "00:00". In `timeZone` (an IANA name; absent: the device's).
+// '' when `at` is no moment. Used where a tile set `hour12` (D350): without
+// it a renderer formats the time as the reader's locale does.
+export function clock(at, hour12, timeZone) {
+  const t = atMs(at);
+  if (t === null) return '';
+  let h, m;
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t));
+    h = Number(parts.find((x) => x.type === 'hour')?.value) % 24;
+    m = Number(parts.find((x) => x.type === 'minute')?.value);
+  } else {
+    const d = new Date(t);
+    h = d.getHours();
+    m = d.getMinutes();
+  }
+  const mm = String(m).padStart(2, '0');
+  if (hour12) return `${h % 12 === 0 ? 12 : h % 12}:${mm} ${h < 12 ? 'AM' : 'PM'}`;
+  return `${String(h).padStart(2, '0')}:${mm}`;
+}
+
+// timeText({at, format, hour12}, now, locale, timeZone) → what a moment
+// shows (`time`, a row's `detailAt`, a `{time}` slot, an agenda's line):
+// relative words ("4 min ago"; the date past 6 days), else the locale's
+// time, date or both — the time on the kit's own clock when `hour12` is
+// set. `format` absent: `fallback` (relative for `time`).
+export function timeText(p, now, locale, timeZone, fallback = 'relative') {
+  const t = atMs(p?.at);
+  if (t === null) return '';
+  const d = new Date(t);
+  const zone = timeZone ? { timeZone } : {};
+  const fmt = (o) => new Intl.DateTimeFormat(locale, { ...o, ...zone }).format(d);
+  const year = (x) => (timeZone ? Number(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric' }).format(x)) : x.getFullYear());
+  const sameYear = year(new Date(now)) === year(d);
+  const date = { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) };
+  const h12 = typeof p.hour12 === 'boolean' ? p.hour12 : null;
+  switch (p.format ?? fallback) {
+    case 'time': return h12 === null ? fmt({ hour: 'numeric', minute: '2-digit' }) : clock(t, h12, timeZone);
+    case 'date': return fmt(date);
+    case 'datetime': return h12 === null ? fmt({ ...date, hour: 'numeric', minute: '2-digit' }) : `${fmt(date)}, ${clock(t, h12, timeZone)}`;
+    default: return relativeWords(t, now) ?? fmt(date);
+  }
+}
+
+// TIME_SLOT: the one place in a label (`button`) or a row's title where the
+// app puts a moment it formats (`labelAt`, `titleAt`, D350): "Hold {time}".
+export const TIME_SLOT = '{time}';
+/** fillTime(text, time) → text with its first `{time}` replaced by time (no slot: text as it is). */
+export function fillTime(text, time) {
+  const s = String(text ?? '');
+  const i = s.indexOf(TIME_SLOT);
+  return i < 0 ? s : s.slice(0, i) + String(time ?? '') + s.slice(i + TIME_SLOT.length);
 }
 
 /** relativeRefresh(at, now) → ms until the words may change (the renderer's next redraw). */
@@ -124,7 +182,15 @@ export function figure(value, unit) {
 // its bound; the content decides inside it). null for a spec that is no
 // card.
 export const CARD_GRID = GRID;
-export function cardBox(spec, width = 390) {
+// The text scale of the largest size before the accessibility ones
+// (Dynamic Type xxxLarge: body 23 pt for 17), what `text=large` draws.
+export const LARGE_TEXT_SCALE = 23 / 17;
+// cardBox(spec, width, textScale) — with a text scale (the reader's text
+// size, 1 at the default; D350's second round) the box also says it, and the
+// box the card grows to: `textScale`, `grownRows` (whole rows, grownRows())
+// and `grownHeight` (its content's points) — the box a card lays out in
+// when it shows fewer things at a large text size instead of clipping them.
+export function cardBox(spec, width = 390, textScale) {
   const m = typeof spec === 'string' ? /^(\d{1,2})x(\d|auto)$/.exec(spec) : null;
   const span = m ? Number(m[1]) : spec?.span;
   const rows = m ? (m[2] === 'auto' ? 'auto' : Number(m[2])) : spec?.rows;
@@ -133,7 +199,14 @@ export function cardBox(spec, width = 390) {
   const cols = colsFor(width);
   const s = rows === 'auto' ? cols : Math.min(span, cols);
   const r = rows === 'auto' ? GRID.maxRows : rows;
-  return { span: s, rows, cols, width: spanWidth(s, width) - 2 * GRID.inset, height: rowsHeight(r) - GRID.title - 2 * GRID.inset };
+  const box = { span: s, rows, cols, width: spanWidth(s, width) - 2 * GRID.inset, height: rowsHeight(r) - GRID.title - 2 * GRID.inset };
+  if (typeof textScale === 'number' && Number.isFinite(textScale) && textScale > 0) {
+    const scale = Math.round(textScale * 1000) / 1000;
+    const g = grownRows(r, scale);
+    // grown past 8 rows at a large text size: a card grows rather than clips
+    Object.assign(box, { textScale: scale, grownRows: g, grownHeight: g * GRID.row + (g - 1) * GRID.gap - GRID.title - 2 * GRID.inset });
+  }
+  return box;
 }
 
 // grownRows(rows, scale) → the rows a card of `rows` takes when body text

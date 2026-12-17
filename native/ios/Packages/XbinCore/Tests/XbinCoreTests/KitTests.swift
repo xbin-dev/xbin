@@ -20,7 +20,8 @@ private func spec(_ name: String) throws -> JSONValue {
         for x in all {
             let about = x["about"]?.stringValue ?? "?"
             let known = (x["known"]?.arrayValue ?? []).compactMap(\.stringValue)
-            let r = NativeAction.check(x["action"] ?? .null, tile: tile, known: known, valued: x["valued"] == true)
+            // every kind, the link included (D350's second round)
+            let r = NativeCardAction.check(x["action"] ?? .null, tile: tile, known: known, valued: x["valued"] == true)
             switch r {
             case .success(let a):
                 #expect(x["refused"] == nil, "\(about): runs, the vectors refuse it")
@@ -32,6 +33,19 @@ private func spec(_ name: String) throws -> JSONValue {
         for b in try #require(v["bodies"]?.arrayValue) {
             #expect((NativeAction.callBody(b["body"], value: b["value"]) ?? .null) == b["sends"], "\(b.jsonString)")
         }
+    }
+
+    /// A link is no NativeAction: the check the app's runner used before
+    /// refuses it, so an app that doesn't open links runs nothing for one.
+    @Test func linkOnlyThroughTheCardAction() throws {
+        let link: JSONValue = ["link": "https://github.com/acme/api/pull/142"]
+        if case .success = NativeAction.check(link, tile: "apps/gh") { Issue.record("NativeAction.check ran a link") }
+        guard case .success(.link(let l)) = NativeCardAction.check(link, tile: "apps/gh") else { Issue.record("not a link"); return }
+        #expect(l.host == "github.com" && l.accessibilityWords == "opens github.com outside the app")
+        #expect(try l.open(canOpenLinks: true).get().absoluteString == "https://github.com/acme/api/pull/142")
+        if case .success = l.open(canOpenLinks: false) { Issue.record("opened without cap:open-links") }
+        #expect(NativeCardAction.check(["copy": "x"], tile: "apps/gh") == .success(.action(.copy(text: "x"))))
+        #expect(NativeCaps.linkFeature == "action.link")
     }
 
     /// The deciding routes and xbind's API are never a call's target, however
@@ -151,6 +165,13 @@ private func spec(_ name: String) throws -> JSONValue {
         #expect(NativeCardBox(json: ["span": 4, "rows": "auto"])?.rows == .auto)
         #expect(NativeCardBox(json: ["span": 13, "rows": 3]) == nil && NativeCardBox(json: ["span": 2, "rows": 9]) == nil)
         #expect(RuntimeCall.card(box).javaScript == #"xbn.card?.({"cols":4,"height":104,"rows":3,"span":2,"width":167})"#)
+        // the reader's text size and the grown box (D350's second round): kept current with xbn.card
+        let large = NativeCardBox(span: 2, rows: .count(3), cols: 4, width: 167, height: 104, textScale: 1.353, grownRows: 5, grownHeight: 208)
+        #expect(large.json == ["span": 2, "rows": 3, "cols": 4, "width": 167, "height": 104, "textScale": 1.353, "grownRows": 5, "grownHeight": 208])
+        #expect(NativeCardBox(json: large.json) == large)
+        #expect(RuntimeCall.card(large).javaScript == #"xbn.card?.({"cols":4,"grownHeight":208,"grownRows":5,"height":104,"rows":3,"span":2,"textScale":1.353,"width":167})"#)
+        #expect(NativeCardBox(json: ["span": 2, "rows": 3, "textScale": -1, "grownRows": 5])?.grownRows == nil, "no scale: no grown box")
+        #expect(try NativeCaps(json: caps.withCard(large).json).card == large)
         #expect(RuntimeCall.changed(keys: ["orders"]).javaScript == #"xbn.changed?.({"keys":["orders"]})"#)
         #expect(RuntimeCall.refresh("action").javaScript == #"xbn.refresh?.("action")"#)
         #expect(RuntimeCall.refresh("nonsense").javaScript == #"xbn.refresh?.("pull")"#)

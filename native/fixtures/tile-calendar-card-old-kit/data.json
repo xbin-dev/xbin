@@ -1,0 +1,285 @@
+{
+ "about": "examples/calendar's card at 4 × 4 in an app with D350's kit but before its second round (`caps`: no agenda, button rev 3): the later events as the facts it always drew (`kv`, the backend's times), Hold's label with the time the runtime filled in (\"Hold 3:30 PM\" in this en-US run: the kit's clock, the locale's 12 hours) — nothing unsupported",
+ "self": "apps/calendar",
+ "card": "4x4",
+ "store": {
+  "api:/upcoming": {
+   "etag": "\"w1\"",
+   "body": {
+    "day": "2026-09-21",
+    "days": 7,
+    "zone": "UTC",
+    "events": [
+     {
+      "id": "2026-09-21/1789900000000000000",
+      "day": "2026-09-21",
+      "time": "09:30",
+      "title": "Standup",
+      "at": 1789983000000
+     },
+     {
+      "id": "2026-09-21/1789900001000000000",
+      "day": "2026-09-21",
+      "time": "15:00",
+      "title": "Design review",
+      "at": 1790002800000
+     },
+     {
+      "id": "2026-09-21/1789900002000000000",
+      "day": "2026-09-21",
+      "time": "16:00",
+      "title": "1:1 with Ana",
+      "at": 1790006400000
+     },
+     {
+      "id": "2026-09-22/1789900003000000000",
+      "day": "2026-09-22",
+      "time": "08:15",
+      "title": "Dentist",
+      "at": 1790064900000
+     },
+     {
+      "id": "2026-09-23/1789900004000000000",
+      "day": "2026-09-23",
+      "time": "",
+      "title": "Release v2.14"
+     },
+     {
+      "id": "2026-09-24/1789900005000000000",
+      "day": "2026-09-24",
+      "time": "19:00",
+      "title": "Team dinner",
+      "at": 1790276400000
+     },
+     {
+      "id": "2026-09-25/1789900006000000000",
+      "day": "2026-09-25",
+      "time": "10:00",
+      "title": "Quarterly planning",
+      "at": 1790330400000
+     }
+    ],
+    "slot": 1790001000000
+   }
+  }
+ },
+ "routes": {
+  "GET /api/apps/calendar/upcoming": [
+   {
+    "status": 304,
+    "headers": {
+     "ETag": "\"w1\""
+    }
+   },
+   {
+    "json": {
+     "day": "2026-09-21",
+     "days": 7,
+     "zone": "UTC",
+     "events": [
+      {
+       "id": "2026-09-21/1789900000000000000",
+       "day": "2026-09-21",
+       "time": "09:30",
+       "title": "Standup",
+       "at": 1789983000000
+      },
+      {
+       "id": "2026-09-21/1790000000123000000",
+       "day": "2026-09-21",
+       "time": "14:30",
+       "title": "Hold",
+       "at": 1790001000000
+      },
+      {
+       "id": "2026-09-21/1789900001000000000",
+       "day": "2026-09-21",
+       "time": "15:00",
+       "title": "Design review",
+       "at": 1790002800000
+      },
+      {
+       "id": "2026-09-21/1789900002000000000",
+       "day": "2026-09-21",
+       "time": "16:00",
+       "title": "1:1 with Ana",
+       "at": 1790006400000
+      },
+      {
+       "id": "2026-09-22/1789900003000000000",
+       "day": "2026-09-22",
+       "time": "08:15",
+       "title": "Dentist",
+       "at": 1790064900000
+      },
+      {
+       "id": "2026-09-23/1789900004000000000",
+       "day": "2026-09-23",
+       "time": "",
+       "title": "Release v2.14"
+      },
+      {
+       "id": "2026-09-24/1789900005000000000",
+       "day": "2026-09-24",
+       "time": "19:00",
+       "title": "Team dinner",
+       "at": 1790276400000
+      },
+      {
+       "id": "2026-09-25/1789900006000000000",
+       "day": "2026-09-25",
+       "time": "10:00",
+       "title": "Quarterly planning",
+       "at": 1790330400000
+      }
+     ],
+     "slot": 1790004600000
+    },
+    "headers": {
+     "ETag": "\"w2\""
+    }
+   }
+  ],
+  "GET /api/apps/calendar/events": {
+   "json": {
+    "day": "2026-09-21",
+    "events": [
+     {
+      "id": "2026-09-21/1789900000000000000",
+      "day": "2026-09-21",
+      "time": "09:30",
+      "title": "Standup",
+      "at": 1789983000000
+     },
+     {
+      "id": "2026-09-21/1789900001000000000",
+      "day": "2026-09-21",
+      "time": "15:00",
+      "title": "Design review",
+      "at": 1790002800000
+     },
+     {
+      "id": "2026-09-21/1789900002000000000",
+      "day": "2026-09-21",
+      "time": "16:00",
+      "title": "1:1 with Ana",
+      "at": 1790006400000
+     }
+    ]
+   }
+  },
+  "POST /api/apps/calendar/events/quick": {
+   "json": {
+    "id": "2026-09-21/1790000000123000000",
+    "day": "2026-09-21",
+    "time": "14:30",
+    "title": "Hold",
+    "at": 1790001000000
+   }
+  }
+ },
+ "interactions": [
+  {
+   "select": "button[icon=clock]",
+   "type": "tap",
+   "target": "widget",
+   "note": "the app POSTs /events/quick {title: Hold, at: the 14:30 it showed}; the backend holds it; then: refresh"
+  },
+  {
+   "select": "kv",
+   "type": "tap",
+   "payload": {
+    "index": 0
+   },
+   "target": "widget",
+   "note": "Design review: the app opens the tile at #day=2026-09-21"
+  }
+ ],
+ "expectActions": [
+  {
+   "kind": "call",
+   "ok": true,
+   "status": 200,
+   "refresh": true
+  },
+  {
+   "kind": "open",
+   "ok": true,
+   "open": "day=2026-09-21"
+  }
+ ],
+ "caps": {
+  "v": 1,
+  "renderer": "swiftui",
+  "app": "2.0 (120)",
+  "prims": {
+   "fragment": 1,
+   "nav": 1,
+   "screen": 2,
+   "toolbar": 2,
+   "section": 1,
+   "stack": 1,
+   "list": 2,
+   "row": 2,
+   "actions": 2,
+   "disclosure": 1,
+   "tabs": 1,
+   "tab": 1,
+   "sheet": 2,
+   "split": 3,
+   "spacer": 1,
+   "divider": 1,
+   "text": 1,
+   "markdown": 1,
+   "image": 1,
+   "icon": 1,
+   "badge": 1,
+   "notice": 1,
+   "progress": 1,
+   "chart": 1,
+   "code": 1,
+   "empty": 1,
+   "button": 3,
+   "toggle": 2,
+   "field": 1,
+   "picker": 2,
+   "menu": 2,
+   "transcript": 3,
+   "message": 2,
+   "thinking": 2,
+   "toolcard": 2,
+   "approval": 1,
+   "question": 2,
+   "plan": 2,
+   "diff": 1,
+   "activity": 1,
+   "step": 1,
+   "composer": 2,
+   "card": 2,
+   "connection": 1,
+   "request": 3,
+   "session": 2,
+   "terminal": 1,
+   "canvas": 2,
+   "grid": 1,
+   "group": 1,
+   "stat": 1,
+   "kv": 1,
+   "meter": 1,
+   "time": 1,
+   "avatar": 1,
+   "stepper": 1,
+   "slider": 1,
+   "skeleton": 1
+  },
+  "features": [
+   "chart.area",
+   "markdown.tables",
+   "chart.donut",
+   "chart.stackedBar",
+   "widget",
+   "cards"
+  ],
+  "widgetSize": "wide"
+ }
+}

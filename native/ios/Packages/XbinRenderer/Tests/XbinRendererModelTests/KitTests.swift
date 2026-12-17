@@ -43,6 +43,38 @@ import XbinCore
         }
     }
 
+    /// D350's second round: the kit's own clock, a label's time slot, a
+    /// card's box at a text size — as kit-format.js answers them.
+    @Test func vectorsAgreeClockSlotsCards() throws {
+        let v = try vectors()
+        for x in try #require(v["clock"]?.arrayValue) {
+            let tz = try #require(TimeZone(identifier: x["tz"]!.stringValue!))
+            let text = XbinKit.date(x["at"]).map { XbinKit.clock($0, hour12: x["hour12"] == true, timeZone: tz) } ?? ""
+            #expect(text == x["text"]?.stringValue, "\(x.jsonString)")
+        }
+        for x in try #require(v["slots"]?.arrayValue) {
+            #expect(XbinKit.fillTime(x["text"]!.stringValue!, x["time"]!.stringValue!) == x["filled"]?.stringValue, "\(x.jsonString)")
+        }
+        for x in try #require(v["cards"]?.arrayValue) {
+            let spec = x["spec"]!.stringValue!.split(separator: "x")
+            let rows: NativeCardBox.Rows = spec[1] == "auto" ? .auto : .count(Int(spec[1])!)
+            let box = XbinCardGrid.box(span: Int(spec[0])!, rows: rows, screenWidth: num(x["width"])!, textScale: num(x["textScale"]))
+            #expect(box.json == x["box"], "\(x.jsonString): \(box.json.jsonString)")
+        }
+        #expect(XbinCardGrid.textScale(scaledBody: 23) == 1.353 && XbinCardGrid.textScale(scaledBody: 17) == 1)
+    }
+
+    /// A time with `hour12` reads on the kit's clock, whatever the locale.
+    @Test func timeTextHour12() throws {
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        let at = try #require(XbinKit.date("2026-09-21T14:05:00Z"))
+        let gb = Locale(identifier: "en_GB")
+        #expect(XbinKit.timeText(at, format: "time", hour12: true, now: at, locale: gb, timeZone: utc) == "2:05 PM")
+        #expect(XbinKit.timeText(at, format: nil, hour12: false, now: at, locale: gb, timeZone: utc, fallback: "time") == "14:05")
+        #expect(XbinKit.timeText(at, format: nil, now: at.addingTimeInterval(240), locale: gb, timeZone: utc) == "4 min ago")
+        #expect(XbinKit.timeText(at, format: "datetime", hour12: false, now: at, locale: Locale(identifier: "en_US"), timeZone: utc).hasSuffix(", 14:05"))
+    }
+
     /// The phone's grid: what fixture-lib's cardBoxOf gives the card fixtures.
     @Test func cardGrid() {
         #expect(XbinCardGrid.columns(390) == 4 && XbinCardGrid.columns(820) == 8 && XbinCardGrid.columns(1366) == 12)

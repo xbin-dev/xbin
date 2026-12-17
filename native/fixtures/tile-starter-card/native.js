@@ -1,3 +1,3 @@
 // tile-starter-card — the shipped builtin-templates/starter card (card.js, D350: the smallest
-// correct card), imported through its native.js as a runtime opened for the whole tile loads it.
-import '../../../builtin-templates/starter/native.js';
+// correct card): the tile has no native view, its card entry is all its runtime runs.
+import '../../../builtin-templates/starter/card.js';

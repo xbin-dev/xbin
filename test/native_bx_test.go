@@ -203,10 +203,35 @@ func TestBxNative(t *testing.T) {
 		t.Fatalf("bx lint --native: %v\n%s%s", err, out, errOut)
 	}
 	// counter-go declares its card (4xauto, min 2x2): lint draws it at each box, the auto one last
-	for _, want := range []string{"apps/counter  (native.js)", "rendered: first tree in", "needs app primitives rev 1: button row screen section", "native coverage: 2 of ", "web only: ",
+	for _, want := range []string{"apps/counter  (native.js)", "rendered: first tree in", "needs app primitives rev 1: button row screen section", "web only: ",
 		"card 2x2  ", "card 4xauto  "} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lint: no %q in\n%s", want, out)
+		}
+	}
+	// the coverage line, exactly: counter and snoop have a native UI; the
+	// scaffold's admin console has a card alone (a card entry, no native
+	// view: D350's second round) — counted as that, neither a native UI nor
+	// web only, and linted for its card at each size it declares
+	lines := map[string]string{}
+	for _, l := range strings.Split(out, "\n") {
+		for _, p := range []string{"native coverage: ", "card alone: ", "web only: ", "tiles/admin  "} {
+			if strings.HasPrefix(l, p) {
+				lines[p] = l
+			}
+		}
+	}
+	if got, want := lines["native coverage: "], "native coverage: 2 of 6 tiles have a native UI, 1 more a card alone (its web page for the rest) — 2 clean, 1 with warnings, 0 with errors"; got != want {
+		t.Errorf("lint coverage line:\n got %q\nwant %q\n%s", got, want, out)
+	}
+	if lines["card alone: "] != "card alone: tiles/admin" || lines["tiles/admin  "] != "tiles/admin  (card card.js, no native view)" ||
+		strings.Contains(lines["web only: "], "tiles/admin") {
+		t.Errorf("lint: the admin console is a card alone: %q %q %q\n%s", lines["card alone: "], lines["tiles/admin  "], lines["web only: "], out)
+	}
+	// no shipped card clips at a size it declares (the admin console's 2x2 did)
+	for _, l := range strings.Split(out, "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[0] == "warn" && f[1] == "card" {
+			t.Errorf("lint: a card warning: %s\n%s", l, out)
 		}
 	}
 	// …and while snoop's page runs in that sweep, counter's runtime document

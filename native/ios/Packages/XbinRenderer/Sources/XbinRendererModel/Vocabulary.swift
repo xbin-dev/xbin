@@ -21,18 +21,20 @@ public enum XbinVocabulary {
         // actions, sheet, split — and menu and transcript below; split rev 3,
         // D208: halves)
         "fragment": 1, "nav": 1, "screen": 2, "toolbar": 2, "section": 1, "stack": 1, "list": 2,
-        // row rev 2 (D350): `action`
-        "row": 2, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
+        // row rev 2 (D350): `action`; rev 3 (its second round): line limits,
+        // a live trailing time, a time in the title, hour12
+        "row": 3, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
         "spacer": 1, "divider": 1,
         // 8.2 content
         "text": 1, "markdown": 1, "image": 1, "icon": 1, "badge": 1, "notice": 1, "progress": 1,
         "chart": 1, "code": 1, "empty": 1,
-        // 8.3 controls (D350: button rev 3 — style, size, action; toggle
-        // and picker rev 2 — action)
-        "button": 3, "toggle": 2, "field": 1, "picker": 2, "menu": 2,
+        // 8.3 controls (D350: button rev 3 — style, size, action; rev 4 — a
+        // time in the label; toggle and picker rev 2 — action)
+        "button": 4, "toggle": 2, "field": 1, "picker": 2, "menu": 2,
         // the control kit (D350): cards and dense screens
-        "grid": 1, "group": 1, "stat": 1, "kv": 1, "meter": 1, "time": 1, "avatar": 1, "stepper": 1, "slider": 1,
-        "skeleton": 1,
+        // (its second round: stat rev 2 — valueTone; time rev 2 — hour12; agenda)
+        "grid": 1, "group": 1, "stat": 2, "kv": 1, "meter": 1, "time": 2, "avatar": 1, "stepper": 1, "slider": 1,
+        "skeleton": 1, "agenda": 1,
         // 8.4 the chat family (D233, the workspace agent in the app:
         // transcript rev 3 — card, request and session as children, the
         // empty slot; question rev 2 — rows, "Something else", pages; plan
@@ -52,6 +54,12 @@ public enum XbinVocabulary {
     /// D350's `chart.donut` and `chart.stackedBar`).
     public static let features = ["chart.area", "chart.donut", "chart.stackedBar", "markdown.tables"]
 
+    /// Feature flags the APP fulfils, not the renderer (D350's second
+    /// round): `action.link` — its action runner opens a `{link}` action's
+    /// page in the system browser (``NativeCardAction``). Listed in the
+    /// caps only when the app says it runs them (``caps(app:renderer:runsLinks:)``).
+    public static let appFeatures = [NativeCaps.linkFeature]
+
     /// The primitives a card of a mobile screen may use (D350, vocab.json
     /// `card.prims`): the widget's, the kit's and the controls that work in
     /// place.
@@ -59,13 +67,16 @@ public enum XbinVocabulary {
         "stack", "text", "icon", "badge", "chart", "progress", "button", "row",
         "grid", "group", "stat", "kv", "meter", "time", "avatar", "stepper", "slider", "skeleton",
         "toggle", "picker", "field", "menu", "divider", "spacer", "notice", "image", "empty", "markdown",
+        "agenda",
     ]
 
     /// The caps to inject into each runtime document
     /// (``RuntimeScript/documentStart(caps:state:)``): everything this
     /// renderer draws.
-    public static func caps(app: String, renderer: String = "swiftui") -> NativeCaps {
-        NativeCaps(v: version, renderer: renderer, app: app, prims: primitives, features: features)
+    /// `runsLinks`: the app's action runner opens `{link}` actions
+    /// (``appFeatures``) — false until it does, so a card keeps its other path.
+    public static func caps(app: String, renderer: String = "swiftui", runsLinks: Bool = false) -> NativeCaps {
+        NativeCaps(v: version, renderer: renderer, app: app, prims: primitives, features: features + (runsLinks ? appFeatures : []))
     }
 
     /// An event that carries the app-side value of a controlled prop

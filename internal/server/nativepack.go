@@ -159,7 +159,7 @@ func (s *Server) nativePack(r *http.Request, comp *registry.Component) (*nativep
 // and the input; a zero key when comp has no native entry.
 func (s *Server) nativePackKey(r *http.Request, comp *registry.Component) (nativepack.Key, packSource, nativepack.Input, error) {
 	var in nativepack.Input
-	if comp == nil || comp.Native == "" {
+	if comp == nil || (comp.Native == "" && !comp.CardOnly()) { // a card entry alone is a pack too (D350's second round)
 		return nativepack.Key{}, packSource{}, in, nil
 	}
 	reg, ok := s.Reg.Component(comp.Path)

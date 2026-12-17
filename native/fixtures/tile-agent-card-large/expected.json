@@ -1,0 +1,12 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.1","t":"stack","p":{"axis":"h","gap":"m","align":"center"},"c":[
+    {"k":"r.1.0.0","t":"stat","p":{"label":"Needs you","value":"3","valueTone":"warn","action":{"open":"c=41"}}},
+    {"k":"r.1.0.1","t":"stat","p":{"label":"Running","value":"2","action":{"open":"c=44"}}},
+    {"k":"r.1.1","t":"spacer"},
+    {"k":"r.1.2","t":"button","p":{"style":"bordered","size":"s","icon":"pencil","action":{"open":"new"},"label":"New chat"}}
+  ]},
+  {"k":"r.2","t":"stack","p":{"gap":"none"},"c":[
+    {"k":"r.2.0:c=41","t":"row","p":{"title":"Release notes for v2.14","subtitle":"Which branch should I tag: main or release/2.14?","titleLines":1,"subtitleLines":1,"detailAt":1789999820000,"icon":"question","tone":"accent","action":{"open":"c=41"}}},
+    {"k":"r.2.1:c=44","t":"row","p":{"title":"Summarise this week's incidents","titleLines":1,"detailAt":1789999700000,"icon":"bolt","action":{"open":"c=44"}}}
+  ]}
+]}}

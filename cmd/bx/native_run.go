@@ -55,6 +55,10 @@ type probeConfig struct {
 	// Known (lint): every component path — an action's paths are checked
 	// against nested tiles as the app checks them.
 	Known []string `json:"known,omitempty"`
+	// CardOnly (lint): tiles with a card entry and no native view (D350) —
+	// their runtime draws a card and no screen, so the first tree waited
+	// for is the card's.
+	CardOnly []string `json:"cardOnly,omitempty"`
 }
 
 type probeMsg struct {
@@ -106,6 +110,8 @@ type probeResult struct {
 	Shot       string            `json:"shot,omitempty"`
 	Cards      []cardCheck       `json:"cards,omitempty"`   // each card box the card was drawn at
 	Actions    []actionCheck     `json:"actions,omitempty"` // actions the app would refuse
+	Links      []string          `json:"links,omitempty"`   // link actions it would run (D350): pages outside the workspace
+	CardOnly   bool              `json:"-"`                 // a card entry and no native view (D350): no screen tree is expected
 }
 
 // errNoBrowser: node, Playwright or Chromium is missing — lint degrades to

@@ -11,6 +11,12 @@ import Foundation
 ///
 /// Only for text that is shown, never selected or copied (the spaces
 /// would come along): selectable text and code keep their bytes.
+///
+/// Like `overflow-wrap: anywhere`, a word breaks inside only when it is
+/// wider than the line (D350's second round: "reading ap|ps/calendar" broke
+/// where the reference moves the word to the next line): the view measures
+/// the ``candidates(_:mono:)`` and passes the ones that don't fit as
+/// `only` to ``anywhere(_:mono:only:)``; the others wrap at spaces.
 public enum TextBreaks {
     /// U+200B ZERO WIDTH SPACE.
     public static let breakOpportunity: Character = "\u{200B}"
@@ -18,12 +24,12 @@ public enum TextBreaks {
     /// `text` with break opportunities inside its long identifier-like
     /// words (``needsBreaks(_:mono:)``); other words and all whitespace
     /// are kept as they are.
-    public static func anywhere(_ text: String, mono: Bool) -> String {
+    public static func anywhere(_ text: String, mono: Bool, only: Set<String>? = nil) -> String {
         var out = ""
         out.reserveCapacity(text.count)
         var word = ""
         func flush() {
-            if needsBreaks(word, mono: mono) {
+            if needsBreaks(word, mono: mono) && (only?.contains(word) ?? true) {
                 var first = true
                 for ch in word {
                     if !first { out.append(breakOpportunity) }
@@ -47,7 +53,24 @@ public enum TextBreaks {
         return out
     }
 
-    /// Whether `text` changes under ``anywhere(_:mono:)``.
+    /// The words of `text` that may wrap at any character, each once, in
+    /// order: what a view measures against its line.
+    public static func candidates(_ text: String, mono: Bool) -> [String] {
+        var seen = Set<String>(), out: [String] = []
+        for w in text.split(whereSeparator: \.isWhitespace) where needsBreaks(w, mono: mono) {
+            if seen.insert(String(w)).inserted { out.append(String(w)) }
+        }
+        return out
+    }
+
+    /// The candidates wider than the line (`width` points), from their
+    /// measured widths; all of them while nothing is measured yet.
+    public static func tooWide(_ words: [String], widths: [String: Double], line width: Double) -> Set<String> {
+        guard width > 0 else { return Set(words) }
+        return Set(words.filter { (widths[$0] ?? .infinity) > width + 0.5 })
+    }
+
+    /// Whether `text` changes under ``anywhere(_:mono:only:)``.
     public static func applies(to text: String, mono: Bool) -> Bool {
         text.split(whereSeparator: \.isWhitespace).contains { needsBreaks($0, mono: mono) }
     }

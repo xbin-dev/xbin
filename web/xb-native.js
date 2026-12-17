@@ -173,7 +173,9 @@ function listenForErrors() {
 // = 'card'): the card entry is imported first, and the full entry only when the
 // app calls xbn.open() — once, into this same document, so what the two share
 // loads once. Every other runtime, every app before D348's included, imports
-// the full entry exactly as it always did.
+// the full entry exactly as it always did. boot(null, {screen}) — a tile with
+// a card entry and no native view (D350's second round) — imports the card
+// entry alone, and xbn.open() imports nothing.
 let openFull = () => Promise.resolve(false);
 export async function boot(entry, opts) {
   const rt = current$();
@@ -188,9 +190,11 @@ export async function boot(entry, opts) {
     }
   };
   const screen = typeof opts?.screen === 'string' ? opts.screen : '';
-  if (screen && injected()?.surface === 'card') {
+  // a card entry and no full entry (D350's second round: a tile whose UI is
+  // its web page): the card is all this runtime runs, whatever it was opened for
+  if (screen && (entry == null || entry === '' || injected()?.surface === 'card')) {
     let full = null;
-    openFull = () => (full ??= load(entry));
+    openFull = () => (full ??= entry ? load(entry) : Promise.resolve(false));
     await load(screen);
     return;
   }

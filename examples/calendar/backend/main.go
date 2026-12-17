@@ -7,8 +7,10 @@
 // next days' from GET /upcoming, under an ETag (an unchanged answer is a
 // 304), and TileChanged after every write so the app refreshes the card
 // only when something did change. POST /events/quick is the card's one
-// write: an event at a time the backend picks, so a card drawn from a
-// kept copy never replays a stale time.
+// write: an event at a time the backend picks — the slot the card showed
+// ("Hold 14:30": /upcoming's slot) while it is still ahead and free, else
+// the next free one — so a card drawn from a kept copy never holds a stale
+// time.
 package main
 
 import (
@@ -80,6 +82,24 @@ func quickStart(now time.Time, in int) time.Time {
 		next = next.Add(30 * time.Minute)
 	}
 	return next
+}
+
+// freeFrom is the first free slot from start on: a full or half hour no
+// event of its day starts at (a second tap holds the next), at most a day
+// of slots further.
+func freeFrom(start time.Time, dayEvents func(string) ([]Event, error)) time.Time {
+	for i := 0; i < 48; i++ {
+		taken := false
+		evs, _ := dayEvents(start.Format(dayFmt))
+		for _, ev := range evs {
+			taken = taken || ev.Time == start.Format("15:04")
+		}
+		if !taken {
+			break
+		}
+		start = start.Add(30 * time.Minute)
+	}
+	return start
 }
 
 func main() {
@@ -164,7 +184,9 @@ func main() {
 			events = events[:upcomingMax]
 		}
 		zone, _ := now.Zone()
-		_, _ = xbin.JSONETag(w, r, map[string]any{"day": now.Format(dayFmt), "days": days, "zone": zone, "events": events})
+		// slot: what Hold would hold now (the card's "Hold {time}", D350)
+		slot := freeFrom(quickStart(now, 0), dayEvents).UnixMilli()
+		_, _ = xbin.JSONETag(w, r, map[string]any{"day": now.Format(dayFmt), "days": days, "zone": zone, "events": events, "slot": slot})
 	})
 
 	// POST /events {day, time, title} — role: writer
@@ -177,14 +199,17 @@ func main() {
 		add(w, r, ev)
 	}))
 
-	// POST /events/quick {title?, in?} — role: writer. An event at a time
-	// this backend picks: `in` minutes from now (5–720), else the next free
-	// full or half hour at least 10 minutes away (one an event starts at is
-	// passed over); titled `title` (default "Hold").
+	// POST /events/quick {title?, in?, at?} — role: writer. An event at a
+	// time this backend picks: `in` minutes from now (5–720), else `at` (ms:
+	// the slot the card showed) while it is a free full or half hour at
+	// least 10 minutes away, else the next free full or half hour at least
+	// 10 minutes away (one an event starts at is passed over); titled
+	// `title` (default "Hold").
 	mux.Handle("POST /events/quick", xbin.RoleFunc("writer", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Title string `json:"title"`
 			In    int    `json:"in"`
+			At    int64  `json:"at"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&b); err != nil && !errors.Is(err, io.EOF) {
 			http.Error(w, `{"error":"want {title?, in?}"}`, http.StatusBadRequest)
@@ -198,18 +223,15 @@ func main() {
 		if title == "" {
 			title = "Hold"
 		}
-		start := quickStart(time.Now(), b.In)
-		// the next FREE slot: one an event already starts at is passed over (a second tap holds the next)
-		for i := 0; b.In == 0 && i < 48; i++ {
-			taken := false
-			evs, _ := dayEvents(start.Format(dayFmt))
-			for _, ev := range evs {
-				taken = taken || ev.Time == start.Format("15:04")
+		now := time.Now()
+		start := quickStart(now, b.In)
+		if b.In == 0 {
+			// the slot the card showed, while it is still one Hold would pick from (a kept copy's may have passed)
+			if at := time.UnixMilli(b.At).In(time.Local); b.At > 0 && !at.Before(start) && at.Minute()%30 == 0 && at.Second() == 0 {
+				start = at
 			}
-			if !taken {
-				break
-			}
-			start = start.Add(30 * time.Minute)
+			// the next FREE slot: one an event already starts at is passed over (a second tap holds the next)
+			start = freeFrom(start, dayEvents)
 		}
 		add(w, r, Event{Day: start.Format(dayFmt), Time: start.Format("15:04"), Title: title})
 	}))

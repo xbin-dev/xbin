@@ -6,5 +6,5 @@
     {"k":"r.0.3","t":"spacer"},
     {"k":"r.0.4","t":"button","p":{"style":"plain","size":"s","action":{"open":"pulls"},"label":"All"}}
   ]},
-  {"k":"r.2","t":"kv","p":{"rows":[{"label":"#142 failing","value":"Retry the webhook delivery on a 502","tone":"danger","action":{"open":"pr=acme/web/142"}},{"label":"#88 passing","value":"Pin the Go toolchain to 1.26.3","tone":"ok","action":{"open":"pr=acme/api/88"}},{"label":"#139 running","value":"Dark mode for the settings page","tone":"warn","action":{"open":"pr=acme/web/139"}},{"label":"#31 draft","value":"Rotate the staging certificates","tone":"muted","action":{"open":"pr=acme/infra/31"}}]}}
+  {"k":"r.2","t":"kv","p":{"rows":[{"label":"#142 failing","value":"Retry the webhook delivery on a 502","tone":"danger","action":{"link":"https://github.com/acme/web/pull/142"}},{"label":"#88 passing","value":"Pin the Go toolchain to 1.26.3","tone":"ok","action":{"link":"https://github.com/acme/api/pull/88"}},{"label":"#139 running","value":"Dark mode for the settings page","tone":"warn","action":{"link":"https://github.com/acme/web/pull/139"}}]}}
 ]}}

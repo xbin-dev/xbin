@@ -188,6 +188,24 @@ between them only grows:
   primitive it doesn't know is reported unsupported (that app shows its
   standard card). A tile with `widget()` and a single `native.js` is
   untouched.
+- **The kit's second round (D350).** Additive: `agenda` at rev 1, the
+  action kind `link` behind the feature `action.link`, and SOFT props
+  (`row` rev 3, `stat` and `time` rev 2, `button` rev 4) — props an older
+  app does without: the runtime leaves them out of its tree and writes the
+  words of a moment it can't format, so that app draws the card it always
+  drew, never "update the app". A tree that uses none of them is byte for
+  byte what it was. The card's box gains `textScale`, `grownRows` and
+  `grownHeight`, which an older runtime drops and an older app never sends.
+- **A card without a native view (D350's second round).** `"mobile":
+  {"screen"}` without a native entry is no longer left out: the runtime
+  document boots the card alone (`boot(null, {screen})`) and the pack holds
+  the card entry; `/components` still lists no `native` for the tile. An
+  xbind before it leaves the card entry out with a `mobile.problem` (never
+  a manifest error) and the tile shows its default card; an app before it
+  never boots a runtime for a tile without `native` (its default card); a
+  tile with a native entry is untouched. Existing workspaces keep the
+  starter's and the admin console's `native.js` wrappers they were made
+  with, which keep working.
 
 ## Mobile screens, packs and the changed signal (D348, D349)
 

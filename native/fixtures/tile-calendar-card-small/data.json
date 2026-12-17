@@ -1,175 +1,177 @@
 {
-  "about": "examples/calendar's card made small (2 × 3) in today's app — no kept store, tile-changed from the document's event stream: loading, the next event and how soon, how many more today, Hold next slot; the backend's tile-changed (an event added elsewhere) reloads it to the new next event",
-  "self": "apps/calendar",
-  "card": "2x3",
-  "routes": {
-    "GET /api/apps/calendar/upcoming": [
+ "about": "examples/calendar's card made small (2 × 3) in today's app — no kept store, tile-changed from the document's event stream: loading, the next event and how soon, how many more today, Hold next slot; the backend's tile-changed (an event added elsewhere) reloads it to the new next event",
+ "self": "apps/calendar",
+ "card": "2x3",
+ "routes": {
+  "GET /api/apps/calendar/upcoming": [
+   {
+    "json": {
+     "day": "2026-09-21",
+     "days": 7,
+     "zone": "UTC",
+     "events": [
       {
-        "json": {
-          "day": "2026-09-21",
-          "days": 7,
-          "zone": "UTC",
-          "events": [
-            {
-              "id": "2026-09-21/1789900000000000000",
-              "day": "2026-09-21",
-              "time": "09:30",
-              "title": "Standup",
-              "at": 1789983000000
-            },
-            {
-              "id": "2026-09-21/1789900001000000000",
-              "day": "2026-09-21",
-              "time": "15:00",
-              "title": "Design review",
-              "at": 1790002800000
-            },
-            {
-              "id": "2026-09-21/1789900002000000000",
-              "day": "2026-09-21",
-              "time": "16:00",
-              "title": "1:1 with Ana",
-              "at": 1790006400000
-            },
-            {
-              "id": "2026-09-22/1789900003000000000",
-              "day": "2026-09-22",
-              "time": "08:15",
-              "title": "Dentist",
-              "at": 1790064900000
-            },
-            {
-              "id": "2026-09-23/1789900004000000000",
-              "day": "2026-09-23",
-              "time": "",
-              "title": "Release v2.14"
-            },
-            {
-              "id": "2026-09-24/1789900005000000000",
-              "day": "2026-09-24",
-              "time": "19:00",
-              "title": "Team dinner",
-              "at": 1790276400000
-            },
-            {
-              "id": "2026-09-25/1789900006000000000",
-              "day": "2026-09-25",
-              "time": "10:00",
-              "title": "Quarterly planning",
-              "at": 1790330400000
-            }
-          ]
-        },
-        "headers": {
-          "ETag": "\"w1\""
-        }
+       "id": "2026-09-21/1789900000000000000",
+       "day": "2026-09-21",
+       "time": "09:30",
+       "title": "Standup",
+       "at": 1789983000000
       },
       {
-        "json": {
-          "day": "2026-09-21",
-          "days": 7,
-          "zone": "UTC",
-          "events": [
-            {
-              "id": "2026-09-21/1789900000000000000",
-              "day": "2026-09-21",
-              "time": "09:30",
-              "title": "Standup",
-              "at": 1789983000000
-            },
-            {
-              "id": "2026-09-21/1790000000123000000",
-              "day": "2026-09-21",
-              "time": "14:30",
-              "title": "Hold",
-              "at": 1790001000000
-            },
-            {
-              "id": "2026-09-21/1789900001000000000",
-              "day": "2026-09-21",
-              "time": "15:00",
-              "title": "Design review",
-              "at": 1790002800000
-            },
-            {
-              "id": "2026-09-21/1789900002000000000",
-              "day": "2026-09-21",
-              "time": "16:00",
-              "title": "1:1 with Ana",
-              "at": 1790006400000
-            },
-            {
-              "id": "2026-09-22/1789900003000000000",
-              "day": "2026-09-22",
-              "time": "08:15",
-              "title": "Dentist",
-              "at": 1790064900000
-            },
-            {
-              "id": "2026-09-23/1789900004000000000",
-              "day": "2026-09-23",
-              "time": "",
-              "title": "Release v2.14"
-            },
-            {
-              "id": "2026-09-24/1789900005000000000",
-              "day": "2026-09-24",
-              "time": "19:00",
-              "title": "Team dinner",
-              "at": 1790276400000
-            },
-            {
-              "id": "2026-09-25/1789900006000000000",
-              "day": "2026-09-25",
-              "time": "10:00",
-              "title": "Quarterly planning",
-              "at": 1790330400000
-            }
-          ]
-        },
-        "headers": {
-          "ETag": "\"w2\""
-        }
-      }
-    ],
-    "GET /api/apps/calendar/events": {
-      "json": {
-        "day": "2026-09-21",
-        "events": [
-          {
-            "id": "2026-09-21/1789900000000000000",
-            "day": "2026-09-21",
-            "time": "09:30",
-            "title": "Standup",
-            "at": 1789983000000
-          },
-          {
-            "id": "2026-09-21/1789900001000000000",
-            "day": "2026-09-21",
-            "time": "15:00",
-            "title": "Design review",
-            "at": 1790002800000
-          },
-          {
-            "id": "2026-09-21/1789900002000000000",
-            "day": "2026-09-21",
-            "time": "16:00",
-            "title": "1:1 with Ana",
-            "at": 1790006400000
-          }
-        ]
-      }
-    }
-  },
-  "interactions": [
-    {
-      "changed": {
-        "keys": [
-          "events",
-          "day/2026-09-21"
-        ]
+       "id": "2026-09-21/1789900001000000000",
+       "day": "2026-09-21",
+       "time": "15:00",
+       "title": "Design review",
+       "at": 1790002800000
       },
-      "note": "an event was added on the web page: the backend's TileChanged"
+      {
+       "id": "2026-09-21/1789900002000000000",
+       "day": "2026-09-21",
+       "time": "16:00",
+       "title": "1:1 with Ana",
+       "at": 1790006400000
+      },
+      {
+       "id": "2026-09-22/1789900003000000000",
+       "day": "2026-09-22",
+       "time": "08:15",
+       "title": "Dentist",
+       "at": 1790064900000
+      },
+      {
+       "id": "2026-09-23/1789900004000000000",
+       "day": "2026-09-23",
+       "time": "",
+       "title": "Release v2.14"
+      },
+      {
+       "id": "2026-09-24/1789900005000000000",
+       "day": "2026-09-24",
+       "time": "19:00",
+       "title": "Team dinner",
+       "at": 1790276400000
+      },
+      {
+       "id": "2026-09-25/1789900006000000000",
+       "day": "2026-09-25",
+       "time": "10:00",
+       "title": "Quarterly planning",
+       "at": 1790330400000
+      }
+     ],
+     "slot": 1790001000000
+    },
+    "headers": {
+     "ETag": "\"w1\""
     }
-  ]
+   },
+   {
+    "json": {
+     "day": "2026-09-21",
+     "days": 7,
+     "zone": "UTC",
+     "events": [
+      {
+       "id": "2026-09-21/1789900000000000000",
+       "day": "2026-09-21",
+       "time": "09:30",
+       "title": "Standup",
+       "at": 1789983000000
+      },
+      {
+       "id": "2026-09-21/1790000000123000000",
+       "day": "2026-09-21",
+       "time": "14:30",
+       "title": "Hold",
+       "at": 1790001000000
+      },
+      {
+       "id": "2026-09-21/1789900001000000000",
+       "day": "2026-09-21",
+       "time": "15:00",
+       "title": "Design review",
+       "at": 1790002800000
+      },
+      {
+       "id": "2026-09-21/1789900002000000000",
+       "day": "2026-09-21",
+       "time": "16:00",
+       "title": "1:1 with Ana",
+       "at": 1790006400000
+      },
+      {
+       "id": "2026-09-22/1789900003000000000",
+       "day": "2026-09-22",
+       "time": "08:15",
+       "title": "Dentist",
+       "at": 1790064900000
+      },
+      {
+       "id": "2026-09-23/1789900004000000000",
+       "day": "2026-09-23",
+       "time": "",
+       "title": "Release v2.14"
+      },
+      {
+       "id": "2026-09-24/1789900005000000000",
+       "day": "2026-09-24",
+       "time": "19:00",
+       "title": "Team dinner",
+       "at": 1790276400000
+      },
+      {
+       "id": "2026-09-25/1789900006000000000",
+       "day": "2026-09-25",
+       "time": "10:00",
+       "title": "Quarterly planning",
+       "at": 1790330400000
+      }
+     ],
+     "slot": 1790004600000
+    },
+    "headers": {
+     "ETag": "\"w2\""
+    }
+   }
+  ],
+  "GET /api/apps/calendar/events": {
+   "json": {
+    "day": "2026-09-21",
+    "events": [
+     {
+      "id": "2026-09-21/1789900000000000000",
+      "day": "2026-09-21",
+      "time": "09:30",
+      "title": "Standup",
+      "at": 1789983000000
+     },
+     {
+      "id": "2026-09-21/1789900001000000000",
+      "day": "2026-09-21",
+      "time": "15:00",
+      "title": "Design review",
+      "at": 1790002800000
+     },
+     {
+      "id": "2026-09-21/1789900002000000000",
+      "day": "2026-09-21",
+      "time": "16:00",
+      "title": "1:1 with Ana",
+      "at": 1790006400000
+     }
+    ]
+   }
+  }
+ },
+ "interactions": [
+  {
+   "changed": {
+    "keys": [
+     "events",
+     "day/2026-09-21"
+    ]
+   },
+   "note": "an event was added on the web page: the backend's TileChanged"
+  }
+ ]
 }

@@ -43,6 +43,31 @@ type nativeComp struct {
 		Entry string `json:"entry"`
 	} `json:"native"`
 	Mobile *nativeMobile `json:"mobile"` // the "mobile" key's usable part (native_card.go)
+	// Sandbox: the iframe sandbox tokens its grants unlock; allow-popups is
+	// cap:open-links (ND11), which a link action needs (D350)
+	Sandbox []string `json:"sandbox"`
+}
+
+// canOpenLinks: the tile holds cap:open-links (its frame may open popups).
+func (c nativeComp) canOpenLinks() bool {
+	for _, t := range c.Sandbox {
+		if t == "allow-popups" {
+			return true
+		}
+	}
+	return false
+}
+
+// linkFindings: a card's link actions (D350's second round) open nothing in
+// the app unless the tile holds cap:open-links.
+func linkFindings(r *probeResult, c nativeComp) []lintFinding {
+	if len(r.Links) == 0 {
+		return nil
+	}
+	if c.canOpenLinks() {
+		return []lintFinding{{Level: "ok", Message: fmt.Sprintf("links out of the workspace (cap:open-links): %s", strings.Join(r.Links, ", "))}}
+	}
+	return []lintFinding{{Level: "warn", Message: fmt.Sprintf("%d link action(s) (%s) open nothing in the app: the tile doesn't hold cap:open-links — grant it, or drop the links", len(r.Links), strings.Join(r.Links, ", "))}}
 }
 
 func (c nativeComp) entry() string {
@@ -51,6 +76,15 @@ func (c nativeComp) entry() string {
 	}
 	return c.Native.Entry
 }
+
+// cardOnly: a card entry and no native view (D350's second round) — its
+// runtime document boots the card alone; opening the tile opens its web page.
+func (c nativeComp) cardOnly() bool {
+	return c.entry() == "" && c.Mobile != nil && c.Mobile.Screen != ""
+}
+
+// runs: the tile has a runtime document — a native entry, or a card entry alone.
+func (c nativeComp) runs() bool { return c.entry() != "" || c.cardOnly() }
 
 // fetchFn GETs an xbind path with bx's credential.
 type fetchFn func(p string) (status int, body []byte, err error)
@@ -124,7 +158,7 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 		add("error", "", "runtime document: %v", err)
 		return out
 	}
-	if c.entry() == "" || st == http.StatusNotFound {
+	if !c.runs() || st == http.StatusNotFound {
 		why := strings.TrimSpace(string(doc))
 		switch {
 		case st == http.StatusNotFound && strings.HasPrefix(why, noNativeReason):
@@ -146,13 +180,19 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 	}
 
 	tileRoot := "/c/" + c.Path + "/"
-	entryURL := tileRoot + c.entry()
 	type mod struct {
 		url, from string
 		line      int
 	}
-	queue := []mod{{url: entryURL}}
-	seen := map[string]bool{entryURL: true}
+	var queue []mod
+	seen := map[string]bool{}
+	entryURL := ""
+	if c.entry() != "" {
+		entryURL = tileRoot + c.entry()
+		queue, seen[entryURL] = append(queue, mod{url: entryURL}), true
+	} else {
+		add("info", "", "no native view: opening the tile opens its web page; its card runs %s alone", c.Mobile.Screen)
+	}
 	cardURL := ""
 	if c.Mobile != nil && c.Mobile.Screen != "" { // the card entry, booted first in the same document (D348)
 		cardURL = tileRoot + c.Mobile.Screen
@@ -264,7 +304,11 @@ func staticLint(get fetchFn, c nativeComp) []lintFinding {
 		}
 	}
 	if errs == 0 {
-		add("ok", "", "entry %s: %d module(s), %d import(s) resolve", c.entry(), modules, imports)
+		what := "entry " + c.entry()
+		if c.entry() == "" {
+			what = "card " + c.Mobile.Screen // a card alone (D350)
+		}
+		add("ok", "", "%s: %d module(s), %d import(s) resolve", what, modules, imports)
 	}
 	return out
 }
@@ -404,6 +448,11 @@ func runtimeFindings(r *probeResult) []lintFinding {
 	}
 	for _, w := range r.Warnings {
 		add("warn", "", "%s", w)
+	}
+	if (len(r.Tree) == 0 || string(r.Tree) == "null") && r.CardOnly {
+		// a card entry alone (D350's second round): no screen to draw — its card is what counts
+		out = append(out, cardFindings(r)...)
+		return out
 	}
 	if len(r.Tree) == 0 || string(r.Tree) == "null" {
 		add("error", "", "rendered nothing: no tree (the app would show the web page)")

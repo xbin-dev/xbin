@@ -24,6 +24,8 @@ func TestMobileKey(t *testing.T) {
 		"apps/nonative/xbin.json":     `{"mobile": {"screen": "card.js", "card": {"span": 4, "rows": 2}}}`,
 		"apps/nonative/card.js":       `export {}`,
 		"apps/nonative/index.html":    `<p>web</p>`,
+		"apps/noruntime/xbin.json":    `{"mobile": {"card": {"span": 2, "rows": 2}, "screens": [{"route": "a", "title": "A"}], "files": ["x.js"]}}`,
+		"apps/noruntime/index.html":   `<p>web</p>`,
 		"apps/missing/xbin.json":      `{"mobile": {"screen": "card.js"}}`,
 		"apps/missing/native.js":      `export {}`,
 		"apps/badscreen/xbin.json":    `{"mobile": {"screen": "../x/card.js"}}`,
@@ -83,7 +85,7 @@ func TestMobileKey(t *testing.T) {
 
 	for _, tc := range []struct{ comp, problem string }{
 		{"apps/notobj", `"mobile" must be an object`},
-		{"apps/nonative", "has no native entry"},
+		{"apps/noruntime", "need a runtime"},
 		{"apps/missing", `mobile.screen "card.js": no such file`},
 		{"apps/badscreen", `mobile.screen "../x/card.js"`},
 		{"apps/notmod", "must be a .js or .mjs module"},
@@ -110,8 +112,16 @@ func TestMobileKey(t *testing.T) {
 			t.Errorf("%s: problem %q, want it to say %q", tc.comp, m.Problem, tc.problem)
 		}
 	}
-	if m := get("apps/nonative").Mobile; m.Card == nil || m.Card.Span != 4 || m.Screen != "" {
-		t.Errorf("a tile without native code keeps its card size and nothing else: %+v", m)
+	// D350's second round: a card entry needs no native entry — the tile's UI
+	// is its web page, its card runs the card entry alone
+	if c := get("apps/nonative"); c.Mobile.Card == nil || c.Mobile.Card.Span != 4 || c.Mobile.Screen != "card.js" || c.Mobile.Problem != "" || !c.CardOnly() || c.Native != "" {
+		t.Errorf("a tile with a card entry and no native code keeps its card: %+v (card only %v)", c.Mobile, c.CardOnly())
+	}
+	if c := get("apps/noruntime"); c.Mobile.Card == nil || len(c.Mobile.Screens) != 0 || len(c.Mobile.Files) != 0 || c.CardOnly() {
+		t.Errorf("without any runtime, only the card size applies: %+v", c.Mobile)
+	}
+	if get("apps/good").CardOnly() {
+		t.Error("a tile with a native entry is no card-only tile")
 	}
 	if m := get("apps/screens").Mobile; len(m.Screens) != 1 || m.Screens[0].Title != "Ok" {
 		t.Errorf("the usable screens are kept: %+v", m.Screens)
