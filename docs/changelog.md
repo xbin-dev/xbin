@@ -761,6 +761,53 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   (D349) and the tiles on a screen are preloaded unless Settings → Preload
   code or Low Data Mode says not now; Home and each opened screen paint
   from the device at once.
+- xbin app (iOS), cards, second round (D350): a card's `link` action
+  opens the system browser when its tile holds `cap:open-links` (without
+  it nothing opens and the screen says why in a line); the reader's text
+  size reaches the cards — each grows by whole rows and its tile is told
+  `textScale`, `grownRows` and `grownHeight`, again when the size changes
+  (a card grown with the text rounds up past a point's slack: a 2 × 3
+  card at the largest size takes 4 rows, in the app, the web editor and
+  the preview alike); a card alone (the starter template, the admin
+  console) draws, and its title bar and `open` actions open its web page;
+  an `auto` card is as tall as what it draws, in whole rows; the default
+  card's line is the tile's status, else what a tap does; a card whose
+  tile was deleted says when, and until when it can be restored. A kept
+  card becomes live in place — the runtime's tree adopted by key, so only
+  what changed changes — with the one working mark on its title bar
+  meanwhile. An iPad keeps twelve cards' runtimes live (six on a phone).
+- shipped cards: the coding sandbox's says in short words that its
+  `cap:sandboxes` grant waits; the admin console's shows each alert's
+  summary on up to two lines; GitHub's, signed out, says what will show;
+  the messaging bridge's half-width headline says "No agent" or "No
+  credentials"; the calendar's says "+N" for more at the largest sizes.
+- xbin app (iOS): **Diagnose context** from a tile agent session's tab
+  menu and the agent screen's ⋯ (live and past sessions), the workspace
+  agent's menu, and an agent template's conversation rows — a compact
+  sheet first (how true the trajectory is, totals, the context's size
+  over time, findings where the source serves them), then the full
+  debugger in a signed-in full-screen web view. **Why?** on an agent
+  message: for an agent template's conversation it names the model and
+  the budget before it starts, shows the working mark and Stop, then each
+  claim with its citations quoted and marked verified, moved or not
+  supported; for a tile agent session it follows the head's
+  `caps.analyse`, and says plainly when analyses are not served.
+  Settings → Coding agents gains "Keep my agent sessions' model
+  requests", with the offer to delete what was kept.
+- xbin app (iOS): **Delete…** in a tile's menu for its managers — the
+  server's preview, the path typed, a red button that is never the
+  default, Undo while the record stands — and a **Deleted tiles** screen
+  (Restore with its re-apply list preselected, Postpone, Wipe now with
+  the path typed; the recovery archive is downloaded on the web). The
+  inbox's deleted-tile rows open the record. xbin's informational lines
+  at the top of an agent session are drawn, with the × that hides them
+  for good; a notification's conversation link opens the workspace agent
+  on that conversation; "Mute this tile" works on a session's
+  notification; a scheduled job's view has "Notify me"; Needs you scrolls
+  a group decision's outcome into view.
+- `GET /api/xbin/whoami` always lists the features `trace/1` and
+  `tile-delete/1` (the app shows its Diagnose and Delete entries only
+  where they are listed).
 - native cards (D350, second round — what real cards found missing):
   `row` rev 3 (`titleLines`, `subtitleLines`; `detailAt`/`detailFormat`,
   a trailing time the app keeps current; `titleAt`/`titleFormat`), `stat`
