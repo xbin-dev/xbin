@@ -6514,3 +6514,49 @@ here: cut from the old end, never reword.
     files back at its end.
   - **Mine, not confirmed by the owner:** the copy limits; one writer at
     a time rather than merging; a coding-agent subagent refusing `files`.
+
+- **D359 — Codex signs in with ChatGPT by its own device code, into the
+  person's home; a workspace access token is a saved sign-in** (2026-12-17;
+  the owner's request: "Codex acp - add support for sign in with
+  chatgpt/device code (ideally saved signin like claude)"; the study:
+  the keep folder's signin-usage findings).
+  - **What.** A Codex session's card offers "Sign in with ChatGPT": xbind's
+    ACP client advertises url elicitations to Codex's adapter, which then
+    offers its device-code method and runs the CLI's own sign-in; the page
+    and the one-time code are shown in xbin's card to the person who asked
+    and to nobody and nothing else — never a session event, its history,
+    its text log, another viewer, an admin, view-as, the workspace agent.
+    The page is a link only when it is exactly the provider's device page;
+    anything else is plain text. The login lands where Codex writes it:
+    `~/.codex/auth.json` in the person's home, the one file their sessions
+    on their own and trusted tiles share — never copied, nothing held by
+    xbind. A Codex session its adapter refuses to open signed out stays up
+    so it can sign in. A ChatGPT Business or Enterprise workspace's access
+    token (`at-…`) is a new saved kind, sealed like any other and handed to
+    Codex's own login on its stdin in the session's private `CODEX_HOME`.
+    The Agent tab's terminal sign-in for Codex now runs `codex login
+    --device-auth`: the bare `codex login` waited for a browser callback
+    the sandbox cannot receive. Settings names a home login, with Sign out
+    (the CLI's own logout, run in the person's session).
+  - **Why.** Codex's ChatGPT refresh tokens rotate, so a copy of its
+    credential file signs the other copy out within about an hour, and
+    Plus and Pro have no long-lived token: the CLI's own login in the one
+    shared home is the form that fits D179 and D230 (no proxy, no copy,
+    xbind calls no provider). Whoever enters a device code first signs the
+    sandbox in as themselves, so the code is the requester's alone.
+  - **Rejected.** An xbind-held ChatGPT login, vault-sealed and
+    multi-account ("saved like Claude's"): it puts a refresh-capable token
+    in every sandbox the trust rule admits and bends D230's "never a copy
+    of a CLI's credential file" — the spike found it feasible (Codex
+    writes by rename under a lock; a bind-mounted directory would hold one
+    file for several sessions) but it stays the owner's decision. A copy
+    with write-back under a lease (D179 forbids it; one session at a
+    time). A token broker (an internal-only API; xbind would call the
+    provider).
+  - **Mine, not confirmed by the owner:** all of the above as built; url
+    elicitations advertised to Codex alone, and one asked outside a
+    sign-in the person started is declined; Sign out by the CLI's logout.
+  - **Unverified without a real account:** the device page's exact URL and
+    the code's shape, completion into the home, a refresh across two
+    sessions, an access token end to end — the owner's checklist is in the
+    keep folder (nx-codex-signin/real-account-checklist.md).

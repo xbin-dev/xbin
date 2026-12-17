@@ -906,6 +906,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   refuses it (use `sandbox_upload`). The subagent's card says what it was
   given. Spawns without `files` behave as before; the tool's schema
   gains the argument. API.md "Giving a subagent session files".
+- coding agents: **Codex sessions offer "Sign in with ChatGPT"** (D359) —
+  Codex's own device-code sign-in, shown in xbin's card to the session's
+  person alone (the page a link only when it is OpenAI's own device
+  page), the login landing in your home for all your sessions on your own
+  and trusted tiles. Providers rows gain `device`, a status's `login`
+  gains `device`, new `POST/GET/DELETE /term/sessions/{id}/signin/device`
+  (the session's person only). A Codex session refused signed out stays
+  up for it instead of ending. For Codex alone, an MCP server's url-mode
+  question is now declined (it used to arrive as a permission request).
+- fix: Codex's terminal sign-in is `codex login --device-auth`; the bare
+  `codex login` waited for a browser callback the sandbox cannot receive.
+- sign-ins: a new saved kind, `access-token` — a ChatGPT workspace's
+  `at-…` token for Codex, taken by Codex's own login on stdin in the
+  session's private `CODEX_HOME`. `GET /agent/signins` rows gain
+  `ownLogin`; Settings → Coding agents names a login in your home, with
+  Sign out. Redaction masks JWT and `at-…` shapes.
+- sdk/acp: `Provider.Device` / `DeviceSignin`, `Key.Login`,
+  `Provider.Logout`, `ClientOptions.PrivateURL` / `AwaitDevice`,
+  `Client.AuthenticateDevice`, `DevicePage`, `DeviceCodeOf`.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
