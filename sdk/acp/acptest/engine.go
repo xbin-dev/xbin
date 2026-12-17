@@ -58,6 +58,8 @@ type fake struct {
 	quotaTurns int
 	quotaFive  float64
 	quotaSet   bool
+	acct       string // accountMode's answer, once acctRead
+	acctRead   bool
 }
 
 func newFake(o Options) *fake {

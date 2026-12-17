@@ -77,7 +77,7 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		if !f.steered(t) {
 			return
 		}
-	case f.o.Account != "" && strings.HasPrefix(text, "quota"): // --account: plan usage mid-turn, a used-up plan (account.go)
+	case strings.HasPrefix(text, "quota") && f.accountMode() != "": // --account: plan usage mid-turn, a used-up plan (account.go)
 		if !f.quotaScript(text) {
 			return
 		}

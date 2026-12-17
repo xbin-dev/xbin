@@ -9,6 +9,7 @@
 import { html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { whyNot, kindWords, dayWords, expiryWords, nextStep, homeCopyWords, fmtBytes, HOME_DOCS } from '/vendor/agent-signins.js';
+import '/vendor/agent-usage.js'; // a sign-in's plan, account and usage (D358)
 
 /** manageInit(): the list's own state. */
 export const manageInit = () => ({ busy: '', err: '', renaming: '', removing: '', adding: '', uses: null, people: null, peopleErr: '' });
@@ -141,7 +142,7 @@ function item(el, h, sg, now, canChange) {
     </div>`;
   }
   return html`<div class="item" data-id=${sg.id}>
-    <span class="what"><span class="name">${sg.name}${sg.default ? html`<span class="badge">default</span>` : nothing}</span><span class="meta">${meta(sg, now)}</span></span>
+    <span class="what"><span class="name">${sg.name}${sg.default ? html`<span class="badge">default</span>` : nothing}</span><span class="meta">${meta(sg, now)}</span><bx-agent-usage face="row" key=${`saved:${sg.id}`} kind=${sg.kind}></bx-agent-usage></span>
     <span class="acts">
       ${sg.default || !canChange ? nothing : html`<button class="make-default" ?disabled=${busy} @click=${() => act(el, sg.id, () => el.api.makeDefault(sg.id))} title="new sessions of ${h.name} use this one">Make default</button>`}
       <button class="rename-it" ?disabled=${busy} @click=${() => { set(el, { renaming: sg.id, removing: '' }); el.updateComplete.then(() => el.renderRoot.querySelector('input.rename')?.select()); }}>Rename</button>

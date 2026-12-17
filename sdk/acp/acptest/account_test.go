@@ -176,6 +176,20 @@ func TestFakeAccountKinds(t *testing.T) {
 		t.Fatalf("codex's 5-hour window: %+v", q.Quota)
 	}
 
+	// no flag: a home holding account.json turns it on (a harness's way, per person)
+	home := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(home, ".fakeacp"), 0o755)
+	_ = os.WriteFile(filepath.Join(home, ".fakeacp", "account.json"), []byte(`{"shapes":"codex","label":"ChatGPT Pro"}`), 0o644)
+	byHome := startAcctFake(t, nil, map[string]string{"HOME": home})
+	if st := byHome.until(t, "from the home's file", func(rep acp.AccountReport) bool { return rep.Status != nil }); st.Status.Primary().Label != "ChatGPT Pro" {
+		t.Fatalf("the home's account: %+v", st.Status)
+	}
+	plain := startAcctFake(t, nil, map[string]string{"HOME": t.TempDir()})
+	plain.turn(t, "hello")
+	if plain.reps != nil {
+		t.Fatalf("a fake without the flag or the file says an account: %+v", plain.reps)
+	}
+
 	key := startAcctFake(t, []string{"--account", "--require-login"}, map[string]string{"HOME": t.TempDir(), "ANTHROPIC_API_KEY": "sk-ant-api03-x"})
 	st = key.until(t, "of the key", func(rep acp.AccountReport) bool { return rep.Status != nil })
 	if a := st.Status.Primary(); a.Label != "Anthropic API key" || a.Kind != "api_key" {

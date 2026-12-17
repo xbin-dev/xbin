@@ -697,6 +697,43 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   coding agent signs in with, and an agent's page lists its own. Trusting
   a tile, and your homes on tiles you haven't trusted, are on the web.
 
+## Plan usage and the account
+
+What your coding agent itself says of the account it runs on — the plan
+("Claude Max", "ChatGPT Plus"), its email or name, its organisation — and
+of that plan's usage — the 5-hour and weekly windows, or whatever the
+agent names, each with how full it is and when it resets (D358). Claude
+Code and Codex report both while they run; xbind keeps the last word per
+sign-in (a saved one, or the CLI's own login in your home) in memory and
+shows it. xbind never asks the provider and never reads a credential file
+for it: no session has run since xbind started, nothing is shown; an
+older coding agent that reports none of it shows nothing, never an error.
+
+- **Settings → You → Coding agents**: the Sign-in column carries the
+  meter closest to its limit; opened, each saved sign-in's row has an
+  **Account and usage** cell — the plan, the account's email (else its
+  name), compact meters with "resets in …", and how old it is ("seen 12
+  min ago") — and your own login in your home has a line of its own. A
+  saved Claude token (a `claude setup-token`) says **Claude subscription**
+  and **usage appears after the first turn**: the token may make model
+  requests only, so it has no email and no usage until a turn ran. An API
+  key says **an API key has no plan usage**. **Show my account's email**
+  (on by default) is this device's choice: off, the rows show the plan
+  alone — for a shared screen.
+- **The Agent tab's header**: the plan and the meter that binds. A turn
+  the plan's limit refused ends with one sentence for everyone who can
+  read the session ("The plan's usage limit was reached: …"), and your
+  header says **Plan limit reached** and when it resets.
+- **The list** (Sign-ins…) shows the same under each saved sign-in.
+- **The app (iOS)**: Settings → Coding agents and an agent's screen show
+  the same words (the app's screens follow).
+
+It is **yours alone**: an admin sees only their own (the people view still
+counts sign-ins, nothing more), and view-as, another viewer of your
+session, a tile's code and your workspace agent see none of it. It is
+never in a session's events, its history or its log
+([protocol](/docs/protocol/signins.md#plan-usage-and-the-account)).
+
 ## When a session comes up signed out
 
 - **Your own session** shows the card above, and you send your message

@@ -18,7 +18,8 @@ package acptest
 // $HOME/.fakeacp/quota.json ({"five_hour": 23, "seven_day": 41.5}, the
 // default) — read at each push.
 //
-// Its scripts (only with --account):
+// Without the flag, a home holding $HOME/.fakeacp/account.json turns it on
+// (accountMode). Its scripts (only then):
 //
 //	quota N     a quota/status_update mid-turn with the 5-hour window at N
 //	            (warning from 80, exceeded from 100), then "quota: N"
@@ -39,11 +40,34 @@ import (
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
-func (f *fake) codexShapes() bool { return f.o.Account == "codex" }
+func (f *fake) codexShapes() bool { return f.accountMode() == "codex" }
+
+// accountMode is --account's shapes ("claude", "codex") — or, without the
+// flag, "claude" (account.json's "shapes": "codex" for codex's) once
+// $HOME/.fakeacp/account.json exists when it is first asked: a harness
+// turns it on per person's home. "": off. Not under mu.
+func (f *fake) accountMode() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.acctRead {
+		f.acctRead, f.acct = true, f.o.Account
+		if b, err := os.ReadFile(filepath.Join(f.getenv("HOME"), ".fakeacp", "account.json")); f.acct == "" && err == nil {
+			var a struct {
+				Shapes string `json:"shapes"`
+			}
+			_ = json.Unmarshal(b, &a)
+			f.acct = "claude"
+			if a.Shapes == "codex" {
+				f.acct = "codex"
+			}
+		}
+	}
+	return f.acct
+}
 
 // withAccountCaps adds auth.status and quota to initialize's answer.
 func (f *fake) withAccountCaps(res initializeResult) initializeResult {
-	if f.o.Account == "" {
+	if f.accountMode() == "" {
 		return res
 	}
 	if res.AgentCapabilities == nil {
@@ -130,7 +154,7 @@ func (f *fake) acpStatus() map[string]any {
 // pushAccount is what both adapters push once a session opens: the older
 // status, then ACP's.
 func (f *fake) pushAccount() {
-	if f.o.Account == "" {
+	if f.accountMode() == "" {
 		return
 	}
 	_ = f.conn.Notify(acp.MAuthStatus, map[string]any{"authStatus": f.legacyStatus()})
@@ -198,7 +222,7 @@ func (f *fake) quotaNow(five float64) map[string]any {
 // accountRequest answers auth/status and quota/status (false: not one, or
 // not advertised).
 func (f *fake) accountRequest(m *acp.Message) (any, bool) {
-	if f.o.Account == "" {
+	if f.accountMode() == "" {
 		return nil, false
 	}
 	switch m.Method {
@@ -212,7 +236,7 @@ func (f *fake) accountRequest(m *acp.Message) (any, bool) {
 
 // afterTurn: a turn ran — the adapters push the usage it moved.
 func (f *fake) afterTurnQuota() {
-	if f.o.Account == "" {
+	if f.accountMode() == "" {
 		return
 	}
 	f.mu.Lock()
