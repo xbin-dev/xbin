@@ -139,6 +139,7 @@ func (st *agentState) logf(line string) {
 		line = st.redact(line) // …or the saved sign-in (signin.go)
 	}
 	st.mu.Lock()
+	line = st.dev.mask(line) // a device code that waits (signindevice.go)
 	st.text = append(st.text, line...)
 	st.text = append(st.text, '\n')
 	if len(st.text) > maxAgentText {

@@ -55,9 +55,15 @@ func TestDeviceSigninGate(t *testing.T) {
 		}
 	}
 
+	_, as, _ := r.m.agentOf(info.ID)
+	as.logf("the CLI printed, before xbin had it: FAKE-12345") // an adapter's stderr that names the code (the text log an admin may read)
 	st, code, err := r.m.DeviceSignin(alice, info.ID)
 	if err != nil || code != 202 || st.State != "waiting" || st.Device == nil {
 		t.Fatalf("start: %d %v %+v", code, err, st)
+	}
+	as.logf("and again while it waits: FAKE-12345")
+	if l, _ := r.m.AgentLog(info.ID); strings.Contains(l, "FAKE-12345") || strings.Count(l, deviceMask) != 2 {
+		t.Fatalf("the session's text log holds the code:\n%s", l)
 	}
 	if st.Device.Code != "FAKE-12345" || st.Device.URL != "https://example.invalid/device" || !st.Device.Link || st.Until == 0 {
 		t.Fatalf("the device code: %+v", st.Device)

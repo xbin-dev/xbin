@@ -32,6 +32,7 @@ package term
 // again.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -68,6 +69,18 @@ type deviceSignin struct {
 	shown  chan struct{} // closed once the adapter gave the code, or the sign-in ended (once)
 	once   sync.Once
 	cancel context.CancelFunc
+}
+
+// deviceMask stands for a device code in the session's text log.
+const deviceMask = "[device code]"
+
+// mask keeps the waiting code out of a line of the session's text log (d
+// may be nil; st.mu held).
+func (d *deviceSignin) mask(line string) string {
+	if d == nil || d.code == nil || d.code.Code == "" {
+		return line
+	}
+	return strings.ReplaceAll(line, d.code.Code, deviceMask)
 }
 
 // show says the code came, or the sign-in ended: a start waiting answers.
@@ -146,6 +159,9 @@ func (m *Manager) runDevice(ctx context.Context, s *Session, st *agentState, dev
 		st.mu.Lock()
 		if st.dev == dev && dev.state == "waiting" {
 			dev.code = &c
+			if c.Code != "" { // the adapter's stderr in the session's text log, which an admin may read: never the code
+				st.text = bytes.ReplaceAll(st.text, []byte(c.Code), []byte(deviceMask))
+			}
 		}
 		st.mu.Unlock()
 		dev.show()
