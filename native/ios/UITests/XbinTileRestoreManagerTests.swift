@@ -135,14 +135,16 @@ final class XbinTileRestoreManagerTests: XCTestCase {
         // the plan: the line only an admin could put back is marked, the footnote counts it; no Wipe now
         let lead = any(e, "tile-delete-lead")
         XCTAssertTrue(lead.waitForExistence(timeout: 20), "the plan, from the preview")
-        let marked = any(e, "unbound-needs-admin")
+        e.shot("mgr-01-delete-sheet")
+        // (by its words: the line's mark and the binding's provider, wherever the identifiers fall)
+        let marked = e.app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "needs an admin to put back", "xbin:llm")).firstMatch
         XCTAssertTrue(marked.waitForExistence(timeout: 5), "the LLM binding, marked")
         XCTAssertTrue(marked.label.contains("needs an admin to put back"), marked.label)
         XCTAssertTrue(marked.label.contains("xbin:llm"), marked.label)
         let offered = any(e, "tile-delete-offered")
         XCTAssertEqual(offered.label, "A restore offers each one back to re-apply in one click, except the one marked: only a workspace admin may put it back.")
         XCTAssertFalse(any(e, "tile-delete-wipe-now").exists, "no Wipe now for one who is no admin")
-        e.shot("mgr-01-delete-sheet")
         // the destructive rule: nothing preselected, the path typed before the red button arms
         let go = button(e, "tile-delete-go")
         XCTAssertTrue(go.exists && !go.isEnabled, "the red button waits for the path")

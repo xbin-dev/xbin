@@ -139,6 +139,7 @@ struct TileDeleteSheet: View {
                                 needsAdmin: g.needsAdmin, why: g.why)
                 }
             }
+            .accessibilityElement(children: .contain) // (its lines keep their own identifiers)
             .accessibilityIdentifier("tile-delete-unbound")
             Text(verbatim: TileDeleteSay.offeredBack(except: p.needsAdmin)).font(.footnote).foregroundStyle(XbinColor.muted)
                 .accessibilityIdentifier("tile-delete-offered")
