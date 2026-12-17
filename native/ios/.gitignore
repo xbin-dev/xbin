@@ -3,5 +3,8 @@
 *.xcworkspace/
 build/
 DerivedData/
-.build/
+# no trailing slash: a worktree may link .build to a scratch disk, and a
+# link is not a directory to git (hack/check-large-files.sh refuses one in
+# the index)
+.build
 .swiftpm/

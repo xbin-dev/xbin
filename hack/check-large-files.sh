@@ -6,6 +6,8 @@
 # (make helpers), bundles on release tags, build output under the ignored
 # bin/ and dist/ — none of it belongs in history, where it stays forever.
 #
+# It also fails on a tracked symbolic link that points out of the checkout.
+#
 # It reads the index, not the work tree, so the hook checks what is about to
 # be committed.
 #
@@ -60,6 +62,23 @@ while IFS= read -r path; do
   esac
   allowed "$path" || fails+=("$path: an $kind binary")
 done < <(git -c core.quotepath=off ls-files --eol | awk -F'\t' '$1 ~ /^i\/-text/ { print $2 }')
+
+# Links: a tracked link must stay inside the checkout. One to an absolute
+# path (a worktree's .build linked to a scratch disk, committed by `git add
+# -A`) is a dangling link on every other machine, and on this one it makes
+# two checkouts build into one folder.
+while IFS=$'\t' read -r _ path; do
+  target=$(git cat-file blob ":$path" 2>/dev/null || true)
+  dir=$(dirname "$path")
+  case "$target" in
+    /*) fails+=("$path: a link to the absolute path $target") ;;
+    *)
+      # resolve lexically against the link's own folder; leaving the repo fails
+      up=$(realpath -m --relative-to=. "$dir/$target")
+      case "$up" in ..|../*) fails+=("$path: a link out of the checkout ($target)") ;; esac
+      ;;
+  esac
+done < <(git -c core.quotepath=off ls-files -s | awk -F'\t' '{ split($1, m, " "); if (m[1] == "120000") print m[2] "\t" $2 }')
 
 if [ ${#fails[@]} -gt 0 ]; then
   echo "large-files: these don't belong in git:" >&2
