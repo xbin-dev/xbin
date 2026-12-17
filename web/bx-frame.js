@@ -73,7 +73,7 @@ import '/vendor/bx-deploy.js';
 import { deepActive, clampBox, dragWindow, anchorBox, anchorOffsets, followBox } from '/vendor/bx-kit.js';
 import { makeStore, activeIndex, uid, visibleRows, newest } from '/vendor/term-sessions.js';
 import { titlebar, titlebarCss } from '/vendor/frame-titlebar.js';
-import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed } from '/vendor/frame-launcher.js';
+import { agentProviders, reloadProviders, rememberKind, launcherItems, launcherCss, loadEnvStatus, loadTileState, restartAgent, wantVM, openSession, openNew, askOpenSession, listed, gotSession } from '/vendor/frame-launcher.js';
 import { onHoldEvent } from '/vendor/frame-hold.js';
 import { emptyIde } from '/vendor/frame-ide.js';
 import { ideBody, ideCss, ideSync, ideRestore, idePref, ideHasTabs, ideLayout, openLayout, revealTabs } from '/vendor/frame-ide-view.js';
@@ -84,7 +84,7 @@ import { askHome, homeSheet } from '/vendor/frame-home.js';
 import '/vendor/bx-menu.js';
 import { infoFor, refreshFrameInfo, sandboxAttr, frameSource } from '/vendor/frame-info.js';
 import { testApi } from '/vendor/frame-testapi.js';
-import { deployCss, deployMount, onDeployEvent, setTarget, sessionEcho } from '/vendor/frame-deploy.js';
+import { deployCss, deployMount, onDeployEvent, setTarget } from '/vendor/frame-deploy.js';
 import { importOpen } from '/vendor/frame-import.js';
 import { frameBaseCss, frameCss } from '/vendor/frame-css.js';
 import { resizeCorner, resizeCss } from '/vendor/win-resize.js'; // the window's corner (D217)
@@ -898,27 +898,8 @@ export class BxFrame extends LitElement {
   }
   _dialogDone(e) { const d = this._dialog; this._dialog = null; d?.resolve(e.detail); }
 
-  // The element on tab `key` learned its session id (bx-terminal's session
-  // frame, bx-agent's create). A listing may already have absorbed the same
-  // id into another tab: one tab per session — the element's own tab wins.
-  _gotSession(key, ev) {
-    const d = ev.detail;
-    const s = this._sessions.filter((t) => t.key === key || t.id !== d.id);
-    const i = s.findIndex((t) => t.key === key);
-    if (i < 0) return;
-    // The one-shot `run` (a sign-in) is spent: bx-terminal typed it before
-    // it said so, and a new element for this tab (the window reopened)
-    // must not type it into the live shell again.
-    const { run, draft, ...cur } = s[i]; // (a draft, too: its <bx-agent> holds it now)
-    // The server reports the EFFECTIVE scope plus the scopes this user may
-    // pick on this tile — the select renders exactly that list (D54).
-    s[i] = { ...cur, id: d.id, kind: d.kind || cur.kind || 'shell', name: cur.name || d.name || '',
-             net: d.net || cur.net || null, scopes: d.scopes || cur.scopes || null, label: d.label || '',
-             baseOutdated: !!d.baseOutdated, ...sessionEcho(this, ev, key) };
-    this._sessions = s;
-    this._idGen = (this._idGen | 0) + 1; // a listing already in flight can't know this session (_relist)
-    this._reindex();
-  }
+  // The element on tab `key` learned its session id: one tab per session (frame-launcher.js gotSession).
+  _gotSession(key, ev) { gotSession(this, key, ev); }
 
   // Restart tab i's session with a changed picker: the netns/relay, the
   // device binds and the per-session token are fixed at spawn. A live session

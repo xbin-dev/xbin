@@ -127,7 +127,7 @@ export function testApi(f) {
     focusTerminal() { elOf(f, 'bx-terminal', f._sessions[f._active])?.shadowRoot?.querySelector('textarea')?.focus(); },
     // key: the tab's identity (its element's data-key); ref: where the layout places it (D202); guess: its id is a
     // listing's guess its element has not confirmed (term-sessions.js tabsFrom)
-    get tabs() { return f._sessions.map((s) => ({ key: s.key, ref: s.ref, guess: !!s.guess, kind: s.kind || 'shell', id: s.id, name: s.name, provider: s.provider, status: s.status, ended: !!s.ended, history: s.history || null, resume: s.resume || null, net: s.net, api: s.api !== false, deployment: s.deployment || '', gpu: s.gpu, vm: !!s.vm, run: s.run || null, origin: s.origin || '', homeAsk: !!s.homeAsk, parent: s.parent || '' })); },
+    get tabs() { return f._sessions.map((s) => ({ key: s.key, ref: s.ref, guess: !!(s.id && s.guess), kind: s.kind || 'shell', id: s.id, name: s.name, provider: s.provider, status: s.status, ended: !!s.ended, history: s.history || null, resume: s.resume || null, net: s.net, api: s.api !== false, deployment: s.deployment || '', gpu: s.gpu, vm: !!s.vm, run: s.run || null, origin: s.origin || '', homeAsk: !!s.homeAsk, parent: s.parent || '' })); },
     // the session listings the tab list took (frame-launcher.js listed): how many, and the last one's ids
     get listing() { return { n: f._lists | 0, ids: (f._listedRows || []).map((r) => r.id) }; },
     get history() { return f._history || []; }, openHistory(id) { const r = (f._history || []).find((x) => x.id === id); if (r) openHistory(f, r); }, resumeHistory(id) { const r = (f._history || []).find((x) => x.id === id); if (r) resumeHistory(f, r); },

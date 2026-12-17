@@ -125,6 +125,11 @@ test('a listing keeps each tab\'s target', () => {
   assert.deepEqual(keepTargets([], checking, []).map((t) => [t.key, t.refusing]), [['g', true]], 'kept while it is checked');
   assert.deepEqual(keepTargets([{ key: 'g', id: 's7', kind: 'shell' }], checking, [{ id: 's7' }]).map((t) => [t.key, t.refusing, t.deployment]), [['g', true, '']]);
   assert.deepEqual(keepTargets([], [{ ...checking[0], refusing: false }], []), [], 'checked and fine: a vanished shell goes, as today');
+  // a spawning tab a listing guessed a session for (term-sessions.js tabsFrom) is still spawning: it keeps the target
+  // it asked for — the row's would restart its terminal mid-start (a changed attribute) — with or without one
+  const spawning = [{ key: 'h', id: null, kind: 'shell', deployment: 'dev' }, { key: 'i', id: null, kind: 'shell' }];
+  const guessed = spawning.map((t, n) => ({ ...t, id: `g${n}`, guess: t }));
+  assert.deepEqual(keepTargets(guessed, spawning, [{ id: 'g0', deployment: '' }, { id: 'g1', deployment: 'dev' }]).map((t) => [t.key, t.deployment]), [['h', 'dev'], ['i', undefined]]);
   assert.match(noTarget('dev'), /^this xbind can't target deployments: the session that asked for dev was ended/);
 });
 

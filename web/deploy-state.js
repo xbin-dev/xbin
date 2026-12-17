@@ -414,14 +414,15 @@ export const noTarget = (name) => `this xbind can't target deployments: the sess
 // (term-sessions.js tabsFrom, which carries no target) with each one's
 // target: a shell keeps what its own session frame echoed (a changed
 // attribute would restart it); an agent, and a tab first seen, take the
-// directory's row (its `deployment`); a tab still spawning keeps its own.
+// directory's row (its `deployment`); a tab still spawning keeps its own —
+// one a listing guessed a session for, too.
 // A shell whose target came back without an echo keeps its tab and its
 // flags while that is checked (`refusing`, however the listings race it) and,
 // once ended for it (`refused`), stays ended with its line until dismissed.
 export function keepTargets(tabs, prev = [], rows = []) {
   const was = new Map(prev.map((t) => [t.key, t])), row = new Map(rows.map((r) => [r.id, r]));
   const out = tabs.map((t) => {
-    const p = was.get(t.key), r = t.id ? row.get(t.id) : null;
+    const p = was.get(t.key), r = t.id && !t.guess ? row.get(t.id) : null; // (a guessed tab is still spawning: tabsFrom)
     const echoed = p && p.id === t.id && t.kind !== 'agent' && typeof p.deployment === 'string';
     const deployment = echoed || !r ? p?.deployment ?? t.deployment : r.deployment || '';
     const keep = { ...(deployment === undefined || deployment === t.deployment ? {} : { deployment }),

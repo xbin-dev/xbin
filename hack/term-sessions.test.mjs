@@ -4,7 +4,7 @@
 // tab list, and how the legacy browser record is adopted once.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeStore, tabsFrom, clampActive, activeIndex, legacyKey, prefKey, vmPrefKey, layoutFromPref, layoutToPref, windowPref, visibleRows, newest, SIGNIN_PURPOSE } from '../web/term-sessions.js';
+import { makeStore, tabsFrom, claimTab, clampActive, activeIndex, legacyKey, prefKey, vmPrefKey, layoutFromPref, layoutToPref, windowPref, visibleRows, newest, SIGNIN_PURPOSE } from '../web/term-sessions.js';
 
 // a fetch that records calls and answers from a table
 function fakeFetch(answers = {}) {
@@ -177,6 +177,121 @@ test('tabsFrom: a spawning tab keeps its one-shot run command when a listing abs
   assert.deepEqual(tabs.map((t) => [t.key, t.id, t.run]), [['k', 's1', 'claude /login']]);
   assert.equal(tabsFrom([{ id: 's1', kind: 'shell' }], tabs)[0].run, 'claude /login', 'and on the next listing');
   assert.equal('run' in tabsFrom([{ id: 's2', kind: 'shell' }], [])[0], false, 'a tab first seen in a listing has none');
+});
+
+// covers the order that lost a tab (tabStrip, 237 runs at once, 2026-12-17):
+// two tabs spawning, the second's session listed before its terminal's
+// session frame. The row went to the FIRST spawning tab, and when the second
+// tab's terminal said the session was its own, the dedupe removed the first.
+const spawning = (key, kind = 'shell', more = {}) => ({ key, ref: `r-${key}`, id: null, kind, gpu: 'none', name: '', ...more });
+const ident = (tabs) => tabs.map((t) => [t.key, t.ref, t.id]);
+const once = (tabs) => { const ids = tabs.map((t) => t.id).filter(Boolean); return ids.length === new Set(ids).size; };
+
+test('tabsFrom + claimTab: several tabs spawning — no guess, no tab lost, the strip\'s refs kept', () => {
+  const local = [spawning('a'), spawning('b')];
+  // b's session listed before b's session frame: two tabs could own it — it waits, shown by neither
+  const l1 = tabsFrom([{ id: 'x', kind: 'shell', name: '' }], local);
+  assert.deepEqual(ident(l1), [['a', 'r-a', null], ['b', 'r-b', null]], 'neither spawning tab is given the row');
+  // b's terminal says it is its own
+  const c1 = claimTab(l1, 'b', 'x');
+  assert.deepEqual(ident(c1), [['a', 'r-a', null], ['b', 'r-b', 'x']], 'a stays, spawning, with its key and ref');
+  const l2 = tabsFrom([{ id: 'x', kind: 'shell' }], c1);
+  assert.deepEqual(ident(l2), [['b', 'r-b', 'x'], ['a', 'r-a', null]], 'the listed session leads, the spawning tab trails (the strip keeps its refs)');
+  // a's own session comes later, its listing first again: now the only pairing there is
+  const l3 = tabsFrom([{ id: 'x', kind: 'shell' }, { id: 'y', kind: 'shell', name: 'build' }], l2);
+  assert.deepEqual(ident(l3), [['b', 'r-b', 'x'], ['a', 'r-a', 'y']]);
+  assert.ok(l3[1].guess && !l3[0].guess, 'a has y by a guess, b for real');
+  const c2 = claimTab(l3, 'a', 'y');
+  assert.deepEqual(ident(c2), [['b', 'r-b', 'x'], ['a', 'r-a', 'y']]);
+  assert.ok(!c2[1].guess, 'confirmed by its element: no guess');
+  for (const s of [l1, c1, l2, l3, c2]) assert.ok(once(s), 'no session in two tabs at any step');
+  // three spawning, two rows unknown: still nobody's until said
+  assert.deepEqual(tabsFrom([{ id: 'p' }, { id: 'q' }], [spawning('a'), spawning('b'), spawning('c')]).map((t) => t.id), [null, null, null]);
+  // one spawning, two unknown rows of its kind (one another browser's): which is its own is unknown — both wait
+  assert.deepEqual(tabsFrom([{ id: 'p' }, { id: 'q' }], [spawning('a')]).map((t) => t.id), [null]);
+});
+
+test('claimTab: a tab that only guessed a session goes back to spawning; a real duplicate goes', () => {
+  // the old order, should a guess ever name another tab's session: a took x by a guess, b's terminal says x
+  const a = spawning('a', 'shell', { run: 'claude /login', deployment: 'dev', homeAsk: true });
+  const tabs = [{ ...a, id: 'x', name: 'Bash 2', label: 'org', status: 'idle', guess: a }, spawning('b')];
+  const out = claimTab(tabs, 'b', 'x', (t) => ({ ...t, name: t.name || 'from the frame' }));
+  assert.deepEqual(ident(out), [['a', 'r-a', null], ['b', 'r-b', 'x']], 'the guessing tab stays, in place, spawning');
+  assert.deepEqual(out[0], a, 'exactly as it was before the guess: its run, its target, its home question');
+  assert.equal(out[1].name, 'from the frame', "the claiming tab gets what its element said (fields)");
+  // a tab that holds the id for real (a listing's tab of the same session): one tab per session, the element's own wins
+  const dup = claimTab([{ key: 'l', ref: 'r-l', id: 'x', kind: 'shell' }, spawning('b')], 'b', 'x');
+  assert.deepEqual(ident(dup), [['b', 'r-b', 'x']]);
+  // the claimer's own guess named another session: it takes its own from what it was, the guessed row is in no tab
+  const own = claimTab([{ ...a, id: 'x', name: 'deploy', label: 'org', guess: a }], 'a', 'y');
+  assert.deepEqual([own[0].id, own[0].name, own[0].label, own[0].run, 'guess' in own[0]], ['y', '', undefined, 'claude /login', false]);
+  // its own guess was right
+  assert.equal(claimTab([{ ...a, id: 'x', name: 'deploy', guess: a }], 'a', 'x')[0].name, 'deploy');
+  const same = [spawning('b')];
+  assert.equal(claimTab(same, 'gone', 'x'), same, 'a key no tab has changes nothing');
+});
+
+test('tabsFrom: a guessed tab keeps what its element asked for and starts with', () => {
+  const own = spawning('a', 'agent', { provider: 'claude', restarting: true, vm: true, resume: 'old-1', homeAsk: true, net: 'org', api: false, draft: 'hi' });
+  const row = { id: 'z', kind: 'agent', provider: 'codex', status: 'starting', name: 'Codex', label: 'lbl', vm: false, net: 'internet', scopes: [{ id: 'org' }], parent: 'p1', origin: 'agent' };
+  const [g] = tabsFrom([row], [own]);
+  assert.deepEqual([g.key, g.ref, g.id, g.provider, g.restarting, g.vm, g.resume, g.homeAsk, g.net, g.api, g.draft],
+    ['a', 'r-a', 'z', 'claude', true, true, 'old-1', true, 'org', false, 'hi'], "its own: a changed attribute would restart or re-create it mid-start");
+  assert.deepEqual([g.name, g.label, g.status, g.scopes, g.parent, g.origin], ['Codex', 'lbl', 'starting', [{ id: 'org' }], undefined, undefined], "the row's for the strip; nothing that moves it");
+  assert.deepEqual(g.guess, own, 'the tab as it was, to go back to');
+  // a later listing: still a guess, the row's status followed
+  const [g2] = tabsFrom([{ ...row, status: 'idle' }], [g]);
+  assert.deepEqual([g2.key, g2.id, g2.status, g2.restarting], ['a', 'z', 'idle', true]);
+  assert.deepEqual(g2.guess, own);
+  // its row gone (that session ended): spawning again — never dropped as a vanished shell, never an ended agent tab
+  assert.deepEqual(tabsFrom([], [g2]), [own]);
+  const sh = spawning('s');
+  const [gs] = tabsFrom([{ id: 'y', kind: 'shell' }], [sh]);
+  assert.deepEqual(tabsFrom([], [gs]), [sh]);
+  // an id-less tab with a guess left from before (a restart, a reset) is just spawning
+  const [left] = tabsFrom([], [{ ...sh, guess: { stale: true } }]);
+  assert.ok(!('guess' in left));
+});
+
+test('tabsFrom: two browsers spawning at once — the other\'s session is never shown twice, nor kept by the wrong tab', () => {
+  // this browser's a spawns; another browser's x is listed first: the only pairing there is, a guess (a wrong one)
+  const a = spawning('a');
+  const l1 = tabsFrom([{ id: 'x', name: 'theirs' }], [a]);
+  assert.deepEqual(ident(l1), [['a', 'r-a', 'x']]);
+  // a's own y is listed before a's session frame: no tab is spawning, so y is a tab of its own
+  const l2 = tabsFrom([{ id: 'x', name: 'theirs' }, { id: 'y' }], l1);
+  assert.equal(l2.length, 2);
+  assert.deepEqual(l2.map((t) => t.id), ['x', 'y']);
+  // a's terminal says y: a has it, as the tab it was (not "theirs"); y's listing tab goes; x is in no tab — the frame lists again
+  const c = claimTab(l2, 'a', 'y');
+  assert.deepEqual(ident(c), [['a', 'r-a', 'y']]);
+  assert.equal(c[0].name, '');
+  const l3 = tabsFrom([{ id: 'x', name: 'theirs' }, { id: 'y' }], c);
+  assert.deepEqual(l3.map((t) => [t.key === 'a' ? 'a' : 'new', t.id, t.name]), [['new', 'x', 'theirs'], ['a', 'y', '']]);
+  for (const s of [l1, l2, c, l3]) assert.ok(once(s), 'no session in two tabs at any step');
+  // the other order: a's frame first — a claims y while it still guesses x
+  const d = claimTab(l1, 'a', 'y');
+  assert.deepEqual(ident(d), [['a', 'r-a', 'y']]);
+  assert.deepEqual(tabsFrom([{ id: 'x' }, { id: 'y' }], d).map((t) => [t.key === 'a' ? 'a' : 'new', t.id]), [['new', 'x'], ['a', 'y']]);
+});
+
+test('tabsFrom: a row pairs only with a spawning tab of its kind; history tabs never pair', () => {
+  const local = [spawning('s'), spawning('g', 'agent', { provider: 'claude' })];
+  const l1 = tabsFrom([{ id: 'z', kind: 'agent' }], local);
+  assert.deepEqual(ident(l1), [['g', 'r-g', 'z'], ['s', 'r-s', null]], 'the agent row to the spawning agent tab, not the shell');
+  const l2 = tabsFrom([{ id: 'z', kind: 'agent' }, { id: 'y', kind: 'shell' }], l1);
+  assert.deepEqual(ident(l2), [['g', 'r-g', 'z'], ['s', 'r-s', 'y']]);
+  // a shell row while only an agent tab spawns (another browser's shell): a tab of its own — the agent tab untouched
+  const l3 = tabsFrom([{ id: 'y', kind: 'shell' }], [local[1]]);
+  assert.deepEqual(l3.map((t) => [t.key === 'g' ? 'g' : 'new', t.id, t.kind]), [['new', 'y', 'shell'], ['g', null, 'agent']]);
+  // a sub-agent's row while one agent tab spawns and a past-session tab is open: the sub-agent is unknown, and so is the
+  // tab's own start — the only agent row pairs with the only spawning agent tab, the history tab is kept as it is
+  const h = { key: 'h', ref: 'r-h', id: null, kind: 'agent', history: 'old-1', ended: true };
+  const l4 = tabsFrom([{ id: 'z', kind: 'agent' }], [h, local[1]]);
+  assert.deepEqual(ident(l4), [['g', 'r-g', 'z'], ['h', 'r-h', null]]);
+  assert.equal(l4[1].history, 'old-1');
+  assert.deepEqual(ident(tabsFrom([{ id: 'z', kind: 'agent' }, { id: 'w', kind: 'agent', parent: 'z' }], [h, local[1]])), [['h', 'r-h', null], ['g', 'r-g', null]],
+    'two agent rows unknown and one tab spawning: both wait');
 });
 
 test('activeIndex: by identity, falling back to a clamped index', () => {
