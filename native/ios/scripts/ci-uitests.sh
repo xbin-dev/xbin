@@ -30,6 +30,8 @@
 #   XBIN_E2E_ITERATIONS=N run each selected test N times (-test-iterations):
 #                         a fix for a race is shown under repetition, never by
 #                         one pass alone
+#   XBIN_E2E_APPLOG=<mark> the app's own log lines that contain <mark> (Debug
+#                         builds' NSLog) into $XBIN_CI_OUT/app-marked.log
 #   XBIN_E2E_RECORD=1     film the simulator for the whole test run (simctl io
 #                         recordVideo, H.264) into $TEST_RUNNER_E2E_DIR/
 #                         recording.mov, its first frame's wall-clock time in
@@ -232,6 +234,13 @@ if [ -n "${udid:-}" ] && { [ "${XBIN_E2E_TUNNEL:-0}" = 1 ] || [ "${XBIN_E2E_TUNN
   xcrun simctl spawn "$udid" log show --style compact --last 30m \
     --predicate 'eventMessage CONTAINS "xbin-tunnel"' >"$XBIN_CI_OUT/tunnel.log" 2>&1 ||
     ci_warn "could not read the simulator's tunnel log"
+fi
+
+# The app's lines a run asked for (XBIN_E2E_APPLOG=<mark>): what the app did, beside the tests' own words.
+if [ -n "${udid:-}" ] && [ -n "${XBIN_E2E_APPLOG:-}" ]; then
+  xcrun simctl spawn "$udid" log show --style compact --last 3h \
+    --predicate "process == \"Xbin\" AND eventMessage CONTAINS \"${XBIN_E2E_APPLOG//\"/}\"" >"$XBIN_CI_OUT/app-marked.log" 2>&1 ||
+    ci_warn "could not read the simulator's app log"
 fi
 
 pngs=$(find "$shots" -type f -name '*.png' | wc -l | tr -d ' ')

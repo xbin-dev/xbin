@@ -228,9 +228,8 @@ final class XbinDiagnoseTests: XCTestCase {
         e.expect(menu, 30, "the shield")
         // the view tells the chrome which conversation is on screen once it drew it
         XCTAssertTrue(e.containing("E2E diagnose").waitForExistence(timeout: 30), "the agent on the prepared conversation")
-        var found = false, said = ""
+        var found = false
         for _ in 0..<10 {
-            said = menu.value as? String ?? said // (read while the menu is shut: open, the button leaves the tree)
             menu.tap()
             if e.app.buttons["Diagnose context"].waitForExistence(timeout: 3) { found = true; break }
             // the menu closes on a tap inside the sheet (above it the sheet would go)
@@ -238,7 +237,9 @@ final class XbinDiagnoseTests: XCTestCase {
             _ = e.until(2) { false }
         }
         if !found { menu.tap(); _ = e.until(1) { false }; e.shot("diag-09-shield-no-item") }
-        XCTAssertTrue(found, "Diagnose context in the shield (the shield says: \(said))")
+        // (the agent's conversations are its partition's runs, ids from 2^40 up: an app that bounded a run id at
+        // Int32 never offered the item — A1, 2026-12-17)
+        XCTAssertTrue(found, "Diagnose context in the shield")
         e.shot("diag-09-shield")
         e.app.buttons["Diagnose context"].tap()
         let done = e.app.buttons.matching(identifier: "trace-done").firstMatch

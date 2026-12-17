@@ -47,7 +47,7 @@
 #                      <command>/ — logs, .xcresult bundles, PNGs
 #   XBIN_MAC_SSH_OPTS  extra ssh options, e.g. "-p 2222 -i ~/.ssh/mini"
 #   XBIN_SIM, XBIN_SIGNING, XBIN_XCODE, XBIN_SWIFT_CONDITIONS, XBIN_SIM_GUI=1,
-#   XBIN_E2E_ERASE, XBIN_E2E_WARMUP, XBIN_SIM_ENSURE, XBIN_E2E_TUNNEL_FORWARD, XBIN_E2E_ITERATIONS,
+#   XBIN_E2E_ERASE, XBIN_E2E_WARMUP, XBIN_SIM_ENSURE, XBIN_E2E_TUNNEL_FORWARD, XBIN_E2E_ITERATIONS, XBIN_E2E_APPLOG,
 #   XBIN_SNAPSHOT_ONLY (snapshots: only the fixtures whose names contain one
 #                      of these comma-separated words)
 #                      passed through (pick-sim.sh, ci-*.sh; GUI: show the
@@ -292,7 +292,7 @@ remote() {
   local v
   for v in XBIN_MAC_SENTINEL XBIN_SIM XBIN_SIGNING XBIN_XCODE XBIN_SWIFT_CONDITIONS XBIN_SIM_GUI XBIN_E2E_ERASE XBIN_E2E_WARMUP XBIN_SIM_ENSURE XBIN_SIM_TYPE \
     XBIN_E2E_TUNNEL_FORWARD XBIN_E2E_TUNNEL XBIN_E2E_WSAGENT XBIN_E2E_PUSH_RELAY XBIN_DUO XBIN_E2E_RECORD XBIN_E2E_RECORD_OPEN XBIN_E2E_RECORD_THEMES XBIN_E2E_RECORD_DISPLAY \
-    XBIN_SNAPSHOT_ONLY XBIN_E2E_ITERATIONS; do
+    XBIN_SNAPSHOT_ONLY XBIN_E2E_ITERATIONS XBIN_E2E_APPLOG; do
     if [ -n "${!v:-}" ]; then envs="$envs $v=$(printf '%q' "${!v}")"; fi
   done
   REMOTE_SSH=(ssh ${ssh_opts[@]+"${ssh_opts[@]}"} ${opts[@]+"${opts[@]}"} "$XBIN_MAC"

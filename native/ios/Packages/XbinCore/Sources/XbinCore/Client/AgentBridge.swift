@@ -185,8 +185,14 @@ public enum AgentBridge {
     static func isID(_ s: String) -> Bool { DelegateID.isRequest(s) }
 
     /// A run id as the page says it: a whole number above 0 (ws/dock.js).
+    /// A conversation's run id: a positive whole number up to 2^53 − 1, as
+    /// the view's own rule (`Number.isSafeInteger`) — a partitioned agent's
+    /// runs (every person's workspace agent) carry their home in 2^40 and up
+    /// (homes.js PARTITION_BASE), so a bound at Int32 refused every one of
+    /// them and the shield's Diagnose context never showed (A1, 2026-12-17).
+    static let maxRun: Int64 = 9_007_199_254_740_991
     static func runOf(_ v: JSONValue?) -> Int? {
-        guard let n = v?.intValue, n > 0, n <= Int64(Int32.max) else { return nil }
+        guard let n = v?.intValue, n > 0, n <= maxRun else { return nil }
         return Int(n)
     }
     static func isSession(_ s: String) -> Bool { DelegateID.isSession(s) }
