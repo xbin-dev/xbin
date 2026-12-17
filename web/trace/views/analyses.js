@@ -112,7 +112,7 @@ export function mount(el, api) {
         if (a.status === 'error' || a.status === 'stopped') S.err = `${kind === 'overview' ? 'The overview' : 'The answer'} ${a.status === 'stopped' ? 'was stopped' : 'failed'}: ${a.error || 'the analyst wrote nothing'}`;
       }
     } catch (e) {
-      S.err = REFUSED[e?.body?.code] || e?.body?.error || e?.message || String(e);
+      S.err = e?.body?.error || REFUSED[e?.body?.code] || e?.message || String(e); // the source's own words first: it says why
     }
     S.busy = ''; S.busyId = ''; S.state = ''; S.progress = '';
     later();
@@ -220,7 +220,7 @@ export function mount(el, api) {
         <div class="row"><span class="m">About ${targetWords(t)}</span>${S.target ? html`<button class="lnk" @click=${() => { S.target = null; later(); }}>use the selection instead</button>` : nothing}
           <span style="flex:1"></span><button class="ib" ?disabled=${!can || !!S.busy} @click=${() => start('why')}>Ask why</button></div>
         ${can && offer ? html`<div class="budget ${big ? 'big' : ''}">Summarising ${big ? 'this long trajectory' : 'it'}: ${budgetWords(offer.overview)}. Asking why: ${budgetWords(offer.why)}. On your quota.</div>` : nothing}
-        ${!can && h ? html`<div class="m">${h.source === 'acp' ? 'Nothing to analyse: no request of this trajectory was seen.' : 'You may read this trajectory, but starting an analysis is a participant\'s.'}</div>` : nothing}
+        ${!can && h ? html`<div class="m">${h.source === 'acp' ? 'Nothing to analyse: no request of this trajectory was seen.' : api.host?.id === 'xbind' ? 'An analysis can\'t be started here now: this workspace runs one on its LLM connector, with xbin Agent, and one of them isn\'t available to you.' : 'You may read this trajectory, but starting an analysis is a participant\'s.'}</div>` : nothing}
       </div>
       ${S.busy ? html`<div class="state bx-working" role="status"><span class="grow">${S.busy === 'overview' ? 'Summarising' : 'Asking'}: ${S.progress || S.state || 'starting'}${S.used ? `, ${usedWords(S.used, S.budget)}` : ''}</span>
         ${S.busyId && typeof d.src.stopAnalysis === 'function' && running ? html`<button class="ib" @click=${() => stop(S.busyId)}>Stop</button>` : nothing}</div>` : nothing}

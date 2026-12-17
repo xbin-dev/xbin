@@ -15,6 +15,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/agenttools"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/tracewire"
+	"github.com/xbin-dev/xbin/internal/xbinagent"
 	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
@@ -448,4 +449,177 @@ func TestAnalysisSessionIsBoundAndHidden(t *testing.T) {
 		}
 	})
 	_ = sdkacp.TraceKeep
+}
+
+// capturedKeeper is the connector's capture as term sees it, keeping
+// analyses (CaptureAnalyses) in memory, sealed or not; its golden source
+// serves the trajectory (sealed: unavailable).
+type capturedKeeper struct {
+	readerCapture
+	mu     sync.Mutex
+	kept   map[string][]byte // aid → the analysis
+	paths  []string
+	sealed bool
+}
+
+func (c *capturedKeeper) PutAnalysis(id, path, aid string, created int64, plain []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sealed {
+		return ErrTraceSealed
+	}
+	c.kept[aid], c.paths = append([]byte(nil), plain...), append(c.paths, path)
+	return nil
+}
+func (c *capturedKeeper) Analyses(id, path string) ([][]byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.sealed {
+		return nil, ErrTraceSealed
+	}
+	var out [][]byte
+	for _, b := range c.kept {
+		out = append(out, b)
+	}
+	return out, nil
+}
+func (c *capturedKeeper) Analysis(id, path, aid string) ([]byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if b, ok := c.kept[aid]; ok {
+		return b, nil
+	}
+	return nil, ErrTraceNotKept
+}
+
+func (c *capturedKeeper) source(t *testing.T) tracewire.Source {
+	b, err := os.ReadFile(traceGolden(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct{ Engine map[string]json.RawMessage }
+	_ = json.Unmarshal(b, &doc)
+	var calls map[string]json.RawMessage
+	_ = json.Unmarshal(doc.Engine["call"], &calls)
+	return tracewire.SourceFunc(func(_ context.Context, read string, req json.RawMessage) (json.RawMessage, *tracewire.Error) {
+		c.mu.Lock()
+		sealed := c.sealed
+		c.mu.Unlock()
+		if sealed {
+			return nil, tracewire.Errorf(tracewire.Unavailable, "the workspace's vault is sealed")
+		}
+		if read == tracewire.ReadCall {
+			var q struct{ N int }
+			_ = json.Unmarshal(req, &q)
+			if ans, ok := calls[strings.TrimSpace(string(mustJSON(q.N)))]; ok {
+				return ans, nil
+			}
+			return nil, tracewire.Errorf(tracewire.NotFound, "no such call")
+		}
+		if ans, ok := doc.Engine[read]; ok {
+			return ans, nil
+		}
+		return nil, tracewire.Errorf(tracewire.Unsupported, "not served")
+	})
+}
+
+func mustJSON(v any) []byte { b, _ := json.Marshal(v); return b }
+
+// covers D356 (stage B) — "Why?" on a coding agent's session the connector
+// captured: read under the capture's own gate (its person; an admin's pass
+// and her own token get the reads' refusal), run by the hidden session
+// through the door on the capture's source, kept by the capture (sealed
+// beside it: CaptureAnalyses); the vault sealed while it reads ends it,
+// saying why, and keeps nothing; a session nothing captured answers
+// unsupported for "why" and "summarise" alike, saying why.
+func TestAnalysisOfACapturedSession(t *testing.T) {
+	r, _, fc := traceRig(t)
+	carol := member("carol", "apps/x")
+	c := &capturedKeeper{readerCapture: readerCapture{fc, "carol"}, kept: map[string][]byte{}}
+	r.m.LLMCapture = c
+	src := c.source(t)
+	r.m.ConnectorTrace = func(string) (tracewire.Source, bool) { return src, true }
+	r.m.Env = func() []string { return []string{"XBIN_URL=http://127.0.0.1:1"} }
+	r.m.XbinProgram = xbinagent.New(xbinagent.Options{StandIn: []string{fakeBin}})
+	reg := agenttools.New("test")
+	r.m.RegisterAnalystTools(reg)
+	r.m.AgentTools = reg
+	t.Cleanup(r.m.CloseAnalyses)
+	info := r.openLLM(t, carol, AgentOpen{LLM: sdkacp.UseConnector})
+	id := info.ID
+	why := map[string]any{"kind": "why", "target": map[string]any{"call": 12}, "question": "Why did it read that?"}
+
+	t.Run("its person: the capture's source, kept sealed beside it", func(t *testing.T) {
+		got, terr := r.m.SessionTrace(context.Background(), id, carol)
+		if terr != nil || !r.m.MayAnalyse(carol, got) {
+			t.Fatalf("carol may not analyse: %v", terr)
+		}
+		aid := startAnalysis(t, r, carol, id, why)
+		a := endedAnalysis(t, r, carol, id, aid)
+		if a["status"] != "done" || len(claimsOf(a)) != 2 || claimsOf(a)[0]["supported"] != true || a["error"] != "" {
+			t.Fatalf("the analysis: %v", a)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			c.mu.Lock()
+			_, kept := c.kept[aid]
+			c.mu.Unlock()
+			if kept {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("not kept by the capture")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		defer swap(&analysisEndedFor, 0)()
+		page, terr := analyses(t, r, carol, id, tracewire.ReadAnalyses, nil)
+		if items, _ := page["items"].([]any); terr != nil || len(items) != 1 || items[0].(map[string]any)["id"] != aid {
+			t.Fatalf("the kept list: %v %v", page, terr)
+		}
+	})
+
+	t.Run("others get the reads' own refusal", func(t *testing.T) {
+		for _, p := range []auth.Principal{adminPerson("root"), {UserID: "carol", Via: "terminal", User: carol.User}, member("dave", "apps/x")} {
+			_, reads := r.m.SessionTrace(context.Background(), id, p)
+			if _, terr := analyses(t, r, p, id, tracewire.ReadAnalyse, why); terr == nil || reads == nil || terr.Code != reads.Code {
+				t.Errorf("%+v: %v, the reads' %v", p, terr, reads)
+			}
+		}
+	})
+
+	t.Run("the vault sealed while it reads: ended, nothing kept", func(t *testing.T) {
+		aid := startAnalysis(t, r, carol, id, map[string]any{"kind": "why", "target": map[string]any{"call": 12}, "question": "Why, slowly?"})
+		time.Sleep(300 * time.Millisecond)
+		c.mu.Lock()
+		c.sealed = true
+		c.mu.Unlock()
+		defer func() { c.mu.Lock(); c.sealed = false; c.mu.Unlock() }()
+		a := r.m.analyses.get(aid)
+		deadline := time.Now().Add(20 * time.Second)
+		for a.running() && time.Now().Before(deadline) {
+			time.Sleep(20 * time.Millisecond)
+		}
+		d := a.doc()
+		if d.Status != "error" || !strings.Contains(d.Error, "vault") || a.source() != nil {
+			t.Fatalf("after the vault was sealed: %+v", d.analysisSum)
+		}
+		c.mu.Lock()
+		_, kept := c.kept[aid]
+		c.mu.Unlock()
+		if kept {
+			t.Fatal("kept while the vault was sealed")
+		}
+	})
+
+	t.Run("a session nothing captured says why", func(t *testing.T) {
+		r.m.ConnectorTrace = func(string) (tracewire.Source, bool) { return nil, false }
+		defer func() { r.m.ConnectorTrace = func(string) (tracewire.Source, bool) { return src, true } }()
+		for _, req := range []map[string]any{why, {"kind": "overview", "target": map[string]any{}}} {
+			_, terr := analyses(t, r, carol, id, tracewire.ReadAnalyse, req)
+			if terr == nil || terr.Code != tracewire.Unsupported || !strings.Contains(terr.Message, "were not kept for this session") {
+				t.Errorf("%v: %v", req["kind"], terr)
+			}
+		}
+	})
 }
