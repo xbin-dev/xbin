@@ -528,7 +528,7 @@ sizes are points.
 | Rows | 44 pt; a card is 1–8 rows, or `"auto"`. A larger text size grows every card by whole rows (its height times the text scale, rounded up past a point's slack — a 2 × 3 card's 148 points at xxxLarge are 200.2, 4 rows: `grownRows` of §Cards), past 8 when the text asks — the cards keep their order and the grid flows them anew |
 | Gaps, margins | 8 pt between columns and rows; 8 pt at the screen's edges |
 | A card's box | `span·col + (span − 1)·8` wide, `rows·44 + (rows − 1)·8` tall; a span wider than the screen is its width. A 2 × 3 card on a phone is 183 × 148 |
-| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 (grown with the text at a large size). The box the tile is told is that bound (8 rows); the app measures what the card draws and sizes the card to it, so it carries no blank band |
+| `"auto"` | the whole width, and the rows its content needs (title bar, inset and content), up to 8 (grown with the text at a large size). The box the tile is told is that bound (8 rows); the app and the editor measure what the card draws and size the card to it in whole rows, so it ends within a row of its content (no band the size of its bound) |
 | Flow | in order, never reordered: each card goes to the first place at or after the card before it — along that row, then the next row from its left — where its span and rows are free. A hole a card can't fill stays a hole |
 
 **The card** is drawn by the app (and the editor), never by the tile:
