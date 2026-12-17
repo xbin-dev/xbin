@@ -178,14 +178,16 @@ test('Why? in the workspace agent\'s native view: the agent\'s message carries i
 test('the workspace agent\'s view tells the app the conversation on screen again while the app does not take it (the shield\'s Diagnose context)', async () => {
   const caps = { ...PHONE, features: [...(PHONE.features || []), 'agent'] };
   const seed = () => ({ sessions: fresh(SESSIONS), full: fresh(FULL), empty: fresh(EMPTY), cards: { 1: fresh(CARDS) }, views: { 1: fresh(CONVERSATION) } });
-  const waits = async (calls) => {
-    const r = await runNative({ caps, entry: TPL + 'native.js', steps: [{ wait: 300 }, { wait: 2500 }],
+  const waits = async (calls, more = []) => {
+    const r = await runNative({ caps, entry: TPL + 'native.js', steps: [{ wait: 300 }, { wait: 2500 }, ...more],
       data: { now: WSNOW, self: 'xbin/wsagent', setup: TPL + 'test/ws-native-stub.mjs', seed: seed(), ...(calls ? { calls } : {}) } });
     assert.equal(r.fatal, null);
     return r.messages.filter((m) => m.op === 'call' && m.what === 'agent' && m.args.msg.type === 'xbin:agent-waits').map((m) => m.args.msg.run);
   };
   assert.deepEqual(await waits({ agent: true }), [1], 'taken: told once');
   assert.deepEqual(await waits({ agent: false }), [1, 1, 1], 'not shown (the chrome not ready yet): told again each second');
+  // a kept-warm runtime shown again in a new sheet: its screen's appear tells the new chrome
+  assert.deepEqual(await waits({ agent: true }, [{ event: [{ t: 'screen', p: { title: 'Main' } }, 'appear', {}] }, { wait: 50 }]), [1, 1], 'told again when the screen appears');
 });
 
 test('Why?\'s words: the web debugger\'s numbers and budget, a verbatim quote, the request', () => {

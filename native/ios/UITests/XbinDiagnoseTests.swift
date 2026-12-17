@@ -132,7 +132,12 @@ final class XbinDiagnoseTests: XCTestCase {
         more.tap()
         tapDiagnose(e)
         throughDebugger(e, shot: "03-agent-menu")
-        // the session ends: its tab is a past one, read-only, and its ⋯ still diagnoses it (#h=)
+        // the session ends: its tab is a past one, read-only, and its ⋯ still diagnoses it (#h=) — prompted first, as
+        // xbind keeps no history of a session never prompted (term/history.go saveHistory: "nothing worth keeping")
+        for x in try await s.sessions(cwd: Self.tile) where x.provider == "fake" {
+            _ = try await s.send("POST", "/api/xbin/term/sessions/\(x.id)/prompt", json: ["text": "hello"])
+        }
+        _ = e.until(2) { false } // its turn begins (a prompted session counts a turn)
         for x in try await s.sessions(cwd: Self.tile) where x.provider == "fake" { await s.end(x.id) }
         let tab = e.sessionTabs.matching(NSPredicate(format: "label CONTAINS %@", "ended")).firstMatch
         XCTAssertTrue(tab.waitForExistence(timeout: 30), "the tab says the session ended")

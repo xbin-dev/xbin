@@ -123,6 +123,13 @@ function tellRun() {
     Promise.resolve(agentApi().agent(dock.waitsMessage({ run }))).then((shown) => { if (shown === false) again(); else tellFails = 0; }, again);
   } catch { /* an app from before the agent bridge */ }
 }
+// the screen appeared in a container of the app's (a runtime the app kept warm is shown again in a new sheet, whose
+// chrome knows nothing yet): told again
+function retell() {
+  if (tellTimer) { clearTimeout(tellTimer); tellTimer = null; }
+  toldRun = undefined; tellFails = 0;
+  tellRun();
+}
 
 // pop: the person went back to `depth` screens; the ones above leave, top first
 function pop(e) {
@@ -152,6 +159,7 @@ function mainScreen() {
   // (the screen's slots are native/ws-start.js shell's: the starting screen draws the same, and the message box keeps its key)
   return start.shell({
     title: name,
+    appear: retell,
     toolbar: html`<toolbar>
       ${s && !has('connection') ? html`<badge>${connWords(s).summary}</badge>` : nothing}
       ${agents}
