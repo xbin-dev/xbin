@@ -55,8 +55,18 @@ const prs = (list) => {
       action: links && /^https:\/\//.test(p.url ?? '') ? { link: p.url } : { open: prRoute(p) } };
   })}/>`;
 };
-// linesIn: how many 28-pt facts fit in the box's height under what is drawn
-const linesIn = (box, used) => Math.max(0, Math.floor(((box.height ?? ((box.rows === 'auto' ? 8 : box.rows) * 52 - 52)) - used) / 28));
+// the room the card lays out in: its content's height — at a large text size the box it grows to (grownHeight),
+// where every line is textScale taller (docs/native.md §Cards): more of the same, never clipped
+const scaleOf = (box) => (Number(box.textScale) > 1 ? Number(box.textScale) : 1);
+const roomOf = (box) => Number(box.grownHeight) || (box.height ?? ((box.rows === 'auto' ? 8 : box.rows) * 52 - 52));
+// linesIn: how many 28-pt facts fit in the room under what is drawn (`used`: its points at the default size)
+const linesIn = (box, used) => { const k = scaleOf(box); return Math.max(0, Math.floor((roomOf(box) - used * k) / (28 * k))); };
+// wordLines: at a large text size, how many lines of footnote words fit under a headline (and a button), between
+// `min` (what the default size gives them: they fit there) and `max`
+const wordLines = (box, min, max, button) => {
+  const k = scaleOf(box);
+  return k === 1 ? min : Math.max(min, Math.min(max, Math.floor((roomOf(box) - (30 + 8 + (button ? 40 : 0)) * k) / (18 * k))));
+};
 
 function paint() {
   if (!native.supports('cards')) return; // an app before the kit: its standard card
@@ -76,7 +86,7 @@ function paint() {
         <text style="headline" lines="1">${c.configured ? 'GitHub App set up' : 'Not set up yet'}</text></stack>
       ${rows <= 2 ? nothing : c.configured ? html`<kv rows=${[{ label: 'App', value: c.app || '?', mono: true },
         { label: 'Webhooks', value: c.webhooks, tone: c.webhooks === 'active' && c.healthy ? 'ok' : 'muted' }]}/>`
-        : html`<text style="footnote" tone="muted" lines="2">A manager sets it up on the web page.</text>`}
+        : html`<text style="footnote" tone="muted" lines=${wordLines(box, 2, 4, c.manager)}>A manager sets it up on the web page.</text>`}
       ${!c.configured && c.manager && rows >= 3 ? html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Set it up</button>` : nothing}
     </stack>`);
     return;
@@ -85,7 +95,7 @@ function paint() {
     widget(html`<stack gap="s">
       <stack axis="h" gap="xs" align="center"><icon name=${c.signin === 'pending' ? 'clock' : 'person'} tone=${c.signin === 'pending' ? 'warn' : 'muted'}/>
         <text style="headline" lines="1">${c.signin === 'pending' ? 'Sign-in waiting' : 'Not signed in'}</text></stack>
-      ${rows <= 2 ? nothing : html`<text style="footnote" tone="muted" lines=${small ? 3 : 2}>${c.signin === 'pending' ? 'Enter your code on GitHub to finish.'
+      ${rows <= 2 ? nothing : html`<text style="footnote" tone="muted" lines=${wordLines(box, small ? 3 : 2, 6, c.configured)}>${c.signin === 'pending' ? 'Enter your code on GitHub to finish.'
         : c.configured ? 'Sign in with GitHub to see your pull requests and their checks here.'
           // (a person's own partition: the App is set up at the tile's global instance, by a manager there)
           : small ? 'The GitHub App isn\'t set up yet.' : 'The GitHub App isn\'t set up yet: a manager sets it up, then your pull requests show here.'}</text>`}
@@ -100,7 +110,7 @@ function paint() {
   const problem = c.pullsError ? html`<notice tone="warn" text=${c.pullsError}/>` : nothing;
   if (!c.pulls.length) {
     widget(html`<stack gap="s">${open}${problem}
-      ${!c.pullsError ? html`<text style="footnote" tone="muted" lines="2">${`Nothing open that involves ${c.login}.`}</text>` : nothing}</stack>`);
+      ${!c.pullsError ? html`<text style="footnote" tone="muted" lines=${wordLines(box, 2, 4, false)}>${`Nothing open that involves ${c.login}.`}</text>` : nothing}</stack>`);
     return;
   }
   if (small) {

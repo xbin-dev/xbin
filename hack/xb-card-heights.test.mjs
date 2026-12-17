@@ -137,6 +137,56 @@ const specOf = (b) => (b && b.span ? `${b.span}x${b.rows}` : null);
 // exists to stop us shipping. Every fixture of the tile (a state of its
 // data each) but an older app's or a text size's, run without its
 // interactions at each size, drawn by the reference renderer.
+// shippedBoxes(name) → [spec] — the sizes a shipped card's manifest declares (its proposal, min, max)
+function shippedSpecs(dir) {
+  const m = jsonc(readFileSync(join(dir, 'xbin.json'), 'utf8')).mobile?.card;
+  return [...new Set([specOf(m) ?? '2x3', specOf(m?.min), specOf(m?.max)].filter(Boolean))];
+}
+// shippedByTile() → Map(tile dir → [fixture]) — every fixture of a shipped card but an older app's or a text size's
+function shippedByTile() {
+  const byTile = new Map();
+  for (const name of cards()) {
+    const data = JSON.parse(readFileSync(join(FIX, name, 'data.json'), 'utf8'));
+    const dir = data.textScale || data.caps ? null : shippedTile(name);
+    if (dir) byTile.set(dir, [...(byTile.get(dir) ?? []), name]);
+  }
+  return byTile;
+}
+// contentOf(p, tree, box, limit, text) — the card's content height, drawn by the reference renderer in a box `limit` tall
+async function contentOf(p, tree, box, limit, text, now) {
+  await p.evaluate((t) => window.xbnFixture.set({ text: t }), text);
+  await p.evaluate((b) => window.xbnFixture.card(b), { w: box.width + 16, h: limit + 16 });
+  await p.evaluate((ms) => window.xbnFixture.now(ms), now);
+  await p.evaluate((t) => window.xbnFixture.load(t), tree);
+  return Math.round(await p.evaluate(() => {
+    const sr = document.querySelector('xb-view').shadowRoot;
+    const root = sr.querySelector('.loose > *') ?? sr.querySelector('.root > *');
+    return root ? root.getBoundingClientRect().height : 0;
+  }));
+}
+
+// The same at the largest text size before the accessibility ones (xxxLarge, 23/17): told the box it grows to
+// (textScale, grownRows, grownHeight — docs/native.md §Cards), every shipped card lays out in grownHeight and
+// fits it, drawn at the large size — fewer things rather than clipped ones (A4, 2026-12-17).
+test('every shipped card fits the box it grows to at the largest text size', { skip }, async () => {
+  installHooks();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'UTC', locale: 'en-US' });
+  const p = await ctx.newPage();
+  await p.goto(`${base}/vendor/xb/fixture.html`);
+  await p.waitForFunction(() => window.xbnFixture);
+  const clips = [];
+  for (const [dir, names] of shippedByTile()) for (const name of names) for (const spec of shippedSpecs(dir)) {
+    const fx = loadFixture(name);
+    const box = cardBoxOf(spec, 23 / 17);
+    const r = await runNative({ ...fx.run, card: box, widget: box.span <= 2 ? 'small' : 'wide', steps: [], timeout: 60000 });
+    if (!r.widget?.root) { clips.push(`${name} at ${spec}: no card`); continue; }
+    const h = await contentOf(p, r.widget, box, box.grownHeight, 'large', fx.run.now);
+    if (h > box.grownHeight + 4) clips.push(`${relative(ROOT, dir)} (${name}) at ${spec}, xxxLarge: ${h} pt of content in a ${box.grownHeight} pt box`);
+  }
+  await ctx.close();
+  assert.deepEqual(clips, [], 'a shipped card clips at the largest text size');
+});
+
 test('every shipped card fits each size its manifest declares (as bx lint --native checks)', { skip }, async () => {
   installHooks();
   // every fixture of a shipped card (each is a state its data puts it in) at every size its tile declares
