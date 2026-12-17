@@ -8,7 +8,7 @@ account to call its model. There are three ways a session gets one:
 2. **a sign-in you saved with xbind** (D230, this page) — made once, kept
    sealed, used for your sessions on every tile where that is safe;
 3. **the tile's own login** — the CLI's own sign-in in a terminal (`claude
-   auth login`, `codex login`), which lives in your `$HOME`
+   auth login`, `codex login --device-auth`), which lives in your `$HOME`
    ([protocol/agents.md](/docs/protocol/agents.md)).
 
 xbin Agent (D342) takes the first way only: it runs on the workspace's

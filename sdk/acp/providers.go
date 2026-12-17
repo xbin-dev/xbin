@@ -248,8 +248,11 @@ var catalog = []Provider{
 	// (seen live), agent handed each to the guardian (none reached the
 	// person). In a confined sandbox (InSandbox) its full access lifts only
 	// its own sandbox and asks nothing more, so that is where it starts and
-	// works there.
-	{ID: "codex", Name: "Codex", Driver: "acp", Argv: []string{"codex-acp"}, Login: "codex login",
+	// works there. Its Login is the device-code line, as LoginCmd: a client
+	// runs Login in a terminal on the tile (the Agent tab's "Use a terminal
+	// instead"), and a bare `codex login` waits for a browser to come back to
+	// the sandbox's own localhost, which the person's browser can't reach.
+	{ID: "codex", Name: "Codex", Driver: "acp", Argv: []string{"codex-acp"}, Login: "codex login --device-auth",
 		Modes: []Mode{{ID: "read-only", Name: "Ask for approval"}, {ID: "workspace-write", Name: "Workspace access"},
 			{ID: "agent", Name: "Approve for me"}, {ID: "agent-full-access", Name: "Full access", Explicit: true}},
 		DefaultMode: "read-only", Env: map[string]string{"NO_BROWSER": "1"},

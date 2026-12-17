@@ -711,7 +711,7 @@ connector in its environment. What each harness gets:
 3. the workspace's credential mode (the agents policy, `bx org agents
    --credentials`; [auth.md](/docs/auth.md) §Agent constraints):
    `own-first` (the default) — the person's own sign-in when the session
-   finds one in their `$HOME` (`opencode auth login`, `codex login`; a
+   finds one in their `$HOME` (`opencode auth login`, `codex login --device-auth`; a
    provider key in the environment counts), else the connector;
    `connector-first` — the connector, unless a person or a session says
    their own.
