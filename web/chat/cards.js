@@ -373,9 +373,10 @@ export const DIAGNOSE_WORDS = Object.freeze({
 
 // a sub-agent's Diagnose (revision 8, ChatCtx.diagnose): the context debugger on the conversation the card stands
 // for — a sub-conversation's own, a subagent call's place in this one. A press in the summary neither opens nor
-// closes the card
+// closes the card. Its class is its own (bxc-diag): bxc-open stays the card's "open this conversation" alone, which
+// instances' own code and tests select
 function diagnoseButton(b, ctx) {
-  return html`<button class="bxc-more bxc-open" type="button" data-diagnose="context" title=${DIAGNOSE_WORDS.diagnoseTitle}
+  return html`<button class="bxc-more bxc-diag" type="button" data-diagnose="context" title=${DIAGNOSE_WORDS.diagnoseTitle}
     @click=${(e) => { e.preventDefault(); e.stopPropagation(); ctx.diagnose(b, { at: 'context' }); }}>${DIAGNOSE_WORDS.diagnose}<bx-icon name="chart"></bx-icon></button>`;
 }
 

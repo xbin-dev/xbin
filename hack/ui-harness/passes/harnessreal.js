@@ -100,6 +100,9 @@ async function harnessReal(browser) {
     const t0 = Date.now();
     await page.locator(`${ROW('fake')} button[data-update]`).click();
     const after = await until(async () => { const r = await row(page, 'fake'); return r && r.state.kind === 'ok' && r.inUse.managed ? r : null; }, 'the install', 240000).catch(() => null);
+    // (the row's state is read from the element; the words on screen follow at its next render: wait for them before
+    // the recorder stops, so "Up to date" is in what was seen — or a failure's words are)
+    await until(() => page.evaluate(() => window.__harnessSeen.some((s) => /Up to date|Failed/.test(s))), 'the row drawn in its final words', 10000).catch(() => null);
     const seen = await page.evaluate(() => { clearInterval(window.__harnessRec); return window.__harnessSeen; });
     log(`harnessReal: the install took ${((Date.now() - t0) / 1000).toFixed(1)} s; seen ${JSON.stringify(seen)}`);
     check(seen.includes('Checking 1.2.3') && seen.indexOf('Checking 1.2.3') < seen.indexOf('Up to date') && seen.every((s) => !/Failed/.test(s)),
