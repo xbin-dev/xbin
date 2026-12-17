@@ -6471,3 +6471,46 @@ here: cut from the old end, never reword.
   - **Open.** In the rare wrong pairing (another browser's or a
     sub-agent's session while exactly one tab of that kind is starting),
     closing that tab still ends the paired session, as before.
+
+- **D358 — A subagent is given session files: one `files` list, shared or
+  copied** (2026-12-17; the owner's request: "when a subagent there is
+  spawned there is no way to give the subagent session file access - it
+  starts with a separate session filesystem - subagent spawn should be
+  able to either give a list of files/dirs to copy into subagent, or
+  share its session fs with the subagent, possibly saying what paths are
+  r/o which are r/w (eg document set ro, agent out dir r/w)").
+  - **What.** The agent template's `subagent_spawn` takes `files: [{path,
+    mode: "ro" | "rw" | "copy"}]`. `ro` and `rw` share the parent's file
+    or folder: the same key is the same row on both sides (a
+    `file_grants` row per grant, its owner worked out at spawn in the
+    giver's view, the longest grant winning), through every entry to the
+    store — the file tools, the REPL, the doc tools, links and the
+    person's download routes; shared binaries are referenced, never
+    duplicated. What is not named is not visible, and what the subagent
+    writes elsewhere stays its own. A write under a read-only path is
+    refused, naming the read-write paths. `copy` writes a snapshot into
+    the subagent's own files inside the spawn's transaction (at most 48
+    files, 512 KiB of text, 64 MiB of attachments; over that the copy is
+    refused whole and points to `ro`). **One writer at a time:** while a
+    live subagent holds a path read-write, it alone writes there — the
+    parent, siblings and a person's edit are refused, naming who holds
+    it; an overlapping read-write grant is refused at spawn unless
+    chained with `after`; reads are never blocked. **Nesting only
+    narrows.** A coding-agent subagent refuses `files` (it works in a
+    sandbox: `sandbox_upload`); the workspace agent, tile mode and
+    analyses are not offered the argument. The subagent's task says what
+    it was given, and its card shows it.
+  - **Why.** A subagent that summarises a document set or writes a
+    report needs the parent's files and a place the parent can read;
+    `rw` is the hand-back. One list with a mode per path is one shape to
+    learn: on the real model the first spawn used it correctly in 21 of
+    21 spawns, with no change to the tool's words.
+  - **Rejected.** Two arguments (a path could be named in both); a
+    strict share with no files of its own (doc pages, MCP output and
+    REPL scratch would have nowhere to go); sharing the whole store; a
+    copy by reference (an older backend beside it would delete the
+    shared object); last write wins (kept versions evicted);
+    compare-and-swap (read tracking everywhere); copying a subagent's
+    files back at its end.
+  - **Mine, not confirmed by the owner:** the copy limits; one writer at
+    a time rather than merging; a coding-agent subagent refusing `files`.

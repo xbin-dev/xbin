@@ -1,4 +1,4 @@
-// files_give.go — subagent_spawn's `files` (D357): which of its session
+// files_give.go — subagent_spawn's `files` (D358): which of its session
 // files a run gives the subagent it starts (files_grant.go is what a grant
 // means afterwards).
 //

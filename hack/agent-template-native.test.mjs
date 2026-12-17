@@ -204,7 +204,7 @@ test('notify_user\'s card says what was sent, to whom and at what level', async 
   ]);
 });
 
-// a subagent's card says what it was given of the session files (D357):
+// a subagent's card says what it was given of the session files (D358):
 // a chip each, beside its #id — the kit's own primitive, no "·"
 test('a subagent\'s card says which session files it was given', async () => {
   const seed = { me: ME, runs: [{ id: 1, title: 'reports', status: 'awaiting', activityMs: NOW - 1000 }],

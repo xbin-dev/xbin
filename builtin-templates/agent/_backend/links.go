@@ -604,7 +604,7 @@ func (e *Engine) linkView(l *Link) map[string]any {
 		v["child"] = runSummary(r)
 		v["phase"] = phaseWord(r, l)
 	}
-	if gs := e.db.fileGrants(l.ChildID); len(gs) > 0 { // what it was given (files_give.go, D357)
+	if gs := e.db.fileGrants(l.ChildID); len(gs) > 0 { // what it was given (files_give.go, D358)
 		v["files"] = gs
 	}
 	return v

@@ -1,5 +1,5 @@
 // model/given.js — what a subagent was given of its parent's session files
-// (D357; the backend's link view carries them as `files`:
+// (D358; the backend's link view carries them as `files`:
 // [{path, mode: ro | rw | copy, dir?, files?}]), as the words both views put
 // on its card, an item each (separate elements: no "·" between them).
 //

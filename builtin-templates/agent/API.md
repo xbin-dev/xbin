@@ -1904,7 +1904,7 @@ a private-lane result by guessing.
 ### Giving a subagent session files
 
 A subagent starts with session files of its own, empty — unless the spawn
-gives it some (D357, `files_give.go`, `files_grant.go`). `files` is a list of
+gives it some (D358, `files_give.go`, `files_grant.go`). `files` is a list of
 `{path, mode}`; `path` is a session file or folder (`docs/`, `report.md`), and:
 
 | mode | what the subagent gets |

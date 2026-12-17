@@ -60,7 +60,7 @@ type ReplFile struct {
 	SHA256 string      `json:"sha256,omitempty"`
 	Source *fileSource `json:"source,omitempty"`
 	Parent int         `json:"parent,omitempty"`
-	// Access is set on a file a subagent was given shared (D357,
+	// Access is set on a file a subagent was given shared (D358,
 	// files_grant.go): "ro" or "rw" — the file is its parent's.
 	Access string `json:"access,omitempty"`
 }
@@ -91,7 +91,7 @@ func normReplPath(p string) (string, error) {
 //
 // The exported-by-convention functions (replFile, replFiles, replPutFileSrc,
 // replPutBinarySrc, replDeleteFileBlobs, fileVersion(s)) take the run that
-// asks and resolve where the path lives (files_grant.go, D357): a subagent's
+// asks and resolve where the path lives (files_grant.go, D358): a subagent's
 // shared path is its parent's row, and a write there is checked. The …At
 // forms work on the rows of the run that holds them, resolved already.
 
@@ -367,7 +367,7 @@ func (d *DB) replFileIndex(runID int64) string {
 		}
 		if i < 40 {
 			acc := ""
-			if f.Access != "" { // given by the parent, shared (D357)
+			if f.Access != "" { // given by the parent, shared (D358)
 				acc = ", " + accessWord(f.Access)
 			}
 			if f.Binary {

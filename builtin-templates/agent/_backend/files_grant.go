@@ -1,4 +1,4 @@
-// files_grant.go — the session files a subagent was given (D357): the rows
+// files_grant.go — the session files a subagent was given (D358): the rows
 // of file_grants, and how they change where a path lives.
 //
 // A run's session files are its own rows of repl_files. subagent_spawn's

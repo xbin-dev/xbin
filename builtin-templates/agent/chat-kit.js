@@ -25,7 +25,7 @@ import { nameOf } from './model/harness.js';
 import { access, grantAsk, compactionWords } from './model/rules.js';
 import { copyAnswer, copyText } from './chat-copy.js'; // a message's Copy as Markdown: its source as plain text, through xbin.copy
 import { docStepTpl } from './doc-cards.js'; // a document the agent wrote (D201)
-import { givenWords, givenTitle } from './model/given.js'; // the session files a subagent was given (D357)
+import { givenWords, givenTitle } from './model/given.js'; // the session files a subagent was given (D358)
 import { ctx as page } from './web-ext.js';
 
 const SKIN = `
@@ -41,7 +41,7 @@ const SKIN = `
 .bxc-act.done { color: var(--bx-ok); }
 /* a refused verdict, said under the card it was about */
 .anote { display: flex; align-items: center; gap: 4px; }
-/* what a subagent was given of the session files (D357): an item each */
+/* what a subagent was given of the session files (D358): an item each */
 .agiven { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: -2px 0 6px; padding: 0 2px; }
 .agiven bx-icon { margin-right: -6px; }
 `;

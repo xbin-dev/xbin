@@ -897,6 +897,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - agent sessions: a past session's trace that the home rule holds says
   what is held, why, and how to read it again (it was worded about
   resuming).
+- agent template: **a subagent can be given session files** (D358).
+  `subagent_spawn` takes `files: [{path, mode}]`: `ro` and `rw` share the
+  parent's file or folder — what it writes under `rw` is the parent's
+  file at once, one writer at a time — and `copy` writes a snapshot into
+  the subagent's own files. Nothing else of the parent's is visible, a
+  nested subagent can only be given less, and a coding-agent subagent
+  refuses it (use `sandbox_upload`). The subagent's card says what it was
+  given. Spawns without `files` behave as before; the tool's schema
+  gains the argument. API.md "Giving a subagent session files".
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

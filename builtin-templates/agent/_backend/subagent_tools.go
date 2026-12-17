@@ -65,7 +65,7 @@ func subagentToolSpecs(cfg Config, depth int) []toolSpec {
 	}
 	sandboxSpawnProps(cfg, spawnProps) // {sandbox, cwd} (sandbox_move.go)
 	if givesFiles(cfg) {
-		spawnProps["files"] = filesSpawnProp() // its session files (files_give.go, D357)
+		spawnProps["files"] = filesSpawnProp() // its session files (files_give.go, D358)
 	}
 	desc := "Start a subagent on a focused task in its own fresh context and wait for its answer. Emit several in one step to run them in parallel. " +
 		"If it takes longer than timeout_s it moves to the background: you get a progress digest now and its answer later as a message."
@@ -269,7 +269,7 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 	if err != nil {
 		return "", err
 	}
-	// the session files it is given (files_give.go, D357): worked out — and
+	// the session files it is given (files_give.go, D358): worked out — and
 	// a copy's objects stored — before the transaction
 	give, err := parseGive(args["files"], sandboxToolsOn(cfg))
 	if err != nil {

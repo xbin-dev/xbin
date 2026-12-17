@@ -13,7 +13,7 @@
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ctx, push, secs, clip, cardState, FAMILY_ICON } from './ui.js';
 import { argsShown } from '../model/tool-heads.js';
-import { givenWords } from '../model/given.js'; // what a subagent was given of the session files (D357)
+import { givenWords } from '../model/given.js'; // what a subagent was given of the session files (D358)
 import { whyItem } from './why.js'; // an agent message's Why? (D356): o.why on a row of the conversation itself
 
 export const CUT = 1200; // a long result is cut here; the card's ↗ opens all of it
@@ -131,7 +131,7 @@ export function agentTpl(b, depth = 0, draw = blockTpl, { approval = null, open:
   const readErr = open && b.childId && !b.blocks ? ctx.app.session.ui.readError(b.childId) : '';
   const chips = [
     ...(b.childId ? [{ text: '#' + b.childId }] : []),
-    ...givenWords(b.link && b.link.files).map((text) => ({ text })), // the session files it was given (D357)
+    ...givenWords(b.link && b.link.files).map((text) => ({ text })), // the session files it was given (D358)
     ...(b.state === 'done' ? [{ text: steps || 'done' }] : phase ? [{ text: phase, tone: b.state === 'approval' ? 'warn' : 'accent' }] : []),
     ...(b.state === 'error' ? [{ text: 'failed', tone: 'danger' }] : b.state === 'stopped' ? [{ text: 'stopped' }] : []),
   ];

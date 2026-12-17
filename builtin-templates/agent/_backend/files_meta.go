@@ -66,12 +66,12 @@ type fileSource struct {
 	Target  string `json:"target,omitempty"`  // the page (browser)
 	AtMs    int    `json:"atMs,omitempty"`    // the moment after its load (browser)
 	// Run is the subagent that wrote it into its parent's files through a
-	// read-write grant, or (kind parent) the run a copy was taken from (D357).
+	// read-write grant, or (kind parent) the run a copy was taken from (D358).
 	Run int64 `json:"run,omitempty"`
 }
 
 // byRun is src as written by run into owner's files: the same, naming the
-// subagent when it isn't the owner (D357).
+// subagent when it isn't the owner (D358).
 func byRun(src *fileSource, run, owner int64) *fileSource {
 	if src == nil || run == owner {
 		return src
@@ -274,7 +274,7 @@ func (d *DB) dropVersions(runID int64, path string) []string {
 // fileVersions lists a file's earlier versions, newest first, without their
 // content.
 func (d *DB) fileVersions(runID int64, path string) []*ReplFile {
-	runID, _ = d.fileHome(runID, path) // a shared file's are its owner's (D357)
+	runID, _ = d.fileHome(runID, path) // a shared file's are its owner's (D358)
 	rows, err := d.q.Query(`SELECT version, bytes, mime, blob, sha256, source, parent, updated FROM repl_file_versions
 		WHERE run_id=? AND path=? ORDER BY version DESC`, runID, path)
 	if err != nil {
@@ -304,7 +304,7 @@ func (d *DB) fileVersion(runID int64, path string, v int) (*ReplFile, error) {
 		return cur, nil
 	}
 	asked := runID
-	runID, _ = d.fileHome(runID, path) // a shared file's are its owner's (D357)
+	runID, _ = d.fileHome(runID, path) // a shared file's are its owner's (D358)
 	f := &ReplFile{Path: path, Version: v}
 	var src string
 	err = d.q.QueryRow(`SELECT content, bytes, mime, blob, sha256, source, parent, updated FROM repl_file_versions
@@ -336,7 +336,7 @@ func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data
 	if len(data) > maxBinaryFileBytes {
 		return nil, nil, false, errTooLarge
 	}
-	// where it lives: a subagent's shared path is its parent's row (D357)
+	// where it lives: a subagent's shared path is its parent's row (D358)
 	asked := runID
 	if runID, err = ag.db.writeHome(runID, p); err != nil {
 		return nil, nil, false, err
