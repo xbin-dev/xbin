@@ -107,6 +107,7 @@ final class XbinPlanUsageTests: XCTestCase {
         let email = e.app.switches.matching(identifier: "usage-show-email").firstMatch
         XCTAssertTrue(email.exists && email.value as? String == "1", "Show my account's email, on")
         e.shot("usage-04-settings")
+        // opened: the home login's row — the plan, the email
         fake.tap()
         let acct = any(e, "usage-account:home:fake")
         XCTAssertTrue(acct.waitForExistence(timeout: 20) || e.revealInList(acct), "the home login's account")
@@ -114,15 +115,19 @@ final class XbinPlanUsageTests: XCTestCase {
         XCTAssertEqual(acct.label, "ada@example.test")
         XCTAssertEqual(any(e, "usage-plan:home:fake").label, "Claude Max")
         e.shot("usage-05-home-login")
-        e.back(from: "Fake agent (tests)")
-        e.setSwitch(email, false)
-        fake.tap()
-        XCTAssertTrue(any(e, "usage-plan:home:fake").waitForExistence(timeout: 20) || e.revealInList(any(e, "usage-plan:home:fake")))
-        _ = e.revealInList(any(e, "usage-plan:home:fake"))
+        // this device's choice off (the page made anew — a launch again — since a Form's lower sections and the way
+        // back differ between iPhone and iPad): the plan alone, no email and no name to show instead
+        e.openCodingAgents()
+        e.setSwitch(e.app.switches.matching(identifier: "usage-show-email").firstMatch, false)
+        e.app.buttons.matching(identifier: "coding-agent:fake").firstMatch.tap()
+        let plan2 = any(e, "usage-plan:home:fake")
+        XCTAssertTrue(plan2.waitForExistence(timeout: 20) || e.revealInList(plan2), "the home login's plan")
+        _ = e.revealInList(plan2)
         XCTAssertFalse(any(e, "usage-account:home:fake").exists, "off: no email (and no name to show instead)")
         e.shot("usage-06-email-off")
-        e.back(from: "Fake agent (tests)")
-        e.setSwitch(email, true) // (back on: this device's default, for the tests after)
+        // back on: this device's default, for the tests after (kept across a launch)
+        e.openCodingAgents()
+        e.setSwitch(e.app.switches.matching(identifier: "usage-show-email").firstMatch, true)
     }
 
     @MainActor
