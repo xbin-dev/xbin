@@ -278,4 +278,51 @@ final class XbinDiagnoseTests: XCTestCase {
         back?.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 20), "back on the list")
     }
+
+    /// D356: "Why?" on an agent message of a template conversation (native/why.js): the offer's model and budget
+    /// before starting, then it runs on the instance's analyst and ends — answered, or failed in its own words (the
+    /// e2e's fake model writes no analysis) — and Back leaves it.
+    @MainActor
+    func test06TemplateMessageWhy() async throws {
+        let e = try E2E(self)
+        try await e.server.prepareAgent()
+        let run = try await e.server.ask("hello", title: "E2E why")
+        try await e.server.waitForAnswer(run, "Hello from the fake model.")
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.openAgent()
+        let row = e.agentRow("E2E why")
+        e.expect(row, 60, "the conversation's row")
+        row.tap()
+        e.expect(e.containing("Hello from the fake model."), 30, "the conversation")
+        // the agent's message: its Copy beside a ⋯ that now holds Why? (the person's has its Copy alone)
+        let more = e.app.buttons.matching(NSPredicate(format: "label == %@", "Message actions")).firstMatch
+        e.expect(more, 20, "the agent message's ⋯")
+        more.tap()
+        let why = e.app.buttons["Why?"]
+        XCTAssertTrue(why.waitForExistence(timeout: 10), "Why? in the message's ⋯")
+        e.shot("diag-13-message-why-item")
+        why.tap()
+        let ask = e.app.buttons["Ask"]
+        let budget = e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Asking why: up to ")).firstMatch
+        let refused = e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@",
+                                                             "Analyses are not served", "You may read this trajectory")).firstMatch
+        let first = e.first(of: [ask, refused], timeout: 30)
+        e.shot("diag-14-message-why-offer")
+        XCTAssertEqual(first, 0, "the offer: Ask, with the model and the budget said first")
+        XCTAssertTrue(budget.exists, "the budget before starting")
+        XCTAssertTrue(e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Model: ")).firstMatch.exists, "the model the offer names first")
+        ask.tap()
+        // it ends: the answer's claims, or the end in the web's words
+        let answered = e.app.staticTexts["The answer"]
+        let ended = e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "The answer ", "It wrote nothing.")).firstMatch
+        let end = e.first(of: [answered, ended], timeout: 240)
+        e.shot("diag-15-message-why-end")
+        XCTAssertNotNil(end, "the analysis ended and said so")
+        let back = e.navBack(timeout: 10)
+        XCTAssertNotNil(back, "Back leaves Why?")
+        back?.tap()
+        XCTAssertTrue(e.containing("Hello from the fake model.").waitForExistence(timeout: 20), "back on the conversation")
+    }
 }
