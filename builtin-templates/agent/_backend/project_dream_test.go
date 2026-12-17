@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,7 +220,13 @@ func TestDreamHeldBehindQuestion(t *testing.T) {
 // writer changed comes back once with the conflict's words, the copy
 // re-synced; after a second round what is left is dropped with a task event.
 func TestDreamIngestHarness(t *testing.T) {
-	fx, runID := harnessTaskFix(t, "fix the header", nil)
+	// the last ingest's end takes the rejected file out after its note:
+	// held there until the note is read, so no wait can stop at the note
+	letRemove := make(chan struct{})
+	var letOnce sync.Once
+	let := func() { letOnce.Do(func() { close(letRemove) }) }
+	fx, runID := harnessTaskFixWith(t, holdRemoves(".md.rejected", letRemove), "fix the header", nil)
+	t.Cleanup(let) // after the fixture's: before its manager closes
 	d := fx.ag.db
 	hwait(t, "the coding agent's first turn", func() bool {
 		return turnOver(fx.ag, runID)() && strings.Contains(fullText(d, runID), "echo: ")
@@ -290,6 +299,17 @@ func TestDreamIngestHarness(t *testing.T) {
 		}
 		return false
 	})
+	// the note comes before the end of the ingest that wrote it (held: its
+	// rejected file is still there); what is checked is that end — both
+	// rounds' ingests come and gone
+	if _, err := os.Stat(filepath.Join(out, "notes.md.rejected")); err != nil {
+		t.Fatalf("the ingest's end wasn't held: %v", err)
+	}
+	let()
+	hwait(t, "both rounds' ingests over", func() bool {
+		return len(d.jobsWhere(`WHERE project_id=? AND kind=? AND state IN ('done','failed')`, p.ID, pjWikiIngest)) == 2 &&
+			len(d.jobsWhere(`WHERE project_id=? AND kind=? AND state IN ('queued','running','waiting')`, p.ID, pjWikiIngest)) == 0
+	})
 	fresh, err := d.wikiPage(p.ID, "fresh")
 	if err != nil || fresh.Version != 1 || fresh.Body != "A new page." || fresh.UpdatedBy != "task #1 (dream)" || fresh.Title != "Fresh" ||
 		strings.Join(fresh.Sources, "|") != "Makefile|ci.yml" {
@@ -332,6 +352,24 @@ func TestDreamIngestHarness(t *testing.T) {
 	}
 	if left, _ := os.ReadDir(out); len(left) != 0 {
 		t.Fatalf("wiki-out keeps files: %v", left)
+	}
+}
+
+// holdRemoves is a manager handler wrap that holds its removes of a path
+// ending in suffix until let closes.
+func holdRemoves(suffix string, let <-chan struct{}) func(http.Handler) http.Handler {
+	return func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/files/remove") {
+				b, _ := io.ReadAll(r.Body)
+				r.Body = io.NopCloser(bytes.NewReader(b))
+				var q struct{ Path string }
+				if json.Unmarshal(b, &q) == nil && strings.HasSuffix(q.Path, suffix) {
+					<-let
+				}
+			}
+			h.ServeHTTP(w, r)
+		})
 	}
 }
 
