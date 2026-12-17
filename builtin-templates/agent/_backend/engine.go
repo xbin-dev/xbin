@@ -145,11 +145,15 @@ func (e *Engine) chat(ctx context.Context, req LLMRequest, onEvent func(LLMEvent
 			return LLMReply{}, err
 		}
 	}
+	if err := e.analysisAdmit(req); err != nil { // an analysis's ceiling of calls and tokens (trace_analyses.go, D356)
+		return LLMReply{}, err
+	}
 	e.replayOf(&req) // what the run remembers of its provider refusing reasoning sent back (llm_effort.go)
 	if req.Trace == nil {
 		req.Trace = e.traceFor(req.Run, req.Purpose) // the trace of its request (trace_capture.go, D354)
 	}
 	reply, err := e.llm.Chat(ctx, req, onEvent)
+	e.analysisSpent(req, reply, err) // counted against its analysis's ceiling (trace_analyses.go)
 	if err == nil {
 		e.replayLearn(req, reply)
 	}

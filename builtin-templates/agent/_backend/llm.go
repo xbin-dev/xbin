@@ -159,6 +159,11 @@ type Config struct {
 	// global defaults never hold one (PUT /config).
 	CodeRead *CodeReadBinding `json:"codeRead,omitempty"`
 
+	// Analysis: the run is an analysis's (D356) — the analyst reading one
+	// trajectory through this binding and nothing else (trace_analyst.go).
+	// Set when it is made, never changed; the global defaults never hold one.
+	Analysis *AnalysisBinding `json:"analysis,omitempty"`
+
 	// noHarness: no coding agent may start in this turn's run — the global
 	// instance's, a hosted conversation's (harness_partition.go):
 	// subagent_spawn offers none. Set per turn (runToolSpecs), never stored.

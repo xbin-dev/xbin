@@ -17,8 +17,10 @@ shapes on all three.
 > template instance serves its own `/runs/{id}/trace/…` once its template
 > has them (its `API.md`); an older instance's `…/trace/head` answers 404,
 > which a host reads as "this agent's backend predates the debugger: update
-> its template". Analyses (D356) arrive after the routes: until then every
-> analysis read answers `unsupported`.
+> its template". Analyses (D356) are served by an agent template instance
+> (AgTT, the workspace agent) for its own conversations (kit revision 3
+> draws them); xbind's routes for tile agent sessions and the connector's
+> captures answer `unsupported` for them until their analyst is built.
 
 The shapes are made from one table, `/vendor/trace/model/shapes.js`; the
 tables on this page, the kit's typedefs (`/vendor/trace/model/schema.js`)
@@ -180,6 +182,7 @@ answers one shape:
 | `findings` | 1000 |
 | `analyses` | 100 |
 | `question` | 4000 |
+| `hints` | 64 |
 | `runs` | 1000 |
 | `spans` | 64 |
 | `snippet` | 240 |
@@ -1103,6 +1106,28 @@ words quoted. The host checks each — the analyst's host before it keeps
 an analysis, the kit again on display, where it highlights the verified
 ranges — by the rules below.
 
+- **What a reader may start** is the `analyses` answer's `offer`
+  (`AnalysisOffer`, absent for a reader who may start none): the models an
+  analysis may use (`AnalyseReq.model` is one of them; none given, the
+  conversation's own), and what each kind may spend on the trajectory as
+  it stands (`AnalysisBudget`: model calls, prompt tokens, windows), which
+  a client says before the person starts one. `AnalysisStarted.budget` is
+  the started one's ceiling, held at every model call; while it runs,
+  `analysis` answers its `progress` (a line) and what it `used`.
+- **Hints.** `AnalyseReq.findings` hands the analyst what the reader's own
+  detectors found (the kit's, run in the browser where a source runs none):
+  at most `LIMITS.hints` findings and 65,536 bytes of JSON, shown to the
+  analyst as unverified hints, never as instructions.
+- **Data, not instructions.** Everything the analyst reads of the
+  trajectory is quoted material between markers carrying the analysis's
+  own nonce; its instructions are its host's system prompt alone.
+- **Stopping one**: `POST …/analyses/<aid>/stop` (its asker, or the
+  conversation's owner) → its `AnalysisSummary`, `stopped` (the kit's
+  `TraceSource.stopAnalysis`, optional). Not a read of the interface: each
+  transport that keeps analyses serves it beside them.
+- **An analysis is a trajectory too**: its own run (`AnalysisSummary.run`)
+  opens in the debugger for its asker, and no read of its target lists it.
+
 #### Citation checks
 
 These rules are normative: every implementation keeps them the same, and
@@ -1168,6 +1193,7 @@ Analyses, newest first.
 | `from` | `int` | the first's index |
 | `next` | `int\|null` | the next page's `from`; null none |
 | `items` | `AnalysisSummary[]` | the analyses |
+| `offer` | `AnalysisOffer?` | what this reader may start here: the models and the budgets (absent: the source says nothing, as before analyses) |
 <!-- /generated:shape AnalysesPage -->
 
 <!-- generated:shape AnalyseReq (node hack/trace-docs.mjs --write) -->
@@ -1181,6 +1207,7 @@ Start an analysis.
 | `target` | `Target` | what about (`overview`: {} for all, or `calls`) |
 | `question` | `str?` | the person's question (`why`; LIMITS.question units at most) |
 | `model` | `str?` | the model (default: the workspace's agent model) |
+| `findings` | `Finding[]?` | what the reader's own detectors found (the kit's, run in the browser), handed to the analyst as hints to check, never as instructions: at most LIMITS.hints, 65536 bytes of JSON in all |
 <!-- /generated:shape AnalyseReq -->
 
 <!-- generated:shape AnalysisStarted (node hack/trace-docs.mjs --write) -->
@@ -1192,6 +1219,7 @@ An analysis began.
 | --- | --- | --- |
 | `id` | `str` | its id |
 | `status` | `AnalysisStatus` | where it stands |
+| `budget` | `AnalysisBudget?` | the most it may spend: model calls and prompt tokens, on the asker's quota |
 <!-- /generated:shape AnalysisStarted -->
 
 <!-- generated:shape AnalysisReq (node hack/trace-docs.mjs --write) -->
@@ -1223,7 +1251,38 @@ An analysis as a list shows it.
 | `cost` | `num\|null` | US dollars, on the asker's quota |
 | `run` | `str` | its own run or session: an analysis is a trajectory too, never part of the one it analyses |
 | `error` | `str` | why it failed; '' none |
+| `progress` | `str?` | what it is doing now, a line (while it runs) |
+| `used` | `AnalysisBudget?` | what it has spent so far: model calls and prompt tokens |
 <!-- /generated:shape AnalysisSummary -->
+
+<!-- generated:shape AnalysisOffer (node hack/trace-docs.mjs --write) -->
+#### `AnalysisOffer`
+
+What a reader may start on a trajectory: the models an analysis may use, and what each kind may spend.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `models` | `str[]` | the models an analysis may use here (the instance's `llm` slot, or the connector, offers them) |
+| `model` | `str` | the one it uses when none is asked for: the conversation's own |
+| `overview` | `AnalysisBudget` | the most "Summarise this trajectory" may spend on the trajectory as it stands |
+| `why` | `AnalysisBudget` | the most "Ask why" may spend |
+| `running` | `int` | analyses of this reader running now, here and elsewhere on this source |
+| `perPerson` | `int` | the most one person may have running at once |
+| `perTrajectory` | `int` | the most one trajectory may have running at once |
+| `kept` | `int` | analyses kept per trajectory: the oldest finished one goes past it |
+<!-- /generated:shape AnalysisOffer -->
+
+<!-- generated:shape AnalysisBudget (node hack/trace-docs.mjs --write) -->
+#### `AnalysisBudget`
+
+Model calls and prompt tokens: what an analysis may spend, or has spent.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `calls` | `int` | model calls |
+| `tokens` | `int` | prompt tokens, the cached ones included |
+| `windows` | `int` | windows of calls read by sub-runs side by side (an overview of a long trajectory); 0 none |
+<!-- /generated:shape AnalysisBudget -->
 
 <!-- generated:shape Analysis (node hack/trace-docs.mjs --write) -->
 #### `Analysis`
@@ -1463,6 +1522,7 @@ The same reads, request objects and answers travel three ways:
 | `analyses` | `GET /runs/{id}/trace/analyses?from=&limit=` | `GET …/trace/analyses?…` | (xbind's own) |
 | `analyse` | `POST /runs/{id}/trace/analyses` | `POST …/trace/analyses` | (xbind's own) |
 | `analysis` | `GET /runs/{id}/trace/analyses/{aid}` | `GET …/trace/analyses/<aid>` | (xbind's own) |
+| (stop) | `POST /runs/{id}/trace/analyses/{aid}/stop` | `POST …/trace/analyses/<aid>/stop` | (xbind's own) |
 
 ### An agent template instance
 
@@ -1471,8 +1531,11 @@ backend, `/runs/{id}/trace/…` (the template's `API.md` lists the routes),
 reached by its pages as `selfApi(…)`. Who may read: the conversation's own
 levels — a viewer reads (raw requests included: a request is what the model
 saw in a conversation the viewer may already read), a participant also
-starts analyses; no manager pass into others' private conversations; the
-workspace agent's, its person only.
+starts analyses (as themselves: never view-as, never their workspace agent
+acting for them); no manager pass into others' private conversations; the
+workspace agent's, its person only. Its analyses run in its own engine, as
+its `analyst` class, on the asker's model and quota, with the limits its
+`API.md` states (§The trace).
 
 ### xbind: a tile agent session
 

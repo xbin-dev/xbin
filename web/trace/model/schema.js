@@ -690,22 +690,25 @@ export { validate, parseType, fieldsOf, checkTable } from './validate.js';
  * @property {number} from             the first's index
  * @property {number|null} next        the next page's `from`; null none
  * @property {AnalysisSummary[]} items the analyses
+ * @property {AnalysisOffer} [offer]   what this reader may start here: the models and the budgets (absent: the source says nothing, as before analyses)
  */
 
 /**
  * AnalyseReq: start an analysis.
  * @typedef {object} AnalyseReq
- * @property {AnalysisKind} kind which
- * @property {Target} target     what about (`overview`: {} for all, or `calls`)
- * @property {string} [question] the person's question (`why`; LIMITS.question units at most)
- * @property {string} [model]    the model (default: the workspace's agent model)
+ * @property {AnalysisKind} kind    which
+ * @property {Target} target        what about (`overview`: {} for all, or `calls`)
+ * @property {string} [question]    the person's question (`why`; LIMITS.question units at most)
+ * @property {string} [model]       the model (default: the workspace's agent model)
+ * @property {Finding[]} [findings] what the reader's own detectors found (the kit's, run in the browser), handed to the analyst as hints to check, never as instructions: at most LIMITS.hints, 65536 bytes of JSON in all
  */
 
 /**
  * AnalysisStarted: an analysis began.
  * @typedef {object} AnalysisStarted
- * @property {string} id             its id
- * @property {AnalysisStatus} status where it stands
+ * @property {string} id               its id
+ * @property {AnalysisStatus} status   where it stands
+ * @property {AnalysisBudget} [budget] the most it may spend: model calls and prompt tokens, on the asker's quota
  */
 
 /**
@@ -729,6 +732,29 @@ export { validate, parseType, fieldsOf, checkTable } from './validate.js';
  * @property {number|null} cost      US dollars, on the asker's quota
  * @property {string} run            its own run or session: an analysis is a trajectory too, never part of the one it analyses
  * @property {string} error          why it failed; '' none
+ * @property {string} [progress]     what it is doing now, a line (while it runs)
+ * @property {AnalysisBudget} [used] what it has spent so far: model calls and prompt tokens
+ */
+
+/**
+ * AnalysisOffer: what a reader may start on a trajectory: the models an analysis may use, and what each kind may spend.
+ * @typedef {object} AnalysisOffer
+ * @property {string[]} models         the models an analysis may use here (the instance's `llm` slot, or the connector, offers them)
+ * @property {string} model            the one it uses when none is asked for: the conversation's own
+ * @property {AnalysisBudget} overview the most "Summarise this trajectory" may spend on the trajectory as it stands
+ * @property {AnalysisBudget} why      the most "Ask why" may spend
+ * @property {number} running          analyses of this reader running now, here and elsewhere on this source
+ * @property {number} perPerson        the most one person may have running at once
+ * @property {number} perTrajectory    the most one trajectory may have running at once
+ * @property {number} kept             analyses kept per trajectory: the oldest finished one goes past it
+ */
+
+/**
+ * AnalysisBudget: model calls and prompt tokens: what an analysis may spend, or has spent.
+ * @typedef {object} AnalysisBudget
+ * @property {number} calls   model calls
+ * @property {number} tokens  prompt tokens, the cached ones included
+ * @property {number} windows windows of calls read by sub-runs side by side (an overview of a long trajectory); 0 none
  */
 
 /**
@@ -746,6 +772,8 @@ export { validate, parseType, fieldsOf, checkTable } from './validate.js';
  * @property {number|null} cost       US dollars, on the asker's quota
  * @property {string} run             its own run or session: an analysis is a trajectory too, never part of the one it analyses
  * @property {string} error           why it failed; '' none
+ * @property {string} [progress]      what it is doing now, a line (while it runs)
+ * @property {AnalysisBudget} [used]  what it has spent so far: model calls and prompt tokens
  * @property {Overview|null} overview kind `overview`
  * @property {Answer|null} answer     kind `why`
  * @property {number} rounds          rounds its citations took: 1, or 2 after the one repair round

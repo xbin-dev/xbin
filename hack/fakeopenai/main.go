@@ -114,6 +114,13 @@
 //	             next step compacts (D133)
 //	(else)       "ok: <text>"
 //
+// The trace analyst (D356: the agent template's analyst class, its system
+// prompt "You are the analyst …" or a window's "You read one window …") is
+// played by analyst.go: it reads through the traj_* tools and emits with
+// citations built from what they answered (a range the host moves, one it
+// rejects and the repair round fixes; "cite wrong twice" and "slowly" in the
+// question).
+//
 // The agent naming a conversation (its title prompt) gets "Titled <the first
 // three words of the first message>"; its compaction summarizer (D133) gets
 // "SUMMARY: <n> transcript line(s) folded".
@@ -350,6 +357,9 @@ func script(conv []turn, system string) plan {
 		return plan{Text: fmt.Sprintf("SUMMARY: %d transcript line(s) folded", folded)}
 	}
 	if p, ok := wsScript(conv); ok { // a script the message carries (ws.go)
+		return p
+	}
+	if p, ok := analystScript(conv, system); ok { // the trace analyst (analyst.go, D356)
 		return p
 	}
 	if p, ok := wsPhrasebook(conv, system); ok { // a workspace agent's natural turn (wsphrases.go)

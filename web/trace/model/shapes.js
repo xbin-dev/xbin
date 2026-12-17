@@ -246,6 +246,7 @@ export const LIMITS = Object.freeze({
   findings: 1000, // findings of one page
   analyses: 100, // analyses of one page
   question: 4000, // UTF-16 units of an analysis's question
+  hints: 64, // findings an analysis is handed as hints (AnalyseReq.findings), at most 65536 bytes of JSON in all
   runs: 1000, // runs and sessions listed in a head
   spans: 64, // spans of a part
   snippet: 240, // UTF-16 units of a search hit's snippet
@@ -662,16 +663,19 @@ export const SHAPES = Object.freeze({
     ['from', 'int', 'the first\'s index'],
     ['next', 'int|null', 'the next page\'s `from`; null none'],
     ['items', 'AnalysisSummary[]', 'the analyses'],
+    ['offer', 'AnalysisOffer?', 'what this reader may start here: the models and the budgets (absent: the source says nothing, as before analyses)'],
   ] },
   AnalyseReq: { group: 'analyses', doc: 'start an analysis', fields: [
     ['kind', 'AnalysisKind', 'which'],
     ['target', 'Target', 'what about (`overview`: {} for all, or `calls`)'],
     ['question', 'str?', 'the person\'s question (`why`; LIMITS.question units at most)'],
     ['model', 'str?', 'the model (default: the workspace\'s agent model)'],
+    ['findings', 'Finding[]?', 'what the reader\'s own detectors found (the kit\'s, run in the browser), handed to the analyst as hints to check, never as instructions: at most LIMITS.hints, 65536 bytes of JSON in all'],
   ] },
   AnalysisStarted: { group: 'analyses', doc: 'an analysis began', fields: [
     ['id', 'str', 'its id'],
     ['status', 'AnalysisStatus', 'where it stands'],
+    ['budget', 'AnalysisBudget?', 'the most it may spend: model calls and prompt tokens, on the asker\'s quota'],
   ] },
   AnalysisReq: { group: 'analyses', doc: 'one analysis, whole', fields: [
     ['id', 'str', 'the analysis'],
@@ -689,6 +693,23 @@ export const SHAPES = Object.freeze({
     ['cost', 'num|null', 'US dollars, on the asker\'s quota'],
     ['run', 'str', 'its own run or session: an analysis is a trajectory too, never part of the one it analyses'],
     ['error', 'str', 'why it failed; \'\' none'],
+    ['progress', 'str?', 'what it is doing now, a line (while it runs)'],
+    ['used', 'AnalysisBudget?', 'what it has spent so far: model calls and prompt tokens'],
+  ] },
+  AnalysisOffer: { group: 'analyses', doc: 'what a reader may start on a trajectory: the models an analysis may use, and what each kind may spend', fields: [
+    ['models', 'str[]', 'the models an analysis may use here (the instance\'s `llm` slot, or the connector, offers them)'],
+    ['model', 'str', 'the one it uses when none is asked for: the conversation\'s own'],
+    ['overview', 'AnalysisBudget', 'the most "Summarise this trajectory" may spend on the trajectory as it stands'],
+    ['why', 'AnalysisBudget', 'the most "Ask why" may spend'],
+    ['running', 'int', 'analyses of this reader running now, here and elsewhere on this source'],
+    ['perPerson', 'int', 'the most one person may have running at once'],
+    ['perTrajectory', 'int', 'the most one trajectory may have running at once'],
+    ['kept', 'int', 'analyses kept per trajectory: the oldest finished one goes past it'],
+  ] },
+  AnalysisBudget: { group: 'analyses', doc: 'model calls and prompt tokens: what an analysis may spend, or has spent', fields: [
+    ['calls', 'int', 'model calls'],
+    ['tokens', 'int', 'prompt tokens, the cached ones included'],
+    ['windows', 'int', 'windows of calls read by sub-runs side by side (an overview of a long trajectory); 0 none'],
   ] },
   Analysis: { group: 'analyses', extends: 'AnalysisSummary', doc: 'an analysis and what it wrote', fields: [
     ['overview', 'Overview|null', 'kind `overview`'],

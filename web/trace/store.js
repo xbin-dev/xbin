@@ -25,10 +25,26 @@
 import { cachedSource } from './sources/cache.js';
 import { CallIndex, StepIndex, INDEX_FIELDS } from './model/index.js';
 import { callMask } from './model/search.js';
-import { CALL_COLS } from './model/shapes.js';
+import { CALL_COLS, LIMITS } from './model/shapes.js';
 import { refParts } from './words.js';
 
 const now = () => globalThis.performance?.now?.() ?? 0;
+
+/**
+ * The findings an analysis is handed as hints (AnalyseReq.findings): the contract's Finding rows, the most
+ * severe first, at most LIMITS.hints of them and 65536 bytes of JSON in all (a finding's own numbers, `data`,
+ * dropped first, then the rows past the bound).
+ */
+export function hintsOf(findings) {
+  const rank = { bad: 0, warn: 1, info: 2 };
+  const rows = [...findings].sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3)).slice(0, LIMITS.hints || 64)
+    .map((f) => ({ id: String(f.id || ''), detector: String(f.detector || ''), severity: f.severity || 'info', title: String(f.title || '').slice(0, 200),
+      text: String(f.text || '').slice(0, 1000), refs: (f.refs || []).slice(0, 16), calls: Array.isArray(f.calls) && f.calls.length === 2 ? f.calls : null, possible: !!f.possible, data: f.data || {} }));
+  const size = (l) => JSON.stringify(l).length;
+  if (size(rows) > 65536) for (const r of rows) r.data = {};
+  while (rows.length && size(rows) > 65536) rows.pop();
+  return rows;
+}
 /** A task's turn: reads a source answers from memory resolve as microtasks, and back to back they would hold the page's frames. */
 const task = () => new Promise((r) => setTimeout(r, 0));
 
@@ -43,6 +59,7 @@ export class Dbg {
     this.findings = [];
     this.analyses = []; // AnalysisSummary, newest first
     this.analysis = new Map(); // id → Analysis
+    this.offer = null; // AnalysisOffer: what this reader may start (the models, the budgets); null: the source says nothing
     this.cites = new Map(); // part hash → [{start, end, ok, analysis, text}]
     this.sel = null;
     this.cur = 0; // the call the selection is about: the request inspector's
@@ -218,8 +235,10 @@ export class Dbg {
     try {
       const page = await this.src.analyses({});
       this.analyses = page.items || [];
+      this.offer = page.offer || null;
     } catch (e) {
       this.analyses = [];
+      this.offer = null;
       this.analysesError = e?.body?.code === 'unsupported' ? '' : e?.body?.error || e?.message;
     }
     this.emit('analyses', this.analyses);
@@ -271,9 +290,14 @@ export class Dbg {
       // checked again on display (D356): each citation against the request it is of — a decision's call, a problem's first,
       // the question's target — the range moved where the quote occurs once, else shown as not supported
       const hashesOf = async (n) => { if (!n) return []; try { const c = await this.src.whole(n); return c.request.recipe.filter((e) => e.h).map((e) => e.h); } catch { return []; } };
+      // the host's word that it moved a range (`fixed`) stays: checked again here, the moved range verifies as it stands
+      const moved = new Set();
+      const walk = (x, f) => { for (const it of [...(x?.answer?.claims || []), ...(x?.overview?.decisions || []), ...(x?.overview?.problems || [])]) for (const c of it.cites || []) f(c); };
+      walk(a, (c) => { if (c.fixed) moved.add(`${c.part}:${c.start}:${c.end}`); });
       try {
         const r = await cite.verifyCites(a, cite.partReader(this.src), { request: (it, path) => hashesOf(path.startsWith('decisions') ? it.call : path.startsWith('problems') ? it.calls?.[0] : a.target?.call) });
         a = { ...r.answer, rejected: a.rejected || [], checked: r.rejected.length };
+        walk(a, (c) => { if (c.ok && moved.has(`${c.part}:${c.start}:${c.end}`)) c.fixed = true; });
       } catch { /* shown as the analysis says */ }
     }
     this.analysis.set(id, a);
@@ -296,22 +320,43 @@ export class Dbg {
     return s ? this.analysis.get(s.id) || null : null;
   }
 
-  /** Start an analysis; poll it until it ends. Resolves to the Analysis, or rejects with the refusal. */
+  /**
+   * Start an analysis; poll it until it ends. Resolves to the Analysis, or rejects with the refusal. The
+   * findings the kit's detectors found go with it as hints (AnalyseReq.findings, rev. 3), bounded as the
+   * contract says, unless the request names its own.
+   */
   async analyse(req, { every = 1500, onState } = {}) {
-    const started = await this.src.analyse(req);
+    const body = { ...req };
+    if (!body.findings && this.findings.length) body.findings = hintsOf(this.findings);
+    const started = await this.src.analyse(body);
     const id = started.id;
-    this.analyses = [{ id, kind: req.kind, status: started.status, target: req.target, question: req.question || '', model: req.model || '', by: this.host?.me || '', at: 0, ms: 0, cost: null, run: '', error: '' },
+    this.analyses = [{ id, kind: req.kind, status: started.status, target: req.target, question: req.question || '', model: req.model || this.offer?.model || '', by: this.host?.me || '', at: Date.now(), ms: 0, cost: null, run: '', error: '', ...(started.budget ? { budget: started.budget } : {}) },
       ...this.analyses.filter((a) => a.id !== id)];
     this.emit('analyses', this.analyses);
+    return this.follow(id, { every, onState });
+  }
+
+  /** Poll a running analysis until it ends (its progress and what it spent kept in the list as it goes). */
+  async follow(id, { every = 1500, onState } = {}) {
     for (let i = 0; i < 2400 && !this._dead; i++) {
-      const a = await this.src.analysis({ id });
+      let a;
+      try { a = await this.src.analysis({ id }); } catch (e) { if (i > 3) throw e; await new Promise((r) => setTimeout(r, every)); continue; }
       onState?.(a);
       const k = this.analyses.findIndex((x) => x.id === id);
-      if (k >= 0) { this.analyses[k] = { ...this.analyses[k], status: a.status, error: a.error || '' }; this.emit('analyses', this.analyses); }
+      if (k >= 0) { this.analyses[k] = { ...this.analyses[k], status: a.status, error: a.error || '', progress: a.progress || '', used: a.used, ms: a.ms, model: a.model || this.analyses[k].model, run: a.run || '' }; this.emit('analyses', this.analyses); }
       if (a.status !== 'queued' && a.status !== 'running') return this.readAnalysis(id);
       await new Promise((r) => setTimeout(r, every));
     }
     return null;
+  }
+
+  /** Stop a running analysis (rev. 3: a source with stopAnalysis); resolves to its summary. */
+  async stopAnalysis(id) {
+    if (typeof this.src.stopAnalysis !== 'function') throw new Error('this source cannot stop an analysis');
+    const a = await this.src.stopAnalysis({ id });
+    const k = this.analyses.findIndex((x) => x.id === id);
+    if (k >= 0) { this.analyses[k] = { ...this.analyses[k], ...a }; this.emit('analyses', this.analyses); }
+    return a;
   }
 
   /** Select a ref (every view follows); `range` a span of a part's text to show. */

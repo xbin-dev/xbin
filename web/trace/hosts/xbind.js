@@ -61,6 +61,7 @@ export function pathOf(read, req = {}) {
     case 'body': return `/body/${enc(req.n)}${queryOf(req, ['n'])}`;
     case 'analysis': return `/analyses/${enc(req.id)}`;
     case 'analyse': return '/analyses';
+    case 'stop': return `/analyses/${enc(req.id)}/stop`;
     default: return `/${read}${queryOf(req)}`;
   }
 }
@@ -74,7 +75,7 @@ export function pathOf(read, req = {}) {
 export function httpSource(base, opts = {}) {
   const f = opts.fetch || ((u, o) => globalThis.fetch(u, o));
   const read = async (name, req) => {
-    const post = name === 'analyse';
+    const post = name === 'analyse' || name === 'stop';
     const r = await f(base + pathOf(name, req), post
       ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req || {}) } : undefined);
     const body = await r.json().catch(() => null);
@@ -98,6 +99,7 @@ export function httpSource(base, opts = {}) {
     },
   };
   for (const name of ['calls', 'call', 'parts', 'body', 'steps', 'search', 'findings', 'analyses', 'analyse', 'analysis']) src[name] = (req) => read(name, req);
+  src.stopAnalysis = (req) => read('stop', req); // rev. 3
   return src;
 }
 const WATCH_MS = 2000;

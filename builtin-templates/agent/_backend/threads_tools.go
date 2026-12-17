@@ -144,7 +144,7 @@ func (tc *threadCtx) ownerSees() (string, []any) {
 
 // allThreads is the SQL for the owner's threads (alias r): owned or joined.
 func (tc *threadCtx) allThreads() (string, []any) {
-	return `r.parent_id=0 AND r.origin<>'held' AND (r.owner=? OR EXISTS (SELECT 1 FROM run_members m WHERE m.run_id=r.id AND m.user=?))`,
+	return `r.parent_id=0 AND r.origin NOT IN ('held', 'analysis') AND (r.owner=? OR EXISTS (SELECT 1 FROM run_members m WHERE m.run_id=r.id AND m.user=?))`,
 		[]any{tc.owner, tc.owner}
 }
 

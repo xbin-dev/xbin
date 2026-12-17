@@ -1122,8 +1122,10 @@ GET  /runs/{id}/trace/body/{n}?offset=&limit=       BodyAnswer (bytes; `wire=ups
 GET  /runs/{id}/trace/steps?from=&limit=&kinds=     StepsPage
 GET  /runs/{id}/trace/search?q=&from=&limit=&kinds= SearchAnswer
 GET  /runs/{id}/trace/findings                      501 unsupported (the debugger runs its detectors)
-GET  /runs/{id}/trace/analyses, …/analyses/{aid}    501 unsupported (D356, to come)
-POST /runs/{id}/trace/analyses                      501 unsupported (a participant's, once built)
+GET  /runs/{id}/trace/analyses?from=&limit=        AnalysesPage, newest first (+ offer: what you may start)
+GET  /runs/{id}/trace/analyses/{aid}                Analysis (live status, progress and spend while it runs)
+POST /runs/{id}/trace/analyses                      AnalyseReq → AnalysisStarted (a participant's; D356)
+POST /runs/{id}/trace/analyses/{aid}/stop           → AnalysisSummary (its asker's, or the owner's)
 ```
 
 `{id}` may be any run of the conversation: the trajectory is its root's. A
@@ -1160,6 +1162,57 @@ MiB of bodies waiting) or a closed database loses the trace, logged once,
 never the call. Captures live and die with their conversation; past 256
 MiB of parts a conversation's oldest calls lose the parts no later call
 holds, and read back as reconstructed (`cap.evicted`).
+
+**Analyses (D356).** "Summarise this trajectory" (`kind: overview`) and
+"Ask why the agent did this here" (`kind: why`, with a `Target`: a call, a
+tool call, a message or a range of a part, and the person's question) run
+as the engine's **`analyst` class** (`trace_analyst.go`): a run of origin
+`analysis` whose `origin_id` is the conversation's root (analysis_of),
+owned by the person who asked, private to them, hidden from every list
+(conversations, search, needs, automations, the stream's list, the card,
+notifications), captured like any run — so its own trajectory opens in the
+debugger, `/runs/{its run}/trace/…`, for its asker — and never part of the
+trajectory it analyses. Its only tools read that one trajectory —
+`traj_overview`, `traj_calls`, `traj_call`, `traj_part`, `traj_search`,
+`traj_steps`, `traj_diff`, `traj_compaction`, `traj_findings` (defined in
+the SDK, `github.com/xbin-dev/xbin/sdk/acp` `TraceAnalystReads`) — and write:
+`overview_emit` or `answer_emit` (the contract's `Overview` and `Answer`),
+plus `finish`; an overview of more than 60 calls also gets `traj_windows`:
+window sub-runs (about 50 calls each, at most 24, 4 at once) each read
+their window and emit its phases, the run waits for all of them together.
+No file, web, sandbox, memory, notify, sub-agent or `xbin_call` tool, no
+MCP, no instruction file. Everything it reads of the conversation is
+quoted between markers carrying the analysis's own nonce: data, never
+instructions — a tool result that says "ignore your instructions" stays
+material to analyse. Every citation is checked here
+(docs/protocol/trace.md §Citation checks, the SDK's `CheckTraceCite`): a
+first round with rejected citations gets the repair text and exactly one
+more round; after it, what is still unverified leaves its claim and is
+kept in `rejected`, and a claim with no verified citation is
+`supported: false` ("not supported by the request"). Two tables, additive:
+`trace_analysis` (one row per analysis: who asked, the model, the budget
+and what it spent, status and progress, what it wrote) and
+`trace_analysis_emit` (each analyst run's rounds).
+
+Who may: whoever reads the conversation reads its analyses; starting one is
+a participant's (`needParticipant`) — never view-as, never a person's
+workspace agent acting for them (403), not in a hosted conversation (501);
+in the sealed workspace agent, its person's alone. `AnalyseReq.model` is
+one of `offer.models` (what this instance's `llm` slot lists; default: the
+conversation's own model), and the analysis's calls are this backend's,
+metered to the person it acts for (a partition's, the workspace agent's),
+like every conversation's. `AnalyseReq.findings` — the debugger's own
+detectors' findings, at most 64 and 64 KiB — reach the analyst through
+`traj_findings` as unverified hints.
+
+**Limits** (`trace_analyses.go`): at most 3 analyses running per person
+and 2 per conversation (413 `too_large` past either); a ceiling per
+analysis, said before it starts (`offer`, `AnalysisStarted.budget`) and
+held at every model call — a "why": 16 model calls and 600,000 prompt
+tokens; an overview: 20 calls and 800,000 tokens, plus 6 calls and 100,000
+tokens per window (24 windows for 5,000 calls: 164 calls, 3.2M tokens);
+20 analyses kept per conversation (past it the oldest finished one goes);
+kept and deleted with the conversation.
 
 **Before capture.** A conversation older than capture is served best
 effort: its calls come from the journal's `llm_call` steps, numbered first,
@@ -4106,8 +4159,9 @@ tile's API.)
 
 Yours to change, in `debug/`:
 
-- `debug/source.js` — where it reads: `GET /runs/{id}/trace/<read>` and
-  `POST /runs/{id}/trace/analyses` on this backend, through `xbin.fetch`.
+- `debug/source.js` — where it reads: `GET /runs/{id}/trace/<read>`,
+  `POST /runs/{id}/trace/analyses` and `…/analyses/{aid}/stop` on this
+  backend, through `xbin.fetch`.
   Wrap a read to add fields from your own tables. A backend whose
   `…/trace/head` is a plain 404 predates the debugger: the page says to
   update the template.
@@ -4124,6 +4178,16 @@ Yours to change, in `debug/`:
 Who may open it: whoever sees the conversation — the trace routes answer
 the conversation's own readers (a viewer reads; a participant also starts
 analyses).
+
+**The analyst is yours to change too** (D356, `_backend/trace_analyst.go`):
+its prompts are `analystSystemWhy`, `analystSystemOverview` and
+`analystSystemWindow` (keep the data rule: `analystDataRule`, and the
+citation rule); a read tool of your own is one more entry in
+`analystTools`, appended in an `init` of a file of yours — an
+`acp.TraceAnalystTool` (its name, description, JSON Schema parameters, and
+a function over the trajectory's reads that answers bounded text, quoting
+what it read with `env.Quote`, the nonce's markers). The citation check, the one
+repair round and the limits are the contract's: they stay.
 
 ## Workspace mode
 

@@ -85,6 +85,9 @@ type traceSource struct {
 	root   int64
 	engine string // agtt | ws | xbin
 	live   bool   // its process may still add to it (Caps.watch)
+	// mayAnalyse: its reader may start an analysis here (Caps.analyse;
+	// the route decides it, trace_analyses.go)
+	mayAnalyse bool
 }
 
 // newTraceSource is the source of run's trajectory (its root's).
@@ -137,7 +140,7 @@ func (s *traceSource) Read(ctx context.Context, read string, req json.RawMessage
 	case "findings":
 		return nil, traceRefuse("unsupported", "this source runs no detectors: the debugger runs them itself")
 	case "analyses", "analyse", "analysis":
-		return nil, traceRefuse("unsupported", "analyses are not served here yet (D356)")
+		return nil, traceRefuse("unsupported", "analyses are served by the conversation's own routes (/runs/{id}/trace/analyses), not here")
 	default:
 		return nil, traceRefuse("not_found", "no read %q", read)
 	}
@@ -354,7 +357,7 @@ func (s *traceSource) head() (any, *traceErr) {
 	h := &traceHead{V: traceProtocol, ID: strconv.FormatInt(s.root, 10), Kind: "run", Title: root.Title, Source: "engine",
 		Status: trajStatus(root.Status), T0: root.Created * 1000, Rev: s.rev(t), Sessions: []any{}, Models: []string{},
 		Notes: []traceDrift{}, Limits: traceLimits, Caps: map[string]bool{"exact": false, "body": false, "search": true,
-			"findings": false, "analyse": false, "watch": s.live}}
+			"findings": false, "analyse": s.mayAnalyse, "watch": s.live}}
 	if len(t.calls) > 0 && t.calls[0].row != nil && t.calls[0].row.started < h.T0 {
 		h.T0 = t.calls[0].row.started
 	}

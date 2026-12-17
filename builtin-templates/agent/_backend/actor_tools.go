@@ -132,6 +132,14 @@ func (e *Engine) execTools(ctx context.Context, ts *turnState, calls []toolCall,
 		case cfg.denied(name): // hidden from this run; refused if called anyway
 			e.settleResult(ts, calls[i], "error: "+name+" is not available in this conversation")
 			i++
+		case cfg.Analysis != nil && analystEngineTools[name]: // the analyst's emits and windows (trace_analyst_emit.go, D356)
+			if e.analystEngineTool(ctx, ts, calls[i], calls[i+1:]) {
+				return true
+			}
+			i++
+		case cfg.Analysis != nil && isSubagentTool(name): // an analyst starts no subagent of its own
+			e.settleResult(ts, calls[i], "error: "+name+" is not available to the analyst")
+			i++
 		case isControlTool(name):
 			e.controlTool(ctx, ts, calls[i], calls[i+1:])
 			return true
@@ -143,7 +151,7 @@ func (e *Engine) execTools(ctx context.Context, ts *turnState, calls []toolCall,
 			i++
 		default:
 			j := i
-			for j < len(calls) && !isControlTool(calls[j].Function.Name) && !isSubagentTool(calls[j].Function.Name) && !coordEngineTools[calls[j].Function.Name] {
+			for j < len(calls) && !isControlTool(calls[j].Function.Name) && !isSubagentTool(calls[j].Function.Name) && !coordEngineTools[calls[j].Function.Name] && !analystEngineTools[calls[j].Function.Name] {
 				j++
 			}
 			e.runToolBatch(ctx, ts, calls[i:j])

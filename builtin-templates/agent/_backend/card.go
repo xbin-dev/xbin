@@ -108,7 +108,7 @@ func cardFor(c who) (cardView, error) {
 		v.NeedsTop = append(v.NeedsTop, cardNeedRow(it))
 	}
 	where, args := cardScope(c)
-	busy, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND `+where+` AND (r.status IN `+cardBusy+`
+	busy, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND r.origin<>'analysis' AND `+where+` AND (r.status IN `+cardBusy+`
 		OR EXISTS (SELECT 1 FROM runs x WHERE x.root_id=r.id AND x.parent_id<>0 AND (x.status IN `+cardBusy+`
 			OR (x.engine='harness' AND x.status IN ('running', 'waiting_input')))))
 		AND NOT EXISTS (SELECT 1 FROM runs x WHERE x.root_id=r.id AND x.status='waiting_input')
@@ -132,7 +132,7 @@ func cardFor(c who) (cardView, error) {
 	}
 	// the newest conversation at rest whose turn ended with an answer: its last words to the person
 	// (a coding agent's turn: its own text) — a run's result is no answer (it holds a park's question, an error)
-	last, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND `+where+` AND r.status IN ('idle', 'done')
+	last, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND r.origin<>'analysis' AND `+where+` AND r.status IN ('idle', 'done')
 		AND NOT EXISTS (SELECT 1 FROM runs x WHERE x.root_id=r.id AND x.parent_id<>0 AND x.status IN `+cardBusy+`)
 		ORDER BY r.activity_ms DESC, r.id DESC LIMIT 5`, args...)
 	if err != nil {

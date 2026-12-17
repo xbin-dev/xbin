@@ -247,7 +247,7 @@ func searchConversations(w http.ResponseWriter, c who, q string) {
 		seen[root] = true
 		hits = append(hits, hit{root, snip, msgID})
 	}
-	if rows, err := agent.db.q.Query(`SELECT id FROM runs WHERE parent_id=0 AND origin<>'held' AND title LIKE ? ORDER BY activity_ms DESC LIMIT 200`,
+	if rows, err := agent.db.q.Query(`SELECT id FROM runs WHERE parent_id=0 AND origin NOT IN ('held', 'analysis') AND title LIKE ? ORDER BY activity_ms DESC LIMIT 200`,
 		"%"+strings.ReplaceAll(q, "%", "")+"%"); err == nil {
 		var ids []int64
 		for rows.Next() {
@@ -264,7 +264,7 @@ func searchConversations(w http.ResponseWriter, c who, q string) {
 	if rows, err := agent.db.q.Query(`SELECT CASE WHEN r.root_id<>0 THEN r.root_id ELSE r.id END, f.msg_id,
 			snippet(messages_fts, 0, '«', '»', '…', 12)
 		FROM messages_fts f JOIN runs r ON r.id=f.run_id JOIN messages m ON m.id=f.msg_id
-		WHERE messages_fts MATCH ? AND m.role IN ('user','assistant') ORDER BY f.msg_id DESC LIMIT 500`, ftsQuery(q)); err == nil {
+		WHERE messages_fts MATCH ? AND m.role IN ('user','assistant') AND r.origin<>'analysis' ORDER BY f.msg_id DESC LIMIT 500`, ftsQuery(q)); err == nil {
 		type row struct {
 			root, msg int64
 			snip      string
@@ -533,7 +533,7 @@ func needsItems(c who, scope string, scopeArgs ...any) ([]map[string]any, error)
 		where += " AND " + scope
 		args = append(args, scopeArgs...)
 	}
-	runs, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND `+where+` AND (
+	runs, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND r.origin<>'analysis' AND `+where+` AND (
 		EXISTS (SELECT 1 FROM runs x WHERE x.root_id=r.id AND x.status='waiting_input')
 		OR (r.origin NOT IN ('', 'chat', 'api') AND r.status='error')
 		OR (r.status='idle' AND EXISTS (SELECT 1 FROM run_verdicts v WHERE v.run_id=r.id AND v.delivered=0 AND v.dismissed_ms=0)))

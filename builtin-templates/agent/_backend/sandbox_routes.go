@@ -84,7 +84,7 @@ func boundConversations(c who, ref string) map[string][]int64 {
 		like = `instr(r.config, ?) > 0`
 		args = append([]any{`"ref":` + string(key)}, args...)
 	}
-	rows, err := agent.db.q.Query(`SELECT r.id, r.config FROM runs r WHERE r.parent_id=0 AND r.origin<>'`+heldOrigin+`' AND `+
+	rows, err := agent.db.q.Query(`SELECT r.id, r.config FROM runs r WHERE r.parent_id=0 AND r.origin NOT IN ('`+heldOrigin+`', '`+analysisOrigin+`') AND `+
 		like+` AND `+where+` ORDER BY r.id DESC LIMIT 2000`, args...)
 	if err != nil {
 		return out

@@ -371,7 +371,7 @@ func person(u string) bool { return u != "" && !strings.HasPrefix(u, "el:") }
 // (GET /needs "failed").
 func automationOrigin(o string) bool {
 	switch o {
-	case "", "chat", "api", "held":
+	case "", "chat", "api", "held", "analysis": // an analysis is no automation (trace_analyses.go)
 		return false
 	}
 	return true
