@@ -11,13 +11,22 @@
 #      branch and the tag
 #   4. build + publish from a DETACHED WORKTREE of the tag —
 #      deploy/publish-release.sh builds whatever checkout it runs in, so an
-#      edit made on master during the 5–15 min build must not leak into the
-#      bundles (this bit two releases before the worktree rule)
+#      edit made on master during the build must not leak into the bundles
+#      (this bit two releases before the worktree rule). Both arches build
+#      at once; each bundle is packed as soon as it is built and uploaded as
+#      soon as it is packed, to a draft release; the manifest goes up last,
+#      then the release is published (the script's header has the order,
+#      `--dry-run` prints it; logs per arch in dist/logs/). Its environment
+#      passes through: XBIN_BUILDX_BUILDER, XBIN_BUILDX_ARCHES and
+#      XBIN_BUILD_CACHE pick a BuildKit builder and its lasting cache
 #   5. watch the CI runs for the commit (tag + branch), show the GitHub
-#      release, prune dist/ to the bundles of the newest --keep tags
+#      release, prune dist/ to the bundles (and logs) of the newest --keep tags
 #
 #   hack/release.sh vX.Y.Z [--dry-run] [--no-check] [--arch amd64,arm64]
 #                          [--no-watch] [--keep N] [--allow-branch]
+#
+# A rehearsal of the build — both arches packed, nothing tagged, pushed or
+# uploaded, no tag needed: deploy/publish-release.sh --build-only --out DIR
 set -euo pipefail
 
 TAG="" DRY=0 CHECK=1 ARCH="" WATCH=1 KEEP=2 ANYBRANCH=0
@@ -31,7 +40,7 @@ while [ $# -gt 0 ]; do
     --keep) KEEP="$2"; shift ;;
     --keep=*) KEEP="${1#*=}" ;;
     --allow-branch) ANYBRANCH=1 ;;
-    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     v*) TAG="$1" ;;
     *) echo "error: unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -97,6 +106,7 @@ publish=(./deploy/publish-release.sh --tag "$TAG" --out "$repo/dist")
 [ -n "$ARCH" ] && publish+=(--arch "$ARCH")
 if [ "$DRY" = 1 ]; then
   echo "   \$ (cd $W && ${publish[*]})"
+  "$repo/deploy/publish-release.sh" --dry-run --tag "$TAG" --out "$repo/dist" ${ARCH:+--arch "$ARCH"}
 else
   (cd "$W" && "${publish[@]}")
 fi
@@ -122,10 +132,14 @@ fi
 run gh release view "$TAG"
 
 if [ -d "$repo/dist" ]; then
-  keep=$(ls "$repo"/dist/xbin-v*-linux-*.tar.zst 2>/dev/null | sed -E 's|.*/xbin-(v[0-9.]+)-linux.*|\1|' | sort -uV | tail -n "$KEEP" | tr '\n' ' ')
-  for f in "$repo"/dist/xbin-v*-linux-*.tar.zst; do
+  # a release's files only (xbin-vX.Y.Z-linux-…): a --build-only rehearsal's
+  # bundles named after a commit are left alone
+  rel_tag() { basename "$1" | sed -nE 's/^xbin-(v[0-9]+\.[0-9]+\.[0-9]+)-(linux-[a-z0-9]+\.tar\.zst|[a-z0-9]+\.log)$/\1/p'; }
+  keep=$(for f in "$repo"/dist/xbin-v*-linux-*.tar.zst; do [ -e "$f" ] && rel_tag "$f"; done | sort -uV | tail -n "$KEEP" | tr '\n' ' ')
+  for f in "$repo"/dist/xbin-v*-linux-*.tar.zst "$repo"/dist/logs/xbin-v*.log; do
     [ -e "$f" ] || continue
-    t=$(echo "$f" | sed -E 's|.*/xbin-(v[0-9.]+)-linux.*|\1|')
+    t=$(rel_tag "$f")
+    [ -n "$t" ] || continue
     case " $keep " in *" $t "*) ;; *) info "pruning $(basename "$f")"; run rm -f "$f" ;; esac
   done
 fi
