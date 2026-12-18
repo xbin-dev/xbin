@@ -188,16 +188,30 @@ func tileStorePath(root string) string {
 	return strings.TrimSuffix(storePath(root), ".json") + "-tiles.json"
 }
 
-// shardCount is how many shards a package of n tests gets on a machine of
-// cpus threads, when -shards doesn't say (hack/tile-check.sh,
-// TILE_TEST_SHARDS).
+// shardCount is how many shards a package of n tests gets on cpus CPUs
+// (the ones this process may use: taskset counts) when -shards doesn't say
+// (hack/tile-check.sh, TILE_TEST_SHARDS): one per CPU, at most maxShards;
+// with -race one per four CPUs.
+//
+// Measured on the agent template (1,298 tests; about 150 s of CPU in 378 s
+// of mostly waiting, whatever the split): one shard per CPU keeps a third
+// of the CPUs busy on average. On 4 CPUs 4 shards ran in 100 s; 8, 16 and
+// 24 shards (55, 35, 33 s) kept 2.2–3.5 of the 4 busy and each run failed
+// tests that assume their goroutines run within a few seconds (six
+// different ones) — tests that fail only when starved are worth fixing,
+// but a tile-check that starves them is red for nothing. On 192 threads
+// 8, 16, 24, 32, 48 shards ran in 49, 25, 19, 12, 9 s: at 48 the longest
+// test (8.4 s) is the bound. -race multiplies the CPU a test takes.
 func shardCount(n, cpus int, race bool) int {
-	k := 16
+	k := cpus
 	if race {
-		k = min(k, max(2, cpus))
+		k = cpus / 4
 	}
-	return max(1, min(k, n))
+	return max(1, min(k, maxShards, n))
 }
+
+// maxShards caps a package's shards (shardCount).
+const maxShards = 48
 
 func tileTestMain(args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("check tiletest", flag.ContinueOnError)
@@ -345,7 +359,7 @@ func (tf *tileFlags) shards(out io.Writer, p *goPkg, bin, test2json string, k in
 			how = "by name where a test has no recorded time"
 		}
 	}
-	fmt.Fprintf(out, "%s: %d tests in %s of one test binary (%s)\n", p.ImportPath, len(names), plural(len(parts), "shard"), how)
+	fmt.Fprintf(out, "%s: %s in %s of one test binary (%s)\n", p.ImportPath, plural(len(names), "test"), plural(len(parts), "shard"), how)
 	var ivs []*invocation
 	for i, part := range parts {
 		re := tf.run

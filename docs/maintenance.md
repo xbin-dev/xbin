@@ -823,12 +823,16 @@ stay byte for byte what it was.
   shard passes only when each of its tests reported there; a failure prints
   that shard's output and the command that runs it again
   (`TILE_TEST_SHARDS=1 TILE_TEST_FLAGS='-run ^(…)$' hack/tile-check.sh
-  agent`). `TILE_TEST_FLAGS` takes go test's flags (`-run` narrows the
-  lists; any flag it can't give a shard runs plain `go test`), and
-  `TILE_TEST_SHARDS` the shard count. No result caching: every run runs
-  every test. Since the shards are processes of one binary, a test that
-  passes only after another (package state it leaves) fails in some
-  shard — fix that state, never pin the test to a shard.
+  agent`). One shard per CPU the run may use (`taskset` counts), at most
+  48, one per four CPUs under `-race`: those tests mostly wait, and one
+  shard per CPU keeps a third of the CPUs busy — two per CPU starved
+  tests that assume their goroutines run within seconds (the measurements
+  are in `shardCount`'s comment). `TILE_TEST_FLAGS` takes go test's flags
+  (`-run` narrows the lists; any flag it can't give a shard runs plain `go
+  test`), and `TILE_TEST_SHARDS` the shard count. No result caching:
+  every run runs every test. Since the shards are processes of one binary,
+  a test that passes only after another (package state it leaves) fails in
+  some shard — fix that state, never pin the test to a shard.
 - `internal/builtins` `TestBuiltinManifestsAndRoleGuards`: every shipped
   manifest parses with xbind's JSONC reader, and every role a backend
   guards with `sdk.Role` / `RoleFunc` is declared under `expose.roles`

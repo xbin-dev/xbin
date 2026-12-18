@@ -403,7 +403,7 @@ func (g *gotestRun) report(r *pkgRun) {
 	var elapsed float64
 	for _, x := range all {
 		// a part that names its tests passes only when each of them ran
-		// there and nothing else did (unfinished)
+		// there and nothing else did (unfinished, strays)
 		if x.result != "fail" && len(x.unfinished())+len(x.strays()) > 0 {
 			x.result = "fail"
 		}
