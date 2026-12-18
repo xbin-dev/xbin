@@ -216,6 +216,25 @@ export class CacheLedger {
       gap: r.gap, exact: false };
   }
 
+  /**
+   * The calls worth a mark, in call order: the misses and the breaks at a
+   * part or the envelope read so far, and the drops not yet read (their
+   * guess). Kept until the index or the verdicts change.
+   */
+  notable() {
+    const key = `${this.n}:${this.verdicts.size}`;
+    if (this._notableKey === key) return this._notable;
+    const out = [];
+    for (let n = 1; n <= this.n; n++) {
+      if (this.kind[n] !== K.drop && !this.verdicts.has(n)) continue;
+      const v = this.verdict(n);
+      if (v.kind === 'miss' || v.kind === 'drop' || (v.kind === 'break' && (v.cause === 'part' || v.cause === 'envelope'))) out.push(v);
+    }
+    this._notableKey = key;
+    this._notable = out;
+    return out;
+  }
+
   /** Whether call n's verdict needs its recipes: a drop (a break by the model or a compaction the index names). */
   wants(n) {
     if (this.verdicts.has(n) || !this.readCall) return false;

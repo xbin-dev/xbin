@@ -10,16 +10,25 @@
  * person's messages), the tool calls (loops as one bracket), the events
  * (approvals as long as they waited, holds, retries, errors, switches,
  * caps), a dimension strip (out tokens, latency, cost, cached share,
- * held), the axis (calls, or time with idle gaps drawn short) and the
- * minimap. Wheel or +/− zooms, drag or the minimap pans, a click selects,
- * a double-click inspects, a right-click is the ref's menu.
+ * held, new input), the axis (calls, or time with idle gaps drawn short)
+ * and the minimap. The prompt cache over every column (graph-main.js): the
+ * cached part muted under a line, new input at full colour, a miss's and a
+ * break's spans striped, a mark above each (model/cache.js reads the
+ * verdicts in the background). Wheel or +/− zooms, drag or the minimap
+ * pans, a click selects, a double-click inspects, a right-click is the
+ * ref's menu. The token axis has its own scale (kit revision 4): Taller,
+ * Shorter and Fit height, Shift+wheel around the pointer (a plain wheel
+ * over the axis's gutter too), Shift+↑ Shift+↓ and h, a drag on the gutter
+ * (a double-click there fits); taller than the view, a drag pans it.
  */
 import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { styleTag, GROUP_TOKENS } from './css.js';
 import { buildModel, layoutLanes, laneAt } from './graph-model.js';
 import { drawFrame, miniProfile, dimMax, DIM_NAMES, dimLabel } from './graph-draw.js';
+import { axisTop } from './graph-main.js';
 import { GROUPS } from '../model/index.js';
-import { tok, dur, usd, pct, stepWords, refParts, kindWords, GROUP_WORDS, clock } from '../words.js';
+import { ledgerOf } from '../model/cache.js';
+import { tok, dur, usd, pct, stepWords, refParts, kindWords, GROUP_WORDS, clock, CACHE_WORDS, cacheCause } from '../words.js';
 
 const GUTTER = 92;
 const CSS = `
@@ -38,6 +47,14 @@ canvas.grab { cursor: grabbing; }
 .legend span { display: inline-flex; align-items: center; gap: 5px; }
 .legend .hatch { width: 14px; height: 10px; border: 1px solid var(--bx-border-strong);
   background: repeating-linear-gradient(135deg, var(--bx-muted) 0 2px, transparent 2px 5px); }
+.legend .cs { position: relative; overflow: hidden; width: 12px; height: 14px; background: var(--bx-term-blue); }
+.legend .cs::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; border-top: 2px solid var(--bx-text); background: var(--bx-bg); opacity: .6; }
+.legend .ms { background: repeating-linear-gradient(45deg, var(--bx-warn) 0 3px, var(--bx-bg) 3px 6px); }
+.legend .lo { background: repeating-linear-gradient(-45deg, var(--bx-danger) 0 3px, var(--bx-bg) 3px 6px); }
+.legend svg { flex: none; }
+.legend .lt { display: none; }
+@media (max-width: 700px) { .legend .lt { display: inline-flex; } .legend:not(.open) > span:not(.lt) { display: none; } }
+canvas.ns { cursor: ns-resize; }
 `;
 
 export function mount(el, api) {
@@ -49,6 +66,7 @@ export function mount(el, api) {
     mode: 'calls', log: false, dim: 'out', view: { u0: 0, k: 1 }, fitted: false,
     M: null, lanes: [], W: 0, H: 0, dpr: 1, C: null, F: null, pattern: null, mini: null, dimMax: 1,
     hover: null, hoverX: null, dirty: true, raf: 0, frames: [], drag: null, recipes: new Map(), want: new Set(), loading: 0,
+    vz: { k: 1, v0: 0 }, cache: null, cacheRun: null, pat: null,
   };
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -72,6 +90,18 @@ export function mount(el, api) {
     pc.strokeStyle = S.C.bg; pc.lineWidth = 1.6; pc.globalAlpha = 0.6;
     pc.beginPath(); pc.moveTo(-1, 7); pc.lineTo(7, -1); pc.moveTo(5, 7); pc.lineTo(7, 5); pc.moveTo(-1, 1); pc.lineTo(1, -1); pc.stroke();
     S.pattern = ctx.createPattern(p, 'repeat');
+    // a miss's span: caution stripes of the warn colour; what a break sent again: the danger colour's, the other way
+    const stripes = (fg, dir) => {
+      const q = canvas.ownerDocument.createElement('canvas');
+      q.width = 8; q.height = 8;
+      const c = q.getContext('2d');
+      c.fillStyle = S.C.bg; c.fillRect(0, 0, 8, 8);
+      c.strokeStyle = fg; c.lineWidth = 3; c.beginPath();
+      for (const o of [-8, 0, 8]) { if (dir > 0) { c.moveTo(o, 8); c.lineTo(o + 8, 0); } else { c.moveTo(o, 0); c.lineTo(o + 8, 8); } }
+      c.stroke();
+      return ctx.createPattern(q, 'repeat');
+    };
+    S.pat = { cached: S.pattern, miss: stripes(S.C.warn, 1), lost: stripes(S.C.danger, -1) };
     paintLegend();
   }
 
@@ -83,10 +113,54 @@ export function mount(el, api) {
     S.M = buildModel(api, { mode: S.mode });
     S.dimMax = dimMax(api.calls, S.dim);
     S.mini = null;
+    startCache();
     if (!old || keepFit) fit(); else clampView();
     S.dirty = true;
     schedule();
   }
+  /** The cache's verdicts: the ledger's rows at once, the drops' two requests read in the background after the first paint. */
+  let cacheTimer = 0, cacheEmit = 0;
+  function startCache() {
+    const L = ledgerOf(api.dbg);
+    S.cache = L;
+    if (!L || !L.readCall || S.cacheRun?.n === L.n) return;
+    S.cacheRun?.stop();
+    S.cacheRun = { n: L.n, stop() {} };
+    clearTimeout(cacheTimer);
+    cacheTimer = setTimeout(() => {
+      const told = () => { S.dirty = true; schedule(); if (!cacheEmit) cacheEmit = setTimeout(() => { cacheEmit = 0; api.dbg?.emit?.('cache'); }, 250); };
+      const r = L.readSuspects(told, { yield: () => new Promise((res) => setTimeout(res, 0)) });
+      S.cacheRun = { n: L.n, stop: r.stop, done: r.done };
+      r.done.then(told);
+    }, 300);
+  }
+
+  // ---- the token axis's own scale: k the magnification, v0 the view's bottom as a share of the axis ----
+  const mainLane = () => S.lanes.find((l) => l.id === 'main');
+  const kvMax = () => Math.min(500, Math.max(1, (S.M?.calls.count ? axisTop(S.M) : 1) / 256)); // at most: 256 tokens over the lane
+  function vclamp() { const v = S.vz; v.k = Math.min(kvMax(), Math.max(1, v.k)); v.v0 = Math.max(0, Math.min(1 - 1 / v.k, v.v0)); }
+  function vzoomAt(f, y) {
+    const l = mainLane();
+    if (!l) return;
+    const base = l.y + l.h - 2, span = base - (l.y + 16), v = S.vz;
+    const yy = Math.min(base, Math.max(l.y + 16, y ?? base));
+    const at = v.v0 + (base - yy) / (v.k * span);
+    v.k *= f; vclamp();
+    v.v0 = at - (base - yy) / (v.k * span); vclamp();
+    S.dirty = true; schedule(); paintBar();
+  }
+  function vpanBy(dy) { const l = mainLane(); if (!l) return; S.vz.v0 += dy / (S.vz.k * Math.max(1, l.h - 18)); vclamp(); S.dirty = true; schedule(); }
+  function vfit() { S.vz = { k: 1, v0: 0 }; S.dirty = true; schedule(); paintBar(); }
+  /** Where Taller and Shorter zoom around: the top of the current call's stack, else the lane's middle. */
+  function vpivot() {
+    const l = mainLane();
+    if (!l) return null;
+    const n = api.current();
+    if (n && S.G?.Yl && S.M?.calls.count) return Math.min(l.y + l.h - 2, Math.max(l.y + 16, S.G.Yl(S.M.calls.num('in', n))));
+    return l.y + l.h / 2;
+  }
+  const inAxis = (x, y) => { const l = mainLane(); return !!l && x < GUTTER && y >= l.y && y < l.y + l.h; };
+
   function fit() {
     if (!S.M) return;
     S.view = { u0: 0, k: Math.max(1e-6, plotW() / S.M.x.total) };
@@ -135,7 +209,7 @@ export function mount(el, api) {
     const cur = api.current();
     const G = {
       ctx, W: S.W, H: S.H, C: S.C, F: S.F, M: S.M, lanes: S.lanes, plot: { x0: GUTTER, w: plotW() }, view: S.view, u1: S.view.u0 + plotW() / S.view.k,
-      opts: { log: S.log, dim: S.dim }, pattern: S.pattern, recipes: S.recipes, search: api.dbg?.search?.mask || null, findings: api.findings(),
+      opts: { log: S.log, dim: S.dim }, pattern: S.pattern, pat: S.pat, cache: S.cache, vz: S.vz, recipes: S.recipes, search: api.dbg?.search?.mask || null, findings: api.findings(),
       overview: ov, sel: api.selection(), cur, selCmp: k === 'cmp' ? id : null, selPart: k === 'part' ? id : null, selRun: k === 'run' ? id : null,
       hoverX: S.hoverX, miniProfile: S.mini, dimMax: S.dimMax, band: bandOf(k, id), kindColor: (kd) => { const def = api.kind(kd); return def ? api.color(def.token) : null; },
     };
@@ -171,7 +245,7 @@ export function mount(el, api) {
       const next = async () => {
         while (i < todo.length) {
           const n = todo[i++];
-          try { S.recipes.set(n, await api.whole(n)); } catch { /* drawn by group */ }
+          try { S.recipes.set(n, await api.whole(n)); S.cache?.read(n); } catch { /* drawn by group */ }
           S.want.delete(n);
           S.dirty = true; schedule();
         }
@@ -218,13 +292,16 @@ export function mount(el, api) {
     const x = e.clientX - r.left, y = e.clientY - r.top;
     if (S.drag) {
       if (S.drag.mini) { miniTo(x); return; }
+      if (S.drag.axis) { vzoomAt(Math.exp((S.drag.y - e.clientY) * 0.01), S.drag.at); S.drag.y = e.clientY; return; } // up: taller
       const dx = e.clientX - S.drag.x;
-      if (Math.abs(dx) > 3) S.drag.moved = true;
+      if (Math.abs(dx) > 3 || Math.abs(e.clientY - S.drag.y0) > 3) S.drag.moved = true;
       S.view.u0 = S.drag.u0 - dx / S.view.k;
       clampView();
+      if (S.vz.k > 1) { vpanBy(e.clientY - S.drag.y); S.drag.y = e.clientY; }
       S.dirty = true; schedule();
       return;
     }
+    canvas.classList.toggle('ns', inAxis(x, y));
     S.hoverX = x >= GUTTER ? x : null;
     S.hover = hitAt(x, y);
     S.dirty = true; schedule();
@@ -238,15 +315,16 @@ export function mount(el, api) {
     const lane = laneAt(S.lanes, y);
     canvas.setPointerCapture(e.pointerId);
     if (lane?.id === 'mini') { S.drag = { mini: true }; miniTo(x); return; }
-    S.drag = { x: e.clientX, u0: S.view.u0, moved: false, hit: hitAt(x, y) };
+    if (inAxis(x, y)) { S.drag = { axis: true, y: e.clientY, at: y }; return; } // the axis's gutter: drag up taller, down shorter
+    S.drag = { x: e.clientX, y: e.clientY, y0: e.clientY, u0: S.view.u0, moved: false, hit: hitAt(x, y) };
     canvas.classList.add('grab');
   });
   const endDrag = () => {
     const d = S.drag;
     S.drag = null;
     canvas.classList.remove('grab');
-    if (d && !d.moved && !d.mini && d.hit?.ref) {
-      if (d.hit.kind === 'part' && d.hit.n) { api.dbg.cur = d.hit.n; api.dbg._lastCall = d.hit.n; }
+    if (d && !d.moved && !d.mini && !d.axis && d.hit?.ref) {
+      if (d.hit.n && refParts(d.hit.ref)[0] === 'part') { api.dbg.cur = d.hit.n; api.dbg._lastCall = d.hit.n; }
       api.select(d.hit.ref);
     }
   };
@@ -254,8 +332,9 @@ export function mount(el, api) {
   canvas.addEventListener('pointercancel', () => { S.drag = null; canvas.classList.remove('grab'); });
   canvas.addEventListener('dblclick', (e) => {
     const r = canvas.getBoundingClientRect();
+    if (inAxis(e.clientX - r.left, e.clientY - r.top)) { vfit(); return; }
     const h = hitAt(e.clientX - r.left, e.clientY - r.top);
-    if (h?.ref) { api.select(h.ref); api.show('inspector'); }
+    if (h?.ref) { if (h.n && refParts(h.ref)[0] === 'part') { api.dbg.cur = h.n; api.dbg._lastCall = h.n; } api.select(h.ref); api.show('inspector'); }
     else if (h?.kind === 'mini' || h?.kind === 'axis') { fit(); S.dirty = true; schedule(); }
   });
   canvas.addEventListener('contextmenu', (e) => {
@@ -263,15 +342,18 @@ export function mount(el, api) {
     const h = hitAt(e.clientX - r.left, e.clientY - r.top);
     if (!h?.ref) return;
     e.preventDefault();
-    if (h.kind === 'part' && h.n) { api.dbg.cur = h.n; api.dbg._lastCall = h.n; }
-    api.menu(h.ref, e, h.kind === 'call' ? [{ label: 'Zoom to this call', run: () => centerOn((S.M.x.u0(h.n) + S.M.x.u1(h.n)) / 2, Math.max(S.view.k, 40)) }] : []);
+    if (h.n && refParts(h.ref)[0] === 'part') { api.dbg.cur = h.n; api.dbg._lastCall = h.n; }
+    const zoom = { label: 'Zoom to this call', run: () => centerOn((S.M.x.u0(h.n) + S.M.x.u1(h.n)) / 2, Math.max(S.view.k, 40)) };
+    const inspect = h.kind === 'cache' ? [{ label: h.item.kind === 'break' && h.item.part ? 'Show where the cache broke in the request' : 'Show the request', run: () => { api.select(h.ref); api.show('inspector'); } }, zoom] : [];
+    api.menu(h.ref, e, h.kind === 'call' ? [zoom] : inspect);
   });
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left;
     const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX, dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-    if (e.shiftKey && !dx) { panBy(-dy); return; }
+    // Shift+wheel: the token axis, around the pointer (a browser may turn a shifted wheel sideways: either delta); a plain wheel over the axis's gutter too
+    if (e.shiftKey || inAxis(x, e.clientY - r.top)) { vzoomAt(Math.exp(-(Math.abs(dy) >= Math.abs(dx) ? dy : dx) * 0.0025), e.clientY - r.top); return; }
     if (Math.abs(dx) > Math.abs(dy)) { panBy(-dx); return; }
     zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0025)), Math.max(GUTTER, x));
   }, { passive: false });
@@ -279,14 +361,18 @@ export function mount(el, api) {
     const u = ((x - GUTTER) / plotW()) * S.M.x.total;
     centerOn(u);
   }
-  /** The graph's own keys (the canvas's, and the app's while the graph is in view): + − 0 t l. */
+  /** The graph's own keys (the canvas's, and the app's while the graph is in view): + − 0 t l, Shift+↑ Shift+↓ h; ↑ ↓ on the canvas pan a tall stack. */
   function key(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || !S.M) return false;
+    const up = e.key === 'ArrowUp', down = e.key === 'ArrowDown';
+    if (e.shiftKey && (up || down)) { vzoomAt(up ? 1.5 : 1 / 1.5, vpivot()); e.preventDefault(); e.stopPropagation(); return true; }
+    if (e.key === 'h') { vfit(); e.preventDefault(); e.stopPropagation(); return true; }
+    if ((up || down) && e.currentTarget === canvas && S.vz.k > 1) { vpanBy(up ? 40 : -40); e.preventDefault(); e.stopPropagation(); return true; }
     const mid = GUTTER + plotW() / 2;
     const cx = api.current() ? Math.min(GUTTER + plotW(), Math.max(GUTTER, GUTTER + (S.M.x.u0(api.current()) - S.view.u0) * S.view.k)) : mid;
     if (e.key === '+' || e.key === '=') { zoomAt(1.6, cx); e.preventDefault(); e.stopPropagation(); }
     else if (e.key === '-' || e.key === '_') { zoomAt(1 / 1.6, cx); e.preventDefault(); e.stopPropagation(); }
-    else if (e.key === '0') { fit(); S.dirty = true; schedule(); e.preventDefault(); e.stopPropagation(); }
+    else if (e.key === '0') { fit(); S.vz = { k: 1, v0: 0 }; S.dirty = true; schedule(); paintBar(); e.preventDefault(); e.stopPropagation(); }
     else if (e.key === 't') { setMode(S.mode === 'calls' ? 'time' : 'calls'); e.preventDefault(); e.stopPropagation(); }
     else if (e.key === 'l') { S.log = !S.log; S.dirty = true; schedule(); paintBar(); e.preventDefault(); e.stopPropagation(); }
     else return false;
@@ -301,22 +387,44 @@ export function mount(el, api) {
     if (!t) { tip.hidden = true; return; }
     render(t, tip);
     tip.hidden = false;
+    S.tipX = x; S.tipY = y;
     const w = tip.offsetWidth, hh = tip.offsetHeight;
     tip.style.left = `${Math.min(S.W - w - 4, x + 14)}px`;
     tip.style.top = `${Math.max(4, Math.min(S.H - hh - 4, y + 14))}px`;
   }
   const row = (k, v) => html`<div class="r"><span>${k}</span><span>${v}</span></div>`;
+  /** A call's cache in words: the provider's counts, and the verdict (read on hover when it is only the index's guess). */
+  function cacheRows(n, h) {
+    const c = S.M.calls, inn = c.num('in', n), cached = c.num('cached', n);
+    const L = S.cache;
+    let v = L?.verdict(n);
+    if (v && !v.exact && L.readCall && v.prev && v.kind !== 'other') L.read(n).then(() => { if (S.hover === h) showTip(h, S.tipX, S.tipY); });
+    const partWords = v?.part ? `${kindWords(v.partKind)}${api.parts.meta(v.part) ? ` (${api.provLabel(api.parts.meta(v.part))})` : ''}` : '';
+    return html`${cached >= 0 ? html`${row('cached', `${tok(cached)}, ${pct(inn > 0 ? cached / inn : 0)}: read from the provider's cache`)}${row('new input', `${tok(Math.max(0, inn - cached))}: sent and billed in full`)}`
+      : row('cached', 'not known: the provider did not say')}
+      ${v?.exact && v.prev && v.kind !== 'other' ? row('could be cached', `${tok(v.could)}: call ${v.prev} sent it unchanged (estimated)`) : nothing}
+      ${v?.kind === 'drop' ? row('cache', `read much less than call ${v.prev} sent: reading the two requests…`) : nothing}
+      ${v?.kind === 'miss' ? row('cache miss', `${tok(v.missed)} missed; ${cacheCause(v)}`) : nothing}
+      ${v?.kind === 'break' && (v.cause === 'part' || v.cause === 'envelope') ? row('cache break', `${cacheCause(v, partWords)}; ${tok(v.lost)} sent again in full`) : nothing}
+      ${v?.kind === 'break' && (v.cause === 'compaction' || v.cause === 'model') ? row('cache break', cacheCause(v)) : nothing}`;
+  }
   function tipOf(h) {
     const M = S.M, c = M.calls;
     switch (h.kind) {
+      case 'cache': {
+        const v = h.item;
+        const what = v.kind === 'miss' ? 'Cache miss' : v.kind === 'break' ? 'Cache break' : 'Read much less from the cache';
+        return html`<b>${what} at call ${v.n}</b>${row('in', tok(c.num('in', v.n)))}${cacheRows(v.n, h)}
+          <div style="margin-top:4px">${v.kind === 'break' && v.part ? 'Click: the request, at the part where it broke.' : 'Click: select the call; double-click: its request.'}</div>`;
+      }
       case 'call': {
         const n = h.n;
-        const inn = c.num('in', n), cached = c.num('cached', n);
+        const inn = c.num('in', n);
         const gs = M.hasGroups ? GROUPS.map((g) => [g, g === 'other' ? -1 : c.group(g, n)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5) : [];
         const flags = ['retry', 'held', 'attempts', 'compacted', 'reconstructed', 'switched', 'cut'].filter((f) => c.flag(n, f));
         return html`<b>Call ${n}</b>
           ${row('run', `${c.str('run', n)} ${c.str('purpose', n)}`)}${row('model', c.str('model', n))}
-          ${row('in', `${tok(inn)}${cached >= 0 ? `, ${pct(inn > 0 ? cached / inn : 0)} cached` : ''}`)}${row('out', tok(c.num('out', n)))}
+          ${row('in', tok(inn))}${cacheRows(n, h)}${row('out', tok(c.num('out', n)))}
           ${row('took', dur(c.num('ms', n)))}${row('cost', usd(c.num('cost', n) >= 0 ? c.num('cost', n) / 1e6 : null))}
           ${c.str('status', n) !== 'ok' ? row('status', c.str('status', n)) : nothing}${flags.length ? row('flags', flags.join(', ')) : nothing}
           ${gs.length ? html`<div class="gs">${gs.map(([g, v]) => html`<i class="sw" style="background:var(${GROUP_TOKENS[g]})"></i><span>${GROUP_WORDS[g]}</span><span>${tok(v)}</span>`)}</div>` : nothing}`;
@@ -371,9 +479,14 @@ export function mount(el, api) {
         ${DIM_NAMES.map((d) => html`<option value=${d} ?selected=${d === S.dim}>${dimLabel(d)}</option>`)}
       </select>` : nothing}
       <span class="sp"></span>
-      <button class="ib" title="Zoom out (−)" aria-label="Zoom out" @click=${() => zoomAt(1 / 1.6, GUTTER + plotW() / 2)}><bx-icon name="minus"></bx-icon></button>
-      <button class="ib" title="Zoom in (+)" aria-label="Zoom in" @click=${() => zoomAt(1.6, GUTTER + plotW() / 2)}><bx-icon name="plus"></bx-icon></button>
-      <button class="ib" title="Fit the whole trajectory (0)" @click=${() => { fit(); S.dirty = true; schedule(); }}>Fit</button>
+      <span class="lbl">Width</span>
+      <button class="ib" title="Narrower: zoom out (−; the wheel)" aria-label="Zoom out" @click=${() => zoomAt(1 / 1.6, GUTTER + plotW() / 2)}><bx-icon name="minus"></bx-icon></button>
+      <button class="ib" title="Wider: zoom in (+; the wheel)" aria-label="Zoom in" @click=${() => zoomAt(1.6, GUTTER + plotW() / 2)}><bx-icon name="plus"></bx-icon></button>
+      <button class="ib" title="Fit the whole trajectory, both ways (0)" @click=${() => { fit(); S.vz = { k: 1, v0: 0 }; S.dirty = true; schedule(); paintBar(); }}>Fit</button>
+      ${api.calls.count ? html`<span class="lbl">Height</span>
+      <button class="ib" data-vz="shorter" title="Shorter: the token axis (Shift+↓; Shift+wheel)" aria-label="Shorter" ?disabled=${S.vz.k <= 1} @click=${() => vzoomAt(1 / 1.5, vpivot())}><bx-icon name="minus"></bx-icon></button>
+      <button class="ib" data-vz="taller" title="Taller: the token axis (Shift+↑; Shift+wheel, or drag the axis up)" aria-label="Taller" @click=${() => vzoomAt(1.5, vpivot())}><bx-icon name="plus"></bx-icon></button>
+      <button class="ib" data-vz="fit" title="Fit the height (h; double-click the axis)" aria-pressed=${S.vz.k > 1 ? 'false' : 'true'} @click=${() => vfit()}>${S.vz.k > 1.001 ? `×${S.vz.k < 10 ? S.vz.k.toFixed(1) : Math.round(S.vz.k)}` : 'Fit'}</button>` : nothing}
       ${api.current() ? html`<button class="ib" title="Zoom to the selected call" @click=${() => { const n = api.current(); centerOn((S.M.x.u0(n) + S.M.x.u1(n)) / 2, Math.max(S.view.k, 48)); }}>Zoom to call ${api.current()}</button>` : nothing}`, bar);
   }
   function paintLegend() {
@@ -383,8 +496,13 @@ export function mount(el, api) {
         <span><i class="sw" style="background:var(--bx-warn)"></i>a wait, a hold</span>`, legend);
       return;
     }
-    render(html`${GROUPS.map((g) => html`<span><i class="sw" style="background:var(${GROUP_TOKENS[g]})"></i>${GROUP_WORDS[g]}</span>`)}
-      <span><i class="sw" style="background:var(--bx-muted)"></i>cached prefix (a column's left edge)</span>
+    const open = legend.classList.contains('open');
+    render(html`<span class="lt"><button class="ib" aria-expanded=${open ? 'true' : 'false'} title="What each colour and mark is" @click=${() => { legend.classList.toggle('open'); paintLegend(); }}>${open ? 'Hide the legend' : 'Legend'}</button></span>
+      ${GROUPS.map((g) => html`<span><i class="sw" style="background:var(${GROUP_TOKENS[g]})"></i>${GROUP_WORDS[g]}</span>`)}
+      <span title=${`${CACHE_WORDS.cached}; ${CACHE_WORDS.fresh}; no line: ${CACHE_WORDS.unknown}`}><i class="sw cs"></i>cached: muted, under the line; new input above it, full colour</span>
+      <span title=${`${CACHE_WORDS.miss}. ${CACHE_WORDS.missed}`}><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill="var(--bx-warn)"></circle></svg><i class="sw ms"></i>cache miss: could have been cached</span>
+      <span title=${CACHE_WORDS.break}><svg width="10" height="10" aria-hidden="true"><path d="M5 0l5 5-5 5-5-5z" fill="var(--bx-danger)"></path></svg><i class="sw lo"></i>cache break: sent again after the change</span>
+      <span title="The provider read much less than the call before sent: its two requests are being read to tell a break from a miss"><svg width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4" fill="none" stroke="var(--bx-muted)" stroke-width="1.5"></circle></svg>being read</span>
       <span><i class="sw" style="background:var(--bx-muted);opacity:.4"></i>faint: a call for something else (the summariser, the titler)</span>
       <span><i class="sw" style="background:var(--bx-warn)"></i>compaction</span>
       <span><i class="sw" style="background:var(--bx-danger)"></i>error, cap</span>
@@ -465,7 +583,7 @@ export function mount(el, api) {
     update() { rebuild(); },
     focus() { canvas.focus({ preventScroll: true }); },
     key,
-    destroy() { ro.disconnect(); for (const f of offs) f(); cancelAnimationFrame(S.raf); clearTimeout(wantTimer); },
+    destroy() { ro.disconnect(); for (const f of offs) f(); cancelAnimationFrame(S.raf); clearTimeout(wantTimer); clearTimeout(cacheTimer); clearTimeout(cacheEmit); S.cacheRun?.stop(); },
     /** For the UI harness: the frame times, and hands on the view. */
     test() {
       const f = S.frames.slice();
@@ -475,6 +593,12 @@ export function mount(el, api) {
         k: S.view.k, u0: S.view.u0, total: S.M?.x.total, axis: S.M?.x.mode || S.mode, lanes: S.lanes.map((l) => l.id), reps: S.G?.reps, hits: S.G?.hits.length,
         folds: S.M?.x.folds.length, clusters: S.M?.clusters.length, subs: S.M?.subs.length, sessions: S.M?.sessions.length, recipes: S.recipes.size,
         W: S.W, H: S.H, fitted: S.fitted, laneMs: S.G?.laneMs,
+        vz: { ...S.vz }, main: (() => { const l = mainLane(); return l ? { y: l.y, h: l.h } : null; })(), gutter: GUTTER,
+        cache: S.cache ? { notable: S.cache.notable().map((v) => ({ n: v.n, kind: v.kind, cause: v.cause, exact: v.exact, part: v.part })), totals: S.cache.totals(), reading: !!S.cacheRun?.done } : null,
+        /** Call n's column as drawn: its x span and the y of its top (in), of the cache's line (cached) and of what could have been cached. */
+        colOf(n) { const Y = S.G?.Yl, c = S.M?.calls; if (!Y || !c) return null; const x = GUTTER + (S.M.x.u0(n) - S.view.u0) * S.view.k, v = S.cache?.verdict(n);
+          return { x0: x, x1: GUTTER + (S.M.x.u1(n) - S.view.u0) * S.view.k, yIn: Y(c.num('in', n)), yCached: c.num('cached', n) >= 0 ? Y(c.num('cached', n)) : null, yCould: v?.exact ? Y(v.could) : null, base: Y.base, top: Y.top, kind: v?.kind }; },
+        vzoom(f, y) { vzoomAt(f, y); }, vfit() { vfit(); }, vpan(dy) { vpanBy(dy); },
         reset() { S.frames.length = 0; },
         drawNow() { S.dirty = true; frame(); return S.frames[S.frames.length - 1]; },
         pan(dx) { panBy(dx); }, zoom(f, x) { zoomAt(f, x ?? GUTTER + plotW() / 2); }, fit() { fit(); S.dirty = true; schedule(); },

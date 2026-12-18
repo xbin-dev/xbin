@@ -12,9 +12,11 @@ import { GROUP_TOKENS } from './css.js';
 import { markedText, marksOf, selectionIn } from './text.js';
 import { groupOf } from '../model/index.js';
 import { attribute } from '../model/attribution.js';
+import { ledgerOf } from '../model/cache.js';
 import { tok, bytes, kindWords, GROUP_WORDS, provWords } from '../words.js';
 
 const ROW = 26;
+const BOUND = 22; // a boundary of the prompt cache above a row (D366)
 const FIRST = 8000; // units of a part's text shown when it opens
 
 export const PARTS_CSS = `
@@ -36,6 +38,10 @@ export const PARTS_CSS = `
 .pr .n1 { width: 52px; flex: none; text-align: right; font-variant-numeric: tabular-nums; }
 .pr .n2 { width: 64px; flex: none; text-align: right; font-variant-numeric: tabular-nums; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .pr .cz { width: 50px; flex: none; color: var(--bx-subtle); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.pr .cz.missed { color: var(--bx-warn); } .pr .cz.new { color: var(--bx-text); }
+.pr .cb { height: ${BOUND - 2}px; margin-top: 2px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 58px; border-top: 2px solid var(--bx-text); background: var(--bx-panel-2);
+  color: var(--bx-text); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pr .cb.miss { border-top-color: var(--bx-warn); } .pr .cb.break { border-top-color: var(--bx-danger); }
 .pr.lit .ln { color: var(--bx-subtle); cursor: default; }
 .pr .box { padding: 4px 10px 8px 58px; }
 .pr .box pre { max-height: 300px; overflow: auto; }
@@ -55,6 +61,7 @@ export class PartsTab {
     this.filter = { group: '', lits: false, q: '' };
     this.limit = new Map(); // h → units shown
     this.off = new Float64Array(1);
+    this.bnd = new Map(); // row → the cache's boundaries above it
     this.width = 600;
     this.whyAt = null;
     this._raf = 0;
@@ -70,6 +77,10 @@ export class PartsTab {
     this.call = call;
     if (!same) { this.exp.clear(); this.focus = -1; this.whyAt = null; }
     this.att = call ? attribute(call, { top: 0 }) : null;
+    // the cache's verdict on this call (model/cache.js): where it ends, what was sent before unchanged, where a break is
+    if (!same) this.cv = null;
+    const L = call ? ledgerOf(this.api.dbg) : null;
+    if (L?.readCall && call) L.read(call.n).then((v) => { if (this.call?.n === call.n && v?.exact) { this.cv = v; this.layout(); this.later(); } });
     this.computeRows();
     if (part) this.reveal(part);
     else if (!same) { const pl = this.el.querySelector('.pl'); if (pl) pl.scrollTop = 0; }
@@ -96,14 +107,40 @@ export class PartsTab {
     this.layout();
   }
 
-  /** Row heights: a line each; an open part its text box too. */
+  /** The cache's boundaries over the shown rows: row k → [{text, tone}] (the first shown row at or past each boundary's entry). */
+  bounds() {
+    const out = new Map();
+    const at = this.att, v = this.cv, len = this.call?.request?.recipe?.length || 0;
+    if (!at || at.cached === null || !len) return out;
+    const list = [];
+    const could = v && v.at >= 0 ? v.at : v ? len : -1;
+    if (at.cachedUpTo > 0 && at.cachedUpTo < len) {
+      list.push([at.cachedUpTo, v?.kind === 'miss' && could > at.cachedUpTo
+        ? `The cache ends here (the provider's count; on the parts, estimated). Below, to entry ${could}: sent before unchanged, not read from the cache`
+        : 'The cache ends here: above, read from the provider\'s cache (its count; on the parts, estimated); below, new input', v?.kind === 'miss' ? 'miss' : '']);
+    } else if (at.cachedUpTo === 0) list.push([0, 'Nothing was read from the cache: every entry is new input', v?.kind === 'miss' ? 'miss' : '']);
+    if (v?.kind === 'break' && v.at >= 0 && v.cause !== 'model') list.push([v.at, `The prompt changed here (a cache break): everything below is new input${v.at === at.cachedUpTo ? ', and the cache ends here' : ''}`, 'break']);
+    else if (v?.kind === 'miss' && could > at.cachedUpTo && could < len) list.push([could, `The call before (${v.prev}) sent the same up to here`, 'miss']);
+    for (const [i, text, tone] of list) {
+      const k = this.rows.findIndex((r) => r >= i);
+      if (k < 0) continue;
+      const l = out.get(k) || [];
+      if (tone === 'break' && i === at.cachedUpTo) l.length = 0; // one line where both are
+      l.push({ text, tone });
+      out.set(k, l);
+    }
+    return out;
+  }
+
+  /** Row heights: a line each; an open part its text box too; a cache boundary above its row. */
   layout() {
     const n = this.rows.length;
     const off = new Float64Array(n + 1);
+    this.bnd = this.bounds();
     const cpl = Math.max(20, Math.floor((this.width - 90) / 7.6));
     for (let k = 0; k < n; k++) {
       const i = this.rows[k];
-      let h = ROW;
+      let h = ROW + (this.bnd.get(k)?.length || 0) * BOUND;
       if (this.exp.has(i)) {
         const e = this.call.request.recipe[i];
         const t = this.api.parts.text(e.h).slice(0, this.limit.get(e.h) || FIRST);
@@ -187,10 +224,11 @@ export class PartsTab {
     const q = api.dbg?.search?.q || '';
     const cites = api.dbg?.cites;
     const f = this.filter;
+    const bnd = (k) => (this.bnd.get(k) || []).map((b) => html`<div class="cb ${b.tone}" data-cache-bound=${b.tone || 'end'} title=${b.text}>${b.text}</div>`);
     const row = (k) => {
       const i = this.rows[k], e = recipe[i], y = this.off[k], h = this.off[k + 1] - y;
       if ('lit' in e) {
-        return html`<div class="pr lit" style="top:${y}px;height:${h}px"><div class="ln"><span class="ix">${i}</span><span class="k">JSON</span><span class="tx">${e.lit.slice(0, 200)}</span><span class="n2">${bytes(e.lit.length)}</span></div></div>`;
+        return html`<div class="pr lit" style="top:${y}px;height:${h}px">${bnd(k)}<div class="ln"><span class="ix">${i}</span><span class="k">JSON</span><span class="tx">${e.lit.slice(0, 200)}</span><span class="n2">${bytes(e.lit.length)}</span></div></div>`;
       }
       const m = api.parts.meta(e.h);
       const text = api.parts.text(e.h);
@@ -198,14 +236,17 @@ export class PartsTab {
       const on = selRef === `part:${e.h}`;
       const ex = this.exp.has(i);
       const cached = cachedUpTo >= 0 && i < cachedUpTo;
+      const cv = this.cv, missed = !cached && cachedUpTo >= 0 && cv?.kind === 'miss' && i < (cv.at >= 0 ? cv.at : recipe.length);
+      const cword = cachedUpTo < 0 ? '' : cached ? 'cached' : missed ? 'missed' : 'new';
       const lim = this.limit.get(e.h) || FIRST;
       const marks = ex ? marksOf(text.slice(0, lim), { cites: cites?.get(e.h), range: range && range.h === e.h ? range : null, q }) : [];
       return html`<div class="pr ${on ? 'on' : ''} ${k === this.focus ? 'f' : ''}" style="top:${y}px;height:${h}px" data-h=${e.h} data-i=${i}>
+        ${bnd(k)}
         <div class="ln" @click=${() => this.toggle(k)} @contextmenu=${(ev) => { api.dbg.cur = call.n; api.menu(`part:${e.h}`, ev); }} title=${`${kindWords(e.kind)}: ${tok(e.tokens)} tokens, ${bytes(e.len)}, from byte ${e.at}`}>
           <span class="ix">${i}</span><i class="sw" style="background:var(${GROUP_TOKENS[g]})"></i><span class="k">${kindWords(e.kind)}</span>
           <span class="pv">${m ? api.provLabel(m) : m === null ? 'not held by the source' : ''}</span>
           <span class="tx">${m?.enc === 'b64' ? `[image ${m.blob?.mime || ''} ${bytes(m.blob?.size ?? m.bytes)}]` : text.slice(0, 160).replace(/\s+/g, ' ')}</span>
-          <span class="n1">${tok(e.tokens)}</span><span class="n2">${bytes(e.len)}</span><span class="cz">${cached ? 'cached' : ''}</span>
+          <span class="n1">${tok(e.tokens)}</span><span class="n2">${bytes(e.len)}</span><span class="cz ${cword}" title=${cword === 'cached' ? 'read from the provider\'s cache' : cword === 'missed' ? 'sent before unchanged, not read from the cache' : cword === 'new' ? 'new input: sent and billed in full' : ''}>${cword}</span>
         </div>
         ${ex ? html`<div class="box">
           ${m?.enc === 'b64' ? html`<div class="m">An image: ${m.blob?.mime} ${bytes(m.blob?.size ?? m.bytes)}${m.blob?.gone ? ', no longer stored' : ''}. Its bytes are base64 in the request.</div>`

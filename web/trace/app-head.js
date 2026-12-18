@@ -5,7 +5,8 @@
  * the loading and error layouts, the keys, the context menu.
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
-import { tok, usd, dur, pct, truthOf, stepWords, refParts } from './words.js';
+import { tok, usd, dur, pct, truthOf, stepWords, refParts, CACHE_WORDS } from './words.js';
+import { ledgerOf } from './model/cache.js';
 
 const fact = (k, v, small, title, cls = '') => html`<div class="fact ${cls}" title=${title || nothing}><span class="k">${k}</span><span class="v">${v}${small ? html`<small>${small}</small>` : nothing}</span></div>`;
 
@@ -19,6 +20,10 @@ export function topBar(app) {
   // the event log alone (the source's word, or the host's: DbgCtx.truth): what xbind saw over ACP
   const tr = truthOf(h.truth === 'unknown' && (h.source === 'acp' || app.host?.truth === 'acp') ? 'acp' : h.truth, h.notes);
   const cachedShare = t.cached !== null && t.in > 0 ? t.cached / t.in : -1;
+  // the prompt cache over the trajectory (model/cache.js): new input exact, missed and sent again after a break estimated
+  const fresh = t.cached !== null ? Math.max(0, t.in - t.cached) : null;
+  const ct = d.calls.count && t.cached !== null ? ledgerOf(d)?.totals() : null;
+  const lost = ct ? [ct.misses ? `${tok(ct.missed)} missed` : '', ct.breaks ? `${tok(ct.lost)} after ${ct.breaks === 1 ? 'a break' : `${ct.breaks} breaks`}` : ''].filter(Boolean).join(', ') || (ct.unread ? 'reading the drops' : 'no miss') : '';
   const wall = (h.t1 ?? (h.t0 + (d.calls.count ? d.calls.num('at', d.calls.count) + d.calls.num('ms', d.calls.count) : 0))) - h.t0;
   let timer = 0;
   const onInput = (e) => { clearTimeout(timer); const v = e.target.value; timer = setTimeout(() => d.find(v), 300); };
@@ -33,6 +38,8 @@ export function topBar(app) {
     <div class="facts">
       ${fact('Calls', t.calls.toLocaleString('en-US'), t.attempts > t.calls ? `${t.attempts - t.calls} resent` : '', 'model calls; resent: attempts beyond one a call')}
       ${fact('Tokens in', tok(t.in), cachedShare >= 0 ? `${pct(cachedShare)} cached` : 'cache not known', 'prompt tokens, the provider\'s count; cached: read from its cache')}
+      ${fresh !== null ? html`<div class="fact" data-cache title=${`${CACHE_WORDS.fresh}. ${CACHE_WORDS.missed} (a miss: ${CACHE_WORDS.miss.replace(/^cache miss: /, '')}); after a break: sent again because the prompt changed at a part. Missed and after a break are estimated from the requests' parts.`}>
+        <span class="k">New input</span><span class="v">${tok(fresh)}${lost ? html`<small class=${ct?.misses || ct?.breaks ? 'warn' : ''}>${lost}</small>` : nothing}</span></div>` : nothing}
       ${fact('Out', tok(t.out), t.reasoning ? `${tok(t.reasoning)} reasoning` : '', 'completion tokens, reasoning included')}
       ${fact('Cost', usd(t.cost), '', t.cost === null ? 'not known' : 'US dollars: the provider\'s word, else the workspace\'s price table')}
       ${fact('Wall time', dur(wall), '', 'from its start to its end (or the last call)', 'x')}
@@ -150,7 +157,7 @@ const KEYS = [
   ['← →', 'previous or next call of the same run (Alt: of any run)'], ['Shift+← →', 'previous or next turn'], ['PageUp PageDown', 'previous or next turn'],
   ['[ ]', 'previous or next compaction'], ['n N', 'next or previous finding'], ['Home End', 'first or last call'], ['Enter', 'inspect the call\'s request'],
   ['g', 'graph'], ['p', 'prompts'], ['i', 'request'], ['f', 'findings'], ['a', 'analyses'], ['/', 'search the requests'],
-  ['+ − 0', 'graph: zoom in, out, to fit'], ['t', 'graph: calls or time on the axis'], ['↑ ↓', 'request: previous or next part; Enter opens it'],
+  ['+ − 0', 'graph: zoom in, out, fit both ways'], ['Shift+↑ Shift+↓', 'graph: taller, shorter (Shift+wheel too)'], ['h', 'graph: fit the height'], ['t', 'graph: calls or time on the axis'], ['↑ ↓', 'request: previous or next part; Enter opens it'],
   ['Escape', 'close a menu or this list'], ['?', 'this list'],
 ];
 export function keysView(app) {
