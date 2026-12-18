@@ -457,20 +457,81 @@ func (e *realEnv) rcStatus(person, id string) string {
 	return o.Session.Status
 }
 
-// rcEvents is session id's whole log, page by page (a real model's streamed
-// turn is tens of thousands of events; one page held the first 5000).
+// rcEvents is session id's whole log, read as the Agent tab reads it
+// (D371): newest page first, then each older one (?before=) back to the
+// session's first event — from the live route while the session lives, and
+// from its history entry's kept log once it has ended (run4: the workspace
+// agent ended 38a's tile agent seconds after its turn, and the live route's
+// replay gave only its last message).
 func (e *realEnv) rcEvents(person, id string) []xaEvent {
-	var all []xaEvent
-	since := uint64(0)
-	for {
-		var o struct{ Events []xaEvent }
-		e.d.Must(e.t, "GET", fmt.Sprintf("/api/xbin/term/sessions/%s/events?since=%d&limit=5000", id, since), nil, 200, e.as(person)...).Decode(e.t, &o)
-		if len(o.Events) == 0 || o.Events[len(o.Events)-1].Seq <= since {
-			return all
-		}
-		all = append(all, o.Events...)
-		since = o.Events[len(o.Events)-1].Seq
+	evs, _ := e.rcLog(person, id)
+	return evs
+}
+
+// rcLogRead is how a whole-log read went: where from, and whether any page
+// said events before it are not there (truncatedBy) or carried a gap.
+type rcLogRead struct {
+	ended     bool
+	pages     int
+	truncated string // its truncatedBy ("" none)
+	gaps      int
+}
+
+func (e *realEnv) rcLog(person, id string) ([]xaEvent, rcLogRead) {
+	var rd rcLogRead
+	base := "/api/xbin/term/sessions/" + id + "/events"
+	var live struct{ Session struct{ Status string } }
+	if r := e.d.Call(e.t, "GET", "/api/xbin/term/sessions/"+id, nil, e.as(person)...); r.Status != 200 {
+		rd.ended = true
+	} else if r.Decode(e.t, &live); live.Session.Status == "exited" {
+		rd.ended = true
 	}
+	if rd.ended {
+		base = "/api/xbin/agent/history/" + id + "/events"
+		e.rcHistoryOf(person, id)
+	}
+	var all []xaEvent
+	q := "?limit=2000"
+	for rd.pages < 500 {
+		var pg struct {
+			Events      []xaEvent
+			HasOlder    bool
+			NextBefore  uint64
+			Truncated   bool
+			TruncatedBy string
+		}
+		r := e.d.Call(e.t, "GET", base+q, nil, e.as(person)...)
+		if r.Status != 200 {
+			e.t.Logf("the log of %s (%s): %d %s", id, base, r.Status, r)
+			break
+		}
+		r.Decode(e.t, &pg)
+		rd.pages++
+		for _, ev := range pg.Events {
+			if ev.Type == "gap" {
+				rd.gaps++
+			}
+		}
+		all = append(append([]xaEvent{}, pg.Events...), all...)
+		if pg.Truncated && pg.TruncatedBy != "" {
+			rd.truncated = pg.TruncatedBy
+		}
+		if !pg.HasOlder || pg.NextBefore == 0 {
+			break
+		}
+		q = fmt.Sprintf("?before=%d&limit=2000", pg.NextBefore)
+	}
+	return all, rd
+}
+
+// rcHistoryOf waits for an ended session's history entry: xbind writes it
+// as the session goes, a moment after its end answers (the run's read can
+// come first: the workspace agent ends a tile agent seconds before it).
+func (e *realEnv) rcHistoryOf(person, id string) {
+	xbindtest.Eventually(e.t, time.Minute, "the history entry of "+id, func() (bool, string) {
+		r := e.d.Call(e.t, "GET", "/api/xbin/agent/history/"+id+"/events?limit=1", nil, e.as(person)...)
+		return r.Status == 200, r.String()
+	})
 }
 
 // freshPage gives a conversation a new page credential, as the page's own
@@ -579,7 +640,13 @@ func (e *realEnv) rcAnswerAll(person, id, kind string) int {
 func (e *realEnv) rcSearch(person, id, q string) (hits, calls int) {
 	base := "/api/xbin/term/sessions/" + id + "/trace"
 	var head struct{ Totals struct{ Calls int } }
-	if r := e.d.Call(e.t, "GET", base+"/head", nil, e.as(person)...); r.Status == 200 {
+	r := e.d.Call(e.t, "GET", base+"/head", nil, e.as(person)...)
+	if r.Status != 200 { // an ended session's trace is its history entry's
+		e.rcHistoryOf(person, id)
+		base = "/api/xbin/agent/history/" + id + "/trace"
+		r = e.d.Call(e.t, "GET", base+"/head", nil, e.as(person)...)
+	}
+	if r.Status == 200 {
 		r.Decode(e.t, &head)
 	} else {
 		e.t.Logf("the trace of %s: %d %s", id, r.Status, r)

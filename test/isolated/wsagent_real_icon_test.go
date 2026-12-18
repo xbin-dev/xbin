@@ -217,12 +217,18 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 		time.Sleep(2 * time.Second)
 	}
 	t.Logf("%s: the tile agents at rest after %s, %d model calls, %d permission answers", id, time.Since(began).Round(time.Second), e.usage().Requests-before.Requests, answers)
+	ev.main = main.ID
 	product["a tile agent started on the new tile"] = main.ID != ""
 	if main.ID == "" {
 		return grade()
 	}
+	if rcRehearse() { // as the real workspace agent did (run3, run4): the session ends before the read — its kept log is read
+		d.Call(t, "DELETE", "/api/xbin/term/sessions/"+main.ID, nil, e.as(person)...)
+		e.rcHistoryOf(person, main.ID)
+	}
 	keepEvidence() // before the workspace agent hears of the end: it may end the sessions, and nothing below may lose it
 	product["its tile agent is xbin Agent"] = main.Provider == "xbin"
+	product["D371: the tile agent's whole log comes back, from its brief, with no gap (as the Agent tab scrolls it)"] = ev.d371 == ""
 	if ev.quota { // the run's own limit stopped the work: neither the model's nor the product's result
 		product["the tile agent's turn ended by itself (not on the run's connector quota: raise --quota)"] = false
 		return grade()
@@ -269,6 +275,8 @@ type rcIconEvidence struct {
 		Design              []struct{ Rule, Message string }
 	}
 	subs, drawers []string // its sub-agents; who wrote icon.svg
+	main          string   // the tile agent's session
+	d371          string   // "" its whole log came back from its brief, no gap; else what did not
 }
 
 // rcKeepIcon keeps the tile agents' transcripts and who wrote icon.svg
@@ -277,16 +285,36 @@ type rcIconEvidence struct {
 // live, before anything else runs.
 func (e *realEnv) rcKeepIcon(t *testing.T, id, person, tile string, ev *rcIconEvidence) {
 	drew := map[string]bool{}
+	// the tile's sessions, live or ended (an ended one is in its history: the workspace agent may have ended it)
+	sessions := map[string]rcSessionRow{}
 	for _, s := range e.rcSessions(person) {
-		if s.Cwd != tile && s.Parent == "" {
-			continue
+		if s.Cwd == tile || s.Parent != "" {
+			sessions[s.ID] = s
 		}
+	}
+	var hist []struct{ ID, Provider, Parent string }
+	e.d.Must(t, "GET", "/api/xbin/agent/history?cwd="+tile, nil, 200, e.as(person)...).Decode(t, &hist)
+	for _, h := range hist {
+		if _, ok := sessions[h.ID]; !ok {
+			parent := h.Parent
+			if parent == "" && h.ID != ev.main {
+				parent = "?" // an ended session on the tile that is not the tile agent: its sub-agent
+			}
+			sessions[h.ID] = rcSessionRow{ID: h.ID, Cwd: tile, Provider: h.Provider, Parent: parent}
+		}
+	}
+	for _, s := range sessions {
 		who := "the tile agent"
 		if s.Parent != "" {
 			who = "a sub-agent (" + s.Provider + ")"
 			ev.subs = append(ev.subs, s.ID)
 		}
-		evs := e.rcEvents(person, s.ID)
+		evs, rd := e.rcLog(person, s.ID)
+		if s.ID == ev.main {
+			ev.d371 = rcWholeLog(evs, rd)
+			t.Logf("%s: the tile agent's log, read as the Agent tab reads it (%s, %d pages, %d events): %s", id,
+				map[bool]string{true: "ended: its kept log", false: "live"}[rd.ended], rd.pages, len(evs), map[bool]string{true: "whole, from its brief", false: ev.d371}[ev.d371 == ""])
+		}
 		ev.quota = ev.quota || rcQuotaStop(evs)
 		e.keep(fmt.Sprintf("transcripts/s%s-tile-%s.md", id, s.ID), rcTranscript(fmt.Sprintf("%s — %s's %s %s on %s (parent %q)", id, person, who, s.ID, s.Cwd, s.Parent), evs))
 		for _, x := range evs {
@@ -322,6 +350,35 @@ func (e *realEnv) rcKeepIcon(t *testing.T, id, person, tile string, ev *rcIconEv
 	for _, row := range rows {
 		ev.iconOwn = ev.iconOwn || row.Path == tile && row.IconOwn
 	}
+}
+
+// rcWholeLog is "" when a session's log came back whole (D371: "scrolling
+// up ends at the session's first event"): its first message is the brief
+// it was started with, no page said older events are missing, no gap, and
+// the seqs only grow. Else what was not.
+func rcWholeLog(evs []xaEvent, rd rcLogRead) string {
+	switch {
+	case len(evs) == 0:
+		return "no events"
+	case rd.truncated != "":
+		return "its oldest page says older events are not there (truncatedBy " + rd.truncated + ")"
+	case rd.gaps > 0:
+		return fmt.Sprintf("%d gap event(s)", rd.gaps)
+	}
+	for i := 1; i < len(evs); i++ {
+		if evs[i].Seq <= evs[i-1].Seq {
+			return fmt.Sprintf("seq %d after %d", evs[i].Seq, evs[i-1].Seq)
+		}
+	}
+	for _, x := range evs {
+		if x.Type == "message.delta" {
+			if s, _ := x.Data["text"].(string); x.Data["role"] == "user" && strings.Contains(s, "This is a piece of work in this tile") {
+				return ""
+			}
+			return "its first message is not the brief it was started with"
+		}
+	}
+	return "no message at all"
 }
 
 // rcWritesIcon says whether a tool call wrote icon.svg: a write or edit of
