@@ -143,7 +143,8 @@ export class BxAgentPermits extends LitElement {
         // the adapter's hint (an xbind that lists it): a request to refuse by default starts unticked in a group, with its words
         description: typeof meta.description === 'string' ? meta.description : '', defaultToNo: !!meta.defaultToNo };
     });
-    return html`${this._blocks.map((b) => {
+    const inGroup = new Set(permGroup(this._blocks).lines.slice(1).map((b) => b.pid)); // drawn in the first one's approval: no line of their own here
+    return html`${this._blocks.filter((b) => !inGroup.has(b.pid)).map((b) => {
       const tool = b.tool;
       try { return permView(b, ctx); } catch (e) { // a card the kit can't draw is still a request: its title, and the way to the tile's window
         return html`<div class="err" data-undrawn>${tool.title || 'A permission request'} — open the tile's window to answer it.</div>`;
