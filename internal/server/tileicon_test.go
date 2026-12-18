@@ -502,3 +502,26 @@ func TestTileIconDesign(t *testing.T) {
 		t.Fatal("a tile with no icon file has no brief")
 	}
 }
+
+// covers D369 — the line the door's instructions carry at a session's
+// start on a tile without a usable icon of its own: the fallback's letter
+// and the rule (a sub-agent draws it with the brief); nothing for a tile
+// with an icon or for no tile.
+func TestIconNote(t *testing.T) {
+	s := iconWorkspace(t)
+	for tile, want := range map[string]string{
+		"apps/a":     "",
+		"apps/b":     "",
+		"apps/none":  "This tile has no icon of its own yet: the shell shows a grey plate with the letter N, which reads as not finished. " + IconRule,
+		"apps/bad":   "This tile has no usable icon (icon.png: icon.png is 255×255",
+		"apps/ghost": "",
+	} {
+		got := s.IconNote(tile)
+		if want == "" && got != "" || want != "" && !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %q", tile, got)
+		}
+		if want != "" && (!strings.Contains(got, "sub-agent") || !strings.Contains(got, "/docs/tile-icon-brief.md") || strings.Contains(got, "\n")) {
+			t.Errorf("%s: %q", tile, got)
+		}
+	}
+}

@@ -65,6 +65,12 @@ func (f *fake) mcpTurn(text string) {
 		f.say("mcp: no servers")
 		return
 	}
+	if tool == mcpInstructions { // mcp-instructions: what each server's instructions say
+		for _, s := range servers {
+			f.say(mcpClient(s, tool, nil, 0))
+		}
+		return
+	}
 	for i, s := range servers {
 		if tool == "" {
 			f.say(mcpClient(s, tool, json.RawMessage(args), cancelAfter))
@@ -93,6 +99,10 @@ func (f *fake) mcpTurn(text string) {
 
 // mcpTextMax is how much of a tool's text the script says.
 const mcpTextMax = 4000
+
+// mcpInstructions is the mcp-instructions script's "tool": no call, the
+// server's instructions said instead.
+const mcpInstructions = "-instructions"
 
 // mcpClient runs one server through a client's first calls and says what
 // they answered: "mcp <name>: server=<its name> protocol=<rev>
@@ -160,6 +170,13 @@ func mcpClient(s acp.MCPServer, tool string, args json.RawMessage, cancelAfter t
 		strings.Join(names, ","), len(init.Instructions))
 	if tool == "" {
 		return said
+	}
+	if tool == mcpInstructions {
+		in := init.Instructions
+		if len(in) > mcpTextMax {
+			in = in[:mcpTextMax]
+		}
+		return "mcp " + s.Name + ": instructions: " + in
 	}
 	var res struct {
 		Content []struct {

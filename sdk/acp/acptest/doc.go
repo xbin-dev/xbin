@@ -20,6 +20,9 @@
 //	            a chunk a server: "mcp <name>: server=<its name> protocol=<rev>
 //	            tools=<a,b> instructions=<n> | <tool>: [error ]<text>" (its
 //	            first 4000 bytes; "mcp: no servers" when it has none)
+//	mcp-instructions  the same client's first calls, and a chunk a server:
+//	            "mcp <name>: instructions: <its instructions>" (the first
+//	            4000 bytes) — what the server tells an agent at its start
 //	mcp-cancel <ms> <tool> <json>  the same, its tools/call cancelled <ms>
 //	            after it was sent (notifications/cancelled): "| <tool>:
 //	            cancelled (no answer)", or "answered after cancel: …"

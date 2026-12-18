@@ -173,6 +173,41 @@ func (s *Server) TileIconBrief(tile string) any {
 	return out
 }
 
+// IconRule is what xbind tells a building agent about a tile without an
+// icon (D369) — the same words as the docs' "Every tile has an icon"
+// (docs/tile-icons.md), in one line.
+const IconRule = "A tile is not finished without icon.svg at its root: give the job to a sub-agent of your own — hand it the text of /docs/tile-icon-brief.md (xbin_docs reads it), the tile's title and one line on what the tile does — then check its work with `bx icon` until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step."
+
+// IconNote is the line the door's instructions carry at the start of an
+// agent session on tile when the tile has no usable icon of its own
+// (D369, agenttools.Registry.AddNote): "" when it has one, or when there
+// is no such tile. Read from what the listing knows: no drawing.
+func (s *Server) IconNote(tile string) string {
+	c, ok := s.Reg.Component(tile)
+	if !ok {
+		return ""
+	}
+	var st tileicon.State
+	if key, src, ok := s.iconSourceOf(c); ok {
+		if st = s.tileIcons().Lookup(key, src); st.Tag != "" {
+			return ""
+		}
+	}
+	why := "has no icon of its own yet"
+	if st.File != "" {
+		why = "has no usable icon (" + st.File + ": " + clipWords(st.Problem, 120) + ")"
+	}
+	return "This tile " + why + ": the shell shows a grey plate with the letter " + tileicon.FallbackChar(iconTitle(c)) +
+		", which reads as not finished. " + IconRule
+}
+
+func clipWords(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
+}
+
 // iconTile is the tile ?tile= names when the caller may see it; false
 // answers the caller exactly as for a tile that doesn't exist.
 func (s *Server) iconTile(r *http.Request) (*registry.Component, bool) {
