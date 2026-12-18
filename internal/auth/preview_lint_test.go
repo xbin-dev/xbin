@@ -70,6 +70,8 @@ var impersonatorUses = map[string]struct {
 	"internal/broker/agentlevel.go":               {1, "act: the person's own approval"},
 	"internal/broker/agentpolicy.go":              {1, "act"},
 	"internal/broker/changeset.go":                {1, "act: an admin approving a change set"},
+	"internal/broker/screenline.go":               {1, "act: a screen line is described for the person who would apply it (D362)"},
+	"internal/broker/screenline_apply.go":         {1, "act: a person's own screens are written as that person (D363)"},
 	"internal/broker/delegation.go":               {1, "act: a delegate is never a view of someone"},
 	"internal/broker/backup_partition_restore.go": {1, "act"},
 	"internal/broker/partitionconsent.go":         {1, "act"},
