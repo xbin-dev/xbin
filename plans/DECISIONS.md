@@ -6716,3 +6716,92 @@ here: cut from the old end, never reword.
   signatures; Codex's reasoning bound to an organisation). Where one does
   not, the menu must say "new conversation" for it: the owner's checklist
   is in the keep folder (signin-switch/real-account-checklist.md).
+
+- **D362 — The workspace agent makes and arranges screens, as lines of a plan** (2026-12-18).
+  The owner: "Can the workspace agent lay out screens / mobile screens? If
+  not give it the abilities". It could not: it read only the workspace
+  default and the org screens, as names and tile paths, and a person's own
+  screens — web and phone — live in their `layout` pref, which delegation
+  refuses. The design is the coordinator's; the owner has not confirmed it.
+  - **What it sees.** `/delegate/map`'s screens gain the person's own and,
+    for each screen, a `ref` (`me/<id>`, `org/<org>/<id>`, `default`), whose
+    it is, web or phone, its mode, its tiles in reading order, `others` (a
+    count of tiles on it the conversation may not see), `canEdit`, and — for
+    a Tiled and a phone screen — its arrangement in the layout language.
+    Text blocks are never sent. The person's switch "Let my agent see and
+    arrange my screens" (agentprefs `screens`, on by default) takes their
+    own screens out of the map and refuses a line on one; shared screens are
+    not the person's to hide. A delegate's `GET /screens` passed a Tiled
+    tree's leaves and a screen's blocks unfiltered: pruned and dropped now.
+  - **The layout language.** A tile, a row (side by side) or a column
+    (stacked) of layouts, each with a size relative to its siblings; for a
+    phone screen the cards in order with their span and rows. xbind owns the
+    geometry (`internal/screenlayout`): a Tiled screen's tree compiled
+    exactly and held to `tiling.js` by vectors Go writes and JavaScript
+    checks; the phone writer ported from `mobile-screens.js` and held to
+    `writerProblems`, sizes clamped to the tile's card range; on a Document,
+    Fixed or Canvas screen only which tiles — a tile that stays keeps its
+    place, a new one is placed by the mode.
+  - **Three plan-only kinds**, all "newer kinds" (`knows`): `screen.new`,
+    `screen.layout`, `screen.set` (name, icon, mode). A line on the person's
+    own screens is personal, starts ticked, and is applied by xbind into
+    the approver's own layout (D363) — only for the plan's own person, never
+    sent to an admin. An org's screen goes through `PUT /screens/org` as the
+    approver under the route's own rule (`orgScreenMay`, now the rule's one
+    home) at the revision the line was described at; the default is a
+    workspace admin's line. A line on a shared screen is warned, so it
+    starts unticked.
+  - **Tiles the conversation may not see or name** (`lineAgentRefusal`'s
+    per-tile rules) stay where they are and are a count — in the map, a dry
+    run, the line, before and after, the outline, a refusal and an inverse.
+  - **Undo**: `screen.set` the old values; `screen.layout` on a Tiled or a
+    phone screen when every tile was seen; otherwise by hand.
+  - Rejected: a `screen.delete` (the person closes a screen with one click);
+    a picture of the layout on the review (the line's outline says it; a
+    follow-up if wanted); arranging Document, Fixed and Canvas screens by
+    coordinates (the agent makes a screen Tiled when an arrangement is
+    asked for); naming hidden tiles in an inverse; a later line naming a
+    tile an earlier `tile.import` line makes (D291 refuses that for every
+    kind).
+
+- **D363 — xbind writes a person's own layout, and mends a save made in ignorance of it** (2026-12-18).
+  Until now only clients wrote the `layout` pref, whole and with no
+  revision. An approved line on the person's own screens (D362) is applied
+  by xbind: under the bucket's lock it describes the line again from the
+  layout as stored, writes that one screen only while it is what the review
+  showed, and publishes the `prefs` event with no writer id, so every open
+  client of the person reloads. It never changes `active` (D281).
+  - **Why mending.** A client that has not reloaded saves its whole stale
+    layout and would undo the line: a tab mid-edit, and above all an older
+    shell opening a plan's new tile on the current screen (D281) in the
+    moment of the Apply — the main path of "make a tile and put it on a
+    screen".
+  - **Who has seen a line** is decided by reads, not by what a save holds:
+    a client that fetched the person's layout after the line was applied has
+    seen it — by its writer id where the read carries `X-Prefs-Writer` (the
+    shell and the mobile editor from this release), else by its login
+    session or device (all tabs of that browser; counted only from 5 s
+    after the plan's apply ended, so another tab's read does not excuse an
+    older shell's save that was already on its way). The first design
+    judged by the save's content and was wrong: removing by hand the tile
+    the agent had just added made the screen "exactly as before", so the
+    tile came back.
+  - **The rule**, per remembered line, for a `PUT /prefs/layout` of that
+    person's own bucket: a client that has seen the line — its save stands
+    (without the screen: the person closed it, the line is forgotten). One
+    that has not: a screen the line made and the save lacks is added; a
+    screen that was there and the save lacks was closed (forgotten); a
+    screen exactly as before the line gets the line's result; anything else
+    within 60 s of the apply's end gets the result plus any tile only the
+    save has (the tile the shell just opened), and later stands, that
+    client then counting as having seen it. A save xbind changed is
+    published with no writer id, so the tab that wrote it reloads too.
+  - Lines are remembered in memory only: 32 a person, 24 h. An xbind
+    restart forgets them, and a stale tab then wins, as between two clients
+    today. Nothing else about `PUT /prefs` changes: no other key, no tile's
+    bucket, no other person's.
+  - Rejected: a revision on the layout pref (every client in the wild
+    writes it whole without one); a marker inside the screen for clients to
+    carry back (an edit path that drops it would turn a person's own edit
+    into a stale one); persisting the entries.
+

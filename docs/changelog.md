@@ -39,6 +39,29 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   for the turn's end on that screen (Cancel, Switch now); a sign-in that
   waits for your trust says it is answered on the web and opens the
   session there.
+- workspace agent: **it makes and arranges screens and phone screens**
+  (D362). It sees your own screens now, with their arrangement, and
+  proposes a new screen, a new arrangement, or a name, icon or mode as
+  lines of a plan (`screen.new`, `screen.layout`, `screen.set`): a line on
+  your own screens starts ticked — one click — and xbin applies it, so a
+  page you have open shows it; a line on an organisation's screen or the
+  workspace default is warned and starts unticked. On a Tiled screen and a
+  phone screen it arranges (what is beside what, how large); on a
+  Document, Fixed or Canvas screen it adds and removes tiles and the mode
+  places them. Tiles it may not see stay where they are and are never
+  named to it. "Let my agent see and arrange my screens" in its
+  Preferences turns it off for your own screens. A page or app from before
+  this shows such a line but can't tick it.
+- API: xbind now writes a person's own `layout` pref when they approve a
+  line on one of their screens, and mends a save of it made by a client
+  that had not read the layout since (D363): what a client must know is in
+  [protocol/workspace.md](/docs/protocol/workspace.md) §Screens a plan
+  writes — above all, send `X-Prefs-Writer` on the layout's read as on its
+  write. `/delegate/map` lists a person's own screens too, each screen with
+  its `ref`, mode, tiles, arrangement and a count of tiles left out; a
+  workspace agent's `GET /screens` no longer carries a Tiled tree's hidden
+  leaves or a screen's text blocks
+  ([protocol/delegation.md](/docs/protocol/delegation.md) §Screens).
 
 ## 2026-12-16
 
