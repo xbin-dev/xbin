@@ -113,6 +113,7 @@ function register(P) {
   P.adminDeleted = require('./passes/admindeleted').adminDeleted; // D351/D352 (phase 3): the admin console's Deleted tiles tab — live, the deep link, Restore and its ticked checklist, the archive sheet (Generate, the password in the body alone, the download), Postpone, Wipe now's red confirmation, Your partitions' Download my data; the wipe's routes stood in for until they merge (STANDIN lines)
   P.agentDanger = require('./passes/agentdanger').agentDanger; // D353: a plan's line that deletes or disables a tile — the danger frame (border, hazard bands), the headline, xbind's facts, never ticked, the path typed, the red button on the line and out of the Tab order until it matches, Decline the default and Enter's, a moved preview asked again, the results saying where it is restored, a disable through the step-up, the Needs-you row, docked widths, reduced motion; 1440×900, 2560×1440 at 1.5× and 390 px (faked; both themes)
   P.wsScreens = require('./passes/wsscreens').wsScreens; // D362, D363: a workspace agent's screen lines — the review's lines and outlines, one Apply, the screen shown and measured, a phone screen, an org's, an older page, the switch off, the stale saves
+  P.agentGroup = require('./passes/agentgroup').agentGroup; // several waiting requests as ONE approval in the Agent tab (chat kit KIT 9; the scripted agent's permset: unisolated)
 }
 
 module.exports = { register };

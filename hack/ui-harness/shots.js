@@ -850,7 +850,6 @@ PASSES.agentMoves = require('./passes/agentmoves').agentMoves; // AF: an un-shar
 PASSES.agentHosted = require('./passes/agenthosted').agentHosted; // B2d: non-secure (hosted) chats, HARNESS_ISOLATE=1 HARNESS_AGENT_PARTITION=1
 PASSES.agentHarness = require('./passes/agentharness').agentHarness; // D147: coding agents in the agent template (not under HARNESS_ISOLATE: its fake adapter is a host path)
 PASSES.agentSignins = require('./passes/agentsignins').agentSignins; // D179: saved sign-ins for coding agents (partitioned under HARNESS_AGENT_PARTITION=1)
-PASSES.agentGroup = require('./passes/agentgroup').agentGroup; // several waiting requests as ONE approval in the Agent tab (chat kit KIT 9; the scripted agent's permset: unisolated)
 require('./passes-more').register(PASSES); // D184 onwards: demoStills, appearance, … tiled, agentDocs (passes-more.js)
 
 (async () => {
