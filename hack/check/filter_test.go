@@ -201,3 +201,19 @@ func TestStoreSeed(t *testing.T) {
 		t.Error("seeded from nothing")
 	}
 }
+
+// A test whose subtests run in parallel costs its part from its run event
+// to its end, not the Elapsed go test gives it (without those subtests).
+func TestWallSecs(t *testing.T) {
+	at := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	ts := &testState{started: at}
+	if got := wallSecs(ts, testEvent{Time: at.Add(13 * time.Second), Elapsed: 10.2}); got != 13 {
+		t.Errorf("parallel subtests: %v, want 13", got)
+	}
+	if got := wallSecs(ts, testEvent{Time: at.Add(time.Second), Elapsed: 1.5}); got != 1.5 {
+		t.Errorf("Elapsed longer than the stamps: %v", got)
+	}
+	if got := wallSecs(&testState{}, testEvent{Elapsed: 2}); got != 2 {
+		t.Errorf("no run event: %v", got)
+	}
+}

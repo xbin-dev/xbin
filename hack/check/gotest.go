@@ -153,6 +153,7 @@ func (iv *invocation) repro(pkg string) string {
 // testEvent is a line of go test -json (cmd/test2json), with the build
 // events go test -json adds.
 type testEvent struct {
+	Time        time.Time
 	Action      string
 	Package     string
 	ImportPath  string
@@ -163,8 +164,21 @@ type testEvent struct {
 }
 
 type testState struct {
-	out    []string
-	result string
+	out     []string
+	result  string
+	started time.Time // its run event's, or its cont event's when it ran in parallel
+}
+
+// wallSecs is how long a top-level test held its process: from its run (or
+// cont) event to its end. A test whose subtests call t.Parallel reports an
+// Elapsed without them (they run after its function returned), and the
+// split deals by what a test costs its part.
+func wallSecs(ts *testState, ev testEvent) float64 {
+	secs := ev.Elapsed
+	if !ts.started.IsZero() && !ev.Time.IsZero() {
+		secs = max(secs, ev.Time.Sub(ts.started).Seconds())
+	}
+	return secs
 }
 
 // pkgRun is one package's result in one invocation.
@@ -302,12 +316,14 @@ func (g *gotestRun) run(iv *invocation) {
 			r.order = append(r.order, ev.Test)
 		}
 		switch ev.Action {
+		case "run", "cont": // a parallel test's time starts when it goes on, not while it waits paused
+			ts.started = ev.Time
 		case "output":
 			ts.out = append(ts.out, ev.Output)
 		case "pass", "fail", "skip":
 			ts.result = ev.Action
 			if !strings.Contains(ev.Test, "/") {
-				r.topTimes[ev.Test] = ev.Elapsed
+				r.topTimes[ev.Test] = wallSecs(ts, ev)
 				r.nTests++
 				if ev.Action == "fail" {
 					r.testFails++

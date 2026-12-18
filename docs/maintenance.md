@@ -672,6 +672,20 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
 - **`ResolveVaultMode`** is the one pure decision (passphrase → env
   unseal; `--insecure-vault`/`--no-auth` → plaintext; `--dev` → dev key;
   else sealed or locked), table-tested.
+- **An end-to-end test waits for the daemon, never for time.** The
+  in-process rig of the hold and tile-tool tests (`turnhold_e2e_test.go`,
+  `settle_e2e_test.go`) has `settle`: a barrier through the watcher's
+  event queue (`watch.Watcher.Sync`), then nothing under way and no step
+  counted across it in the watcher, the hold tracker and the runner
+  (their `Activity`), then a hub event the rig must receive. A count of
+  reloads or builds after it is a proof that none came: whatever a broken
+  hold would have driven has happened and been seen. A scripted step that
+  must last ("the turn runs while…") waits on a `gate` the test opens once
+  it saw what the step stood for. Cases share the daemon and run at once
+  on tiles of their own; one that touches what all share (the process's
+  environment, a workspace setting, the watcher's batches) runs alone,
+  first. What stays real time is a product timer under test (the door's
+  `wait_seconds`, the detached turn's 5 s quiet).
 
 ## Server helpers and durable writes
 
