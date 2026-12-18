@@ -288,6 +288,10 @@ start() {
   # (host) shells inherit: its scripted `claude` is what the Agent tab's
   # guided sign-in runs (D178; the agentTab pass). The demo set gets none
   # of the three (fake_env, above).
+  # HARNESS_MODEL_DUMP=1: every request the scripted model gets is kept in
+  # $HARNESS_DIR/model-requests (<n>-chat.json…): what an agent sent its
+  # model, which a pass reads (the isodump profile; wsScreens[agent])
+  [[ -n "${HARNESS_MODEL_DUMP:-}" ]] && fake_args+=(-dump "$HARNESS_DIR/model-requests")
   # (each pid in a file: stop() signals exactly these)
   (cd "$REPO" && { nohup bin/fakeopenai -addr "$FAKEOPENAI_ADDR" "${fake_args[@]}" > "$HARNESS_DIR/fakeopenai.log" 2>&1 < /dev/null &
     echo $! > "$HARNESS_DIR/fakeopenai.pid"; })

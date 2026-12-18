@@ -41,6 +41,8 @@ const PROFILES = {
   plain: { env: {} },
   // xbind --isolate on the rootfs: tile sandboxes, live backends in them
   iso: { env: { HARNESS_ISOLATE: '1' }, needs: ['rootfs', 'userns'] },
+  // …and every request the scripted model gets kept ($HARNESS_DIR/model-requests): what an agent sent its model
+  isodump: { env: { HARNESS_ISOLATE: '1', HARNESS_MODEL_DUMP: '1' }, needs: ['rootfs', 'userns'] },
   // …and apps/agent seeded partitioned (the template's default)
   isopart: { env: { HARNESS_ISOLATE: '1', HARNESS_AGENT_PARTITION: '1' }, needs: ['rootfs', 'userns'] },
   // the workspace's own scaffold copies (no --dev-overlay), on an xbind
@@ -153,7 +155,7 @@ const PASSES = {
   wsAgentPage: { on: ['iso'] },
   wsAgentLoad: { on: ['iso'] },
   importAgent: { on: ['iso'] },
-  wsScreens: { on: ['iso'], parts: { iso: ['made', 'org', 'old', 'stale'] } }, // D362, D363: screens a workspace agent's plan makes (the real holder: sandboxes)
+  wsScreens: { on: ['iso', 'isodump'], parts: { iso: ['made', 'org', 'old', 'stale'], isodump: ['agent'] } }, // D362, D363: screens a workspace agent's plan makes (the real holder: sandboxes)
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },

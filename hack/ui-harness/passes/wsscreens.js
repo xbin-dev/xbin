@@ -26,6 +26,18 @@
 //     Apply that doesn't name the kinds is refused. The person's switch off
 //     ("Let my agent see and arrange my screens"): the agent's map has none of
 //     their own screens and says why, and a line on one is refused.
+//   agent — (isodump: the model's requests kept) the whole way through the
+//     agent on the scripted model: the person asks in the dock; the model
+//     looks (screens) and proposes a tile.create and a screen.new naming the
+//     new tile and an existing one by NAME; the backend sends them as paths
+//     (the review's lines and outline say so); the card is in the
+//     conversation, the review in the dock's foot; Apply there; the shell
+//     shows the screen with the tile, not also opened on the screen the
+//     person was on; the decided text the backend sent the model carries the
+//     screen's ref, and its next message names it (a look by name). The
+//     switch off: the look the model got has none of the person's own
+//     screens and names the switch; a line on one comes back refused in
+//     words, and no plan is filed.
 //   stale — (D363 as revised: who has seen a line is decided by reads) a
 //     second tab held "editing" (a menu open) through the Apply saves its
 //     whole stale layout: the screen the plan made stays, as made, the tab's
@@ -81,8 +93,8 @@ async function admin(browser, width = 1280) {
   await W.nothingWaits(call);
   await openShell(page);
   await sh(page, (t) => t.usePersonalScreen());
-  await K.openDock(page);
-  return { ctx, page, call, agent: await K.asAgent('admin') };
+  const f = await K.openDock(page);
+  return { ctx, page, call, f, agent: await K.asAgent('admin') };
 }
 
 async function wsScreens(browser) {
@@ -97,6 +109,7 @@ async function wsScreens(browser) {
     if (!PART || PART === 'org') await org(browser, check);
     if (!PART || PART === 'old') await old(browser, check);
     if (!PART || PART === 'stale') await stale(browser, check);
+    if (!PART || PART === 'agent') await viaAgent(browser, check, skip);
   } finally {
     await W.putBackChecked(browser, found, check);
     done();
@@ -440,6 +453,102 @@ async function stale(browser, check) {
     await K.themes(page, (s) => keep(page, `ws-screens-race-${s}`));
   } finally {
     if (B) await B.close().catch(() => {});
+    await sh(page, (t) => t.flushSave()).catch(() => {});
+    await ctx.close();
+  }
+}
+
+// ---- agent: the whole way through the agent — the scripted model (hack/fakeopenai's "ws:" lines) looks at the screens and
+// proposes, its backend maps the names to paths and refs, the person applies in the dock's foot, the model is told ----
+const UPDATES = '[workspace updates — xbin and tile agents reporting, not your person]'; // (the backend's wsUpdatesHead)
+const SWITCH = 'Let my agent see and arrange my screens';
+/** sent(): what the agent's backend sent the model, request by request — each message's role and text (the isodump profile's dump). */
+function sent() {
+  const dir = path.join(path.dirname(OUT), 'model-requests');
+  if (!fs.existsSync(dir)) return [];
+  const text = (c) => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (p && (p.text || p.content)) || '').join('') : '');
+  return fs.readdirSync(dir).sort().map((n) => {
+    const b = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'));
+    return (b.messages || b.input || []).map((m) => ({ role: m.role || m.type || '', text: text(m.content !== undefined ? m.content : m.output) }));
+  });
+}
+/** the last request's tool results that start with `lead` (a look's answer as the model got it). */
+const toolResults = (lead) => { const rs = sent(); return rs.length ? rs[rs.length - 1].filter((m) => (m.role === 'tool' || m.role === 'function_call_output') && m.text.startsWith(lead)).map((m) => m.text) : []; };
+const doneRow = (f, after) => f.waitForFunction((a) => { const rows = [...document.querySelectorAll('.wsp-main .bxc-row[data-kind="assistant"]')].map((e) => e.textContent.replace(/\s+/g, ' ').trim());
+  const d = rows.filter((t) => t.startsWith('Done: ') && !a.includes(t)).pop(); return d || null; }, after, { timeout: 180000, polling: 250 }).then((h) => h.jsonValue());
+const doneRows = (f) => f.$$eval('.wsp-main .bxc-row[data-kind="assistant"]', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()).filter((t) => t.startsWith('Done: ')));
+
+async function viaAgent(browser, check, skip) {
+  if (!process.env.HARNESS_MODEL_DUMP) { skip('the agent part reads what the backend sent the model: the isodump profile (HARNESS_MODEL_DUMP=1)'); return; }
+  const { ctx, page, call, f, agent } = await admin(browser);
+  try {
+    const [board] = await ownTiles(call, ['board']);
+    const notes = `Notes ${stamp}`, notesPath = `apps/notes-${stamp}`, desk = `Desk ${stamp}`, boardName = `Board ${stamp}`;
+    // a tile is named by its title (its manifest's: POST /create writes none), as the agent's map lists it
+    fs.writeFileSync(path.join(process.env.WS, board, 'xbin.json'), JSON.stringify({ title: boardName }) + '\n');
+    await W.until(async () => ((((await agent('GET', '/delegate/map')).data || {}).tiles || []).find((t) => t.tile === board) || {}).title === boardName, `the map lists ${board} as "${boardName}"`, 30000, 250);
+    const was = await K.active(page);
+    // ---- 1. the person asks; the model looks at the screens, then proposes the tile and its screen, both by NAME ----
+    const PLAN = { title: 'A desk for the notes', changes: [
+      { kind: 'tile.create', args: { template: 'starter', name: notes }, why: 'the notes' },
+      { kind: 'screen.new', args: { name: desk, layout: { row: [{ tile: notes, size: 2 }, boardName] } }, why: 'the notes beside the board' }] };
+    const cards = () => f.$$eval('.wsc-req[data-kind="changeset"]', (els) => els.length);
+    const n0 = await cards(), d0 = await doneRows(f);
+    await f.fill(W.TA, `Make me a desk screen: new notes beside my board.\nws: screens {} ;; plan_propose ${JSON.stringify(PLAN)} ;; wait your person decided ;; screens ${JSON.stringify({ screen: desk })}`);
+    await f.press(W.TA, 'Enter');
+    // the plan's card — or the model's summary, when the plan never came (what each tool answered: throw with it)
+    const first = await f.waitForFunction((a) => document.querySelectorAll('.wsc-req[data-kind="changeset"]').length > a.n ? 'card'
+      : [...document.querySelectorAll('.wsp-main .bxc-row[data-kind="assistant"]')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()).filter((t) => t.startsWith('Done: ') && !a.d.includes(t)).pop() || null,
+    { n: n0, d: d0 }, { timeout: 180000, polling: 250 }).then((h) => h.jsonValue());
+    if (first !== 'card') {
+      const me = (((await agent('GET', '/delegate/map')).data || {}).tiles || []).find((t) => t.tile === board);
+      throw new Error(`no plan card: the model's summary was ${JSON.stringify(first).slice(0, 400)}; the map's ${board}: ${JSON.stringify(me)}`);
+    }
+    check(true, 'the plan\'s card is in the conversation');
+    const look = toolResults('Screens (ref, name, whose');
+    check(look.length === 1 && /me\//.test(look[0]) && !look[0].includes(SWITCH), `the screens look the model got lists the person's own screens (${(look[0] || '').split('\n').slice(0, 3).join(' / ')})`);
+
+    // ---- 2. the review where the input is (the dock's foot, D302); Apply there ----
+    await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`, { timeout: 30000 });
+    check(await page.evaluate(() => { const ft = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !!(ft && ft.shadowRoot.querySelector('bx-agent-changes')); }),
+      'the review is in the dock\'s foot, where the input is, once the turn ended (D302)');
+    const l1 = await K.lineOf(page, 1), l2 = await K.lineOf(page, 2), ol = (await K.outline(page, 2)).map((o) => o.text);
+    check(l1.startsWith(`Create the tile ${notesPath} from the template`) && l2 === `Add the screen “${desk}” to your screens: Tiled, 2 tiles`
+      && JSON.stringify(ol) === JSON.stringify(['Side by side:', `${notesPath} (size 2)`, board]) && (await K.ticks(page)) === '1+ 2+',
+      `the backend sent the names as paths: the new tile's, and the board's by its title (${l1} | ${l2} | ${ol.join(' / ')})`);
+    await page.locator(`${DLG} .item[data-n="2"] [data-after]`).scrollIntoViewIfNeeded();
+    await K.themes(page, (sc) => keep(page, `ws-screens-foot-review-${sc}`)); // (the review at the dock's width, where the input is: the screen line's outline)
+    const fw = followed(page);
+    const res = await K.apply(page, 'admin');
+    check(res.results === 'applied applied', `applied from the foot (${res.results})`);
+    await K.closed(page);
+    const cs = ((((await call('GET', '/delegate/changesets')).data || {}).changesets) || []).filter((c) => c.title === PLAN.title).pop() || {};
+    const ref = String(((((cs.items || [])[1]) || {}).out || {}).screen || ''), id = ref.replace(/^me\//, '');
+    await waitFor(page, (t, i) => t.activeScreen === i, id, { timeout: 30000, label: 'the shell shows the screen the plan made' });
+    await fw;
+    const sc = await K.screenOf(page, id), prev = await K.screenOf(page, was);
+    check(sc && sc.name === desk && JSON.stringify(sc.tiles.map((t) => t.path).sort()) === JSON.stringify([notesPath, board].sort()), `the shell shows "${desk}" with the new tile on it (${sc && sc.tiles.map((t) => t.path).join(',')})`);
+    check(prev && !prev.tiles.some((t) => t.path === notesPath), `the created tile is not also opened on the screen the person was on (${prev && prev.tiles.map((t) => t.path).join(',')})`);
+    await waitFor(page, (t, p) => !!t.query(`.ttile[data-path="${p}"]`), notesPath, { timeout: 30000, label: 'the new tile drawn on it' });
+
+    // ---- 3. the model is told the outcome — with the screen's ref — and its next message names the screen ----
+    const done = await doneRow(f, d0);
+    const told = sent().flat().filter((m) => m.role === 'user' && m.text.startsWith(UPDATES) && m.text.includes(`The screen is ${ref} `));
+    check(/^me\/[^/]+$/.test(ref) && told.length >= 1, `the decided text the backend sent the model carries the new screen's ref (${ref}: ${((told[0] || {}).text || '').replace(/\s+/g, ' ').slice(0, 260)})`);
+    const last = done.split(' | ').pop();
+    check(last.includes(desk) && last.includes(ref), `its next message names the screen, from a look at it by name (${last.slice(0, 200)})`);
+
+    // ---- 4. the person's switch off: the look has none of their own screens and names the switch; a line on one is refused ----
+    await call('PUT', '/agent/prefs', { screens: false });
+    const n1 = await cards(), sets1 = (((await call('GET', '/delegate/changesets')).data || {}).changesets || []).length;
+    const off = await W.say(f, `Put my board on a screen of its own.\nws: screens {} ;; plan_propose ${JSON.stringify({ title: 'Off', changes: [{ kind: 'screen.new', args: { name: `Off ${stamp}`, layout: [boardName] }, why: 'w' }] })}`, 180000);
+    const look2 = sent().pop().filter((m) => (m.role === 'tool' || m.role === 'function_call_output') && m.text.startsWith('Screens (ref, name, whose')).map((m) => m.text).pop() || '';
+    check(look2.includes(`Your person switched off "${SWITCH}"`) && !/(^|\n)- [^\n]*\bme\//.test(look2) && !look2.includes(desk),
+      `off: the screens look the model got has none of their own screens, and names the switch (${look2.replace(/\s+/g, ' ').slice(0, 300)})`);
+    check(/Nothing was proposed — xbin refused it: .*Let my agent see and arrange my screens/.test(off), `…and the plan with a line on their screen came back refused, in words (${off.slice(0, 300)})`);
+    check((await cards()) === n1 && (((await call('GET', '/delegate/changesets')).data || {}).changesets || []).length === sets1, 'no plan card, no plan filed');
+  } finally {
+    await call('PUT', '/agent/prefs', { screens: null }).catch(() => {});
     await sh(page, (t) => t.flushSave()).catch(() => {});
     await ctx.close();
   }
