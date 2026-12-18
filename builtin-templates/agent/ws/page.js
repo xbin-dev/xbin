@@ -26,6 +26,7 @@ import { blockOf, busy } from '../model/fold.js';
 import { ChatWindow } from '../chat-window.js';
 import { copyAnswer, copyText } from '../chat-copy.js';
 import { md } from '../chat-md.js';
+import { prettyBtn, onPrettyReady } from '../pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import * as dock from './dock.js';
 import { W, CHOICES, aboutOf, blankAt, summarisedLine, compactedFigures, compactedFrom, updateMarks, updateMark, agentOfLine } from './words.js';
 import { UPDATES } from './place.js';
@@ -209,7 +210,7 @@ function compactionLine(kb, d, say) {
       ${fold ? html` <button class="quiet wsp-sumb" aria-expanded=${open ? 'true' : 'false'} aria-controls=${'wsp-sum-' + id}
         @click=${() => ctx.setOpen(kb, 'summary', !open, false)}>${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)}</button>` : nothing}
       ${open && fold ? html`<div class="wsp-summary" id=${'wsp-sum-' + id} role="region" aria-label=${has ? 'the summary your agent works from' : 'the budget'}>
-        ${from ? html`<p class="wsp-from" data-from>${from}</p>` : nothing}${has ? html`<div class="bxc-md" .innerHTML=${md(sum.text)}></div>` : nothing}</div>` : nothing}</div></div>`;
+        ${from ? html`<p class="wsp-from" data-from>${from}</p>` : nothing}${has ? html`<div class="bxc-md" .innerHTML=${md(sum.text)}></div>${prettyBtn(() => sum.text, 'The summary your agent works from', 'quiet')}` : nothing}</div>` : nothing}</div></div>`;
 }
 // the context the backend answers back on the person's message (`context`; API.md §Workspace mode, "In fields")
 function contextOf(kb) {
@@ -366,6 +367,7 @@ function closePop(back = true) { S.pop = ''; S.ses.renaming = null; paint(); if 
 
 // ---- drawing ---------------------------------------------------------------------------------------
 
+onPrettyReady(() => paint()); // a summary's Show Pretty shows once this xbind is known to serve it (pretty-open.js)
 let painting = false;
 function paint() {
   if (!root || painting || held) return;

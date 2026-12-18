@@ -14,6 +14,7 @@
  * block (the kit draws it).
  */
 import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { toolView } from '/vendor/chat/cards.js';
@@ -127,7 +128,7 @@ export class BxAgentJobCard extends LitElement {
         ${j.next ? html`<span title=${full(j.next)}>next ${when(j.next)}</span>` : nothing}</div>
       <div class="acts">${proposed
         ? html`<button class="primary" data-enable ?disabled=${this._busy} @click=${() => this._enable()}>Enable</button>`
-        : nothing}</div>
+        : nothing}${j.prompt ? prettyLink(() => j.prompt, 'The job\'s prompt', '') : nothing}</div>
       <pre>${firstLines(j.prompt, 3)}</pre>
       <div class="who">${proposed ? 'It runs nothing until you enable it: then as a new xbin Agent session of yours on this tile at each due time, with nobody watching, on the workspace’s models. Its changes build when its turn ends.'
         : j.state === 'on' ? 'Enabled. It is in the tile’s Scheduled list, where you can change it, run it now or switch it off.' : 'Switched off. The tile’s Scheduled list switches it on again.'}</div>

@@ -13,7 +13,7 @@
 import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { lineDiff } from '/vendor/chat/tools.js';
 import { styleTag, GROUP_TOKENS } from './css.js';
-import { markedText, marksOf, selectionIn } from './text.js';
+import { markedText, marksOf, selectionIn, prettyBtn, diffSides } from './text.js';
 import { groupOf } from '../model/index.js';
 import { tok, pct, kindWords, refParts, provWords } from '../words.js';
 
@@ -137,6 +137,7 @@ export function mount(el, api) {
         ${m?.source?.sha256 ? html`<span class="chip mono" title=${m.source.sha256}>sha256 ${m.source.sha256.slice(0, 10)}</span>` : nothing}
         ${open ? html`<button class="ib" @click=${open}>Open ${m.source?.kind === 'file' ? 'the file' : 'its source'}</button>` : nothing}
         <button class="ib" @click=${() => { api.dbg.cur = S.n; api.select(`part:${e.h}`); }}>Show in the request</button>
+        ${m?.enc === 'b64' ? nothing : prettyBtn(api, () => api.parts.more(e.h, Infinity), nameOf(e, m))}
       </div>
       ${chain.length > 1 ? html`<div class="vl"><span class="m">Versions:</span>${chain.map((h, i) => {
         const vm = api.parts.meta(h);
@@ -152,7 +153,7 @@ export function mount(el, api) {
   function verDiff(a, b) {
     if (!api.parts.done(a) || !api.parts.done(b)) { Promise.all([api.parts.more(a), api.parts.more(b)]).then(later); return html`<div class="dd m">reading both versions…</div>`; }
     const d = lineDiff('', api.parts.text(a), api.parts.text(b));
-    return html`<div class="dd">${d.lines.map((l) => html`<span class=${l.t === '+' ? 'a' : l.t === '-' ? 'd' : l.t === '@' ? 'h' : ''}>${l.t === '@' ? l.text : `${l.t}${l.text}`}</span>`)}</div>`;
+    return html`${diffSides(api, a, b)}<div class="dd">${d.lines.map((l) => html`<span class=${l.t === '+' ? 'a' : l.t === '-' ? 'd' : l.t === '@' ? 'h' : ''}>${l.t === '@' ? l.text : `${l.t}${l.text}`}</span>`)}</div>`;
   }
   function picked(ev, h) {
     const r = selectionIn(ev.currentTarget);
@@ -213,4 +214,6 @@ export function mount(el, api) {
   };
 }
 
+/** A section's name: a tool's, else its kind's words */
+function nameOf(e, m) { return e.kind === 'tool.def' ? `Tool definition: ${m?.source?.name || 'tool'}` : kindWords(e.kind); }
 function toolName(text) { const m = /"name":"([^"]+)"/.exec(text || ''); return m ? m[1] : 'tool'; }

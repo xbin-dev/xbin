@@ -130,6 +130,7 @@ const PASSES = {
   // D355: the debugger kit (web/trace/) mounted in /xbin/devices; nothing of the seed. [budget] (open ≤ 100 ms,
   // interactive ≤ 1 s on 5,000 calls, pan and zoom, the inspector ≤ 150 ms, the diffs ≤ 50 ms) alone; [views] the rest
   traceDebug: { parts: { plain: ['budget', 'views'] }, alone: ['budget'] },
+  prettyView: { parts: { plain: ['1440', '430', 'budget'] }, alone: ['budget'] }, // D364: Show Pretty; [budget] times the open of a 200k-token request
   traceOpen: { on: ['plain', 'light'] }, // D355: the real kit through the real opener on the scripted agent's session (unisolated)
   mobileCards: { on: ['plain', 'light'] }, // D350: the shipped tiles' cards, live, in both themes
   mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins

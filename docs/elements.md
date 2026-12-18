@@ -790,7 +790,10 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   (D74) instead of a shell — a coding agent (Claude Code, Codex, Gemini, OpenCode) running
   in this tile's sandbox, driven over the Agent Client Protocol. The tab
   shows the transcript, tool cards, the plan, and a permission card any
-  attached client can answer (first answer wins); the same session is
+  attached client can answer (first answer wins); an open tool card's first
+  row ends with **Show Pretty** (the call's arguments and what came back,
+  laid out for reading — §Show Pretty), as do the approval sheet's blocks
+  (a request's body, a brief, a message, an MCP call); the same session is
   reachable from another browser or from `bx agent`
   (docs/overview/09-terminals.md §Agent sessions). A tab whose session
   ended keeps its transcript, greyed, until you dismiss it. A long transcript
@@ -1240,7 +1243,11 @@ the page). What is on it:
     the provider's count; the cached prefix and the first part after it),
     **Response** (its text, reasoning and the tool calls it asked for, each
     linked to its result), **Attempts** (each sending of the body, its
-    status, timings, holds and error; the parameters).
+    status, timings, holds and error; the parameters). Every block of text
+    or JSON here has **Show Pretty** (D364) beside its Copy, or in its
+    heading: an open part, the Wire body, the answer's text and reasoning,
+    the parameters, and each side of a version's diff — a pop-up that lays
+    the value out for reading (see §Show Pretty below).
   - **Prompts** — the system prompt and the tool prompts at the selected
     call (or a pinned one), section by section, grouped (system prompt,
     instruction files, MCP instructions, tool definitions, summaries, the
@@ -1248,7 +1255,9 @@ the page). What is on it:
     class, the file and whether a cap cut it, the server, the note's key,
     the compaction a summary is of), its share of the context, a strip of
     the calls that held it, and its versions with the change from the one
-    before.
+    before. An open section has **Show Pretty** beside Show in the request:
+    a tool definition reads as its name, its description as markdown and
+    its parameters as a table.
   - **Findings** — the detectors' findings by severity (a possible one
     says so), each selecting its calls in every view and listing its refs as
     links; the detectors that could not know on this source and why; a
@@ -1491,6 +1500,31 @@ sheet from the same data spec (attributed to the tile, one at a time) and
 `xbin.window` pushes a screen framing the same sub-path or component, with the
 same traversal stripping and caps. Nothing changes in tile code; a tile page
 without the app keeps the in-frame fallbacks above.
+
+## Show Pretty: a prompt or a JSON value laid out for reading (D364)
+
+A system prompt or a tool's description inside a raw request is one JSON
+string with `\n` escapes. Every block that shows a prompt, a tool's
+description or raw JSON — the debugger's (§Diagnose context), the Agent
+tab's tool cards and approval sheets, the workspace agent's MCP server
+Test, the agent template's prompts — has a **Show Pretty** button: a
+pop-up with the same value laid out. Objects are key and value rows, nested
+ones collapsible; arrays numbered items; a string that is long or has line
+breaks is rendered markdown, a short one inline; a string that is itself
+JSON (a tool call's arguments, most tool results) is laid out in place and
+marked **JSON in a string**; escapes never show. A request reads without
+special knowledge: each message under its role with its content blocks and
+tool calls, each tool as its name, its description and its parameters as a
+table (name, type, required, description), a response's choices; a system
+prompt alone is its markdown. **Pretty / Raw** switch views, **Copy** copies
+the raw text, Esc or Close shut it and the focus goes back to the button.
+Big values open fast: below the root's own sections a block opens by itself
+only while it is small (16 KB) and while what the open drew stays under
+64 KB; the rest start closed and draw when opened, 100 items at a time.
+The text is untrusted: markdown goes only through the hardened renderer
+(`/vendor/chat/md.js`) — raw HTML shown as text, images as their text (the
+pop-up fetches nothing), links on safe schemes in a new tab. A tile's own
+page can open it too ([frontend-kit.md](/docs/frontend-kit.md) §Show Pretty).
 
 ## Diagnose context: what opens the context debugger (D355)
 

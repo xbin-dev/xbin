@@ -65,5 +65,14 @@
  *      'request') and Why? (at 'why') after its Copy, in the same row and
  *      its rules (views.js copyView); cards.js DIAGNOSE_WORDS. A host that
  *      doesn't set diagnose draws as before
+ *   9  "Show Pretty" (D364): /vendor/chat/pretty.js (openPretty,
+ *      prettyButton, drawPretty, PRETTY_WORDS, prettyCssText — a pop-up
+ *      that lays a JSON value or a text out for a person, strings as
+ *      markdown through md.js) and /vendor/chat/pretty-model.js (its
+ *      rules, LIMITS); a card's first row carries the button at its end
+ *      (cards.js prettyView, callValue): a tool call (its arguments and
+ *      what came back), a subagent's (its input and answer), a
+ *      sub-conversation's (its task and answer), a permission request's
+ *      raw input (asks.js)
  */
-export const KIT = 8;
+export const KIT = 9;

@@ -4,6 +4,7 @@
 // whose it is and how its last run went; open it for its runs (unread first
 // to your eye), its settings, and — for a thread — "start afresh".
 import { html, nothing, repeat } from '/vendor/lit-all.min.js';
+import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import { AutoPage as Model, KINDS, kinds, CADENCES, MODES, ago, cadence, scheduleCan, summaryCount } from './model/auto.js';
 import { choices, ofAutomation } from './model/classes.js';
 import { classFieldTpl, clsBadgeTpl } from './classes.js';
@@ -89,7 +90,7 @@ function scheduleDetail(it, p) {
       ${it.mode === 'conversation' && it.targetRun ? html` · <a @click=${() => p.on.select(it.targetRun)}>reports to its conversation</a>` : nothing}`
       : it.summary}${it.lastStatus ? ` · last run: ${it.lastStatus}` : ''}
       ${it.config ? html` · ${clsBadgeTpl(ofAutomation(p.classes(), it.config))}` : nothing}</div>
-    ${it.config && it.config.goal ? html`<div class="agoal">${it.config.goal}</div>` : nothing}`;
+    ${it.config && it.config.goal ? html`<div class="agoal">${it.config.goal}</div>${prettyBtn(() => it.config.goal, 'The goal each run gets')}` : nothing}`;
 }
 
 function formTpl(p) {

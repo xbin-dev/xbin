@@ -86,6 +86,7 @@
  *               holding          Apply is under way, or its results show (its host keeps it shown)
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
+import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
@@ -548,7 +549,7 @@ export class BxAgentChanges extends LitElement {
     rearm: () => this._arm() } : null)}
         <dt>Network</dt><dd>${r.network}</dd>
         <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="brief mono" tabindex="-1" data-row="brief">${shown(brief.box)}${brief.clipped ? '…' : ''}</pre>
-          ${standingEl(brief.standing)}<div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button> · ` : nothing}sent exactly like this</div></dd>
+          ${standingEl(brief.standing)}<div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button> · ` : nothing}sent exactly like this${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div></dd>
       </dl>`;
   }
 

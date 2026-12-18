@@ -24,6 +24,7 @@
 //
 // The state is model/project-team.js (projectTeam(app)).
 import { html, nothing, repeat } from '/vendor/lit-all.min.js';
+import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import { ctx } from './web-ext.js';
 import { projectTeam, boardColumns, securityDiff } from './model/project-team.js';
 import { ICON } from './model/ci.js';
@@ -86,7 +87,7 @@ function securityTpl(accepted, pending, title) {
   const d = securityDiff(accepted, pending);
   const two = !!accepted && !!pending;
   return html`<div class="psec" id="psec">
-    <div class="small"><b>${title}</b></div>
+    <div class="small"><b>${title}</b> ${prettyBtn(() => policyValue(d, two), title)}</div>
     <table class="psect"><thead><tr><th></th>${two ? html`<th>you accepted</th><th>the team has now</th>` : html`<th></th>`}</tr></thead><tbody>
       ${d.repos.map((r) => html`<tr data-repo=${r.repo} data-kind=${r.kind} class=${r.kind !== 'same' ? 'chg' : ''}><th>setup · ${r.repo}${r.kind !== 'same' ? html` <span class="badge">${r.kind}</span>` : nothing}</th>
         ${two ? html`<td><pre>${r.accepted ?? '—'}</pre></td><td><pre>${r.pending ?? '—'}</pre></td>` : html`<td><pre>${(r.pending ?? r.accepted) || '(no setup script)'}</pre></td>`}</tr>`)}
@@ -183,3 +184,12 @@ style.textContent = `
   .projs-page .pteamreview { border-color: var(--bx-warn); border-left: 2px solid var(--bx-warn); }
 `;
 document.head.append(style);
+
+// what Show Pretty lays out of the table: each setup script and each key, as accepted and as the team has it now
+function policyValue(d, two) {
+  const one = (a, p) => (two ? { 'you accepted': a ?? null, 'the team has now': p ?? null } : (p ?? a ?? null));
+  return {
+    ...Object.fromEntries(d.repos.map((r) => [`setup: ${r.repo}`, one(r.accepted, r.pending)])),
+    ...Object.fromEntries(d.keys.map((k) => [k.key, one(k.accepted, k.pending)])),
+  };
+}

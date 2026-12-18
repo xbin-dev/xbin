@@ -52,6 +52,14 @@ test('the policy holds: raw HTML escaped, images as text, unsafe links bare', ()
   assert.match(md('<b>hi</b>'), /&lt;b&gt;hi&lt;\/b&gt;/);
   assert.match(md('![alt](https://x/y.png)'), /<span class="md-img">\[image: alt\]<\/span>/);
   assert.doesNotMatch(md('[x](javascript:alert(1))'), /href/);
+  // the scheme a browser follows: it drops a tab or newline anywhere in a URL (D364 found this one)
+  for (const s of ['[x](<java\tscript:alert(1)>)', '[x](<java\nscript:alert(1)>)', '[x](<\tjavascript:alert(1)>)', '[x](<data\t:text/html,x>)']) assert.doesNotMatch(md(s), /href/, s);
+  // only http, https, mailto and addresses with no scheme are links: any other scheme hands the click to a program on the person's machine
+  for (const s of ['[x](vbscript:x)', '[x](file:///etc/passwd)', '[x](ms-msdt:/id)', '[x](vscode://x/y)', '[x](intent://x#Intent;end)', '[x](blob:https://a/b)', '[x](JAVASCRIPT:alert(1))', '[x](x-apple:y)', '[x](tel:+123)']) assert.doesNotMatch(md(s), /href/, s);
+  for (const [s, want] of [['[x](https://a.example/b)', 'href="https://a.example/b"'], ['[x](HTTP://a.example)', 'href="HTTP://a.example"'], ['[x](mailto:a@b.example)', 'href="mailto:a@b.example"'],
+    ['[x](/docs/design.md)', 'href="/docs/design.md"'], ['[x](#part)', 'href="#part"'], ['[x](docs/a.md)', 'href="docs/a.md"'], ['[x](//a.example/b)', 'href="//a.example/b"'], ['[x](?q=a:b)', 'href="?q=a:b"'], ['[x](a/b:c)', 'href="a/b:c"']]) {
+    assert.ok(md(s).includes(want), `${s} -> ${md(s)}`);
+  }
   assert.match(md('[x](https://example.com)'), /target="_blank" rel="noopener noreferrer"/);
 });
 

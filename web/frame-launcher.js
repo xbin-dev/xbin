@@ -20,6 +20,7 @@
  * (gotSession, restartAgent's answer: claimed, one tab per session).
  */
 import { html, css, nothing } from 'lit';
+import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import { loadHold } from '/vendor/frame-hold.js';
 import { uid, makeStore, tabsFrom, claimTab } from '/vendor/term-sessions.js';
 import { llmHint } from '/vendor/agent-fold.js';
@@ -201,7 +202,7 @@ export function handoff(f) {
   return html`<div class="launcher lhandoff" role="dialog" aria-label=${`A new session of ${f.src}'s own agent`} data-handoff>
     <div class="lhead">A new session of ${f.src}’s own agent</div>
     ${h.draft ? html`<div class="ldraft"><div class="lsub" data-draft-from><b>${DRAFT_FROM.label}.</b> ${DRAFT_FROM.text}</div>
-      <div class="ltext" data-draft>${h.draft}</div></div>` : html`<div class="lsub">Pick a coding agent: its session starts, and waits for your first message.</div>`}
+      <div class="ltext" data-draft>${h.draft}</div><div class="lsub">${prettyLink(() => h.draft, DRAFT_FROM.label, 'lpretty')}</div></div>` : html`<div class="lsub">Pick a coding agent: its session starts, and waits for your first message.</div>`}
     <div class="lcards">
       ${!f._providers ? html`<span class="lsub">loading agents…</span>` : provs.length
         ? shown.map(cardOf)
@@ -423,6 +424,8 @@ export const launcherCss = css`
   .launcher .lname { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   .launcher .lname bx-icon { color: var(--bx-muted, #A3A6B6); }
   .launcher .lsub { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
+  .launcher .lpretty { border: 0; background: none; padding: 0; cursor: pointer; color: var(--bx-link, #8C9BFF); font: inherit; letter-spacing: inherit; }
+  .launcher .lpretty:hover { text-decoration: underline; }
   .launcher .lnot { display: flex; flex-direction: column; gap: 4px; width: min(460px, 100%); color: var(--bx-muted, #A3A6B6);
     font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .launcher .lnot b { color: var(--bx-text, #E9EAF0); font-weight: 600; }

@@ -73,15 +73,34 @@ export function closedFence(raw) {
   return lines.length >= 2 && !!open && last.length >= open[1].length && last === last[0].repeat(last.length) && last[0] === open[1][0];
 }
 
+/**
+ * urlOf(href): a link's address as a browser's URL parser reads it — every
+ * ASCII tab and newline removed, C0 controls and spaces trimmed from the
+ * ends — so the scheme judged is the scheme followed: `<java&#9;script:…>`
+ * (a tab inside the angle brackets) is `javascript:` to the browser, and
+ * it is here too. The link's href is this text.
+ */
+const urlOf = (href) => String(href ?? '').replace(/[\t\n\r]/g, '').replace(/^[\u0000- ]+|[\u0000- ]+$/g, '');
+
+/**
+ * safeLink(h): an address a link may carry — one with no scheme (a path, a
+ * `#fragment`, `//host/…`: it stays on http(s)) or on http, https or
+ * mailto. A list of what is allowed, not of what is known to be bad:
+ * `javascript:` and `data:` run or show an attacker's page, and any other
+ * scheme hands the click to whatever program the person's machine has
+ * registered for it. Such a link is drawn as its text.
+ */
+const safeLink = (h) => !/^[a-z][a-z0-9+.-]*:/i.test(h) || /^(https?|mailto):/i.test(h);
+
 const marked = new Marked({
   breaks: true,
   renderer: {
     html({ text }) { return esc(text); },
     image({ text, href }) { return `<span class="md-img">[image: ${esc(text || href || '')}]</span>`; },
     link({ href, title, tokens }) {
-      const h = String(href || '').trim();
+      const h = urlOf(href);
       const inner = this.parser.parseInline(tokens);
-      if (/^(javascript|data|vbscript):/i.test(h)) return inner;
+      if (!safeLink(h)) return inner;
       return `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer"${title ? ` title="${esc(title)}"` : ''}>${inner}</a>`;
     },
     code({ text, lang, raw }) {

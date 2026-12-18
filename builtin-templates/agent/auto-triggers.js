@@ -6,6 +6,7 @@
 // wired up — the grant or binding it still needs — and its recent events),
 // the form, test fire, and pushes no trigger took yet ("create one").
 import { html, nothing } from '/vendor/lit-all.min.js';
+import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import { extendKind, KINDS, ago } from './model/auto.js';
 import { st, self, startForm as openForm, closeForm, firewall, save, toggle, test, reset, del as remove, triggerCan, status,
   wiring as needs, REASONS, MODES } from './model/auto-triggers.js';
@@ -75,7 +76,7 @@ function detail(it, p) {
       ${c.mode === 'conversation' && c.targetRun ? html` · <a @click=${() => p.on.select(c.targetRun)}>its conversation</a>` : nothing}</div>
     ${st.note ? html`<div class="note small said">${st.note}</div>` : nothing}
     ${wiring(it)}
-    <div class="agoal">${c.goal}</div>
+    <div class="agoal">${c.goal}</div>${c.goal ? prettyBtn(() => c.goal, 'The goal each run gets') : nothing}
     <h5>Recent events</h5>
     ${st.events.length ? st.events.map((e) => html`<div class="chrow">
         <span class="muted small">${ago(e.at)}</span><span class="small mono">${e.topic || e.eventId}</span><span style="flex:1"></span>

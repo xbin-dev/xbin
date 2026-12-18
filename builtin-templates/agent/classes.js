@@ -7,6 +7,7 @@
 // they say and send is model/classes.js; the native view draws the same from
 // native/classes.js.
 import { html, render, nothing } from '/vendor/lit-all.min.js';
+import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import * as C from './model/classes.js';
 import * as actions from './model/actions.js';
 import * as rules from './model/rules.js';
@@ -213,7 +214,7 @@ function formTpl(st, app, draw) {
       ${['', 'default', ...EFFORT_LADDER].map((w) => html`<option value=${w} ?selected=${w === (f.effort || '')}>${!w ? '— none: the agent\'s default —' : w === 'default' ? 'the model\'s own default' : effortWord(w)}</option>`)}</select>
       <div class="hint">Used when the person picked no effort for the conversation; sent only to a model that reasons, mapped onto its levels.</div></div>
     <div class="field"><label>System addendum</label><textarea id="clf-system" rows="3" .value=${f.system} @input=${set('system')}></textarea>
-      <div class="hint">Added to the agent's system prompt when a conversation of this class starts without instructions of its own.</div></div>
+      <div class="hint">Added to the agent's system prompt when a conversation of this class starts without instructions of its own. ${prettyBtn(() => f.system, 'System addendum')}</div></div>
     ${st.err ? html`<div class="err">${st.err}</div>` : nothing}
     <div><button class="btn" id="clf-save" @click=${save}>Save class</button>
       <button class="btn ghost" id="clf-cancel" @click=${() => { st.form = null; st.err = ''; draw(); }}>Cancel</button></div>

@@ -192,6 +192,10 @@ export const chatCssText = `
   .bxc-places a { color: var(--bx-link, #8C9BFF); overflow-wrap: anywhere; }
   /* the call's own name; its arguments a row each; a plain result; a thought's or a subagent's task */
   .bxc-meta { font: ${F.code}; color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
+  /* a card's first row: its names, and Show Pretty at its end (D364) */
+  .bxc-metarow { display: flex; align-items: baseline; gap: 8px; }
+  .bxc-metarow > .bxc-meta, .bxc-metarow > span { flex: 1; min-width: 0; }
+  .bxc-metarow > .bxc-pretty { flex: none; }
   .bxc-args { display: grid; gap: 2px; }
   .bxc-arg { display: grid; grid-template-columns: minmax(60px, auto) 1fr; gap: 8px; min-width: 0; }
   .bxc-ak { font: ${F.code}; color: var(--bx-muted, #A3A6B6); }

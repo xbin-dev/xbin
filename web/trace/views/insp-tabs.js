@@ -10,6 +10,7 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { lineDiff } from '/vendor/chat/tools.js';
 import { GROUP_TOKENS } from './css.js';
+import { prettyBtn, diffSides } from './text.js';
 import { groupOf } from '../model/index.js';
 import { tok, bytes, dur, usd, pct, kindWords, GROUP_WORDS, short, clock } from '../words.js';
 
@@ -56,6 +57,7 @@ export function wireTab(I) {
         <span style="flex:1"></span>
         ${b.end >= b.total && b.total <= 4194304 ? html`<button class="ib" aria-pressed=${I.wire.pretty ? 'true' : 'false'} @click=${() => { I.wire.pretty = !I.wire.pretty; I.paint(); }}>${I.wire.pretty ? 'As sent' : 'Indented'}</button>` : nothing}
         <button class="ib" @click=${() => I.copyBody(w)}>Copy</button>
+        ${prettyBtn(I.api, () => I.bodyText(w), w === 'upstream' ? 'The request as the connector sent it on' : 'The request as the agent sent it')}
       </div>
       ${b.err ? html`<div class="err">${b.err}</div>` : nothing}
       <pre tabindex="0" @scroll=${(e) => { const p = e.target; if (p.scrollTop + p.clientHeight > p.scrollHeight - 400) I.moreBody(w); }}>${I.wire.pretty && b.end >= b.total ? pretty(b.text) : b.text}${b.end < b.total ? html`<button class="lnk" @click=${() => I.moreBody(w)}>Read on (${bytes(b.total - b.end)} more)</button>` : nothing}</pre>
@@ -112,7 +114,7 @@ function versionDiff(I, c) {
     return html`<div class="dd m">reading both versions…</div>`;
   }
   const d = lineDiff('', a, b);
-  return html`<div class="dd">${d.lines.map((l) => html`<span class=${l.t === '+' ? 'a' : l.t === '-' ? 'd' : l.t === '@' ? 'h' : ''}>${l.t === '@' ? l.text : `${l.t}${l.text}`}</span>`)}${d.more ? html`<span class="h">… ${d.more} more lines</span>` : nothing}</div>`;
+  return html`<div style="margin-left:70px">${diffSides(I.api, c.from.h, c.to.h)}</div><div class="dd">${d.lines.map((l) => html`<span class=${l.t === '+' ? 'a' : l.t === '-' ? 'd' : l.t === '@' ? 'h' : ''}>${l.t === '@' ? l.text : `${l.t}${l.text}`}</span>`)}${d.more ? html`<span class="h">… ${d.more} more lines</span>` : nothing}</div>`;
 }
 
 /** Tokens: by group, the largest parts, the cached prefix. */
@@ -153,8 +155,8 @@ export function responseTab(I) {
       ${row('finish', r.finish || '–')}${row('usage', `${tok(c.usage.in)} in, ${tok(c.usage.out)} out${c.usage.cached !== null ? `, ${tok(c.usage.cached)} cached` : ''}${c.usage.reasoning ? `, ${tok(c.usage.reasoning)} reasoning` : ''}`)}
       ${r.msg ? row('message', r.msg) : nothing}${r.responseId ? row('response id', html`<span class="mono">${r.responseId}</span>`) : nothing}
     </dl></div>
-    ${r.reasoning ? html`<div class="sec"><h4>Reasoning</h4><pre class="txt">${reas || '…'}</pre></div>` : nothing}
-    <div class="sec"><h4>Text</h4>${r.part ? html`<pre class="txt">${text || '…'}</pre>` : html`<p class="m">No text: the answer asked for tools.</p>`}</div>
+    ${r.reasoning ? html`<div class="sec"><h4>Reasoning ${prettyBtn(api, () => api.parts.more(r.reasoning, Infinity), 'The reasoning', 'the reasoning')}</h4><pre class="txt">${reas || '…'}</pre></div>` : nothing}
+    <div class="sec"><h4>Text ${r.part ? prettyBtn(api, () => api.parts.more(r.part, Infinity), 'The answer\'s text', 'the text') : nothing}</h4>${r.part ? html`<pre class="txt">${text || '…'}</pre>` : html`<p class="m">No text: the answer asked for tools.</p>`}</div>
     ${tools.length ? html`<div class="sec"><h4>Tool calls it asked for</h4><table class="t"><tr><th>tool</th><th>arguments</th><th>status</th><th>took</th><th></th></tr>
       ${tools.map((t) => html`<tr><td><button class="lnk" @click=${() => api.select(`tool:${t.id}`)}>${t.name}</button></td><td class="mono">${t.argsPreview}</td>
         <td>${t.status}${t.cut ? html` <span class="chip warn">cut</span>` : nothing}</td><td class="num">${dur(t.ms)}</td>
@@ -188,6 +190,6 @@ export function attemptsTab(I) {
           ${a.error ? html`<tr><td></td><td colspan="6" class="mono" style="color:var(--bx-danger)">${a.error.slice(0, 600)}</td></tr>` : nothing}`)}</table>`
         : html`<p class="m">This call's attempts were not recorded (a call from before capture).</p>`}
     </div>
-    <div class="sec"><h4>Parameters</h4><pre class="txt">${JSON.stringify(c.params, null, 2)}</pre></div>
+    <div class="sec"><h4>Parameters ${prettyBtn(I.api, () => c.params, 'The call\'s parameters', 'the parameters')}</h4><pre class="txt">${JSON.stringify(c.params, null, 2)}</pre></div>
   </div>`;
 }
