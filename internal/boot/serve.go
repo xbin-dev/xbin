@@ -7,13 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"sync"
 	"syscall"
 	"time"
@@ -305,12 +303,33 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 		}
 		refreshViews()
 		reload, restart := changedComponents(reg, ev.Paths)
-		saved := ev.Last
-		reg.NoteSaved(slices.Collect(maps.Keys(reload)), saved) // the admin console's "last change" (D323)
-		routeBatch(reload, restart, dp, hub, func(c *registry.Component, dep string) { run.ChangedSaved(c, dep, saved) }, heldBatch(hold, reg, ev.Paths, saved))
+		saved := tileSaved(reg, reload, ev) // each tile's own last change, never another tile's
+		reg.NoteSavedAt(saved)              // the admin console's "last change" (D323)
+		routeBatch(reload, restart, dp, hub, func(c *registry.Component, dep string) { run.ChangedSaved(c, dep, saved[c.Path]) }, heldBatch(hold, reg, ev.Paths, saved))
 		run.WakeAlwaysOn() // a new tile, or the flag added
 		w.Handled()        // what the watcher's Activity counts (the end-to-end tests' settle)
 	}
+}
+
+// tileSaved is when each changed component's own files last changed in
+// batch ev (watch.Event.LastOf its paths): what a save of it is judged by —
+// whether a build or the hold's release already read it (runner.ChangedSaved,
+// turnhold covered) and its "last change". Never the batch's Last: one
+// debounce gathers every tile's saves, and another tile's save a moment
+// after a release would make this tile's save, read by that release, look
+// later — reloaded and rebuilt a second time.
+func tileSaved(reg *registry.Registry, reload map[string]*registry.Component, ev watch.Event) map[string]time.Time {
+	paths := make(map[string][]string, len(reload))
+	for _, p := range ev.Paths {
+		if c, _, ok := reg.Resolve(p); ok && reload[c.Path] != nil {
+			paths[c.Path] = append(paths[c.Path], p)
+		}
+	}
+	out := make(map[string]time.Time, len(paths))
+	for tile, ps := range paths {
+		out[tile] = ev.LastOf(ps...)
+	}
+	return out
 }
 
 // changedComponents maps one batch of changed workspace paths to the

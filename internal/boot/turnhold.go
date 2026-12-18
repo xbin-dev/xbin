@@ -83,12 +83,14 @@ func (st *State) setupTurnHold(srv *server.Server) {
 // heldBatch is the router's held question for one batch (routeBatch): a
 // target whose tile a working agent holds is remembered — its files are
 // the batch's paths in that tile, resolved only then — and not driven.
-func heldBatch(t *turnhold.Tracker, reg *registry.Registry, paths []string, saved time.Time) func(liveTarget) bool {
+// saved is each tile's own last change in the batch (tileSaved): what the
+// tracker judges a save the release already read by (covered).
+func heldBatch(t *turnhold.Tracker, reg *registry.Registry, paths []string, saved map[string]time.Time) func(liveTarget) bool {
 	if t == nil {
 		return nil
 	}
 	return func(lt liveTarget) bool {
-		return t.Withhold(lt.c.Path, lt.restart, saved, func() []string { return tilePaths(reg, lt.c.Path, paths) })
+		return t.Withhold(lt.c.Path, lt.restart, saved[lt.c.Path], func() []string { return tilePaths(reg, lt.c.Path, paths) })
 	}
 }
 

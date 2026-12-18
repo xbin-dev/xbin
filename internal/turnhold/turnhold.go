@@ -105,7 +105,7 @@ type withheld struct {
 // them, tile-relative and sorted; how many changed (more than Paths when
 // the bound was reached); whether any batch would have rebuilt the backend
 // (not a native-entry-only change); and when the last of them was saved
-// (the watcher's batch time, for runner.ChangedSaved).
+// (the tile's own time in the watcher's batches, for runner.ChangedSaved).
 type Withheld struct {
 	Paths   []string
 	Changed int
@@ -261,11 +261,13 @@ func (t *Tracker) holds(tile string) bool {
 // — or just before a build now — arrives after the release or the build
 // that read it, and driving it again would reload and rebuild the tile a
 // second time for nothing. A batch is covered when every save in it was
-// written before that drive began (saved, the watcher's batch time, is at
-// or after each of its writes — so this never drops a save the drive could
+// written before that drive began (saved, the tile's own time in the
+// watcher's batch — the latest of its paths', watch.Event.LastOf — is at
+// or after each of its writes, so this never drops a save the drive could
 // have missed; a watcher that ran late only costs the extra reload) and the
-// drive rebuilt the backend if the batch would. A batch with a later save
-// ends the question: batches arrive in the order they were saved.
+// drive rebuilt the backend if the batch would. Another tile's save in the
+// same batch has no say. A batch with a later save of the tile ends the
+// question: batches arrive in the order they were saved.
 func (t *Tracker) covered(tile string, restart bool, saved time.Time) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()

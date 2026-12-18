@@ -256,7 +256,7 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 		// We take the build.
 		s.building = true
 		s.dirty = false
-		s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.Last)
+		s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.At)
 		s.buildDone = make(chan struct{})
 		epoch := s.retry.epoch
 		s.mu.Unlock()

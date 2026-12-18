@@ -755,9 +755,11 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
   must last ("the turn runs while…") waits on a `gate` the test opens once
   it saw what the step stood for. Cases share the daemon and run at once
   on tiles of their own; one that touches what all share (the process's
-  environment, a workspace setting, the watcher's batches) runs alone,
-  first. What stays real time is a product timer under test (the door's
-  `wait_seconds`, the detached turn's 5 s quiet).
+  environment, a workspace setting) runs alone, first. `watch.Watcher.Hold`
+  forces an order the watcher's timing decides otherwise (a save taken in
+  before a turn ends, handed over after the release). What stays real
+  time is a product timer under test (the door's `wait_seconds`, the
+  detached turn's 5 s quiet).
 
 ## Server helpers and durable writes
 
