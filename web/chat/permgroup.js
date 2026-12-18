@@ -86,11 +86,14 @@ export function lineWords(b) {
 
 const ruleKey = (r) => (r ? `${r.kind || ''}:${r.title || ''}` : ''); // (an ACP kind holds no ':')
 
-/** ruleWords(rule): what an "always" covers, in words — "every ‘npm test’ (run a command)", "every call to run a command". */
+/** A rule of a whole kind, without a title — the width a request declared for its "always" (xbind's RuleFor: file changes only). */
+const RULE_EVERY = Object.freeze({ edit: 'every edit', delete: 'every deletion', move: 'every move' });
+
+/** ruleWords(rule): what an "always" covers, in words — "‘npm test’" (that call's own words), "every edit" (a rule of the whole kind), "every request to run a command". Never a title for a rule wider than it. */
 export function ruleWords(rule) {
   if (!rule) return '';
   const verb = PERM_VERB[rule.kind] || (rule.kind ? PERM_VERB.other : 'call');
-  return rule.title ? `‘${rule.title}’` : `every request to ${verb}`;
+  return rule.title ? `‘${rule.title}’` : RULE_EVERY[rule.kind] || `every request to ${verb}`;
 }
 
 /**

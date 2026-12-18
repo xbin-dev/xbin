@@ -143,7 +143,22 @@ test('the words: a line as a single approval says it; a rule answer names the ru
   assert.deepEqual(lineWords(ps[0]), { verb: 'run a command', what: 'npm test' });
   assert.deepEqual(lineWords(ps[1]), { verb: 'edit a file', what: 'Edit src/app.js' });
   assert.equal(ruleWords({ kind: 'execute', title: '' }), 'every request to run a command');
+  assert.equal(ruleWords({ kind: 'edit', title: '' }), 'every edit');
+  assert.equal(settledWords({ by: 'auto', byRule: { kind: 'edit', title: '' } }), 'your ‘Always allow’ for every edit');
   assert.equal(settledWords({ by: 'auto', byRule: { kind: 'execute', title: 'npm test' } }), 'your ‘Always allow’ for ‘npm test’');
   assert.equal(settledWords({ by: 'auto' }), '', 'an older xbind names no rule');
   assert.equal(settledWords({ by: 'user:a', byRule: { kind: 'execute', title: 'x' } }), '');
+});
+
+// xbin Agent's edits declare their "always" kind-wide: the rule has no title
+// (sdk/acp RuleFor), so every waiting edit shares it — one standing choice
+// for them all, worded "every edit", never one file's title.
+test('a rule of a whole kind: the edits waiting share one "always", worded as every edit', () => {
+  n = 0;
+  const wide = (title) => perm(title, 'edit', { rule: { kind: 'edit', title: '' } });
+  const ps = [wide('Write a.txt'), perm('./flaky.sh'), wide('Edit b.txt'), perm('git commit'), wide('Write c.txt')];
+  const s = groupState(ps, {}, ARM_MS);
+  assert.equal(s.standing.length, 1, 'the commands share no rule: each is its own words');
+  assert.deepEqual(s.standing[0].pids, ['p1', 'p3', 'p5']);
+  assert.equal(s.standing[0].words, 'every edit');
 });
