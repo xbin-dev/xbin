@@ -173,10 +173,13 @@ fi
 # auto-register; fatal for that arch if it still can't.
 ensure_platform() {
   local arch="$1"
-  "$ENGINE" run --rm --platform "linux/$arch" docker.io/library/alpine:3.22 true 2>/dev/null && return 0
+  # --network none: neither needs one, and a container on the default bridge
+  # adds an interface to the host (every running browser then fails its
+  # in-flight loads with ERR_NETWORK_CHANGED; hack/check-sh.sh)
+  "$ENGINE" run --rm --network none --platform "linux/$arch" docker.io/library/alpine:3.22 true 2>/dev/null && return 0
   info "registering qemu/binfmt for linux/$arch (foreign-arch cross-build)"
-  "$ENGINE" run --rm --privileged docker.io/tonistiigi/binfmt --install "$arch" >/dev/null 2>&1 || true
-  "$ENGINE" run --rm --platform "linux/$arch" docker.io/library/alpine:3.22 true 2>/dev/null \
+  "$ENGINE" run --rm --network none --privileged docker.io/tonistiigi/binfmt --install "$arch" >/dev/null 2>&1 || true
+  "$ENGINE" run --rm --network none --platform "linux/$arch" docker.io/library/alpine:3.22 true 2>/dev/null \
     || die "cannot run linux/$arch under $ENGINE — install qemu-user-static/binfmt, or run this on native $arch hardware"
 }
 
