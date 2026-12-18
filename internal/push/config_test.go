@@ -269,8 +269,17 @@ func TestKeyCheck(t *testing.T) {
 	r.relay.set(func() { r.relay.keys["k1"] = "wsid-env" })
 	r.s.StartKeyCheck()
 	probes := func() int { r.relay.mu.Lock(); defer r.relay.mu.Unlock(); return r.relay.probes }
-	eventually(t, "two key checks", func() bool { return probes() >= 2 })
-	if code, out, _ := r.call(owner, "GET", "/push/config", nil); code != 200 || out["keyChecked"] == nil || out["keyError"] != nil {
+	// What GET /push/config shows, not the relay's count: one check asks
+	// the relay twice (the key, then its features: readFeatures), and the
+	// relay counts each as it arrives, before xbind records the check. The
+	// checks after the first are the key error's below.
+	var code int
+	var out map[string]any
+	eventually(t, "the first key check recorded", func() bool {
+		code, out, _ = r.call(owner, "GET", "/push/config", nil)
+		return out["keyChecked"] != nil
+	})
+	if code != 200 || out["keyError"] != nil {
 		t.Fatalf("a known key: %d %v", code, out)
 	}
 	r.relay.set(func() { r.relay.revoked["k1"] = true })
