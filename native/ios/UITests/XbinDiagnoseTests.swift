@@ -347,20 +347,26 @@ final class XbinDiagnoseTests: XCTestCase {
         XCTAssertTrue(web.waitForExistence(timeout: 30), "the debugger")
         let taller = web.buttons["Taller"], shorter = web.buttons["Shorter"]
         XCTAssertTrue(taller.waitForExistence(timeout: 60), "the token axis's Height controls (Taller)")
-        let fit = web.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Fit", "×")).element(boundBy: 1)
+        XCTAssertTrue(shorter.exists && web.buttons["Zoom in"].exists && web.buttons["Zoom out"].exists, "Shorter, and the Width controls")
         e.shot("diag-21-touch-graph")
+        // (the e2e's trajectory is one call of 100 tokens: the height zooms no further than 256 tokens over the lane —
+        // graph.js kvMax — so Taller has nothing to show here; the taps reach the bar: Zoom in, Zoom out, Log, Linear)
         taller.tap()
-        XCTAssertTrue(e.until(10) { web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "×1.5")).count > 0 }, "Taller by a tap: the height's ×1.5 (\(fit.exists ? fit.label : "-"))")
-        shorter.tap()
-        XCTAssertTrue(e.until(10) { web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "×")).count == 0 }, "Shorter by a tap: back to Fit")
-        XCTAssertTrue(web.buttons["Zoom in"].exists && web.buttons["Zoom out"].exists, "the Width controls")
         web.buttons["Zoom in"].tap()
         web.buttons["Zoom out"].tap()
+        let log = web.buttons["Log"]
+        if log.exists {
+            log.tap()
+            XCTAssertTrue(e.until(10) { (web.buttons["Log"].value as? String ?? "").contains("1") || web.buttons["Log"].isSelected }, "a tap on the bar's Log reaches it (\(String(describing: web.buttons["Log"].value)))")
+            web.buttons["Linear"].tap()
+        }
         e.shot("diag-22-touch-zoomed")
         // a call: tapped in the graph, its request shown; Show Pretty opens, scrolls, closes
         let pretty = web.buttons["Show Pretty"]
         if !pretty.waitForExistence(timeout: 5) {
-            web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
+            // the request's first part, opened by a tap: its block carries Show Pretty
+            let part = web.staticTexts["base prompt"]
+            if part.waitForExistence(timeout: 10) { part.tap() }
         }
         if pretty.waitForExistence(timeout: 15) {
             pretty.tap()
@@ -405,14 +411,18 @@ final class XbinDiagnoseTests: XCTestCase {
         let which = e.first(of: [ask, askWeb], timeout: 120)
         e.shot("diag-19-ws-why-offer")
         XCTAssertNotNil(which, "the offer: Ask, the conversation's model and the budget said first")
-        let about = e.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "About message")).firstMatch
+        // (the template's own Why says "About this message", the debugger's "About message …")
+        let about = e.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "About")).firstMatch
         XCTAssertTrue(about.waitForExistence(timeout: 20), "the element it is about, with the question")
         if which == 1 {
             let q = e.app.webViews.textViews.firstMatch
             if q.exists { q.tap(); q.typeText("Why did it look at the map?") }
             askWeb.tap()
         } else {
-            ask.tap()
+            // the hittable Ask (the conversation under the sheet may hold another)
+            let hit = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Ask")), timeout: 10)
+            XCTAssertNotNil(hit, "a hittable Ask")
+            hit?.tap()
         }
         let failed = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@",
                                                                              "xbin_llm_policy", "It ended without an answer")).firstMatch

@@ -94,16 +94,24 @@ final class XbinTileIconsTests: XCTestCase {
         }
         e.shot("icons-\(appearance)-03-screen")
 
-        // a tile's own bar
-        e.cardBar("apps/counter").tap()
-        expectPlate(e, "bar:apps/counter", "ready \(px(20)) \(g)", "the tile's bar")
+        // a tile's own bar: a web tile's inline bar, its plate beside its name (a native view whose own tree titles its
+        // screen in large shows the plate once the large title folds into the bar)
+        e.cardBar("apps/welcome").tap()
+        expectPlate(e, "bar:apps/welcome", "ready \(px(20)) \(g)", "the tile's bar")
         e.shot("icons-\(appearance)-04-tile-bar")
+        // the name beside the plate, or — a phone's bar with no room between its buttons — the plate alone, named:
+        // an element called "Welcome" in the bar's band at the top of the window
+        let top = e.app.windows.firstMatch.frame.minY + 140
+        XCTAssertTrue(e.until(10) {
+            let named = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Welcome"))
+            return (0..<min(named.count, 8)).contains { named.element(boundBy: $0).frame.maxY < top && named.element(boundBy: $0).frame.height > 0 }
+        }, "the bar names the tile (its plate, and its name where there is room)")
 
         // the switcher's Used recently
         e.openSwitcher(showing: e.app.staticTexts["Used recently"])
-        expectPlate(e, "switcher:apps/counter", "ready \(px(20)) \(g)", "Used recently")
+        expectPlate(e, "switcher:apps/welcome", "ready \(px(20)) \(g)", "Used recently")
         e.shot("icons-\(appearance)-05-switcher")
-        e.app.buttons.matching(identifier: "switcher-recent").firstMatch.tap() // the counter again: the switcher closes
+        e.app.buttons.matching(identifier: "switcher-recent").firstMatch.tap() // the tile again: the switcher closes
         XCTAssertTrue(e.until(10) { !e.app.staticTexts["Used recently"].exists }, "the switcher closed")
 
         // the notification inbox: the source's heading
