@@ -294,6 +294,7 @@ func (s *Server) previewAdmits(r *http.Request, sc *previewScope, label string, 
 // is not drawn and no notice is shown, as on an xbind without them.
 var shellReads = map[string]bool{
 	"/api/xbin/whoami": true, "/api/xbin/components": true, "/api/xbin/screens": true, "/api/xbin/branding": true,
+	"/api/xbin/tile-icon":   true, // a listed tile's icon (D369): answered by the listing's own rule (listable), so it shows no more than /components does
 	"/api/xbin/tile-report": true, "/api/xbin/limits": true, "/api/xbin/alerts": true, "/api/xbin/prefs": true,
 	"/api/xbin/term/sessions": true, "/api/xbin/code/prs/summary": true,
 	"/api/xbin/access-requests": true, "/api/xbin/grants": true, "/api/xbin/bindings": true,
