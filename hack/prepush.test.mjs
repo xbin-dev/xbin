@@ -275,10 +275,12 @@ test('the real table: the whole pre-push set, the duplicates gone', { skip }, ()
   const names = p.stdout.split('\n').slice(1).filter((l) => /^[a-z]/.test(l)).map((l) => l.split(/\s+/)[0]);
   assert.deepEqual(names.sort(), ['agentui', 'appcheck', 'cargodeny', 'check', 'cilocal', 'harness', 'iconcheck', 'icondeny',
     'integration', 'kdf_go126', 'swiftstub', 'swifttest', 'test_go126', 'tileall', 'tileall_go126', 'twocore_agentui',
-    'twocore_go', 'twocore_sdk', 'twocore_tiles', 'vulncheck']);
+    'twocore_go1', 'twocore_go2', 'twocore_sdk', 'twocore_tiles', 'vulncheck']);
   const row = (s) => p.stdout.split('\n').find((l) => l.startsWith(`${s} `));
   for (const s of ['integration', 'harness']) assert.match(row(s), /^\S+\s+quiet\s/);
-  for (const s of ['twocore_go', 'twocore_sdk', 'twocore_tiles', 'twocore_agentui']) assert.match(row(s), /^\S+\s+pair beside-quiet\s/);
+  for (const s of ['twocore_go1', 'twocore_go2', 'twocore_sdk', 'twocore_tiles', 'twocore_agentui']) assert.match(row(s), /^\S+\s+pair beside-quiet\s/);
+  for (const s of ['check', 'test_go126', 'tileall', 'tileall_go126']) assert.match(row(s), /^\S+\s+beside-quiet wide\s/);
+  for (const s of ['cargodeny', 'icondeny', 'iconcheck']) assert.match(row(s), /^\S+\s+beside-quiet docker\s/);
 });
 
 test("the docker steps' engine: every build on the host's network, the rest as it is", { skip }, () => {
@@ -289,4 +291,18 @@ test("the docker steps' engine: every build on the host's network, the rest as i
   const run = (...a) => execFileSync(shim, a, { encoding: 'utf8', env: { PATH: process.env.PATH, XBIN_DOCKER: engine } });
   assert.equal(run('build', '--progress=plain', '-f', 'D', '.'), 'build --network host --progress=plain -f D .\n');
   assert.equal(run('run', '--rm', 'img'), 'run --rm img\n');
+});
+
+test("pkgshare: n shares of the main module's packages, each once", { skip }, () => {
+  const f = fixture(['s1 | | pkgshare 1 3 > "$EVDIR/s1" | a share', 's2 | | pkgshare 2 3 > "$EVDIR/s2" | a share', 's3 | | pkgshare 3 3 > "$EVDIR/s3" | a share', ''].join('\n'));
+  const pkgs = ['a', 'b', 'boot', 'broker', 'c', 'd', 'e'].map((x) => `example.com/x/${x}`);
+  const bin = join(f.dir, 'bin');
+  writeFileSync(join(bin, 'go'), `#!/bin/sh\n[ "$1 $2" = "list ./..." ] && printf '%s\\n' ${pkgs.join(' ')} && exit 0\necho go1.27; exit 0\n`);
+  chmodSync(join(bin, 'go'), 0o755);
+  const r = f.run();
+  assert.equal(r.code, 0, r.out + r.err);
+  const share = (k) => readFileSync(join(f.env.EVDIR, `s${k}`), 'utf8').trim().split('\n');
+  assert.deepEqual([1, 2, 3].flatMap(share).sort(), pkgs.slice().sort());
+  assert.deepEqual(share(1), ['example.com/x/a', 'example.com/x/broker', 'example.com/x/e']);
+  assert.ok(!share(1).includes('example.com/x/boot'), 'boot and broker in different shares');
 });
