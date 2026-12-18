@@ -18,6 +18,7 @@ make check CHANGED=rev  # the same, gofmt / vet / shellcheck narrowed to what ch
 make integration-deps   # once, and after a pull: the helpers (prebuilt), Firecracker, xbind/bx/xbin-vmagent, .rootfs if missing
 make integration        # when the runner / sandbox / broker path changed
 make agent-ui-check     # when the agent template's page, or what it loads from web/, changed (Playwright)
+make prepush            # before a push: the whole set as a graph (below, "Before a push"), ~10 min on 192 threads
 make hooks              # once per clone: the sub-second subset runs pre-commit
 ```
 
@@ -137,6 +138,108 @@ shift, focus rings, missing images; `website/README.md` → "Checks"); `make
 agent-ui-check` runs the agent template's browser scripts (Playwright from
 `PLAYWRIGHT_DIR` too; "Builtin tiles and templates" below), and CI runs it as
 a job of its own.
+
+### Before a push: `make prepush`
+
+`hack/prepush.sh` (`make prepush`) runs everything a push needs on the
+commit the checkout holds, as a graph. The set is one table in the script
+(`hack/prepush.sh --list` prints it): each step's name, what it needs, its
+command and what it is there to catch —
+
+- `check` (`make check`, every test run again), `test_go126` (`make test`
+  on the oldest Go go.mod allows: `./...`, the sdk, relay and MCP example)
+  and `kdf_go126` (`internal/users` and `internal/vault` plain on that Go:
+  the production Argon2's known answers, the two files the unit tests'
+  cheap-KDF tag leaves out — the only ones it selects);
+- `tileall`, `tileall_go126` (`hack/tile-check.sh` on both Go versions);
+- `integration` and `harness` (`hack/ui-harness/run.sh --all`);
+- the two-core pass: `twocore_go1`/`twocore_go2` (plain `go test` of the
+  main module's packages in two round-robin halves), `twocore_sdk`,
+  `twocore_tiles` (`TILE_TEST_FLAGS=-count=1 hack/tile-check.sh`: one
+  process below four CPUs), `twocore_agentui`;
+- `agentui` (`make agent-ui-check`); the native client's Linux half:
+  `swifttest`, `swiftstub` (`make swift-stubcheck`, `app-stubcheck` among
+  its five), `appcheck`, `cilocal` (`native/ios/scripts/ci-local-check.sh`,
+  `uitest-stubcheck` inside it);
+- the release's gates: `vulncheck` (on the Go that builds the release),
+  `cargodeny` and `icondeny` (cargo deny over the iroh sidecar and the
+  icon renderer), `iconcheck` (`make icon-check`: the icon module rebuilt
+  to the committed bytes).
+
+Not separate steps, being duplicates: `make js-test` and `make
+native-check` (guards of `make check`), `native/tools/app-stubcheck/run.sh`
+(`make swift-stubcheck` runs the same command), `native/tools/
+uitest-stubcheck/run.sh` (`ci-local-check.sh` runs it), and a plain `go
+test ./...` and `cd sdk && go test ./...` on the oldest Go (`test_go126`
+runs the same 131 packages with go test's vet on, `kdf_go126` the two test
+files its tag drops). A step whose tool is missing fails (`need swift`, the
+rootfs) rather than skipping quietly, as `make swift-test` and
+`ci-local-check.sh` would.
+
+**How it runs.** Every step whose needs are free starts, in the table's
+order, and the next as each one ends:
+
+- `quiet` — the steps that assert wall-clock budgets, `integration` (its
+  `alone` latency tests) and `harness` (its alone phase): never two at
+  once, and beside one only steps marked `beside-quiet` — measured not to
+  move the budgets (below); a step without the mark never overlaps a quiet
+  one.
+- `pair` — the two-core steps, each on a pinned pair of its own (`taskset`):
+  the first threads of two physical cores from the bottom of the machine,
+  their hyperthread siblings kept idle, and every other step pinned to the
+  CPUs left, so a two-core step has its two cores to itself, as in a serial
+  run. One pair per two-core step, at most one per 16 cores
+  (`PREPUSH_PAIRS`).
+- a named exclusion — steps that name the same word never overlap:
+  `heavy`, the steps that size themselves to every CPU they are given
+  (`make check`, `make test`, `tile-check` twice, the agent template's
+  page, the Swift tests, `vulncheck`) and the harness, one at a time —
+  stacked, their timed tests met each other's whole-machine load and
+  failed (the agent template's job tests wait 400 ms for a 200 ms command;
+  `make check`'s push key check was read before it was recorded);
+  `integration` keeps its own token pool and process cap and runs beside
+  them; `build`, the compile-only steps (the stub check, the docker
+  steps), one at a time — BuildKit's processes are dockerd's, not ours to
+  pin, and land on the pairs too.
+- The docker steps run their engine through `hack/docker-hostnet.sh`:
+  every `build` on the host's network, never on docker's default bridge,
+  whose new interface makes every running Chromium fail its loads
+  (`hack/check-sh.sh`); `ip monitor link` stays silent through a run.
+
+Each step runs in a session of its own (`setsid`), its output in
+`<logs>/<name>.log` (integration's per-process logs in `<logs>/
+integration/`); what a step leaves running when it ends is stopped and
+said; every step runs even after one failed. A line as each step starts
+and ends, a table by end time with the wall time and the sum of the
+steps' times, `<logs>/results.txt` (`name=rc (Ns)`); the exit status is
+non-zero when any failed. It refuses a tree with changes (`--dirty`
+overrides); `--list`, `--only a,b`, `--serial` (one after another: to
+compare, or a small machine), `--failed <results.txt>` — only what failed
+there, for after a fix: on the same unchanged commit it refuses, since
+running again what failed with nothing changed is a retry. The machine's
+facts come from the environment, else `.dev.mk`: `XBIN_TEST_ROOTFS`,
+`PLAYWRIGHT_DIR`, `HARNESS_PORTS`/`HARNESS_ROOT`, `XBIN_SCRATCH`,
+`DOCKER`/`DOCKER_CONFIG`, `PREPUSH_GO_MIN` (go.mod's go line),
+`PREPUSH_GO_VULN` (the Go that builds the release), `PREPUSH_LOGS`; it
+prints them before it starts. Bash 5.1 or later, Linux, util-linux.
+`hack/prepush.test.mjs` (`make js-test`) drives it with fake steps.
+
+**Measured** (2026-12-18, the 192-thread box): the hand-run list took ~56
+min one after another. As a graph the wall is the quiet lane, integration
+then the harness (~10–13 min: integration ~310 s alone, ~360 s beside the
+heavy lane; the harness ~300–380 s, its parallelism capped by the scratch
+room it finds); the heavy lane fits inside integration, the two-core steps
+beside both. A pinned pair runs ~1.5× slower while the rest of the chip is
+busy (its shared power budget) — the reason the plain two-core `go test`
+runs as two halves. The agent template's job tests, which failed in the
+first graph runs, passed 60 times of 60 on an idle pinned pair, beside a
+busy chip, beside one docker build and beside integration alone; they
+failed only beside the stacked whole-machine steps, which `heavy` now keeps
+apart. Integration's latency budgets and the harness's alone budgets keep
+their margins in the graph (the alone phase's check files, kept since,
+carry the numbers: `<run>/logs/*.txt`). A test that fails in the graph
+and passes alone is a finding — a race or a fixed wait that load exposes —
+to fix in the test or the product, never a reason to rerun.
 
 ### Integration shards
 
