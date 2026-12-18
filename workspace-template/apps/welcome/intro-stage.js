@@ -485,7 +485,7 @@ export class Stage {
     this.k('chip').classList.toggle('counts', open > 0);
     this.k('chip').querySelector('.cnt').textContent = open || '';
     el.querySelector('.s-empty').style.display = S.convo.length ? 'none' : '';
-    this._convo(S.convo);
+    this._convo(S.convo, instant);
     el.querySelector('.s-comp .typed').textContent = S.comp || '';
     this.k('composer').classList.toggle('typing', !!S.comp || !!S.focus);
     this._plan(S.plan, prev.plan);
@@ -549,7 +549,8 @@ export class Stage {
     }
   }
 
-  _convo(items) {
+  // (instant: a still or a jump — a new item is there, it doesn't come in a frame later, after the instant render)
+  _convo(items, instant = false) {
     const box = this.el.querySelector('.s-items');
     const seen = new Set();
     for (const it of items) {
@@ -560,10 +561,13 @@ export class Stage {
       const tmp = document.createElement('div');
       tmp.innerHTML = itemHTML(it);
       const node = tmp.firstElementChild;
-      if (had) had.node.replaceWith(node); else { node.classList.add('new'); box.appendChild(node); requestAnimationFrame(() => node.classList.remove('new')); }
+      if (had) had.node.replaceWith(node);
+      else if (instant) box.appendChild(node);
+      else { node.classList.add('new'); box.appendChild(node); requestAnimationFrame(() => node.classList.remove('new')); }
       this._items.set(it.id, { sig, node });
     }
     for (const [id, v] of this._items) if (!seen.has(id)) { v.node.remove(); this._items.delete(id); }
+    if (instant) for (const v of this._items.values()) v.node.classList.remove('new'); // (one still coming in: in place)
   }
 
   // a plan's review: {id, view: 'review' | 'results'}, or none. It pops in over everything; it leaves at once

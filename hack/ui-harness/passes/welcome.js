@@ -847,9 +847,18 @@ async function welcome(browser) {
     await f.click('#tour [data-next]');
     s = await tour(f);
     check(s.mode === 'waiting' && s.at === 0 && s.running === 0 && s.breathes === 0 && s.next === 'Next', `reduced motion: scene 1's still, waiting, nothing moving, Next not breathing (${JSON.stringify(s)})`);
-    await f.click('#tour [data-next]');
+    // Next clicked and watched from inside the page, in one task: every frame after it is seen, the first too. (The
+    // still's new message came in a frame later, after the still's instant render — faded and slid in: a look after
+    // that frame, a busy machine's, saw it, "running":2.)
+    const frames = await f.evaluate(() => new Promise((res) => {
+      const t = document.querySelector('#tour'), st = t.querySelector('.stage');
+      t.querySelector('[data-next]').click();
+      let n = 0, moving = 0;
+      const look = () => { n++; if (st.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) moving++; if (n < 30) requestAnimationFrame(look); else res({ frames: n, moving }); };
+      requestAnimationFrame(look);
+    }));
     s = await tour(f);
-    check(s.at === 1 && s.mode === 'waiting' && s.running === 0, `reduced motion: Next shows the next still, nothing moving (${JSON.stringify(s)})`);
+    check(s.at === 1 && s.mode === 'waiting' && s.running === 0 && frames.moving === 0, `reduced motion: Next shows the next still, nothing moving on any frame after it (${JSON.stringify({ ...s, ...frames })})`);
     await f.click('#tour [data-skip]');
     await f.hover('welcome-notes >> .note.go >> nth=2');
     await sleep(200);
