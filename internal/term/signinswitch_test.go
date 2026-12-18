@@ -2,6 +2,7 @@ package term
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,7 +142,8 @@ func TestSigninSwitchOptions(t *testing.T) {
 	}
 	_ = r.whoami(t, sess.ID)
 	deadline := time.Now().Add(10 * time.Second)
-	for got = sw(sess.ID); opt(got, "si_Personal").Usage == nil && time.Now().Before(deadline); got = sw(sess.ID) {
+	// (the adapter reports its account and its usage separately: wait for the account itself)
+	for got = sw(sess.ID); (opt(got, "si_Personal").Usage == nil || opt(got, "si_Personal").Usage.Account == nil) && time.Now().Before(deadline); got = sw(sess.ID) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	if p := opt(got, "si_Personal"); !p.Current || !p.Default || p.Usage == nil || p.Usage.Account == nil {
@@ -167,17 +169,21 @@ func TestSigninSwitchOptions(t *testing.T) {
 	if c := opt(got, SwitchConnector); !c.OK || c.Source != SigninConnector {
 		t.Fatalf("the workspace's models: %+v", c)
 	}
-	// a turn at work
-	_, st, _ := r.m.agentOf(sess.ID)
-	st.mu.Lock()
-	was := st.status
-	st.status = agent.StatusRunning
-	st.mu.Unlock()
+	// a turn at work: one that waits for her answer to its question, until she stops it
+	if _, err := r.m.AgentPrompt(context.Background(), sess.ID, "ask me"); err != nil {
+		t.Fatal(err)
+	}
+	r.until(t, func(e SessionEvent) bool { return e.ID == sess.ID && e.Type == agent.EvElicitRequest })
 	if !sw(sess.ID).Busy {
 		t.Fatal("a turn at work isn't said")
 	}
+	if err := r.m.AgentCancel(sess.ID); err != nil {
+		t.Fatal(err)
+	}
+	r.idleRow(t, sess.ID)
+	_, st, _ := r.m.agentOf(sess.ID)
 	st.mu.Lock()
-	st.status, st.loadable = was, false
+	st.loadable = false
 	st.mu.Unlock()
 	if g := sw(sess.ID); g.Conversation != "new" || !strings.Contains(g.Why, "Recent sessions") {
 		t.Fatalf("a conversation the agent can't reopen: %+v", g)
