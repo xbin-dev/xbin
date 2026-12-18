@@ -51,7 +51,18 @@ check: green` only when everything passed (`>> make check: FAILED: …`
 names what didn't). `CHANGED=rev` narrows gofmt to the changed Go files,
 vet to the changed packages and their importers, shellcheck to whether a
 script changed; every other guard runs whole, and everything when go.mod,
-the Makefile or hack/check changed. On this repo's 192-thread machine a
+the Makefile or hack/check changed. `make test PKGS='./internal/broker/ …'
+[RUN=<regexp>] [TESTFLAGS='-count=20 -race']` is the short loop: those
+packages' tests (of them, the top-level ones RUN's first level matches,
+dealt into parts by their times; its deeper levels narrow each part's
+subtests) run exactly as the check runs them; the first line says what was
+chosen, a pattern that names no package `make test` runs or a RUN that picks
+no test fails, and TESTFLAGS takes -count -race -cpu -timeout -short
+-failfast -shuffle -parallel (times measured under -race, -cpu or -short
+don't go into the store); `make check` refuses them. A checkout's first run
+takes the times and splits of the newest store beside its own in
+`~/.cache/xbin-dev/check/` (one file per checkout: no walk), so a new
+worktree splits by real times at once. On this repo's 192-thread machine a
 warm `make check` takes ~13 s, a no-change one ~8 s (the floor: one test
 that waits out ten 0.7 s windows, `internal/server`
 `TestEventBytesZeroState`, and js-test's longest files).

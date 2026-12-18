@@ -49,7 +49,7 @@ func TestPartFlagsComplement(t *testing.T) {
 	all := []string{"TestA", "TestB", "TestC", "TestD", "TestE", "ExampleX", "TestUnlisted"}
 	runs := map[string]int{}
 	for i := range parts {
-		f := partFlags(parts, i)
+		f := partFlags(parts, i, "", "")
 		re := regexp.MustCompile(f[1])
 		for _, n := range all {
 			if (f[0] == "-run") == re.MatchString(n) {
@@ -62,7 +62,7 @@ func TestPartFlagsComplement(t *testing.T) {
 			t.Errorf("%s runs %d times", n, runs[n])
 		}
 	}
-	if f := partFlags([][]string{{"TestA"}}, 0); f != nil {
+	if f := partFlags([][]string{{"TestA"}}, 0, "", ""); f != nil {
 		t.Errorf("a package in one part takes no flags: %v", f)
 	}
 }

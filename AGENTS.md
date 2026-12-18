@@ -120,6 +120,20 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   them with a bare `node test/x.mjs` in this checkout: without Playwright
   beside them they print SKIP and exit 0. Writing one:
   `docs/maintenance.md` → "Builtin tiles and templates".
+- The short loop, while you iterate (then one `make check` at the end):
+  - one Go package: `make test PKGS=./internal/broker/ [RUN=TestX]
+    [TESTFLAGS='-count=20 -race']` — its tests as `make check` runs them
+    (parts, cheap KDF, seconds where a plain `go test` of the broker takes
+    minutes); a pattern that names nothing fails. Not the same as plain
+    `go test`: the production Argon2 tests of `internal/users` and
+    `internal/vault` only build without the tag — `go test
+    ./internal/users/ ./internal/vault/` after touching them (CI's unit
+    shards run them too);
+  - one builtin tile or template backend: `TILE_TEST_FLAGS='-run TestX'
+    hack/tile-check.sh agent` (not in `make check`);
+  - one page: its harness pass, `hack/ui-harness/run.sh --all <pass>` (or
+    `--changed origin/master`), a `node --test hack/<file>.test.mjs`, and
+    `make agent-ui-check AGENT_UI=<script>` for the agent template's page.
 - Verify before pushing: `make check` (every guard and the unit tests at
   once; its last line is `>> make check: green`) — and
   `make integration` when you touched the runner/sandbox/broker path. The

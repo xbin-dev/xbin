@@ -122,7 +122,8 @@ func isTestFunc(fn *ast.FuncDecl) bool {
 type invocation struct {
 	label string   // "light", or pkg#i/K
 	pkgs  []string // import paths
-	flags []string // -run/-skip
+	flags []string // -run/-skip, each with its value
+	pass  []string // TESTFLAGS (filter.go): -count=…, -race…
 	part  int      // part index within a split package (0 when light)
 	parts int      // 1 when light
 }
@@ -132,6 +133,7 @@ func (iv *invocation) args(vet bool) []string {
 	if !vet {
 		a = append(a, "-vet=off")
 	}
+	a = append(a, iv.pass...)
 	a = append(a, iv.flags...)
 	return append(a, iv.pkgs...)
 }
@@ -139,6 +141,9 @@ func (iv *invocation) args(vet bool) []string {
 // repro is the command that runs this invocation's share of pkg again.
 func (iv *invocation) repro(pkg string) string {
 	s := "go test -tags " + testTags
+	for _, f := range iv.pass {
+		s += " " + f
+	}
 	for i := 0; i < len(iv.flags); i += 2 {
 		s += fmt.Sprintf(" %s '%s'", iv.flags[i], iv.flags[i+1])
 	}
@@ -203,6 +208,7 @@ type gotestRun struct {
 	walls       []wall         // each go test process's wall time
 	prebuild    time.Duration
 	events      io.Writer // every go test -json line, when -events asked for them
+	noTimes     bool      // the run's times are not a check's (-race, -cpu, -short): the store keeps its own
 }
 
 type wall struct {
@@ -356,7 +362,9 @@ func (g *gotestRun) report(r *pkgRun) {
 	all := g.runs[r.pkg]
 	want := max(1, g.split[r.pkg])
 	for name, secs := range r.topTimes {
-		g.store.record(r.pkg, name, secs)
+		if !g.noTimes {
+			g.store.record(r.pkg, name, secs)
+		}
 	}
 	g.runsMu.Unlock()
 	if len(all) < want {
@@ -440,21 +448,34 @@ type unitPlan struct {
 	parts    []*invocation
 	split    map[string]int
 	pkgs     int
-	tests    int
+	tests    int      // top-level tests that run (RUN's picks)
+	allTests int      // top-level tests of the packages chosen
+	selected []string // the packages chosen, sorted
+	race     bool     // the binaries build with -race (TESTFLAGS)
 }
 
-// plan lists the unit packages and splits the ones that take long.
-func plan(root string, env []string, st *store, threads int, minPart float64, only map[string]bool) (*unitPlan, error) {
+// plan lists the unit packages and splits the ones that take long; f
+// (filter.go; nil: none) narrows the packages and their tests.
+func plan(root string, env []string, st *store, threads int, minPart float64, f *filter) (*unitPlan, error) {
 	pkgs, err := listPackages(root, env, unitPatterns)
+	if err != nil {
+		return nil, err
+	}
+	unit := map[string]bool{}
+	for _, p := range pkgs {
+		unit[p.ImportPath] = true
+	}
+	only, err := f.packages(root, env, unit)
 	if err != nil {
 		return nil, err
 	}
 	type cand struct {
 		p     *goPkg
-		tests []string
+		tests []string // the top-level tests that run
 	}
 	var cands []cand
 	var total float64
+	up := &unitPlan{light: &invocation{label: "light", parts: 1}, split: map[string]int{}, race: f.race()}
 	for _, p := range pkgs {
 		if only != nil && !only[p.ImportPath] {
 			continue
@@ -465,11 +486,31 @@ func plan(root string, env []string, st *store, threads int, minPart float64, on
 				tests = nil // go test reports the syntax error
 			}
 		}
+		up.allTests += len(tests)
+		if f != nil && f.first != nil {
+			var picked []string
+			for _, n := range tests {
+				if f.picks(n) {
+					picked = append(picked, n)
+				}
+			}
+			tests = picked
+		}
 		cands = append(cands, cand{p, tests})
+		up.selected = append(up.selected, p.ImportPath)
 		total += st.estimate(p.ImportPath, tests)
 	}
+	sort.Strings(up.selected)
+	var run, rest string
+	var pass []string
+	if f != nil {
+		run, rest, pass = f.run, f.rest, f.flags
+	}
+	up.light.pass = pass
+	if run != "" {
+		up.light.flags = []string{"-run", run}
+	}
 	tgt := target(total, threads, minPart)
-	up := &unitPlan{light: &invocation{label: "light", parts: 1}, split: map[string]int{}}
 	names := map[string]int{}
 	for _, c := range cands {
 		names[c.p.Name]++
@@ -479,9 +520,14 @@ func plan(root string, env []string, st *store, threads int, minPart float64, on
 		up.tests += len(c.tests)
 		// split or not is the store's call too: a package that went from
 		// parts to one process (or back) would change its flags, and Go's
-		// test cache would run it again for nothing
+		// test cache would run it again for nothing. RUN's picks are dealt
+		// afresh (adhoc): a share of a package is no split to keep.
 		var parts [][]string
-		if len(c.tests) >= 2 {
+		switch {
+		case len(c.tests) < 2:
+		case run != "":
+			parts = st.adhoc(c.p.ImportPath, c.tests, tgt)
+		default:
 			parts = st.split(c.p.ImportPath, c.tests, threads, tgt)
 		}
 		if len(parts) <= 1 {
@@ -495,9 +541,12 @@ func plan(root string, env []string, st *store, threads int, minPart float64, on
 		for i := range parts {
 			up.parts = append(up.parts, &invocation{
 				label: fmt.Sprintf("%s#%d/%d", c.p.ImportPath, i+1, len(parts)),
-				pkgs:  []string{c.p.ImportPath}, flags: partFlags(parts, i), part: i, parts: len(parts),
+				pkgs:  []string{c.p.ImportPath}, flags: partFlags(parts, i, run, rest), pass: pass, part: i, parts: len(parts),
 			})
 		}
+	}
+	if run != "" && up.tests == 0 {
+		return nil, fmt.Errorf("RUN %q picks none of the %d top-level tests of %d package(s)", run, up.allTests, up.pkgs)
 	}
 	return up, nil
 }
@@ -518,6 +567,9 @@ func (g *gotestRun) runUnit(up *unitPlan, binDir string) {
 		args := []string{"test", "-c", "-o", binDir + string(os.PathSeparator), "-tags", testTags}
 		if !g.vet {
 			args = append(args, "-vet=off")
+		}
+		if up.race {
+			args = append(args, "-race") // compiled once, as the parts will build
 		}
 		cmd := exec.Command("go", append(args, up.prebuild...)...)
 		cmd.Dir, cmd.Env = g.root, g.env

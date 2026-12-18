@@ -1,7 +1,7 @@
 // Command check runs make check — every guard and the unit tests — at once,
 // sized to the machine (docs/maintenance.md → "Definition of done"):
 //
-//	go run ./hack/check [-changed REV] [-name check] guard… test
+//	go run ./hack/check [-changed REV] [-name check] [-pkgs PATTERNS] [-run RE] [-testflags FLAGS] guard… test
 //
 // Each guard is its own Makefile target, run as `make <guard>` beside the
 // others, its output held until it ends and printed as one block under a
@@ -16,6 +16,13 @@
 // change reaches through their imports or their files (go list); every
 // other guard runs whole. When in doubt (go.mod, the Makefile, this tool
 // changed, or git can't say) it runs everything.
+//
+// -pkgs, -run and -testflags (make test PKGS=… RUN=… TESTFLAGS=…) narrow
+// the unit tests to some packages and, of their tests, those -run matches,
+// run as the whole check runs them — tags, scratch, parts, the split store
+// (filter.go); a pattern that names no package, or a -run that picks no
+// test, fails. A checkout's first run takes the test times of the newest
+// store beside its own (split.go: seed).
 package main
 
 import (
@@ -46,6 +53,9 @@ func main() {
 	vetFlag := flag.String("vet", "auto", "go test's own vet: on, off, or auto (off when the vet guard runs)")
 	showPlan := flag.Bool("plan", false, "print the unit tests' processes and exit")
 	eventsTo := flag.String("events", "", "write every go test -json line here (timings, comparisons)")
+	pkgsFlag := flag.String("pkgs", "", "the unit tests of these package patterns only (make test PKGS=…)")
+	runFlag := flag.String("run", "", "of their tests, those this go test -run regexp matches (make test RUN=…)")
+	testFlags := flag.String("testflags", "", "more go test flags: -count, -race, -cpu, -timeout, -short, -failfast, -shuffle, -parallel (make test TESTFLAGS=…)")
 	flag.Parse()
 	start := time.Now()
 
@@ -54,7 +64,14 @@ func main() {
 		fatal(err)
 	}
 	threads := runtime.NumCPU()
+	filt, err := newFilter(*pkgsFlag, *runFlag, *testFlags)
+	if err != nil {
+		fatal(err)
+	}
 	st := loadStore(storePath(root))
+	if from := st.seed(); from != "" {
+		fmt.Printf(">> %s: this checkout's first run: the test times and splits of %s (the newest store beside it)\n", *name, from)
+	}
 	dir, sroot, why, err := pickScratch(st.Scratch)
 	if err != nil {
 		fatal(fmt.Errorf("scratch: %v", err))
@@ -75,6 +92,9 @@ func main() {
 		}
 	}
 	vet := *vetFlag == "on" || *vetFlag == "auto" && !contains(guards, "vet")
+	if filt.narrows() && !tests {
+		fatal(fmt.Errorf("-pkgs, -run and -testflags narrow the unit tests: name test"))
+	}
 
 	var ch *changeSet
 	if *changed != "" {
@@ -92,8 +112,8 @@ func main() {
 	var up *unitPlan
 	if tests {
 		// every package, -changed or not: Go's test cache re-runs what a
-		// change reaches (changed.go)
-		if up, err = plan(root, env, st, threads, *minPart, nil); err != nil {
+		// change reaches (changed.go); -pkgs and -run narrow (filter.go)
+		if up, err = plan(root, env, st, threads, *minPart, filt); err != nil {
 			fatal(err)
 		}
 		if *showPlan {
@@ -106,6 +126,9 @@ func main() {
 	scope := "everything"
 	if ch != nil {
 		scope = fmt.Sprintf("changes since %s (%d files)", *changed, len(ch.files))
+	}
+	if filt.narrows() {
+		scope = filt.describe(up)
 	}
 	fmt.Printf(">> %s: %s — %d guards%s on %d threads; scratch %s (%s)\n", *name, scope, len(guards),
 		map[bool]string{true: " + unit tests", false: ""}[tests], threads, dir, why)
@@ -124,7 +147,7 @@ func main() {
 	var testElapsed time.Duration
 	if tests {
 		gr = &gotestRun{root: root, env: env, vet: vet, store: st, out: os.Stdout, mu: &mu, scratch: watch,
-			runs: map[string][]*pkgRun{}, build: map[string][]string{}}
+			runs: map[string][]*pkgRun{}, build: map[string][]string{}, noTimes: !filt.timing()}
 		if *eventsTo != "" {
 			f, err := os.Create(*eventsTo)
 			if err != nil {

@@ -24,6 +24,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 )
 
 // defaultTestSecs is a test's weight before it has a time of its own.
@@ -43,6 +44,7 @@ type pkgSplit struct {
 
 type store struct {
 	path    string
+	found   bool                          // path held a store
 	Scratch string                        `json:"scratch,omitempty"` // the last run's scratch root
 	Splits  map[string]*pkgSplit          `json:"splits"`
 	Times   map[string]map[string]float64 `json:"times"` // package → test → seconds
@@ -62,7 +64,7 @@ func storePath(root string) string {
 func loadStore(path string) *store {
 	s := &store{path: path}
 	if b, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(b, s)
+		s.found = json.Unmarshal(b, s) == nil
 	}
 	if s.Splits == nil {
 		s.Splits = map[string]*pkgSplit{}
@@ -71,6 +73,49 @@ func loadStore(path string) *store {
 		s.Times = map[string]map[string]float64{}
 	}
 	return s
+}
+
+// seed fills a store this checkout never saved from the newest other one
+// beside it — each checkout's store is one small file in the same
+// directory (storePath), so this reads one directory listing and one file,
+// never a walk: its test times and splits (a split is kept only while its
+// package's test list and the thread count match, so another checkout's is
+// as good as one's own). A new worktree's first run then splits its long
+// packages by real times instead of 0.1 s guesses. It answers the file it
+// read, "" when there was none.
+func (s *store) seed() string {
+	if s.found {
+		return ""
+	}
+	dir := filepath.Dir(s.path)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	var newest string
+	var at time.Time
+	for _, e := range ents {
+		n := e.Name()
+		if e.IsDir() || !strings.HasSuffix(n, ".json") || strings.HasPrefix(n, ".") || filepath.Join(dir, n) == s.path {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil || !fi.Mode().IsRegular() {
+			continue
+		}
+		if newest == "" || fi.ModTime().After(at) {
+			newest, at = filepath.Join(dir, n), fi.ModTime()
+		}
+	}
+	if newest == "" {
+		return ""
+	}
+	from := loadStore(newest)
+	if !from.found {
+		return ""
+	}
+	s.Splits, s.Times = from.Splits, from.Times
+	return newest
 }
 
 // save writes the store atomically; a concurrent run's save may win, which
@@ -206,20 +251,39 @@ func lpt(tests []string, k int, weight func(string) (float64, bool)) (parts [][]
 }
 
 // partFlags are part i's go test flags: -run for its own tests, or for part
-// 0, -skip for every other part's.
-func partFlags(parts [][]string, i int) []string {
+// 0, -skip for every other part's. run is RUN (filter.go; "" none), whose
+// first level picked the tests dealt into parts: part 0 runs what it matches
+// beside the others' (its examples, a test the scan can't see), and its
+// deeper levels (rest, "/…") narrow each part's subtests.
+func partFlags(parts [][]string, i int, run, rest string) []string {
 	if len(parts) == 1 {
-		return nil
+		if run == "" {
+			return nil
+		}
+		return []string{"-run", run}
 	}
 	if i > 0 {
-		return []string{"-run", anchored(parts[i])}
+		return []string{"-run", anchored(parts[i]) + rest}
 	}
-	var rest []string
+	var others []string
 	for _, p := range parts[1:] {
-		rest = append(rest, p...)
+		others = append(others, p...)
 	}
-	sort.Strings(rest)
-	return []string{"-skip", anchored(rest)}
+	sort.Strings(others)
+	if run == "" {
+		return []string{"-skip", anchored(others)}
+	}
+	return []string{"-run", run, "-skip", anchored(others)}
+}
+
+// adhoc deals tests (RUN's picks of pkg) into parts no longer than tgt by
+// the store's times — kept nowhere: a share of a package is no split to
+// keep, and the package's own split stays as the whole check made it.
+func (s *store) adhoc(pkg string, tests []string, tgt float64) [][]string {
+	k := int(math.Ceil(s.estimate(pkg, tests) / tgt))
+	k = max(1, min(k, len(tests), maxParts))
+	parts, _ := lpt(tests, k, func(n string) (float64, bool) { return s.weight(pkg, n) })
+	return parts
 }
 
 func anchored(names []string) string {
