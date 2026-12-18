@@ -198,7 +198,12 @@ except OSError as e:
 # session, a device key, the app's auth or a way to call a workspace, so a
 # notification's action can't be decided there: only the app decides, with
 # the person's session, after re-reading the request.
-nse_allowed = {"NotificationService", "Shared/PushCrypto.swift", "Shared/Keychain.swift", "Shared/AgentNoticeStore.swift", "Shared/AgentNoticeDraw.swift"}
+# Shared/PushDraw.swift (D347): what the extension draws for an opened push —
+# the level, the thread, the subtitle, the badge. It only fills a
+# notification's content; the words below are looked for in it like in the
+# others.
+nse_allowed = {"NotificationService", "Shared/PushCrypto.swift", "Shared/Keychain.swift", "Shared/AgentNoticeStore.swift", "Shared/AgentNoticeDraw.swift",
+               "Shared/PushDraw.swift"}
 try:
     with open(os.path.join(ios, "project.yml"), encoding="utf-8") as f:
         proj = f.read()

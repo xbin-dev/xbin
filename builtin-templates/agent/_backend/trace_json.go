@@ -1,12 +1,29 @@
 // trace_json.go — JSON text appended the way encoding/json's Marshal
-// writes it (HTML characters, U+2028 and U+2029 escaped; invalid UTF-8 as
-// �), without a value or an allocation per string: the recipe builder
-// (trace_recipe.go) writes a request's strings straight into its body.
-// TestTraceJSONEscapes holds it to json.Marshal for every byte, every
-// character and random text.
+// writes it (HTML characters, U+2028 and U+2029 escaped; a byte that is not
+// UTF-8 as this Go writes it: jsonInvalid), without a value or an
+// allocation per string: the recipe builder (trace_recipe.go) writes a
+// request's strings straight into its body. TestTraceJSONEscapes holds it
+// to json.Marshal for every byte, every character and random text.
 package main
 
-import "unicode/utf8"
+import (
+	"encoding/json"
+	"unicode/utf8"
+)
+
+// jsonInvalid is what this Go's encoding/json writes for a byte that is not
+// UTF-8: the escape \ufffd up to Go 1.26, the character U+FFFD itself from
+// Go 1.27. Asked of the encoder once, so a body written here is json's own
+// bytes whichever Go built the backend (a workspace's base image carries
+// its own) — a request that held such a byte goes out as it did before the
+// builder wrote it (D354).
+var jsonInvalid = func() string {
+	b, err := json.Marshal("\x80")
+	if err != nil || len(b) < 3 {
+		return "\uFFFD" // (never: Marshal of a string does not fail)
+	}
+	return string(b[1 : len(b)-1])
+}()
 
 const traceHex = "0123456789abcdef"
 
@@ -52,7 +69,7 @@ func appendJSONInner(dst []byte, s string) []byte {
 		c, size := utf8.DecodeRuneInString(s[i:])
 		if c == utf8.RuneError && size == 1 {
 			dst = append(dst, s[start:i]...)
-			dst = append(dst, `�`...)
+			dst = append(dst, jsonInvalid...)
 			i++
 			start = i
 			continue
