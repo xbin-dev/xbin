@@ -126,6 +126,7 @@ Maintainers produce and publish bundles with **`deploy/publish-release.sh`**
 ```
 deploy/publish-release.sh --tag vX.Y.Z --arch amd64,arm64      # build + upload to the GH Release
 deploy/publish-release.sh --tag vX.Y.Z --arch amd64 --no-upload  # just build artifacts under ./dist
+deploy/publish-release.sh --build-only --out DIR                # rehearse: both arches, no tag, no upload
 ```
 
 It builds each arch (native directly; a foreign arch cross-builds — pure-Go

@@ -95,7 +95,7 @@ target, so a red line names the guard that failed.
 | gofmt over `GOFMT_DIRS` | `fmt-check` | formatting drift (CI's gofmt must match go.mod's minor — the pins check enforces that) |
 | `go vet ./...` | `vet` | the usual |
 | `node --check` over every shipped script and inline module block — a `.js` written as an ES module is checked as one (node's detection on a plain `.js` is lenient); named imports resolved against the exports of the relative / `/vendor/` module they name | `js-check` | a syntax error in a tile's inline `<script type="module">` or an unbalanced template expression in a module, or an import of a renamed or mislocated export — none is parsed by anything else before a user's browser (the trees include `website/`, so the landing page's inline module and its `js/` are covered) |
-| `node --test hack/*.test.mjs` — unit tests for pure frontend modules, and for the installer's host-editing helpers (`hack/install-sh.test.mjs`: functions cut out of `deploy/install.sh` by name, run by bash against temp files), and for the prebuilt-helpers scripts and the large-files guard (`hack/helpers.test.mjs`: throwaway repos with fake build scripts, `python3 -m http.server` as the public bucket, `rclone serve s3` as the signed side when installed) | `js-test` | the helper keys, the manifest's syntax, a sha256 mismatch refused with nothing installed, the source-build fallback and its CI warning, publish's refusals and its upload round trip; the installer's AppArmor block in `/etc/apparmor.d/local/fusermount3` (replaced in place, never duplicated, other lines kept, a hand-broken file left alone) and the VM policy it writes (xbind's field names, never over an existing file); the shell's context-menu builders (`shell/menus.js`), revisioned-draft helpers (`shell/rev-draft.js`), grid math (`shell/grid-layout.js` — the push a drag performs) the terminal's prediction engine (`web/term-predict.js` — what a keystroke predicts, what an ack confirms), the frame's view of the session directory (`web/term-sessions.js` — how a listing becomes the tab bar, how the legacy browser record is adopted), the terminal window's live reload view (`web/deploy-state.js` — which chip, menu items and API select entries a state and a viewer's permissions yield, and every string they show), the Deployments panel's view (`web/deploy-panel.js`), branch-assigned deployments' offers, forms and lines (`web/deploy-branch.js`: `hack/deploy-branch.test.mjs`), session targets and deployment frames (`hack/deploy-target.test.mjs`), a person's agent preferences as the launcher uses them (`web/agent-prefs.js`: `hack/agent-prefs.test.mjs` — the server's answer wins, this browser's older record is moved once and stays the fallback, a bypass mode is never remembered), how the binary-served components treat a tile deployment (`web/frame-info.js`, `web/term-sessions.js`, `web/xbin-client.js`: `hack/deploy-aware.test.mjs`), and old clients as fixtures (`hack/events-socket.test.mjs`: the web shell's reload targeting exactly as it ships, replayed against a deploy's event tape, so no frame of an old event type names a non-primary deployment): every branch a menu can show, how a stale save is classified, where a pushed tile lands, which predictions survive, which tabs a listing yields — without a browser |
+| `node --test hack/*.test.mjs` — unit tests for pure frontend modules, and for the installer's host-editing helpers (`hack/install-sh.test.mjs`: functions cut out of `deploy/install.sh` by name, run by bash against temp files), and for the prebuilt-helpers scripts and the large-files guard (`hack/helpers.test.mjs`: throwaway repos with fake build scripts, `python3 -m http.server` as the public bucket, `rclone serve s3` as the signed side when installed), and for the release's publish script (`hack/release.test.mjs`: throwaway repos with fake make, go, docker and gh) | `js-test` | the release's order (each bundle uploaded to a draft as soon as it is packed, the manifest last, then published; an already published release in the old order), a bundle over 2 GiB refused before anything is created, a failed build or upload publishing nothing and stopping the other steps, the base image's build cache replaced whole; the helper keys, the manifest's syntax, a sha256 mismatch refused with nothing installed, the source-build fallback and its CI warning, publish's refusals and its upload round trip; the installer's AppArmor block in `/etc/apparmor.d/local/fusermount3` (replaced in place, never duplicated, other lines kept, a hand-broken file left alone) and the VM policy it writes (xbind's field names, never over an existing file); the shell's context-menu builders (`shell/menus.js`), revisioned-draft helpers (`shell/rev-draft.js`), grid math (`shell/grid-layout.js` — the push a drag performs) the terminal's prediction engine (`web/term-predict.js` — what a keystroke predicts, what an ack confirms), the frame's view of the session directory (`web/term-sessions.js` — how a listing becomes the tab bar, how the legacy browser record is adopted), the terminal window's live reload view (`web/deploy-state.js` — which chip, menu items and API select entries a state and a viewer's permissions yield, and every string they show), the Deployments panel's view (`web/deploy-panel.js`), branch-assigned deployments' offers, forms and lines (`web/deploy-branch.js`: `hack/deploy-branch.test.mjs`), session targets and deployment frames (`hack/deploy-target.test.mjs`), a person's agent preferences as the launcher uses them (`web/agent-prefs.js`: `hack/agent-prefs.test.mjs` — the server's answer wins, this browser's older record is moved once and stays the fallback, a bypass mode is never remembered), how the binary-served components treat a tile deployment (`web/frame-info.js`, `web/term-sessions.js`, `web/xbin-client.js`: `hack/deploy-aware.test.mjs`), and old clients as fixtures (`hack/events-socket.test.mjs`: the web shell's reload targeting exactly as it ships, replayed against a deploy's event tape, so no frame of an old event type names a non-primary deployment): every branch a menu can show, how a stale save is classified, where a pushed tile lands, which predictions survive, which tabs a listing yields — without a browser |
 | the native client's contract: xb-native's own tests, the fixture runner's, and every `native/fixtures/<name>` rendered in node and compared with its `expected.json`, plus the vocabulary coverage gate | `native-check` | the tree a tile's `native.js` renders — what the app's renderer and the reference renderer draw — drifting unreviewed, and a vocabulary item no fixture exercises (native/fixtures/README.md) |
 | shellcheck at warning level over `deploy/`, `hack/`, `.githooks/`, the site's `website/install.sh` bootstrap and the iOS CI scripts in `native/ios/scripts/` | `shellcheck` | the installer and release scripts (1,600 lines of bash; only the installer's host-editing helpers have unit tests, above); the iOS CI scripts, which only a macOS runner executes |
 | vendor checksums, Go-version agreement, alpine pins, the helpers manifest (well-formed; each group's current key published — a warning, never a failure) | `pins-offline` | pins drifting apart between the files that state one; build inputs changed without a published helper set (see "Prebuilt helpers") |
@@ -466,16 +466,62 @@ branch and the tag → build and publish from a **detached worktree of the
 tag** (`deploy/publish-release.sh` builds whatever checkout it runs in; an
 edit on master during the build must not leak into the bundles) → watch the
 commit's CI runs → `gh release view` → prune `dist/` to the two newest
-tags' bundles. `--no-check`, `--arch`, `--no-watch`, `--keep N`,
+tags' bundles and logs. `--no-check`, `--arch`, `--no-watch`, `--keep N`,
 `--allow-branch` exist for the unusual day; the release notes and the
 changelog entry are still yours to write.
+
+**The build and the upload** (`deploy/publish-release.sh`; its header has
+the details, `--dry-run` prints the sequence). Both architectures' base
+images build at once from the start, the binaries beside them one arch
+after another (`make build` writes the shared `bin/`). An arch is packed as
+soon as its binaries and image are there, to a `.part` name renamed when
+whole, and uploaded as soon as it is packed, to a **draft** release. When
+every bundle is up the manifest goes up, the assets are checked against
+what was packed, and the draft is published. Installers and the QA box
+fetch `releases/download/<tag>/release-manifest.json`, which a draft does
+not serve: before the publish they see the tag without a manifest (as
+during any build: the installer builds from source, `--prebuilt-rootfs`
+refuses, the QA box waits), after it everything at once. A release that is
+already published (a re-run) is never made a draft again: its bundles go up
+when all are packed, then the manifest. A failure of any step stops the
+others and publishes nothing; a draft left behind holds what was uploaded,
+and the next run reuses it. The terminal shows a line per step with its
+time; each arch's output is in `dist/logs/xbin-<tag>-<arch>.log`, a line
+prefixed by its step. `--build-only --out DIR` builds and packs both arches
+with no tag, gh or upload: a rehearsal. `hack/release.test.mjs` (`make
+js-test`) holds the order against a fake `gh`.
+
+**The base image's build cache.** With `XBIN_BUILDX_BUILDER=<builder>` (a
+BuildKit builder, `docker buildx ls`) the base image is built there by
+`hack/build-rootfs-buildx.sh`, for every arch or those in
+`XBIN_BUILDX_ARCHES` (e.g. `arm64`, when the engine's own cache keeps the
+native arch warm). Its cache is exported to
+`XBIN_BUILD_CACHE/<arch>` (default `~/.cache/xbin/rootfs-buildcache`;
+`off`: none) with every layer of the build (mode=max) and imported by the
+next one, so a builder created for each release starts warm: arm64 under
+qemu takes about 13 minutes cold and under a minute from the cache. Each
+build exports a new one beside it and replaces the old one whole once the
+build succeeded, so it holds one build's layers (about 2.3 GB for arm64);
+a failed build keeps the previous one. The image is still loaded into the
+engine and a container of it exported (the tree is made as
+`hack/build-rootfs.sh` makes it): the builder's own filesystem export
+(`--output type=tar`) walks its live snapshots, where a step that only
+touches a hardlinked file (each `bun add -g` re-chmods every global bin)
+copies that name up and breaks the link that the image's layers keep — 13
+links and a second copy of the 335 MB arm64 `claude` binary, depending on
+whether the builder ran the steps or took them from a cache. With a warm
+cache the load costs seconds. `hack/build-rootfs.sh` itself is unchanged:
+its bytes are part of the base version, and the buildx script stamps the
+same hash. Without a builder the engine builds as before (an image name per
+arch, `xbin-rootfs:dev-<arch>`, so the two build at once) and nothing of
+ours is cached.
 
 **A bundle must stay under 2 GiB**: GitHub refuses a larger release file.
 `deploy/publish-release.sh` packs at zstd level 19 with a 128 MiB window
 (`--long=27`, the largest a plain `zstd -d` — what `install.sh` runs — reads
-without flags) and stops before it uploads anything when a bundle is over
-the limit; it uploads the bundles first and the manifest last, so a
-manifest never names a file that is not there. The tag is pushed by then:
+without flags) and refuses a bundle over the limit before it is uploaded —
+before the release is created when it is the first one packed, and with
+nothing published when another is already up. The tag is pushed by then:
 the cure is a lighter base image and the next tag. v0.3.98 met the limit
 (2.15 GiB at the old level 6, after the coding agents' versions moved; 1.74
 GiB as packed now), and its bundles were packed again by hand from the same
