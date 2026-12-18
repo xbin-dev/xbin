@@ -143,6 +143,26 @@ func TestAnalysisOfAnXbinAgentSession(t *testing.T) {
 		}
 		kept := filepath.Join(HomeDir(r.root, "carol"), ".local", "state", "xbin-agent", "fake-1.analyses.json")
 		r.waitFile(t, kept, aid)
+		// the order forced: a model call the hidden session reports after the analysis
+		// ended (the scripted analyst's turn says one as it ends, after the emit's
+		// answer, and a session's next call races its end) is not the analysis's —
+		// what it used is final at its end, as its kept copy says
+		late, _ := json.Marshal(map[string]any{"sessionId": "s", "update": map[string]any{"sessionUpdate": sdkacp.UpUsage, "used": 42, "size": 1000}})
+		r.m.analysisNotify(r.m.analyses.get(aid), nil, &sdkacp.Message{Method: sdkacp.MSessionUpdate, Params: late})
+		a = endedAnalysis(t, r, carol, id, aid)
+		if used, _ := a["used"].(map[string]any); used == nil || used["calls"] != float64(4) || used["tokens"] != float64(4000) {
+			t.Errorf("used, after a call its ended session reported: %v", a["used"])
+		}
+		b, err := os.ReadFile(kept)
+		var keptAll []map[string]any
+		if err != nil || json.Unmarshal(b, &keptAll) != nil {
+			t.Fatalf("the kept analyses: %v %s", err, b)
+		}
+		for _, k := range keptAll {
+			if used, _ := k["used"].(map[string]any); k["id"] == aid && (used == nil || used["calls"] != float64(4) || used["tokens"] != float64(4000)) {
+				t.Errorf("the kept copy's used: %v", k["used"])
+			}
+		}
 	})
 
 	t.Run("why: a citation wrong twice is rejected, its claim unsupported", func(t *testing.T) {

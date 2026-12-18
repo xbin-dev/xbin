@@ -1122,7 +1122,10 @@ ranges — by the rules below.
   it stands (`AnalysisBudget`: model calls, prompt tokens, windows), which
   a client says before the person starts one. `AnalysisStarted.budget` is
   the started one's ceiling, held at every model call; while it runs,
-  `analysis` answers its `progress` (a line) and what it `used`.
+  `analysis` answers its `progress` (a line) and what it `used` — final
+  at its end, the same in every later answer and in the copy kept with
+  the session (a model call its session still reports as it ends is not
+  the analysis's).
 - **Hints.** `AnalyseReq.findings` hands the analyst what the reader's own
   detectors found (the kit's, run in the browser where a source runs none):
   at most `LIMITS.hints` findings and 65,536 bytes of JSON, shown to the
