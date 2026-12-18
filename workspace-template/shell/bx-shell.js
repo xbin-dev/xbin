@@ -47,6 +47,7 @@ import '/vendor/bx-frame.js';
 import './bx-tile-admin.js';
 import { followPrompts, loadAccessRequests, syncPrompts } from './shell-prompts.js'; // decisions on the tile that asked (D195)
 import { titleOf } from '/vendor/tile-meta.js'; // what a tile calls itself (D194)
+import { feedIcons } from './shell-icons.js'; // a tile's icon where it is named (D369): this read feeds it
 import '/vendor/bx-dialog.js';
 import '/vendor/bx-menu.js';
 import { loadBrand, applyFavicon, brandLogo } from './shell-brand.js';
@@ -605,9 +606,11 @@ export class BxShell extends LitElement {
 
   async _load() {
     try {
-      const r = await (window.xbin?.fetch ?? fetch)('/api/xbin/components');
-      if (r.ok) {
-        this._components = await r.json();
+      const rows = (window.xbin?.fetch ?? fetch)('/api/xbin/components').then((r) => (r.ok ? r.json() : null));
+      feedIcons(rows.catch(() => null)); // the page's tile icons learn their tags from this read (shell-icons.js)
+      const list = await rows;
+      if (list) {
+        this._components = list;
         this._compsLoaded = true; // a link's tile is judged against this list (shell-route.js)
         this._pruneOffloaded(); // an offloaded tile disappears from open screens too
       }

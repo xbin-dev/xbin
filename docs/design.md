@@ -79,6 +79,18 @@ both themes (Settings → Appearance → Theme: Light, then Dark) before you cal
    glyphs in `currentColor`. No emoji as icons; never sparkles, robots,
    brains, stars or faces. A person's own emoji (a name they typed) is
    their content: show it as they wrote it.
+
+   **A tile is named with its icon.** Where a tile's name is the subject
+   of a row, a title or a card — yours or another tile's — its icon stands
+   left of the name at the row's text height (16 px in a 28 px row, 20 or
+   24 where the surface is larger); where space is a strip of things, the
+   icon stands alone with the name as its tooltip and accessible name. The
+   icon is a full square plate of one colour, drawn edge to edge: never
+   rounded, bordered, tinted or recoloured, and it replaces the tile's
+   glyph rather than standing beside it (one mark for one tile). Dim it
+   with opacity when the tile is switched off. `<bx-tile-icon>` draws it
+   ([frontend-kit.md](/docs/frontend-kit.md#a-tiles-icon)); what goes in
+   one and how to draw your own: [tile-icons.md](/docs/tile-icons.md).
 8. **Flat.** Borders separate things; shadows only lift what floats over
    the page (`--bx-shadow-pop` for menus and popovers). No gradients, glows,
    blur, glass, illustrations or photographs (the welcome tile's tour is
