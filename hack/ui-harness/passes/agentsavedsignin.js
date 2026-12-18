@@ -111,7 +111,7 @@ async function agentSavedSignin(browser) {
   await waitFor(page, (t, a) => { const ag = t.frameFor(a.tile)?.testApi().agent(a.i); return !!ag && !ag.signin && /your saved sign-in: Fake agent/.test(ag.signinChip || ''); }, { tile: TILE, i: idx }, { timeout: 30000, label: 'saved; the agent restarts and its header names the saved sign-in' });
   const after = await fr(page, TILE, (f, t, i) => ({ chip: f.agent(i).signinChip, state: f.agent(i).signinState, id: f.agent(i).sessionId }), idx);
   const firstEvs = await (await ctx.request.get(`${URL}/api/xbin/term/sessions/${encodeURIComponent(after.id)}/events`)).text();
-  check(after.state?.source === 'saved' && /Using your saved sign-in Fake agent \(tests\)\./.test(firstEvs), `the tab's header: "${after.chip}"; the restarted session's first lines say it too`);
+  check(after.state?.source === 'saved' && /Now signed in with Fake agent \(tests\)\./.test(firstEvs), `the tab's header: "${after.chip}"; the restarted session's first lines say it too`);
   const saved = await mine();
   check(saved.length === 1 && saved[0].kind === 'setup-token' && saved[0].default && saved[0].env === 'CLAUDE_CODE_OAUTH_TOKEN' && saved[0].expiresAt > Date.now() + 300 * 86400000 && saved[0].lastUsedAt > 0,
     `xbind keeps it: named, the default, a year's token, used by the restarted session (${JSON.stringify(saved)})`);
