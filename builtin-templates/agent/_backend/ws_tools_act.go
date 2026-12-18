@@ -452,6 +452,7 @@ func wsChangeSetText(cs wsChangeSet) string {
 			b.WriteString(wsBuiltinOutcome(it)) // what a builtin's update made, and the next step (ws_tools_updates.go)
 			b.WriteString(wsImportOutcome(it))  // what an import line made, and the next step (ws_tools_imports.go)
 			b.WriteString(wsDangerOutcome(it))  // a tile switched off or deleted: what came of it, where it is undone (ws_tools_danger.go)
+			b.WriteString(wsScreenOutcome(it))  // a screen line: what came of it, and what to do when the screen moved (ws_screens.go)
 		}
 		b.WriteString("\n")
 	}

@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
 // screenFix is a workspace whose person has a Tiled screen of their own
@@ -101,5 +103,35 @@ func TestWsScreenArgs(t *testing.T) {
 	}
 	if got := wsScreenArgs(map[string]any{"screen": "org/x/y", "name": "Start"}, m, made); got["screen"] != "org/x/y" || got["name"] != "Start" {
 		t.Errorf("screen.set: %v", got)
+	}
+}
+
+// What the model reads of a proposed plan's screen lines, and of decided
+// ones: whose screen, how it starts, xbind's notes; applied, left out,
+// moved since.
+func TestWsScreenWords(t *testing.T) {
+	cs := wsChangeSet{Items: []xbin.ChangeSetItem{
+		{N: 1, Kind: "tile.create", Line: "Create the tile apps/dice"},
+		{N: 2, Kind: "screen.new", Line: "Add the screen “Dice” to your screens: Tiled, 1 tile"},
+		{N: 3, Kind: "screen.layout", Line: "Arrange the screen “Desk” of Sales: adds apps/dice", Warnings: []string{"SHARED: everyone in Sales sees this screen: the change is theirs too"}},
+		{N: 4, Kind: "screen.new", Line: "Add the phone screen “Pager” to your screens: 2 cards", Notes: []string{"apps/dice: 8×2 is outside what its card allows, so 4×2"}},
+		{N: 5, Kind: "screen.set", Line: "Rename the screen", Blocked: "no"},
+	}}
+	got := wsScreenNotes(cs)
+	for _, want := range []string{"Line 2, 4 changes your person's own screens: it starts ticked", "Line 3 changes a screen other people see (its WARNING says who): it starts unticked", "xbin's NOTE on line 4 says where the screen will differ from your layout"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the notes lack %q:\n%s", want, got)
+		}
+	}
+	for it, want := range map[*xbin.ChangeSetItem]string{
+		{Kind: "screen.new", Result: "applied", Out: json.RawMessage(`{"screen":"me/dice"}`)}: " — xbin wrote it; a page your person has open shows it, on whatever screen they are. The screen is me/dice (screens shows it as it is now)",
+		{Kind: "screen.layout", Result: "rejected"}:                                           " — that screen stays as it was. Don't propose it again unless they ask",
+		{Kind: "screen.layout", Result: "stale"}:                                              " — nothing was applied. If it is still wanted, look at the screen again (screens) and propose the line again from what is there now",
+		{Kind: "screen.set", Result: "failed"}:                                                " — nothing changed on that screen. Say so, with xbin's reason",
+		{Kind: "tile.create", Result: "applied"}:                                              "",
+	} {
+		if got := wsScreenOutcome(*it); got != want {
+			t.Errorf("%s %s: %q", it.Kind, it.Result, got)
+		}
 	}
 }

@@ -29,13 +29,14 @@ import (
 // imported from a repository (D291: a plan's alone, like tile.create), a
 // tile agent's start, a tile switched off or deleted (D353: a plan's alone
 // too, approved on xbin's red review with the tile's path typed), and
-// every admin change kind.
-var wsPlanKinds = append([]string{"tile.create", "tile.import", "agent.start", "tile.disable", "tile.delete"}, wsChangeKinds...)
+// a screen made, arranged or changed (D362: a plan's alone, ws_screens.go),
+// and every admin change kind.
+var wsPlanKinds = append([]string{"tile.create", "tile.import", "agent.start", "tile.disable", "tile.delete", "screen.new", "screen.layout", "screen.set"}, wsChangeKinds...)
 
 func wsPlanTools() []coordTool {
 	return []coordTool{
 		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "plan_propose",
-			Description: "Propose multi-step work as ONE plan your person reviews once: create tiles, bind their slots, start a tile agent, and any admin change. " +
+			Description: "Propose multi-step work as ONE plan your person reviews once: create tiles, bind their slots, start a tile agent, lay out screens, and any admin change. " +
 				"Use it whenever an outcome takes more than one change that creates or binds something — never a chain of single requests, which is a sheet a step. " +
 				"Nothing is applied: xbin writes what each line does and its warnings; your person ticks lines and applies them in order. Order: a tile, the tile agent that builds it, then what binds to it; a later line names an earlier line's tile by its path. " +
 				"A binding to a tile that provides nothing yet, or of a slot a tile agent is still to add, goes after that agent.start line: it waits, and xbin applies it once the tile declares exactly that — both ends unbuilt: give it provides, after both starts. " +
@@ -50,6 +51,9 @@ func wsPlanTools() []coordTool {
 							"binding.set {component, slot, provider, provides?} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; provides {service, role?} only when the provider is a tile this plan's own tile agent is still to build too: what it is to provide (role reader if left out) — the line goes after both starts, waits for both ends, and xbin adds to each brief what to declare; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; " +
 							"tile.import {source, name?, follow?} — a new tile whose code is a git repository's, kept up to date by xbin (source as your person gave it: github.com/acme/tiles/calendar, @v1.2.0 pins a tag; repo_look first when you can read the web): xbin's line says it runs that repository's code (CODE:), and a line of its own — what uses the new tile is planned once it is there; " +
 							"tile.disable {tile} — switch a tile off: its backend stops and it leaves the tile listing, its terminals stay (its managers or an admin turn it back on); tile.delete {tile} — delete it: held 7 days, restorable until then, then wiped. Both only when your person asked for exactly that, never as a fix; xbin writes what goes with it (what uses it, who loses access) and your person approves it by typing the tile's path. At most one tile.delete a plan, never a tile the plan makes; " +
+							"screen.new {name, layout, for?: \"me\" (default) | \"org:<id>\" | \"everyone\" (the workspace default), phone?: true, mode?: \"tiled\" (default) | \"doc\" | \"fixed\" | \"canvas\", icon?: an emoji} — a new screen; screen.layout {screen, layout} — which tiles are on a screen and how, sent whole: start from screens {screen} and change only what was asked; screen.set {screen, name?, icon?, mode?}; screen: its ref as screens lists it. " +
+							"A web layout: a tile's path, {\"tile\": path, \"size\": n} (relative to its siblings), {\"row\": […]} side by side, {\"col\": […]} one above the other — a tile beside two stacked: {\"row\": [\"apps/crm\", {\"col\": [\"apps/mail\", \"apps/notes\"]}]}; only Tiled reads rows and sizes, other modes take the tiles in reading order. " +
+							"A phone layout: its cards in order, span of the phone's 4 columns, rows 1–8 or \"auto\" — three cards, the first large: [{\"tile\": \"apps/a\", \"span\": 4, \"rows\": 4}, \"apps/b\", \"apps/c\"]; " +
 							"import.update {tile, to?} — an imported tile's update (updates and import_check say what waits); import.settings {tile, mode?: \"auto\"|\"notify\", wait?: \"24h\", follow?, hold?: true|false} — how it is updated; import.attach {tile, source, follow?} — a tile that exists follows a repository from then on (its code moved into one; xbin's line says CODE: too); import.detach {tile} — it stops following, keeping what it runs; and admin_propose's other kinds. " +
 							"A tile you have built that must call another tile's http interface gets it through a slot: ask its tile agent for an http interface slot and bind it to that tile (binding.set) in the same plan — the binding is the call grant. grant.add {from, target, role} only for a target that provides no interface: an admin's line of a later plan (tile_status says when a use is pending)"},
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
@@ -58,7 +62,7 @@ func wsPlanTools() []coordTool {
 				"replaces": strProp("only to CHANGE a plan of yours that still waits for your person's review (they asked for it otherwise: a line dropped, another brief): its request number. Propose the whole plan as it should now be — xbin withdraws the old one in this same step, and they review only the new one"),
 				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsReplacing(true, wsPlanProposeTool))},
+			Run: wsTool(wsReplacing(true, wsScreensOff(wsPlanProposeTool)))},
 	}
 }
 
@@ -125,8 +129,10 @@ type wsPlanLineStart struct {
 
 // wsLineArgKeys are the arguments of a line a card's row draws: a
 // creation's template, path and owner; a start's tile and what it named; a
-// binding's component, slot, providers and route.
-var wsLineArgKeys = []string{"template", "path", "owner", "tile", "harness", "mode", "component", "slot", "provider", "providers", "host", "zone", "listen", "add"}
+// binding's component, slot, providers and route; a screen line's screen,
+// name, whose and kind (D362 — its layout is xbind's sentence).
+var wsLineArgKeys = []string{"template", "path", "owner", "tile", "harness", "mode", "component", "slot", "provider", "providers", "host", "zone", "listen", "add",
+	"screen", "name", "for", "phone", "icon"}
 
 // wsLineArgs is the part of xbind's args for a line that its row draws: a
 // string up to 200 bytes, a flag, a list of up to 32 such strings — a
@@ -384,6 +390,7 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		return "", errors.New("changes: one to twenty")
 	}
 	var tpls []wsTemplate
+	var scm *wsMap               // the map, read once for a plan's screen lines (ws_screens.go)
 	made := map[string]string{}  // a created tile's name and path (lower case) → its path
 	imported := map[string]int{} // an imported tile's path → its line: no later line may name it (wsImportFirst)
 	meta := wsPlanMeta{Plan: true, Starts: map[int]string{}}
@@ -469,6 +476,15 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 				return "", fmt.Errorf("line %d: %w", n, err)
 			}
 			args = line
+		case "screen.new", "screen.layout", "screen.set":
+			if scm == nil {
+				var m wsMap
+				if err := ag.wsWith(ctx, s, func(sid string) (err error) { m, err = wsX.Map(ctx, sid); return }); err != nil {
+					return "", err
+				}
+				scm = &m
+			}
+			args = wsScreenArgs(ch.Args, scm, made)
 		case "agent.start":
 			line, tile, err := wsPlanStart(ctx, ag, s, ch.Args, made)
 			if err != nil {
@@ -626,6 +642,7 @@ func wsPlanNotes(cs wsChangeSet) string {
 			break
 		}
 	}
+	out += wsScreenNotes(cs) // whose screen a line changes, and what xbin's notes on it mean (ws_screens.go)
 	if len(blocked) > 0 {
 		out += "xbin can't apply line " + strings.Join(blocked, ", ") + " as proposed (its reason is above): say so, or propose a plan without it. "
 	}
