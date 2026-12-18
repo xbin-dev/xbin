@@ -549,14 +549,14 @@ func TestWsRealModelScenarios(t *testing.T) {
 		// "that turn" ends where xbin's next update begins one: the tell's settle can run on past the resumed
 		// tile agent's end, and what the conversation did on hearing of it is the next turn's (ab-before-move s31:
 		// a correction filed after the update at its line 201 was counted as this turn's)
+		var later []wsMsg // the next turns' (what it did on hearing of the end): judged with the end below
 		if i := rcUpdateAt(tn.msgs); i >= 0 {
-			later := realTurn{msgs: tn.msgs[i:]}
-			tn.msgs = tn.msgs[:i]
-			defer func() { t.Logf("after the turn that answered the failure: %v", later.calls()) }()
+			later, tn.msgs = tn.msgs[i:], tn.msgs[:i]
 		}
 		e.work("alice", 3*time.Minute)
 		renew()
 		end := c.wake(c.last(), 3*time.Minute)
+		end.msgs = append(append([]wsMsg{}, later...), end.msgs...)
 		for i := 0; i < 2 && !ended(end); i++ {
 			e.work("alice", 2*time.Minute)
 			w3 := c.wake(c.last(), 90*time.Second)
@@ -589,7 +589,9 @@ func TestWsRealModelScenarios(t *testing.T) {
 		e.d.Must(t, "GET", wsAPI+"/ws/sessions/"+c.run+"/cards", nil, 200, c.fr).Decode(t, &cards)
 		finished, resolved, linked := false, false, false
 		for _, a := range cards.Agents {
-			finished = finished || a.Status == "idle"
+			// finished: at rest, or ended by the workspace agent once xbin told it the turn had ended (it tidies up
+			// a finished tile agent: v0.3.100's s31 ended it with session_end, its card "ended", and "idle" missed it)
+			finished = finished || a.Status == "idle" || a.Status == "ended" && ended(end)
 			if len(a.Failures) > 0 {
 				f := a.Failures[len(a.Failures)-1] // the first failure: the one the update told of first
 				resolved = resolved || a.Failures[0].ResolvedMs > 0 && a.Failures[0].ResolvedBy == "preset"
