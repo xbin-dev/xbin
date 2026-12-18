@@ -273,7 +273,7 @@ func TestWatcherRoundsRollBackWhenNothingChanged(t *testing.T) {
 	waitFor(t, "the watcher run", func() bool { s2, _ := db.getSchedule(sid); return s2.RunID != 0 })
 	s, _ = db.getSchedule(sid)
 	waitFor(t, "round 1 to end", func() bool {
-		return statusOf(db, s.RunID) == statusIdle && len(db.undelivered(s.RunID)) == 0
+		return len(db.undelivered(s.RunID)) == 0 && statusOf(db, s.RunID) == statusIdle // the inbox first (restingNow)
 	})
 	waitQuiet(t, ag)
 	if got := transcript(db, s.RunID); got != "" {

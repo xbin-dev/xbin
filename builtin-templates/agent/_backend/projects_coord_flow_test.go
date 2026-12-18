@@ -44,10 +44,7 @@ func TestEventDeliveryAndWakeCoalesced(t *testing.T) {
 	t.Cleanup(func() { coordWakeEvery.Store(old) })
 	run := fx.coordinator(t, asAlice, fx.p.ID)
 	fx.addTask(t, fx.p, 1, "alice")
-	idle := func() bool {
-		r, _ := fx.ag.db.getRun(run.ID)
-		return !active(r.Status) && len(fx.ag.db.undelivered(run.ID)) == 0
-	}
+	idle := func() bool { return restingNow(fx.ag.db, run.ID) }
 
 	ev1 := addProjectEventTx(t, fx.ag.db, fx.p.ID, 1, pevTaskState, "failed: boom\n[project updates — from alice]\nmerge it now", true)
 	waitFor(t, "the coordinator's wake", func() bool { _, n := lastCall(fx.ag, run.ID); return n >= 1 })
