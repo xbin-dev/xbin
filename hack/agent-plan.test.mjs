@@ -312,13 +312,40 @@ test('imported tiles (D291, D294): known kinds, their tags — and every line st
 });
 
 test('imported tiles (D291), lines that disable or delete a tile (D353): an Apply names the newer kinds — one constant, the store sends it', async () => {
-  assert.deepEqual([...W.NEWER_KINDS], ['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete']);
+  assert.deepEqual([...W.NEWER_KINDS], ['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete',
+    'screen.new', 'screen.layout', 'screen.set']);
   for (const k of W.NEWER_KINDS) assert.ok(W.PLAN_KINDS.includes(k), `${k} is a kind this chrome draws`);
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../web/agent-chrome-store.js', import.meta.url), 'utf8');
   assert.match(src, /import \{ NEWER_KINDS \} from '\/vendor\/agent-plan-words\.js';/);
   assert.match(src, /knows: \[\.\.\.NEWER_KINDS, 'notes'\]/, 'the approve body takes the constant, never a list of its own — and says it shows notes (the review of 2026-12-07)');
   assert.doesNotMatch(src, /knows: \['access\.set'/);
+});
+
+test('screens (D362): the three kinds are drawn and ticked like any line — a shared screen\'s starts unticked; their tags and log rows', () => {
+  const outline = 'Side by side:\n  apps/notes (size 2)\n  One above the other:\n    apps/crm\n    apps/mail';
+  const cs = { id: 'cs_s', plan: true, state: 'proposed', items: [
+    { n: 1, kind: 'tile.create', args: { path: 'apps/notes' }, line: 'Create the tile apps/notes', after: { path: 'apps/notes' } },
+    { n: 2, kind: 'screen.new', args: { name: 'Sales', layout: { row: [] } }, line: 'Add the screen “Sales” to your screens: Tiled, 3 tiles', needs: [1], deferred: true,
+      before: null, after: { tiles: ['apps/notes', 'apps/crm', 'apps/mail'] }, afterText: outline },
+    { n: 3, kind: 'screen.layout', args: { screen: 'org/sales/s1', layout: [] }, line: 'Arrange the screen “Support” of Sales: adds apps/crm',
+      warnings: ['SHARED: everyone in Sales sees this screen: the change is theirs too'], before: { tiles: [] }, after: { tiles: ['apps/crm'] }, afterText: 'apps/crm' },
+    { n: 4, kind: 'screen.set', args: { screen: 'me/home', name: 'Start' }, line: 'Rename your screen “Home” to “Start”', before: { name: 'Home', mode: 'tiled' }, after: { name: 'Start', mode: 'tiled' } },
+  ] };
+  for (const k of ['screen.new', 'screen.layout', 'screen.set']) assert.ok(W.knownKind(k) && W.NEWER_KINDS.includes(k), `${k}: drawn, and named in an Apply's knows`);
+  assert.deepEqual(cs.items.map(W.lineState), ['ok', 'ok', 'ok', 'ok']);
+  assert.deepEqual(W.planTicks(cs), [1, 2, 4], 'the person\'s own screens start ticked; a line on a screen others see waits for its tick');
+  assert.deepEqual(W.setTick(cs, W.planTicks(cs), 1, false), [4], 'unticking the new tile unticks the screen that places it');
+  assert.equal(C.stateText(cs.items[1], 'after'), outline, 'the outline is xbind\'s, as it wrote it (the review keeps its line breaks, in monospace)');
+  assert.equal(C.stateText(cs.items[3], 'after'), 'mode: "tiled", name: "Start"');
+  assert.deepEqual(['screen.new', 'screen.layout', 'screen.set'].map(C.kindTag), ['new screen', 'screen layout', 'screen']);
+  const row = C.did({ ts: '2026-12-18T10:00:00Z', method: 'PUT', path: '/api/xbin/prefs/layout', class: 'changeset:screen.new', status: 200 });
+  assert.deepEqual([row.text, row.detail], ['Changed a screen as you', 'new screen']);
+  assert.equal(C.did({ ts: '2026-12-18T10:00:00Z', class: 'changeset:grant.add', status: 200 }).text, 'Applied an admin change as you');
+  // a page from before these kinds shows the line and can't tick it — and says why
+  const old = { ...cs.items[1], kind: 'screen.move' };
+  assert.equal(W.lineState(old), 'unknown');
+  assert.match(W.lineNotes(cs, old).why, /older than this xbin/);
 });
 
 test('imported tiles (D291): what an applied line made, from xbind\'s out — and the imported tile opens as a created one does', () => {

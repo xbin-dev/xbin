@@ -20,14 +20,15 @@ const items = (cs) => (cs && cs.items) || [];
 
 /** PLAN_KINDS: the kinds this chrome knows how to show. A line of any other kind is shown, and can't be ticked. */
 export const PLAN_KINDS = Object.freeze(['grant.add', 'grant.revoke', 'binding.set', 'binding.remove', 'org.share', 'limits.set', 'tile.create', 'agent.start', 'access.set', 'builtin.update',
-  'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete']);
+  'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete', 'screen.new', 'screen.layout', 'screen.set']);
 export const knownKind = (kind) => PLAN_KINDS.includes(kind);
 /**
  * NEWER_KINDS: the kinds newer than the eight every client knows that this
  * chrome draws for what they are — an Apply names them (`knows`), and xbind
- * applies a line of one only then (D246, D248; imported tiles D291).
+ * applies a line of one only then (D246, D248; imported tiles D291; screens D362).
  */
-export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete']);
+export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete',
+  'screen.new', 'screen.layout', 'screen.set']);
 
 /**
  * lineState(item): what stands between a line and its tick — 'ok'

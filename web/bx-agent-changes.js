@@ -107,6 +107,13 @@ function keptPicks(cs) {
   return Object.fromEntries(Object.entries(kept).filter(([n, p]) => p && typeof p.provider === 'string' && p.item && pickable(cs, (cs.items || [])[Number(n) - 1])));
 }
 
+// a state xbind wrote as an outline (a screen's arrangement, D362: "Side by side:" and its 2-space indents): a line a
+// block, its indent kept, and a line too long for a narrow review hangs under its own text, not under the margin
+function outlined(t) {
+  if (typeof t !== 'string' || !t.includes('\n')) return t;
+  return t.split('\n').map((l) => html`<span class="ol" style=${`--i:${l.length - l.trimStart().length}`}>${l.trimStart() || '\u00a0'}</span>`);
+}
+
 export class BxAgentChanges extends LitElement {
   static properties = {
     set: { attribute: false }, person: { type: String }, docked: { type: Boolean, reflect: true },
@@ -138,6 +145,7 @@ export class BxAgentChanges extends LitElement {
     .ba .b { background: var(--bx-diff-del-bg, #342429); } .ba .a { background: var(--bx-diff-add-bg, #1D302D); }
     .ba .lb { display: block; font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
+    .ba .ol { display: block; padding-left: calc((var(--i, 0) + 2) * 1ch); text-indent: -2ch; }
     .warning, .note { display: flex; gap: 8px; align-items: flex-start; }
     .warning .tag, .note .tag { flex: none; }
     .note > span:last-child { color: var(--bx-muted, #A3A6B6); }
@@ -510,7 +518,7 @@ export class BxAgentChanges extends LitElement {
         ${review && notes.why ? html`<div class="small muted" data-why>${notes.why}</div>` : nothing}
         ${res && res.text ? html`<div class="small ${res.tone === 'bad' ? 'err' : 'muted'}">${res.text}</div>` : nothing}
         ${it.kind === 'agent.start' && it.start ? this._start(it) : nothing}
-        ${ba ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${stateText(it, 'before') ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${stateText(it, 'after') ?? '—'}${change}</div></div>` : pick ? html`<div class="pickrow-alone">${change}</div>` : nothing}
+        ${ba ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${outlined(stateText(it, 'before')) ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${outlined(stateText(it, 'after')) ?? '—'}${change}</div></div>` : pick ? html`<div class="pickrow-alone">${change}</div>` : nothing}
         ${pick && this._pickOpen && this._pickOpen.n === it.n ? this._pickList(it.n) : nothing}
         ${picked || (!review && it.picked) ? html`<div class="small pickline" data-picked><span>${PICK.changed(proposedOf(review ? orig : it))}</span>${picked ? html`<button class="link" data-pick-undo ?disabled=${this._busy} @click=${() => this._unpick(it.n)}>${PICK.use}</button>` : nothing}</div>` : nothing}
         ${(it.effects || []).length ? html`<div class="small" data-effects>${[].concat(it.effects).join(' · ')}</div>` : nothing}
