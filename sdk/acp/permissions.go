@@ -54,7 +54,11 @@ type Pending struct {
 	PID      string             `json:"pid"`
 	ToolCall ToolCallRef        `json:"toolCall"`
 	Options  []PermissionOption `json:"options"`
-	rpcID    json.RawMessage    // the agent's request id, for the reply
+	// Meta: the adapter's presentation hint (_meta.permission: title,
+	// description, defaultToNo), as the permission.request event carries
+	// it — a client that lists the requests sees a warned one as warned.
+	Meta  map[string]any  `json:"meta,omitempty"`
+	rpcID json.RawMessage // the agent's request id, for the reply
 	// shown: the clients have been told of it (its permission.request event
 	// is out). A Client files a request unshown and shows it after the
 	// event; only a shown request is answered by a rule recorded meanwhile
@@ -107,21 +111,21 @@ func NewPermissions() *Permissions { return &Permissions{pending: map[string]*Pe
 // returned as it is — a frame read again after a handoff files nothing
 // twice. A request filed here counts as shown to the clients at once.
 func (p *Permissions) Request(tc ToolCallRef, options []PermissionOption, rpcID json.RawMessage) (*Pending, *Resolution) {
-	pd, res, _ := p.file(tc, options, rpcID, true)
+	pd, res, _ := p.file(tc, options, rpcID, true, nil)
 	return pd, res
 }
 
 // file is Request, and whether the request was already pending (dup).
 // shown: the clients already know of it (else the caller calls show once
 // they do).
-func (p *Permissions) file(tc ToolCallRef, options []PermissionOption, rpcID json.RawMessage, shown bool) (*Pending, *Resolution, bool) {
+func (p *Permissions) file(tc ToolCallRef, options []PermissionOption, rpcID json.RawMessage, shown bool, meta map[string]any) (*Pending, *Resolution, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if pd := p.byRPC(rpcID); pd != nil {
 		return pd, nil, true
 	}
 	p.next++
-	pd := &Pending{PID: "p" + strconv.Itoa(p.next), ToolCall: tc, Options: append([]PermissionOption(nil), options...), rpcID: rpcID, shown: shown}
+	pd := &Pending{PID: "p" + strconv.Itoa(p.next), ToolCall: tc, Options: append([]PermissionOption(nil), options...), Meta: meta, rpcID: rpcID, shown: shown}
 	for i := range p.rules {
 		if res := p.ruled(pd, p.rules[i]); res != nil {
 			return pd, res, false

@@ -229,14 +229,15 @@ func (c *Client) onRequest(m *Message) (any, *Error) {
 		}
 		c.mu.Unlock()
 		w := c.wireOf(m)
-		pd, auto, dup := c.cfg.Perms.file(tc, opts, m.ID, false)
+		meta := permissionMeta(m.Params)
+		pd, auto, dup := c.cfg.Perms.file(tc, opts, m.ID, false, meta)
 		if dup { // read again after a handoff: it is already waiting
 			return nil, nil
 		}
 		// rule: what "allow for the session" would remember (nothing when the
 		// call has neither kind nor title — the clients hide the option then)
 		c.emitW(w, NewEvent(EvPermissionRequest, map[string]any{"pid": pd.PID, "toolCall": tc, "options": opts,
-			"rule": map[string]any{"kind": tc.Kind, "title": tc.Title, "scoped": tc.Rule()}, "meta": permissionMeta(m.Params)}))
+			"rule": map[string]any{"kind": tc.Kind, "title": tc.Title, "scoped": tc.Rule()}, "meta": meta}))
 		if auto == nil {
 			// the clients know of it now: a rule recorded since it was filed
 			// (a person's "always" on another request) answers it here

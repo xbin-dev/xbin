@@ -112,8 +112,8 @@ func TestAnswerSweepNeedsAnAlwaysOption(t *testing.T) {
 func TestAnswerLeavesUnshownToShow(t *testing.T) {
 	p := NewPermissions()
 	tc := ToolCallRef{Kind: "execute", Title: "npm test"}
-	p.Request(tc, sweepOpts, nil)                      // p1 shown
-	p.file(tc, sweepOpts, json.RawMessage(`9`), false) // p2 its event not out yet
+	p.Request(tc, sweepOpts, nil)                           // p1 shown
+	p.file(tc, sweepOpts, json.RawMessage(`9`), false, nil) // p2 its event not out yet
 	rs, _ := p.Answer("p1", "always", "", "user:a")
 	if pids(rs) != "p1=always@user:a" || p.Count() != 1 || pendingPIDs(p) != "" {
 		t.Fatalf("the sweep took an unshown request, or it is listed before its event: %s count=%d listed=%s", pids(rs), p.Count(), pendingPIDs(p))
@@ -202,7 +202,7 @@ func TestAnswerSweepRaces(t *testing.T) {
 				for i := 0; i < 6; i++ {
 					runtime.Gosched()
 					id := json.RawMessage(strconv.Quote(fmt.Sprintf("g%d-%d", g, i)))
-					pd, auto, _ := p.file(tc, sweepOpts, id, false)
+					pd, auto, _ := p.file(tc, sweepOpts, id, false, nil)
 					if auto != nil {
 						add(auto)
 						continue

@@ -79,6 +79,10 @@ func TestAgentPermitAlwaysAnswersWhatItCovers(t *testing.T) {
 		ans := "once"
 		if p.ToolCall.Title == "rm -rf build" {
 			ans = "no"
+			// the adapter's hint is listed with it: a client that lists the requests sees it warned
+			if p.Meta["defaultToNo"] != true || p.Meta["description"] == "" {
+				t.Fatalf("the warned request's meta: %+v", p.Meta)
+			}
 		}
 		if err := m.AgentPermit(id, p.PID, ans, "", "user:dev1"); err != nil {
 			t.Fatal(err)
