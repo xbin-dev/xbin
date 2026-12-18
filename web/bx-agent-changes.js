@@ -58,7 +58,8 @@
  * open until the person closes it.
  *
  *   events      bx-agent-done {id, verdict: 'applied' | 'rejected' | 'later', self?: true, created?: [path…]}
- *                 (created: the tiles an Apply made here created — the dock hands them to the shell, D281)
+ *                 (created: the tiles an Apply made here created — the dock hands them to the shell, D281;
+ *                 screens: [{ref, tiles}] the screens its lines made or arranged, D362)
  *               bx-agent-review {kind: 'changeset', id}   (Undo made a new set: review it)
  *               bx-agent-full {id}   (docked: the person wants the whole dialog — the same set, its ticks kept)
  *
@@ -94,7 +95,7 @@ import { DANGER, isDanger, dangerOf, dangerChosen, dangerBody, dangerArmed, dang
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipNote, briefShown } from '/vendor/agent-chrome-words.js';
 import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
-  PICK, pickable, proposedOf, withPicks, pickedTicks, pickBody, pickRow, createdTiles } from '/vendor/agent-plan-words.js';
+  PICK, pickable, proposedOf, withPicks, pickedTicks, pickBody, pickRow, createdTiles, appliedScreens } from '/vendor/agent-plan-words.js';
 
 const KEEP = 'xbin-agent-ticks:'; // sessionStorage: a set's ticks, kept across signing in again
 const PICKS = 'xbin-agent-picks:'; // …and its picks of a provider (D280): {n: {provider, pin, item}}
@@ -194,7 +195,7 @@ export class BxAgentChanges extends LitElement {
     super();
     this.set = null; this.person = ''; this.docked = false;
     this._ticks = []; this._view = 'review'; this._step = null; this._busy = false; this._err = ''; this._armed = false;
-    this._stopped = ''; this._briefs = []; this._closing = false; this._note = null; this._picks = {}; this._pickOpen = null; this._created = [];
+    this._stopped = ''; this._briefs = []; this._closing = false; this._note = null; this._picks = {}; this._pickOpen = null; this._created = []; this._screens = [];
     this._given = {}; this._goArmed = false; this._stale = false; this._goTimer = 0;
     this._signins = {}; // n → {signin, trust, all}: a start line's own sign-in lines, ticked ("Use my … sign-in", "I trust this tile's source")
     this._widen = new WidenGuard(this); // …a tick held like Apply: the person's own click, a moment after it shows
@@ -209,7 +210,7 @@ export class BxAgentChanges extends LitElement {
     if (!ch.has('set') || !this.set) return;
     const cs = this.set;
     if ((ch.get('set') || {}).id !== cs.id) { // another set: nothing of the last one's closing, its words, its lines' sign-in answers, what an Apply created
-      this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = []; this._applied = false;
+      this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = []; this._screens = []; this._applied = false;
       this._given = {}; this._stale = false; this._goArmed = false; // (a path typed for one set is never another's)
       this._picks = keptPicks(cs); this._pickOpen = null; // its own picks, as kept across signing in again (D280)
     }
@@ -278,9 +279,10 @@ export class BxAgentChanges extends LitElement {
     // over: D281, D302)
     if (verdict === 'later' && this._applied && this._view === 'results') verdict = 'applied';
     clearTimeout(this._closeTimer);
-    const created = this._created || [];
-    this._created = [];
-    this.dispatchEvent(new CustomEvent('bx-agent-done', { detail: { id: this.set && this.set.id, verdict, ...(self ? { self: true } : {}), ...(created.length ? { created } : {}) }, bubbles: true, composed: true }));
+    const created = this._created || [], screens = this._screens || [];
+    this._created = []; this._screens = [];
+    this.dispatchEvent(new CustomEvent('bx-agent-done', { detail: { id: this.set && this.set.id, verdict, ...(self ? { self: true } : {}), ...(created.length ? { created } : {}), ...(screens.length ? { screens } : {}) },
+      bubbles: true, composed: true }));
   }
 
   _tick(n, on) {
@@ -388,6 +390,7 @@ export class BxAgentChanges extends LitElement {
     if (r.ok) {
       try { sessionStorage.removeItem(KEEP + this.set.id); sessionStorage.removeItem(PICKS + this.set.id); } catch { /* nothing kept */ }
       this._created = createdTiles(r.set, chosen); // opened on the screen once the review closes (D281)
+      this._screens = appliedScreens(r.set, chosen); // …and the screen its lines made or arranged shown (D362)
       this._applied = true; // (its results are this review's own: a docked one stays until they are done, D302)
       this.set = r.set; this._view = 'results'; this._step = null;
       // every chosen line applied, nothing left to do here: the results show for a moment and the review closes

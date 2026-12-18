@@ -382,3 +382,17 @@ export function createdTiles(cs, chosen) {
   return items(cs).filter((it) => CREATES.includes(it.kind) && it.result === 'applied' && (chosen || []).includes(it.n))
     .map((it) => it.out && typeof it.out.path === 'string' ? it.out.path : '').filter(Boolean);
 }
+
+/**
+ * appliedScreens(cs, chosen): the screens an Apply made in this page made
+ * or arranged (D362) — {ref, tiles} of its applied screen.new and
+ * screen.layout lines among those chosen: xbind's `out.screen`, and the
+ * tiles the line puts on it (`after.tiles`). The review hands them to the
+ * shell with the created tiles: it shows the screen once its layout holds
+ * it, and doesn't also open a tile such a line places on the screen in view.
+ */
+const SHOWS = ['screen.new', 'screen.layout'];
+export function appliedScreens(cs, chosen) {
+  return items(cs).filter((it) => SHOWS.includes(it.kind) && it.result === 'applied' && (chosen || []).includes(it.n) && it.out && typeof it.out.screen === 'string')
+    .map((it) => ({ ref: it.out.screen, tiles: ((it.after && Array.isArray(it.after.tiles) && it.after.tiles) || []).filter((p) => typeof p === 'string') }));
+}

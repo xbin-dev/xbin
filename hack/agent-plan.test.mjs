@@ -348,6 +348,21 @@ test('screens (D362): the three kinds are drawn and ticked like any line — a s
   assert.match(W.lineNotes(cs, old).why, /older than this xbin/);
 });
 
+test('screens (D362): what an Apply here made or arranged goes to the shell — its own applied lines only', () => {
+  const cs = { items: [
+    { n: 1, kind: 'tile.create', result: 'applied', out: { path: 'apps/notes' } },
+    { n: 2, kind: 'screen.new', result: 'applied', out: { screen: 'me/s1' }, after: { tiles: ['apps/notes', 'apps/crm'] } },
+    { n: 3, kind: 'screen.layout', result: 'applied', out: { screen: 'org/sales/o1' }, after: { tiles: ['apps/crm'], others: 2 } },
+    { n: 4, kind: 'screen.set', result: 'applied', out: { screen: 'me/home' }, after: { name: 'Start', mode: 'tiled' } },
+    { n: 5, kind: 'screen.layout', result: 'waiting', after: { tiles: ['apps/x'] } },
+    { n: 6, kind: 'screen.new', result: 'applied', out: { screen: 'me/s9' }, after: { tiles: ['apps/y'] } },
+  ] };
+  assert.deepEqual(W.appliedScreens(cs, [1, 2, 3, 4, 5]), [{ ref: 'me/s1', tiles: ['apps/notes', 'apps/crm'] }, { ref: 'org/sales/o1', tiles: ['apps/crm'] }],
+    'made or arranged (not a rename), applied by this Apply, chosen in it — never a line that waits, nor one another Apply chose');
+  assert.deepEqual(W.createdTiles(cs, [1, 2]), ['apps/notes'], 'the created tile still goes too: a shell from before opens it on the screen in view (D281)');
+  assert.deepEqual(W.appliedScreens({ items: [{ n: 1, kind: 'screen.new', result: 'applied', out: {} }] }, [1]), [], 'no ref, nothing to show');
+});
+
 test('imported tiles (D291): what an applied line made, from xbind\'s out — and the imported tile opens as a created one does', () => {
   const done = (it, out) => ({ ...it, result: 'applied', out });
   const cs = imports();

@@ -290,10 +290,10 @@ export class BxAgentDock extends LitElement {
     if (!this._dialog) {
       this._dialog = document.createElement('bx-agent-changes');
       this._dialog.addEventListener('bx-agent-done', (e) => {
-        const made = (e.detail && e.detail.created) || [];
+        const made = (e.detail && e.detail.created) || [], screens = (e.detail && e.detail.screens) || [];
         this._settled(e.detail); // (a plan of the conversation on screen: decided here, or set aside — D302)
         this._dialog?.remove(); this._dialog = null; this.requestUpdate();
-        if (made.length) this._opened(made); // the review is closed: the tiles its Apply created open on the screen (D281)
+        if (made.length || screens.length) this._opened(made, screens); // the review is closed: the tiles its Apply created open on the screen (D281), its screen shows (D362)
         if (!this._nextQueued()) this.renderRoot.querySelector('[data-needs]')?.focus();
       });
       this._dialog.addEventListener('bx-agent-review', (e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id); });
@@ -303,9 +303,10 @@ export class BxAgentDock extends LitElement {
     this._dialog.set = set;
   }
 
-  // the tiles the person's own Apply here created: the shell opens them (D281)
-  _opened(tiles) {
-    this.dispatchEvent(new CustomEvent('bx-agent-created', { detail: { tiles: [...tiles] }, bubbles: true, composed: true }));
+  // the tiles the person's own Apply here created: the shell opens them (D281); the screens its lines made or arranged,
+  // [{ref, tiles}]: the shell shows one, and leaves on it the tiles it places (D362) — a shell from before reads `tiles` only
+  _opened(tiles, screens = []) {
+    this.dispatchEvent(new CustomEvent('bx-agent-created', { detail: { tiles: [...tiles], ...(screens.length ? { screens } : {}) }, bubbles: true, composed: true }));
   }
 
   // a "Create the tile" the person allowed on this page's sheet: its ticket is the agent's to use, so the tile
