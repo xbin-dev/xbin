@@ -15,10 +15,22 @@ import (
 // points production uses — handlers, the inbox, Poke — and wait for state.
 func newTestAgent(t *testing.T, db *DB) *Agent {
 	t.Helper()
+	return newTestAgentWith(t, db, nil)
+}
+
+// newTestAgentWith is newTestAgent with the scripted model's rules set
+// before the engine takes over: a database seeded with runs that have work
+// is recovered at the takeover, and a rule added after it came too late on
+// a loaded machine (TestLegacyDatabaseMigratesAndCompletes).
+func newTestAgentWith(t *testing.T, db *DB, script func(f *fakeLLM)) *Agent {
+	t.Helper()
 	resetModelCaches()
 	ag := &Agent{db: db, repl: newReplRegistry(), toolSem: make(chan struct{}, maxToolsGlobal),
 		blobs: newMemBlobs(), blobCache: newBlobCache(8 << 20), noGateway: true}
 	f := &fakeLLM{t: t, gates: map[string]chan struct{}{}}
+	if script != nil {
+		script(f)
+	}
 	e := newEngine(db, ag, f, "")
 	prevAg, prevEng := projAgent.Load(), projEngine.Load()
 	e.takeOver() // (it makes ag and e the project worker's agent and engine)

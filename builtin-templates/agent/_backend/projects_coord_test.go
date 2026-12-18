@@ -24,6 +24,7 @@ type coordFix struct {
 func newCoordFix(t *testing.T) *coordFix {
 	t.Helper()
 	ag, mux := accessFixture(t)
+	settleLookedWait(t, ag.eng)
 	f := newFakeSCM(t, "apps/scm-github")
 	f.AddRepo("acme/web", false)
 	f.AddRepo("acme/secret", true)
@@ -33,6 +34,23 @@ func newCoordFix(t *testing.T) *coordFix {
 	coordWakerReset()
 	t.Cleanup(coordWakerReset)
 	return &coordFix{ag: ag, mux: mux, scm: f, p: p}
+}
+
+// settleLookedWait: the settle loop's look at takeover is over — a test
+// plants its tasks after it, not while it may run and act on part of
+// them (on a loaded machine it settled a seeded task and woke its
+// coordinator: TestSettleLegacyStuckTask, TestProjectOverview). An engine
+// that runs no project loops has no such look.
+func settleLookedWait(t *testing.T, e *Engine) {
+	t.Helper()
+	if e.scope != nil || e.ag == nil || !e.db.features {
+		return
+	}
+	select {
+	case <-e.settleLooked:
+	case <-time.After(engineDrain):
+		t.Fatal("the settle loop's look at takeover never ended")
+	}
 }
 
 // coordWakerReset forgets every coordinator's wake state (run ids repeat
