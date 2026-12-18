@@ -372,3 +372,22 @@ public struct SequenceGesture<First: Gesture, Second: Gesture>: Gesture {
 extension Gesture {
     public func sequenced<Other: Gesture>(before other: Other) -> SequenceGesture<Self, Other> { SequenceGesture() }
 }
+
+// The agent screen's sign-in menu, as big as what it holds (D361): a sheet's
+// detent of a height, a scroll view that bounces only when it scrolls, and
+// the safe-area insets it reads.
+extension PresentationDetent {
+    public static func height(_ height: CGFloat) -> PresentationDetent { .medium }
+}
+public struct ScrollBounceBehavior: Sendable {
+    public static let automatic = ScrollBounceBehavior(), always = ScrollBounceBehavior(), basedOnSize = ScrollBounceBehavior()
+}
+extension View {
+    public func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = [.vertical]) -> some View { _V(self) }
+}
+extension EdgeInsets {
+    public var top: CGFloat { 0 }
+    public var leading: CGFloat { 0 }
+    public var bottom: CGFloat { 0 }
+    public var trailing: CGFloat { 0 }
+}

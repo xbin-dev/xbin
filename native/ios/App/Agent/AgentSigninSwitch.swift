@@ -53,11 +53,48 @@ final class AgentSigninSwitchModel {
     @ObservationIgnored private(set) var agents: CodingAgentsModel?
     /// What runs once the menu has closed (Sign-ins… opens Settings).
     @ObservationIgnored var afterClose: (@MainActor () -> Void)?
+    /// The menu's size, measured where it is drawn (kept: the next open starts from it).
+    private(set) var fit = MenuFit()
 
     struct Pending: Equatable {
         let session: String
         let use: String
         let label: String
+    }
+
+    /// The menu is as big as what it holds: the popover as wide as its
+    /// rows need on one line (within bounds; a reason under a row wraps),
+    /// the popover and the sheet as tall as the content — then it scrolls.
+    struct MenuFit: Equatable {
+        /// The content's height at the width it is drawn.
+        var tall: CGFloat = 0
+        /// The rows' and the actions' width, each on one line.
+        var rows: CGFloat = 0
+        /// The scroll view's safe-area insets, top and bottom together (the sheet's home indicator), and
+        /// leading and trailing together (a popover's arrow on a side).
+        var inset: CGFloat = 0
+        var side: CGFloat = 0
+        static let minWidth: CGFloat = 300, maxWidth: CGFloat = 520, maxHeight: CGFloat = 560
+        /// Before the first measure: about five rows and the actions.
+        static let guess: CGFloat = 320
+
+        /// (a point spare: a row measured to the last fraction must not wrap on the rounding)
+        var width: CGFloat { min(max((rows + side + 1).rounded(.up), Self.minWidth), Self.maxWidth) }
+        /// The sheet's one detent: the content's height — the system adds the home indicator's inset
+        /// under it (and keeps it on the screen).
+        var sheetHeight: CGFloat { tall > 0 ? tall.rounded(.up) : Self.guess }
+        /// The popover's: the content and whatever the scroll view insets it by.
+        var popoverHeight: CGFloat { min(tall > 0 ? (tall + inset).rounded(.up) : Self.guess, Self.maxHeight) }
+    }
+
+    /// A measure of the menu; a change under half a point is none (no
+    /// layout chasing its own rounding).
+    func measure(_ k: WritableKeyPath<MenuFit, CGFloat>, _ v: CGFloat) {
+        guard abs(fit[keyPath: k] - v) >= 0.5 else { return }
+        fit[keyPath: k] = v
+        #if DEBUG
+        NSLog("xbin-switch fit: tall %.1f rows %.1f inset %.1f side %.1f", fit.tall, fit.rows, fit.inset, fit.side)
+        #endif
     }
 
     var provider: String { screen?.provider?.name ?? "The agent" }
@@ -236,7 +273,10 @@ struct AgentSwitchAnchor: View {
             .accessibilityLabel(Text(verbatim: [a.label, a.kind].filter { !$0.isEmpty }.joined(separator: ", ")))
             .accessibilityHint(Text(verbatim: fixed ? "Says why it isn't switched here" : "Switch what this session signs in with"))
             .accessibilityIdentifier(fixed ? "agent-signin-fixed" : "agent-signin-switch")
-            .popover(isPresented: $model.open) { AgentSwitchMenu(model: model) }
+            // under the anchor, its arrow on its top edge pointing up at it: the anchor sits right under the top
+            // bar, which the popover covered when the system put it beside the anchor (and squeezed above it
+            // with the arrow on .bottom)
+            .popover(isPresented: $model.open, arrowEdge: .top) { AgentSwitchMenu(model: model) }
         }
     }
 }
@@ -251,7 +291,9 @@ struct AgentSwitchLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let p = model.pending {
-                HStack(spacing: 8) {
+                // on the words' first line: where they wrap (a narrow phone, a long name) the mark and the
+                // actions stay with the line they belong to, not centred on the pair
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     WorkingMark()
                     Text(verbatim: AgentSwitchWords.pending(p.label)).font(.caption).foregroundStyle(XbinColor.text)
                         .accessibilityIdentifier("agent-switch-pending")
@@ -264,7 +306,8 @@ struct AgentSwitchLines: View {
                 .padding(.vertical, 2)
             }
             if model.fixedShown, let fixed = model.menu?.fixed, !fixed.isEmpty {
-                Text(verbatim: fixed).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+                // xbind's words lead the web's menu as its header; here they are a line of their own: a sentence
+                Text(verbatim: fixed.prefix(1).uppercased() + fixed.dropFirst()).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("agent-switch-fixed-why")
             }
             if let problem = model.problem {
@@ -295,6 +338,7 @@ struct AgentSwitchMenu: View {
 
     var body: some View {
         let asking = model.asking
+        let fit = model.fit
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: AgentSwitchWords.title).font(.footnote.weight(.semibold)).foregroundStyle(XbinColor.muted)
@@ -313,10 +357,18 @@ struct AgentSwitchMenu: View {
                 }
                 footer
             }
+            // its height at the width it is drawn: the popover and the sheet are this tall
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.measure(\.tall, $0) }
+            .background(alignment: .topLeading) { sizer }
         }
-        .frame(minWidth: 320, idealWidth: 380, minHeight: 240, idealHeight: 420)
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: { model.measure(\.inset, $0) }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing } action: { model.measure(\.side, $0) }
+        .accessibilityIdentifier("agent-switch-menu")
+        // a popover takes its content's ideal size; a sheet is the screen's width, its one detent this tall
+        .frame(idealWidth: fit.width, idealHeight: fit.popoverHeight)
         .background(XbinColor.surface)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.height(fit.sheetHeight)])
         .presentationDragIndicator(.visible)
         .alert(AgentSwitchWords.freshTitle(asking?.label ?? ""), isPresented: Binding(get: { model.asking != nil }, set: { if !$0 { model.asking = nil } })) {
             Button(AgentSwitchWords.freshOk) { if let asking { model.commit(asking) } }
@@ -352,23 +404,47 @@ struct AgentSwitchMenu: View {
             Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(XbinColor.accent)
                 .opacity(r.checked ? 1 : 0).frame(width: 14).accessibilityHidden(!r.checked)
             VStack(alignment: .leading, spacing: 2) {
-                AgentChipFlow(spacing: 8) {
-                    Text(verbatim: r.label).font(.subheadline.weight(.semibold)).foregroundStyle(XbinColor.text)
-                    Text(verbatim: r.kind).font(.caption).foregroundStyle(XbinColor.muted)
-                    if !r.plan.isEmpty { Text(verbatim: r.plan).font(.caption).foregroundStyle(XbinColor.text) }
-                    if let m = r.meter { AgentSwitchMeter(meter: m) }
-                    if !r.note.isEmpty {
-                        Text(verbatim: r.note).font(.caption).foregroundStyle(r.disabled || r.trust != nil ? XbinColor.warn : XbinColor.muted)
-                    }
-                }
+                AgentChipFlow(spacing: 8) { chips(r) }
                 if !r.why.isEmpty {
                     Text(verbatim: r.why).font(.caption2).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: 0)
+            // the row's whole width to its words (a Spacer here took the stack's spacing too: 8 pt short, and a
+            // first line measured to fit wrapped)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .contentShape(Rectangle())
+    }
+
+    /// A row's first line: its name, its kind, the plan and the meter, its note — each its own element.
+    @ViewBuilder private func chips(_ r: AgentSwitchWords.Row) -> some View {
+        Text(verbatim: r.label).font(.subheadline.weight(.semibold)).foregroundStyle(XbinColor.text)
+        Text(verbatim: r.kind).font(.caption).foregroundStyle(XbinColor.muted)
+        if !r.plan.isEmpty { Text(verbatim: r.plan).font(.caption).foregroundStyle(XbinColor.text) }
+        if let m = r.meter { AgentSwitchMeter(meter: m) }
+        if !r.note.isEmpty {
+            Text(verbatim: r.note).font(.caption).foregroundStyle(r.disabled || r.trust != nil ? XbinColor.warn : XbinColor.muted)
+        }
+    }
+
+    /// Never drawn: the rows' first lines and the actions, each on one line
+    /// at the menu's insets — the popover's width is made from it.
+    private var sizer: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(model.menu?.rows ?? []) { r in
+                HStack(spacing: 8) { chips(r) }.padding(.leading, 36).padding(.trailing, 14)
+            }
+            HStack(spacing: 18) {
+                Label(AgentSwitchWords.add, systemImage: "plus")
+                Label(AgentSwitchWords.list, systemImage: "key")
+            }
+            .font(.subheadline).padding(.horizontal, 14)
+        }
+        .fixedSize()
+        .hidden()
+        .accessibilityHidden(true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.measure(\.rows, $0) }
     }
 
     @ViewBuilder private func trustLine(_ r: AgentSwitchWords.Row) -> some View {
