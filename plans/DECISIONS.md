@@ -6685,9 +6685,10 @@ here: cut from the old end, never reword.
     be refused from a tile's terminal anyway: a terminal's token is not the
     person themselves).
   - The app (iOS): the agent screen's sign-in line is the anchor at the head
-    of D360's plan line; its menu is a popover (a sheet with medium/large
-    detents on iPhone) drawn from `switch` alone — no SwiftUI Menu (it can't
-    draw meters or greyed rows with reasons). Decided by the app stream (the
+    of D360's plan line; its menu is a popover under the anchor (a sheet on
+    iPhone), as tall as what it holds and no taller (past a maximum it
+    scrolls), drawn from `switch` alone — no SwiftUI Menu (it can't draw
+    meters or greyed rows with reasons). Decided by the app stream (the
     owner has not confirmed):
     - `conversation: "new"` is asked first in a plain question ("Switch to
       ‹name›?", Switch / Cancel, `fresh` as its body) — the web says it in the
