@@ -213,6 +213,7 @@ public enum EditMode: Sendable, Hashable { case inactive, transient, active }
 extension EnvironmentValues {
     public var editMode: Binding<EditMode>? { get { nil } set {} }
     public var defaultMinListRowHeight: CGFloat { get { 44 } set {} }
+    public var displayScale: CGFloat { get { 3 } set {} }
 }
 // Compact lists (Shell/Screens/HomeView.swift, D128): the sidebar style
 // and its foldable sections.

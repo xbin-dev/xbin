@@ -4,7 +4,7 @@ import XbinRenderer
 import XbinTerm
 
 /// The chrome the app draws on every card of a mobile screen (D348), never
-/// the tile: a 28-point title bar — the tile's name, its state marks, a
+/// the tile: a 28-point title bar — the tile's plate (D369) and name, its state marks, a
 /// chevron — over the card's body. Tapping the bar opens the tile. The
 /// marks: what it reported (`xbin.status`, its glyph), its badge, what runs
 /// there (terminals, agents), whether it is partitioned or paused; on the
@@ -35,6 +35,8 @@ struct CardTitleBar: View {
         // a kept copy being revalidated shows the same one mark (its words: "refreshing")
         let working = !needsYou && (busy || refreshing)
         HStack(spacing: 6) {
+            // the tile's plate left of its name (D369), as on the web's mobile cards
+            TilePlate(workspace: workspace, path: tile.path, points: 16, relativeTo: .footnote, place: "card")
             // the bar's name: its button for VoiceOver (the marks beside it are elements of their own)
             Text(verbatim: Self.title(meta, tile))
                 .font(.footnote.weight(.semibold))
@@ -140,13 +142,19 @@ struct DefaultCardBody: View {
 struct StaticCard: View {
     let title: String
     let words: String
+    /// The tile's plate, dimmed (D369): where it is still listed (switched off).
+    var workspace: WorkspaceModel? = nil
+    var path = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            HStack(spacing: 6) {
+                if let workspace { TilePlate(workspace: workspace, path: path, points: 16, relativeTo: .footnote, place: "card", dim: true) }
+                Text(verbatim: title)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
                 .padding(.horizontal, MobileGrid.inset)
                 .frame(maxWidth: .infinity, minHeight: MobileGrid.titleBar, maxHeight: MobileGrid.titleBar, alignment: .leading)
                 .background(XbinColor.surface2)

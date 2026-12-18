@@ -33,6 +33,7 @@ struct TileScreen: View {
                 // its web page first and then the native view (D348).
                 ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
                     .navigationTitle(Text(verbatim: info.title))
+                    .tileBarTitle(workspace, info.path, info.title)
             }
             // A coding agent at work on the tile says so under it (D301): the
             // tile is that much shorter while it does.
@@ -68,6 +69,8 @@ struct WebTileScreen: View {
     /// The pushed window this page is (its replyID); nil: the window's
     /// surface.
     var window: String?
+    /// The pushed window's own title (its bar names it beside its tile's plate).
+    var windowTitle: String?
 
     @State private var controller: WebTileController?
     /// This window's navigation (the tile's menu and its `xbin.window`).
@@ -115,6 +118,8 @@ struct WebTileScreen: View {
         .background {
             if let bg = controller?.pageBackground { Color(uiColor: bg).ignoresSafeArea() }
         }
+        // the tile's plate and name (D369): a window it opened is named by its own title
+        .tileBarTitle(workspace, tile.path, windowTitle ?? CardTitleBar.title(workspace.tileMeta[tile.path], tile))
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if controller?.canGoBack == true {
@@ -295,7 +300,8 @@ struct WindowScreen: View {
         let owner = TileScheme.tile(forPath: "/c/\(window.target)", known: known) ?? window.fromTile
         let sub = window.target.hasPrefix(owner + "/") ? String(window.target.dropFirst(owner.count + 1)) : ""
         let info = workspace.tile(owner) ?? TileInfo(path: owner)
-        WebTileScreen(workspace: workspace, tile: info, subpath: sub.isEmpty ? "" : sub + "/", window: window.replyID)
+        WebTileScreen(workspace: workspace, tile: info, subpath: sub.isEmpty ? "" : sub + "/", window: window.replyID,
+                      windowTitle: window.title)
             .navigationTitle(Text(verbatim: window.title))
             .navigationBarTitleDisplayMode(.inline)
             // closed once popped — not while another window covers it

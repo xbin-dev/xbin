@@ -843,6 +843,7 @@ final class WorkspaceModel: Identifiable {
         NativeStateFile.removeAll(workspace: id)
         NativeRuntimePool.shared.forget(workspace: id)
         tileMeta.removeAll()
+        TileIconCache.shared.forget(id) // its tiles' plates (D369)
         clearDeviceCache()
     }
 }

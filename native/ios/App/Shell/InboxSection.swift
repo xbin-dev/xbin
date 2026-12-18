@@ -32,7 +32,8 @@ struct InboxNotificationsSection: View {
                     .accessibilityIdentifier("inbox-notifications-empty")
             }
             ForEach(sources) { src in
-                InboxSourceRow(title: InboxWords.source(src.source, title: workspace.tile(src.tile)?.title), unread: src.unread)
+                InboxSourceRow(title: InboxWords.source(src.source, title: workspace.tile(src.tile)?.title), unread: src.unread,
+                               workspace: workspace, tile: src.tile)
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 2, trailing: 16))
                     .listRowSeparator(.hidden, edges: .bottom)
                 ForEach(src.groups) { g in
@@ -93,13 +94,18 @@ struct InboxNotificationsSection: View {
     }
 }
 
-/// A source's line over its rows: its name, its unread count.
+/// A source's line over its rows: a tile's plate (D369, as the web's
+/// inbox heading), its name, its unread count.
 private struct InboxSourceRow: View {
     let title: String
     let unread: Int
+    let workspace: WorkspaceModel
+    /// The source's tile ("" for xbind's own senders).
+    let tile: String
 
     var body: some View {
         HStack(spacing: 6) {
+            if !tile.isEmpty { TilePlate(workspace: workspace, path: tile, points: 16, relativeTo: .subheadline, place: "inbox") }
             Text(verbatim: title).font(.subheadline.weight(.semibold)).foregroundStyle(XbinColor.text).lineLimit(1)
             Spacer(minLength: 4)
             if unread > 0 {
