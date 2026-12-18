@@ -1464,5 +1464,86 @@
     "open": false
    }
   ]
+ },
+ "prefs": {
+  "title": "Screens",
+  "label": "Let my agent see and arrange my screens",
+  "line": "It reads your own screens and proposes new ones and arrangements as plan lines you approve. Off, it sees only shared screens.",
+  "on": [
+   {
+    "prefs": {},
+    "on": true
+   },
+   {
+    "prefs": {
+     "screens": true
+    },
+    "on": true
+   },
+   {
+    "prefs": {
+     "screens": false
+    },
+    "on": false
+   },
+   {
+    "prefs": {
+     "screens": null
+    },
+    "on": true
+   },
+   {
+    "prefs": {
+     "nudge": false
+    },
+    "on": true
+   }
+  ],
+  "patches": [
+   {
+    "prefs": {},
+    "on": true,
+    "patch": null
+   },
+   {
+    "prefs": {},
+    "on": false,
+    "patch": {
+     "screens": false
+    }
+   },
+   {
+    "prefs": {
+     "screens": false
+    },
+    "on": true,
+    "patch": {
+     "screens": null
+    }
+   },
+   {
+    "prefs": {
+     "screens": false
+    },
+    "on": false,
+    "patch": null
+   },
+   {
+    "prefs": {
+     "screens": true
+    },
+    "on": false,
+    "patch": {
+     "screens": false
+    }
+   },
+   {
+    "prefs": {
+     "screens": true
+    },
+    "on": true,
+    "patch": null
+   }
+  ]
  }
 }

@@ -8,7 +8,8 @@
 // warnings and its notes (a note without a caps tag of its own is a NOTE:
 // web/bx-agent-changes.js `noteOf`, read out of that file — a Lit module
 // node can't import); the person's log's row; a decided plan's rows on the
-// agent's page (ws/plan-rows.js). Run after any of them changes:
+// agent's page (ws/plan-rows.js); the Preferences switch (web/agent-prefs.js
+// SCREENS; XbinCore AgentScreensWords). Run after any of them changes:
 //
 //   node native/tools/screen-words.mjs > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/screen-words.json
 //
@@ -18,6 +19,7 @@ import fs from 'node:fs';
 const W = await import(new URL('../../web/agent-chrome-words.js', import.meta.url).href);
 const P = await import(new URL('../../web/agent-plan-words.js', import.meta.url).href);
 const PR = await import(new URL('../../builtin-templates/agent/ws/plan-rows.js', import.meta.url).href);
+const PF = await import(new URL('../../web/agent-prefs.js', import.meta.url).href); // the Preferences switch (SCREENS, screensOn, screensPatch)
 
 const CH = fs.readFileSync(new URL('../../web/bx-agent-changes.js', import.meta.url), 'utf8');
 const noteSrc = /^const noteOf = (\(w\) => .*);$/m.exec(CH);
@@ -109,6 +111,13 @@ export const screenWords = {
     'TWENTY TWO CHARS LONGER: x', ':leading', ''].map((w) => ({ w, note: noteOf(w) })),
   audit: audit.map((row) => { const d = W.did(row); return { json: row, text: d.text, strong: d.strong, detail: d.detail, icon: d.icon, group: d.group }; }),
   card: { json: card, rows: PR.planRows(card) },
+  // the workspace agent's Preferences: "Let my agent see and arrange my screens" (agentprefs `screens`, on by default)
+  prefs: {
+    title: PF.SCREENS.title, label: PF.SCREENS.label, line: PF.SCREENS.line,
+    on: [{}, { screens: true }, { screens: false }, { screens: null }, { nudge: false }].map((prefs) => ({ prefs, on: PF.screensOn(prefs) })),
+    patches: [[{}, true], [{}, false], [{ screens: false }, true], [{ screens: false }, false], [{ screens: true }, false], [{ screens: true }, true]]
+      .map(([prefs, on]) => ({ prefs, on, patch: PF.screensPatch(prefs, on) })),
+  },
 };
 
 export default screenWords;

@@ -77,6 +77,19 @@ import Testing
         }
     }
 
+    @Test func prefs() throws {
+        let p = try #require(v["prefs"])
+        #expect(AgentScreensWords.title == s(p, "title") && AgentScreensWords.label == s(p, "label") && AgentScreensWords.line == s(p, "line"))
+        for w in [AgentScreensWords.title, AgentScreensWords.label, AgentScreensWords.line] { #expect(!w.contains("·")) }
+        for c in try #require(p["on"]?.arrayValue) {
+            #expect(AgentScreensWords.on(c["prefs"]) == (c["on"]?.boolValue == true), "\(c["prefs"]?.jsonString ?? "")")
+        }
+        for c in try #require(p["patches"]?.arrayValue) {
+            let want = c["patch"].flatMap { $0.isNull ? nil : $0 }
+            #expect(AgentScreensWords.patch(c["prefs"], on: c["on"]?.boolValue == true) == want, "\(c["prefs"]?.jsonString ?? "") → \(c["on"]?.jsonString ?? "")")
+        }
+    }
+
     @Test func cardRows() throws {
         let got = PageWords.rows(v["card"]?["json"]?["lines"]?.arrayValue ?? [])
         let want = v["card"]?["rows"]?.arrayValue ?? []
