@@ -334,7 +334,8 @@ func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]a
 		return nil, "", err
 	}
 	tile := strings.Trim(strings.TrimSpace(a.Tile), "/")
-	if p, ok := made[strings.ToLower(tile)]; ok {
+	p, newTile := made[strings.ToLower(tile)]
+	if newTile {
 		tile = p
 	} else {
 		t, err := wsFindTile(ctx, ag, s, tile)
@@ -357,6 +358,9 @@ func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]a
 	}
 	b := &wsBrief{Tile: tile, Goal: f.Goal, DoneWhen: f.DoneWhen, LeaveAlone: strings.TrimSpace(f.LeaveAlone), CheckBy: strings.TrimSpace(f.CheckBy), Known: strings.TrimSpace(f.Known)}
 	line := map[string]any{"tile": tile, "brief": wsBriefText(b, s.Owner)}
+	if newTile { // a tile this plan makes: its agent has its icon drawn (D369), before xbin's standing lines
+		line["brief"] = wsWithSlots(wsBriefText(b, s.Owner), wsIconParagraph)
+	}
 	if named {
 		line["brief"] = map[string]string{"template": wsBriefTemplateUpdate}
 	}
@@ -491,8 +495,11 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 				return "", fmt.Errorf("line %d: %w", n, err)
 			}
 			args, meta.Starts[n] = line, tile
-			if strings.TrimSpace(str(ch.Args["template"])) != "" { // a brief it did not write itself: shown to it, below
-				briefs[n] = fmt.Sprintf("Line %d's brief, as the template wrote it — what its tile agent is told first, and what your person reads (and may edit) on the review:\n%s\n", n, clip(str(line["brief"]), 2400))
+			switch {
+			case strings.TrimSpace(str(ch.Args["template"])) != "": // a brief it did not write itself: shown to it, below
+				briefs[n] = fmt.Sprintf("Line %d's brief, as the template wrote it — what its tile agent is told first, and what your person reads (and may edit) on the review:\n%s\n", n, wsBriefShown(str(line["brief"]), wsIconFor(line)))
+			case wsIconFor(line) != "":
+				briefs[n] = fmt.Sprintf("Line %d's brief, with xbin's paragraph on the new tile's icon added before its standing lines — what its tile agent is told first, and what your person reads (and may edit) on the review:\n%s\n", n, wsBriefShown(str(line["brief"]), wsIconParagraph))
 			}
 		default:
 			// a tile this plan creates may be named by the name it was given

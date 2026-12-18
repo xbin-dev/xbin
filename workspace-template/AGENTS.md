@@ -134,6 +134,18 @@ layout mode, D277) — or frame it from any other component.
 (scaffolds manifest, view, `backend/main.go`, `go.mod`, `API.md`). Other
 runtimes: `node`, `python`. Never overwrites existing files.
 
+**Every tile has an icon.** A tile is not finished without `icon.svg` at
+its root. When the tile has none, give the job to a sub-agent of your
+own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+one line on what the tile does. Then check its work with `bx icon <tile>`
+until it exits 0, and look at the picture it writes (`look-16.png`). If
+your harness has no sub-agents, say so and do the brief yourself as a
+separate, focused step.
+
+Until then the shell shows a grey plate with the tile's letter. The design
+system — what each plate colour means, the grid, what never goes in — is
+`/docs/tile-icons.md` (D369).
+
 **Install a bundled optional tile:** `bx tile ls` lists builtin tiles
 (e.g. `llm-gw` an OpenAI-compatible gateway, `chat` a streaming chat UI,
 `webhooks` feeding agents made from the agent template — docs/agent-inbox.md;
@@ -195,6 +207,7 @@ bx logs -f apps/thing     # backend stdout/stderr, per generation
 bx live-reload            # where saves go (tile deployments)
 bx deployment ls          # the tile's deployments; "← this terminal" is where your calls go
 bx doctor                 # manifest errors, missing API.md, dangling deps, …
+bx icon                   # the tile's icon: FAIL lines until it exits 0, then look at look-16.png
 bx ls                     # all components
 ```
 
@@ -313,6 +326,7 @@ apps/thing/
   index.html     # view (optional)
   backend/       # backend entry (optional)
   API.md         # REQUIRED if you set "expose" (bx doctor enforces)
+  icon.svg       # REQUIRED: the tile's icon (/docs/tile-icons.md; bx icon checks it)
   deps/          # machine-managed symlinks — never create/edit by hand
 ```
 
@@ -1204,6 +1218,8 @@ need an admin in the browser, or bx on the host.
 
 ## Conventions & common mistakes
 
+- **Ship an icon.** Every tile has `icon.svg` at its root, drawn by a
+  sub-agent of yours from `/docs/tile-icon-brief.md` (§Recipes above).
 - **Ship `API.md` when you expose roles.** It's the integration contract;
   `bx doctor` flags its absence. Keep it truthful.
 - **Use `xbin.fetch` in frontends** for any `/api/` call. Raw `fetch` to

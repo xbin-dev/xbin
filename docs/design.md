@@ -96,6 +96,20 @@ both themes (Settings → Appearance → Theme: Light, then Dark) before you cal
     edge of the thing that work is going on for. It is the same line
     everywhere, so it is read at a glance; it goes beside the "working"
     label, never instead of it, and it is still under reduced motion.
+11. **Every tile has an icon.** `icon.svg` at the tile's root: a square
+    plate in the two colours of one of the design system's plates, with
+    one heavy pictogram, on its grid ([tile-icons.md](/docs/tile-icons.md);
+    D369). It is the one place a tile carries a plate colour — rule 9 is
+    about its page. Until it has one the shell shows a grey plate with the
+    tile's letter, which reads as not finished.
+
+**Every tile has an icon.** A tile is not finished without `icon.svg` at
+its root. When the tile has none, give the job to a sub-agent of your
+own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+one line on what the tile does. Then check its work with `bx icon <tile>`
+until it exits 0, and look at the picture it writes (`look-16.png`). If
+your harness has no sub-agents, say so and do the brief yourself as a
+separate, focused step.
 
 **One exception, the welcome tile's** (D278, D328). Its showcase is the
 workspace's one teaching animation: an abstract workspace drawn from

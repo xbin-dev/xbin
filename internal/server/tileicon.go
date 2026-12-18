@@ -116,19 +116,34 @@ func (s *Server) iconSourceOf(c *registry.Component) (tileicon.Key, tileicon.Sou
 	return key, iconFiles{s: s, owner: c.Path, root: root, pinned: pinned}, true
 }
 
-// iconTag is c's /components iconImage: its icon's tag when it has a
-// usable one, as far as checking it without drawing it tells (a draw that
-// fails later is remembered, and the tag leaves the row).
-func (s *Server) iconTag(c *registry.Component) string {
-	key, src, ok := s.iconSourceOf(c)
-	if !ok {
-		return ""
+// iconTitle is what a tile's fallback is drawn from (D369): its title, or
+// when it has none the name the shell shows for it — the last part of its
+// path. Read from the registry: no file of the tile is.
+func iconTitle(c *registry.Component) string {
+	if t := c.Manifest.DisplayTitle(); t != "" {
+		return t
 	}
-	return s.tileIcons().Lookup(key, src).Tag
+	return path.Base(c.Path)
 }
 
-// TileIconBrief is /tile-status's icon: {file, tag?, problem?}, nil when
-// the tile has no icon file (or isn't a tile).
+// iconImage is c's /components iconImage and iconOwn: its own icon's tag
+// when it has a usable one, as far as checking it without drawing it
+// tells (a draw that fails later is remembered, and the row then carries
+// the fallback); otherwise the fallback's tag, from its title (D369).
+func (s *Server) iconImage(c *registry.Component) (tag string, own bool) {
+	if key, src, ok := s.iconSourceOf(c); ok {
+		if t := s.tileIcons().Lookup(key, src).Tag; t != "" {
+			return t, true
+		}
+	}
+	return tileicon.FallbackTag(tileicon.FallbackChar(iconTitle(c))), false
+}
+
+// TileIconBrief is /tile-status's icon: {file, tag?, problem?, design?},
+// nil when the tile has no icon file (or isn't a tile). design is how many
+// findings the design profile has on the file and its drawing alone
+// (D369; the comparison with other tiles' icons is bx icon's): drawing it
+// when it isn't drawn yet.
 func (s *Server) TileIconBrief(tile string) any {
 	c, ok := s.Reg.Component(tile)
 	if !ok {
@@ -142,7 +157,13 @@ func (s *Server) TileIconBrief(tile string) any {
 	if st.File == "" {
 		return nil
 	}
-	out := map[string]string{"file": st.File}
+	out := map[string]any{"file": st.File}
+	if st.Tag != "" {
+		var icon *tileicon.Icon
+		if icon, st = s.tileIcons().Make(key, src, tileicon.Day); icon != nil {
+			out["design"] = len(tileicon.DesignFindings(st, icon))
+		}
+	}
 	if st.Tag != "" {
 		out["tag"] = st.Tag
 	}
@@ -150,6 +171,42 @@ func (s *Server) TileIconBrief(tile string) any {
 		out["problem"] = st.Problem
 	}
 	return out
+}
+
+// IconRule is what xbind tells a building agent about a tile without an
+// icon (D369) — the same words as every place that teaches building a
+// tile (docs/tile-icons.md "Every tile has an icon"; internal/tileicon
+// TestIconRuleEverywhere), in one line.
+const IconRule = "Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, give the job to a sub-agent of your own: hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with `bx icon <tile>` until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step. (xbin_docs reads the brief.)"
+
+// IconNote is the line the door's instructions carry at the start of an
+// agent session on tile when the tile has no usable icon of its own
+// (D369, agenttools.Registry.AddNote): "" when it has one, or when there
+// is no such tile. Read from what the listing knows: no drawing.
+func (s *Server) IconNote(tile string) string {
+	c, ok := s.Reg.Component(tile)
+	if !ok {
+		return ""
+	}
+	var st tileicon.State
+	if key, src, ok := s.iconSourceOf(c); ok {
+		if st = s.tileIcons().Lookup(key, src); st.Tag != "" {
+			return ""
+		}
+	}
+	why := "has no icon of its own yet"
+	if st.File != "" {
+		why = "has no usable icon (" + st.File + ": " + clipWords(st.Problem, 120) + ")"
+	}
+	return "This tile " + why + ": the shell shows a grey plate with the letter " + tileicon.FallbackChar(iconTitle(c)) +
+		", which reads as not finished. " + IconRule
+}
+
+func clipWords(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
 }
 
 // iconTile is the tile ?tile= names when the caller may see it; false
@@ -167,18 +224,12 @@ const iconDocs = "/docs/protocol/tiles.md#tile-icons"
 
 func noSuchTile(w http.ResponseWriter) { WriteError(w, http.StatusNotFound, "no such tile", iconDocs) }
 
-// noIcon is the words for a tile without a usable icon.
-func noIcon(tile string, st tileicon.State) string {
-	if st.File == "" {
-		return tile + " has no icon: put an icon.svg or icon.png at its root"
-	}
-	return "no icon: " + st.Problem
-}
-
 // apiTileIcon — GET /tile-icon?tile=&size=[&ground=][&v=]: the tile's
-// icon at one of tileicon.Sizes, as a PNG xbind encoded. With v= naming
-// the icon's current tag the answer is immutable (the URL changes with the
-// icon); otherwise it is revalidated (ETag).
+// icon at one of tileicon.Sizes, as a PNG xbind encoded — its own, or the
+// fallback drawn from its title when it has none (D369): every tile the
+// caller may list has a picture. With v= naming the picture's current tag
+// the answer is immutable (the URL changes with the picture); otherwise it
+// is revalidated (ETag).
 func (s *Server) apiTileIcon(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	size, err := strconv.Atoi(q.Get("size"))
@@ -196,22 +247,27 @@ func (s *Server) apiTileIcon(w http.ResponseWriter, r *http.Request) {
 		noSuchTile(w)
 		return
 	}
-	key, src, ok := s.iconSourceOf(c)
-	if !ok {
-		WriteError(w, http.StatusNotFound, noIcon(c.Path, tileicon.State{}), iconDocs)
-		return
+	var b []byte
+	var tag string
+	if key, src, ok := s.iconSourceOf(c); ok {
+		var st tileicon.State
+		b, st = s.tileIcons().Get(key, src, size, ground)
+		tag = st.Tag
 	}
-	b, st := s.tileIcons().Get(key, src, size, ground)
 	if b == nil {
-		WriteError(w, http.StatusNotFound, noIcon(c.Path, st), iconDocs)
-		return
+		icon, _, p := s.tileIcons().Fallback(iconTitle(c), ground)
+		if p != nil {
+			WriteError(w, http.StatusServiceUnavailable, "xbind can't draw icons now: "+p.Msg, iconDocs)
+			return
+		}
+		b, tag = icon.PNG[size], icon.Tag
 	}
 	h := w.Header()
 	h.Set("Content-Type", "image/png")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox") // opened as a page, it is a picture and nothing runs
-	h.Set("ETag", `"`+st.Tag+"-"+string(ground)+"-"+strconv.Itoa(size)+`"`)
-	if q.Get("v") == st.Tag {
+	h.Set("ETag", `"`+tag+"-"+string(ground)+"-"+strconv.Itoa(size)+`"`)
+	if q.Get("v") == tag {
 		h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	} else {
 		h.Set("Cache-Control", "private, no-cache")
@@ -230,7 +286,33 @@ type iconCheck struct {
 	Bytes    map[string]int     `json:"bytes,omitempty"`
 	MS       int64              `json:"ms,omitempty"`
 	Limits   iconLimits         `json:"limits"`
+
+	// The design system (D369): the profile, what it says of the icon
+	// (advice: it never refuses one), the plate and how much of it the
+	// pictogram covers, the nearest other tiles' icons at 16 px, and the
+	// fallback shown while the tile has no usable icon of its own.
+	Profile    iconProfile              `json:"profile"`
+	Design     []tileicon.DesignFinding `json:"design"`
+	Plate      string                   `json:"plate,omitempty"`
+	Coverage   *int                     `json:"coverage,omitempty"`
+	Neighbours []tileicon.Near          `json:"neighbours,omitempty"`
+	Fallback   *iconFallback            `json:"fallback,omitempty"`
 }
+
+type iconProfile struct {
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+	Guide   string `json:"guide"`
+	Brief   string `json:"brief"`
+}
+
+type iconFallback struct {
+	Char string `json:"char"`
+	Tag  string `json:"tag"`
+}
+
+// iconNear is how many of a tile's nearest neighbours its check names.
+const iconNear = 5
 
 type iconLimits struct {
 	Files       []string `json:"files"`
@@ -245,7 +327,9 @@ type iconLimits struct {
 
 // apiTileIconCheck — GET /tile-icon/check?tile=: what xbind makes of the
 // tile's icon, drawing it when it isn't drawn yet: the file, its tag or
-// the problem, the SVG lint's findings, each size's bytes. bx icon.
+// the problem, the SVG lint's findings, each size's bytes — and what the
+// design profile says of it, against the icons of the other tiles the
+// caller may list (D369). bx icon.
 func (s *Server) apiTileIconCheck(w http.ResponseWriter, r *http.Request) {
 	c, ok := s.iconTile(r)
 	if !ok {
@@ -256,7 +340,8 @@ func (s *Server) apiTileIconCheck(w http.ResponseWriter, r *http.Request) {
 		Files: []string{tileicon.SVGName, tileicon.PNGName}, SVGBytes: tileicon.MaxSVGBytes, PNGBytes: tileicon.MaxPNGBytes,
 		PNGMin: tileicon.MinPNGSide, PNGMax: tileicon.MaxPNGSide, PNGBest: tileicon.RecommendedPNGSide,
 		SVGElements: tileicon.Safety.MaxElements, SVGDepth: tileicon.Safety.MaxDepth,
-	}}
+	}, Profile: iconProfile{Name: tileicon.Design.Name, Version: tileicon.Design.Version,
+		Guide: "/docs/tile-icons.md", Brief: "/docs/tile-icon-brief.md"}, Design: []tileicon.DesignFinding{}}
 	if key, src, ok := s.iconSourceOf(c); ok {
 		icon, st := s.tileIcons().Make(key, src, tileicon.Day)
 		out.File, out.Tag, out.Problem, out.Findings = st.File, st.Tag, st.Problem, st.Findings
@@ -266,9 +351,47 @@ func (s *Server) apiTileIconCheck(w http.ResponseWriter, r *http.Request) {
 				out.Bytes[strconv.Itoa(n)] = len(b)
 			}
 			out.MS = icon.Took.Milliseconds()
+			out.Design = append(out.Design, tileicon.DesignFindings(st, icon)...)
+			if l := icon.Look; l != nil {
+				pct := (l.Tone*100 + 512) / 1024
+				out.Coverage = &pct
+				if p := tileicon.Design.PlateOf(l.Plate); p != nil {
+					out.Plate = p.Token
+				}
+				near, f := tileicon.Distinct(l, s.iconNeighbours(auth.PrincipalOf(r), c, st.Tag))
+				if f != nil {
+					out.Design = append(out.Design, *f)
+				}
+				out.Neighbours = near[:min(len(near), iconNear)]
+			}
 		}
 	}
+	if out.Tag == "" {
+		ch := tileicon.FallbackChar(iconTitle(c))
+		out.Fallback = &iconFallback{Char: ch, Tag: tileicon.FallbackTag(ch)}
+	}
 	WriteJSON(w, http.StatusOK, out)
+}
+
+// iconNeighbours are the icons distinct compares c's with: every other
+// tile the caller may list that has a usable icon of its own — not one
+// whose icon is the same file as c's (the instances of one template share
+// their template's icon: it is one icon, not two that look alike).
+func (s *Server) iconNeighbours(p auth.Principal, c *registry.Component, tag string) []tileicon.Neighbour {
+	var out []tileicon.Neighbour
+	for _, o := range s.Reg.Components() {
+		if o.Path == c.Path || !s.listable(p, o) {
+			continue
+		}
+		key, src, ok := s.iconSourceOf(o)
+		if !ok {
+			continue
+		}
+		if l, st := s.tileIcons().LookOf(key, src); l != nil && st.Tag != tag {
+			out = append(out, tileicon.Neighbour{Tile: o.Path, Tag: st.Tag, Look: l})
+		}
+	}
+	return out
 }
 
 func sizesWords() string {

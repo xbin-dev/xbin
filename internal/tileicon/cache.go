@@ -37,6 +37,7 @@ const (
 	MaxBytes    = 32 << 20 // their PNG bytes in all
 	maxTiles    = 16384    // tile states
 	maxBadTags  = 4096     // tags that can't be made
+	maxLooks    = 16384    // design looks kept by tag (D369; ~60 bytes each)
 	readerSlack = 1        // read one byte past a limit to see a file is over it
 )
 
@@ -73,6 +74,9 @@ type State struct {
 	Problem string `json:"problem,omitempty"`
 	// Findings are the SVG lint's (errors and notes).
 	Findings []Finding `json:"findings,omitempty"`
+	// Design are an icon.svg's findings under the design profile's static
+	// rules (D369): advice, never a refusal.
+	Design []DesignFinding `json:"design,omitempty"`
 }
 
 // Has reports a usable icon.
@@ -86,7 +90,10 @@ type Icon struct {
 	key    string // iconKey(Tag, Ground)
 	PNG    map[int][]byte
 	Took   time.Duration // how long making it took
-	bytes  int
+	// Look is what the design profile's render checks read from the
+	// drawing (D369): nil for an SVG that breaks a static rule.
+	Look  *Look
+	bytes int
 }
 
 type ident struct {
@@ -128,6 +135,8 @@ type Service struct {
 	bad      map[string]*Problem
 	badOrder []string
 	flights  map[string]*flight
+	looks    map[string]*Look // by tag: what distinct reads of other tiles' icons
+	lookFIFO []string
 
 	maxIcons, maxBytes int
 	opens              int64 // Source opens (tests: nothing is read for a caller who may not see the tile)
@@ -140,7 +149,7 @@ func NewService(r *Renderer) *Service {
 	}
 	return &Service{
 		r: r, tiles: map[string]*tileState{}, lru: list.New(), icons: map[string]*list.Element{},
-		bad: map[string]*Problem{}, flights: map[string]*flight{},
+		bad: map[string]*Problem{}, flights: map[string]*flight{}, looks: map[string]*Look{},
 		maxIcons: MaxIcons, maxBytes: MaxBytes,
 	}
 }
@@ -271,6 +280,9 @@ func examine(name string, r io.Reader, size int64) (State, []byte) {
 	var p *Problem
 	if name == SVGName {
 		p, st.Findings = CheckSVG(data)
+		if p == nil {
+			st.Design, _ = LintDesign(data)
+		}
 	} else {
 		_, p = checkPNG(data)
 	}
@@ -340,6 +352,28 @@ func (s *Service) Make(key Key, src Source, ground Ground) (*Icon, State) {
 	return icon, st
 }
 
+// LookOf is the design look of the tile's own icon under key (D369):
+// kept by tag once its icon was made, so comparing a tile with its
+// neighbours draws each neighbour once, not once per check. nil when the
+// tile has no usable icon or its icon.svg breaks a static rule.
+func (s *Service) LookOf(key Key, src Source) (*Look, State) {
+	st := s.Lookup(key, src)
+	if !st.Has() {
+		return nil, st
+	}
+	s.mu.Lock()
+	l, ok := s.looks[st.Tag]
+	s.mu.Unlock()
+	if ok {
+		return l, st
+	}
+	icon, st := s.Make(key, src, Day)
+	if icon == nil {
+		return nil, st
+	}
+	return icon.Look, st
+}
+
 // iconKey is what a made icon is held under: its tag and its ground.
 func iconKey(tag string, ground Ground) string { return tag + "/" + string(ground) }
 
@@ -387,6 +421,14 @@ func (s *Service) makeOnce(tag string, ground Ground, name string, data []byte) 
 	case f.icon != nil:
 		f.icon.Tag, f.icon.Ground, f.icon.key = tag, ground, k
 		s.hold(f.icon)
+		if _, ok := s.looks[tag]; !ok {
+			if len(s.lookFIFO) >= maxLooks {
+				delete(s.looks, s.lookFIFO[0])
+				s.lookFIFO = s.lookFIFO[1:]
+			}
+			s.looks[tag] = f.icon.Look
+			s.lookFIFO = append(s.lookFIFO, tag)
+		}
 	}
 	s.mu.Unlock()
 	close(f.done)
@@ -432,13 +474,26 @@ func (s *Service) make(name string, data []byte, ground Ground) (icon *Icon, p *
 		master = img
 	}
 	icon = &Icon{File: name, PNG: make(map[int][]byte, len(Sizes))}
+	var drawn *image.RGBA // at lookSide: what the design profile's render checks read
 	for _, n := range Sizes {
-		b, err := encodePNG(resize(master, n))
+		img := resize(master, n)
+		if n == lookSide {
+			drawn = img
+		}
+		b, err := encodePNG(img)
 		if err != nil {
 			return nil, problem(name, "xbind couldn't encode the icon: %v", err), true
 		}
 		icon.PNG[n] = b
 		icon.bytes += len(b)
+	}
+	if name == SVGName {
+		if fs, plate, tone := LintDesignTone(data); len(fs) == 0 {
+			icon.Look = lookOf(drawn, plate, tone)
+		}
+	} else {
+		plate, tone := nearestPlate(drawn)
+		icon.Look = lookOf(drawn, plate, tone)
 	}
 	icon.Took = time.Since(start)
 	return icon, nil, false

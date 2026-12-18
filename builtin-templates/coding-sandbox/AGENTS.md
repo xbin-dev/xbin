@@ -149,3 +149,16 @@ reach the data.
 
 The xbind-side end to end of the `xbin` backend is the runtime's (API.md
 §Testing on xbind).
+
+## Its icon
+
+**Every tile has an icon.** A tile is not finished without `icon.svg` at
+its root. When the tile has none, give the job to a sub-agent of your
+own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+one line on what the tile does. Then check its work with `bx icon <tile>`
+until it exits 0, and look at the picture it writes (`look-16.png`). If
+your harness has no sub-agents, say so and do the brief yourself as a
+separate, focused step.
+
+This copy ships with its template's icon; draw a new one (the same way)
+only when the copy becomes something else.

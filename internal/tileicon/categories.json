@@ -1,0 +1,48 @@
+{
+  "note": "The one place that says what each plate means. To move a tile, edit its plate (and tone) in shipped.json or workspaces.json; to change a meaning, edit it here; then run python3 tools/build.py --render.",
+  "plates": [
+    {"token": "graphite", "hex": "#44475A", "subject": "Automation",
+     "tones": [{"token": "white", "hex": "#FFFFFF", "when": "always"}],
+     "meaning": "a tile whose main job is to act on its own, whatever its subject",
+     "examples": ["bots", "reconcilers", "triage helpers", "bridges", "schedulers", "webhook routes", "workflows", "rebalancers"]},
+    {"token": "green", "hex": "#00A86B", "subject": "Money",
+     "tones": [{"token": "ink", "hex": "#0B0C12", "when": "always"}],
+     "meaning": "money is its main object",
+     "examples": ["payments", "banking", "invoices", "accounting", "payroll", "budgets", "prices", "portfolios"]},
+    {"token": "magenta", "hex": "#DB0072", "subject": "AI and code",
+     "tones": [{"token": "white", "hex": "#FFFFFF", "when": "always"}],
+     "meaning": "models, the agents a person works with, and the tools for writing software",
+     "examples": ["models", "agents", "coding tools", "sandboxes", "terminals", "repositories", "datasets"]},
+    {"token": "cyan", "hex": "#00C2F2", "subject": "People",
+     "tones": [{"token": "ink", "hex": "#0B0C12", "when": "always"}],
+     "meaning": "messages and the people behind them",
+     "examples": ["mail", "chat", "contacts", "customers", "support", "meetings", "hiring"]},
+    {"token": "yellow", "hex": "#FFD000", "subject": "Operations",
+     "tones": [{"token": "ink", "hex": "#0B0C12", "when": "always"}],
+     "meaning": "the things the workspace runs in the world",
+     "examples": ["orders", "catalogue", "stock", "shipping", "bookings", "devices", "sensors", "energy"]},
+    {"token": "cobalt", "hex": "#3350FF", "subject": "Workspace",
+     "tones": [{"token": "gold", "hex": "#FFD000", "when": "a person mainly works in it (the console)"},
+               {"token": "white", "hex": "#FFFFFF", "when": "it runs underneath"}],
+     "meaning": "the workspace itself and what it stands on",
+     "examples": ["access", "tiles", "organisations", "docs", "onboarding", "health", "storage", "backups", "network", "gateways"]},
+    {"token": "violet", "hex": "#8A1FE0", "subject": "Knowledge and work",
+     "tones": [{"token": "white", "hex": "#FFFFFF", "when": "always"}],
+     "meaning": "tasks, projects and what you know; anything else that is simply yours",
+     "examples": ["tasks", "projects", "plans", "notes", "documents", "references", "calendars"]}
+  ],
+  "rule": "Connectors, stores and dashboards take their subject's plate: a bank connector is Money, a mail connector is People, a sales dashboard is Money. Only a tile whose main job is to act on its own is Automation.",
+  "questions": [
+    {"ask": "Is its main job to act on its own, whatever its subject: a bot, a reconciler, a triage helper, a bridge, a scheduler, a webhook route, a workflow? Not a place a person works in, not a store, not a dashboard, not one outside service's connector.", "plate": "graphite"},
+    {"ask": "Is money its main object: payments, accounts, invoices, payroll, budgets, prices, portfolios?", "plate": "green"},
+    {"ask": "Is it about models, the agents a person works with, or writing software: coding tools, sandboxes, terminals, repositories, datasets?", "plate": "magenta"},
+    {"ask": "Is it about people and what they say: mail, chat, contacts, customers, support, meetings, hiring?", "plate": "cyan"},
+    {"ask": "Is it about things the workspace runs in the world: orders, catalogue, stock, shipping, bookings, devices, sensors, energy?", "plate": "yellow"},
+    {"ask": "Is it the workspace itself or what it stands on: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways?", "plate": "cobalt"},
+    {"ask": "Otherwise: it is knowledge, work, or simply yours.", "plate": "violet"}
+  ],
+  "toneQuestions": [
+    {"plate": "cobalt", "ask": "Does a person mainly work in it?", "yes": "gold", "no": "white"}
+  ],
+  "fallback": {"plate": "#666A7E", "tone": "#FFFFFF", "meaning": "no icon yet: drawn by xbind, never accepted in an icon file"}
+}

@@ -461,12 +461,13 @@ func TestSealedRouteAnswers(t *testing.T) {
 
 	t.Run("its icon, as a tile's", func(t *testing.T) {
 		// a system component's icon is a file of its release, like every
-		// other file of it; the probe's release has none (D368)
+		// other file of it; the probe's release has none (D368), so it shows
+		// the fallback drawn from its title (D369)
 		on("GET /tile-icon", "GET /tile-icon/check")
 		code, body := api("GET", "/tile-icon/check?tile="+probePath, nil)
-		expect(t, "GET /tile-icon/check", code, body, 200, `"tile":"xbin/probe"`)
+		expect(t, "GET /tile-icon/check", code, body, 200, `"fallback":{"char":`)
 		code, body = api("GET", "/tile-icon?size=64&tile="+probePath, nil)
-		expect(t, "GET /tile-icon", code, body, 404, "has no icon")
+		expect(t, "GET /tile-icon", code, body, 200, "\x89PNG")
 		// to someone without access it is a tile that doesn't exist
 		ghost, ghostBody := api("GET", "/tile-icon?size=64&tile=xbin/ghost", nil, nobody)
 		if code, body = api("GET", "/tile-icon?size=64&tile="+probePath, nil, nobody); code != ghost || body != ghostBody {

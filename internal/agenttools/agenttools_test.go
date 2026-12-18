@@ -282,3 +282,35 @@ func TestOfferedPanic(t *testing.T) {
 		t.Fatalf("a panicking predicate offered its tool: %+v", cr)
 	}
 }
+
+// covers D369 — a note is a line the instructions carry for a session it
+// answers for (a tile without an icon), right after what the server is and
+// before the tools' rules; an empty answer or a panic says nothing, and a
+// hidden analysis session gets none.
+func TestInstructionsNotes(t *testing.T) {
+	r := New("v")
+	r.MustRegister(Docs(nil))
+	r.AddNote(func(s Session) string {
+		if s.Tile == "apps/plain" {
+			return "This tile has no icon of its own yet.\n"
+		}
+		return ""
+	})
+	r.AddNote(func(s Session) string {
+		if s.Tile == "apps/odd" {
+			panic("x")
+		}
+		return ""
+	})
+	captureLog(t)
+	got := r.Instructions(Session{Tile: "apps/plain"})
+	server, rest, ok := strings.Cut(got, "\n\nThis tile has no icon of its own yet.")
+	if !ok || !strings.HasPrefix(server, "This server is xbind's own") || !strings.Contains(rest, "xbin_docs") {
+		t.Fatalf("instructions:\n%s", got)
+	}
+	for _, s := range []Session{{Tile: "apps/drawn"}, {Tile: "apps/odd"}, {Tile: "apps/plain", Analysis: "a1"}} {
+		if got := r.Instructions(s); strings.Contains(got, "icon") {
+			t.Fatalf("%+v: %s", s, got)
+		}
+	}
+}

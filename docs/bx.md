@@ -594,12 +594,16 @@ bx preview --native <tile> [--dark] [--size 390x844] [--large-text]
                                        a picture of the native UI, drawn by
                                        the reference renderer; --widget: of
                                        its widget's card
-bx icon [<tile>] [--out f.png] [--size 512] [--ground day|night] [--json]
+bx icon [<tile>] [--look <dir>] [--out f.png] [--size 512] [--ground day|night] [--json]
                                        what xbind makes of the tile's icon.svg
                                        or icon.png: the file, an icon or why
                                        not, notes on what draws nothing, each
-                                       size; --out writes the PNG xbind serves.
-                                       Exit 1: no usable icon (D368)
+                                       size, the design profile's findings
+                                       and the nearest icons (D369), and the
+                                       pictures to look at (look-16.png, in
+                                       --look); --out writes the PNG xbind
+                                       serves. Exit 1: no usable icon (D368);
+                                       3: design findings
 ```
 
 ## Notes per command
@@ -1283,9 +1287,23 @@ icon when it isn't drawn yet. It prints the file found (`icon.svg` wins
 over `icon.png`), `ok` with the icon's tag and how long making it took and
 each size's bytes — or `no icon:` and why (an SVG's problem with its
 line) — and the SVG's notes (text, images, scripts, another file's shapes:
-drawn as nothing). A tile without either file gets the two files' rules.
-Exit status 1 when there is no usable icon, so a script (or a coding
-agent) can check its work. `--out f.png` then writes the PNG xbind serves
+drawn as nothing). A tile without either file gets the two files' rules,
+the letter of the fallback it shows meanwhile, and where the brief for
+drawing one is. Then what the design profile says (D369,
+[tile-icons.md](/docs/tile-icons.md#checking-it)): `design: clean`, or
+each finding as `FAIL [rule] (line n) what was found` with the
+profile's sentence on what to change; the plate and how much of it the
+pictogram covers; the five nearest icons of other tiles at 16 px, each
+with how many pixels apart it is and how many it must be. And it writes
+the pictures to look at into `--look <dir>` (default: a directory of
+your own under the temporary directory, named for the tile, printed):
+`icon-16.png`, `icon-32.png`, `icon-512.png` as xbind serves them, and
+`look-16.png` — the 16 px picture enlarged with hard pixels, yours first
+and then the nearest icons, on the day theme's panel above and the
+night theme's below. Exit status 1 when there is no usable icon, 3 when
+there is one the design profile has findings on (design advises: the
+icon is shown all the same), 0 when it is clean — so a script (or a
+coding agent) can check its work and loop until 0, then look. `--out f.png` then writes the PNG xbind serves
 at `--size` (default 512; one of 16, 24, 32, 48, 64, 96, 128, 180, 256,
 512) for `--ground` (day, the default, or night — the same picture
 today), replacing whatever is at that name, never writing through a link.

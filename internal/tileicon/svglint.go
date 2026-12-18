@@ -1,13 +1,13 @@
 package tileicon
 
-// svglint.go — "lint this SVG against a profile" (D368): the hook the
-// icon design system will fill. Safety is the profile every icon.svg is
-// held to before it is drawn, and it holds only what safety needs: the
-// file's size, how many elements and how deep, no entity declarations
-// (the way 64 KiB becomes gigabytes before any element is counted), SVG
-// text in UTF-8, and a square viewBox. A design profile adds colour and
-// element rules (Colours, MaxColours, BannedElements); none is defined
-// here — that is the design system's call.
+// svglint.go — "lint this SVG against a profile" (D368). Safety is the
+// profile every icon.svg is held to before it is drawn, and it holds only
+// what safety needs: the file's size, how many elements and how deep, no
+// entity declarations (the way 64 KiB becomes gigabytes before any element
+// is counted), SVG text in UTF-8, and a square viewBox. Its colour and
+// element rules (Colours, MaxColours, BannedElements) are for a profile
+// that refuses; the design system's profile (D369, design.go) only
+// advises, so it is a linter of its own.
 //
 // Findings of level "note" say where what xbin draws differs from what
 // the file says (text, images, scripts, another file's shapes draw
