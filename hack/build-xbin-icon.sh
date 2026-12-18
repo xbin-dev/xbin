@@ -33,9 +33,9 @@ TARGET=wasm32-unknown-unknown
 
 MODE=build
 case "${1:-}" in
-  --verify) MODE=verify ;;
-  --test) MODE=test ;;
-  --deny) MODE=deny ;;
+  --verify) MODE="verify" ;;
+  --test) MODE="test" ;;
+  --deny) MODE="deny" ;;
   -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
   "") ;;
   *) echo "build-xbin-icon: unknown argument $1 (--verify, --test, --deny)" >&2; exit 2 ;;
