@@ -3,7 +3,7 @@
 Part of the [protocol reference](/docs/protocol.md), which holds the
 conventions every route shares (authentication, tokens, headers) and the
 index of these topic pages. This page:
-the component list and tile assets, creating and cloning
+the component list and tile assets, tile icons, creating and cloning
 tiles, builtins and templates, lifecycle (disable, offload, remove…) and
 tile reports.
 
@@ -20,6 +20,11 @@ GET    /components                 any. [{path, scope, runtime, hasIndex,
                                    80 characters — and icon name, absent
                                    when none; show them beside the path,
                                    never instead of it),
+                                   iconImage? (the content tag of the
+                                   tile's own icon picture — its icon.svg
+                                   or icon.png, D368, §Tile icons; absent
+                                   when it has none or it can't be used;
+                                   the tile's icon name stays in icon),
                                    state? (lifecycle; absent = enabled),
                                    roles, uses, deps, manifestError,
                                    agent? ("off" | "read": the manifest's
@@ -129,6 +134,94 @@ GET    /tile-assets                any (read-filtered); ?component=<p> for one.
                                    Only tiles with findings unless
                                    ?component= (404 if unknown/unreadable).
 ```
+
+## Tile icons
+
+A tile's icon is a file at its root: `icon.svg`, or `icon.png` — the SVG
+when both are there ([elements.md](/docs/elements.md#tile-icon) has the
+rules for authors). xbind never serves that file: it checks it, draws the
+SVG with resvg compiled to WebAssembly and run inside xbind with no access
+to anything (no files, no network, no fonts; a memory cap and a time
+bound — D368; the owner has not confirmed this renderer yet), or decodes
+the PNG, and serves PNGs it encoded itself, at a fixed set of sizes.
+`iconImage` on a `/components` row is the icon's content tag: a client
+asks for the picture only when a row has one. It changes whenever the
+file does (and when xbind changes how icons are drawn).
+
+```
+GET    /tile-icon?tile=<t>&size=<px>     whoever sees the tile's row in
+       [&ground=day|night][&v=<tag>]     /components (the same rule: chrome
+                                         to everyone, else read on the tile
+                                         or a code grant on it; a person's
+                                         workspace agent not for a tile its
+                                         organisation keeps it out of; an
+                                         element principal — a tile's frame,
+                                         terminal or backend — its own tile,
+                                         and beyond it what its person reads
+                                         or a grant gives: a backend's
+                                         instance token, its own tile only).
+                                         The icon as image/png, size one of
+                                         16, 24, 32, 48, 64, 96, 128, 180,
+                                         256, 512 — ask for the smallest at
+                                         least what you draw (180: a
+                                         60-point icon at 3x). The PNG is
+                                         xbind's encoding of the pixels: no
+                                         chunk of the tile's file is in it.
+                                         ground: the theme it is drawn for,
+                                         day (absent) or night; today both
+                                         are the same picture — an SVG may
+                                         later be drawn with one named ink
+                                         colour swapped for night, and the
+                                         ground is already in the URL and
+                                         the ETag so nothing changes for
+                                         clients then; an icon.png is the
+                                         same on every ground.
+                                         Caching: with v= naming the icon's
+                                         current tag (the row's iconImage),
+                                         Cache-Control: private,
+                                         max-age=31536000, immutable — the
+                                         URL changes when the icon does;
+                                         without v=, or naming another tag,
+                                         private, no-cache. Always ETag
+                                         "<tag>-<ground>-<size>" (If-None-
+                                         Match answers 304), X-Content-Type-
+                                         Options: nosniff and a CSP that
+                                         lets nothing run. 400 a size not
+                                         listed, a ground not day or night.
+                                         404 {error: "no such tile"} for a
+                                         tile that doesn't exist AND for one
+                                         the caller may not see — answered
+                                         before anything of the tile is read;
+                                         404 {error: "no icon: <why>"} (or
+                                         "<tile> has no icon: …") for a tile
+                                         the caller sees.
+GET    /tile-icon/check?tile=<t>         as GET /tile-icon. What xbind makes
+                                         of the tile's icon, drawing it when
+                                         it isn't drawn yet — what `bx icon`
+                                         prints: {tile, file? (the file
+                                         found), tag?, problem? (why it is no
+                                         icon), findings?: [{rule, level:
+                                         error | note, line?, message}] (an
+                                         SVG's: an error refuses it, a note
+                                         says what draws nothing), sizes,
+                                         bytes? ({"16": n, …}), ms? (making
+                                         it), limits: {files, svgBytes,
+                                         pngBytes, pngMin, pngMax,
+                                         pngRecommended, svgElements,
+                                         svgDepth}}. 200 whether or not
+                                         there is an icon.
+```
+
+Which file: the one the tile's pages are served from — its work tree, or
+the checkpoint its primary is pinned to while live reload is paused, an
+imported tile's version (an import has an icon once its `main` runs a
+version with one; a pending import has none), a system component's
+release. It is opened as `/c/` opens files: beneath the tile, never
+through a link that leaves it (`icon.svg is a link that leaves the
+tile`), never a FIFO or a directory (`not a regular file`). It is found
+when asked for and drawn on first use; a save in the tile is seen at the
+next request. `GET /tile-status` carries `icon: {file, tag, problem}`
+for a tile that has an icon file ([runtime.md](/docs/protocol/runtime.md)).
 
 ## Creating tiles, builtins and templates
 

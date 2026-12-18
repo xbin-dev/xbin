@@ -642,6 +642,8 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /components":           PartitionNeutral,
 	"GET /components/{path...}": PartitionNeutral,
 	"GET /tile-assets":          PartitionNeutral,
+	"GET /tile-icon":            PartitionNeutral,
+	"GET /tile-icon/check":      PartitionNeutral,
 	"GET /openapi.json":         PartitionNeutral,
 	"GET /alerts":               PartitionNeutral,
 	"GET /vm":                   PartitionNeutral,

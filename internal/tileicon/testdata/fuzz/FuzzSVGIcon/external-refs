@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 16 16\"><style>@import url(http://127.0.0.1/x.css);</style><image href=\"file:///etc/passwd\" width=\"16\" height=\"16\"/><use href=\"other.svg#x\"/><foreignObject><script>x()</script></foreignObject></svg>")

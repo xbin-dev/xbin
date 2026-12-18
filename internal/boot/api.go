@@ -26,7 +26,8 @@ func (st *State) registerRuntimeAPI(srv *server.Server) {
 	run, brk, userStore := st.Run, st.Broker, st.Users
 	rd := runtimeReads{run: run, dp: st.Deployments, isAdmin: brk.IsAdmin, disk: brk.TileDiskStatus,
 		alerts: func(tile string) any { return brk.TileAlerts(tile) },
-		net:    func(tile string) any { return brk.NetLabel(tile) }, parts: st.partitionReads(), hold: st.holdBrief}
+		net:    func(tile string) any { return brk.NetLabel(tile) }, parts: st.partitionReads(), hold: st.holdBrief,
+		icon: srv.TileIconBrief}
 	srv.RegisterAPI("GET /backends", rd.backends)
 	srv.BackendState = run.PrimaryState // and /components' backend state (D196)
 	srv.TileBackend = rd.tileBackend    // GET /delegate/tile's backend: /tile-status's row of the primary (D246)
@@ -158,6 +159,7 @@ type runtimeReads struct {
 	net     func(tile string) any
 	parts   partitionReads        // people's partitions' rows (partitionstatus.go); zero: none
 	hold    func(tile string) any // the tile's hold while an agent works (turnhold.go, D344); nil or nil answer: none
+	icon    func(tile string) any // the tile's icon file: {file, tag, problem} (D368); nil or nil answer: none
 }
 
 // record reports whether a deployment record governs tile.
@@ -347,6 +349,11 @@ func (rd runtimeReads) tileStatus(w http.ResponseWriter, r *http.Request) {
 	if rd.hold != nil { // held while an agent works: saves wait for the turn's end (D344)
 		if h := rd.hold(comp); h != nil {
 			out["hold"] = h
+		}
+	}
+	if rd.icon != nil { // what xbind makes of its icon file, when it has one (D368)
+		if ic := rd.icon(comp); ic != nil {
+			out["icon"] = ic
 		}
 	}
 	rd.parts.status(p, comp, out) // a person's partition reads its own (partitionstatus.go)

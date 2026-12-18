@@ -594,6 +594,12 @@ bx preview --native <tile> [--dark] [--size 390x844] [--large-text]
                                        a picture of the native UI, drawn by
                                        the reference renderer; --widget: of
                                        its widget's card
+bx icon [<tile>] [--out f.png] [--size 512] [--ground day|night] [--json]
+                                       what xbind makes of the tile's icon.svg
+                                       or icon.png: the file, an icon or why
+                                       not, notes on what draws nothing, each
+                                       size; --out writes the PNG xbind serves.
+                                       Exit 1: no usable icon (D368)
 ```
 
 ## Notes per command
@@ -1269,6 +1275,22 @@ its own session, else `read-only` — and `bx agent resume <past-id>
 ["<prompt>"]` continues it on the same tile (provider, mode and name carry
 over; the agent replays the earlier turns first). The Agent tab shows the same
 list under **Recent sessions**.
+
+**Icons** (`bx icon`; D368, [elements.md](/docs/elements.md#tile-icon),
+[protocol/tiles.md](/docs/protocol/tiles.md#tile-icons)) — what xbind
+makes of a tile's icon: `GET /api/xbin/tile-icon/check`, which draws the
+icon when it isn't drawn yet. It prints the file found (`icon.svg` wins
+over `icon.png`), `ok` with the icon's tag and how long making it took and
+each size's bytes — or `no icon:` and why (an SVG's problem with its
+line) — and the SVG's notes (text, images, scripts, another file's shapes:
+drawn as nothing). A tile without either file gets the two files' rules.
+Exit status 1 when there is no usable icon, so a script (or a coding
+agent) can check its work. `--out f.png` then writes the PNG xbind serves
+at `--size` (default 512; one of 16, 24, 32, 48, 64, 96, 128, 180, 256,
+512) for `--ground` (day, the default, or night — the same picture
+today), replacing whatever is at that name, never writing through a link.
+In a tile's terminal the tile is the terminal's own; `--json` prints the
+check's answer.
 
 **Previews** (`bx preview`; D234,
 [protocol/preview.md](/docs/protocol/preview.md)) — the tile as the person

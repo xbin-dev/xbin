@@ -459,6 +459,8 @@ var sealedRules = map[string]SealedRule{
 	"GET /sealed":                              {Class: SealedHandled, What: "as for a tile"},
 	"GET /term/sessions":                       {Class: SealedHandled, What: "a filter that matches nothing"},
 	"GET /tile-assets":                         {Class: SealedHandled, What: "as for a tile"},
+	"GET /tile-icon":                           {Class: SealedHandled, What: "as for a tile: its icon file is the release's own bytes"},
+	"GET /tile-icon/check":                     {Class: SealedHandled, What: "as for a tile: its icon file is the release's own bytes"},
 	"GET /tile-status":                         {Class: SealedHandled, What: "as for a tile"},
 	"GET /vaults":                              {Class: SealedHandled, What: "listed only when asked (?sealed=1)"},
 	"PATCH /orgs/{org}":                        {Class: SealedHandled, What: "an entry above read for it is refused; a pattern gives read at most"},

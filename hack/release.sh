@@ -5,7 +5,9 @@
 #   2. make check (skip with --no-check), then make vulncheck — the
 #      vulnerability gate (hack/vulncheck): no known vulnerability the Go
 #      code this checkout builds reaches unless hack/vulncheck-allow.txt says why.
-#      Then cargo deny over the iroh sidecar's crates (advisories, licences).
+#      Then cargo deny over the iroh sidecar's crates (advisories, licences),
+#      and over the tile icon renderer's, whose committed module must rebuild
+#      byte for byte.
 #      Never skipped; they need network, as the rest of a release does
 #   3. annotated tag (or verify an existing one points at HEAD), push the
 #      branch and the tag
@@ -80,6 +82,12 @@ run make -s vulncheck
 # cargo deny in the sidecar's builder image (sidecar/xbin-iroh/deny.toml)
 info "cargo deny (the iroh sidecar)"
 run ./hack/build-xbin-iroh.sh --deny
+# the tile icon renderer (D368) is Rust too, committed as a WebAssembly
+# module: cargo deny over its crate, and a rebuild that must reproduce the
+# committed module byte for byte (sidecar/xbin-icon)
+info "cargo deny + reproduce (the tile icon renderer)"
+run ./hack/build-xbin-icon.sh --deny
+run ./hack/build-xbin-icon.sh --verify
 
 # --- 3. tag + push ----------------------------------------------------------
 if [ "$NEWTAG" = 1 ]; then

@@ -444,6 +444,8 @@ var routeClasses = map[string]RouteClass{
 	"GET /components":           Neutral, // the primary summary only (11-contract §8)
 	"GET /components/{path...}": Neutral,
 	"GET /tile-assets":          Neutral,
+	"GET /tile-icon":            Neutral, // the primary's icon, the same for every caller who sees the tile (D368)
+	"GET /tile-icon/check":      Neutral,
 	"GET /openapi.json":         Neutral,
 	"GET /alerts":               Neutral,
 	"GET /limits":               Neutral, // a tile credential reads its own row (D203)

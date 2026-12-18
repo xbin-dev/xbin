@@ -221,6 +221,8 @@ GET /term/sessions/{id}/trace/call/{n}	refused
 GET /term/sessions/{id}/trace/{read}	refused
 GET /tile-assets	refused
 GET /tile-build	read	tile:byTileQuery
+GET /tile-icon	read	tile:byTileQuery
+GET /tile-icon/check	read	tile:byTileQuery
 GET /tile-names	never
 GET /tile-report	read
 GET /tile-status	read	tile:byComponent
