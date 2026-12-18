@@ -97,8 +97,9 @@ extension E2E {
         XCTAssertTrue(app.buttons.matching(identifier: "coding-agent:fake").firstMatch.waitForExistence(timeout: 30), "the coding agents' rows", file: file, line: line)
     }
 
-    /// Turns a switch to `on`: a tap on it, and once more at its knob's end where the first landed on its
-    /// label's place (XbinCodingAgentSettingsTests' rule).
+    /// Turns a switch to `on`: a tap on the Toggle's own switch inside the row's element, which XCUITest
+    /// scrolls into view first (where there is none, the row's tap and one at its knob's end, as
+    /// XbinCodingAgentSettingsTests).
     /// A Form's switch brought into reach (its lower sections are made only as they scroll in, and a tap
     /// scrolls an element in only once it exists). False: not there.
     func revealSwitch(_ sw: XCUIElement) -> Bool {
@@ -110,10 +111,19 @@ extension E2E {
     func setSwitch(_ sw: XCUIElement, _ on: Bool, file: StaticString = #filePath, line: UInt = #line) {
         let want = on ? "1" : "0"
         guard revealSwitch(sw), (sw.value as? String) != want else { return }
-        sw.tap() // (scrolls it in; on its label's place it doesn't switch)
-        // then at its knob's end — 0.85 of its frame, as XbinCodingAgentSettingsTests: further right, an iPad's sheet card
-        // ends before the row's frame does, and the tap lands on the dimmed window behind it (it closed the card, m30)
-        if !until(3, { sw.exists && (sw.value as? String) == want }) { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap() }
+        // The knob itself, never a point guessed on the row: on an iPad's small Settings card the row stood half
+        // under the card's bottom edge — XCUITest saw it in view (its top was), tapped its label's place (no
+        // switch), and the tap at the row's middle landed on the dimmed window below and closed the card
+        // (2026-12-18, XbinPlanUsageTests on iPad: row y 913-965, the card's edge near 934). A tap on the knob lands on
+        // what shows of it (XCUITest scrolls it in where none does).
+        let knob = sw.switches.firstMatch
+        print("xbin-e2e switch \(sw.identifier): row \(sw.frame), knob \(knob.exists ? "\(knob.frame)" : "none")")
+        if knob.exists {
+            knob.tap()
+        } else {
+            sw.tap() // (scrolls it in; on its label's place it doesn't switch)
+            if !until(3, { sw.exists && (sw.value as? String) == want }) { sw.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap() }
+        }
         if !until(10, { sw.exists && (sw.value as? String) == want }) { shot("switch-\(want)-failed") }
         XCTAssertTrue(sw.exists && (sw.value as? String) == want, "\(sw) is \(want)", file: file, line: line)
     }
