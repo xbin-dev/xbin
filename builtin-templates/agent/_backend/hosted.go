@@ -37,6 +37,8 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
@@ -249,13 +251,20 @@ func handleHostingConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := pathID(r)
+	unlock := hostLock(id) // its decision and both its records against every other (hostDrives)
+	locked := true
+	defer func() {
+		if locked {
+			unlock()
+		}
+	}()
 	row, err := agent.db.hostedRow(id)
 	if err != nil || (row.State != hostActive && row.State != hostPaused) {
 		xbin.WriteError(w, 404, "you don't host that conversation")
 		return
 	}
 	if row.State == hostPaused && row.PausedAt > 0 && time.Since(time.Unix(row.PausedAt, 0)) > hostPauseTTL {
-		dropHosting(id, "expired") // what its members have been shown since: it doesn't come back
+		dropHostingLocked(id, "expired") // what its members have been shown since: it doesn't come back
 		xbin.WriteError(w, 409, fmt.Sprintf("it waited more than %s for you: hosting ended — its members may continue it without your resources", hostPauseTTL))
 		return
 	}
@@ -271,7 +280,7 @@ func handleHostingConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if acl.level(who{kind: whoUser, user: runUser, level: "read"}) < lvParticipant {
-		dropHosting(id, "left")
+		dropHostingLocked(id, "left")
 		xbin.WriteError(w, 409, "you can no longer talk in it: hosting ended")
 		return
 	}
@@ -281,6 +290,8 @@ func handleHostingConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = tr.setTeamHostState(id, hostActive, "", "")
+	locked = false
+	unlock()
 	hostedChangedAtGlobal(id)
 	if e := ensureHostEngine(); e != nil {
 		e.recover() // what waited while it was paused
@@ -314,6 +325,12 @@ func handleHostingDrop(w http.ResponseWriter, r *http.Request) {
 // driving it at its next look; the step in flight is abandoned — a model
 // call writes nothing, a tool call ends as after a restart).
 func dropHosting(id int64, reason string) bool {
+	defer hostLock(id)()
+	return dropHostingLocked(id, reason)
+}
+
+// dropHostingLocked is dropHosting under hostLock(id).
+func dropHostingLocked(id int64, reason string) bool {
 	res, err := agent.db.q.Exec(`UPDATE hosted SET state='dropped', pending='' WHERE conversation=? AND state IN ('active','paused')`, id)
 	if err != nil {
 		return false
@@ -354,6 +371,7 @@ func hostDrives(tr *DB, id int64) bool {
 		return false
 	}
 	root := rootOf(run)
+	defer hostLock(root)()
 	row, err := agent.db.hostedRow(root)
 	if err != nil || (row.State != hostActive && row.State != hostPaused) {
 		return false
@@ -361,14 +379,17 @@ func hostDrives(tr *DB, id int64) bool {
 	acl, err := tr.loadACL(root)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			dropHosting(root, "deleted")
+			dropHostingLocked(root, "deleted")
 		}
 		return false
 	}
 	if acl.level(who{kind: whoUser, user: runUser, level: "read"}) < lvParticipant {
 		logf("hosted conversation #%d: %s can no longer talk in it — hosting drops", root, runUser)
-		dropHosting(root, "left")
+		dropHostingLocked(root, "left")
 		return false
+	}
+	if f := hostDrivesRead.Load(); f != nil {
+		(*f)(root)
 	}
 	cur := audienceOf(acl)
 	wider := cur.beyond(row.Snapshot)
@@ -384,6 +405,47 @@ func hostDrives(tr *DB, id int64) bool {
 	}
 	return false
 }
+
+// hostLocks serialize, per conversation, what decides its hosting from its
+// audience and writes both records of it — the host's table and team's
+// note (the members' view): hostDrives runs at the audience ring and at
+// every pass of its runs at once, and a look that read the audience before
+// a change acted after the look that followed it — paused again for a
+// member who had left, team's note left saying paused over an active row.
+var hostLocks = struct {
+	sync.Mutex
+	m map[int64]*hostLockEntry
+}{m: map[int64]*hostLockEntry{}}
+
+type hostLockEntry struct {
+	sync.Mutex
+	refs int // holders and waiters (the entry goes with the last)
+}
+
+// hostLock locks conversation root's hosting; call what it returns to unlock.
+func hostLock(root int64) func() {
+	hostLocks.Lock()
+	l := hostLocks.m[root]
+	if l == nil {
+		l = &hostLockEntry{}
+		hostLocks.m[root] = l
+	}
+	l.refs++
+	hostLocks.Unlock()
+	l.Lock()
+	return func() {
+		l.Unlock()
+		hostLocks.Lock()
+		if l.refs--; l.refs == 0 {
+			delete(hostLocks.m, root)
+		}
+		hostLocks.Unlock()
+	}
+}
+
+// hostDrivesRead (tests) runs inside hostDrives once it has read the
+// hosted row and the audience, before it acts on them.
+var hostDrivesRead atomic.Pointer[func(root int64)]
 
 // pauseHosting records a wider audience than the host confirmed: paused in
 // the host's table (with who waits) and in team, the step in flight

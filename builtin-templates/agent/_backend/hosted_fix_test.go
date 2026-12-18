@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -129,10 +130,13 @@ func TestHostedPausedAudienceChanges(t *testing.T) {
 		row, _ = ag.db.hostedRow(id)
 		return strings.Join(row.Pending, ",") == "carol,dave"
 	})
-	th, _ := tr.teamHost(id)
-	if info := hostedInfo(th); fmt.Sprint(info["pending"]) != "[carol dave]" || info["pendingKey"] != row.PendingKey {
-		t.Fatalf("the members' view: %v / %v (the host's key %s)", info["pending"], info["pendingKey"], row.PendingKey)
-	}
+	// team's note is written after the host's table (another database):
+	// the members' view follows, to the host's key
+	waitFor(t, "the members' view to follow", func() bool {
+		th, _ := tr.teamHost(id)
+		info := hostedInfo(th)
+		return fmt.Sprint(info["pending"]) == "[carol dave]" && info["pendingKey"] == row.PendingKey
+	})
 	serveJSON(t, h, as("POST", fmt.Sprintf("/hosting/%d/confirm", id), fmt.Sprintf(`{"seen":%q}`, first), alicesFrame("read")), 409, nil)
 	serveJSON(t, h, as("POST", fmt.Sprintf("/hosting/%d/confirm", id), fmt.Sprintf(`{"seen":%q}`, row.PendingKey), alicesFrame("read")), 200, nil)
 	if row, _ = ag.db.hostedRow(id); row.State != hostActive || len(row.Snapshot.Members) != 3 {
@@ -148,12 +152,65 @@ func TestHostedPausedAudienceChanges(t *testing.T) {
 	}
 	ringAudience(t, ag, id)
 	waitFor(t, "active again", func() bool { row, _ = ag.db.hostedRow(id); return row.State == hostActive })
-	if th, _ := tr.teamHost(id); th.State != hostActive {
-		t.Fatalf("team's note: %+v", th)
+	waitFor(t, "team's note active again", func() bool { th, _ := tr.teamHost(id); return th.State == hostActive })
+	if row, _ = ag.db.hostedRow(id); row.State != hostActive {
+		t.Fatalf("paused again after its audience narrowed back: %+v", row)
 	}
 	queueTeam(t, tr, id, "bob", "still there?")
 	hostEngine.Load().Poke(id)
 	waitFor(t, "it answers again", func() bool { return len(fakeOf(ag).callsFor(id)) >= 2 })
+}
+
+// TestHostedLooksInTurn: two looks at a hosted conversation's audience at
+// once (the audience ring and a pass of one of its runs): the one that read
+// the audience while erin was in it acts before the look made after she
+// left, never after it. Before, it acted late — paused again for erin, who
+// had left (team's note said paused over an active row the moment before).
+func TestHostedLooksInTurn(t *testing.T) {
+	ag, _, tdb, _ := hostAgent(t)
+	tr := tdb.runs
+	id := hostedRun(t, tr, "bob", map[string]string{"alice": roleParticipant}, "user:alice", "legit hello")
+	ag.hostSnapshot(t, tr, id)
+	ensureHostEngine()
+	waitFor(t, "the first answer", func() bool { return answered(tr, id, "ok") })
+	addTeamMember(t, tr, id, "erin", roleViewer)
+	// the first look to read the audience (erin in) is held there
+	held, goOn := make(chan struct{}), make(chan struct{})
+	var first1 atomic.Bool
+	hold := func(root int64) {
+		if root == id && first1.CompareAndSwap(false, true) {
+			close(held)
+			<-goOn
+		}
+	}
+	hostDrivesRead.Store(&hold)
+	t.Cleanup(func() { hostDrivesRead.Store(nil) })
+	first := make(chan struct{})
+	go func() { defer close(first); hostDrives(tr, id) }()
+	<-held
+	if _, err := tr.q.Exec(`DELETE FROM run_members WHERE run_id=? AND user='erin'`, id); err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan struct{})
+	go func() { defer close(second); hostDrives(tr, id) }()
+	waitFor(t, "the look after erin left to end, or to wait its turn", func() bool {
+		select {
+		case <-second:
+			return true
+		default:
+		}
+		hostLocks.Lock()
+		defer hostLocks.Unlock()
+		return hostLocks.m[id] != nil && hostLocks.m[id].refs >= 2
+	})
+	close(goOn)
+	<-first
+	<-second
+	row, _ := ag.db.hostedRow(id)
+	th, _ := tr.teamHost(id)
+	if row.State != hostActive || th.State != hostActive {
+		t.Fatalf("after erin left: the host's table %s (pending %v), team's note %s", row.State, row.Pending, th.State)
+	}
 }
 
 // TestHostRemovedDropsHosting: the owner removes the host from the
