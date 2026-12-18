@@ -109,8 +109,10 @@ final class XbinTileIconsTests: XCTestCase {
             return (0..<min(named.count, 8)).contains { named.element(boundBy: $0).frame.maxY < top && named.element(boundBy: $0).frame.height > 0 }
         }, "the bar names the tile (its plate, and its name where there is room)") }
 
-        // the switcher's Used recently, from Home (a Duo's vertical bar on a tile's screen folds it away)
-        e.goHome()
+        // the switcher's Used recently, from the screen's bar (a Duo's vertical bar folds it away on a tile's screen;
+        // Home names it in its header)
+        e.openScreen()
+        XCTAssertTrue(e.cardBar("apps/counter").waitForExistence(timeout: 20), "back on the screen")
         if let sw = e.barItem("Workspaces") {
             sw.tap()
             XCTAssertTrue(e.app.staticTexts["Used recently"].waitForExistence(timeout: 10), "the switcher opens")
