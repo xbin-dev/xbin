@@ -30,6 +30,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - agent template: a conversation's Account switch marks the one in use,
   shows what can't be picked and why, asks its gate at the switch and
   removes the old key at once (API.md).
+- xbin app (iOS): **the app switches an open session's sign-in too**
+  (D361). On your own running session the agent screen's sign-in line is
+  the Agent tab's menu — your saved sign-ins for that coding agent with
+  plan and usage, its own login in this home, the workspace's models; the
+  one in use ticked, one that can't be chosen greyed with why. A switch
+  that starts a new conversation asks first; while a turn runs it waits
+  for the turn's end on that screen (Cancel, Switch now); a sign-in that
+  waits for your trust says it is answered on the web and opens the
+  session there.
 
 ## 2026-12-16
 

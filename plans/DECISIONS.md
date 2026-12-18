@@ -6683,8 +6683,33 @@ here: cut from the old end, never reword.
   - Not done: `bx agent` has no restart and no sign-in listing — nothing to
     extend (a `bx agent restart <id> --signin <name|id|home|connector>` would
     be refused from a tile's terminal anyway: a terminal's token is not the
-    person themselves). The app's screens (XbinCore model done; notes for the
-    Mac).
+    person themselves).
+  - The app (iOS): the agent screen's sign-in line is the anchor at the head
+    of D360's plan line; its menu is a popover (a sheet with medium/large
+    detents on iPhone) drawn from `switch` alone — no SwiftUI Menu (it can't
+    draw meters or greyed rows with reasons). Decided by the app stream (the
+    owner has not confirmed):
+    - `conversation: "new"` is asked first in a plain question ("Switch to
+      ‹name›?", Switch / Cancel, `fresh` as its body) — the web says it in the
+      menu without asking.
+    - A switch that waits for the turn's end is held by the screen only:
+      leaving the screen drops it (never a switch later, behind the person's
+      back); the menu says so ("Leaving this screen cancels a switch that
+      waits."); from the background, the catch-up's turn end runs it.
+      Rejected: keeping it across screens — it would need a workspace-wide
+      holder that follows the turn of a session no screen shows.
+    - Trust stays web-only in the app: a saved sign-in in state `trust` is
+      tappable, says where the question is answered, and "Open on the web"
+      opens the session's tab (`/?tile=…&session=…`) in the browser; the app
+      trusts nothing.
+    - Add a sign-in… opens Settings' add sheet for that coding agent over the
+      menu (guided where offered, else a pasted key; the default changes only
+      where the sheet already says so); once it closes the menu is read again.
+      Where one can't be added (switched off, the most kept) it opens Settings
+      → Sign-ins, which says why. Sign-ins… opens Settings → Sign-ins.
+    - A sub-agent's or a scheduled job's run: the line is plain words (what
+      `current` names) with an info mark; a tap shows `fixed`.
+
   **Unverified without real accounts:** whether Claude Code and Codex
   accept a resumed conversation under another account (thinking-block
   signatures; Codex's reasoning bound to an organisation). Where one does
