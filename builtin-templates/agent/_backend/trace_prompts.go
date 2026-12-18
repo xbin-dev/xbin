@@ -16,6 +16,7 @@ var promptSources = map[string]promptDecl{
 	"reminderRule":     {"asks.go", 283},
 	"compactedNote":    {"asks.go", 284},
 	"reminderText":     {"asks.go", 321},
+	"liveRule":         {"live_prompt.go", 34},
 	"taskBlock":        {"asks.go", 209},
 	"maskStub":         {"compact.go", 493},
 	"summarizerSystem": {"compact.go", 615},

@@ -2,7 +2,7 @@
 // docs/workspace-agent.md): the stable part of what it is told, the same
 // bytes for every session and every turn of a release so the provider's
 // prompt cache holds — what changes (the session's connection, the
-// notebook's list, the plan) follows it (wsPromptFor, ws_notebook.go).
+// notebook's list, the plan) comes last in each call (live_prompt.go).
 //
 // It is written as goals and reasons rather than procedure: what the agent
 // is for, what counts as done, which side effects are allowed and when to

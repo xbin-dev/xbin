@@ -67,9 +67,10 @@ type coordProfile struct {
 	// Deliver is what changed since run last heard, as one message at a
 	// step boundary (nil: nothing).
 	Deliver func(t *DB, run *Run) *coordUpdate
-	// Prompt is the block run's system prompt carries (coordAssemble builds
-	// one from parts). Projects leaves it nil: projectPromptFor writes its
-	// block, with its tasks' briefs.
+	// Prompt is run's live block: the part of its system prompt that may
+	// change from call to call, sent at the end of each call's last message
+	// (live_prompt.go; coordAssemble builds one from parts). Projects leaves
+	// it nil: projectPromptFor writes its block, with its tasks' briefs.
 	Prompt func(ag *Agent, run *Run, cfg Config) string
 	// System is the base prompt of the profile's coordinator as this build
 	// words it (nil or "": the one its config stored when it was made) — for

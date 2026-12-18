@@ -358,8 +358,9 @@ func transcript(db *DB, id int64) string {
 	return b.String()
 }
 
-// noReminder takes the task reminder (asks.go) off the last message, for
-// tests that compare what a request carries.
+// noReminder takes the task reminder (asks.go) — and the live block before
+// it (live_prompt.go) — off the last message, for tests that compare what
+// a request carries.
 func noReminder(msgs []wireMsg) []wireMsg {
 	if len(msgs) == 0 {
 		return msgs
@@ -375,7 +376,7 @@ func noReminder(msgs []wireMsg) []wireMsg {
 			kept := parts[:0:0]
 			for _, p := range parts {
 				var tp struct{ Text string }
-				if json.Unmarshal(p, &tp) != nil || !strings.HasPrefix(tp.Text, reminderOpen) {
+				if json.Unmarshal(p, &tp) != nil || !strings.HasPrefix(tp.Text, reminderOpen) && !strings.HasPrefix(tp.Text, liveOpen) {
 					kept = append(kept, p)
 				}
 			}

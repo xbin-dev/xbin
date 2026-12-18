@@ -47,7 +47,7 @@ type traceSec struct {
 // msgTrace is what the trace knows of one message of a request, set where
 // the message is assembled and never sent (wireMsg.trace): the kind of its
 // text and where it came from, its sections, and the reminder appended to
-// it (withReminder).
+// it (withReminder) — and the live block before that (withTail).
 type msgTrace struct {
 	kind string
 	src  *traceProv
@@ -56,8 +56,14 @@ type msgTrace struct {
 	// the rest the reminder (a part of its own, so a long tool result
 	// followed by the reminder is never kept twice).
 	plain int
+	// live > 0: after the plain bytes, the next live bytes are the live
+	// block (live_prompt.go: a part of kind sys.coord), the rest the reminder.
+	live int
 	// remPart: a parts array whose last text part is the reminder.
 	remPart bool
+	// livePart: a parts array whose text part before the reminder's (the
+	// last one, with no reminder) is the live block.
+	livePart bool
 }
 
 // withPlain is mt for a message whose first n bytes are the message and the
@@ -68,10 +74,26 @@ func (mt *msgTrace) withPlain(role string, n int) *msgTrace {
 	return c
 }
 
+// withTail is mt for a message whose first n bytes are the message, the
+// next live bytes the live block and the rest the reminder (a copy).
+func (mt *msgTrace) withTail(role string, n, live int) *msgTrace {
+	c := mt.withPlain(role, n)
+	c.live = live
+	return c
+}
+
 // withRemPart is mt for a parts array whose last text part is the reminder.
 func (mt *msgTrace) withRemPart(role string) *msgTrace {
 	c := mt.copyFor(role)
 	c.remPart = true
+	return c
+}
+
+// withTailParts is mt for a parts array that ends with the live block's
+// text part (live), then the reminder's (rem).
+func (mt *msgTrace) withTailParts(role string, live, rem bool) *msgTrace {
+	c := mt.copyFor(role)
+	c.livePart, c.remPart = live, rem
 	return c
 }
 
@@ -177,7 +199,7 @@ func jsonInner(s string) []byte { return appendJSONInner(nil, s) }
 // s is one part.
 func (r *recipeB) strField(s string, mt *msgTrace, kind string, src *traceProv) {
 	r.lit(`"`)
-	if mt == nil || len(mt.secs) == 0 && (mt.plain <= 0 || mt.plain >= len(s)) {
+	if mt == nil || len(mt.secs) == 0 && mt.live <= 0 && (mt.plain <= 0 || mt.plain >= len(s)) {
 		r.str(s, kind, src) // whole: the common case, no pieces to cut
 	} else {
 		for _, p := range textPieces(s, mt, kind, src) {
@@ -188,7 +210,8 @@ func (r *recipeB) strField(s string, mt *msgTrace, kind string, src *traceProv) 
 }
 
 // textPieces cuts s into its sections (gaps between them are s's own kind),
-// or into the plain message and the reminder; one piece when it can't.
+// or into the plain message, the live block and the reminder; one piece
+// when it can't.
 func textPieces(s string, mt *msgTrace, kind string, src *traceProv) []traceSec {
 	whole := []traceSec{{kind: kind, src: src, start: 0, end: len(s)}}
 	if mt == nil {
@@ -196,6 +219,14 @@ func textPieces(s string, mt *msgTrace, kind string, src *traceProv) []traceSec 
 	}
 	var out []traceSec
 	switch {
+	case len(mt.secs) == 0 && mt.live > 0 && mt.plain >= 0 && mt.plain+mt.live <= len(s):
+		if mt.plain > 0 {
+			out = append(out, traceSec{kind: kind, src: src, start: 0, end: mt.plain})
+		}
+		out = append(out, traceSec{kind: "sys.coord", src: liveProv(), start: mt.plain, end: mt.plain + mt.live})
+		if end := mt.plain + mt.live; end < len(s) {
+			out = append(out, traceSec{kind: "msg.reminder", src: reminderProv(), start: end, end: len(s)})
+		}
 	case len(mt.secs) > 0:
 		at := 0
 		for _, sc := range mt.secs {
@@ -255,12 +286,20 @@ func (r *recipeB) contentJSON(cj []byte, mt *msgTrace, kind string, src *tracePr
 		r.part(cj, kind, "json", src)
 		return
 	}
-	lastText := -1
-	if mt != nil && mt.remPart {
+	lastText, liveAt := -1, -1 // the reminder's text part, the live block's
+	if mt != nil && (mt.remPart || mt.livePart) {
+		var texts []int
 		for i, e := range elems {
 			if _, _, ok := stringAt(e, `"text":"`); ok {
-				lastText = i
+				texts = append(texts, i)
 			}
+		}
+		at := len(texts) - 1
+		if mt.remPart && at >= 0 {
+			lastText, at = texts[at], at-1
+		}
+		if mt.livePart && at >= 0 {
+			liveAt = texts[at]
 		}
 	}
 	r.lit("[")
@@ -278,8 +317,11 @@ func (r *recipeB) contentJSON(cj []byte, mt *msgTrace, kind string, src *tracePr
 		}
 		if a, b, ok := stringAt(e, `"text":"`); ok {
 			k, s := kind, src
-			if i == lastText {
+			switch i {
+			case lastText:
 				k, s = "msg.reminder", reminderProv()
+			case liveAt:
+				k, s = "sys.coord", liveProv()
 			}
 			r.elem(e, a, b, k, "str", s)
 			continue
