@@ -379,14 +379,22 @@ func isPositiveInt(s string) bool {
 // findings in the reference's order, and the plate's hex when the first
 // shape is filled with one of the profile's plates ("" when not).
 func LintDesign(raw []byte) ([]DesignFinding, string) {
+	fs, plate, _ := LintDesignTone(raw)
+	return fs, plate
+}
+
+// LintDesignTone is LintDesign that also answers the icon's tone: the
+// first of its plate's tones a shape after the plate is filled with (""
+// when none is).
+func LintDesignTone(raw []byte) ([]DesignFinding, string, string) {
 	p := Design
 	root, xerrs, xline := parseDesign(raw)
 	if len(xerrs) > 0 {
 		set := slices.Compact(slices.Sorted(slices.Values(xerrs)))
-		return []DesignFinding{designFinding("xml", xline, "%s", strings.Join(set, ", "))}, ""
+		return []DesignFinding{designFinding("xml", xline, "%s", strings.Join(set, ", "))}, "", ""
 	}
 	if root.ns != svgNS || root.tag != "svg" {
-		return []DesignFinding{designFinding("root", root.line, "the root is not svg in the SVG namespace")}, ""
+		return []DesignFinding{designFinding("root", root.line, "the root is not svg in the SVG namespace")}, "", ""
 	}
 	var out []DesignFinding
 	add := func(f DesignFinding) {
@@ -441,7 +449,7 @@ func LintDesign(raw []byte) ([]DesignFinding, string) {
 	}
 	if len(drawable) == 0 {
 		add(designFinding("plate", root.line, "no shapes at all"))
-		return out, ""
+		return out, "", ""
 	}
 	first := drawable[0]
 	fill, _ := first.get("fill")
@@ -453,21 +461,33 @@ func LintDesign(raw []byte) ([]DesignFinding, string) {
 	if first.tag != "rect" || xok && x != "0" || yok && y != "0" || w != "32" || h != "32" || plate == nil {
 		add(designFinding("plate", first.line, "the first shape is <%s> filled %q", first.tag, fill))
 	}
+	// the icon's tone: the first of its plate's tones a shape after the
+	// plate is filled with (a plate may allow several; an icon uses one)
 	tone := ""
 	if plate != nil {
-		tone = plate.Tone
-	}
-	for _, e := range drawable {
-		f, _ := e.get("fill")
-		if !isHex6(f) || plate != nil && !strings.EqualFold(f, plate.Hex) && !strings.EqualFold(f, tone) {
-			if plate != nil {
-				add(designFinding("colours", e.line, "fill %q on <%s>; this plate takes %s", f, e.tag, tone))
-			} else {
-				add(designFinding("colours", e.line, "fill %q on <%s>", f, e.tag))
+		for _, e := range drawable[1:] {
+			if f, _ := e.get("fill"); plate.Allows(f) {
+				tone = strings.ToUpper(f)
+				break
 			}
 		}
 	}
-	isTone := func(e *del) bool { f, _ := e.get("fill"); return plate != nil && strings.EqualFold(f, tone) }
+	for _, e := range drawable {
+		f, _ := e.get("fill")
+		switch {
+		case !isHex6(f) && plate == nil:
+			add(designFinding("colours", e.line, "fill %q on <%s>", f, e.tag))
+		case plate == nil, strings.EqualFold(f, plate.Hex), isHex6(f) && strings.EqualFold(f, tone):
+		case isHex6(f) && plate.Allows(f):
+			add(designFinding("colours", e.line, "fill %q on <%s>; this icon's tone is %s: one tone per icon", f, e.tag, tone))
+		default:
+			add(designFinding("colours", e.line, "fill %q on <%s>; this plate takes %s", f, e.tag, strings.Join(plate.ToneHexes(), " or ")))
+		}
+	}
+	isTone := func(e *del) bool {
+		f, _ := e.get("fill")
+		return plate != nil && tone != "" && strings.EqualFold(f, tone)
+	}
 	if plate != nil && !slices.ContainsFunc(drawable[1:], isTone) {
 		add(designFinding("tone", 0, "no shape in the tone"))
 	}
@@ -523,9 +543,9 @@ func LintDesign(raw []byte) ([]DesignFinding, string) {
 		}
 	}
 	if plate == nil {
-		return out, ""
+		return out, "", ""
 	}
-	return out, strings.ToUpper(plate.Hex)
+	return out, strings.ToUpper(plate.Hex), tone
 }
 
 func attrName(n xml.Name) string {

@@ -22,9 +22,15 @@ import (
 // replaces them in the docs; without it the test fails on any drift.
 
 type docPlate struct {
-	Token, Hex, Tone, ToneName, Meaning string
-	N                                   int    // the question that gives it
-	Ask                                 string // that question
+	Token, Name, Hex, Meaning string
+	// Tone and ToneName: its one tone, or for an example the icon's own;
+	// Tones the guide's words for all of them ("paper `#FFFFFF`", and for
+	// a plate with several each one's "when"); ToneHexes the brief's.
+	Tone, ToneName, Tones, ToneHexes string
+	Label                            string // the plate's token, and its name when it has another
+	ToneBrief                        string // the brief's: each tone's hex, and its "when" for a plate with several
+	N                                int    // the question that gives it
+	Ask                              string // that question
 }
 
 type docExample struct {
@@ -68,7 +74,30 @@ func toneName(hex string) string {
 }
 
 func docPlateOf(p *Plate) docPlate {
-	d := docPlate{Token: p.Token, Hex: p.Hex, Tone: p.Tone, ToneName: toneName(p.Tone), Meaning: p.Meaning}
+	d := docPlate{Token: p.Token, Name: orWords(p.Name, p.Token), Hex: p.Hex, Meaning: p.Meaning, Tone: p.Tones[0].Hex, ToneName: toneName(p.Tones[0].Hex),
+		ToneHexes: strings.Join(p.ToneHexes(), " or ")}
+	var words []string
+	for _, tn := range p.Tones {
+		w := toneName(tn.Hex) + " `" + tn.Hex + "`"
+		if tn.When != "" && len(p.Tones) > 1 {
+			w += " (" + tn.When + ")"
+		}
+		words = append(words, w)
+	}
+	d.Tones = strings.Join(words, " or ")
+	d.Label = p.Token
+	if p.Name != "" && !strings.EqualFold(p.Name, p.Token) {
+		d.Label = p.Token + ": " + p.Name
+	}
+	var brief []string
+	for _, tn := range p.Tones {
+		w := tn.Hex
+		if tn.When != "" && len(p.Tones) > 1 {
+			w += " (" + tn.When + ")"
+		}
+		brief = append(brief, w)
+	}
+	d.ToneBrief = strings.Join(brief, " or ")
 	for i, q := range Design.KindQuestions {
 		if q.Plate == p.Token && d.N == 0 {
 			d.N, d.Ask = i+1, q.Ask
@@ -83,12 +112,14 @@ func shippedExample(t *testing.T, dir, title, steps string) docExample {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fs, hex := LintDesign(b)
+	fs, hex, tone := LintDesignTone(b)
 	p := Design.PlateOf(hex)
 	if len(fs) != 0 || p == nil {
 		t.Fatalf("%s: a worked example breaks the profile: %v", dir, fs)
 	}
-	return docExample{Title: title, Steps: steps, SVG: strings.TrimSpace(string(b)), Plate: docPlateOf(p)}
+	d := docPlateOf(p)
+	d.Tone, d.ToneName = tone, toneName(tone)
+	return docExample{Title: title, Steps: steps, SVG: strings.TrimSpace(string(b)), Plate: d}
 }
 
 func iconDocData(t *testing.T) map[string]any {
@@ -98,10 +129,13 @@ func iconDocData(t *testing.T) map[string]any {
 	for i := range Design.Plates {
 		d := docPlateOf(&Design.Plates[i])
 		plates = append(plates, d)
-		if _, ok := groups[d.ToneName]; !ok {
-			order = append(order, d.ToneName)
+		for _, tn := range Design.Plates[i].Tones {
+			name := toneName(tn.Hex)
+			if _, ok := groups[name]; !ok {
+				order = append(order, name)
+			}
+			groups[name] = append(groups[name], d.Token)
 		}
-		groups[d.ToneName] = append(groups[d.ToneName], d.Token)
 	}
 	var pairs []string
 	for _, tn := range order {

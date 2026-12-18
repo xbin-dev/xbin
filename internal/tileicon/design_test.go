@@ -321,9 +321,14 @@ func TestDesignNumbersInTheProfile(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, p := range Design.Plates {
-		if !isHex6(p.Hex) || !tones[strings.ToUpper(p.Tone)] || p.Token == "" || p.Meaning == "" || seen[p.Token] || !asked[p.Token] ||
+		if !isHex6(p.Hex) || len(p.Tones) == 0 || p.Token == "" || p.Meaning == "" || seen[p.Token] || !asked[p.Token] ||
 			strings.EqualFold(p.Hex, Design.Fallback.Plate) {
 			t.Errorf("plate %+v", p)
+		}
+		for _, tn := range p.Tones {
+			if !tones[strings.ToUpper(tn.Hex)] || strings.EqualFold(tn.Hex, p.Hex) {
+				t.Errorf("plate %s's tone %s is none of the profile's tones", p.Token, tn.Hex)
+			}
 		}
 		seen[p.Token] = true
 	}
@@ -433,5 +438,69 @@ func TestConcurrentFallbacksAndLooks(t *testing.T) {
 	wg.Wait()
 	if s.r.renders.Load() > int64(len(titles)-1+len(icons)) { // "hello" and "Habit tracker" share H
 		t.Fatalf("%d renders for %d pictures", s.r.renders.Load(), len(titles)-1+len(icons))
+	}
+}
+
+// TestDesignPlateWithTwoTones: a plate may allow more than one pictogram
+// tone; an icon uses exactly one of them — the other is a colours finding
+// in that icon, and a tone another plate allows is one on this plate. The
+// profile under test gives its first plate a second tone (the second
+// plate's): the rules read the plates' lists, whatever they hold.
+func TestDesignPlateWithTwoTones(t *testing.T) {
+	saved := Design
+	t.Cleanup(func() { Design = saved })
+	cp := *saved
+	cp.Plates = slices.Clone(saved.Plates)
+	if len(cp.Plates) < 2 {
+		t.Skip("one plate")
+	}
+	var second string
+	for _, p := range cp.Plates[1:] {
+		if !cp.Plates[0].Allows(p.Tones[0].Hex) {
+			second = p.Tones[0].Hex
+			break
+		}
+	}
+	if second == "" {
+		t.Skip("every plate takes the first plate's tones")
+	}
+	const other = "#00FF00" // no plate's tone
+	first := cp.Plates[0].Tones[0].Hex
+	cp.Plates[0].Tones = append(slices.Clone(cp.Plates[0].Tones), PlateTone{Hex: second, When: "a test's"})
+	Design = &cp
+	plate := cp.Plates[0].Hex
+	svg := func(fills ...string) []byte {
+		b := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="` + plate + `"/>` +
+			`<path d="M4 20H10V28H4ZM12 12H18V28H12Z" fill="` + fills[0] + `"/>`
+		if len(fills) > 1 {
+			b += `<path d="M20 4H26V28H20Z" fill="` + fills[1] + `"/>`
+		}
+		return []byte(b + `</svg>`)
+	}
+	for _, c := range []struct {
+		fills []string
+		rules string
+		tone  string
+	}{
+		{[]string{first, first}, "", first},
+		{[]string{second, second}, "", second},
+		{[]string{second, first}, "colours span", second}, // the first tone wins; the other's part is no part of the pictogram
+		{[]string{other, first}, "colours", first},
+		{[]string{other, other}, "colours tone", ""}, // one finding for the two shapes: one line, one fill
+	} {
+		fs, p, tone := LintDesignTone(svg(c.fills...))
+		var got []string
+		for _, f := range fs {
+			got = append(got, f.Rule)
+		}
+		if strings.Join(got, " ") != c.rules || !strings.EqualFold(tone, c.tone) || !strings.EqualFold(p, plate) {
+			t.Errorf("%v: %v %q %q", c.fills, fs, p, tone)
+		}
+	}
+	// drawn: the look reads the icon's own tone
+	_, _, l := lookOfFile(t, "two-tones", svg(second, second))
+	_, _, l1 := lookOfFile(t, "one-tone", svg(first, first))
+	if l == nil || l1 == nil || l.Mask != l1.Mask || l.Tone != l1.Tone || l.Tone == 0 {
+		t.Fatalf("looks %+v %+v", l, l1)
 	}
 }

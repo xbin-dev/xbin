@@ -488,11 +488,12 @@ func (s *Service) make(name string, data []byte, ground Ground) (icon *Icon, p *
 		icon.bytes += len(b)
 	}
 	if name == SVGName {
-		if fs, plate := LintDesign(data); len(fs) == 0 {
-			icon.Look = lookOf(drawn, plate)
+		if fs, plate, tone := LintDesignTone(data); len(fs) == 0 {
+			icon.Look = lookOf(drawn, plate, tone)
 		}
 	} else {
-		icon.Look = lookOf(drawn, nearestPlate(drawn))
+		plate, tone := nearestPlate(drawn)
+		icon.Look = lookOf(drawn, plate, tone)
 	}
 	icon.Took = time.Since(start)
 	return icon, nil, false

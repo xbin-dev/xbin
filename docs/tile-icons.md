@@ -69,9 +69,9 @@ Some tiles sit between two. The order settles it.
 
 ## Two colours, always the same pair
 
-An icon has exactly two colours: its plate and the pictogram tone that
-goes with that plate. Paper on cobalt, magenta and violet. Ink on green, yellow and cyan. The tone is always the one with more
-contrast.
+An icon has exactly two colours: its plate and one pictogram tone its
+plate allows. Paper on cobalt, magenta and violet. Ink on green, yellow and cyan. Where a plate allows more than one tone, the
+table above says which a tile takes; an icon never mixes them.
 
 There is no third colour, no lighter or darker shade, and no spot of
 colour. At 16 px a small spot reads as a status or an unread dot, and the

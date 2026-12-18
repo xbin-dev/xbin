@@ -29,17 +29,91 @@ var profileJSON []byte
 //go:embed alphabet.json
 var alphabetJSON []byte
 
-// Plate is one of the profile's plates: its colour, the tone its
-// pictogram is drawn in, and what it says of a tile. The plates, their
-// names, meanings and the questions that choose one are the profile's
-// data alone: nothing else in xbind or its docs names them (the docs'
-// tables are generated from it: TestIconDocsFromProfile).
+// Plate is one of the profile's plates: its colour, the tones its
+// pictogram may be drawn in (one per icon), and what it says of a tile.
+// The plates, their names, meanings and tones and the questions that
+// choose one are the profile's data alone: nothing else in xbind or its
+// docs names them (the docs' tables are generated from it:
+// TestIconDocsFromProfile).
 type Plate struct {
 	Token   string `json:"token"`
+	Name    string `json:"name,omitempty"`
 	Hex     string `json:"hex"`
-	Tone    string `json:"tone"`
-	Kind    string `json:"kind"`
+	Kind    string `json:"kind,omitempty"`
 	Meaning string `json:"meaning"`
+	// Tones are the pictogram tones the plate allows, the first its usual
+	// one: a plate may allow more than one, and an icon uses exactly one
+	// of them.
+	Tones []PlateTone `json:"tones"`
+}
+
+// PlateTone is a tone a plate allows, and when a tile takes it (a plate
+// with more than one: which is a design question its guide answers).
+type PlateTone struct {
+	Hex  string `json:"hex"`
+	When string `json:"when,omitempty"`
+}
+
+// UnmarshalJSON reads a plate whose tones are given as "tone" (one hex),
+// or "tones" (hexes, or {hex, when} objects).
+func (p *Plate) UnmarshalJSON(b []byte) error {
+	type plain Plate
+	var raw struct {
+		plain
+		Tone  string            `json:"tone"`
+		Tones []json.RawMessage `json:"tones"`
+	}
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	*p = Plate(raw.plain)
+	p.Tones = nil
+	if raw.Tone != "" {
+		p.Tones = append(p.Tones, PlateTone{Hex: raw.Tone})
+	}
+	for _, t := range raw.Tones {
+		var hex string
+		if json.Unmarshal(t, &hex) == nil {
+			p.Tones = append(p.Tones, PlateTone{Hex: hex})
+			continue
+		}
+		var o struct {
+			Hex  string `json:"hex"`
+			When string `json:"when"`
+			Use  string `json:"use"`
+		}
+		if err := json.Unmarshal(t, &o); err != nil {
+			return fmt.Errorf("plate %s: a tone is neither a hex nor {hex, when}: %w", p.Token, err)
+		}
+		p.Tones = append(p.Tones, PlateTone{Hex: o.Hex, When: orWords(o.When, o.Use)})
+	}
+	return nil
+}
+
+func orWords(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// Allows reports whether hex is one of the plate's tones.
+func (p *Plate) Allows(hex string) bool {
+	for _, t := range p.Tones {
+		if strings.EqualFold(t.Hex, hex) {
+			return true
+		}
+	}
+	return false
+}
+
+// ToneHexes are the plate's tones' hexes.
+func (p *Plate) ToneHexes() []string {
+	var out []string
+	for _, t := range p.Tones {
+		out = append(out, t.Hex)
+	}
+	return out
 }
 
 // DesignRule is one rule of the profile: what is checked and the one

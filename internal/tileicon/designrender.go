@@ -71,8 +71,8 @@ func straight(img *image.RGBA, x, y int) [3]int {
 // xbind makes every size from.
 const lookSide = 512
 
-// lookOf reads an icon's 512 px drawing on plate: its 16 px mask and its
-// tone pixels at 32 px. Each pixel is the drawing's average over the
+// lookOf reads an icon's 512 px drawing on plate in tone (one of the
+// plate's): its 16 px mask and its tone pixels at 32 px. Each pixel is the drawing's average over the
 // square it covers, read one drawing pixel (1/512 of the plate) higher —
 // the tie rule: a pixel a 45 degree edge on the even grid halves is
 // exactly as near the tone as the plate, which the profile's words leave
@@ -81,12 +81,12 @@ const lookSide = 512
 // half under a shape's lower edge is the tone and the half under its
 // upper edge the plate, every time, and the designer's set keeps every
 // verdict of the reference (TestDesignGoodIcons, TestDesignBadCases).
-func lookOf(img *image.RGBA, plate string) *Look {
+func lookOf(img *image.RGBA, plate, tone string) *Look {
 	pl := Design.PlateOf(plate)
-	if pl == nil || img.Bounds().Dx() != lookSide || img.Bounds().Dy() != lookSide {
+	if pl == nil || !pl.Allows(tone) || img.Bounds().Dx() != lookSide || img.Bounds().Dy() != lookSide {
 		return nil
 	}
-	pc, tc := rgbOf(pl.Hex), rgbOf(pl.Tone)
+	pc, tc := rgbOf(pl.Hex), rgbOf(tone)
 	l := &Look{Plate: strings.ToUpper(pl.Hex)}
 	read(img, maskSide, pc, tc, func(x, y int) { l.Mask.set(x, y) })
 	read(img, coverageSide, pc, tc, func(int, int) { l.Tone++ })
@@ -114,17 +114,31 @@ func read(img *image.RGBA, side int, pc, tc [3]int, tone func(x, y int)) {
 	}
 }
 
-// nearestPlate is the plate whose colour is nearest a picture's corner
-// pixel: an icon.png's plate.
-func nearestPlate(img *image.RGBA) string {
+// nearestPlate is an icon.png's plate and tone: the plate whose colour is
+// nearest its corner pixel (the plate's margin), and of that plate's
+// tones the one most of its pixels are nearer to than to the plate.
+func nearestPlate(img *image.RGBA) (string, string) {
 	c := straight(img, 0, 0)
-	best, bd := "", -1
-	for _, p := range Design.Plates {
-		if d := dist2(c, rgbOf(p.Hex)); bd < 0 || d < bd {
-			best, bd = strings.ToUpper(p.Hex), d
+	var best *Plate
+	bd := -1
+	for i := range Design.Plates {
+		if d := dist2(c, rgbOf(Design.Plates[i].Hex)); bd < 0 || d < bd {
+			best, bd = &Design.Plates[i], d
 		}
 	}
-	return best
+	if best == nil || len(best.Tones) == 0 {
+		return "", ""
+	}
+	tone, most := best.Tones[0].Hex, -1
+	pc := rgbOf(best.Hex)
+	for _, t := range best.Tones {
+		tc, n := rgbOf(t.Hex), 0
+		read(img, coverageSide, pc, tc, func(int, int) { n++ })
+		if n > most {
+			tone, most = t.Hex, n
+		}
+	}
+	return strings.ToUpper(best.Hex), strings.ToUpper(tone)
 }
 
 var glyphMasks = sync.OnceValue(func() map[string]Mask {

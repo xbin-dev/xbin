@@ -22,7 +22,8 @@ newspaper's section tab. It shows at 16 px in lists and title bars, so it must r
 | cyan | #00C2F2 | #0B0C12 |
 | violet | #8A1FE0 | #FFFFFF |
 
-Use exactly the two colours of one row. No third colour, no other shade, no spot of colour.
+Use the plate fill and one pictogram fill of one row: exactly two colours. Where a row offers more than one
+pictogram fill, take the one its words say fits the tile. No third colour, no other shade, no spot of colour.
 
 ## 2. Pick the thing
 
