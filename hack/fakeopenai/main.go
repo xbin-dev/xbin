@@ -156,6 +156,9 @@
 // translates Responses calls for it (D244; wire_test.go holds the two
 // wires to the same answers).
 //
+// -cache reports each prompt's size from its bytes, and the part of it a
+// provider's prompt cache would have read (cache.go), on both wires.
+//
 // -script FILE answers from a demo script instead (demo.go: the demo film
 // set's conversations, hack/demo), with its own model list — none of the
 // keywords above then answers; -day YYYY-MM-DD pins the day its answers
@@ -183,6 +186,9 @@ import (
 )
 
 var callSeq, callIDs atomic.Int64
+
+// cacheOn is -cache (cache.go).
+var cacheOn = new(bool)
 
 // reqRec is one model request, for GET /debug/requests.
 type reqRec struct {
@@ -319,6 +325,7 @@ type plan struct {
 	Fast     bool // stream without the per-word and per-call pauses
 	Prompt   int  // the prompt tokens the reply reports (0: 100)
 	Output   int  // the completion tokens it reports (0: 20)
+	Cached   int  // of the prompt tokens, those read from a cache (-cache; 0: none said)
 }
 
 func (p plan) promptTokens() int {
@@ -341,7 +348,11 @@ func (p plan) outputTokens() int {
 // completion_tokens); details nil leaves the breakdown out.
 func (p plan) chatUsage(details *llm.OutputDetails) *llm.ChatUsage {
 	in, out := int64(p.promptTokens()), int64(p.outputTokens())
-	return &llm.ChatUsage{PromptTokens: in, CompletionTokens: out, TotalTokens: in + out, CompletionTokensDetails: details}
+	u := &llm.ChatUsage{PromptTokens: in, CompletionTokens: out, TotalTokens: in + out, CompletionTokensDetails: details}
+	if p.Cached > 0 {
+		u.PromptTokensDetails = &llm.InputDetails{CachedTokens: int64(p.Cached)}
+	}
+	return u
 }
 
 // purposeOf tells the agent's calls apart by their system prompt.
@@ -737,7 +748,18 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	p := pick(conv, system, offered(req.Tools))
+	p := pick(conv, system, offered(req.Tools)).sized(*cacheOn, func() []byte {
+		var sys, rest []json.RawMessage
+		for _, m := range req.Messages {
+			b, _ := json.Marshal(m)
+			if m.Role == "system" {
+				sys = append(sys, b)
+			} else {
+				rest = append(rest, b)
+			}
+		}
+		return cacheRender(sys, req.Tools, rest)
+	})
 	if thinker && purposeOf(system) == "turn" {
 		if len(p.Thinking) == 0 {
 			p.Thinking = []string{"Thinking ", "it over…"}
@@ -875,7 +897,10 @@ func responses(w http.ResponseWriter, r *http.Request) {
 		llm.WriteError(w, 400, llm.Error{Message: "empty input"})
 		return
 	}
-	p := pick(conv, system, offered(req.Tools))
+	p := pick(conv, system, offered(req.Tools)).sized(*cacheOn, func() []byte {
+		ins, _ := json.Marshal(req.Instructions)
+		return cacheRender([]json.RawMessage{ins}, req.Tools, req.Input)
+	})
 	rec := record("responses", req.Model, conv, system, reminder)
 	if !wait(r.Context(), p.Delay) {
 		rec.done(true)
@@ -886,6 +911,9 @@ func responses(w http.ResponseWriter, r *http.Request) {
 	// total_tokens too: Codex drops a stream whose response.completed lacks it, and retries
 	usage := map[string]any{"input_tokens": p.promptTokens(), "output_tokens": p.outputTokens(), "total_tokens": p.promptTokens() + p.outputTokens(),
 		"output_tokens_details": map[string]any{"reasoning_tokens": 7}}
+	if p.Cached > 0 {
+		usage["input_tokens_details"] = map[string]any{"cached_tokens": p.Cached}
+	}
 	if !req.Stream {
 		if len(p.Thinking) > 0 {
 			output = append(output, map[string]any{"type": "reasoning", "id": "rs_1", "encrypted_content": "enc",
@@ -1046,6 +1074,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:18977", "listen address")
 	scriptFile := flag.String("script", "", "a demo script (JSON): with one, the only script (demo.go)")
 	day := flag.String("day", "", "the demo's day, YYYY-MM-DD, its answers name days from (default: demo.go's demoDay rule)")
+	cacheOn = flag.Bool("cache", false, "report a prompt's size from its bytes and the part of it a provider's prompt cache would have read (cache.go): a rehearsal's cache table then reads like a real provider's")
 	chatOnly := flag.Bool("chat-only", false, "serve chat completions only: POST /v1/responses is a 404, as on a provider without a Responses API (the connector then translates, D244)")
 	key := flag.String("key", "", "the one API key it takes: a request without Authorization: Bearer <key> is refused 401, as a provider refuses a wrong key (the first-run sheet's page 2, D276)")
 	dump := flag.String("dump", "", "a directory each model request's body is written to as it came (<n>-chat.json, <n>-responses.json): what a coding agent sends its model — its tools, as it names them (the door's probe, D343)")

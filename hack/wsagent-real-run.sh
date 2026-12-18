@@ -48,9 +48,11 @@
 #               Why and Summarise, the cache table, a new tile's icon with
 #               sub-agents off and on, a tile's icon left alone, several
 #               approvals at once) on the SCRIPTED model — hack/fakeopenai on
-#               P+20 as the upstream, a throwaway key — every check on
-#               xbind's real answers: the plumbing proven before a real
-#               token is spent. No base URL, model or key file then
+#               P+20 as the upstream (-cache: prompt sizes and a provider's
+#               cached prefix emulated, so 37's table reads like a
+#               provider's), a throwaway key — every check on xbind's real
+#               answers: the plumbing proven before a real token is spent.
+#               No base URL, model or key file then
 #
 # Scenarios 36–40 alone (--scenarios naming only those; "38" is 38a and 38b)
 # run only their own test, whose connector takes at most 6 calls of a person
@@ -111,7 +113,8 @@ if [[ -n $rehearse ]]; then
   trap 'kill "${fopid:-}" 2> /dev/null || true; rm -rf -- "$rtmp"' EXIT
   go build -o "$rtmp/fakeopenai" ./hack/fakeopenai
   fo=127.0.0.1:$((port + 20))
-  "$rtmp/fakeopenai" -addr "$fo" > "$out/fakeopenai.log" 2>&1 &
+  # -cache: each prompt's size from its bytes and the part a provider's cache would have read (37's table)
+  "$rtmp/fakeopenai" -addr "$fo" -cache > "$out/fakeopenai.log" 2>&1 &
   fopid=$!
   for _ in $(seq 1 100); do
     curl -sf "http://$fo/v1/models" > /dev/null 2>&1 && break
