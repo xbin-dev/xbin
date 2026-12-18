@@ -21,7 +21,10 @@
 //      rows without iconImage get a tag, /tile-icon a grey plate — and says
 //      so in a STANDIN line;
 //   4. no row grew: every row holding an icon has the height it has with
-//      the icons taken out (display: none).
+//      the icons taken out (display: none);
+//   5. on rows with no iconImage (an xbind before tile icons) every icon
+//      shows its child — the sidebar its glyph, 16 px — and no picture is
+//      asked for.
 // Shots: tileicons-wide-<theme>, tileicons-open-<theme>, tileicons-tiled-
 // <theme>, tileicons-admin-<theme>, tileicons-phone-<theme>. The files and
 // the screen are put back at the end.
@@ -265,6 +268,29 @@ async function tileIcons(browser) {
     await rowsKept(adm, check, 'the admin console\'s components');
     await shot(adm, `tileicons-admin-${THEME}`);
     await adm.close();
+
+    // ---- an xbind whose rows carry no iconImage (any before tile icons): the glyphs as before, no picture asked ----
+    const old = await A.ctx.newPage();
+    let asked = 0;
+    await old.route('**/api/xbin/components', async (route) => {
+      const res = await route.fetch();
+      const list = await res.json().catch(() => null);
+      if (Array.isArray(list)) for (const c of list) { delete c.iconImage; delete c.iconOwn; }
+      return route.fulfill({ response: res, json: list });
+    });
+    await old.route('**/api/xbin/tile-icon?**', (route) => { asked++; return route.abort(); });
+    await openShell(old);
+    await usePersonalScreen(old);
+    await until(async () => (await scan(old)).filter((i) => i.surface === 'sidebar').length >= ALL.length, 'older xbind: the sidebar drawn');
+    const was = (await scan(old)).filter((i) => ['sidebar', 'head'].includes(i.surface));
+    check(was.length > 0 && was.every((i) => i.state === 'none') && asked === 0, `an xbind without iconImage: every icon shows its children, no picture asked (${was.length} icons, ${asked} asked)`);
+    const glyphs = await old.evaluate(() => {
+      const side = document.querySelector('bx-shell')?.shadowRoot?.querySelector('bx-side')?.shadowRoot;
+      return [...(side?.querySelectorAll('.item[data-path] .tic') ?? [])].map((t) => { const g = t.querySelector('bx-tile-icon > bx-icon'); return !!g && g.getBoundingClientRect().width === 16; });
+    });
+    check(glyphs.length > 0 && glyphs.every(Boolean), `…the sidebar's rows show their glyph, 16 px, as before (${glyphs.filter(Boolean).length} of ${glyphs.length})`);
+    await rowsKept(old, check, 'an xbind without iconImage');
+    await old.close();
 
     // ---- 430 px at 3×: the drawer's rows and the Tiled switcher ----
     const P = await browser.newContext({ viewport: { width: 430, height: 860 }, deviceScaleFactor: 3, storageState: await A.ctx.storageState() });
