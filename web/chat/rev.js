@@ -69,7 +69,10 @@
  *      prettyButton, drawPretty, PRETTY_WORDS, prettyCssText — a pop-up
  *      that lays a JSON value or a text out for a person, strings as
  *      markdown through md.js) and /vendor/chat/pretty-model.js (its
- *      rules, LIMITS); the kit's cards carry the button on a tool call's
- *      arguments and result and a sub-agent's prompt
+ *      rules, LIMITS); a card's first row carries the button at its end
+ *      (cards.js prettyView, callValue): a tool call (its arguments and
+ *      what came back), a subagent's (its input and answer), a
+ *      sub-conversation's (its task and answer), a permission request's
+ *      raw input (asks.js)
  */
 export const KIT = 9;

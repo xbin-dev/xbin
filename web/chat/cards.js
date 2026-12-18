@@ -28,6 +28,7 @@ import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { md } from '/vendor/chat/md.js';
 import { cached } from '/vendor/chat/blocks.js';
+import { openPretty, PRETTY_WORDS } from '/vendor/chat/pretty.js';
 import {
   headline, subline, outcome, stateChip, commandOf, isPlanApproval, planText, stripAnsi, rawText, filesStat, unifiedDiff, diffPatch, patchLines,
   placesOf, taskOf, OUTPUT_TAIL, DIFF_LINES, lineCount, headLines, diffBody,
@@ -186,12 +187,35 @@ export function clipView(text, b, ctx, slot = 'full') {
     <button class="bxc-more" @click=${() => ctx.setOpen(b, slot, !full, false)}>${full ? 'show less' : `show all (${fmtN(t.length)} chars)`}</button></div>`;
 }
 
-// the call's own name, and the agent's title when the card's line says something else
+// the call's own name, and the agent's title when the card's line says something else; Show Pretty at its end
 function metaView(b, title, sub, cmd) {
   const rec = b.rec;
   const t = rec.title && ![title, rec.name, cmd].includes(rec.title) && !(sub && sub.endsWith(rec.title)) ? rec.title : '';
   const name = b.name ?? rec.name;
-  return name || t ? html`<div class="bxc-meta">${[name, t].filter(Boolean).join(' · ')}</div>` : nothing;
+  return html`<div class="bxc-meta bxc-metarow"><span>${[name, t].filter(Boolean).join(' · ')}</span>${prettyView(() => callValue(b), `Tool call: ${name || title}`)}</div>`;
+}
+
+/**
+ * prettyView(get, title): the card's "Show Pretty" (D364) — the pop-up of
+ * /vendor/chat/pretty.js on get()'s value, laid out for reading: strings as
+ * markdown, JSON in a string unpacked. Always in a card's first row, at its end.
+ */
+export function prettyView(get, title) {
+  return html`<button class="bxc-more bxc-pretty" data-pretty title=${PRETTY_WORDS.buttonTitle}
+    @click=${(e) => { e.preventDefault(); e.stopPropagation(); openPretty(get, { title, from: e.currentTarget }); }}>${PRETTY_WORDS.button}</button>`;
+}
+
+/** callValue(b): what Show Pretty lays out of a call — its arguments as sent, what came back (its result, its text, its output). */
+export function callValue(b) {
+  const rec = b.rec || {};
+  const v = {};
+  const args = b.args ?? rec.rawInput;
+  if (args != null && args !== '') v.arguments = args;
+  const out = rec.output ? stripAnsi(rec.output) : '';
+  if (b.result) v.result = b.result;
+  if (rec.text && rec.text !== b.result) v[b.result ? 'text' : 'result'] = rec.text;
+  if (out) v.output = out;
+  return v;
 }
 
 // the files and lines a call touched; a fetch's address (a link only when it is http(s))
@@ -353,6 +377,7 @@ function subagentView(b, ctx, depth, child) {
       ${ctx.diagnose ? diagnoseButton(b, ctx) : nothing}
       ${lineEnd(b, steps ? html`<span class="bxc-oc bxc-steps">${steps} step${steps === 1 ? '' : 's'}</span>` : nothing)}</summary>
     ${open ? html`<div class="bxc-body">
+      <div class="bxc-meta bxc-metarow"><span></span>${prettyView(() => ({ ...(rec.rawInput && typeof rec.rawInput === 'object' ? rec.rawInput : {}), ...(rec.text ? { answer: rec.text } : {}) }), `Subagent: ${headline(rec)}`)}</div>
       ${prompt ? html`<details class="bxc-raw"><summary>prompt</summary><div class="bxc-md" .innerHTML=${cached(b, 'prompt', () => md(prompt))}></div></details>` : nothing}
       <div class="bxc-children">${b.children.map((c) => child(c, ctx, depth + 1))}</div>
       ${!running && hasContent(rec) ? html`<div class="bxc-answer">${recordContent(b, ctx)}</div>` : nothing}
@@ -414,6 +439,7 @@ export function agentView(b, ctx, depth = 0, child = () => nothing) {
       ${ctx.openAgent && b.ref ? html`<button class="bxc-more bxc-open" title="open this conversation on its own" @click=${(e) => { e.preventDefault(); ctx.openAgent(b); }}>open<bx-icon name="popout"></bx-icon></button>` : nothing}
       ${carets}</summary>
     ${open ? html`<div class="bxc-body">
+      ${b.task || b.answer ? html`<div class="bxc-meta bxc-metarow"><span></span>${prettyView(() => ({ ...(b.task ? { task: b.task } : {}), ...(b.answer ? { answer: b.answer } : {}) }), b.title || 'A sub-conversation')}</div>` : nothing}
       ${b.task ? html`<div class="bxc-task bxc-clamp ${ctx.isOpen(b, 'task', false) ? 'bxc-all' : ''}" title="the task it was given" @click=${() => ctx.setOpen(b, 'task', !ctx.isOpen(b, 'task', false), false)}><span class="bxc-k">task</span> ${b.task}</div>` : nothing}
       ${err ? html`<div class="bxc-muted bxc-err"><span>Couldn't read its steps: ${err}</span>${ctx.loadAgent ? html` <button class="bxc-more" data-act="retry" title="read it again" @click=${() => ctx.loadAgent(b, true)}>Retry</button>` : nothing}</div>`
         : b.blocks == null ? html`<div class="bxc-muted">${ctx.loadAgent ? 'loading…' : 'its steps are not held here'}</div>`
