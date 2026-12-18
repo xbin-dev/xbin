@@ -45,10 +45,10 @@ Night, and nothing is swapped between themes.
 
 ## The plates
 
-| Plate | Hex | Pictogram | What goes here |
-|---|---|---|---|
+| Plate | Hex | Pictogram | Kind | What goes here |
+|---|---|---|---|---|
 {{- range .Plates}}
-| {{.Label}} | `{{.Hex}}` | {{.Tones}} | {{.Meaning}} |
+| {{.Label}} | `{{.Hex}}` | {{.Tones}} | {{.Kind}} | {{.Lands}} |
 {{- end}}
 
 ## Which plate: ask in order
@@ -58,7 +58,7 @@ The first yes wins.
 {{.N}}. {{.Ask}} **{{.Plate}}**
 {{- end}}
 
-Some tiles sit between two. The order settles it.
+Some tiles sit between two. The order settles it.{{with .Rule}} {{.}}{{end}}
 {{- range .ToneQuestions}}
 
 On a **{{.Plate}}** plate, one more question picks the tone: {{.Ask}} Yes: **{{.Yes}}**. No: **{{.No}}**.

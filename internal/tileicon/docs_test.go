@@ -2,6 +2,7 @@ package tileicon
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,6 +29,7 @@ type docPlate struct {
 	// a plate with several each one's "when"); ToneHexes the brief's.
 	Tone, ToneName, Tones, ToneHexes string
 	Label                            string // the plate's token, and its name when it has another
+	Kind, Lands                      string // what it says, and what lands on it (its meaning, with the categories' examples)
 	ToneBrief                        string // the brief's: each tone's hex, and its "when" for a plate with several
 	N                                int    // the question that gives it
 	Ask                              string // that question
@@ -92,6 +94,17 @@ func docPlateOf(p *Plate) docPlate {
 		words = append(words, w)
 	}
 	d.Tones = strings.Join(words, " or ")
+	d.Kind, d.Lands = p.Kind, p.Meaning
+	if c := docCategories(); c != nil {
+		for _, cp := range c.Plates {
+			if cp.Token == p.Token && len(cp.Examples) > 0 {
+				d.Lands = p.Meaning + ": " + strings.Join(cp.Examples, ", ")
+			}
+			if cp.Token == p.Token && cp.Subject != "" {
+				d.Kind = cp.Subject
+			}
+		}
+	}
 	d.Label = p.Token
 	if p.Name != "" && !strings.EqualFold(p.Name, p.Token) {
 		d.Label = p.Token + ": " + p.Name
@@ -166,7 +179,7 @@ func iconDocData(t *testing.T) map[string]any {
 		"MaxDrawable": Design.Limits.MaxDrawable, "MaxBytes": Design.Limits.MaxBytes,
 		"CoverMin": coverageMinPct, "CoverMax": coverageMaxPct, "DistinctAny": distinctAny, "DistinctSame": distinctSame,
 		"FallbackPlate": Design.Fallback.Plate, "Plates": plates, "Questions": qs, "Pairs": strings.Join(pairs, " "),
-		"Examples": ex, "BriefExample": shippedExample(t, briefExample, "", ""), "ToneQuestions": Design.ToneQuestions,
+		"Examples": ex, "BriefExample": shippedExample(t, briefExample, "", ""), "ToneQuestions": Design.ToneQuestions, "Rule": categoriesRule(),
 	}
 }
 
@@ -286,6 +299,79 @@ func TestIconRuleEverywhere(t *testing.T) {
 			if bytes.Contains(b, []byte("**"+p.Token+"**")) || bytes.Contains(bytes.ToLower(b), []byte(strings.ToLower(p.Hex))) {
 				t.Errorf("%s names the plate %s: the plates are the profile's (docs/tile-icons.md)", f, p.Token)
 			}
+		}
+	}
+}
+
+// categories is the designer's categories.json beside the profile, when
+// there is one: the plates' subjects and examples and the one rule the
+// questions need, for the docs (TestCategoriesAgreeWithProfile holds it to
+// the profile, which is what xbind reads).
+type categories struct {
+	Plates []struct {
+		Token    string      `json:"token"`
+		Hex      string      `json:"hex"`
+		Subject  string      `json:"subject"`
+		Meaning  string      `json:"meaning"`
+		Tones    []PlateTone `json:"tones"`
+		Examples []string    `json:"examples"`
+	} `json:"plates"`
+	Rule      string `json:"rule"`
+	Questions []struct {
+		Ask   string `json:"ask"`
+		Plate string `json:"plate"`
+	} `json:"questions"`
+}
+
+func docCategories() *categories {
+	b, err := os.ReadFile("categories.json")
+	if err != nil {
+		return nil
+	}
+	var c categories
+	if json.Unmarshal(b, &c) != nil {
+		return nil
+	}
+	return &c
+}
+
+func categoriesRule() string {
+	if c := docCategories(); c != nil {
+		return c.Rule
+	}
+	return ""
+}
+
+// TestCategoriesAgreeWithProfile: where the designer's categories.json is
+// beside the profile, it says what the profile says — the plates, their
+// colours, tones and meanings, the questions in their order — so the docs
+// it adds examples to never tell another system than the linter holds.
+func TestCategoriesAgreeWithProfile(t *testing.T) {
+	c := docCategories()
+	if c == nil {
+		if _, err := os.Stat("categories.json"); err == nil {
+			t.Fatal("categories.json is unreadable")
+		}
+		t.Skip("no categories.json beside the profile")
+	}
+	if len(c.Plates) != len(Design.Plates) || len(c.Questions) != len(Design.KindQuestions) {
+		t.Fatalf("%d plates and %d questions; the profile: %d and %d", len(c.Plates), len(c.Questions), len(Design.Plates), len(Design.KindQuestions))
+	}
+	for i, cp := range c.Plates {
+		p := Design.plateByToken(cp.Token)
+		if p == nil || !strings.EqualFold(p.Hex, cp.Hex) || p.Meaning != cp.Meaning || len(p.Tones) != len(cp.Tones) {
+			t.Errorf("plate %d %s: %+v; the profile: %+v", i, cp.Token, cp, p)
+			continue
+		}
+		for j, tn := range cp.Tones {
+			if !strings.EqualFold(tn.Hex, p.Tones[j].Hex) {
+				t.Errorf("plate %s's tone %d: %s; the profile: %s", cp.Token, j, tn.Hex, p.Tones[j].Hex)
+			}
+		}
+	}
+	for i, q := range c.Questions {
+		if q.Plate != Design.KindQuestions[i].Plate || q.Ask != Design.KindQuestions[i].Ask {
+			t.Errorf("question %d: %+v; the profile: %+v", i+1, q, Design.KindQuestions[i])
 		}
 	}
 }

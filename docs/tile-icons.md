@@ -45,14 +45,14 @@ Night, and nothing is swapped between themes.
 
 ## The plates
 
-| Plate | Hex | Pictogram | What goes here |
-|---|---|---|---|
-| cobalt | `#3350FF` | paper `#FFFFFF` | tiles that ship with xbin and run the workspace itself |
-| green | `#00A86B` | ink `#0B0C12` | shells, sandboxes, source code |
-| magenta | `#DB0072` | paper `#FFFFFF` | models and agents: chats with a model, agents at work, model keys and names, tools made for models |
-| yellow | `#FFD000` | ink `#0B0C12` | granting or refusing: people, roles, access, approvals |
-| cyan | `#00C2F2` | ink `#0B0C12` | carrying, keeping or watching other tiles' traffic and data |
-| violet | `#8A1FE0` | paper `#FFFFFF` | people's own work: messages, time, records, money, documents |
+| Plate | Hex | Pictogram | Kind | What goes here |
+|---|---|---|---|---|
+| cobalt | `#3350FF` | paper `#FFFFFF` | house | tiles that ship with xbin and run the workspace itself |
+| green | `#00A86B` | ink `#0B0C12` | machines | shells, sandboxes, source code |
+| magenta | `#DB0072` | paper `#FFFFFF` | agents | models and agents: chats with a model, agents at work, model keys and names, tools made for models |
+| yellow | `#FFD000` | ink `#0B0C12` | admin | granting or refusing: people, roles, access, approvals |
+| cyan | `#00C2F2` | ink `#0B0C12` | wires | carrying, keeping or watching other tiles' traffic and data |
+| violet | `#8A1FE0` | paper `#FFFFFF` | desk | people's own work: messages, time, records, money, documents |
 
 ## Which plate: ask in order
 

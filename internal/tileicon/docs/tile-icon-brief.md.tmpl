@@ -8,6 +8,10 @@ newspaper's section tab. It shows at 16 px in lists and title bars, so it must r
 {{range .Questions}}
 {{.N}}. {{.Ask}} {{.Plate}}
 {{- end}}
+{{- with .Rule}}
+
+{{.}}
+{{- end}}
 {{- range .ToneQuestions}}
 
 On {{.Plate}}, pick the pictogram fill: {{.Ask}} Yes: {{.Yes}}. No: {{.No}}.
