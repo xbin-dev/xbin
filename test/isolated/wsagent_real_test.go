@@ -587,7 +587,7 @@ func (e *realEnv) scenario(t *testing.T, id, name string, fn func(t *testing.T) 
 		row := realRow{ID: id, Name: name, Grade: grade, Why: why, Wall: time.Since(start)}
 		after := e.usage()
 		row.Calls, row.In, row.Out = after.Requests-before.Requests, after.In-before.In, after.Out-before.Out
-		if row.Calls > realMaxCalls {
+		if row.Calls > realMaxCalls && !slices.Contains(rcIDs, id) { // 36–40 bound their tile agents themselves
 			row.Why += fmt.Sprintf(" (over the cap: %d model calls)", row.Calls)
 		}
 		var b strings.Builder
