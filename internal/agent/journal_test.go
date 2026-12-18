@@ -226,8 +226,8 @@ func TestJournalTornLines(t *testing.T) {
 func TestJournalBackPressure(t *testing.T) {
 	gate := make(chan struct{})
 	var paused atomic.Bool
-	journalHook = func() {
-		if paused.Load() {
+	journalHook = func(s journalStep) {
+		if s == stepFlush && paused.Load() {
 			<-gate
 			paused.Store(false)
 		}
@@ -301,7 +301,11 @@ func TestJournalDiskRefused(t *testing.T) {
 	}
 	gate := make(chan struct{})
 	var once sync.Once
-	journalHook = func() { once.Do(func() { <-gate }) }
+	journalHook = func(s journalStep) {
+		if s == stepFlush {
+			once.Do(func() { <-gate })
+		}
+	}
 	t.Cleanup(func() { journalHook = nil })
 	dir := filepath.Join(t.TempDir(), "s.events")
 	l := NewLog(10, 0)
@@ -333,7 +337,11 @@ func TestJournalDiskRefused(t *testing.T) {
 }
 
 // Pages read while the session appends: every page is consecutive events
-// (or a gap), its next page ends where it starts, and nothing races.
+// (or a gap), its next page ends where it starts, and nothing races. The
+// reads are waited for, not counted after: every few appends wait until a
+// walk from the tail that began after them has ended (counted, the appends
+// could all be done before a reader ran, on a loaded CPU pair). Which step
+// of the writer's a read meets is forced in TestJournalReadsAtEveryStep.
 func TestJournalConcurrentReads(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "s.events")
 	l := NewLog(30, 0)
@@ -343,7 +351,37 @@ func TestJournalConcurrentReads(t *testing.T) {
 	}
 	src := longLog(80)
 	done := make(chan struct{})
-	var pages atomic.Int64
+	var step, walked atomic.Uint64 // the appends made; the most a whole walk began after
+	var bad atomic.Bool
+	wake := make(chan struct{}, 1)
+	signal := func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+	// pageOK checks one page read before `before`
+	pageOK := func(p Page, before uint64) bool {
+		for i := 1; i < len(p.Events); i++ {
+			if g := p.Events[i-1]; g.Type == EvGap { // a hole the ring trimmed before the writer came (back-pressure)
+				var d struct{ From, To uint64 }
+				if json.Unmarshal(g.Data, &d) != nil || d.From != g.Seq || p.Events[i].Seq != d.To+1 {
+					t.Errorf("a gap %s at %d, then %d", g.Data, g.Seq, p.Events[i].Seq)
+					return false
+				}
+				continue
+			}
+			if p.Events[i].Seq != p.Events[i-1].Seq+1 {
+				t.Errorf("a page skips from %d (%s) to %d (%s) [%d events from %d]", p.Events[i-1].Seq, p.Events[i-1].Type, p.Events[i].Seq, p.Events[i].Type, len(p.Events), p.Events[0].Seq)
+				return false
+			}
+		}
+		if n := len(p.Events); before > 0 && n > 0 && p.Events[n-1].Seq != before-1 && !(p.Events[n-1].Type == EvGap && strings.HasSuffix(string(p.Events[n-1].Data), fmt.Sprintf(`"to":%d}`, before-1))) {
+			t.Errorf("the page before %d ends at %d", before, p.Events[len(p.Events)-1].Seq)
+			return false
+		}
+		return true
+	}
 	var wg sync.WaitGroup
 	for r := 0; r < 4; r++ {
 		wg.Add(1)
@@ -355,26 +393,13 @@ func TestJournalConcurrentReads(t *testing.T) {
 					return
 				default:
 				}
+				began := step.Load()
 				before := uint64(0)
-				for k := 0; k < 50; k++ {
+				for k := 0; k < 8; k++ { // the ring and the journal's newest segments: where the writer is
 					p := l.PageKept(j, before, 25, Open{})
-					pages.Add(1)
-					for i := 1; i < len(p.Events); i++ {
-						if g := p.Events[i-1]; g.Type == EvGap { // a hole the ring trimmed before the writer came (back-pressure)
-							var d struct{ From, To uint64 }
-							if json.Unmarshal(g.Data, &d) != nil || d.From != g.Seq || p.Events[i].Seq != d.To+1 {
-								t.Errorf("a gap %s at %d, then %d", g.Data, g.Seq, p.Events[i].Seq)
-								return
-							}
-							continue
-						}
-						if p.Events[i].Seq != p.Events[i-1].Seq+1 {
-							t.Errorf("a page skips from %d (%s) to %d (%s) [%d events from %d]", p.Events[i-1].Seq, p.Events[i-1].Type, p.Events[i].Seq, p.Events[i].Type, len(p.Events), p.Events[0].Seq)
-							return
-						}
-					}
-					if n := len(p.Events); before > 0 && n > 0 && p.Events[n-1].Seq != before-1 && !(p.Events[n-1].Type == EvGap && strings.HasSuffix(string(p.Events[n-1].Data), fmt.Sprintf(`"to":%d}`, before-1))) {
-						t.Errorf("the page before %d ends at %d", before, p.Events[len(p.Events)-1].Seq)
+					if !pageOK(p, before) {
+						bad.Store(true)
+						signal()
 						return
 					}
 					if !p.HasOlder {
@@ -382,6 +407,9 @@ func TestJournalConcurrentReads(t *testing.T) {
 					}
 					before = p.NextBefore
 				}
+				for w := walked.Load(); w < began && !walked.CompareAndSwap(w, began); w = walked.Load() {
+				}
+				signal()
 			}
 		}()
 	}
@@ -390,13 +418,93 @@ func TestJournalConcurrentReads(t *testing.T) {
 		if i%16 == 15 {
 			j.Sync()
 		}
+		if i%16 == 7 { // between two Syncs: the writer is likely writing still
+			step.Store(uint64(i + 1))
+			for walked.Load() < uint64(i+1) && !bad.Load() {
+				<-wake
+			}
+		}
 	}
 	close(done)
 	wg.Wait()
-	if pages.Load() < 100 {
-		t.Fatalf("%d pages read while the session appended: the test means many", pages.Load())
-	}
 	j.Close()
+}
+
+// The order forced, at every state a page can read a kept log in: at each
+// step of the writer's (a flush begun, a new segment's file made but not
+// listed, listed with none of its events, a batch in its segment while the
+// ring holds it still), and with the writer appending, rotating and
+// trimming the ring between a page's view of the ring and its view of the
+// journal. Every walk from the tail to the top is at cuts of the whole log
+// and gives every event appended before it, byte for byte: a page reads the
+// older end or the newer one, never one torn between them.
+func TestJournalReadsAtEveryStep(t *testing.T) {
+	steps, resume := make(chan journalStep), make(chan struct{})
+	journalHook = func(s journalStep) { steps <- s; <-resume }
+	t.Cleanup(func() { journalHook, pageKeptHook = nil, nil })
+	dir := filepath.Join(t.TempDir(), "s.events")
+	l := NewLog(10, 0) // a batch (16 events) outgrows it: what it trims must have been written
+	j, err := StartJournal(dir, l, JournalOptions{Segment: 1 << 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged []Event
+	// walkTo walks the live session's pages and wants the first n events logged
+	walkTo := func(what string, lim, n int) {
+		t.Helper()
+		got, _ := walk(t, logged, func(b uint64) Page { return l.PageKept(j, b, lim, Open{}) }, lim)
+		if g, w := wire(t, got), wire(t, logged[:n]); strings.Join(g, "\n") != strings.Join(w, "\n") {
+			t.Fatalf("%s, limit %d: %d events paged, %d appended", what, lim, len(g), len(w))
+		}
+	}
+	seen := map[journalStep]int{}
+	// drive runs f (a Sync, the Close) and, at each step the writer takes
+	// meanwhile, holds the writer there while every page is read
+	drive := func(f func()) {
+		t.Helper()
+		ended := make(chan struct{})
+		go func() { f(); close(ended) }()
+		for {
+			select {
+			case s := <-steps:
+				seen[s]++
+				for _, lim := range []int{7, 25} {
+					walkTo(fmt.Sprintf("at step %d, %d appended", s, len(logged)), lim, len(logged))
+				}
+				resume <- struct{}{}
+			case <-ended:
+				return
+			}
+		}
+	}
+	src := longLog(12) // 6 turns, then one for each page m below
+	for i, e := range src[:6*16] {
+		logged = append(logged, l.Append(e)) // (the writer waits at its step for the next drive)
+		if i%16 == 15 {
+			drive(j.Sync)
+		}
+	}
+	// the reader's gap: between page m's view of the ring and its view of
+	// the journal, a turn is appended and written — segments rotate, the
+	// ring trims past what page m viewed of it
+	for m := 1; m <= 6; m++ {
+		n, calls := len(logged), 0
+		pageKeptHook = func() {
+			if calls++; calls != m {
+				return
+			}
+			for _, e := range src[len(logged):][:16] { // the next turn
+				logged = append(logged, l.Append(e))
+			}
+			drive(j.Sync)
+		}
+		walkTo(fmt.Sprintf("the writer moved on in page %d", m), 7, n)
+		pageKeptHook = nil
+	}
+	drive(j.Close)
+	if seen[stepFlush] == 0 || seen[stepCreated] == 0 || seen[stepListed] == 0 || seen[stepWritten] == 0 {
+		t.Fatalf("steps read at: %v", seen)
+	}
 }
 
 // A window that starts in the middle of a log finds only cuts the whole

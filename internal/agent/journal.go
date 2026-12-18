@@ -65,7 +65,7 @@ type Journal struct {
 	log    *Log
 	cap    int64
 	segMax int64
-	hook   func() // tests: before each write (journalHook)
+	hook   func(journalStep) // tests: at each step of a write (journalHook)
 
 	mu    sync.Mutex // segs, cur, size, total, err, last
 	segs  []jseg     // oldest first
@@ -85,8 +85,26 @@ type Journal struct {
 // defaults, journalCap and segmentMax).
 type JournalOptions struct{ Cap, Segment int64 }
 
-// journalHook is the tests' hook into a writer started after it is set.
-var journalHook func()
+// journalHook is the tests' hook into a writer started after it is set:
+// called at each step of a write, the writer holding no lock.
+var journalHook func(journalStep)
+
+// journalStep is where a write is when it calls the hook — each a state a
+// page may read the journal in.
+type journalStep int
+
+const (
+	stepFlush   journalStep = iota // a flush begins: nothing of it written yet
+	stepCreated                    // a new segment's file holds its header; the journal does not list it yet
+	stepListed                     // the new segment is listed; none of its events written yet
+	stepWritten                    // a batch is in its segment; the ring holds it still (durable not moved)
+)
+
+func (j *Journal) step(s journalStep) {
+	if j.hook != nil {
+		j.hook(s)
+	}
+}
 
 // ErrJournalExists: StartJournal found the directory there already.
 var ErrJournalExists = errors.New("the session's kept log exists already")
@@ -200,9 +218,7 @@ func (j *Journal) release() {
 // flush writes what the ring holds past the last seq written (all of it
 // when final), in batches.
 func (j *Journal) flush(final bool) {
-	if j.hook != nil {
-		j.hook()
-	}
+	j.step(stepFlush)
 	for {
 		if j.Err() != nil {
 			return
@@ -218,6 +234,7 @@ func (j *Journal) flush(final bool) {
 			j.release()
 			return
 		}
+		j.step(stepWritten)
 		j.log.mu.Lock()
 		j.log.durable = j.last
 		j.log.trimLocked() // what it held for the writer goes now
@@ -244,6 +261,7 @@ func (j *Journal) write(evs []Event) error {
 			if err := j.rotate(e.Seq); err != nil {
 				return err
 			}
+			j.step(stepListed)
 		}
 		upTo = e.Seq
 		line, err := json.Marshal(e)
@@ -301,6 +319,7 @@ func (j *Journal) rotate(first uint64) error {
 		_ = os.Remove(f.Name())
 		return err
 	}
+	j.step(stepCreated)
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.cur != nil {

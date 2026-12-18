@@ -239,10 +239,20 @@ func joinWindow(stored, tail []Event, tms []evMeta, upTo uint64, seed stateDiges
 	return window{evs: evs, ms: ms, seed: seed, mid: mid}
 }
 
+// pageKeptHook is the tests' hook into PageKept, between its two views.
+var pageKeptHook func()
+
 // PageKept is Page for a reader of the session's kept log j: a page that
 // reaches the ring's oldest event comes from j and the ring together.
+// The ring is viewed first: what it no longer holds was written before
+// (or is a hole the page says), so the journal viewed after it — its
+// segments only ever added to, but by the cap — holds every event a page
+// needs from it, whatever the writer did in between.
 func (l *Log) PageKept(j *Journal, before uint64, limit int, open Open) Page {
 	evs, ms, gone, _, _ := l.view()
+	if pageKeptHook != nil {
+		pageKeptHook() // tests: the writer moves on between the ring's view and the journal's
+	}
 	segs, _ := j.view()
 	if len(evs) == 0 || evs[0].Seq == 1 || len(segs) == 0 {
 		p, _ := pageIn(window{evs: evs, ms: ms, seed: gone}, before, limit, open)
