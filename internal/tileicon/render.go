@@ -210,7 +210,7 @@ func (r *Renderer) run(ctx context.Context, svg []byte, side int) (*image.RGBA, 
 		return nil, errors.New("tileicon: the renderer's answer is out of its memory")
 	}
 	if out[0] != 0 {
-		msg := string(out[1:min(len(out), 1+512)])
+		msg := strings.ToValidUTF8(string(out[1:min(len(out), 1+512)]), "?") // (cut at a byte count: maybe inside a character)
 		return nil, &RenderError{Msg: msg}
 	}
 	want := side * side * 4

@@ -146,8 +146,11 @@ func NewService(r *Renderer) *Service {
 }
 
 // Lookup is the tile's icon state under key: what is kept, when it was
-// found under the same key; else found now (opens, and a read of the file
-// found). For listings.
+// found under the same key; else found now. A key that differs only in its
+// save generation — something in the tile was saved, as an agent at work
+// does many times a second — costs the opens and one stat: the icon file
+// is read again only when it is another file now (resolve, by identity),
+// not once per save and listing. For listings.
 func (s *Service) Lookup(key Key, src Source) State {
 	s.mu.Lock()
 	ts := s.tiles[key.Tile]
@@ -156,8 +159,12 @@ func (s *Service) Lookup(key Key, src Source) State {
 		s.mu.Unlock()
 		return st
 	}
+	var kept *tileState
+	if ts != nil && ts.key.Root == key.Root {
+		kept = ts
+	}
 	s.mu.Unlock()
-	st, _ := s.resolve(key, src, nil)
+	st, _ := s.resolve(key, src, kept)
 	return st
 }
 
@@ -193,6 +200,9 @@ func (s *Service) resolve(key Key, src Source, kept *tileState) (State, []byte) 
 		if kept != nil && kept.id == id {
 			rc.Close()
 			s.mu.Lock()
+			if kept.key != key { // the same file under a later save generation: kept under the new key
+				s.tiles[key.Tile] = &tileState{key: key, id: id, state: kept.state}
+			}
 			out := s.withBad(kept.state)
 			s.mu.Unlock()
 			return out, nil
