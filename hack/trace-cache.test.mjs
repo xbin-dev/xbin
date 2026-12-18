@@ -37,7 +37,7 @@ test('the terms: cached and new input, could have been cached, a break against a
   assert.equal(cacheVerdict(a, { ...call(2, [...base, ['m3', 4000]], { cached: 0 }), wire: 'responses' }, { gap: 1000 }).cause, 'upstream');
   // the notes changed: everything after them is new by necessity — a break at the notes, not a miss
   const brk = cacheVerdict(a, call(2, [base[0], ['notes2', 210, 'sys.notes'], base[2], base[3], ['m3', 4000]], { cached: 3072 }));
-  assert.deepEqual([brk.kind, brk.cause, brk.at, brk.part, brk.was, brk.partKind, brk.could, brk.lost], ['break', 'part', 1, 'notes2', 'notes', 'sys.notes', 3000, 8200]);
+  assert.deepEqual([brk.kind, brk.cause, brk.at, brk.part, brk.was, brk.partKind, brk.could, brk.lost], ['break', 'part', 1, 'notes2', 'notes', 'sys.notes', 3072, 8128], 'the provider read 72 tokens past the estimate (within the tolerance): could is what it read');
   assert.equal(cacheVerdict(a, call(2, [base[0], ['notes2', 210, 'sys.notes'], base[2], base[3]], { cached: 3072 }), { compacted: true }).cause, 'compaction');
   // an edit at the end of a long prompt (the last message's reminder) is how a conversation grows, not a break
   const tail = cacheVerdict(call(1, [...base, ['rem', 60, 'msg.reminder']], { cached: 0 }), call(2, [...base, ['m3', 4000]], { cached: 11136 }));

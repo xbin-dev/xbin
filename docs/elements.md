@@ -1240,8 +1240,10 @@ the page). What is on it:
   bar between them drags (↑ ↓ on it, a double-click resets) to give the
   graph more or less of the height, kept per browser too.
   - **Graph** — the trajectory over time: the root run's context, a column
-    a call, its height the prompt's tokens stacked by group in the prompt's
-    order (tool definitions and the system prompt at the bottom); the
+    a call, its height the prompt's tokens stacked by group in the order a
+    provider reads the prompt — the system prompt at the bottom, then the
+    tool definitions, then the conversation, whatever the body's order
+    ([frontend-kit.md](/docs/frontend-kit.md) §The prompt cache); the
     **prompt cache** over the whole width of every column, at every zoom
     (the terms: [frontend-kit.md](/docs/frontend-kit.md) §The prompt
     cache) — the cached part muted and hatched under a line (the

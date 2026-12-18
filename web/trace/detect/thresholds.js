@@ -89,6 +89,10 @@ export const T = Object.freeze({
   cacheOffShare: 0.9,
   /** ...and on at least this many (fewer is a short conversation, not a pattern). */
   cacheOffCalls: 4,
+  /** The estimate's tolerance against the provider's count: a change the provider read past by more than this many tokens... */
+  cacheTol: 512,
+  /** ...plus this share of what the estimate says could have been cached, was not where the estimate put it (an order or a part's tokens wrong), so no break is claimed there: part tokens are estimates scaled to the provider's total, off by a few percent part by part; 512 is four of a provider's largest cache blocks. */
+  cacheTolShare: 0.05,
   /** The calls whose two requests a debugger reads in the background to tell a break from a miss, at most: a provider that never caches makes every call one; past this the index's guess stands, said as one. */
   cacheReads: 200,
 

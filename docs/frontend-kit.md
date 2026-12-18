@@ -336,9 +336,12 @@ words):
 - **new input** — `in − cached`: sent and billed in full;
 - **could have been cached** — the prefix the call before it in the same
   conversation (its run and purpose) already sent unchanged: the two
-  recipes compared entry by entry (`firstChange`), the tokens of the
-  entries before the first that differs (`cumTokens`, scaled as
-  `attribute` scales them) — the kit's estimate;
+  recipes' parts compared **in the order the provider reads them**
+  (`model/order.js` `promptChange`), the tokens before the first that
+  differs (scaled as `attribute` scales them) — the kit's estimate,
+  **bounded by the provider's count**: never below `cached`, and a change
+  the provider read past by more than `T.cacheTol` (512) + `T.cacheTolShare`
+  (5%) is no break — the verdict says its estimate was contradicted;
 - **cache break** — the prefix changed at a part (the system prompt, the
   tool list, a compaction, an edited message, the model) where what came
   after it in the call before was more than the slack: everything after
@@ -349,6 +352,27 @@ words):
   call before when longer than `T.cacheTtlMs` (said as the gap, never as
   a provider's rule), the wire or the upstream changed, caching off (the
   conversation read nothing on ≥90% of ≥4 calls), else not known.
+
+**The order a provider reads a request** is not its JSON body's: it
+parses the body and renders one prompt with its own template, and caches
+a prefix of that. `model/order.js` holds the rule — `promptOrder(recipe)`
+(the system prompt, then the tool definitions, then the conversation, each
+in the body's order; the JSON around the parts goes with the part after
+it and is never itself a change), `promptCum`, `promptChange`, `regionOf`,
+`ORDER_RULES` — used by what could have been cached, the first change, the
+entries the cached count covers (`attribute`: `mask`, `order`, `pos`,
+`cachedCount`) and the graph's columns. On the chat wire it is **known**
+for DeepSeek: on a real conversation whose body sent the tools after the
+messages, a call read 21,184 of 22,663 tokens from the cache (the tools
+come before the conversation), and one whose system prompt changed at its
+coordination section, 4.8k tokens in, read 4,608 (they come after the
+system prompt); it is **assumed** for the wire's other providers (OpenAI's
+rendering agrees; one that renders the tools before the system prompt
+differs only when the system prompt changes, and the provider's count
+bounds the verdict there) and for the Responses wire (instructions, tools,
+input), not yet observed in a capture. The fixture made from that
+conversation's numbers (part kinds only, no text) is
+`sdk/acp/testdata/trace/cache-s37.json`.
 
 `new CacheLedger(calls, {read})` (or `ledgerOf(dbg)`, one per debugger)
 gives every call a row from the call index alone — its conversation's

@@ -12,13 +12,20 @@
  * cached tokens, are the provider's.
  *
  * The cached prefix: the provider read `usage.cached` tokens of the prompt
- * from its cache — always a prefix. Walking the recipe in order, the
- * entries whose tokens end at or before that count are cached
- * (`cachedUpTo`: the first entry that is not; its byte offset `cachedAt`).
- * Literal entries get the literals' tokens in proportion to their bytes.
+ * from its cache — always a prefix of the prompt it renders, whose order is
+ * not the body's (model/order.js: the system prompt, the tools, the
+ * conversation; revision 4 fixed walking the body's order, which marked a
+ * chat request's tools — sent after the messages — as not cached). Walking
+ * the entries in that order, those whose tokens end at or before that
+ * count are cached (`mask[i]` 1, by body index; `order` the walk, `pos[i]`
+ * an entry's place in it); `cachedUpTo` is the body index of the first that
+ * is not (the recipe's length when all are), `cachedAt` its byte offset,
+ * `cachedCount` how many are. Literal entries get the literals' tokens in
+ * proportion to their bytes.
  */
 import { GROUPS, groupOf } from './index.js';
 import { utf8Len } from './sha256.js';
+import { promptOrder } from './order.js';
 
 /**
  * @param {object} call  a `call` answer with its whole recipe
@@ -37,12 +44,16 @@ export function attribute(call, o = {}) {
   const scale = total > 0 && est > 0 ? total / est : 1;
   const groups = new Map(GROUPS.map((g) => [g, { group: g, tokens: 0, parts: 0, bytes: 0, cached: 0 }]));
   const parts = new Map();
-  let cum = 0, cachedUpTo = recipe.length, cachedAt = r.bodyLen ?? 0;
+  let cum = 0, cachedUpTo = recipe.length, cachedAt = r.bodyLen ?? 0, cachedCount = 0;
   const litPerByte = litBytes > 0 ? (lit * scale) / litBytes : 0;
-  for (let i = 0; i < recipe.length; i++) {
+  const order = promptOrder(recipe), mask = new Uint8Array(recipe.length), pos = new Int32Array(recipe.length);
+  for (let q = 0; q < order.length; q++) {
+    const i = order[q];
+    pos[i] = q;
     const e = recipe[i];
     const t = 'lit' in e ? utf8Len(e.lit) * litPerByte : (e.tokens || 0) * scale;
-    const inCache = cached !== null && cum + t <= cached + 0.5;
+    const inCache = cached !== null && cum + t <= cached + 0.5 && (q === 0 || mask[order[q - 1]] === 1);
+    if (inCache) { mask[i] = 1; cachedCount++; }
     if (!inCache && cachedUpTo === recipe.length && cached !== null) { cachedUpTo = (r.from || 0) + i; cachedAt = e.at; }
     cum += t;
     if ('lit' in e) continue;
@@ -62,7 +73,7 @@ export function attribute(call, o = {}) {
   return {
     total, cached, lit: lit * scale, scale,
     estimated: true,
-    cachedUpTo, cachedAt,
+    cachedUpTo, cachedAt, cachedCount, order, mask, pos,
     groups: g,
     parts: all.slice(0, top),
     partCount: all.length,
