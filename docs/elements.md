@@ -453,6 +453,21 @@ statically, the parse error shows in `bx ls` / `bx doctor` /
 
 ## Tile icon
 
+**Every tile has an icon.** A tile is not finished without `icon.svg` at
+its root. When the tile has none, give the job to a sub-agent of your
+own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+one line on what the tile does. Then check its work with `bx icon <tile>`
+until it exits 0, and look at the picture it writes (`look-16.png`). If
+your harness has no sub-agents, say so and do the brief yourself as a
+separate, focused step.
+
+What to draw — the plates and what they mean, the grid, the weights, what
+never goes in — is the design system, [tile-icons.md](/docs/tile-icons.md)
+(D369); the brief a sub-agent draws from is
+[tile-icon-brief.md](/docs/tile-icon-brief.md). A tile without a usable
+icon shows the **fallback** xbind draws from its title: a grey plate with
+one white capital, a placeholder.
+
 A tile's own picture is one of two files at the tile's root — there is no
 manifest key:
 
@@ -486,16 +501,24 @@ own. So in an SVG:
 
 **Check it** from the tile's terminal: `bx icon` says which file xbind
 found, whether it is an icon or why not (with the line of an SVG's
-problem, and notes on what draws nothing), and each size; `bx icon --out
-icon-512.png` writes the PNG xbind serves, so you can look at it (`--size
-64`, `--ground night`). It exits 1 when the tile has no usable icon. The
+problem, and notes on what draws nothing), and each size; then what the
+design profile says of it — each rule it breaks with what to change, the
+icons of other tiles nearest it at 16 px — and it writes the pictures to
+look at (`look-16.png`: yours beside the nearest, enlarged, on both
+themes; [tile-icons.md](/docs/tile-icons.md#checking-it)). `bx icon --out
+icon-512.png` writes the PNG xbind serves (`--size 64`, `--ground
+night`). It exits 1 when the tile has no usable icon, 3 when the design
+profile has findings on it, 0 when it is clean. A design finding never
+stops the icon from being shown: safety refuses, design advises. The
 icon is the one the tile's pages are served from: while live reload is
 paused, the deployed version's ([tile-deployments.md](/docs/tile-deployments.md)).
 
 Clients (the shell, the app) learn of it from `iconImage` on the tile's
-`/components` row and fetch `GET /api/xbin/tile-icon`
+`/components` row — the tile's own picture or the fallback, on every row;
+`iconOwn` says which — and fetch `GET /api/xbin/tile-icon`
 ([protocol/tiles.md](/docs/protocol/tiles.md#tile-icons)); the
-manifest's `icon` name stays what is shown where there is no picture. A
+manifest's `icon` name stays what is shown by a client of an xbind
+without pictures. A
 `ground` (day or night) is already part of that route: today both are
 the same picture; a later design may draw one named ink colour of an SVG
 differently on the dark theme. A PNG never changes with the ground.
