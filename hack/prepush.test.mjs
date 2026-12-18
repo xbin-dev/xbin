@@ -277,10 +277,11 @@ test('the real table: the whole pre-push set, the duplicates gone', { skip }, ()
     'integration', 'kdf_go126', 'swiftstub', 'swifttest', 'test_go126', 'tileall', 'tileall_go126', 'twocore_agentui',
     'twocore_go1', 'twocore_go2', 'twocore_sdk', 'twocore_tiles', 'vulncheck']);
   const row = (s) => p.stdout.split('\n').find((l) => l.startsWith(`${s} `));
-  for (const s of ['integration', 'harness']) assert.match(row(s), /^\S+\s+quiet\s/);
+  assert.match(row('integration'), /^\S+\s+quiet\s/);
   for (const s of ['twocore_go1', 'twocore_go2', 'twocore_sdk', 'twocore_tiles', 'twocore_agentui']) assert.match(row(s), /^\S+\s+pair beside-quiet\s/);
-  for (const s of ['check', 'test_go126', 'tileall', 'tileall_go126']) assert.match(row(s), /^\S+\s+beside-quiet wide\s/);
-  for (const s of ['cargodeny', 'icondeny', 'iconcheck']) assert.match(row(s), /^\S+\s+beside-quiet docker\s/);
+  for (const s of ['check', 'test_go126', 'tileall', 'tileall_go126', 'agentui', 'swifttest', 'appcheck', 'vulncheck']) assert.match(row(s), /^\S+\s+beside-quiet heavy\s/);
+  assert.match(row('harness'), /^\S+\s+quiet heavy\s/);
+  for (const s of ['cargodeny', 'icondeny', 'iconcheck', 'swiftstub']) assert.match(row(s), /^\S+\s+beside-quiet build\s/);
 });
 
 test("the docker steps' engine: every build on the host's network, the rest as it is", { skip }, () => {

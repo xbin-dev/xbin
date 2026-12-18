@@ -80,36 +80,42 @@ cd "$repo" || exit 2
 # still on two cores beside at most one other, as `go test -p 2` on two
 # CPUs runs them, but a pair runs ~1.5× slower while the rest of the chip is
 # busy (its power budget), and whole it would set the wall. Named
-# exclusions: wide — the Go test runners that size themselves to every CPU
-# (make check, make test, tile-check): stacked, they starved each other's
-# timed tests (the agent template's job tests, a 400 ms wait for a 200 ms
-# command); docker — BuildKit's processes are dockerd's, not ours to pin, and
-# land on the pairs too: one build at a time. A command never contains a `|`.
+# exclusions, from what runs A and B (docs/maintenance.md) showed: heavy —
+# the steps that size themselves to every CPU they are given (make check,
+# make test, tile-check, the agent template's page, the Swift tests,
+# vulncheck) and the harness: one at a time, so a step's timed tests never
+# meet another's whole-machine load (stacked, the agent template's job tests
+# missed a 400 ms wait for a 200 ms command, make check's push test read its
+# key check before it was recorded); integration (its own token pool and
+# process cap) runs beside them; build — the compile-only steps (the stub
+# check, the docker steps): one at a time, BuildKit's processes being
+# dockerd's, not ours to pin, so they land on the pairs too. A command never
+# contains a `|`.
 steps_table() {
   if [ -n "${PREPUSH_TABLE:-}" ]; then cat "$PREPUSH_TABLE"; return; fi
   cat <<'EOF'
-# name          | needs               | command                                                                                                   | catches
-integration     | quiet               | need "$XBIN_TEST_ROOTFS/bin/sh" && make integration XBIN_TEST_ROOTFS="$XBIN_TEST_ROOTFS" LOGS="$STEP_DIR" | the end-to-end suites over real sandboxes, isolated xbinds and VMs; the latency budgets (its alone tests)
-harness         | quiet               | hack/ui-harness/run.sh --all                                                                              | every UI pass in Chromium against real instances; the alone phase's budgets
-twocore_go1     | pair beside-quiet   | go test -count=1 $(pkgshare 1 2)                                                                          | races and timing that only show on two cores; every package on the production Argon2 (half of them)
-twocore_go2     | pair beside-quiet   | go test -count=1 $(pkgshare 2 2)                                                                          | the same, the other half
-twocore_tiles   | pair beside-quiet   | TILE_TEST_FLAGS=-count=1 hack/tile-check.sh                                                               | the same for the builtin tiles' and the agent template's backends, one process each
-twocore_agentui | pair beside-quiet   | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the agent template's page on two cores, as CI's runners have
-twocore_sdk     | pair beside-quiet   | cd sdk && go test ./... -count=1                                                                          | the sdk on two cores
-test_go126      | beside-quiet wide   | GOTOOLCHAIN="$PREPUSH_GO_MIN" make test TESTFLAGS=-count=1                                                | the unit tests, sdk, relay and MCP example on the oldest Go go.mod allows
-kdf_go126       | beside-quiet        | GOTOOLCHAIN="$PREPUSH_GO_MIN" go test -count=1 ./internal/users/ ./internal/vault/                        | the production Argon2 parameters' known answers, which make test's build leaves out
-check           | beside-quiet wide   | GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1" make check                                                        | the definition of done: every guard (js-test and native-check among them) and the unit tests
-cilocal         | beside-quiet        | need swift && native/ios/scripts/ci-local-check.sh                                                        | the iOS CI's workflows and scripts (its dry tests), the UI tests against the XCUITest stubs
-tileall         | beside-quiet wide   | hack/tile-check.sh                                                                                        | the builtin tiles' and the agent template's backends as a workspace builds them
-tileall_go126   | beside-quiet wide   | GOTOOLCHAIN="$PREPUSH_GO_MIN" hack/tile-check.sh                                                          | the same on the oldest Go
-cargodeny       | beside-quiet docker | hostnet hack/build-xbin-iroh.sh --deny                                                                    | RustSec advisories and licences of the iroh sidecar (the release's gate)
-icondeny        | beside-quiet docker | hostnet hack/build-xbin-icon.sh --deny                                                                    | the same for the tile icon renderer (the release's gate)
-iconcheck       | beside-quiet docker | hostnet make icon-check                                                                                   | the icon renderer's fmt, clippy and tests; its module rebuilt to the committed bytes
-swiftstub       | beside-quiet        | need swift && make swift-stubcheck                                                                        | the app's SwiftUI/UIKit code against the SDK stubs (app-stubcheck among them)
-swifttest       | beside-quiet        | need swift && make swift-test                                                                             | the native client's Swift packages
-appcheck        | beside-quiet        | need swift && make app-check                                                                              | the app's UIKit-free sources: push crypto, the tunnel's Noise layer, the terminal's glue
-agentui         | beside-quiet        | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the agent template's page in Chromium against its stubbed backend
-vulncheck       | beside-quiet        | with_go "$PREPUSH_GO_VULN" make vulncheck                                                                 | a known vulnerability the release's Go code reaches (the release's gate)
+# name          | needs              | command                                                                                                   | catches
+integration     | quiet              | need "$XBIN_TEST_ROOTFS/bin/sh" && make integration XBIN_TEST_ROOTFS="$XBIN_TEST_ROOTFS" LOGS="$STEP_DIR" | the end-to-end suites over real sandboxes, isolated xbinds and VMs; the latency budgets (its alone tests)
+harness         | quiet heavy        | hack/ui-harness/run.sh --all                                                                              | every UI pass in Chromium against real instances; the alone phase's budgets
+twocore_go1     | pair beside-quiet  | go test -count=1 $(pkgshare 1 2)                                                                          | races and timing that only show on two cores; every package on the production Argon2 (half of them)
+twocore_go2     | pair beside-quiet  | go test -count=1 $(pkgshare 2 2)                                                                          | the same, the other half
+twocore_tiles   | pair beside-quiet  | TILE_TEST_FLAGS=-count=1 hack/tile-check.sh                                                               | the same for the builtin tiles' and the agent template's backends, one process each
+twocore_agentui | pair beside-quiet  | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the agent template's page on two cores, as CI's runners have
+twocore_sdk     | pair beside-quiet  | cd sdk && go test ./... -count=1                                                                          | the sdk on two cores
+test_go126      | beside-quiet heavy | GOTOOLCHAIN="$PREPUSH_GO_MIN" make test TESTFLAGS=-count=1                                                | the unit tests, sdk, relay and MCP example on the oldest Go go.mod allows
+kdf_go126       | beside-quiet       | GOTOOLCHAIN="$PREPUSH_GO_MIN" go test -count=1 ./internal/users/ ./internal/vault/                        | the production Argon2 parameters' known answers, which make test's build leaves out
+check           | beside-quiet heavy | GOFLAGS="${GOFLAGS:+$GOFLAGS }-count=1" make check                                                        | the definition of done: every guard (js-test and native-check among them) and the unit tests
+cilocal         | beside-quiet       | need swift && native/ios/scripts/ci-local-check.sh                                                        | the iOS CI's workflows and scripts (its dry tests), the UI tests against the XCUITest stubs
+tileall         | beside-quiet heavy | hack/tile-check.sh                                                                                        | the builtin tiles' and the agent template's backends as a workspace builds them
+tileall_go126   | beside-quiet heavy | GOTOOLCHAIN="$PREPUSH_GO_MIN" hack/tile-check.sh                                                          | the same on the oldest Go
+cargodeny       | beside-quiet build | hostnet hack/build-xbin-iroh.sh --deny                                                                    | RustSec advisories and licences of the iroh sidecar (the release's gate)
+icondeny        | beside-quiet build | hostnet hack/build-xbin-icon.sh --deny                                                                    | the same for the tile icon renderer (the release's gate)
+iconcheck       | beside-quiet build | hostnet make icon-check                                                                                   | the icon renderer's fmt, clippy and tests; its module rebuilt to the committed bytes
+swiftstub       | beside-quiet build | need swift && make swift-stubcheck                                                                        | the app's SwiftUI/UIKit code against the SDK stubs (app-stubcheck among them)
+swifttest       | beside-quiet heavy | need swift && make swift-test                                                                             | the native client's Swift packages
+appcheck        | beside-quiet heavy | need swift && make app-check                                                                              | the app's UIKit-free sources: push crypto, the tunnel's Noise layer, the terminal's glue
+agentui         | beside-quiet heavy | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the agent template's page in Chromium against its stubbed backend
+vulncheck       | beside-quiet heavy | with_go "$PREPUSH_GO_VULN" make vulncheck                                                                 | a known vulnerability the release's Go code reaches (the release's gate)
 EOF
 }
 
@@ -445,6 +451,7 @@ echo "wall ${wall}s; the steps took ${sum}s one after another (${ratio}× in thi
 printf '# wall %ss, sum %ss\n' "$wall" "$sum" >>"$res"
 after=$(git status --porcelain 2>/dev/null)
 [ "$after" = "$status" ] || { echo "prepush: the tree changed during the run (now):"; printf '%s\n' "$after" | sed 's/^/  /'; }
+for ((i = 0; i < nsteps; i++)); do rmdir "$logs/${names[i]}" 2>/dev/null; done # a step's own log directory, when it wrote none
 echo "logs: $logs (results.txt)"
 if [ "$interrupted" = 1 ]; then echo "prepush: INTERRUPTED; not run: ${notrun[*]:-none}"; exit 130; fi
 if [ "${#failed_steps[@]}" -gt 0 ]; then echo "prepush: FAILED: ${failed_steps[*]}"; exit 1; fi
