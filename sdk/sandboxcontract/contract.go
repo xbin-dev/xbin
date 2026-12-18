@@ -657,10 +657,16 @@ func (c Caller) Drain(id, eid string) (string, Chunk) {
 }
 
 // Gone: the process whose pid the sandbox wrote at path has ended — asked
-// inside the sandbox.
+// inside the sandbox. A zombie has ended: killed, its exit not yet collected
+// by whatever reaps the sandbox's orphans (its init: late on a loaded host,
+// never in a container whose PID 1 doesn't wait), which is no business of
+// the manager's — though `kill -0` still finds it. Its state is /proc's,
+// else ps's.
 func (c Caller) Gone(id, path string) bool {
 	c.t.Helper()
-	out := c.Sh(id, `p=$(cat `+path+` 2>/dev/null); [ -n "$p" ] && ! kill -0 "$p" 2>/dev/null && echo gone || echo alive`)
+	out := c.Sh(id, `p=$(cat `+path+` 2>/dev/null); if [ -z "$p" ]; then echo alive; elif ! kill -0 "$p" 2>/dev/null; then echo gone; `+
+		`else s=$(sed -n 's/^State:[[:space:]]*//p' /proc/"$p"/status 2>/dev/null || ps -o stat= -p "$p" 2>/dev/null); `+
+		`case $s in Z* | X*) echo gone ;; *) echo alive ;; esac; fi`)
 	return strings.TrimSpace(out) == "gone"
 }
 
