@@ -154,6 +154,14 @@ func TestWsLiveBlockIsXbins(t *testing.T) {
 			}
 		}
 	}
+	// never stored: the transcript holds the messages as they were, so a
+	// conversation from before the block moved continues as it is
+	stored, _ := fx.ag.db.messages(s.Run, false)
+	for _, m := range stored {
+		if strings.Contains(m.Content, "# This session\nSession ") {
+			t.Fatalf("a stored %s message holds the live block:\n%s", m.Role, m.Content)
+		}
+	}
 	got := liveOf(calls[1])
 	if got != now {
 		t.Fatalf("the live block isn't the profile's block, word for word:\n%s\n--- want\n%s", got, now)
