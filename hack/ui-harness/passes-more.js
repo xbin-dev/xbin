@@ -116,6 +116,7 @@ function register(P) {
   P.agentKept = require('./passes/agentkept').agentKept; // the Agent tab scrolls a long xbin Agent session back to its first message from the session's kept log (a ring of a few dozen events: the smallring profile) — in steps, the anchor still; pages held back drawn as the grey loading row and landing without a jump by the wheel, the keyboard, the scrollbar's thumb, a fling; load all; 430 px by touch
   P.wsScreens = require('./passes/wsscreens').wsScreens; // D362, D363: a workspace agent's screen lines — the review's lines and outlines, one Apply, the screen shown and measured, a phone screen, an org's, an older page, the switch off, the stale saves
   P.agentGroup = require('./passes/agentgroup').agentGroup; // several waiting requests as ONE approval in the Agent tab (chat kit KIT 9; the scripted agent's permset: unisolated)
+  P.dockGroup = require('./passes/dockgroup').dockGroup; // the workspace agent's tile calls as ONE approval in the dock's foot (bx-agent-group), filed by the real holder on the scripted model: held and warned lines, Allow armed late, a late arrival, the tile choice's second step and xbind's sweep, Allow's exact lines, 430 px (HARNESS_ISOLATE=1)
 }
 
 module.exports = { register };

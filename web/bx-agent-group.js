@@ -217,7 +217,7 @@ export class BxAgentGroup extends LitElement {
     return html`<div class="in" data-wider>
         <h2 id="h" tabindex="-1">${shown(words.heading)}</h2>
         <div class="banner warn"><bx-icon name="warning"></bx-icon><span>${shown(words.means)}</span></div>
-        <p class="small">It allows the ${w.count} waiting here too.</p>
+        <p class="small">It also allows the ${w.count - 1} other ${w.count - 1 === 1 ? 'request' : 'requests'} for this tile waiting here.</p>
         <div class="dur" role="radiogroup" aria-label="For how long">${DURATIONS.map((d) => html`<label><input type="radio" name="dur" .checked=${w.duration === d.id}
           @change=${() => { this._wider = { ...w, duration: d.id }; }}> ${d.label}</label>`)}</div>
         <p class="small muted">${words.ends}</p>
