@@ -67,6 +67,12 @@ type Tracker struct {
 	tiles  map[string]*tileHold
 	drove  map[string]drive // a tile's last drive by the tracker itself (covered)
 	closed chan struct{}    // Follow's end (Close)
+
+	// what Activity reads: releases and events decided under the lock and
+	// not yet driven, and a count of every change of a hold, event and
+	// release
+	inflight int
+	seq      uint64
 }
 
 // drive is when the tracker itself last drove a tile's saves — a release,
@@ -195,7 +201,7 @@ func (t *Tracker) Hold(tile, id, ref string, on bool) {
 	t.changedLocked(tile, th)
 	t.mu.Unlock()
 	if release {
-		t.Release(tile, w)
+		t.released(tile, w)
 	}
 }
 
@@ -300,15 +306,16 @@ func (t *Tracker) Recheck() {
 		if !on && !th.w.empty() {
 			w := th.w.take()
 			t.droveLocked(tile, time.Now(), w.Restart)
-			out = append(out, rel{tile, w})
+			if t.Release != nil {
+				t.inflight++ // until released
+				out = append(out, rel{tile, w})
+			}
 		}
 		t.changedLocked(tile, th)
 	}
 	t.mu.Unlock()
 	for _, r := range out {
-		if t.Release != nil {
-			t.Release(r.tile, r.w)
-		}
+		t.released(r.tile, r.w)
 	}
 }
 
@@ -495,7 +502,7 @@ func (t *Tracker) fly(tile string, th *tileHold, f *flight, w withheld) {
 	t.mu.Unlock()
 	close(f.done)
 	if release {
-		t.Release(tile, rw)
+		t.released(tile, rw)
 	}
 }
 
@@ -532,12 +539,50 @@ func (t *Tracker) releaseLocked(tile string, th *tileHold) (Withheld, bool) {
 	}
 	w := th.w.take()
 	t.droveLocked(tile, time.Now(), w.Restart) // before Release reads anything
+	t.inflight++                               // until released
 	return w, true
+}
+
+// released drives a release decided under the lock (releaseLocked, Recheck:
+// counted in inflight there) and counts it done.
+func (t *Tracker) released(tile string, w Withheld) {
+	defer t.done()
+	t.Release(tile, w)
+}
+
+// done counts a release or an event decided under the lock as driven.
+func (t *Tracker) done() {
+	t.mu.Lock()
+	t.inflight--
+	t.seq++
+	t.mu.Unlock()
+}
+
+// Activity reports whether the tracker has something left to do — a hold
+// event waiting out its coalescing delay or being published, a build now
+// running, a release being driven — and a count that moves with every
+// change of a hold, every event and every release: two reads with the same
+// count, not busy, saw nothing happen in between. For tests (internal/boot's
+// settle).
+func (t *Tracker) Activity() (busy bool, seq uint64) {
+	if t == nil {
+		return false, 0
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	busy = t.inflight > 0
+	for _, th := range t.tiles {
+		if th.timer != nil || th.flight != nil {
+			busy = true
+		}
+	}
+	return busy, t.seq
 }
 
 // changedLocked schedules tile's event (coalesced), and drops an entry that
 // holds nothing any more once its last state was published.
 func (t *Tracker) changedLocked(tile string, th *tileHold) {
+	t.seq++
 	if t.Publish == nil {
 		t.gcLocked(tile, th)
 		return
@@ -561,10 +606,15 @@ func (t *Tracker) flush(tile string) {
 	changed := now != th.pub
 	th.pub = now
 	t.gcLocked(tile, th)
+	if changed {
+		t.inflight++ // until it is published (Activity)
+	}
+	t.seq++
 	t.mu.Unlock()
 	if changed {
 		t.Publish(events.Event{Type: EventType, Component: tile,
 			Data: Event{Held: now.held, Changed: now.changed, Sessions: now.sessions, Building: now.building, tile: tile}})
+		t.done()
 	}
 }
 

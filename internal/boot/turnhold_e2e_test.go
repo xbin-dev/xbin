@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,7 +29,11 @@ import (
 // agent (hack/fakeacp, the provider "fake"); saves are real files the agent
 // writes from its terminal, or a person writes in the tile. Each case has a
 // tile of its own: a python backend that answers the marker it read at its
-// start, or a static tile.
+// start, or a static tile. The cases run at once on the one daemon, but for
+// three that touch what every case shares — the agent's command (t.Setenv),
+// the workspace setting, the watcher's batches — which run first, alone.
+// Nothing waits for a time: a negative is counted after settle
+// (settle_e2e_test.go), a step lasts until its gate opens.
 func TestTurnHoldEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace and runs coding-agent sessions")
@@ -38,34 +43,63 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 	}
 	x := bootHold(t)
 
+	// The saves are a turn's steps, each its own batch: a step waits on its
+	// gate until the test saw its save held (and, for the last, the hold
+	// event that says so), where a fixed sleep stood before.
 	t.Run("three saves build once at the turn's end", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-three"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
 		id := x.open(t, tile, "yolo")
-		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; sleep 0.7 ||| printf a > a.txt; sleep 0.7 ||| printf b > b.txt; sleep 2")
+		g1, g2, g3 := x.gate(t), x.gate(t), x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; "+g1.wait+" ||| printf a > a.txt; "+g2.wait+" ||| printf b > b.txt; "+g3.wait)
+		x.waitHold(t, tile, 1)
+		g1.open(t)
+		x.waitHold(t, tile, 2)
+		g2.open(t)
+		x.waitFor(t, "a hold event that says three files wait", func() bool { return x.heldWith(mark, tile, 3) })
+		g3.open(t)
 		x.turnEnds(t, id, 1)
 		x.served(t, tile, "v1")
-		x.quiet()
+		x.settle(t)
 		if n, r := x.count(mark, "build-start", tile), x.count(mark, "reload", tile); n != 1 || r != 1 {
 			t.Fatalf("%d builds and %d reloads for a turn that saved three times, want one each", n, r)
-		}
-		if !x.heldWith(mark, tile, 3) {
-			t.Errorf("no hold event said three files waited: %v", x.holds(mark, tile))
 		}
 	})
 
 	// The watcher hands a save over only after its debounce: one made as the
-	// turn ends arrives after the release, which already read it.
+	// turn ends arrives after the release, which already read it. The case
+	// is made exact: the last save is taken in by the watcher before the
+	// turn ends (a watcher that read it only after the release would make it
+	// a later save, which builds again: turnhold.covered), and its batch is
+	// handed over only after the release (watch.Watcher.Hold) — on a busy
+	// machine the debounce could otherwise run out first, and the save be
+	// held, never reaching what this case is about. Alone, not beside the
+	// others: a batch is judged by its last change (watch.Event.Last), and
+	// another tile's save after the release, in the same batch, makes this
+	// one's a later batch, which builds again.
 	t.Run("a save in the turn's last moment is not built a second time", func(t *testing.T) {
 		const tile = "apps/h-late"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
 		id := x.open(t, tile, "yolo")
-		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; sleep 1 ||| printf late > late.txt")
+		g1, g2 := x.gate(t), x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; "+g1.wait+" ||| printf late > late.txt; "+g2.wait)
+		x.waitHold(t, tile, 1) // the first save is held before the last one comes
+		letGo := x.st.watcher.Hold()
+		t.Cleanup(letGo)
+		g1.open(t)
+		x.waitFor(t, "the last save", func() bool {
+			_, err := os.Stat(filepath.Join(x.ws, tile, "late.txt"))
+			return err == nil
+		})
+		x.taken(t) // the watcher has it, its batch kept back
+		g2.open(t)
 		x.turnEnds(t, id, 1)
+		letGo()
 		x.served(t, tile, "v1")
-		x.quiet()
+		x.settle(t) // the late save's batch, after the release, routed
 		if n, r := x.count(mark, "build-start", tile), x.count(mark, "reload", tile); n != 1 || r != 1 {
 			t.Fatalf("%d builds and %d reloads for a turn whose last save came as it ended, want one each", n, r)
 		}
@@ -75,6 +109,7 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 	})
 
 	t.Run("a turn whose only save comes as it ends still builds", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-only-late"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
@@ -82,26 +117,31 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt")
 		x.turnEnds(t, id, 1)
 		x.served(t, tile, "v1")
-		x.quiet()
+		x.settle(t)
 		if n, r := x.count(mark, "build-start", tile), x.count(mark, "reload", tile); n != 1 || r != 1 {
 			t.Fatalf("%d builds and %d reloads for a turn that saved once as it ended, want one each", n, r)
 		}
 	})
 
 	t.Run("a queued follow-up keeps the tile held", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-queue"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
 		id := x.open(t, tile, "yolo")
-		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; sleep 2")
+		g1, g2 := x.gate(t), x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; "+g1.wait)
 		x.waitHold(t, tile, 1)
-		res, err := x.st.Term.AgentQueue(context.Background(), id, agent.Prompt{Text: "fakeacp-steps: printf v2 > marker.txt; sleep 1.5"}, false)
+		res, err := x.st.Term.AgentQueue(context.Background(), id, agent.Prompt{Text: "fakeacp-steps: printf v2 > marker.txt; " + g2.wait}, false)
 		if err != nil || res.Outcome != term.QueueHeld {
 			t.Fatalf("the follow-up: %+v %v", res, err)
 		}
+		g1.open(t)
+		x.onDisk(t, tile, "marker.txt", "v2") // the second turn's save, routed while it runs
+		g2.open(t)
 		x.turnEnds(t, id, 2)
 		x.served(t, tile, "v2")
-		x.quiet()
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 1 {
 			t.Fatalf("%d builds for two turns back to back, want one at the second's end", n)
 		}
@@ -112,6 +152,7 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 	})
 
 	t.Run("a person's save mid-turn, and a cancelled turn releases", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-cancel"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
@@ -128,22 +169,26 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 		}
 		x.turnEnds(t, id, 1)
 		x.served(t, tile, "v1")
-		x.quiet()
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 1 {
 			t.Fatalf("%d builds after the cancel, want 1", n)
 		}
 	})
 
 	t.Run("a crashed agent releases", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-crash"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
 		id := x.open(t, tile, "yolo")
 		// the second step kills the agent host: no turn.end ever comes
-		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; sleep 1 ||| kill -9 $PPID")
+		g := x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; "+g.wait+" ||| kill -9 $PPID")
+		x.waitHold(t, tile, 1) // the save is held before the crash
+		g.open(t)
 		x.waitFor(t, "the session's end", func() bool { _, ok := x.st.Term.Info(id); return !ok })
 		x.served(t, tile, "v1")
-		x.quiet()
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 1 {
 			t.Fatalf("%d builds after the crash, want 1", n)
 		}
@@ -161,32 +206,39 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 		x.prompt(t, id, "detach")
 		x.says(t, id, "waiting for a steer")
 		mark := x.mark()
-		res, err := x.st.Term.AgentQueue(context.Background(), id, agent.Prompt{Text: "fakeacp-steps: printf v1 > marker.txt; sleep 1"}, false)
+		g := x.gate(t)
+		res, err := x.st.Term.AgentQueue(context.Background(), id, agent.Prompt{Text: "fakeacp-steps: printf v1 > marker.txt; " + g.wait}, false)
 		if err != nil || res.Outcome != term.QueueSteered {
 			t.Fatalf("the steer: %+v %v", res, err)
 		}
 		x.waitHold(t, tile, 1) // the agent's own turn saved: held
+		g.open(t)
 		x.waitFor(t, "the detached turn's end", func() bool { return x.detachedEnd(mark, id) })
 		x.served(t, tile, "v1")
-		x.quiet()
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 1 {
 			t.Fatalf("%d builds for the agent's own turn, want 1", n)
 		}
 	})
 
 	t.Run("a permission request releases, the answer holds again", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-perm"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
 		id := x.open(t, tile, "ask")
-		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; sleep 1 ||| printf v2 > marker.txt; sleep 2")
+		g1, g2 := x.gate(t), x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; "+g1.wait+" ||| printf v2 > marker.txt; "+g2.wait)
 		pid := x.permission(t, mark, id, 1)
 		if err := x.st.Term.AgentPermit(id, pid, "", agent.AllowOnce, "test"); err != nil {
 			t.Fatal(err)
 		}
-		// step 1 saved while running; the second request lets go: one build
+		x.waitHold(t, tile, 1) // running: step 1's save is held
+		g1.open(t)
+		// the second request lets go: one build
 		pid = x.permission(t, mark, id, 2)
 		x.served(t, tile, "v1")
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 1 {
 			t.Fatalf("%d builds once the agent waited for its person, want 1", n)
 		}
@@ -194,15 +246,17 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 		x.waitHold(t, tile, 1) // running again: step 2's save is held
+		g2.open(t)
 		x.turnEnds(t, id, 1)
 		x.served(t, tile, "v2")
-		x.quiet()
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 2 {
 			t.Fatalf("%d builds, want 2 (at the request, at the turn's end)", n)
 		}
 	})
 
 	t.Run("two sessions on one tile", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-two"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
@@ -217,9 +271,9 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 		x.turnEnds(t, a, 1)
-		x.quiet()
-		if n := x.count(mark, "build-start", tile); n != 0 {
-			t.Fatalf("built while the other session works (%d)", n)
+		x.settle(t)
+		if n, r := x.count(mark, "build-start", tile), x.count(mark, "reload", tile); n+r != 0 {
+			t.Fatalf("built %d and reloaded %d times while the other session works", n, r)
 		}
 		if st := x.st.turnHold.StatusOf(tile); !st.Held || st.Sessions != 1 || st.Changed != 1 {
 			t.Fatalf("one session left: %+v", st)
@@ -229,13 +283,14 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 		}
 		x.turnEnds(t, b, 1)
 		x.served(t, tile, "v1")
-		x.quiet()
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 1 {
 			t.Fatalf("%d builds after the last session stopped, want 1", n)
 		}
 	})
 
 	t.Run("a tile a person paused is untouched", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-paused"
 		x.staticTile(t, tile, "p0")
 		if code, body := x.post(t, "/api/xbin/deployments/live-reload/pause", map[string]any{"tile": tile}); code != 200 {
@@ -243,9 +298,12 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 		}
 		mark := x.mark()
 		id := x.open(t, tile, "yolo")
-		x.prompt(t, id, "fakeacp-steps: printf p1 > index.html; sleep 1.5")
+		g := x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf p1 > index.html; "+g.wait)
+		x.onDisk(t, tile, "index.html", "p1") // the save routed while the turn runs
+		g.open(t)
 		x.turnEnds(t, id, 1)
-		x.quiet()
+		x.settle(t)
 		if r := x.count(mark, "reload", tile); r != 0 {
 			t.Fatalf("a paused tile reloaded %d times", r)
 		}
@@ -260,41 +318,50 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 	})
 
 	t.Run("a frontend-only tile reloads once", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-static"
 		x.staticTile(t, tile, "s0")
 		mark := x.mark()
 		id := x.open(t, tile, "yolo")
-		x.prompt(t, id, "fakeacp-steps: printf s1 > index.html; sleep 0.7 ||| printf s2 > other.html; sleep 2")
+		g1, g2 := x.gate(t), x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf s1 > index.html; "+g1.wait+" ||| printf s2 > other.html; "+g2.wait)
+		x.waitHold(t, tile, 1)
+		g1.open(t)
+		x.waitFor(t, "a hold event that says two files wait", func() bool { return x.heldWith(mark, tile, 2) })
+		g2.open(t)
 		x.turnEnds(t, id, 1)
 		x.waitFor(t, "the reload", func() bool { return x.count(mark, "reload", tile) == 1 })
-		x.quiet()
+		x.settle(t)
 		if r, n := x.count(mark, "reload", tile), x.count(mark, "build-start", tile); r != 1 || n != 0 {
 			t.Fatalf("%d reloads and %d builds for a frontend-only tile, want one reload", r, n)
-		}
-		if !x.heldWith(mark, tile, 2) {
-			t.Errorf("no hold event said two files waited: %v", x.holds(mark, tile))
 		}
 	})
 
 	t.Run("the agent's own call gets its new code first", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-first"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
 		id := x.open(t, tile, "yolo")
 		call := `curl -s -D - -H "Authorization: Bearer $XBIN_TOKEN" "$XBIN_URL/api/` + tile + `/"`
-		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; sleep 1 ||| "+call)
+		g1, g2 := x.gate(t), x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; "+g1.wait+" ||| "+call)
+		x.waitHold(t, tile, 1) // the save waits when the call comes
+		g1.open(t)
 		x.turnEnds(t, id, 1)
 		out := x.said(id)
 		if !strings.Contains(out, "X-Xbin-Build: ok; gen=") || !strings.HasSuffix(strings.TrimSpace(out), "v1") {
 			t.Fatalf("the agent's call answered:\n%s", out)
 		}
-		x.quiet()
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 1 {
 			t.Fatalf("%d builds: build first, and nothing left at the turn's end (want 1)", n)
 		}
 		// a build that fails: the agent hears why, and the generation before it answers
 		mark = x.mark()
-		x.prompt(t, id, "fakeacp-steps: printf 'this is not python' > backend/server.py; sleep 1 ||| "+call)
+		x.prompt(t, id, "fakeacp-steps: printf 'this is not python' > backend/server.py; "+g2.wait+" ||| "+call)
+		x.waitHold(t, tile, 1)
+		g2.open(t)
 		x.turnEnds(t, id, 2)
 		out = x.said(id)
 		if !strings.Contains(out, "X-Xbin-Build: failed; phase=start") || !strings.Contains(out, "X-Xbin-Build-Error: ") || !strings.HasSuffix(strings.TrimSpace(out), "v1") {
@@ -331,13 +398,14 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 		x.turnEnds(t, id, 1)
-		x.quiet()
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 2 {
 			t.Fatalf("%d builds, want 2 (the waiting save at the switch, the next save at once)", n)
 		}
 	})
 
 	t.Run("build now: the route, held or not", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-now"
 		x.pyTile(t, tile, "v0")
 		id := x.open(t, tile, "yolo")
@@ -398,14 +466,16 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 
 // holdE2E is a booted xbind and what the test saw of it.
 type holdE2E struct {
-	t    *testing.T
-	st   *State
-	ws   string
-	base string
-	fake string
+	t     *testing.T
+	st    *State
+	ws    string
+	base  string
+	fake  string
+	gates string // the scripted steps' gates (settle_e2e_test.go), outside the workspace
 
-	mu  sync.Mutex
-	evs []events.Event
+	mu   sync.Mutex
+	evs  []events.Event
+	lost bool // the hub dropped the subscriber before the test ended: evs is not every event
 }
 
 const pyServer = `import os, signal, threading
@@ -450,7 +520,7 @@ func bootHold(t *testing.T) *holdE2E {
 			t.Fatalf("build %s: %v\n%s", b[1], err, out)
 		}
 	}
-	x := &holdE2E{t: t, fake: filepath.Join(bin, "fakeacp")}
+	x := &holdE2E{t: t, fake: filepath.Join(bin, "fakeacp"), gates: t.TempDir()}
 	t.Setenv(agent.FakeEnv, x.fake)
 	x.ws = testWS(t)
 	if err := InitWorkspace(x.ws); err != nil {
@@ -467,10 +537,11 @@ func bootHold(t *testing.T) *holdE2E {
 		t.Fatal(err)
 	}
 	x.st, x.base = st, "http://"+ln.Addr().String()
-	// what the cases read: the runner's and the hold's events, the agents' turn ends, statuses, words and requests
+	// what the cases read: the runner's and the hold's events, the agents' turn ends, statuses, words and requests,
+	// and settle's own (settle_e2e_test.go)
 	ch, unsub := st.Hub.Subscribe(func(e events.Event) bool {
 		switch e.Type {
-		case "reload", "build-start", "build-ok", "build-error", turnhold.EventType:
+		case "reload", "build-start", "build-ok", "build-error", turnhold.EventType, settleEvent:
 			return true
 		case "session":
 			se, ok := e.Data.(term.SessionEvent)
@@ -478,12 +549,16 @@ func bootHold(t *testing.T) *holdE2E {
 		}
 		return false
 	})
+	var stopping atomic.Bool
 	go func() {
 		for e := range ch {
 			x.mu.Lock()
 			x.evs = append(x.evs, e)
 			x.mu.Unlock()
 		}
+		x.mu.Lock()
+		x.lost = !stopping.Load()
+		x.mu.Unlock()
 	}()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -496,6 +571,7 @@ func bootHold(t *testing.T) *holdE2E {
 		case <-time.After(60 * time.Second):
 			t.Error("the daemon did not stop")
 		}
+		stopping.Store(true)
 		unsub()
 	})
 	x.waitFor(t, "the daemon to answer", func() bool {
@@ -528,7 +604,7 @@ func (x *holdE2E) pyTile(t *testing.T, tile, marker string) {
 	x.write(t, tile, "xbin.json", `{"runtime":"python"}`)
 	x.waitFor(t, tile+" to be registered", func() bool { _, ok := x.st.Reg.Component(tile); return ok })
 	x.served(t, tile, marker)
-	x.quiet()
+	x.settle(t) // what making it started (a batch after the first build, its rebuild) is over before a case marks
 }
 
 // staticTile makes a frontend-only tile.
@@ -537,7 +613,7 @@ func (x *holdE2E) staticTile(t *testing.T, tile, body string) {
 	x.write(t, tile, "index.html", body)
 	x.write(t, tile, "xbin.json", `{"runtime":"static"}`)
 	x.waitFor(t, tile+" to be registered", func() bool { _, ok := x.st.Reg.Component(tile); return ok })
-	x.quiet()
+	x.settle(t)
 }
 
 // served waits until tile's backend answers want.
@@ -762,10 +838,6 @@ func (x *holdE2E) waitHold(t *testing.T, tile string, n int) {
 		return st.Held && st.Changed >= n
 	})
 }
-
-// quiet lets what a batch or a release started settle: the watcher's
-// debounce, a build, its events.
-func (x *holdE2E) quiet() { time.Sleep(1500 * time.Millisecond) }
 
 func (x *holdE2E) poll(d time.Duration, cond func() bool) bool {
 	deadline := time.Now().Add(d)

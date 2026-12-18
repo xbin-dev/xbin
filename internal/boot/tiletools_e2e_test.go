@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +23,8 @@ import (
 // backend's log, build now with each outcome and a second call that joins,
 // the held state during another session's turn, a deployment's whole life
 // on a static tile (isolation is off here; test/isolated runs backends'),
-// and a call its client cancels stopping at the daemon.
+// and a call its client cancels stopping at the daemon. The cases run at
+// once, each on a tile of its own.
 func TestTileToolsEndToEnd(t *testing.T) {
 	if testing.Short() {
 		t.Skip("boots a workspace and runs coding-agent sessions")
@@ -45,6 +47,7 @@ func TestTileToolsEndToEnd(t *testing.T) {
 		}})
 
 	t.Run("status, the log, build now", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/tt-py"
 		x.pyTile(t, tile, "v0")
 		id := x.openNet(t, tile, "none")
@@ -59,7 +62,7 @@ func TestTileToolsEndToEnd(t *testing.T) {
 			t.Fatalf("tile_logs: %q", text)
 		}
 		x.write(t, tile, "marker.txt", "v1")
-		x.quiet()
+		x.settle(t)
 		if text := x.door(t, id, "tile_build", `{}`); !strings.Contains(text, "| tile_build: Built and reloaded apps/tt-py: generation") || !strings.Contains(text, "started v1") {
 			t.Fatalf("tile_build: %q", text)
 		}
@@ -67,6 +70,7 @@ func TestTileToolsEndToEnd(t *testing.T) {
 	})
 
 	t.Run("build failures, a frontend-only tile", func(t *testing.T) {
+		t.Parallel()
 		const broken, crash, page = "apps/tt-broken", "apps/tt-crash", "apps/tt-page"
 		x.write(t, broken, "backend/README.txt", "no server.js: the build fails\n")
 		x.write(t, broken, "xbin.json", `{"runtime":"node"}`)
@@ -76,7 +80,7 @@ func TestTileToolsEndToEnd(t *testing.T) {
 		for _, tl := range []string{broken, crash} {
 			x.waitFor(t, tl+" to be registered", func() bool { _, ok := x.st.Reg.Component(tl); return ok })
 		}
-		x.quiet()
+		x.settle(t)
 		if text := x.door(t, x.openNet(t, broken, "none"), "tile_build", `{}`); !strings.Contains(text, "| tile_build: error The build of apps/tt-broken failed (phase build)") {
 			t.Fatalf("a build failure: %q", text)
 		}
@@ -89,13 +93,19 @@ func TestTileToolsEndToEnd(t *testing.T) {
 		}
 	})
 
+	// The backend's start waits on a gate the test opens once the first call
+	// ran out of its wait: the build is still running then, whatever the
+	// machine's speed; the call's one-second wait itself is the product's,
+	// real time.
 	t.Run("a slow build, and a second call joins it", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/tt-slow"
-		x.write(t, tile, "backend/server.py", "import time\ntime.sleep(4)\n"+pyServer)
+		g := x.gate(t)
+		x.write(t, tile, "backend/server.py", "import os, time\nwhile not os.path.exists("+strconv.Quote(g.path)+"):\n    time.sleep(0.01)\n"+pyServer)
 		x.write(t, tile, "marker.txt", "s0")
 		x.write(t, tile, "xbin.json", `{"runtime":"python"}`)
 		x.waitFor(t, tile+" to be registered", func() bool { _, ok := x.st.Reg.Component(tile); return ok })
-		x.quiet()
+		x.settle(t)
 		id := x.openNet(t, tile, "none")
 		mark := x.mark()
 		start := time.Now()
@@ -103,20 +113,24 @@ func TestTileToolsEndToEnd(t *testing.T) {
 		if !strings.Contains(text, "| tile_build: A build of apps/tt-slow is still building") || time.Since(start) > 30*time.Second {
 			t.Fatalf("the first call: %q after %v", text, time.Since(start))
 		}
+		g.open(t)
 		text = x.door(t, id, "tile_build", `{"wait_seconds":30}`)
 		if !strings.Contains(text, "Joined a build of apps/tt-slow") || !strings.Contains(text, "generation 1 serves now") {
 			t.Fatalf("the second call: %q", text)
 		}
+		x.settle(t)
 		if n := x.count(mark, "build-start", tile); n != 1 {
 			t.Fatalf("%d builds for two calls, want 1", n)
 		}
 	})
 
 	t.Run("the held state during another session's turn", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/tt-held"
 		x.pyTile(t, tile, "h0")
 		a, b := x.openNet(t, tile, "none"), x.openNet(t, tile, "none")
-		x.prompt(t, a, "fakeacp-steps: printf h1 > marker.txt; sleep 8")
+		g := x.gate(t) // a's turn lasts until b is done
+		x.prompt(t, a, "fakeacp-steps: printf h1 > marker.txt; "+g.wait)
 		x.waitHold(t, tile, 1)
 		text := x.door(t, b, "tile_status", `{}`)
 		if !strings.Contains(text, "Saves are held while you work: nothing rebuilt yet, 1 file(s) changed (marker.txt). tile_build builds them now") ||
@@ -128,10 +142,12 @@ func TestTileToolsEndToEnd(t *testing.T) {
 			t.Fatalf("a build while held: %q", text)
 		}
 		x.served(t, tile, "h1")
+		g.open(t)
 		x.turnEnds(t, a, 1)
 	})
 
 	t.Run("a deployment's life", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/tt-dep"
 		x.staticTile(t, tile, "<!doctype html><title>v0</title>")
 		id := x.openNet(t, tile, "none")
@@ -149,7 +165,7 @@ func TestTileToolsEndToEnd(t *testing.T) {
 		want("tile_build", `{}`, "| tile_build: error ", "assigned a branch", "Instead: check out that branch")
 		want("tile_deployment", `{"action":"branch","name":"dev","clear":true}`, "dev requires no branch now")
 		x.write(t, tile, "index.html", "<!doctype html><title>v1</title>")
-		x.quiet()
+		x.settle(t)
 		want("tile_build", `{}`, "| tile_build: apps/tt-dep+dev has no backend: nothing to build, and its pages reloaded.")
 		want("tile_status", `{}`, "Saves reach dev only (live reload follows it)", "<- saves go here")
 		// a deploy onto the deployment saves reach pauses live reload, and says so
@@ -163,7 +179,9 @@ func TestTileToolsEndToEnd(t *testing.T) {
 	})
 
 	t.Run("a call its client cancels stops at the daemon", func(t *testing.T) {
-		const tile = "apps/tt-page"
+		t.Parallel()
+		const tile = "apps/tt-cancel" // its own: the failures' case makes apps/tt-page meanwhile
+		x.staticTile(t, tile, "<!doctype html><title>cancel</title>")
 		id := x.openNet(t, tile, "none")
 		text := x.doorPrompt(t, id, "mcp-cancel 500 slow {}")
 		if !strings.Contains(text, "| slow: cancelled (no answer)") {

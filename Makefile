@@ -212,11 +212,15 @@ sealed:
 # own modules, go.work), as hack/check runs them: several processes at once,
 # a long package's tests split into parts, built with -tags xbin_cheapkdf
 # (the unit tests' cheap password hashing). CI's shards (SHARD=i/N) run
-# plain go test over hack/testshard's split.
+# plain go test over hack/testshard's split. The short loop narrows it, run
+# the same way: PKGS='./internal/broker/ …' (package patterns; one that
+# names nothing fails), RUN=<go test -run regexp>, TESTFLAGS='-count=20
+# -race' (-count -race -cpu -timeout -short -failfast -shuffle -parallel).
 test:
 ifeq ($(SHARD),)
-	@go run ./hack/check -name test test
+	@go run ./hack/check -name test $(if $(PKGS),-pkgs '$(PKGS)') $(if $(RUN),-run '$(RUN)') $(if $(TESTFLAGS),-testflags '$(TESTFLAGS)') test
 else
+	@$(if $(PKGS)$(RUN)$(TESTFLAGS),echo 'SHARD runs a CI shard whole: PKGS/RUN/TESTFLAGS narrow make test without it' >&2; exit 2;)
 	@go run ./hack/testshard unit -shard $(SHARD)
 endif
 
@@ -327,6 +331,7 @@ fmt:
 GUARDS := fmt-check vet js-check js-test native-check theme-check shellcheck actionlint pins-offline large-files website-guard
 guards: $(GUARDS)
 check:
+	@$(if $(PKGS)$(RUN)$(TESTFLAGS),echo 'make check runs everything (the definition of done): PKGS/RUN/TESTFLAGS narrow make test' >&2; exit 2;)
 	@go run ./hack/check $(if $(CHANGED),-changed $(CHANGED)) $(GUARDS) test
 
 # Unit tests for pure frontend modules (node's built-in runner, no deps):

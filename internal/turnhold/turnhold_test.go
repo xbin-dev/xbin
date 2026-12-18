@@ -658,3 +658,69 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+// Activity is busy while a hold event waits out its delay, while a release
+// is being driven and while a build now runs; each of those moves its
+// count, and none is left once they are done (internal/boot's settle).
+func TestActivity(t *testing.T) {
+	r := newRig()
+	tr := r.t
+	var mu sync.Mutex
+	var published []events.Event
+	tr.Delay = 5 * time.Millisecond
+	tr.Publish = func(e events.Event) { mu.Lock(); published = append(published, e); mu.Unlock() }
+	idle := func(what string) uint64 {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+			busy, seq := tr.Activity()
+			if !busy {
+				return seq
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("still busy: %s", what)
+			}
+		}
+	}
+	seq0 := idle("a new tracker")
+	tr.Hold("apps/x", "s1", "r1", true)
+	if busy, _ := tr.Activity(); !busy {
+		t.Fatal("a hold whose event waits is not busy")
+	}
+	seq1 := idle("the hold's event")
+	mu.Lock()
+	n := len(published)
+	mu.Unlock()
+	if n != 1 || seq1 == seq0 {
+		t.Fatalf("%d events, seq %d → %d", n, seq0, seq1)
+	}
+	// a release being driven
+	tr.Withhold("apps/x", true, later(), paths("a.go"))
+	idle("the withheld save's event")
+	in, out := make(chan struct{}), make(chan struct{})
+	tr.Release = func(string, Withheld) { close(in); <-out }
+	go tr.Hold("apps/x", "s1", "r1", false)
+	<-in
+	if busy, _ := tr.Activity(); !busy {
+		t.Fatal("a release being driven is not busy")
+	}
+	close(out)
+	seq2 := idle("the release")
+	// a build now
+	r.mu.Lock()
+	r.gate = make(chan struct{})
+	gate := r.gate
+	r.mu.Unlock()
+	done := make(chan struct{})
+	go func() { defer close(done); _, _ = tr.BuildNow(context.Background(), "apps/y") }()
+	for r.builds.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if busy, _ := tr.Activity(); !busy {
+		t.Fatal("a build now is not busy")
+	}
+	close(gate)
+	<-done
+	if seq3 := idle("the build now"); seq3 == seq2 {
+		t.Error("a build now moved no count")
+	}
+}

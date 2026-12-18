@@ -51,10 +51,22 @@ check: green` only when everything passed (`>> make check: FAILED: …`
 names what didn't). `CHANGED=rev` narrows gofmt to the changed Go files,
 vet to the changed packages and their importers, shellcheck to whether a
 script changed; every other guard runs whole, and everything when go.mod,
-the Makefile or hack/check changed. On this repo's 192-thread machine a
-warm `make check` takes ~13 s, a no-change one ~8 s (the floor: one test
-that waits out ten 0.7 s windows, `internal/server`
-`TestEventBytesZeroState`, and js-test's longest files).
+the Makefile or hack/check changed. `make test PKGS='./internal/broker/ …'
+[RUN=<regexp>] [TESTFLAGS='-count=20 -race']` is the short loop: those
+packages' tests (of them, the top-level ones RUN's first level matches,
+dealt into parts by their times; its deeper levels narrow each part's
+subtests) run exactly as the check runs them; the first line says what was
+chosen, a pattern that names no package `make test` runs or a RUN that picks
+no test fails, and TESTFLAGS takes -count -race -cpu -timeout -short
+-failfast -shuffle -parallel (times measured under -race, -cpu or -short
+don't go into the store); `make check` refuses them. A checkout's first run
+takes the times and splits of the newest store beside its own in
+`~/.cache/xbin-dev/check/` (one file per checkout: no walk), so a new
+worktree splits by real times at once. On this repo's 192-thread machine
+`make check` with every test run again (`GOFLAGS=-count=1`) takes ~31 s:
+the js-test guard (~31 s) is the floor; the unit tests take 23–29 s, their
+longest processes `internal/term`'s parts (sessions killed while starting
+wait out 5 s each) and `internal/boot`'s with `TestTurnHoldEndToEnd`.
 
 **A machine that runs everything.** Much of `make integration` skips
 quietly where the machine lacks something (a delegated cgroup, KVM, sub-uid
@@ -732,6 +744,20 @@ signals and the exit code; everything else is `boot.Run(ctx, cfg)`.
 - **`ResolveVaultMode`** is the one pure decision (passphrase → env
   unseal; `--insecure-vault`/`--no-auth` → plaintext; `--dev` → dev key;
   else sealed or locked), table-tested.
+- **An end-to-end test waits for the daemon, never for time.** The
+  in-process rig of the hold and tile-tool tests (`turnhold_e2e_test.go`,
+  `settle_e2e_test.go`) has `settle`: a barrier through the watcher's
+  event queue (`watch.Watcher.Sync`), then nothing under way and no step
+  counted across it in the watcher, the hold tracker and the runner
+  (their `Activity`), then a hub event the rig must receive. A count of
+  reloads or builds after it is a proof that none came: whatever a broken
+  hold would have driven has happened and been seen. A scripted step that
+  must last ("the turn runs while…") waits on a `gate` the test opens once
+  it saw what the step stood for. Cases share the daemon and run at once
+  on tiles of their own; one that touches what all share (the process's
+  environment, a workspace setting, the watcher's batches) runs alone,
+  first. What stays real time is a product timer under test (the door's
+  `wait_seconds`, the detached turn's 5 s quiet).
 
 ## Server helpers and durable writes
 

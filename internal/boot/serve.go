@@ -309,6 +309,7 @@ func watchLoop(w *watch.Watcher, reg *registry.Registry, hub *events.Hub, run *r
 		reg.NoteSaved(slices.Collect(maps.Keys(reload)), saved) // the admin console's "last change" (D323)
 		routeBatch(reload, restart, dp, hub, func(c *registry.Component, dep string) { run.ChangedSaved(c, dep, saved) }, heldBatch(hold, reg, ev.Paths, saved))
 		run.WakeAlwaysOn() // a new tile, or the flag added
+		w.Handled()        // what the watcher's Activity counts (the end-to-end tests' settle)
 	}
 }
 
