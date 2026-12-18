@@ -1189,9 +1189,9 @@ its first seq (0 when none), `truncated` the oldest page, and events before
 it are not there — `truncatedBy` says why: `ring` (the ring's limit, and
 nothing kept them: an entry an xbind before the kept log saved, a session
 whose kept log began after its ring had trimmed), `cap` (the kept log
-passed 64 MiB and its oldest part went), `reader` (they are kept, for the
-session's person alone: you follow it through an admin's pass, or view as
-someone) or `disk` (the disk refused them); absent from an xbind before
+passed 64 MiB and its oldest part went), `reader` (they are kept, for
+whoever may read the session's history entry, and that is not you: an admin
+following it through their pass) or `disk` (the disk refused them); absent from an xbind before
 the kept log (read it as `ring`). `next` its newest seq (the tail page's
 is the follow cursor), `last` the log's newest. `state` is what a fold
 holds before the page: `status` (a status event's data — the last status
