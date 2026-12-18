@@ -111,7 +111,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                     if older, onMore != nil { MoreRow(label: "loading earlier messages…") }
                     LazyVStack(alignment: .leading, spacing: 14) { content }
                         .scrollTargetLayout()
-                    if newer, onNewer != nil { MoreRow(label: "loading later messages…") }
+                    if newer, onNewer != nil { MoreRow(label: "loading later messages…", id: "transcript-more-later") }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -236,6 +236,7 @@ extension TranscriptView where ID == String {
 /// isn't work) — one line high, so nothing under it moves when it lands.
 struct MoreRow: View {
     let label: String
+    var id = "transcript-more"
 
     var body: some View {
         HStack(spacing: 10) {
@@ -247,7 +248,7 @@ struct MoreRow: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: label))
-        .accessibilityIdentifier("transcript-more")
+        .accessibilityIdentifier(id)
     }
 }
 

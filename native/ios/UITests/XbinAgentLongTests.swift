@@ -120,7 +120,10 @@ extension XbinAgentLongTests {
         while !(first.exists && first.isHittable), flings < 90 {
             e.app.swipeDown(velocity: .fast)
             flings += 1
-            if more.exists { sawLoading = sawLoading || more.label == "loading earlier messages…"; XCTAssertEqual(more.label, "loading earlier messages…") }
+            // (counted, not read: the row goes as a page lands, between a check and a read)
+            let ids = e.app.descendants(matching: .any).matching(identifier: "transcript-more")
+            if ids.matching(NSPredicate(format: "label == %@", "loading earlier messages…")).count > 0 { sawLoading = true }
+            XCTAssertEqual(ids.matching(NSPredicate(format: "label != %@", "loading earlier messages…")).count, 0, "the loading row in the web's words")
             sawLimit = sawLimit || limit.exists
             if flings == 4 { e.shot("agent-kept-scrolling") }
         }
