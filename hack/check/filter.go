@@ -93,6 +93,9 @@ func (f *filter) narrows() bool {
 // race reports whether the tests build with the race detector (the parts'
 // prebuilt binaries must too).
 func (f *filter) race() bool {
+	if f == nil {
+		return false
+	}
 	for _, fl := range f.flags {
 		if fl == "-race" || fl == "-race=true" {
 			return true
@@ -104,6 +107,9 @@ func (f *filter) race() bool {
 // timing reports whether the run's test times are the times a whole check
 // would see (they go into the store): not under -race, -cpu or -short.
 func (f *filter) timing() bool {
+	if f == nil {
+		return true
+	}
 	for _, fl := range f.flags {
 		name, _, _ := strings.Cut(strings.TrimPrefix(fl, "-"), "=")
 		if name == "race" || name == "cpu" || name == "short" {
