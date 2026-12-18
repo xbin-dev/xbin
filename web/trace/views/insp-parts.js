@@ -42,6 +42,7 @@ export const PARTS_CSS = `
 .pr .cb { height: ${BOUND - 2}px; margin-top: 2px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 58px; border-top: 2px solid var(--bx-text); background: var(--bx-panel-2);
   color: var(--bx-text); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pr .cb.miss { border-top-color: var(--bx-warn); } .pr .cb.break { border-top-color: var(--bx-danger); }
+@media (max-width: 600px) { .pr .pv, .pr .n2 { display: none; } } /* a phone: the tokens and the cache's word stay in view */
 .pr.lit .ln { color: var(--bx-subtle); cursor: default; }
 .pr .box { padding: 4px 10px 8px 58px; }
 .pr .box pre { max-height: 300px; overflow: auto; }
