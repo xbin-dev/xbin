@@ -46,7 +46,7 @@ import '/vendor/bx-md.js'; // the markdown highlighter up front: the kit's rende
 import { diffHTML, langFor } from '/vendor/bx-code.js';
 import { onEvent } from '/vendor/events-socket.js';
 import { Transcript, PAGE_LIMIT } from '/vendor/agent-pages.js';
-import { blockOf, llmHint, llmLabel, messageText } from '/vendor/agent-fold.js';
+import { blockOf, llmHint, llmLabel, messageText, waitingGroup } from '/vendor/agent-fold.js';
 import { block } from '/vendor/chat/blocks.js';
 import { rowsView, activityView, usageView } from '/vendor/chat/views.js';
 import { signinView } from '/vendor/chat/asks.js';
@@ -71,6 +71,7 @@ import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled jo
 import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
 import { agentNotices } from '/vendor/agent-notices.js'; // "Don't show this again" on xbin's informational lines
 import { agentDiagnose, agentKey } from '/vendor/agent-trace.js'; // the context debugger (D355): the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
+import { guardCtx } from '/vendor/agent-armed.js'; // the misclick guard of what allows (several requests as one approval)
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -786,6 +787,9 @@ export class BxAgent extends LitElement {
       state: (b) => a._bag(b),
       // an option's answer; a plan kept with a word: the word goes in as the next message
       permit: (b, ans) => (b.plan && ans.verdict === 'reject' ? a._rejectPlan(b.pid, ans.optionId, ans.feedback) : a._permit(b.pid, ans.decision || null, ans.optionId)),
+      permGroup: () => waitingGroup(a._tx), // the requests that wait at once: one approval where the first waits (chat/permgroup.js)
+      where: () => a.component || '',
+      ...guardCtx(a), // its Allow: the person's own click, armed, uncovered, the window theirs (agent-armed.js)
       answer: (b, ans) => a._answer(b.eid, ans.action, ans.content),
       // an option that stops the agent asking is confirmed in the window's own dialog (bx-frame's), else the browser's
       confirm: async (text) => (a.ask

@@ -291,6 +291,27 @@ export const chatCssText = `
   .bxc-perm button.bxc-explicit:hover { background: var(--bx-danger-bg, #3A2B32); }
   .bxc-perm button.bxc-explicit bx-icon { margin-right: 6px; }
   .bxc-perm .bxc-settled-by { color: var(--bx-muted, #A3A6B6); font: ${F.meta}; white-space: nowrap; }
+  /* several requests at once: one approval, a dense line each (asks.js permGroupView) */
+  .bxc-pgroup .bxc-q { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .bxc-pgwhere { color: var(--bx-muted, #A3A6B6); font: ${F.code}; overflow-wrap: anywhere; }
+  .bxc-pglines { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--bx-border, #33353F); }
+  .bxc-pgline { border-bottom: 1px solid var(--bx-border, #33353F); padding: 2px 0; }
+  .bxc-pgrow { display: flex; align-items: center; gap: 6px; min-height: 28px; min-width: 0; }
+  .bxc-pgrow input { margin: 0 2px; flex: none; }
+  .bxc-pgverb { color: var(--bx-muted, #A3A6B6); font: ${F.meta}; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .bxc-pgwhat { font: ${F.code}; flex: 1 1 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bxc-pgnew { flex: none; font: ${F.meta}; font-weight: 600; color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); padding: 0 5px; }
+  .bxc-pglate { box-shadow: inset 3px 0 0 var(--bx-accent, #8C9BFF); padding-left: 6px; }
+  .bxc-pgwarnic { flex: none; color: var(--bx-danger, #FF7A7A); }
+  .bxc-pgcaution { color: var(--bx-danger, #FF7A7A); font: ${F.meta}; padding: 0 0 4px 26px; }
+  .bxc-perm .bxc-pgrow button { min-height: 24px; padding: 1px 8px; flex: none; }
+  .bxc-perm .bxc-pgrow .bxc-pgmore { border-color: transparent; background: none; padding: 1px 4px; }
+  .bxc-pgdetail { padding: 4px 0 8px 26px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .bxc-pgcount { margin-left: 6px; font: ${F.meta}; opacity: .8; }
+  .bxc-perm button[aria-disabled="true"] { opacity: .55; cursor: default; }
+  .bxc-pgbtns { justify-content: flex-start; }
+  .bxc-pgbtns .bxc-primary { margin-left: auto; }
+  .bxc-pgin { font: ${F.meta}; padding: 2px 0 6px; }
   .bxc-ask .bxc-field { border-top: 1px solid var(--bx-border, #33353F); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
   .bxc-ask .bxc-field a { color: var(--bx-link, #8C9BFF); overflow-wrap: anywhere; } /* a question that is a page to open */
   .bxc-ask .bxc-fh { font-weight: 600; }

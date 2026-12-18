@@ -25,6 +25,7 @@ import { cached } from '/vendor/chat/blocks.js';
 import { permission, decisions, permAnswer, optionConfirm, question, formContent, missingRequired } from '/vendor/chat/ask.js';
 import { headline, commandOf, rawText } from '/vendor/chat/tools.js';
 import { commandView, contentView, diffsView } from '/vendor/chat/cards.js';
+import { groupState, allowAnswer, denyAnswer, groupWords, allowLabel, settledWords } from '/vendor/chat/permgroup.js';
 
 // ---- who, and what they typed ------------------------------------------------------------
 
@@ -91,6 +92,12 @@ const hiddenNote = (card, ctx) => (card.hidden ? html`<div class="bxc-note">${ca
  */
 export function permView(b, ctx) {
   if (b.plan) return planApprovalView(b, ctx);
+  // several requests wait at once: one approval, drawn where the first of them waits (ChatCtx.permGroup)
+  const group = !b.by && ctx.permGroup ? ctx.permGroup(b) : null;
+  if (group && group.length > 1 && group.some((l) => l.pid === b.pid)) {
+    return group[0].pid === b.pid ? permGroupView(group, ctx)
+      : html`<div class="bxc-pgin bxc-muted" data-pid=${b.pid || ''} data-grouped>waits in the approval above</div>`;
+  }
   const tool = b.tool || {};
   const call = { kind: tool.kind, title: tool.title, name: tool.name, rawInput: tool.rawInput, id: b.callId };
   const cmd = tool.command || commandOf(call);
@@ -100,7 +107,7 @@ export function permView(b, ctx) {
   if (b.by) {
     const opt = (b.options || []).find((o) => o.optionId === b.optionId);
     const verb = b.by === 'cancel' ? 'cancelled' : opt && /reject/.test(opt.kind || '') ? 'denied' : 'allowed';
-    return html`<div class="bxc-perm bxc-settled" data-pid=${b.pid || ''}><div class="bxc-q">${heading || (b.calls || []).join(', ')}</div><div class="bxc-settled-by">${verb} by ${whoOf(b.by)}</div></div>`;
+    return html`<div class="bxc-perm bxc-settled" data-pid=${b.pid || ''}><div class="bxc-q">${heading || (b.calls || []).join(', ')}</div><div class="bxc-settled-by">${verb} by ${settledWords(b) || whoOf(b.by)}</div></div>`;
   }
   const can = canOf(ctx);
   const rec = ctx.callOf ? ctx.callOf(b) : null; // the call it is about, when the host holds its record
@@ -128,6 +135,117 @@ export function permView(b, ctx) {
       ${hiddenNote(card, ctx)}${noteOf(b, ctx)}` : viewOnly(ctx)}
   </div>`;
 }
+
+// ---- several requests at once ---------------------------------------------------------------
+
+// what the group keeps between draws, per host (ChatCtx): when each line was first shown, the person's ticks, what each
+// armed control stood for (/vendor/chat/permgroup.js groupState) — never in the host's bag of a block, which may evict it:
+// a tick the person took away must never come back by itself
+const groups = new WeakMap();
+const groupOf = (ctx) => {
+  let st = groups.get(ctx);
+  if (!st) groups.set(ctx, (st = { open: {} }));
+  st.settledAt = ctx.settledAt ? ctx.settledAt() : 0; // the person's attention back: every control waits again
+  return st;
+};
+
+// a control that allows something answers only the person's own click — the host's guard (ChatCtx.mayAllow: armed, on a
+// window that has their attention, nothing drawn over it), else at least a real click — and never Enter
+const mayClick = (ctx, e) => (ctx.mayAllow ? ctx.mayAllow(e) : !!e && e.isTrusted);
+const noEnter = (e) => { if (e.key === 'Enter') e.preventDefault(); };
+
+// answer some of the group's lines, one by one, oldest first, each with how(line) (the first answer wins: one answered
+// meanwhile — by another client, by a rule — just fails and the rest go on)
+async function answerLines(lines, pids, how, verdict, ctx, st) {
+  if (st.busy) return;
+  st.busy = true; ctx.repaint();
+  try {
+    for (const pid of pids) {
+      const b = lines.find((l) => l.pid === pid);
+      const a = b && how(b);
+      if (a) await ctx.permit(b, { ...a, verdict, feedback: '' });
+    }
+  } finally { st.busy = false; ctx.repaint(); }
+}
+
+/**
+ * permGroupView(lines, ctx): the requests of a session that wait at once
+ * (two or more, oldest first — /vendor/chat/permgroup.js permGroup), as
+ * one approval: how many, and where; a line each in a single approval's
+ * words (ticked but a warned one, its own Deny, its detail a click away,
+ * one that came later marked new); one Allow for the ticked ones, one
+ * "Always allow ‹what›" per rule lines share, Deny for what was shown. The
+ * host draws it where the first of them waits (ChatCtx.permGroup).
+ */
+export function permGroupView(lines, ctx) {
+  const st = groupOf(ctx);
+  const now = performance.now();
+  // a new group (none waited at once a moment ago) starts afresh
+  if (st.lines && !lines.some((l) => st.lines.includes(l.pid))) { for (const k of ['seen', 'ticks', 'standing', 'first', 'allowKey', 'allowAt']) delete st[k]; st.open = {}; }
+  st.lines = lines.map((l) => l.pid);
+  const s = groupState(lines, st, now);
+  if (s.armsAt != null && st.timerAt !== s.armsAt) { // draw again when the next control arms
+    clearTimeout(st.timer); st.timerAt = s.armsAt;
+    st.timer = setTimeout(() => { st.timerAt = null; ctx.repaint(); }, Math.max(0, s.armsAt - now) + 5);
+  }
+  const can = canOf(ctx), busy = !!st.busy;
+  const name = nameOf(ctx);
+  const allow = (e) => { if (!mayClick(ctx, e)) return; const at = groupState(lines, st, performance.now()); if (at.allow.armed) answerLines(lines, at.allow.pids, allowAnswer, 'allow', ctx, st); };
+  const denyAll = () => { const at = groupState(lines, st, performance.now()); answerLines(lines, at.deny.pids, denyAnswer, 'reject', ctx, st); };
+  const always = (e, a) => {
+    if (!mayClick(ctx, e)) return;
+    const at = groupState(lines, st, performance.now()).standing.find((x) => x.key === a.key);
+    if (at && at.armed) answerLines(lines, [at.via.pid], () => ({ optionId: at.via.optionId }), 'allow', ctx, st);
+  };
+  const lineAlways = (e, r) => {
+    if (!mayClick(ctx, e)) return;
+    const at = groupState(lines, st, performance.now()).rows.find((x) => x.pid === r.pid);
+    if (at && at.armed && at.always) answerLines(lines, [r.pid], () => ({ optionId: at.always.optionId }), 'allow', ctx, st);
+  };
+  const tick = (r, on) => { st.ticks[r.pid] = on; ctx.repaint(); };
+  const toggle = (r) => { st.open[r.pid] = !st.open[r.pid]; ctx.repaint(); };
+  const where = ctx.where ? ctx.where() : '';
+  return html`<div class="bxc-perm bxc-pgroup" data-pid=${lines[0].pid} data-count=${lines.length} role="group" aria-label=${groupWords(lines.length, name, where)}>
+    <div class="bxc-q"><b><bx-icon name="warning"></bx-icon>${groupWords(lines.length, name)}</b>${where ? html`<span class="bxc-pgwhere bxc-mono">${where}</span>` : nothing}</div>
+    <ul class="bxc-pglines">${s.rows.map((r) => html`<li class="bxc-pgline ${r.late ? 'bxc-pglate' : ''}" ?data-caution=${!!r.caution} data-pid=${r.pid} data-armed=${r.armed ? 'yes' : 'no'} ?data-late=${r.late} ?data-ticked=${r.ticked}>
+      <div class="bxc-pgrow">
+        <input type="checkbox" .checked=${r.ticked} ?disabled=${!can.answer || busy} aria-label=${`${r.verb}: ${r.what}`} @change=${(e) => tick(r, e.target.checked)}>
+        <span class="bxc-pgverb">${r.verb}</span><span class="bxc-pgwhat bxc-mono" title=${r.what}>${r.what}</span>
+        ${r.late ? html`<span class="bxc-pgnew" title="arrived after this approval was shown">new</span>` : nothing}
+        ${r.caution ? html`<bx-icon class="bxc-pgwarnic" name="warning" title=${r.caution}></bx-icon>` : nothing}
+        <button class="bxc-pgmore" aria-expanded=${st.open[r.pid] ? 'true' : 'false'} title="what exactly it would do" @click=${() => toggle(r)}><bx-icon name=${st.open[r.pid] ? 'chevron-down' : 'chevron-right'}></bx-icon></button>
+        ${can.answer ? html`<button class="bxc-deny" data-deny ?disabled=${busy} @click=${() => answerLines(lines, [r.pid], denyAnswer, 'reject', ctx, st)}>Deny</button>` : nothing}
+      </div>
+      ${r.caution ? html`<div class="bxc-pgcaution">${r.caution}</div>` : nothing}
+      ${st.open[r.pid] ? lineDetail(r, ctx, can, busy, lineAlways) : nothing}
+    </li>`)}</ul>
+    ${can.answer ? html`<div class="bxc-btns bxc-pgbtns">
+        <button class="bxc-deny" data-group-deny ?disabled=${busy || !s.deny.count} title="deny every request listed here — one that has only just appeared is left waiting" @click=${denyAll}>${s.deny.count === lines.length ? 'Deny all' : `Deny ${s.deny.count}`}</button>
+        ${s.standing.map((a) => html`<button data-always=${a.key} data-armed=${a.armed ? 'yes' : 'no'} aria-disabled=${a.armed ? 'false' : 'true'} ?disabled=${busy}
+          title=${`answers these ${a.count} and every later ${a.words} in this session without asking (xbind's session rule)`} @keydown=${noEnter} @click=${(e) => always(e, a)}>Always allow ${a.words}<span class="bxc-pgcount">${a.count}</span></button>`)}
+        <button class="bxc-primary" data-group-allow data-armed=${s.allow.armed ? 'yes' : 'no'} aria-disabled=${s.allow.armed ? 'false' : 'true'} ?disabled=${busy}
+          @keydown=${noEnter} @click=${allow}>${allowLabel(s.allow)}</button>
+      </div>
+      ${s.unticked ? html`<div class="bxc-note" data-unticked>${s.unticked === 1 ? 'One unticked request stays waiting' : `${s.unticked} unticked requests stay waiting`}: tick ${s.unticked === 1 ? 'it' : 'them'} or deny ${s.unticked === 1 ? 'it' : 'them'} on ${s.unticked === 1 ? 'its line' : 'their lines'}.</div>` : nothing}
+      ${noteOf(lines[0], ctx)}` : viewOnly(ctx)}
+  </div>`;
+}
+
+// a line opened: what exactly it would do — the command or the call's input, its preview, the agent's words — and its
+// own "always" when it has one
+function lineDetail(r, ctx, can, busy, lineAlways) {
+  const b = r.b, tool = b.tool || {};
+  const cmd = tool.command || commandOf({ kind: tool.kind, title: tool.title, name: tool.name, rawInput: tool.rawInput, id: b.callId });
+  const card = permission(b, { name: nameOf(ctx), can, scopedOnly: !!ctx.sessionRules, where: ctx.sessionRules ? 'in this session' : 'in this conversation' });
+  return html`<div class="bxc-pgdetail">
+    ${cmd ? commandView(cmd, ctx) : card.raw ? html`<pre class="bxc-cmd">${card.raw}</pre>` : nothing}
+    <div class="bxc-pbody">${contentView(tool.content, b, ctx, r.what)}</div>
+    ${card.description && !r.caution ? html`<div class="bxc-desc">${card.description}</div>` : nothing}
+    ${can.answer && r.always ? html`<div class="bxc-btns"><button data-line-always=${r.pid} data-armed=${r.armed ? 'yes' : 'no'} aria-disabled=${r.armed ? 'false' : 'true'} ?disabled=${busy}
+      @keydown=${noEnter} @click=${(e) => lineAlways(e, r)}>${r.always.name}</button></div>${card.rule ? html`<div class="bxc-rulenote">${card.rule}.</div>` : nothing}` : nothing}
+  </div>`;
+}
+
 
 // the plan approval (Claude's ExitPlanMode "Ready to code?", Codex's
 // "Implement this plan?"): the plan as markdown, every choice the agent

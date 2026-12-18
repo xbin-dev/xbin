@@ -77,6 +77,19 @@ export function uncovered(el) {
   return !!at && (at === el || el.contains(at));
 }
 
+/**
+ * guardCtx(host): a chat kit host's guard for what the kit draws that allows something (ChatCtx.mayAllow, settledAt —
+ * /vendor/chat/asks.js permGroupView): mayAllow(e) is the person's own click on a control nothing covers, the window
+ * theirs for ARM_MS; settledAt() when their attention last came back — the host is drawn again then, so a control never
+ * looks armed while it isn't.
+ */
+export function guardCtx(host) {
+  let at = 0;
+  const ref = new WeakRef(host);
+  const off = onUnsettled(() => { at = performance.now(); const h = ref.deref(); if (h) h.requestUpdate(); else off(); });
+  return { mayAllow: (e) => !!e && e.isTrusted && document.hasFocus() && uncovered(e.currentTarget), settledAt: () => at };
+}
+
 export class ArmedButtons {
   constructor(host) { this.host = host; this.seen = new WeakMap(); host.addController(this); }
   hostConnected() { this.off = onUnsettled(() => this.rearm()); }

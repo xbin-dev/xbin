@@ -221,6 +221,7 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   calls?: string[],          // a host that asks once for several calls of its own: their names
  *   by: string|null,           // who answered: 'user:<id>', 'auto' (a rule), 'cancel'; null: it waits
  *   optionId: string|null,     // the option chosen
+ *   byRule?: {kind: string, title: string}|null,  // by 'auto': the session rule that answered it (KIT 9)
  *   park?: string,             // the host's token for answering it
  * }} PermBlock
  */
@@ -579,6 +580,14 @@ export function cached(b, slot, fn) {
  *           answer a permission request: an option, or a decision (an option kind) when the agent offered none; feedback is
  *           a word that goes with a rejection — the host sends it the way its agent takes it. The kit has already asked
  *           `confirm` for an `explicit` option
+ * @property {(block: PermBlock) => PermBlock[]} [permGroup]  the session's requests that wait at once, oldest first, as
+ *           /vendor/chat/permgroup.js permGroup groups them: two or more are ONE approval, drawn where the first waits
+ *           (asks.js permGroupView), the others' rows a line that points at it. Absent: a card each (KIT 9)
+ * @property {() => string} [where]   where the requests are from, for the group's heading (a tile's path)
+ * @property {(e: Event) => boolean} [mayAllow]  the host's misclick guard at a click on what allows (the group's Allow, its
+ *           "Always allow"): the person's own click, on a control nothing covers, the window theirs. Absent: a trusted click
+ * @property {() => number} [settledAt]  when the person's attention last came back (performance.now()): everything the
+ *           group arms waits ARM_MS from then; the host draws again at that moment
  * @property {(block: AskBlock, answer: {action: string, content?: object}) => (Promise<boolean>|void)} answer
  *           answer a question: accept (content: the form's values), decline, cancel
  * @property {(block: PermBlock) => (ToolRecord|null)} [callOf]  the record of the call a request is about, when the host holds
