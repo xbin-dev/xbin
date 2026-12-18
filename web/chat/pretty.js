@@ -75,14 +75,15 @@ const W = PRETTY_WORDS;
 
 export const prettyCssText = `
 :host { all: initial; }
-dialog { box-sizing: border-box; width: min(1440px, calc(100vw - 32px)); height: calc(100vh - 48px); height: calc(100dvh - 48px); max-width: none; max-height: none;
+dialog { box-sizing: border-box; width: min(1440px, calc(100vw - 32px)); height: fit-content; min-height: min(240px, calc(100vh - 48px));
+  max-height: calc(100vh - 48px); max-height: calc(100dvh - 48px); max-width: none;
   margin: auto; padding: 0; display: flex; flex-direction: column; overflow: hidden;
   background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
   box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
   font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
 dialog:not([open]) { display: none; }
 dialog::backdrop { background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
-@media (max-width: 600px) { dialog { width: calc(100vw - 16px); height: calc(100vh - 16px); height: calc(100dvh - 16px); } }
+@media (max-width: 600px) { dialog { width: calc(100vw - 16px); height: calc(100vh - 16px); height: calc(100dvh - 16px); max-height: none; } }
 .hd { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--bx-border, #33353F); flex-wrap: wrap; }
 .ti { font: var(--bx-font-title, 780 17.5px/22px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
@@ -132,7 +133,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--bx-focus,
   letter-spacing: var(--bx-tracking-code, -0.025em); background: var(--bx-code-bg, #16171D); border: 1px solid var(--bx-border, #33353F); padding: 6px 10px; }
 .pv .more { margin: 4px 0; }
 .pv .note { color: var(--bx-muted, #A3A6B6); margin: 2px 0; }
-.pv table.sc { border-collapse: collapse; margin: 4px 0 6px; width: 100%; font-variant-numeric: tabular-nums; }
+.pv table.sc { border-collapse: collapse; margin: 4px 0 6px; width: auto; max-width: 100%; font-variant-numeric: tabular-nums; }
 .pv .sc th, .pv .sc td { padding: 2px 8px; border: 1px solid var(--bx-border, #33353F); text-align: left; vertical-align: top; }
 .pv .sc th { background: var(--bx-panel-2, #262730); color: var(--bx-muted, #A3A6B6); font-weight: 600; }
 .pv .sc td.n { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); white-space: nowrap; }
