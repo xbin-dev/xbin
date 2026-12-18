@@ -89,12 +89,17 @@ public struct TraceOpen: Hashable, Sendable, Identifiable {
     public var view: String
     /// What the person calls it (the session's name), for the bar.
     public var title: String
+    /// What a Why is about, as the screen that asked has it (its message's
+    /// text): shown above the question and beside the answer. Not part of
+    /// the id.
+    public var about: TraceAbout?
 
-    public init(_ target: TraceTarget, at: String = "", view: String = "", title: String = "") {
+    public init(_ target: TraceTarget, at: String = "", view: String = "", title: String = "", about: TraceAbout? = nil) {
         self.target = target
         self.at = TraceOpen.isRef(at) ? at : ""
         self.view = TraceOpen.isView(view) ? view : ""
         self.title = title
+        self.about = about
     }
 
     public var id: String { "\(target)|\(at)|\(view)" }

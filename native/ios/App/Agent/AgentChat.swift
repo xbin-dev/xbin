@@ -105,7 +105,11 @@ enum AgentChat {
             let plan = PermissionRules.planText(r)
             if !plan.isEmpty { text = plan }
         }
-        let settled = p.settlement.map { s in ChatApproval.Settled(by: s.by.displayName, id: s.option ?? "") }
+        // a request a rule answered names the rule (D372): "your ‘Always allow’ for ‘npm test’"
+        let settled = p.settlement.map { s in
+            ChatApproval.Settled(by: s.by.displayName, id: s.option ?? "",
+                                 text: p.resolution.flatMap(PermGroup.settledWords).map { "\(s.verb) by \($0)" })
+        }
         return ChatApproval(id: p.id, title: p.heading, text: text.isEmpty ? nil : text,
                             options: p.choices.map { ApprovalOption(id: $0.id, label: $0.label, kind: $0.kind.rawValue) },
                             note: PermissionRules.ruleNote(r), feedback: p.isPlanApproval, settled: settled)

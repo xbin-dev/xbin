@@ -42,8 +42,8 @@ public struct AgentTranscript: Sendable, Hashable {
     public init() {}
 
     /// A transcript of these events (a replay, a past session).
-    public init(events: [AgentEvent], truncated: Bool = false) {
-        apply(events: events, since: 0, truncated: truncated)
+    public init(events: [AgentEvent], truncated: Bool = false, truncatedBy: String = "") {
+        apply(events: events, since: 0, truncated: truncated, truncatedBy: truncatedBy)
     }
 
     /// A fold that starts mid-log, at a page the server cut (D130): the
@@ -51,14 +51,14 @@ public struct AgentTranscript: Sendable, Hashable {
     /// turn's usage and number), then the page's events. Item ids derive
     /// from seqs, so a page folded on its own gives the items (and ids) the
     /// whole log gives there.
-    public init(seed: PageState?, events: [AgentEvent] = [], truncated: Bool = false, since: UInt64 = 0) {
+    public init(seed: PageState?, events: [AgentEvent] = [], truncated: Bool = false, truncatedBy: String = "", since: UInt64 = 0) {
         if let seed {
             var s = AgentSessionState()
             s.seed(seed)
             seedState = s
             state = s
         }
-        apply(events: events, since: since, truncated: truncated)
+        apply(events: events, since: since, truncated: truncated, truncatedBy: truncatedBy)
     }
 
     /// Two folds of this one's log: before `cut` (sealed, same seed) and
@@ -152,12 +152,13 @@ public struct AgentTranscript: Sendable, Hashable {
 
     /// Merges events by seq (duplicates ignored; one older than the cursor
     /// that was never seen re-folds the log). `truncated`: the cursor
-    /// predated the ring — a gap after `since`.
-    public mutating func apply(events: [AgentEvent], since: UInt64 = 0, truncated: Bool = false) {
-        if truncated { addGap(before: since) }
+    /// predated the ring — a gap after `since`; `truncatedBy`, a page's
+    /// reason (D371: ring, cap, reader, disk), says why on its line.
+    public mutating func apply(events: [AgentEvent], since: UInt64 = 0, truncated: Bool = false, truncatedBy: String = "") {
+        if truncated { addGap(before: since, by: truncatedBy.isEmpty ? "ring" : truncatedBy) }
         var needRebuild = false
         for e in events.sorted(by: { $0.seq < $1.seq }) {
-            if e.type == AgentEventType.gap.rawValue { addGap(before: e.data["before"]?.uint64 ?? since); continue }
+            if e.type == AgentEventType.gap.rawValue { addGap(before: e.gapBefore(or: since)); continue }
             guard e.seq > 0, !seen.contains(e.seq) else { continue }
             if e.seq > lastSeq, !needRebuild {
                 append(e)
@@ -187,10 +188,12 @@ public struct AgentTranscript: Sendable, Hashable {
         log.insert(e, at: at)
     }
 
-    private mutating func addGap(before: UInt64) {
+    private mutating func addGap(before: UInt64, by: String = "") {
         guard !gapsSeen.contains(before) else { return }
         gapsSeen.insert(before)
-        let g = AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: ["before": .number(Double(before))])
+        var d = JSONObject([("before", .number(Double(before)))])
+        if !by.isEmpty { d["by"] = .string(by) }
+        let g = AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: .object(d))
         if before >= lastSeq {
             log.append(g)
             r.fold(g, into: &items, state: &state)
@@ -558,9 +561,9 @@ private struct Reducer: Sendable, Hashable {
             epoch += 1 // tool ids in the next turn don't collide with this one's
             items.append(.turnEnd(TurnDivider(id: "turn\(e.seq)", turn: e.data["turn"]?.int, stopReason: t.stopReason, usage: t.usage, error: t.error)))
             state.apply(t)
-        case .gap(let before):
+        case .gap(let before, let by):
             setCur(&items, box: nil, to: nil)
-            items.append(.gap(GapMarker(id: "gap\(before)", before: before)))
+            items.append(.gap(GapMarker(id: "gap\(before)", before: before, by: by)))
         case .status(let s):
             state.apply(s, ts: e.ts)
         case .queue(let q): // the held messages (D197): state, not a row

@@ -96,6 +96,7 @@ open class XCUIScreenshot {
 open class UIImage: @unchecked Sendable {
     public init() {}
     open var cgImage: CGImage? { nil }
+    open var scale: CGFloat { 1 }
 }
 
 open class CGImage: @unchecked Sendable {

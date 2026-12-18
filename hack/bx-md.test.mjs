@@ -9,7 +9,7 @@
 // block at a time and remembers blocks in its memo.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
 const web = new URL('../web/', import.meta.url);
@@ -61,6 +61,13 @@ test('the policy holds: raw HTML escaped, images as text, unsafe links bare', ()
     assert.ok(md(s).includes(want), `${s} -> ${md(s)}`);
   }
   assert.match(md('[x](https://example.com)'), /target="_blank" rel="noopener noreferrer"/);
+});
+
+// The cases the app's native transcript runs too (XbinCore MarkdownLinkVectorTests): the web's column here.
+test('the link vectors the app shares: live exactly where the web column says', () => {
+  const v = JSON.parse(readFileSync(new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/markdown/links.json', import.meta.url), 'utf8'));
+  assert.ok(v.cases.length >= 20);
+  for (const c of v.cases) assert.equal(/<a href=/.test(md(c.md)), c.web, `${JSON.stringify(c.md)} -> ${md(c.md)}`);
 });
 
 test('the exports: what it always had, and the chat kit\'s', async () => {

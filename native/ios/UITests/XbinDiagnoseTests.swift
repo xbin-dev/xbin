@@ -324,6 +324,116 @@ final class XbinDiagnoseTests: XCTestCase {
         XCTAssertTrue(e.until(10) { !refused.exists }, "the sheet goes")
     }
 
+    /// D366, D364: the full debugger is the web kit in a web view — its new controls work by touch: the token axis's
+    /// Taller and Shorter (the height's Fit turns into its zoom and back), the width's Zoom in and Zoom out and Fit;
+    /// a call selected by a tap shows its request, whose "Show Pretty" opens its pop-up, scrolls and closes.
+    @MainActor
+    func test09DebuggerByTouch() async throws {
+        let e = try E2E(self)
+        try await e.server.prepareAgent()
+        let run = try await e.server.ask("hello", title: "E2E touch")
+        try await e.server.waitForAnswer(run, "Hello from the fake model.")
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.openAgent()
+        let row = e.agentRow("E2E touch")
+        e.expect(row, 60, "the conversation's row")
+        row.press(forDuration: 1.2)
+        let item = e.app.buttons["Diagnose context"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "Diagnose context in the row's menu")
+        item.tap()
+        let web = e.app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 30), "the debugger")
+        let taller = web.buttons["Taller"], shorter = web.buttons["Shorter"]
+        XCTAssertTrue(taller.waitForExistence(timeout: 60), "the token axis's Height controls (Taller)")
+        XCTAssertTrue(shorter.exists && web.buttons["Zoom in"].exists && web.buttons["Zoom out"].exists, "Shorter, and the Width controls")
+        e.shot("diag-21-touch-graph")
+        // (the e2e's trajectory is one call of 100 tokens: the height zooms no further than 256 tokens over the lane —
+        // graph.js kvMax — so Taller has nothing to show here; the taps reach the bar: Zoom in, Zoom out, Log, Linear)
+        taller.tap()
+        web.buttons["Zoom in"].tap()
+        web.buttons["Zoom out"].tap()
+        let log = web.buttons["Log"]
+        if log.exists {
+            log.tap()
+            XCTAssertTrue(e.until(10) { (web.buttons["Log"].value as? String ?? "").contains("1") || web.buttons["Log"].isSelected }, "a tap on the bar's Log reaches it (\(String(describing: web.buttons["Log"].value)))")
+            web.buttons["Linear"].tap()
+        }
+        e.shot("diag-22-touch-zoomed")
+        // a call: tapped in the graph, its request shown; Show Pretty opens, scrolls, closes
+        let pretty = web.buttons["Show Pretty"]
+        if !pretty.waitForExistence(timeout: 5) {
+            // the request's first part, opened by a tap: its block carries Show Pretty
+            let part = web.staticTexts["base prompt"]
+            if part.waitForExistence(timeout: 10) { part.tap() }
+        }
+        if pretty.waitForExistence(timeout: 15) {
+            pretty.tap()
+            let close = web.buttons["Close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10), "the Show Pretty pop-up opens")
+            e.shot("diag-23-touch-pretty")
+            web.swipeUp()
+            close.tap()
+            XCTAssertTrue(e.until(10) { !web.buttons["Close"].exists || !web.buttons["Close"].isHittable }, "it closes by a tap")
+        } else {
+            e.shot("diag-23-touch-no-pretty")
+            XCTFail("no Show Pretty reached by touch on the selected call")
+        }
+    }
+
+    /// D365, D366: "Why?" on the WORKSPACE agent's answer gets an answer — its analysis runs under the
+    /// conversation's own agent session (refused, 403 xbin_llm_policy, before this batch), on its model alone; the
+    /// scripted model's analyst answers with claims citing the request. The element is shown with the question
+    /// ("About message …"), and no failure is drawn.
+    @MainActor
+    func test08WorkspaceAgentWhy() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["XBIN_E2E_WSAGENT"] != "1",
+                      "XBIN_E2E_WSAGENT unset: the e2e xbind has no workspace agent (e2e-xbind.sh)")
+        let e = try E2E(self)
+        let run = try await e.server.wsPrepare("E2E ws why")
+        try await e.server.wsSay(run, "Look at the map for me.", script: "workspace_map", timeout: 180)
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.wsOpen()
+        XCTAssertTrue(e.containing("E2E ws why").waitForExistence(timeout: 30), "the agent on the prepared conversation")
+        let more = e.app.buttons.matching(NSPredicate(format: "label == %@", "Message actions")).firstMatch
+        e.expect(more, 30, "the agent message's ⋯")
+        more.tap()
+        let why = e.app.buttons["Why?"]
+        XCTAssertTrue(why.waitForExistence(timeout: 10), "Why? in the message's ⋯")
+        e.shot("diag-18-ws-why-item")
+        why.tap()
+        // the template's own Why (native/why.js) or the conversation's debugger at its Why view (the web kit)
+        let ask = e.app.buttons["Ask"]
+        let askWeb = e.app.webViews.buttons["Ask why"]
+        let which = e.first(of: [ask, askWeb], timeout: 120)
+        e.shot("diag-19-ws-why-offer")
+        XCTAssertNotNil(which, "the offer: Ask, the conversation's model and the budget said first")
+        // (the template's own Why says "About this message", the debugger's "About message …")
+        let about = e.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "About")).firstMatch
+        XCTAssertTrue(about.waitForExistence(timeout: 20), "the element it is about, with the question")
+        if which == 1 {
+            let q = e.app.webViews.textViews.firstMatch
+            if q.exists { q.tap(); q.typeText("Why did it look at the map?") }
+            askWeb.tap()
+        } else {
+            // the hittable Ask (the conversation under the sheet may hold another)
+            let hit = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Ask")), timeout: 10)
+            XCTAssertNotNil(hit, "a hittable Ask")
+            hit?.tap()
+        }
+        let failed = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@",
+                                                                             "xbin_llm_policy", "It ended without an answer")).firstMatch
+        let cited = e.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@ OR label == %@",
+                                                                            "Quoted from the request", "verified", "The answer")).firstMatch
+        let end = e.first(of: [cited, failed], timeout: 240)
+        e.shot("diag-20-ws-why-answer")
+        XCTAssertEqual(end, 0, "the analyst answered (claims citing the request), not the failed state: \(failed.exists ? failed.label : "")")
+        XCTAssertFalse(failed.exists, "no failure drawn")
+    }
+
     /// D356: "Why?" on an agent message of a template conversation (native/why.js): the offer's model and budget
     /// before starting, then it runs on the instance's analyst and ends — answered, or failed in its own words (the
     /// e2e's fake model writes no analysis) — and Back leaves it.

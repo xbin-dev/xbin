@@ -310,12 +310,15 @@ public struct PermissionOption: JSONReadable, Sendable, Hashable, Identifiable {
     public var optionId: String
     public var name: String
     public var kind: PermissionOptionKind
+    /// It raises what the agent does without asking (only the owner may pick it): never sent by a group (D372).
+    public var explicit: Bool
     public var id: String { optionId }
 
-    public init(optionId: String, name: String, kind: PermissionOptionKind) {
+    public init(optionId: String, name: String, kind: PermissionOptionKind, explicit: Bool = false) {
         self.optionId = optionId
         self.name = name
         self.kind = kind
+        self.explicit = explicit
     }
 
     public init?(json: JSONValue) {
@@ -323,6 +326,7 @@ public struct PermissionOption: JSONReadable, Sendable, Hashable, Identifiable {
         optionId = id
         name = json["name"]?.string ?? ""
         kind = PermissionOptionKind(rawValue: json["kind"]?.string ?? "")
+        explicit = json["explicit"]?.truthy ?? false
     }
 }
 
@@ -389,12 +393,15 @@ public struct PermissionResolved: Sendable, Hashable {
     /// Empty when cancelled.
     public var optionId: String
     public var by: Settler
+    /// The session rule that answered it (`by: "auto"`, D372): "allowed by your ‘Always allow’ for ‘npm test’".
+    public var rule: PermissionRule?
 
     public init?(json d: JSONValue) {
         guard let pid = d["pid"]?.text, !pid.isEmpty else { return nil }
         self.pid = pid
         optionId = d["optionId"]?.text ?? ""
         by = Settler(d["by"]?.string ?? "")
+        if let r = d["rule"], r.object != nil { rule = PermissionRule(kind: r["kind"]?.string ?? "", title: r["title"]?.text ?? "", scoped: true) }
     }
 }
 

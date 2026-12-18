@@ -1863,6 +1863,48 @@ plans/wsagent/ux.md):
   org's line unticked with SHARED, one Apply, the phone screen on Home with
   its cards; an Apply made elsewhere while Home shows; the switch.
 
+### The second batch of 2026-12-18 (D364–D372)
+
+- **Tile icons (D369)**: `TileInfo.iconImage`/`iconOwn`; `TileIcon` (XbinCore)
+  is web/bx-tile-icon.js's arithmetic (the served size at least the drawn
+  pixels, the URL, `ground=night` in dark mode, a sub-path's tile);
+  `TilePlate` (App/Shell/TilePlate.swift) draws the picture edge to edge and
+  square — the workspace's rule, kept on the phone too: the system's
+  home-screen mask is for the app's own icon, and a plate in a list or on a
+  card bar is the workspace's mark, never the platform's —, a grey square
+  of its size while it loads, dimmed by opacity when switched off, the app's
+  glyph only where a row has no `iconImage`. `TileIconCache` keeps pictures
+  by their immutable URL (memory and Caches), fetched through
+  `WorkspaceAuth`. Placed: Home's search and All tiles rows (20 pt), card
+  bars (16 pt; a switched-off card's dimmed), a tile's bar (`TileBarTitle`:
+  20 pt beside the name, the plate alone where it is narrow; an iPhone's
+  full bar drops the principal item, so a phone's web tile shows none), the
+  switcher's Used recently, the inbox's source headings. Debug's
+  `-XbinPlateProbe YES` lists what each place drew (`plate-probe`:
+  `place:path=ready <px> <day|night>[ dim]`); `XbinTileIconsTests` read it,
+  light and dark.
+- **Approvals (D372)**: `PermGroup` (XbinAgent) is web/chat/permgroup.js
+  (PermGroupTests hold hack/chat-permgroup.test.mjs's cases);
+  `AgentPermGroupCard` draws two or more waiting requests where the first
+  stands (`perm-group`, `perm-line:<pid>`, `perm-group-allow` whose value is
+  `waiting`/`armed`, `-deny`, `-always`), answers each on the existing route;
+  a rule's answer reads "allowed by your ‘Always allow’ for ‘…’".
+  `XbinAgentApprovalsTests` (the scripted agent's `permset`). The workspace
+  agent's own sheet is unchanged until its server side lands.
+- **The transcript (D371)**: a page's `truncatedBy` is the top line's words
+  (`KeptWords`, held to web/agent-top.js through js-parity.json's
+  `keptWords`); a page's `gap {from, to}` sits before `from`; the loading
+  row is grey with the web's words. `XbinAgentLongTests.test02` needs the
+  e2e xbind started with `XBIN_TEST_AGENT_RING=80` (it skips otherwise).
+- **Why (D365, D366)**: the compact sheet shows "About message …" and the
+  message (`TraceOpen.about`, handed by the screen that asked); a failed
+  Why is said once with Ask again; the head says New input and missed (the
+  source's `cache-miss` findings). `XbinDiagnoseTests.test08` (the workspace
+  agent's answer gets an answer), `test09` (the debugger's controls by
+  touch).
+- **Links (D364)**: links.json (XbinCore's Resources/markdown) is run by
+  hack/bx-md.test.mjs and by `MarkdownLinkVectorTests`/`MarkdownLinkRuleTests`.
+
 ### Coding agents and sign-ins in Settings (D340)
 
 The app's half of the web's You → Coding agents and You → Sign-ins:

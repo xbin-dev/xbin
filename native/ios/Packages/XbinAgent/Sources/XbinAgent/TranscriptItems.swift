@@ -301,7 +301,35 @@ public struct GapMarker: Sendable, Hashable, Identifiable {
     public let id: String
     /// The last seq before the gap.
     public var before: UInt64
-    public var label: String { "… earlier events dropped (log limit)" }
+    /// Why nothing lies above it (the oldest page's `truncatedBy`: ring,
+    /// cap, reader, disk); "" a gap inside the log.
+    public var by: String = ""
+    public init(id: String, before: UInt64, by: String = "") { self.id = id; self.before = before; self.by = by }
+    /// The web's words: the top line by its reason (agent-top.js), a gap
+    /// inside the log as the kit draws one (views.js gapView).
+    public var label: String { by.isEmpty ? KeptWords.gap : KeptWords.line(by) }
+}
+
+/// What the Agent tab says above a transcript's oldest page and where its
+/// events are missing (D371; web/agent-top.js KEPT_WORDS, web/chat/views.js
+/// gapView; held to them by js-parity.json's keptWords, ParityTests).
+public enum KeptWords {
+    public static let ring = "… earlier events dropped (log limit)"
+    public static let cap = "… earlier messages are not kept: this conversation passed its 64 MiB limit"
+    public static let reader = "… earlier messages are kept for this session’s person alone"
+    public static let disk = "… earlier messages are not kept: the disk refused them"
+    public static let loading = "loading earlier messages…"
+    public static let gap = "… earlier events dropped (log limit)"
+
+    /// The line for a `truncatedBy` (an unknown one: the ring's).
+    public static func line(_ by: String) -> String {
+        switch by {
+        case "cap": return cap
+        case "reader": return reader
+        case "disk": return disk
+        default: return ring
+        }
+    }
 }
 
 /// A turn's items, for a list grouped by turn.
