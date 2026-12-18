@@ -79,6 +79,10 @@ const PROFILES = {
   // 50 GiB default, nothing written — once wanted 110 GiB really free where
   // the harness ran, and ran on no machine with less.
   machine: { env: { XBIN_TEST_MACHINE: 'mem=64/48,disk=500/400' } },
+  // the plain harness with an agent session's ring of 80 events (XBIN_TEST_AGENT_RING,
+  // a test knob of xbind's: internal/agent event.go): a scripted turn overflows it
+  // several times, and pages older than it come from the session's kept log
+  smallring: { env: { XBIN_TEST_AGENT_RING: '80' } },
   // no harness xbind: the pass boots its own, as an install runs one
   // (--isolate, no --dev, the release's build of the workspace agent)
   own: { env: { HARNESS_ISOLATE: '1' }, boot: false, needs: ['rootfs', 'userns', 'sealed'] },
@@ -215,6 +219,7 @@ const PASSES = {
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
   agentNotify: { on: ['plain'] }, // D347: notify_user through the real stack and xbind's inbox (the scripted model on llm-gw)
   traceTile: { on: ['plain', 'light'] },
+  agentKept: { on: ['smallring'], parts: { smallring: ['desk', 'phone'] } }, // the Agent tab back to the first message from the kept log (a ring of 80 events)
   traceAgtt: { on: ['plain', 'light'] },
   traceAnalyse: { on: ['plain', 'light'] }, // D356: the analyst on the seeded apps/agent (fakeopenai), the real kit in its debug page
   traceAnalyseTile: { on: ['xbinreal', 'xbinreallight'] }, // D356 stage B: the analyst on a tile agent session (xbin Agent's real program on fakeopenai), the real kit through xbind's host

@@ -204,3 +204,53 @@ test('an xbind that does not page: everything, one segment, nothing unloads', as
   assert.equal(tx.statusAfter(0), 'idle');
   assert.equal(tx.statusAfter(tx.lastSeq), '');
 });
+
+// A page from the session's kept log (on disk) may take a moment: the
+// transcript says so only past loadingAfter, then folds it as any page;
+// the oldest page's why rides truncatedBy (an xbind before it: ring).
+test('a slow older page is said while it loads; the oldest page says why it is the oldest', async () => {
+  seq = 0;
+  const log = turns(10);
+  const srv = server(log);
+  let release = null;
+  const slow = async (q) => {
+    if (q.startsWith('before=')) await new Promise((r) => { release = r; });
+    const r = await srv.get(q);
+    if (!r.hasOlder && q.startsWith('before=')) Object.assign(r, { truncated: true, truncatedBy: 'reader' });
+    return r;
+  };
+  const tx = new Transcript(slow);
+  let told = 0;
+  tx.onLoading = () => told++;
+  tx.loadingAfter = 1;
+  await tx.openTail(20);
+  assert.equal(tx.loadingOlder, false);
+  const v = tx.version;
+  const p = tx.loadOlder(20);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(tx.loadingOlder, true, 'drawn as loading once it takes a while');
+  assert.equal(told, 1);
+  release();
+  await p;
+  assert.equal(tx.loadingOlder, false);
+  assert.ok(tx.version > v);
+  while (tx.hasOlder) { const q = tx.loadOlder(20); await new Promise((r) => setTimeout(r, 0)); release(); await q; }
+  assert.deepEqual(strip(tx.blocks()), strip(new Fold(log).blocks), 'the pages fold to the whole log');
+  assert.equal(tx.truncated, true);
+  assert.equal(tx.truncatedBy, 'reader');
+  // a fast page is never drawn as loading
+  const fast = new Transcript(srv.get);
+  let fastTold = 0;
+  fast.onLoading = () => fastTold++;
+  await fast.openTail(20);
+  while (fast.hasOlder) await fast.loadOlder(20);
+  assert.equal(fastTold, 0);
+  // an xbind before the kept log: truncated says no why — the ring
+  const old = new Transcript(async () => ({ events: log.slice(5), next: log[log.length - 1].seq, truncated: true }));
+  await old.openTail();
+  assert.equal(old.truncatedBy, 'ring');
+  // pages let go at the top: nothing is truncated any more
+  assert.ok(tx.keep(10, 1e9, false));
+  assert.equal(tx.truncated, false);
+  assert.equal(tx.truncatedBy, '');
+});

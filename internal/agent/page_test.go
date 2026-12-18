@@ -312,13 +312,19 @@ func TestLogPage(t *testing.T) {
 	kept, _ := l.Since(0)
 	for _, lim := range []int{5, 10, 30} {
 		got, want := l.Page(0, lim, Open{}), PageOf(kept, nil, 0, lim, Open{})
+		// the header knows what the ring trimmed: the state of the whole log before the page
+		lo := len(src) - len(got.Events)
+		want.State = stateBefore(src[:lo])
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("limit %d: the ring's page differs from a fresh cut\n got %+v\nwant %+v", lim, got, want)
 		}
 	}
 	p := l.Page(0, 1000, Open{})
-	if p.HasOlder || !p.Truncated || p.Events[0].Seq != 41 {
-		t.Fatalf("the oldest page of a trimmed ring: older %v truncated %v from %d", p.HasOlder, p.Truncated, p.Events[0].Seq)
+	if p.HasOlder || !p.Truncated || p.Events[0].Seq != 41 || p.TruncatedBy != CutRing {
+		t.Fatalf("the oldest page of a trimmed ring: older %v truncated %v (%s) from %d", p.HasOlder, p.Truncated, p.TruncatedBy, p.Events[0].Seq)
+	}
+	if st := p.State; st.Turn != 5 || string(st.Status) != `{"status":"idle"}` {
+		t.Fatalf("its header says what came before it, trimmed: %+v", st)
 	}
 }
 

@@ -19,10 +19,17 @@
  * the whole replay, without `hasOlder`), the transcript is one segment holding
  * everything, and nothing unloads. Pure (fetch is passed in): node-tested in
  * hack/agent-fold.test.mjs.
+ *
+ * A page older than the session's ring comes from its kept log on disk
+ * (docs/protocol/agents.md §The kept log): it may take a moment. While one
+ * that is taking longer than LOADING_AFTER is on its way, `loadingOlder` is
+ * true (onLoading() asks the host to draw it); `truncatedBy` says why the
+ * oldest page has nothing before it (ring | cap | reader | disk).
  */
 import { Fold, foldStatus, newStatus } from './agent-fold.js';
 
 export const PAGE_LIMIT = 200; // events per page asked for
+export const LOADING_AFTER = 120; // ms: a page still on its way after this is drawn as loading
 
 // whether an event opens an entry (the "N new" count while the tail is not
 // folded; a message run counts once)
@@ -42,6 +49,8 @@ export class Transcript {
   // 'before=41&limit=200', 'since=40'); it throws on a failed request
   constructor(get) {
     this.get = get;
+    this.onLoading = null; // () → the host draws loadingOlder
+    this.loadingAfter = LOADING_AFTER;
     this.reset();
   }
 
@@ -52,7 +61,9 @@ export class Transcript {
     this.lastSeq = 0; // the newest seq applied (the follow cursor)
     this.seen = new Set();
     this.hasOlder = false; // the server holds events before the first segment
-    this.truncated = false; // …and the ring dropped some before those
+    this.truncated = false; // …and the events before those are not there
+    this.truncatedBy = ''; // why: ring | cap | reader | disk ('' while not truncated)
+    this.loadingOlder = false; // an older page is on its way, and slow
     this.paged = true; // the server pages (an older xbind answers everything)
     this.detached = false; // the live tail is not loaded
     this.below = []; // the first seqs of dropped segments after the last loaded one, ascending
@@ -76,12 +87,12 @@ export class Transcript {
     const evs = r.events || [];
     if (!('hasOlder' in r)) { // an older xbind: the whole replay
       this.paged = false;
-      this.truncated = !!r.truncated;
+      this._truncated(!!r.truncated, r);
       this.segs = [this._seg(evs, null)];
       for (const e of evs) this._status(e);
     } else {
       this.hasOlder = !!r.hasOlder;
-      this.truncated = !!r.truncated;
+      this._truncated(!!r.truncated, r);
       const st = r.state || {};
       if (st.status) this._status({ seq: 0, type: 'status', data: st.status });
       if (st.usage) this.st.usage = st.usage;
@@ -101,11 +112,18 @@ export class Transcript {
   async loadOlder(limit = PAGE_LIMIT) {
     if (!this.paged || !this.hasOlder || !this.segs.length) return false;
     const first = this.segs[0].first;
-    const r = await this.get(`before=${first}&limit=${limit}`);
+    const slow = setTimeout(() => { this.loadingOlder = true; this.onLoading?.(); }, this.loadingAfter); // from disk, say
+    let r;
+    try {
+      r = await this.get(`before=${first}&limit=${limit}`);
+    } finally {
+      clearTimeout(slow);
+      if (this.loadingOlder) { this.loadingOlder = false; this._changed(); }
+    }
     if (!this.segs.length || this.segs[0].first !== first) return false; // reset meanwhile
     const evs = (r.events || []).filter((e) => e.seq < first && !this.seen.has(e.seq));
     this.hasOlder = !!r.hasOlder && evs.length > 0;
-    this.truncated = !this.hasOlder && !!r.truncated;
+    this._truncated(!this.hasOlder && !!r.truncated, r);
     if (!evs.length) return this._changed();
     for (const e of evs) this.seen.add(e.seq);
     this.segs.unshift(this._seg(evs, null));
@@ -195,7 +213,7 @@ export class Transcript {
       changed = true;
     }
     for (const seg of late || []) this._refold(seg);
-    if (truncated && !this.paged) this.truncated = true;
+    if (truncated && !this.paged) this._truncated(true, {});
     return changed ? !!this._changed() : false;
   }
 
@@ -221,7 +239,7 @@ export class Transcript {
       this.below = [...this.segs.slice(dropBottom).map((s) => s.first), ...this.below];
       if (tailGoes) this.detached = true;
     }
-    if (dropTop) { this.hasOlder = true; this.truncated = false; }
+    if (dropTop) { this.hasOlder = true; this._truncated(false); }
     this.segs = this.segs.slice(dropTop, dropBottom);
     for (const s of gone) for (const e of s.events) this.seen.delete(e.seq);
     return !!this._changed();
@@ -270,6 +288,12 @@ export class Transcript {
     if (seg.state) fold.seed(seg.state);
     for (const e of seg.events) fold.push(e);
     seg.fold = fold;
+  }
+
+  // the oldest page has nothing before it, and why (a page from an xbind before the kept log says no why: the ring)
+  _truncated(on, r) {
+    this.truncated = on;
+    this.truncatedBy = on ? (r && r.truncatedBy) || 'ring' : '';
   }
 
   _status(e) {

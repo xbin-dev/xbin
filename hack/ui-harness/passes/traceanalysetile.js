@@ -4,7 +4,8 @@
 // on hack/fakeopenai (the scripted analyst answers the hidden analysis
 // session xbind starts):
 //   1. an xbin Agent session whose person planted their words; Diagnose
-//      context from its tab; the Analyses view: caps.analyse, the offer (the
+//      from its tab's status row (its requests, exact); the Analyses view:
+//      caps.analyse, the offer (the
 //      connector's models), the budget said before it starts;
 //   2. "Ask why" on call 1: a citation the host moved, one repaired in the
 //      one round, and a citation shows its words in the request;
@@ -83,14 +84,16 @@ async function traceAnalyseTile(browser) {
     const listed = async () => (await sessions()).map((s) => s.id).sort().join(',');
     const before = await listed();
 
-    // ---- 1. Diagnose context from its tab: the real kit, its Analyses view ----
-    await page.locator(`${FRAME} .ptab[data-ref^="s:"]`).first().click({ button: 'right' });
-    await page.locator(`${FRAME} bx-menu .it`, { hasText: 'Diagnose context' }).first().click();
+    // ---- 1. Diagnose context from its tab's status row (in plain sight): the real kit, its requests, its Analyses view ----
+    await page.locator(`${FRAME} bx-agent .status button[data-diagnose]:visible`).first().click();
     await page.locator('[data-bx-trace]').waitFor({ timeout: 10000 });
     await until(async () => (await state(page))?.phase === 'ready', 'the debugger ready', 40000)
       .catch(async (e) => { await keep(page, `trace-analyse-tile-stuck-${THEME}`); throw e; });
     const chip = (await page.locator('[data-bx-trace] span.truth[data-truth]').first().innerText()).trim();
     check(/^Exact/.test(chip), `xbin Agent's own trace: exact (${chip})`);
+    // (the head's id is xbin Agent's own name of the conversation — its engine's run — not the session's)
+    const head = await page.evaluate(() => { const h = document.querySelector('[data-bx-trace] bx-trace')?.dbg?.head; return h ? { id: h.id, calls: h.totals && h.totals.calls } : null; });
+    check(head && head.calls >= 1, `opened from the status row: its requests (${JSON.stringify(head)})`);
     await page.evaluate(() => document.querySelector('[data-bx-trace] bx-trace').show('analyses'));
     const s1 = await until(async () => { const s = await state(page); return s?.view?.offer ? s : null; }, 'the Analyses view with the offer');
     check(s1.caps.analyse === true, `its person may analyse it (caps.analyse ${s1.caps.analyse})`);

@@ -745,14 +745,19 @@ GET    /agent/history             terminal-level. Your past agent sessions,
                                    is gone, none
 GET    /agent/history/<id>/events terminal-level (own). {meta, events} — the
                                    persisted transcript in the live /events
-                                   shape; 404 when not yours or gone; 403
+                                   shape (the ring's events as the session
+                                   ended); 404 when not yours or gone; 403
                                    for an admin viewing as the person when
                                    the session ran on their saved sign-in
                                    (DELETE too).
                                    ?before=&limit= → {meta, …a page} as on a
-                                   live session. meta carries resumeGone
-                                   as the listing does
-DELETE /agent/history/<id>        terminal-level (own) → 204 (forget it)
+                                   live session — from the session's kept
+                                   log, the whole conversation (an entry
+                                   an xbind before the kept log saved: its
+                                   events, truncatedBy "ring"). meta
+                                   carries resumeGone as the listing does
+DELETE /agent/history/<id>        terminal-level (own) → 204 (forget it,
+                                   its kept log with it)
 GET    /agent/prefs               a person's own session, app or device
                                    (403 a tile's credentials, a terminal's
                                    or an agent session's token, view-as,
@@ -1166,8 +1171,8 @@ then the status that ended it. Re-read the tail (a page, or `?since=`) on
 it. A client that ignores it still catches up: the status after it skips
 `seq`s (xbind before 2026-09-28 published each replayed entry).
 
-**Pages** (D130). A client need not replay the whole log (up to 5000
-events): `?limit=<n>` (default 200, at most 5000) is the tail page,
+**Pages** (D130). A client need not replay the whole log: `?limit=<n>`
+(default 200, at most 5000) is the tail page,
 `?before=<seq>&limit=<n>` the page before a seq — pass the previous page's
 `nextBefore`. Either parameter selects a page; without both the replay
 above is unchanged. A page is cut where a fold may start: never inside a
@@ -1178,9 +1183,16 @@ change (the running turn's unfinished calls and unanswered requests, the
 text being written, a snapshot not yet reported). So folding the pages
 one by one gives the blocks the whole log gives; a card longer than
 `limit` makes its page longer. `{events, hasOlder, nextBefore, truncated,
-next, last, state}`: `hasOlder` the ring holds events before the page,
-`nextBefore` its first seq (0 when none), `truncated` the oldest page of a
-ring that dropped earlier events, `next` its newest seq (the tail page's
+truncatedBy?, next, last, state}`: `hasOlder` events before the page can be
+read (the ring holds them, or the session's kept log — below), `nextBefore`
+its first seq (0 when none), `truncated` the oldest page, and events before
+it are not there — `truncatedBy` says why: `ring` (the ring's limit, and
+nothing kept them: an entry an xbind before the kept log saved, a session
+whose kept log began after its ring had trimmed), `cap` (the kept log
+passed 64 MiB and its oldest part went), `reader` (they are kept, for
+whoever may read the session's history entry, and that is not you: an admin
+following it through their pass) or `disk` (the disk refused them); absent from an xbind before
+the kept log (read it as `ring`). `next` its newest seq (the tail page's
 is the follow cursor), `last` the log's newest. `state` is what a fold
 holds before the page: `status` (a status event's data — the last status
 before the page, with `status`, `detail`, `currentMode`, `options`,
@@ -1197,6 +1209,28 @@ absent where the workspace's LLM connector isn't offered to it), with
 ignores both parameters and answers the whole replay — a client tells
 them apart by `hasOlder`.
 
+**The kept log.** The live log is a ring in memory (8 MiB, an event
+counted as its data and 256 bytes; at most 40 000 events). From a
+session's first prompt (a resumed session's: its start — its replay is the
+conversation) xbind also writes the log to disk as it goes, beside the
+session's history entry and under exactly its rules (below): kept only
+for a session history keeps, deleted with its entry (deleted, pruned,
+superseded by its resume, its partition wiped, its tile deleted),
+readable by whoever may read that entry — the session's person, in their
+own session, app or device, or a session's own token of the same kind of
+home; never an admin through their pass into the session, never someone
+viewing as the person on a session that ran on their saved sign-in or a
+partition's. For them a page older than the ring comes from it, by seq,
+through this same read: scrolling up ends at the session's first event,
+not at the ring's (an older page may take a little longer: it is read from
+disk). Anyone else who may follow the session gets the ring as before,
+its oldest page `truncatedBy: "reader"`. Writing never holds up the
+session: when the disk falls behind, the ring keeps what is not written
+yet, up to four times its size, then lets it go — a page across that hole
+carries one `gap` event `{from, to}` (its `seq` is `from`) where the
+events are missing. Past 64 MiB a session's oldest part goes
+(`truncatedBy: "cap"`).
+
 | type | data |
 |---|---|
 | `message.delta` | `{role:"user"\|"agent", text, messageId?, parent?, attachments?, steered?, from?, preset?, child?}` — a prompt is logged as one `user` delta, so every client sees it (`steered: true` on a message the running turn took mid-turn — POST …/queue, D197; `from: "agent"` on one the person's workspace agent sent — its brief, a message, a follow-up — and `preset` (`"resume"`, `"report"`) where those were xbin's own preset words it sent, D334; `from: "subagent"` with `child` on xbind's own message in a parent's conversation about its sub-agent `child` — its result, its wait for the person — and `from: "parent"` on a sub-agent's task and follow-ups, which the session that started it sent, D345: xbind sets these from who called, never from a body; such a message is never merged with another), with `attachments:[{name, mime, size, inline?}]` when it carried files (their bytes are not logged; `inline` true when the model got it with the prompt — an image block, an embedded text — else it is a file the agent was pointed at); agent text arrives in runs (a burst of tokens is coalesced into a few events); `parent` is the subagent tool call (`tool.call` with `subagent`) the text came from |
@@ -1212,7 +1246,7 @@ them apart by `hasOlder`.
 | `turn.end` | `{turn, stopReason, usage?:{used, size, cost?}, error?, errorKind?}` — stopReason: end_turn \| max_tokens \| max_turn_requests \| refusal \| cancelled \| error. `errorKind: "quota_exceeded"` (D360): the agent answered the turn -32003, its plan's usage limit reached — `error` is then always the same sentence, and when the limit resets is its person's alone (`GET /agent/usage`, [signins.md](/docs/protocol/signins.md#plan-usage-and-the-account)), never in the session's events. `{stopReason, detached: true}` (no `turn`) is xbind's, not the agent's: the end of a turn the agent ran on its own — codex-acp answers a steer that lands just after its turn ended by starting one (`sdk/acp` `SteerStartedNewTurn`), and no prompt's answer reports its end. xbind follows it as a running turn (a `status` `running` after the steer; a status the agent's client restates as idle meanwhile is served as `running`, or `waiting_permission` while a request waits) and ends it once the agent has sent nothing for 5 s with no request waiting (`end_turn`), or at a cancel (`cancelled`); an idle `status` follows and the held messages go in |
 | `status` | `{status, detail?, modes?, currentMode?, options?, commands?, agent?, login?, usage?, title?, why?}` — status: starting \| idle \| running \| waiting_permission \| cancelling \| error \| exited; `why` (D329) rides the last status — `exited` — of a session whose coding agent ended before it answered xbin: xbind's sentence of how its process ended (an exit status, a signal, an OOM kill) and what it wrote — its first line, then its last lines, `…` between, each line stripped of terminal escapes and invisible characters, about 600 bytes — the words a prompt's refusal gives (`the agent did not start: …`), for the person who opened the session and sent nothing yet; never on a session whose start was over (any other end), and the tail page's `state.status` keeps it; `title` is the agent's own name for the session (ACP `session_info_update` — most adapters generate one after the first turn); it names a session that has no name yet (SessionInfo `name`, announced by a `term` `rename` event) — a name the user gave is kept; `modes` (the agent's available modes), `options` (its settings: `[{id, name, category, type, currentValue, options:[{value, name}]}]` — model, effort, …, in the agent's priority order) and `agent` (`{name, version}`) ride every `idle`; `options` also rides a status whenever a setting changes; `commands` (the agent's slash commands, `[{name, description?, hint?}]` — `hint` says what to type after the name; a command is sent as ordinary prompt text, `/name args`) rides a status when the agent advertises them and every `idle` after; `login` (`{needed:true, provider, command, device?}`) rides every status while the agent reports it is signed out (an `_auth/status_update{kind:none}`) or a turn hit auth-required — the frontend shows a sign-in: the provider's guided one when `GET /agent/providers` gives it a `signin` (D178: a link to open and a code to paste, the CLI running in a terminal session no tab shows), else — and on request — `command` run in a shell terminal sharing the agent's home; `device` (the provider's `device`, as on `GET /agent/providers`) while this session's adapter can run its device-code sign-in now — the client offers it first (`POST /term/sessions/<id>/signin/device`: the page and the code reach the person who asked in that answer alone, never an event); a session whose agent refused to open signed out stays up for it then (its status `error` with the login) instead of ending; an `error` names what to do (no login → the command to sign the CLI in from a terminal) `detail` says something of the status it came with (a failed turn's error on `error`, how the process ended on `exited`): a reader keeps it while that status stands — the same status again without one, a partial update, leaves it — and drops it when a status that differs arrives without one, so a failed turn's error is not shown beside the turn that runs next. |
 | `subagent` | `{id, toolCallId?, label, task?, harness, harnessName, state, needs?, turn, runsOn, why?, stop?, error?, answer?, files?, filesKnown}` — xbin's, not the agent's (D345): a sub-agent of this session, logged when it is started and each time it moves. `id` its session; `toolCallId` the `agent_spawn` call of this log that started it, when xbind could tell (a client draws that call as the sub-agent's card; without it, a card of its own where the first event is); `state`: `starting` \| `working` \| `needs` (it waits for its person: `needs` `question` \| `approval` \| `signin`) \| `idle` (its turn is over: the result is there) \| `error` \| `ended`; `runsOn`: `signin` (its person's saved sign-in) \| `connector` (the workspace's models), `why` why the sign-in isn't used where it was chosen; with a result, `stop` (the turn's stopReason; `ended`: the session ended first), `error`, `answer` (its first 600 characters), `files` (how many changed, with `filesKnown`). Later events of a sub-agent replace the earlier one's fields. A client that doesn't know the type skips it |
-| `gap` | `{before}` — only on a `?follow=1` stream: the cursor predated the log's ring; earlier events were dropped |
+| `gap` | `{before}` — on a `?follow=1` stream: the cursor predated the log's ring; earlier events were dropped. `{from, to}` (its `seq` is `from`) — in a page: the kept log lacks those events (the disk fell behind; §The kept log) |
 | `queue` | `{items:[{id, text, files?, at}], sent?, dropped?, returned?, reason?}` — xbin's, not the agent's (D197): the messages held for the running turn's end after a change (`POST`/`DELETE …/queue`) — the whole list, replacing the last; `text` is a preview (200 characters), `files` the attachments' names. `sent` lists the ids that just went in as a prompt (its user `message.delta` follows); `dropped` counts held messages that went without being sent, with `reason` (the session ended; a prompt refused for good — a `notice` says so too); `returned` lists held messages of the person's workspace agent that were not delivered because the session was switched meanwhile to a mode that acts without asking — the one it reports, or one a client asked for that the agent hasn't answered yet (D250; `reason` says so, and a `notice`; that agent's compact read of its sessions carries them too) — the person's own held messages go in as ever. A client that doesn't know the type skips it |
 | `notice` | `{text, info?, llm?, offered?, signin?}` — a line xbin itself says in the session, not the agent; a client shows it muted, as its own row (the Agent tab does; a client that doesn't know the type skips it). `info: true` marks a line that is information alone — it asks nothing of the person and says nothing went wrong: who serves the session's model calls and why the connector doesn't, the saved sign-in it uses or why one isn't used (by a choice or a rule), a base image that moved, a new home that is encrypted — which a client may let its person hide: the Agent tab's × ("Don't show this again") hides the line by its words for the person, in every later session too (their `dismissed` pref, kind `notices`; [protocol/workspace.md](/docs/protocol/workspace.md) `/prefs`). A line without it — a trust question, a saved sign-in that failed or expired, a refusal, why a session ended, held messages not sent, a home that isn't encrypted, and every line of a log written before the mark — is never hidden. Today: the session's start moved the tile's terminal layer to a new base image, resetting everything outside the workspace files and `$HOME` (base auto-update, D175; the event is the session's first); held messages that were not sent (D197); who serves the session's model calls, when that needs saying (D226): the workspace's LLM connector serves it (`llm: "connector"`, among the session's first events — a client may show it in its header; `offered: true` when the connector is only the CLI's default, which its own or the project's configuration can leave out, as SessionInfo `llmOffered`), it can't have the connector it otherwise would (a session without network or on a non-primary deployment, no model), or the connector refused one of its model calls — the status, the error's code and its message, once per kind while the CLI retries (a CLI often shows nothing of a `429`); what the session signs in with, when the person has a saved sign-in (D230: `signin: {source, id?, name?, why?}`, among the session's first events — "Using your saved sign-in ‹name›", or why it isn't used here), and why a session on a saved sign-in was ended (the sign-in removed or replaced, someone else gaining terminal access to the tile, the account signed out); and, as a session ends, that the kernel ended one of its processes at the session's memory limit (D306: "This session ran out of memory…" — the agent itself, usually, which is then why it ended) |
 
@@ -1221,7 +1255,9 @@ session leaves the directory (`term` event `close`). Its transcript does not
 die with it: when a session ends — or the daemon stops — the log and a little
 metadata are written to `data/agent-history/` (per user × tile, the newest 20
 per tile — on a partitioned tile per person's partition × tile, deleted by a
-partition mode switch; a session that never took a prompt is not kept). `GET
+partition mode switch; a session that never took a prompt is not kept), and
+the whole log, kept there as the session went, stays beside it (`<id>.events/`,
+§The kept log: its pages read from it). `GET
 /agent/history` lists them and `GET /agent/history/<id>/events` serves one in
 this same shape, read-only; where the agent advertised `loadSession`, `POST
 /term/sessions {resume:<id>}` reopens it (the agent replays the earlier turns

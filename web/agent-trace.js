@@ -12,6 +12,9 @@
  *   agentDiagnose(a, b, {at})     the Agent tab's ChatCtx.diagnose (chat kit revision 8): a sub-agent's card on
  *                                 its own session, a message's request and Why? on this one
  *   agentKey(a, e)                Ctrl/⌘+Shift+D in the Agent tab: the debugger on the conversation in view
+ *   diagnoseButton(a)             the Agent tab's own entry, in its status row (where its session's state and
+ *                                 actions are; AgTT's conversation bar says the same word): Diagnose — on a
+ *                                 live, ended or past session, by mouse, keyboard or touch
  *   openSessionTrace(st, extra)   the debugger on a session ({kind: 'session' | 'history', id}); a ref it opens
  *                                 in the host (a sub-agent's session) shows that session's tab
  *
@@ -21,6 +24,7 @@
  * every agent session there has one; a shell has none (it has no
  * conversation), nor a session not started yet.
  */
+import { html, nothing } from '/vendor/lit-all.min.js';
 import { openTrace, WORDS, isTraceKey, shortcutWord, msgRef } from '/vendor/trace/open.js';
 
 export { WORDS as TRACE_WORDS, isTraceKey };
@@ -131,4 +135,12 @@ export function agentKey(a, e) {
   e.preventDefault();
   e.stopPropagation();
   openSessionTrace(st, { title: a.chatCtx?.agentName || '', show: agentShow(a) });
+}
+
+/** diagnoseButton(a): the Agent tab's status row's Diagnose (nothing before a session started: no conversation yet). */
+export function diagnoseButton(a) {
+  const st = agentTrace(a);
+  if (!st) return nothing;
+  return html`<button class="diagnose" data-diagnose aria-label=${WORDS.item} title=${`${WORDS.itemTitle} (${shortcutWord()})`}
+    @click=${() => openSessionTrace(st, { title: a.chatCtx?.agentName || '', show: agentShow(a) })}><bx-icon name="chart"></bx-icon>${WORDS.diagnose}</button>`;
 }
