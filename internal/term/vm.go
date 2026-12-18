@@ -121,6 +121,9 @@ func (m *Manager) vmDisk(layer string) string {
 func (s *Session) kill() {
 	if s.agent != nil {
 		s.agent.killed.Store(true) // before the agent goes: no held message is sent after it (flushQueue)
+		if s.agent.stopStart != nil {
+			s.agent.stopStart(errEndedAtStart) // a start that waits for xbin Agent's program waits no more
+		}
 	}
 	if s.cmd.Process != nil {
 		if s.pgid { // the non-isolated agent host and its agent: the whole group

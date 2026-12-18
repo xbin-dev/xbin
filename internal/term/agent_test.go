@@ -86,7 +86,8 @@ func newAgentRig(t *testing.T) *agentRig {
 }
 
 // endAll ends every session the rig's manager still has and waits for
-// each agent's teardown.
+// each agent's teardown, and for its stderr's reader to end with it
+// (agentstart.go readStderr).
 func (r *agentRig) endAll(t *testing.T) {
 	for _, s := range r.m.sorted() {
 		var gone chan struct{}
@@ -101,6 +102,11 @@ func (r *agentRig) endAll(t *testing.T) {
 		case <-gone:
 		case <-time.After(10 * time.Second):
 			t.Errorf("session %s did not end with its test", s.ID)
+		}
+		select {
+		case <-s.agent.exit.drained:
+		case <-time.After(10 * time.Second):
+			t.Errorf("session %s: its stderr's reader outlived it", s.ID)
 		}
 	}
 }
