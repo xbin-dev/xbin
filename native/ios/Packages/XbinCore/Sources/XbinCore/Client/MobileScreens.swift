@@ -146,6 +146,16 @@ public enum LayoutPref {
             && (writer.isEmpty || writer != me)
     }
 
+    /// A read of pref `path`, naming its reader as its writes name it: a
+    /// screen line xbind applied to the layout (D363, docs/protocol/
+    /// workspace.md §Screens a plan writes) counts as seen by this client
+    /// from that read on, so its next save of the layout stands as it is.
+    public static func get(_ path: String, writer: String) -> APIRequest {
+        var r = APIRequest("GET", path)
+        r.headers[writerHeader] = String(writer.prefix(64))
+        return r
+    }
+
     /// A write of `value` to pref `path`, naming its writer.
     public static func put(_ path: String, _ value: JSONValue, writer: String) -> APIRequest {
         var r = APIRequest.json("PUT", path, value)

@@ -250,10 +250,15 @@ import Testing
         #expect(AppEvent.parse(#"{"type":"prefs","component":"root","data":{"key":"layout"}}"#) == .prefs(component: "root", key: "layout", writer: ""))
         #expect(LayoutPref.concernsHome(component: "root", key: "layout", writer: "web", me: "app-1"))
         #expect(LayoutPref.concernsHome(component: "root", key: "mobile-screens", writer: "", me: "app-1"))
+        // xbind's own write of a screen line a plan applied carries no writer (D363): Home reloads for it
+        #expect(LayoutPref.concernsHome(component: "root", key: "layout", writer: "", me: "app-1"))
         #expect(!LayoutPref.concernsHome(component: "root", key: "layout", writer: "app-1", me: "app-1"))
         #expect(!LayoutPref.concernsHome(component: "apps/x", key: "layout", writer: "web", me: "app-1"))
         #expect(!LayoutPref.concernsHome(component: "root", key: "settings", writer: "web", me: "app-1"))
         let put = LayoutPref.put(MobileScreens.path, ["v": 1], writer: String(repeating: "w", count: 80))
         #expect(put.method == "PUT" && put.header("X-Prefs-Writer")?.count == 64 && put.header("Content-Type") == "application/json")
+        // the layout's read names the same writer as its write (D363: xbind knows the app has seen a screen line it applied)
+        let get = LayoutPref.get(LayoutPref.path, writer: String(repeating: "w", count: 80))
+        #expect(get.method == "GET" && get.path == "/api/xbin/prefs/layout" && get.header("X-Prefs-Writer") == put.header("X-Prefs-Writer") && get.body == nil)
     }
 }
