@@ -16,6 +16,7 @@
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import { WidenGuard } from '/vendor/bx-agent-approve.js';
+import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364): the tools it listed, each description as markdown, its input schema a table
 import { FLAGS, AUTHS, slug, draftOf, serverBody, serverWords, testWords } from './wsagent-mcp-words.js';
 
 export { FLAGS, AUTHS, draftOf, serverBody, serverWords, testWords };
@@ -146,7 +147,7 @@ export class BxWsagentMcpServers extends LitElement {
               <button type="button" data-test ?disabled=${!d.saved || this._dirty || busy} title=${!d.saved || this._dirty ? 'Save first, then test' : 'Run initialize and tools/list now'} @click=${() => this._test(i)}>${busy ? 'Testing…' : 'Test'}</button>
               ${this.locked ? nothing : html`<button type="button" data-edit-btn @click=${() => { this._edit = this._edit === i ? -1 : i; }}>${this._edit === i ? 'Done' : 'Edit'}</button>
                 <button type="button" data-remove @click=${() => this._remove(i)}>Remove</button>`}</span></div>
-          ${t && !busy ? html`<div class="test small ${t.ok ? 'good' : 'bad'}" role="status" data-test-result>${t.line}
+          ${t && !busy ? html`<div class="test small ${t.ok ? 'good' : 'bad'}" role="status" data-test-result>${t.line}${t.tools.length ? html` ${prettyLink(() => this._tests[d.id].tools, `${d.name || 'The server'}: its tools`, '')}` : nothing}
             ${t.tools.length ? html`<ul>${t.tools.map((x) => html`<li><span class="mono">${x.name}</span>${x.readOnly ? html` <span class="muted">(marked read-only)</span>` : nothing}${x.description ? html` — <span class="muted">${x.description.slice(0, 160)}</span>` : nothing}</li>`)}</ul>` : nothing}</div>` : nothing}
           ${this._edit === i ? this._form(i, d) : nothing}</li>`;
       })}</ul>
