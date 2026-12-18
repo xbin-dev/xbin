@@ -47,7 +47,7 @@ func wsLookTools() []coordTool {
 	tile := strProp("the tile's path, as workspace_map lists it (apps/invoices)")
 	return []coordTool{
 		{Spec: toolSpec{Type: "function", Function: funcDef{Name: "workspace_map",
-			Description: "List what this session is connected to: every tile your person can see here (path, name, kind, org, whether it is running or failed, its own status line, what an agent may do in it, whether a tile agent is running there), their screens and their orgs, with the connection line (how many tiles are connected and why the others are not). " +
+			Description: "List what this session is connected to: every tile your person can see here (path, name, kind, org, whether it is running or failed, its own status line, what an agent may do in it, whether a tile agent is running there), their screens (screens says more) and their orgs, with the connection line (how many tiles are connected and why the others are not). " +
 				"A read; it costs nothing and asks nobody. Start here when a request names something you have not located yet — names in a request are people's names for tiles, and the map has the paths.",
 			Parameters: obj(nil, map[string]any{
 				"filter": strProp("only tiles whose path or name contains this (optional)"),
@@ -206,12 +206,7 @@ func wsMapTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (strin
 			fmt.Fprintf(&b, "… and %d more: pass filter to narrow.\n", shown-wsMapTiles)
 		}
 	}
-	if len(m.Screens) > 0 {
-		b.WriteString("Screens:\n")
-		for _, sc := range m.Screens {
-			fmt.Fprintf(&b, "- %s: %s\n", wsPlain(sc.Name), clip(strings.Join(sc.Tiles, ", "), 300))
-		}
-	}
+	b.WriteString(wsMapScreens(m)) // (ws_screens.go)
 	if len(m.Orgs) > 0 {
 		var names []string
 		for _, o := range m.Orgs {

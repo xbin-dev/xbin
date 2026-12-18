@@ -4416,7 +4416,13 @@ person, with the numbers) and `request_withdraw` (takes one back, D265);
 what it publishes now, and where the tile's updates stand: xbind's `POST
 /imports/check {tile, install: false}`, which only looks; on an xbind
 before imported tiles it says so);
-`sessions` and `session_end` (the person's open sessions, D321: below) —
+`sessions` and `session_end` (the person's open sessions, D321: below);
+`screens {screen?}` (D362: the screens its person sees — their own unless
+they switched off *Let my agent see and arrange my screens*, the
+workspace default, their orgs' — with each one's ref, whose it is, web or
+phone, mode and tiles, and one screen's layout in the language a
+`screen.layout` line takes; from xbind's `GET /delegate/map`, whose
+`screens` and `ownScreensOff` the map's own "Screens" part reads too) —
 with the core `ask_user` (here it takes `choices`, a `kind` and a `tile`),
 notes and `recall`.
 

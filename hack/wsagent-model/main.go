@@ -47,7 +47,7 @@ type passage struct {
 var passages = []passage{
 	{Label: "Components and tiles", File: "overview/03-components.md", Heading: "Vocabulary: component, element, tile", Max: 420},
 	{Label: "A tile is a directory", File: "overview/01-model.md", Heading: "Directory = component = identity", Max: 260},
-	{Label: "Screens", File: "overview/04-frontend.md", Marker: "**Screens & cards**", Max: 110},
+	{Label: "Screens", File: "workspace-agent.md", Heading: "Screens", Max: 330},
 	{Label: "People's access levels (read < write < terminal)", File: "overview/07-users-orgs.md", Heading: "Access levels: read < write < terminal", Max: 380},
 	{Label: "Orgs", File: "overview/07-users-orgs.md", Heading: "Organizations (D19)", Max: 300},
 	{Label: "Partitions", File: "partitions.md", Marker: "xbind then runs **one backend instance per person**", Max: 170},

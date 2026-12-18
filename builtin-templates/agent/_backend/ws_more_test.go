@@ -314,7 +314,7 @@ func TestWsLookingAndCreating(t *testing.T) {
 	}
 	m := tool("workspace_map", map[string]any{})
 	for _, want := range []string{"This session: 4 tiles · 1 orgs connected · 1 not connected (model big).", "Not connected — Finance (1 tile): Finance allows private models only.",
-		"- apps/calendar — Team calendar (go; running) — it reports: error: last sync failed", "- tiles/admin — Admin (running; agents may not use its API)", "- Sales desk: apps/invoices, apps/orders"} {
+		"- apps/calendar — Team calendar (go; running) — it reports: error: last sync failed", "- tiles/admin — Admin (running; agents may not use its API)", "- “Sales desk”: apps/invoices, apps/orders"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("the map lacks %q:\n%s", want, m)
 		}
@@ -562,8 +562,9 @@ func wsRunOf(t *testing.T, ag *Agent, id int64) *Run {
 func TestWsPromptAndModelCalls(t *testing.T) {
 	sys := wsSystem()
 	// 17 KiB since the rule on sign-ins for private repositories (D296): a token pasted unasked meets no tool first;
-	// half a KiB more since tile agents' housekeeping (D321): finished ones hold a slot of the person's session limit
-	if len(sys) > 17<<10+512 || len(wsMapText()) > 6<<10 || len(wsMapText()) < 2<<10 {
+	// half a KiB more since tile agents' housekeeping (D321): finished ones hold a slot of the person's session limit;
+	// 3/4 KiB more since screens (D362): what a screen is, the look, when a screen line is proposed
+	if len(sys) > 18<<10+256 || len(wsMapText()) > 6<<10 || len(wsMapText()) < 2<<10 {
 		t.Fatalf("the prompt is %d bytes (the map %d)", len(sys), len(wsMapText()))
 	}
 	if sys != wsSystem() || strings.Contains(sys, "Generated from") || !strings.Contains(sys, "# How xbin works\n") || !strings.Contains(sys, "- Tile agents: An agent session is") {
