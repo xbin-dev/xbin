@@ -107,10 +107,11 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 // The more rows are not scroll targets: the position always
                 // names a row of the content.
                 VStack(alignment: .leading, spacing: 14) {
-                    if older, onMore != nil { MoreRow(label: "Loading earlier messages") }
+                    // the web's loading row (agent-top.js: KEPT_WORDS.loading), grey, at the height of a line
+                    if older, onMore != nil { MoreRow(label: "loading earlier messages…") }
                     LazyVStack(alignment: .leading, spacing: 14) { content }
                         .scrollTargetLayout()
-                    if newer, onNewer != nil { MoreRow(label: "Loading later messages") }
+                    if newer, onNewer != nil { MoreRow(label: "loading later messages…", id: "transcript-more-later") }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -230,15 +231,24 @@ extension TranscriptView where ID == String {
 /// at rest — never mid-gesture: rows landing under a moving finger or a
 /// deceleration are what makes a list jump; the web waits for scroll idle
 /// on touch too, D124).
+/// Where a page is on its way (D371): the house's grey loading layout —
+/// grey bars around its words, no spinner and no working mark (it loads, it
+/// isn't work) — one line high, so nothing under it moves when it lands.
 struct MoreRow: View {
     let label: String
+    var id = "transcript-more"
 
     var body: some View {
-        ProgressView()
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 4)
-            .accessibilityLabel(label)
-            .accessibilityIdentifier("transcript-more")
+        HStack(spacing: 10) {
+            Rectangle().fill(XbinColor.fill).frame(maxWidth: 72, maxHeight: 8)
+            Text(verbatim: label).font(.footnote).foregroundStyle(XbinColor.muted).lineLimit(1)
+            Rectangle().fill(XbinColor.fill).frame(maxWidth: 72, maxHeight: 8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityIdentifier(id)
     }
 }
 

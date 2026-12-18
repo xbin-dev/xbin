@@ -443,13 +443,18 @@ GET    /tile-status?component=<p>  self or admin; a person's workspace agent
                                    coding agent works on the tile, saves
                                    wait for its turn's end, or a build now
                                    runs (D344, below); absent otherwise.
-                                   icon {file, tag?, problem?}: the tile's
-                                   icon file (icon.svg or icon.png) and
-                                   what xbind makes of it — the tag
-                                   /components shows, or why it is no icon
-                                   (D368, protocol/tiles.md §Tile icons);
-                                   always the primary's; absent when the
-                                   tile has no icon file
+                                   icon {file, tag?, problem?, design?}:
+                                   the tile's icon file (icon.svg or
+                                   icon.png) and what xbind makes of it —
+                                   the tag /components shows, or why it is
+                                   no icon (D368, protocol/tiles.md §Tile
+                                   icons); design: how many findings the
+                                   design profile has on the file and its
+                                   drawing alone (D369; 0 = clean; the
+                                   comparison with other tiles' icons is
+                                   GET /tile-icon/check's); always the
+                                   primary's; absent when the tile has no
+                                   icon file (it shows the fallback)
 GET    /tile-build?tile=<p>        terminal level on the tile, or its own
                                    terminal and agent sessions (judged as
                                    reload now, below). the tile's hold

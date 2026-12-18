@@ -42,6 +42,7 @@ import { dragPointer } from '/vendor/bx-kit.js';
 import { activeWindow } from './zorder.js';
 import { screenMode } from './modes.js';
 import { titleOf } from '/vendor/tile-meta.js';
+import { tileIcon } from './shell-icons.js'; // the switcher's tiles named with their icon (D369)
 import { normalise, layout, insert, setRatio, rotate, swapSibling, parentOf, leaves, same, zoneOf, drop, phoneTile } from './tiling.js';
 
 const GUT = 4;       // half the gutter between two tiles
@@ -143,7 +144,7 @@ export function tiledView(c) {
       ${td && !c.mobile ? landing(c, tree, pane, td) : nothing}
       ${c.mobile ? html`<div class="tswitch" role="tablist" aria-label="tiles on this screen">${order.map((p) => html`
         <button type="button" role="tab" class=${p === shown ? 'on' : ''} aria-selected=${p === shown ? 'true' : 'false'} title=${p}
-          @click=${() => c._activate(p)}>${nameOf(c, p)}</button>`)}</div>` : nothing}
+          @click=${() => c._activate(p)}>${tileIcon(p, 20)}<span class="tn">${nameOf(c, p)}</span></button>`)}</div>` : nothing}
     </div>`;
 }
 
@@ -336,11 +337,12 @@ export const tiledCss = css`
       scrollbar-width: none;
     }
     .tswitch button {
-      flex: none; max-width: 40vw; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      flex: none; display: flex; align-items: center; gap: 8px; max-width: 40vw; padding: 0 12px; overflow: hidden; white-space: nowrap;
       font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); color: var(--bx-muted, #A3A6B6);
       background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
     }
     .tswitch button.on { color: var(--bx-text, #E9EAF0); border-color: var(--bx-window-border-active, #9396A4); }
+    .tswitch button .tn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 `;
 
 // The harness's handles (hack/ui-harness, through testApi()).

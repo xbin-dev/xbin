@@ -242,10 +242,22 @@ func (fx *wsFix) settled(t *testing.T) {
 // idle waits until the session's conversation rests with nothing queued.
 func (fx *wsFix) idle(t *testing.T, s *wsSession) {
 	t.Helper()
-	waitFor(t, "the session to rest", func() bool {
-		r, err := fx.ag.db.getRun(s.Run)
-		return err == nil && !active(r.Status) && len(fx.ag.db.undelivered(s.Run)) == 0
-	})
+	waitFor(t, "the session to rest", func() bool { return restingNow(fx.ag.db, s.Run) })
+}
+
+// restingNow: run rests with nothing sent to it undelivered. The inbox is
+// read before the run: a message is consumed only inside the turn it
+// starts (running), so a run read after it was consumed is running or done
+// with it. Read the other way round, the run read idle before the turn and
+// the inbox empty after its start: a test went on mid-turn on a loaded
+// machine (TestWsResearchTiles, TestWsEvalUpdateTheDocsTile,
+// TestWsIdleCompactCosts).
+func restingNow(d *DB, run int64) bool {
+	if len(d.undelivered(run)) != 0 {
+		return false
+	}
+	r, err := d.getRun(run)
+	return err == nil && !active(r.Status)
 }
 
 // rest waits until what the session is owed has reached it and it rests:
@@ -254,8 +266,11 @@ func (fx *wsFix) idle(t *testing.T, s *wsSession) {
 func (fx *wsFix) rest(t *testing.T, s *wsSession) {
 	t.Helper()
 	waitFor(t, "the session's updates to reach it", func() bool {
+		if len(fx.ag.db.undelivered(s.Run)) != 0 { // first: restingNow says why
+			return false
+		}
 		r, err := fx.ag.db.getRun(s.Run)
-		return err == nil && !wsOwes(fx.ag.db, r) && !active(r.Status) && len(fx.ag.db.undelivered(s.Run)) == 0
+		return err == nil && !wsOwes(fx.ag.db, r) && !active(r.Status)
 	})
 }
 
@@ -280,12 +295,35 @@ func lastTool(tool string) func(LLMRequest) bool {
 	}
 }
 
-// systemOf is the system prompt of a model call.
+// systemOf is the system prompt of a model call as the model reads it: the
+// system message, then the live block the call ends with (live_prompt.go).
 func systemOf(r LLMRequest) string {
 	if len(r.Msgs) == 0 {
 		return ""
 	}
+	if live := liveOf(r); live != "" {
+		return asString(r.Msgs[0].Content) + "\n\n" + live
+	}
 	return asString(r.Msgs[0].Content)
+}
+
+// liveOf is the live block at the end of a model call's last message, its
+// words without the frame ("" when it has none).
+func liveOf(r LLMRequest) string {
+	if len(r.Msgs) < 2 {
+		return ""
+	}
+	text := asText(r.Msgs[len(r.Msgs)-1].Content)
+	head := liveOpen + "\n" + liveOwn + "\n"
+	i := strings.LastIndex(text, head)
+	if i < 0 {
+		return ""
+	}
+	j := strings.Index(text[i:], "\n"+liveClose)
+	if j < 0 {
+		return ""
+	}
+	return text[i+len(head) : i+j]
 }
 
 // fakeRefusal is xbind's refusal with that code, as the SDK returns it.

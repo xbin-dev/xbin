@@ -4,9 +4,9 @@
  * the painting helpers both share.
  *
  * A column per call, its height the prompt's tokens, stacked by group in
- * the prompt's order (tool definitions and the system prompt at the
- * bottom, the conversation above); wide enough, a column is its recipe,
- * each part a segment. The prompt cache over it (model/cache.js, D366),
+ * the order a provider reads the prompt (STACK: the system prompt at the
+ * bottom, the tool definitions, the conversation above); wide enough, a
+ * column is its recipe, each part a segment in that order. The prompt cache over it (model/cache.js, D366),
  * across the whole width of every column: the cached part muted and
  * hatched under a line (the provider's count), the new input above it at
  * full colour, a miss's span — what could have been cached and was not —
@@ -22,7 +22,19 @@
  */
 import { GROUPS, groupOf } from '../model/index.js';
 import { representatives } from '../model/lod.js';
+import { promptOrder } from '../model/order.js';
 import { tok } from '../words.js';
+
+/**
+ * The groups of a column's stack, bottom to top, in the order a provider
+ * reads a request (model/order.js): the system prompt (its sections, the
+ * instruction files, the summaries), the tool definitions, then the
+ * conversation — so the cached part, a prefix of that order, is the
+ * column's bottom. (The body's order differs: our engine's chat request
+ * sends the tools after the messages.) A reminder, grouped with the system
+ * prompt, really sits at the conversation's end: a few tokens drawn low.
+ */
+export const STACK = Object.freeze(['sys', 'instr', 'summary', 'tools', 'stub', 'user', 'asst', 'result', 'media', 'other']);
 
 /** px of a unit. */
 export const px = (G, u) => G.plot.x0 + (u - G.view.u0) * G.view.k;
@@ -127,8 +139,8 @@ export function drawMain(G, l) {
   G.reps = reps.length;
   const k = G.view.k;
   const recipes = G.recipes;
-  const paths = GROUPS.map(() => new Path2D());
-  const faint = GROUPS.map(() => new Path2D()); // calls made for something else than the run's turns (the summariser, the titler): drawn faint
+  const paths = STACK.map(() => new Path2D());
+  const faint = STACK.map(() => new Path2D()); // calls made for something else than the run's turns (the summariser, the titler): drawn faint
   const turnIx = new Set(['turn', 'harness'].map((w) => M.calls.words('purpose').indexOf(w)).filter((i) => i >= 0));
   const errP = new Path2D(), hitP = new Path2D();
   const veil = new Path2D(), edge = new Path2D(), line = new Path2D();
@@ -145,16 +157,16 @@ export function drawMain(G, l) {
     else if (M.hasGroups) {
       const into = turnIx.size && !turnIx.has(M.calls.ixOf('purpose', n)) ? faint : paths;
       let cum = 0, y0 = base;
-      for (let gi = 0; gi < GROUPS.length; gi++) {
+      for (let gi = 0; gi < STACK.length; gi++) {
         // `other` last: the group's own parts and the JSON around every part (in − the rest)
-        const t = GROUPS[gi] === 'other' ? Math.max(0, inn - cum) : Math.max(0, M.calls.group(GROUPS[gi], n));
+        const t = STACK[gi] === 'other' ? Math.max(0, inn - cum) : Math.max(0, M.calls.group(STACK[gi], n));
         if (t <= 0) continue;
         cum += t;
         const y1 = Y(cum);
         if (y0 - y1 >= 0.35) into[gi].rect(a, y1, w, y0 - y1);
         y0 = y1;
       }
-    } else if (inn > 0) paths[1].rect(a, Y(inn), w, base - Y(inn));
+    } else if (inn > 0) paths[0].rect(a, Y(inn), w, base - Y(inn));
     // the cache: the cached part veiled over the column's whole width, a line where it ends (not known: neither)
     const cached = M.calls.num('cached', n);
     if (cached >= 0) {
@@ -167,9 +179,9 @@ export function drawMain(G, l) {
     if (st === 'error' || st === 'cancelled') errP.rect(a, Y(Math.max(inn, 0)) - 4, w, 4);
     if (G.search && G.search[n]) hitP.rect(a, base + 0, w, 2);
   }
-  GROUPS.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(paths[gi]); });
+  STACK.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(paths[gi]); });
   ctx.globalAlpha = 0.4;
-  GROUPS.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(faint[gi]); });
+  STACK.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(faint[gi]); });
   ctx.globalAlpha = 1;
   for (const s of segs) drawRecipe(G, l, Y, base, ...s);
   // cached: muted and hatched; the new input above it keeps its full colour
@@ -298,16 +310,18 @@ function drawCacheMarks(G, l) {
   });
 }
 
-/** A column drawn as its recipe: each part entry a segment, in the order the prompt holds them. */
+/** A column drawn as its recipe: each part entry a segment, in the order the provider reads them (model/order.js). */
 function drawRecipe(G, l, Y, base, n, a, w, call) {
   const { ctx, C } = G;
   let cum = 0, y0 = base;
   const cached = call.usage?.cached ?? 0;
   // the JSON around the parts: the literals' tokens in proportion to their bytes, drawn in their place
   let litBytes = 0;
-  for (const e of call.request.recipe) if (!e.h) litBytes += e.lit?.length || 0;
+  const recipe = call.request.recipe;
+  for (const e of recipe) if (!e.h) litBytes += e.lit?.length || 0;
   const perByte = litBytes ? (call.request.litTokens || 0) / litBytes : 0;
-  for (const e of call.request.recipe) {
+  for (const i of promptOrder(recipe)) {
+    const e = recipe[i];
     if (!e.h) {
       cum += (e.lit?.length || 0) * perByte;
       const y1 = Y(cum);
@@ -344,7 +358,7 @@ function drawFolds(G, l, Y, base) {
       // every group's band flows from the stack before to the stack after
       ctx.globalAlpha = 0.5;
       let cb = 0, ca = 0;
-      for (const g of GROUPS) {
+      for (const g of STACK) {
         const tb = groupTok(M, g, bn), ta = groupTok(M, g, an);
         if (tb <= 0 && ta <= 0) continue;
         const yb0 = Y(cb), yb1 = Y(cb + tb), ya0 = Y(ca), ya1 = Y(ca + ta);

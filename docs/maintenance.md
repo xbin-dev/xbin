@@ -18,6 +18,7 @@ make check CHANGED=rev  # the same, gofmt / vet / shellcheck narrowed to what ch
 make integration-deps   # once, and after a pull: the helpers (prebuilt), Firecracker, xbind/bx/xbin-vmagent, .rootfs if missing
 make integration        # when the runner / sandbox / broker path changed
 make agent-ui-check     # when the agent template's page, or what it loads from web/, changed (Playwright)
+make prepush            # before a push: the whole set as a graph (below, "Before a push"), 13–15 min on 192 threads
 make hooks              # once per clone: the sub-second subset runs pre-commit
 ```
 
@@ -137,6 +138,112 @@ shift, focus rings, missing images; `website/README.md` → "Checks"); `make
 agent-ui-check` runs the agent template's browser scripts (Playwright from
 `PLAYWRIGHT_DIR` too; "Builtin tiles and templates" below), and CI runs it as
 a job of its own.
+
+### Before a push: `make prepush`
+
+`hack/prepush.sh` (`make prepush`) runs everything a push needs on the
+commit the checkout holds, as a graph. The set is one table in the script
+(`hack/prepush.sh --list` prints it): each step's name, what it needs, its
+command and what it is there to catch —
+
+- `check` (`make check`, every test run again), `test_go126` (`make test`
+  on the oldest Go go.mod allows: `./...`, the sdk, relay and MCP example)
+  and `kdf_go126` (`internal/users` and `internal/vault` plain on that Go:
+  the production Argon2's known answers, the two files the unit tests'
+  cheap-KDF tag leaves out — the only ones it selects);
+- `tileall`, `tileall_go126` (`hack/tile-check.sh` on both Go versions);
+- `integration` and `harness` (`hack/ui-harness/run.sh --all`);
+- the two-core pass: `twocore_go1`/`twocore_go2` (plain `go test` of the
+  main module's packages in two round-robin halves), `twocore_sdk`,
+  `twocore_tiles` (`TILE_TEST_FLAGS=-count=1 hack/tile-check.sh`: one
+  process below four CPUs), `twocore_agentui`;
+- `agentui` (`make agent-ui-check`); the native client's Linux half:
+  `swifttest`, `swiftstub` (`make swift-stubcheck`, `app-stubcheck` among
+  its five), `appcheck`, `cilocal` (`native/ios/scripts/ci-local-check.sh`,
+  `uitest-stubcheck` inside it);
+- the release's gates: `vulncheck` (on the Go that builds the release),
+  `cargodeny` and `icondeny` (cargo deny over the iroh sidecar and the
+  icon renderer), `iconcheck` (`make icon-check`: the icon module rebuilt
+  to the committed bytes).
+
+Not separate steps, being duplicates: `make js-test` and `make
+native-check` (guards of `make check`), `native/tools/app-stubcheck/run.sh`
+(`make swift-stubcheck` runs the same command), `native/tools/
+uitest-stubcheck/run.sh` (`ci-local-check.sh` runs it), and a plain `go
+test ./...` and `cd sdk && go test ./...` on the oldest Go (`test_go126`
+runs the same 131 packages with go test's vet on, `kdf_go126` the two test
+files its tag drops). A step whose tool is missing fails (`need swift`, the
+rootfs) rather than skipping quietly, as `make swift-test` and
+`ci-local-check.sh` would.
+
+**How it runs.** Every step whose needs are free starts, in the table's
+order, and the next as each one ends:
+
+- `quiet` — the steps that assert wall-clock budgets, `integration` (its
+  `alone` latency tests) and `harness` (its alone phase): never two at
+  once, and beside one only steps marked `beside-quiet` — measured not to
+  move the budgets (below); a step without the mark never overlaps a quiet
+  one.
+- `pair` — the two-core steps, each on a pinned pair of its own (`taskset`):
+  the first threads of two physical cores from the bottom of the machine,
+  their hyperthread siblings kept idle, and every other step pinned to the
+  CPUs left, so a two-core step has its two cores to itself, as in a serial
+  run. One pair per two-core step, at most one per 16 cores
+  (`PREPUSH_PAIRS`).
+- a named exclusion — steps that name the same word never overlap:
+  `heavy`, the steps that size themselves to every CPU they are given
+  (`make check`, `make test`, `tile-check` twice, the agent template's
+  page, the Swift tests, `vulncheck`) and the harness, one at a time —
+  stacked, their timed tests met each other's whole-machine load and
+  failed (the agent template's job tests wait 400 ms for a 200 ms command;
+  `make check`'s push key check was read before it was recorded);
+  `integration` keeps its own token pool and process cap and runs beside
+  them; `build`, the compile-only steps (the stub check, the docker
+  steps), one at a time — BuildKit's processes are dockerd's, not ours to
+  pin, and land on the pairs too.
+- The docker steps run their engine through `hack/docker-hostnet.sh`:
+  every `build` on the host's network, never on docker's default bridge,
+  whose new interface makes every running Chromium fail its loads
+  (`hack/check-sh.sh`); `ip monitor link` stays silent through a run.
+
+Each step runs in a session of its own (`setsid`), its output in
+`<logs>/<name>.log` (integration's per-process logs in `<logs>/
+integration/`); what a step leaves running when it ends is stopped and
+said; every step runs even after one failed. A line as each step starts
+and ends, a table by end time with the wall time and the sum of the
+steps' times, `<logs>/results.txt` (`name=rc (Ns)`); the exit status is
+non-zero when any failed. It refuses a tree with changes (`--dirty`
+overrides); `--list`, `--only a,b`, `--serial` (one after another: to
+compare, or a small machine), `--failed <results.txt>` — only what failed
+there, for after a fix: on the same unchanged commit it refuses, since
+running again what failed with nothing changed is a retry. The machine's
+facts come from the environment, else `.dev.mk`: `XBIN_TEST_ROOTFS`,
+`PLAYWRIGHT_DIR`, `HARNESS_PORTS`/`HARNESS_ROOT`, `XBIN_SCRATCH`,
+`DOCKER`/`DOCKER_CONFIG`, `PREPUSH_GO_MIN` (go.mod's go line),
+`PREPUSH_GO_VULN` (the Go that builds the release), `PREPUSH_LOGS`; it
+prints them before it starts. Bash 5.1 or later, Linux, util-linux.
+`hack/prepush.test.mjs` (`make js-test`) drives it with fake steps.
+
+**Measured** (2026-12-18, the 192-thread box): the hand-run list took ~56
+min one after another. As a graph the wall is the quiet lane, integration
+then the harness: 13–15 min in the three proof runs (integration ~325 s
+alone, ~355–405 s beside the heavy lane; the harness ~280 s with 29
+instances at once, but 435–530 s, alone too, when the scratch quota it
+shares with everyone's runs holds it to 12–16 at once); the heavy lane fits
+inside integration, the two-core steps (the longer half ~610 s) beside
+both. A pinned pair runs ~1.5× slower while the rest of the chip is
+busy (its shared power budget) — the reason the plain two-core `go test`
+runs as two halves. The agent template's job tests, which failed in the
+first graph runs, passed 60 times of 60 on an idle pinned pair, beside a
+busy chip, beside one docker build and beside integration alone; they
+failed only beside the stacked whole-machine steps, which `heavy` now keeps
+apart. Integration's latency budgets (the worst at 63% of its limit alone,
+61–66% in the graph) and the harness's alone budgets (the 3D view's first
+frame 309 ms alone, 305–339 ms in the graph, against 400) keep
+their margins in the graph (the alone phase's check files, kept since,
+carry the numbers: `<run>/logs/*.txt`). A test that fails in the graph
+and passes alone is a finding — a race or a fixed wait that load exposes —
+to fix in the test or the product, never a reason to rerun.
 
 ### Integration shards
 
@@ -922,13 +1029,16 @@ stay byte for byte what it was.
   shard passes only when each of its tests reported there; a failure prints
   that shard's output and the command that runs it again
   (`TILE_TEST_SHARDS=1 TILE_TEST_FLAGS='-run ^(…)$' hack/tile-check.sh
-  agent`). One shard per CPU the run may use (`taskset` counts), at most
-  48, one per four CPUs under `-race`, and one process below four CPUs
-  (the two-core pass is what it was): those tests mostly wait, and one
-  shard per CPU keeps a third of the CPUs busy — two per CPU, or two
-  shards on two CPUs beside every backend's build, starved tests that
-  assume their goroutines run within seconds (the measurements are in
-  `shardCount`'s comment). `TILE_TEST_FLAGS` takes go test's flags
+  agent`). Three shards per CPU the run may use (`taskset` counts) from
+  four CPUs, one per CPU below four, at most 48, one per four CPUs under
+  `-race`: those tests mostly wait — on four CPUs twelve shards run them
+  in about 40 s where four took 100 — and the two-core pass, there to find
+  tests that fail only when starved, runs two at once on its two CPUs,
+  more starved than its one process was, in half the time (the
+  measurements are in `shardCount`'s comment). A test that fails only
+  when the CPUs are over-subscribed is a bug, in the test or the product:
+  fixed so the order is forced or the condition waited for, never
+  retried, slowed or isolated. `TILE_TEST_FLAGS` takes go test's flags
   (`-run` narrows the lists; any flag it can't give a shard runs plain `go
   test`), and `TILE_TEST_SHARDS` the shard count. No result caching:
   every run runs every test. Since the shards are processes of one binary,
@@ -955,6 +1065,31 @@ stay byte for byte what it was.
   excluded); a changed hash with an unchanged version is a red line. After
   the bump, `UPDATE_TILE_VERSIONS=1 go test ./internal/builtins -run
   TestTileVersions` moves the baseline.
+- **Tile icons** (D369, [tile-icons.md](/docs/tile-icons.md)). Every tile
+  the product ships but the starter template has an `icon.svg` the design
+  profile has no finding on, distinct from every other shipped icon;
+  the starter has none, on purpose (`internal/tileicon`
+  `TestShippedTilesHaveIcons`, `TestStarterHasNoIcon`). The profile —
+  the plates, their colours, names and meanings, the questions that
+  choose one, the rules and their messages — is
+  `internal/tileicon/profile.json` (and the fallback's glyphs
+  `alphabet.json`), the designer's files embedded unchanged: the one
+  place they live. `docs/tile-icons.md` and `docs/tile-icon-brief.md` are
+  generated from `internal/tileicon/docs/*.tmpl`, the profile and the
+  shipped icons (the worked examples): edit the template, then
+  `UPDATE_ICON_DOCS=1 go test ./internal/tileicon -run
+  TestIconDocsFromProfile`; the test fails on drift, and
+  `TestIconDocsNameNoPlate` on a template that types a plate. **Replacing
+  the system**: the new `profile.json`/`alphabet.json` into
+  `internal/tileicon/`, the designer's test set into
+  `internal/tileicon/testdata/design/` (icons, lint cases,
+  `lint-results.txt`, fallback examples), each shipped tile's `icon.svg`
+  copied over, the builtin tiles' version bumps with a changelog line
+  and `UPDATE_TILE_VERSIONS=1 …`, then `UPDATE_ICON_DOCS=1 …`; a new
+  profile version changes every fallback's tag (clients fetch the new
+  pictures). The fallback's character table is
+  `internal/tileicon/fallback_fold.go`, written by
+  `python3 hack/icon-fold.py` from the reference's own steps.
 - `make agent-ui-check` (`hack/agent-ui-check.mjs`; CI's `agent-ui` job)
   runs the agent template's browser scripts —
   `builtin-templates/agent/test/*.mjs`: the template's real page in Chromium
@@ -1909,6 +2044,35 @@ tokens) and `-transcript.md`. `hack/wsagent-real-run.sh <base-url> <model>
 `XBIN_REAL_LLM_BASE` is set, so CI never calls a provider) and writes the
 graded table; `plans/wsagent/real-model-run-2026-11-17.md` is the first
 such run.
+Scenarios 36–40 (`test/isolated/wsagent_real_checks_test.go`,
+`wsagent_real_icon_test.go`) are the 2026-12-18 batch's agent features,
+run once against a real model before a release: Why and Summarise on a
+workspace conversation (36, D365), that conversation's prompt cache call by
+call — `node hack/trace-cache-table.mjs <trace-url>`, the kit's own
+`cache.js` on the served trajectory, its credential in `TRACE_HEADER` —
+(37, D366), a new tile's icon from its building agent with the person's
+sub-agents off and on (38a, 38b, D369), a tile's own icon left alone (39)
+and several approvals at once answered by one "always" (40, D372). Their
+tile agents are xbin Agent on the connector, which takes at most 6 calls
+of a person at once; each tile agent is stopped at a model-call cap and a
+wall clock. A row's grade is `pass`, `partial` (a "should" missed),
+`model` (the model did not do its part: the product was not reached) or
+`fail` (the product did not do its part). `--scenarios` naming only these
+runs only their test; `hack/wsagent-real-run.sh --rehearse [--scenarios …]
+[--port P] [--out DIR]` plays them on the scripted model
+(`hack/fakeopenai` on P+20, its `ws:` scripts carried by what the person
+says) so the plumbing is proven before a real token is spent. 38's
+connector quota is at least 20 M tokens per person and day (a building
+turn passed 3 M on a real model; a turn the run's quota stopped is graded
+as such, not as the model's), and its Apply sends the line kinds the
+chrome shows (`knows`). 38 runs over
+a reflinked copy of the base rootfs whose `bx` is this tree's (set
+`XBIN_ITEST_DIR` on the rootfs's filesystem; default
+`~/.cache/xbin-real-rootfs`). What each run keeps under `--out`:
+`table.md`, `transcripts/s<id>.md` and `s<id>-tile-<session>.md`,
+`analyses/` (36: the analyses whole and their claims with quotes),
+`cache/s37/cache-table.{md,json}`, `icons/38a|38b/` (the SVG, `bx icon`'s
+words and `look/look-16.png`, the check), `events/s40-*.json`.
 The tile agents have their own real-model run: `test/llm`
 `TestTileAgentReal` (D342–D346; skipped unless `XBIN_TILEAGENT_REAL_OUT`
 is set) boots a release-style xbind — sealed builds, auth, sandboxes —

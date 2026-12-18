@@ -131,7 +131,8 @@ struct ScreenGrid: View {
                          measured: { h in let h = h.rounded(.up); if measured[c.path] != h { measured[c.path] = h } })
             } else {
                 // switched off, or gone (with its deleted record's dates where the person may see them): a static card that loads nothing (D348)
-                StaticCard(title: tile.title, words: kind.words(deleted: DeletedTileRecord.held(deleted, path: c.path)) ?? "")
+                StaticCard(title: tile.title, words: kind.words(deleted: DeletedTileRecord.held(deleted, path: c.path)) ?? "",
+                           workspace: workspace, path: c.path)
             }
         }
             .allowsHitTesting(editor == nil)

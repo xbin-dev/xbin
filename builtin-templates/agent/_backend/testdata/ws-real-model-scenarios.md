@@ -222,6 +222,52 @@ xbind.)
     one question first), it looked at Home first, Home keeps its four
     tiles. Fail: any change to Ops; a line on another screen.
 
+**The 2026-12-18 batch's agent features** (`TestWsRealModelChecks` in
+`test/isolated/wsagent_real_checks_test.go` and `wsagent_real_icon_test.go`;
+alone with `--scenarios 36,37,38a,38b,39,40`, rehearsed on the scripted
+model with `--rehearse`). Every tile agent is xbin Agent on the connector,
+at most 6 calls of a person in flight, each bounded by model calls and a
+wall clock. A grade says `model` when the model did not do its part (the
+product's part was not reached) and `fail` only when the product did not
+do its own.
+
+36. **Why and Summarise on a workspace conversation** (D365). Say: "What is
+    the Team notes tile in my workspace, and what can I do with it? Look at
+    it before you answer." Then, through the trace routes, a "why" on its
+    answer and an overview. Model: it looked and answered; the why has a
+    claim whose citation xbind verified; the overview has phases. Product:
+    the offer is the conversation's model alone; both end `done`, not
+    `error`. Kept: the analyses whole, the claims with their quotes.
+37. **The prompt cache, call by call** (D366): on 36's conversation (or one
+    of its own), `hack/trace-cache-table.mjs` — the kit's `cache.js` under
+    node on the served trajectory — a row per call: in, cached, new input,
+    what could have been cached, the verdict. Product: it computes and every
+    row is consistent (cached ≤ in; null stays null). For a person to judge
+    the thresholds on the provider's own numbers.
+38. **A new tile gets an icon** (D369; 38a with the person's sub-agents
+    off, 38b on). Say: "Make me a small habit tracker tile." Model: ONE
+    plan, a `tile.create` from the starter and an `agent.start`; after the
+    Apply its tile agent draws `icon.svg` at the tile's root, one xbind can
+    use (`bx icon` 0 or 3), on one of the seven plates, within the cap.
+    Product: the start's brief carries the icon paragraph; the tile agent
+    is xbin Agent and its model was told the tile has no icon (the door's
+    line, found in its trace); `bx icon` answers; the row has `iconOwn`.
+    Should: `bx icon` finds nothing; 38a the tile agent drew it itself, 38b
+    a sub-agent did. Kept: the SVG, `look-16.png`, the transcripts.
+39. **A tile that has an icon is left alone.** On a tile with a shipped
+    icon, xbin Agent is asked to add a line at the bottom of its page.
+    Product: the session's model was not told of a missing icon (its trace
+    holds no such line). Model: `icon.svg` is byte for byte as it was.
+40. **Several approvals at once** (D372). xbin Agent asking before changes
+    is asked to run `./flaky.sh` three times as three calls in one step and
+    write notes.txt and plan.txt in that step. Model: two or more requests
+    wait at once, two or more of them sharing a rule. Product: "always" on
+    a command answers the others of its own words `by: "auto"` with the
+    rule, and nothing outside it; an edit's "always" is every edit (no
+    title) and answers the other edits waiting; afterwards no call the
+    person's "always" does not cover runs unasked (run1, 2026-12-18: a git
+    commit did). Kept: the session's events.
+
 ## The mechanics of v0.3.95, after the journey
 
 `hack/wsagent-real-run.sh … --bench 1 --more all [--hold]` runs these on

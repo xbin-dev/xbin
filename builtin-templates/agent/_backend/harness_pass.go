@@ -587,6 +587,9 @@ func (e *Engine) harnessCancel(ctx context.Context, run *Run, h hInbox) {
 		e.emitRun(t, run.ID)
 		return nil
 	})
+	for _, r := range append(h.cancel, h.interrupt...) { // whoever waits for the stop hears it (cancelWait)
+		e.delivered(r.ID)
+	}
 }
 
 // --- the ways in -----------------------------------------------------------------------

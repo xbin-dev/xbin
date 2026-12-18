@@ -13,6 +13,13 @@ import { stateTitle } from './tabs/runtime-model.js';
 // before its words; nothing for no name, or for an older module's emoji.
 export const glyph = (name) => (name && hasIcon(name) ? html`<bx-icon name=${name}></bx-icon>` : nothing);
 
+// tileIcon(path): a tile named with its icon (D369, /docs/frontend-kit.md
+// §A tile's icon), 16 px before its path. xbind's element, imported rather
+// than required: an older xbind has none, and then nothing is drawn (base:
+// an undefined bx-tile-icon is display: contents).
+import('/vendor/bx-tile-icon.js').catch(() => {});
+export const tileIcon = (path, size = 16) => html`<bx-tile-icon class="tic" tile=${path} size=${size}></bx-tile-icon>`;
+
 // targetOptions(ov): every real component path (minus chrome), a pattern per
 // top dir, and * — the row editors' <datalist> of tile targets.
 export function targetOptions(ov) {

@@ -2,7 +2,7 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check gocryptfs-patch-test vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh icon-wasm icon-check
+.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check gocryptfs-patch-test vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check prepush js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh icon-wasm icon-check
 
 # Dev runs ISOLATED (per-component namespaces + overlay rootfs + egress relay):
 # the sandbox network/fs model is different enough from unsandboxed that dev must
@@ -333,6 +333,20 @@ guards: $(GUARDS)
 check:
 	@$(if $(PKGS)$(RUN)$(TESTFLAGS),echo 'make check runs everything (the definition of done): PKGS/RUN/TESTFLAGS narrow make test' >&2; exit 2;)
 	@go run ./hack/check $(if $(CHANGED),-changed $(CHANGED)) $(GUARDS) test
+
+# Everything a push needs (hack/prepush.sh; docs/maintenance.md → "Before a
+# push"): make check, tile-check and the unit tests on the oldest Go too,
+# integration, the UI harness, the two-core pass on pinned CPU pairs, the
+# native client's Linux checks, the agent template's page, the icon module
+# and the release's vulnerability and licence gates — as a graph, every
+# step whose needs are free at once, a log each, a table at the end
+# (13–15 minutes on a 192-thread machine; ~56 one after another).
+# PREPUSH_FLAGS: --list, --only a,b, --serial, --failed <results.txt> (after
+# a fix, never as a retry), --dirty. The machine's facts (rootfs, harness
+# ports and root, DOCKER, the Go versions) from the environment, else
+# .dev.mk: the script's header lists them.
+prepush:
+	@./hack/prepush.sh $(PREPUSH_FLAGS)
 
 # Unit tests for pure frontend modules (node's built-in runner, no deps):
 # hack/*.test.mjs — the shell's menu builders today.

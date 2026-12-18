@@ -193,10 +193,14 @@ public struct ChatApproval: Sendable, Equatable, Identifiable {
     public struct Settled: Sendable, Equatable {
         public var by: String?
         public var id: String
+        /// The whole line, where the host says it in its own words (a rule's answer, D372:
+        /// "allowed by your ‘Always allow’ for ‘npm test’").
+        public var text: String?
 
-        public init(by: String? = nil, id: String) {
+        public init(by: String? = nil, id: String, text: String? = nil) {
             self.by = by
             self.id = id
+            self.text = text
         }
     }
 
@@ -236,6 +240,7 @@ public struct ChatApproval: Sendable, Equatable, Identifiable {
     /// "Allow once · answered by Ana".
     public var settledText: String? {
         guard let s = settled else { return nil }
+        if let t = s.text, !t.isEmpty { return t }
         let label = options.first { $0.id == s.id }?.label ?? s.id
         if let by = s.by, !by.isEmpty { return "\(label) · answered by \(by)" }
         return label

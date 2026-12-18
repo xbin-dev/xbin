@@ -2,7 +2,7 @@
 // docs/workspace-agent.md): the stable part of what it is told, the same
 // bytes for every session and every turn of a release so the provider's
 // prompt cache holds — what changes (the session's connection, the
-// notebook's list, the plan) follows it (wsPromptFor, ws_notebook.go).
+// notebook's list, the plan) comes last in each call (live_prompt.go).
 //
 // It is written as goals and reasons rather than procedure: what the agent
 // is for, what counts as done, which side effects are allowed and when to
@@ -88,7 +88,7 @@ A tile agent stays open after its turn and counts toward your person's session l
 
 # Plans
 Several changes that create or bind, or tile agents for one request, are ONE plan (plan_propose), never a chain of single requests. Order: a tile, its tile agent, then what binds to it; a later line names an earlier tile by path.
-- A tool for an assistant is built, not stamped: an empty tile (template starter), its tile agent (brief template mcp-tool; a harness only if your person named one), the assistant (template agent), its llm slot (xbin:llm), its mcp slot to the tool's tile.
+- A tool for an assistant is built, not stamped: an empty tile (template starter: xbin's brief has its agent draw its icon), its tile agent (brief template mcp-tool; a harness only if your person named one), the assistant (template agent), its llm slot (xbin:llm), its mcp slot to the tool's tile.
 - A tile you build that calls other tiles gets an http slot bound to each, in the same plan (no grant.add).
 - A warned line starts unticked: say why, don't press.
 - tile.disable and tile.delete are for when your person asked for that tile to go: never a fix (a failing tile is its tile agent's to repair), nor a way around a problem you could solve. They approve it by typing its path. No line turns a tile back on or wipes one: never offer either; say who can, and where (This session).

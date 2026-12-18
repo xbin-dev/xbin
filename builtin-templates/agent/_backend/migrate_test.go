@@ -151,14 +151,15 @@ func TestLegacyDatabaseMigratesAndCompletes(t *testing.T) {
 		t.Fatalf("duplicate seqs not renumbered: %v", seqs)
 	}
 
-	// Then the engine finishes every one of them.
-	ag := newTestAgent(t, db)
-	f := fakeOf(ag)
-	f.on(lastUser("task two"), say("R2"))
-	f.on(lastUser("[results of the runs"), say("B used RA"))
-	f.on(lastIs("tool", "R2"), say("joined R1 and R2"))
-	f.on(lastUser("hello?"), say("hi"))
-	f.on(lastUser("unanswered?"), say("answered"))
+	// Then the engine finishes every one of them (its takeover recovers
+	// them: the script is in place before it).
+	ag := newTestAgentWith(t, db, func(f *fakeLLM) {
+		f.on(lastUser("task two"), say("R2"))
+		f.on(lastUser("[results of the runs"), say("B used RA"))
+		f.on(lastIs("tool", "R2"), say("joined R1 and R2"))
+		f.on(lastUser("hello?"), say("hi"))
+		f.on(lastUser("unanswered?"), say("answered"))
+	})
 	ag.eng.recover()
 	waitFor(t, "the parked parent to join", func() bool { return strings.Contains(fullText(db, ids.blockedParent), "joined R1 and R2") })
 	if got := fullText(db, ids.blockedParent); !strings.Contains(got, "R1") || strings.Contains(got, toolRunning) {

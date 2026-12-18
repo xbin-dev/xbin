@@ -21,6 +21,8 @@ struct TraceWhySection: View {
                 Text(verbatim: refused).font(.footnote).foregroundStyle(XbinColor.muted)
                     .accessibilityIdentifier("trace-why-refused")
             } else if let offer = m.analyses.offer {
+                // what it is about (D366): the element, as the web's form and answer show it
+                TraceAboutRows(open: m.open)
                 if m.asking == nil {
                     TextField("What do you want to know?", text: $m.question, axis: .vertical)
                         .lineLimit(1...4)
@@ -31,7 +33,11 @@ struct TraceWhySection: View {
                     }
                     .foregroundStyle(XbinColor.muted)
                     .accessibilityIdentifier("trace-why-budget")
-                    Button("Ask") { Task { await m.ask() } }
+                    // a failed or stopped Why: said once, with Ask again (the same question about the same element)
+                    if let a = m.answer, let words = a.endWords {
+                        TraceEndedRow(chip: a.endChip ?? "", words: words, note: a.againNote)
+                    }
+                    Button(m.answer?.ended == true ? m.answer?.againLabel ?? "Ask again" : "Ask") { Task { await m.ask() } }
                         .xbinPrimary()
                         .disabled(m.question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("trace-why-ask")
@@ -61,6 +67,65 @@ struct TraceWhySection: View {
                 if !a.rejected.isEmpty { TraceRejectedRow(cites: a.rejected) }
             }
         }
+    }
+}
+
+/// "About message m40." and the element under its label — its first lines,
+/// Show all (analyses.js `elementView`); "not kept" where the screen that
+/// asked had no text for it.
+private struct TraceAboutRows: View {
+    let open: TraceOpen
+    @State private var all = false
+
+    var body: some View {
+        let words = TraceAbout.words(open.at)
+        if !words.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: words).font(.caption).foregroundStyle(XbinColor.muted)
+                if let a = open.about {
+                    HStack {
+                        Text(verbatim: a.label).font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                        Spacer(minLength: 0)
+                        if a.isLong {
+                            Button(all ? "Show less" : "Show all") { all.toggle() }
+                                .font(.caption2.weight(.semibold)).buttonStyle(.borderless)
+                                .accessibilityIdentifier("trace-about-all")
+                        }
+                    }
+                    Text(verbatim: a.text.isEmpty ? TraceAbout.notKept : all ? a.text : a.head)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(a.text.isEmpty ? XbinColor.muted : XbinColor.text)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(XbinColor.fill, in: .xbinPlate)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("trace-about-text")
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("trace-about")
+        }
+    }
+}
+
+/// A Why that failed or was stopped: its chip, why (once), and what Ask
+/// again does.
+private struct TraceEndedRow: View {
+    let chip: String
+    let words: String
+    let note: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: chip).font(.caption2.weight(.semibold))
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .background(XbinColor.danger.opacity(0.12), in: .xbinPlate)
+                .foregroundStyle(XbinColor.danger)
+            Text(verbatim: words).font(.footnote).foregroundStyle(XbinColor.danger)
+                .accessibilityIdentifier("trace-why-ended")
+            Text(verbatim: note).font(.caption).foregroundStyle(XbinColor.muted)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

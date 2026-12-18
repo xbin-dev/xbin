@@ -212,10 +212,12 @@ type componentInfo struct {
 	// opened mid-build says so before the next event. Absent otherwise.
 	Backend *backendInfo `json:"backend,omitempty"`
 
-	// IconImage is the content tag of the tile's own icon picture
-	// (icon.svg or icon.png at its root, D368; GET /tile-icon serves it):
-	// absent when it has none or it can't be used.
+	// IconImage is the content tag of the tile's picture (GET /tile-icon
+	// serves it): its own icon.svg or icon.png (D368), or when it has no
+	// usable one the fallback xbind draws from its title (D369). IconOwn:
+	// the picture is the tile's own file.
 	IconImage string `json:"iconImage,omitempty"`
+	IconOwn   bool   `json:"iconOwn,omitempty"`
 }
 
 type backendInfo struct {
@@ -285,7 +287,7 @@ func (s *Server) apiComponents(w http.ResponseWriter, r *http.Request) {
 		}
 		ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(p, c.Path)
 		ci.Backend = s.backendOf(c.Path)
-		ci.IconImage = s.iconTag(c)
+		ci.IconImage, ci.IconOwn = s.iconImage(c)
 		partitionOf(&ci, c)
 		out = append(out, ci)
 	}
@@ -336,7 +338,7 @@ func (s *Server) apiComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(auth.PrincipalOf(r), c.Path)
 	if s.listable(auth.PrincipalOf(r), c) { // this route answers anyone; the icon, only whom the listing shows it
-		ci.IconImage = s.iconTag(c)
+		ci.IconImage, ci.IconOwn = s.iconImage(c)
 	}
 	partitionOf(&ci, c)
 	WriteJSON(w, http.StatusOK, map[string]any{"component": ci, "apiDoc": s.apiDocOf(c.Path)})

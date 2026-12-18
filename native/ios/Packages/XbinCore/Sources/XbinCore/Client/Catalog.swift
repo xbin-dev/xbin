@@ -131,6 +131,13 @@ public struct TileInfo: Sendable, Hashable, Identifiable {
     /// `mobile`: how the tile wants to show on the app's mobile screens
     /// (D348): its card entry, proposed card size, inner screens.
     public var mobile: TileMobile?
+    /// `iconImage` (D368, D369): the content tag of the picture `GET
+    /// /api/xbin/tile-icon` serves for the tile — its own icon's, or the
+    /// grey fallback xbind draws from its title. Every row of this xbind
+    /// carries one; nil only on a row without it (``TileIcon``).
+    public var iconImage: String?
+    /// `iconOwn`: the picture is the tile's own file (absent: the fallback).
+    public var iconOwn: Bool
 
     public var id: String { path }
 
@@ -138,7 +145,7 @@ public struct TileInfo: Sendable, Hashable, Identifiable {
                 owner: String = "", chrome: Bool = false, sandbox: [String] = [], nativeEntry: String? = nil,
                 manifestError: String = "", template: Bool = false, partition: TilePartition? = nil,
                 manifestTitle: String = "", manifestIcon: String? = nil, sealed: Bool = false,
-                nativePack: String? = nil, mobile: TileMobile? = nil) {
+                nativePack: String? = nil, mobile: TileMobile? = nil, iconImage: String? = nil, iconOwn: Bool = false) {
         self.path = path
         self.scope = scope
         self.runtime = runtime
@@ -156,6 +163,8 @@ public struct TileInfo: Sendable, Hashable, Identifiable {
         self.sealed = sealed
         self.nativePack = nativePack.flatMap { SHA256Hex.isHash($0) ? $0 : nil }
         self.mobile = mobile
+        self.iconImage = iconImage.flatMap(TileIcon.validTag)
+        self.iconOwn = iconOwn && self.iconImage != nil
     }
 
     public init?(json: JSONValue) {
@@ -173,7 +182,8 @@ public struct TileInfo: Sendable, Hashable, Identifiable {
                   partition: json["partition"].flatMap(TilePartition.init(json:)),
                   manifestTitle: json["title"]?.stringValue ?? "", manifestIcon: json["icon"]?.stringValue,
                   sealed: json["sealed"]?.boolValue ?? false, nativePack: json["native"]?["pack"]?.stringValue,
-                  mobile: TileMobile(json: json["mobile"]))
+                  mobile: TileMobile(json: json["mobile"]), iconImage: json["iconImage"]?.stringValue,
+                  iconOwn: json["iconOwn"]?.boolValue ?? false)
     }
 
     /// The inner screens the app may open: a native view's routes, or a

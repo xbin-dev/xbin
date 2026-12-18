@@ -284,14 +284,14 @@ const (
 	compactedNote = "Earlier turns were compacted: old tool outputs are now short stubs (message_get restores one) and older turns are summarized. Re-read # Your task before you continue."
 )
 
-// ownTag finds the tags of xbin's own blocks in a model call — the
-// reminder's — however they are written: any case, spacing or invisible
-// characters inside, a full-width bracket, or the JSON escape of one (the
-// content of a message kept as raw parts).
+// ownTag finds the tags of xbin's own blocks in a model call — the reminder's, the live block's
+// (live_prompt.go) — however written: any case, spacing or invisible characters inside, a
+// full-width bracket, or the JSON escape of one (the content of a message kept as raw parts).
 var ownTag = func() *regexp.Regexp {
 	sp := `[\s\p{Z}\p{Cf}]*`
 	word := func(w string) string { return strings.Join(strings.Split(w, ""), `\p{Cf}*`) }
-	return regexp.MustCompile(`(?i)(?:<|\x{FF1C}|\\u003c)(` + sp + `/?` + sp + word("task") + sp + `-` + sp + word("reminder") + `)`)
+	tag := func(a, b string) string { return word(a) + sp + `-` + sp + word(b) }
+	return regexp.MustCompile(`(?i)(?:<|\x{FF1C}|\\u003c)(` + sp + `/?` + sp + `(?:` + tag("task", "reminder") + `|` + tag("live", "prompt") + `))`)
 }()
 
 // ownTagSafe is text that is not xbin's own as a model call carries it:
@@ -338,10 +338,18 @@ func reminderText(title string, latest *Ask, showTask, note bool) string {
 	return "\n\n" + reminderOpen + "\n" + reminderOwn + "\n" + strings.Join(lines, "\n") + "\n" + reminderClose
 }
 
-// withReminder appends the reminder to the request's last message: to a
-// string content, to a parts array as one more text part, or — after an
-// assistant message, which no call should end on — as a user message.
-func withReminder(msgs []wireMsg, text string) []wireMsg {
+// withReminder appends the reminder to the request's last message
+// (withTail, with no live block).
+func withReminder(msgs []wireMsg, text string) []wireMsg { return withTail(msgs, "", text) }
+
+// withTail appends what changes on every call to the request's last
+// message — the live block (liveText; "" none), then the reminder ("" none)
+// — to a string content, to a parts array as one more text part each, or —
+// after an assistant message, which no call should end on — as a user
+// message. Everything before it is what the call before sent: the
+// provider's cache holds it.
+func withTail(msgs []wireMsg, live, rem string) []wireMsg {
+	text := live + rem
 	if text == "" || len(msgs) == 0 {
 		return msgs
 	}
@@ -349,42 +357,58 @@ func withReminder(msgs []wireMsg, text string) []wireMsg {
 	last := msgs[i]
 	switch last.Role {
 	case "user", "tool":
-		// the trace keeps the message and the reminder apart (trace_recipe.go):
-		// the stored message's part is the same in every request
+		// the trace keeps the message, the live block and the reminder apart
+		// (trace_recipe.go): the stored message's part is the same in every request
 		switch c := last.Content.(type) {
 		case string:
 			last.Content = c + text
-			last.trace = last.trace.withPlain(last.Role, len(c))
+			last.trace = last.trace.withTail(last.Role, len(c), len(live))
 		case nil:
-			last.Content = strings.TrimLeft(text, "\n")
-			last.trace = &msgTrace{kind: "msg.reminder", src: reminderProv()}
+			last.Content, last.trace = tailOnly(live, rem)
 		case json.RawMessage:
 			var parts []json.RawMessage
 			if last.Role == "user" && json.Unmarshal(c, &parts) == nil {
-				last.Content = partsOf(parts, strings.TrimLeft(text, "\n"), nil)
-				last.trace = last.trace.withRemPart(last.Role)
+				if live != "" {
+					parts = append(parts, textPart(strings.TrimLeft(live, "\n")))
+				}
+				last.Content = partsOf(parts, strings.TrimLeft(rem, "\n"), nil)
+				last.trace = last.trace.withTailParts(last.Role, live != "", rem != "")
 			} else {
 				t := asText(c)
 				last.Content = t + text
-				last.trace = last.trace.withPlain(last.Role, len(t))
+				last.trace = last.trace.withTail(last.Role, len(t), len(live))
 			}
 		default:
 			t := asText(c)
 			last.Content = t + text
-			last.trace = last.trace.withPlain(last.Role, len(t))
+			last.trace = last.trace.withTail(last.Role, len(t), len(live))
 		}
 		out := make([]wireMsg, len(msgs))
 		copy(out, msgs)
 		out[i] = last
 		return out
 	}
-	return append(msgs, wireMsg{Role: "user", Content: strings.TrimLeft(text, "\n"), trace: &msgTrace{kind: "msg.reminder", src: reminderProv()}})
+	content, mt := tailOnly(live, rem)
+	return append(msgs, wireMsg{Role: "user", Content: content, trace: mt})
 }
 
-// stripReminder removes a reminder from a text (tests and the fake model).
+// tailOnly is a message that is the tail alone: its text and its trace.
+func tailOnly(live, rem string) (string, *msgTrace) {
+	if live == "" {
+		return strings.TrimLeft(rem, "\n"), &msgTrace{kind: "msg.reminder", src: reminderProv()}
+	}
+	text := strings.TrimLeft(live+rem, "\n")
+	n := len(strings.TrimLeft(live, "\n"))
+	return text, (&msgTrace{kind: "msg.reminder", src: reminderProv()}).withTail("user", 0, n)
+}
+
+// stripReminder removes the end a call appends to its last message — the
+// live block and the reminder — from a text (tests and the fake model).
 func stripReminder(s string) string {
-	if i := strings.Index(s, "\n\n"+reminderOpen); i >= 0 {
-		return s[:i]
+	for _, open := range []string{liveOpen, reminderOpen} {
+		if i := strings.Index(s, "\n\n"+open); i >= 0 {
+			return s[:i]
+		}
 	}
 	return s
 }

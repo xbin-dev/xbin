@@ -412,7 +412,7 @@ struct AllTilesView: View {
     }
 }
 
-/// A tile in one line: its icon, name (the tree's label, else its title)
+/// A tile in one line: its plate (D369), name (the tree's label, else its title)
 /// and a trailing caption (search: where it lives); what runs there, its
 /// status, badge and whether it opens natively. Its path is in the
 /// accessibility label. The long press: TileMenu.
@@ -430,17 +430,18 @@ struct TileRow: View {
         let native = workspace.surfaceKind(for: tile) == .native
         Button { pick(.tile(tile.path)) } label: {
             HStack(spacing: 8) {
-                Group {
+                // The tile's plate (D369), dimmed while it is switched off;
+                // on a row without one (an xbind before icons) the glyph or
+                // the web's live square as before (shell-kit.js liveSquare,
+                // D184: filled in the accent while on, hollow while off).
+                TilePlate(workspace: workspace, path: tile.path, points: 20, place: "row", dim: !Self.isOn(tile)) {
                     if let symbol = TileMeta.symbol(meta, tile) {
                         Image(systemName: symbol).foregroundStyle(XbinColor.muted)
                     } else {
-                        // The web's live square (shell-kit.js liveSquare,
-                        // D184): filled in the accent while the tile is on,
-                        // hollow while it is switched off.
                         LiveSquare(on: Self.isOn(tile))
                     }
                 }
-                .frame(width: 22)
+                .frame(minWidth: 22)
                 .accessibilityHidden(true)
                 Text(verbatim: label ?? tile.title).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
                 if let caption, !caption.isEmpty {

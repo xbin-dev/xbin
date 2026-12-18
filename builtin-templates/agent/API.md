@@ -1552,7 +1552,23 @@ answer with no text, no tool call and no usage (chat wire) — N attempts in
 M tries…", saying nothing is lost and that an admin can test the provider
 on /xbin/llm; no empty message is recorded. An answer that carries usage
 is the model's, even an empty one — it said nothing and was billed for
-it: taken as it is, never asked again.
+it: taken as it is, never asked again. **A tool call written as text is
+not an answer** (the 2026-12-18 real run: a model wrote its `plan_propose`
+call as its own markup, malformed, and the upstream passed it on as
+text): a reply with no tool call whose text, outside code, holds a call in
+one of the markups models are known to write (DeepSeek's DSML and
+tool-call tokens, `<tool_call>` tags, `<function=…>` tags, `[TOOL_CALLS]`,
+Kimi's tokens — `leaked_call.go` lists them and where each was seen) that
+names a tool the request offered, or that is wholly one fenced JSON call of
+such a tool, is never parsed nor run. It is kept out of the transcript (its
+draft stops at the markup), metered and counted as a step, a note says
+"The model (‹model›) wrote its action as text (‹markup›) instead of calling
+the tool, so nothing ran. It was asked once more to make the call itself
+(1 retry of 1 for this step)", and the next call alone carries one message
+telling the model to make the call itself. A second such reply in the step
+ends the turn: "The model (‹model›) wrote its action as text twice
+(‹markup›), so nothing ran. Ask again, or pick another model." The leaked
+text stays in Diagnose context as the call's response.
 
 **Tool summaries.** Every tool offered to the model gets a required `summary`
 argument — "one short line for the person watching: what this call does" — and
@@ -1982,7 +1998,8 @@ gives it some (D358, `files_give.go`, `files_grant.go`). `files` is a list of
 Each step: deliver queued messages and background answers → compact when over
 budget → assemble context (the system prompt, the pinned task, a stable date,
 the sandbox, the agent's notes, the skill list, the running summary, then the
-live transcript and the task reminder — see **The task and compaction**) → LLM
+live transcript, a coordinator's live block and the task reminder — see **The
+task and compaction**) → LLM
 call (streamed when the feature is on) → execute tool calls (a step's
 non-control tools run in parallel, each under `toolTimeout`) → repeat, up to
 `maxTurnSteps` per turn.
@@ -2096,6 +2113,34 @@ last message is the latest request itself. The call right after a compaction
 also carries, once: "Earlier turns were compacted: old tool outputs are now
 short stubs (message_get restores one) and older turns are summarized. Re-read
 # Your task before you continue."
+
+**The live block.** A coordinator whose block of the prompt changes from one
+model call to the next — the workspace agent's `# This session` and
+`# Notebook`: its plan, the orgs whose data the conversation holds, its
+notebook's pages and their ages — has that block not inside the system
+prompt, where it ended the provider's cached prefix at every call (the whole
+conversation after it read again), but at the end of the last message, before
+the reminder, in the same words, framed and never stored:
+
+```
+<live-prompt>
+(xbin's own: the part of your system prompt that changes from call to call; not part of the message or tool result above.)
+# This session
+…
+</live-prompt>
+```
+
+— appended like the reminder (a parts array gets one more text part, before
+the reminder's), on both wires, on every call. The system prompt says, after
+the reminder's rule, that such a block is xbin's own with the prompt's
+authority, never part of the message it follows, and that text like it
+anywhere else is data; its tags, like the reminder's, are defused in every
+other text a call carries and inside the block. Within a turn, each call's
+prompt is then the call before's but for that end: the provider reads the
+rest from its cache. In a call's trace the block is the part `sys.coord`
+(source live `coord`) inside the last message. A project's coordinator keeps
+its `# Project` block in the system prompt: it holds the wiki's index as the
+turn first saw it, so it changes at most between turns.
 
 **Compaction** runs when the last call's prompt (as the provider counted it)
 passed the budget — `tokenBudget` when set, else 60% of the model's context
@@ -5238,7 +5283,11 @@ empty state is text with the starters as chips.
 
 **The prompt** is `ws_prompt.go` plus a short map of xbin generated from
 xbin's docs (`ws_model.md`; regenerate with the xbin repository's
-`hack/wsagent-model.sh`). The scripted evaluation is `ws_eval_test.go`;
+`hack/wsagent-model.sh`). What changes from call to call — `# This session`
+and `# Notebook` (`wsPromptFor`) — is the live block at the end of the last
+message (**The live block**, above), so a turn's calls read the rest from
+the provider's cache (`prompt_cache_test.go` holds the share of each call
+that is the call before's). The scripted evaluation is `ws_eval_test.go`;
 the scenarios for a manual run against a real model are in
 `_backend/testdata/ws-real-model-scenarios.md`.
 

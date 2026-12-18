@@ -4,7 +4,7 @@ import XbinRenderer
 
 /// The workspace switcher (plans/native.md §4): every workspace with its
 /// branding and what needs you there, one line each (D128); what was used
-/// recently, across workspaces, below (a tile's icon and badge when its native UI set them).
+/// recently, across workspaces, below (a tile's plate, D369, and its badge when its native UI set one).
 /// An overlay that goes away once something is picked — in this window only
 /// (each window has its own workspace); "Open in New Window" where the
 /// device has windows.
@@ -73,7 +73,12 @@ struct SwitcherOverlay: View {
             }
         } label: {
             HStack {
-                if let symbol = meta?.symbol {
+                // a tile's plate (D369); its native view's glyph where the row has none
+                if let w, case .tile(let path, _, _) = r.surface {
+                    TilePlate(workspace: w, path: path, points: 20, place: "switcher") {
+                        if let symbol = meta?.symbol { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 22) }
+                    }
+                } else if let symbol = meta?.symbol {
                     Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 22)
                 }
                 Text(verbatim: r.title)
@@ -83,6 +88,7 @@ struct SwitcherOverlay: View {
             }
         }
         .compactRow()
+        .accessibilityIdentifier("switcher-recent")
         .contextMenu {
             if multipleWindows, w != nil {
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {

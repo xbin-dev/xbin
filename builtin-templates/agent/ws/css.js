@@ -65,6 +65,9 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-ti:hover { background: var(--bx-hover); }
 .wsp-ti.tile { padding-left: 40px; }
 .wsp-ti.dim .wsp-tname { color: var(--bx-muted); }
+.wsp-ti.dim bx-tile-icon { opacity: 0.6; } /* a tile it can't tick: the plate dimmed, never recoloured (D369) */
+.wsp bx-tile-icon:not(:defined) { display: contents; } /* an older xbind: the glyph as before */
+.wsc-ptile bx-tile-icon { margin-right: 6px; }
 .wsp-ti:focus-visible { outline: var(--bx-focus-width) solid var(--bx-focus); outline-offset: calc(-1 * var(--bx-focus-width)); }
 .wsp-box { width: 14px; height: 14px; box-sizing: border-box; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); display: inline-flex;
   align-items: center; justify-content: center; flex: none; --bx-icon-size: 12px; }

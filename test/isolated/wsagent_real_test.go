@@ -275,14 +275,52 @@ type realRow struct {
 // startReal boots the rig. fakeTile is where the scripted coding agent's
 // binary is planted (the scenarios that need a tile agent to behave a
 // certain way use it; the benchmark uses a real one).
-func startReal(t *testing.T, fakeTile string) *realEnv {
+func startReal(t *testing.T, fakeTile string) *realEnv { return startRealWith(t, fakeTile, realOpts{}) }
+
+// realOpts are what a rig may need beyond startReal's.
+type realOpts struct {
+	// concurrency: the connector's calls in flight per person (0: its
+	// default) — a small deployment takes a few at once; one person drives
+	// a scenario, so this bounds the scenario's.
+	concurrency int
+	// freshBx: the rig runs over a copy of the base rootfs (reflinked where
+	// $XBIN_ITEST_DIR is on its filesystem) whose bx is this tree's — the
+	// commands a coding agent runs in its sandbox (bx icon) are a release's,
+	// whose base image is built from the same tree.
+	freshBx bool
+	// quota: tokens per person and day at least this (the run's
+	// XBIN_REAL_QUOTA when larger): a tile agent's building turn on a real
+	// model passes 3 M (run2's 38a: 25 calls, ~120 k each, stopped by it)
+	quota int64
+}
+
+func startRealWith(t *testing.T, fakeTile string, o realOpts) *realEnv {
 	t.Helper()
 	cfg := realConfig(t)
+	cfg.quota = max(cfg.quota, o.quota)
 	a := xbindtest.Require(t)
 	if a.Gocryptfs == "" {
 		xbindtest.Skip(t, "no gocryptfs: people's partitions keep their data in encrypted volumes")
 	}
 	a = a.WithSealedBuilds(t)
+	rootfs := ""
+	if o.freshBx {
+		rootfs = filepath.Join(xbindtest.TempRoot(t), "rootfs")
+		start := time.Now()
+		xbindtest.CopyTree(t, a.Rootfs, rootfs)
+		bx, err := os.ReadFile(filepath.Join(a.Bin, "bx"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(rootfs, "usr", "local", "bin", "bx")
+		if err := os.Remove(dst); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, bx, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("the rig's rootfs: a copy of %s with this tree's bx (%s)", a.Rootfs, time.Since(start).Round(time.Second))
+	}
 	dir, err := os.MkdirTemp("", "xbindtest-wsreal-*")
 	if err != nil {
 		t.Fatal(err)
@@ -309,12 +347,15 @@ func startReal(t *testing.T, fakeTile string) *realEnv {
 		"defaults": map[string]any{"model": realUp + "/" + cfg.model},
 		"quotas":   map[string]any{"default": map[string]any{"tokensPerDay": cfg.quota}},
 	}
+	if o.concurrency > 0 {
+		host["concurrency"] = o.concurrency
+	}
 	hb, _ := json.MarshalIndent(host, "", " ")
 	hostFile := filepath.Join(dir, "llm.jsonc")
 	if err := os.WriteFile(hostFile, append(hb, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Production: true, WS: ws, Addr: cfg.addr,
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Production: true, WS: ws, Addr: cfg.addr, Rootfs: rootfs,
 		Env: []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault", "XBIN_AGENT_FAKE=" + acp + " --steps-file=" + acp + ".steps --fail-file=" + acp + ".fail", "XBIN_LLM_CONFIG=" + hostFile}})
 	if err := os.MkdirAll(filepath.Dir(acp), 0o755); err != nil {
 		t.Fatal(err)
@@ -546,7 +587,7 @@ func (e *realEnv) scenario(t *testing.T, id, name string, fn func(t *testing.T) 
 		row := realRow{ID: id, Name: name, Grade: grade, Why: why, Wall: time.Since(start)}
 		after := e.usage()
 		row.Calls, row.In, row.Out = after.Requests-before.Requests, after.In-before.In, after.Out-before.Out
-		if row.Calls > realMaxCalls {
+		if row.Calls > realMaxCalls && !slices.Contains(rcIDs, id) { // 36–40 bound their tile agents themselves
 			row.Why += fmt.Sprintf(" (over the cap: %d model calls)", row.Calls)
 		}
 		var b strings.Builder
@@ -608,6 +649,9 @@ func (e *realEnv) writeTable(t *testing.T) {
 	sort.SliceStable(e.rows, func(i, j int) bool {
 		a, _ := strconv.Atoi(strings.TrimRight(e.rows[i].ID, "ab"))
 		b, _ := strconv.Atoi(strings.TrimRight(e.rows[j].ID, "ab"))
+		if a == b {
+			return e.rows[i].ID < e.rows[j].ID // 38a before 38b
+		}
 		return a < b
 	})
 	var b strings.Builder

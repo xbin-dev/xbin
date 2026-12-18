@@ -1,0 +1,29 @@
+{
+  "about": "Which markdown links are live (D364's tightening): the web's renderer (web/chat/md.js safeLink, hack/bx-md.test.mjs) and the app's native transcript (XbinCore MarkdownLexer, XbinRendererModel Markdown.isOpenable: MarkdownLinkVectorTests) both run these. web/app: true = a live link, false = drawn as its text. A link is live only with no scheme or on http, https or mailto; the app has no page to read an address without a scheme against, so it draws those as text (app: false where web: true).",
+  "cases": [
+    { "md": "[x](https://a.example/b)", "href": "https://a.example/b", "web": true, "app": true },
+    { "md": "[x](HTTP://a.example)", "href": "HTTP://a.example", "web": true, "app": true },
+    { "md": "[x](mailto:a@b.example)", "href": "mailto:a@b.example", "web": true, "app": true },
+    { "md": "<https://a.example/c>", "href": "https://a.example/c", "web": true, "app": true },
+    { "md": "see https://a.example/d now", "href": "https://a.example/d", "web": true, "app": true },
+    { "md": "[x](tel:+123)", "href": "tel:+123", "web": false, "app": false },
+    { "md": "[x](file:///etc/passwd)", "href": "file:///etc/passwd", "web": false, "app": false },
+    { "md": "[x](x-apple:y)", "href": "x-apple:y", "web": false, "app": false },
+    { "md": "[x](xbin://host/c/apps/x)", "href": "xbin://host/c/apps/x", "web": false, "app": false },
+    { "md": "[x](shortcuts://run-shortcut?name=a)", "href": "shortcuts://run-shortcut?name=a", "web": false, "app": false },
+    { "md": "[x](sms:+123)", "href": "sms:+123", "web": false, "app": false },
+    { "md": "[x](facetime:a@b.example)", "href": "facetime:a@b.example", "web": false, "app": false },
+    { "md": "[x](vscode://x/y)", "href": "vscode://x/y", "web": false, "app": false },
+    { "md": "[x](javascript:alert(1))", "href": "javascript:alert(1)", "web": false, "app": false },
+    { "md": "[x](JAVASCRIPT:alert(1))", "href": "JAVASCRIPT:alert(1)", "web": false, "app": false },
+    { "md": "[x](<java\tscript:alert(1)>)", "href": "java\tscript:alert(1)", "web": false, "app": false },
+    { "md": "[x](<java\nscript:alert(1)>)", "href": "java\nscript:alert(1)", "web": false, "app": false },
+    { "md": "[x](<data\t:text/html,x>)", "href": "data\t:text/html,x", "web": false, "app": false },
+    { "md": "[x](data:text/html,x)", "href": "data:text/html,x", "web": false, "app": false },
+    { "md": "[x](blob:https://a/b)", "href": "blob:https://a/b", "web": false, "app": false },
+    { "md": "<tel:+123>", "href": "tel:+123", "web": false, "app": false },
+    { "md": "[x](/docs/design.md)", "href": "/docs/design.md", "web": true, "app": false },
+    { "md": "[x](#part)", "href": "#part", "web": true, "app": false },
+    { "md": "[x](//a.example/b)", "href": "//a.example/b", "web": true, "app": false }
+  ]
+}

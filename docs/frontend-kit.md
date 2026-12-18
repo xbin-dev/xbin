@@ -37,6 +37,7 @@ import '/vendor/bx-frame.js';
 | `/vendor/theme.css` | the design tokens (§Theme below: Concrete Night and Concrete Day, D184), the self-hosted fonts, opt-in `.bx` base and control styles, and the workspace's thin scrollbars (D123): on a mouse/trackpad a 6px bar whose thumb is drawn 3px and fattens under the pointer, the scroller the next wheel or key would move tinted in the focus colour (`[data-bx-scroll]`); touch keeps its native bars. Link it to take the theme; it is **never injected** into your document, and your document turns light only when it opts in (`<html data-bx-theme="auto">`). A document that links it also gets the focused-scroll tracker (below) from `xbin-client.js`; `<meta name="xbin-scroll-focus" content="off">` opts out |
 | `/vendor/bx-theme.js` | a document's appearance, for code that paints or follows the person (§Theme): `appearance()`, `setAppearance()`, `follows()`, `scheme()`, `token(name, el)`, `onAppearance(cb)`. Dependency-free |
 | `/vendor/bx-icons.js` | `<bx-icon name="lock">` and `iconSvg(name, {size, label})`: the workspace's drawn glyphs, 16px in `currentColor` (§Theme › Icons). Dependency-free |
+| `/vendor/bx-tile-icon.js` | `<bx-tile-icon tile="apps/x" size="16">` — a tile's icon, the plate xbind serves (§Theme › A tile's icon), with a grey square while it loads and its children (your glyph, or nothing) where there is no picture; `feedTileIcons(rows)` hands it the `/components` listing your page already reads |
 | `/vendor/fonts/` | Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono (variable woff2, upright and italic) and JetBrains Mono 400 and 700, which the mono stack continues in for what Atkinson Mono, Latin only, has no glyph for: box drawing, arrows, Greek, Cyrillic; and the faces from before D305 (Instrument Sans, Bricolage Grotesque, JetBrains Mono 500), which nothing of the workspace's draws in and which stay for a document that names them (all SIL OFL 1.1, the licences beside them); `theme.css` loads them, each URL with its version, which xbind serves as immutable — a reload draws them from the cache. Use the `--bx-sans`, `--bx-mono` and `--bx-display` tokens rather than naming them |
 | `/vendor/bx-scroll.js` | the scrollbar CSS for **shadow roots** (a document stylesheet does not reach them): `scrollCssText`, the same rules `theme.css` carries — a lit element puts `unsafeCSS(scrollCssText)` (or `/vendor/scroll-css.js`'s shared `scrollCss`) in its `static styles`. Importing it installs `installScrollFocus()` once per document: it keeps `data-bx-scroll` on the scroller the next scroll would move — the innermost scrollable under the mouse, the one a wheel actually latches onto (at its end, the next one out), or the focused element's on a scroll key — and hands off to/from framed documents (`xbin:scroll-focus`, [protocol.md](/docs/protocol.md)). Dependency-free |
 | `/vendor/bx-live.js` | the live marks' CSS for **shadow roots** (D313): `liveCssText`, the same rules `theme.css` carries for documents — `.bx-working` (a 2px line that keeps moving along the element's top edge: work goes on in the background for what it stands for; `agent` beside it puts the line in the agent field) and `.bx-needs-you` (a warning rule on the left edge over the warning's tint: it waits for the person). A lit element puts `unsafeCSS(liveCssText)` in its `static styles`; a document that links `theme.css` just uses the classes ([design.md](/docs/design.md) §Components, "Live marks"). Dependency-free |
@@ -335,9 +336,12 @@ words):
 - **new input** — `in − cached`: sent and billed in full;
 - **could have been cached** — the prefix the call before it in the same
   conversation (its run and purpose) already sent unchanged: the two
-  recipes compared entry by entry (`firstChange`), the tokens of the
-  entries before the first that differs (`cumTokens`, scaled as
-  `attribute` scales them) — the kit's estimate;
+  recipes' parts compared **in the order the provider reads them**
+  (`model/order.js` `promptChange`), the tokens before the first that
+  differs (scaled as `attribute` scales them) — the kit's estimate,
+  **bounded by the provider's count**: never below `cached`, and a change
+  the provider read past by more than `T.cacheTol` (512) + `T.cacheTolShare`
+  (5%) is no break — the verdict says its estimate was contradicted;
 - **cache break** — the prefix changed at a part (the system prompt, the
   tool list, a compaction, an edited message, the model) where what came
   after it in the call before was more than the slack: everything after
@@ -349,6 +353,27 @@ words):
   a provider's rule), the wire or the upstream changed, caching off (the
   conversation read nothing on ≥90% of ≥4 calls), else not known.
 
+**The order a provider reads a request** is not its JSON body's: it
+parses the body and renders one prompt with its own template, and caches
+a prefix of that. `model/order.js` holds the rule — `promptOrder(recipe)`
+(the system prompt, then the tool definitions, then the conversation, each
+in the body's order; the JSON around the parts goes with the part after
+it and is never itself a change), `promptCum`, `promptChange`, `regionOf`,
+`ORDER_RULES` — used by what could have been cached, the first change, the
+entries the cached count covers (`attribute`: `mask`, `order`, `pos`,
+`cachedCount`) and the graph's columns. On the chat wire it is **known**
+for DeepSeek: on a real conversation whose body sent the tools after the
+messages, a call read 21,184 of 22,663 tokens from the cache (the tools
+come before the conversation), and one whose system prompt changed at its
+coordination section, 4.8k tokens in, read 4,608 (they come after the
+system prompt); it is **assumed** for the wire's other providers (OpenAI's
+rendering agrees; one that renders the tools before the system prompt
+differs only when the system prompt changes, and the provider's count
+bounds the verdict there) and for the Responses wire (instructions, tools,
+input), not yet observed in a capture. The fixture made from that
+conversation's numbers (part kinds only, no text) is
+`sdk/acp/testdata/trace/cache-s37.json`.
+
 `new CacheLedger(calls, {read})` (or `ledgerOf(dbg)`, one per debugger)
 gives every call a row from the call index alone — its conversation's
 call before, its new input, the smaller of the two prompts as what could
@@ -359,7 +384,15 @@ compaction's break) — and reads two recipes only for a drop
 background) or a call a view shows; `cacheVerdict(prev, call, o)` is the
 pure rule; `totals()` the trajectory's cached, new input, missed and
 what breaks sent again. The detector `cache-miss` names each miss with
-its cause; `cache-collapse` a break after a stable prefix. The graph,
+its cause; `cache-collapse` a break after a stable prefix;
+`cache-break-repeat` (D373) a part — its kind and provenance — that broke
+the cache on two or more calls of one conversation (not at its own tail,
+not by a compaction): the breaks, the tokens sent again and their share of
+the conversation's input (warn from 10%, bad from 30%), placed at the
+first — what a section rewritten before every call costs, which
+`cache-collapse` never names (it wants a stable prefix before). The
+synthetic source plants that pattern only when asked
+(`synth({scenarios: ['cacheChurn']})`, `EXTRA_SCENARIOS`). The graph,
 the head's totals and the inspector draw them ([elements.md](/docs/elements.md)
 §`<bx-trace>`); a view hears `cache` when more verdicts were read.
 
@@ -920,6 +953,54 @@ same:
 
 A person's own emoji (a folder's icon, an agent class's) is their content,
 and is shown as they wrote it.
+
+### A tile's icon
+
+Every tile has an icon, a square plate of one colour that xbind serves as
+PNG ([tile-icons.md](/docs/tile-icons.md) is how to draw one;
+[protocol/tiles.md](/docs/protocol/tiles.md#tile-icons) the route). Where a
+page names a tile — its own or another's — the icon stands left of the
+name, at the row's text height: 16 px in a 28 px row, 20 or 24 where the
+surface is larger. `/vendor/bx-tile-icon.js` draws it:
+
+```js
+import { feedTileIcons } from '/vendor/bx-tile-icon.js';
+const rows = await xbin.fetch('/api/xbin/components').then((r) => r.json());
+feedTileIcons(rows); // optional: the listing your page already has (each time it reads it)
+html`<span class="row"><bx-tile-icon tile="apps/crm" size="16"></bx-tile-icon> CRM</span>`;
+html`<button title="CRM" aria-label="CRM"><bx-tile-icon tile="apps/crm" size="24"></bx-tile-icon></button>`;
+```
+
+- **What it draws.** The row's `iconImage` is the picture's tag: the
+  element asks for `/api/xbin/tile-icon?tile=…&size=…&v=<tag>` with a
+  1x/2x/3x `srcset` from the sizes xbind serves (the smallest at least the
+  drawn size times the screen's density), `&ground=night` on a dark theme,
+  and the frame token in a sandboxed page (`xbin.url`). The plate is drawn
+  edge to edge: no border, background, rounding or tint of yours on it.
+  Dim it with `opacity` (a disabled or sleeping tile); never with a filter
+  that changes its colours. A badge may sit on its top-right corner.
+- **While it loads** it is a grey square of the same size (the theme's
+  `--bx-border`), so nothing moves when the picture arrives.
+- **No picture.** A row without `iconImage` (an xbind from before tile
+  icons, a tile not in the listing) or a picture that fails to load shows
+  the element's children instead — put the glyph you showed before inside
+  it — or, with none, nothing at all: the element then takes no room
+  (`display: contents`). It never shows a broken image.
+- **The listing.** Tags come from `/components`: hand it the listing your
+  page reads with `feedTileIcons(rows)` (or the promise of it, before you
+  draw), every time you read it again. A page that never does gets one
+  read made for it, shared by all its icons, and read again on a tile's
+  change event (`reload`, `grants`, `users`): a changed icon file or title
+  changes the tag, and the picture follows.
+- **Accessible name.** Beside a name it is decorative (hidden from
+  assistive technology). Standing alone, `label="…"` makes it an image
+  with that name; give its button the name as `title` too.
+- **An older xbind.** A page your workspace keeps (its shell, a
+  template's page) can be newer than its xbind: import the module with
+  `import('/vendor/bx-tile-icon.js').catch(() => null)`, keep the glyph as
+  the element's child, and add `bx-tile-icon:not(:defined) { display:
+  contents; }` to your styles — an xbind without the module then shows
+  exactly what it showed before.
 
 ### `/vendor/theme-boot.js`
 

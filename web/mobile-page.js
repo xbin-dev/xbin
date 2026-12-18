@@ -14,6 +14,7 @@ import { LitElement, html, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import '/vendor/bx-mobile-screen.js';
 import { MobileStore } from '/vendor/mobile-store.js';
+import { feedTileIcons } from '/vendor/bx-tile-icon.js'; // the cards' and the picker's tile icons, from the store's one read (D369)
 import { screenIcon } from '/vendor/mobile-screens.js';
 import { pageCssText } from '/vendor/mobile-screen-css.js';
 
@@ -27,7 +28,8 @@ class BxMobilePage extends LitElement {
     super();
     this.store = new MobileStore();
     this._id = fragment(); this._rev = 0;
-    this.store.subscribe(() => { this._rev++; });
+    let fed = null;
+    this.store.subscribe(() => { this._rev++; if (this.store.components !== fed) feedTileIcons((fed = this.store.components)); });
     this.store.busyWhen(() => !!document.querySelector('[data-drag-shield]'));
     this.store.onOpen = (id) => this._open(id);
     // (after the page drew the tiles as read again: a switched-off tile's card has no frame to reload)

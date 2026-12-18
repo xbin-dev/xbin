@@ -13,6 +13,7 @@ import { markedText, marksOf, selectionIn, prettyBtn } from './text.js';
 import { groupOf } from '../model/index.js';
 import { attribute } from '../model/attribution.js';
 import { ledgerOf } from '../model/cache.js';
+import { regionOf } from '../model/order.js';
 import { tok, bytes, kindWords, GROUP_WORDS, provWords } from '../words.js';
 
 const ROW = 26;
@@ -111,17 +112,24 @@ export class PartsTab {
   /** The cache's boundaries over the shown rows: row k → [{text, tone}] (the first shown row at or past each boundary's entry). */
   bounds() {
     const out = new Map();
-    const at = this.att, v = this.cv, len = this.call?.request?.recipe?.length || 0;
+    const at = this.att, v = this.cv, recipe = this.call?.request?.recipe || [], len = recipe.length;
     if (!at || at.cached === null || !len) return out;
     const list = [];
-    const could = v && v.at >= 0 ? v.at : v ? len : -1;
+    // positions in the order the provider reads the request (model/order.js), entries by body index
+    const couldPos = v ? (v.pos >= 0 ? v.pos : len) : -1, couldAt = couldPos >= 0 && couldPos < len ? at.order[couldPos] : -1;
     if (at.cachedUpTo > 0 && at.cachedUpTo < len) {
-      list.push([at.cachedUpTo, v?.kind === 'miss' && could > at.cachedUpTo
-        ? `The cache ends here (the provider's count; on the parts, estimated). Below, to entry ${could}: sent before unchanged, not read from the cache`
-        : 'The cache ends here: above, read from the provider\'s cache (its count; on the parts, estimated); below, new input', v?.kind === 'miss' ? 'miss' : '']);
+      list.push([at.cachedUpTo, v?.kind === 'miss' && couldPos > at.pos[at.cachedUpTo]
+        ? 'The cache ends here (the provider\'s count; on the parts, estimated). After it, to where the call before stopped: sent before unchanged, not read from the cache'
+        : 'The cache ends here: before it, read from the provider\'s cache (its count; on the parts, estimated); after it, new input', v?.kind === 'miss' ? 'miss' : '']);
     } else if (at.cachedUpTo === 0) list.push([0, 'Nothing was read from the cache: every entry is new input', v?.kind === 'miss' ? 'miss' : '']);
-    if (v?.kind === 'break' && v.at >= 0 && v.cause !== 'model') list.push([v.at, `The prompt changed here (a cache break): everything below is new input${v.at === at.cachedUpTo ? ', and the cache ends here' : ''}`, 'break']);
-    else if (v?.kind === 'miss' && could > at.cachedUpTo && could < len) list.push([could, `The call before (${v.prev}) sent the same up to here`, 'miss']);
+    if (v?.kind === 'break' && v.at >= 0 && v.cause !== 'model') list.push([v.at, `The prompt changed here (a cache break): everything after it is new input${v.at === at.cachedUpTo ? ', and the cache ends here' : ''}`, 'break']);
+    else if (v?.kind === 'miss' && couldAt >= 0 && couldAt !== at.cachedUpTo) list.push([couldAt, `The call before (${v.prev}) sent the same up to here`, 'miss']);
+    // the tools sent after the conversation (our engine's chat body): the provider reads them before it
+    const firstTool = recipe.findIndex((e) => e.kind === 'tool.def' || e.kind === 'harness.tools');
+    if (firstTool > 0 && recipe.slice(0, firstTool).some((e) => e.h && regionOf(e.kind) === 2)) {
+      list.push([firstTool, 'The tool definitions: sent after the conversation, read by the provider before it (the system prompt, the tools, the conversation)', '']);
+    }
+    list.sort((a, b) => a[0] - b[0]);
     for (const [i, text, tone] of list) {
       const k = this.rows.findIndex((r) => r >= i);
       if (k < 0) continue;
@@ -236,8 +244,8 @@ export class PartsTab {
       const g = groupOf(e.kind);
       const on = selRef === `part:${e.h}`;
       const ex = this.exp.has(i);
-      const cached = cachedUpTo >= 0 && i < cachedUpTo;
-      const cv = this.cv, missed = !cached && cachedUpTo >= 0 && cv?.kind === 'miss' && i < (cv.at >= 0 ? cv.at : recipe.length);
+      const cached = cachedUpTo >= 0 && this.att.mask[i] === 1; // in the provider's order (attribution.js): a chat body's tools, sent last, are read first
+      const cv = this.cv, missed = !cached && cachedUpTo >= 0 && cv?.kind === 'miss' && this.att.pos[i] < (cv.pos >= 0 ? cv.pos : recipe.length);
       const cword = cachedUpTo < 0 ? '' : cached ? 'cached' : missed ? 'missed' : 'new';
       const lim = this.limit.get(e.h) || FIRST;
       const marks = ex ? marksOf(text.slice(0, lim), { cites: cites?.get(e.h), range: range && range.h === e.h ? range : null, q }) : [];

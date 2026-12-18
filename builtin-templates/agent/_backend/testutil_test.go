@@ -15,10 +15,22 @@ import (
 // points production uses — handlers, the inbox, Poke — and wait for state.
 func newTestAgent(t *testing.T, db *DB) *Agent {
 	t.Helper()
+	return newTestAgentWith(t, db, nil)
+}
+
+// newTestAgentWith is newTestAgent with the scripted model's rules set
+// before the engine takes over: a database seeded with runs that have work
+// is recovered at the takeover, and a rule added after it came too late on
+// a loaded machine (TestLegacyDatabaseMigratesAndCompletes).
+func newTestAgentWith(t *testing.T, db *DB, script func(f *fakeLLM)) *Agent {
+	t.Helper()
 	resetModelCaches()
 	ag := &Agent{db: db, repl: newReplRegistry(), toolSem: make(chan struct{}, maxToolsGlobal),
 		blobs: newMemBlobs(), blobCache: newBlobCache(8 << 20), noGateway: true}
 	f := &fakeLLM{t: t, gates: map[string]chan struct{}{}}
+	if script != nil {
+		script(f)
+	}
 	e := newEngine(db, ag, f, "")
 	prevAg, prevEng := projAgent.Load(), projEngine.Load()
 	e.takeOver() // (it makes ag and e the project worker's agent and engine)
@@ -358,8 +370,9 @@ func transcript(db *DB, id int64) string {
 	return b.String()
 }
 
-// noReminder takes the task reminder (asks.go) off the last message, for
-// tests that compare what a request carries.
+// noReminder takes the task reminder (asks.go) — and the live block before
+// it (live_prompt.go) — off the last message, for tests that compare what
+// a request carries.
 func noReminder(msgs []wireMsg) []wireMsg {
 	if len(msgs) == 0 {
 		return msgs
@@ -375,7 +388,7 @@ func noReminder(msgs []wireMsg) []wireMsg {
 			kept := parts[:0:0]
 			for _, p := range parts {
 				var tp struct{ Text string }
-				if json.Unmarshal(p, &tp) != nil || !strings.HasPrefix(tp.Text, reminderOpen) {
+				if json.Unmarshal(p, &tp) != nil || !strings.HasPrefix(tp.Text, reminderOpen) && !strings.HasPrefix(tp.Text, liveOpen) {
 					kept = append(kept, p)
 				}
 			}

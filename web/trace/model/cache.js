@@ -12,9 +12,15 @@
  *                   cached is known.
  *   could have been the prompt's prefix that the call before it in the
  *   cached          same conversation (its run and purpose) already sent
- *                   unchanged: the two recipes compared entry by entry, the
- *                   tokens of the entries before the first that differs.
- *                   Estimated: a part's tokens are the source's estimate.
+ *                   unchanged: the two recipes' parts compared in the
+ *                   order the provider reads them (model/order.js: the
+ *                   system prompt, the tools, the conversation — not the
+ *                   body's order), the tokens before the first that
+ *                   differs. Estimated: a part's tokens are the source's
+ *                   estimate. Bounded by the provider's count: never below
+ *                   `cached`, and a change the provider read past (by more
+ *                   than T.cacheTol) is no break — the verdict says the
+ *                   estimate was contradicted.
  *   cache break     the prefix changed at a part (the system prompt, the
  *                   tool list, a compaction, an edited message, the
  *                   model): everything after it is new input by necessity.
@@ -38,6 +44,7 @@
  */
 import { T } from '../detect/thresholds.js';
 import { utf8Len } from './sha256.js';
+import { promptChange } from './order.js';
 
 /** Verdict kinds: what a call's cache reading comes to. */
 export const CACHE_KINDS = Object.freeze(['ok', 'first', 'break', 'miss', 'drop', 'unknown', 'other']);
@@ -105,27 +112,37 @@ export function cacheVerdict(prev, call, o = {}) {
   const cached = call.usage?.cached ?? null;
   const inN = call.usage?.in ?? 0;
   const v = { n: call.n, prev: prev?.n || 0, kind: 'ok', cause: '', cached, fresh: cached === null ? null : Math.max(0, inN - cached), could: 0, missed: 0, lost: 0,
-    at: -1, part: null, was: null, partKind: '', gap: o.gap ?? null, exact: true };
+    at: -1, pos: -1, part: null, was: null, partKind: '', tail: false, gap: o.gap ?? null, exact: true, estimate: '' };
   if (!judged(call.purpose)) return { ...v, kind: 'other' };
   if (!prev) return { ...v, kind: 'first', fresh: v.fresh };
   const inP = prev.usage?.in ?? 0;
   const bound = Math.min(inP, inN);
   if (prev.model !== call.model) return { ...v, kind: 'break', cause: 'model', lost: bound, missed: 0 };
-  const ch = firstChange(prev.request?.recipe || [], call.request?.recipe || []);
-  const cum = cumTokens(call);
-  const could = ch ? cum[ch.at] : inN;
+  // the first change in the order the provider reads the two requests (model/order.js), parts only
+  const ch = promptChange(prev, call);
+  let could = ch ? ch.could : inN;
+  if (ch) {
+    v.at = ch.at; v.pos = ch.pos;
+    v.part = ch.b ? ch.b.h : null;
+    v.was = ch.a ? ch.a.h : null;
+    v.partKind = ch.b?.kind || ch.a?.kind || '';
+    v.tail = !!ch.tail;
+  }
+  // the provider's count bounds the estimate: it read `cached` tokens of an unchanged prefix, so no change sits
+  // before them — an estimated change the provider read past (beyond the tolerance) is not where the estimate
+  // says (an order or a token count the kit got wrong): no break is claimed there, and the call says so
+  const tol = t.cacheTol + t.cacheTolShare * could;
+  if (cached !== null && cached > could + tol) {
+    v.estimate = 'contradicted';
+    v.at = -1; v.pos = -1; v.part = null; v.was = null; v.partKind = '';
+  }
+  if (cached !== null && cached > could) could = Math.max(could, Math.min(cached, inN)); // what was read could be read: never "could" below "cached" (nor past in: a count over in is the provider's inconsistency, named elsewhere)
   v.could = could;
   v.lost = Math.max(0, bound - could);
-  if (ch) {
-    v.at = ch.at;
-    v.part = ch.b && !('lit' in ch.b) ? ch.b.h : null;
-    v.was = ch.a && !('lit' in ch.a) ? ch.a.h : null;
-    v.partKind = (ch.b && !('lit' in ch.b) ? ch.b.kind : '') || (ch.a && !('lit' in ch.a) ? ch.a.kind : '') || '';
-  }
   // a break: the change is inside what the call before sent, and it cost more than the slack
-  if (ch && ch.a !== undefined && past(v.lost, bound, t.breakShare, t)) {
+  if (ch && ch.a !== undefined && !v.estimate && past(v.lost, bound, t.breakShare, t)) {
     v.kind = 'break';
-    v.cause = o.compacted ? 'compaction' : v.part || v.was ? 'part' : 'envelope';
+    v.cause = o.compacted ? 'compaction' : 'part';
   }
   if (cached === null) { if (v.kind !== 'break') v.kind = 'unknown'; return v; }
   v.missed = Math.max(0, could - cached);
@@ -283,12 +300,13 @@ export class CacheLedger {
   }
 
   /**
-   * The trajectory's cache in numbers: {calls, known, in, cached, fresh, missed, lost, misses, breaks, drops, unread}.
+   * The trajectory's cache in numbers: {calls, known, in, cached, fresh, missed, lost, misses, breaks, drops, unread, breaksBy}
+   * (breaksBy: the breaks by the kind of part where they broke, {count, lost} — a part that breaks it again and again is how the prompt is built).
    * cached null when no call's is known. missed and lost count the verdicts read; drops not read are counted in `unread`.
    */
   totals() {
     const c = this.calls;
-    const out = { calls: this.n, known: 0, in: 0, cached: null, fresh: 0, missed: 0, lost: 0, misses: 0, breaks: 0, drops: 0, unread: 0 };
+    const out = { calls: this.n, known: 0, in: 0, cached: null, fresh: 0, missed: 0, lost: 0, misses: 0, breaks: 0, drops: 0, unread: 0, breaksBy: {} };
     for (let n = 1; n <= this.n; n++) {
       const inN = Math.max(0, c.num('in', n)), k = c.num('cached', n);
       out.in += inN;
@@ -296,7 +314,11 @@ export class CacheLedger {
       const v = this.verdicts.get(n);
       const kind = v ? v.kind : CACHE_KINDS[this.kind[n]];
       if (kind === 'miss') { out.misses++; out.missed += v ? v.missed : 0; }
-      if (kind === 'break' && v && v.cause !== 'compaction' && v.cause !== 'model') { out.breaks++; out.lost += v.lost; }
+      if (kind === 'break' && v && v.cause !== 'compaction' && v.cause !== 'model') {
+        out.breaks++; out.lost += v.lost;
+        const b = out.breaksBy[v.partKind || 'part'] || (out.breaksBy[v.partKind || 'part'] = { count: 0, lost: 0 });
+        b.count++; b.lost += v.lost;
+      }
       if (kind === 'drop') { out.drops++; if (!v) out.unread++; }
     }
     return out;
@@ -321,16 +343,19 @@ export function ledgerOf(dbg) {
  * @property {number} n
  * @property {number} prev  the call before it in its conversation; 0 none
  * @property {'ok'|'first'|'break'|'miss'|'drop'|'unknown'|'other'} kind
- * @property {''|'compaction'|'model'|'part'|'envelope'|'gap'|'upstream'|'off'|'unknown'} cause
+ * @property {''|'compaction'|'model'|'part'|'gap'|'upstream'|'off'|'unknown'} cause  ('envelope', revision 4's first cut, is no longer said: the JSON around the parts is not the prompt)
  * @property {number|null} cached  the provider's count; null not known
  * @property {number|null} fresh  new input: in − cached
  * @property {number} could  tokens the call before sent unchanged (estimated; the index's bound when not exact)
  * @property {number} missed  could − cached, for a miss (estimated)
  * @property {number} lost  tokens the call before sent after the change, sent again in full: a break's cost (estimated)
- * @property {number} at  the recipe entry where the prefix changed; -1 none or not read
+ * @property {number} at  the recipe entry (body index) where the prompt changed, in the provider's order; -1 none or not read
+ * @property {number} pos  its position in the provider's order (model/order.js promptOrder); -1 none
+ * @property {''|'contradicted'} estimate  'contradicted': the provider read past the change the estimate found, so none is claimed
  * @property {string|null} part  the part there now
  * @property {string|null} was  the part there before
  * @property {string} partKind
+ * @property {boolean} tail  the change is in the call before's last message: the conversation's own tail
  * @property {number|null} gap  ms since the call before ended
  * @property {boolean} exact  from the two recipes (else the index's guess)
  */

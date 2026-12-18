@@ -20,6 +20,13 @@ public enum TraceFormat {
         return fixed(v / 1e6, 1) + "M"
     }
 
+    /// A share: "84%", "<1%"; -1 or nil → "–".
+    public static func pct(_ v: Double?) -> String {
+        guard let v, v >= 0, v.isFinite else { return "–" }
+        if v > 0, v < 0.01 { return "<1%" }
+        return "\(Int((v * 100).rounded(.toNearestOrAwayFromZero)))%"
+    }
+
     /// A duration: "840 ms", "4.2 s", "3 min 12 s", "2 h 5 min", "3 d 4 h".
     public static func dur(_ ms: Double?) -> String {
         guard let ms, ms >= 0, ms.isFinite else { return "–" }
@@ -171,21 +178,48 @@ public struct TraceHead: Sendable, Equatable {
 
     static func int(_ v: JSONValue?) -> Int { v?.intValue.map { Int($0) } ?? 0 }
 
-    /// The totals as the sheet's facts, each a label and its value (the top
-    /// bar's: calls, tokens in with the cached share, out, cost, time).
-    public var facts: [(String, String)] {
-        var f: [(String, String)] = [("calls", String(calls))]
-        f.append(("in", TraceFormat.tok(Double(tokensIn))))
-        if let c = cached { f.append(("cached", TraceFormat.tok(Double(c)))) }
-        f.append(("out", TraceFormat.tok(Double(tokensOut))))
-        if let cost { f.append(("cost", TraceFormat.usd(cost))) }
-        f.append(("model time", TraceFormat.dur(Double(ms))))
-        if tools > 0 { f.append(("tools", String(tools))) }
-        if compactions > 0 { f.append(("compactions", String(compactions))) }
+    /// The totals as the sheet's facts, in the words of the debugger's head
+    /// (web/trace/app-head.js topBar): Calls; Tokens in with the cached
+    /// share ("cache not known" without one); New input — in − cached, sent
+    /// and billed in full (D366) — with what was missed: the source's
+    /// `cache-miss` findings' `missed`, summed ("no miss" where it served
+    /// findings and found none; nothing where it serves none: the compact
+    /// sheet runs no detector of its own); Out with its reasoning; Cost;
+    /// Model time; Tools; Compactions.
+    public func facts(findings: [TraceFinding]? = nil) -> [TraceFact] {
+        var f: [TraceFact] = [TraceFact("Calls", String(calls))]
+        let share = cached.map { tokensIn > 0 ? Double($0) / Double(tokensIn) : -1 } ?? -1
+        f.append(TraceFact("Tokens in", TraceFormat.tok(Double(tokensIn)),
+                           small: share >= 0 ? "\(TraceFormat.pct(share)) cached" : "cache not known"))
+        if let c = cached {
+            var small = ""
+            var warn = false
+            if let findings {
+                let misses = findings.filter { $0.detector == "cache-miss" }
+                let missed = misses.reduce(0) { $0 + $1.missed }
+                small = misses.isEmpty ? "no miss" : "\(TraceFormat.tok(Double(missed))) missed"
+                warn = !misses.isEmpty
+            }
+            f.append(TraceFact("New input", TraceFormat.tok(Double(max(0, tokensIn - c))), small: small, warn: warn))
+        }
+        f.append(TraceFact("Out", TraceFormat.tok(Double(tokensOut)), small: reasoning > 0 ? "\(TraceFormat.tok(Double(reasoning))) reasoning" : ""))
+        if let cost { f.append(TraceFact("Cost", TraceFormat.usd(cost))) }
+        f.append(TraceFact("Model time", TraceFormat.dur(Double(ms))))
+        if tools > 0 { f.append(TraceFact("Tools", String(tools))) }
+        if compactions > 0 { f.append(TraceFact("Compactions", String(compactions))) }
         return f
     }
 
     public var truthChip: TraceFormat.Truth { TraceFormat.truthOf(truth, notes: truth == "reconstructed" ? notes.count : 0) }
+}
+
+/// One fact of the sheet's head: its label, its value, the small words
+/// beside the value (`warn`: in the caution colour).
+public struct TraceFact: Sendable, Equatable {
+    public var label: String, value: String, small: String, warn: Bool
+    public init(_ label: String, _ value: String, small: String = "", warn: Bool = false) {
+        self.label = label; self.value = value; self.small = small; self.warn = warn
+    }
 }
 
 /// The context's size over the calls (`calls`' `in` and `flags` columns):
@@ -215,9 +249,13 @@ public struct TraceCurve: Sendable, Equatable {
 /// A `Finding`, the parts the sheet lists.
 public struct TraceFinding: Sendable, Equatable, Identifiable {
     public var id: String, detector: String, severity: String, title: String, text: String, possible: Bool
+    /// A `cache-miss` finding's tokens that could have been read from the
+    /// cache and were sent in full (its `data.missed`; 0 for any other).
+    public var missed: Int
     public init?(json j: JSONValue) {
         guard let id = j["id"]?.stringValue else { return nil }
         self.id = id
+        missed = j["data"]?["missed"]?.intValue.map { max(0, Int($0)) } ?? 0
         detector = j["detector"]?.stringValue ?? ""
         severity = j["severity"]?.stringValue ?? "info"
         title = j["title"]?.stringValue ?? ""
@@ -322,10 +360,56 @@ public struct TraceAnalysis: Sendable, Equatable, Identifiable {
         list.first { $0.kind == "overview" && $0.status == "done" }
     }
 
-    /// What a run that ended badly says (analyses.js `start`).
+    /// Ended without an answer: failed or stopped.
+    public var ended: Bool { status == "error" || status == "stopped" }
+
+    /// A failed or stopped run, said once (analyses.js `detail`): its chip
+    /// ("failed", "stopped"), why — the source's error, else the web's
+    /// words — and the button that asks again.
+    public var endChip: String? { ended ? (status == "stopped" ? "stopped" : "failed") : nil }
     public var endWords: String? {
-        guard status == "error" || status == "stopped" else { return nil }
-        return "\(kind == "overview" ? "The overview" : "The answer") \(status == "stopped" ? "was stopped" : "failed"): \(error.isEmpty ? "the analyst wrote nothing" : error)"
+        guard ended else { return nil }
+        if !error.isEmpty { return error }
+        return status == "stopped" ? "It was stopped before it answered." : "It ended without an answer."
+    }
+    public var againLabel: String { kind == "overview" ? "Summarise again" : "Ask again" }
+    public var againNote: String { "\(kind == "overview" ? "A new overview" : "The same question about the same element"), on your quota." }
+}
+
+/// The element a Why is about (D366; analyses.js `targetWords`, `blocksOf`,
+/// `elementView`): "About message m40.", then its text under its label — a
+/// few lines, Show all; "not kept" where the app has no text for it.
+public struct TraceAbout: Sendable, Hashable {
+    /// The block's label: "the agent's message", "the agent's thought", "its result"…
+    public var label: String
+    /// Its text ("" when not kept).
+    public var text: String
+    public init(label: String, text: String) { self.label = label; self.text = text }
+
+    /// The lines a block shows before Show all (analyses.js LINES).
+    public static let lines = 6
+    public static let notKept = "not kept: the source does not hold it"
+
+    /// "About message m40." for a ref (`msg:`, `call:`, `tool:`), "" for none.
+    public static func words(_ ref: String) -> String {
+        guard let i = ref.firstIndex(of: ":") else { return "" }
+        let kind = ref[..<i], id = ref[ref.index(after: i)...]
+        switch kind {
+        case "msg": return "About message \(id)."
+        case "call": return "About call \(id)."
+        case "tool": return "About tool call \(id)."
+        default: return ""
+        }
+    }
+
+    /// Longer than a block shows at first (the web's rule: more than six
+    /// lines, or more than six lines' worth of characters).
+    public var isLong: Bool { text.split(separator: "\n", omittingEmptySubsequences: false).count > Self.lines || text.count > Self.lines * 90 }
+
+    /// The first lines a block shows.
+    public var head: String {
+        let l = text.split(separator: "\n", omittingEmptySubsequences: false).prefix(Self.lines).joined(separator: "\n")
+        return l.count > Self.lines * 90 ? String(l.prefix(Self.lines * 90)) + "…" : l
     }
 }
 

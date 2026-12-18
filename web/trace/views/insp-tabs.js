@@ -143,6 +143,15 @@ export function tokensTab(I) {
   </div>`;
 }
 
+/** The other breaks at the same kind of part in this call's conversation: a pattern of how the prompt is built, said as one. */
+function again(L, v, I) {
+  if (!L || !v.partKind) return '';
+  const run = I.api.calls.str('run', v.n);
+  const same = L.notable().filter((x) => x.kind === 'break' && x.partKind === v.partKind && I.api.calls.str('run', x.n) === run);
+  if (same.length < 2) return '';
+  return ` The ${kindWords(v.partKind)} broke the cache on ${same.length} calls of this conversation (${same.slice(0, 8).map((x) => x.n).join(', ')}${same.length > 8 ? ', …' : ''}): ${tok(same.reduce((s, x) => s + x.lost, 0))} tokens sent again in all.`;
+}
+
 /** The prompt cache of the inspected call: the provider's counts, and the verdict against the call before in its conversation (read once, kept by the ledger). */
 function cacheSec(I, at, total) {
   const n = I.call.n, r = I.call.request.recipe;
@@ -159,16 +168,17 @@ function cacheSec(I, at, total) {
   const say = !v ? html`<span class="m bx-working">reading the call before to compare</span>`
     : v.kind === 'first' ? 'The first call of its conversation: nothing was sent before it.'
     : v.kind === 'other' ? `A call for something else (${I.call.purpose}): its cache is not judged against a conversation.`
+    : v.kind === 'ok' && v.estimate === 'contradicted' ? `No break: the provider read ${tok(v.cached)} tokens of what call ${v.prev} sent, past where the kit's estimate put a change — the estimate (the parts' order or their tokens) is wrong for this call, the provider's count stands.`
     : v.kind === 'ok' ? `The provider read about all it could: call ${v.prev} sent the first ${tok(v.could)} tokens unchanged (estimated).`
     : v.kind === 'miss' ? html`<b>A cache miss.</b> Call ${v.prev} sent the first ${tok(v.could)} tokens unchanged (estimated), but the provider read ${tok(v.cached)}: ${tok(v.missed)} were sent and billed in full again; ${cacheCause(v)}.`
     : v.kind === 'break' && v.cause === 'model' ? html`<b>A cache break:</b> ${cacheCause(v)}; everything is new input.`
-    : v.kind === 'break' ? html`<b>A cache break</b> at ${part || cacheCause(v)}${v.at >= 0 ? `, entry ${v.at}` : ''}${v.cause === 'compaction' ? ' (a compaction rewrote the prompt)' : ''}: everything after it is new input by necessity; ${tok(v.lost)} tokens call ${v.prev} sent after it were sent again in full.`
+    : v.kind === 'break' ? html`<b>A cache break</b> at ${part || cacheCause(v)}${v.at >= 0 ? `, entry ${v.at}` : ''}${v.cause === 'compaction' ? ' (a compaction rewrote the prompt)' : ''}: everything after it is new input by necessity; ${tok(v.lost)} tokens call ${v.prev} sent after it were sent again in full.${again(L, v, I)}`
     : v.kind === 'unknown' ? CACHE_WORDS.unknown : '';
   return html`<div class="sec" data-cache=${v?.kind || 'reading'}><h4>The prompt cache</h4>
     <div class="bar2 cbar" role="img" aria-label=${`${tok(at.cached)} cached, ${tok(fresh)} new input`}>
       <i class="cz" style="width:${w(at.cached)}" title=${CACHE_WORDS.cached}></i>${missed ? html`<i class="ms" style="width:${w(missed)}" title=${CACHE_WORDS.missed}></i>` : nothing}${lost ? html`<i class="lo" style="width:${w(lost)}" title="sent again after the break"></i>` : nothing}<i class="nw" style="flex:1" title=${CACHE_WORDS.fresh}></i></div>
     <dl class="kv">
-      <dt>cached</dt><dd>${tok(at.cached)} of ${tok(at.total)} (${pct(at.cached / total)}), the provider's count: on the parts, the first ${at.cachedUpTo} entries, to byte ${at.cachedAt}</dd>
+      <dt>cached</dt><dd>${tok(at.cached)} of ${tok(at.total)} (${pct(at.cached / total)}), the provider's count: on the parts, ${at.cachedCount} entries, in the order the provider reads them (the system prompt, the tools, the conversation)</dd>
       <dt>new input</dt><dd>${tok(fresh)}: sent and billed in full</dd>
       ${v?.exact && v.prev && v.kind !== 'other' ? html`<dt>could be cached</dt><dd>${tok(v.could)}: what call <button class="lnk" @click=${() => I.api.select(`call:${v.prev}`)}>${v.prev}</button> sent unchanged (estimated)</dd>` : nothing}
     </dl>

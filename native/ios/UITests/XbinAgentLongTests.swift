@@ -83,6 +83,64 @@ final class XbinAgentLongTests: XCTestCase {
     }
 }
 
+extension XbinAgentLongTests {
+    /// D371: on an xbind whose ring holds a few dozen events (the e2e xbind
+    /// started with XBIN_TEST_AGENT_RING=80; skipped where the ring holds the
+    /// whole session), a long session's start is past the ring: flings up
+    /// reach its first message from the session's kept log, every page
+    /// above the ring arriving through the same page read; the loading row
+    /// says the web's words while one is on its way; no "log limit" line is
+    /// ever drawn (the log is kept), and the first message stays put once
+    /// reached.
+    @MainActor
+    func test02ScrollsBackToTheFirstMessage() async throws {
+        let e = try E2E(self)
+        let id = try await e.server.startAgent(cwd: "apps/welcome")
+        try await e.server.prompt(id, "first words of D371")
+        let answered = try await e.server.waitForTurn(id, 1, timeout: 60)
+        XCTAssertTrue(answered, "the first turn's answer")
+        try await e.server.prompt(id, "long 160")
+        let wrote = try await e.server.waitForTurn(id, 2, timeout: 180)
+        XCTAssertTrue(wrote, "the fake agent wrote its 160 units")
+        let replay = try JSONSerialization.jsonObject(with: await e.server.send("GET", "/api/xbin/term/sessions/\(id)/events?since=0")) as? [String: Any]
+        try XCTSkipUnless(replay?["truncated"] as? Bool == true,
+                          "the e2e xbind's ring holds the whole session: start it with XBIN_TEST_AGENT_RING=80 (D371's small ring)")
+
+        e.app.launchArguments += ["-XbinAgentPageLimit", "40"]
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/agent/\(id)")!)
+        XCTAssertTrue(e.containing("done: 160 units").waitForExistence(timeout: 40), "the tail")
+        let first = e.containing("first words of D371")
+        let limit = e.containing("log limit")
+        let more = e.app.descendants(matching: .any).matching(identifier: "transcript-more").firstMatch
+        var flings = 0
+        var sawLoading = false
+        var sawLimit = false
+        while !(first.exists && first.isHittable), flings < 90 {
+            e.app.swipeDown(velocity: .fast)
+            flings += 1
+            // (counted, not read: the row goes as a page lands, between a check and a read)
+            let ids = e.app.descendants(matching: .any).matching(identifier: "transcript-more")
+            if ids.matching(NSPredicate(format: "label == %@", "loading earlier messages…")).count > 0 { sawLoading = true }
+            XCTAssertEqual(ids.matching(NSPredicate(format: "label != %@", "loading earlier messages…")).count, 0, "the loading row in the web's words")
+            sawLimit = sawLimit || limit.exists
+            if flings == 4 { e.shot("agent-kept-scrolling") }
+        }
+        print("xbin-e2e: \(flings) flings; \(e.windowState)")
+        XCTAssertTrue(first.exists && first.isHittable, "the first message reached by scrolling up (\(flings) flings; \(e.windowState))")
+        XCTAssertFalse(sawLimit || limit.exists, "no \"log limit\" line: the log is kept")
+        XCTAssertTrue(sawLoading || flings < 3, "the loading row, in the web's words, while older pages came")
+        // at rest at the top: nothing above but the first message's turn, no row loading still
+        let y = first.frame.minY
+        _ = e.until(2) { false }
+        XCTAssertLessThan(abs(first.frame.minY - y), 2, "the first message stays put at the top (\(y) → \(first.frame.minY))")
+        XCTAssertFalse(more.exists, "nothing older to load")
+        e.shot("agent-kept-first-message")
+        await e.server.end(id)
+    }
+}
+
 extension E2EServer {
     /// `host:port` — how an xbin:// link names this workspace.
     var authority: String {
@@ -100,6 +158,18 @@ extension E2EServer {
     /// Sends a prompt (the server waits for the agent's handshake).
     func prompt(_ id: String, _ text: String) async throws {
         _ = try await send("POST", "/api/xbin/term/sessions/\(id)/prompt", json: ["text": text])
+    }
+
+    /// Waits until the session's log has ended its turn `n` (`turn.end` `turn`).
+    func waitForTurn(_ id: String, _ n: Int, timeout: TimeInterval) async throws -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let d = try await send("GET", "/api/xbin/term/sessions/\(id)/events?limit=5")
+            let evs = (try JSONSerialization.jsonObject(with: d) as? [String: Any])?["events"] as? [[String: Any]] ?? []
+            if evs.contains(where: { $0["type"] as? String == "turn.end" && (($0["data"] as? [String: Any])?["turn"] as? Int ?? 0) >= n }) { return true }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        return false
     }
 
     /// Waits until the session's log holds a turn.end (the tail page's last events).

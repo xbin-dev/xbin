@@ -5,7 +5,7 @@
  * the loading and error layouts, the keys, the context menu.
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
-import { tok, usd, dur, pct, truthOf, stepWords, refParts, CACHE_WORDS } from './words.js';
+import { tok, usd, dur, pct, truthOf, stepWords, refParts, CACHE_WORDS, kindWords } from './words.js';
 import { ledgerOf } from './model/cache.js';
 
 const fact = (k, v, small, title, cls = '') => html`<div class="fact ${cls}" title=${title || nothing}><span class="k">${k}</span><span class="v">${v}${small ? html`<small>${small}</small>` : nothing}</span></div>`;
@@ -23,7 +23,10 @@ export function topBar(app) {
   // the prompt cache over the trajectory (model/cache.js): new input exact, missed and sent again after a break estimated
   const fresh = t.cached !== null ? Math.max(0, t.in - t.cached) : null;
   const ct = d.calls.count && t.cached !== null ? ledgerOf(d)?.totals() : null;
-  const lost = ct ? [ct.misses ? `${tok(ct.missed)} missed` : '', ct.breaks ? `${tok(ct.lost)} after ${ct.breaks === 1 ? 'a break' : `${ct.breaks} breaks`}` : ''].filter(Boolean).join(', ') || (ct.unread ? 'reading the drops' : 'no miss') : '';
+  // the part that broke the cache most often, named when it did so more than once (a coordination section rewritten on every call)
+  const worst = ct ? Object.entries(ct.breaksBy || {}).sort((a, b) => b[1].lost - a[1].lost)[0] : null;
+  const by = worst && worst[1].count > 1 ? ` (${kindWords(worst[0])} ×${worst[1].count})` : '';
+  const lost = ct ? [ct.misses ? `${tok(ct.missed)} missed` : '', ct.breaks ? `${tok(ct.lost)} after ${ct.breaks === 1 ? 'a break' : `${ct.breaks} breaks`}${by}` : ''].filter(Boolean).join(', ') || (ct.unread ? 'reading the drops' : 'no miss') : '';
   const wall = (h.t1 ?? (h.t0 + (d.calls.count ? d.calls.num('at', d.calls.count) + d.calls.num('ms', d.calls.count) : 0))) - h.t0;
   let timer = 0;
   const onInput = (e) => { clearTimeout(timer); const v = e.target.value; timer = setTimeout(() => d.find(v), 300); };

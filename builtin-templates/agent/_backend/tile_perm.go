@@ -5,9 +5,9 @@
 // parks for approval on the engine's own machinery (actor_tools.go
 // parkApproval: the whole step, one park id), and the session asks the
 // person through the client, one session/request_permission per writing
-// call — all of a step's at once — with allow once, allow for this
-// session (by the call's kind for write, edit and bash; any other tool by
-// its name) and reject. The verdict goes back as the park's
+// call — all of a step's at once — with allow once, always allow in this
+// session (tileRuleKey: what the person is shown, as xbind records it) and
+// reject. The verdict goes back as the park's
 // approve row; the calls rejected ride in it (inboxBody.Reject), and the
 // engine answers each of those with a refusal the model reads and acts
 // on, while the rest of the step runs. In mode auto nothing asks (D312:
@@ -40,14 +40,58 @@ var tileWrites = map[string]bool{"write": true, "edit": true, "bash": true}
 // (by the tool's "mcp:<server>:<tool>" name).
 var tileMCPReadOnly func(ag *Agent, name string) bool
 
-// tileRuleKey is what "allow for this session" remembers a call by: its
-// kind for the built-in tools (every edit, every command), its own name
-// for an MCP tool.
-func tileRuleKey(name string) string {
-	if tileWrites[name] {
+// tileRuleWide are the tools whose "always" is kind-wide: a change to the
+// tile's files, held and reviewed as a diff — "every edit". The request
+// says so (`_meta.permission.rule: "kind"`), and xbind records its rule at
+// that width (sdk/acp RuleFor, whose RuleWideKinds hold these tools'
+// kinds). Every other call is allowed by its own words only: its kind and
+// its title, as the card shows them and xbind's rule matches them — a
+// different command asks again. (The coordinator's rule after the
+// 2026-12-18 real run, where an "always" on ./flaky.sh let a git commit
+// run unasked; the owner was asked and has not answered.)
+var tileRuleWide = map[string]bool{"write": true, "edit": true}
+
+// tileRuleKey is what "always allow in this session" remembers a call by —
+// one meaning with xbind's rule (sdk/acp RuleFor): a kind-wide tool's kind;
+// any other call's kind and title. A call this session does not ask about
+// is one xbind's rule would have answered (TestTileRuleKeyIsXbindsRule).
+// Keys an older session kept ("execute" for every command, an MCP tool's
+// name) match no call any more: those calls ask again — the safe reading;
+// "edit" keeps its meaning.
+func tileRuleKey(name string, args map[string]any) string {
+	if tileRuleWide[name] {
 		return tileToolKind(name)
 	}
-	return name
+	return tileToolKind(name) + "\x00" + tileToolTitle(name, args)
+}
+
+// tileAlways says whether an "always" can be offered for the call: a
+// command only when its title is the whole command (one line, not
+// clipped) — a rule matches titles, and a title that is not the command's
+// own words would let another command through.
+func tileAlways(name string, args map[string]any) bool {
+	if name != "bash" {
+		return true
+	}
+	cmd := argStr(args, "command")
+	return cmd != "" && tileToolTitle(name, args) == cmd
+}
+
+// tilePermOptionsFor are the options a writing call is asked with, its
+// "always" worded as what it allows.
+func tilePermOptionsFor(name string, args map[string]any) []acp.PermissionOption {
+	always := "Always allow this call in this session"
+	switch {
+	case tileRuleWide[name]:
+		always = "Always allow edits in this session"
+	case name == "bash":
+		always = "Always allow this command in this session"
+	}
+	opts := []acp.PermissionOption{{OptionID: "allow", Name: "Allow", Kind: acp.AllowOnce}}
+	if tileAlways(name, args) {
+		opts = append(opts, acp.PermissionOption{OptionID: "allow_session", Name: always, Kind: acp.AllowAlways})
+	}
+	return append(opts, acp.PermissionOption{OptionID: "reject", Name: "Reject", Kind: acp.RejectOnce})
 }
 
 // writes: the call changes something (it asks in mode ask).
@@ -63,13 +107,13 @@ func (ss *tileSession) writes(name string) bool {
 
 // asks: in mode ask, the call needs the person's yes (not allowed for the
 // session yet).
-func (ss *tileSession) asks(name string) bool {
+func (ss *tileSession) asks(name string, args map[string]any) bool {
 	if ss.currentMode() != tileModeAsk || !ss.writes(name) {
 		return false
 	}
 	ss.mu.Lock()
 	defer ss.mu.Unlock()
-	return !ss.rules[tileRuleKey(name)]
+	return !ss.rules[tileRuleKey(name, args)]
 }
 
 // tileParks is execTools' word in tile mode: the step parks for approval
@@ -80,7 +124,7 @@ func (e *Engine) tileParks(ts *turnState, calls []toolCall) bool {
 		return false
 	}
 	for _, tc := range calls {
-		if ss.asks(tc.Function.Name) {
+		if ss.asks(tc.Function.Name, decodeArgs(tc.Function.Arguments)) {
 			return true
 		}
 	}
@@ -115,13 +159,6 @@ func keptCalls(calls []toolCall, b inboxBody) []toolCall {
 	return out
 }
 
-// The permission options a writing call is asked with.
-var tilePermOptions = []acp.PermissionOption{
-	{OptionID: "allow", Name: "Allow", Kind: acp.AllowOnce},
-	{OptionID: "allow_session", Name: "Allow for this session", Kind: acp.AllowAlways},
-	{OptionID: "reject", Name: "Reject", Kind: acp.RejectOnce},
-}
-
 // askPermissions asks the person about a parked step's writing calls —
 // all of them at once, each its own session/request_permission, so the
 // person sees them together (xbind's clients draw two or more waiting
@@ -148,13 +185,17 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 		}
 	}
 	for _, tc := range p.ToolCalls {
-		if !ss.asks(tc.Function.Name) {
+		args := decodeArgs(tc.Function.Arguments)
+		if !ss.asks(tc.Function.Name, args) {
 			continue // a reading call of the step, or allowed for the session
 		}
-		args := decodeArgs(tc.Function.Arguments)
 		tool := ss.tr.toolCallFields(tc.ID, tc.Function.Name, args, true)
 		tool["status"] = "pending"
-		c, err := ss.srv.call(acp.MRequestPermission, map[string]any{"sessionId": ss.id, "toolCall": tool, "options": tilePermOptions})
+		req := map[string]any{"sessionId": ss.id, "toolCall": tool, "options": tilePermOptionsFor(tc.Function.Name, args)}
+		if tileRuleWide[tc.Function.Name] { // its "always" is every edit: xbind records the rule at that width
+			req["_meta"] = map[string]any{"permission": map[string]any{"rule": "kind"}}
+		}
+		c, err := ss.srv.call(acp.MRequestPermission, req)
 		if err != nil {
 			withdraw(asks)
 			return
@@ -188,7 +229,7 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 			ss.verdict(p, reject)
 			return
 		case res.Outcome.OptionID == "allow_session":
-			ss.allow(tileRuleKey(a.tc.Function.Name))
+			ss.allow(tileRuleKey(a.tc.Function.Name, decodeArgs(a.tc.Function.Arguments)))
 		case res.Outcome.OptionID == "allow":
 		default:
 			reject = append(reject, a.tc.ID)

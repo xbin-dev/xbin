@@ -62,6 +62,21 @@ func wsProvideParagraph(waits []xbin.ChangeSetWait) string {
 		"xbin binds it by itself once both tiles declare their ends exactly so: serve that interface from this tile's backend; another service or role, or a second http interface, is not what was approved, and nothing is bound."
 }
 
+// wsIconParagraph is the paragraph the brief of a tile agent a plan starts
+// on a tile the same plan makes gains (D369): every tile has an icon, and
+// its agent has a sub-agent draw it — the words every place that teaches
+// building a tile says (docs/tile-icons.md). This backend adds it, not the
+// model, so no new tile's brief lacks it.
+const wsIconParagraph = "Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, give the job to a sub-agent of your own: hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with bx icon <tile> until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step."
+
+// wsIconFor is the icon paragraph when a start line's brief carries it.
+func wsIconFor(line map[string]any) string {
+	if b, ok := line["brief"].(string); ok && strings.Contains(b, wsIconParagraph) {
+		return wsIconParagraph
+	}
+	return ""
+}
+
 // wsWithSlots is brief with the slot paragraph before xbin's standing
 // lines, which stay its end (D270: xbind recognises them only there).
 func wsWithSlots(brief, para string) string {

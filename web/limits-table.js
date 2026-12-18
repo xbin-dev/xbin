@@ -22,6 +22,7 @@
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // a row's tile named with its icon (D369)
 import { limitsCss, choicesTpl, whysTpl, followEvents } from '/vendor/bx-limits.js';
 import {
   KINDS, meta, fmt, sizeText, decisionText, hitText, askWho, flags, appliesText, tableEntries, counts, raiseBody, limitsCall, ceilingsBody, step,
@@ -128,6 +129,7 @@ export class BxLimitsTable extends LitElement {
     tr.sub > td { border-top: 0; padding-top: 0; }
     tr.focus > td.tile .mono { color: var(--bx-accent, #8C9BFF); }
     td.tile { max-width: 18em; }
+    td.tile bx-tile-icon { margin-right: 6px; vertical-align: -3px; }
     td.eff { font-weight: 600; white-space: nowrap; }
     td.acts { text-align: right; white-space: nowrap; }
     td.acts button + button { margin-left: 6px; }
@@ -225,7 +227,7 @@ export class BxLimitsTable extends LitElement {
     const x = { tile: row.tile };
     return html`
       <tr class="row ${e.first ? '' : 'cont'} ${focus ? 'focus' : ''}" data-tile=${row.tile} data-kind=${k}>
-        <td class="tile">${e.first ? html`<span class="mono" title=${row.tile}>${row.tile}</span>${row.org ? html` <span class="badge">org ${row.org}</span>` : nothing}` : nothing}</td>
+        <td class="tile">${e.first ? html`<bx-tile-icon tile=${row.tile} size="16"></bx-tile-icon><span class="mono" title=${row.tile}>${row.tile}</span>${row.org ? html` <span class="badge">org ${row.org}</span>` : nothing}` : nothing}</td>
         <td class="k">${meta(k).label}</td>
         <td class="eff" data-l="in force">${fmt(k, l.effective)}${l.usage != null ? html`<div class="meta">uses ${fmt(k, l.usage)}</div>` : nothing}</td>
         <td class="meta" data-l="default">${fmt(k, l.default)}</td>

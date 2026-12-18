@@ -47,6 +47,7 @@ import '/vendor/bx-frame.js';
 import './bx-tile-admin.js';
 import { followPrompts, loadAccessRequests, syncPrompts } from './shell-prompts.js'; // decisions on the tile that asked (D195)
 import { titleOf } from '/vendor/tile-meta.js'; // what a tile calls itself (D194)
+import { feedIcons, tileIcon, iconCss } from './shell-icons.js'; // a tile's icon where it is named (D369): this read feeds it
 import '/vendor/bx-dialog.js';
 import '/vendor/bx-menu.js';
 import { loadBrand, applyFavicon, brandLogo } from './shell-brand.js';
@@ -158,7 +159,7 @@ export class BxShell extends LitElement {
     _orgMobile: { state: true },  // the orgs' mobile screens (GET /screens orgMobile, D348)
   };
 
-  static styles = [shellCss, statusCss, partCss, resizeCss]; // partCss: a pop-out's marker and partition chip
+  static styles = [shellCss, statusCss, partCss, resizeCss, iconCss]; // partCss: a pop-out's marker and partition chip
 
   constructor() {
     super();
@@ -605,9 +606,11 @@ export class BxShell extends LitElement {
 
   async _load() {
     try {
-      const r = await (window.xbin?.fetch ?? fetch)('/api/xbin/components');
-      if (r.ok) {
-        this._components = await r.json();
+      const rows = (window.xbin?.fetch ?? fetch)('/api/xbin/components').then((r) => (r.ok ? r.json() : null));
+      feedIcons(rows.catch(() => null)); // the page's tile icons learn their tags from this read (shell-icons.js)
+      const list = await rows;
+      if (list) {
+        this._components = list;
         this._compsLoaded = true; // a link's tile is judged against this list (shell-route.js)
         this._pruneOffloaded(); // an offloaded tile disappears from open screens too
       }
@@ -850,7 +853,7 @@ export class BxShell extends LitElement {
            @contextmenu=${(e) => { e.preventDefault(); this._adminPop = null; }}></div>
       <div class="admin-pop" style="left:${a.x}px; top:${a.y}px; width:${a.w}px; max-height:${a.h}px">
         <div class="ahead">
-          <span class="t" title=${`tile admin: ${a.path}`}><bx-icon name="settings"></bx-icon><b>${titleOf(a.path, this._components.find((x) => x.path === a.path), null)}</b><span class="path">${a.path}</span></span>
+          <span class="t" title=${`tile admin: ${a.path}`}><bx-icon name="settings"></bx-icon>${tileIcon(a.path, 16)}<b>${titleOf(a.path, this._components.find((x) => x.path === a.path), null)}</b><span class="path">${a.path}</span></span>
           ${this._mobile ? html`<button class="wc close" title="close" aria-label="close" @click=${() => { this._adminPop = null; }}><bx-icon name="xmark"></bx-icon></button>` : nothing}
         </div>
         <bx-tile-admin class="apop" .path=${a.path} .section=${a.section} no-title></bx-tile-admin>
@@ -1646,7 +1649,7 @@ export class BxShell extends LitElement {
 
       ${this._menu ? html`
         <bx-menu open .items=${this._menu.items} .x=${this._menu.x} .y=${this._menu.y} .anchor=${this._menu.anchor}
-          ?sheet=${this._menu.sheet} title=${this._menu.title || nothing}
+          ?sheet=${this._menu.sheet} title=${this._menu.title || nothing} tile=${this._menu.sheet && this._menu.tile || nothing}
           @bx-menu-close=${() => { this._menu = null; }}></bx-menu>` : nothing}
 
       ${this._conflict ? html`

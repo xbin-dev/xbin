@@ -121,6 +121,9 @@ func (s *traceSource) Read(ctx context.Context, read string, req json.RawMessage
 	if len(req) == 0 || string(req) == "null" {
 		req = json.RawMessage("{}")
 	}
+	if st := traceStoreIf(s.db); s.live && st != nil {
+		st.writtenUpTo(ctx) // every call sent so far, written
+	}
 	var v any
 	switch read {
 	case "head":

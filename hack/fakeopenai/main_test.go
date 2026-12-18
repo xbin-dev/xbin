@@ -200,6 +200,60 @@ func TestWsScriptSleep(t *testing.T) {
 	}
 }
 
+// Calls joined by " ++ " are one step, made in one request (several
+// approvals waiting at once, D372's real-model rehearsal); a "~part" name is
+// the offered tool holding part; escaped separators inside an argument stay
+// the argument's.
+func TestWsScriptStepOfSeveralCalls(t *testing.T) {
+	user := func(s string) turn { return turn{Role: "user", Text: s} }
+	tool := func(name, s string) turn { return turn{Role: "tool", Tool: name, Text: s} }
+	conv := []turn{user(`ws: bash {"command":"./a.sh"} ++ bash {"command":"./a.sh"} ++ write {"path":"n.txt","content":"x\u003b\u003b y \u002b\u002b z"} ;; ~agent_spawn {"task":"t"}`)}
+	p := pick(conv, "", []string{"bash", "write", "mcp_xbin_agent_spawn_1a2b", "mcp_xbin_agent_list_3c4d"})
+	if len(p.Calls) != 3 || p.Calls[0].Name != "bash" || p.Calls[1].Name != "bash" || p.Calls[2].Name != "write" || p.Calls[2].Args["content"] != "x;; y ++ z" {
+		t.Fatalf("the step of three calls: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("bash", "pass"), tool("bash", "fail"), tool("write", "wrote n.txt"))
+	if p = pick(conv, "", []string{"bash", "mcp_xbin_agent_spawn_1a2b"}); len(p.Calls) != 1 || p.Calls[0].Name != "mcp_xbin_agent_spawn_1a2b" || p.Calls[0].Args["task"] != "t" {
+		t.Fatalf("the next step, its tool named as offered: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("mcp_xbin_agent_spawn_1a2b", "started"))
+	if p = pick(conv, "", nil); p.Text != "Done: pass | fail | wrote n.txt | started" {
+		t.Fatalf("the summary: %+v", p)
+	}
+	if p = pick([]turn{user("ws: ~nothing_like_it {}")}, "", []string{"bash"}); len(p.Calls) != 1 || p.Calls[0].Name != "~nothing_like_it" {
+		t.Fatalf("a name no offered tool holds stays as it is: %+v", p)
+	}
+	for _, bad := range []string{"ws: bash {} ++ sleep 10", "ws: wait x ++ bash {}", "ws: bash {} ++ bash {not json"} {
+		if p := script([]turn{user(bad)}, ""); len(p.Calls) != 1 || p.Calls[0].Name != "invalid_ws_script" {
+			t.Fatalf("%q: %+v", bad, p)
+		}
+	}
+}
+
+// A "leak" step writes the next call out as text (DSML) and calls nothing;
+// xbin's word on it moves the script on to the call itself.
+func TestWsScriptLeak(t *testing.T) {
+	user := func(s string) turn { return turn{Role: "user", Text: s} }
+	conv := []turn{user(`ws: leak ;; note {"text":"x"}`)}
+	p := script(conv, "")
+	if len(p.Calls) != 0 || !strings.Contains(p.Text, "<｜DSML｜ invoke name=\"note\">") || !strings.Contains(p.Text, `{"text":"x"}`) {
+		t.Fatalf("the leak: %+v", p)
+	}
+	conv = append(conv, user(wsLeakTold+". It held a tool call written out as text …]"))
+	if p = script(conv, ""); len(p.Calls) != 1 || p.Calls[0].Name != "note" {
+		t.Fatalf("after xbin's word: %+v", p)
+	}
+	// a later call's history keeps no word of xbin's (it is the retry's alone): the call's result moves past the leak
+	later := []turn{user(`ws: leak ;; note {"text":"x"} ;; note {"text":"y"}`), {Role: "assistant"}, {Role: "tool", Tool: "note", Text: "noted"}}
+	if p = script(later, ""); len(p.Calls) != 1 || p.Calls[0].Args["text"] != "y" {
+		t.Fatalf("a later call, without xbin's word in its history: %+v", p)
+	}
+	twice := []turn{user(`ws: leak twice ;; note {}`), user(wsLeakTold + " …]")}
+	if p = script(twice, ""); len(p.Calls) != 0 || !strings.Contains(p.Text, "DSML") {
+		t.Fatalf("a second leak: %+v", p)
+	}
+}
+
 // The editor assistant's keyword (assist.go, D287) reads main.go, proposes
 // the edit, then says what it proposed — or that the edit didn't apply —
 // and only for a request that offers its tools.
@@ -259,6 +313,18 @@ func TestBuildFixKeyword(t *testing.T) {
 	}
 }
 
+// D369: icon check says what the session's prompt told it of its tile's
+// icon.
+func TestIconCheckScript(t *testing.T) {
+	user := turn{Role: "user", Text: "icon check"}
+	if p := script([]turn{user}, "# MCP servers\n## xbin\nThis server is xbind's own.\n\nThis tile has no icon of its own yet: the shell shows a grey plate with the letter P, which reads as not finished. Every tile has an icon."); p.Text != "Told: no icon: the shell shows a grey plate with the letter P, which reads as not finished." {
+		t.Fatalf("told: %+v", p)
+	}
+	if p := script([]turn{user}, "# MCP servers\n## xbin\nThis server is xbind's own."); p.Text != "Told nothing of the icon." {
+		t.Fatalf("not told: %+v", p)
+	}
+}
+
 // D347: a check tells its person only when its prompt says nobody watches
 // the run; not met, it tells nobody.
 func TestNotifyCheckScript(t *testing.T) {
@@ -278,5 +344,29 @@ func TestNotifyCheckScript(t *testing.T) {
 	}
 	if p = script([]turn{user("Price watch. notify check: not met")}, unwatched); len(p.Calls) != 0 || p.Text != "ACME is at 120: nothing to tell." {
 		t.Fatalf("not met: %+v", p)
+	}
+}
+
+// The end the agent appends to a call's last message: its live block, then
+// the task reminder — each cut off the message's text, in a string or in a
+// parts array's text (joined with no separator), and a text with neither
+// left as it is.
+func TestCutTail(t *testing.T) {
+	live := liveOpen + "\n(xbin's own)\n# This session\nSession \"x\".\n</live-prompt>"
+	rem := reminderOpen + "\n(xbin's own note)\nCurrent task.\n</task-reminder>"
+	for _, c := range []struct{ in, text, live, rem string }{
+		{"why did it stop?\n\n" + live + "\n\n" + rem, "why did it stop?", live, rem},
+		{"why did it stop?" + live + rem, "why did it stop?", live, rem},
+		{"a tool's result\n\n" + live, "a tool's result", live, ""},
+		{"a tool's result\n\n" + rem, "a tool's result", "", rem},
+		{"plain\n\n", "plain\n\n", "", ""},
+	} {
+		text, l, r := cutTail(c.in)
+		if text != c.text || l != c.live || r != c.rem {
+			t.Errorf("cutTail(%q) = %q, %q, %q", c.in, text, l, r)
+		}
+		if text2, r2 := cutReminder(c.in); text2 != c.text || r2 != c.rem {
+			t.Errorf("cutReminder(%q) = %q, %q", c.in, text2, r2)
+		}
 	}
 }

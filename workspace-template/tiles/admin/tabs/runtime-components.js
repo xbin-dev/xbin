@@ -10,7 +10,7 @@
 // a mixin over the element's shared state.
 import { html, nothing } from 'lit';
 import { xbinApi as api } from '/vendor/bx-kit.js';
-import { stateBadge } from '../shared.js';
+import { stateBadge, tileIcon } from '../shared.js';
 import {
   COMP_SORTS, LIFE_WORDS, ago, compLife, compSbx, compState, facets, hasTimes, nextSort, ownerOf, retryWords, sortComponents, usedByIndex, usesOf, when,
 } from './runtime-model.js';
@@ -155,7 +155,7 @@ export const ComponentsView = (Base) => class extends Base {
         <table>
           <tr><th>component</th><th>state</th><th></th></tr>
           ${r.off.map((k) => html`<tr data-comp=${k.path}>
-            <td class="mono">${k.path}</td>
+            <td class="mono">${tileIcon(k.path)}${k.path}</td>
             <td><span class="badge"><bx-icon name="archive"></bx-icon>${k.state}</span></td>
             <td style="text-align:right"><a class="link" @click=${() => this._emit('bx-admin-tab', 'backup')}>restore in Backup →</a></td>
           </tr>`)}
@@ -219,7 +219,7 @@ export const ComponentsView = (Base) => class extends Base {
       <tr class="comp-row ${this._hit === k.path ? 'hit' : ''}" data-comp=${k.path}>
         <td><span class="caret ${open ? 'o' : ''}" role="button" tabindex="0" aria-expanded=${open ? 'true' : 'false'} aria-label=${`details of ${k.path}`}
           @click=${() => this._toggleComp(k.path)} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this._toggleComp(k.path); } }}><bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></span></td>
-        <td class="mono"><a class="path" tabindex="0" @click=${() => this._openCode(k.path)} title="view code and history">${k.path}</a>${k.manifestError ? html` <bx-icon class="st-failed" name="error" label="manifest error" title=${k.manifestError}></bx-icon>` : nothing}${b?.deployment ? html` <span class="pill" title=${`the primary: the deployment ${k.path} serves`}>${b.deployment}</span>` : nothing}</td>
+        <td class="mono">${tileIcon(k.path)}<a class="path" tabindex="0" @click=${() => this._openCode(k.path)} title="view code and history">${k.path}</a>${k.manifestError ? html` <bx-icon class="st-failed" name="error" label="manifest error" title=${k.manifestError}></bx-icon>` : nothing}${b?.deployment ? html` <span class="pill" title=${`the primary: the deployment ${k.path} serves`}>${b.deployment}</span>` : nothing}</td>
         <td style="white-space:nowrap">${ownerCell(owner)}</td>
         <td class="muted">${k.runtime || 'static'}</td>
         <td data-comp-state=${st}>${stateBadge(st, st === 'failed' ? b?.retry : null)}</td>

@@ -328,6 +328,9 @@ public struct EventsPage: JSONBacked, Sendable, Hashable {
     /// The cursor predated the oldest kept event: earlier events were
     /// dropped (a page: the oldest page, of a ring that dropped some).
     public let truncated: Bool
+    /// Why (D371; docs/protocol/agents.md §The kept log): `ring`, `cap`,
+    /// `reader` or `disk`; "" from an xbind before the kept log (read as ring).
+    public let truncatedBy: String
     /// A page: the log holds events before it. nil: not a page (an xbind
     /// that does not page, or a `?since=` read).
     public let hasOlder: Bool?
@@ -344,6 +347,7 @@ public struct EventsPage: JSONBacked, Sendable, Hashable {
         events = json["events"]?.list(AgentEvent.self) ?? []
         next = json["next"]?.uint64 ?? events.last?.seq ?? 0
         truncated = json["truncated"]?.bool ?? false
+        truncatedBy = json["truncatedBy"]?.string ?? ""
         hasOlder = json["hasOlder"]?.bool
         nextBefore = json["nextBefore"]?.uint64 ?? 0
         last = json["last"]?.uint64 ?? next

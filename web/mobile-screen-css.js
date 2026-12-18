@@ -129,6 +129,7 @@ ${controls}
 /* a card that draws no tile (D351): switched off, or no longer in the workspace — static, its place kept */
 .card.dead { border-style: dashed; border-color: ${F.strong}; background: ${F.side}; }
 .card.dead .tb { background: ${F.side}; color: ${F.muted}; border-bottom-style: dashed; }
+.card.dead .tb bx-tile-icon { opacity: 0.6; } /* switched off: the plate dimmed, never recoloured (D369) */
 .dc.dead { color: ${F.muted}; }
 .dc.dead b { color: ${F.text}; font-weight: 600; }
 .dc.dead .t { -webkit-line-clamp: var(--m-lines, 3); }
@@ -145,6 +146,7 @@ ${controls}
 .insp { flex: none; width: 296px; position: sticky; top: 0; box-sizing: border-box; border: 1px solid ${F.border}; border-radius: ${F.r}; background: ${F.panel};
   padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .insp h3 { margin: 0; ${F.title} overflow-wrap: anywhere; }
+.insp h3 bx-tile-icon { margin-right: 8px; }
 .insp .path { color: ${F.muted}; overflow-wrap: anywhere; }
 .lbl { ${F.micro} color: ${F.muted}; margin-bottom: 4px; }
 .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -167,6 +169,7 @@ ${controls}
 .pick .list { overflow: auto; padding: 0 4px 4px; }
 .pick .hd { ${F.micro} color: ${F.muted}; padding: 6px 8px 2px; }
 .pick .it { display: flex; width: 100%; justify-content: flex-start; gap: 8px; border: 0; background: none; font-weight: 450; padding: 0 8px; min-height: 28px; }
+.pick .it { align-items: center; }
 .pick .it .h { margin-left: auto; color: ${F.subtle}; ${F.mono} overflow: hidden; text-overflow: ellipsis; }
 .pick .it[aria-selected=true], .pick .it:hover { background: ${F.hover}; }
 .pick .it:disabled { opacity: 0.55; }

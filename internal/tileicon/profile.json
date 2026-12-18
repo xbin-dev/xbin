@@ -1,0 +1,350 @@
+{
+  "name": "Section plates, subjects (v3)",
+  "version": 3,
+  "appliesTo": "icon.svg at a tile's root. xbind lints it when the tile is installed or changes; bx icon reports the same results to the author.",
+  "grid": {
+    "viewBox": "0 0 32 32",
+    "size": 32,
+    "unit": "1/32 of the plate; 1 unit is half a pixel at 16 px",
+    "safeArea": {
+      "min": 4,
+      "max": 28
+    },
+    "numbers": "plain even integers from 0 to 32",
+    "minTone": 4,
+    "minCounter": 2,
+    "slopes": "an edge is horizontal, vertical, 45 degrees (|dx| = |dy|) or 2:1 (|dx| = 2|dy| or |dy| = 2|dx|)"
+  },
+  "plates": [
+    {
+      "token": "graphite",
+      "hex": "#44475A",
+      "tones": [
+        {
+          "token": "white",
+          "hex": "#FFFFFF",
+          "when": "always"
+        }
+      ],
+      "kind": "Automation",
+      "meaning": "a tile whose main job is to act on its own, whatever its subject"
+    },
+    {
+      "token": "green",
+      "hex": "#00A86B",
+      "tones": [
+        {
+          "token": "ink",
+          "hex": "#0B0C12",
+          "when": "always"
+        }
+      ],
+      "kind": "Money",
+      "meaning": "money is its main object"
+    },
+    {
+      "token": "magenta",
+      "hex": "#DB0072",
+      "tones": [
+        {
+          "token": "white",
+          "hex": "#FFFFFF",
+          "when": "always"
+        }
+      ],
+      "kind": "AI and code",
+      "meaning": "models, the agents a person works with, and the tools for writing software"
+    },
+    {
+      "token": "cyan",
+      "hex": "#00C2F2",
+      "tones": [
+        {
+          "token": "ink",
+          "hex": "#0B0C12",
+          "when": "always"
+        }
+      ],
+      "kind": "People",
+      "meaning": "messages and the people behind them"
+    },
+    {
+      "token": "yellow",
+      "hex": "#FFD000",
+      "tones": [
+        {
+          "token": "ink",
+          "hex": "#0B0C12",
+          "when": "always"
+        }
+      ],
+      "kind": "Operations",
+      "meaning": "the things the workspace runs in the world"
+    },
+    {
+      "token": "cobalt",
+      "hex": "#3350FF",
+      "tones": [
+        {
+          "token": "gold",
+          "hex": "#FFD000",
+          "when": "a person mainly works in it (the console)"
+        },
+        {
+          "token": "white",
+          "hex": "#FFFFFF",
+          "when": "it runs underneath"
+        }
+      ],
+      "kind": "Workspace",
+      "meaning": "the workspace itself and what it stands on"
+    },
+    {
+      "token": "violet",
+      "hex": "#8A1FE0",
+      "tones": [
+        {
+          "token": "white",
+          "hex": "#FFFFFF",
+          "when": "always"
+        }
+      ],
+      "kind": "Knowledge and work",
+      "meaning": "tasks, projects and what you know; anything else that is simply yours"
+    }
+  ],
+  "kindQuestions": [
+    {
+      "ask": "Is its main job to act on its own, whatever its subject: a bot, a reconciler, a triage helper, a bridge, a scheduler, a webhook route, a workflow? Not a place a person works in, not a store, not a dashboard, not one outside service's connector.",
+      "plate": "graphite"
+    },
+    {
+      "ask": "Is money its main object: payments, accounts, invoices, payroll, budgets, prices, portfolios?",
+      "plate": "green"
+    },
+    {
+      "ask": "Is it about models, the agents a person works with, or writing software: coding tools, sandboxes, terminals, repositories, datasets?",
+      "plate": "magenta"
+    },
+    {
+      "ask": "Is it about people and what they say: mail, chat, contacts, customers, support, meetings, hiring?",
+      "plate": "cyan"
+    },
+    {
+      "ask": "Is it about things the workspace runs in the world: orders, catalogue, stock, shipping, bookings, devices, sensors, energy?",
+      "plate": "yellow"
+    },
+    {
+      "ask": "Is it the workspace itself or what it stands on: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways?",
+      "plate": "cobalt"
+    },
+    {
+      "ask": "Otherwise: it is knowledge, work, or simply yours.",
+      "plate": "violet"
+    }
+  ],
+  "fallback": {
+    "plate": "#666A7E",
+    "tone": "#FFFFFF",
+    "alphabet": "alphabet.json",
+    "note": "Drawn by xbind only, never accepted in an icon file: its plate is not one of the seven, so rule plate rejects it."
+  },
+  "elements": {
+    "svg": [
+      "xmlns",
+      "viewBox",
+      "width",
+      "height"
+    ],
+    "g": [],
+    "rect": [
+      "x",
+      "y",
+      "width",
+      "height",
+      "fill"
+    ],
+    "circle": [
+      "cx",
+      "cy",
+      "r",
+      "fill"
+    ],
+    "ellipse": [
+      "cx",
+      "cy",
+      "rx",
+      "ry",
+      "fill"
+    ],
+    "polygon": [
+      "points",
+      "fill"
+    ],
+    "path": [
+      "d",
+      "fill"
+    ]
+  },
+  "drawable": [
+    "rect",
+    "circle",
+    "ellipse",
+    "polygon",
+    "path"
+  ],
+  "geometryAttributes": [
+    "x",
+    "y",
+    "width",
+    "height",
+    "cx",
+    "cy",
+    "r",
+    "rx",
+    "ry",
+    "points",
+    "d"
+  ],
+  "limits": {
+    "maxBytes": 2048,
+    "maxDrawable": 16
+  },
+  "definitions": {
+    "drawable element": "a rect, circle, ellipse, polygon or path, anywhere in the tree (inside g too), in document order",
+    "the plate": "the first drawable element in document order",
+    "tone element": "a drawable element whose fill equals one of the plate's allowed tones",
+    "counter": "a drawable element after the plate whose fill equals the plate's hex; it cuts the pictogram and counts as the plate colour",
+    "path data": "tokens are the letters M L H V Z and numbers, separated by spaces and/or commas. M and L take x y pairs (pairs after the first pair of an M are lines), H takes x values, V takes y values, Z takes none. A subpath starts at M and ends at Z or at the next M. The current point after each pair, x or y is a vertex",
+    "points": "numbers separated by spaces and/or commas, read as x y pairs; an odd count fails rule numbers",
+    "vertices": "rect: its four corners; polygon: its points; path: every vertex as defined above. Circle and ellipse have no edges",
+    "bounding box": "rect: x..x+width by y..y+height (x and y default to 0); circle: cx-r..cx+r by cy-r..cy+r; ellipse: cx-rx..cx+rx by cy-ry..cy+ry; polygon and path subpath: min and max of its vertices",
+    "edges": "polygon: each point to the next and the last back to the first; path: each vertex to the next within a subpath and the subpath's last vertex back to its first (a fill closes every subpath, with or without Z)"
+  },
+  "rules": [
+    {
+      "id": "xml",
+      "check": "The bytes decode as UTF-8 and parse as XML with no DOCTYPE, no entity declarations, no comments, no CDATA sections, no processing instructions other than one optional leading <?xml ...?> declaration, and no non-whitespace text content in any element.",
+      "message": "Save the icon as plain SVG markup: no comments, DOCTYPE, CDATA or text inside the elements."
+    },
+    {
+      "id": "size",
+      "check": "The file is at most limits.maxBytes bytes and holds at most limits.maxDrawable drawable elements, the plate included.",
+      "message": "Make the file smaller: at most 2048 bytes and 16 shapes; merge rectangles into one path."
+    },
+    {
+      "id": "root",
+      "check": "The root element is svg in the namespace http://www.w3.org/2000/svg; it has viewBox exactly \"0 0 32 32\"; its only other attributes are xmlns and, optionally, width and height, each a positive integer.",
+      "message": "Start the file with <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"> and nothing else on it."
+    },
+    {
+      "id": "elements",
+      "check": "Every element below the root is, in the SVG namespace, one of: g, rect, circle, ellipse, polygon, path.",
+      "message": "Use only g, rect, circle, ellipse, polygon and path; letters are drawn as shapes, never as text."
+    },
+    {
+      "id": "attributes",
+      "check": "Every element carries only the attributes listed for it under elements (g carries none) and every drawable element carries fill. Anything else fails, including stroke, style, class, id, transform, opacity, fill-opacity, fill-rule, rx and ry on a rect, href and event handlers.",
+      "message": "Remove the attribute it names: shapes take only their geometry and a fill, with no strokes, styles, classes or transforms."
+    },
+    {
+      "id": "plate",
+      "check": "The plate is a rect whose x and y are absent or 0, whose width and height are 32, and whose fill equals, case-insensitively, the hex of one of the seven plates.",
+      "message": "Make the first shape the plate: <rect width=\"32\" height=\"32\" fill=\"...\"/> in one of the seven plate colours, exactly."
+    },
+    {
+      "id": "colours",
+      "check": "Every fill is written #RRGGBB (six hex digits; no names, no #RGB, no rgb(), none or url()) and equals, case-insensitively, either the plate's hex or one of that plate's allowed tones (plates[].tones). Gold #FFD000 is a tone on cobalt only.",
+      "message": "Fill every shape with the plate's colour or a tone that plate allows: ink on green, cyan and yellow; white on magenta, violet and graphite; gold or white on cobalt."
+    },
+    {
+      "id": "tone",
+      "check": "At least one drawable element after the plate is filled with one of the plate's allowed tones.",
+      "message": "Draw the pictogram in the plate's tone; a plate with nothing on it, or only plate-coloured shapes, is not an icon."
+    },
+    {
+      "id": "oneTone",
+      "check": "All tone-filled elements use the same tone, so the file holds exactly two colours: the plate's and one tone (on cobalt: gold or white, never both).",
+      "message": "Use one tone for the whole pictogram: on cobalt, gold if a person mainly works in the tile, white if it runs underneath, never both."
+    },
+    {
+      "id": "numbers",
+      "check": "Every number in a geometry attribute (a whole attribute value, or each token of points and d) matches ^(0|[1-9][0-9]*)$, is even and is at most 32. No signs, decimals, exponents or units.",
+      "message": "Put every coordinate and size on the even grid: whole even numbers from 0 to 32."
+    },
+    {
+      "id": "path",
+      "check": "Path data uses only the absolute commands M, L, H, V and Z, starts with M, gives M and L whole x y pairs, and starts every subpath after a Z with M. Lowercase (relative) commands and C, S, Q, T, A fail.",
+      "message": "Write path data with absolute M, L, H, V and Z only; curves belong in circle or ellipse."
+    },
+    {
+      "id": "slants",
+      "check": "Every edge of every rect, polygon and path is horizontal, vertical, 45 degrees or 2:1, as defined under grid.slopes.",
+      "message": "Make every slanted edge 45 degrees or 2:1 (move one end so |dx| = |dy|, |dx| = 2|dy| or |dy| = 2|dx|)."
+    },
+    {
+      "id": "safeArea",
+      "check": "Every drawable element after the plate (tone elements and counters) has its bounding box inside 4..28 on both axes.",
+      "message": "Keep the pictogram inside 4..28 on both axes; the 4-unit margin keeps the plate whole and holds the badge."
+    },
+    {
+      "id": "span",
+      "check": "The union of the tone elements' bounding boxes reaches 4 and 28 on at least one axis (min x = 4 and max x = 28, or min y = 4 and max y = 28).",
+      "message": "Make the pictogram bigger: let it touch both edges of the safe area (4 and 28) on at least one axis."
+    },
+    {
+      "id": "minFeature",
+      "check": "Every tone element, and every subpath of a tone path, has a bounding box at least grid.minTone units wide and tall (a circle's r and an ellipse's rx and ry are at least 4, so it is 8 across); every counter, and every subpath of a counter path, at least grid.minCounter (a circle's r and an ellipse's rx and ry at least 2).",
+      "message": "Thicken the part it names: pictogram parts at least 4 units each way, cuts at least 2, or the part vanishes at 16 px."
+    }
+  ],
+  "renderChecks": [
+    {
+      "id": "coverage",
+      "check": "Rasterise the file at 32 x 32 px with antialiasing. A pixel is tone when its RGB is nearer (squared distance) to the tone than to the plate. Tone pixels are 15% to 55% of the 1024.",
+      "message": "Make the pictogram heavier (under 15%) or lighter (over 55%): it should hold its own on the plate without swallowing it."
+    },
+    {
+      "id": "distinct",
+      "check": "Rasterise at 16 x 16 px and classify pixels as for coverage, giving a 256-bit mask. Against every other icon installed in the workspace, the masks differ in at least 32 pixels, and in at least 40 for an icon on the same plate.",
+      "message": "Change the silhouette, not the colour: it is too close at 16 px to the icon this check names."
+    },
+    {
+      "id": "notALetter",
+      "check": "The 16 px mask differs in at least 32 pixels from the mask of every glyph in alphabet.json drawn as xbind's fallback draws it.",
+      "message": "Draw a pictogram, not a letter or digit: a lettered plate means a tile with no icon."
+    }
+  ],
+  "pairs": {
+    "#44475A": [
+      "#FFFFFF"
+    ],
+    "#00A86B": [
+      "#0B0C12"
+    ],
+    "#DB0072": [
+      "#FFFFFF"
+    ],
+    "#00C2F2": [
+      "#0B0C12"
+    ],
+    "#FFD000": [
+      "#0B0C12"
+    ],
+    "#3350FF": [
+      "#FFD000",
+      "#FFFFFF"
+    ],
+    "#8A1FE0": [
+      "#FFFFFF"
+    ]
+  },
+  "toneQuestions": [
+    {
+      "plate": "cobalt",
+      "ask": "Does a person mainly work in it?",
+      "yes": "gold",
+      "no": "white"
+    }
+  ]
+}

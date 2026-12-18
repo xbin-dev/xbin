@@ -317,6 +317,29 @@ by field, how true each thing it shows is.
     are findings of severity info, the others warn; the synthetic world's
     provider reads the last message's text (it reads by prefix bytes).
 
+- **D373 — A part that keeps breaking the prompt cache is a finding**
+  (2026-12-18; the coordinator, after the first real conversation: the
+  workspace agent's coordination section, 4.8k tokens into its prompt and
+  rewritten before every call, cost 31k tokens of 85k — and the debugger
+  said nothing by itself).
+  - **What.** `cache-break-repeat`: in one conversation (run and purpose),
+    the same part — its kind and provenance — broke the cache (the
+    ledger's verdicts, provider's order, bounded by its count) on ≥2
+    calls; quiet for the conversation's own tail (a change in the call
+    before's last message), a compaction, a model switch. It says the
+    calls, the tokens sent again and their share of the conversation's
+    input; warn from 10%, bad from 30%; placed at the first break.
+    Synth plants the pattern only by name (`cacheChurn`, opt-in), so the
+    default trajectories, golden.json and the passes reading them stay.
+  - **Why.** cache-collapse wants a stable prefix before a collapse; a part
+    rewritten on every call never leaves one, so the costliest pattern had
+    no finding. Twice in one conversation is a property of how the prompt
+    is built, not an edit.
+  - **Rejected.** Loosening cache-collapse (its rule names one collapse
+    after stability; this is a different claim). Counting the tail's
+    changes (the reminder is expected to change). A default scenario (it
+    would move every default trajectory's numbers for no new truth).
+
 ## The phases (the study's §3), and what each must keep
 
 | Phase | Holds | Must keep |

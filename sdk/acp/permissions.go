@@ -3,6 +3,7 @@ package acp
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -322,10 +323,34 @@ func (p *Permissions) resolve(pid, optionID, decision, by string) (*Resolution, 
 	// everything for the session.
 	var rule *Rule
 	if opt.Kind == AllowAlways && pd.ToolCall.Rule() {
-		rule = &Rule{Kind: pd.ToolCall.Kind, Title: pd.ToolCall.Title}
+		r := RuleFor(pd.ToolCall, pd.Meta)
+		rule = &r
 		p.rules = append(p.rules, *rule)
 	}
 	return &Resolution{PID: pid, OptionID: opt.OptionID, By: by, RPCID: pd.rpcID}, rule, nil
+}
+
+// RuleWideKinds are the kinds whose "always" a request may declare
+// kind-wide — `_meta.permission.rule: "kind"` — so the rule answers every
+// later request of that kind and every one waiting beside it: changes to
+// the session's files, which a person reviews as a diff ("every edit").
+// Never a command (execute), a fetch, another kind or a mode switch: those
+// are allowed by their own words only — the same kind and title — whatever
+// a request declares. (The coordinator's rule after the 2026-12-18 real
+// run; the owner was asked and has not answered.)
+var RuleWideKinds = []string{"edit", "delete", "move"}
+
+// RuleFor is the rule an "always" on a request for tc records — meta its
+// `_meta.permission`: its kind alone when the request declared that width
+// and its kind is one of RuleWideKinds, else its kind and title. Every
+// surface words the rule from it (permission.request's and
+// permission.resolved's `rule`), so none shows a title for a rule wider
+// than that title.
+func RuleFor(tc ToolCallRef, meta map[string]any) Rule {
+	if w, _ := meta["rule"].(string); w == "kind" && slices.Contains(RuleWideKinds, tc.Kind) {
+		return Rule{Kind: tc.Kind}
+	}
+	return Rule{Kind: tc.Kind, Title: tc.Title}
 }
 
 // Rule reports whether "allow for the session" can be scoped to this call

@@ -939,6 +939,30 @@ person kept):
   browser key, `localStorage['xbin-settings-section']`, the last section
   shown.
 
+## Tiles named with their icon (D369)
+
+- **Old shells** (rule 4) keep their glyphs: on this xbind they draw what
+  they drew. What xbind draws itself shows the icons at once — a tile
+  window's title bar, the inbox and its pop-ups, Settings ›
+  Notifications, the mobile screen editor, Open tile ▸'s rows (xbind's
+  menu, from the item's `tile`, which an old shell doesn't set: its rows
+  keep their glyph place), the workspace agent's dock, the limits and
+  partitions pages. `bx builtin update` brings the rest: the sidebar,
+  every screen mode's window heads, the Tiled switcher, pop-outs, the tile
+  admin pop-up, the admin console's and the organisations tile's lists,
+  the workspace agent's page.
+- **The scaffold's new files are siblings**: `shell/shell-icons.js`,
+  `builtin-templates/agent/ws/tile-icon.js`, imported relatively; every
+  file keeps its name and exports, and `menus.js`' items gain a field.
+- **A current shell or page on an older xbind** (a downgrade) finds no
+  `/vendor/bx-tile-icon.js`: the scaffold's pages import it dynamically,
+  keep today's glyph as the element's child and style an undefined
+  `<bx-tile-icon>` as `display: contents` — every row is as it was. On an
+  xbind whose rows carry no `iconImage` the element shows that child too,
+  never a broken image.
+- **Additive wire.** New: the module `/vendor/bx-tile-icon.js` (rule 3)
+  and its requests to `GET /tile-icon`; no prefs key, no browser key.
+
 ## A terminal's mounts and kernel surface (D307)
 
 - **On upgrade:** nothing on disk changes. From the upgrade on, a tile

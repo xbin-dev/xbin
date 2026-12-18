@@ -13,6 +13,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/tileicon"
 	"github.com/xbin-dev/xbin/internal/users"
 )
 
@@ -103,7 +104,20 @@ var (
 	zsFrameTok = regexp.MustCompile(`(<meta name="xbin-frame-token" content=")([^"]*)(">)`)
 	zsAssetTok = regexp.MustCompile(`/c/~([^/"]+)/`)
 	zsQueryTok = regexp.MustCompile(`((?:xbin_ticket|xbin_begin|xbin_state|frame)=)[^&"\s]+`)
+	zsIconTag  = regexp.MustCompile(`"iconImage":"([0-9a-f]{32})"`)
 )
+
+// zsIcon names a row's iconImage by what it is (D369: every row has one —
+// the fallback's, drawn from the tile's title, when the tile has no icon
+// of its own): the tag itself changes with xbind's renderer.
+func zsIcon(tag string) string {
+	for _, c := range "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789?" {
+		if tileicon.FallbackTag(string(c)) == tag {
+			return "<fallback " + string(c) + ">"
+		}
+	}
+	return "<an icon of its own>"
+}
 
 // zsMask replaces the values two runs of today's xbind never share — frame
 // and asset tokens, tile origin labels, exchange tickets and states — with
@@ -131,6 +145,9 @@ func (w *assetWS) zsMask(s string) string {
 	for _, tile := range []string{"apps/a", "apps/b", "notes+ideas", "apps/shop", "apps/shop/admin", "c++", "apps/raw", "team/notes", "shell"} {
 		s = strings.ReplaceAll(s, w.a.TileHostID(tile), "t-<"+tile+">")
 	}
+	s = zsIconTag.ReplaceAllStringFunc(s, func(m string) string {
+		return `"iconImage":"` + zsIcon(zsIconTag.FindStringSubmatch(m)[1]) + `"`
+	})
 	return zsQueryTok.ReplaceAllString(s, "$1<masked>")
 }
 
@@ -319,6 +336,9 @@ func TestZeroStateComponentsEntry(t *testing.T) {
 // Vary: Origin (it was no-store). Every document, refusal and redirect is
 // as it was, and so is a file on the asset-token plane (/c/~<token>/…) and
 // on a tile's own origin: no-store, as before (serveTileFile's keep).
+// D369 added one field on purpose: every /components row carries
+// iconImage — a tile with no icon of its own, the fallback's tag (masked
+// as what it is: zsIcon).
 var zsDocGoldens = map[string]string{
 	TileAssetsLegacy:  zsDocLegacy,
 	TileAssetsTokens:  zsDocTokens,
@@ -1190,27 +1210,27 @@ const zsComponentsLegacy = `== GET /api/xbin/components as ana
 200
 Content-Type: application/json
 
-[{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"}},{"path":"apps/b","hasIndex":false},{"path":"apps/raw","hasIndex":true,"state":"disabled"},{"path":"apps/shop","hasIndex":true},{"path":"apps/shop/admin","hasIndex":true},{"path":"c++","hasIndex":true},{"path":"notes+ideas","hasIndex":true},{"path":"shell","hasIndex":true,"chrome":true},{"path":"team/notes","scope":"team","hasIndex":true}]
+[{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"iconImage":"<fallback A>"},{"path":"apps/b","hasIndex":false,"iconImage":"<fallback B>"},{"path":"apps/raw","hasIndex":true,"state":"disabled","iconImage":"<fallback R>"},{"path":"apps/shop","hasIndex":true,"iconImage":"<fallback S>"},{"path":"apps/shop/admin","hasIndex":true,"iconImage":"<fallback A>"},{"path":"c++","hasIndex":true,"iconImage":"<fallback C>"},{"path":"notes+ideas","hasIndex":true,"iconImage":"<fallback N>"},{"path":"shell","hasIndex":true,"chrome":true,"iconImage":"<fallback S>"},{"path":"team/notes","scope":"team","hasIndex":true,"iconImage":"<fallback N>"}]
 == GET /api/xbin/components as the owner
 200
 Content-Type: application/json
 
-[{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"}},{"path":"apps/b","hasIndex":false},{"path":"apps/raw","hasIndex":true,"state":"disabled"},{"path":"apps/shop","hasIndex":true},{"path":"apps/shop/admin","hasIndex":true},{"path":"c++","hasIndex":true},{"path":"notes+ideas","hasIndex":true},{"path":"shell","hasIndex":true,"chrome":true},{"path":"team/notes","scope":"team","hasIndex":true}]
+[{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"iconImage":"<fallback A>"},{"path":"apps/b","hasIndex":false,"iconImage":"<fallback B>"},{"path":"apps/raw","hasIndex":true,"state":"disabled","iconImage":"<fallback R>"},{"path":"apps/shop","hasIndex":true,"iconImage":"<fallback S>"},{"path":"apps/shop/admin","hasIndex":true,"iconImage":"<fallback A>"},{"path":"c++","hasIndex":true,"iconImage":"<fallback C>"},{"path":"notes+ideas","hasIndex":true,"iconImage":"<fallback N>"},{"path":"shell","hasIndex":true,"chrome":true,"iconImage":"<fallback S>"},{"path":"team/notes","scope":"team","hasIndex":true,"iconImage":"<fallback N>"}]
 == GET /api/xbin/components/apps/a as the owner
 200
 Content-Type: application/json
 
-{"apiDoc":"","component":{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"}}}
+{"apiDoc":"","component":{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"iconImage":"<fallback A>"}}
 == GET /api/xbin/components/notes+ideas as the owner
 200
 Content-Type: application/json
 
-{"apiDoc":"","component":{"path":"notes+ideas","hasIndex":true}}
+{"apiDoc":"","component":{"path":"notes+ideas","hasIndex":true,"iconImage":"<fallback N>"}}
 == GET /api/xbin/components/apps/shop/admin as the owner
 200
 Content-Type: application/json
 
-{"apiDoc":"","component":{"path":"apps/shop/admin","hasIndex":true}}
+{"apiDoc":"","component":{"path":"apps/shop/admin","hasIndex":true,"iconImage":"<fallback A>"}}
 == GET /api/xbin/components/apps/a+main as the owner
 404
 Content-Type: application/json
@@ -1222,27 +1242,27 @@ const zsComponentsOrigins = `== GET /api/xbin/components as ana
 200
 Content-Type: application/json
 
-[{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"origin":"http://t-<apps/a>.xbin.localhost:9260"},{"path":"apps/b","hasIndex":false,"origin":"http://t-<apps/b>.xbin.localhost:9260"},{"path":"apps/raw","hasIndex":true,"state":"disabled","origin":"http://t-<apps/raw>.xbin.localhost:9260"},{"path":"apps/shop","hasIndex":true,"origin":"http://t-<apps/shop>.xbin.localhost:9260"},{"path":"apps/shop/admin","hasIndex":true,"origin":"http://t-<apps/shop/admin>.xbin.localhost:9260"},{"path":"c++","hasIndex":true,"origin":"http://t-<c++>.xbin.localhost:9260"},{"path":"notes+ideas","hasIndex":true,"origin":"http://t-<notes+ideas>.xbin.localhost:9260"},{"path":"shell","hasIndex":true,"chrome":true},{"path":"team/notes","scope":"team","hasIndex":true,"origin":"http://t-<team/notes>.xbin.localhost:9260"}]
+[{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"origin":"http://t-<apps/a>.xbin.localhost:9260","iconImage":"<fallback A>"},{"path":"apps/b","hasIndex":false,"origin":"http://t-<apps/b>.xbin.localhost:9260","iconImage":"<fallback B>"},{"path":"apps/raw","hasIndex":true,"state":"disabled","origin":"http://t-<apps/raw>.xbin.localhost:9260","iconImage":"<fallback R>"},{"path":"apps/shop","hasIndex":true,"origin":"http://t-<apps/shop>.xbin.localhost:9260","iconImage":"<fallback S>"},{"path":"apps/shop/admin","hasIndex":true,"origin":"http://t-<apps/shop/admin>.xbin.localhost:9260","iconImage":"<fallback A>"},{"path":"c++","hasIndex":true,"origin":"http://t-<c++>.xbin.localhost:9260","iconImage":"<fallback C>"},{"path":"notes+ideas","hasIndex":true,"origin":"http://t-<notes+ideas>.xbin.localhost:9260","iconImage":"<fallback N>"},{"path":"shell","hasIndex":true,"chrome":true,"iconImage":"<fallback S>"},{"path":"team/notes","scope":"team","hasIndex":true,"origin":"http://t-<team/notes>.xbin.localhost:9260","iconImage":"<fallback N>"}]
 == GET /api/xbin/components as the owner
 200
 Content-Type: application/json
 
-[{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"origin":"http://t-<apps/a>.xbin.localhost:9260"},{"path":"apps/b","hasIndex":false,"origin":"http://t-<apps/b>.xbin.localhost:9260"},{"path":"apps/raw","hasIndex":true,"state":"disabled","origin":"http://t-<apps/raw>.xbin.localhost:9260"},{"path":"apps/shop","hasIndex":true,"origin":"http://t-<apps/shop>.xbin.localhost:9260"},{"path":"apps/shop/admin","hasIndex":true,"origin":"http://t-<apps/shop/admin>.xbin.localhost:9260"},{"path":"c++","hasIndex":true,"origin":"http://t-<c++>.xbin.localhost:9260"},{"path":"notes+ideas","hasIndex":true,"origin":"http://t-<notes+ideas>.xbin.localhost:9260"},{"path":"shell","hasIndex":true,"chrome":true},{"path":"team/notes","scope":"team","hasIndex":true,"origin":"http://t-<team/notes>.xbin.localhost:9260"}]
+[{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"origin":"http://t-<apps/a>.xbin.localhost:9260","iconImage":"<fallback A>"},{"path":"apps/b","hasIndex":false,"origin":"http://t-<apps/b>.xbin.localhost:9260","iconImage":"<fallback B>"},{"path":"apps/raw","hasIndex":true,"state":"disabled","origin":"http://t-<apps/raw>.xbin.localhost:9260","iconImage":"<fallback R>"},{"path":"apps/shop","hasIndex":true,"origin":"http://t-<apps/shop>.xbin.localhost:9260","iconImage":"<fallback S>"},{"path":"apps/shop/admin","hasIndex":true,"origin":"http://t-<apps/shop/admin>.xbin.localhost:9260","iconImage":"<fallback A>"},{"path":"c++","hasIndex":true,"origin":"http://t-<c++>.xbin.localhost:9260","iconImage":"<fallback C>"},{"path":"notes+ideas","hasIndex":true,"origin":"http://t-<notes+ideas>.xbin.localhost:9260","iconImage":"<fallback N>"},{"path":"shell","hasIndex":true,"chrome":true,"iconImage":"<fallback S>"},{"path":"team/notes","scope":"team","hasIndex":true,"origin":"http://t-<team/notes>.xbin.localhost:9260","iconImage":"<fallback N>"}]
 == GET /api/xbin/components/apps/a as the owner
 200
 Content-Type: application/json
 
-{"apiDoc":"","component":{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"origin":"http://t-<apps/a>.xbin.localhost:9260"}}
+{"apiDoc":"","component":{"path":"apps/a","runtime":"node","hasIndex":true,"roles":{"reader":"reads"},"uses":[{"target":"apps/b","role":"reader"}],"deps":["apps/b"],"native":{"entry":"native.js"},"origin":"http://t-<apps/a>.xbin.localhost:9260","iconImage":"<fallback A>"}}
 == GET /api/xbin/components/notes+ideas as the owner
 200
 Content-Type: application/json
 
-{"apiDoc":"","component":{"path":"notes+ideas","hasIndex":true,"origin":"http://t-<notes+ideas>.xbin.localhost:9260"}}
+{"apiDoc":"","component":{"path":"notes+ideas","hasIndex":true,"origin":"http://t-<notes+ideas>.xbin.localhost:9260","iconImage":"<fallback N>"}}
 == GET /api/xbin/components/apps/shop/admin as the owner
 200
 Content-Type: application/json
 
-{"apiDoc":"","component":{"path":"apps/shop/admin","hasIndex":true,"origin":"http://t-<apps/shop/admin>.xbin.localhost:9260"}}
+{"apiDoc":"","component":{"path":"apps/shop/admin","hasIndex":true,"origin":"http://t-<apps/shop/admin>.xbin.localhost:9260","iconImage":"<fallback A>"}}
 == GET /api/xbin/components/apps/a+main as the owner
 404
 Content-Type: application/json

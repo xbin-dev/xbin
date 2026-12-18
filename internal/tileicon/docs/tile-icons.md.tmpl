@@ -1,0 +1,228 @@
+# Tile icons
+
+Every tile has an icon: `icon.svg` at the tile's root. A tile is not
+finished without one. This page says what it is for, how to choose its
+colour, how to draw it, and how to check it. It is written for people and
+for coding agents alike; the short brief a coding agent hands the
+sub-agent that draws one is [tile-icon-brief.md](/docs/tile-icon-brief.md).
+
+**Every tile has an icon.** A tile is not finished without `icon.svg` at
+its root. When the tile has none, give the job to a sub-agent of your
+own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+one line on what the tile does. Then check its work with `bx icon <tile>`
+until it exits 0, and look at the picture it writes (`look-16.png`). If
+your harness has no sub-agents, say so and do the brief yourself as a
+separate, focused step.
+
+The system is **{{.Name}}** (version {{.Version}}). The plates, their
+colours and what they mean, and the questions that choose one, are the
+design profile's data: the tables below are generated from it, and the
+linter reads the same data.
+
+## What the icon is for
+
+The icon stands for the tile wherever the tile's name is too long or too
+slow to read:
+
+- the launcher's list, 16 to 20 px
+- a window's title bar and tabs, 16 px
+- a screen's tile header, 16 to 20 px
+- the dock, 24 px
+- cards, 28 to 40 px, and notifications, 40 px
+- the phone's home grid, 60 pt (up to 180 px)
+
+16 px decides. A person scans a list of twenty tiles and tells them apart
+by shape first and colour second. The icon has to hold there.
+
+## The system
+
+An icon is a square plate of one colour, edge to edge, with one heavy
+pictogram cut out of it in a second tone, like the section tabs of a
+newspaper. The plate's colour says what the tile is about. The
+pictogram's shape tells tiles on one plate apart. The plate carries its
+own ground, so the same file reads the same on Concrete Day and Concrete
+Night, and nothing is swapped between themes.
+
+## The plates
+
+| Plate | Hex | Pictogram | Kind | What goes here |
+|---|---|---|---|---|
+{{- range .Plates}}
+| {{.Label}} | `{{.Hex}}` | {{.Tones}} | {{.Kind}} | {{.Lands}} |
+{{- end}}
+
+## Which plate: ask in order
+
+The first yes wins.
+{{range .Questions}}
+{{.N}}. {{.Ask}} **{{.Plate}}**
+{{- end}}
+
+Some tiles sit between two. The order settles it.{{with .Rule}} {{.}}{{end}}
+{{- range .ToneQuestions}}
+
+On a **{{.Plate}}** plate, one more question picks the tone: {{.Ask}} Yes: **{{.Yes}}**. No: **{{.No}}**.
+{{- end}}
+
+## Two colours, always
+
+An icon has exactly two colours: its plate and one pictogram tone its
+plate allows. {{.Pairs}} Where a plate allows more than one tone, the
+table above says which a tile takes; an icon never mixes them.
+
+There is no third colour, no lighter or darker shade, and no spot of
+colour. At 16 px a small spot reads as a status or an unread dot, and the
+corner belongs to the badge.
+
+Colour never means a status: no plate is a status colour (red, orange,
+olive). Colour never means who owns the tile, whether it is running, or
+how important it is. A disabled tile is dimmed by the shell; its icon is
+never repainted grey.
+
+## The grid
+
+- The file is `<svg xmlns="http://www.w3.org/2000/svg" viewBox="{{.ViewBox}}">`.
+- One unit is half a pixel at 16 px. Every number is a whole even number
+  from 0 to {{.Size}}, so every straight edge lands on a whole pixel at
+  16 px. The 512 px master is the same drawing, scaled.
+- The first shape is the plate: `<rect width="{{.Size}}" height="{{.Size}}" fill="..."/>`,
+  square corners, edge to edge.
+- The pictogram stays inside {{.Lo}}..{{.Hi}} on both axes. The {{.Lo}}-unit margin keeps the
+  plate whole on both themes and is where a badge lands.
+- Slanted edges run at 45 degrees or 2:1, the two angles that step
+  cleanly in pixels.
+
+## What a pictogram is made of
+
+- Rectangles for stems, bars and blocks. Many rectangles go in one path:
+  `d="M4 20H10V28H4ZM12 12H18V28H12Z"`.
+- Polygons and paths for chevrons, arrowheads, roofs, sawtooth edges.
+  Path data uses absolute M, L, H, V and Z only.
+- Circles and ellipses only where the thing is round: a key's bow, a
+  head, a globe, a hook's eye.
+- Cuts: a hole or a line inside the pictogram is a shape in the plate
+  colour, drawn on top.
+- Every shape carries its geometry and a fill, nothing else. No strokes,
+  styles, classes, transforms, opacity, gradients, masks, text or
+  comments.
+- At most {{.MaxDrawable}} shapes and {{.MaxBytes}} bytes.
+
+## How heavy
+
+- Every part of the pictogram is at least {{.MinTone}} units thick each way (2 px at
+  16 px). A circle's radius is at least {{.MinTone}}. Cuts are at least {{.MinCounter}} units wide.
+- The pictogram fills the safe area: it reaches both {{.Lo}} and {{.Hi}} on at least
+  one axis.
+- It covers between {{.CoverMin}}% and {{.CoverMax}}% of the plate. Lighter and it vanishes at
+  16 px; heavier and the plate stops reading as a plate.
+
+## What never goes in
+
+- Letters, digits and words. A plate with a letter on it means a tile
+  with no icon.
+- Check marks, crosses, exclamation and question marks, small dots: they
+  read as a status.
+- Faces, robots, brains, stars, sparkles.
+- Glyphs that already mean a control in an app: a grid of squares, a
+  gear, three lines, a magnifier, a plus, a bell, a check box.
+- Hazard stripes: the workspace uses them for destructive acts.
+- Real logos and marks of any company or product, even simplified.
+- A second colour, a shade, a gradient, a shadow.
+
+## Making one
+
+1. Answer the questions above. The answer is the plate, and the plate
+   gives the tone.
+2. Name the tile's main object as one concrete thing you can draw: a key,
+   a hook, a receipt, a pot.
+3. Look at the tiles already on that plate. Pick a thing and a silhouette
+   none of them has: wide or tall, solid or open, heavy at the top or at
+   the bottom.
+4. Start from the plate and draw the thing in the tone, on the grid,
+   inside {{.Lo}}..{{.Hi}}.
+5. Cut holes and lines in the plate colour.
+6. Check it, then look at it at 16 px next to its neighbours. If two look
+   alike, change the shape, never the colour.
+
+## Checking it
+
+Run `bx icon <tile>` (in the tile's own terminal, `bx icon`). It says
+what xbind makes of the icon:
+
+- every rule the file breaks, each as `FAIL [rule] (line n)` with what it
+  found and one sentence on what to change;
+- the icons of other tiles nearest it at 16 px, and how far it is from
+  each: it must differ from any icon in {{.DistinctAny}} of the 256 pixels at
+  16 px, and from one on the same plate in {{.DistinctSame}};
+- the plate and how much of it the pictogram covers (too light, too
+  heavy), and whether it looks like one of the fallback's letters;
+- the pictures it wrote, in the directory it prints (`--look <dir>`
+  chooses it): `icon-16.png`, `icon-32.png` and `icon-512.png` as xbind
+  serves them, and `look-16.png` — the 16 px picture enlarged with hard
+  pixels, yours first and then the nearest icons, on the day theme's
+  panel above and the night theme's below.
+
+It exits 0 when the icon is clean, 3 while the profile has findings on
+it, 1 when the tile has no usable icon. Fix every failure and run it
+again until it exits 0; then open `look-16.png` and look. A passing check
+is the floor. The real test is whether a person tells your icon from its
+neighbours at 16 px by its shape alone.
+
+Design advises; it never refuses. An icon outside the system — a logo of
+your own, a PNG of any picture — is still drawn and shown; the check only
+says how far it is from the system. (Safety does refuse: an SVG xbind
+can't draw safely is no icon at all — [elements.md](/docs/elements.md#tile-icon).)
+
+The full list of rules, precise enough to implement, is the design
+profile; xbind's linter holds an icon to it, and
+[protocol/tiles.md](/docs/protocol/tiles.md#tile-icons) says how the
+check reaches you.
+
+## A PNG instead of an SVG
+
+An SVG is better: xbind can lint it and draw it crisp at every size. If
+you ship `icon.png` instead:
+
+- 512 by 512 px, square;
+- the plate edge to edge, no transparency, no rounded corners (a phone
+  may round them itself);
+- exactly the plate's hex and its tone's hex, with only the antialiased
+  blend between them along edges;
+- drawn on the same grid (one unit is 16 px), with the same margin,
+  weights and never list.
+
+xbind cannot read a PNG's shapes, so only the checks that render (how
+heavy it is, how far it is from its neighbours, whether it looks like a
+letter) apply to it; its plate is taken to be the plate colour nearest
+its corner pixel.
+
+## The badge
+
+The shell puts a status or count badge on the plate's top-right corner,
+centred on the corner point, at most 6 px at 16 px. Three quarters of it
+hang outside the icon; the rest lands on the margin. Keep the margin
+empty and the badge never hides what tells your icon apart.
+
+## A tile with no icon
+
+xbind draws a fallback for a tile with no icon: a concrete-grey plate
+(`{{.FallbackPlate}}`) with one heavy white capital, the first letter or digit that
+starts a word in the tile's title (or, when it has no title, its name),
+or `?` when there is none. It is a placeholder. Its letter collides with
+other tiles' letters, its grey claims nothing about the tile, and in a
+list it reads as "not finished". Do not ship it: draw the icon.
+
+## Worked examples
+
+Each is a tile xbin ships; the file shown is its `icon.svg`.
+{{range .Examples}}
+### {{.Title}}
+
+1. The plate: **{{.Plate.Token}}**, {{.Plate.ToneName}} pictogram{{with .Plate.ToneWhen}}, as {{.}}{{end}} — the first yes is question {{.Plate.N}}:
+   "{{.Plate.Ask}}"
+{{.Steps}}
+
+```
+{{.SVG}}
+```
+{{end}}

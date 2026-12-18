@@ -808,6 +808,7 @@ export const DETECTORS = Object.freeze({
   'window-unknown': 'our engine\'s window was assumed or not known',
   'cache-collapse': 'cached tokens fell to about 0 after a stable prefix: names the earliest part that changed',
   'cache-miss': 'the prefix the call before sent was unchanged, but the provider read ≥2,048 tokens and ≥25% of it less from its cache: with its likely cause (the gap, the route, caching off, or not known)',
+  'cache-break-repeat': 'the same part (its kind and provenance) broke the prompt cache on ≥2 calls of one conversation, not at its tail nor by a compaction: the breaks, the tokens sent again, their share of the conversation\'s input (warn from 10%, bad from 30%)',
   'big-part': 'one part over 30% of a prompt of ≥8,000 tokens',
   'stub-reread': 'a masked message read back ≥3 times',
   'tool-error-repeat': 'the same tool error ≥3 times',

@@ -235,9 +235,11 @@ func (c *Client) onRequest(m *Message) (any, *Error) {
 			return nil, nil
 		}
 		// rule: what "allow for the session" would remember (nothing when the
-		// call has neither kind nor title — the clients hide the option then)
+		// call has neither kind nor title — the clients hide the option then;
+		// no title when the request declared it kind-wide: RuleFor)
+		rule := RuleFor(tc, meta)
 		c.emitW(w, NewEvent(EvPermissionRequest, map[string]any{"pid": pd.PID, "toolCall": tc, "options": opts,
-			"rule": map[string]any{"kind": tc.Kind, "title": tc.Title, "scoped": tc.Rule()}, "meta": meta}))
+			"rule": map[string]any{"kind": rule.Kind, "title": rule.Title, "scoped": tc.Rule()}, "meta": meta}))
 		if auto == nil {
 			// the clients know of it now: a rule recorded since it was filed
 			// (a person's "always" on another request) answers it here

@@ -82,8 +82,9 @@ import Testing
         #expect(h.title == "Fix the export" && h.agent == "xbin Agent" && h.calls == 42 && h.cached == 604000 && h.cost == nil && h.window == 1_000_000)
         #expect(!h.caps.findings && !h.caps.analyse && h.caps.watch)
         #expect(h.truthChip.label == "Reconstructed: may differ in 2 ways")
-        #expect(h.facts.map(\.0) == ["calls", "in", "cached", "out", "model time", "tools", "compactions"])
-        #expect(h.facts.map(\.1) == ["42", "812k", "604k", "12k", "1 min 35 s", "31", "2"])
+        #expect(h.facts().map(\.label) == ["Calls", "Tokens in", "New input", "Out", "Model time", "Tools", "Compactions"])
+        #expect(h.facts().map(\.value) == ["42", "812k", "208k", "12k", "1 min 35 s", "31", "2"])
+        #expect(h.facts()[1].small == "74% cached")
     }
 
     @Test func curveAndFindings() throws {
@@ -117,6 +118,21 @@ import Testing
         #expect(a.claims[1].cites.map(TraceFormat.citeMark) == ["verified, moved"])
         #expect(a.claims[0].cites[1].why == "the quote occurs nowhere in the part")
         #expect(a.rejected.map(\.quote) == ["never said"] && a.rejected[0].why.hasPrefix("the quote occurs nowhere"))
-        #expect(TraceAnalysis(json: ["id": "x", "kind": "why", "status": "stopped"])?.endWords == "The answer was stopped: the analyst wrote nothing")
+        // a failed or stopped Why, said once in the web's words (analyses.js detail), with Ask again
+        let stopped = TraceAnalysis(json: ["id": "x", "kind": "why", "status": "stopped"])
+        #expect(stopped?.endWords == "It was stopped before it answered." && stopped?.endChip == "stopped")
+        let failed = TraceAnalysis(json: ["id": "x", "kind": "why", "status": "error", "error": "the LLM connector refused the call: start it again"])
+        #expect(failed?.endWords == "the LLM connector refused the call: start it again" && failed?.endChip == "failed")
+        #expect(TraceAnalysis(json: ["id": "x", "kind": "why", "status": "error"])?.endWords == "It ended without an answer.")
+        #expect(failed?.againLabel == "Ask again" && failed?.againNote == "The same question about the same element, on your quota.")
+        #expect(TraceAnalysis(json: ["id": "x", "kind": "overview", "status": "error"])?.againLabel == "Summarise again")
+        #expect(TraceAnalysis(json: ["id": "x", "kind": "why", "status": "done"])?.endWords == nil)
+        // what it is about
+        #expect(TraceAbout.words("msg:m40") == "About message m40." && TraceAbout.words("call:12") == "About call 12." && TraceAbout.words("x") == "")
+        let short = TraceAbout(label: "the agent's message", text: "one\ntwo")
+        #expect(!short.isLong && short.head == "one\ntwo")
+        let long = TraceAbout(label: "the agent's message", text: (1...9).map { "line \($0)" }.joined(separator: "\n"))
+        #expect(long.isLong && long.head == (1...6).map { "line \($0)" }.joined(separator: "\n"))
+        #expect(TraceAbout(label: "x", text: String(repeating: "a", count: 600)).isLong)
     }
 }

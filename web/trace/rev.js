@@ -63,7 +63,10 @@
  *      the Analyses view reads AnalysesPage.offer (the models an analysis may
  *      use, its budgets), hands the browser's findings as AnalyseReq.findings,
  *      shows AnalysisSummary.progress and .used while one runs, stops one
- *   4  the prompt cache, call by call (D366): model/cache.js (CacheLedger,
+ *   4  the prompt cache, call by call (D366), read in the order a provider
+ *      reads a request — model/order.js (promptOrder, promptCum,
+ *      promptChange, regionOf, REGIONS, ORDER_RULES; attribute()'s mask,
+ *      order, pos, cachedCount) — and bounded by its count: model/cache.js (CacheLedger,
  *      cacheVerdict, ledgerOf, firstChange — detect/cache-collapse.js still
  *      re-exports it — cumTokens, entryAt, CACHE_KINDS, CACHE_PURPOSES), the
  *      detector detect/cache-miss.js (cacheMiss, in DETECTORS as
@@ -72,6 +75,10 @@
  *      words.js CACHE_WORDS and cacheCause, the ViewApi event 'cache'; the
  *      graph draws the cache over every column and its token axis has a
  *      scale of its own (views/graph-main.js, split from graph-draw.js);
- *      the Analyses view shows the element a Why is about
+ *      the Analyses view shows the element a Why is about; the detector
+ *      detect/cache-break-repeat.js (cacheBreakRepeat, `cache-break-repeat`:
+ *      a part that keeps breaking the cache, D373; T.breakRepeat,
+ *      breakRepeatWarn, breakRepeatBad; detect/cache-miss.js ledgerFor) and
+ *      synth's opt-in EXTRA_SCENARIOS (cacheChurn)
  */
 export const TRACE = 4;

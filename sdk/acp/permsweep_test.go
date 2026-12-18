@@ -321,3 +321,60 @@ func TestAnswerSweepOnTheWire(t *testing.T) {
 		t.Fatalf("what the agent heard: %q", said)
 	}
 }
+
+// A request may declare its "always" kind-wide (_meta.permission.rule
+// "kind") for a change to files — edit, delete, move — and then the rule is
+// the kind alone: it answers every edit waiting beside it and every later
+// one, and names no title. A command never: declared or not, its rule is its
+// kind and its own words, and a different command waits.
+func TestAnswerSweepKindWide(t *testing.T) {
+	p := NewPermissions()
+	wide := map[string]any{"rule": "kind"}
+	file := func(tc ToolCallRef, meta map[string]any) {
+		t.Helper()
+		if _, auto, _ := p.file(tc, sweepOpts, nil, true, meta); auto != nil {
+			t.Fatalf("nothing is a rule yet: %+v", auto)
+		}
+	}
+	file(ToolCallRef{Kind: "edit", Title: "Write a.txt"}, wide)    // p1 answered
+	file(ToolCallRef{Kind: "edit", Title: "Edit b.txt"}, wide)     // p2 covered
+	file(ToolCallRef{Kind: "execute", Title: "./x.sh"}, wide)      // p3 a command: its words only, whatever it declares
+	file(ToolCallRef{Kind: "execute", Title: "git commit"}, wide)  // p4
+	file(ToolCallRef{Kind: "edit", Title: "Write c.txt"}, nil)     // p5 an edit that declared nothing: the kind-wide rule covers it
+	file(ToolCallRef{Kind: "delete", Title: "Delete d.txt"}, wide) // p6 another kind
+	rs, err := p.Answer("p1", "always", "", "user:a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pids(rs); got != "p1=always@user:a p2=always@auto p5=always@auto" {
+		t.Fatalf("the sweep of a kind-wide always: %s", got)
+	}
+	if r := rs[1].Rule; r == nil || *r != (Rule{Kind: "edit"}) {
+		t.Fatalf("the rule names no title: %+v", r)
+	}
+	rs, err = p.Answer("p3", "always", "", "user:a")
+	if err != nil || pids(rs) != "p3=always@user:a" {
+		t.Fatalf("an always on a command answers no other command: %s %v", pids(rs), err)
+	}
+	if got := pendingPIDs(p); got != "p4 p6" {
+		t.Fatalf("still waiting: %s", got)
+	}
+	if got := p.Rules(); len(got) != 2 || got[0] != (Rule{Kind: "edit"}) || got[1] != (Rule{Kind: "execute", Title: "./x.sh"}) {
+		t.Fatalf("the session's rules: %+v", got)
+	}
+	for _, c := range []struct {
+		tc   ToolCallRef
+		meta map[string]any
+		want Rule
+	}{
+		{ToolCallRef{Kind: "move", Title: "Move a"}, wide, Rule{Kind: "move"}},
+		{ToolCallRef{Kind: "edit", Title: "Write a"}, map[string]any{"rule": "title"}, Rule{Kind: "edit", Title: "Write a"}},
+		{ToolCallRef{Kind: "fetch", Title: "Fetch x"}, wide, Rule{Kind: "fetch", Title: "Fetch x"}},
+		{ToolCallRef{Kind: "other", Title: "mcp: send"}, wide, Rule{Kind: "other", Title: "mcp: send"}},
+		{ToolCallRef{Title: "anything"}, wide, Rule{Title: "anything"}},
+	} {
+		if got := RuleFor(c.tc, c.meta); got != c.want {
+			t.Errorf("RuleFor(%+v, %v) = %+v, want %+v", c.tc, c.meta, got, c.want)
+		}
+	}
+}

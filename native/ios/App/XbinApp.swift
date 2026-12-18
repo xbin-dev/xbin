@@ -22,6 +22,7 @@ struct XbinApp: App {
                 .tint(XbinColor.accent)
                 #if DEBUG
                 .overlay(alignment: .topLeading) { if InboxProbe.asked { InboxProbe() } } // the UI tests' probe (D347)
+                .overlay(alignment: .topTrailing) { if TilePlateProbe.on { TilePlateProbeView() } } // the plates drawn (D369)
                 #endif
         }
         .onChange(of: scenePhase) { _, phase in

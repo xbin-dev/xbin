@@ -34,7 +34,7 @@ func TestWsEvalMCPOff(t *testing.T) {
 	if hasStr(offered(last), "mcp_call") || hasStr(offered(last), "mcp_tools") {
 		t.Fatalf("MCP tools offered while MCP is off: %v", offered(last))
 	}
-	if sys, _ := last.Msgs[0].Content.(string); !strings.Contains(sys, "MCP tools: off — Using MCP tools is off for this workspace") {
+	if sys := systemOf(last); !strings.Contains(sys, "MCP tools: off — Using MCP tools is off for this workspace") {
 		t.Fatalf("the prompt doesn't say MCP is off:\n%s", sys)
 	}
 	if fx.x.count("MCP") != 0 {

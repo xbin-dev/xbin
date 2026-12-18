@@ -15,12 +15,12 @@ import (
 // assembleContext builds the message list sent to the model: a system
 // message (base prompt + the pinned task + date + sandbox + the model's notes
 // + skills + running summary) followed by the live (uncompacted) transcript,
-// masked tool results as their stubs, and the task reminder appended to the
-// last message (asks.go; never stored). An assistant message carries its
-// stored meta, so a wire can replay the reasoning it produced.
-//
-// Everything before the reminder changes only when a compaction runs, a note
-// is written or the day turns — so the provider's prompt cache keeps hitting.
+// masked tool results as their stubs, and — appended to the last message,
+// never stored — a coordinator's live block (live_prompt.go), then the task
+// reminder (asks.go). An assistant message carries its stored meta, so a
+// wire can replay the reasoning it produced. Everything before that end
+// changes only when a compaction runs, a note is written or the day turns —
+// so the provider's prompt cache keeps hitting.
 func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]wireMsg, error) {
 	mem, err := ag.db.memory(run.ID)
 	if err != nil {
@@ -37,14 +37,19 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 	sys.addSplit(base, baseSecs(run, cfg, base))
 	sys.add("sys.task", askProv(asks), ownTagSafe(taskBlock(asks))) // D133: verbatim, before anything the model wrote
 	sys.add("sys.rule", goProv("reminderRule"), "\n\n"+reminderRule)
+	if ag.hasLive(run) { // what the live block is, on every call of a conversation that has one (live_prompt.go)
+		sys.add("sys.rule", goProv("liveRule"), "\n\n"+liveRule)
+	}
 	// Date only (not a full timestamp) keeps the system prefix stable within a
 	// day, so prompt caching keeps hitting.
 	sys.add("sys.date", goProv("traceDateLine"), traceDateLine(time.Now()))
 	sys.add("sys.rule", goProv("unwatchedLine"), unwatchedLine(run, cfg))                            // a schedule's, watcher's or trigger's run: how to tell the person (notify.go)
 	sys.add("sys.sandbox", &traceProv{Kind: "live", Name: "sandbox"}, sandboxPrompt(cfg))            // the bound sandbox; "" when none (sandbox_tools.go)
 	sys.add("sys.project", &traceProv{Kind: "live", Name: "project"}, ag.projectPromptFor(run, cfg)) // a project's task or coordinator: # Project (project_gate.go)
-	sys.add("sys.coord", &traceProv{Kind: "live", Name: "coord"}, ag.coordPromptFor(run, cfg))       // any other profile's coordinator: its block (coord_prompt.go)
-	sys.add("sys.notes", &traceProv{Kind: "memory", Name: "notes"}, ownTagSafe(notesBlock(mem)))     // sorted: the same bytes every call
+	// any other profile's coordinator: its block (coord_prompt.go), which changes from call to call — so not
+	// here but at the end of the last message, with the reminder (live_prompt.go)
+	liveBlock := liveText(ag.coordPromptFor(run, cfg))
+	sys.add("sys.notes", &traceProv{Kind: "memory", Name: "notes"}, ownTagSafe(notesBlock(mem))) // sorted: the same bytes every call
 	if cfg.feature("skills") {
 		if skills := ag.db.visibleSkills(ag.scopeOf(run, cfg)); len(skills) > 0 {
 			var b strings.Builder
@@ -131,13 +136,14 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 	}
 	// Images are added here, at assembly, and never stored (attach.go).
 	out = ag.withImages(ctx, run, cfg, live, out, pos)
-	// The reminder: the task's title and latest request, unless the last
-	// message is that request; the one-time note after a compaction.
+	// The live block, then the reminder: the task's title and latest
+	// request, unless the last message is that request; the one-time note
+	// after a compaction.
 	var latest *Ask
 	if len(asks) > 0 {
 		latest = asks[len(asks)-1]
 	}
-	return withReminder(out, reminderText(run.Title, latest, latest != nil && latest.MsgID != lastID, run.CompactNote)), nil
+	return withTail(out, liveBlock, reminderText(run.Title, latest, latest != nil && latest.MsgID != lastID, run.CompactNote)), nil
 }
 
 // validateWire checks the provider's contract before a request goes out:

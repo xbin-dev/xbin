@@ -113,7 +113,8 @@ type turnState struct {
 	sbx *sbxTurn
 	// overflowRetried: the turn compacted once on a context overflow (tile_llm.go).
 	overflowRetried bool
-	msgKey          string // the answer in flight's key: its draft's, then its row's meta (draft.go)
+	msgKey          string   // the answer in flight's key: its draft's, then its row's meta (draft.go)
+	leak            turnLeak // a tool call the model wrote as text (leaked_call.go)
 }
 
 // --- the pass ------------------------------------------------------------------
@@ -378,6 +379,9 @@ func (e *Engine) stopRun(run *Run, in inboxSet, to string) {
 		e.emitRun(t, run.ID)
 		return nil
 	})
+	for _, r := range rows { // whoever waits for the stop hears it (subagent_cancel: cancelWait)
+		e.delivered(r.ID)
+	}
 	e.disarmTimer(run.ID)
 }
 
@@ -586,6 +590,12 @@ func (e *Engine) turn(a *actor, run *Run, v *verdict) {
 		if !specsOK {
 			return
 		}
+		if fam := ts.leak.of(reply); fam != "" { // a call written as text: the step again, the model told once (leaked_call.go)
+			if e.leakRetry(ctx, ts, reply, fam) {
+				continue
+			}
+			return
+		}
 		calls := e.uniqueCallIDs(run, reply.Msg.ToolCalls)
 		if !e.recordAssistant(ts, reply, calls) {
 			return
@@ -679,10 +689,12 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 		e.failTurn(ctx, ts, "assemble context: "+err.Error())
 		return LLMReply{}, false
 	}
+	msgs = ts.leak.told(msgs) // the retry of a step whose reply wrote its call as text (leaked_call.go)
 	specs, own := injectSummaries(runToolSpecs(cfg, run, ts.mcp))
 	ts.own = own
 	toolSrc := toolSources(specs) // each tool's origin, by its name before the wire's (the trace's, D354)
 	msgs, specs, ts.back = wireNames(msgs, specs)
+	ts.leak.offer(specs, ts.back)
 	model := visionModelFor(ctx, cfg, msgs)
 	var reply LLMReply
 	var t0 time.Time

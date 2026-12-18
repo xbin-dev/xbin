@@ -137,7 +137,10 @@
 // their sum as total_tokens on both wires.
 // The agent's task reminder (D133: a <task-reminder> block appended to the
 // last message, never stored) is cut off before a message is scripted, and
-// recorded on its own. /v1/models lists a 128 000-token context window.
+// recorded on its own; so is its live block (a <live-prompt> block before
+// the reminder: the part of its system prompt that changes from call to
+// call), which is read as the system prompt's end. /v1/models lists a
+// 128 000-token context window.
 //
 // A subagent's task (its first user message) drives it the same way:
 // "count…" → thinking + "one, two, three"; "slow job…" → 6 s, then "slow job done".
@@ -152,6 +155,9 @@
 // as on a provider that has only chat completions): the LLM connector then
 // translates Responses calls for it (D244; wire_test.go holds the two
 // wires to the same answers).
+//
+// -cache reports each prompt's size from its bytes, and the part of it a
+// provider's prompt cache would have read (cache.go), on both wires.
 //
 // -script FILE answers from a demo script instead (demo.go: the demo film
 // set's conversations, hack/demo), with its own model list — none of the
@@ -181,6 +187,9 @@ import (
 
 var callSeq, callIDs atomic.Int64
 
+// cacheOn is -cache (cache.go).
+var cacheOn = new(bool)
+
 // reqRec is one model request, for GET /debug/requests.
 type reqRec struct {
 	ID       int64    `json:"id"`
@@ -197,17 +206,36 @@ type reqRec struct {
 	Tools    []string `json:"tools"`    // the tools the request offered, by name
 }
 
-// Where the agent's task reminder starts (the agent's asks.go): after two
-// newlines in a text, or as a parts array's last text part (which
-// contentText joins on without a separator).
-const reminderOpen = "<task-reminder>"
+// Where the agent's task reminder and its live block start (the agent's
+// asks.go, live_prompt.go): after two newlines in a text, or as a parts
+// array's last text parts (which contentText joins on without a
+// separator) — the live block first.
+const (
+	reminderOpen = "<task-reminder>"
+	liveOpen     = "<live-prompt>"
+)
 
-// cutReminder splits a message's text from the task reminder appended to it.
+// cutReminder splits a message's text from what the agent appends to it:
+// the live block (dropped here: cutTail keeps it) and the task reminder.
 func cutReminder(s string) (text, reminder string) {
-	if i := strings.Index(s, reminderOpen); i >= 0 {
-		return strings.TrimRight(s[:i], "\n"), strings.TrimSpace(s[i:])
+	text, _, reminder = cutTail(s)
+	return text, reminder
+}
+
+// cutTail splits a message's text, the live block and the task reminder
+// appended to it.
+func cutTail(s string) (text, live, reminder string) {
+	text = s
+	if i := strings.Index(text, reminderOpen); i >= 0 {
+		text, reminder = text[:i], strings.TrimSpace(text[i:])
 	}
-	return s, ""
+	if i := strings.Index(text, liveOpen); i >= 0 {
+		text, live = text[:i], strings.TrimSpace(text[i:])
+	}
+	if live == "" && reminder == "" {
+		return s, "", ""
+	}
+	return strings.TrimRight(text, "\n"), live, reminder
 }
 
 var (
@@ -297,6 +325,7 @@ type plan struct {
 	Fast     bool // stream without the per-word and per-call pauses
 	Prompt   int  // the prompt tokens the reply reports (0: 100)
 	Output   int  // the completion tokens it reports (0: 20)
+	Cached   int  // of the prompt tokens, those read from a cache (-cache; 0: none said)
 }
 
 func (p plan) promptTokens() int {
@@ -319,7 +348,11 @@ func (p plan) outputTokens() int {
 // completion_tokens); details nil leaves the breakdown out.
 func (p plan) chatUsage(details *llm.OutputDetails) *llm.ChatUsage {
 	in, out := int64(p.promptTokens()), int64(p.outputTokens())
-	return &llm.ChatUsage{PromptTokens: in, CompletionTokens: out, TotalTokens: in + out, CompletionTokensDetails: details}
+	u := &llm.ChatUsage{PromptTokens: in, CompletionTokens: out, TotalTokens: in + out, CompletionTokensDetails: details}
+	if p.Cached > 0 {
+		u.PromptTokensDetails = &llm.InputDetails{CachedTokens: int64(p.Cached)}
+	}
+	return u
 }
 
 // purposeOf tells the agent's calls apart by their system prompt.
@@ -543,6 +576,15 @@ func script(conv []turn, system string) plan {
 			"key": "acme-below-100", "summary": "Tell the person ACME fell below 100"}}}}
 	case strings.Contains(lastUser, "notify check: met"):
 		return plan{Text: "ACME is at 99, but nothing says nobody is watching: you read it here."}
+	case strings.Contains(lastUser, "icon check"): // D369: what xbind told the session about its tile's icon, in the prompt it sees
+		if _, line, ok := strings.Cut(system, "This tile has no icon of its own yet"); ok {
+			told, _, _ := strings.Cut(line, ".")
+			return plan{Text: "Told: no icon" + told + "."}
+		}
+		if strings.Contains(system, "This tile has no usable icon") {
+			return plan{Text: "Told: no usable icon."}
+		}
+		return plan{Text: "Told nothing of the icon."}
 	case strings.Contains(lastUser, "my schedules"):
 		return plan{Calls: []call{{"schedules_list", map[string]any{"summary": "List my schedules"}}}}
 	case strings.Contains(lastUser, "all my threads"):
@@ -672,15 +714,18 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	names := map[string]string{}
 	var conv []turn
-	system, reminder := "", ""
+	system, reminder, live := "", "", ""
 	for _, m := range req.Messages {
 		if m.Role == "system" { // whole: its rule about the reminder names the tag (the Responses wire's instructions likewise)
 			system += contentText(m.Content)
 			continue
 		}
-		text, rem := cutReminder(contentText(m.Content))
+		text, l, rem := cutTail(contentText(m.Content))
 		if rem != "" {
 			reminder = rem
+		}
+		if l != "" {
+			live = l
 		}
 		switch m.Role {
 		case "assistant":
@@ -689,6 +734,9 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		conv = append(conv, turn{Role: m.Role, Text: text, Tool: names[m.ToolCallID]})
+	}
+	if live != "" { // the system prompt's end
+		system += "\n\n" + live
 	}
 	thinker := req.Model == thinkModel
 	if thinker && len(req.Tools) > 0 {
@@ -700,7 +748,18 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	p := pick(conv, system, offered(req.Tools))
+	p := pick(conv, system, offered(req.Tools)).sized(*cacheOn, func() []byte {
+		var sys, rest []json.RawMessage
+		for _, m := range req.Messages {
+			b, _ := json.Marshal(m)
+			if m.Role == "system" {
+				sys = append(sys, b)
+			} else {
+				rest = append(rest, b)
+			}
+		}
+		return cacheRender(sys, req.Tools, rest)
+	})
 	if thinker && purposeOf(system) == "turn" {
 		if len(p.Thinking) == 0 {
 			p.Thinking = []string{"Thinking ", "it over…"}
@@ -794,7 +853,7 @@ func responses(w http.ResponseWriter, r *http.Request) {
 	}
 	names := map[string]string{}
 	var conv []turn
-	system, reminder := req.Instructions, ""
+	system, reminder, live := req.Instructions, "", ""
 	for _, raw := range req.Input {
 		var it struct {
 			Type    string          `json:"type"`
@@ -809,27 +868,39 @@ func responses(w http.ResponseWriter, r *http.Request) {
 		case it.Type == "function_call":
 			names[it.CallID] = it.Name
 		case it.Type == "function_call_output":
-			text, rem := cutReminder(it.Output)
+			text, l, rem := cutTail(it.Output)
 			if rem != "" {
 				reminder = rem
+			}
+			if l != "" {
+				live = l
 			}
 			conv = append(conv, turn{Role: "tool", Text: text, Tool: names[it.CallID]})
 		case it.Type == "reasoning":
 		case it.Role == "system" || it.Role == "developer":
 			system += contentText(it.Content)
 		case it.Role != "":
-			text, rem := cutReminder(contentText(it.Content))
+			text, l, rem := cutTail(contentText(it.Content))
 			if rem != "" {
 				reminder = rem
 			}
+			if l != "" {
+				live = l
+			}
 			conv = append(conv, turn{Role: it.Role, Text: text})
 		}
+	}
+	if live != "" { // the system prompt's end
+		system += "\n\n" + live
 	}
 	if len(conv) == 0 {
 		llm.WriteError(w, 400, llm.Error{Message: "empty input"})
 		return
 	}
-	p := pick(conv, system, offered(req.Tools))
+	p := pick(conv, system, offered(req.Tools)).sized(*cacheOn, func() []byte {
+		ins, _ := json.Marshal(req.Instructions)
+		return cacheRender([]json.RawMessage{ins}, req.Tools, req.Input)
+	})
 	rec := record("responses", req.Model, conv, system, reminder)
 	if !wait(r.Context(), p.Delay) {
 		rec.done(true)
@@ -840,6 +911,9 @@ func responses(w http.ResponseWriter, r *http.Request) {
 	// total_tokens too: Codex drops a stream whose response.completed lacks it, and retries
 	usage := map[string]any{"input_tokens": p.promptTokens(), "output_tokens": p.outputTokens(), "total_tokens": p.promptTokens() + p.outputTokens(),
 		"output_tokens_details": map[string]any{"reasoning_tokens": 7}}
+	if p.Cached > 0 {
+		usage["input_tokens_details"] = map[string]any{"cached_tokens": p.Cached}
+	}
 	if !req.Stream {
 		if len(p.Thinking) > 0 {
 			output = append(output, map[string]any{"type": "reasoning", "id": "rs_1", "encrypted_content": "enc",
@@ -1000,6 +1074,7 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:18977", "listen address")
 	scriptFile := flag.String("script", "", "a demo script (JSON): with one, the only script (demo.go)")
 	day := flag.String("day", "", "the demo's day, YYYY-MM-DD, its answers name days from (default: demo.go's demoDay rule)")
+	cacheOn = flag.Bool("cache", false, "report a prompt's size from its bytes and the part of it a provider's prompt cache would have read (cache.go): a rehearsal's cache table then reads like a real provider's")
 	chatOnly := flag.Bool("chat-only", false, "serve chat completions only: POST /v1/responses is a 404, as on a provider without a Responses API (the connector then translates, D244)")
 	key := flag.String("key", "", "the one API key it takes: a request without Authorization: Bearer <key> is refused 401, as a provider refuses a wrong key (the first-run sheet's page 2, D276)")
 	dump := flag.String("dump", "", "a directory each model request's body is written to as it came (<n>-chat.json, <n>-responses.json): what a coding agent sends its model — its tools, as it names them (the door's probe, D343)")

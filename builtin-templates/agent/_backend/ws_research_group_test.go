@@ -114,10 +114,13 @@ func TestWsResearchQueues(t *testing.T) {
 	f.on(forRun(s.Run, lastTool("research_tiles")), say("All audited.")).once()
 	f.on(isChild, answer).block("hold").times = len(group)
 	fx.say(t, s, "audit them all")
-	waitFor(t, "every research subagent that may run to be at the model", func() bool { return f.inFlight() == wsResearchMax })
-	q := queued()
-	if len(q) != 2 {
-		t.Fatalf("%d queued research subagents, want 2", len(q))
+	// the group makes its subagents one after another, each running as it
+	// is made: the queued two are made after the first ones are at the model
+	var q []int64
+	waitFor(t, "the two queued research subagents", func() bool { q = queued(); return len(q) >= 2 })
+	waitFor(t, "every research subagent that may run to be at the model", func() bool { return f.inFlight() >= wsResearchMax })
+	if q = queued(); len(q) != 2 || f.inFlight() != wsResearchMax {
+		t.Fatalf("%d queued research subagents, %d at the model: want 2 and %d", len(q), f.inFlight(), wsResearchMax)
 	}
 	for _, id := range q {
 		if n := len(f.callsFor(id)); n != 0 {

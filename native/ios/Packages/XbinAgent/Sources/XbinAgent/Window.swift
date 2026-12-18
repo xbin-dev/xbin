@@ -105,7 +105,7 @@ public struct AgentWindow: Sendable {
         // A turn running since before the page: its start is not in it — the
         // page's first event is the earliest this client knows of.
         if state.isBusy, state.turnStartedAt == nil, let t = evs.first(where: { $0.ts != 0 })?.ts { state.turnStartedAt = t }
-        let fold = AgentTranscript(seed: st, events: evs, truncated: p.truncated && !more)
+        let fold = AgentTranscript(seed: st, events: evs, truncated: p.truncated && !more, truncatedBy: p.truncatedBy)
         segs = [Segment(first: evs.first?.seq ?? p.next + 1, fold: fold, state: st)]
         lastSeq = max(p.next, evs.last?.seq ?? 0)
         lastLive = evs.last
@@ -134,7 +134,7 @@ public struct AgentWindow: Sendable {
         let evs = Self.sorted(p.events).filter { $0.seq > 0 && $0.seq < before }
         hasOlder = (p.hasOlder ?? false) && !evs.isEmpty
         if !evs.isEmpty {
-            var fold = AgentTranscript(seed: p.state, events: evs, truncated: !hasOlder && p.truncated)
+            var fold = AgentTranscript(seed: p.state, events: evs, truncated: !hasOlder && p.truncated, truncatedBy: p.truncatedBy)
             fold.seal()
             segs.insert(Segment(first: evs[0].seq, fold: fold, state: p.state), at: 0)
         }
@@ -255,7 +255,7 @@ public struct AgentWindow: Sendable {
         var late: [Int: [AgentEvent]] = [:]
         for e in Self.sorted(events) {
             if e.type == AgentEventType.gap.rawValue {
-                addGap(before: e.data["before"]?.uint64 ?? since)
+                addGap(before: e.gapBefore(or: since))
                 moved = true
                 continue
             }
