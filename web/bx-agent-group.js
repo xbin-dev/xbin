@@ -35,6 +35,17 @@ import { shown, hiddenLine } from '/vendor/bx-agent-approve.js';
 import { sends, undoWords, widerWords, levelWords, DURATIONS, CHOICES, stopRefusal } from '/vendor/agent-chrome-words.js';
 import { groupView, onceBody, standingBody, GROUP } from '/vendor/agent-group-words.js';
 
+// what the group keeps between draws — the person's ticks, the lines opened, when each line was first shown — one per
+// document, not per element: the foot draws a new element when what it shows moves on (an Allow decided some), and a
+// tick the person took away must never come back by itself. A group with none of the last one's lines starts afresh.
+let kept = { open: {} };
+const keptFor = (requests) => {
+  const ids = (requests || []).map((r) => r.id);
+  if (kept.lines && !ids.some((id) => kept.lines.includes(id))) kept = { open: {} };
+  kept.lines = ids;
+  return kept;
+};
+
 export class BxAgentGroup extends LitElement {
   static properties = { requests: { attribute: false }, person: { type: String }, _busy: { state: true }, _err: { state: true }, _wider: { state: true } };
 
@@ -67,7 +78,7 @@ export class BxAgentGroup extends LitElement {
   constructor() {
     super();
     this.requests = []; this.person = ''; this._busy = false; this._err = ''; this._wider = null;
-    this._st = {}; this._settled = 0; this._timer = 0; this.store = agentStore();
+    this._st = kept; this._settled = 0; this._timer = 0; this.store = agentStore();
   }
 
   connectedCallback() {
@@ -83,7 +94,8 @@ export class BxAgentGroup extends LitElement {
   async focusHeading() { await this.updateComplete; this.renderRoot.querySelector('h2')?.focus(); }
 
   _view(now = performance.now()) {
-    this._st.settledAt = this._settled;
+    this._st = keptFor(this.requests);
+    this._st.settledAt = this._settled; // (this element's own appearance, or the attention back: everything waits from then)
     return groupView(this.requests || [], this._st, now);
   }
 
