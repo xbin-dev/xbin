@@ -120,7 +120,11 @@ async function agentJobs(browser) {
     await shotEl(page, `${FRAME} .pop`, `agent-jobs-job-${THEME}`);
     // a run's session opens in the window, read back from history
     await jobsEl().locator(`tr.jdet[data-detail="${digest.id}"] a[data-session]`).first().click();
-    const opened = await until(async () => (await fr(page, TILE, (f) => f.tabs ? f.tabs.some((t) => t.history) : null)) || (await page.locator(`${FRAME} [role=tab].ended, ${FRAME} [role=tab][aria-selected=true]`).count()) > 0, 'the run\'s session', 10000).catch(() => false);
+    // its tab comes once xbind answered the history read: wait for THAT tab, in front. (Some tab is always selected: a
+    // step that went on at once clicked the live tab below, and the transcript then took the window from the card —
+    // Enable not visible for 30 s, in a whole run of 2026-12-18)
+    const opened = await until(async () => (await fr(page, TILE, (f, t, id) => !!f && f.tabs.some((x) => x.history && (!id || x.history === id)), finished?.session || '')) &&
+      (await page.locator(`${FRAME} [role=tab].ended[aria-selected=true]`).count()) > 0, 'the run\'s session', 10000).catch(() => false);
     check(!!opened, 'a run\'s Open shows its session in the window');
 
     // ---- 5. Enable on the card ----
