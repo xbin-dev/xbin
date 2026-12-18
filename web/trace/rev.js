@@ -75,6 +75,10 @@
  *      words.js CACHE_WORDS and cacheCause, the ViewApi event 'cache'; the
  *      graph draws the cache over every column and its token axis has a
  *      scale of its own (views/graph-main.js, split from graph-draw.js);
- *      the Analyses view shows the element a Why is about
+ *      the Analyses view shows the element a Why is about; the detector
+ *      detect/cache-break-repeat.js (cacheBreakRepeat, `cache-break-repeat`:
+ *      a part that keeps breaking the cache, D373; T.breakRepeat,
+ *      breakRepeatWarn, breakRepeatBad; detect/cache-miss.js ledgerFor) and
+ *      synth's opt-in EXTRA_SCENARIOS (cacheChurn)
  */
 export const TRACE = 4;

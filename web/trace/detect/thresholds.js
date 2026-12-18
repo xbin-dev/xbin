@@ -93,6 +93,13 @@ export const T = Object.freeze({
   cacheTol: 512,
   /** ...plus this share of what the estimate says could have been cached, was not where the estimate put it (an order or a part's tokens wrong), so no break is claimed there: part tokens are estimates scaled to the provider's total, off by a few percent part by part; 512 is four of a provider's largest cache blocks. */
   cacheTolShare: 0.05,
+  // ---- cache-break-repeat -----------------------------------------------------------------
+  /** The same part breaking the cache this many times in one conversation is how the prompt is built, not an edit: a note written once breaks it once; a section rewritten before every call breaks it on every call. */
+  breakRepeat: 2,
+  /** A warning from this share of the conversation's input sent again only because that part changed: a tenth of everything it sent is a cost worth moving the part for. */
+  breakRepeatWarn: 0.1,
+  /** Bad from this share: about a third — the conversation pays for most of its prompt again on those calls (s37: 37%). */
+  breakRepeatBad: 0.3,
   /** The calls whose two requests a debugger reads in the background to tell a break from a miss, at most: a provider that never caches makes every call one; past this the index's guess stands, said as one. */
   cacheReads: 200,
 

@@ -112,7 +112,7 @@ export function cacheVerdict(prev, call, o = {}) {
   const cached = call.usage?.cached ?? null;
   const inN = call.usage?.in ?? 0;
   const v = { n: call.n, prev: prev?.n || 0, kind: 'ok', cause: '', cached, fresh: cached === null ? null : Math.max(0, inN - cached), could: 0, missed: 0, lost: 0,
-    at: -1, pos: -1, part: null, was: null, partKind: '', gap: o.gap ?? null, exact: true, estimate: '' };
+    at: -1, pos: -1, part: null, was: null, partKind: '', tail: false, gap: o.gap ?? null, exact: true, estimate: '' };
   if (!judged(call.purpose)) return { ...v, kind: 'other' };
   if (!prev) return { ...v, kind: 'first', fresh: v.fresh };
   const inP = prev.usage?.in ?? 0;
@@ -126,6 +126,7 @@ export function cacheVerdict(prev, call, o = {}) {
     v.part = ch.b ? ch.b.h : null;
     v.was = ch.a ? ch.a.h : null;
     v.partKind = ch.b?.kind || ch.a?.kind || '';
+    v.tail = !!ch.tail;
   }
   // the provider's count bounds the estimate: it read `cached` tokens of an unchanged prefix, so no change sits
   // before them — an estimated change the provider read past (beyond the tolerance) is not where the estimate
@@ -354,6 +355,7 @@ export function ledgerOf(dbg) {
  * @property {string|null} part  the part there now
  * @property {string|null} was  the part there before
  * @property {string} partKind
+ * @property {boolean} tail  the change is in the call before's last message: the conversation's own tail
  * @property {number|null} gap  ms since the call before ended
  * @property {boolean} exact  from the two recipes (else the index's guess)
  */

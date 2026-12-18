@@ -40,6 +40,17 @@ function indexOf(m) {
   };
 }
 
+/**
+ * The cache ledger of a detectors' run, one for every cache detector of it (the drops' two requests read once):
+ * kept on the TrajModel, by the thresholds it judges with.
+ */
+export function ledgerFor(m, t = T) {
+  const kept = m._cacheLedgers || (m._cacheLedgers = new Map());
+  let L = kept.get(t);
+  if (!L) kept.set(t, (L = new CacheLedger(indexOf(m), { read: (n) => m.call(n), T: t })));
+  return L;
+}
+
 export const cacheMiss = {
   id: 'cache-miss',
   title: 'The provider read less from its cache than it could have',
@@ -47,7 +58,7 @@ export const cacheMiss = {
   needs: ['calls', 'call'],
   cols: ['wire'],
   async run(m, emit, t = T) {
-    const L = new CacheLedger(indexOf(m), { read: (n) => m.call(n), T: t });
+    const L = ledgerFor(m, t);
     for (const n of L.suspects(Infinity)) {
       const v = await L.read(n);
       if (v.kind !== 'miss') continue;
