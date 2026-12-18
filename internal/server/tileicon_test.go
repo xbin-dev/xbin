@@ -466,7 +466,8 @@ func TestTileIconDesign(t *testing.T) {
 	}
 	// the designer's icon: clean; its twin is the same icon, not a neighbour
 	c := check("apps/agent", iconOwner)
-	if len(c.Design) != 0 || c.Plate != "magenta" || c.Coverage == nil || len(c.Neighbours) == 0 {
+	_, hex := tileicon.LintDesign([]byte(read("icons/agent.svg")))
+	if len(c.Design) != 0 || c.Plate == "" || c.Plate != tileicon.Design.PlateOf(hex).Token || c.Coverage == nil || len(c.Neighbours) == 0 {
 		t.Fatalf("agent: %+v", c)
 	}
 	for _, n := range c.Neighbours {

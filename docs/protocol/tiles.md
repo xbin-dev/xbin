@@ -277,7 +277,7 @@ design}` for a tile that has an icon file ([runtime.md](/docs/protocol/runtime.m
 
 **The design profile** (D369, "Section plates";
 [tile-icons.md](/docs/tile-icons.md) is the guide): an icon.svg is
-read against the profile's static rules (the grid, the six plates and
+read against the profile's static rules (the grid, the plates and
 their tones, the shapes, how heavy) and, when it passes them, its
 drawing against the render checks (how much of the plate it covers, how
 far it is at 16 px from the fallback's letters and from the icons of the

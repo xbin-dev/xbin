@@ -201,7 +201,7 @@ func TestDesignBadCases(t *testing.T) {
 }
 
 // TestDesignFallbackIsNoIconFile: the fallback's own picture fails rule
-// plate (its grey is none of the six), as the reference says.
+// plate (its grey is none of the plates), as the reference says.
 func TestDesignFallbackIsNoIconFile(t *testing.T) {
 	want := section(t, lintResults(t), "# python3 tools/lint.py --no-render fallback-examples")
 	for _, n := range svgsIn(t, "fallback") {
@@ -300,9 +300,34 @@ func TestDesignNumbersInTheProfile(t *testing.T) {
 			}
 		}
 	}
-	if Design.Name != "Section plates" || Design.Version != 1 || Design.Limits.MaxBytes != 2048 || Design.Limits.MaxDrawable != 16 ||
-		Design.Grid.ViewBox != "0 0 32 32" || Design.Grid.SafeArea.Min != 4 || Design.Grid.SafeArea.Max != 28 || len(Design.Plates) != 6 {
+	if Design.Name == "" || Design.Version < 1 || Design.Limits.MaxBytes != 2048 || Design.Limits.MaxDrawable != 16 ||
+		Design.Grid.ViewBox != "0 0 32 32" || Design.Grid.SafeArea.Min != 4 || Design.Grid.SafeArea.Max != 28 {
 		t.Fatalf("%+v", Design)
+	}
+	// the plates and the questions are data: whatever they are, they hold
+	// together (each plate a colour and one of the tones, tokens unique,
+	// each question names a plate, each plate has a question)
+	tones := map[string]bool{}
+	for _, v := range Design.Tones {
+		tones[strings.ToUpper(v)] = true
+	}
+	asked := map[string]bool{}
+	for _, q := range Design.KindQuestions {
+		if q.Ask == "" || Design.plateByToken(q.Plate) == nil {
+			t.Errorf("question %+v", q)
+		}
+		asked[q.Plate] = true
+	}
+	seen := map[string]bool{}
+	for _, p := range Design.Plates {
+		if !isHex6(p.Hex) || !tones[strings.ToUpper(p.Tone)] || p.Token == "" || p.Meaning == "" || seen[p.Token] || !asked[p.Token] ||
+			strings.EqualFold(p.Hex, Design.Fallback.Plate) {
+			t.Errorf("plate %+v", p)
+		}
+		seen[p.Token] = true
+	}
+	if len(Design.Plates) == 0 {
+		t.Fatal("no plates")
 	}
 	if len(Design.Rules) != 14 || len(Design.RenderChecks) != 3 {
 		t.Fatalf("%d rules, %d render checks", len(Design.Rules), len(Design.RenderChecks))

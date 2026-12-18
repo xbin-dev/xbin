@@ -29,8 +29,11 @@ var profileJSON []byte
 //go:embed alphabet.json
 var alphabetJSON []byte
 
-// Plate is one of the six plates: its colour, the tone its pictogram is
-// drawn in, and the kind of tile it says.
+// Plate is one of the profile's plates: its colour, the tone its
+// pictogram is drawn in, and what it says of a tile. The plates, their
+// names, meanings and the questions that choose one are the profile's
+// data alone: nothing else in xbind or its docs names them (the docs'
+// tables are generated from it: TestIconDocsFromProfile).
 type Plate struct {
 	Token   string `json:"token"`
 	Hex     string `json:"hex"`
@@ -139,6 +142,16 @@ func mustAlphabet() *Alphabet {
 func (p *DesignProfile) PlateOf(hex string) *Plate {
 	for i := range p.Plates {
 		if strings.EqualFold(p.Plates[i].Hex, hex) {
+			return &p.Plates[i]
+		}
+	}
+	return nil
+}
+
+// plateByToken is the plate named token, or nil.
+func (p *DesignProfile) plateByToken(token string) *Plate {
+	for i := range p.Plates {
+		if p.Plates[i].Token == token {
 			return &p.Plates[i]
 		}
 	}

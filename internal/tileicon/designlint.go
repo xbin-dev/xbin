@@ -377,7 +377,7 @@ func isPositiveInt(s string) bool {
 
 // LintDesign holds an icon.svg to the profile's static rules: its
 // findings in the reference's order, and the plate's hex when the first
-// shape is filled with one of the six ("" when not).
+// shape is filled with one of the profile's plates ("" when not).
 func LintDesign(raw []byte) ([]DesignFinding, string) {
 	p := Design
 	root, xerrs, xline := parseDesign(raw)
