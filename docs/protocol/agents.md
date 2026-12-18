@@ -1130,8 +1130,10 @@ themselves. It is xbin Agent's program started with
   answers `initialize` with `_meta.analyst: {v: 1}` and serves
   `session/new` and `session/prompt` alone (anything else "method not
   found"); it reports each model call as `usage_update`, its prompt tokens
-  in `_meta.xbinAnalyst.in`. A permission or a question it would ask is
-  refused by xbind.
+  in `_meta.xbinAnalyst.in`, before it acts on the call's answer: xbind
+  counts the calls reported while the analysis runs, and its emit ends it
+  (one reported after the end is not the analysis's). A permission or a
+  question it would ask is refused by xbind.
 - **Its tools** are the door's analyst tools and nothing else: the read
   tools `traj_overview`, `traj_calls`, `traj_call`, `traj_part`,
   `traj_search`, `traj_steps`, `traj_diff`, `traj_compaction`,
