@@ -1918,6 +1918,13 @@ as the machine holds (isolated ones at most 8: their sandbox launches
 serialise machine-wide), each need built or the run `NOT RUN` with the
 reason, a `SKIP` needs.js doesn't expect a failure, one summary, non-zero
 on anything but all green. `--changed REV` runs what a change can reach.
+A pass that asserts a wall-clock budget (a first frame ≤ 400 ms, Stop
+within 2 s) is marked `alone` in needs.js — the whole pass, or the part
+that times — and runs after every other run, one at a time, with nothing
+else of the harness running: a budget timed beside 31 other instances
+measures them (a check saying "≤ … ms" in a pass not marked fails `make
+js-test`). Keep the timed part a part of its own: the alone phase adds to
+the whole run's time.
 `hack/ui-harness/README.md` has the options; a pass added to `shots.js`
 goes into `needs.js` too (`make js-test` checks). The commands below are
 the by-hand uses — one instance, to look:

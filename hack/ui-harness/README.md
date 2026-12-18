@@ -72,6 +72,15 @@ variable already in the environment wins). Nothing else is set by hand:
 - **Parts**: a long pass whose parts are independent reads `HARNESS_PART`
   and runs once per part on instances of its own (`agentChrome[1280]`,
   `[430]`, `[real]`; `firstRun[A]`…`[D]`); unset, it runs whole, as by hand.
+- **Budgets, alone**: a pass that asserts a wall-clock budget (a first
+  frame ≤ 400 ms, Stop within 2 s) is marked `alone` in `needs.js` —
+  every run of it, or the part that times (`trace3d[budget]`,
+  `traceDebug[budget]`). Those runs boot in the parallel phase's tail and
+  are measured after every other run has ended, one at a time, with
+  nothing else of the harness running: a budget timed beside 31 other
+  instances measures them, not the product. The plan line names them, the
+  summary marks them `alone` and says how long that phase took (~30 s).
+  A check that says "≤ … ms" in a pass not marked fails `make js-test`.
 - **Order**: longest first, from the last run's times on this machine
   (`$HARNESS_ROOT/timings.json`), else `timings.json` here (written by
   `--write-timings`). A run's time limit is four times its usual time, at

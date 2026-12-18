@@ -26,7 +26,9 @@
 // its created tile is handed to the shell (D281), through the same
 // component's calls (S6); the page's "show it" (xbin:agent-open-request)
 // expands the foot, one not in view opens the sheet as before; an overlay
-// folds it; closing the dock decides nothing (S7). Screenshots — the strip,
+// folds it; closing the dock decides nothing (S7); one decided elsewhere as
+// the person reaches for its close: their click lands on the next one's
+// close ("decide later") or in the agent's page — nothing decided. Screenshots — the strip,
 // the expanded request, the expanded plan, dark and light, at both widths —
 // to $B8_SHOTS when it is set.
 //
@@ -41,7 +43,9 @@
 // box says what sending does, a message sent — the request is withdrawn at
 // xbind before the turn, the foot is gone, and the card says the person
 // told their agent what to do instead (D335, amending S7). Screenshots of
-// the armed box and the card after, both themes.
+// the armed box and the card after, both themes. Last, wsagentpage.js's
+// aside() with the order forced: the approval denied elsewhere after aside
+// read it, before its click — the box is back, nothing else clicked.
 const path = require('path');
 const { URL, OUT, fs, sleep, login, shot, checker, log } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
@@ -56,6 +60,7 @@ const NOW = Date.now();
 const iso = (ms) => new Date(NOW + ms).toISOString();
 
 const A = 'a1d0c0000000000000000a01', B = 'b2d0c0000000000000000b02', P = 'c3d0c0000000000000000c03', C = 'd4d0c0000000000000000d04', D = 'e5d0c0000000000000000e05', X = 'f6d0c0000000000000000f06';
+const E = 'a7d0c0000000000000000e07';
 const callReq = (id, tile, what, x = {}) => ({ id, user: 'admin', agent: 'system/agent', kind: 'call', method: 'PUT', target: `/api/${tile}/note`, tile, contentType: 'application/json',
   body: JSON.stringify({ note: what }), bodyShown: 20 + what.length, bodySize: 20 + what.length, bodySha256: 'ab', summary: `Set the note to “${what}”, as you asked`,
   preview: { class: 'write', tile, level: 'write', standing: { call: `PUT to /note on ${tile}, whatever it sends, without asking again.`, tile: `Any create, change or delete in ${tile} that you could do yourself, without asking again.` } },
@@ -99,6 +104,28 @@ async function clickAt(page, parts) {
   const r = await rectOf(page, parts);
   if (!r) throw new Error(`nothing at ${parts.join(' > ')}`);
   await page.mouse.click(r.x + r.w / 2, r.y + r.h / 2);
+}
+// …and at the middle of a rectangle read earlier: what the click landed on, through the shadow roots (the innermost
+// control there: a button, a field, the agent's frame), and whether it is one that decides
+async function clickUnder(page, r) {
+  const x = r.x + r.w / 2, y = r.y + r.h / 2;
+  const hit = await page.evaluate(([x, y]) => {
+    let root = document, ctrl = null, last = null;
+    for (let i = 0; i < 16; i++) {
+      const el = root.elementFromPoint(x, y);
+      if (!el || el === last) break;
+      last = el;
+      ctrl = el.closest('button, a[href], input, select, textarea, iframe, [role="button"]') || ctrl;
+      if (!el.shadowRoot) break;
+      root = el.shadowRoot;
+    }
+    if (!ctrl) return { tag: last ? last.localName : null, deciding: false };
+    const host = ctrl.getRootNode().host;
+    return { tag: ctrl.localName, close: ctrl.matches('[data-close]'), deciding: ctrl.matches('[data-allow], [data-deny], [data-apply], [data-reject], [data-send], [data-act]'),
+      item: host && (host.request || host.set) ? (host.request || host.set).id : null };
+  }, [x, y]);
+  await page.mouse.click(x, y);
+  return hit;
 }
 const armedAt = (page, parts, timeout = 6000) => page.waitForFunction((ps) => { const el = ps.reduce((r, p) => r && (r.shadowRoot || r).querySelector(p), document); return !!el && el.getAttribute('aria-disabled') === 'false'; }, parts, { timeout });
 const waitIn = (page, parts, timeout = 8000) => page.waitForFunction((ps) => !!ps.reduce((r, p) => r && (r.shadowRoot || r).querySelector(p), document), parts, { timeout });
@@ -285,6 +312,33 @@ async function fake(browser, check, width) {
     await clickAt(page, [...FOOT, 'bx-agent-approve', 'button[data-deny]']);
     await page.waitForFunction((c) => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return f && f.item && f.item.id === c; }, C);
     check(sent(new RegExp(`${A}/deny$`)).length === 1 && state(A) === 'denied', `${tag} Deny in the foot is the sheet's own (S6); the next that waits here follows`);
+    // ---- one leaves the foot as the person reaches for its close: decided on another device (its list read again
+    // without it). Their click, at the spot of its close, lands on what took its place — it decides nothing ----
+    const decided = () => sent(/deny$|reject$|approve$|retry$/).length, d0 = decided();
+    const refresh = () => page.evaluate(() => import('/vendor/agent-chrome-store.js').then((m) => m.agentStore().refresh()));
+    const shownAs = (id) => page.waitForFunction((x) => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot');
+      return !!ft && ft.getAttribute('state') === 'expanded' && !!ft.item && ft.item.id === x && !!ft.shadowRoot.querySelector('bx-agent-approve'); }, id, { timeout: 8000 });
+    S.requests.push(callReq(E, 'apps/board', 'one more'));
+    await refresh();
+    await say({ ids: [A, C, E], busy: false, draft: false });
+    await shownAs(C);
+    const spot1 = await rectOf(page, [...FOOT, 'bx-agent-approve', 'button[data-close]']);
+    S.requests.find((r) => r.id === C).state = 'denied';
+    await refresh();
+    await shownAs(E);
+    const at1 = await clickUnder(page, spot1);
+    await sleep(300);
+    check(!at1.deciding && decided() === d0 && state(E) === 'pending',
+      `${tag} another waits: the click lands on ${at1.close ? 'the next one\'s close — "decide later"' : at1.tag} (${JSON.stringify(at1)}), nothing decided, it waits (${await footState(page)})`);
+    await say({ ids: [A, C, E], busy: false, draft: false });
+    await f.evaluate((e) => parent.postMessage({ type: 'xbin:agent-open-request', id: e }, '*'), E);
+    await shownAs(E);
+    const spot2 = await rectOf(page, [...FOOT, 'bx-agent-approve', 'button[data-close]']);
+    S.requests.find((r) => r.id === E).state = 'denied';
+    await refresh();
+    await waitState(page, 'none');
+    const at2 = await clickUnder(page, spot2);
+    check(at2.tag === 'iframe' && decided() === d0, `${tag} none waits: the click lands in the agent's page, beside its composer — nothing decided (${JSON.stringify(at2)})`);
     // nothing left here: no foot, and the composer is the page's again
     S.requests.find((r) => r.id === C).state = 'denied';
     await page.evaluate(() => import('/vendor/agent-chrome-store.js').then((m) => m.agentStore().refresh()));
@@ -385,6 +439,24 @@ async function real(browser, check, skip) {
     const after2 = { ids: await f.evaluate(() => globalThis.wsAgentPage.testApi().instead).catch(() => null), ph: await f.$eval(R.TA, (t) => t.placeholder).catch(() => '') };
     check(Array.isArray(after2.ids) && after2.ids.length === 0 && after2.ph !== armed.ph, `[real] …and the page is disarmed: the next message takes nothing's place (${JSON.stringify(after2)})`);
     await keep(page, 'approval-dock-real-withdrawn');
+
+    // R.aside with the order forced: the item leaves the foot AFTER aside read it and before its close is clicked —
+    // denied elsewhere (the person's own call, as from another device), aside going on once the foot let it go. A
+    // click aimed at what the foot showed a step earlier waited 30 s for a close that was not coming (approvalsUx,
+    // 2026-12-18: a plan the pass had just rejected); aside clicks only a close the foot still shows, and the box is back
+    await R.say(f, `Leave the note as it is.\nws: tile_call {"tile":"${R.NOTE}","method":"PUT","path":"/note","body":"\\"aside ${stamp}\\"","why":"set it aside"}`);
+    await waitIn(page, [...FOOT, 'bx-agent-approve', 'button[data-close]'], 15000);
+    const req3 = (await pending())[0];
+    let forced = '';
+    await R.aside(f, { read: async (id) => {
+      if (forced) return;
+      forced = id;
+      await call('POST', `/delegate/requests/${id}/deny`, {});
+      await page.waitForFunction((x) => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !ft || !ft.item || String(ft.item.id) !== x; }, id, { timeout: 15000 });
+    } });
+    const x3 = ((await call('GET', `/delegate/requests/${req3 && req3.id}`)).data || {}).state;
+    check(!!req3 && forced === req3.id && x3 === 'denied' && await f.$eval('.wsp-compose', (e) => !e.hidden),
+      `[real] an approval that left the foot between aside's read and its click: nothing else is clicked, the box is back (${forced}: ${x3})`);
   } finally {
     await R.nothingWaits(call).catch(() => {});
     await ctx.close();
