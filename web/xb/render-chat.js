@@ -140,7 +140,7 @@ function approval(n, cx) {
     <div class="ap-head">${icon(s ? 'ui-circle-check' : 'shield', s ? 'ap-ic ok' : 'ap-ic')}<span class="ap-title">${str(p.title) || 'Permission needed'}</span></div>
     ${p.text ? html`<div class="ap-text">${p.text}</div>` : nothing}
     ${p.note ? html`<div class="ap-note">${p.note}</div>` : nothing}
-    ${s ? html`<div class="ap-settled">${picked ? str(picked.label) : str(s.id)}${s.by ? html` · <span>answered by ${s.by}</span>` : nothing}</div>`
+    ${s ? html`<div class="ap-settled"><span>${picked ? str(picked.label) : str(s.id)}</span>${s.by ? html`<span>answered by ${s.by}</span>` : nothing}</div>`
       : html`${p.feedback ? html`<textarea class="ap-fb" rows="2" placeholder="Feedback (optional)" .value=${live(str(u.fb))}
           @input=${(e) => { u.fb = e.target.value; }}></textarea>` : nothing}
         <div class="ap-opts">${opts.map((o, i) => html`<button class=${cls('btn', 'b-opt', optRole(o, i, opts))} @click=${() => choose(o)}>${str(o.label ?? o.id)}</button>`)}</div>`}
@@ -428,7 +428,7 @@ export const CHAT_CSS = css`
   .ap-title { font: var(--xb-font-headline); min-width: 0; overflow-wrap: anywhere; }
   .ap-text { font: var(--xb-font-subheadline); white-space: pre-wrap; overflow-wrap: anywhere; }
   .ap-note { font: var(--xb-font-footnote); color: var(--xb-muted); }
-  .ap-settled { font: var(--xb-font-subheadline); color: var(--xb-muted); }
+  .ap-settled { font: var(--xb-font-subheadline); color: var(--xb-muted); display: flex; flex-wrap: wrap; column-gap: 8px; }
   .ap-fb { width: 100%; resize: none; border: 0; outline: 0; border-radius: var(--xb-radius); padding: 9px 11px; background: var(--xb-surface2); font: var(--xb-font-subheadline); color: var(--xb-text); }
   .ap-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
   .ap-opts.row { flex-direction: row; justify-content: flex-end; }

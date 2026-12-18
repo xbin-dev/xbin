@@ -238,13 +238,18 @@ public struct ChatApproval: Sendable, Equatable, Identifiable {
     }
 
     /// "Allow once · answered by Ana".
-    public var settledText: String? {
+    /// The settled line as its parts, each drawn on its own (no "·" between
+    /// them): the option picked, then who answered — or the host's own line.
+    public var settledParts: [String]? {
         guard let s = settled else { return nil }
-        if let t = s.text, !t.isEmpty { return t }
+        if let t = s.text, !t.isEmpty { return [t] }
         let label = options.first { $0.id == s.id }?.label ?? s.id
-        if let by = s.by, !by.isEmpty { return "\(label) · answered by \(by)" }
-        return label
+        if let by = s.by, !by.isEmpty { return [label, "answered by \(by)"] }
+        return [label]
     }
+
+    /// The settled line in words, for VoiceOver: its parts joined.
+    public var settledText: String? { settledParts?.joined(separator: ", ") }
 }
 
 public struct ChatQuestion: Sendable, Equatable, Identifiable {
