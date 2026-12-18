@@ -85,6 +85,7 @@ func (f *fakeXbin) screenLine(item *xbin.ChangeSetItem, args map[string]any, mad
 		return &xbin.DelegateError{Status: 400, Message: fmt.Sprintf("line %d (%s): %s", item.N, item.Kind, why)}
 	}
 	ref, whose := str(args["screen"]), "your"
+	org := ""
 	if item.Kind == "screen.new" {
 		ref = "me/new"
 		if fr := str(args["for"]); strings.HasPrefix(fr, "org:") {
@@ -102,8 +103,8 @@ func (f *fakeXbin) screenLine(item *xbin.ChangeSetItem, args map[string]any, mad
 		}
 	}
 	if !own {
-		org := strings.Split(ref, "/")[1]
-		whose = "the screen of " + org
+		org = strings.Split(ref, "/")[1]
+		whose = org + "'s"
 		item.Warnings = []string{"SHARED: everyone in " + org + " sees this screen: the change is theirs too"}
 	}
 	tiles, sizes := fakeLayoutTiles(args["layout"])
@@ -133,6 +134,12 @@ func (f *fakeXbin) screenLine(item *xbin.ChangeSetItem, args map[string]any, mad
 		item.Notes = append(item.Notes, "the screen is "+mode+": its mode places the tiles by its own rule (drag to arrange, or make the screen Tiled)")
 	}
 	name := str(args["name"])
+	called := func() string { // the screen as xbind's sentence names it
+		if own {
+			return "your screen “" + sc.Name + "”"
+		}
+		return "the screen “" + sc.Name + "” of " + org
+	}
 	switch item.Kind {
 	case "screen.new":
 		what := fmt.Sprintf("Tiled, %d tiles", len(tiles))
@@ -156,9 +163,9 @@ func (f *fakeXbin) screenLine(item *xbin.ChangeSetItem, args map[string]any, mad
 		if len(adds)+len(removes) > 0 {
 			what = strings.TrimSuffix("adds "+strings.Join(adds, ", ")+", removes "+strings.Join(removes, ", "), ", removes ")
 		}
-		item.Line = fmt.Sprintf("Arrange %s screen “%s”: %s", whose, sc.Name, strings.TrimPrefix(what, "adds , "))
+		item.Line = fmt.Sprintf("Arrange %s: %s", called(), strings.TrimPrefix(what, "adds , "))
 	case "screen.set":
-		item.Line = fmt.Sprintf("Rename %s screen “%s” to “%s”", whose, sc.Name, name)
+		item.Line = fmt.Sprintf("Rename %s to “%s”", called(), name)
 	}
 	return nil
 }
