@@ -50,8 +50,9 @@ type Plate struct {
 // PlateTone is a tone a plate allows, and when a tile takes it (a plate
 // with more than one: which is a design question its guide answers).
 type PlateTone struct {
-	Hex  string `json:"hex"`
-	When string `json:"when,omitempty"`
+	Token string `json:"token,omitempty"`
+	Hex   string `json:"hex"`
+	When  string `json:"when,omitempty"`
 }
 
 // UnmarshalJSON reads a plate whose tones are given as "tone" (one hex),
@@ -78,14 +79,15 @@ func (p *Plate) UnmarshalJSON(b []byte) error {
 			continue
 		}
 		var o struct {
-			Hex  string `json:"hex"`
-			When string `json:"when"`
-			Use  string `json:"use"`
+			Token string `json:"token"`
+			Hex   string `json:"hex"`
+			When  string `json:"when"`
+			Use   string `json:"use"`
 		}
 		if err := json.Unmarshal(t, &o); err != nil {
 			return fmt.Errorf("plate %s: a tone is neither a hex nor {hex, when}: %w", p.Token, err)
 		}
-		p.Tones = append(p.Tones, PlateTone{Hex: o.Hex, When: orWords(o.When, o.Use)})
+		p.Tones = append(p.Tones, PlateTone{Token: o.Token, Hex: o.Hex, When: orWords(o.When, o.Use)})
 	}
 	return nil
 }
@@ -142,12 +144,23 @@ type DesignProfile struct {
 		MinCounter int    `json:"minCounter"`
 		Slopes     string `json:"slopes"`
 	} `json:"grid"`
-	Plates        []Plate           `json:"plates"`
-	Tones         map[string]string `json:"tones"`
+	Plates []Plate `json:"plates"`
+	// Tones names the tones (a profile may name them on its plates'
+	// tones instead); Pairs is each plate's hex → its tones' hexes, when
+	// the profile states it (it must agree with the plates').
+	Tones         map[string]string   `json:"tones"`
+	Pairs         map[string][]string `json:"pairs"`
 	KindQuestions []struct {
 		Ask   string `json:"ask"`
 		Plate string `json:"plate"`
 	} `json:"kindQuestions"`
+	// ToneQuestions decide the tone on a plate that allows more than one.
+	ToneQuestions []struct {
+		Plate string `json:"plate"`
+		Ask   string `json:"ask"`
+		Yes   string `json:"yes"`
+		No    string `json:"no"`
+	} `json:"toneQuestions"`
 	Fallback struct {
 		Plate    string `json:"plate"`
 		Tone     string `json:"tone"`

@@ -59,6 +59,10 @@ The first yes wins.
 {{- end}}
 
 Some tiles sit between two. The order settles it.
+{{- range .ToneQuestions}}
+
+On a **{{.Plate}}** plate, one more question picks the tone: {{.Ask}} Yes: **{{.Yes}}**. No: **{{.No}}**.
+{{- end}}
 
 ## Two colours, always the same pair
 

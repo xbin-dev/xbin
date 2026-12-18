@@ -461,35 +461,38 @@ func LintDesignTone(raw []byte) ([]DesignFinding, string, string) {
 	if first.tag != "rect" || xok && x != "0" || yok && y != "0" || w != "32" || h != "32" || plate == nil {
 		add(designFinding("plate", first.line, "the first shape is <%s> filled %q", first.tag, fill))
 	}
-	// the icon's tone: the first of its plate's tones a shape after the
-	// plate is filled with (a plate may allow several; an icon uses one)
-	tone := ""
-	if plate != nil {
-		for _, e := range drawable[1:] {
-			if f, _ := e.get("fill"); plate.Allows(f) {
-				tone = strings.ToUpper(f)
-				break
+	for _, e := range drawable {
+		f, _ := e.get("fill")
+		if !isHex6(f) || plate != nil && !strings.EqualFold(f, plate.Hex) && !plate.Allows(f) {
+			if plate != nil {
+				add(designFinding("colours", e.line, "fill %q on <%s>; this plate takes %s", f, e.tag, strings.Join(plate.ToneHexes(), " or ")))
+			} else {
+				add(designFinding("colours", e.line, "fill %q on <%s>", f, e.tag))
 			}
 		}
 	}
-	for _, e := range drawable {
-		f, _ := e.get("fill")
-		switch {
-		case !isHex6(f) && plate == nil:
-			add(designFinding("colours", e.line, "fill %q on <%s>", f, e.tag))
-		case plate == nil, strings.EqualFold(f, plate.Hex), isHex6(f) && strings.EqualFold(f, tone):
-		case isHex6(f) && plate.Allows(f):
-			add(designFinding("colours", e.line, "fill %q on <%s>; this icon's tone is %s: one tone per icon", f, e.tag, tone))
-		default:
-			add(designFinding("colours", e.line, "fill %q on <%s>; this plate takes %s", f, e.tag, strings.Join(plate.ToneHexes(), " or ")))
+	// the tones the shapes after the plate use: one, the icon's tone (a
+	// plate may allow several; an icon uses one of them — rule oneTone)
+	var used []string
+	for _, e := range drawable[1:] {
+		if f, _ := e.get("fill"); plate != nil && plate.Allows(f) && !slices.Contains(used, strings.ToUpper(f)) {
+			used = append(used, strings.ToUpper(f))
 		}
+	}
+	slices.Sort(used)
+	if plate != nil && len(used) == 0 {
+		add(designFinding("tone", 0, "no shape in a tone this plate allows"))
+	}
+	if len(used) > 1 {
+		add(designFinding("oneTone", 0, "tones %s in one icon", strings.Join(used, " and ")))
+	}
+	tone := ""
+	if len(used) > 0 {
+		tone = used[0]
 	}
 	isTone := func(e *del) bool {
 		f, _ := e.get("fill")
-		return plate != nil && tone != "" && strings.EqualFold(f, tone)
-	}
-	if plate != nil && !slices.ContainsFunc(drawable[1:], isTone) {
-		add(designFinding("tone", 0, "no shape in the tone"))
+		return plate != nil && plate.Allows(f)
 	}
 	lo, hi := p.Grid.SafeArea.Min, p.Grid.SafeArea.Max
 	var toneBoxes []box

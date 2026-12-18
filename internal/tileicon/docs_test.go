@@ -65,6 +65,13 @@ var docExamples = []struct{ dir, title, steps string }{
 const briefExample = "builtin-tiles/s3-archiver"
 
 func toneName(hex string) string {
+	for _, p := range Design.Plates {
+		for _, t := range p.Tones {
+			if t.Token != "" && strings.EqualFold(t.Hex, hex) {
+				return t.Token
+			}
+		}
+	}
 	for name, v := range Design.Tones {
 		if strings.EqualFold(v, hex) {
 			return name
@@ -159,7 +166,7 @@ func iconDocData(t *testing.T) map[string]any {
 		"MaxDrawable": Design.Limits.MaxDrawable, "MaxBytes": Design.Limits.MaxBytes,
 		"CoverMin": coverageMinPct, "CoverMax": coverageMaxPct, "DistinctAny": distinctAny, "DistinctSame": distinctSame,
 		"FallbackPlate": Design.Fallback.Plate, "Plates": plates, "Questions": qs, "Pairs": strings.Join(pairs, " "),
-		"Examples": ex, "BriefExample": shippedExample(t, briefExample, "", ""),
+		"Examples": ex, "BriefExample": shippedExample(t, briefExample, "", ""), "ToneQuestions": Design.ToneQuestions,
 	}
 }
 

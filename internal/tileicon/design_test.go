@@ -326,9 +326,12 @@ func TestDesignNumbersInTheProfile(t *testing.T) {
 			t.Errorf("plate %+v", p)
 		}
 		for _, tn := range p.Tones {
-			if !tones[strings.ToUpper(tn.Hex)] || strings.EqualFold(tn.Hex, p.Hex) {
+			if len(tones) > 0 && !tones[strings.ToUpper(tn.Hex)] || !isHex6(tn.Hex) || strings.EqualFold(tn.Hex, p.Hex) {
 				t.Errorf("plate %s's tone %s is none of the profile's tones", p.Token, tn.Hex)
 			}
+		}
+		if pair, ok := Design.Pairs[p.Hex]; Design.Pairs != nil && (!ok || !slices.Equal(pair, p.ToneHexes())) {
+			t.Errorf("plate %s: pairs say %v, its tones %v", p.Token, pair, p.ToneHexes())
 		}
 		seen[p.Token] = true
 	}
@@ -442,8 +445,8 @@ func TestConcurrentFallbacksAndLooks(t *testing.T) {
 }
 
 // TestDesignPlateWithTwoTones: a plate may allow more than one pictogram
-// tone; an icon uses exactly one of them — the other is a colours finding
-// in that icon, and a tone another plate allows is one on this plate. The
+// tone; an icon uses exactly one of them — both in one icon is rule
+// oneTone, and a tone only another plate allows is a colours finding. The
 // profile under test gives its first plate a second tone (the second
 // plate's): the rules read the plates' lists, whatever they hold.
 func TestDesignPlateWithTwoTones(t *testing.T) {
@@ -484,7 +487,7 @@ func TestDesignPlateWithTwoTones(t *testing.T) {
 	}{
 		{[]string{first, first}, "", first},
 		{[]string{second, second}, "", second},
-		{[]string{second, first}, "colours span", second}, // the first tone wins; the other's part is no part of the pictogram
+		{[]string{second, first}, "oneTone", minHex(first, second)},
 		{[]string{other, first}, "colours", first},
 		{[]string{other, other}, "colours tone", ""}, // one finding for the two shapes: one line, one fill
 	} {
@@ -503,4 +506,11 @@ func TestDesignPlateWithTwoTones(t *testing.T) {
 	if l == nil || l1 == nil || l.Mask != l1.Mask || l.Tone != l1.Tone || l.Tone == 0 {
 		t.Fatalf("looks %+v %+v", l, l1)
 	}
+}
+
+func minHex(a, b string) string {
+	if strings.ToUpper(a) < strings.ToUpper(b) {
+		return strings.ToUpper(a)
+	}
+	return strings.ToUpper(b)
 }
