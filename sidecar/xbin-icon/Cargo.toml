@@ -1,0 +1,25 @@
+[package]
+name = "xbin-icon"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.91"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "xbind's tile icon renderer (D368): resvg compiled to WebAssembly, run inside xbind by wazero; SVG bytes in, RGBA pixels out, no imports"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+resvg = { version = "=0.51.0", default-features = false }
+
+# The .wasm is committed (internal/tileicon/xbin-icon.wasm) and rebuilt by
+# hack/build-xbin-icon.sh --verify, which must reproduce it byte for byte:
+# nothing here may depend on the machine that builds it.
+[profile.release]
+panic = "abort"
+opt-level = "s"
+codegen-units = 1
+lto = true
+debug = "none"
+strip = true

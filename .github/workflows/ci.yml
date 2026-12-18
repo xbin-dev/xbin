@@ -43,6 +43,10 @@ jobs:
           # the app tunnel's iroh sidecar (sidecar/xbin-iroh, D204): cargo
           # fmt, clippy and test in its pinned builder image (docker)
           - { name: sidecar-check, run: make sidecar-check, cache: sidecar }
+          # the tile icon renderer (sidecar/xbin-icon, D368): cargo fmt,
+          # clippy and test, then a rebuild that must be the committed
+          # WebAssembly module byte for byte (docker)
+          - { name: icon-check, run: make icon-check, cache: sidecar }
           - { name: integration 1/4, run: make integration SHARD=1/4, cache: integration, helpers: true, integration: true }
           - { name: integration 2/4, run: make integration SHARD=2/4, cache: integration, helpers: true, integration: true }
           - { name: integration 3/4, run: make integration SHARD=3/4, cache: integration, helpers: true, integration: true }

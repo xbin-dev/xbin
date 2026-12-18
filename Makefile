@@ -2,7 +2,7 @@
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check gocryptfs-patch-test vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh
+.PHONY: guards sealed dev dev-noauth dev-plaintext rootfs fuse-overlayfs gocryptfs homes-check gocryptfs-patch-test vm-assets helpers helpers-build helpers-publish integration-deps large-files build test integration vet fmt-check fmt vendor dev-reset website website-guard website-check agent-ui-check website-og website-chart website-images check js-check native-check swift-test swift-stubcheck app-check theme-check tile-check shellcheck actionlint pins pins-offline hooks release vulncheck sidecar-check xbin-iroh icon-wasm icon-check
 
 # Dev runs ISOLATED (per-component namespaces + overlay rootfs + egress relay):
 # the sandbox network/fs model is different enough from unsandboxed that dev must
@@ -93,6 +93,20 @@ DEV_IROH = $(if $(wildcard $(XBIN_IROH)),XBIN_IROH=$(XBIN_IROH))
 # cold); CI runs it as a job of its own.
 sidecar-check:
 	@./hack/build-xbin-iroh.sh --test
+
+# The tile icon renderer (D368, sidecar/xbin-icon): resvg compiled to
+# WebAssembly, which xbind runs under wazero. Its module is committed
+# (internal/tileicon/xbin-icon.wasm.gz), so nothing else here needs docker
+# or Rust. icon-wasm rebuilds it after a change to the crate (commit both
+# files it writes); icon-check runs the crate's fmt, clippy and tests and
+# then rebuilds it, failing unless the build is the committed module byte
+# for byte. Not in `check` (docker); CI runs icon-check as a job, `make
+# release` the rebuild and cargo deny.
+icon-wasm:
+	@./hack/build-xbin-icon.sh
+icon-check:
+	@./hack/build-xbin-icon.sh --test
+	@./hack/build-xbin-icon.sh --verify
 
 # VM sandboxes (plans/vm-sandbox.md, D89): the pinned Firecracker release, the
 # guest kernel (6.18 LTS on Firecracker's CI config + hack/vmkernel/xbin.config)

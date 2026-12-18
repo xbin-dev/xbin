@@ -1,0 +1,10 @@
+xbin-icon — xbind's tile icon renderer (D368)
+Copyright the xbin authors. Licensed under MIT OR Apache-2.0 (see the
+repository's LICENSE-MIT and LICENSE-APACHE).
+
+It links resvg, usvg and tiny-skia (https://github.com/linebender/resvg,
+https://github.com/linebender/tiny-skia; Apache-2.0 OR MIT, BSD-3-Clause
+for parts of tiny-skia derived from Skia) and the crates listed in
+Cargo.lock, each under its own licence; deny.toml admits permissive
+licences only. The compiled module, internal/tileicon/xbin-icon.wasm.gz,
+is built from this crate by hack/build-xbin-icon.sh.
