@@ -589,7 +589,9 @@ and the connector serves it **only on that session's model**:
 
 That is what makes an org's model rule hold for a workspace agent: the
 model its tiles' data is judged against at the delegate gate is the model
-the conversation's text is really sent to. `GET /llm/v1/models` lists, for
+the conversation's text is really sent to — an analysis of the
+conversation (Diagnose context's Why and Summarise, D365) included: its
+calls run under the conversation's session too. `GET /llm/v1/models` lists, for
 such a caller, the session's model.
 
 ## Using it from a tile

@@ -217,7 +217,9 @@ const PASSES = {
   traceAgtt: { on: ['plain', 'light'] },
   traceAnalyse: { on: ['plain', 'light'] }, // D356: the analyst on the seeded apps/agent (fakeopenai), the real kit in its debug page
   traceAnalyseTile: { on: ['xbinreal', 'xbinreallight'] }, // D356 stage B: the analyst on a tile agent session (xbin Agent's real program on fakeopenai), the real kit through xbind's host
-  traceWs: { on: ['plain', 'light'] }, // D355: the workspace agent's dock: its ⋯, the page's ask, the overlay (the delegation faked) // D355: the agent template's own debug page and its entries (apps/agent on fakeopenai) // D355: what opens the context debugger in a tile's window (the scripted agent, a sub-agent of xbin Agent on fakeopenai: unisolated)
+  traceWs: { on: ['plain', 'light', 'iso'], parts: { iso: ['why'] }, skips: Object.fromEntries(['plain', 'light'].map((p) => [p, [
+    /ask why on a workspace conversation: no sandboxes/, // [why] on iso: the real workspace agent is a partition (D365)
+  ]])) }, // D355: the workspace agent's dock: its ⋯, the page's ask, the overlay (the delegation faked) // D355: the agent template's own debug page and its entries (apps/agent on fakeopenai) // D355: what opens the context debugger in a tile's window (the scripted agent, a sub-agent of xbin Agent on fakeopenai: unisolated)
   agentJobs: { on: ['plain'] }, // D346: scheduled jobs — the start page's table, Run now, a proposal's card and Enable, the Scheduled tab, a job's view, both settings sections (the scripted agent: unisolated)
   importMoved: { on: ['plain', 'light'] }, // D297: a repository that moved, real backend (gitremote.js rename/take)
   bootIndicator: {}, // D298: the boot indicator (dark and light inside the pass)

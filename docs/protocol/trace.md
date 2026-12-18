@@ -1129,6 +1129,16 @@ ranges — by the rules below.
 - **An analysis is a trajectory too**: its own run (`AnalysisSummary.run`)
   opens in the debugger for its asker, and no read of its target lists it.
   (On xbind's transport its hidden session is kept nowhere: `run` is ''.)
+- **A workspace agent's conversation** (D365): an analysis of it is that
+  conversation's text going to a model, so its model calls are the
+  conversation's — under its agent session at the LLM connector
+  ([llm.md](/docs/llm.md) §Workspace agents), on its model alone
+  (`offer.models` is that one model; `analyse` naming another answers
+  `bad_request`). A session held off its model, or an agent whose switch
+  is off, starts none (`forbidden`, in their words); a session xbind
+  forgot is opened again first, as the conversation's next turn would. A
+  call the connector refuses ends the analysis (`error`) with its reason
+  and to start it again.
 
 #### Analyses on xbind's transport
 

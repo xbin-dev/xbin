@@ -20,6 +20,8 @@
 // from what this instance's llm slot offers (default: the conversation's
 // own), and its calls are this backend's — metered to the person it acts
 // for (a partition's, the workspace agent's), like every conversation's.
+// In the workspace agent they are the conversation's own: under its
+// session, on its model alone (ws_analyses.go, D365).
 package main
 
 import (
@@ -457,6 +459,8 @@ func (s *traceSource) callCount(ctx context.Context) int {
 
 // analysisModels is the conversation's own model and the models an analysis
 // may use: what this instance's llm slot lists, the conversation's first.
+// In workspace mode its own alone (D365): its text goes where its
+// connection says, and its session's calls only to its model.
 func analysisModels(ctx context.Context, db *DB, root int64) (string, []string) {
 	cfg, _ := db.runConfig(root)
 	def := modelFor(ctx, cfg, "general") // what the conversation's next call would ask for
@@ -464,7 +468,7 @@ func analysisModels(ctx context.Context, db *DB, root int64) (string, []string) 
 	if def != "" {
 		models = append(models, def)
 	}
-	if agent != nil && !agent.noGateway {
+	if agent != nil && !agent.noGateway && !wsMode() {
 		for _, m := range modelCatalog(ctx).Models {
 			ref := orStr(m.Ref, m.ID)
 			if ref != "" && !hasStr(models, ref) && len(models) < analysisModelMax {
@@ -541,6 +545,9 @@ func analysisStart(r *http.Request, db *DB, root int64, raw json.RawMessage, hos
 	}
 	def, models := analysisModels(ctx, db, root)
 	a.Model = orStr(strings.TrimSpace(q.Model), def)
+	if wsMode() && def != "" && a.Model != def {
+		return nil, traceRefuse("bad_request", "an analysis of this conversation runs on its own model, %s: where its text may go is decided by that conversation's connection", def)
+	}
 	if a.Model == "" || (!hasStr(models, a.Model) && a.Model != def) {
 		return nil, traceRefuse("bad_request", "model %q is not one this instance offers an analysis (%s)", clip(a.Model, 80), strings.Join(models, ", "))
 	}
@@ -550,6 +557,11 @@ func analysisStart(r *http.Request, db *DB, root int64, raw json.RawMessage, hos
 	}
 	if k := db.analysesRunning(`a.root_id=?`, root); k >= analysisPerTraj {
 		return nil, traceRefuse("too_large", "%d analyses of this conversation are running (at most %d at once): wait for one, or stop it", k, analysisPerTraj)
+	}
+	if wsMode() { // its calls run under the conversation's session: a live one, before anything starts (ws_analyses.go, D365)
+		if terr := wsAnalysisReady(ctx, root); terr != nil {
+			return nil, terr
+		}
 	}
 	cfg := analystConfig(a, n)
 	sys := analystSystemWhy(a.Nonce)
@@ -585,9 +597,18 @@ func analysisStart(r *http.Request, db *DB, root int64, raw json.RawMessage, hos
 // analystConfig is an analysis run's config: the instance's settings for
 // models and limits, the analyst's binding, nothing else of a conversation's
 // (no sandbox, coding agent, MCP, subagents, approvals, optional features).
+// In workspace mode every tier is the analysis's model, as a workspace
+// conversation's are (wsConfig: one model for everything): the session it
+// runs under serves that model alone (D365), so a call on the instance's
+// summarising or coding tier — the analyst compacting its own context —
+// would be refused and end a long analysis.
 func analystConfig(a *analysisRow, n int) Config {
 	cfg := parseConfig(agent.db.getSetting("config"))
 	cfg.Class, cfg.Toolset, cfg.Pick = analystClass, "private", a.Model
+	if wsMode() {
+		cfg.Model = a.Model
+		cfg.Models = ModelTiers{General: a.Model, Code: a.Model, Memory: a.Model, VLM: a.Model}
+	}
 	cfg.Analysis = &AnalysisBinding{ID: a.ID, Of: a.Root, Kind: a.Kind, Call: a.ReqCall, Windows: a.Budget.Windows}
 	cfg.MaxTurnSteps = analystRootSteps
 	cfg.Subagents, cfg.Approve, cfg.Channel = false, false, false
