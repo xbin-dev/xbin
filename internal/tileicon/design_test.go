@@ -1,0 +1,363 @@
+package tileicon
+
+import (
+	"bufio"
+	"image"
+	"image/draw"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// The designer's test set (testdata/design, copied as delivered): the 25
+// icons of "Section plates", the 18 bad cases, the reference linter's
+// results on both (lint-results.txt) and the fallback's six examples.
+
+const designDir = "testdata/design"
+
+func readDesign(t testing.TB, rel string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(designDir, rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func svgsIn(t testing.TB, dir string) []string {
+	t.Helper()
+	ents, err := os.ReadDir(filepath.Join(designDir, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), ".svg") {
+			out = append(out, strings.TrimSuffix(e.Name(), ".svg"))
+		}
+	}
+	return out
+}
+
+// lintResults is lint-results.txt: per section (the command), per file,
+// its rules in order ("ok" files map to nil) and the closest neighbour of
+// an ok file with its distance.
+type lintResult struct {
+	rules   []string
+	closest string
+	at      int
+}
+
+func lintResults(t testing.TB) map[string]map[string]*lintResult {
+	t.Helper()
+	out := map[string]map[string]*lintResult{}
+	var sec string
+	okRe := regexp.MustCompile(`^ok   (\S+)\.svg on \S+(?:, closest (\S+) at (\d+) px)?$`)
+	failRe := regexp.MustCompile(`^FAIL (\S+)\.svg \[(\w+)\]`)
+	sc := bufio.NewScanner(strings.NewReader(string(readDesign(t, "lint-results.txt"))))
+	for sc.Scan() {
+		l := sc.Text()
+		switch {
+		case strings.HasPrefix(l, "# "):
+			sec = l
+			out[sec] = map[string]*lintResult{}
+		case okRe.MatchString(l):
+			m := okRe.FindStringSubmatch(l)
+			n, _ := strconv.Atoi(m[3])
+			out[sec][m[1]] = &lintResult{closest: m[2], at: n}
+		case failRe.MatchString(l):
+			m := failRe.FindStringSubmatch(l)
+			r := out[sec][m[1]]
+			if r == nil {
+				r = &lintResult{}
+				out[sec][m[1]] = r
+			}
+			r.rules = append(r.rules, m[2])
+		}
+	}
+	if len(out) != 3 {
+		t.Fatalf("lint-results.txt: %d sections, want 3", len(out))
+	}
+	return out
+}
+
+func section(t testing.TB, all map[string]map[string]*lintResult, prefix string) map[string]*lintResult {
+	t.Helper()
+	for k, v := range all {
+		if strings.HasPrefix(k, prefix) {
+			return v
+		}
+	}
+	t.Fatalf("lint-results.txt has no section %q", prefix)
+	return nil
+}
+
+// designSvc is one service for the design tests: the 25 icons are drawn
+// once.
+var designSvc = sync.OnceValue(func() *Service { return NewService(nil) })
+
+// lookOfFile draws an icon file as a tile's would be and answers its
+// state, its design findings (no neighbour) and its look.
+func lookOfFile(t testing.TB, name string, data []byte) (State, []DesignFinding, *Look) {
+	t.Helper()
+	icon, st := designSvc().Make(Key{Tile: "t/" + name}, mem(map[string][]byte{SVGName: data}), Day)
+	if icon == nil {
+		t.Fatalf("%s: not drawn: %s", name, st.Problem)
+	}
+	return st, DesignFindings(st, icon), icon.Look
+}
+
+func goodLooks(t testing.TB) map[string]*Look {
+	t.Helper()
+	out := map[string]*Look{}
+	for _, n := range svgsIn(t, "icons") {
+		_, fs, l := lookOfFile(t, n, readDesign(t, "icons/"+n+".svg"))
+		if len(fs) != 0 {
+			t.Fatalf("%s: %v", n, fs)
+		}
+		if l == nil {
+			t.Fatalf("%s: no look", n)
+		}
+		out[n] = l
+	}
+	return out
+}
+
+func neighboursBut(looks map[string]*Look, me string) []Neighbour {
+	var out []Neighbour
+	for _, n := range slices.Sorted(func(yield func(string) bool) {
+		for k := range looks {
+			if !yield(k) {
+				return
+			}
+		}
+	}) {
+		if n != me {
+			out = append(out, Neighbour{Tile: n, Look: looks[n]})
+		}
+	}
+	return out
+}
+
+// TestDesignGoodIcons: the 25 icons pass every rule, static and drawn,
+// each against the other 24 as its neighbours — the reference's verdict
+// on each. (The distances are xbind's drawing's, not the reference
+// renderer's: they differ by a few pixels, see lookOf.)
+func TestDesignGoodIcons(t *testing.T) {
+	want := section(t, lintResults(t), "# python3 tools/lint.py icons")
+	looks := goodLooks(t)
+	if len(looks) != 25 || len(want) != 25 {
+		t.Fatalf("%d icons, %d results", len(looks), len(want))
+	}
+	for n, l := range looks {
+		if w := want[n]; w == nil || w.rules != nil {
+			t.Fatalf("%s: the reference has %+v", n, w)
+		}
+		near, f := Distinct(l, neighboursBut(looks, n))
+		if f != nil {
+			t.Errorf("%s: %v", n, *f)
+		}
+		if len(near) != 24 || near[0].Pixels > near[1].Pixels {
+			t.Errorf("%s: neighbours %v", n, near)
+		}
+	}
+}
+
+// TestDesignBadCases: each bad case fails exactly the rules the reference
+// finds, in its order — distinct against the 25 as the installed set.
+func TestDesignBadCases(t *testing.T) {
+	want := section(t, lintResults(t), "# python3 tools/lint.py --against icons lint-cases")
+	looks := goodLooks(t)
+	cases := svgsIn(t, "lint-cases")
+	if len(cases) != 18 {
+		t.Fatalf("%d cases", len(cases))
+	}
+	for _, n := range cases {
+		_, fs, l := lookOfFile(t, n, readDesign(t, "lint-cases/"+n+".svg"))
+		if l != nil {
+			if _, f := Distinct(l, neighboursBut(looks, "")); f != nil {
+				fs = append(fs, *f)
+			}
+		}
+		var got []string
+		for _, f := range fs {
+			got = append(got, f.Rule)
+			if f.Msg != Design.message(f.Rule) || f.Msg == f.Rule {
+				t.Errorf("%s: %s's message is %q", n, f.Rule, f.Msg)
+			}
+		}
+		if w := want[n]; w == nil || !slices.Equal(got, w.rules) {
+			t.Errorf("%s: %v; the reference: %+v\n%v", n, got, w, fs)
+		}
+		if own := strings.TrimPrefix(n, "bad-"); !slices.Contains(got, strings.Split(own, "-")[len(strings.Split(own, "-"))-1]) {
+			t.Errorf("%s fails %v, not its own rule", n, got)
+		}
+	}
+}
+
+// TestDesignFallbackIsNoIconFile: the fallback's own picture fails rule
+// plate (its grey is none of the six), as the reference says.
+func TestDesignFallbackIsNoIconFile(t *testing.T) {
+	want := section(t, lintResults(t), "# python3 tools/lint.py --no-render fallback-examples")
+	for _, n := range svgsIn(t, "fallback") {
+		fs, plate := LintDesign(readDesign(t, "fallback/"+n+".svg"))
+		var got []string
+		for _, f := range fs {
+			got = append(got, f.Rule)
+		}
+		if !slices.Equal(got, want[n].rules) || plate != "" {
+			t.Errorf("%s: %v (plate %q); the reference: %v", n, got, plate, want[n].rules)
+		}
+	}
+}
+
+// TestDesignStaticWords: where the reference linter and the profile's
+// words differ, the words (designlint.go's header), and the parse rules
+// of rule xml that Go's decoder doesn't hold by itself.
+func TestDesignStaticWords(t *testing.T) {
+	const head = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">`
+	const body = `<path d="M4 20H10V28H4ZM12 12H18V28H12ZM20 4H26V28H20Z" fill="#FFFFFF"/></svg>`
+	plate := `<rect width="32" height="32" fill="#3350FF"/>`
+	if fs, p := LintDesign([]byte(head + plate + body)); len(fs) != 0 || p != "#3350FF" {
+		t.Fatalf("the base: %v %q", fs, p)
+	}
+	for _, c := range []struct{ in, rules string }{
+		{`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 32 32">` + plate + body, "root"},
+		{head + `<g xmlns="http://www.w3.org/2000/svg">` + plate + `</g>` + body, "attributes"},
+		{head + `<rect width="32.0" height="32" fill="#3350FF"/>` + body, "plate numbers"},
+		{head + `<rect width=" 32" height="32" fill="#3350FF"/>` + body, "plate numbers"},
+		{head + `<path d="M0 0H32V32H0Z" fill="#3350FF"/>` + body, "plate"},
+		{head + `<path d="M0 0h32v32H0Z" fill="#3350FF"/>` + body, "plate path"},
+		{head + `<polygon points="0 0 32 0 32 32 0 12" fill="#3350FF"/>` + body, "plate slants"},
+		{head + plate + `<![CDATA[ ]]>` + body, "xml"},
+		{`<?xml version="1.0"?>` + head + plate + body, ""},
+		{" " + `<?xml version="1.0"?>` + head + plate + body, "xml"},
+		{head + plate + `<?pi x?>` + body, "xml"},
+		{head + plate + body + `<svg/>`, "xml"},
+		{head + `<rect width="32" width="32" height="32" fill="#3350FF"/>` + body, "xml"},
+		{head + plate + `<!-- x -->` + body, "xml"},
+		{head + plate + `x` + body, "xml"},
+		{head + plate + `<path d="M4 20H10V28H4ZM12 12H18V28H12ZM20 4H26V28H20Z" fill="white"/></svg>`, "colours tone"},
+		{head + plate + `<path d="M4 20H10V28H4ZM12 12H18V28H12ZM20 4H26V28H20Z" fill="#fff"/></svg>`, "colours tone"},
+		{head + plate + `<path d="M4 20H10V28H4ZM12 12H18V28H12ZM20 4H26V28H20Z" fill="#ffffff"/></svg>`, ""},
+		{head + plate + `<path d="M4 20H10V28H4ZM12 12H18V28H12ZM20 4H26V28H20Z" fill="#FFFFFF" fill-rule="evenodd"/></svg>`, "attributes"},
+		{head + plate + `<path d="M4 4L28 4L28 28Z M10 10" fill="#FFFFFF"/></svg>`, "minFeature"},
+		{head + plate + `<path d="M4 4H28V28H4Z L6 6" fill="#FFFFFF"/></svg>`, "path"},
+		{head + plate + `<path d="M4 14H28V18H4Z" fill="#FFFFFF"/></svg>`, "coverage"},
+	} {
+		fs, _ := LintDesign([]byte(c.in))
+		var got []string
+		for _, f := range fs {
+			got = append(got, f.Rule)
+		}
+		if c.rules == "coverage" { // a static pass: the drawing decides
+			_, fs2, _ := lookOfFile(t, "words", []byte(c.in))
+			got = got[:0]
+			for _, f := range fs2 {
+				got = append(got, f.Rule)
+			}
+		}
+		if strings.Join(got, " ") != c.rules {
+			t.Errorf("%.120s\n  rules %v, want %q\n  %v", c.in, got, c.rules, fs)
+		}
+	}
+}
+
+// TestDesignLines: a finding names the line of the element it is about.
+func TestDesignLines(t *testing.T) {
+	in := "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\">\n<rect width=\"32\" height=\"32\" fill=\"#3350FF\"/>\n" +
+		"<path d=\"M4 20H10V28H4ZM12 12H18V28H12ZM20 4H26V28H20Z\" fill=\"#FFFFFF\"/>\n<path d=\"M4 4L10 28L4 28Z\" fill=\"#FFFFFF\"/>\n</svg>\n"
+	fs, _ := LintDesign([]byte(in))
+	if len(fs) != 1 || fs[0].Rule != "slants" || fs[0].Line != 4 || fs[0].Detail != "edge (4, 4) to (10, 28)" {
+		t.Fatalf("%+v", fs)
+	}
+	if !strings.Contains(fs[0].String(), "(line 4)") || !strings.Contains(fs[0].String(), fs[0].Msg) {
+		t.Fatal(fs[0].String())
+	}
+}
+
+// TestDesignNumbersInTheProfile: the render checks' numbers, which the
+// profile states only in words, are the ones xbind applies; and the
+// limits xbind reads from the profile are the designer's.
+func TestDesignNumbersInTheProfile(t *testing.T) {
+	words := map[string][]string{}
+	for _, r := range Design.RenderChecks {
+		words[r.ID] = append(words[r.ID], r.Check)
+	}
+	for id, want := range map[string][]string{
+		"coverage":   {strconv.Itoa(coverageSide) + " x " + strconv.Itoa(coverageSide) + " px", strconv.Itoa(coverageMinPct) + "% to " + strconv.Itoa(coverageMaxPct) + "%"},
+		"distinct":   {strconv.Itoa(maskSide) + " x " + strconv.Itoa(maskSide) + " px", "at least " + strconv.Itoa(distinctAny) + " pixels", "at least " + strconv.Itoa(distinctSame) + " for an icon on the same plate"},
+		"notALetter": {strconv.Itoa(maskSide) + " px mask", "at least " + strconv.Itoa(letterAtLeast) + " pixels"},
+	} {
+		for _, w := range want {
+			if len(words[id]) != 1 || !strings.Contains(words[id][0], w) {
+				t.Errorf("%s: %q does not say %q", id, words[id], w)
+			}
+		}
+	}
+	if Design.Name != "Section plates" || Design.Version != 1 || Design.Limits.MaxBytes != 2048 || Design.Limits.MaxDrawable != 16 ||
+		Design.Grid.ViewBox != "0 0 32 32" || Design.Grid.SafeArea.Min != 4 || Design.Grid.SafeArea.Max != 28 || len(Design.Plates) != 6 {
+		t.Fatalf("%+v", Design)
+	}
+	if len(Design.Rules) != 14 || len(Design.RenderChecks) != 3 {
+		t.Fatalf("%d rules, %d render checks", len(Design.Rules), len(Design.RenderChecks))
+	}
+}
+
+// TestFallbackExamples: xbind's fallback is the designer's, byte for byte,
+// for the six examples, and picks the character fallback.md's table says.
+func TestFallbackExamples(t *testing.T) {
+	for slug, title := range map[string]string{
+		"habit-tracker": "Habit tracker", "3d-printer-queue": "3D printer queue", "emoji-team-calendar": "\U0001F4C5 Team calendar",
+		"orsted-wind-log": "Ørsted wind log", "nikki-diary": "日記 diary", "empty-title": "",
+	} {
+		if got, want := FallbackSVG(FallbackChar(title)), readDesign(t, "fallback/"+slug+".svg"); string(got) != string(want) {
+			t.Errorf("%s: %s\nwant %s", slug, got, want)
+		}
+	}
+	for title, want := range map[string]string{
+		"Habit tracker": "H", "3D printer queue": "3", "📅 Team calendar": "T", "Ørsted wind log": "O", "Élan": "E",
+		"日記 diary": "D", "Ωmega tool": "T", "日記, Дневник": "?", "": "?", "   ": "?",
+		"ﬁles": "F", "ǆungla": "D", "Ⅻ tables": "X", "①st": "1", "ａｐｐ": "A", "ß": "S", "łódź": "L", "-x": "X", "x-ray": "X", "_9": "9",
+	} {
+		if got := FallbackChar(title); got != want {
+			t.Errorf("FallbackChar(%q) = %q, want %q", title, got, want)
+		}
+	}
+	if FallbackTag("H") == FallbackTag("A") || FallbackTag("H") != FallbackTag("H") {
+		t.Fatal("tags")
+	}
+}
+
+// TestGlyphMasksAreTheDrawing: notALetter's glyph masks, read from the
+// alphabet's path data, are xbind's drawing of the fallback as the render
+// checks read a drawing.
+func TestGlyphMasksAreTheDrawing(t *testing.T) {
+	gm := glyphMasks()
+	if len(gm) != 37 {
+		t.Fatalf("%d glyphs", len(gm))
+	}
+	pc, tc := rgbOf(Design.Fallback.Plate), rgbOf(Design.Fallback.Tone)
+	for c, m := range gm {
+		icon, _, p := designSvc().Fallback(c, Day)
+		if p != nil {
+			t.Fatal(p)
+		}
+		drawn := decode(t, icon.PNG[lookSide])
+		rgba, ok := drawn.(*image.RGBA)
+		if !ok {
+			rgba = image.NewRGBA(drawn.Bounds())
+			draw.Draw(rgba, rgba.Bounds(), drawn, image.Point{}, draw.Src)
+		}
+		var got Mask
+		read(rgba, maskSide, pc, tc, func(x, y int) { got.set(x, y) })
+		if got != m {
+			t.Errorf("%s: drawn\n%s\nread from its path\n%s", c, got, m)
+		}
+	}
+}

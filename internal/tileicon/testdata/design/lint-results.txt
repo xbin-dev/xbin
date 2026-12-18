@@ -1,0 +1,91 @@
+# python3 tools/lint.py icons
+ok   admin.svg on yellow, closest agent at 48 px
+ok   agent-messaging-bridge.svg on cyan, closest calendar at 40 px
+ok   agent.svg on magenta, closest llm-gw at 40 px
+ok   apidocs.svg on cobalt, closest welcome at 49 px
+ok   calendar.svg on violet, closest agent-messaging-bridge at 40 px
+ok   chat.svg on magenta, closest email at 47 px
+ok   coding-sandbox.svg on green, closest s3-archiver at 43 px
+ok   counter-go.svg on violet, closest invoices at 58 px
+ok   crm.svg on violet, closest s3-archiver at 44 px
+ok   egress-approver.svg on yellow, closest llm-gw at 38 px
+ok   email.svg on violet, closest agent-messaging-bridge at 46 px
+ok   invoices.svg on violet, closest egress-approver at 40 px
+ok   llm-gw.svg on magenta, closest agent at 40 px
+ok   manager.svg on cobalt, closest apidocs at 63 px
+ok   mcp-server.svg on magenta, closest agent at 45 px
+ok   netrouter.svg on cyan, closest egress-approver at 42 px
+ok   organisations.svg on yellow, closest s3-archiver at 40 px
+ok   prometheus-viewer.svg on cyan, closest webhooks at 57 px
+ok   s3-archiver.svg on cyan, closest organisations at 40 px
+ok   sandbox-go.svg on green, closest agent-messaging-bridge at 40 px
+ok   sandbox-terminal.svg on green, closest mcp-server at 45 px
+ok   scm-github.svg on green, closest welcome at 38 px
+ok   traefik.svg on cyan, closest organisations at 50 px
+ok   webhooks.svg on cyan, closest netrouter at 53 px
+ok   welcome.svg on cobalt, closest scm-github at 38 px
+smallest pairs at 16 px: egress-approver / llm-gw 38, scm-github / welcome 38, agent-messaging-bridge / calendar 40
+25 of 25 pass
+
+# python3 tools/lint.py --against icons lint-cases
+FAIL bad-attributes.svg [attributes] ['stroke', 'stroke-width'] on <path>
+       Remove the attribute it names: shapes take only their geometry and a fill, with no strokes, styles, classes or transforms.
+FAIL bad-colours.svg [colours] fill '#DB0072' on <rect>; this plate takes #0B0C12
+       Fill every shape with the plate's colour or its paired tone (paper on cobalt, magenta, violet; ink on green, yellow, cyan) and nothing else.
+FAIL bad-coverage.svg [coverage] the pictogram covers 56% of the plate
+       Make the pictogram heavier (under 15%) or lighter (over 55%): it should hold its own on the plate without swallowing it.
+FAIL bad-distinct.svg [distinct] 3 pixels from prometheus-viewer.svg, needs 40
+       Change the silhouette, not the colour: it is too close at 16 px to the icon this check names.
+FAIL bad-elements.svg [elements] <text>
+       Use only g, rect, circle, ellipse, polygon and path; letters are drawn as shapes, never as text.
+FAIL bad-minFeature.svg [minFeature] <path> part 4..28 x 26..28 is 24 x 2, needs 4
+       Thicken the part it names: pictogram parts at least 4 units each way, cuts at least 2, or the part vanishes at 16 px.
+FAIL bad-minFeature.svg [minFeature] <path> part 12..14 x 12..26 is 2 x 14, needs 4
+       Thicken the part it names: pictogram parts at least 4 units each way, cuts at least 2, or the part vanishes at 16 px.
+FAIL bad-minFeature.svg [minFeature] <path> part 20..22 x 4..26 is 2 x 22, needs 4
+       Thicken the part it names: pictogram parts at least 4 units each way, cuts at least 2, or the part vanishes at 16 px.
+FAIL bad-notALetter.svg [notALetter] 0 pixels from the fallback's H
+       Draw a pictogram, not a letter or digit: a lettered plate means a tile with no icon.
+FAIL bad-numbers.svg [numbers] <path> M4 20H10V28H4ZM12 12H18V28H12ZM20 4H25.5V28H20Z
+       Put every coordinate and size on the even grid: whole even numbers from 0 to 32.
+FAIL bad-path.svg [path] <path> M4 20h6v8h-6zM12 12H18V28H12ZM20 4H26V28H20Z
+       Write path data with absolute M, L, H, V and Z only; curves belong in circle or ellipse.
+FAIL bad-plate.svg [plate] the first shape is <rect> filled '#FF7A00'
+       Make the first shape the plate: <rect width="32" height="32" fill="..."/> in one of the six plate colours.
+FAIL bad-polarity-colours.svg [colours] fill '#FFFFFF' on <path>; this plate takes #0B0C12
+       Fill every shape with the plate's colour or its paired tone (paper on cobalt, magenta, violet; ink on green, yellow, cyan) and nothing else.
+FAIL bad-polarity-colours.svg [tone] no shape in the tone
+       Draw the pictogram in the plate's tone; a plate with nothing on it, or only plate-coloured shapes, is not an icon.
+FAIL bad-root.svg [root] viewBox '0 0 24 24', other attributes []
+       Start the file with <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"> and nothing else on it.
+FAIL bad-safeArea.svg [safeArea] <path> spans 2..10 x 20..30
+       Keep the pictogram inside 4..28 on both axes; the 4-unit margin keeps the plate whole and holds the badge.
+FAIL bad-safeArea.svg [span] the pictogram spans 2..26 x 4..30
+       Make the pictogram bigger: let it touch both edges of the safe area (4 and 28) on at least one axis.
+FAIL bad-size.svg [size] 1126 bytes, 19 shapes
+       Make the file smaller: at most 2048 bytes and 16 shapes; merge rectangles into one path.
+FAIL bad-slants.svg [slants] edge (4, 28) to (10, 6)
+       Make every slanted edge 45 degrees or 2:1 (move one end so |dx| = |dy|, |dx| = 2|dy| or |dy| = 2|dx|).
+FAIL bad-span.svg [span] the pictogram spans 10..20 x 12..22
+       Make the pictogram bigger: let it touch both edges of the safe area (4 and 28) on at least one axis.
+FAIL bad-tone.svg [tone] no shape in the tone
+       Draw the pictogram in the plate's tone; a plate with nothing on it, or only plate-coloured shapes, is not an icon.
+FAIL bad-xml.svg [xml] comment
+       Save the icon as plain SVG markup: no comments, DOCTYPE, CDATA or text inside the elements.
+smallest pairs at 16 px: bad-distinct / prometheus-viewer 3, bad-coverage / s3-archiver 42, agent-messaging-bridge / bad-notALetter 48
+0 of 18 pass
+
+# python3 tools/lint.py --no-render fallback-examples/icons (the fallback is not an icon file: rule plate must refuse it)
+FAIL 3d-printer-queue.svg [plate] the first shape is <rect> filled '#666A7E'
+       Make the first shape the plate: <rect width="32" height="32" fill="..."/> in one of the six plate colours.
+FAIL emoji-team-calendar.svg [plate] the first shape is <rect> filled '#666A7E'
+       Make the first shape the plate: <rect width="32" height="32" fill="..."/> in one of the six plate colours.
+FAIL empty-title.svg [plate] the first shape is <rect> filled '#666A7E'
+       Make the first shape the plate: <rect width="32" height="32" fill="..."/> in one of the six plate colours.
+FAIL habit-tracker.svg [plate] the first shape is <rect> filled '#666A7E'
+       Make the first shape the plate: <rect width="32" height="32" fill="..."/> in one of the six plate colours.
+FAIL nikki-diary.svg [plate] the first shape is <rect> filled '#666A7E'
+       Make the first shape the plate: <rect width="32" height="32" fill="..."/> in one of the six plate colours.
+FAIL orsted-wind-log.svg [plate] the first shape is <rect> filled '#666A7E'
+       Make the first shape the plate: <rect width="32" height="32" fill="..."/> in one of the six plate colours.
+0 of 6 pass

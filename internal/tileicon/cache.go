@@ -73,6 +73,9 @@ type State struct {
 	Problem string `json:"problem,omitempty"`
 	// Findings are the SVG lint's (errors and notes).
 	Findings []Finding `json:"findings,omitempty"`
+	// Design are an icon.svg's findings under the design profile's static
+	// rules (D369): advice, never a refusal.
+	Design []DesignFinding `json:"design,omitempty"`
 }
 
 // Has reports a usable icon.
@@ -86,7 +89,10 @@ type Icon struct {
 	key    string // iconKey(Tag, Ground)
 	PNG    map[int][]byte
 	Took   time.Duration // how long making it took
-	bytes  int
+	// Look is what the design profile's render checks read from the
+	// drawing (D369): nil for an SVG that breaks a static rule.
+	Look  *Look
+	bytes int
 }
 
 type ident struct {
@@ -271,6 +277,9 @@ func examine(name string, r io.Reader, size int64) (State, []byte) {
 	var p *Problem
 	if name == SVGName {
 		p, st.Findings = CheckSVG(data)
+		if p == nil {
+			st.Design, _ = LintDesign(data)
+		}
 	} else {
 		_, p = checkPNG(data)
 	}
@@ -432,13 +441,25 @@ func (s *Service) make(name string, data []byte, ground Ground) (icon *Icon, p *
 		master = img
 	}
 	icon = &Icon{File: name, PNG: make(map[int][]byte, len(Sizes))}
+	var drawn *image.RGBA // at lookSide: what the design profile's render checks read
 	for _, n := range Sizes {
-		b, err := encodePNG(resize(master, n))
+		img := resize(master, n)
+		if n == lookSide {
+			drawn = img
+		}
+		b, err := encodePNG(img)
 		if err != nil {
 			return nil, problem(name, "xbind couldn't encode the icon: %v", err), true
 		}
 		icon.PNG[n] = b
 		icon.bytes += len(b)
+	}
+	if name == SVGName {
+		if fs, plate := LintDesign(data); len(fs) == 0 {
+			icon.Look = lookOf(drawn, plate)
+		}
+	} else {
+		icon.Look = lookOf(drawn, nearestPlate(drawn))
 	}
 	icon.Took = time.Since(start)
 	return icon, nil, false
