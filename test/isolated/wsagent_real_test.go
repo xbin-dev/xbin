@@ -644,6 +644,9 @@ func (e *realEnv) writeTable(t *testing.T) {
 	sort.SliceStable(e.rows, func(i, j int) bool {
 		a, _ := strconv.Atoi(strings.TrimRight(e.rows[i].ID, "ab"))
 		b, _ := strconv.Atoi(strings.TrimRight(e.rows[j].ID, "ab"))
+		if a == b {
+			return e.rows[i].ID < e.rows[j].ID // 38a before 38b
+		}
 		return a < b
 	})
 	var b strings.Builder
