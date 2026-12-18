@@ -2,6 +2,7 @@ package tileicon
 
 import (
 	"bufio"
+	"bytes"
 	"image"
 	"image/draw"
 	"os"
@@ -384,5 +385,53 @@ func TestGlyphMasksAreTheDrawing(t *testing.T) {
 		if got != m {
 			t.Errorf("%s: drawn\n%s\nread from its path\n%s", c, got, m)
 		}
+	}
+}
+
+// TestConcurrentFallbacksAndLooks: fallbacks of a few letters and the
+// looks of a few icons asked for from many goroutines at once — one
+// drawing per tag, the same picture to every caller, every look its own
+// icon's. Run under -race -count=20 (heavy lock).
+func TestConcurrentFallbacksAndLooks(t *testing.T) {
+	s := NewService(nil)
+	icons := []string{"agent", "webhooks", "calendar"}
+	want := map[string]*Look{}
+	for _, n := range icons {
+		_, _, l := lookOfFile(t, n, readDesign(t, "icons/"+n+".svg"))
+		want[n] = l
+	}
+	titles := []string{"Habit tracker", "hello", "3D queue", "Ørsted"}
+	var mu sync.Mutex
+	seen := map[string][]byte{}
+	var wg sync.WaitGroup
+	for g := range 16 {
+		wg.Add(1)
+		go func(g int) {
+			defer wg.Done()
+			for i := range 12 {
+				title := titles[(g+i)%len(titles)]
+				icon, c, p := s.Fallback(title, Day)
+				if p != nil || icon == nil || icon.Tag != FallbackTag(c) {
+					t.Errorf("%s: %v", title, p)
+					return
+				}
+				mu.Lock()
+				if prev, ok := seen[c]; ok && !bytes.Equal(prev, icon.PNG[16]) {
+					t.Errorf("%s: two pictures", c)
+				}
+				seen[c] = icon.PNG[16]
+				mu.Unlock()
+				n := icons[(g*5+i)%len(icons)]
+				l, st := s.LookOf(Key{Tile: "apps/" + n}, mem(map[string][]byte{SVGName: readDesign(t, "icons/"+n+".svg")}))
+				if l == nil || l.Mask != want[n].Mask || l.Tone != want[n].Tone || !st.Has() {
+					t.Errorf("%s: look %v", n, l)
+					return
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+	if s.r.renders.Load() > int64(len(titles)-1+len(icons)) { // "hello" and "Habit tracker" share H
+		t.Fatalf("%d renders for %d pictures", s.r.renders.Load(), len(titles)-1+len(icons))
 	}
 }

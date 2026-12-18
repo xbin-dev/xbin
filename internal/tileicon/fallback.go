@@ -69,14 +69,15 @@ func FallbackTag(c string) string {
 	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
-// FallbackName is what an Icon made for a fallback says its file is.
-const FallbackName = "fallback"
-
 // Fallback is the fallback for title on ground, made through the same
 // pipeline and cache as a tile's own icon (it is drawn once per character
 // however many tiles share it), and the character it shows.
 func (s *Service) Fallback(title string, ground Ground) (*Icon, string, *Problem) {
 	c := FallbackChar(title)
-	icon, p := s.makeOnce(FallbackTag(c), ground, SVGName, FallbackSVG(c))
+	tag := FallbackTag(c)
+	if icon := s.held(iconKey(tag, ground)); icon != nil {
+		return icon, c, nil
+	}
+	icon, p := s.makeOnce(tag, ground, SVGName, FallbackSVG(c))
 	return icon, c, p
 }
