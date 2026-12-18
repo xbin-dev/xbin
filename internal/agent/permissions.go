@@ -6,8 +6,9 @@ import (
 
 // A session's permission requests and its "allow for session" rules are the
 // ACP client's (sdk/acp permissions.go): first answer wins, a rule is
-// recorded only when the agent's allow_always option was chosen, and a mode
-// switch (plan approval) is never scoped.
+// recorded only when the agent's allow_always option was chosen, a mode
+// switch (plan approval) is never scoped, and the "always" that records a
+// rule answers the requests it covers that wait (Permissions.Answer).
 type (
 	// PermissionOption is one way to answer a request (ACP: optionId + kind).
 	PermissionOption = acp.PermissionOption

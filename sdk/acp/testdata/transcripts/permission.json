@@ -580,7 +580,11 @@
    "data": {
     "by": "auto",
     "optionId": "always",
-    "pid": "p3"
+    "pid": "p3",
+    "rule": {
+     "kind": "execute",
+     "title": "run ls"
+    }
    }
   },
   {

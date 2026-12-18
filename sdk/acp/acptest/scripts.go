@@ -249,6 +249,10 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		if !f.plan() {
 			return
 		}
+	case strings.HasPrefix(text, "permset"):
+		if !f.permSet(text, mode) {
+			return
+		}
 	case strings.HasPrefix(text, "perm2"):
 		if !f.permPair(mode) {
 			return

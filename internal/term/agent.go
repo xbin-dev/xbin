@@ -885,9 +885,6 @@ func (m *Manager) AgentCancel(id string) error {
 	return m.cancelTurn(s)
 }
 
-// AgentPermit answers pending permission pid with an option id or a
-// decision (an option kind); by names the answerer. First answer wins:
-// ErrNoPermission afterwards.
 // AgentElicit answers a question the agent asked (elicitation.request):
 // action accept (content = the form's values) | decline | cancel. The first
 // answer wins; ErrNoQuestion after.
@@ -905,16 +902,29 @@ func (m *Manager) AgentElicit(id, eid, action string, content json.RawMessage, b
 	return nil
 }
 
+// AgentPermit answers pending permission pid with an option id or a
+// decision (an option kind); by names the answerer. First answer wins:
+// ErrNoPermission afterwards. An "always" that records a session rule also
+// answers every other request of the session waiting that the rule covers
+// — as the rule answers a later one, oldest first, each logged as
+// answered by the rule (sdk/acp Permissions.Answer) — so every client
+// sees them settled.
 func (m *Manager) AgentPermit(id, pid, optionID, decision, by string) error {
 	_, st, err := m.agentOf(id)
 	if err != nil {
 		return err
 	}
-	res, err := st.perms.Resolve(pid, optionID, decision, by)
+	ress, err := st.perms.Answer(pid, optionID, decision, by)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrNoPermission, err)
 	}
-	return st.drv.RespondPermission(res)
+	var first error
+	for _, res := range ress {
+		if err := st.drv.RespondPermission(res); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // AgentEvents replays the log after cursor `since` (0 = from the start):
