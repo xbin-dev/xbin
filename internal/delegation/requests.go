@@ -203,6 +203,11 @@ type Request struct {
 	// Ticked is, on an end's approval (kind "end"), the sessions the person
 	// left ticked — what the ticket ends; nil: every one it names (D321).
 	Ticked []string `json:"ticked,omitempty"`
+	// Under is "approval:<id>" on a request a standing approval of its
+	// person allowed — one that was waiting when they gave it, or filed after
+	// it (sweep.go) — rather than the person deciding this one: its ticket is
+	// an ordinary one.
+	Under string `json:"under,omitempty"`
 }
 
 // StartChoice is a person's pick on a tile agent start's approval (D250):
@@ -409,6 +414,17 @@ func (s *Store) NewRequest(r Request, body []byte) (Request, error) {
 	if len(r.Summary) > maxSummaryLen {
 		r.Summary = r.Summary[:maxSummaryLen]
 	}
+	// a standing approval given since the agent's call was refused allows it
+	// now, as it would the call made again (sweep.go): none falls between
+	// the grant and its sweep
+	if aps, _, err := s.approvals(p, r.User); err == nil {
+		for _, a := range aps.Approvals {
+			if a.coversRequest(r) {
+				allowUnder(&r, a, now, "")
+				break
+			}
+		}
+	}
 	doc.Requests = append(doc.Requests, r)
 	return r, s.saveRequests(p, r.User, doc)
 }
@@ -504,29 +520,37 @@ type Decision struct {
 
 // DecideAs is DecideWith with where the decision was made recorded.
 func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error) {
+	r, ap, _, err := s.DecideAll(user, id, d)
+	return r, ap, err
+}
+
+// DecideAll is DecideAs, and the requests the standing approval it records
+// allowed (sweep.go): every one of the same agent's still waiting that the
+// new approval covers, oldest first, decided under the same lock.
+func (s *Store) DecideAll(user, id string, d Decision) (Request, *Approval, []Request, error) {
 	grant, scope, via, unseen := d.Grant, d.Scope, d.Via, d.Unseen
 	if s == nil {
-		return Request{}, nil, ErrNoStore
+		return Request{}, nil, nil, ErrNoStore
 	}
 	if grant != "" && grant != GrantOnce && grant != GrantHour && grant != GrantAlways {
-		return Request{}, nil, ErrBadGrant
+		return Request{}, nil, nil, ErrBadGrant
 	}
 	if scope != "" && scope != ScopeCall && scope != ScopeTile && scope != ScopeTool {
-		return Request{}, nil, ErrBadScope
+		return Request{}, nil, nil, ErrBadScope
 	}
 	p := s.lock(user)
 	defer p.mu.Unlock()
 	doc, _, err := s.requests(p, user)
 	if err != nil {
-		return Request{}, nil, err
+		return Request{}, nil, nil, err
 	}
 	i := slices.IndexFunc(doc.Requests, func(r Request) bool { return r.ID == id })
 	if i < 0 {
-		return Request{}, nil, ErrNoRequest
+		return Request{}, nil, nil, ErrNoRequest
 	}
 	r := &doc.Requests[i]
 	if r.State != Pending {
-		return *r, nil, ErrNotPending
+		return *r, nil, nil, ErrNotPending
 	}
 	tool, _ := r.Preview["tool"].(string)
 	switch {
@@ -536,24 +560,24 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 			scope = ScopeCall
 		}
 		if scope == ScopeTool {
-			return *r, nil, ErrBadScope
+			return *r, nil, nil, ErrBadScope
 		}
 	case r.Kind == KindMCP && r.Tile != "" && tool != "":
 		// "always for this tool": that server and that tool, any arguments —
 		// but not from a conversation whose every call to an outside server
 		// asks (D240): what leaves the workspace then is approved call by call
 		if each, _ := r.Preview["each"].(bool); each {
-			return *r, nil, ErrStandingEach
+			return *r, nil, nil, ErrStandingEach
 		}
 		if scope != "" && scope != ScopeTool {
-			return *r, nil, ErrBadScope
+			return *r, nil, nil, ErrBadScope
 		}
 		scope = ScopeTool
 	default:
-		return *r, nil, ErrStandingKind
+		return *r, nil, nil, ErrStandingKind
 	}
 	if grant != "" && r.BodyBinary && !unseen {
-		return *r, nil, ErrUnseenBody
+		return *r, nil, nil, ErrUnseenBody
 	}
 	now := s.now().UTC().Truncate(time.Second)
 	r.Decided, r.DecidedVia, r.Grant = now, via, grant
@@ -570,6 +594,7 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 		}
 	}
 	var ap *Approval
+	var swept []Request
 	if grant == "" {
 		r.State, r.Body, r.Note = Denied, "", d.Note
 	} else {
@@ -581,13 +606,14 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 			}
 			a, err := s.addApproval(p, give, grant)
 			if err != nil {
-				return Request{}, nil, err
+				return Request{}, nil, nil, err
 			}
 			ap = &a
+			swept = sweepWaiting(&doc, *r, a, now, via)
 		}
 	}
 	out := *r
-	return out, ap, s.saveRequests(p, user, doc)
+	return out, ap, swept, s.saveRequests(p, user, doc)
 }
 
 // Withdraw takes back user's request id that still waits for them —

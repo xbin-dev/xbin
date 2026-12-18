@@ -660,6 +660,11 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 	if out.Replaces != nil {
 		s.replaced(a, "request", out.Replaces.ID) // withdrawn in the same step: its notification goes, the log says so
 	}
+	if out.State == delegation.Approved { // a standing approval given since its call was refused allows it (delegation/sweep.go)
+		s.coveredDecision(a.user, out)
+		WriteJSON(w, http.StatusOK, out)
+		return
+	}
 	s.delegateEvent(a.user, "request", out.ID) // and its notification, once it has waited the grace (delegatepush.go)
 	s.notifyAt(out.Expires, a.user, out.ID, out.Agent)
 	WriteJSON(w, http.StatusOK, out)
@@ -837,7 +842,7 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	req, ap, err := s.Delegation.DecideAs(a.user, r.PathValue("id"), delegation.Decision{Grant: grant, Scope: scope, Via: a.via,
+	req, ap, swept, err := s.Delegation.DecideAll(a.user, r.PathValue("id"), delegation.Decision{Grant: grant, Scope: scope, Via: a.via,
 		Unseen: unseen, UseSignin: use, Note: note, From: body.Via, Device: device, Chosen: chosen, Preview: redrawn, Ticked: ticked})
 	switch {
 	case errors.Is(err, delegation.ErrUnseenBody):
@@ -859,11 +864,14 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 		// it would have voided goes now (the stop sets its switch before it
 		// voids, so one of the two sees the other)
 		if refusal, msg := s.decideRefusal(a.user, req.Agent); refusal != "" {
-			_, _ = s.Delegation.VoidTickets(a.user)
+			_, _ = s.Delegation.VoidTickets(a.user) // (the tickets its standing approval swept too)
 			if ap != nil {
 				_, _ = s.Delegation.DropApprovals(a.user, func(x delegation.Approval) bool { return x.ID == ap.ID })
 			}
 			s.delegateEvent(a.user, "request", req.ID)
+			for _, sw := range swept {
+				s.delegateEvent(a.user, "request", sw.ID)
+			}
 			refuseDecision(w, refusal, msg)
 			return
 		}
@@ -894,7 +902,25 @@ func (s *Server) apiDelegateRequestDecide(w http.ResponseWriter, r *http.Request
 	s.delegateAudit(delegation.Call{User: a.user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile,
 		Class: "decision:" + req.State, Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: under, Via: body.Via, Note: req.Note != ""})
 	s.delegateEvent(a.user, "request", req.ID)
+	// what the standing approval allowed of what waited (delegation/sweep.go): each as it would be allowed alone — its
+	// event, its ticket's deadline — and logged as the approval's, not as the person's click
+	if len(swept) > 0 {
+		out["swept"] = swept
+	}
+	for _, sw := range swept {
+		s.coveredDecision(a.user, sw)
+	}
 	WriteJSON(w, http.StatusOK, out)
+}
+
+// coveredDecision is what follows a request a standing approval allowed
+// (Request.Under): its log row (class decision:covered, under the
+// approval), its event and its unused ticket's notification.
+func (s *Server) coveredDecision(user string, req delegation.Request) {
+	s.delegateAudit(delegation.Call{User: user, Agent: req.Agent, Method: req.Method, Path: req.Path(), Tile: req.Tile,
+		Class: "decision:covered", Effect: true, Status: http.StatusOK, Ticket: req.ID, Under: req.Under})
+	s.delegateEvent(user, "request", req.ID)
+	s.notifyAt(req.Expires, user, req.ID, req.Agent)
 }
 
 // (DELETE /delegate/requests/{id}, the agent's withdrawal: delegatereplace.go)

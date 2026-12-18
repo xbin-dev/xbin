@@ -2091,6 +2091,33 @@ An approval goes when its tile is deleted or the person can no longer read
 it, and does not come back with the access. A session start and a tile
 create are approved each time.
 
+**A standing approval allows what it covers that waits.** When the person's
+approval of a request records a standing approval (`grant: "hour" |
+"always"` with `scope: "call"`, `"tile"` or `"tool"`), every other request
+of theirs **from the same agent** still pending that the new approval
+covers is allowed by it in the same step: each becomes an ordinary
+once-ticket (`state: "approved"`, `grant: "once"`, 15 minutes, bound as
+always) with **`under: "approval:<id>"`** — the agent redeems it as any
+ticket, and reads that the standing approval allowed it, not the person's
+click. "Covers" is the gate's own judgement of the same call made now — the
+tile and, for `call`, the method and path; for `tool`, the tool with the
+definition the request was asked with (`preview.pin`) — never wider, and
+narrower where the sheet asks more than a plain Allow: only a tile call
+(`kind: "call"`) or an MCP tool's call (`kind: "mcp"`, and only under a
+`tool` approval, never from a conversation that asks each outside call:
+`preview.each`); never a body nobody can read (`bodyBinary`: approving it
+needs its own `unseen`); never another person's or another agent's. The
+approve answer lists them as **`swept: [request, …]`** (oldest first); each
+gets its `request` event, its log row (class `decision:covered`, `under`
+the approval: "Your standing approval allowed a request that was waiting")
+and its unused ticket's notification, as if allowed alone. A request filed
+**after** a standing approval that covers it is filed allowed the same way
+(its answer is the approved request, `under` set; nobody is asked) — the
+approval, the sweep and the filing hold one lock per person, so none falls
+between, and a client answering one of them in the same moment finds it
+decided (`409`, first answer wins). An approval added from Preferences
+(`POST /delegate/approvals`) allows nothing that waits: no agent made it.
+
 ## Change sets
 
 An agent never calls the admin API. For an admin who turned `adminChanges`
