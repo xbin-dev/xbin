@@ -200,3 +200,51 @@ func TestIconDocsNameNoPlate(t *testing.T) {
 		}
 	}
 }
+
+// iconRule is the paragraph every place a coding agent learns how to build
+// a tile says, in the same words (D369; the owner: "very clear").
+const iconRule = "Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, give the job to a sub-agent of your own: hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with bx icon <tile> until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step."
+
+// plainWords is text as the rule is compared: no Markdown emphasis or code
+// marks, spaces collapsed.
+func plainWords(s string) string {
+	s = strings.NewReplacer("`", "", "**", "").Replace(s)
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// TestIconRuleEverywhere: the rule, word for word, in every place a coding
+// agent learns how to build a tile — the docs it starts from, the
+// workspace's and the templates' AGENTS.md, xbin Agent's tile prompt, the
+// paragraph the workspace agent's plan adds to a new tile's brief, and the
+// line xbind's door says at a session's start on a tile without an icon.
+// None of them names a plate.
+func TestIconRuleEverywhere(t *testing.T) {
+	rule := plainWords(iconRule)
+	for _, f := range []string{
+		"docs/tile-icons.md", "docs/design.md", "docs/elements.md", "docs/getting-started.md",
+		"workspace-template/AGENTS.md",
+		"builtin-templates/starter/AGENTS.md", "builtin-templates/agent-messaging-bridge/AGENTS.md",
+		"builtin-templates/coding-sandbox/AGENTS.md", "builtin-templates/scm-github/AGENTS.md",
+		"builtin-templates/agent/_backend/tile_prompt.go", "builtin-templates/agent/_backend/ws_plan_slots.go",
+		"internal/server/tileicon.go",
+	} {
+		b, err := os.ReadFile(filepath.Join("..", "..", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(plainWords(string(b)), rule) {
+			t.Errorf("%s doesn't say the icon rule in its words", f)
+		}
+		if strings.HasSuffix(f, "tile_prompt.go") && (!bytes.Contains(b, []byte("agent_spawn")) || !bytes.Contains(b, []byte("xbin_docs")) || !bytes.Contains(b, []byte("look-16.png with read"))) {
+			t.Errorf("%s doesn't say how xbin Agent spawns the icon's sub-agent", f)
+		}
+		if f == "docs/tile-icons.md" {
+			continue // the guide's tables are generated from the profile
+		}
+		for _, p := range Design.Plates {
+			if bytes.Contains(b, []byte("**"+p.Token+"**")) || bytes.Contains(bytes.ToLower(b), []byte(strings.ToLower(p.Hex))) {
+				t.Errorf("%s names the plate %s: the plates are the profile's (docs/tile-icons.md)", f, p.Token)
+			}
+		}
+	}
+}

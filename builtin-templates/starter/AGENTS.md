@@ -4,8 +4,26 @@ A copy of the **starter** template: a static page (`index.html`), a
 manifest (`xbin.json`) and its card on the xbin app's mobile screens
 (`card.js`; the app opens the page itself when the tile is opened). The
 workspace's own `AGENTS.md` (at its root) and `/docs/elements.md` say how a
-tile is built — a backend, grants, resources, views. This file is about two
-things that are easy to miss.
+tile is built — a backend, grants, resources, views. This file is about
+three things that are easy to miss.
+
+## Its icon
+
+This tile has no icon yet, on purpose: it is yours to draw for what you
+build here. The shell shows a grey plate with the tile's letter until
+then, which reads as not finished.
+
+**Every tile has an icon.** A tile is not finished without `icon.svg` at
+its root. When the tile has none, give the job to a sub-agent of your
+own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+one line on what the tile does. Then check its work with `bx icon <tile>`
+until it exits 0, and look at the picture it writes (`look-16.png`). If
+your harness has no sub-agents, say so and do the brief yourself as a
+separate, focused step.
+
+The design system — the plates and what their colours mean, the grid,
+what never goes in — is `/docs/tile-icons.md`; the brief is all a
+sub-agent needs.
 
 ## Its card on a phone
 

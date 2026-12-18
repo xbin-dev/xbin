@@ -174,9 +174,10 @@ func (s *Server) TileIconBrief(tile string) any {
 }
 
 // IconRule is what xbind tells a building agent about a tile without an
-// icon (D369) — the same words as the docs' "Every tile has an icon"
-// (docs/tile-icons.md), in one line.
-const IconRule = "A tile is not finished without icon.svg at its root: give the job to a sub-agent of your own — hand it the text of /docs/tile-icon-brief.md (xbin_docs reads it), the tile's title and one line on what the tile does — then check its work with `bx icon` until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step."
+// icon (D369) — the same words as every place that teaches building a
+// tile (docs/tile-icons.md "Every tile has an icon"; internal/tileicon
+// TestIconRuleEverywhere), in one line.
+const IconRule = "Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, give the job to a sub-agent of your own: hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with `bx icon <tile>` until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step. (xbin_docs reads the brief.)"
 
 // IconNote is the line the door's instructions carry at the start of an
 // agent session on tile when the tile has no usable icon of its own
