@@ -297,8 +297,11 @@ export async function restartAgent(f, i, patch, what, quiet, signin) {
     // (a listing may already have shown the new row: one tab per session, this one)
     claimed(f, key, s.id, (t) => ({ ...t, restarting: false, net: t.net ?? s.net ?? null, scopes: s.scopes ?? t.scopes, label: s.label || '' }));
   } catch (e) {
-    // ended, with its (now gone) id: a pending-looking tab would absorb an unrelated row
-    f._sessions = f._sessions.map((t) => (t.key === key ? { ...t, id: cur.id, guess: null, restarting: false, ended: true } : t));
+    // refused before it ended (a sign-in switch the rule refused meanwhile, D361; a picker it can't have): the
+    // session runs on — its tab back as it was; else ended, with its (now gone) id: a pending-looking tab would
+    // absorb an unrelated row
+    const live = await fetch(`/api/xbin/term/sessions/${encodeURIComponent(cur.id)}`).then((r) => r.ok, () => false);
+    f._sessions = f._sessions.map((t) => (t.key === key ? (live ? { ...cur, key: cur.key } : { ...t, id: cur.id, guess: null, restarting: false, ended: true }) : t));
     f._confirm('The agent could not restart', String(e.message || e), 'OK');
   }
   return true;

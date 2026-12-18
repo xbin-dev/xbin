@@ -133,6 +133,13 @@ export class BxAgentSignin extends LitElement {
     if (changed.has('_open')) this._dialogKeys(this._open);
   }
 
+  /** openList(adding): the list over the page — with the add form of that coding agent open (D361's menu: Add a sign-in…, Sign-ins…). */
+  async openList(adding = '') {
+    this._open = true;
+    await this.reload();
+    if (adding) this._m = { ...this._m, adding };
+  }
+
   /** reload(): read the saved sign-ins again (and a flow of yours under way). */
   async reload() {
     try {
@@ -658,6 +665,7 @@ export class BxAgentSignin extends LitElement {
       return html`<b class="label" data-known=${sg ? 'true' : 'false'}>${sg ? sg.name : this._data === null ? '…' : '(no longer saved)'}</b>`;
     }
     if (this.view === 'manage') return manageView(this, null);
+    if (this.view === 'list') return this._open ? this._dialog() : nothing; // the list alone, opened by its host (openList)
     if (this.view === 'button') {
       return html`<button class="open-list" @click=${() => { this._open = true; this.reload(); }} title="the coding-agent sign-ins xbind keeps for you">Sign-ins…</button>${this._open ? this._dialog() : nothing}`;
     }

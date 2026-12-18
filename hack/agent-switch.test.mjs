@@ -55,8 +55,14 @@ test('a switch that cannot keep the conversation says so first; a busy turn is s
   assert.equal(menu(1).rows.find((r) => r.use === 'si_6').note, SWITCH.states['home-first']);
 });
 
+test('a sub-agent is not switched here: no rows, the reason', () => {
+  const m = menu(3);
+  assert.deepEqual(m.rows, []);
+  assert.match(m.fixed, /sub-agent setting/);
+});
+
 test('an older xbind answers no switch: no menu', () => {
-  assert.equal(menu(3), null);
+  assert.equal(menu(4), null);
 });
 
 test('no "·" separators in the words', () => {

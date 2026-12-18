@@ -195,7 +195,7 @@
      {
       "use": "si_1",
       "label": "Personal",
-      "kind": "subscription token",
+      "kind": "token",
       "plan": "Claude subscription",
       "meter": {
        "label": "5-hour limit",
@@ -225,7 +225,7 @@
      {
       "use": "si_3",
       "label": "Old",
-      "kind": "subscription token",
+      "kind": "token",
       "plan": "",
       "meter": null,
       "state": "refused",
@@ -238,7 +238,7 @@
      {
       "use": "si_4",
       "label": "Gone",
-      "kind": "subscription token",
+      "kind": "token",
       "plan": "",
       "meter": null,
       "state": "expired",
@@ -251,7 +251,7 @@
      {
       "use": "si_5",
       "label": "Team",
-      "kind": "subscription token",
+      "kind": "token",
       "plan": "",
       "meter": null,
       "state": "trust",
@@ -290,7 +290,8 @@
      }
     ],
     "note": "",
-    "busy": false
+    "busy": false,
+    "fixed": ""
    }
   },
   {
@@ -395,7 +396,7 @@
      {
       "use": "si_7",
       "label": "Workspace",
-      "kind": "workspace access token",
+      "kind": "access token",
       "plan": "",
       "meter": null,
       "state": "",
@@ -437,7 +438,8 @@
      }
     ],
     "note": "Switching starts a new conversation; this one stays in Recent sessions.",
-    "busy": true
+    "busy": true,
+    "fixed": ""
    }
   },
   {
@@ -475,7 +477,26 @@
      }
     ],
     "note": "",
-    "busy": false
+    "busy": false,
+    "fixed": ""
+   }
+  },
+  {
+   "name": "a sub-agent",
+   "provider": "Claude Code",
+   "switch": {
+    "session": "s4",
+    "harness": "claude",
+    "current": "connector",
+    "conversation": "resumes",
+    "fixed": "a sub-agent runs on what your sub-agent setting gives it (Settings, Coding agents), not a sign-in chosen for it",
+    "options": []
+   },
+   "menu": {
+    "rows": [],
+    "note": "",
+    "busy": false,
+    "fixed": "a sub-agent runs on what your sub-agent setting gives it (Settings, Coding agents), not a sign-in chosen for it"
    }
   },
   {

@@ -91,7 +91,8 @@ export function agentTestApi(a) {
     get trust() { return a.renderRoot?.querySelector('bx-agent-signin[view="trust"]')?.testApi() || null; },
     get trustAgain() { return !!a.renderRoot?.querySelector('button.trust-again'); },
     // what the session signs in with, as the header says it (D230)
-    get signinChip() { return a.renderRoot?.querySelector('.signin-chip')?.textContent.trim() || ''; },
+    get signinChip() { const sw = a.renderRoot?.querySelector('bx-agent-switch'); return ((sw ? sw.renderRoot?.querySelector('button.chip') : a.renderRoot?.querySelector('.signin-chip'))?.textContent || '').trim(); }, // (a live session's line is the switch's menu, D361)
+    get switcher() { return a.renderRoot?.querySelector('bx-agent-switch')?.testApi() || null; }, // the sign-in menu (D361): items, choose(label), pending
     get signinState() { return a._tx.st.signin || null; },
     get error() { return a._error || ''; }, // what the tab says went wrong (a refused start's reason)
     setOption(id, value) { a._setOption(id, value); },

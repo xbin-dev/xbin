@@ -14,7 +14,7 @@ import { binding, planWords } from './agent-usage-words.js';
 
 export const SWITCH = Object.freeze({
   title: 'Sign in with',
-  kinds: { 'setup-token': 'subscription token', 'api-key': 'API key', 'access-token': 'workspace access token' },
+  kinds: { 'setup-token': 'token', 'api-key': 'API key', 'access-token': 'access token' }, // (short: a menu's hint column)
   home: (provider) => `${provider}'s own login`,
   homeKind: 'in this home',
   connector: 'Workspace models',
@@ -54,7 +54,9 @@ export function label(o, provider = 'The agent') {
  * trust is enabled and carries the question (choosing it asks first); the
  * workspace's models are left out where the workspace doesn't offer them.
  * note: what a switch does to the conversation, said before it ("" when it
- * resumes or there is none). null without a switch (an older xbind).
+ * resumes or there is none). fixed: why this session isn't switched here (a
+ * sub-agent, a scheduled job's run: no rows). null without a switch (an
+ * older xbind).
  */
 export function switchMenu(sw, { provider = 'The agent', now = Date.now() } = {}) {
   if (!sw || !Array.isArray(sw.options)) return null;
@@ -77,5 +79,5 @@ export function switchMenu(sw, { provider = 'The agent', now = Date.now() } = {}
       trust: trust ? o.trust : null,
     });
   }
-  return { rows, note: sw.conversation === 'new' ? SWITCH.fresh : '', busy: !!sw.busy };
+  return { rows, note: sw.conversation === 'new' ? SWITCH.fresh : '', busy: !!sw.busy, fixed: sw.fixed || '' };
 }

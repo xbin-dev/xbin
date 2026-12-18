@@ -34,6 +34,8 @@ export const CASES = [
       { use: 'connector', source: 'connector', ok: true }] } },
   { name: 'signed out, nothing said yet', provider: 'Gemini CLI', switch: { session: 's3', harness: 'gemini', current: 'none', conversation: 'none', options: [
     { use: 'si_8', source: 'saved', name: 'Key', kind: 'api-key', ok: true }] } },
+  { name: 'a sub-agent', provider: 'Claude Code', switch: { session: 's4', harness: 'claude', current: 'connector', conversation: 'resumes',
+    fixed: 'a sub-agent runs on what your sub-agent setting gives it (Settings, Coding agents), not a sign-in chosen for it', options: [] } },
   { name: 'an older xbind', provider: 'Claude Code', switch: null },
 ];
 

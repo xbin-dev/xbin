@@ -19,7 +19,7 @@ import Foundation
 public enum AgentSwitchWords {
     public static let title = "Sign in with"
     /// A saved sign-in's kind for people (an unknown kind: itself).
-    public static let kinds = ["setup-token": "subscription token", "api-key": "API key", "access-token": "workspace access token"]
+    public static let kinds = ["setup-token": "token", "api-key": "API key", "access-token": "access token"]
     public static func home(_ provider: String) -> String { "\(provider)'s own login" }
     public static let homeKind = "in this home"
     public static let connector = "Workspace models"
