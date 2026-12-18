@@ -563,6 +563,12 @@ public struct RestartOptions: Sendable, Hashable {
     public var api: Bool?
     public var gpu: String?
     public var vm: Bool?
+    /// What THIS session runs on next, its person's own choice: a saved
+    /// sign-in's id (D267's card), or — the sign-in menu's switch (D361,
+    /// XbinCore `SigninSwitch.Option.use`) — "home" (the CLI's own login in
+    /// the home it mounts) or "connector" (the workspace's models), sent as
+    /// they are. An xbind before D361 answers those two 404, the session
+    /// running; it offers no menu either (no `switch`).
     public var signin: String?
 
     public init(net: String? = nil, api: Bool? = nil, gpu: String? = nil, vm: Bool? = nil, signin: String? = nil) {

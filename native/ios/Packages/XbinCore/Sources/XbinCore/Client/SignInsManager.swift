@@ -82,6 +82,9 @@ public struct SignInsList: Sendable, Equatable {
     public var notice: String
     public var harnesses: [Harness]
     public var flows: [Flow]
+    /// With `?session=` (DelegateRoute.signins(session:)): what that session
+    /// may switch to (D361); nil from an older xbind, or without the query.
+    public var sessionSwitch: SigninSwitch? = nil
 
     public init(json: JSONValue?) {
         available = json?["available"]?.boolValue == true
@@ -107,6 +110,7 @@ public struct SignInsList: Sendable, Equatable {
             guard let id = f["id"]?.stringValue, !id.isEmpty else { return nil }
             return Flow(id: id, harness: f["harness"]?.stringValue ?? "", url: f["url"]?.stringValue ?? "", paste: f["paste"]?.boolValue == true)
         }
+        sessionSwitch = SigninSwitch.of(json)
     }
 
     public func harness(_ id: String) -> Harness? { harnesses.first { $0.id == id } }

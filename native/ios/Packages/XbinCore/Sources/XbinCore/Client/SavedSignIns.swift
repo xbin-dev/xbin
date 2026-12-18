@@ -131,10 +131,128 @@ public enum SavedSignIns {
     }
 }
 
+/// What a live agent session of the person's runs on now and what it may
+/// switch to (D361): `GET /agent/signins?session=<id>` → `switch`
+/// (docs/protocol/signins.md §Switching a session's sign-in). The menu draws
+/// it (AgentSwitchWords.menu) and decides nothing: xbind's `ok` is what may
+/// be chosen, and the restart judges the choice again. An xbind before D361
+/// answers no `switch` (it ignores `?session=`): nil, and the app offers no
+/// switch there.
+public struct SigninSwitch: Sendable, Equatable {
+    /// What a restart's `signin` names besides a saved sign-in's id.
+    public static let home = "home"
+    public static let connector = "connector"
+
+    /// The question a sign-in that waits for the tile's trust carries (as
+    /// `here.trust`). The app doesn't answer it — trusting is on the web.
+    public struct Trust: Sendable, Equatable {
+        public var tile: String
+        public var name: String
+        public var basis: String
+        /// you | person | org | workspace
+        public var ownerKind: String
+        public var owner: String
+        public var editors: [String]
+        /// false: trusting is switched off here (nil: not said).
+        public var allowed: Bool?
+        /// As xbind sent it.
+        public var json: JSONValue
+
+        public init?(json j: JSONValue?) {
+            guard let j, j.objectValue != nil else { return nil }
+            tile = j["tile"]?.stringValue ?? ""
+            name = j["name"]?.stringValue ?? ""
+            basis = j["basis"]?.stringValue ?? ""
+            ownerKind = j["ownerKind"]?.stringValue ?? ""
+            owner = j["owner"]?.stringValue ?? ""
+            editors = (j["editors"]?.arrayValue ?? []).compactMap(\.stringValue)
+            allowed = j["allowed"]?.boolValue
+            json = j
+        }
+    }
+
+    /// One thing the session may run on.
+    public struct Option: Sendable, Equatable, Identifiable {
+        public var id: String { use }
+        /// What the restart's `signin` names: a saved sign-in's id, "home" or "connector".
+        public var use: String
+        /// saved | home | connector
+        public var source: String
+        /// A saved sign-in's name and kind (setup-token | api-key | access-token).
+        public var name: String
+        public var kind: String
+        public var isDefault: Bool
+        public var current: Bool
+        /// It may be offered (the restart judges it again).
+        public var ok: Bool
+        /// Not ok: refused | expired | trust | home-first | unavailable.
+        public var state: String
+        public var why: String
+        public var trust: Trust?
+        /// D360's snapshot of that source (nil: nothing said since xbind started).
+        public var usage: AgentUsage?
+
+        public init?(json o: JSONValue) {
+            guard o.objectValue != nil else { return nil }
+            use = o["use"]?.stringValue ?? ""
+            source = o["source"]?.stringValue ?? ""
+            name = o["name"]?.stringValue ?? ""
+            kind = o["kind"]?.stringValue ?? ""
+            isDefault = o["default"]?.boolValue == true
+            current = o["current"]?.boolValue == true
+            ok = o["ok"]?.boolValue == true
+            state = o["state"]?.stringValue ?? ""
+            why = o["why"]?.stringValue ?? ""
+            trust = Trust(json: o["trust"])
+            usage = o["usage"].flatMap { $0.objectValue == nil ? nil : AgentUsage(json: $0) }
+        }
+    }
+
+    public var session: String
+    public var harness: String
+    /// A saved sign-in's id | home | connector | none (signed out, or not settled).
+    public var current: String
+    /// A turn is at work: a switch ends it (the app waits for it to end).
+    public var busy: Bool
+    /// resumes | new (it can't be reopened: `why`) | none (nothing said yet).
+    public var conversation: String
+    public var why: String
+    /// Why this session isn't switched here — a sub-agent's or a scheduled
+    /// job's run ("" otherwise; `options` is empty then).
+    public var fixed: String
+    public var options: [Option]
+
+    /// The `switch` object; nil where there is none or it has no options list.
+    public init?(json sw: JSONValue?) {
+        guard let sw, sw.objectValue != nil, let opts = sw["options"]?.arrayValue else { return nil }
+        session = sw["session"]?.stringValue ?? ""
+        harness = sw["harness"]?.stringValue ?? ""
+        current = sw["current"]?.stringValue ?? ""
+        busy = sw["busy"]?.boolValue == true
+        conversation = sw["conversation"]?.stringValue ?? ""
+        why = sw["why"]?.stringValue ?? ""
+        fixed = sw["fixed"]?.stringValue ?? ""
+        options = opts.compactMap { Option(json: $0) }
+    }
+
+    /// `GET /agent/signins?session=`'s answer → its `switch` (nil: an older
+    /// xbind's, which has none).
+    public static func of(_ answer: JSONValue?) -> SigninSwitch? { SigninSwitch(json: answer?["switch"]) }
+}
+
 extension DelegateRoute {
     /// The person's saved sign-ins, and with `tile` what a session of theirs
     /// there would get (`here`, per coding agent).
     public static func signins(tile: String) -> APIRequest {
         APIRequest("GET", "/api/xbin/agent/signins?tile=" + URLComponent.encode(tile))
+    }
+
+    /// The person's saved sign-ins with what their live session `session`
+    /// may switch to (`switch`, D361). Asked on its own, never folded into
+    /// the `?tile=` read: for anyone but the session's own person the whole
+    /// answer is refused (403; another's session 404), and an older xbind
+    /// answers the plain list.
+    public static func signins(session: String) -> APIRequest {
+        APIRequest("GET", "/api/xbin/agent/signins?session=" + URLComponent.encode(session))
     }
 }
