@@ -123,6 +123,9 @@ func TestAnalysisOfAnXbinAgentSession(t *testing.T) {
 	if offer == nil || offer["model"] != "up/m1" || !slices.Equal(anyStrings(offer["models"]), []string{"up/m1", "up/m2"}) || offer["why"] == nil || offer["perPerson"] != float64(analysisPerPerson) {
 		t.Fatalf("the offer: %v", page)
 	}
+	// where the session's program keeps its analyses: each "why" below waits for its
+	// own there (kept as it ends, by a goroutine) before the listing reads them from it
+	kept := filepath.Join(HomeDir(r.root, "carol"), ".local", "state", "xbin-agent", "fake-1.analyses.json")
 
 	t.Run("why: a citation moved, one repaired, kept by the session's program", func(t *testing.T) {
 		aid := startAnalysis(t, r, carol, id, map[string]any{"kind": "why", "target": map[string]any{"call": 12}, "question": "Why did it read that?"})
@@ -141,7 +144,6 @@ func TestAnalysisOfAnXbinAgentSession(t *testing.T) {
 		if a["run"] != "" || a["by"] != "carol" || a["model"] != "up/m1" {
 			t.Errorf("its fields: %v", a)
 		}
-		kept := filepath.Join(HomeDir(r.root, "carol"), ".local", "state", "xbin-agent", "fake-1.analyses.json")
 		r.waitFile(t, kept, aid)
 		// the order forced: a model call the hidden session reports after the analysis
 		// ended (the scripted analyst's turn says one as it ends, after the emit's
@@ -176,6 +178,7 @@ func TestAnalysisOfAnXbinAgentSession(t *testing.T) {
 		if why, _ := rej[0].(map[string]any)["why"].(string); why == "" {
 			t.Errorf("the rejected citation says no why: %v", rej[0])
 		}
+		r.waitFile(t, kept, aid)
 	})
 
 	t.Run("listed from the session's program once xbind forgot it", func(t *testing.T) {
