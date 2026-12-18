@@ -11,6 +11,8 @@
 package agent
 
 import (
+	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -96,11 +98,19 @@ const (
 	holdFactor = 4
 )
 
+// RingEnv bounds new logs' rings to that many events instead of the
+// default: tests and the UI harness, to overflow a ring in a few turns;
+// never set in a release (internal/boot's table lists it).
+const RingEnv = "XBIN_TEST_AGENT_RING"
+
 // NewLog bounds the ring; 0 for either means the default (40000 events,
-// 8 MiB counted as data + eventCost each).
+// or RingEnv's; 8 MiB counted as data + eventCost each).
 func NewLog(maxCount, maxBytes int) *Log {
 	if maxCount <= 0 {
 		maxCount = defaultMaxCount
+		if n, err := strconv.Atoi(os.Getenv(RingEnv)); err == nil && n > 0 {
+			maxCount = n
+		}
 	}
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxBytes

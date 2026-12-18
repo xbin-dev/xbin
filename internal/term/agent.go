@@ -120,6 +120,7 @@ type agentState struct {
 	hold      turnHold            // its hold on its tile while it works (agenthold.go, D344)
 	sub       *subNode            // its place among sub-agents: a parent's children, a child's parent (subagent.go, D345); under subMu
 	job       string              // the scheduled job it is a run of (AgentOpen.Job, D346), fixed at start
+	kept      keptLog             // its log kept on disk as it goes (agentkept.go); under mu
 
 	// titled: the session's name is its coding agent's own title (set below
 	// when nobody had named it), not a person's or a start's words — a name
@@ -519,6 +520,9 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	m.mu.Lock()
 	m.sessions[s.ID] = s
 	m.mu.Unlock()
+	if resumeID != "" { // its replay is the conversation: kept from the start (agentkept.go)
+		m.keepLog(s)
+	}
 	m.changed("open", s)
 	unlist := m.register(s, o, leaf)
 	if o.launch.baseMoved != "" { // D175: this start moved the tile's layer to the current base
@@ -871,6 +875,7 @@ func (m *Manager) AgentPromptWith(ctx context.Context, id string, p agent.Prompt
 	st.turn++
 	turn := st.turn
 	st.mu.Unlock()
+	m.keepLog(s) // history keeps a session that took a prompt: its log is kept from now (agentkept.go)
 	s.hub.Touch()
 	return turn, nil
 }

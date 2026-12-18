@@ -15,32 +15,37 @@ import (
 // AgentPage is one page of a live session's log (agent.PageOf): the events
 // before seq `before` (0 = the tail), about `limit` of them, cut where the
 // clients' folds allow. The tail page carries the requests waiting now.
+// The ring alone: AgentPageFor reads the kept log too (agentkept.go).
 func (m *Manager) AgentPage(id string, before uint64, limit int) (agent.Page, error) {
-	_, st, err := m.agentOf(id)
+	s, st, err := m.agentOf(id)
 	if err != nil {
 		return agent.Page{}, err
 	}
 	p := st.log.Page(before, limit, st.snap.Open())
-	if before == 0 {
-		p.State.Permissions = st.perms.List()
-		p.State.Elicitations = st.drv.PendingElicitations()
-		p.State.LLM = st.llmServes() // who serves its model calls (llmhook.go)
-		p.State.LLMOffered = st.llmOffered()
-		if s, _, err := m.agentOf(id); err == nil { // what it signs in with (signin.go)
-			s.mu.Lock()
-			if v := s.signinView(); v != nil {
-				p.State.Signin = v
-			}
-			s.mu.Unlock()
-		}
-		st.mu.Lock()
-		if len(st.queue) > 0 {
-			q, _ := json.Marshal(st.queuedLocked())
-			p.State.Queue = q
-		}
-		st.mu.Unlock()
-	}
+	m.tailState(s, st, before, &p)
 	return p, nil
+}
+
+// tailState adds to the tail page (before 0) what waits now.
+func (m *Manager) tailState(s *Session, st *agentState, before uint64, p *agent.Page) {
+	if before != 0 {
+		return
+	}
+	p.State.Permissions = st.perms.List()
+	p.State.Elicitations = st.drv.PendingElicitations()
+	p.State.LLM = st.llmServes() // who serves its model calls (llmhook.go)
+	p.State.LLMOffered = st.llmOffered()
+	s.mu.Lock() // what it signs in with (signin.go)
+	if v := s.signinView(); v != nil {
+		p.State.Signin = v
+	}
+	s.mu.Unlock()
+	st.mu.Lock()
+	if len(st.queue) > 0 {
+		q, _ := json.Marshal(st.queuedLocked())
+		p.State.Queue = q
+	}
+	st.mu.Unlock()
 }
 
 // outputChunk reports whether e is a bare output chunk (sdk/acp's

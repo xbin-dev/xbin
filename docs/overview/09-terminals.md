@@ -601,10 +601,12 @@ approval** (Claude's "Ready to code?", Codex's "Implement this plan?"): its
 choices are modes ("clear context and use auto mode", "bypass permissions"),
 not "remember this", so it is never turned into a rule and every plan is
 asked for. The session
-outlives every client; its **transcript outlives the session**: once it took a
-prompt and ended — or the daemon stopped — the log is kept on disk (per user,
-per tile, the newest 20; `GET /api/xbin/agent/history`), so a finished
-conversation can be read back, and **resumed** where the agent can reopen its
+outlives every client; its **transcript outlives the session**: from its first
+prompt the whole log is kept on disk as it goes (per user, per tile, the newest
+20; `GET /api/xbin/agent/history`), so the Agent tab scrolls a long
+conversation back to its first message — older pages load from disk as you
+near the top, yours alone — and a finished conversation can be read back, and
+**resumed** where the agent can reopen its
 own session (it replays the earlier turns, then continues — all four bundled
 agents advertise it, and Claude Code and OpenCode are verified end to end; an
 agent that cannot offers a fresh start instead). On a partitioned tile the

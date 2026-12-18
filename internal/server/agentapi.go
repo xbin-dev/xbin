@@ -412,7 +412,17 @@ func (s *Server) apiAgentHistoryEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	meta, evs, err := s.Term.ReadHistory(h, r.PathValue("id"))
+	q := r.URL.Query()
+	before, limit, paged := agent.ParsePageQuery(q.Get("before"), q.Get("limit"), q.Has)
+	var meta term.HistoryMeta
+	var evs []agent.Event
+	var page agent.Page
+	var err error
+	if paged { // a page: from its kept log, never the whole transcript (term agentkept.go)
+		meta, page, err = s.Term.HistoryPage(h, r.PathValue("id"), before, limit)
+	} else {
+		meta, evs, err = s.Term.ReadHistory(h, r.PathValue("id"))
+	}
 	if errors.Is(err, term.ErrSigninHistory) { // it ran on the person's saved sign-in: theirs alone (D230)
 		apiErr(w, http.StatusForbidden, err.Error())
 		return
@@ -425,12 +435,11 @@ func (s *Server) apiAgentHistoryEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	meta.ResumeGone, meta.HomeKept = s.Term.ResumeGone(auth.PrincipalOf(r), meta), "" // (as the listing: D271)
-	q := r.URL.Query()
-	if before, limit, paged := agent.ParsePageQuery(q.Get("before"), q.Get("limit"), q.Has); paged {
+	if paged {
 		WriteJSON(w, http.StatusOK, struct {
 			Meta term.HistoryMeta `json:"meta"`
 			agent.Page
-		}{meta, agent.PageOf(evs, nil, before, limit, agent.Open{})})
+		}{meta, page})
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"meta": meta, "events": evs})
@@ -776,7 +785,7 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	since, _ := strconv.ParseUint(q.Get("since"), 10, 64)
 	if before, limit, paged := agent.ParsePageQuery(q.Get("before"), q.Get("limit"), q.Has); paged && q.Get("follow") != "1" {
-		p, err := s.Term.AgentPage(id, before, limit)
+		p, err := s.Term.AgentPageFor(auth.PrincipalOf(r), id, before, limit) // older than the ring: the kept log, its person's (term agentkept.go)
 		if err != nil {
 			apiErr(w, agentStatus(err), err.Error())
 			return
