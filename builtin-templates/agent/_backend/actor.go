@@ -721,7 +721,11 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 			if e.tileOverflowRetry(ctx, ts, err) { // a tile agent: compact once and call again (tile_llm.go)
 				return e.modelStep(ctx, ts)
 			}
-			e.failTurn(ctx, ts, llmStopWords(err, try+1, attempts))
+			words := llmStopWords(err, try+1, attempts)
+			if cfg.Analysis != nil { // an analysis is no chat to write again in (ws_analyses.go, D365)
+				words = analysisStopWords(err, words)
+			}
+			e.failTurn(ctx, ts, words)
 			return LLMReply{}, false
 		}
 		note := heldNote(err, wait, try)

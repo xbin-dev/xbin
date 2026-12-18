@@ -1211,6 +1211,18 @@ like every conversation's. `AnalyseReq.findings` — the debugger's own
 detectors' findings, at most 64 and 64 KiB — reach the analyst through
 `traj_findings` as unverified hints.
 
+**In the workspace agent** (D365) an analysis of a session is that
+conversation's text going to a model, so its calls — its own run's and its
+windows' — are the conversation's: under the session's handle
+(`X-XBin-Agent-Session`, `ws_analyses.go`), on its model alone
+(`offer.models` is that one; another is refused, 400, in words). A held
+session starts none (403, its held words), nor does an agent whose switch
+is off (403, the switch's words); a handle xbind forgot is opened again,
+holding what the conversation holds, before the analysis starts. A call
+the LLM connector refuses by its rule (`xbin_llm_policy`) ends the
+analysis with the connector's reason and to start it again — a handle
+that went while it ran included (not retried).
+
 **Limits** (`trace_analyses.go`): at most 3 analyses running per person
 and 2 per conversation (413 `too_large` past either); a ceiling per
 analysis, said before it starts (`offer`, `AnalysisStarted.budget`) and

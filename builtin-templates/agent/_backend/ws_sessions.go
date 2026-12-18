@@ -604,10 +604,10 @@ func (ag *Agent) wsHold(ctx context.Context, s *wsSession, orgs []string) error 
 func init() { llmHeaderHooks = append(llmHeaderHooks, wsLLMHeader) }
 
 // wsLLMHeader marks a workspace conversation's model calls — its turns,
-// its research subagents', its summaries and titles — with the session's
-// handle: the connector serves it on the handle's model only, and checks
-// that model against the orgs whose data the conversation holds. Nothing
-// in a normal instance.
+// its research subagents', its summaries and titles, its analyses' (D365)
+// — with the session's handle: the connector serves it on the handle's
+// model only, and checks that model against the orgs whose data the
+// conversation holds. Nothing in a normal instance.
 func wsLLMHeader(req LLMRequest, h http.Header) {
 	if s := wsSessionOfCall(req); s != nil && s.Handle != "" && s.Held == nil {
 		h.Set(xbin.AgentSessionHeader, s.Handle)
@@ -633,7 +633,29 @@ func wsSessionOfCall(req LLMRequest) *wsSession {
 		return nil
 	}
 	run, err := ag.db.getRun(req.Run)
-	if err != nil || run.Origin != originWorkspace {
+	if err != nil {
+		return nil
+	}
+	return ag.wsSessionOfText(run)
+}
+
+// wsSessionOfText is the session whose conversation's text run sends to a
+// model (nil: none): its own conversation's (the root's, for a research
+// subagent) — or, for a run of an analysis, the analysed conversation's
+// (D365): the analysis's own run and each window under it carry origin
+// analysis and, as origin_id, the root of the conversation it analyses (a
+// sub-run inherits its parent's stamp: createRunStamped), followed through
+// an analysis of an analysis. A run asked by anyone but that conversation's
+// person has none.
+func (ag *Agent) wsSessionOfText(run *Run) *wsSession {
+	for hops := 0; run.Origin == analysisOrigin && hops < 8; hops++ {
+		of, err := ag.db.getRun(run.OriginID)
+		if err != nil || of.Owner != run.Owner {
+			return nil
+		}
+		run = of
+	}
+	if run.Origin != originWorkspace {
 		return nil
 	}
 	s, err := ag.db.wsSession(rootOf(run))
