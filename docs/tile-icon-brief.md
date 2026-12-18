@@ -56,10 +56,10 @@ Example, a backup tile (cyan): an archive box, its lid and body in the tone, a h
 
 ## 4. Check, then look
 
-Run `bx icon <tile>`. It lists every rule the file breaks (`FAIL`) with what to change, names the installed
-icons nearest to yours, and writes pictures of it. Fix every FAIL and run it again until it exits 0.
-Then open the 16 px picture it writes (`look-16.png`, in the directory it prints: yours first, then its
-nearest neighbours) and look. Would a person tell yours from each neighbour at 16 px by its shape alone?
+Run `bx icon` (in the tile's own sandbox it checks that tile; elsewhere `bx icon <tile>`). It lists every rule
+the file breaks (`FAIL`) with what to change, names the installed icons nearest to yours, and writes pictures
+of it. Fix every FAIL and run it again until it exits 0. Then open the 16 px picture it writes
+(`look-16.png`, in the directory it prints: yours first, then its nearest neighbours) and look. Would a person tell yours from each neighbour at 16 px by its shape alone?
 Does it read as the thing you meant? If not, change the shape, never the colour. When a neighbour is too
 close, move the mass (top-heavy or bottom-heavy, wide or tall, solid or open), not a detail; then check again.
 
