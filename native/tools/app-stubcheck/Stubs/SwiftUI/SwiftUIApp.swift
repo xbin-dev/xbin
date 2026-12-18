@@ -57,6 +57,9 @@ extension View {
     public func fullScreenCover<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                                   @ViewBuilder content: @escaping (Item) -> Content) -> some View { _V(self) }
     public func zIndex(_ value: Double) -> some View { _V(self) }
+    /// (a popover on a regular width, a sheet on a compact one: the agent screen's sign-in menu, D361)
+    public func popover<Content: View>(isPresented: Binding<Bool>, arrowEdge: Edge? = nil,
+                                       @ViewBuilder content: @escaping () -> Content) -> some View { _V(self) }
     public func blur(radius: CGFloat, opaque: Bool = false) -> some View { _V(self) }
     // Deprecated in the SDK, so a Color (a view and a style) takes the style overload.
     @_disfavoredOverload public func background<V: View>(_ background: V, alignment: Alignment = .center) -> some View { _V(self) }

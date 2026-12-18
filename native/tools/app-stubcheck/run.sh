@@ -39,7 +39,7 @@ FILES="Tiles/TileAttach.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Ti
 Tiles/Widgets/TileCard.swift Tiles/Widgets/CardActions.swift Terminal/KeyRow.swift Terminal/TerminalLook.swift Terminal/SessionTab.swift
 Terminal/TerminalViewSync.swift Terminal/SwiftTermLines.swift Agent/AgentAttachments.swift Agent/AgentChat.swift Agent/AgentScreen.swift Agent/AgentScreenParts.swift Agent/AgentSubagents.swift Agent/AgentReview.swift Agent/AgentCommands.swift
 Agent/AgentToolViews.swift Agent/AgentDiagnose.swift Agent/AgentTraceSheet.swift Agent/AgentTraceWhy.swift Agent/AgentNotices.swift
-Agent/AgentDeviceSignIn.swift Agent/AgentUsageHeader.swift Terminal/HiddenShell.swift Terminal/WebSocketTransport.swift"
+Agent/AgentDeviceSignIn.swift Agent/AgentUsageHeader.swift Agent/AgentSigninSwitch.swift Terminal/HiddenShell.swift Terminal/WebSocketTransport.swift"
 
 # The renderer's stubs and checkable sources.
 "$repo/native/tools/swiftui-stubcheck/run.sh" --sources-only "$out/renderer"

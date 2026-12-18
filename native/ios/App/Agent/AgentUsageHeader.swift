@@ -23,6 +23,10 @@ struct AgentUsageHeader: View {
     /// The person's messages sent from this screen, read live (only the test knob reads it: the minute
     /// tick's ask runs on the view as it was when the session began).
     var sends: @MainActor () -> Int = { 0 }
+    /// The sign-in line's switch (D361): its anchor leads the row — shown
+    /// where xbind answered the session's menu, even when this header has
+    /// nothing to say.
+    var signin: AgentSigninSwitchModel? = nil
     @State private var key: String?
     /// The row's live count when the key was learnt: shown once said after
     /// that (or in the route's answer) — never a row kept from before.
@@ -37,18 +41,21 @@ struct AgentUsageHeader: View {
         let usage = workspace.usage
         let shown = key.flatMap { k in (usage.said[k] ?? 0) > base ? usage.row(k) : nil }
         // (a container that is there with nothing in it: the asks below hang on it, not on the line they may draw)
+        let h = AgentUsageWords.header(shown, now: usage.now)
+        let anchored = signin?.menu != nil
         VStack(spacing: 0) {
-            if let h = AgentUsageWords.header(shown, now: usage.now) {
+            if h != nil || anchored {
                 AgentChipFlow(spacing: 10) {
-                    if !h.plan.isEmpty {
+                    if anchored, let signin { AgentSwitchAnchor(model: signin) }
+                    if let h, !h.plan.isEmpty {
                         Text(verbatim: h.plan).font(.caption.weight(.semibold)).accessibilityIdentifier("agent-usage-plan")
                     }
-                    if let e = h.exceeded {
+                    if let e = h?.exceeded {
                         UsageExceededView(text: e.text, reset: e.reset)
-                    } else if let m = h.meter {
+                    } else if let m = h?.meter {
                         UsageMeterView(meter: m)
                     }
-                    if !h.seen.isEmpty {
+                    if let h, !h.seen.isEmpty {
                         Text(verbatim: h.seen).font(.caption2).foregroundStyle(XbinColor.subtle).accessibilityIdentifier("agent-usage-seen")
                     }
                 }
