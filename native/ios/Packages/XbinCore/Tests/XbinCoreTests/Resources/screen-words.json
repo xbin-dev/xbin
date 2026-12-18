@@ -1,0 +1,1468 @@
+{
+ "kinds": [
+  {
+   "kind": "screen.new",
+   "tag": "new screen",
+   "known": true,
+   "newer": true
+  },
+  {
+   "kind": "screen.layout",
+   "tag": "screen layout",
+   "known": true,
+   "newer": true
+  },
+  {
+   "kind": "screen.set",
+   "tag": "screen",
+   "known": true,
+   "newer": true
+  }
+ ],
+ "newerKinds": [
+  "access.set",
+  "builtin.update",
+  "tile.import",
+  "import.update",
+  "import.settings",
+  "import.attach",
+  "import.detach",
+  "tile.disable",
+  "tile.delete",
+  "screen.new",
+  "screen.layout",
+  "screen.set"
+ ],
+ "sets": [
+  {
+   "json": {
+    "id": "sc_own",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Screens for the sales work",
+    "state": "proposed",
+    "created": "2026-12-18T09:00:00Z",
+    "expires": "2026-12-25T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "screen.new",
+      "args": {
+       "name": "Sales",
+       "layout": {
+        "row": [
+         {
+          "tile": "apps/note",
+          "size": 2
+         },
+         {
+          "col": [
+           "apps/crm",
+           "apps/mail"
+          ]
+         }
+        ]
+       }
+      },
+      "line": "Add the screen “Sales” to your screens: Tiled, 3 tiles",
+      "before": {
+       "tiles": []
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm",
+        "apps/mail"
+       ]
+      },
+      "afterText": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
+      "undoByHand": "close the screen “Sales” (its tab’s ×)",
+      "why": "The three you use together."
+     },
+     {
+      "n": 2,
+      "kind": "screen.new",
+      "args": {
+       "name": "Pager",
+       "phone": true,
+       "layout": [
+        "apps/note",
+        {
+         "tile": "apps/crm",
+         "span": 8,
+         "rows": 2
+        },
+        {
+         "tile": "apps/mail",
+         "rows": "auto"
+        }
+       ]
+      },
+      "line": "Add the phone screen “Pager” to your screens: 3 cards",
+      "before": {
+       "tiles": []
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm",
+        "apps/mail"
+       ]
+      },
+      "afterText": "1. apps/note (4×3)\n2. apps/crm (4×2)\n3. apps/mail (4 wide, height by its content)",
+      "notes": [
+       "apps/crm: 8×2 is outside what its card allows, so 4×2"
+      ],
+      "why": "On call from the phone."
+     },
+     {
+      "n": 3,
+      "kind": "screen.layout",
+      "args": {
+       "screen": "me/home",
+       "layout": {
+        "row": [
+         {
+          "tile": "apps/note",
+          "size": 2
+         },
+         {
+          "col": [
+           "apps/crm",
+           "apps/mail"
+          ]
+         }
+        ]
+       }
+      },
+      "line": "Arrange your screen “Home”: adds apps/mail",
+      "before": {
+       "tiles": [
+        "apps/note",
+        "apps/crm"
+       ]
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm",
+        "apps/mail"
+       ]
+      },
+      "beforeText": "Side by side:\n  apps/note\n  apps/crm",
+      "afterText": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
+      "inverse": {
+       "kind": "screen.layout",
+       "args": {
+        "screen": "me/home",
+        "layout": {
+         "row": [
+          "apps/note",
+          "apps/crm"
+         ]
+        }
+       }
+      }
+     },
+     {
+      "n": 4,
+      "kind": "screen.set",
+      "args": {
+       "screen": "me/home",
+       "name": "Start",
+       "icon": "🚦"
+      },
+      "line": "Rename your screen “Home” to “Start”; give it the emoji 🚦",
+      "before": {
+       "name": "Home",
+       "mode": "tiled"
+      },
+      "after": {
+       "name": "Start",
+       "icon": "🚦",
+       "mode": "tiled"
+      },
+      "beforeText": "Tiled, “Home”",
+      "afterText": "Tiled, “Start”"
+     },
+     {
+      "n": 5,
+      "kind": "screen.layout",
+      "args": {
+       "screen": "me/board",
+       "layout": [
+        "apps/note",
+        "apps/crm"
+       ]
+      },
+      "line": "Arrange your screen “Board”: adds apps/crm",
+      "before": {
+       "tiles": [
+        "apps/note"
+       ]
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm"
+       ]
+      },
+      "beforeText": "apps/note",
+      "afterText": "apps/note\napps/crm",
+      "notes": [
+       "the screen is a Canvas: its mode places the tiles by its own rule (drag to arrange, or make the screen Tiled)"
+      ],
+      "undoByHand": "take apps/crm off the screen “Board”"
+     }
+    ]
+   },
+   "ticks": [
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "items": [
+    {
+     "n": 1,
+     "tag": "new screen",
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "tiles: []",
+     "after": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
+     "beforeLines": null,
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "Side by side:"
+      },
+      {
+       "indent": 2,
+       "text": "apps/note (size 2)"
+      },
+      {
+       "indent": 2,
+       "text": "One above the other:"
+      },
+      {
+       "indent": 4,
+       "text": "apps/crm"
+      },
+      {
+       "indent": 4,
+       "text": "apps/mail"
+      }
+     ],
+     "warnings": [],
+     "notes": []
+    },
+    {
+     "n": 2,
+     "tag": "new screen",
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "tiles: []",
+     "after": "1. apps/note (4×3)\n2. apps/crm (4×2)\n3. apps/mail (4 wide, height by its content)",
+     "beforeLines": null,
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "1. apps/note (4×3)"
+      },
+      {
+       "indent": 0,
+       "text": "2. apps/crm (4×2)"
+      },
+      {
+       "indent": 0,
+       "text": "3. apps/mail (4 wide, height by its content)"
+      }
+     ],
+     "warnings": [],
+     "notes": [
+      {
+       "tag": "NOTE",
+       "icon": "info",
+       "text": "apps/crm: 8×2 is outside what its card allows, so 4×2"
+      }
+     ]
+    },
+    {
+     "n": 3,
+     "tag": "screen layout",
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "Side by side:\n  apps/note\n  apps/crm",
+     "after": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
+     "beforeLines": [
+      {
+       "indent": 0,
+       "text": "Side by side:"
+      },
+      {
+       "indent": 2,
+       "text": "apps/note"
+      },
+      {
+       "indent": 2,
+       "text": "apps/crm"
+      }
+     ],
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "Side by side:"
+      },
+      {
+       "indent": 2,
+       "text": "apps/note (size 2)"
+      },
+      {
+       "indent": 2,
+       "text": "One above the other:"
+      },
+      {
+       "indent": 4,
+       "text": "apps/crm"
+      },
+      {
+       "indent": 4,
+       "text": "apps/mail"
+      }
+     ],
+     "warnings": [],
+     "notes": []
+    },
+    {
+     "n": 4,
+     "tag": "screen",
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "Tiled, “Home”",
+     "after": "Tiled, “Start”",
+     "beforeLines": null,
+     "afterLines": null,
+     "warnings": [],
+     "notes": []
+    },
+    {
+     "n": 5,
+     "tag": "screen layout",
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "apps/note",
+     "after": "apps/note\napps/crm",
+     "beforeLines": null,
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "apps/note"
+      },
+      {
+       "indent": 0,
+       "text": "apps/crm"
+      }
+     ],
+     "warnings": [],
+     "notes": [
+      {
+       "tag": "NOTE",
+       "icon": "info",
+       "text": "the screen is a Canvas: its mode places the tiles by its own rule (drag to arrange, or make the screen Tiled)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "sc_first",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Screens for the sales work",
+    "state": "proposed",
+    "created": "2026-12-18T09:00:00Z",
+    "expires": "2026-12-25T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "screen.new",
+      "args": {
+       "name": "Pager",
+       "phone": true,
+       "layout": [
+        "apps/note",
+        {
+         "tile": "apps/crm",
+         "span": 8,
+         "rows": 2
+        },
+        {
+         "tile": "apps/mail",
+         "rows": "auto"
+        }
+       ]
+      },
+      "line": "Add the phone screen “Pager” to your screens: 3 cards",
+      "before": {
+       "tiles": []
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm",
+        "apps/mail"
+       ]
+      },
+      "afterText": "1. apps/note (4×3)\n2. apps/crm (4×2)\n3. apps/mail (4 wide, height by its content)",
+      "notes": [
+       "your screens are empty: xbin adds your Home screen first (the workspace default screen, as your shell would)",
+       "apps/crm: 8×2 is outside what its card allows, so 4×2"
+      ],
+      "why": "On call from the phone."
+     }
+    ]
+   },
+   "ticks": [
+    1
+   ],
+   "items": [
+    {
+     "n": 1,
+     "tag": "new screen",
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "tiles: []",
+     "after": "1. apps/note (4×3)\n2. apps/crm (4×2)\n3. apps/mail (4 wide, height by its content)",
+     "beforeLines": null,
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "1. apps/note (4×3)"
+      },
+      {
+       "indent": 0,
+       "text": "2. apps/crm (4×2)"
+      },
+      {
+       "indent": 0,
+       "text": "3. apps/mail (4 wide, height by its content)"
+      }
+     ],
+     "warnings": [],
+     "notes": [
+      {
+       "tag": "NOTE",
+       "icon": "info",
+       "text": "your screens are empty: xbin adds your Home screen first (the workspace default screen, as your shell would)"
+      },
+      {
+       "tag": "NOTE",
+       "icon": "info",
+       "text": "apps/crm: 8×2 is outside what its card allows, so 4×2"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "sc_shared",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Screens for the sales work",
+    "state": "proposed",
+    "created": "2026-12-18T09:00:00Z",
+    "expires": "2026-12-25T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "screen.layout",
+      "args": {
+       "screen": "org/sales/s1",
+       "layout": [
+        "apps/crm",
+        "apps/note"
+       ]
+      },
+      "line": "Arrange the screen “Support” of Sales: adds apps/note",
+      "before": {
+       "tiles": [
+        "apps/crm"
+       ],
+       "others": 2
+      },
+      "after": {
+       "tiles": [
+        "apps/crm",
+        "apps/note"
+       ],
+       "others": 2
+      },
+      "beforeText": "apps/crm\nand 2 more tiles your agent can't see, kept as they are",
+      "afterText": "apps/crm\napps/note\nand 2 more tiles your agent can't see, kept as they are",
+      "inverse": {
+       "kind": "screen.layout",
+       "args": {
+        "screen": "me/home",
+        "layout": {
+         "row": [
+          "apps/note",
+          "apps/crm"
+         ]
+        }
+       }
+      },
+      "warnings": [
+       "SHARED: everyone in Sales sees this screen: the change is theirs too"
+      ],
+      "notes": [
+       "the screen is Document: its mode places the tiles by its own rule (drag to arrange, or make the screen Tiled)"
+      ]
+     },
+     {
+      "n": 2,
+      "kind": "screen.new",
+      "args": {
+       "for": "everyone",
+       "mode": "doc",
+       "layout": [
+        "apps/note"
+       ]
+      },
+      "line": "Set up the workspace default screen: Document, 1 tile",
+      "before": {
+       "tiles": []
+      },
+      "after": {
+       "tiles": [
+        "apps/note"
+       ]
+      },
+      "afterText": "apps/note",
+      "undoByHand": "close the screen “Sales” (its tab’s ×)",
+      "why": "The three you use together.",
+      "admin": true,
+      "warnings": [
+       "EVERYONE: every new person starts with this screen as their Home"
+      ],
+      "notes": [
+       "the workspace default screen has no name of its own: it shows as Home"
+      ]
+     },
+     {
+      "n": 3,
+      "kind": "screen.new",
+      "args": {
+       "name": "Board",
+       "for": "org:sales",
+       "layout": [
+        "apps/crm"
+       ]
+      },
+      "line": "Add the screen “Board” to Sales's screens: Tiled, 1 tile",
+      "before": {
+       "tiles": []
+      },
+      "after": {
+       "tiles": [
+        "apps/crm"
+       ]
+      },
+      "afterText": "apps/crm",
+      "undoByHand": "close the screen “Sales” (its tab’s ×)",
+      "why": "The three you use together.",
+      "needsAdmin": true,
+      "warnings": [
+       "SHARED: everyone in Sales sees this screen: the change is theirs too"
+      ]
+     },
+     {
+      "n": 4,
+      "kind": "screen.layout",
+      "args": {
+       "screen": "me/home",
+       "layout": {
+        "row": [
+         {
+          "tile": "apps/note",
+          "size": 2
+         },
+         {
+          "col": [
+           "apps/crm",
+           "apps/mail"
+          ]
+         }
+        ]
+       }
+      },
+      "line": "Arrange the screen me/home",
+      "inverse": {
+       "kind": "screen.layout",
+       "args": {
+        "screen": "me/home",
+        "layout": {
+         "row": [
+          "apps/note",
+          "apps/crm"
+         ]
+        }
+       }
+      },
+      "blocked": "apps/payroll is not a tile your agent may use in this conversation"
+     }
+    ]
+   },
+   "ticks": [],
+   "items": [
+    {
+     "n": 1,
+     "tag": "screen layout",
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "apps/crm\nand 2 more tiles your agent can't see, kept as they are",
+     "after": "apps/crm\napps/note\nand 2 more tiles your agent can't see, kept as they are",
+     "beforeLines": [
+      {
+       "indent": 0,
+       "text": "apps/crm"
+      },
+      {
+       "indent": 0,
+       "text": "and 2 more tiles your agent can't see, kept as they are"
+      }
+     ],
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "apps/crm"
+      },
+      {
+       "indent": 0,
+       "text": "apps/note"
+      },
+      {
+       "indent": 0,
+       "text": "and 2 more tiles your agent can't see, kept as they are"
+      }
+     ],
+     "warnings": [
+      {
+       "tag": "SHARED",
+       "icon": "warning",
+       "text": "everyone in Sales sees this screen: the change is theirs too"
+      }
+     ],
+     "notes": [
+      {
+       "tag": "NOTE",
+       "icon": "info",
+       "text": "the screen is Document: its mode places the tiles by its own rule (drag to arrange, or make the screen Tiled)"
+      }
+     ]
+    },
+    {
+     "n": 2,
+     "tag": "new screen",
+     "state": "ok",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": "tiles: []",
+     "after": "apps/note",
+     "beforeLines": null,
+     "afterLines": null,
+     "warnings": [
+      {
+       "tag": "EVERYONE",
+       "icon": "warning",
+       "text": "every new person starts with this screen as their Home"
+      }
+     ],
+     "notes": [
+      {
+       "tag": "NOTE",
+       "icon": "info",
+       "text": "the workspace default screen has no name of its own: it shows as Home"
+      }
+     ]
+    },
+    {
+     "n": 3,
+     "tag": "new screen",
+     "state": "needs-admin",
+     "result": {
+      "word": "needs an admin",
+      "icon": "lock",
+      "tone": "",
+      "text": ""
+     },
+     "before": "tiles: []",
+     "after": "apps/crm",
+     "beforeLines": null,
+     "afterLines": null,
+     "warnings": [
+      {
+       "tag": "SHARED",
+       "icon": "warning",
+       "text": "everyone in Sales sees this screen: the change is theirs too"
+      }
+     ],
+     "notes": []
+    },
+    {
+     "n": 4,
+     "tag": "screen layout",
+     "state": "blocked",
+     "result": {
+      "word": "",
+      "icon": "",
+      "tone": "",
+      "text": ""
+     },
+     "before": null,
+     "after": null,
+     "beforeLines": null,
+     "afterLines": null,
+     "warnings": [],
+     "notes": []
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "sc_done",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "plan": true,
+    "session": "h1",
+    "title": "Screens for the sales work",
+    "state": "partial",
+    "created": "2026-12-18T09:00:00Z",
+    "expires": "2026-12-25T09:00:00Z",
+    "items": [
+     {
+      "n": 1,
+      "kind": "screen.new",
+      "args": {
+       "name": "Sales",
+       "layout": {
+        "row": [
+         {
+          "tile": "apps/note",
+          "size": 2
+         },
+         {
+          "col": [
+           "apps/crm",
+           "apps/mail"
+          ]
+         }
+        ]
+       }
+      },
+      "line": "Add the screen “Sales” to your screens: Tiled, 3 tiles",
+      "before": {
+       "tiles": []
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm",
+        "apps/mail"
+       ]
+      },
+      "afterText": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
+      "undoByHand": "close the screen “Sales” (its tab’s ×)",
+      "why": "The three you use together.",
+      "result": "applied",
+      "out": {
+       "screen": "me/k3j2x9a"
+      }
+     },
+     {
+      "n": 2,
+      "kind": "screen.new",
+      "args": {
+       "name": "Pager",
+       "phone": true,
+       "layout": [
+        "apps/note",
+        {
+         "tile": "apps/crm",
+         "span": 8,
+         "rows": 2
+        },
+        {
+         "tile": "apps/mail",
+         "rows": "auto"
+        }
+       ]
+      },
+      "line": "Add the phone screen “Pager” to your screens: 3 cards",
+      "before": {
+       "tiles": []
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm",
+        "apps/mail"
+       ]
+      },
+      "afterText": "1. apps/note (4×3)\n2. apps/crm (4×2)\n3. apps/mail (4 wide, height by its content)",
+      "notes": [
+       "apps/crm: 8×2 is outside what its card allows, so 4×2"
+      ],
+      "why": "On call from the phone.",
+      "result": "applied",
+      "out": {
+       "screen": "me/p8q2"
+      }
+     },
+     {
+      "n": 3,
+      "kind": "screen.layout",
+      "args": {
+       "screen": "me/home",
+       "layout": {
+        "row": [
+         {
+          "tile": "apps/note",
+          "size": 2
+         },
+         {
+          "col": [
+           "apps/crm",
+           "apps/mail"
+          ]
+         }
+        ]
+       }
+      },
+      "line": "Arrange your screen “Home”: adds apps/mail",
+      "before": {
+       "tiles": [
+        "apps/note",
+        "apps/crm"
+       ]
+      },
+      "after": {
+       "tiles": [
+        "apps/note",
+        "apps/crm",
+        "apps/mail"
+       ]
+      },
+      "beforeText": "Side by side:\n  apps/note\n  apps/crm",
+      "afterText": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
+      "inverse": {
+       "kind": "screen.layout",
+       "args": {
+        "screen": "me/home",
+        "layout": {
+         "row": [
+          "apps/note",
+          "apps/crm"
+         ]
+        }
+       }
+      },
+      "result": "stale",
+      "error": "the screen changed since the plan was proposed: nothing was applied — ask your agent to propose it again"
+     },
+     {
+      "n": 4,
+      "kind": "screen.set",
+      "args": {
+       "screen": "me/home",
+       "mode": "tiled"
+      },
+      "line": "Make your screen “Home” Tiled (it is a Canvas now)",
+      "result": "rejected",
+      "before": {
+       "name": "Home",
+       "mode": "canvas"
+      },
+      "after": {
+       "name": "Home",
+       "mode": "tiled"
+      },
+      "beforeText": "Canvas, “Home”",
+      "afterText": "Tiled, “Home”"
+     }
+    ],
+    "decided": "2026-12-18T09:30:00Z"
+   },
+   "ticks": [],
+   "items": [
+    {
+     "n": 1,
+     "tag": "new screen",
+     "state": "decided",
+     "result": {
+      "word": "applied",
+      "icon": "ok",
+      "tone": "ok",
+      "text": ""
+     },
+     "before": "tiles: []",
+     "after": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
+     "beforeLines": null,
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "Side by side:"
+      },
+      {
+       "indent": 2,
+       "text": "apps/note (size 2)"
+      },
+      {
+       "indent": 2,
+       "text": "One above the other:"
+      },
+      {
+       "indent": 4,
+       "text": "apps/crm"
+      },
+      {
+       "indent": 4,
+       "text": "apps/mail"
+      }
+     ],
+     "warnings": [],
+     "notes": []
+    },
+    {
+     "n": 2,
+     "tag": "new screen",
+     "state": "decided",
+     "result": {
+      "word": "applied",
+      "icon": "ok",
+      "tone": "ok",
+      "text": ""
+     },
+     "before": "tiles: []",
+     "after": "1. apps/note (4×3)\n2. apps/crm (4×2)\n3. apps/mail (4 wide, height by its content)",
+     "beforeLines": null,
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "1. apps/note (4×3)"
+      },
+      {
+       "indent": 0,
+       "text": "2. apps/crm (4×2)"
+      },
+      {
+       "indent": 0,
+       "text": "3. apps/mail (4 wide, height by its content)"
+      }
+     ],
+     "warnings": [],
+     "notes": [
+      {
+       "tag": "NOTE",
+       "icon": "info",
+       "text": "apps/crm: 8×2 is outside what its card allows, so 4×2"
+      }
+     ]
+    },
+    {
+     "n": 3,
+     "tag": "screen layout",
+     "state": "decided",
+     "result": {
+      "word": "out of date",
+      "icon": "refresh",
+      "tone": "warn",
+      "text": "Someone changed this after the agent proposed it. What you ticked no longer matches, so xbin left it alone."
+     },
+     "before": "Side by side:\n  apps/note\n  apps/crm",
+     "after": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
+     "beforeLines": [
+      {
+       "indent": 0,
+       "text": "Side by side:"
+      },
+      {
+       "indent": 2,
+       "text": "apps/note"
+      },
+      {
+       "indent": 2,
+       "text": "apps/crm"
+      }
+     ],
+     "afterLines": [
+      {
+       "indent": 0,
+       "text": "Side by side:"
+      },
+      {
+       "indent": 2,
+       "text": "apps/note (size 2)"
+      },
+      {
+       "indent": 2,
+       "text": "One above the other:"
+      },
+      {
+       "indent": 4,
+       "text": "apps/crm"
+      },
+      {
+       "indent": 4,
+       "text": "apps/mail"
+      }
+     ],
+     "warnings": [],
+     "notes": []
+    },
+    {
+     "n": 4,
+     "tag": "screen",
+     "state": "decided",
+     "result": {
+      "word": "left out by you",
+      "icon": "minus",
+      "tone": "",
+      "text": ""
+     },
+     "before": "Canvas, “Home”",
+     "after": "Tiled, “Home”",
+     "beforeLines": null,
+     "afterLines": null,
+     "warnings": [],
+     "notes": []
+    }
+   ]
+  }
+ ],
+ "notes": [
+  {
+   "w": "the screen is a Canvas: its mode places the tiles by its own rule (drag to arrange, or make the screen Tiled)",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": "the screen is a Canvas: its mode places the tiles by its own rule (drag to arrange, or make the screen Tiled)"
+   }
+  },
+  {
+   "w": "your screens are empty: xbin adds your Home screen first (the workspace default screen, as your shell would)",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": "your screens are empty: xbin adds your Home screen first (the workspace default screen, as your shell would)"
+   }
+  },
+  {
+   "w": "apps/crm: 8×2 is outside what its card allows, so 4×2",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": "apps/crm: 8×2 is outside what its card allows, so 4×2"
+   }
+  },
+  {
+   "w": "CODE: it runs that repository's code",
+   "note": {
+    "tag": "CODE",
+    "icon": "code",
+    "text": "it runs that repository's code"
+   }
+  },
+  {
+   "w": "EVERYONE SEES IT: a long tag",
+   "note": {
+    "tag": "EVERYONE SEES IT",
+    "icon": "warning",
+    "text": "a long tag"
+   }
+  },
+  {
+   "w": "A: one letter",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": "A: one letter"
+   }
+  },
+  {
+   "w": "Not caps: x",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": "Not caps: x"
+   }
+  },
+  {
+   "w": "NO COLON",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": "NO COLON"
+   }
+  },
+  {
+   "w": "TWENTY ONE CHARS LONG: x",
+   "note": {
+    "tag": "TWENTY ONE CHARS LONG",
+    "icon": "warning",
+    "text": "x"
+   }
+  },
+  {
+   "w": "TWENTY TWO CHARS LONGER: x",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": "TWENTY TWO CHARS LONGER: x"
+   }
+  },
+  {
+   "w": ":leading",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": ":leading"
+   }
+  },
+  {
+   "w": "",
+   "note": {
+    "tag": "NOTE",
+    "icon": "info",
+    "text": ""
+   }
+  }
+ ],
+ "audit": [
+  {
+   "json": {
+    "ts": "2026-12-18T10:00:00Z",
+    "method": "PUT",
+    "path": "/api/xbin/prefs/layout",
+    "class": "changeset:screen.new",
+    "effect": true,
+    "status": 200
+   },
+   "text": "Changed a screen as you",
+   "strong": "",
+   "detail": "new screen",
+   "icon": "shield",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-12-18T10:00:01Z",
+    "method": "PUT",
+    "path": "/api/xbin/screens/org",
+    "class": "changeset:screen.layout",
+    "effect": true,
+    "status": 409
+   },
+   "text": "Changed a screen as you",
+   "strong": "",
+   "detail": "screen layout · failed",
+   "icon": "shield",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-12-18T10:00:02Z",
+    "method": "PUT",
+    "path": "/api/xbin/prefs/layout",
+    "class": "changeset:screen.set",
+    "effect": true,
+    "status": 200
+   },
+   "text": "Changed a screen as you",
+   "strong": "",
+   "detail": "screen",
+   "icon": "shield",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-12-18T10:00:03Z",
+    "method": "POST",
+    "path": "/api/xbin/grants",
+    "class": "changeset:grant.add",
+    "effect": true,
+    "status": 200
+   },
+   "text": "Applied an admin change as you",
+   "strong": "",
+   "detail": "grant",
+   "icon": "shield",
+   "group": "change"
+  }
+ ],
+ "card": {
+  "json": {
+   "id": 7,
+   "kind": "changeset",
+   "state": "partial",
+   "plan": true,
+   "lines": [
+    {
+     "n": 1,
+     "kind": "screen.new",
+     "line": "Add the screen “Sales” to your screens: Tiled, 3 tiles",
+     "result": "applied",
+     "args": {
+      "name": "Sales"
+     }
+    },
+    {
+     "n": 2,
+     "kind": "screen.new",
+     "line": "Add the phone screen “Pager” to your screens: 3 cards",
+     "result": "applied",
+     "args": {
+      "name": "Pager",
+      "phone": true
+     }
+    },
+    {
+     "n": 3,
+     "kind": "screen.new",
+     "line": "Add the screen “Board” to Sales's screens: Tiled, 1 tile",
+     "result": "applied",
+     "args": {
+      "name": "Board",
+      "for": "org:sales"
+     }
+    },
+    {
+     "n": 4,
+     "kind": "screen.new",
+     "line": "Set up the workspace default screen: Document, 1 tile",
+     "result": "rejected",
+     "args": {
+      "for": "everyone",
+      "mode": "doc"
+     }
+    },
+    {
+     "n": 5,
+     "kind": "screen.layout",
+     "line": "Arrange your screen “Home”: adds apps/mail",
+     "result": "stale",
+     "args": {
+      "screen": "me/home"
+     }
+    },
+    {
+     "n": 6,
+     "kind": "screen.set",
+     "line": "Rename your screen “Home” to “Start”",
+     "result": "applied",
+     "args": {
+      "screen": "me/home",
+      "name": "Start"
+     }
+    }
+   ]
+  },
+  "rows": [
+   {
+    "n": 1,
+    "kind": "screen.new",
+    "result": "applied",
+    "shape": "parts",
+    "act": {
+     "glyph": "window",
+     "label": "add a screen"
+    },
+    "tile": "Sales",
+    "els": [
+     {
+      "t": "chip",
+      "part": "owner",
+      "text": "yours"
+     }
+    ],
+    "text": "",
+    "status": {
+     "glyph": "check",
+     "tone": "ok",
+     "word": "Applied"
+    },
+    "subs": [],
+    "open": false
+   },
+   {
+    "n": 2,
+    "kind": "screen.new",
+    "result": "applied",
+    "shape": "parts",
+    "act": {
+     "glyph": "window",
+     "label": "add a screen"
+    },
+    "tile": "Pager",
+    "els": [
+     {
+      "t": "chip",
+      "part": "owner",
+      "text": "yours"
+     },
+     {
+      "t": "chip",
+      "part": "phone",
+      "text": "phone"
+     }
+    ],
+    "text": "",
+    "status": {
+     "glyph": "check",
+     "tone": "ok",
+     "word": "Applied"
+    },
+    "subs": [],
+    "open": false
+   },
+   {
+    "n": 3,
+    "kind": "screen.new",
+    "result": "applied",
+    "shape": "parts",
+    "act": {
+     "glyph": "window",
+     "label": "add a screen"
+    },
+    "tile": "Board",
+    "els": [
+     {
+      "t": "chip",
+      "part": "owner",
+      "text": "org sales"
+     }
+    ],
+    "text": "",
+    "status": {
+     "glyph": "check",
+     "tone": "ok",
+     "word": "Applied"
+    },
+    "subs": [],
+    "open": false
+   },
+   {
+    "n": 4,
+    "kind": "screen.new",
+    "result": "rejected",
+    "shape": "sentence",
+    "act": {
+     "glyph": "window",
+     "label": "add a screen"
+    },
+    "tile": "",
+    "els": [],
+    "text": "Set up the workspace default screen: Document, 1 tile",
+    "status": {
+     "glyph": "xmark",
+     "tone": "",
+     "word": "Left out"
+    },
+    "subs": [],
+    "open": false
+   },
+   {
+    "n": 5,
+    "kind": "screen.layout",
+    "result": "stale",
+    "shape": "sentence",
+    "act": {
+     "glyph": "tiling",
+     "label": "arrange a screen"
+    },
+    "tile": "",
+    "els": [],
+    "text": "Arrange your screen “Home”: adds apps/mail",
+    "status": {
+     "glyph": "error",
+     "tone": "bad",
+     "word": "Not applied"
+    },
+    "subs": [
+     {
+      "text": "it changed after you saw it",
+      "tone": ""
+     }
+    ],
+    "open": true
+   },
+   {
+    "n": 6,
+    "kind": "screen.set",
+    "result": "applied",
+    "shape": "sentence",
+    "act": {
+     "glyph": "edit",
+     "label": "change a screen"
+    },
+    "tile": "",
+    "els": [],
+    "text": "Rename your screen “Home” to “Start”",
+    "status": {
+     "glyph": "check",
+     "tone": "ok",
+     "word": "Applied"
+    },
+    "subs": [],
+    "open": false
+   }
+  ]
+ }
+}

@@ -446,6 +446,9 @@ enum PlanGlyph {
         case "person": return "person"
         case "trash": return "trash" // (a tile deleted, D353)
         case "power": return "power" // (a tile switched off)
+        case "window": return "macwindow.badge.plus" // (a screen added, D362)
+        case "tiling": return "rectangle.split.3x1" // (a screen arranged)
+        case "edit": return "pencil" // (a screen renamed, its emoji or mode)
         default: return "square"
         }
     }

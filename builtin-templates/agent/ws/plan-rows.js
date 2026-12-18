@@ -24,6 +24,7 @@ const ACT = Object.freeze({
   'grant.add': ['key', 'let a tile use another'], 'grant.revoke': ['key', 'take a use away'], 'org.share': ['org', 'share a tile with an org'],
   'limits.set': ['cpu', 'raise a limit'], 'access.set': ['person', 'a person’s own access'], 'builtin.update': ['refresh', 'update a builtin'],
   'tile.disable': ['power', 'switch a tile off'], 'tile.delete': ['trash', 'delete a tile'], // (D353: the person's own act, approved on xbin's red review)
+  'screen.new': ['window', 'add a screen'], 'screen.layout': ['tiling', 'arrange a screen'], 'screen.set': ['edit', 'change a screen'], // (D362)
 });
 
 /** The glyph of a tile.create line's template (no template has an icon of its own). */
@@ -65,6 +66,12 @@ export function rowParts(l) {
     case 'tile.disable': case 'tile.delete': { // the tile it switched off or deleted: the act says the rest (D353)
       const tile = str(a.tile);
       return tile ? { tile, els: [] } : null;
+    }
+    case 'screen.new': { // a screen it adds (D362): its name, whose, a phone's — its arrangement and the default screen are xbind's sentence
+      const name = str(a.name), whom = str(a.for);
+      const whose = !whom || whom === 'me' ? 'yours' : whom.startsWith('org:') && whom.length > 4 ? `org ${whom.slice(4)}` : '';
+      if (!name || !whose) return null;
+      return { tile: name, els: [{ t: 'chip', part: 'owner', text: whose }, ...(a.phone === true ? [{ t: 'chip', part: 'phone', text: 'phone' }] : [])] };
     }
     case 'binding.set': case 'binding.remove': {
       const comp = str(a.component), slot = str(a.slot);

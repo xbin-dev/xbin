@@ -357,10 +357,10 @@ struct AgentChangeSetSheet: View {
             if item.kind == "agent.start", let r = PlanWords.startRows(item) { startRows(item, r, in: s) }
             if item.before != nil || item.after != nil {
                 VStack(alignment: .leading, spacing: 0) {
-                    beforeAfter("Before", item.before, fill: XbinColor.dangerBackground)
+                    beforeAfter("Before", item.before, fill: XbinColor.dangerBackground, id: "changeset-before-\(item.n)")
                     Image(systemName: "arrow.down").font(.caption2).foregroundStyle(XbinColor.muted).padding(.leading, 10).padding(.vertical, 2)
                         .accessibilityHidden(true)
-                    beforeAfter("After", item.after, fill: XbinColor.okBackground)
+                    beforeAfter("After", item.after, fill: XbinColor.okBackground, id: "changeset-after-\(item.n)")
                 }
             }
             ForEach(item.effects, id: \.self) { e in Text(verbatim: e).font(.callout) }
@@ -373,9 +373,10 @@ struct AgentChangeSetSheet: View {
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.dangerBackground, in: .xbinPlate)
             }
-            // xbind's notes (D294: an import's "CODE: …"): the warning's words in a note's quiet tag — the line stays ticked
+            // xbind's notes (D294: an import's "CODE: …"): the warning's words in a note's quiet tag — the line stays ticked;
+            // one with no caps tag of its own (a screen line's, D362) is a NOTE
             ForEach(item.notes, id: \.self) { raw in
-                let w = DelegationWords.warning(raw)
+                let w = DelegationWords.note(raw)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     AgentTag(text: w.tag, symbol: XbinIcons.symbol(w.icon) ?? "info.circle")
                     Text(verbatim: w.text).font(.callout).foregroundStyle(XbinColor.muted)
@@ -446,10 +447,10 @@ struct AgentChangeSetSheet: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func beforeAfter(_ label: String, _ value: String?, fill: Color) -> some View {
+    private func beforeAfter(_ label: String, _ value: String?, fill: Color, id: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: label.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(XbinColor.muted).frame(width: 52, alignment: .leading)
-            Text(verbatim: value ?? "—").font(XbinFont.code).frame(maxWidth: .infinity, alignment: .leading)
+            AgentStateText(value: value, id: id)
         }
         .padding(8)
         .background(fill, in: .xbinPlate)
@@ -463,7 +464,7 @@ struct AgentChangeSetSheet: View {
             parts.append("Warning, \(w.tag.lowercased()): \(w.text)")
         }
         for raw in item.notes {
-            let w = DelegationWords.warning(raw)
+            let w = DelegationWords.note(raw)
             parts.append("Note, \(w.tag.lowercased()): \(w.text)")
         }
         if !canTick, !item.blocked.isEmpty { parts.append(item.blocked) }
@@ -704,6 +705,39 @@ struct AgentChangeSetSheet: View {
             } else if case .failed(let why) = out {
                 problem = why
             }
+        }
+    }
+}
+
+/// A line's before or after as xbind wrote it, in the code face. An outline
+/// (a screen's arrangement, D362: "Side by side:" with its 2-space indents)
+/// is drawn a line a block, its indent kept as that many of the face's
+/// blanks — so it scales with the text size — and a line too long for the
+/// width hangs under its own text, never under the margin (the web's
+/// review: bx-agent-changes.js `outlined`). Each line is an element of its
+/// own (`<id>-<i>`); a state of one line is one text (`<id>`).
+struct AgentStateText: View {
+    let value: String?
+    let id: String
+
+    var body: some View {
+        if let lines = DelegationWords.outline(value) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        if l.indent > 0 {
+                            Text(verbatim: String(repeating: "\u{00a0}", count: l.indent)).font(XbinFont.code).fixedSize().accessibilityHidden(true)
+                        }
+                        Text(verbatim: l.text).font(XbinFont.code).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("\(id)-\(i)")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Text(verbatim: value ?? "—").font(XbinFont.code).frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier(id)
         }
     }
 }

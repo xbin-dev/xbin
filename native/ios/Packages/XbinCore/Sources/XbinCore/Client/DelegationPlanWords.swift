@@ -13,13 +13,16 @@ import Foundation
 public enum PlanWords {
     /// The kinds this app knows how to show.
     public static let kinds = ["grant.add", "grant.revoke", "binding.set", "binding.remove", "org.share", "limits.set", "tile.create", "agent.start", "access.set", "builtin.update",
-                               "tile.import", "import.update", "import.settings", "import.attach", "import.detach", "tile.disable", "tile.delete"]
+                               "tile.import", "import.update", "import.settings", "import.attach", "import.detach", "tile.disable", "tile.delete",
+                               "screen.new", "screen.layout", "screen.set"]
     /// The kinds newer than the eight every app knows: an apply names the
     /// ones it shows for what they are (`knows`), and xbind applies a line
     /// of such a kind only then (D246; imported tiles D291) — and a set
     /// that holds an undecided line that disables or deletes a tile only
-    /// from a client that names its kind, whatever is chosen of it (D353).
-    public static let newerKinds = ["access.set", "builtin.update", "tile.import", "import.update", "import.settings", "import.attach", "import.detach", "tile.disable", "tile.delete"]
+    /// from a client that names its kind, whatever is chosen of it (D353);
+    /// screens the agent makes and arranges (D362).
+    public static let newerKinds = ["access.set", "builtin.update", "tile.import", "import.update", "import.settings", "import.attach", "import.detach", "tile.disable", "tile.delete",
+                                    "screen.new", "screen.layout", "screen.set"]
     public static func knownKind(_ kind: String) -> Bool { kinds.contains(kind) }
 
     /// What stands between a line and its tick.
