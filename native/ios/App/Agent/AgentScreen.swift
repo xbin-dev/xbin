@@ -741,9 +741,11 @@ struct AgentScreen: View {
     }
 
     /// An agent message's Why?: the compact sheet on this session, asking about it.
-    private func whyAction(_ m: AgentScreenModel) -> (@MainActor (String) -> Void)? {
+    private func whyAction(_ m: AgentScreenModel) -> (@MainActor (String, TraceAbout?) -> Void)? {
         guard let o = diagnoseOpen(m) else { return nil }
-        let set: @MainActor (String) -> Void = { ref in diagnose = TraceOpen(o.target, at: ref, view: "why", title: o.title) }
+        let set: @MainActor (String, TraceAbout?) -> Void = { ref, about in
+            diagnose = TraceOpen(o.target, at: ref, view: "why", title: o.title, about: about)
+        }
         return set
     }
 
@@ -882,7 +884,9 @@ struct AgentItemView: View {
                         onLink: { url in UIApplication.shared.open(url) }) {
                 if !msg.text.isEmpty { CopyMarkdownButton(text: copy) }
                 // the agent's message: Why? (D355) — the compact sheet asks about it
-                if msg.role == .agent, !msg.text.isEmpty { AgentWhyButton(ref: AgentWhy.ref(msg)) }
+                if msg.role == .agent, !msg.text.isEmpty {
+                    AgentWhyButton(ref: AgentWhy.ref(msg)) { TraceAbout(label: "the agent's message", text: copy()) }
+                }
             }
             .accessibilityAction(named: Text(CopyWords.label)) { let t = copy(); if !t.isEmpty { XbinPasteboard.copyMarkdown(t) } }
         case .thought(let t):

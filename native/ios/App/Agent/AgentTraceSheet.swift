@@ -121,8 +121,7 @@ final class TraceSheetModel {
             guard let a = TraceAnalysis(json: j) else { continue }
             if a.running { asking = a; continue }
             asking = nil
-            answer = a
-            if let w = a.endWords { askProblem = w }
+            answer = a // a failed or stopped one is said once, by its ended block (TraceWhySection)
             return
         }
     }
@@ -190,7 +189,7 @@ struct TraceSheetView: View {
             if let h = m.head {
                 Section {
                     TraceHeadRow(head: h, title: open.title)
-                    TraceFactsGrid(facts: h.facts)
+                    TraceFactsGrid(facts: h.facts(findings: m.findings))
                     if h.calls > 0 {
                         TraceSparkline(curve: m.curve, window: h.window)
                     } else {
@@ -301,15 +300,20 @@ private struct TraceHeadRow: View {
 
 /// The totals as label and value cells: each fact an element of its own.
 private struct TraceFactsGrid: View {
-    let facts: [(String, String)]
+    let facts: [TraceFact]
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 6) {
             ForEach(Array(facts.enumerated()), id: \.offset) { _, f in
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: f.1).font(.subheadline.monospacedDigit().weight(.semibold))
-                    Text(verbatim: f.0).font(.caption2).foregroundStyle(XbinColor.muted)
+                    Text(verbatim: f.value).font(.subheadline.monospacedDigit().weight(.semibold))
+                    // the small words beside the value (the web head's: "84% cached", "12k missed", "no miss")
+                    if !f.small.isEmpty {
+                        Text(verbatim: f.small).font(.caption2.monospacedDigit()).foregroundStyle(f.warn ? XbinColor.warn : XbinColor.muted)
+                    }
+                    Text(verbatim: f.label).font(.caption2).foregroundStyle(XbinColor.muted)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("trace-fact:\(f.label)")
             }
         }
         .accessibilityIdentifier("trace-totals")

@@ -33,6 +33,8 @@ export const traceWords = {
   tok: nums.map((v) => [v, TW.tok(v)]),
   dur: durs.map((v) => [v, TW.dur(v)]),
   usd: costs.map((v) => [v, TW.usd(v)]),
+  // the cached share beside Tokens in (D366: app-head.js's head, the app's compact sheet)
+  pct: [-1, null, 0, 0.004, 0.0099, 0.01, 0.125, 0.5, 0.844, 0.995, 1].map((v) => [v, TW.pct(v)]),
   truth: Object.fromEntries(Object.entries(TW.TRUTH).map(([k, v]) => [k, { label: v.label, long: v.long, tone: v.tone }])),
   truthOf: [['exact', 0], ['reconstructed', 0], ['reconstructed', 1], ['reconstructed', 3], ['acp', 2], ['nonsense', 0]].map(([t, n]) => {
     const r = TW.truthOf(t, Array.from({ length: n }, (_, i) => ({ code: 'live.now', text: `way ${i}` })));
