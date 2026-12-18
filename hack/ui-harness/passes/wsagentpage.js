@@ -243,22 +243,42 @@ async function say(f, message, timeout = 90000) {
  * aside to decide later — its "Close — decide later", what Esc does — one after the other until the page's own box is
  * back. Nothing is decided and what waits keeps waiting. Not "Or tell your agent what to do instead…": a message sent
  * after that withdraws what waited (D335; approvalDock drives it). Nothing when the box is there.
+ *
+ * An item leaves the foot by itself whenever it is decided or withdrawn elsewhere, so its close is clicked in the page
+ * in the same task that finds the foot still showing it (footStep) — never a click aimed at what the foot showed a
+ * step earlier: that one waited 30 s for a close that was not coming (approvalsUx, 2026-12-18: a plan the pass had
+ * rejected a moment before), or would land on the next one's. o.read(id): a test's seam between the read and the
+ * click (approvalDock [real] forces that order with it).
  */
-async function aside(f) {
+async function aside(f, o = {}) {
   const page = f.page();
-  // the id the foot shows in the input's place ('' none), through whatever shadow roots hold the dock
-  const shown = () => page.evaluate(() => {
-    const deep = (root) => { const hit = root.querySelector('bx-agent-foot'); if (hit) return hit; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { const x = deep(el.shadowRoot); if (x) return x; } return null; };
-    const ft = deep(document);
-    return ft && ft.getAttribute('state') === 'expanded' && ft.item ? String(ft.item.id) : '';
-  });
   for (let i = 0; i < 16 && await f.$('.wsp-compose[hidden]'); i++) {
-    const id = await shown();
+    const id = await page.evaluate(footStep, {});
     if (!id) break; // (nothing in the input's place any more: the box is on its way back)
-    await page.click('bx-agent-dock bx-agent-foot [data-close]');
-    for (let j = 0; j < 200 && await shown() === id; j++) await page.waitForTimeout(50);
+    if (o.read) await o.read(id);
+    // its close, clicked only while the foot shows it — 'gone': it left by itself; polled while it loads (no close yet)
+    const did = await (await page.waitForFunction(footStep, { id, close: true }, { timeout: 30000, polling: 50 })).jsonValue();
+    if (did === 'closed') await page.waitForFunction(footStep, { id, left: true }, { timeout: 10000, polling: 50 });
   }
   await f.waitForSelector('.wsp-compose:not([hidden])', { timeout: 10000 });
+}
+/**
+ * footStep(a), in the page, one task: the id the dock's foot shows in the input's place ('' none), through every
+ * shadow root. a.close: that id still shown — its approval's close clicked ('closed'), or false while it loads; else
+ * 'gone'. a.left: true once the foot no longer shows a.id.
+ */
+function footStep(a) {
+  const deep = (root) => { const hit = root.querySelector('bx-agent-foot'); if (hit) return hit; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { const x = deep(el.shadowRoot); if (x) return x; } return null; };
+  const ft = deep(document);
+  const id = ft && ft.getAttribute('state') === 'expanded' && ft.item ? String(ft.item.id) : '';
+  if (a.left) return id !== a.id;
+  if (!a.close) return id;
+  if (id !== a.id) return 'gone';
+  const ap = ft.shadowRoot && ft.shadowRoot.querySelector(`[data-foot-expanded][data-id="${CSS.escape(id)}"] > :is(bx-agent-approve, bx-agent-changes)`);
+  const x = ap && ap.shadowRoot && ap.shadowRoot.querySelector('[data-close]');
+  if (!x) return false;
+  x.click();
+  return 'closed';
 }
 
 /** armed(page, sel…): wait until a chrome button takes a click (aria-disabled false) — through the shadow roots named, and any
