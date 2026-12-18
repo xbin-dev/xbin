@@ -92,7 +92,7 @@ dialog::backdrop { background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
 button { font: inherit; letter-spacing: inherit; min-height: var(--bx-control-h, 28px); padding: 0 10px; cursor: pointer; color: var(--bx-text, #E9EAF0);
   background: var(--bx-panel-2, #262730); border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
 button:hover { background: var(--bx-hover, #2A2B34); }
-button:focus-visible, .bd:focus-visible, summary:focus-visible { outline: 2px solid var(--bx-focus, #3DD6F5); outline-offset: -2px; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--bx-focus, #3DD6F5); outline-offset: -2px; }
 .seg { display: inline-flex; }
 .seg button + button { margin-left: -1px; }
 .seg button[aria-pressed=true] { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
@@ -115,7 +115,7 @@ button:focus-visible, .bd:focus-visible, summary:focus-visible { outline: 2px so
 .pv summary::-webkit-details-marker { display: none; }
 .pv summary::before { content: ""; flex: none; align-self: center; width: 5px; height: 5px; margin: 0 3px 0 2px; border: solid var(--bx-subtle, #8E91A2);
   border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
-.pv details[open] > summary::before { transform: rotate(45deg); }
+.pv details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .pv summary:hover { background: var(--bx-hover, #2A2B34); }
 .pv .h { flex: none; font-weight: 700; color: var(--bx-syn-function, #96A6FF); }
 .pv .sec > summary .h, .pv .sec > summary .k { font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); font-weight: 700; color: var(--bx-text, #E9EAF0); }
@@ -139,7 +139,7 @@ button:focus-visible, .bd:focus-visible, summary:focus-visible { outline: 2px so
 .pv .sc td.n { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); white-space: nowrap; }
 .pv .sc td.t { color: var(--bx-syn-type, #5CCBE3); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
 .pv .sc td.d .md p { margin: 0; }
-@media (max-width: 600px) { .pv .sc td.n { white-space: normal; overflow-wrap: anywhere; } .pv .k { max-width: 45%; } }
+@media (max-width: 600px) { .pv .sc td.n { white-space: normal; overflow-wrap: break-word; } .pv .k { max-width: 45%; } }
 ${mdCssText('.md')}
 ${liveCssText}
 ${scrollCssText}
@@ -247,6 +247,7 @@ function stringBody(X, s, k, depth) {
 function bare(X, box, key, v, depth) {
   if (typeof v === 'string') {
     const k = strOf(v, X.jd);
+    if (k.kind === 'inline') { if (v) box.append(mdBlock(X.doc, v)); X.b.left -= v.length; return; } // a short text is a line of prose, no key
     if (k.kind === 'md' || k.kind === 'json' || k.kind === 'jsontext') {
       const n = v.length;
       const open = depth <= 0 || X.b.left >= Math.min(n, LIMITS.md);
@@ -282,6 +283,7 @@ function items(X, box, arr, depth) {
 
 function item(X, v, i, depth) {
   if (!isObj(v) && !Array.isArray(v)) return keyed(X, i, v, depth);
+  if (textBlock(v) && strOf(v.text, X.jd).kind !== 'json') { const f = el(X.doc, 'div', 'tb'); bare(X, f, 'text', v.text, depth + 1); return f; } // {type: 'text', text}: its words
   if (depth >= LIMITS.depth) return deepText(X, i, v);
   const n = sizeOf(v);
   const h = Array.isArray(v) ? { title: '', sub: '' } : headOf(v);
@@ -289,6 +291,9 @@ function item(X, v, i, depth) {
   return fold(X, [span(X, 'ix', String(i)), span(X, 'h', h.title), span(X, 'sub', h.sub), span(X, 'gist', gist(v)), size(X, n)], opens(X, n, depth),
     (b, X2) => (Array.isArray(v) ? items(X2, b, v, depth + 1) : object(X2, b, v, depth + 1)), sh ? `it ${sh}` : 'it');
 }
+
+/** textBlock(v): a content block that is only its text ({type: 'text', text}, and its cache mark) */
+const textBlock = (v) => typeof v.text === 'string' && /^(input_|output_)?text$/.test(v.type) && Object.keys(v).every((k) => k === 'type' || k === 'text' || k === 'cache_control');
 
 /** A tool's parameters: name, type, required, description. */
 function schema(X, key, rows) {
