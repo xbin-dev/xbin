@@ -38,6 +38,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
@@ -749,6 +750,9 @@ func rcTranscript(title string, evs []xaEvent) string {
 	}
 	clip := func(s string, n int) string {
 		if len(s) > n {
+			for n > 0 && !utf8.RuneStart(s[n]) { // never half a character (run4's transcripts held broken UTF-8)
+				n--
+			}
 			return s[:n] + fmt.Sprintf("… [%d more bytes]", len(s)-n)
 		}
 		return s
