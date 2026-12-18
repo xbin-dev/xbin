@@ -238,7 +238,7 @@ Each is a tile xbin ships; the file shown is its `icon.svg`.
 
 ### Egress approver: an outbound firewall where a person approves each new destination
 
-1. The plate: **cobalt**, gold pictogram (a person mainly works in it (the console)) — the first yes is question 6:
+1. The plate: **cobalt**, gold pictogram, as a person mainly works in it (the console) — the first yes is question 6:
    "Is it the workspace itself or what it stands on: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways?"
 2. The thing: a shield with an arrow pointing out. Wide at the top, pointed at the bottom.
 3. One polygon for the shield (45 degree sides to the point), the arrow cut in the plate colour.
@@ -249,7 +249,7 @@ Each is a tile xbin ships; the file shown is its `icon.svg`.
 
 ### Backups: copies of every tile's data in object storage
 
-1. The plate: **cobalt**, white pictogram (it runs underneath) — the first yes is question 6:
+1. The plate: **cobalt**, white pictogram, as it runs underneath — the first yes is question 6:
    "Is it the workspace itself or what it stands on: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways?"
 2. The thing: an archive box, its lid, body and handle slot.
 
