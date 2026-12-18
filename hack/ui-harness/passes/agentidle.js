@@ -138,7 +138,7 @@ async function faked(browser, check, width) {
   await page.waitForSelector(SBOX);
   const s0 = await page.$eval(SBOX, (b) => b.checked);
   const sw = await text(`${PREFS} [data-screens]`);
-  check(s0 && /Let my agent see and arrange my screens/.test(sw) && /plan lines you approve/.test(sw) && /Off, it sees only the shared ones/.test(sw) && !/·/.test(sw),
+  check(s0 && /Let my agent see and arrange my screens/.test(sw) && /plan lines you approve/.test(sw) && /Off, it sees only shared screens/.test(sw) && !/·/.test(sw),
     `[${width}] Preferences: "Let my agent see and arrange my screens" — on by default, said what it is in one line (${sw})`);
   await page.$eval(PREFS, (el) => el.shadowRoot.querySelector('[data-screens]').scrollIntoView({ block: 'center' }));
   for (const scheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme: scheme }); await sleep(200); await shot(page, `agent-screens-pref${tag}-${scheme}`, { fullPage: false }); }

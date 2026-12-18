@@ -201,7 +201,7 @@ export function nudgePatch(p, on) {
 export const SCREENS = {
   title: 'Screens',
   label: 'Let my agent see and arrange my screens',
-  line: 'It reads which tiles are on your own screens and how they are arranged, and proposes new screens and arrangements as plan lines you approve. Off, it sees only the shared ones: your orgs’ and the workspace’s.',
+  line: 'It reads your own screens and proposes new ones and arrangements as plan lines you approve. Off, it sees only shared screens.',
 };
 
 // screensOn(prefs) → whether the switch is on: absent (never set) and true are on.
