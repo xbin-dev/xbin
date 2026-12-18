@@ -379,7 +379,7 @@ func wsScreensOff(f func(ctx context.Context, ag *Agent, s *wsSession, c coordCa
 	return func(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (string, error) {
 		out, err := f(ctx, ag, s, c)
 		if err != nil && strings.Contains(wsRefusal(err), wsScreensSwitch) {
-			return "", errors.New("Nothing was proposed — xbin refused it: " + wsPlain(wsRefusal(err)) + ". Tell your person in one line, and that the switch is theirs (the workspace agent's Preferences); don't propose their screens' change another way")
+			return "", errors.New("Nothing was proposed — xbin refused it: " + wsPlain(wsRefusal(err)) + ". Tell your person in one line, and that the switch is theirs (the workspace agent's Preferences); don't propose their screens' change another way. The plan's other lines, if it had any, go again without it")
 		}
 		return out, err
 	}
