@@ -824,10 +824,12 @@ stay byte for byte what it was.
   that shard's output and the command that runs it again
   (`TILE_TEST_SHARDS=1 TILE_TEST_FLAGS='-run ^(…)$' hack/tile-check.sh
   agent`). One shard per CPU the run may use (`taskset` counts), at most
-  48, one per four CPUs under `-race`: those tests mostly wait, and one
-  shard per CPU keeps a third of the CPUs busy — two per CPU starved
-  tests that assume their goroutines run within seconds (the measurements
-  are in `shardCount`'s comment). `TILE_TEST_FLAGS` takes go test's flags
+  48, one per four CPUs under `-race`, and one process below four CPUs
+  (the two-core pass is what it was): those tests mostly wait, and one
+  shard per CPU keeps a third of the CPUs busy — two per CPU, or two
+  shards on two CPUs beside every backend's build, starved tests that
+  assume their goroutines run within seconds (the measurements are in
+  `shardCount`'s comment). `TILE_TEST_FLAGS` takes go test's flags
   (`-run` narrows the lists; any flag it can't give a shard runs plain `go
   test`), and `TILE_TEST_SHARDS` the shard count. No result caching:
   every run runs every test. Since the shards are processes of one binary,

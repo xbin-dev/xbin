@@ -112,8 +112,8 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   vets and tests each one (and the agent template's) against its own
   `go.mod.tile` in a scratch copy, the way a workspace builds it (CI runs
   it; `hack/tile-check.sh traefik` for one). Each package's tests run as
-  shards of one test binary, one per CPU, every test once (the agent
-  template's in seconds on a big machine, about 100 s on 4 CPUs;
+  shards of one test binary, one per CPU from four CPUs, every test once
+  (the agent template's in seconds on a big machine, about 100 s on 4 CPUs;
   `TILE_TEST_FLAGS="-run …"` narrows, `TILE_TEST_SHARDS=1` is one process;
   docs/maintenance.md → "Builtin tiles and templates").
   Never copy `go.mod.tile` to `go.mod` in place.
