@@ -316,9 +316,17 @@ func (m *Manager) analysisLeft(a *analysisRun, why string) {
 }
 
 // countCall counts one model call of a's session (its usage_update): past
-// the ceiling the analysis ends.
+// the ceiling the analysis ends. Only while it runs: what an analysis used
+// is final at its end (endAnalysis, under the same lock) — a call its
+// session reports after it (one it makes as it ends, after the emit's
+// answer, while xbind ends it) is not the analysis's, and would otherwise
+// change it after its kept copy was taken, or not, as the two raced.
 func (m *Manager) countCall(a *analysisRun, prompt int64) {
 	a.mu.Lock()
+	if a.status != "running" {
+		a.mu.Unlock()
+		return
+	}
 	a.used.Calls++
 	a.used.Tokens += prompt
 	over := a.used.Calls > a.budget.Calls || a.used.Tokens > a.budget.Tokens
