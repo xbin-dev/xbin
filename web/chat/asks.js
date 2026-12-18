@@ -210,8 +210,8 @@ export function permGroupView(lines, ctx) {
     <ul class="bxc-pglines">${s.rows.map((r) => html`<li class="bxc-pgline ${r.late ? 'bxc-pglate' : ''}" ?data-caution=${!!r.caution} data-pid=${r.pid} data-armed=${r.armed ? 'yes' : 'no'} ?data-late=${r.late} ?data-ticked=${r.ticked}>
       <div class="bxc-pgrow">
         <input type="checkbox" .checked=${r.ticked} ?disabled=${!can.answer || busy} aria-label=${`${r.verb}: ${r.what}`} @change=${(e) => tick(r, e.target.checked)}>
-        <span class="bxc-pgverb">${r.verb}</span><span class="bxc-pgwhat bxc-mono" title=${r.what}>${r.what}</span>
         ${r.late ? html`<span class="bxc-pgnew" title="arrived after this approval was shown">new</span>` : nothing}
+        <span class="bxc-pgverb">${r.verb}</span><span class="bxc-pgwhat bxc-mono" title=${r.what}>${r.what}</span>
         ${r.caution ? html`<bx-icon class="bxc-pgwarnic" name="warning" title=${r.caution}></bx-icon>` : nothing}
         <button class="bxc-pgmore" aria-expanded=${st.open[r.pid] ? 'true' : 'false'} title="what exactly it would do" @click=${() => toggle(r)}><bx-icon name=${st.open[r.pid] ? 'chevron-down' : 'chevron-right'}></bx-icon></button>
         ${can.answer ? html`<button class="bxc-deny" data-deny ?disabled=${busy} @click=${() => answerLines(lines, [r.pid], denyAnswer, 'reject', ctx, st)}>Deny</button>` : nothing}
@@ -220,7 +220,7 @@ export function permGroupView(lines, ctx) {
       ${st.open[r.pid] ? lineDetail(r, ctx, can, busy, lineAlways) : nothing}
     </li>`)}</ul>
     ${can.answer ? html`<div class="bxc-btns bxc-pgbtns">
-        <button class="bxc-deny" data-group-deny ?disabled=${busy || !s.deny.count} title="deny every request listed here — one that has only just appeared is left waiting" @click=${denyAll}>${s.deny.count === lines.length ? 'Deny all' : `Deny ${s.deny.count}`}</button>
+        <button class="bxc-deny" data-group-deny ?disabled=${busy || !s.deny.count} title="deny every request listed here — one that has only just appeared is left waiting" @click=${denyAll}>${s.deny.count === lines.length || !s.deny.count ? 'Deny all' : `Deny ${s.deny.count}`}</button>
         ${s.standing.map((a) => html`<button data-always=${a.key} data-armed=${a.armed ? 'yes' : 'no'} aria-disabled=${a.armed ? 'false' : 'true'} ?disabled=${busy}
           title=${`answers these ${a.count} and every later ${a.words} in this session without asking (xbind's session rule)`} @keydown=${noEnter} @click=${(e) => always(e, a)}>Always allow ${a.words}<span class="bxc-pgcount">${a.count}</span></button>`)}
         <button class="bxc-primary" data-group-allow data-armed=${s.allow.armed ? 'yes' : 'no'} aria-disabled=${s.allow.armed ? 'false' : 'true'} ?disabled=${busy}

@@ -299,9 +299,9 @@ export const chatCssText = `
   .bxc-pgrow { display: flex; align-items: center; gap: 6px; min-height: 28px; min-width: 0; }
   .bxc-pgrow input { margin: 0 2px; flex: none; }
   .bxc-pgverb { color: var(--bx-muted, #A3A6B6); font: ${F.meta}; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .bxc-pgwhat { font: ${F.code}; flex: 1 1 60%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bxc-pgwhat { font: ${F.code}; flex: 1 1 0; min-width: 8ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* the command gives way first, the verb only past 8ch */
   .bxc-pgnew { flex: none; font: ${F.meta}; font-weight: 600; color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); padding: 0 5px; }
-  .bxc-pglate { box-shadow: inset 3px 0 0 var(--bx-accent, #8C9BFF); padding-left: 6px; }
+  .bxc-pglate { box-shadow: -6px 0 0 -3px var(--bx-accent, #8C9BFF); } /* a bar outside the line: its tick stays in the column */
   .bxc-pgwarnic { flex: none; color: var(--bx-danger, #FF7A7A); }
   .bxc-pgcaution { color: var(--bx-danger, #FF7A7A); font: ${F.meta}; padding: 0 0 4px 26px; }
   .bxc-perm .bxc-pgrow button { min-height: 24px; padding: 1px 8px; flex: none; }
