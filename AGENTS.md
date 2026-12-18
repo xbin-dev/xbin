@@ -57,7 +57,7 @@ make check          # the definition of done: the guards (fmt-check vet
 make prepush        # before a push: the whole set (check, oldest Go,
                     # tile-check, integration, harness, two-core pass,
                     # native, agent page, icon module, the release's
-                    # gates) as a graph, ~10 min on a big machine
+                    # gates) as a graph, ~15 min on a big machine
 make hooks          # once per clone: fmt-check + js-check run pre-commit
 make agent-ui-check # the agent template's browser scripts (builtin-templates/
                     # agent/test/*.mjs: its real page in Chromium, a stubbed
@@ -152,8 +152,9 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   tile-check and the unit tests on the oldest Go too, integration, the UI
   harness, the two-core pass, the native client's Linux checks, the agent
   template's page, the icon module and the release's vulnerability and
-  licence gates, as a graph: about ten minutes on a big machine, every core
-  busy (on a shared machine, one such run at a time). It refuses a tree
+  licence gates, as a graph: about a quarter of an hour on a big machine (an
+  hour one after another), every core busy (on a shared machine, one such
+  run at a time). It refuses a tree
   with changes (commit first), prints a line per step and a table at the
   end, and keeps a log per step. A step that failed: find why, fix it, then
   `make prepush PREPUSH_FLAGS='--failed <its results.txt>'` runs again what

@@ -340,7 +340,7 @@ check:
 # native client's Linux checks, the agent template's page, the icon module
 # and the release's vulnerability and licence gates — as a graph, every
 # step whose needs are free at once, a log each, a table at the end
-# (~10 minutes on a 192-thread machine; under an hour one after another).
+# (13–15 minutes on a 192-thread machine; ~56 one after another).
 # PREPUSH_FLAGS: --list, --only a,b, --serial, --failed <results.txt> (after
 # a fix, never as a retry), --dirty. The machine's facts (rootfs, harness
 # ports and root, DOCKER, the Go versions) from the environment, else

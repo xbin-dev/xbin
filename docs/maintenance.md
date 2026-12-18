@@ -18,7 +18,7 @@ make check CHANGED=rev  # the same, gofmt / vet / shellcheck narrowed to what ch
 make integration-deps   # once, and after a pull: the helpers (prebuilt), Firecracker, xbind/bx/xbin-vmagent, .rootfs if missing
 make integration        # when the runner / sandbox / broker path changed
 make agent-ui-check     # when the agent template's page, or what it loads from web/, changed (Playwright)
-make prepush            # before a push: the whole set as a graph (below, "Before a push"), ~10 min on 192 threads
+make prepush            # before a push: the whole set as a graph (below, "Before a push"), 13–15 min on 192 threads
 make hooks              # once per clone: the sub-second subset runs pre-commit
 ```
 
@@ -226,16 +226,20 @@ prints them before it starts. Bash 5.1 or later, Linux, util-linux.
 
 **Measured** (2026-12-18, the 192-thread box): the hand-run list took ~56
 min one after another. As a graph the wall is the quiet lane, integration
-then the harness (~10–13 min: integration ~310 s alone, ~360 s beside the
-heavy lane; the harness ~300–380 s, its parallelism capped by the scratch
-room it finds); the heavy lane fits inside integration, the two-core steps
-beside both. A pinned pair runs ~1.5× slower while the rest of the chip is
+then the harness: 13–15 min in the three proof runs (integration ~325 s
+alone, ~355–405 s beside the heavy lane; the harness ~280 s with 29
+instances at once, but 435–530 s, alone too, when the scratch quota it
+shares with everyone's runs holds it to 12–16 at once); the heavy lane fits
+inside integration, the two-core steps (the longer half ~610 s) beside
+both. A pinned pair runs ~1.5× slower while the rest of the chip is
 busy (its shared power budget) — the reason the plain two-core `go test`
 runs as two halves. The agent template's job tests, which failed in the
 first graph runs, passed 60 times of 60 on an idle pinned pair, beside a
 busy chip, beside one docker build and beside integration alone; they
 failed only beside the stacked whole-machine steps, which `heavy` now keeps
-apart. Integration's latency budgets and the harness's alone budgets keep
+apart. Integration's latency budgets (the worst at 63% of its limit alone,
+61–66% in the graph) and the harness's alone budgets (the 3D view's first
+frame 309 ms alone, 305–339 ms in the graph, against 400) keep
 their margins in the graph (the alone phase's check files, kept since,
 carry the numbers: `<run>/logs/*.txt`). A test that fails in the graph
 and passes alone is a finding — a race or a fixed wait that load exposes —
