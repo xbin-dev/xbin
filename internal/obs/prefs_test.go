@@ -23,11 +23,15 @@ func prefsReq(t *testing.T, o *Plane, p auth.Principal, method, key, body, write
 	}
 	r = r.WithContext(auth.WithPrincipal(r.Context(), p))
 	w := httptest.NewRecorder()
-	switch method {
-	case "PUT":
+	switch {
+	case method == "PUT":
 		o.apiPrefsPut(w, r)
-	case "DELETE":
+	case method == "DELETE":
 		o.apiPrefsDelete(w, r)
+	case key == "": // GET /prefs
+		o.apiPrefsAll(w, r)
+	default:
+		o.apiPrefsGet(w, r)
 	}
 	return w.Code
 }
