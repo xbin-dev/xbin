@@ -112,6 +112,16 @@
 //	            completes its call, no fails it, then "perm2: ‹t1's option›
 //	            ‹t2's option›"; a cancelled one fails both and ends the turn
 //	            cancelled; mode yolo skips the requests ("perm2: yolo yolo")
+//	permset…    (a prefix) ten calls that ask at once: ten tool_calls
+//	            (three "npm test", edits, other commands, a fetch, and
+//	            "rm -rf build" whose request says _meta.permission
+//	            defaultToNo with a description), then ten
+//	            session/request_permission (once/always/no; ids
+//	            "permset-<n>"), all out before any answer; "late <file>"
+//	            adds an eleventh ("git status") once <file> exists. The
+//	            turn waits for every answer, then "permset: ‹each option›"
+//	            in order; a cancelled one fails them all and ends the turn
+//	            cancelled; mode yolo asks nothing ("permset: yolo")
 //	perm        a tool_call + session/request_permission (once/always/no);
 //	            selected → the tool completes, cancelled → the turn ends
 //	            cancelled; mode yolo skips the request

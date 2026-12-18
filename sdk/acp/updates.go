@@ -229,14 +229,20 @@ func (c *Client) onRequest(m *Message) (any, *Error) {
 		}
 		c.mu.Unlock()
 		w := c.wireOf(m)
-		pd, auto, dup := c.cfg.Perms.file(tc, opts, m.ID)
+		meta := permissionMeta(m.Params)
+		pd, auto, dup := c.cfg.Perms.file(tc, opts, m.ID, false, meta)
 		if dup { // read again after a handoff: it is already waiting
 			return nil, nil
 		}
 		// rule: what "allow for the session" would remember (nothing when the
 		// call has neither kind nor title — the clients hide the option then)
 		c.emitW(w, NewEvent(EvPermissionRequest, map[string]any{"pid": pd.PID, "toolCall": tc, "options": opts,
-			"rule": map[string]any{"kind": tc.Kind, "title": tc.Title, "scoped": tc.Rule()}, "meta": permissionMeta(m.Params)}))
+			"rule": map[string]any{"kind": tc.Kind, "title": tc.Title, "scoped": tc.Rule()}, "meta": meta}))
+		if auto == nil {
+			// the clients know of it now: a rule recorded since it was filed
+			// (a person's "always" on another request) answers it here
+			auto = c.cfg.Perms.show(pd.PID)
+		}
 		if auto != nil {
 			_ = c.respondPermission(w, auto)
 			return nil, nil
@@ -329,7 +335,11 @@ func (c *Client) respondPermission(w *Wire, res *Resolution) error {
 	}
 	// logged before the agent hears it, so the resolution precedes whatever
 	// the agent does next in every client's stream
-	c.emitW(w, NewEvent(EvPermissionResolved, map[string]any{"pid": res.PID, "optionId": res.OptionID, "by": res.By}))
+	ev := map[string]any{"pid": res.PID, "optionId": res.OptionID, "by": res.By}
+	if res.Rule != nil { // answered by a session rule: which one (the transcript names it)
+		ev["rule"] = map[string]any{"kind": res.Rule.Kind, "title": res.Rule.Title}
+	}
+	c.emitW(w, NewEvent(EvPermissionResolved, ev))
 	// running again before the agent hears it: said after the reply, it
 	// could land after a turn the answer let end (idle, then a stale running)
 	c.afterAnswer(w)

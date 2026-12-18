@@ -115,6 +115,7 @@ function register(P) {
   P.agentDanger = require('./passes/agentdanger').agentDanger; // D353: a plan's line that deletes or disables a tile — the danger frame (border, hazard bands), the headline, xbind's facts, never ticked, the path typed, the red button on the line and out of the Tab order until it matches, Decline the default and Enter's, a moved preview asked again, the results saying where it is restored, a disable through the step-up, the Needs-you row, docked widths, reduced motion; 1440×900, 2560×1440 at 1.5× and 390 px (faked; both themes)
   P.agentKept = require('./passes/agentkept').agentKept; // the Agent tab scrolls a long xbin Agent session back to its first message from the session's kept log (a ring of a few dozen events: the smallring profile) — in steps, the anchor still; pages held back drawn as the grey loading row and landing without a jump by the wheel, the keyboard, the scrollbar's thumb, a fling; load all; 430 px by touch
   P.wsScreens = require('./passes/wsscreens').wsScreens; // D362, D363: a workspace agent's screen lines — the review's lines and outlines, one Apply, the screen shown and measured, a phone screen, an org's, an older page, the switch off, the stale saves
+  P.agentGroup = require('./passes/agentgroup').agentGroup; // several waiting requests as ONE approval in the Agent tab (chat kit KIT 9; the scripted agent's permset: unisolated)
 }
 
 module.exports = { register };

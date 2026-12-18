@@ -30,6 +30,7 @@ import { newTool, foldTool } from './agent-tools.js';
 import { block, toolState, up } from './chat/blocks.js';
 import { changeSet, isPlanApproval, planText, planPath, inputCommand } from './chat/tools.js';
 import { joinParts } from './chat/copy.js';
+import { permGroup } from './chat/permgroup.js';
 import { noticeKey, isDismissed } from './bx-dismiss.js';
 
 // bump b's version and its enclosing subagent cards' (their bodies render it)
@@ -171,7 +172,7 @@ export class Fold {
       case 'permission.resolved': {
         const p = this.perms.get(d.pid);
         if (p) {
-          p.by = d.by; p.optionId = d.optionId; bump(p);
+          p.by = d.by; p.optionId = d.optionId; if (d.rule) p.byRule = d.rule; bump(p); // (a rule's answer names the rule)
           const t = p.tool.id ? this.byId.get(p.tool.id) : null;
           if (t && t.perm === d.pid) { t.perm = ''; bump(t); }
         }
@@ -306,6 +307,7 @@ function toBlock(b) {
         title: meta.title || '', description: meta.description || '', defaultToNo: !!meta.defaultToNo,
         plan: isPlanApproval(tc) ? { text: planText(tc), path: planPath(tc) } : null,
         by: b.by ?? null, optionId: b.optionId ?? null,
+        ...(b.byRule ? { byRule: { kind: b.byRule.kind || '', title: b.byRule.title || '' } } : {}),
       });
     }
     case 'ask':
@@ -342,6 +344,21 @@ export function subBlock(k, d, task) {
   return block('agent', k, { title: d.label || 'Sub-agent', ref: d.id, state, phase, needs, steps: 0, task: task || d.task || '',
     answer: d.answer || (d.error ? `*${d.error}*` : ''), blocks: [], provider: d.harnessName || d.harness || '',
     peek: state === 'running' || state === 'approval' ? '' : first.length > 160 ? first.slice(0, 159) + '…' : first });
+}
+
+/**
+ * waitingGroup(tx): the requests of a session that wait at once, oldest
+ * first, as the chat kit groups them into one approval
+ * (/vendor/chat/permgroup.js permGroup: [] unless two or more may be) —
+ * tx a Transcript (agent-pages.js); kept until its cursor moves.
+ */
+const groupMemo = new WeakMap();
+export function waitingGroup(tx) {
+  const blocks = tx.blocks(), m = groupMemo.get(tx);
+  if (m && m.blocks === blocks && m.seq === tx.lastSeq) return m.lines;
+  const lines = permGroup(blocks.filter((b) => b.kind === 'perm' && !b.by).map(blockOf)).lines;
+  groupMemo.set(tx, { blocks, seq: tx.lastSeq, lines });
+  return lines;
 }
 
 /**

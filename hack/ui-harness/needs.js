@@ -125,6 +125,7 @@ const PASSES = {
   agentHosted: { on: ['isopart'] },
   agentHarness: {},
   agentSignins: { on: ['plain', 'isopart'] },
+  agentGroup: {}, // several waiting requests as ONE approval (KIT 9): the scripted agent's permset, unisolated (a host path)
   // ---- passes-more.js
   demoStills: { all: false, why: 'the demo film set\'s stills (HARNESS_SEED=demo): screenshots, nothing asserted' },
   appearance: { on: ['plain', 'light'] },

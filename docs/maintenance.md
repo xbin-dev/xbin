@@ -1317,7 +1317,9 @@ view imports by `/vendor/` URL only and never reaches into a host element
 or calls xbind's API. What they draw is driven by the UI harness:
 `agentTab` (the Agent tab, then the same functions in the shell's document
 with a plain `ChatCtx`, and on a page with no import map), `agentReview`,
-`agentLong`, `agentPolicy`.
+`agentLong`, `agentPolicy`, `agentGroup` (several waiting requests as one
+approval: the guard's timing on Playwright's clock, a late arrival, an
+"always" that answers what it covers, 430 px).
 
 ## The native reference (`docs/native.md`)
 

@@ -362,37 +362,6 @@ func (m *Manager) Info(id string) (SessionInfo, bool) {
 	return m.row(s), true
 }
 
-// MayDrive is the gate on the per-session API routes: the creator (while
-// still terminal-level on the tile — the reattach rule) or an admin — but
-// on a partitioned tile never an admin in another person's session, nor an
-// admin viewing as its person (PD-09: their agent's sandbox holds that
-// person's terminal token). ErrNoSession for an unknown id, ErrForbidden
-// otherwise.
-func (m *Manager) MayDrive(id string, p auth.Principal) error {
-	m.mu.Lock()
-	s := m.sessions[id]
-	m.mu.Unlock()
-	if s == nil {
-		return ErrNoSession
-	}
-	if why := m.viewAsBarred(s, p); why != "" {
-		return fmt.Errorf("%w: %s", ErrForbidden, why)
-	}
-	if m.adminPass(s, p) {
-		return nil
-	}
-	if s.homeKey != HomeKey(p) {
-		if p.IsAdmin() {
-			return fmt.Errorf("%w: %s", ErrForbidden, notYours(m.tileOf(s)))
-		}
-		return fmt.Errorf("%w: session belongs to another user", ErrForbidden)
-	}
-	if !p.CanTerminalTileVia(m.tileOf(s)) {
-		return fmt.Errorf("%w: terminal access to this tile was revoked", ErrForbidden)
-	}
-	return nil
-}
-
 // AgentToken reports whether tok is a live agent session's own terminal
 // token — the XBIN_TOKEN its sandbox holds. The server keeps such a token
 // from opening or driving any agent session: per session only, an agent
@@ -904,9 +873,6 @@ func (m *Manager) AgentCancel(id string) error {
 	return m.cancelTurn(s)
 }
 
-// AgentPermit answers pending permission pid with an option id or a
-// decision (an option kind); by names the answerer. First answer wins:
-// ErrNoPermission afterwards.
 // AgentElicit answers a question the agent asked (elicitation.request):
 // action accept (content = the form's values) | decline | cancel. The first
 // answer wins; ErrNoQuestion after.
@@ -924,16 +890,29 @@ func (m *Manager) AgentElicit(id, eid, action string, content json.RawMessage, b
 	return nil
 }
 
+// AgentPermit answers pending permission pid with an option id or a
+// decision (an option kind); by names the answerer. First answer wins:
+// ErrNoPermission afterwards. An "always" that records a session rule also
+// answers every other request of the session waiting that the rule covers
+// — as the rule answers a later one, oldest first, each logged as
+// answered by the rule (sdk/acp Permissions.Answer) — so every client
+// sees them settled.
 func (m *Manager) AgentPermit(id, pid, optionID, decision, by string) error {
 	_, st, err := m.agentOf(id)
 	if err != nil {
 		return err
 	}
-	res, err := st.perms.Resolve(pid, optionID, decision, by)
+	ress, err := st.perms.Answer(pid, optionID, decision, by)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrNoPermission, err)
 	}
-	return st.drv.RespondPermission(res)
+	var first error
+	for _, res := range ress {
+		if err := st.drv.RespondPermission(res); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // AgentEvents replays the log after cursor `since` (0 = from the start):

@@ -54,7 +54,16 @@ type Pending struct {
 	PID      string             `json:"pid"`
 	ToolCall ToolCallRef        `json:"toolCall"`
 	Options  []PermissionOption `json:"options"`
-	rpcID    json.RawMessage    // the agent's request id, for the reply
+	// Meta: the adapter's presentation hint (_meta.permission: title,
+	// description, defaultToNo), as the permission.request event carries
+	// it — a client that lists the requests sees a warned one as warned.
+	Meta  map[string]any  `json:"meta,omitempty"`
+	rpcID json.RawMessage // the agent's request id, for the reply
+	// shown: the clients have been told of it (its permission.request event
+	// is out). A Client files a request unshown and shows it after the
+	// event; only a shown request is answered by a rule recorded meanwhile
+	// (Answer), so an answer never reaches the clients before its request.
+	shown bool
 }
 
 // RPCID is the agent's request id the answer goes to — what an embedder
@@ -69,6 +78,10 @@ type Resolution struct {
 	By       string `json:"by"`
 	RPCID    json.RawMessage
 	Cancel   bool // answer the agent with the cancelled outcome, not a selection
+	// Rule: the session rule that answered it (By "auto") — a request filed
+	// after the rule was recorded, or one that was waiting when the person
+	// chose the "always" that recorded it (Answer). nil otherwise.
+	Rule *Rule `json:"rule,omitempty"`
 }
 
 // Permissions holds a session's pending requests and its "allow for
@@ -96,30 +109,83 @@ func NewPermissions() *Permissions { return &Permissions{pending: map[string]*Pe
 // (the caller replies to the agent and logs both events). Idempotent by
 // rpcID: a request still pending under the same (non-empty) id is
 // returned as it is — a frame read again after a handoff files nothing
-// twice.
+// twice. A request filed here counts as shown to the clients at once.
 func (p *Permissions) Request(tc ToolCallRef, options []PermissionOption, rpcID json.RawMessage) (*Pending, *Resolution) {
-	pd, res, _ := p.file(tc, options, rpcID)
+	pd, res, _ := p.file(tc, options, rpcID, true, nil)
 	return pd, res
 }
 
 // file is Request, and whether the request was already pending (dup).
-func (p *Permissions) file(tc ToolCallRef, options []PermissionOption, rpcID json.RawMessage) (*Pending, *Resolution, bool) {
+// shown: the clients already know of it (else the caller calls show once
+// they do).
+func (p *Permissions) file(tc ToolCallRef, options []PermissionOption, rpcID json.RawMessage, shown bool, meta map[string]any) (*Pending, *Resolution, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if pd := p.byRPC(rpcID); pd != nil {
 		return pd, nil, true
 	}
 	p.next++
-	pd := &Pending{PID: "p" + strconv.Itoa(p.next), ToolCall: tc, Options: append([]PermissionOption(nil), options...), rpcID: rpcID}
-	for _, r := range p.rules {
-		if tc.Kind != KindSwitchMode && r.matches(tc) {
-			if o := optionOfKind(options, AllowAlways, AllowOnce); o != nil {
-				return pd, &Resolution{PID: pd.PID, OptionID: o.OptionID, By: "auto", RPCID: rpcID}, false
-			}
+	pd := &Pending{PID: "p" + strconv.Itoa(p.next), ToolCall: tc, Options: append([]PermissionOption(nil), options...), Meta: meta, rpcID: rpcID, shown: shown}
+	for i := range p.rules {
+		if res := p.ruled(pd, p.rules[i]); res != nil {
+			return pd, res, false
 		}
 	}
 	p.pending[pd.PID] = pd
 	return pd, nil, false
+}
+
+// ruled is how rule r answers request pd — the matching and the answer a
+// rule gives every request, filed after it or waiting when it was recorded
+// (caller holds mu): nil when r does not cover pd. A rule never answers a
+// mode switch, and never with an option that raises the session's mode
+// (Explicit); a request whose options offer no other allow is left to the
+// person.
+func (p *Permissions) ruled(pd *Pending, r Rule) *Resolution {
+	if pd.ToolCall.Kind == KindSwitchMode || !r.matches(pd.ToolCall) {
+		return nil
+	}
+	o := ruleOption(pd.Options)
+	if o == nil {
+		return nil
+	}
+	rule := r
+	return &Resolution{PID: pd.PID, OptionID: o.OptionID, By: "auto", RPCID: pd.rpcID, Rule: &rule}
+}
+
+// ruleOption is the option a rule answers with: the agent's own "always"
+// (as the person chose it), else its "allow once" — never one that raises
+// the mode (Explicit).
+func ruleOption(opts []PermissionOption) *PermissionOption {
+	for _, k := range []string{AllowAlways, AllowOnce} {
+		for i := range opts {
+			if opts[i].Kind == k && !opts[i].Explicit {
+				return &opts[i]
+			}
+		}
+	}
+	return nil
+}
+
+// show marks pid's request as known to the clients (its permission.request
+// event is out). A rule recorded since it was filed answers it now: the
+// resolution is returned and the request is no longer pending (the caller
+// replies to the agent and logs it, after the request's event).
+func (p *Permissions) show(pid string) *Resolution {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pd := p.pending[pid]
+	if pd == nil || pd.shown {
+		return nil
+	}
+	pd.shown = true
+	for i := range p.rules {
+		if res := p.ruled(pd, p.rules[i]); res != nil {
+			delete(p.pending, pid)
+			return res
+		}
+	}
+	return nil
 }
 
 // byRPC is the pending request under a non-empty rpc id (caller holds mu).
@@ -151,6 +217,7 @@ func (p *Permissions) Restore(pd Pending, rpcID json.RawMessage) {
 	}
 	pd.Options = append([]PermissionOption(nil), pd.Options...)
 	pd.rpcID = append(json.RawMessage(nil), rpcID...)
+	pd.shown = true // the earlier process showed it
 	p.pending[pd.PID] = &pd
 }
 
@@ -162,7 +229,9 @@ func (p *Permissions) Rules() []Rule {
 }
 
 // SetRules replaces them (a later process continuing the session). A rule
-// with neither kind nor title would allow everything: it is dropped.
+// with neither kind nor title would allow everything: it is dropped. It
+// answers nothing: requests restored beside the rules wait as they did
+// (the process that recorded a rule answered what it covered then).
 func (p *Permissions) SetRules(rules []Rule) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -176,13 +245,58 @@ func (p *Permissions) SetRules(rules []Rule) {
 
 // Resolve answers pending request pid with an option id, or with a
 // decision (an option kind — the first option of that kind is chosen). An
-// allow_always answer records the rule. by names the answerer.
+// allow_always answer records the rule. by names the answerer. It answers
+// nothing else: Answer also answers the requests the rule covers.
 func (p *Permissions) Resolve(pid, optionID, decision, by string) (*Resolution, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	res, _, err := p.resolve(pid, optionID, decision, by)
+	return res, err
+}
+
+// Answer is Resolve, then what the rule it records answers: every request
+// still waiting that the rule covers — by the matching and the answer it
+// gives a request filed later (ruled) — is answered by it, oldest first,
+// By "auto" with the Rule. The first resolution is pid's own; the caller
+// replies to the agent with each, in order. One lock holds the answer,
+// the rule and the sweep, and file holds it too: a request is either
+// waiting when the rule is recorded (answered here, once its clients were
+// told of it — else at show) or filed after it (answered at filing); none
+// falls between. A request answered meanwhile by anyone else is not
+// waiting any more (first answer wins). Without a rule recorded, only pid
+// is answered.
+func (p *Permissions) Answer(pid, optionID, decision, by string) ([]*Resolution, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	res, rule, err := p.resolve(pid, optionID, decision, by)
+	if err != nil {
+		return nil, err
+	}
+	out := []*Resolution{res}
+	if rule == nil {
+		return out, nil
+	}
+	waiting := make([]Pending, 0, len(p.pending))
+	for _, pd := range p.pending {
+		if pd.shown {
+			waiting = append(waiting, *pd)
+		}
+	}
+	sortPending(waiting)
+	for i := range waiting {
+		if r := p.ruled(&waiting[i], *rule); r != nil {
+			delete(p.pending, r.PID)
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// resolve is Resolve under mu, and the rule it recorded (nil: none).
+func (p *Permissions) resolve(pid, optionID, decision, by string) (*Resolution, *Rule, error) {
 	pd := p.pending[pid]
 	if pd == nil {
-		return nil, fmt.Errorf("no pending permission %q (already answered, or never asked)", pid)
+		return nil, nil, fmt.Errorf("no pending permission %q (already answered, or never asked)", pid)
 	}
 	var opt *PermissionOption
 	if optionID != "" {
@@ -198,7 +312,7 @@ func (p *Permissions) Resolve(pid, optionID, decision, by string) (*Resolution, 
 		}
 	}
 	if opt == nil {
-		return nil, fmt.Errorf("permission %s has no option %q", pid, optionID+decision)
+		return nil, nil, fmt.Errorf("permission %s has no option %q", pid, optionID+decision)
 	}
 	delete(p.pending, pid)
 	// A session rule is recorded only when the agent's allow_always option
@@ -206,10 +320,12 @@ func (p *Permissions) Resolve(pid, optionID, decision, by string) (*Resolution, 
 	// anything the agent did not grant) and only when the call has a kind or
 	// a title — with neither, rule.matches would be a wildcard: allow
 	// everything for the session.
+	var rule *Rule
 	if opt.Kind == AllowAlways && pd.ToolCall.Rule() {
-		p.rules = append(p.rules, Rule{Kind: pd.ToolCall.Kind, Title: pd.ToolCall.Title})
+		rule = &Rule{Kind: pd.ToolCall.Kind, Title: pd.ToolCall.Title}
+		p.rules = append(p.rules, *rule)
 	}
-	return &Resolution{PID: pid, OptionID: opt.OptionID, By: by, RPCID: pd.rpcID}, nil
+	return &Resolution{PID: pid, OptionID: opt.OptionID, By: by, RPCID: pd.rpcID}, rule, nil
 }
 
 // Rule reports whether "allow for the session" can be scoped to this call
@@ -242,13 +358,17 @@ func (p *Permissions) CancelByRPC(rpcID json.RawMessage) *Resolution {
 	return nil
 }
 
-// List is the pending requests, oldest first.
+// List is the pending requests the clients have been told of, oldest
+// first (one a Client filed a moment ago is listed once its event is out:
+// an answer never reaches the clients before its request).
 func (p *Permissions) List() []Pending {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	out := make([]Pending, 0, len(p.pending))
 	for _, pd := range p.pending {
-		out = append(out, *pd)
+		if pd.shown {
+			out = append(out, *pd)
+		}
 	}
 	sortPending(out)
 	return out
