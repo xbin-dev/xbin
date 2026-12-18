@@ -64,6 +64,8 @@ final class AgentScreenModel {
     /// Why the person's sign-in didn't go in (xbind's words, a 409's).
     var signInProblem: String?
     var restarting = false
+    /// The sign-in line's switch (D361, AgentSigninSwitch.swift).
+    let signinSwitch = AgentSigninSwitchModel()
     /// Messages the person sent from this screen (the usage header's test knob counts them).
     var sends = 0
     /// Files waiting to ride the next prompt (§13): photos, the camera, Files.
@@ -115,6 +117,7 @@ final class AgentScreenModel {
             draft = words
             suggested = words
         }
+        signinSwitch.screen = self
     }
 
     var client: AgentClient { workspace.agents }
@@ -260,6 +263,7 @@ final class AgentScreenModel {
             for await w in await f.updates() {
                 guard let self else { return }
                 self.rows.apply(w, ended: self.feedEnded) // touches only the rows (and facts) that changed
+                self.signinSwitch.follow(busy: w.state.isBusy, ended: self.rows.ended) // a switch that waits for the turn's end
                 if self.rows.ended { self.saidSeen(ended: id) } // /clear's "Starting…" goes with a start that died
                 let login = w.state.signIn(provider: self.provider, lastError: nil)
                 if self.signInCommand != login { self.signInCommand = login }
@@ -278,6 +282,7 @@ final class AgentScreenModel {
                     self.feedEnded = true
                     self.rows.apply(self.rows.window, ended: true)
                     self.saidSeen(ended: id)
+                    self.signinSwitch.follow(busy: false, ended: true)
                 case .connecting: break
                 }
             }
@@ -540,20 +545,9 @@ final class AgentScreenModel {
     /// the tile's source needs their trust, it expired — with its words
     /// (409), the session running on.
     func useSignIn(_ sg: SavedSignIn) async {
-        guard let id = sessionID, !restarting else { return }
-        restarting = true
         signInProblem = nil
-        defer { restarting = false }
         do {
-            let r = try await client.restart(id, RestartOptions(signin: sg.id))
-            sessionID = r.session.id
-            if !r.session.cwd.isEmpty { cwd = r.session.cwd }
-            homeIsFresh = r.session.homeIsFresh
-            startedSignedOut = r.session.waitsForSignin
-            attach(r.session.id)
-            replaced(id, by: r.session.id)
-            Haptics.settle()
-            await workspace.refreshSessions()
+            try await restart(signin: sg.id)
         } catch let e as AgentAPIError {
             await loadSignIns()
             // trusting a tile's source is answered on the web (the app has no trust card)
@@ -563,6 +557,26 @@ final class AgentScreenModel {
             signInProblem = workspace.describe(error)
             Haptics.failed()
         }
+    }
+
+    /// Restarts this session in place on `signin` — a saved sign-in's id,
+    /// "home" or "connector" (D267's card, D361's switch) — and follows the
+    /// session that takes its place. False: a restart is already on its way.
+    @discardableResult
+    func restart(signin: String) async throws -> Bool {
+        guard let id = sessionID, !restarting else { return false }
+        restarting = true
+        defer { restarting = false }
+        let r = try await client.restart(id, RestartOptions(signin: signin))
+        sessionID = r.session.id
+        if !r.session.cwd.isEmpty { cwd = r.session.cwd }
+        homeIsFresh = r.session.homeIsFresh
+        startedSignedOut = r.session.waitsForSignin
+        attach(r.session.id)
+        replaced(id, by: r.session.id)
+        Haptics.settle()
+        await workspace.refreshSessions()
+        return true
     }
 
     func describe(_ e: any Error) -> String {
@@ -631,7 +645,10 @@ struct AgentScreen: View {
                 await m.load()
             }
         }
-        .onDisappear { model?.stop() }
+        .onDisappear {
+            model?.signinSwitch.leave() // a switch that waited for the turn's end goes with the screen (D361)
+            model?.stop()
+        }
         .onChange(of: scenePhase) { _, p in if p == .active { Task { await model?.catchUp() } } }
     }
 
@@ -646,7 +663,11 @@ struct AgentScreen: View {
                 AgentSignInBanner(model: m, login: login, device: { deviceSheet = DeviceSignInOpen(m) }, terminal: { signingIn = true })
             }
             // the plan and the meter that binds, the person's own (D360)
-            if m.historyID == nil { AgentUsageHeader(workspace: workspace, session: m.sessionID, sends: { m.sends }) }
+            // with the sign-in line's switch at its leading edge (D361)
+            if m.historyID == nil {
+                AgentUsageHeader(workspace: workspace, session: m.sessionID, sends: { m.sends }, signin: m.signinSwitch)
+                AgentSwitchLines(model: m.signinSwitch, key: "\(m.sessionID ?? "")|\(m.providerID ?? "")")
+            }
             // Agent output sits on the panel, a person's turns on the inset
             // panel (product-ui 8).
             AgentTranscriptList(model: m)

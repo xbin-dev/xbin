@@ -754,6 +754,14 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   coding agent signs in with, and an agent's page lists its own — and
   Codex's own login in your home, with Sign out (below). Trusting
   a tile, and your homes on tiles you haven't trusted, are on the web.
+  On your own running session the agent screen's sign-in line (at the
+  head of its plan line) is the same menu as the Agent tab's (D361) and
+  switches that session the same way; a switch that starts a new
+  conversation asks first, and one that waits for the turn's end waits
+  on that screen only — leaving it cancels the switch, as the menu says.
+  A saved sign-in that waits for your trust says where that is answered
+  and opens the session's tab on the web; a sub-agent's or a scheduled
+  job's run shows its line as plain words, the reason on a tap.
 
 ## Plan usage and the account
 

@@ -1888,6 +1888,27 @@ The app's half of the web's You → Coding agents and You → Sign-ins:
   on the other's xbind). Its foreign page and refusal are the home's
   `~/.fakeacp/device.json` (`{"url": …}`, `{"refuse": true}`).
 
+### Switching an open session's sign-in (D361)
+
+- **XbinCore `Client/AgentSigninSwitch.swift`** (`AgentSwitchWords`: the
+  web's agent-switch-words.js `switchMenu`, held by `switch-words.json`
+  from `native/tools/switch-words.mjs`; plus the app's own words — the
+  anchor, a new conversation's question, the web tab's link) and
+  `SigninSwitch` (`GET /agent/signins?session=` → `switch`).
+- **`App/Agent/AgentSigninSwitch.swift`** — the anchor at the head of the
+  usage header's row (`AgentUsageHeader`'s `signin`), the menu (a popover;
+  a sheet on iPhone), the line of a switch that waits for the turn's end
+  (held in `AgentSigninSwitchModel`, dropped when the screen goes), the
+  restart through `AgentScreenModel.restart(signin:)`. No menu where the
+  read is refused or fails, or the answer has no `switch`.
+- **UI tests**: `XbinSigninSwitchTests` on the bundle's xbind (a trusted
+  tile of its own, two saved fake tokens, the home's
+  `~/.fakeacp/credentials`, the connector; all removed after). test05 (a
+  refused sign-in) needs a fake that refuses: `XBIN_E2E_FAKE_ARGS=
+  "--require-login"` (it skips otherwise); test03 forces "a new
+  conversation" with `-XbinSwitchConversationNew YES` (the fake always
+  reopens). App log lines (DEBUG): `xbin-switch` — counts and statuses.
+
 ### xbin Agent, the turn hold, sub-agents, Copy as Markdown (D342, D344, D345)
 
 The app's half of the xbin-tile-agent programme (docs/protocol/agents.md,

@@ -200,6 +200,12 @@ final class WorkspaceAgentModel {
         return j
     }
 
+    /// What the person's live session `session` may switch to (`switch`,
+    /// D361), asked on its own: any refusal or failure is nil — no menu.
+    func signins(session: String) async -> JSONValue? {
+        await get(DelegateRoute.signins(session: session))
+    }
+
     // MARK: Reading
 
     /// Reads everything again (a first load, a reconnect, "Check again").

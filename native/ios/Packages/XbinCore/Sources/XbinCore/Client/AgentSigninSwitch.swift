@@ -50,6 +50,42 @@ public enum AgentSwitchWords {
     /// on the web, where the trust question is asked (the app asks none).
     public static let trustOnWeb = "Whether you trust this tile's source is answered on the web: choose this sign-in in the session's Agent tab there."
 
+    // The app's own words below (the web has none of them: its menu asks
+    // nothing before a switch that starts anew, its trust card is in the
+    // tab, its waiting switch lives as long as the tab does).
+
+    /// Asked before a switch that can't keep the conversation (`conversation`
+    /// "new", said by `fresh` as the question's body): a plain question.
+    public static func freshTitle(_ label: String) -> String { "Switch to \(label)?" }
+    public static let freshOk = "Switch"
+    /// Said in the menu while a turn is at work: the switch that waits lives
+    /// on this screen only — never a switch later, behind the person's back.
+    public static let leaveCancels = "Leaving this screen cancels a switch that waits."
+    /// A sign-in that waits for the tile's trust: the session's tab on the web.
+    public static let openOnWeb = "Open on the web"
+    /// What the anchor names for a saved sign-in its menu has no row for (a
+    /// sub-agent's, a scheduled job's run: the web's signinChip words).
+    public static let savedUnnamed = "your saved sign-in"
+
+    /// The session's tab in xbind's web shell (`/?tile=…&session=…`, docs/
+    /// compat.md), relative to the workspace's address.
+    public static func webPath(tile: String, session: String) -> String {
+        "/?tile=" + URLComponent.encode(tile) + "&session=" + URLComponent.encode(session)
+    }
+
+    /// The anchor's words — what the session runs on: the row in use; else
+    /// (a sub-agent's or a scheduled job's run, whose menu has no rows; a
+    /// session signed out or not settled) what `current` names, or `title`.
+    public static func anchor(_ sw: SigninSwitch, menu: Menu, provider: String = "The agent") -> (label: String, kind: String) {
+        if let c = menu.current { return (c.label, c.kind) }
+        switch sw.current {
+        case SigninSwitch.connector: return (connector, connectorKind)
+        case SigninSwitch.home: return (home(provider), homeKind)
+        case "", "none": return (title, "")
+        default: return (savedUnnamed, "")
+        }
+    }
+
     /// A row's meter: the one closest to its limit (D360's binding).
     public struct Meter: Sendable, Equatable {
         public var label: String
