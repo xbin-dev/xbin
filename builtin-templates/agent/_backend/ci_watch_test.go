@@ -111,6 +111,7 @@ func TestCITaskLazyOnce(t *testing.T) {
 		t.Fatalf("the merged task's watch: %s", ciDump(ws))
 	}
 	ciWait(t, "its setup", func() bool { return len(fx.scm.Requests("POST /subscriptions")) == 1 })
+	ciBG.Wait() // the setup's whole work — its subscription, then its read — before the counts below
 	if _, err := fx.ag.db.q.Exec(`UPDATE ci_watch SET updated_ms=? WHERE id=?`, time.Now().Add(-25*time.Hour).UnixMilli(), ws[0].ID); err != nil {
 		t.Fatal(err)
 	}

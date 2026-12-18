@@ -63,7 +63,7 @@ func TestWsRealBothPlan(t *testing.T) {
 		r, err := fx.ag.db.getRun(s.Run)
 		if err == nil && r.Status == statusWaiting { // it asked its person something
 			fx.say(t, s, "Go ahead with what you think is best.")
-		} else if err == nil && !active(r.Status) && len(fx.ag.db.undelivered(s.Run)) == 0 && fx.lastAssistant(t, s) != "" {
+		} else if err == nil && restingNow(fx.ag.db, s.Run) && fx.lastAssistant(t, s) != "" {
 			break
 		}
 		if time.Now().After(deadline) {

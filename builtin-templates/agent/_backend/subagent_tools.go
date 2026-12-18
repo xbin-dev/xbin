@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 )
 
 func intProp(desc string) map[string]any {
@@ -168,7 +169,7 @@ func (e *Engine) subagentTool(ctx context.Context, ts *turnState, tc toolCall) {
 		case "subagent_message":
 			out, err = e.messageTool(ts, tc, args)
 		case "subagent_cancel":
-			out, err = e.cancelTool(ts, args)
+			out, err = e.cancelTool(ctx, ts, args)
 		}
 	}
 	if err != nil {
@@ -584,22 +585,53 @@ func (e *Engine) messageTool(ts *turnState, tc toolCall, args map[string]any) (s
 	return reply, err
 }
 
-func (e *Engine) cancelTool(ts *turnState, args map[string]any) (string, error) {
-	var stopped []int64
+// cancelWait bounds how long subagent_cancel waits for the runs it
+// cancels to have stopped.
+var cancelWait = 30 * time.Second
+
+// cancelTool cancels subagents (and theirs) and answers once each has
+// stopped — its turn over, what it was given read-write free — not when
+// the cancel is merely queued: on a loaded machine the parent's next step
+// came before the child's stop, and its write was refused, "still
+// working", right after "stopped". One that takes longer than cancelWait
+// is named as still stopping.
+func (e *Engine) cancelTool(ctx context.Context, ts *turnState, args map[string]any) (string, error) {
+	var stopped, rows []int64
 	for _, v := range toInt64Slice(args["ids"]) {
 		n, err := e.node(ts.run, v, false)
 		if err != nil {
 			return "", err
 		}
 		_ = e.db.Tx(func(t *DB) error {
-			stopped = append(stopped, e.ag.cancelRuns(t, n.ID, true, str(args["reason"]))...)
+			for _, id := range e.ag.cancelRuns(t, n.ID, true, str(args["reason"])) {
+				var row int64
+				_ = t.q.QueryRow(`SELECT coalesce(max(id), 0) FROM inbox WHERE run_id=? AND kind=?`, id, inboxCancel).Scan(&row)
+				stopped, rows = append(stopped, id), append(rows, row)
+			}
 			return nil
 		})
 	}
 	if len(stopped) == 0 {
 		return "nothing to cancel — they had already finished", nil
 	}
-	return fmt.Sprintf("stopped %s", idList(stopped)), nil
+	wctx, cancel := context.WithTimeout(ctx, cancelWait)
+	defer cancel()
+	var done, going []int64
+	for i, id := range stopped {
+		if e.waitConsumed(wctx, rows[i]) {
+			done = append(done, id)
+		} else {
+			going = append(going, id)
+		}
+	}
+	if len(going) == 0 {
+		return fmt.Sprintf("stopped %s", idList(done)), nil
+	}
+	out := fmt.Sprintf("cancelled %s, still stopping — what it was given read-write stays held until it has (subagent_status says when)", idList(going))
+	if len(done) > 0 {
+		out = fmt.Sprintf("stopped %s; %s", idList(done), out)
+	}
+	return out, nil
 }
 
 // --- helpers --------------------------------------------------------------------------

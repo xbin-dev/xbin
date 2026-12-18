@@ -145,6 +145,12 @@ func (d *DB) consume(id, msgID int64) bool {
 	return err == nil && rowsAffected(res) == 1
 }
 
+// consumed: row id has been delivered (a row that is gone was not).
+func (d *DB) consumed(id int64) bool {
+	var at int64
+	return d.q.QueryRow(`SELECT delivered_at FROM inbox WHERE id=?`, id).Scan(&at) == nil && at > 0
+}
+
 // setInboxBody rewrites a row's body (a watcher round's bookkeeping).
 func (d *DB) setInboxBody(id int64, b inboxBody) {
 	raw, _ := json.Marshal(b)

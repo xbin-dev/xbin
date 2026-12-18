@@ -358,7 +358,7 @@ func TestSettleByPerson(t *testing.T) {
 // to the coordinator twice. After the upgrade the settle loop's first look
 // offers it to the coordinator, which settles it done: nothing in Needs you.
 func TestSettleLegacyStuckTask(t *testing.T) {
-	fx := newCoordFix(t)
+	fx := newCoordFix(t) // (after the settle loop's look at takeover: settleLookedWait)
 	d := fx.ag.db
 	fx.p, _ = d.getProject(fx.p.ID) // as stored (its state filled)
 	coord := fx.coordinator(t, asAlice, fx.p.ID)

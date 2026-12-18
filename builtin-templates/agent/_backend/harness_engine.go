@@ -1237,8 +1237,13 @@ func (s *hsess) commit(ev *acp.Event, fn func(t *DB, hs *harnessSession) error) 
 		defer s.applyMu.Unlock()
 	}
 	var snap []byte
+	asking := false
 	if s.c != nil {
-		snap, _ = json.Marshal(storedState(s.c.State())) // never a device code (harness_login.go)
+		st := s.c.State()
+		snap, _ = json.Marshal(storedState(st)) // never a device code (harness_login.go)
+		for _, q := range st.Elicitations {
+			asking = asking || q.Mode != "url" // a form question of the adapter's: it has the prompt (promptReached)
+		}
 	}
 	s.mu.Lock()
 	rows := s.dirtyRowsLocked()
@@ -1263,6 +1268,9 @@ func (s *hsess) commit(ev *acp.Event, fn func(t *DB, hs *harnessSession) error) 
 			if err := fn(t, hs); err != nil {
 				return err
 			}
+		}
+		if asking {
+			s.promptReached(hs) // the snapshot holds its question before the park's own commit
 		}
 		if ev != nil && ev.Wire != nil && ev.Wire.Off > 0 {
 			hs.ReadOff = ev.Wire.Off

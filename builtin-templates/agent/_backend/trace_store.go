@@ -25,6 +25,7 @@ package main
 import (
 	"bytes"
 	"compress/flate"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
@@ -139,6 +140,9 @@ type traceStore struct {
 	qBytes  int64
 	writing bool
 	idle    *sync.Cond
+	queued  int64 // ops queued so far (writtenUpTo)
+	written int64 // of them, written (or given up on)
+	waiting int   // live reads waiting in writtenUpTo (tests)
 
 	// the writer's own state (its goroutine only)
 	known  map[int64]map[[32]byte]int64 // root → chunk hash → id
@@ -166,6 +170,17 @@ type entKey struct {
 }
 
 var traceStores sync.Map // *sql.DB → *traceStore
+
+// traceStoreIf is d's capture when this process has one (nil when not).
+func traceStoreIf(d *DB) *traceStore {
+	if d == nil || d.sql == nil {
+		return nil
+	}
+	if s, ok := traceStores.Load(d.sql); ok {
+		return s.(*traceStore)
+	}
+	return nil
+}
 
 // traceStoreOf is the capture of d's database (one per database, however
 // many engines drive it).
@@ -221,6 +236,7 @@ func (s *traceStore) enqueue(op traceOp) bool {
 	}
 	s.q = append(s.q, op)
 	s.qBytes += op.size
+	s.queued++
 	start := !s.writing
 	s.writing = true
 	s.mu.Unlock()
@@ -251,7 +267,45 @@ func (s *traceStore) run() {
 		}
 		s.mu.Lock()
 		s.qBytes -= n
+		s.written += int64(len(q))
+		s.idle.Broadcast()
 		s.mu.Unlock()
+	}
+}
+
+// traceCatchUp bounds how long a live read waits for the writer.
+const traceCatchUp = 10 * time.Second
+
+// writtenUpTo waits until every op queued before it was called is written
+// (or ctx ends, or traceCatchUp passes): a live read then holds every call
+// whose body has gone to the model — a call's begin is queued before its
+// body is sent, and the writer runs beside the turn, so a read right after
+// a turn found its last call missing from a head that says "exact".
+func (s *traceStore) writtenUpTo(ctx context.Context) {
+	s.mu.Lock()
+	target := s.queued
+	if s.written >= target {
+		s.mu.Unlock()
+		return
+	}
+	s.waiting++
+	s.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		s.mu.Lock()
+		for s.written < target {
+			s.idle.Wait()
+		}
+		s.waiting--
+		s.mu.Unlock()
+		close(done)
+	}()
+	t := time.NewTimer(traceCatchUp)
+	defer t.Stop()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	case <-t.C:
 	}
 }
 

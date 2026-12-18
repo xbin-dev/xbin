@@ -350,3 +350,77 @@ func TestTraceNeverCostsACall(t *testing.T) {
 		}
 	})
 }
+
+// A live read holds every call whose body has gone to the model, even
+// while the writer is behind it: a call's begin is queued before its body
+// is sent, and the read waits for what was queued before it. Before, a
+// read right after a turn (a loaded machine: the writer not yet run) found
+// the turn's last call missing from a head that says "exact".
+func TestTraceLiveReadHoldsQueuedCalls(t *testing.T) {
+	db, run := traceRig(t)
+	store := traceStoreOf(db)
+	call := func(text string) {
+		req := LLMRequest{Run: run, Purpose: "turn", Model: "m", Stream: true,
+			Msgs:  []wireMsg{{Role: "system", Content: "be brief"}, {Role: "user", Content: text}},
+			Trace: &traceReq{store: store, run: run, purpose: "turn"}}
+		tb, err := chatCodec{}.build(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := req.Trace.begin(tb, "chat", "/v1/chat/completions", req)
+		c.attemptEnd(c.attemptStart(), 200, nil, "")
+		c.end(LLMReply{Msg: wireMsg{Role: "assistant", Content: "ok"}}, nil)
+	}
+	calls := func(out json.RawMessage) float64 {
+		var h struct {
+			Totals map[string]any `json:"totals"`
+		}
+		_ = json.Unmarshal(out, &h)
+		n, _ := h.Totals["calls"].(float64)
+		return n
+	}
+	call("one")
+	store.flush(time.Minute)
+	src := &traceSource{db: db, root: run, engine: "agtt", live: true}
+	if out, terr := src.Read(context.Background(), "head", nil); terr != nil || calls(out) != 1 {
+		t.Fatalf("the first call's head: %s %v", out, terr)
+	}
+	// the writer behind: the second call stays queued until it runs
+	store.mu.Lock()
+	store.writing = true
+	store.mu.Unlock()
+	call("two")
+	type answer struct {
+		out  json.RawMessage
+		terr *traceErr
+	}
+	got := make(chan answer, 1)
+	go func() {
+		out, terr := src.Read(context.Background(), "head", nil)
+		got <- answer{out, terr}
+	}()
+	var a answer
+	answered := false
+	waitFor(t, "the read to answer, or to wait for the writer", func() bool {
+		select {
+		case a = <-got:
+			answered = true
+			return true
+		default:
+		}
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		return store.waiting > 0
+	})
+	go store.run() // the writer catches up
+	if !answered {
+		a = <-got
+	}
+	if a.terr != nil || calls(a.out) != 2 {
+		t.Fatalf("a live read with the second call queued: %s %v", a.out, a.terr)
+	}
+	// a read of a finished session (not live) reads what is there, at once
+	if out, terr := (&traceSource{db: db, root: run, engine: "agtt"}).Read(context.Background(), "head", nil); terr != nil || calls(out) != 2 {
+		t.Fatalf("not live: %s %v", out, terr)
+	}
+}

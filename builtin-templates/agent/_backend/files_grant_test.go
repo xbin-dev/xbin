@@ -502,10 +502,12 @@ func TestCancelledSubagentReleasesItsPath(t *testing.T) {
 	f.on(taskIs("draft"), callTools(tc("w", "file_write", `{"path":"out/d.md","content":"DRAFT"}`))).once()
 	f.on(childTool("wrote out/d.md"), say("never")).block("kid")
 	var kid int64
+	// the parent's write comes after the child's: its own next step came
+	// first on a loaded machine, and the child never wrote
 	f.on(parentTool("started subagent"), func(r LLMRequest) (LLMReply, error) {
 		kid = children(db, r.Run)[0].ID
 		return callTools(tc("w1", "file_write", `{"path":"out/d.md","content":"PARENT"}`))(r)
-	}).once()
+	}).block("drafted").once()
 	f.on(parentTool("being written by your subagent"), func(r LLMRequest) (LLMReply, error) {
 		return callTools(tc("c", "subagent_cancel", fmt.Sprintf(`{"ids":[%d]}`, kid)))(r)
 	}).once()
@@ -522,6 +524,7 @@ func TestCancelledSubagentReleasesItsPath(t *testing.T) {
 		}
 	})
 	waitFor(t, "the child's write", func() bool { fl, err := db.replFile(id, "out/d.md"); return err == nil && fl.Content == "DRAFT" })
+	f.release("drafted")
 	waitFor(t, "the parent's write after the cancel", func() bool {
 		fl, err := db.replFile(id, "out/d.md")
 		return err == nil && fl.Content == "PARENT" && statusOf(db, id) == statusIdle
@@ -531,6 +534,58 @@ func TestCancelledSubagentReleasesItsPath(t *testing.T) {
 	mustContain(t, "the parent's transcript", got, "being written by your subagent", "stopped #", "wrote out/d.md")
 	if fl, _ := db.replFile(id, "out/d.md"); fl.Content != "PARENT" || fl.Version != 2 {
 		t.Fatalf("out/d.md: %+v", fl)
+	}
+	assertTranscriptValid(t, db, id)
+}
+
+// subagent_cancel answers "stopped" once the subagent has stopped — its
+// turn over, the path it was given free — so the parent's next write goes
+// through. This child is slow to stop: its model call ignores the cancel
+// until the test lets it go, as a starved actor's pass comes late. Before,
+// the cancel answered at once and the parent's write right after
+// "stopped" was refused: "still working".
+func TestCancelledSubagentStoppedBeforeTheAnswer(t *testing.T) {
+	db := newTestDB(t)
+	ag := newTestAgent(t, db)
+	f := fakeOf(ag)
+	slow := make(chan struct{})
+	f.on(lastUser("go"), callTools(tc("s", "subagent_spawn", `{"task":"draft","wait":false,"files":[{"path":"out/","mode":"rw"}]}`))).once()
+	f.on(taskIs("draft"), func(r LLMRequest) (LLMReply, error) { <-slow; return LLMReply{}, context.Canceled }).once()
+	f.on(parentTool("started subagent"), func(r LLMRequest) (LLMReply, error) {
+		return callTools(tc("c", "subagent_cancel", fmt.Sprintf(`{"ids":[%d]}`, children(db, r.Run)[0].ID)))(r)
+	}).once()
+	// (the cancelled child's notice may come before the parent's next step)
+	f.on(func(r LLMRequest) bool {
+		return parentTool("stopped")(r) || parentTool("still stopping")(r) || (!isSubagent(r) && lastUser("(cancelled)")(r))
+	}, callTools(tc("w", "file_write", `{"path":"out/d.md","content":"PARENT"}`))).once()
+	f.on(func(r LLMRequest) bool { return !isSubagent(r) }, say("parent done"))
+	id := newRun(t, ag, Config{Subagents: true, Class: classInternal}, "go")
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Log(fullText(db, id))
+		}
+	})
+	// the child goes on once the parent waits for its stop, or (as before
+	// the fix) once the parent's write has been tried
+	waitFor(t, "the parent waiting for the stop, or writing", func() bool {
+		var row int64
+		_ = db.q.QueryRow(`SELECT coalesce(max(i.id), 0) FROM inbox i JOIN runs r ON r.id = i.run_id WHERE r.parent_id=? AND i.kind=?`, id, inboxCancel).Scan(&row)
+		ag.eng.mu.Lock()
+		waits := len(ag.eng.delivery[row])
+		ag.eng.mu.Unlock()
+		return (row != 0 && waits > 0) || strings.Contains(fullText(db, id), "out/d.md")
+	})
+	close(slow)
+	waitFor(t, "the parent's turn to end", func() bool { return strings.Contains(transcript(db, id), "parent done") })
+	got := fullText(db, id)
+	if strings.Contains(got, "being written by your subagent") || !strings.Contains(got, "wrote out/d.md") {
+		t.Fatalf("the parent's write after the cancel was refused:\n%s", got)
+	}
+	if !strings.Contains(got, "stopped #") || strings.Contains(got, "still stopping") {
+		t.Fatalf("the cancel's answer:\n%s", got)
+	}
+	if k := children(db, id)[0]; statusOf(db, k.ID) != statusCanceled {
+		t.Fatalf("the child: %s", statusOf(db, k.ID))
 	}
 	assertTranscriptValid(t, db, id)
 }

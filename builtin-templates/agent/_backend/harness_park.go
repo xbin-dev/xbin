@@ -120,6 +120,7 @@ func (s *hsess) parkOrQueue(ev acp.Event, kind string, p *hPark, c *hcall) {
 		if err := s.flushAllTx(t); err != nil { // the text before it, in the same step
 			return err
 		}
+		s.promptReached(hs)
 		run, err := t.getRun(s.run)
 		if err != nil {
 			return err
@@ -136,6 +137,21 @@ func (s *hsess) parkOrQueue(ev acp.Event, kind string, p *hPark, c *hcall) {
 	})
 	s.activity("waiting", "")
 	s.publishSummary()
+}
+
+// promptReached: the adapter asks something (a question, a permission) —
+// it has the turn's prompt, whether or not the stdin writer has recorded
+// that yet. The writer's "sent" and the consumer's park are two goroutines'
+// commits: on a loaded machine the park came first, and a handoff right
+// after it found the prompt "sending" and ended a turn whose agent was
+// asking ("send it again"). Recorded as promptSent records it.
+func (s *hsess) promptReached(hs *harnessSession) {
+	if hs.PromptState != "sending" || s.c == nil {
+		return
+	}
+	if st := s.c.State(); len(st.PromptRPC) > 0 {
+		hs.PromptState, hs.PromptRPC, hs.Turn = "sent", string(st.PromptRPC), int64(st.Turn)
+	}
 }
 
 // parkTx parks run on p.

@@ -379,6 +379,9 @@ func (e *Engine) stopRun(run *Run, in inboxSet, to string) {
 		e.emitRun(t, run.ID)
 		return nil
 	})
+	for _, r := range rows { // whoever waits for the stop hears it (subagent_cancel: cancelWait)
+		e.delivered(r.ID)
+	}
 	e.disarmTimer(run.ID)
 }
 

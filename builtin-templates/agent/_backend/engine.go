@@ -109,6 +109,11 @@ type Engine struct {
 	// the process's mode as the owner loops were started under.
 	projWG   sync.WaitGroup
 	loopMode agentMode
+	// settleLooked is closed once the settle loop's first look at takeover
+	// (settleRecover) is over: a test plants what that look would act on
+	// only after it, not while it may run (project_settle.go).
+	settleLooked     chan struct{}
+	settleLookedOnce sync.Once
 
 	// consumers: every adapter's event consumer (hsess.consume), also one
 	// whose session was forgotten or replaced — it drains on until its
@@ -174,9 +179,10 @@ func newEngine(db *DB, ag *Agent, llm LLM, lockPath string) *Engine {
 		base: base, cancelBase: cancel, closingCh: make(chan struct{}),
 		actors: map[int64]*actor{}, timers: map[int64]*time.Timer{}, idle: map[int64]*idleTimer{}, jobWatch: map[int64]*jobWatch{},
 		delivery: map[int64][]chan struct{}{}, drafts: map[int64]*draft{}, harness: map[int64]*hsess{},
-		titling: map[int64]bool{},
-		now:     time.Now,
-		keep:    ag,
+		settleLooked: make(chan struct{}),
+		titling:      map[int64]bool{},
+		now:          time.Now,
+		keep:         ag,
 	}
 	e.gate = newLLMGate(gateLimit(parseConfig(db.getSetting("config"))))
 	e.hub = newEventHub(e.gen)
@@ -465,19 +471,50 @@ func (e *Engine) disarmTimer(id int64) {
 // waitDelivered blocks until an inbox row this process queued is consumed, or
 // the timeout. Event-driven: the consuming pass closes the channel.
 func (e *Engine) waitDelivered(inboxID int64, timeout time.Duration) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	return e.waitConsumed(ctx, inboxID)
+}
+
+// waitConsumed is waitDelivered until ctx ends. A row the pass consumed
+// before the wait began — the pass ran first, as on a loaded machine — is
+// read from the table: once, after the waiter is in place, so a consume is
+// either seen there or closes the channel (it once waited the whole bound:
+// POST /compact answered 202 for a compaction already done).
+func (e *Engine) waitConsumed(ctx context.Context, inboxID int64) bool {
 	ch := make(chan struct{})
 	e.mu.Lock()
 	e.delivery[inboxID] = append(e.delivery[inboxID], ch)
 	e.mu.Unlock()
-	t := time.NewTimer(timeout)
-	defer t.Stop()
+	defer e.dropWaiter(inboxID, ch)
+	if e.db.consumed(inboxID) {
+		return true
+	}
 	select {
 	case <-ch:
 		return true
-	case <-t.C:
+	case <-ctx.Done():
 		return false
 	case <-e.closingCh:
 		return false
+	}
+}
+
+// dropWaiter forgets a waiter that is still listed (its wait ended first).
+func (e *Engine) dropWaiter(inboxID int64, ch chan struct{}) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	chs := e.delivery[inboxID]
+	for i, c := range chs {
+		if c == ch {
+			chs = append(chs[:i], chs[i+1:]...)
+			break
+		}
+	}
+	if len(chs) == 0 {
+		delete(e.delivery, inboxID)
+	} else {
+		e.delivery[inboxID] = chs
 	}
 }
 
