@@ -68,10 +68,10 @@ func coordRuleResearch(about, reads string) string {
 		about, reads)
 }
 
-// coordPromptFor is the block a coordinator's system prompt carries, by
-// its profile's Prompt ("" otherwise). Projects writes its own — a task's
-// brief, and its coordinator's block for the coordinator's subagents too
-// (projectPromptFor) — through coordAssemble.
+// coordPromptFor is a coordinator's live block, by its profile's Prompt
+// ("" otherwise): sent last (live_prompt.go). Projects writes its own — a
+// task's brief, and its coordinator's block — in the system prompt
+// (projectPromptFor), through coordAssemble.
 func (ag *Agent) coordPromptFor(run *Run, cfg Config) string {
 	if run == nil || run.Origin == originProject {
 		return ""

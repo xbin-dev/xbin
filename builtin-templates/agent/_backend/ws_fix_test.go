@@ -280,12 +280,35 @@ func lastTool(tool string) func(LLMRequest) bool {
 	}
 }
 
-// systemOf is the system prompt of a model call.
+// systemOf is the system prompt of a model call as the model reads it: the
+// system message, then the live block the call ends with (live_prompt.go).
 func systemOf(r LLMRequest) string {
 	if len(r.Msgs) == 0 {
 		return ""
 	}
+	if live := liveOf(r); live != "" {
+		return asString(r.Msgs[0].Content) + "\n\n" + live
+	}
 	return asString(r.Msgs[0].Content)
+}
+
+// liveOf is the live block at the end of a model call's last message, its
+// words without the frame ("" when it has none).
+func liveOf(r LLMRequest) string {
+	if len(r.Msgs) < 2 {
+		return ""
+	}
+	text := asText(r.Msgs[len(r.Msgs)-1].Content)
+	head := liveOpen + "\n" + liveOwn + "\n"
+	i := strings.LastIndex(text, head)
+	if i < 0 {
+		return ""
+	}
+	j := strings.Index(text[i:], "\n"+liveClose)
+	if j < 0 {
+		return ""
+	}
+	return text[i+len(head) : i+j]
 }
 
 // fakeRefusal is xbind's refusal with that code, as the SDK returns it.

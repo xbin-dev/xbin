@@ -40,7 +40,7 @@ func TestWsEvalWebOff(t *testing.T) {
 	if hasStr(offered(last), "web_read") {
 		t.Fatalf("web_read offered while the web is off: %v", offered(last))
 	}
-	sys, _ := last.Msgs[0].Content.(string)
+	sys := systemOf(last)
 	if !strings.Contains(sys, "Reading the web: off — Reading the web is off for this workspace — an admin can change it") || !strings.Contains(sys, "# The web\n") {
 		t.Fatalf("the prompt doesn't say the web is off:\n%s", sys)
 	}

@@ -346,3 +346,27 @@ func TestNotifyCheckScript(t *testing.T) {
 		t.Fatalf("not met: %+v", p)
 	}
 }
+
+// The end the agent appends to a call's last message: its live block, then
+// the task reminder — each cut off the message's text, in a string or in a
+// parts array's text (joined with no separator), and a text with neither
+// left as it is.
+func TestCutTail(t *testing.T) {
+	live := liveOpen + "\n(xbin's own)\n# This session\nSession \"x\".\n</live-prompt>"
+	rem := reminderOpen + "\n(xbin's own note)\nCurrent task.\n</task-reminder>"
+	for _, c := range []struct{ in, text, live, rem string }{
+		{"why did it stop?\n\n" + live + "\n\n" + rem, "why did it stop?", live, rem},
+		{"why did it stop?" + live + rem, "why did it stop?", live, rem},
+		{"a tool's result\n\n" + live, "a tool's result", live, ""},
+		{"a tool's result\n\n" + rem, "a tool's result", "", rem},
+		{"plain\n\n", "plain\n\n", "", ""},
+	} {
+		text, l, r := cutTail(c.in)
+		if text != c.text || l != c.live || r != c.rem {
+			t.Errorf("cutTail(%q) = %q, %q, %q", c.in, text, l, r)
+		}
+		if text2, r2 := cutReminder(c.in); text2 != c.text || r2 != c.rem {
+			t.Errorf("cutReminder(%q) = %q, %q", c.in, text2, r2)
+		}
+	}
+}
