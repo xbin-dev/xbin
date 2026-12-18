@@ -841,6 +841,9 @@ public enum DelegationWords {
         case "import.detach": return "stop following"
         case "tile.disable": return "disable" // (D353)
         case "tile.delete": return "delete"
+        case "screen.new": return "new screen" // (D362)
+        case "screen.layout": return "screen layout"
+        case "screen.set": return "screen"
         default: return kind.split(separator: ".").first.map(String.init) ?? ""
         }
     }
@@ -1078,7 +1081,8 @@ public enum DelegationWords {
         }
         if let d = netDid(row) { return d }
         if row.cls.hasPrefix("changeset:") {
-            return Did(text: "Applied an admin change as you", strong: "",
+            // (a screen line: D362)
+            return Did(text: row.cls.hasPrefix("changeset:screen.") ? "Changed a screen as you" : "Applied an admin change as you", strong: "",
                        detail: kindTag(String(row.cls.dropFirst(10))) + (row.status >= 400 ? " · failed" : ""),
                        icon: "shield", group: "change", at: row.ts)
         }

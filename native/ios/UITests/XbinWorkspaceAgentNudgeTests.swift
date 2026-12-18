@@ -25,9 +25,15 @@ final class XbinWorkspaceAgentNudgeTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// A Form's switch: its own control where the row holds one.
+    /// A Form's switch: its own control where the row holds one — once the
+    /// row is in the middle of the window. On an iPad, Preferences is a card
+    /// in the window's middle: at the top of its form the failure switch's
+    /// row only peeked out of the card's bottom edge, existed and was
+    /// hittable by XCUITest's measure, yet its switch's middle lay outside
+    /// the card — the tap closed the sheet (2026-12-18).
     @MainActor
-    static func flip(_ toggle: XCUIElement) {
+    static func flip(_ toggle: XCUIElement, in e: E2E) {
+        e.wsCentre(toggle)
         let inner = toggle.switches.firstMatch
         if inner.exists { inner.tap() } else { toggle.tap() }
     }
@@ -58,7 +64,7 @@ final class XbinWorkspaceAgentNudgeTests: XCTestCase {
             e.shot("nudge-\(mode)-prefs-line")
             e.wsScrollTo(toggle)
             // off: narrowing is never held
-            Self.flip(toggle)
+            Self.flip(toggle, in: e)
             XCTAssertTrue(e.until(10) { toggle.value as? String == "0" }, "off: \(toggle.value ?? "")")
             e.shot("nudge-\(mode)-prefs-off")
             e.tapSheetDone()
@@ -70,7 +76,7 @@ final class XbinWorkspaceAgentNudgeTests: XCTestCase {
             XCTAssertTrue(e.until(10) { toggle.value as? String == "0" }, "kept off: \(toggle.value ?? "")")
             // on again: it widens what the agent does unasked — armed like Allow, so a moment after the sheet shows
             Thread.sleep(forTimeInterval: 1.2)
-            Self.flip(toggle)
+            Self.flip(toggle, in: e)
             XCTAssertTrue(e.until(10) { toggle.value as? String == "1" }, "on again: \(toggle.value ?? "")")
             e.tapSheetDone()
             e.app.terminate()
@@ -140,6 +146,26 @@ final class XbinWorkspaceAgentNudgeTests: XCTestCase {
             e.wsScrollTo(card)
             e.shot("nudge-\(mode)-02-resolved")
             e.app.terminate()
+        }
+    }
+}
+
+extension E2E {
+    /// Drags the scrolling content in front (a sheet's form) until
+    /// `element`'s middle lies in the window's middle band — inside a sheet
+    /// whether it fills a phone or is a card in an iPad's window. The drags
+    /// start at the window's middle, where both are.
+    func wsCentre(_ element: XCUIElement) {
+        let w = app.windows.firstMatch.frame
+        guard w.height > 0 else { return }
+        var tries = 0
+        while element.exists, tries < 8 {
+            let y = (element.frame.midY - w.minY) / w.height
+            if y >= 0.35, y <= 0.65 { return }
+            let (a, b): (CGFloat, CGFloat) = y > 0.65 ? (0.6, 0.45) : (0.4, 0.55)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: a)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: b)))
+            _ = app.otherElements["xbin-e2e-never"].waitForExistence(timeout: 0.4) // (the scroll settles)
+            tries += 1
         }
     }
 }

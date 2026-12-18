@@ -155,8 +155,9 @@ struct AgentActivityView: View {
 }
 
 /// Preferences: whether the agent may start tile agents without asking
-/// (xbind lets that through only in a mode it says asks before acting), and
-/// — for an admin — whether it may propose admin changes. Opened from the
+/// (xbind lets that through only in a mode it says asks before acting),
+/// whether it sees and arranges the person's own screens (D362), and — for
+/// an admin — whether it may propose admin changes. Opened from the
 /// shield's menu alone: the agent's view can't ask for it (AgentBridge).
 ///
 /// Both controls WIDEN what the agent may do, so both are armed like Allow
@@ -197,6 +198,7 @@ struct AgentPrefsView: View {
                 Text("The web and MCP tools")
             }
             nudgeSection
+            screensSection
             idleSection
             if agent.state?.canAdminChanges == true {
                 let on = agent.state?.adminChanges ?? false
@@ -310,11 +312,38 @@ struct AgentPrefsView: View {
         }
     }
 
+    /// Whether the agent sees and arranges the person's own screens (D362):
+    /// the web's switch in the web's words (AgentScreensWords), on by
+    /// default. Turning it on widens what the agent reads: armed like Allow;
+    /// off is never held.
+    private var screensSection: some View {
+        let on = AgentScreensWords.on(prefs)
+        return Section {
+            Toggle(isOn: Binding(get: { on }, set: { next in
+                guard AgentWidening.takes(widening: AgentWidening.widens(from: on, to: next), armed: widen.armed) else { return }
+                save(key: "screens", on: next, patch: AgentScreensWords.patch(prefs, on: next))
+            })) { Text(verbatim: AgentScreensWords.label) }
+            .disabled(!loaded)
+            .widens(armed: on || widen.armed)
+            .accessibilityIdentifier("prefs-screens")
+        } header: {
+            Text(verbatim: AgentScreensWords.title)
+        } footer: {
+            Text(verbatim: AgentScreensWords.line)
+        }
+    }
+
     private func save(nudge next: Bool) {
-        guard let patch = AgentNudgeWords.patch(prefs, on: next) else { return }
+        save(key: "nudge", on: next, patch: AgentNudgeWords.patch(prefs, on: next))
+    }
+
+    /// Saves a switch of the agent's preferences (`patch` its merge patch;
+    /// nil: nothing changes): shown at once, put back if xbind didn't take it.
+    private func save(key: String, on next: Bool, patch: JSONValue?) {
+        guard let patch else { return }
         let before = prefs
         var shown = prefs?.objectValue ?? [:]
-        shown["nudge"] = next ? nil : .bool(false)
+        shown[key] = next ? nil : .bool(false)
         prefs = .object(shown) // (shown at once; put back if xbind didn't take it)
         Task {
             if let now = await workspace.agent.setPrefs(patch) {

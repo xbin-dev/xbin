@@ -336,7 +336,7 @@ final class WorkspaceModel: Identifiable {
     /// frame token; builds before D125 read `shell`'s (a frame token for
     /// shell), so a layout only there is still found.
     private func loadLayout() async -> XbinCore.JSONValue? {
-        if let r = try? await auth.send(APIRequest("GET", LayoutPref.path)) {
+        if let r = try? await auth.send(LayoutPref.get(LayoutPref.path, writer: AppSettings.installID)) { // (the writer, as on its writes: D363)
             if r.status == 200 { return try? r.json() }
             if r.status != 404 { return nil }
         }
@@ -369,7 +369,7 @@ final class WorkspaceModel: Identifiable {
         }
         // (a web screen of the person's only: a mobile screen places its new card itself, MobileScreenEditor)
         if let id = onScreen, let s = home.screen(id), s.kind == .personal, !s.isMobile,
-           let r = try? await auth.send(APIRequest("GET", LayoutPref.path)), r.status == 200,
+           let r = try? await auth.send(LayoutPref.get(LayoutPref.path, writer: AppSettings.installID)), r.status == 200,
            let next = LayoutPref.adding(tile: path, toScreen: id, in: try? r.json()) {
             if (try? await auth.call(LayoutPref.put(LayoutPref.path, next, writer: AppSettings.installID))) != nil {
                 layout = PersonalLayout(json: next)

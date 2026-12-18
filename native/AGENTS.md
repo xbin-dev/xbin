@@ -1827,6 +1827,35 @@ plans/wsagent/ux.md):
   is stale); `-XbinAgentDebugAsk prefs|approvals|needs|draft` sends an ask
   as the view would. A Release build has none of them.
 
+### Screens the workspace agent proposes (D362, D363)
+
+- **The lines** `screen.new`, `screen.layout`, `screen.set` are known kinds
+  and newer kinds (`PlanWords`; an Apply names them in `knows`), with the
+  web's tags and "Changed a screen as you" in What my agent did. Their
+  before and after are xbind's outline: `AgentStateText` (AgentChangeSet.swift)
+  draws `DelegationWords.outline` a line a block, each indent as the code
+  face's blanks (it scales with Dynamic Type), a long line hanging under its
+  own text; each line is `changeset-<before|after>-<n>-<i>`. A note with no
+  caps tag of its own is a NOTE (`DelegationWords.note`, the web's
+  `noteOf`). A decided plan's card rows (`PageWords.rows`) have their glyphs,
+  and a new screen's name, whose and phone as parts — the agent page's
+  ws/plan-rows.js says the same. All of it, and the Preferences switch
+  (`AgentScreensWords`, `prefs-screens`), is held by `node
+  native/tools/screen-words.mjs > …/Resources/screen-words.json` (it reads
+  `noteOf` out of web/bx-agent-changes.js; `make js-test` fails while it is
+  stale, `ScreenWordsTests` while the port differs).
+- **xbind writes the layout** for a line on the person's own screen and
+  publishes `prefs` with no writer: Home reloads (`LayoutPref.concernsHome`).
+  The app reads the layout with the same `X-Prefs-Writer` as its writes
+  (`LayoutPref.get`), so xbind's stale-save rule (docs/protocol/workspace.md
+  §Screens a plan writes) counts this app as having seen a line from that
+  read on.
+- **UI tests**: `XbinWorkspaceAgentScreensTests` (XBIN_E2E_WSAGENT=1; the
+  scripted model's `plan_propose`): the review's rows, outline (indents
+  measured, also at AccessibilityXXXL) and NOTE, the own lines ticked, an
+  org's line unticked with SHARED, one Apply, the phone screen on Home with
+  its cards; an Apply made elsewhere while Home shows; the switch.
+
 ### Coding agents and sign-ins in Settings (D340)
 
 The app's half of the web's You → Coding agents and You → Sign-ins:

@@ -112,9 +112,11 @@ extension WorkspaceModel {
 
     // MARK: -
 
-    /// The layout pref as stored now (nil: none yet).
+    /// The layout pref as stored now (nil: none yet) — read naming this
+    /// app as its writes do, so a screen line xbind applied counts as seen
+    /// by the write that follows (D363).
     private func storedLayout() async throws -> JSONValue? {
-        let r = try await auth.send(APIRequest("GET", LayoutPref.path))
+        let r = try await auth.send(LayoutPref.get(LayoutPref.path, writer: AppSettings.installID))
         guard r.status == 200 || r.status == 404 else { throw APIError(r) }
         return r.status == 200 ? try r.json() : nil
     }

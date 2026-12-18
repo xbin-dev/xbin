@@ -92,11 +92,14 @@ final class AgentDemo {
     private var idleCompact: JSONValue?
     /// The preference "Let my agent send its tile agents on after a failure" (D334): nil unset (on).
     private var nudge: JSONValue?
+    /// The preference "Let my agent see and arrange my screens" (D362): nil unset (on).
+    private var screens: JSONValue?
     /// The person's agent preferences as the demo's xbind answers them.
     private func demoPrefs() -> JSONValue {
         var out: [String: JSONValue] = ["agentSessions": .object(prefs)]
         if let idleCompact { out["idleCompact"] = idleCompact }
         if let nudge { out["nudge"] = nudge }
+        if let screens { out["screens"] = screens }
         return .object(out)
     }
     /// `offline`: set once the app has been to the background.
@@ -276,6 +279,7 @@ final class AgentDemo {
             for (k, v) in body["agentSessions"]?.objectValue ?? [:] { prefs[k] = v }
             if let v = body["idleCompact"] { idleCompact = v.isNull ? nil : v } // (D327)
             if let v = body["nudge"] { nudge = v.isNull ? nil : v } // (D334)
+            if let v = body["screens"] { screens = v.isNull ? nil : v } // (D362)
             return ok(demoPrefs())
         case ("GET", d + "/requests"):
             // ?failed=1: the starts that failed and may be tried again come with them
