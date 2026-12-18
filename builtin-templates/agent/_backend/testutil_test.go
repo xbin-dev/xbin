@@ -156,6 +156,9 @@ func (f *fakeLLM) Chat(ctx context.Context, req LLMRequest, onEvent func(LLMEven
 	if err := validateWire(req.Msgs); err != nil {
 		f.t.Errorf("run #%d sent an invalid transcript: %v", req.Run, err)
 	}
+	if why := wsCallCheck(req); why != "" { // every workspace agent's call, in every test (live_shape_test.go)
+		f.t.Errorf("run #%d: a workspace agent's call: %s", req.Run, why)
+	}
 	f.mu.Lock()
 	f.calls = append(f.calls, req)
 	var rule *fakeRule
