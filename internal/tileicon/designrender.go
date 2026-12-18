@@ -182,6 +182,7 @@ func renderFindings(l *Look) []DesignFinding {
 // Neighbour is another tile's icon, as distinct compares it.
 type Neighbour struct {
 	Tile string
+	Tag  string // its icon's tag
 	Look *Look
 }
 
@@ -189,6 +190,7 @@ type Neighbour struct {
 // must be.
 type Near struct {
 	Tile   string `json:"tile"`
+	Tag    string `json:"tag"`
 	Pixels int    `json:"pixels"`
 	Need   int    `json:"need"`
 	Plate  string `json:"plate"`
@@ -207,7 +209,7 @@ func Distinct(me *Look, others []Neighbour) ([]Near, *DesignFinding) {
 		if o.Look.Plate == me.Plate {
 			need = distinctSame
 		}
-		out = append(out, Near{Tile: o.Tile, Pixels: me.Mask.Diff(o.Look.Mask), Need: need, Plate: o.Look.Plate})
+		out = append(out, Near{Tile: o.Tile, Tag: o.Tag, Pixels: me.Mask.Diff(o.Look.Mask), Need: need, Plate: o.Look.Plate})
 	}
 	var f *DesignFinding
 	if len(out) > 0 {

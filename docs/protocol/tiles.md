@@ -20,11 +20,16 @@ GET    /components                 any. [{path, scope, runtime, hasIndex,
                                    80 characters — and icon name, absent
                                    when none; show them beside the path,
                                    never instead of it),
-                                   iconImage? (the content tag of the
-                                   tile's own icon picture — its icon.svg
-                                   or icon.png, D368, §Tile icons; absent
-                                   when it has none or it can't be used;
-                                   the tile's icon name stays in icon),
+                                   iconImage (the content tag of the
+                                   tile's picture, §Tile icons: its own
+                                   icon.svg or icon.png, D368, or when it
+                                   has no usable one the fallback xbind
+                                   draws from its title, D369; absent only
+                                   from an xbind before D369, and then
+                                   when the tile has no icon; the tile's
+                                   icon name stays in icon), iconOwn?
+                                   (true: the picture is the tile's own
+                                   file),
                                    state? (lifecycle; absent = enabled),
                                    roles, uses, deps, manifestError,
                                    agent? ("off" | "read": the manifest's
@@ -144,9 +149,35 @@ SVG with resvg compiled to WebAssembly and run inside xbind with no access
 to anything (no files, no network, no fonts; a memory cap and a time
 bound — D368; the owner has not confirmed this renderer yet), or decodes
 the PNG, and serves PNGs it encoded itself, at a fixed set of sizes.
-`iconImage` on a `/components` row is the icon's content tag: a client
-asks for the picture only when a row has one. It changes whenever the
-file does (and when xbind changes how icons are drawn).
+
+Every tile has a picture (D369). A tile with no usable icon file gets
+the **fallback**, which xbind draws from the tile's title alone: a
+concrete-grey plate (`#666A7E`) with one white block capital — the first
+letter or digit that starts a word of the title (the manifest's `title`,
+or when it has none the last part of the tile's path, the name the shell
+shows), folded to A–Z or 0–9 (`Ø` → O, `É` → E), or `?` when there is
+none. It is a placeholder that reads as "not finished": its letter
+collides and its grey claims no kind ([tile-icons.md](/docs/tile-icons.md#a-tile-with-no-icon)).
+No file of the tile is read for it, and its tag is the letter's and the
+design profile's version: a new title is a new tag, and tiles whose
+titles start alike share one picture.
+
+`iconImage` on a `/components` row is the content tag of what
+`/tile-icon` serves for the tile — its own icon's, or the fallback's —
+on every row; `iconOwn: true` when it is the tile's own file (absent for
+the fallback). It changes whenever the file or the title does (and when
+xbind changes how icons are drawn): re-read `/components` on the tile's
+change event. A row without `iconImage` comes from an xbind before D369:
+show what you showed before (the manifest's `icon` name, or nothing).
+
+**Drawing one** (every client): `<img src="/api/xbin/tile-icon?tile=<path>&size=<n>&v=<iconImage>">`,
+`n` the smallest served size at least the drawn size times the device
+pixel ratio. The picture is a full square plate: drawn edge to edge,
+square corners, no border, background or rounding of the client's,
+never tinted or recoloured (a disabled tile is dimmed by the client,
+never repainted grey); nothing is drawn over it but a badge on its
+top-right corner where a surface already shows one. Send
+`ground=night` on the dark theme.
 
 ```
 GET    /tile-icon?tile=<t>&size=<px>     whoever sees the tile's row in
@@ -191,10 +222,13 @@ GET    /tile-icon?tile=<t>&size=<px>     whoever sees the tile's row in
                                          404 {error: "no such tile"} for a
                                          tile that doesn't exist AND for one
                                          the caller may not see — answered
-                                         before anything of the tile is read;
-                                         404 {error: "no icon: <why>"} (or
-                                         "<tile> has no icon: …") for a tile
-                                         the caller sees.
+                                         before anything of the tile is read.
+                                         A tile the caller sees is always 200:
+                                         its own icon, or the fallback when it
+                                         has no usable one (why not: /tile-
+                                         icon/check, /tile-status); before
+                                         D369, 404 {error: "no icon: <why>"}.
+                                         503: xbind can't draw icons now.
 GET    /tile-icon/check?tile=<t>         as GET /tile-icon. What xbind makes
                                          of the tile's icon, drawing it when
                                          it isn't drawn yet — what `bx icon`
@@ -208,8 +242,26 @@ GET    /tile-icon/check?tile=<t>         as GET /tile-icon. What xbind makes
                                          it), limits: {files, svgBytes,
                                          pngBytes, pngMin, pngMax,
                                          pngRecommended, svgElements,
-                                         svgDepth}}. 200 whether or not
-                                         there is an icon.
+                                         svgDepth}, and the design system's
+                                         word on it (D369, tile-icons.md):
+                                         profile: {name, version, guide,
+                                         brief} (the docs' paths), design:
+                                         [{rule, line?, detail?, message}]
+                                         (the profile's rules the icon
+                                         breaks — message is the profile's
+                                         sentence on what to change; advice:
+                                         the icon is served all the same;
+                                         [] = clean), plate? (the plate's
+                                         name), coverage? (% of the plate the
+                                         pictogram covers at 32 px),
+                                         neighbours?: [{tile, tag, pixels,
+                                         need, plate}] (the five icons of
+                                         other tiles the caller may list
+                                         nearest it at 16 px: pixels apart,
+                                         and how many it must be), fallback?:
+                                         {char, tag} (shown while the tile
+                                         has no usable icon of its own)}.
+                                         200 whether or not there is an icon.
 ```
 
 Which file: the one the tile's pages are served from — its work tree, or
@@ -220,8 +272,23 @@ release. It is opened as `/c/` opens files: beneath the tile, never
 through a link that leaves it (`icon.svg is a link that leaves the
 tile`), never a FIFO or a directory (`not a regular file`). It is found
 when asked for and drawn on first use; a save in the tile is seen at the
-next request. `GET /tile-status` carries `icon: {file, tag, problem}`
-for a tile that has an icon file ([runtime.md](/docs/protocol/runtime.md)).
+next request. `GET /tile-status` carries `icon: {file, tag, problem,
+design}` for a tile that has an icon file ([runtime.md](/docs/protocol/runtime.md)).
+
+**The design profile** (D369, "Section plates";
+[tile-icons.md](/docs/tile-icons.md) is the guide): an icon.svg is
+read against the profile's static rules (the grid, the six plates and
+their tones, the shapes, how heavy) and, when it passes them, its
+drawing against the render checks (how much of the plate it covers, how
+far it is at 16 px from the fallback's letters and from the icons of the
+other tiles the caller may list); an icon.png gets the render checks
+only, its plate taken to be the plate colour nearest its corner pixel.
+Safety refuses; design advises: a design finding never stops an icon
+from being served. A tile's icon is compared with other tiles' icons
+only when it is checked — `distinct` is the check's, not
+`/tile-status`'s, so a tile installed later never changes what an
+existing tile's status says — and never with an icon that is the same
+file (the instances of one template share their template's icon).
 
 ## Creating tiles, builtins and templates
 
