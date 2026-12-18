@@ -49,9 +49,11 @@ fi
 newest="$(printf '%s\n%s\n' "${current:-v0.0.0}" "$latest" | sort -V | tail -1)"
 [ "$newest" = "$latest" ] || { log "installed ($current) is newer than $latest — skipping"; exit 0; }
 
-# A release pushes its tag BEFORE it uploads the bundles (the build runs in
-# between, ~15 min). Act only once the tag's manifest is published; the
-# installer would otherwise fall back to building from source on this box.
+# A release pushes its tag BEFORE it publishes the bundles (the build runs in
+# between, and the uploads go to a draft release this URL doesn't serve).
+# Act only once the tag's manifest is published — the bundles are there by
+# then; the installer would otherwise fall back to building from source on
+# this box.
 if ! curl -fsSL -o /dev/null "https://github.com/$REPO/releases/download/$latest/release-manifest.json"; then
   log "$latest is tagged but its bundles aren't published yet — waiting"; exit 0
 fi

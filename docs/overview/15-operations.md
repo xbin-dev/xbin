@@ -126,13 +126,18 @@ Maintainers produce and publish bundles with **`deploy/publish-release.sh`**
 ```
 deploy/publish-release.sh --tag vX.Y.Z --arch amd64,arm64      # build + upload to the GH Release
 deploy/publish-release.sh --tag vX.Y.Z --arch amd64 --no-upload  # just build artifacts under ./dist
+deploy/publish-release.sh --build-only --out DIR                # rehearse: both arches, no tag, no upload
 ```
 
-It builds each arch (native directly; a foreign arch cross-builds — pure-Go
-binaries via `GOARCH`, the rootfs + fuse-overlayfs via `--platform` and the
-engine's qemu, so run it on native hardware of that arch, or register
-qemu/binfmt first), writes the manifest, and uploads everything as Release
-assets via `gh`.
+It builds the arches at once (native directly; a foreign arch cross-builds —
+pure-Go binaries via `GOARCH`, the rootfs + fuse-overlayfs via `--platform`
+and the engine's qemu, so run it on native hardware of that arch, or
+register qemu/binfmt first), packs each as soon as it is built and uploads
+it via `gh` as soon as it is packed, to a draft release; the manifest goes
+up last and only then is the release published, so an installer never sees
+a manifest without its bundles. `XBIN_BUILDX_BUILDER` builds the base image
+on a BuildKit builder with a build cache that outlives it
+(`docs/maintenance.md` → "Releasing").
 
 For hacking on xbin itself, `make dev` is the same shape from source:
 isolated against `./devws`, web/docs served from disk, debug logs, a seeded
