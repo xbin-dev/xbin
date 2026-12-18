@@ -26,6 +26,14 @@
 //   parts  { profile: [part, …] } — a pass that reads HARNESS_PART runs
 //          once per part there (its parts independent), as <pass>[part].
 //   all    false: not in --all (named, it still runs), with `why`.
+//   alone  it asserts a wall-clock budget (a first frame ≤ 400 ms, Stop
+//          within 2 s…): true — each of its runs — or [part, …] — those
+//          parts' runs — run after every other run, one at a time, with
+//          nothing else of the harness running (all.js scheduler; the Go
+//          plan's `alone` tests, hack/integration.jsonc, the same way). A
+//          budget timed beside 31 other instances measures them. Each such
+//          run adds its time to the whole run's: keep the timed part a part
+//          of its own where that is cheap (trace3d, traceDebug).
 'use strict';
 
 const PROFILES = {
@@ -93,7 +101,8 @@ const PASSES = {
   adminRuntime: {}, // D323: the runtime tabs' chart, figures, filters and orders
   agentSandbox: {}, livePreview: {}, sandboxNet: {},
   sandboxTerminal: { needs: ['ssh'] },
-  codingSandbox: {}, layoutSync: {}, scrollbars: {}, agentLong: {}, agentLongPerf: {},
+  codingSandbox: {}, layoutSync: {}, scrollbars: {}, agentLong: {},
+  agentLongPerf: { alone: true }, // D130's timings, logged (AGENT_PERF=<units>; nothing without it): alone, they are the tab's
   agentTemplate: { on: ['plain', 'isopart'] },
   agentTemplateLong: {},
   livereload: { on: ['iso'] },
@@ -116,11 +125,13 @@ const PASSES = {
   themeCanary: { on: ['plain', 'light'] },
   docMode: {}, topbarMenu: {}, fixedGrid: {}, termTheme: {}, themeCompat: {}, buildState: {},
   mobileScreens: {}, // D348
-  traceDebug: {}, // D355: the debugger kit (web/trace/) mounted in /xbin/devices; nothing of the seed
+  // D355: the debugger kit (web/trace/) mounted in /xbin/devices; nothing of the seed. [budget] (open ≤ 100 ms,
+  // interactive ≤ 1 s on 5,000 calls, pan and zoom, the inspector ≤ 150 ms, the diffs ≤ 50 ms) alone; [views] the rest
+  traceDebug: { parts: { plain: ['budget', 'views'] }, alone: ['budget'] },
   traceOpen: { on: ['plain', 'light'] }, // D355: the real kit through the real opener on the scripted agent's session (unisolated)
   mobileCards: { on: ['plain', 'light'] }, // D350: the shipped tiles' cards, live, in both themes
   mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins
-  trace3d: { skips: { plain: [/this Chromium has no WebGL2/] } }, // D355: the debugger's creative views on synth() — budgets, picking, keys, fallbacks, truth notes; its own screenshots in both themes (a machine with no WebGL2 says so and tests the 2D fallbacks)
+  trace3d: { parts: { plain: ['budget', 'views'] }, alone: ['budget'], skips: { plain: [/this Chromium has no WebGL2/] } }, // [budget] (each view's first frame ≤ 400 ms on 5,000 calls, the bytes) alone; [views] the rest.  D355: the debugger's creative views on synth() — budgets, picking, keys, fallbacks, truth notes; its own screenshots in both themes (a machine with no WebGL2 says so and tests the 2D fallbacks)
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
@@ -137,7 +148,7 @@ const PASSES = {
     fixture: [/xbin\/probe isn't the workspace agent here: the everyone line/], // @iso drives it, on the real workspace agent
   } },
   agentPolicy: {}, projectWizard: {}, agentEffort: {}, llm: {}, agentStartSend: {}, agentSlash: {},
-  assistPanel: { on: ['plain', 'light'] },
+  assistPanel: { on: ['plain', 'light'], alone: true }, // Stop ends the turn within 2 s, before the scripted model's 2.5 s answer
   codeAssist: { on: ['plain', 'light'] },
   wsAgentPage: { on: ['iso'] },
   wsAgentLoad: { on: ['iso'] },

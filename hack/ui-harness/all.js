@@ -27,6 +27,12 @@
 // `run.sh --shots <pass>`, `run.sh --stop`, then a check that nothing of it
 // is left running or mounted. A green run's tree is removed at once; a
 // failed one's is kept and named in the summary.
+//
+// The runs that assert a wall-clock budget (needs.js alone) go last and
+// alone: booted in the parallel phase's tail, each measured with nothing
+// else of the harness running (scheduler), so a budget measures the
+// product, not the instances beside it. The plan line names them; the
+// summary marks them `alone` and says how long that phase took.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -99,6 +105,7 @@ function runsOf(names) {
           needs: [...new Set([...(P.needs || []), ...(p.needs || []), ...(P.boot === false ? [] : ['gocryptfs'])])],
           skips: (p.skips && p.skips[prof]) || [],
           env: { ...(P.passEnv || {}), ...(p.env || {}), ...(part ? { HARNESS_PART: part } : {}) },
+          alone: p.alone === true || (Array.isArray(p.alone) && p.alone.includes(part)), // measured alone (scheduler)
         });
       }
     }
@@ -407,8 +414,12 @@ function baseEnv() {
   }
   return env;
 }
-async function runOne(r, ctx) {
-  const res = { id: r.id, verdict: 'PASS', reason: '', boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [] };
+// gate: the scheduler's (scheduler below) for a run measured alone — its boot and its measured part (the pass, its stop and
+// cleanup) wait for their turn; null for the others
+async function runOne(r, ctx, gate = null) {
+  const res = { id: r.id, verdict: 'PASS', reason: '', boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [], alone: !!r.alone };
+  const gated = r.alone && gate;
+  let turn = false;
   const dir = path.join(ctx.runDir, r.id.replace(/[^\w@.-]/g, '_'));
   const fail = (verdict, reason) => { if (res.verdict === 'PASS') { res.verdict = verdict; res.reason = reason; } };
   let lease = await leaseBlock();
@@ -433,27 +444,31 @@ async function runOne(r, ctx) {
   };
   try {
     if (r.P.boot !== false) {
+      if (gated) await gate.boot();
       const t = Date.now();
       let b;
-      for (let attempt = 1; ; attempt++) {
-        b = await run(RUN_SH, ['--boot'], { env, log, timeout: 300000 });
-        // a port of the block taken between the lease's check and its bind
-        // (leaseBlock): stop, another block, a fresh boot — as xbindtest
-        // does for its daemons
-        if (attempt >= 4 || !lostPort(dir)) break;
-        const was = lease.base;
-        await run(RUN_SH, ['--stop'], { env, log, timeout: 60000 });
-        lease.release();
-        lease = await leaseBlock();
-        env = envOf(lease.base);
-        fs.appendFileSync(log, `[all] boot ${attempt}: a port of ${was}-${was + 9} was taken before the instance bound it: booting again on ${lease.base}-${lease.base + 9}\n`);
-      }
+      try {
+        for (let attempt = 1; ; attempt++) {
+          b = await run(RUN_SH, ['--boot'], { env, log, timeout: 300000 });
+          // a port of the block taken between the lease's check and its bind
+          // (leaseBlock): stop, another block, a fresh boot — as xbindtest
+          // does for its daemons
+          if (attempt >= 4 || !lostPort(dir)) break;
+          const was = lease.base;
+          await run(RUN_SH, ['--stop'], { env, log, timeout: 60000 });
+          lease.release();
+          lease = await leaseBlock();
+          env = envOf(lease.base);
+          fs.appendFileSync(log, `[all] boot ${attempt}: a port of ${was}-${was + 9} was taken before the instance bound it: booting again on ${lease.base}-${lease.base + 9}\n`);
+        }
+      } finally { if (gated) gate.booted(); }
       res.boot = (Date.now() - t) / 1000;
       if (b.code !== 0) {
         const tail = fs.readFileSync(log, 'utf8').trim().split('\n').slice(-6).join(' | ');
         fail('FAIL', `boot: ${b.timedOut ? 'timed out' : 'exit ' + b.code}: ${tail}`);
       }
     }
+    if (res.verdict === 'PASS' && gated && !(turn = await gate.turn())) fail('NOT RUN', 'interrupted');
     if (res.verdict === 'PASS') {
       const t = Date.now();
       const s = await run(RUN_SH, ['--shots', r.pass], { env, log, timeout: ctx.timeoutFor(r) });
@@ -495,8 +510,74 @@ async function runOne(r, ctx) {
       const why = removeTree(dir);
       if (why) { res.dir = dir; res.note = `its tree stays: ${why}`; }
     } else res.dir = dir;
+    if (turn) gate.done();
   }
   return res;
+}
+
+// ------------------------------------------------------------- scheduling
+// scheduler(todo, o): the runs on o.n workers in the order given (longest
+// first); an isolated one only while fewer than o.iso are, and with a slot
+// of the machine's (o.isoSlot() → its release).
+// The ALONE runs (needs.js alone: they assert a wall-clock budget) measure
+// on a machine that is theirs. They are taken last, once no other run waits
+// to start: each boots in the parallel phase's tail (never while another
+// is measured), and its measured part — between its gate's turn() and
+// done(): the pass, its stop and its cleanup — begins only once every other
+// run is done and no instance boots, one at a time.
+// o.exec(r, gate) → r's result; it calls gate.boot() / booted() around its
+// boot and turn() (false: stopped) / done() around its measured part, and a
+// gate it leaves held is let go when it returns. o.onDone(r, res) as each
+// ends; o.onAlone(k) as the quiet phase begins. → {run() → the quiet
+// phase's ms, stop()}.
+function scheduler(todo, { n, iso = Infinity, isoSlot = async () => () => {}, exec, onDone = () => {}, onAlone = () => {} }) {
+  const isoRun = (r) => !!(r.P && r.P.env && r.P.env.HARNESS_ISOLATE);
+  const Q = { loud: todo.filter((r) => !r.alone).length, alone: todo.filter((r) => r.alone).length, booting: 0, held: null, t0: 0, t1: 0 };
+  let stopping = false, isoNow = 0, waits = [];
+  const wake = () => { const w = waits; waits = []; for (const f of w) f(); };
+  const until = async (ok) => { while (!ok()) await new Promise((res) => waits.push(res)); };
+  // the next run a worker may start: one measured alone only once no other is left to start
+  const next = () => {
+    const loudLeft = todo.some((r) => !r.alone);
+    const i = todo.findIndex((r) => (!r.alone || !loudLeft) && (!isoRun(r) || isoNow < iso));
+    return i < 0 ? null : todo.splice(i, 1)[0];
+  };
+  // (each wait takes what it waited for in the same step that saw it free: two woken at once never both get it)
+  const gateOf = (r) => {
+    let booting = false, holds = false;
+    return {
+      async boot() { await until(() => { if (stopping) return true; if (Q.held) return false; booting = true; Q.booting++; return true; }); },
+      booted() { if (booting) { booting = false; Q.booting--; wake(); } },
+      async turn() {
+        await until(() => { if (stopping) return true; if (Q.loud || Q.booting || Q.held) return false; holds = true; Q.held = r.id; return true; });
+        if (!holds) return false;
+        if (!Q.t0) { Q.t0 = Date.now(); onAlone(Q.alone); }
+        return true;
+      },
+      done() { if (holds) { holds = false; Q.held = null; Q.t1 = Date.now(); wake(); } },
+      release() { this.booted(); this.done(); },
+    };
+  };
+  const failed = (r, e) => ({ id: r.id, verdict: 'FAIL', reason: `runner: ${e.message}`, boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [], alone: !!r.alone });
+  const worker = async () => {
+    while (todo.length && !stopping) {
+      const r = next();
+      if (!r) { await new Promise((res) => waits.push(res)); continue; } // (every isolated slot taken: one ends)
+      if (isoRun(r)) isoNow++;
+      const free = isoRun(r) ? await isoSlot() : () => {};
+      const gate = gateOf(r);
+      const res = await Promise.resolve().then(() => exec(r, gate)).finally(free).catch((e) => failed(r, e));
+      gate.release();
+      if (isoRun(r)) isoNow--;
+      if (!r.alone) Q.loud--;
+      onDone(r, res);
+      wake();
+    }
+  };
+  return {
+    async run() { await Promise.all(Array.from({ length: Math.max(1, n) }, worker)); return Q.t0 ? Q.t1 - Q.t0 : 0; },
+    stop() { stopping = true; wake(); },
+  };
 }
 
 // ------------------------------------------------------------------- main
@@ -517,7 +598,7 @@ async function main() {
   let local = {};
   const expect = (r) => (local.runs && local.runs[r.key || r.id]) || (timings.runs && timings.runs[r.key || r.id]) || 60;
   if (o.mode === '--list-runs') {
-    for (const r of runs) console.log(`${r.id.padEnd(34)} ~${String(Math.round(expect(r))).padStart(3)}s  needs ${r.needs.join(', ') || '-'}${r.skips.length ? `  expects ${r.skips.length} SKIP(s)` : ''}`);
+    for (const r of runs) console.log(`${r.id.padEnd(34)} ~${String(Math.round(expect(r))).padStart(3)}s  needs ${r.needs.join(', ') || '-'}${r.skips.length ? `  expects ${r.skips.length} SKIP(s)` : ''}${r.alone ? '  alone: measures time' : ''}`);
     console.log(`${runs.length} run(s)`);
     return 0;
   }
@@ -544,7 +625,9 @@ async function main() {
   if (n > byScratch) { say(`scratch at ${pick.d} holds ${byScratch} instance(s) at once (${(pick.r.bytes / GIB).toFixed(0)} GiB, ${pick.r.inodes} inodes free for this user): -j ${n} → ${byScratch}`); n = byScratch; }
   const runDir = path.join(root, `run-${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}`);
   fs.mkdirSync(path.join(runDir, 'logs'), { recursive: true });
-  say(`${runs.length} run(s), ${n} at once (isolated: at most ${Math.max(1, o.isoJobs || Number(process.env.HARNESS_ISO_JOBS) || 8)}; ${cores} cores, ${(avail / GIB).toFixed(0)} GiB free memory) in ${runDir}`);
+  // (the runs that assert a wall-clock budget: last, alone — scheduler)
+  const alone = runs.filter((r) => r.alone).map((r) => r.id);
+  say(`${runs.length} run(s), ${n} at once (isolated: at most ${Math.max(1, o.isoJobs || Number(process.env.HARNESS_ISO_JOBS) || 8)}; ${cores} cores, ${(avail / GIB).toFixed(0)} GiB free memory)${alone.length ? `, then ${alone.length} alone, measuring time (${alone.join(', ')})` : ''} in ${runDir}`);
 
   // what each run needs, met or said why not
   const b = await builds(runs, o, runDir);
@@ -565,11 +648,12 @@ async function main() {
   };
   // longest first: the slowest runs start at once, the short ones fill in
   todo.sort((a, b) => expect(b) - expect(a));
-  let stopping = false;
+  let stopping = false, sched = null;
   const onSignal = (sig) => {
     if (stopping) return;
     stopping = true;
     say(`${sig}: stopping the runs in flight`);
+    if (sched) sched.stop();
     for (const p of children) killGroup(p.pid);
   };
   process.on('SIGINT', onSignal);
@@ -582,13 +666,7 @@ async function main() {
   // The ISO slots are the machine's, not this run's: a second --all beside
   // this one shares them (lock files, held as the port leases are), or the
   // two together boot twice as many and the journeys' own xbinds time out.
-  const isoRun = (r) => !!r.P.env.HARNESS_ISOLATE;
   const ISO = Math.max(1, o.isoJobs || Number(process.env.HARNESS_ISO_JOBS) || 8);
-  let isoNow = 0;
-  const next = () => {
-    const i = todo.findIndex((r) => !isoRun(r) || isoNow < ISO);
-    return i < 0 ? null : todo.splice(i, 1)[0];
-  };
   const isoSlot = async () => {
     const dir = path.join(LEASES, 'ui-harness-isolated');
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -602,30 +680,27 @@ async function main() {
     }
   };
   let done = 0;
-  const worker = async () => {
-    while (todo.length && !stopping) {
-      const r = next();
-      if (!r) { await sleep(200); continue; }
-      if (isoRun(r)) isoNow++;
-      const free = isoRun(r) ? await isoSlot() : () => {};
-      const res = await runOne(r, ctx).finally(free).catch((e) => ({ id: r.id, verdict: 'FAIL', reason: `runner: ${e.message}`, boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [] }));
-      if (isoRun(r)) isoNow--;
+  sched = scheduler(todo, {
+    n, iso: ISO, isoSlot,
+    exec: (r, gate) => runOne(r, ctx, gate),
+    onAlone: (k) => say(`alone: the parallel phase is over — ${k} run(s) that measure time (needs.js alone), one at a time, nothing else of the harness running`),
+    onDone: (r, res) => {
       results.push(res);
       done++;
-      say(`${res.verdict.padEnd(7)} ${r.id.padEnd(32)} ${secs(res.pass * 1000).padStart(6)}s  (boot ${secs(res.boot * 1000)}s)  [${done}/${runs.length}]${res.verdict === 'PASS' ? '' : '  ' + res.reason.slice(0, 300)}`);
-    }
-  };
-  await Promise.all(Array.from({ length: n }, worker));
+      say(`${res.verdict.padEnd(7)} ${r.id.padEnd(32)} ${secs(res.pass * 1000).padStart(6)}s  (boot ${secs(res.boot * 1000)}s)${r.alone ? '  alone' : ''}  [${done}/${runs.length}]${res.verdict === 'PASS' ? '' : '  ' + res.reason.slice(0, 300)}`);
+    },
+  });
+  const aloneMs = await sched.run();
   for (const r of todo) results.push({ id: r.id, verdict: 'NOT RUN', reason: 'interrupted', boot: 0, pass: 0, checks: { PASS: 0, FAIL: 0, SKIP: 0 }, skips: [] });
 
   // the summary: every run, then the totals
   const wall = (Date.now() - t0) / 1000;
   const order = { 'NOT RUN': 0, SCRATCH: 1, FAIL: 2, PASS: 3 };
   results.sort((a, b) => order[a.verdict] - order[b.verdict] || b.pass - a.pass);
-  const lines = results.map((x) => `${x.verdict.padEnd(7)} ${x.id.padEnd(32)} ${String(x.checks.PASS).padStart(4)} pass ${String(x.checks.FAIL).padStart(2)} fail ${String(x.checks.SKIP).padStart(2)} skip  ${secs(x.pass * 1000).padStart(6)}s  boot ${secs(x.boot * 1000).padStart(5)}s${x.verdict === 'PASS' ? (x.note ? `\n        ${x.note}` : '') : `\n        ${x.reason}${x.dir ? `\n        kept: ${x.dir}` : ''}`}`);
+  const lines = results.map((x) => `${x.verdict.padEnd(7)} ${x.id.padEnd(32)} ${String(x.checks.PASS).padStart(4)} pass ${String(x.checks.FAIL).padStart(2)} fail ${String(x.checks.SKIP).padStart(2)} skip  ${secs(x.pass * 1000).padStart(6)}s  boot ${secs(x.boot * 1000).padStart(5)}s${x.alone ? '  alone' : ''}${x.verdict === 'PASS' ? (x.note ? `\n        ${x.note}` : '') : `\n        ${x.reason}${x.dir ? `\n        kept: ${x.dir}` : ''}`}`);
   const count = (v) => results.filter((x) => x.verdict === v).length;
   const bad = results.length - count('PASS');
-  const total = `${results.length} run(s): ${count('PASS')} PASS, ${count('FAIL')} FAIL, ${count('NOT RUN')} NOT RUN${count('SCRATCH') ? `, ${count('SCRATCH')} SCRATCH FULL` : ''} — ${secs(wall * 1000)}s wall, ${n} at once; checks: ${results.reduce((s, x) => s + x.checks.PASS, 0)} PASS, ${results.reduce((s, x) => s + x.checks.FAIL, 0)} FAIL, ${results.reduce((s, x) => s + x.checks.SKIP, 0)} SKIP`;
+  const total = `${results.length} run(s): ${count('PASS')} PASS, ${count('FAIL')} FAIL, ${count('NOT RUN')} NOT RUN${count('SCRATCH') ? `, ${count('SCRATCH')} SCRATCH FULL` : ''} — ${secs(wall * 1000)}s wall, ${n} at once${alone.length ? `, then ${alone.length} alone (${secs(aloneMs)}s)` : ''}; checks: ${results.reduce((s, x) => s + x.checks.PASS, 0)} PASS, ${results.reduce((s, x) => s + x.checks.FAIL, 0)} FAIL, ${results.reduce((s, x) => s + x.checks.SKIP, 0)} SKIP`;
   const summary = `${lines.join('\n')}\n\n${total}\n`;
   fs.writeFileSync(path.join(runDir, 'summary.txt'), summary);
   console.log(`\n${summary}summary: ${path.join(runDir, 'summary.txt')}`);
@@ -655,4 +730,4 @@ async function main() {
 if (require.main === module) {
   main().then((code) => process.exit(code), (e) => { console.error(`all.js: ${e.message}`); process.exit(2); });
 }
-module.exports = { runsOf, changedPasses, mapChanged, parseArgs, NEEDS };
+module.exports = { runsOf, changedPasses, mapChanged, parseArgs, scheduler, NEEDS };
