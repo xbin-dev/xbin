@@ -204,3 +204,24 @@ func TestPumpsBackToBack(t *testing.T) {
 		t.Fatalf("after the runs took their starts: %d delivered", n)
 	}
 }
+
+// A task cancelled once its start is in its run's inbox but before the run
+// took it — its pass not come yet, as on a loaded machine — has its run
+// cancelled, as when the turn had begun (the gate's park). Before, the
+// start was dropped and the run left idle as if nothing had been asked.
+func TestCancelBeforeTheStartIsTaken(t *testing.T) {
+	fx := newProjFix(t)
+	p := heldProject(t, fx, 2)
+	_, runID := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "task 1"})
+	waitStatus(t, fx.ag.db, runID, statusSleep) // parked by the gate, its start in the inbox
+	if _, err := fx.ag.db.q.Exec(`UPDATE runs SET status=?, pending='', wake_at=0 WHERE id=?`, statusIdle, runID); err != nil {
+		t.Fatal(err) // as before its pass took the start
+	}
+	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/tasks/1/cancel", p.ID), map[string]any{}); w.Code != 200 {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body)
+	}
+	waitStatus(t, fx.ag.db, runID, statusCanceled) // (a pass that parked it again first: the cancel row stops it)
+	if n := len(fx.ag.db.undelivered(runID)); n != 0 {
+		t.Fatalf("the run after the cancel: %d rows waiting", n)
+	}
+}
