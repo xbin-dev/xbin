@@ -459,6 +459,21 @@ func TestSealedRouteAnswers(t *testing.T) {
 		expect(t, "GET /owner", code, body, 200, `"owner":""`)
 	})
 
+	t.Run("its icon, as a tile's", func(t *testing.T) {
+		// a system component's icon is a file of its release, like every
+		// other file of it; the probe's release has none (D368)
+		on("GET /tile-icon", "GET /tile-icon/check")
+		code, body := api("GET", "/tile-icon/check?tile="+probePath, nil)
+		expect(t, "GET /tile-icon/check", code, body, 200, `"tile":"xbin/probe"`)
+		code, body = api("GET", "/tile-icon?size=64&tile="+probePath, nil)
+		expect(t, "GET /tile-icon", code, body, 404, "has no icon")
+		// to someone without access it is a tile that doesn't exist
+		ghost, ghostBody := api("GET", "/tile-icon?size=64&tile=xbin/ghost", nil, nobody)
+		if code, body = api("GET", "/tile-icon?size=64&tile="+probePath, nil, nobody); code != ghost || body != ghostBody {
+			t.Errorf("GET /tile-icon without access: %d %s, a tile that doesn't exist: %d %s", code, body, ghost, ghostBody)
+		}
+	})
+
 	t.Run("listed only when asked", func(t *testing.T) {
 		on("GET /components", "GET /auth-overview", "GET /backends", "GET /runtime", "GET /grants", "GET /vaults",
 			"GET /cron/jobs", "GET /bus/subscriptions", "GET /resources", "GET /sealed")

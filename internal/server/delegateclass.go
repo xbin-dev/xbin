@@ -253,6 +253,8 @@ var delegateClasses = map[string]delegateRow{
 	"POST /preview":             dAct().judged(dryPreview), // as its person: one tile, in the session's scope and the orgs' rules; rate-limited as an act, no ticket (preview.go previewDelegate)
 	"GET /preview":              dRead(),                   // whether previews are available, and the limits
 	"GET /components":           dRead(),                   // the tiles the person can read
+	"GET /tile-icon":            dRead().on(byTileQuery),   // a tile's icon, to whom its row is shown (D368)
+	"GET /tile-icon/check":      dRead().on(byTileQuery),   // what xbind makes of it (bx icon)
 	"GET /imports":              dRead(),                   // the imported tiles the person can read, less those the orgs keep the agent out of (D291)
 	"GET /components/{path...}": dRead().on(byComponentPath),
 	"GET /screens":              dRead(), // its tiles and folder items, filtered (the broker's delegatelist.go)

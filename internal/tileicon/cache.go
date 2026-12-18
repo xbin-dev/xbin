@@ -445,3 +445,12 @@ func renderProblem(err error) *Problem {
 	}
 	return problem(SVGName, "its SVG couldn't be drawn (%v)", err)
 }
+
+// Opens is how many times s has opened a tile's icon file: what a caller
+// may check it caused none of (a tile the caller may not see is answered
+// before anything of it is opened).
+func (s *Service) Opens() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.opens
+}

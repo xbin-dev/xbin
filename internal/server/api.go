@@ -36,6 +36,7 @@ func (s *Server) registerCoreAPI() {
 	s.registerChromeAPI()                                         // admin-approved chrome (chrome.go, D118)
 	s.registerWorkspaceSettingsAPI()                              // base auto-update, … (wssettings.go, D175)
 	s.registerFirstRunAPI()                                       // the first-run sheet: bootstrap state, the session swap (firstrun.go, D237)
+	s.registerTileIconAPI()                                       // tile icons: the PNGs xbind makes of icon.svg/icon.png (tileicon.go, D368)
 }
 
 // apiGPUs lists the host GPUs available for gpu:* grants / the terminal picker.
@@ -210,6 +211,11 @@ type componentInfo struct {
 	// or asleep (D196): {state: building | starting | failed}, so a window
 	// opened mid-build says so before the next event. Absent otherwise.
 	Backend *backendInfo `json:"backend,omitempty"`
+
+	// IconImage is the content tag of the tile's own icon picture
+	// (icon.svg or icon.png at its root, D368; GET /tile-icon serves it):
+	// absent when it has none or it can't be used.
+	IconImage string `json:"iconImage,omitempty"`
 }
 
 type backendInfo struct {
@@ -237,11 +243,10 @@ func (s *Server) apiComponents(w http.ResponseWriter, r *http.Request) {
 		// An element additionally lists what its code[:<comp>] grant covers —
 		// the discovery half of source reading (a bare `code` grant is "all
 		// components": tooling like linters and stats must be able to
-		// enumerate what it may read, not just fetch known paths).
-		if !isChrome(c.Path) && !p.CanReadTile(c.Path) && !s.codeGranted(p, c.Path) {
-			continue
-		}
-		if !isChrome(c.Path) && s.delegateHides(p, c.Path) { // a person's agent: not the tiles whose org keeps it out
+		// enumerate what it may read, not just fetch known paths). A
+		// person's agent: not the tiles whose org keeps it out (listable,
+		// tileicon.go: the icon route's rule too).
+		if !s.listable(p, c) {
 			continue
 		}
 		if c.Sealed && !WantsSealed(r) {
@@ -280,6 +285,7 @@ func (s *Server) apiComponents(w http.ResponseWriter, r *http.Request) {
 		}
 		ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(p, c.Path)
 		ci.Backend = s.backendOf(c.Path)
+		ci.IconImage = s.iconTag(c)
 		partitionOf(&ci, c)
 		out = append(out, ci)
 	}
@@ -329,6 +335,9 @@ func (s *Server) apiComponent(w http.ResponseWriter, r *http.Request) {
 		ci.Uses = c.Manifest.Uses
 	}
 	ci.Deployments, ci.Import = s.primarySummary(c.Path), s.importSummary(auth.PrincipalOf(r), c.Path)
+	if s.listable(auth.PrincipalOf(r), c) { // this route answers anyone; the icon, only whom the listing shows it
+		ci.IconImage = s.iconTag(c)
+	}
 	partitionOf(&ci, c)
 	WriteJSON(w, http.StatusOK, map[string]any{"component": ci, "apiDoc": s.apiDocOf(c.Path)})
 }

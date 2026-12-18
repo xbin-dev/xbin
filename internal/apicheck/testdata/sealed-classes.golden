@@ -220,6 +220,8 @@ GET /term/sessions/{id}/trace/call/{n}	no-tile
 GET /term/sessions/{id}/trace/{read}	no-tile
 GET /tile-assets	handled
 GET /tile-build	refused	?tile
+GET /tile-icon	handled
+GET /tile-icon/check	handled
 GET /tile-names	handled
 GET /tile-report	no-tile
 GET /tile-status	handled

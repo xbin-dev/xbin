@@ -51,8 +51,10 @@ type Server struct {
 	vendorSums sync.Map          // WebFS path → its content hash (vendor.go: the ETag, a font's version)
 	packs      *nativepack.Cache // native packs (nativepack.go, D349): computed on request, never at boot
 	packsOnce  sync.Once
-	DocsFS     fs.FS  // builder docs, served at /docs/
-	Version    string // the running xbind build id (commit/describe), for /status
+	// icons: tile icons (tileicon.go, D368), found and drawn on request, never at boot
+	icons   iconService
+	DocsFS  fs.FS  // builder docs, served at /docs/
+	Version string // the running xbind build id (commit/describe), for /status
 	// Brand is the workspace's title + icon (D76, branding.go): what an admin
 	// set from the admin tile, shown by the shell and the sign-in pages. nil
 	// (tests) = xbin's own.
