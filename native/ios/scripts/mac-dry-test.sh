@@ -34,11 +34,12 @@ cmd=$(printf '%s' "$*" | sed 's#/bin/bash #bash #g')
 if [ "$nostdin" = 1 ]; then exec sh -c "$cmd" </dev/null; fi
 # FAKE_SSH_LINGER=<seconds>: a session with a forward stays up that long
 # after its command returned — a forwarded connection something on the Mac
-# still holds (ssh waits for those).
+# still holds (ssh waits for those). For real: the real sleep, whatever
+# sleep the run has on PATH (dry-lib.sh: FS).
 if [ "$forward" = 1 ] && [ -n "${FAKE_SSH_LINGER:-}" ]; then
   rc=0
   sh -c "$cmd" || rc=$?
-  sleep "$FAKE_SSH_LINGER" &
+  "${FAKE_REAL_SLEEP:-sleep}" "$FAKE_SSH_LINGER" &
   lp=$!
   trap 'kill "$lp" 2>/dev/null; exit 143' TERM INT
   wait "$lp"
@@ -759,6 +760,12 @@ eq "mac-remote packages: runs ci-swift-test.sh there" "$rc" 0
 has "mac-remote packages: …for the named packages" "$out" "XbinCore: not present"
 
 # e2e against an xbind given by URL + account (the start/stop path below).
+# The e2e runs wait on nothing real: a sleep that only logs (dry-lib.sh: FS)
+# stands in for the simulator's warm-up (an erased simulator's, by default:
+# 45 s a run) and for mac-remote.sh's grace for a lingering ssh, and the
+# tests read the waits from the log. A lingering ssh lingers for real.
+plain_path=$PATH
+PATH=$FS
 local_env
 cp "$td/simctl-typical.json" "$tmp/sim-e2e.json"
 export FAKE_SIMCTL_JSON=$tmp/sim-e2e.json FAKE_SCHEMES="Xbin XbinUITests" FAKE_E2E_PNGS=3
@@ -772,17 +779,25 @@ hasnt "mac-remote e2e: the password is on no command line" "$(grep '^ssh ' "$FAK
 has "mac-remote e2e: waits for the xbind through the tunnel" "$log" "curl http://127.0.0.1:9871/healthz"
 has "mac-remote e2e: the simulator xbin-e2e (created when missing)" "$log" "xcrun simctl create xbin-e2e"
 has "mac-remote e2e: …erased first" "$log" "xcrun simctl erase 99999999-0000-4000-8000-00000000C0DE"
+has "mac-remote e2e: …then warmed up as an iPhone (30 s)" "$out" "warm up simulator 99999999-0000-4000-8000-00000000C0DE (30s)"
+eq "mac-remote e2e: …30 s, Settings opened, 10 s, closed, 5 s" "$(warmup_of "$FAKE_LOG")" \
+  "sleep 30|launch Settings|sleep 10|terminate Settings|sleep 5|"
 has "mac-remote e2e: the tests get the URL and the account" "$log" "e2e-env URL=http://127.0.0.1:9871 USER=e2e PASSWORD=pw-owner-secret"
 has "mac-remote e2e: --only filters" "$log" "-only-testing:XbinUITests/XbinE2ETests/test03NativeCounter"
 eq "mac-remote e2e: pulls the screenshots" "$(find "$tmp/pull/e2e" -name '*.png' | wc -l | tr -d ' ')" 3
 : >"$FAKE_LOG"
-XBIN_SIM_ENSURE=xbin-e2e-mine XBIN_E2E_URL=http://127.0.0.1:9871 XBIN_E2E_USER=e2e XBIN_E2E_PASSWORD=pw-owner-secret run "$S/mac-remote.sh" e2e
+XBIN_SIM_ENSURE=xbin-e2e-mine XBIN_E2E_WARMUP=12 XBIN_E2E_URL=http://127.0.0.1:9871 XBIN_E2E_USER=e2e XBIN_E2E_PASSWORD=pw-owner-secret run "$S/mac-remote.sh" e2e
 has "mac-remote e2e: XBIN_SIM_ENSURE passes through" "$(cat "$FAKE_LOG")" " XBIN_SIM_ENSURE=xbin-e2e-mine /bin/bash"
 has "mac-remote e2e: …and names the run's own simulator" "$(cat "$FAKE_LOG")" "xcrun simctl create xbin-e2e-mine"
+has "mac-remote e2e: XBIN_E2E_WARMUP passes through" "$(cat "$FAKE_LOG")" " XBIN_E2E_WARMUP=12 "
+eq "mac-remote e2e: …and the warm-up's waits follow it" "$(warmup_of "$FAKE_LOG")" \
+  "sleep 12|launch Settings|sleep 4|terminate Settings|sleep 2|"
 hasnt "mac-remote e2e: the line that says the Mac's run ended is not shown" "$out" "mac-remote-done"
 # ssh held up by a forwarded connection after the tests ended (it once sat
 # for hours): the run returns when the Mac says its command returned, with
-# that command's status, and ends its own ssh.
+# that command's status, and ends its own ssh. The fake ssh lingers 300 s
+# for real while the grace loop's waits are the logging sleep's, so ssh is
+# still up when the grace ends — every time, not by timing.
 t0=$SECONDS
 FAKE_SSH_LINGER=300 XBIN_E2E_URL=http://127.0.0.1:9871 XBIN_E2E_USER=e2e XBIN_E2E_PASSWORD=pw-owner-secret run "$S/mac-remote.sh" e2e
 eq "mac-remote e2e: a held-up ssh doesn't hold the run" "$rc" 0
@@ -836,6 +851,7 @@ hasnt "mac-remote e2e: …an isolated one is not" "$out" "unsandboxed"
 XBIN_E2E_DIR=$tmp/e2edir run "$S/mac-remote.sh" e2e --port 9872 --keep
 eq "mac-remote e2e --keep: leaves it running" "$(grep '^e2e-xbind' "$FAKE_LOG" | tr '\n' '|')" "e2e-xbind start --port 9872|"
 git -C "$repo" checkout -q -- native/ios/scripts/e2e-xbind.sh
+PATH=$plain_path # (the e2e runs' logging sleep ends here)
 
 : >"$FAKE_LOG"
 run "$S/mac-remote.sh" tunnel --port 9873
