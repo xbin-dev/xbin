@@ -11,9 +11,6 @@ import { html, css, nothing } from 'lit';
 
 const mod = await import('/vendor/bx-tile-icon.js').catch(() => null);
 
-/** whether this xbind draws tile icons at all (false on an xbind before them) */
-export const iconsOn = !!mod;
-
 /** feedIcons(rows | promise): the shell's /components listing, each time it reads it */
 export function feedIcons(rows) { mod?.feedTileIcons(rows); }
 
