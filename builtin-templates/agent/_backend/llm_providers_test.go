@@ -59,14 +59,10 @@ func bindLLM(t *testing.T, provs map[string]*fakeProvider, order ...string) {
 	t.Setenv("XBIN_IFACE_LLM", string(raw))
 	old := llmClient
 	llmClient = func() *http.Client { return http.DefaultClient }
-	catalogMu.Lock()
-	catalogCache = nil
-	catalogMu.Unlock()
+	resetModelCaches()
 	t.Cleanup(func() {
 		llmClient = old
-		catalogMu.Lock()
-		catalogCache = nil
-		catalogMu.Unlock()
+		resetModelCaches()
 	})
 }
 

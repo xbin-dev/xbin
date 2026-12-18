@@ -100,6 +100,7 @@ func newConnectorRig(t *testing.T) *connectorRig {
 	t.Cleanup(func() {
 		llmClient, llmKeyFor, revokeLLMKeys, renewLLMKey = oldClient, oldMint, oldRevoke, oldRenew
 		connectorRenewEvery, connectorEndFirst = oldEvery, oldFirst
+		resetModelCaches() // its up/m1, preferred for every use, stays here
 	})
 	return c
 }
