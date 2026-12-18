@@ -118,7 +118,7 @@ export function permView(b, ctx) {
     <div class="bxc-q"><b><bx-icon name="warning"></bx-icon>${card.lead}</b>${shown ? html` · <span class="bxc-ptitle">${shown}</span>` : nothing}
       ${card.label && card.label !== shown ? html`<div class="bxc-desc">${card.label}</div>` : nothing}</div>
     ${calls.length ? html`<ul class="bxc-calls">${calls.map((c) => html`<li class="bxc-mono">${c}</li>`)}</ul>` : nothing}
-    ${cmd ? commandView(cmd, ctx) : card.raw ? html`<pre class="bxc-cmd">${card.raw}</pre><div class="bxc-meta bxc-metarow"><span></span>${prettyView(() => tool.rawInput, `Asks to run: ${heading || tool.name || 'a tool'}`)}</div>` : nothing}
+    ${cmd ? commandView(cmd, ctx) : card.raw ? html`<pre class="bxc-cmd">${card.raw}</pre><div class="bxc-metarow"><span></span>${prettyView(() => tool.rawInput, `Asks to run: ${heading || tool.name || 'a tool'}`)}</div>` : nothing}
     <div class="bxc-pbody">${contentView(tool.content, b, ctx, heading)}${!ownDiff && rec && rec.diffs && rec.diffs.length ? diffsView(b, rec.diffs, ctx) : nothing}</div>
     ${card.description ? html`<div class="bxc-desc">${card.description}</div>` : nothing}
     ${can.answer ? html`${word ? html`<input class="bxc-txt bxc-word" placeholder=${`optional — tell ${nameOf(ctx)} why (sent with a rejection)`}

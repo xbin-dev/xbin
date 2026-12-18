@@ -22,7 +22,6 @@
 // grandchild, home) reads the child's newest page once (loadTail), so its
 // card can answer it here.
 import { html, nothing, render, repeat } from '/vendor/lit-all.min.js';
-import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import { ext, ctx } from './web-ext.js';
 import { cardTpl } from './harness-child.js';
 import { loadTail } from './model/harness-child.js';
@@ -115,7 +114,7 @@ function delegatedTpl(v) {
         <span class="kind" title=${d.name}>${d.mono}</span>
         <a class="lnk" title="its own chat" @click=${() => app.select(d.id)}>#${d.id} ${d.title}</a>
         <span class="hkst" data-tone=${d.state.tone}>${d.state.word}</span>
-        ${d.task && d.task !== d.title ? html`<div class="deltask">${d.task}</div>${prettyBtn(() => d.task, 'The task it was given')}` : nothing}
+        ${d.task && d.task !== d.title ? html`<div class="deltask">${d.task}</div>` : nothing}
       </div>`;
     })}
   </div>`;

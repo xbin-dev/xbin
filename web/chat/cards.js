@@ -192,7 +192,7 @@ function metaView(b, title, sub, cmd) {
   const rec = b.rec;
   const t = rec.title && ![title, rec.name, cmd].includes(rec.title) && !(sub && sub.endsWith(rec.title)) ? rec.title : '';
   const name = b.name ?? rec.name;
-  return html`<div class="bxc-meta bxc-metarow"><span>${[name, t].filter(Boolean).join(' · ')}</span>${prettyView(() => callValue(b), `Tool call: ${name || title}`)}</div>`;
+  return html`<div class="bxc-metarow">${name || t ? html`<div class="bxc-meta">${[name, t].filter(Boolean).join(' · ')}</div>` : html`<span></span>`}${prettyView(() => callValue(b), `Tool call: ${name || title}`)}</div>`;
 }
 
 /**
@@ -377,7 +377,7 @@ function subagentView(b, ctx, depth, child) {
       ${ctx.diagnose ? diagnoseButton(b, ctx) : nothing}
       ${lineEnd(b, steps ? html`<span class="bxc-oc bxc-steps">${steps} step${steps === 1 ? '' : 's'}</span>` : nothing)}</summary>
     ${open ? html`<div class="bxc-body">
-      <div class="bxc-meta bxc-metarow"><span></span>${prettyView(() => ({ ...(rec.rawInput && typeof rec.rawInput === 'object' ? rec.rawInput : {}), ...(rec.text ? { answer: rec.text } : {}) }), `Subagent: ${headline(rec)}`)}</div>
+      <div class="bxc-metarow"><span></span>${prettyView(() => ({ ...(rec.rawInput && typeof rec.rawInput === 'object' ? rec.rawInput : {}), ...(rec.text ? { answer: rec.text } : {}) }), `Subagent: ${headline(rec)}`)}</div>
       ${prompt ? html`<details class="bxc-raw"><summary>prompt</summary><div class="bxc-md" .innerHTML=${cached(b, 'prompt', () => md(prompt))}></div></details>` : nothing}
       <div class="bxc-children">${b.children.map((c) => child(c, ctx, depth + 1))}</div>
       ${!running && hasContent(rec) ? html`<div class="bxc-answer">${recordContent(b, ctx)}</div>` : nothing}
@@ -439,7 +439,7 @@ export function agentView(b, ctx, depth = 0, child = () => nothing) {
       ${ctx.openAgent && b.ref ? html`<button class="bxc-more bxc-open" title="open this conversation on its own" @click=${(e) => { e.preventDefault(); ctx.openAgent(b); }}>open<bx-icon name="popout"></bx-icon></button>` : nothing}
       ${carets}</summary>
     ${open ? html`<div class="bxc-body">
-      ${b.task || b.answer ? html`<div class="bxc-meta bxc-metarow"><span></span>${prettyView(() => ({ ...(b.task ? { task: b.task } : {}), ...(b.answer ? { answer: b.answer } : {}) }), b.title || 'A sub-conversation')}</div>` : nothing}
+      ${b.task || b.answer ? html`<div class="bxc-metarow"><span></span>${prettyView(() => ({ ...(b.task ? { task: b.task } : {}), ...(b.answer ? { answer: b.answer } : {}) }), b.title || 'A sub-conversation')}</div>` : nothing}
       ${b.task ? html`<div class="bxc-task bxc-clamp ${ctx.isOpen(b, 'task', false) ? 'bxc-all' : ''}" title="the task it was given" @click=${() => ctx.setOpen(b, 'task', !ctx.isOpen(b, 'task', false), false)}><span class="bxc-k">task</span> ${b.task}</div>` : nothing}
       ${err ? html`<div class="bxc-muted bxc-err"><span>Couldn't read its steps: ${err}</span>${ctx.loadAgent ? html` <button class="bxc-more" data-act="retry" title="read it again" @click=${() => ctx.loadAgent(b, true)}>Retry</button>` : nothing}</div>`
         : b.blocks == null ? html`<div class="bxc-muted">${ctx.loadAgent ? 'loading…' : 'its steps are not held here'}</div>`
