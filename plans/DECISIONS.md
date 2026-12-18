@@ -6983,3 +6983,155 @@ here: cut from the old end, never reword.
   rejected — is in [agent-trace.md](agent-trace.md) (trace kit revision
   4). The thresholds and "a miss after a long gap is information, not a
   warning" are the builder's defaults; the owner has not confirmed them.
+
+- **D367 — The checks are fast enough to run: sharded, filtered, and waiting for the thing itself** (2026-12-18).
+  The owner asked where the development, pre-release and release time goes
+  and to shorten every loop "without sacrificing useful coverage or
+  correctness". What was built from the analysis:
+  - `make check` 93 s → about 31 s: its two long end-to-end tests
+    (`internal/boot`) wait for a settle signal read from the daemon — a
+    barrier through the watcher's own event queue (`watch.Watcher.Sync`),
+    then "nothing in progress and no counter moved" in the watcher, the hold
+    tracker and the runner — instead of fixed sleeps, and their cases run
+    side by side. A negative after it is still a proof (mutations of the
+    product fail the tests; with the signal switched off two cases pass
+    vacuously). The hooks are test-only: xbind uses none of them.
+  - `make test PKGS=… [RUN=…] [TESTFLAGS=…]` runs some packages exactly as
+    the whole check would (tags, shards, the timing store). `make check`
+    refuses the variables: it stays the definition of done.
+  - `hack/tile-check.sh` runs a tile backend's tests as shards of ONE test
+    binary (`hack/check tiletest`): 393 s → about 21 s here. Every test
+    runs exactly once; a shard that dies names what it had not finished; no
+    result caching (a stamp would miss the files and environment a test
+    reads). The shard count follows the CPUs it may use.
+  - The fake iOS end-to-end cases of `ci-local-check` no longer sleep
+    through a simulator warm-up (a `sleep` that only logs, its values
+    asserted from the log): 417 s → 73 s; CI's critical path.
+  - A release builds both architectures at once, packs each as it is built,
+    keeps a build cache that outlives the builder, and uploads to a draft
+    it publishes after the manifest (`deploy/publish-release.sh`;
+    `--build-only` rehearses).
+  - The pre-push set is in the repo as `make prepush`: declared once, run
+    as a graph by what each step needs.
+  - Rejected: shorter sleeps, longer timeouts, retries; `t.Parallel` in the
+    agent backend (56 `t.Setenv`, 65 package-variable overrides); moving
+    budget tests off the pre-push set; a filter on `make check` itself;
+    exporting the image's filesystem directly (it loses hardlinks).
+
+- **D369 — Tile icons: section plates whose colour says the tile's subject** (2026-12-18).
+  The owner asked for a design system for tile icons ("clean, brutalist
+  newspaper", "easy to distinguish with clear shapes", colours with roles,
+  rules and meanings), compared four candidates and chose "A, Section
+  plates"; then redirected what the colours mean: "new system makes a lot
+  of sense, keep categories, 7 plates are ideal, automations!=infrastructure",
+  chose "Dark = Automation", and added: "Special case for cobalt tiles
+  which are primarly human-interactive - admin, manager but not eg Backups
+  - make their inside yellow/gold instead of white."
+  - **The icon**: a full square plate of one colour, edge to edge, with one
+    heavy pictogram knocked out in one tone; exactly two colours; a 32-unit
+    grid of even coordinates, the pictogram inside 4..28; no letters, no
+    second colour, no status mark.
+  - **The plate says what the tile is about**, by seven questions asked in
+    order, the first yes deciding: dark graphite `#44475A` Automation (a
+    tile whose main job is to act on its own, whatever its subject — asked
+    first, so it wins); green Money (its main object); magenta AI and code;
+    cyan People; yellow Operations; cobalt Workspace (the workspace itself
+    and what it stands on: what the workspace stands on wins over
+    Automation); violet Knowledge and work, and the default. A connector, a
+    store or a dashboard takes its subject's plate.
+  - **Cobalt has two tones**: gold `#FFD000` for a workspace tile a person
+    mainly works in, white for what runs underneath. Gold is allowed on
+    cobalt only.
+  - **A tile with no icon** shows what xbind draws from its title: a
+    concrete-grey plate `#666A7E` with one white block capital — it claims
+    no subject and reads as missing. Every listable tile has a picture:
+    `/components` rows always carry `iconImage`, `iconOwn` for the tile's
+    own file.
+  - **The profile is data** (`internal/tileicon`: plates, tones, meanings,
+    questions, the geometry rules), the one home of the meanings; the guide
+    (`docs/tile-icons.md`) and the sub-agent's brief
+    (`docs/tile-icon-brief.md`) are generated from it. Safety refuses an
+    icon (D368); the design profile advises and never refuses — someone's
+    own logo still shows — and `bx icon` exits 3 on design findings so the
+    agent that drew an icon can loop until it is clean.
+  - **Every tile gets one**: every shipped tile, template and example has
+    an `icon.svg`; the starter template has none, on purpose, and a test
+    keeps it so. Every place a coding agent learns to build a tile says the
+    same paragraph: a tile is not finished without an icon; the building
+    agent gives the job to a sub-agent of its own with the brief, then
+    checks with `bx icon` and looks at the picture. A session that starts on
+    a tile without an icon of its own is told so (the door).
+  - **On screen** (`/vendor/bx-tile-icon.js`): wherever a tile's name is a
+    row's or a title's subject, its plate stands left of it, never tinted,
+    rounded or clipped; dimming is by opacity only.
+  - The workspace's own chrome keeps its colours (terminals green,
+    administration and elevated modes yellow): a different layer; the
+    owner was asked and did not change it.
+  - Rejected: colour by kind of tile (the first reading: six plates —
+    workspace's own, machines, agents, access, infrastructure, people's
+    work); ink with one spot colour (needs a colour swap per theme); a
+    typographic system (read, not recognised); overprint blocks (white
+    tiles are loud on Concrete Night); the dark plate as infrastructure
+    with automations following their subject; a lighter second plate or a
+    rule mark to split people's own apps; refusing an icon on design
+    findings.
+
+- **D371 — An agent session's whole log is kept on disk as it goes; the Agent tab scrolls back to the first message** (2026-12-18).
+  The owner: "Tile agent - not possible to scroll up, at least with xbin
+  agent, more than 1-2 screens, we had and should have dynamic loaded
+  scroll-up (not jumpy) for agent transcripts from storage, now half/one
+  screen up I just see '… earlier events dropped (log limit)'". A session's
+  log was a ring of 5,000 events in memory, and a streaming model produces
+  an event per chunk: two to four minutes of streaming.
+  - **Decided.** The log is written beside the session's history entry as
+    it goes (`<id>.events/`: segments of about 1 MiB, each starting with the
+    page state before it; 64 MiB a session, the oldest segments going
+    first), by a writer of its own that never blocks the agent's stream. A
+    page older than the ring comes from it through the page read clients
+    already use. It is the history entry, kept early, under exactly the
+    history's rules: where it lives, who reads it (the person; never an
+    admin through their pass into the session, who gets the ring), and
+    deletion with the entry. The ring is bounded by bytes (up to 40,000
+    events).
+  - **Tightened with it**: someone viewing as a person reads neither the
+    history entry nor the kept log of a session whose home was kept
+    encrypted for that person — live, view-as was already refused such a
+    session, but its history was readable.
+  - The Agent tab's "Diagnose" stands at the end of its status row, for
+    every tile agent.
+  - Not decided here, and said to the owner: history and the kept log are
+    plain files in xbind's data directory (unsealed, as before); the 64 MiB
+    cap; a "keep no history" switch.
+  - Rejected: a bigger ring alone; coalescing deltas harder (a worse live
+    display, and no byte-for-byte storage); reading the coding agents' own
+    stores (sandbox-written data, D78); a separate tree (every deletion
+    path would need a hook).
+
+- **D372 — Several waiting requests are one approval; an "always" answers what it covers** (2026-12-18).
+  The owner: "tile agent - when multiple actions for a tile are proposed -
+  1. approvals aren't grouped, so 10 calls are 10 separate approvals, 2.
+  when I Always-allow for some action or always-allow a tile the other
+  pending approvals that this always-approve would cover should get
+  automatically approved".
+  - **In xbind**: when a person's "always allow" records a session rule,
+    every request of that session still waiting that the rule covers — by
+    the same matching a later request gets, never a wider one — is answered
+    by it, oldest first, logged as answered by the rule
+    (`permission.resolved` `by: "auto"` with `rule`). One lock holds the
+    answer, the rule and the sweep; filing holds it too. Never a plan
+    approval or a mode switch, never with an option that raises the mode.
+  - **In the Agent tab and the dock**: two or more waiting requests that a
+    plain "allow once" can answer are one approval (`/vendor/chat/permgroup.js`,
+    chat kit revision 10): every line ticked except one the agent marks as
+    refuse-by-default; Allow answers exactly the lines ticked and armed when
+    it is clicked; it waits 600 ms again whenever what it stands for
+    changes, so a request that arrives late is never taken by a click
+    already on its way; Deny answers only what was seen; one "Always allow"
+    per rule two or more lines share.
+  - xbin Agent asks a step's calls together (it asked one at a time, so
+    nothing ever waited beside another).
+  - The workspace agent's own requests (the dock's approval sheet, its
+    "this call" and "this tile" standing choices) get the same two things.
+  - Rejected: a sweep inside `Resolve` (embedders reply one resolution); a
+    batch route; late arrivals unticked (against "preselected");
+    docking the group in the tab's foot.
