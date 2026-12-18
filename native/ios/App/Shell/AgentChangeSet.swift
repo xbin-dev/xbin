@@ -50,6 +50,7 @@ struct AgentChangeSetSheet: View {
 
     @Environment(SceneModel.self) private var scene
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var set: AdminChangeSet?
     @State private var loaded = false
     @State private var ticks: Set<Int> = []
@@ -372,12 +373,16 @@ struct AgentChangeSetSheet: View {
                 }
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.dangerBackground, in: .xbinPlate)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("changeset-warning-\(item.n)")
             }
             // xbind's notes (D294: an import's "CODE: …"): the warning's words in a note's quiet tag — the line stays ticked;
             // one with no caps tag of its own (a screen line's, D362) is a NOTE
             ForEach(item.notes, id: \.self) { raw in
                 let w = DelegationWords.note(raw)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                // (its tag above its words at an accessibility text size: beside, the words had a column a word wide)
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 6))
+                layout {
                     AgentTag(text: w.tag, symbol: XbinIcons.symbol(w.icon) ?? "info.circle")
                     Text(verbatim: w.text).font(.callout).foregroundStyle(XbinColor.muted)
                 }
@@ -447,12 +452,26 @@ struct AgentChangeSetSheet: View {
         .accessibilityElement(children: .contain)
     }
 
+    /// Before or After: its label beside the state — above it at an
+    /// accessibility text size, where a beside column would break the label
+    /// and squeeze an outline (the web's review always sets it above).
     private func beforeAfter(_ label: String, _ value: String?, fill: Color, id: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: label.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(XbinColor.muted).frame(width: 52, alignment: .leading)
-            AgentStateText(value: value, id: id)
+        let tag = Text(verbatim: label.uppercased()).font(.caption2.weight(.bold)).foregroundStyle(XbinColor.muted)
+        return Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    tag
+                    AgentStateText(value: value, id: id)
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    tag.frame(width: 52, alignment: .leading)
+                    AgentStateText(value: value, id: id)
+                }
+            }
         }
         .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(fill, in: .xbinPlate)
     }
 
@@ -465,7 +484,7 @@ struct AgentChangeSetSheet: View {
         }
         for raw in item.notes {
             let w = DelegationWords.note(raw)
-            parts.append("Note, \(w.tag.lowercased()): \(w.text)")
+            parts.append(w.tag == "NOTE" ? "Note: \(w.text)" : "Note, \(w.tag.lowercased()): \(w.text)")
         }
         if !canTick, !item.blocked.isEmpty { parts.append(item.blocked) }
         if let b = item.before { parts.append("Before: \(b)") }
