@@ -190,31 +190,35 @@ func tileStorePath(root string) string {
 
 // shardCount is how many shards a package of n tests gets on cpus CPUs
 // (the ones this process may use: taskset counts) when -shards doesn't say
-// (hack/tile-check.sh, TILE_TEST_SHARDS): one per CPU, at most maxShards,
-// on a machine of four or more; one (the package's one process, as
-// before) on fewer; with -race one per four CPUs.
+// (hack/tile-check.sh, TILE_TEST_SHARDS): three per CPU on a machine of
+// four or more, one per CPU on fewer, at most maxShards; with -race one
+// per four CPUs.
 //
-// Measured on the agent template (1,298 tests; about 150 s of CPU in 378 s
-// of mostly waiting, whatever the split): one shard per CPU keeps a third
-// of the CPUs busy on average. On 4 CPUs 4 shards ran in 96–100 s, green
-// four times; 8, 16 and 24 shards (55, 35, 33 s) kept 2.2–3.5 of the 4
-// busy and each run failed tests that assume their goroutines run within
-// a few seconds (six different ones) — tests that fail only when starved
-// are worth fixing, but a tile-check that starves them is red for
-// nothing. On 2 CPUs the whole tile-check (every backend building beside
-// the agent's shards) with 2 shards was red twice in a row on such tests,
-// with one process green (375 s): the two-core pass exists to find tests
-// that fail when starved, and it keeps finding them at the starvation it
-// always had. On 192 threads 8, 16, 24, 32, 48 shards ran in 49, 25, 19,
-// 12, 9 s: at 48 the longest test (8.4 s) is the bound. -race multiplies
-// the CPU a test takes.
+// Measured on the agent template (1,308 tests; about 100 s of CPU in some
+// 390 s of mostly waiting, whatever the split), five runs of each count,
+// hack/tile-check.sh agent, after the starved-only failures found on the
+// way were fixed (agent_backend: the takeover's settle look, a cancel that
+// answered before its stop, hosted looks out of turn, a trace read ahead
+// of its writer, a question parked before its prompt's "sent", rest read
+// across two moments, …). On 4 CPUs 4, 6, 8, 12 and 16 shards ran their
+// tests in 97–98, 67–69, 54–55, 39–42 and 34–37 s (wall with the build and
+// vet: 112, 82, 69, 55, 50 s): green 5/5 up to 12; 16 was red once, on a
+// failure still open (TestHarnessTask) for 5 s more. On 2 CPUs one process
+// took 395–398 s, 2 shards 191–193 s (green), 4 shards 105–130 s, red once
+// on one still open (TestHarnessDeviceSignInHandoff). The two-core pass
+// exists to find tests that fail only when starved: one shard per CPU keeps
+// it at least as starved as one process was — two processes' tests run at
+// once on its two CPUs where one process's ran one after another, each
+// with its goroutines and its GC — at half the time. On 192 threads 8, 16,
+// 24, 32, 48 shards ran in 49, 25, 19, 12, 9 s: at 48 the longest test
+// (8.4 s) is the bound. -race multiplies the CPU a test takes.
 func shardCount(n, cpus int, race bool) int {
-	k := cpus
+	k := 3 * cpus
+	if cpus < 4 {
+		k = cpus
+	}
 	if race {
 		k = cpus / 4
-	}
-	if cpus < 4 {
-		k = 1
 	}
 	return max(1, min(k, maxShards, n))
 }

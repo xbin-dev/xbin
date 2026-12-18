@@ -242,17 +242,18 @@ func TestFail(t *testing.T) { mark("TestFail") }
 	}
 }
 
-// One shard per CPU (the ones taskset leaves) from four CPUs, at most
-// maxShards and never more than the tests; one below four; -race, one per
-// four CPUs (shardCount says why).
+// Three shards per CPU (the ones taskset leaves) from four CPUs, one per
+// CPU below four, at most maxShards and never more than the tests; -race,
+// one per four CPUs (shardCount says why).
 func TestShardCount(t *testing.T) {
 	for _, c := range []struct {
 		n, cpus int
 		race    bool
 		want    int
 	}{
-		{1298, 192, false, 48}, {1298, 4, false, 4}, {1298, 3, false, 1}, {1298, 2, false, 1}, {1298, 1, false, 1},
-		{3, 192, false, 3}, {1298, 192, true, 48}, {1298, 16, true, 4}, {1298, 4, true, 1}, {1298, 2, true, 1},
+		{1298, 192, false, 48}, {1298, 16, false, 48}, {1298, 8, false, 24}, {1298, 4, false, 12}, {1298, 3, false, 3},
+		{1298, 2, false, 2}, {1298, 1, false, 1}, {3, 192, false, 3}, {5, 4, false, 5},
+		{1298, 192, true, 48}, {1298, 16, true, 4}, {1298, 4, true, 1}, {1298, 2, true, 1},
 	} {
 		if got := shardCount(c.n, c.cpus, c.race); got != c.want {
 			t.Errorf("shardCount(%d tests, %d CPUs, race %v) = %d, want %d", c.n, c.cpus, c.race, got, c.want)

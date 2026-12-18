@@ -922,13 +922,16 @@ stay byte for byte what it was.
   shard passes only when each of its tests reported there; a failure prints
   that shard's output and the command that runs it again
   (`TILE_TEST_SHARDS=1 TILE_TEST_FLAGS='-run ^(…)$' hack/tile-check.sh
-  agent`). One shard per CPU the run may use (`taskset` counts), at most
-  48, one per four CPUs under `-race`, and one process below four CPUs
-  (the two-core pass is what it was): those tests mostly wait, and one
-  shard per CPU keeps a third of the CPUs busy — two per CPU, or two
-  shards on two CPUs beside every backend's build, starved tests that
-  assume their goroutines run within seconds (the measurements are in
-  `shardCount`'s comment). `TILE_TEST_FLAGS` takes go test's flags
+  agent`). Three shards per CPU the run may use (`taskset` counts) from
+  four CPUs, one per CPU below four, at most 48, one per four CPUs under
+  `-race`: those tests mostly wait — on four CPUs twelve shards run them
+  in about 40 s where four took 100 — and the two-core pass, there to find
+  tests that fail only when starved, runs two at once on its two CPUs,
+  more starved than its one process was, in half the time (the
+  measurements are in `shardCount`'s comment). A test that fails only
+  when the CPUs are over-subscribed is a bug, in the test or the product:
+  fixed so the order is forced or the condition waited for, never
+  retried, slowed or isolated. `TILE_TEST_FLAGS` takes go test's flags
   (`-run` narrows the lists; any flag it can't give a shard runs plain `go
   test`), and `TILE_TEST_SHARDS` the shard count. No result caching:
   every run runs every test. Since the shards are processes of one binary,
