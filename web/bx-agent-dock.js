@@ -58,6 +58,7 @@
  *                         open a tile it places (D362); one that doesn't listen, or /xbin/agent, does nothing with it
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
+import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore, call } from '/vendor/agent-chrome-store.js';
@@ -569,7 +570,7 @@ export class BxAgentDock extends LitElement {
       <b>Start a session of ${h.tile}’s own agent there.</b> This workspace can’t open one for you from here: <a href=${handoffLink(h.tile)} target="_top">open ${h.tile}</a>, start a coding agent in its window${h.draft ? html`, and ${DRAFT_FROM.paste}` : ''}.
       ${h.draft ? html`<div class="small" style="margin-top:4px" data-draft-from>${DRAFT_FROM.label}</div>
         <div class="small muted mono" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto" data-draft>${h.draft}</div>` : nothing}
-      <div class="btns" style="justify-content:flex-start;margin-top:4px">${h.draft ? html`<button data-copy @click=${copy}>${DRAFT_FROM.copy}</button>` : nothing}<button class="quiet" @click=${() => { this._handoff = null; }}>Dismiss</button></div></span></div>`;
+      <div class="btns" style="justify-content:flex-start;margin-top:4px">${h.draft ? html`<button data-copy @click=${copy}>${DRAFT_FROM.copy}</button>${prettyLink(() => h.draft, DRAFT_FROM.label, '')}` : nothing}<button class="quiet" @click=${() => { this._handoff = null; }}>Dismiss</button></div></span></div>`;
   }
 
   // what the person was looking at, for the page ("about <tile>")

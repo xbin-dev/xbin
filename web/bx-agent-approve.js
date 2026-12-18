@@ -58,6 +58,7 @@
 import { LitElement, html, css, nothing, keyed } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
+import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import '/vendor/agent-signin.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
@@ -471,7 +472,7 @@ export class BxAgentApprove extends LitElement {
         ${this._tileRow(req)}
         <dt>Action</dt><dd class="mono" data-row="action">${req.method} ${req.target}</dd>
         <dt>Sends</dt><dd data-row="sends">${s.text ? html`${hiddenLine(req.body)}<pre class="body" tabindex="-1">${shown(s.text)}${s.clipped ? '…' : ''}</pre>` : nothing}
-          <div class="small muted" data-note>${s.note}${s.clipped ? html` — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}</div>
+          <div class="small muted" data-note>${s.note}${s.clipped ? html` — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}${s.text && !s.binary ? html` ${prettyLink(() => req.body, 'What it sends')}` : nothing}</div>
           ${s.binary ? html`<div class="small err">Nobody can read this before it is sent: allowing it approves bytes you have not seen.</div>` : nothing}</dd>
         <dt>Undo</dt><dd>${shown(undoWords(req))}</dd>
       </dl>
@@ -547,7 +548,7 @@ export class BxAgentApprove extends LitElement {
         <dt>Other tiles</dt><dd>${r.others}</dd>`}
         <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="body brief" tabindex="-1" data-row="brief">${r.brief ? html`${shown(brief.box)}${brief.clipped ? '…' : ''}` : '(nothing: it starts without a message)'}</pre>
           ${standingEl(brief.standing)}
-          <div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}</div></dd>
+          <div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div></dd>
       </dl>
       <details class="call small" data-details><summary>${SHEET.details}</summary><div class="mono" data-call>${v ? v.details : `${req.method} ${req.target}`}</div></details>
       ${this._quote(req.summary)}
@@ -563,7 +564,7 @@ export class BxAgentApprove extends LitElement {
         ${this._tileRow(req)}
         <dt>${SHEET.agentRow}</dt><dd><span class="chips">${m.agent.map((c) => html`<span class="chip">${c}</span>`)}${signinName(m.signInId)}</span></dd>
         <dt>${SHEET.messageRow}</dt><dd>${hiddenLine(m.text)}<pre class="body" tabindex="-1" data-row="message">${shown(t.text)}${t.clipped ? '…' : ''}</pre>
-          <div class="small muted">${t.clipped ? html`${clipNote(t)} — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button> ` : nothing}${SHEET.sentOnce}</div></dd>
+          <div class="small muted">${t.clipped ? html`${clipNote(t)} — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button> ` : nothing}${SHEET.sentOnce} ${prettyLink(() => m.text, 'The message')}</div></dd>
       </dl>
       <p class="small muted" data-why>${m.why}</p>
       <details class="call small" data-details><summary>${SHEET.details}</summary><div class="mono" data-call>${req.method} ${req.target}</div></details>
@@ -599,7 +600,7 @@ export class BxAgentApprove extends LitElement {
           ${m.changedLine ? html`<div class="small err" data-row="changed">${m.changedLine}</div>` : nothing}</dd>
         ${m.description ? html`<dt>It says</dt><dd>${this._quote(m.description, 'The server’s own words — not checked by xbin')}</dd>` : nothing}
         <dt>Arguments</dt><dd data-row="arguments">${hiddenLine(m.arguments)}<pre class="body" tabindex="-1">${shown(args.text)}${args.clipped ? '…' : ''}</pre>
-          <div class="small muted">${args.clipped ? html`${clipNote(args)} — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button> · ` : nothing}sent exactly like this</div></dd>
+          <div class="small muted">${args.clipped ? html`${clipNote(args)} — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button> · ` : nothing}sent exactly like this ${prettyLink(() => ({ tool: m.tool, ...(m.description ? { description: m.description } : {}), arguments: m.arguments }), `MCP call: ${m.tool}`)}</div></dd>
         <dt>Undo</dt><dd>${shown(m.undo)}</dd>
       </dl>
       ${this._quote(req.summary)}
@@ -640,7 +641,7 @@ export class BxAgentApprove extends LitElement {
         <dt>Name and place</dt><dd class="mono" data-row="path">${c.path ? shown(String(c.path)) : '(xbin picks it)'}</dd>
         <dt>Owner</dt><dd data-row="owner">${ownerWords(req)}</dd>
         <dt>Sends</dt><dd>${hiddenLine(req.body)}<pre class="body" tabindex="-1">${shown(s.text)}${s.clipped ? '…' : ''}</pre>
-          <div class="small muted" data-note>${s.note}${s.clipped ? html` — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}</div></dd>
+          <div class="small muted" data-note>${s.note}${s.clipped ? html` — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}${s.text ? html` ${prettyLink(() => req.body, 'What it sends')}` : nothing}</div></dd>
       </dl>
       ${this._quote(req.summary)}`;
   }

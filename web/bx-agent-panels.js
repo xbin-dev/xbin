@@ -44,6 +44,7 @@
  * bx-agent-back (a panel's Back).
  */
 import { LitElement, html, css, nothing, repeat } from '/vendor/lit-all.min.js';
+import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
@@ -318,6 +319,7 @@ export class BxAgentNeeds extends StoreView {
         @scroll=${(e) => { const was = this._end.has(r.id); this._atEnd(e.currentTarget, r.id); if (!was && this._end.has(r.id)) this.requestUpdate(); }}>${shown(t.lead)}${t.whole ? '' : '…'}</pre>
       ${t.whole && t.opening ? html`<div class="small muted opening" data-inline-opening>${SHEET.opensWith}${shown(t.opening)}</div>` : nothing}
       ${t.note ? html`<span class="small muted" data-inline-note>${t.note}</span>` : nothing}
+      ${d.text ? html`<span class="small">${prettyLink(() => d.text, d.textLabel || 'The text')}</span>` : nothing}
       ${standingEl(d.standing)}
       ${state === 'scroll' ? html`<span class="small muted" data-inline-scroll>Scroll to the end of the text to ${(d.label || 'Send') === 'Send' ? 'send' : 'allow'} it</span>` : nothing}`;
   }
