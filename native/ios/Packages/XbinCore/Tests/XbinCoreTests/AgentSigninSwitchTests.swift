@@ -161,10 +161,35 @@ import Testing
                               "pending", "cancel", "now", "confirmTitle", "confirmBody", "confirmOk"], "a word added to the web's SWITCH: port it")
     }
 
+    /// The app's own: the anchor's words, a sub-agent's and a signed-out session's too; the web tab's link.
+    @Test func anchorAndAppWords() throws {
+        let cases = try #require(v["cases"]?.arrayValue)
+        let sw = { (i: Int) in try #require(SigninSwitch(json: cases[i]["switch"])) }
+        let menu = { (s: SigninSwitch, p: String) in try #require(AgentSwitchWords.menu(s, provider: p, now: self.now)) }
+        let a0 = try sw(0), a1 = try sw(1), a2 = try sw(2)
+        #expect(AgentSwitchWords.anchor(a0, menu: try menu(a0, "Claude Code"), provider: "Claude Code") == ("Personal", "token"))
+        #expect(AgentSwitchWords.anchor(a1, menu: try menu(a1, "Codex"), provider: "Codex") == ("Codex's own login", "in this home"))
+        #expect(AgentSwitchWords.anchor(a2, menu: try menu(a2, "Gemini CLI"), provider: "Gemini CLI") == ("Sign in with", ""))
+        // a sub-agent's (no rows): what `current` names
+        var sub = try #require(cases.lazy.compactMap { SigninSwitch(json: $0["switch"]) }.first { !$0.fixed.isEmpty })
+        let subMenu = try menu(sub, "Claude Code")
+        #expect(subMenu.rows.isEmpty && subMenu.fixed == sub.fixed)
+        #expect(AgentSwitchWords.anchor(sub, menu: subMenu, provider: "Claude Code") == ("Workspace models", "the workspace's LLM connector"))
+        sub.current = SigninSwitch.home
+        #expect(AgentSwitchWords.anchor(sub, menu: subMenu, provider: "Claude Code") == ("Claude Code's own login", "in this home"))
+        sub.current = "si_9"
+        #expect(AgentSwitchWords.anchor(sub, menu: subMenu, provider: "Claude Code") == ("your saved sign-in", ""))
+        sub.current = "none"
+        #expect(AgentSwitchWords.anchor(sub, menu: subMenu, provider: "Claude Code").label == "Sign in with")
+        #expect(AgentSwitchWords.freshTitle("Work") == "Switch to Work?" && AgentSwitchWords.freshOk == "Switch")
+        #expect(AgentSwitchWords.webPath(tile: "apps/my crm", session: "9c1e&x") == "/?tile=apps%2Fmy%20crm&session=9c1e%26x")
+    }
+
     @Test func noMiddots() {
         let W = AgentSwitchWords.self
         let all = [W.title, W.homeKind, W.connector, W.connectorKind, W.inUse, W.fresh, W.busy, W.add, W.list, W.cancel, W.switchNow, W.confirmBody,
-                   W.confirmOk, W.trustOnWeb, W.home("Codex"), W.pending("Work"), W.confirmTitle("Work")] + Array(W.kinds.values) + Array(W.states.values)
+                   W.confirmOk, W.trustOnWeb, W.home("Codex"), W.pending("Work"), W.confirmTitle("Work"),
+                   W.freshTitle("Work"), W.freshOk, W.leaveCancels, W.openOnWeb, W.savedUnnamed] + Array(W.kinds.values) + Array(W.states.values)
         for w in all { #expect(!w.contains("·"), "\(w)") }
     }
 }
