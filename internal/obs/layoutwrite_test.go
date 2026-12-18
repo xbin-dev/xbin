@@ -102,6 +102,8 @@ var (
 	phone  = auth.Principal{UserID: "alice", Via: "device", DeviceID: "phone", Gen: "s.app1"}
 	// the app on that phone, signed in afresh: another session, the same device
 	phoneAgain = auth.Principal{UserID: "alice", Via: "device", DeviceID: "phone", Gen: "s.app2"}
+	// a tool of hers (a script with a token of her own): no session of a person's
+	tool = auth.Principal{UserID: "alice", Via: "bearer"}
 )
 
 // The lines of the rule's cases: one adds tile b to Home (s), one makes the
@@ -213,6 +215,14 @@ func TestLayoutStaleSaveRules(t *testing.T) {
 			lines: [][2]string{addsB},
 			steps: []step{ended(0), reads(10*s, phone, ""), stands(12*s, phoneAgain, "", homeBefore)},
 			home:  scrBefore},
+		{name: "a script writes the layout as it was before the line, with no writer id and no session: a deliberate write, it stands",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), stands(2*s, tool, "", homeBefore)},
+			home:  scrBefore},
+		{name: "a script writes the layout without the screen the line made: it stays closed, the line forgotten",
+			lines: [][2]string{makesN},
+			steps: []step{ended(0), stands(2*s, tool, "", homeBefore), stands(3*s, login1, "B", homeBefore)},
+			home:  scrBefore, forgotten: true},
 		{name: "a tab left open a day saves stale: it stands, the line forgotten",
 			lines: [][2]string{addsB},
 			steps: []step{ended(0), stands(mendTTL+s, login1, "B", homeBefore)},

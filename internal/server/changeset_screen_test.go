@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -54,6 +55,28 @@ func TestScreenOwnLineOnlyByItsPerson(t *testing.T) {
 			t.Errorf("%s: %d %q %v", c.name, status, msg, wrote)
 		case !c.ok && (status < 300 || len(wrote) != 0):
 			t.Errorf("%s: applied (%d, wrote %v)", c.name, status, wrote)
+		}
+	}
+}
+
+// A shared screen's line is sent as its own route's call and no other: a
+// call that names a person's layout (the audit's name for xbind's own
+// write) would replace that layout whole, so it is never made.
+func TestScreenSharedLineIsItsRouteAndNoOther(t *testing.T) {
+	var wrote []string
+	s := &Server{ChangeSets: screenStub{wrote: &wrote}}
+	shared := delegation.ChangeItem{ChangeOp: delegation.ChangeOp{Kind: delegation.KindScreenLayout, Args: json.RawMessage(`{"screen":"org/acme/x","layout":["a"]}`)}}
+	alice := auth.Principal{UserID: "alice", Via: "session"}
+	for _, call := range []delegation.AdminCall{
+		{Method: http.MethodPut, Path: "/prefs/layout", Body: json.RawMessage(`{"screen":"me/home"}`)},
+		{Method: http.MethodDelete, Path: "/screens/org", Body: json.RawMessage(`{"id":"x","org":"acme"}`)},
+		{Method: http.MethodPut, Path: "/screens/folders"},
+		{},
+	} {
+		it := shared
+		status, msg, out := s.screenCallOut(context.Background(), alice, planAgent{}, &delegation.ChangeSet{User: "alice"}, &it, delegation.ChangePreview{Call: call})
+		if status < 300 || out != nil || len(wrote) != 0 || !strings.Contains(msg, "nothing was applied") {
+			t.Errorf("%s %s: %d %q %s (wrote %v)", call.Method, call.Path, status, msg, out, wrote)
 		}
 	}
 }

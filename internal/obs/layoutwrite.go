@@ -306,6 +306,9 @@ func (o *Plane) layoutApplyEnded(approver auth.Principal, began time.Time) {
 // of a person's own root bucket. Per remembered line, oldest first, on the
 // body's screen of the line's id:
 //
+//  0. no writer id and no session of a person's (a script, `bx` with a
+//     token): a tool's deliberate write, not a client that follows the
+//     layout and can be behind it → as a client that has seen the line;
 //  1. the client has seen the line (seenBy) → the body stands; a body
 //     without the screen: the person closed it, the line is forgotten;
 //  2. it has not, and the body lacks the screen: the line made it → the
@@ -339,7 +342,7 @@ func (o *Plane) mendLayout(user, w, k string, body json.RawMessage) (json.RawMes
 		after, _ := screenlayout.ParseScreen(e.After)
 		var put screenlayout.Screen
 		switch {
-		case e.seenBy(w, k, now): // 1
+		case w == "" && k == "", e.seenBy(w, k, now): // 0, 1
 			if !has {
 				forget[e] = true
 			}
