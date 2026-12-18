@@ -24,7 +24,7 @@
 // and Stop take them back, the turn's end sends them, Ctrl+Enter stops the
 // turn and sends; (o) the composer grows with its text up to 40% of the tab
 // and shrinks back after a send (#31); (p) a fenced code block in a known
-// language is highlighted (#26).
+// language is highlighted (#26); (q) Show Pretty on a tool card (D364).
 const { URL, log, login, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, shotEl, checker, showPickers, PICKERS } = require('../lib');
 
 const TILE = 'apps/crawler';
@@ -354,6 +354,20 @@ async function agentTab(browser) {
   await wroteCard.locator('pre.bxc-diff .d').first().waitFor({ timeout: 5000 }).catch(() => {});
   check(await wroteCard.locator('pre.bxc-diff .d').count() >= 1, 'the card shows the file\'s diff (+ lines)');
   await shotEl(A.page, `bx-frame[src="${TILE}"] .pop`, 'agent-tab-shell-write');
+
+  // ---- Show Pretty on the card (D364): the call laid out in a pop-up; Raw is its JSON; Esc closes it and focus is back ----
+  await wroteCard.locator('.bxc-metarow [data-pretty]').first().click();
+  const pretty = A.page.locator('[data-bx-pretty] dialog[open]');
+  await pretty.waitFor({ timeout: 5000 });
+  check(/hello-/.test(await pretty.locator('.pv').innerText()), 'Show Pretty on a tool call: what it did laid out in a pop-up');
+  await A.page.screenshot({ path: `${require('../lib').OUT}/agent-tab-pretty.png` });
+  await pretty.locator('button.vr').click();
+  check(/"output"/.test(await pretty.locator('pre.raw').innerText()), '…Raw: the call as JSON');
+  await A.page.keyboard.press('Escape');
+  await A.page.locator('[data-bx-pretty]').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+  check(await A.page.locator('[data-bx-pretty]').count() === 0, '…Esc closes it');
+  check(await A.page.evaluate(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return !!a && a.hasAttribute('data-pretty'); }),
+    '…and focus is back on the button that opened it');
 
   // ---- a subagent: what it does nests under its Task card ----
   await fr(A.page, TILE, (f) => f.agent().send('subagent please'));
