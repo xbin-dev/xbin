@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,12 +44,15 @@ func startDevice(t *testing.T, o acptest.Options, opts acp.ClientOptions) (*acp.
 	caps.Elicitation.URL = &struct{}{}
 	opts.Caps = &caps
 	c := acp.NewWith(opts)
-	t.Cleanup(func() { _ = c.Close() })
+	// the scripted agent writes under home (its sign-in state): it is gone before the directory is removed
+	var served sync.WaitGroup
+	t.Cleanup(func() { _ = c.Close(); served.Wait() })
 	spawn := func(ctx context.Context, cfg acp.Config) (*acp.Process, error) {
 		inR, inW := io.Pipe()
 		outR, outW := io.Pipe()
-		go func() { _ = acptest.Serve(inR, outW, o); _ = outW.Close() }()
-		return &acp.Process{Stdin: inW, Stdout: outR, Kill: func() { _ = inW.Close() }}, nil
+		served.Add(1)
+		go func() { defer served.Done(); _ = acptest.Serve(inR, outW, o); _ = outW.Close() }()
+		return &acp.Process{Stdin: inW, Stdout: outR, Kill: func() { _ = inW.Close(); _ = outR.Close() }}, nil
 	}
 	go func() {
 		for range c.Events() { // drained; the events a device code must never reach are checked by onEvent below
@@ -127,11 +131,13 @@ func startDeviceWatched(t *testing.T, o acptest.Options, evs chan acp.Event) (*a
 	caps := acp.DefaultCaps()
 	caps.Elicitation.URL = &struct{}{}
 	c := acp.NewWith(acp.ClientOptions{Caps: &caps, PrivateURL: true, AwaitDevice: true})
-	t.Cleanup(func() { _ = c.Close() })
+	var served sync.WaitGroup // (as startDevice)
+	t.Cleanup(func() { _ = c.Close(); served.Wait() })
 	spawn := func(ctx context.Context, cfg acp.Config) (*acp.Process, error) {
 		inR, inW := io.Pipe()
 		outR, outW := io.Pipe()
-		go func() { _ = acptest.Serve(inR, outW, o); _ = outW.Close() }()
+		served.Add(1)
+		go func() { defer served.Done(); _ = acptest.Serve(inR, outW, o); _ = outW.Close() }()
 		return &acp.Process{Stdin: inW, Stdout: outR, Kill: func() { _ = inW.Close(); _ = outR.Close() }}, nil
 	}
 	go func() {
