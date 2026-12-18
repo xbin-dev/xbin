@@ -6952,3 +6952,22 @@ here: cut from the old end, never reword.
     render slots (2 s each), delaying other tiles' first draw; drawn icons
     are unaffected. The compiled module stays resident (about 25 MB) after
     first use.
+
+- **D364 — "Show Pretty": one viewer that lays a prompt, a tool description or raw JSON out for reading** (2026-12-18).
+  The owner's request (verbatim): "All places that show prompts/tool
+  descriptions etc - add a button on those code blocks 'Show Pretty' that
+  opens a popup with a json formatted such that eg strings are printed
+  rendered markdown blocks which are actually human readable". The full
+  entry — the viewer's contract (`/vendor/chat/pretty.js`, chat kit
+  revision 9), the layout rules and size thresholds, where the button is
+  and where it is not, what was rejected — is in
+  [show-pretty.md](show-pretty.md).
+  - Untrusted text reaches the page as text; markdown only through the
+    hardened renderer (D224), its one `innerHTML`.
+  - Found on the way and fixed in that renderer: a link whose scheme hid a
+    tab or a newline (`<java⇥script:…>`) was live, because a browser drops
+    those inside a URL. The address is now judged as the browser reads it,
+    and a link is live only with no scheme or on http, https or mailto (a
+    list of what is allowed: any other scheme hands the click to a program
+    on the person's machine). The coordinator's tightening; the owner has
+    not confirmed that `tel:` and other schemes are no longer links.
