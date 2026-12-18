@@ -91,7 +91,8 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await review(page, 'request', 'l2');
     await page.waitForSelector(`${SHEET} [data-row="sends"] [data-note]`);
     const clipNote = await text(`${SHEET} [data-row="sends"] [data-note]`);
-    check(/first 4000 of 4940 characters — Show all$/.test(clipNote) && !/shown in full/.test(clipNote), `[${width}] a long body: "first 4000 of 4940 characters", not "shown in full" (${clipNote})`);
+    // (then the line's Show Pretty, D364: the whole body laid out for reading)
+    check(/first 4000 of 4940 characters — Show all Show Pretty$/.test(clipNote) && !/shown in full/.test(clipNote), `[${width}] a long body: "first 4000 of 4940 characters", not "shown in full" (${clipNote})`);
     await shot(page, `agent-chrome-clipped${tag}`, { fullPage: false });
     // a text is allowed only once all of it was on screen (D251 review H1): Allow waits for Show all, and says so
     await page.waitForTimeout(700); // (past the sheet's own arming)
