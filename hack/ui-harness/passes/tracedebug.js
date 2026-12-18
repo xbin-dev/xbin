@@ -17,7 +17,13 @@
 // budgets on 5,000 calls, the planted scenarios (the diff across the
 // compaction is timed), the keys, the 200k-token request — and [views], the
 // rest. --all runs [budget] alone (needs.js alone): a budget timed beside 31
-// other instances is theirs, not the debugger's.
+// other instances is theirs, not the debugger's. [views] also holds the
+// prompt cache (D366: the planted break and misses marked, read from the
+// two requests; the miss's span drawn in caution stripes, by its pixels;
+// the head's new input, the inspector's boundary and verdict), the token
+// axis's own zoom (Shift+wheel, the buttons, h and Fit) and the Why form's
+// element (a call's answer, a part's words) and a failed Why said once,
+// with screenshots at 430 px in both themes.
 const fs = require('fs');
 const path = require('path');
 const { URL, OUT, login, closeCtx, checker, log, sleep } = require('../lib');
@@ -34,6 +40,10 @@ async function mount(page, o = {}) {
     let t = performance.now();
     const src = SynthSource({ seed: 7, calls: o.calls || 5000, budget: o.budget || 40000, scale: o.scale || 1, fail: o.fail || {}, flavor: o.flavor || 'engine' });
     const synthMs = performance.now() - t;
+    if (o.whyFails) { // a Why that fails once started (the synthetic analyst never finishes one): what the backend stores, drawn once
+      const an = src.analysis;
+      src.analysis = async (req) => { const a = await an(req); return a.kind === 'why' && a.status === 'queued' ? { ...a, status: 'error', error: 'the analyst could not reach the model: the connector answered 429 three times' } : a; };
+    }
     if (o.noFindings) { // a source that runs no detectors itself: the kit runs the built-in ones
       const head = src.head;
       src.head = async () => { const h = await head(); return { ...h, caps: { ...h.caps, findings: false } }; };
@@ -83,7 +93,8 @@ const SCENARIOS = [
   ['retryStorm', `g().mode('calls'); t.select('finding:' + t.dbg.findings.find((f) => f.detector === 'retry-storm').id);`, 'step', 'inspector', 'attempts'],
   ['subRuns', `t.select('run:r2');`, 'run', 'inspector'],
   ['session', `t.select('session:' + t.dbg.head.sessions[0].id);`, 'session', 'findings'],
-  ['cacheCollapse', `t.select('finding:' + t.dbg.findings.find((f) => f.detector === 'cache-collapse').id);`, null, 'inspector', 'tokens'],
+  ['cacheCollapse', `t.select('finding:' + t.dbg.findings.find((f) => f.detector === 'cache-collapse').id);`, 'cache', 'inspector', 'tokens'],
+  ['cacheMiss', `t.select('finding:' + t.dbg.findings.find((f) => f.detector === 'cache-miss').id);`, 'cache', 'inspector', 'parts'],
   ['modelSwitch', `t.select('finding:' + t.dbg.findings.find((f) => f.detector === 'switch').id);`, null, 'inspector'],
   ['stepCap', `t.select('finding:' + t.dbg.findings.find((f) => f.detector === 'step-cap').id);`, 'step', 'findings'],
 ];
@@ -170,7 +181,8 @@ async function traceDebug(browser) {
 
     // ---- every planted scenario: its finding, and what the graph shows for it --------------
     const planted = await page.evaluate(() => window.__dbg && document.querySelector('bx-trace').dbg.findings.map((f) => f.detector));
-    for (const d of ['tool-loop', 'result-cut', 'compaction-lost', 'waited', 'retry-storm', 'cache-collapse', 'switch', 'step-cap']) c.check(planted.includes(d), `the finding of the planted ${d} is listed`);
+    for (const d of ['tool-loop', 'result-cut', 'compaction-lost', 'waited', 'retry-storm', 'cache-collapse', 'cache-miss', 'switch', 'step-cap']) c.check(planted.includes(d), `the finding of the planted ${d} is listed`);
+    await until(page, (t) => !!t.view('graph')?.cache && t.view('graph').cache.notable.every((v) => v.exact), null, 'the cache\'s drops read', 15000); // a 'cache' mark is a verdict's
     for (const [name, js, kind] of SCENARIOS) {
       await run(page, js);
       await frames(page, 3);
@@ -349,7 +361,120 @@ async function traceDebug(browser) {
       await sleep(500);
       const aw = await page.evaluate(() => document.querySelector('bx-trace').shadowRoot.querySelector('.vw[data-view=analyses]').shadowRoot.textContent.replace(/\s+/g, ' '));
       c.check(/About call 200/.test(aw) && /Analyses are not served for this trajectory: analyse: refused/.test(aw), `Why? from the request: the question is about its call, and a source that does not analyse says so, in its words ("${(aw.match(/Analyses are not served[^)]*\)?/) || [''])[0]}")`);
+      // the element under "About": the call's answer, as the source holds it
+      // the element under "About": the call's answer as the source holds it — its text, else the tool calls it asked for
+      const el = await page.evaluate(async () => {
+        const t = document.querySelector('bx-trace'), r = (await t.dbg.src.whole(200)).response;
+        const tool = r.toolCalls?.[0] ? t.dbg.steps.tools.get(r.toolCalls[0]) : null;
+        let args = tool?.argsPreview || ''; try { args = JSON.stringify(JSON.parse(args), null, 2); } catch { /* as it is */ }
+        return { want: r.part ? (await t.dbg.src.parts({ hashes: [r.part] })).parts[0].text : args, block: r.part ? 'ca:200' : `ct:${tool?.id}`, got: t.testApi().view('analyses').element.ask };
+      });
+      c.check(el.want && el.got.some((b) => b.block === el.block && b.text === el.want), `the ask form shows the element it is about: call 200's ${el.block.startsWith('ca') ? 'answer' : 'tool call'} "${el.want.replace(/\s+/g, ' ').slice(0, 60)}" (${el.got.map((b) => b.block.split(':')[0]).join(', ')})`);
       await page.screenshot({ path: path.join(dir, 'why-unsupported.png') });
+      await closeCtx(ctx, page);
+    }
+
+    // ---- the prompt cache, the token axis's zoom, the Why's element (D366) ----------------------
+    {
+      const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1440, height: 900 } });
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(`${URL}${PAGE}`);
+      await mount(page, { calls: 5000, whyFails: true });
+      await until(page, (t) => t.phase === 'ready' && t.views.graph && !t.views.graph.loading && t.findings >= 8 && t.view('graph')?.cache?.notable.length && t.view('graph').cache.notable.every((v) => v.exact), null, 'the cache\'s verdicts', 20000);
+      const cg = await api(page, (t) => t.view('graph').cache);
+      const misses = cg.notable.filter((v) => v.kind === 'miss'), breaks = cg.notable.filter((v) => v.kind === 'break');
+      c.check(misses.length === 2 && breaks.length === 1 && cg.totals.misses === 2 && cg.totals.unread === 0, `the cache's marks: ${misses.map((v) => `a miss at call ${v.n} (${v.cause})`).join(', ')}, ${breaks.map((v) => `a break at call ${v.n} (${v.cause})`).join(', ')}; ${Math.round(cg.totals.missed)} tokens missed`);
+      c.check(misses.some((v) => v.cause === 'gap') && misses.some((v) => v.cause === 'unknown') && breaks[0].part, 'a miss after a long gap says the gap, one without a known cause says so; the break names its part');
+      // the miss's span drawn in caution stripes across its column (pixels: the warn colour and the background, alternating); a cached column beside it is not striped
+      const n = misses.find((v) => v.cause === 'unknown').n;
+      await page.evaluate((n) => { const t = document.querySelector('bx-trace'); t.select('call:1'); t.testApi().view('graph').center(n, 40); }, n); // not selected: the selection's tint would change its colours
+      await frames(page, 3);
+      const px = await page.evaluate((n) => {
+        const t = document.querySelector('bx-trace'), g = t.testApi().view('graph');
+        const cv = t.shadowRoot.querySelector('.vw[data-view=graph]').shadowRoot.querySelector('canvas');
+        const x2 = cv.getContext('2d'), dpr = cv.width / g.W;
+        const rgb = (tok) => { const q = document.createElement('canvas').getContext('2d'); q.fillStyle = getComputedStyle(t).getPropertyValue(tok).trim(); q.fillRect(0, 0, 1, 1); return [...q.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+        const warn = rgb('--bx-warn'), bg = rgb('--bx-bg');
+        const near = (d, i, c) => Math.abs(d[i] - c[0]) + Math.abs(d[i + 1] - c[1]) + Math.abs(d[i + 2] - c[2]) < 30;
+        const share = (col, y0, y1) => { // the inner half of a column between two heights: shares of warn and of the background
+          const x0 = col.x0 + (col.x1 - col.x0) * 0.25, w = (col.x1 - col.x0) * 0.5;
+          const d = x2.getImageData(Math.round(x0 * dpr), Math.round(y0 * dpr), Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round((y1 - y0) * dpr))).data;
+          let a = 0, b = 0;
+          for (let i = 0; i < d.length; i += 4) { if (near(d, i, warn)) a++; else if (near(d, i, bg)) b++; }
+          return [a / (d.length / 4), b / (d.length / 4)];
+        };
+        const m = g.colOf(n), o = g.colOf(n - 2);
+        return { miss: share(m, m.yCould + 4, m.yCached - 4), other: share(o, m.yCould + 4, m.yCached - 4), col: m };
+      }, n);
+      c.check(px.miss[0] >= 0.25 && px.miss[1] >= 0.25 && px.other[0] < 0.1 && px.other[1] < 0.1, `call ${n}'s missed span is striped in the warn colour and the background (${Math.round(px.miss[0] * 100)}% and ${Math.round(px.miss[1] * 100)}% of its pixels), call ${n - 2}'s cached part beside it is not (${Math.round(px.other[0] * 100)}%, ${Math.round(px.other[1] * 100)}%)`);
+      const head = await page.evaluate(() => document.querySelector('bx-trace').shadowRoot.querySelector('.fact[data-cache]')?.textContent.replace(/\s+/g, ' ').trim() || '');
+      c.check(/New input/.test(head) && /missed/.test(head) && /after a break/.test(head), `the head says the new input and what was missed: "${head}"`);
+      // the inspector: the Parts list's boundary and its words, the Tokens tab's verdict
+      await page.evaluate((n) => { const t = document.querySelector('bx-trace'); t.select(`call:${n}`); t.show('inspector'); t.testApi().view('inspector').tabs('parts'); }, n);
+      await until(page, (t, n) => t.view('inspector')?.n === n && t.view('inspector')?.loaded, n, 'the miss in the inspector');
+      await sleep(300);
+      const ip = await page.evaluate(() => { const r = document.querySelector('bx-trace').shadowRoot.querySelector('.vw[data-view=inspector]').shadowRoot; return { bound: [...r.querySelectorAll('[data-cache-bound]')].map((b) => b.textContent), words: [...new Set([...r.querySelectorAll('.pr .cz')].map((x) => x.textContent))] }; });
+      c.check(ip.bound.some((b) => /cache ends here/.test(b) && /sent before unchanged, not read from the cache/.test(b)) && ip.words.includes('cached') && ip.words.includes('missed'), `the parts list draws where the cache ends and what was sent before unchanged (${ip.words.join(', ')})`);
+      await page.screenshot({ path: path.join(dir, 'cache-parts-1440-dark.png') });
+      await run(page, `t.testApi().view('inspector').tabs('tokens')`);
+      await sleep(300);
+      const tk = await page.evaluate(() => { const r = document.querySelector('bx-trace').shadowRoot.querySelector('.vw[data-view=inspector]').shadowRoot; const sec = r.querySelector('[data-cache]'); return { kind: sec?.dataset.cache, text: sec?.textContent.replace(/\s+/g, ' ') || '' }; });
+      c.check(tk.kind === 'miss' && /A cache miss/.test(tk.text) && /cause not known/.test(tk.text) && /estimate/.test(tk.text), `the Tokens tab says the miss, its cause and what is estimated: "${tk.text.slice(0, 140)}…"`);
+      // the token axis's own zoom: Shift+wheel around the pointer, the buttons, h and Fit; the horizontal view stays
+      await run(page, `t.show('graph');`);
+      const g0 = await api(page, (t) => { const g = t.view('graph'); return { k: g.k, u0: g.u0, vz: g.vz, main: g.main }; });
+      const box = await page.locator('bx-trace .vw[data-view=graph]').boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + g0.main.y + g0.main.h * 0.3);
+      await page.keyboard.down('Shift');
+      for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -120); await frames(page, 1); }
+      await page.keyboard.up('Shift');
+      const g1 = await api(page, (t) => { const g = t.view('graph'); return { k: g.k, u0: g.u0, vz: g.vz }; });
+      c.check(g1.vz.k > 2 && g1.vz.v0 > 0 && g1.k === g0.k && g1.u0 === g0.u0, `Shift+wheel zooms the token axis around the pointer: ×${g1.vz.k.toFixed(2)}, its bottom at ${(g1.vz.v0 * 100).toFixed(0)}% of the axis; the calls' axis kept (shift+wheel panned it sideways before: drag, the minimap and a sideways scroll do)`);
+      const bt = async (which) => { await page.locator(`bx-trace .vw[data-view=graph] [data-vz=${which}]`).click(); await frames(page, 2); return (await api(page, (t) => t.view('graph').vz)).k; };
+      const kTall = await bt('taller'), kShort = await bt('shorter'), kFit = await bt('fit');
+      c.check(Math.abs(kTall / g1.vz.k - 1.5) < 0.01 && Math.abs(kShort - g1.vz.k) < 0.01 && kFit === 1, `the buttons: Taller ×${kTall.toFixed(2)}, Shorter ×${kShort.toFixed(2)}, Fit the height ×${kFit}`);
+      await page.locator('bx-trace .vw[data-view=graph] canvas').focus();
+      await page.keyboard.press('Shift+ArrowUp');
+      await frames(page, 2);
+      const kKey = (await api(page, (t) => t.view('graph').vz)).k;
+      await page.keyboard.press('h');
+      await frames(page, 2);
+      c.check(kKey > 1 && (await api(page, (t) => t.view('graph').vz)).k === 1, `Shift+↑ taller (×${kKey.toFixed(2)}), h fits the height`);
+      // a Why that fails: said once, in its detail, beside its element, with Ask again
+      await page.evaluate((n) => { const t = document.querySelector('bx-trace'); t.why({ call: n }); }, n);
+      await until(page, (t) => t.active.side === 'analyses' && t.views.analyses && !t.views.analyses.loading, null, 'the Analyses view (why fails)');
+      await page.locator('bx-trace .vw[data-view=analyses] textarea').fill('Why did it run the tests again?');
+      await page.locator('bx-trace .vw[data-view=analyses] button', { hasText: 'Ask why' }).click();
+      await until(page, (t) => t.view('analyses')?.detail?.status === 'error', null, 'the failed Why');
+      await sleep(300);
+      const fw = await page.evaluate(() => { const r = document.querySelector('bx-trace').shadowRoot.querySelector('.vw[data-view=analyses]').shadowRoot; const v = document.querySelector('bx-trace').testApi().view('analyses'); return { text: r.textContent.replace(/\s+/g, ' '), err: v.err, el: v.element.detail, again: [...r.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Ask again') }; });
+      const times = fw.text.split('connector answered 429').length - 1;
+      c.check(times === 1 && !fw.err && fw.again && fw.el.length > 0 && !/Why it failed|The answer failed/.test(fw.text), `a failed Why says its error once, in its detail, beside the element it is about (${fw.el.map((b) => b.block.split(':')[0]).join(', ')}), with Ask again`);
+      await page.screenshot({ path: path.join(dir, 'why-failed-1440-dark.png') });
+      c.check(!errors.length, `no page errors (cache, zoom, why): ${errors.slice(0, 3).join(' | ')}`);
+      await closeCtx(ctx, page);
+    }
+    // the same at 430 px (the app's web view), both themes: the graph with its marks, the parts' boundary, the Why form's element
+    for (const theme of ['dark', 'light']) {
+      const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 430, height: 932 }, deviceScaleFactor: 2, colorScheme: theme });
+      await page.goto(`${URL}${PAGE}`);
+      await mount(page, { calls: 5000 });
+      await until(page, (t) => t.phase === 'ready' && t.view('graph')?.cache?.notable.length && t.view('graph').cache.notable.every((v) => v.exact), null, `ready at 430 px (${theme})`, 20000);
+      await sleep(300);
+      await page.screenshot({ path: path.join(dir, `430-${theme}-graph.png`) });
+      const miss = await api(page, (t) => t.view('graph').cache.notable.find((v) => v.kind === 'miss' && v.cause === 'unknown').n);
+      await page.evaluate((n) => { const t = document.querySelector('bx-trace'); t.select(`call:${n}`); t.testApi().view('graph').center(n, 24); t.show('inspector'); }, miss);
+      await until(page, (t, n) => t.view('inspector')?.n === n && t.view('inspector')?.loaded, miss, 'the miss at 430 px');
+      await sleep(400);
+      await page.screenshot({ path: path.join(dir, `430-${theme}-miss.png`) });
+      await page.evaluate(async () => { const t = document.querySelector('bx-trace'); const c = await t.dbg.src.whole(150); const e = c.request.recipe.find((x) => x.kind === 'sys.base'); t.why({ call: 150, part: e.h, start: 40, end: 120 }); });
+      await until(page, (t) => t.active.side === 'analyses' && t.view('analyses')?.element?.ask?.length, null, 'the Why form at 430 px');
+      await sleep(300);
+      const ew = await api(page, (t) => t.view('analyses').element.ask);
+      const want = await page.evaluate(async () => { const t = document.querySelector('bx-trace'); const c = await t.dbg.src.whole(150); const h = c.request.recipe.find((x) => x.kind === 'sys.base').h; return (await t.dbg.src.parts({ hashes: [h] })).parts[0].text.slice(40, 120); });
+      c.check(ew.length === 1 && ew[0].text === want, `at 430 px (${theme}) the Why form shows the words it is about: "${want.slice(0, 50)}…"`);
+      await page.screenshot({ path: path.join(dir, `430-${theme}-why.png`) });
       await closeCtx(ctx, page);
     }
 

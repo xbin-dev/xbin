@@ -197,7 +197,8 @@ kit, three hosts: xbind's chrome for tile agent sessions, an agent template
 instance's own `debug/` page (AgTT — its builders change it), the workspace
 agent's. The wire shapes are [protocol/trace.md](/docs/protocol/trace.md)'s.
 Kit revision 2 (`/vendor/trace/rev.js` `TRACE`) builds the debugger,
-revision 3 makes its analyses real (below); a page
+revision 3 makes its analyses real, revision 4 adds the prompt cache
+call by call and the graph's token zoom (below); a page
 shipped apart from xbind guards on it as on the chat kit's `KIT`:
 
 ```js
@@ -323,6 +324,43 @@ cached and composed sources and xbind's host carry it — POST
 `…/analyses/<id>/stop`); one that failed says why. A source whose
 `analyses` answers `unsupported` shows the panel's own words and nothing
 breaks.
+
+**The prompt cache** (kit revision 4, D366): `model/cache.js` holds the
+terms every surface of the kit says (`words.js` `CACHE_WORDS` are the
+words):
+
+- **cached** — the provider's count of the prompt's tokens it read from
+  its cache (`usage.cached`): exact; null is *not known*, never zero;
+- **new input** — `in − cached`: sent and billed in full;
+- **could have been cached** — the prefix the call before it in the same
+  conversation (its run and purpose) already sent unchanged: the two
+  recipes compared entry by entry (`firstChange`), the tokens of the
+  entries before the first that differs (`cumTokens`, scaled as
+  `attribute` scales them) — the kit's estimate;
+- **cache break** — the prefix changed at a part (the system prompt, the
+  tool list, a compaction, an edited message, the model) where what came
+  after it in the call before was more than the slack: everything after
+  it is new input by necessity;
+- **cache miss** — the prefix was unchanged but the provider read at
+  least `T.cacheSlack` (2,048) tokens and `T.missShare` (25%) less than
+  it could have; its likely cause, worded as likely: the gap since the
+  call before when longer than `T.cacheTtlMs` (said as the gap, never as
+  a provider's rule), the wire or the upstream changed, caching off (the
+  conversation read nothing on ≥90% of ≥4 calls), else not known.
+
+`new CacheLedger(calls, {read})` (or `ledgerOf(dbg)`, one per debugger)
+gives every call a row from the call index alone — its conversation's
+call before, its new input, the smaller of the two prompts as what could
+at most have been cached, and `ok` or `drop` (read much less: a break or
+a miss, not yet told apart; a drop right after a compaction is that
+compaction's break) — and reads two recipes only for a drop
+(`read(n)`, `readSuspects(each)`: at most `T.cacheReads` in the
+background) or a call a view shows; `cacheVerdict(prev, call, o)` is the
+pure rule; `totals()` the trajectory's cached, new input, missed and
+what breaks sent again. The detector `cache-miss` names each miss with
+its cause; `cache-collapse` a break after a stable prefix. The graph,
+the head's totals and the inspector draw them ([elements.md](/docs/elements.md)
+§`<bx-trace>`); a view hears `cache` when more verdicts were read.
 
 **Changing the analyst** (an agent template instance — AgTT stays
 modifiable): the analyst runs in the instance's own engine as its

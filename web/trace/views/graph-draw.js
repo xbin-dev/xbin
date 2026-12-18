@@ -4,22 +4,18 @@
  * token read by the view (`G.C`), every font the theme's (`G.F`). Each
  * thing drawn that can be pointed at leaves a hit box in `G.hits`.
  *
- * The main lane is the context: a column per call, its height the prompt's
- * tokens, stacked by group in the prompt's order (tool definitions and the
- * system prompt at the bottom, the conversation above); the cached prefix
- * hatched from the bottom; a compaction a fold where every group's band
- * flows from the stack before to the stack after; an error a red cap.
- * Wide enough, a column is its recipe: each part a segment in order.
+ * The main lane, the context, is graph-main.js's: a column per call
+ * stacked by group, the prompt cache over it, the folds; this file draws
+ * the strips and lanes around it, the gutter (the token axis's ticks, and
+ * a thumb when it is zoomed) and the selection.
  */
-import { GROUPS, groupOf } from '../model/index.js';
+import { GROUPS } from '../model/index.js';
 import { representatives, callTicks, timeTicks } from '../model/lod.js';
 import { tok, dur, clock } from '../words.js';
+import { drawMain, groupTok, px, tag, fit, makeY, ticksOf } from './graph-main.js';
 
 const SEV_C = { bad: 'danger', warn: 'warn', info: 'info' };
 const PHASE_C = { explore: 'blue', implement: 'green', verify: 'cyan', detour: 'yellow', stuck: 'red', recover: 'magenta', wait: 'subtle' };
-
-/** px of a unit. */
-const px = (G, u) => G.plot.x0 + (u - G.view.u0) * G.view.k;
 
 export function drawFrame(G) {
   const { ctx, W, H, C } = G;
@@ -72,259 +68,15 @@ function drawGutter(G) {
   if (m && G.M.calls.count) {
     ctx.fillStyle = C.subtle;
     ctx.textAlign = 'right';
-    for (const t of G.yTicks || []) { const y = G.Y(t, m); if (y > m.y + 18) ctx.fillText(tok(t), G.plot.x0 - 6, y); }
+    for (const t of G.yTicks || []) { const y = G.Y(t, m); if (y > m.y + 18 && y < m.y + m.h) ctx.fillText(tok(t), G.plot.x0 - 6, y); }
     ctx.textAlign = 'left';
   }
-}
-
-/** Words over the drawing: on a patch of the lane's colour so they stay legible. */
-function tag(ctx, C, text, x, y, col) {
-  const w = ctx.measureText(text).width;
-  ctx.fillStyle = C.code;
-  ctx.globalAlpha = 0.85;
-  ctx.fillRect(x - 2, y - 1, w + 4, 16);
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = col;
-  ctx.fillText(text, x, y);
-}
-
-function fit(ctx, text, w) {
-  if (ctx.measureText(text).width <= w) return text;
-  let lo = 0, hi = text.length;
-  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ctx.measureText(`${text.slice(0, m)}…`).width <= w) lo = m; else hi = m - 1; }
-  return lo ? `${text.slice(0, lo)}…` : '';
-}
-
-// ---- the main lane ----------------------------------------------------------------------
-function makeY(G, l, max) {
-  const top = l.y + 16, base = l.y + l.h - 2, span = base - top;
-  if (G.opts.log) { const lm = Math.log10(1 + max); return (t) => base - (lm > 0 ? (Math.log10(1 + Math.max(0, t)) / lm) * span : 0); }
-  return (t) => base - (max > 0 ? (Math.max(0, t) / max) * span : 0);
-}
-
-function niceTicks(max, n = 4) {
-  if (max <= 0) return [];
-  const raw = max / n, p = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 5, 10].map((m) => m * p).find((s) => s >= raw) || p * 10;
-  const out = [];
-  for (let t = step; t <= max * 1.001; t += step) out.push(t);
-  return out;
-}
-
-function drawMain(G, l) {
-  const { ctx, C, M } = G;
-  const max = Math.max(M.maxIn, 1);
-  const yMax = M.window && M.window <= max * 1.3 ? M.window : M.budget && M.budget <= max * 1.4 ? Math.max(max, M.budget) : max;
-  const Y = makeY(G, l, yMax * 1.04);
-  G.Y = (t, lane) => (lane === l ? Y(t) : 0);
-  G.yTicks = G.opts.log ? [1000, 10000, 100000, 1000000].filter((t) => t <= yMax) : niceTicks(yMax);
-  const base = l.y + l.h - 2;
-  ctx.fillStyle = C.code;
-  ctx.fillRect(G.plot.x0, l.y, G.plot.w, l.h);
-  // turns: every other one a shade lighter, when they are wide enough to see
-  const tw = M.turns.length ? (M.x.total / M.turns.length) * G.view.k : 0; // a turn's mean width, px
-  if (tw >= 8 && G.M.x.mode === 'calls') {
-    ctx.fillStyle = C.panel;
-    M.turns.forEach((t, i) => { if (i % 2) { const a = px(G, M.x.u0(t.from)), b = px(G, M.x.u1(t.to)); if (b >= G.plot.x0 && a <= G.plot.x0 + G.plot.w) ctx.fillRect(a, l.y, b - a, l.h); } });
+  // zoomed vertically: where the view is on the token axis, a thumb on a track at the gutter's edge
+  if (m && G.vz && G.vz.k > 1.001 && G.Yl) {
+    const top = G.Yl.top, h = G.Yl.base - top, x = G.plot.x0 - 4;
+    ctx.fillStyle = C.border; ctx.fillRect(x, top, 3, h);
+    ctx.fillStyle = C.muted; ctx.fillRect(x, top + h * (1 - G.vz.v0 - 1 / G.vz.k), 3, Math.max(4, h / G.vz.k));
   }
-  // the token grid
-  ctx.strokeStyle = C.border;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (const t of G.yTicks) { const y = Math.round(Y(t)) + 0.5; ctx.moveTo(G.plot.x0, y); ctx.lineTo(G.plot.x0 + G.plot.w, y); }
-  ctx.stroke();
-  // the stacks
-  const reps = repsOfRun(G, M.rootIx);
-  G.reps = reps.length;
-  const k = G.view.k;
-  const recipes = G.recipes;
-  const paths = GROUPS.map(() => new Path2D());
-  const faint = GROUPS.map(() => new Path2D()); // calls made for something else than the run's turns (the summariser, the titler): drawn faint
-  const turnIx = new Set(['turn', 'harness'].map((w) => M.calls.words('purpose').indexOf(w)).filter((i) => i >= 0));
-  const cachedP = new Path2D(), errP = new Path2D(), hitP = new Path2D(), cacheLine = new Path2D();
-  const segs = [];
-  for (const n of reps) {
-    const a = px(G, M.x.u0(n));
-    let w = Math.max(1, (M.x.u1(n) - M.x.u0(n)) * k);
-    if (w > 3) w -= 1;
-    if (a + w < G.plot.x0 || a > G.plot.x0 + G.plot.w) continue;
-    const inn = M.calls.num('in', n);
-    const rc = recipes?.get(n);
-    if (rc && w >= 10) segs.push([n, a, w, rc]);
-    else if (M.hasGroups) {
-      const into = turnIx.size && !turnIx.has(M.calls.ixOf('purpose', n)) ? faint : paths;
-      let cum = 0, y0 = base;
-      for (let gi = 0; gi < GROUPS.length; gi++) {
-        // `other` last: the group's own parts and the JSON around every part (in − the rest)
-        const t = GROUPS[gi] === 'other' ? Math.max(0, inn - cum) : Math.max(0, M.calls.group(GROUPS[gi], n));
-        if (t <= 0) continue;
-        cum += t;
-        const y1 = Y(cum);
-        if (y0 - y1 >= 0.35) into[gi].rect(a, y1, w, y0 - y1);
-        y0 = y1;
-      }
-    } else if (inn > 0) paths[1].rect(a, Y(inn), w, base - Y(inn));
-    const cached = M.calls.num('cached', n);
-    if (cached >= 0 && w >= 4) { if (cached > 0) cachedP.rect(a, Y(cached), w >= 20 ? 3 : 2, base - Y(cached)); }
-    else if (cached >= 0) { const y = Y(cached); if (cacheLine.started) cacheLine.lineTo(a, y); else { cacheLine.moveTo(a, y); cacheLine.started = true; } cacheLine.lineTo(a + w, y); }
-    const st = M.calls.str('status', n);
-    if (st === 'error' || st === 'cancelled') errP.rect(a, Y(Math.max(inn, 0)) - 4, w, 4);
-    if (G.search && G.search[n]) hitP.rect(a, base + 0, w, 2);
-  }
-  GROUPS.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(paths[gi]); });
-  ctx.globalAlpha = 0.4;
-  GROUPS.forEach((g, gi) => { ctx.fillStyle = C.g[g]; ctx.fill(faint[gi]); });
-  ctx.globalAlpha = 1;
-  for (const s of segs) drawRecipe(G, l, Y, base, ...s);
-  ctx.fillStyle = C.muted; ctx.globalAlpha = 0.9; ctx.fill(cachedP); ctx.globalAlpha = 1;
-  if (cacheLine.started) { ctx.strokeStyle = C.text; ctx.globalAlpha = 0.7; ctx.lineWidth = 1; ctx.stroke(cacheLine); ctx.globalAlpha = 1; }
-  ctx.fillStyle = C.danger;
-  ctx.fill(errP);
-  ctx.fillStyle = C.accent;
-  ctx.fill(hitP);
-  // the window and the budget
-  ctx.setLineDash([4, 4]);
-  ctx.font = G.F.meta;
-  ctx.textBaseline = 'bottom';
-  for (const [v, label, col] of [[M.window, `window ${tok(M.window)}`, C.danger], [M.budget, `budget ${tok(M.budget)}`, C.muted]]) {
-    if (!v || v > yMax * 1.04) continue;
-    const y = Math.round(Y(v)) + 0.5;
-    ctx.strokeStyle = col;
-    ctx.beginPath(); ctx.moveTo(G.plot.x0, y); ctx.lineTo(G.plot.x0 + G.plot.w, y); ctx.stroke();
-    ctx.textBaseline = 'top';
-    tag(ctx, C, label, G.plot.x0 + 4, y + 2, col);
-  }
-  ctx.setLineDash([]);
-  drawFolds(G, l, Y, base);
-  // a switch of model or wire: a line through the context
-  ctx.strokeStyle = C.accent;
-  ctx.setLineDash([2, 3]);
-  const ends = [-Infinity, -Infinity];
-  for (const e of M.events) {
-    if (e.s.kind !== 'switch') continue;
-    const x = Math.round(px(G, e.u)) + 0.5;
-    if (x < G.plot.x0 || x > G.plot.x0 + G.plot.w) continue;
-    ctx.beginPath(); ctx.moveTo(x, l.y + 14); ctx.lineTo(x, base); ctx.stroke();
-    ctx.fillStyle = C.accent;
-    ctx.textBaseline = 'top';
-    const label = `${e.s.reason}: ${e.s.from} → ${e.s.to}`;
-    const w = ctx.measureText(label).width;
-    const row = ends.findIndex((end) => x + 4 > end + 8);
-    if (row < 0) continue;
-    const lx = Math.min(x + 4, G.plot.x0 + G.plot.w - w - 4);
-    tag(ctx, C, label, lx, l.y + 2 + row * 16, C.accent);
-    ends[row] = lx + w;
-  }
-  ctx.setLineDash([]);
-}
-
-/** A column drawn as its recipe: each part entry a segment, in the order the prompt holds them. */
-function drawRecipe(G, l, Y, base, n, a, w, call) {
-  const { ctx, C } = G;
-  let cum = 0, y0 = base;
-  const cached = call.usage?.cached ?? 0;
-  // the JSON around the parts: the literals' tokens in proportion to their bytes, drawn in their place
-  let litBytes = 0;
-  for (const e of call.request.recipe) if (!e.h) litBytes += e.lit?.length || 0;
-  const perByte = litBytes ? (call.request.litTokens || 0) / litBytes : 0;
-  for (const e of call.request.recipe) {
-    if (!e.h) {
-      cum += (e.lit?.length || 0) * perByte;
-      const y1 = Y(cum);
-      if (y0 - y1 > 0) { ctx.fillStyle = C.g.other; ctx.fillRect(a, y1, w, y0 - y1); }
-      y0 = y1;
-      continue;
-    }
-    cum += e.tokens || 0;
-    const y1 = Y(cum);
-    const h = y0 - y1;
-    if (h <= 0) continue;
-    ctx.fillStyle = C.g[groupOf(e.kind)] || C.g.other;
-    ctx.fillRect(a, y1, w, h);
-    if (h >= 4) { ctx.fillStyle = C.code; ctx.fillRect(a, y1, w, 1); }
-    if (h >= 2) G.hits.push({ x0: a, y0: y1, x1: a + w, y1: y0, ref: `part:${e.h}`, kind: 'part', n, item: e, cached: cum <= cached });
-    if (G.selPart === e.h) { ctx.strokeStyle = C.focus; ctx.lineWidth = 2; ctx.strokeRect(a + 1, y1 + 1, w - 2, Math.max(1, h - 2)); ctx.lineWidth = 1; }
-    y0 = y1;
-  }
-}
-
-function drawFolds(G, l, Y, base) {
-  const { ctx, C, M } = G;
-  for (const f of M.x.folds) {
-    const c = f.cmp;
-    const xa = px(G, f.u0), xb = px(G, f.u1);
-    if (xb < G.plot.x0 - 2 || xa > G.plot.x0 + G.plot.w + 2) continue;
-    const bn = c.before || (c.after ? c.after - 1 : 0), an = c.after || 0;
-    const hb = bn ? Math.max(0, M.calls.num('in', bn)) : 0, ha = an ? Math.max(0, M.calls.num('in', an)) : 0;
-    const edge = c.tight ? C.danger : C.warn;
-    const sel = G.selCmp === c.id;
-    const inferred = c.reason === 'inferred'; // read from two requests, not seen: dashed
-    if (inferred) ctx.setLineDash([4, 3]);
-    if (xb - xa >= 6 && M.x.mode === 'calls') {
-      // every group's band flows from the stack before to the stack after
-      ctx.globalAlpha = 0.5;
-      let cb = 0, ca = 0;
-      for (const g of GROUPS) {
-        const tb = groupTok(M, g, bn), ta = groupTok(M, g, an);
-        if (tb <= 0 && ta <= 0) continue;
-        const yb0 = Y(cb), yb1 = Y(cb + tb), ya0 = Y(ca), ya1 = Y(ca + ta);
-        ctx.fillStyle = C.g[g];
-        ctx.beginPath(); ctx.moveTo(xa, yb0); ctx.lineTo(xa, yb1); ctx.lineTo(xb, ya1); ctx.lineTo(xb, ya0); ctx.closePath(); ctx.fill();
-        cb += tb; ca += ta;
-      }
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = sel ? C.focus : edge;
-      ctx.lineWidth = sel ? 2 : 1.5;
-      ctx.beginPath(); ctx.moveTo(xa, Y(hb)); ctx.lineTo(xb, Y(ha)); ctx.stroke();
-      ctx.lineWidth = 1;
-      if (xb - xa >= 34) {
-        ctx.fillStyle = edge;
-        ctx.font = G.F.meta;
-        ctx.textBaseline = 'bottom';
-        const t = fit(ctx, `${inferred ? 'inferred ' : ''}−${tok(Math.max(0, hb - ha))}`, xb - xa + 40);
-        ctx.fillText(t, xa, Math.min(Y(hb), Y(ha)) - 3);
-      }
-    } else {
-      const x = Math.round((xa + xb) / 2) + 0.5;
-      ctx.strokeStyle = sel ? C.focus : edge;
-      ctx.lineWidth = sel ? 3 : 1;
-      ctx.globalAlpha = sel ? 1 : 0.45;
-      ctx.beginPath(); ctx.moveTo(x, base); ctx.lineTo(x, Y(Math.max(hb, ha)) - 2); ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.lineWidth = 1;
-      ctx.fillStyle = sel ? C.focus : edge;
-      const y = Y(Math.max(hb, ha)) - 3;
-      ctx.beginPath(); ctx.moveTo(x - 5, y - 7); ctx.lineTo(x + 5, y - 7); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
-    }
-    ctx.setLineDash([]);
-    G.hits.push({ x0: Math.min(xa, (xa + xb) / 2 - 5), y0: l.y, x1: Math.max(xb, (xa + xb) / 2 + 5), y1: base, ref: `cmp:${c.id}`, kind: 'cmp', item: c, prio: 1 });
-  }
-}
-const groupTok = (M, g, n) => {
-  if (!n) return 0;
-  if (!M.hasGroups) return g === 'sys' ? Math.max(0, M.calls.num('in', n)) : 0;
-  if (g !== 'other') return Math.max(0, M.calls.group(g, n));
-  let s = 0;
-  for (const x of GROUPS) if (x !== 'other') s += Math.max(0, M.calls.group(x, n));
-  return Math.max(0, M.calls.num('in', n) - s);
-};
-
-/** The calls of one run to draw (its index in the run dict), one a pixel at most. */
-function repsOfRun(G, ix) {
-  const { M } = G;
-  const all = representatives(M.calls, M.x, G.view, G.plot.w);
-  if (ix < 0 || !M.subs.length) return all;
-  // where calls are denser than pixels the representative may be another run's: pick this run's largest in each pixel
-  if (G.view.k >= 1) return all.filter((n) => M.calls.ixOf('run', n) === ix);
-  const out = [];
-  const first = M.x.callAt(G.view.u0), last = Math.min(M.calls.count, M.x.callAt(G.view.u0 + G.plot.w / G.view.k) + 1);
-  let pxl = -Infinity;
-  for (let n = first; n <= last; n++) {
-    if (M.calls.ixOf('run', n) !== ix) continue;
-    const p = Math.floor((M.x.u0(n) - G.view.u0) * G.view.k);
-    if (p !== pxl) { out.push(n); pxl = p; } else if (M.calls.num('in', n) > M.calls.num('in', out[out.length - 1])) out[out.length - 1] = n;
-  }
-  return out;
 }
 
 // ---- a sub-run's lane ------------------------------------------------------------------
@@ -608,6 +360,7 @@ const DIMS = {
   latency: { label: 'Latency', get: (c, n) => c.num('ms', n), part: (c, n) => c.num('ttft', n), fmt: dur },
   cost: { label: 'Cost', get: (c, n) => c.num('cost', n), fmt: (v) => `$${(v / 1e6).toFixed(4)}` },
   cache: { label: 'Cached share', get: (c, n) => { const i = c.num('in', n), k = c.num('cached', n); return i > 0 && k >= 0 ? (k / i) * 1000 : -1; }, fmt: (v) => `${Math.round(v / 10)}%`, max: 1000 },
+  fresh: { label: 'New input', get: (c, n) => { const i = c.num('in', n), k = c.num('cached', n); return k >= 0 ? Math.max(0, i - k) : -1; }, fmt: tok }, // in − cached: sent and billed in full; not known: a grey tick
   held: { label: 'Held', get: (c, n) => c.num('held', n), fmt: dur },
 };
 export const DIM_NAMES = Object.freeze(Object.keys(DIMS));
@@ -757,7 +510,8 @@ function drawUsage(G, l) {
   const max = M.usage.reduce((m, e) => Math.max(m, e.s.used || 0, e.s.size || 0), 1);
   const Y = makeY(G, l, max * 1.04);
   G.Y = (t, lane) => (lane === l ? Y(t) : 0);
-  G.yTicks = niceTicks(max);
+  G.Yl = Y;
+  G.yTicks = ticksOf(G, Y);
   ctx.fillStyle = C.g.sys;
   ctx.globalAlpha = 0.6;
   ctx.beginPath();

@@ -12,7 +12,8 @@ import { lineDiff } from '/vendor/chat/tools.js';
 import { GROUP_TOKENS } from './css.js';
 import { prettyBtn, diffSides } from './text.js';
 import { groupOf } from '../model/index.js';
-import { tok, bytes, dur, usd, pct, kindWords, GROUP_WORDS, short, clock } from '../words.js';
+import { tok, bytes, dur, usd, pct, kindWords, GROUP_WORDS, short, clock, CACHE_WORDS, cacheCause } from '../words.js';
+import { ledgerOf } from '../model/cache.js';
 
 export const TABS_CSS = `
 .wire { flex: 1; min-height: 0; display: flex; gap: 0; }
@@ -36,6 +37,13 @@ export const TABS_CSS = `
 .gb { display: grid; grid-template-columns: 14px minmax(120px, 1fr) 70px 54px 1.2fr; gap: 3px 8px; align-items: center; }
 .gb .bar2 { height: 10px; }
 .resp pre.txt { max-height: 340px; overflow: auto; }
+.cbar { height: 14px; margin: 4px 0 8px; }
+.cbar .cz { background: repeating-linear-gradient(135deg, var(--bx-bg) 0 1.5px, transparent 1.5px 4px), var(--bx-border-strong); }
+.cbar .ms { background: repeating-linear-gradient(45deg, var(--bx-warn) 0 3px, var(--bx-bg) 3px 6px); }
+.cbar .lo { background: repeating-linear-gradient(-45deg, var(--bx-danger) 0 3px, var(--bx-bg) 3px 6px); }
+.cbar .nw { background: var(--bx-accent); }
+.cverd { margin: 6px 0 0; padding: 4px 8px; border-left: 3px solid var(--bx-border-strong); }
+.cverd.miss { border-left-color: var(--bx-warn); } .cverd.break { border-left-color: var(--bx-danger); }
 `;
 
 const row = (k, v) => html`<dt>${k}</dt><dd>${v}</dd>`;
@@ -117,14 +125,11 @@ function versionDiff(I, c) {
   return html`<div style="margin-left:70px">${diffSides(I.api, c.from.h, c.to.h)}</div><div class="dd">${d.lines.map((l) => html`<span class=${l.t === '+' ? 'a' : l.t === '-' ? 'd' : l.t === '@' ? 'h' : ''}>${l.t === '@' ? l.text : `${l.t}${l.text}`}</span>`)}${d.more ? html`<span class="h">… ${d.more} more lines</span>` : nothing}</div>`;
 }
 
-/** Tokens: by group, the largest parts, the cached prefix. */
+/** Tokens: by group, the largest parts, and the prompt cache (cached, new input, what could have been, a break or a miss). */
 export function tokensTab(I) {
   const at = I.att;
   if (!at) return nothing;
   const total = Math.max(1, at.total);
-  const r = I.call.request.recipe;
-  // the first part (not the JSON around it) the cache did not cover
-  const breaker = at.cachedUpTo >= 0 && at.cachedUpTo < r.length ? r.slice(at.cachedUpTo).find((e) => e.h) || null : null;
   return html`<div class="scroll">
     <div class="sec"><h4>The prompt: ${tok(at.total)} tokens, the provider's count</h4>
       <div class="bar2" style="height:14px">${at.groups.map((g) => html`<i style="width:${(g.tokens / total) * 100}%;background:var(${GROUP_TOKENS[g.group]})" title=${`${GROUP_WORDS[g.group]} ${tok(g.tokens)}`}></i>`)}<i style="flex:1;background:var(--bx-border)" title="JSON around the parts"></i></div>
@@ -132,14 +137,44 @@ export function tokensTab(I) {
       <div class="gb">${at.groups.map((g) => html`<i class="sw" style="background:var(${GROUP_TOKENS[g.group]})"></i><span>${GROUP_WORDS[g.group]}</span><span class="num">${tok(g.tokens)}</span><span class="num m">${pct(g.share)}</span>
         <span class="bar2"><i style="width:${g.tokens > 0 ? (g.cached / g.tokens) * 100 : 0}%;background:var(--bx-muted)" title="cached"></i></span>`)}</div>
     </div>
-    <div class="sec"><h4>The cached prefix</h4>
-      ${at.cached === null ? html`<p class="m">Not known: the provider did not say how much it read from its cache.</p>`
-        : html`<p>${tok(at.cached)} of ${tok(at.total)} tokens (${pct(at.cached / total)}) were read from the provider's cache: the request's first ${at.cachedUpTo} entries, up to byte ${at.cachedAt}.</p>
-          ${breaker && breaker.h ? html`<p>The first part after it: <button class="lnk" @click=${() => I.goPart(breaker.h)}>${kindWords(breaker.kind)}, ${I.label(breaker.h)}</button>. A change there or before it makes the provider read everything after it again.</p>` : nothing}
-          ${at.cached === 0 && I.call.n > 1 ? html`<p>Nothing came from the cache: the Diff tab, against the call before, shows the first part that changed (a part's new version near the start of the prompt breaks the cache for everything after it).</p>` : nothing}`}
-    </div>
+    ${cacheSec(I, at, total)}
     <div class="sec"><h4>The largest parts</h4><ul class="dl">${I.attTop.map((p) => html`<li @click=${() => I.goPart(p.h)}><span class="d">${tok(p.tokens)}</span><i class="sw" style="background:var(${GROUP_TOKENS[p.group]})"></i>
       <span>${kindWords(p.kind)}</span><span class="t">${I.label(p.h)}</span><span class="m">${pct(p.share)}${p.cached ? ', cached' : ''}${p.count > 1 ? `, ${p.count} times` : ''}</span></li>`)}</ul></div>
+  </div>`;
+}
+
+/** The prompt cache of the inspected call: the provider's counts, and the verdict against the call before in its conversation (read once, kept by the ledger). */
+function cacheSec(I, at, total) {
+  const n = I.call.n, r = I.call.request.recipe;
+  if (at.cached === null) return html`<div class="sec" data-cache="unknown"><h4>The prompt cache</h4><p class="m">Not known: the provider did not say how much it read from its cache. Nothing here is drawn as zero.</p></div>`;
+  const L = ledgerOf(I.api.dbg);
+  const v = L?.verdicts.get(n) || null;
+  if (!v && L?.readCall && I.cacheAsked !== n) { I.cacheAsked = n; L.read(n).then(() => { if (I.n === n) I.paint(); }); }
+  const fresh = Math.max(0, at.total - at.cached);
+  const missed = v?.kind === 'miss' ? v.missed : 0, lost = v?.kind === 'break' && v.cause !== 'model' ? Math.min(fresh, v.lost) : 0;
+  const w = (t) => `${Math.max(0, (t / total) * 100)}%`;
+  // the first part (not the JSON around it) the cache did not cover
+  const breaker = at.cachedUpTo >= 0 && at.cachedUpTo < r.length ? r.slice(at.cachedUpTo).find((e) => e.h) || null : null;
+  const part = v?.part ? html`<button class="lnk" @click=${() => I.goPart(v.part)}>${kindWords(v.partKind)}, ${I.label(v.part)}</button>` : null;
+  const say = !v ? html`<span class="m bx-working">reading the call before to compare</span>`
+    : v.kind === 'first' ? 'The first call of its conversation: nothing was sent before it.'
+    : v.kind === 'other' ? `A call for something else (${I.call.purpose}): its cache is not judged against a conversation.`
+    : v.kind === 'ok' ? `The provider read about all it could: call ${v.prev} sent the first ${tok(v.could)} tokens unchanged (estimated).`
+    : v.kind === 'miss' ? html`<b>A cache miss.</b> Call ${v.prev} sent the first ${tok(v.could)} tokens unchanged (estimated), but the provider read ${tok(v.cached)}: ${tok(v.missed)} were sent and billed in full again; ${cacheCause(v)}.`
+    : v.kind === 'break' && v.cause === 'model' ? html`<b>A cache break:</b> ${cacheCause(v)}; everything is new input.`
+    : v.kind === 'break' ? html`<b>A cache break</b> at ${part || cacheCause(v)}${v.at >= 0 ? `, entry ${v.at}` : ''}${v.cause === 'compaction' ? ' (a compaction rewrote the prompt)' : ''}: everything after it is new input by necessity; ${tok(v.lost)} tokens call ${v.prev} sent after it were sent again in full.`
+    : v.kind === 'unknown' ? CACHE_WORDS.unknown : '';
+  return html`<div class="sec" data-cache=${v?.kind || 'reading'}><h4>The prompt cache</h4>
+    <div class="bar2 cbar" role="img" aria-label=${`${tok(at.cached)} cached, ${tok(fresh)} new input`}>
+      <i class="cz" style="width:${w(at.cached)}" title=${CACHE_WORDS.cached}></i>${missed ? html`<i class="ms" style="width:${w(missed)}" title=${CACHE_WORDS.missed}></i>` : nothing}${lost ? html`<i class="lo" style="width:${w(lost)}" title="sent again after the break"></i>` : nothing}<i class="nw" style="flex:1" title=${CACHE_WORDS.fresh}></i></div>
+    <dl class="kv">
+      <dt>cached</dt><dd>${tok(at.cached)} of ${tok(at.total)} (${pct(at.cached / total)}), the provider's count: on the parts, the first ${at.cachedUpTo} entries, to byte ${at.cachedAt}</dd>
+      <dt>new input</dt><dd>${tok(fresh)}: sent and billed in full</dd>
+      ${v?.exact && v.prev && v.kind !== 'other' ? html`<dt>could be cached</dt><dd>${tok(v.could)}: what call <button class="lnk" @click=${() => I.api.select(`call:${v.prev}`)}>${v.prev}</button> sent unchanged (estimated)</dd>` : nothing}
+    </dl>
+    <p class="cverd ${v?.kind || ''}">${say}</p>
+    ${breaker && breaker.h && v?.kind !== 'break' && v?.kind !== 'miss' ? html`<p class="m">The first part the cache did not cover: <button class="lnk" @click=${() => I.goPart(breaker.h)}>${kindWords(breaker.kind)}, ${I.label(breaker.h)}</button>. A change there or before it makes the provider read everything after it again.</p>` : nothing}
+    <p class="m">The counts are the provider's and exact; what could have been cached, and where on the parts the cache ends, are the kit's estimate from the parts' tokens.</p>
   </div>`;
 }
 

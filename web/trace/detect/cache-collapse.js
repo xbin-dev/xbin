@@ -17,20 +17,12 @@
  */
 import { T } from './thresholds.js';
 import { dur } from './util.js';
+import { firstChange, cacheVerdict } from '../model/cache.js';
 
 const ok = (v) => typeof v === 'number' && v >= 0;
 
-/** The first recipe entry where two recipes differ: {at, a, b} (entries, or undefined past an end), null when equal. */
-export function firstChange(ra, rb) {
-  const n = Math.max(ra.length, rb.length);
-  for (let i = 0; i < n; i++) {
-    const a = ra[i], b = rb[i];
-    if (!a || !b) return { at: i, a, b };
-    if ('lit' in a || 'lit' in b) { if (a.lit !== b.lit) return { at: i, a, b }; continue; }
-    if (a.h !== b.h || (a.s || 0) !== (b.s || 0) || a.len !== b.len) return { at: i, a, b };
-  }
-  return null;
-}
+/** The first recipe entry where two recipes differ (model/cache.js; re-exported here, where kit revision 2 had it). */
+export { firstChange };
 
 export const cacheCollapse = {
   id: 'cache-collapse',
@@ -56,6 +48,8 @@ export const cacheCollapse = {
       if (gap > t.cacheTtlMs) continue;
       const [a, b] = [await m.call(p), await m.call(n)];
       if (!a || !b) continue;
+      // a break (model/cache.js): the prefix changed inside what the call before sent; unchanged, it is a miss (cache-miss)
+      if (cacheVerdict(a, b, { gap, T: t }).kind !== 'break') continue;
       const ch = firstChange(a.request.recipe, b.request.recipe);
       const was = ch?.a && !('lit' in ch.a) ? ch.a.h : null, now = ch?.b && !('lit' in ch.b) ? ch.b.h : null;
       let what = 'the request\'s envelope (its JSON around the parts)';

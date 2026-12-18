@@ -4749,6 +4749,7 @@
     "tight-compaction",
     "window-unknown",
     "cache-collapse",
+    "cache-miss",
     "big-part",
     "stub-reread",
     "tool-error-repeat",

@@ -134,7 +134,8 @@ import { mountDebugger } from './mount.js';
  * @property {function(string): void} select         select a ref: every view follows
  * @property {function(): (string|null)} selection   the ref selected now
  * @property {function(string, function(*): void): function(): void} on   'select' | 'head' | 'findings' events; returns the unsubscribe
- *                                                   (rev. 2 adds 'index', 'steps', 'analyses', 'search', 'theme')
+ *                                                   (rev. 2 adds 'index', 'steps', 'analyses', 'search', 'theme'; rev. 4 'cache':
+ *                                                   more of the prompt cache's verdicts were read, model/cache.js ledgerOf(dbg))
  * @property {object} [calls]                        (rev. 2) the call index: model/index.js CallIndex
  * @property {object} [steps]                        (rev. 2) the timeline: model/index.js StepIndex
  * @property {object} [parts]                        (rev. 2) the parts read so far: sources/cache.js PartStore

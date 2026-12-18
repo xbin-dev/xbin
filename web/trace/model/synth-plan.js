@@ -10,7 +10,7 @@ import { PLANTED, TEXT, sentence, para, code, testOutput, files } from './synth-
 
 /** The scenarios a trajectory can hold (all by default). */
 export const SCENARIOS = Object.freeze(['loop', 'cut', 'dropInstruction', 'cacheCollapse', 'retryStorm', 'subRuns',
-  'approvalWait', 'stepCap', 'modelSwitch']);
+  'approvalWait', 'stepCap', 'modelSwitch', 'cacheMiss']);
 
 // a 1×1 PNG, as a person's attachment is sent
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -206,6 +206,38 @@ export function play(W) {
     const c = W.calls.at(-1);
     W.planted.push({ scenario: 'stepCap', call: c.n, step: W.steps.filter((s) => s.kind === 'cap').at(-1).seq });
   }
+  if (want.has('cacheMiss')) plantMisses(W);
+}
+
+/**
+ * Cache misses (D366): the prefix the call before sent was unchanged, but
+ * the provider read much less of it. Planted after the story, on calls it
+ * already holds (no step, no call, no draw of the seed is added): the first
+ * turn call more than five minutes after the call before it (an approval's
+ * wait) read nothing — the cache likely expired — and a turn call two
+ * thirds of the way read only its first block. Each recorded with what
+ * could have been cached (the prefix the two calls share) and its cause.
+ */
+function plantMisses(W) {
+  const prev = new Map(), last = new Map();
+  for (const c of W.calls) {
+    if (c.purpose !== 'turn') continue;
+    prev.set(c.n, last.get(c.run) || null);
+    last.set(c.run, c);
+  }
+  const ok = (c) => c.purpose === 'turn' && prev.get(c.n) && !(c.flags & (8 | 32)) && c.status === 'ok' && prev.get(c.n).model === c.model;
+  const gapOf = (c) => c.at - (prev.get(c.n).at + prev.get(c.n).ms);
+  const plant = (c, cause, cached) => {
+    const could = c.usage.cached;
+    c.usage.cached = cached;
+    c.cost = W.costOf(c);
+    W.planted.push({ scenario: 'cacheMiss', cause, call: c.n, prev: prev.get(c.n).n, could, cached, gap: gapOf(c) });
+  };
+  const late = W.calls.find((c) => ok(c) && c.usage.cached >= 8192 && gapOf(c) > 5 * 60 * 1000);
+  if (late) plant(late, 'gap', 0);
+  const from = Math.floor(W.calls.length * 0.66);
+  const mid = W.calls.slice(from).find((c) => ok(c) && c.usage.cached >= 8192 && gapOf(c) < 60 * 1000 && c !== late && !W.planted.some((p) => p.call === c.n || p.call === c.n + 1));
+  if (mid) plant(mid, 'unknown', 1024);
 }
 
 function blobOf(b64) {

@@ -75,8 +75,22 @@ export const T = Object.freeze({
   collapseShare: 0.1,
   /** The prompt kept at least this share of its size (a smaller one is a compaction or another prompt, not a collapse). */
   keptPrompt: 0.8,
-  /** Providers keep a prefix about five minutes: a collapse after a longer pause is the cache expiring, not a change. */
+  /** Providers keep a prefix about five minutes: a collapse after a longer pause is the cache expiring, not a change; a miss after it is said with the gap as its likely cause (the gap, never a provider's rule as fact). */
   cacheTtlMs: 5 * MIN,
+
+  // ---- the prompt cache, call by call: breaks and misses (model/cache.js, cache-miss) ------
+  /** A shortfall under this many tokens is the provider's block size, not a break or a miss: providers cache from about 1,024 tokens on in blocks (OpenAI's 128-token steps, Anthropic's breakpoints); two blocks of slack keep the last message's reminder and a block still being written out of it. */
+  cacheSlack: 2048,
+  /** A miss: the provider read less than the prefix the call before sent unchanged by at least this share of it — a quarter of the cacheable prompt paid in full again is a cost a person sees, block rounding is not. */
+  missShare: 0.25,
+  /** A break: the prefix changed where at least this share of the smaller of the two prompts came after the change — an edit near the end of a long prompt (the last message's reminder) is how a conversation grows, not a break. */
+  breakShare: 0.05,
+  /** Caching off: a conversation whose provider read nothing on at least this share of its calls... */
+  cacheOffShare: 0.9,
+  /** ...and on at least this many (fewer is a short conversation, not a pattern). */
+  cacheOffCalls: 4,
+  /** The calls whose two requests a debugger reads in the background to tell a break from a miss, at most: a provider that never caches makes every call one; past this the index's guess stands, said as one. */
+  cacheReads: 200,
 
   // ---- big-part --------------------------------------------------------------------------
   /** One part this share of a prompt dominates it (the study's). */

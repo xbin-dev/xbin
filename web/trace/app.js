@@ -102,7 +102,7 @@ export class BxTrace extends LitElement {
     this._want = { view, ref: at, range, why, given: !!at };
     const d = this.dbg;
     const paint = () => { this._tick++; };
-    for (const e of ['phase', 'head', 'findings', 'analyses', 'search']) d.on(e, paint);
+    for (const e of ['phase', 'head', 'findings', 'analyses', 'search', 'cache']) d.on(e, paint);
     d.on('index', () => { if (!this._idxPaint) { this._idxPaint = true; requestAnimationFrame(() => { this._idxPaint = false; paint(); }); } });
     d.on('steps', () => { if (!this._stPaint) { this._stPaint = true; requestAnimationFrame(() => { this._stPaint = false; paint(); }); } });
     d.on('select', (ref) => {
@@ -375,7 +375,8 @@ export class BxTrace extends LitElement {
     if (view) { this.show(view.id); e.preventDefault(); return; }
     if (own && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' ', 'PageUp', 'PageDown'].includes(e.key)) return;
     const graph = this._views.get('graph');
-    if (graph && !graph.el.hidden && '+=-_0tl'.includes(e.key) && e.key.length === 1 && graph.handle?.key?.(e)) return; // the graph's zoom and axis, wherever the focus is
+    const vkey = e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown'); // the token axis: taller, shorter
+    if (graph && !graph.el.hidden && (('+=-_0tlh'.includes(e.key) && e.key.length === 1) || vkey) && graph.handle?.key?.(e)) return; // the graph's zoom and axes, wherever the focus is
     switch (e.key) {
       case 'ArrowRight': return go(navTarget(d, e.shiftKey ? 'turn' : 'call', 1, { anyRun: e.altKey }));
       case 'ArrowLeft': return go(navTarget(d, e.shiftKey ? 'turn' : 'call', -1, { anyRun: e.altKey }));
@@ -408,8 +409,9 @@ export class BxTrace extends LitElement {
       <div class="body">
         ${this._prefs.treeOff ? nothing : html`<aside class="tree" style="width:${treeW}px" aria-label="Runs and sessions">${treeView(this)}</aside>`}
         ${this._pane('main', shown)}
-        <div class="split" role="separator" aria-orientation="vertical" aria-label="Resize the panes" tabindex="0"
-          @pointerdown=${(e) => this._drag(e)} @keydown=${(e) => this._splitKey(e)} @dblclick=${() => this._setSide(null)}></div>
+        <div class="split" role="separator" aria-orientation=${this._narrow() ? 'horizontal' : 'vertical'} aria-label="Resize the panes" tabindex="0"
+          title=${this._narrow() ? 'Drag to give the graph more or less height (↑ ↓; a double-click resets)' : 'Drag to resize the panes (← →; a double-click resets)'}
+          @pointerdown=${(e) => this._drag(e)} @keydown=${(e) => this._splitKey(e)} @dblclick=${() => (this._narrow() ? this._setSideH(null) : this._setSide(null))}></div>
         ${this._pane('side', shown, sideW)}
       </div>
       ${statusLine(this)}
@@ -424,7 +426,8 @@ export class BxTrace extends LitElement {
     const active = this._active(pane);
     const n = this.dbg.findings;
     const worst = n.some((f) => f.severity === 'bad') ? 'bad' : n.some((f) => f.severity === 'warn') ? 'warn' : '';
-    return html`<section class="pane ${pane}" style=${width ? `width:${width}px` : ''} aria-label=${pane === 'main' ? 'Views' : 'Details'}>
+    const sideH = pane === 'side' && this._prefs.sideH ? `;--side-h:${this._prefs.sideH * 100}%` : '';
+    return html`<section class="pane ${pane}" style=${width ? `width:${width}px${sideH}` : ''} aria-label=${pane === 'main' ? 'Views' : 'Details'}>
       <div class="tabs" role="tablist">
         ${views.map((v) => html`<button class="tab" role="tab" aria-selected=${v.id === active ? 'true' : 'false'} data-view=${v.id}
             title=${`${v.title}${v.key ? ` (${v.key})` : ''}`} @click=${() => this.show(v.id)}
@@ -442,9 +445,29 @@ export class BxTrace extends LitElement {
   }
 
   _setSide(w) { this._prefs = { ...this._prefs, side: w || undefined }; savePrefs(this._prefs); this._tick++; }
+  /** The stacked layout (under 1000 px, as on a phone): the side pane's share of the height, kept per viewer like the other sizes. */
+  _narrow() { return (this.clientWidth || 1600) < 1000; }
+  _setSideH(f) { this._prefs = { ...this._prefs, sideH: f ? Math.round(f * 1000) / 1000 : undefined }; savePrefs(this._prefs); this._tick++; }
+  _dragH(e) {
+    const side = this.renderRoot.querySelector('.pane.side'), body = this.renderRoot.querySelector('.body');
+    if (!side || !body) return;
+    e.preventDefault();
+    const box = body.getBoundingClientRect();
+    const target = e.currentTarget;
+    target.setPointerCapture?.(e.pointerId);
+    const frac = (ev) => Math.max(0.15, Math.min(0.85, (box.bottom - ev.clientY) / Math.max(1, box.height)));
+    const move = (ev) => { side.style.setProperty('--side-h', `${frac(ev) * 100}%`); };
+    const up = (ev) => {
+      target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up); target.removeEventListener('pointercancel', up);
+      this._setSideH(frac(ev));
+    };
+    target.addEventListener('pointermove', move); target.addEventListener('pointerup', up); target.addEventListener('pointercancel', up);
+  }
   _drag(e) {
+    if (e.button !== 0) return;
+    if (this._narrow()) { this._dragH(e); return; }
     const side = this.renderRoot.querySelector('.pane.side');
-    if (!side || e.button !== 0) return;
+    if (!side) return;
     e.preventDefault();
     const x0 = e.clientX, w0 = side.getBoundingClientRect().width;
     const target = e.currentTarget;
@@ -459,6 +482,11 @@ export class BxTrace extends LitElement {
   _splitKey(e) {
     const side = this.renderRoot.querySelector('.pane.side');
     if (!side) return;
+    if (this._narrow()) {
+      const f = this._prefs.sideH || 0.46;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { this._setSideH(Math.max(0.15, Math.min(0.85, f + (e.key === 'ArrowUp' ? 0.05 : -0.05)))); e.preventDefault(); e.stopPropagation(); }
+      return;
+    }
     const w = side.getBoundingClientRect().width;
     if (e.key === 'ArrowLeft') { this._setSide(Math.round(Math.min(this.clientWidth - 420, w + 40))); e.preventDefault(); e.stopPropagation(); }
     if (e.key === 'ArrowRight') { this._setSide(Math.round(Math.max(320, w - 40))); e.preventDefault(); e.stopPropagation(); }

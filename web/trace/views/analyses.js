@@ -14,6 +14,14 @@
  * starts; a running one shows what it is doing and what it spent, under the
  * one working mark, with Stop (a source with stopAnalysis); the kit's own
  * findings go with a start as hints (store.js hintsOf).
+ *
+ * Rev. 4: the element a Why is about is shown under "About …" — in the ask
+ * form before asking and in a Why's detail beside its answer: a message's
+ * or the reasoning's text, a tool call (its name and arguments) and its
+ * result, a part's selected range, a call's answer — a few lines with Show
+ * all, in the kit's text block, read lazily from the source ("not kept"
+ * when it can't be read). A failed or stopped analysis says so once, in its
+ * detail, with Ask again.
  */
 import { html, svg, render, nothing } from '/vendor/lit-all.min.js';
 import { styleTag } from './css.js';
@@ -54,7 +62,13 @@ const CSS = `
 .budget.big { color: var(--bx-warn); }
 .state { display: flex; gap: 8px; align-items: center; }
 .state .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.det .err { white-space: pre-wrap; }
+.det .err { white-space: pre-wrap; margin: 0; }
+.el { display: flex; flex-direction: column; gap: 4px; }
+.el .eh { display: flex; gap: 8px; align-items: baseline; }
+.el pre.txt { max-height: 9.5em; overflow: hidden; position: relative; }
+.el pre.txt.all { max-height: 50vh; overflow: auto; }
+.el .eh .lnk { margin-left: auto; }
+.again { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 `;
 const PHASE_TOKEN = { explore: '--bx-term-blue', implement: '--bx-term-green', verify: '--bx-term-cyan', detour: '--bx-term-yellow', stuck: '--bx-term-red', recover: '--bx-term-magenta', wait: '--bx-subtle' };
 const REFUSED = {
@@ -77,6 +91,8 @@ export function mount(el, api) {
   const v = root.querySelector('.v');
   const d = api.dbg;
   const S = { open: '', model: '', question: '', target: null, busy: '', busyId: '', state: '', progress: '', used: null, budget: null, err: '' };
+  const all = new Set(); // element blocks shown whole (Show all), by key
+  const calls = new Map(); // n → a call read whole for its answer (null: not kept), or a promise
   const followed = new Set(); // running analyses this view polls (one it started, or one found running)
   let raf = 0;
   const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; paint(); }); };
@@ -105,6 +121,92 @@ export function mount(el, api) {
     return w.join(', ');
   };
 
+  // ---- the element a Why is about: its text, read lazily ----
+  const LINES = 6; // the lines a block shows before Show all
+  const FIRST = 4000; // units of a part read first; Show all reads the rest
+  /** A part's text as far as it is read, asking for more when it wants more: a string, null while it is read, false when the source does not keep it. */
+  function partText(h, want = FIRST) {
+    const m = api.parts.meta(h);
+    if (m === undefined) { api.parts.ensure([h]).then(later); return null; }
+    if (m === null) return false;
+    const t = api.parts.text(h);
+    if (!api.parts.done(h) && t.length < Math.min(want, m.units ?? want)) { api.parts.more(h, want).then(later, later); return t || null; }
+    return t;
+  }
+  /** A call read whole (its answer), kept: the call, null while it is read, false when it can't be. */
+  function callOf(n) {
+    const c = calls.get(n);
+    if (c !== undefined) return c && typeof c.then === 'function' ? null : c;
+    calls.set(n, api.whole(n).then((x) => { calls.set(n, x); later(); }, () => { calls.set(n, false); later(); }));
+    return null;
+  }
+  /** The blocks that show a target's element: [{key, label, text (null reading, false not kept), mark?: [a, b], whole?: h}]. */
+  function blocksOf(t) {
+    if (!t) return [];
+    const out = [];
+    const part = (key, label, h, range) => {
+      const whole = all.has(key);
+      const text = partText(h, whole ? Infinity : range ? Math.max(FIRST, range[1] + 200) : FIRST);
+      out.push({ key, label, h, text: typeof text === 'string' && range && !whole ? text.slice(range[0], range[1]) : text, mark: whole && range ? range : null, range });
+    };
+    if (t.part) {
+      const m = api.parts.meta(t.part);
+      const what = m ? kindWords(m.kind) : 'the part';
+      part(`p:${t.part}`, t.start !== undefined ? `${what}, the words asked about (units ${t.start}–${t.end})` : what, t.part, t.start !== undefined ? [t.start, t.end] : null);
+    } else if (t.tool) {
+      const s = api.steps.tools.get(t.tool);
+      if (!s) out.push({ key: `t:${t.tool}`, label: `tool call ${t.tool}`, text: false });
+      else {
+        out.push({ key: `t:${t.tool}`, label: `tool call: ${s.name}`, text: prettyArgs(s.argsPreview) });
+        if (s.result) part(`r:${t.tool}`, 'its result', s.result);
+        else out.push({ key: `r:${t.tool}`, label: 'its result', text: s.status === 'running' ? 'still running' : 'none' });
+      }
+    } else if (t.msg) {
+      const st = api.steps.list.find((x) => (x.kind === 'msg' || x.kind === 'steer') && x.msg === t.msg);
+      if (st?.part) part(`m:${t.msg}`, st.role === 'user' || st.kind === 'steer' ? 'the person\'s message' : st.role === 'thought' ? 'the agent\'s thought' : 'the agent\'s message', st.part);
+      else out.push({ key: `m:${t.msg}`, label: `message ${t.msg}`, text: false });
+    } else if (t.call) {
+      const c = callOf(t.call);
+      if (!c) out.push({ key: `c:${t.call}`, label: 'its answer', text: c });
+      else {
+        const r = c.response || {};
+        if (r.reasoning && api.parts.meta(r.reasoning)?.kind === 'reasoning.opaque') out.push({ key: `cr:${t.call}`, label: 'its reasoning', text: false, opaque: true });
+        else if (r.reasoning) part(`cr:${t.call}`, 'its reasoning', r.reasoning);
+        if (r.part) part(`ca:${t.call}`, 'its answer', r.part);
+        for (const id of (r.toolCalls || []).slice(0, 4)) {
+          const s = api.steps.tools.get(id);
+          out.push({ key: `ct:${id}`, label: `the tool call it asked for: ${s ? s.name : id}`, text: s ? prettyArgs(s.argsPreview) : false });
+        }
+        if (!r.reasoning && !r.part && !(r.toolCalls || []).length) out.push({ key: `c:${t.call}`, label: 'its answer', text: false });
+      }
+    }
+    return out;
+  }
+  const prettyArgs = (a) => { if (!a) return ''; try { return JSON.stringify(JSON.parse(a), null, 2); } catch { return a; } };
+  /** The element, under "About …": a few lines each, Show all; "not kept" when the source can't say. */
+  function elementView(t, where) {
+    const blocks = blocksOf(t);
+    if (!blocks.length) return nothing;
+    return html`<div class="el" data-el=${where}>${blocks.map((b) => {
+      const key = `${where}:${b.key}`, whole = all.has(b.key);
+      const long = typeof b.text === 'string' && (b.text.split('\n').length > LINES || b.text.length > LINES * 90 || (b.range && !whole));
+      const body = b.text === null ? html`<span class="m bx-working">reading</span>`
+        : b.opaque ? html`<span class="m">opaque: the provider sent it encrypted, its words are not known</span>`
+        : b.text === false ? html`<span class="m">not kept: the source does not hold it</span>`
+        : b.mark ? html`${b.text.slice(0, b.mark[0])}<mark>${b.text.slice(b.mark[0], b.mark[1])}</mark>${b.text.slice(b.mark[1])}` : b.text || html`<span class="m">empty</span>`;
+      return html`<div class="eh"><span class="m">${b.label}</span>${long || whole ? html`<button class="lnk" data-key=${key} @click=${() => { if (whole) all.delete(b.key); else all.add(b.key); later(); }}>${whole ? 'Show less' : b.range ? 'Show the whole part' : 'Show all'}</button>` : nothing}</div>
+        <pre class="txt ${whole ? 'all' : ''}" data-block=${b.key}>${body}</pre>`;
+    })}</div>`;
+  }
+
+  /** Ask again: the same question about the same element (a failed or stopped one). */
+  function again(a) {
+    if (a.kind === 'overview') { start('overview'); return; }
+    S.question = a.question || '';
+    S.target = a.target || null;
+    start('why');
+  }
+
   async function start(kind) {
     const target = kind === 'overview' ? {} : targetNow();
     const req = { kind, target };
@@ -117,7 +219,7 @@ export function mount(el, api) {
       if (a) {
         S.open = a.id;
         if (a.status === 'done' && kind === 'why') { S.question = ''; S.target = null; }
-        if (a.status === 'error' || a.status === 'stopped') S.err = `${kind === 'overview' ? 'The overview' : 'The answer'} ${a.status === 'stopped' ? 'was stopped' : 'failed'}: ${a.error || 'the analyst wrote nothing'}`;
+        // failed or stopped: said once, in its detail (opened above), with Ask again
       }
     } catch (e) {
       S.err = refusedWords(e);
@@ -175,11 +277,15 @@ export function mount(el, api) {
     if (!a) return nothing;
     const meta = html`<div class="m">${a.model}, asked by ${a.by || 'someone'} ${a.at ? `on ${stamp(a.at)}` : ''}, took ${dur(a.ms)}${a.used ? `, ${usedWords(a.used)}` : ''}${a.cost != null ? `, ${usd(a.cost)}` : ''}${a.rounds > 1 ? ', after one repair round' : ''}</div>`;
     const live = a.status === 'running' || a.status === 'queued';
+    const about = a.kind === 'why' ? html`<div class="m">About ${targetWords(a.target)}.</div>${elementView(a.target, 'detail')}` : nothing;
     if (a.status !== 'done') {
       const words = { running: 'running', queued: 'waiting to start', error: 'failed', stopped: 'stopped' }[a.status] || a.status;
-      return html`<div class="det"><h3>${a.kind === 'overview' ? 'Overview' : 'Why'}: ${words}</h3>${meta}
+      const ended = a.status === 'error' || a.status === 'stopped';
+      return html`<div class="det" data-status=${a.status}><h3>${a.kind === 'overview' ? 'Overview' : a.question || 'Why'} <span class="chip ${ended ? 'bad' : ''}">${words}</span></h3>${meta}${about}
         ${live && a.id !== S.busyId ? html`<div class="state bx-working"><span class="grow">${a.progress || 'reading the trajectory'}</span>${typeof d.src.stopAnalysis === 'function' ? html`<button class="ib" @click=${() => stop(a.id)}>Stop</button>` : nothing}</div>` : nothing}
-        ${a.error ? html`<div class="err" role="alert">${a.status === 'error' ? 'Why it failed: ' : ''}${a.error}</div>` : nothing}</div>`;
+        ${ended ? html`<div class="err" role="alert">${a.error || (a.status === 'stopped' ? 'It was stopped before it answered.' : 'It ended without an answer.')}</div>
+          <div class="again"><button class="ib primary" ?disabled=${!api.head?.caps?.analyse || !!S.busy} @click=${() => again(a)}>${a.kind === 'overview' ? 'Summarise again' : 'Ask again'}</button>
+            <span class="m">${a.kind === 'overview' ? 'A new overview' : 'The same question about the same element'}, on your quota.</span></div>` : nothing}</div>`;
     }
     if (a.overview) {
       const ov = a.overview;
@@ -193,7 +299,7 @@ export function mount(el, api) {
     }
     if (a.answer) {
       const call = a.target?.call;
-      return html`<div class="det"><h3>${a.question || 'Why'}</h3>${meta}<div class="m">About ${targetWords(a.target)}.</div>
+      return html`<div class="det"><h3>${a.question || 'Why'}</h3>${meta}${about}
         ${a.answer.claims.map((c) => html`<div class="it ${c.supported ? '' : 'no'}"><span>${c.text}${c.supported ? nothing : html` <span class="chip bad">not supported by the request</span>`}</span>
           <div class="cites">${c.cites.map((x) => citeView(x, call))}</div></div>`)}
         ${rejected(a)}</div>`;
@@ -227,6 +333,7 @@ export function mount(el, api) {
           @input=${(e) => { S.question = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) start('why'); }}></textarea>
         <div class="row"><span class="m">About ${targetWords(t)}</span>${S.target ? html`<button class="lnk" @click=${() => { S.target = null; later(); }}>use the selection instead</button>` : nothing}
           <span style="flex:1"></span><button class="ib" ?disabled=${!can || !!S.busy} @click=${() => start('why')}>Ask why</button></div>
+        ${elementView(t, 'ask')}
         ${can && offer ? html`<div class="budget ${big ? 'big' : ''}">Summarising ${big ? 'this long trajectory' : 'it'}: ${budgetWords(offer.overview)}. Asking why: ${budgetWords(offer.why)}. On your quota.</div>` : nothing}
         ${!can && h ? html`<div class="m">${h.source === 'acp' ? 'Nothing to analyse: no request of this trajectory was seen.' : api.host?.id === 'xbind' ? 'An analysis can\'t be started here now: this workspace runs one on its LLM connector, with xbin Agent, and one of them isn\'t available to you.' : 'You may read this trajectory, but starting an analysis is a participant\'s.'}</div>` : nothing}
       </div>
@@ -254,7 +361,9 @@ export function mount(el, api) {
       flush();
       const a = S.open ? d.analysis.get(S.open) : null;
       const cites = (l) => (l || []).map((c) => ({ ok: !!c.ok, fixed: !!c.fixed, part: c.part, start: c.start, end: c.end }));
+      const els = (where) => [...root.querySelectorAll(`[data-el=${where}] pre[data-block]`)].map((x) => ({ block: x.dataset.block, text: x.textContent }));
       return { open: S.open, list: d.analyses.length, busy: S.busy, busyId: S.busyId, err: S.err, progress: S.progress, offer: d.offer ? { models: d.offer.models, model: d.offer.model, overview: d.offer.overview } : null,
+        element: { ask: els('ask'), detail: els('detail') },
         statuses: d.analyses.map((x) => x.status),
         detail: a ? { status: a.status, kind: a.kind, rounds: a.rounds, rejected: (a.rejected || []).length, error: a.error || '',
           claims: (a.answer?.claims || []).map((c) => ({ supported: !!c.supported, cites: cites(c.cites) })),

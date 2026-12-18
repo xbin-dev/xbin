@@ -63,5 +63,15 @@
  *      the Analyses view reads AnalysesPage.offer (the models an analysis may
  *      use, its budgets), hands the browser's findings as AnalyseReq.findings,
  *      shows AnalysisSummary.progress and .used while one runs, stops one
+ *   4  the prompt cache, call by call (D366): model/cache.js (CacheLedger,
+ *      cacheVerdict, ledgerOf, firstChange — detect/cache-collapse.js still
+ *      re-exports it — cumTokens, entryAt, CACHE_KINDS, CACHE_PURPOSES), the
+ *      detector detect/cache-miss.js (cacheMiss, in DETECTORS as
+ *      `cache-miss`), its numbers in detect/thresholds.js (cacheSlack,
+ *      missShare, breakShare, cacheOffShare, cacheOffCalls, cacheReads),
+ *      words.js CACHE_WORDS and cacheCause, the ViewApi event 'cache'; the
+ *      graph draws the cache over every column and its token axis has a
+ *      scale of its own (views/graph-main.js, split from graph-draw.js);
+ *      the Analyses view shows the element a Why is about
  */
-export const TRACE = 3;
+export const TRACE = 4;
