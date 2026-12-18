@@ -91,6 +91,10 @@ func (x *agentExit) readStderr(log func(string)) {
 		for _, c := range b {
 			if c != '\n' {
 				line = append(line, c)
+				if len(line) >= stderrLineMax { // an endless line: logged in pieces, never held whole
+					log(string(line))
+					line = line[:0]
+				}
 				continue
 			}
 			if s := strings.TrimRight(string(line), "\r"); s != "" {
@@ -118,6 +122,11 @@ func (x *agentExit) readStderr(log func(string)) {
 		log(s)
 	}
 }
+
+// stderrLineMax bounds a line of a session's stderr as xbind holds it: the
+// process is the sandbox's, and one that writes without ever ending a line
+// must not grow xbind's memory with it. A longer line is logged in pieces.
+const stderrLineMax = 16 << 10
 
 // atStderrRead (tests) is told a session's stderr reader is about to read
 // its first bytes.
