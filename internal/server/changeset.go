@@ -564,6 +564,10 @@ func (s *Server) apiChangeSetApprove(w http.ResponseWriter, r *http.Request) {
 // person gave for each line that disables or deletes a tile (checked
 // before: dangerApprove; the route checks a delete's once more).
 func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs *delegation.ChangeSet, chosen []int, confirm map[int]string) {
+	if s.LayoutApplyEnded != nil {
+		// at every exit: its lines on the approver's own screens count from its end; began is taken here, as a deferred call's arguments are (obs/layoutwrite.go, D363)
+		defer s.LayoutApplyEnded(approver, time.Now())
+	}
 	// its own lines: the store's copy changes when the results are written, not line by line under its readers
 	cs.Items = slices.Clone(cs.Items)
 	failed, problems, applied := false, 0, 0

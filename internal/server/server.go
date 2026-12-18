@@ -104,6 +104,11 @@ type Server struct {
 	// ChangeSets previews admin change-set operations (changeset.go: the
 	// broker's); nil = change sets can't be proposed.
 	ChangeSets ChangePreviewer
+	// LayoutApplyEnded, if set, is told when a change set's apply ends,
+	// whichever way, with its approver and when it began: the lines it
+	// wrote to the approver's own layout count from that end (internal/obs
+	// layoutwrite.go, D363). nil: nobody is told.
+	LayoutApplyEnded func(approver auth.Principal, began time.Time)
 	// PeopleChanged, if set, is what an access change made here ends with
 	// (the broker's usersEvent): who gets a workspace agent is access
 	// (agentwho.go).

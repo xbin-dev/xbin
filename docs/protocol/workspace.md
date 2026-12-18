@@ -38,7 +38,9 @@ DELETE /prefs/<key>               remove it
                                    clients; an optional request header
                                    `X-Prefs-Writer: <id>` (≤64 chars) is
                                    echoed in it as data.writer, so a client
-                                   can skip its own writes. Two keys of the
+                                   can skip its own writes; on a read of
+                                   the shell's `layout` it names the reader
+                                   (§Screens a plan writes). Two keys of the
                                    shell's own bucket are the person's
                                    appearance (D184), which xbind reads into
                                    every document it serves them:
@@ -271,30 +273,56 @@ through `PUT /screens/org` (with the `rev` the line was described at) or
 that has not reloaded yet saves its whole stale layout, which would undo
 the line. So xbind remembers each line it applied (in memory: at most 32 a
 person, 24 h each; a restart forgets them) and looks at every
-`PUT /prefs/layout` of that person's own bucket while they have any. On a
-PUT by writer `w` (`X-Prefs-Writer`), for the screen a line changed:
+`PUT /prefs/layout` of that person's own bucket while they have any.
 
-1. no writer id, or `w` has seen the line → the body stands (a body
-   without the screen: the person closed it; the line is forgotten);
-2. the body's screen is exactly what it was before the line (as JSON
-   values) → stale: the line's result is put in its place;
-3. it has the result's mode and the same tiles in the same order → `w`
-   has seen it; the body stands;
-4. the body lacks the screen: the line made it → stale, it is added; the
-   line changed one → the person closed it, the line is forgotten;
-5. otherwise, within 30 s of the apply → a save already on its way: the
-   result in its place, with any tile the body's screen has that neither
-   the before nor the result has (a tile just opened there); later → the
-   person's edit stands, and `w` has seen it.
+Who has seen a line is decided by **reads**, never by what a save holds. A
+`GET /prefs` or `GET /prefs/layout` of the person's own bucket by their own
+session (not a tile's, their agent's, a terminal's, the owner token's as a
+bearer, a view-as or a preview) is noted on every line they have: by its
+`X-Prefs-Writer` when the read carries one — that client exactly, so send
+the **same id on the layout's read as on its write** — else by its login
+(a browser login: every tab of it; the app: its enrolled device; a login
+with the owner token, and `--no-auth`: the person). A line keeps its 16
+newest readers; one dropped counts as not having read it. A save by writer
+`w` under login `k` **has seen** a line when `w` read the layout since, or
+when `k` did and the plan's apply ended more than 5 s before the save (a
+login's read says that some tab of it reloaded, not which: in those first
+seconds an older shell's save already on its way is not excused by
+another tab's read). Times are from the end of the plan's whole apply, not
+of the line: the page that pressed Apply acts once Apply answered.
 
-When xbind changed a body it stores the merged layout and publishes the
-event with no writer id (the tab that wrote reloads too). Nothing else about
-`PUT /prefs/<key>` changes: no other key, no tile's bucket, no other
-person's. So: a client that writes without `X-Prefs-Writer` must read the
-layout just before it writes (as the app does); a client with one keeps
-reloading on a `prefs` event whose writer is not its own (every shell since
-v0.3.62 does), and an edit it makes to a screen within 30 s of a line on it
-may be put back to the line's result (rule 5).
+On a PUT, per line, oldest first, for the body's screen of the line's id:
+
+1. the client has seen the line → the body stands (a body without the
+   screen: the person closed it; the line is forgotten);
+2. it has not, and the body lacks the screen: the line made it → it is
+   added; the line changed one → the person closed it, the line is
+   forgotten;
+3. it has not, and the body's screen is exactly what it was before the
+   line (as JSON values) → the line's result is put in its place;
+4. it has not, and the screen differs from that: within 60 s → a save
+   already on its way: the result in its place, with any tile the body's
+   screen has that neither the before nor the result has (a tile just
+   opened there); later → the person's own edit stands, and that client
+   has seen the line from then on (its writer id, or its login when it
+   sent none).
+
+A body xbind did not change is stored byte for byte and its `prefs` event
+carries the writer as ever. A body xbind changed is stored merged and its
+event carries **no writer id**, so the tab that wrote it reloads too.
+Nothing else about `PUT /prefs/<key>` changes: no other key, no tile's
+bucket, no other person's.
+
+So: reload the layout on a `prefs` event whose writer is not your own, as
+every shell since v0.3.62 does, and send your writer id on that read as on
+your writes — then every save after it stands. A client that sends none is
+known by its login (the app: by its device): once any tab of that login
+has read the layout, the login's saves stand from 5 s after the apply's
+end; one in those seconds is judged as not having seen the line. A client
+that has not read since the line: a save without a screen the line made
+gets it back; one with the screen as it was before gets the line's
+result; any other change to it within 60 s gets the result plus the tiles
+it opened, and a later one stands.
 
 
 ## Branding, native runtime, workspace settings, chrome, defaults

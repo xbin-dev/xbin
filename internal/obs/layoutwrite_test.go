@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +15,8 @@ import (
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/prefsfile"
 	"github.com/xbin-dev/xbin/internal/screenlayout"
+	"github.com/xbin-dev/xbin/internal/server"
+	"github.com/xbin-dev/xbin/internal/users"
 )
 
 var alice = auth.Principal{UserID: "alice", Via: "session"}
@@ -20,6 +25,8 @@ const (
 	scrBefore = `{"id":"s","name":"Home","mode":"tiled","tiles":[{"path":"a","x":0,"y":0,"w":576,"h":384}],"arrange":{"tiling":{"leaf":"a"}}}`
 	scrAfter  = `{"id":"s","name":"Home","mode":"tiled","tiles":[{"path":"a","x":0,"y":0,"w":576,"h":384},{"path":"b","x":576,"y":0,"w":576,"h":384}],"arrange":{"tiling":{"split":"row","ratio":0.5,"a":{"leaf":"a"},"b":{"leaf":"b"}}}}`
 	scrOther  = `{"id":"o","name":"Other","tiles":[]}`
+	scrOpened = `{"id":"s","name":"Home","mode":"tiled","tiles":[{"path":"a","x":0,"y":0,"w":576,"h":384},{"path":"c","x":0,"y":384,"w":576,"h":384}],"arrange":{"tiling":{"split":"col","ratio":0.5,"a":{"leaf":"a"},"b":{"leaf":"c"}}}}`
+	scrNew    = `{"id":"n","name":"Sales","mode":"tiled","tiles":[{"path":"x","x":0,"y":0,"w":576,"h":384}],"arrange":{"tiling":{"leaf":"x"}}}`
 )
 
 func layoutOf(screens ...string) string {
@@ -87,90 +94,343 @@ func mendPlane(t *testing.T) (*Plane, *clock) {
 	return o, c
 }
 
-// The stale-save rule (D363), one rule a row: who wrote, what the body
-// holds, when.
+// alice's own clients: two browser logins (every tab of one shares it) and
+// the app on her enrolled phone.
+var (
+	login1 = auth.Principal{UserID: "alice", Via: "session", Gen: "s.login1"}
+	login2 = auth.Principal{UserID: "alice", Via: "session", Gen: "s.login2"}
+	phone  = auth.Principal{UserID: "alice", Via: "device", DeviceID: "phone", Gen: "s.app1"}
+	// the app on that phone, signed in afresh: another session, the same device
+	phoneAgain = auth.Principal{UserID: "alice", Via: "device", DeviceID: "phone", Gen: "s.app2"}
+)
+
+// The lines of the rule's cases: one adds tile b to Home (s), one makes the
+// screen Sales (n).
+var (
+	addsB  = [2]string{scrBefore, scrAfter}
+	makesN = [2]string{"", scrNew}
+)
+
+// what the cases' tabs save: Home as before the line, and as before with a
+// tile c opened on it (the older shell's D281 save of a plan's new tile)
+var (
+	homeBefore = layoutOf(scrBefore, scrOther)
+	homeOpened = layoutOf(scrOpened, scrOther)
+)
+
+// withOpened: the line's result with the tile the save opened (KeepOpened).
+const withOpened = "the result and c"
+
+// a step of a case, at a time since the lines were applied
+type step struct {
+	at     time.Duration
+	act    string // "end" the plan's apply ends; "read" GET /prefs/layout; "save" PUT /prefs/layout
+	who    auth.Principal
+	writer string // X-Prefs-Writer
+	body   string // a save's
+	mended bool   // a save xbind changed
+}
+
+func ended(at time.Duration) step { return step{at: at, act: "end"} }
+func reads(at time.Duration, who auth.Principal, writer string) step {
+	return step{at: at, act: "read", who: who, writer: writer}
+}
+func stands(at time.Duration, who auth.Principal, writer, body string) step {
+	return step{at: at, act: "save", who: who, writer: writer, body: body}
+}
+func mended(at time.Duration, who auth.Principal, writer, body string) step {
+	return step{at: at, act: "save", who: who, writer: writer, body: body, mended: true}
+}
+
+// The stale-save rule (D363), a row for what a person did: the lines, then
+// what the clients did when, then Home (s) and Sales (n) as stored.
 func TestLayoutStaleSaveRules(t *testing.T) {
-	type put struct {
-		writer, body string
-		after        time.Duration // since the line was applied
-	}
+	const s = time.Second
 	for _, c := range []struct {
-		name    string
-		before  string // "" the line made the screen
-		puts    []put  // earlier saves, then the one judged
-		want    string // the screen "s" stored after the last put ("" absent)
-		mended  bool   // the last put's body was changed
-		openNew bool   // the last stored layout keeps a tile only the body had
+		name        string
+		lines       [][2]string
+		steps       []step
+		home, sales string // the stored s and n ("" absent; withOpened)
+		forgotten   bool   // alice has no line left
 	}{
-		{name: "1 no writer id: the app's body stands", before: scrBefore,
-			puts: []put{{"", layoutOf(scrBefore, scrOther), 0}}, want: scrBefore},
-		{name: "1 a writer that has seen it", before: scrBefore,
-			puts: []put{{"tab1", layoutOf(`{"id":"s","name":"Home","mode":"tiled","tiles":[{"path":"a","x":0,"y":0,"w":576,"h":384},{"path":"b","x":0,"y":0,"w":9,"h":9}]}`), 0},
-				{"tab1", layoutOf(scrBefore), time.Minute}}, want: scrBefore},
-		{name: "1 no writer id, the screen closed: forgotten", before: scrBefore,
-			puts: []put{{"", layoutOf(scrOther), 0}, {"tab1", layoutOf(scrBefore), 0}}, want: scrBefore},
-		{name: "2 exactly what was before: stale", before: scrBefore,
-			puts: []put{{"tab1", layoutOf(scrOther, scrBefore), 5 * time.Hour}}, want: scrAfter, mended: true},
-		{name: "2 before, keys in another order", before: scrBefore,
-			puts: []put{{"tab1", layoutOf(`{"tiles":[{"h":384,"w":576,"y":0,"x":0,"path":"a"}],"arrange":{"tiling":{"leaf":"a"}},"mode":"tiled","name":"Home","id":"s"}`), 0}}, want: scrAfter, mended: true},
-		{name: "3 the result's mode and tiles: seen, stands", before: scrBefore,
-			puts: []put{{"tab1", layoutOf(`{"id":"s","name":"Renamed","mode":"tiled","tiles":[{"path":"a"},{"path":"b"}]}`), 0}},
-			want: `{"id":"s","name":"Renamed","mode":"tiled","tiles":[{"path":"a"},{"path":"b"}]}`},
-		{name: "4 the line made it, the body lacks it: added", before: "",
-			puts: []put{{"tab1", layoutOf(scrOther), time.Hour}}, want: scrAfter, mended: true},
-		{name: "4 the line changed it, the body lacks it: closed, forgotten", before: scrBefore,
-			puts: []put{{"tab1", layoutOf(scrOther), 0}, {"tab2", layoutOf(scrBefore), 0}}, want: scrBefore},
-		{name: "5 differs from both, on its way: the result, and the tile it opened", before: scrBefore,
-			puts:   []put{{"tab1", layoutOf(`{"id":"s","name":"Home","mode":"tiled","tiles":[{"path":"a","x":0,"y":0,"w":576,"h":384},{"path":"c","x":0,"y":384,"w":576,"h":384}],"arrange":{"tiling":{"split":"col","ratio":0.5,"a":{"leaf":"a"},"b":{"leaf":"c"}}}}`), 20 * time.Second}},
-			mended: true, openNew: true},
-		{name: "5 differs from both, later: the person's edit stands", before: scrBefore,
-			puts: []put{{"tab1", layoutOf(`{"id":"s","name":"Home","mode":"doc","tiles":[{"path":"a"}]}`), 31 * time.Second},
-				{"tab1", layoutOf(scrBefore), time.Minute}}, want: scrBefore},
-		{name: "expired after a day", before: scrBefore,
-			puts: []put{{"tab1", layoutOf(scrBefore), 24*time.Hour + time.Second}}, want: scrBefore},
+		{name: "the tab reloads with its id, the person removes the tile the line added: it stays removed",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), reads(1*s, login1, "A"), stands(2*s, login1, "A", homeBefore)},
+			home:  scrBefore},
+		{name: "an older shell reloads, the person removes the added tile 6 s after the apply ended: it stays removed",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), reads(1*s, login1, ""), stands(6*s, login1, "", homeBefore)},
+			home:  scrBefore},
+		{name: "an older shell reloads, the person removes the added tile 4 s after the apply ended: put back, the price of the grace",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), reads(1*s, login1, ""), mended(4*s, login1, "", homeBefore)},
+			home:  scrAfter},
+		{name: "the person closes the screen the line just made, from a tab that reloaded: it stays closed, the line forgotten",
+			lines: [][2]string{makesN},
+			steps: []step{ended(0), reads(1*s, login1, "A"), stands(2*s, login1, "A", homeBefore), stands(3*s, login1, "B", homeBefore)},
+			home:  scrBefore, forgotten: true},
+		{name: "the person closes the screen the line just made, from a tab that never read: it comes back",
+			lines: [][2]string{makesN},
+			steps: []step{ended(0), mended(2*s, login1, "B", homeBefore)},
+			home:  scrBefore, sales: scrNew},
+		{name: "an older shell, no read, saves Home with the tile it opened and without the new screen 1 s after the apply ended: both mended, the tile kept",
+			lines: [][2]string{addsB, makesN},
+			steps: []step{ended(0), mended(1*s, login1, "", homeOpened)},
+			home:  withOpened, sales: scrNew},
+		{name: "the same while another tab of that login reads at once: still mended (the 5 s grace)",
+			lines: [][2]string{addsB, makesN},
+			steps: []step{ended(0), reads(0, login1, ""), mended(1*s, login1, "", homeOpened)},
+			home:  withOpened, sales: scrNew},
+		{name: "the grace's price: another tab of that login read, a stale tab of it saves 6 s after the apply ended: it stands",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), reads(0, login1, ""), stands(6*s, login1, "", homeBefore)},
+			home:  scrBefore},
+		{name: "a new shell's tab A reads with its id, tab B never read and saves stale an hour later: mended",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), reads(1*s, login1, "A"), mended(time.Hour, login1, "B", homeBefore)},
+			home:  scrAfter},
+		{name: "a new shell's tab A reads with its id: its own edits always stand",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), reads(1*s, login1, "A"), stands(2*s, login1, "A", homeBefore), stands(time.Hour, login1, "A", homeOpened)},
+			home:  scrOpened},
+		{name: "a slow plan: a tab of that login reads at the screen line, the apply ends 40 s later, the older shell saves 1 s after: mended (the end moved the line's time)",
+			lines: [][2]string{addsB},
+			steps: []step{reads(0, login1, ""), ended(40 * s), mended(41*s, login1, "", homeBefore)},
+			home:  scrAfter},
+		{name: "a tab that never read saves Home changed 60 s after the apply ended: still on its way, the result and its tile",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), mended(60*s, login1, "B", homeOpened)},
+			home:  withOpened},
+		{name: "a tab that never read saves Home changed 61 s after the apply ended: it stands, and so does its next save",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), stands(61*s, login1, "B", homeOpened), stands(62*s, login1, "B", homeBefore)},
+			home:  scrBefore},
+		{name: "an older shell that never read saves Home changed 61 s after: it stands, its login's next save too, another login's not",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), stands(61*s, login1, "", homeOpened), stands(62*s, login1, "", homeBefore), mended(63*s, login2, "", homeBefore)},
+			home:  scrAfter},
+		{name: "the app reads, signs in afresh on that phone, and the person removes the added tile in it: it stays removed",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), reads(10*s, phone, ""), stands(12*s, phoneAgain, "", homeBefore)},
+			home:  scrBefore},
+		{name: "a tab left open a day saves stale: it stands, the line forgotten",
+			lines: [][2]string{addsB},
+			steps: []step{ended(0), stands(mendTTL+s, login1, "B", homeBefore)},
+			home:  scrBefore, forgotten: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			o, clk := mendPlane(t)
-			start := layoutOf(scrOther)
-			if c.before != "" {
-				start = layoutOf(c.before, scrOther)
-			}
-			if code := prefsReq(t, o, alice, "PUT", LayoutPref, start, ""); code != 200 {
+			if code := prefsReq(t, o, login1, "PUT", LayoutPref, homeBefore, ""); code != 200 {
 				t.Fatal(code)
 			}
-			applyLine(t, o, "alice", c.before, scrAfter)
 			t0 := clk.t
+			for _, l := range c.lines {
+				applyLine(t, o, "alice", l[0], l[1])
+			}
 			ch, cancel := o.Hub.Subscribe(func(e events.Event) bool { return e.Type == "prefs" })
 			defer cancel()
-			for i, p := range c.puts {
-				clk.t = t0.Add(p.after)
-				if code := prefsReq(t, o, alice, "PUT", LayoutPref, p.body, p.writer); code != 200 {
-					t.Fatalf("put %d: %d", i, code)
-				}
-				e := <-ch
-				last := i == len(c.puts)-1
-				w := e.Data.(prefsChange).Writer
-				if last && c.mended != (w == "") && p.writer != "" {
-					t.Errorf("event writer %q, mended %v", w, c.mended)
-				}
-				// (the bucket file is written indented, the value as it was: compacted, the same bytes)
-				if last && !c.mended && compact(stored(t, o, "alice")) != compact(p.body) {
-					t.Errorf("a body xbind did not change is stored as sent:\n%s\n%s", compact(stored(t, o, "alice")), compact(p.body))
+			for i, st := range c.steps {
+				clk.t = t0.Add(st.at)
+				switch st.act {
+				case "end":
+					o.layoutApplyEnded(login1, t0)
+				case "read":
+					if code := prefsReq(t, o, st.who, "GET", LayoutPref, "", st.writer); code != 200 {
+						t.Fatalf("step %d: read %d", i, code)
+					}
+				case "save":
+					if code := prefsReq(t, o, st.who, "PUT", LayoutPref, st.body, st.writer); code != 200 {
+						t.Fatalf("step %d: save %d", i, code)
+					}
+					if w := (<-ch).Data.(prefsChange).Writer; st.mended != (w == "") && st.writer != "" {
+						t.Errorf("step %d: event writer %q, want mended %v", i, w, st.mended)
+					}
+					// (the bucket file is written indented, the value as it was: compacted, the same bytes)
+					switch got := compact(stored(t, o, "alice")); {
+					case !st.mended && got != compact(st.body):
+						t.Errorf("step %d: a body xbind did not change is stored as sent:\n%s\n%s", i, got, compact(st.body))
+					case st.mended && got == compact(st.body):
+						t.Errorf("step %d: stood, want mended", i)
+					}
 				}
 			}
-			got := screenIn(t, stored(t, o, "alice"), "s")
-			switch {
-			case c.openNew:
-				if !strings.Contains(got, `"path":"b"`) || !strings.Contains(got, `"path":"c"`) || !strings.Contains(got, `"leaf":"c"`) {
-					t.Errorf("the result with the opened tile: %s", got)
+			for id, want := range map[string]string{"s": c.home, "n": c.sales} {
+				got := screenIn(t, stored(t, o, "alice"), id)
+				switch {
+				case want == withOpened:
+					if !strings.Contains(got, `"path":"b"`) || !strings.Contains(got, `"path":"c"`) || !strings.Contains(got, `"leaf":"c"`) {
+						t.Errorf("the result with the opened tile: %s", got)
+					}
+				case !screenlayout.Equal(json.RawMessage(got), json.RawMessage(want)):
+					t.Errorf("screen %s:\n got %s\nwant %s", id, got, want)
 				}
-			case !screenlayout.Equal(json.RawMessage(got), json.RawMessage(c.want)):
-				t.Errorf("screen s:\n got %s\nwant %s", got, c.want)
 			}
-			if strings.Contains(c.puts[len(c.puts)-1].body, `"id":"o"`) && screenIn(t, stored(t, o, "alice"), "o") == "" {
+			if screenIn(t, stored(t, o, "alice"), "o") == "" {
 				t.Error("another screen of the body was lost")
 			}
+			o.mend.mu.Lock()
+			left := len(o.mend.live("alice"))
+			o.mend.mu.Unlock()
+			if c.forgotten != (left == 0) {
+				t.Errorf("%d lines left, want forgotten %v", left, c.forgotten)
+			}
 		})
+	}
+}
+
+// A change set's apply, at its end, moves the time of the lines written
+// since it began — not one of an earlier apply that never told its end —
+// for the approver alone ("root": the owner under --no-auth).
+func TestLayoutApplyEndMovesItsOwnLines(t *testing.T) {
+	o, clk := mendPlane(t)
+	t0 := clk.t
+	applyLine(t, o, "alice", "", `{"id":"early","name":"E","tiles":[]}`) // its apply never tells its end
+	applyLine(t, o, "root", "", `{"id":"owners","name":"O","tiles":[]}`)
+	clk.t = t0.Add(10 * time.Second)
+	began := clk.t
+	applyLine(t, o, "alice", "", scrNew)
+	clk.t = t0.Add(50 * time.Second)
+	o.layoutApplyEnded(login1, began)
+	o.layoutApplyEnded(auth.Principal{Owner: true, Via: "dev"}, t0)
+	o.mend.mu.Lock()
+	defer o.mend.mu.Unlock()
+	at := map[string]time.Duration{}
+	for _, u := range []string{"alice", "root"} {
+		for _, e := range o.mend.by[u] {
+			at[u+"/"+e.Screen] = e.at.Sub(t0)
+		}
+	}
+	if fmt.Sprint(at) != "map[alice/early:0s alice/n:50s root/owners:50s]" {
+		t.Errorf("%v", at)
+	}
+}
+
+// Only the person's own human session's read of their layout is noted:
+// not an admin viewing as them, a preview, a tile, their agent, a
+// terminal, another person, nor a read of another key. Their own is, by
+// writer id or by session.
+func TestLayoutReadsNotedOnlyFromThePersonsOwnSession(t *testing.T) {
+	o, _ := mendPlane(t)
+	prefsReq(t, o, login1, "PUT", LayoutPref, layoutOf(scrBefore), "")
+	prefsReq(t, o, login1, "PUT", "theme", `"dark"`, "")
+	applyLine(t, o, "alice", scrBefore, scrAfter)
+	readers := func() []string {
+		o.mend.mu.Lock()
+		defer o.mend.mu.Unlock()
+		return slices.Clone(o.mend.by["alice"][0].readers)
+	}
+	for _, c := range []struct {
+		name string
+		p    auth.Principal
+		key  string // "": GET /prefs
+	}{
+		{"an admin viewing as her", auth.Principal{UserID: "alice", Via: "session", Gen: "s.adm", Impersonator: "adm"}, LayoutPref},
+		{"a preview of her screen", auth.Principal{UserID: "alice", Via: "session", Gen: "s.pv", Impersonator: auth.PreviewViewer}, ""},
+		{"a tile reading its own bucket", auth.Principal{UserID: "alice", Component: "apps/calendar", Via: "frame", Gen: "s.login1"}, LayoutPref},
+		{"a shell frame minted for a terminal", auth.Principal{UserID: "alice", Component: "root", Via: "frame", Gen: "u.1"}, LayoutPref},
+		{"a shell frame of an admin viewing as her", auth.Principal{UserID: "alice", Component: "root", Via: "frame", Gen: "s.adm", Impersonator: "adm"}, LayoutPref},
+		{"her workspace agent", auth.Principal{UserID: "alice", Via: "delegate", Agent: "apps/q"}, LayoutPref},
+		{"a terminal of hers", auth.Principal{UserID: "alice", Via: "terminal"}, ""},
+		{"bob", auth.Principal{UserID: "bob", Via: "session", Gen: "s.bob"}, LayoutPref},
+		{"another key of hers", login1, "theme"},
+	} {
+		prefsReq(t, o, c.p, "GET", c.key, "", "tab-"+c.name)
+		if got := readers(); len(got) != 0 {
+			t.Errorf("%s: noted %v", c.name, got)
+		}
+	}
+	prefsReq(t, o, login1, "GET", "", "", "A")
+	prefsReq(t, o, login1, "GET", LayoutPref, "", "")
+	prefsReq(t, o, phone, "GET", LayoutPref, "", "")
+	prefsReq(t, o, auth.Principal{UserID: "alice", Component: "root", Via: "frame", Gen: "s.login2"}, "GET", LayoutPref, "", "") // the shell's page by its frame token
+	prefsReq(t, o, auth.Principal{Owner: true, Via: "cookie", Gen: "o.token"}, "GET", LayoutPref, "", "")                        // the owner's bucket: not alice's
+	if got := fmt.Sprint(readers()); got != "[tab A login s.login1 device phone login s.login2]" {
+		t.Errorf("her own reads: %s", got)
+	}
+}
+
+// A line remembers its newest mendReaders readers, a reader that reads
+// again becoming the newest; one dropped counts as not having seen it.
+func TestLayoutReadersBound(t *testing.T) {
+	o, _ := mendPlane(t)
+	prefsReq(t, o, login1, "PUT", LayoutPref, homeBefore, "")
+	applyLine(t, o, "alice", scrBefore, scrAfter)
+	for i := 0; i < mendReaders; i++ {
+		prefsReq(t, o, login1, "GET", LayoutPref, "", fmt.Sprintf("t%d", i))
+	}
+	prefsReq(t, o, login1, "GET", LayoutPref, "", "t0")                         // t0 again: the newest
+	prefsReq(t, o, login1, "GET", LayoutPref, "", fmt.Sprint("t", mendReaders)) // one past the bound: t1, the oldest, goes
+	prefsReq(t, o, login1, "PUT", LayoutPref, homeBefore, "t1")
+	if got := screenIn(t, stored(t, o, "alice"), "s"); !screenlayout.Equal(json.RawMessage(got), json.RawMessage(scrAfter)) {
+		t.Errorf("the dropped reader's stale save stood: %s", got)
+	}
+	prefsReq(t, o, login1, "PUT", LayoutPref, homeBefore, "t0")
+	if got := screenIn(t, stored(t, o, "alice"), "s"); !screenlayout.Equal(json.RawMessage(got), json.RawMessage(scrBefore)) {
+		t.Errorf("a kept reader's edit was mended: %s", got)
+	}
+	o.mend.mu.Lock()
+	n := len(o.mend.by["alice"][0].readers)
+	o.mend.mu.Unlock()
+	if n != mendReaders {
+		t.Errorf("%d readers", n)
+	}
+}
+
+// Through the routes, as a browser tab sends them: a line adds a tile, the
+// tab reads the layout with its writer id and saves it with the tile
+// removed — the tile stays removed. A tab of another login that never read
+// saving the same is mended.
+func TestLayoutRemovedTileStaysRemovedThroughTheRoutes(t *testing.T) {
+	o, clk := mendPlane(t)
+	people, err := users.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := people.Upsert(users.User{ID: "alice", Role: users.RoleUser}, "correct horse battery"); err != nil {
+		t.Fatal(err)
+	}
+	a, err := auth.Load(t.TempDir(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.SetUsers(people)
+	srv := &server.Server{Hub: o.Hub, Auth: a}
+	o.registerPrefs(srv)
+	h := srv.Handler()
+	do := func(sid, method, body, writer string) (int, string) {
+		r := httptest.NewRequest(method, "/api/xbin/prefs/layout", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(&http.Cookie{Name: auth.CookieName, Value: sid})
+		if writer != "" {
+			r.Header.Set("X-Prefs-Writer", writer)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+	tab, other := a.NewSession("alice", ""), a.NewSession("alice", "")
+	if code, body := do(tab, "PUT", homeBefore, "tab-1"); code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	began := clk.t
+	applyLine(t, o, "alice", scrBefore, scrAfter)
+	clk.t = clk.t.Add(2 * time.Second)
+	srv.LayoutApplyEnded(auth.Principal{UserID: "alice", Via: "session"}, began) // as the change set's apply does at its end
+	if code, body := do(tab, "GET", "", "tab-1"); code != 200 || !strings.Contains(compact(body), `"path":"b"`) {
+		t.Fatalf("read: %d %s", code, body)
+	}
+	if code, body := do(tab, "PUT", homeBefore, "tab-1"); code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	if got := screenIn(t, stored(t, o, "alice"), "s"); !screenlayout.Equal(json.RawMessage(got), json.RawMessage(scrBefore)) {
+		t.Fatalf("the removed tile came back: %s", got)
+	}
+	// the same save from a tab that never read: the line is put back
+	if code, body := do(other, "PUT", homeBefore, "tab-2"); code != 200 {
+		t.Fatalf("%d %s", code, body)
+	}
+	if got := screenIn(t, stored(t, o, "alice"), "s"); !screenlayout.Equal(json.RawMessage(got), json.RawMessage(scrAfter)) {
+		t.Errorf("a stale save of a tab that never read stood: %s", got)
 	}
 }
 

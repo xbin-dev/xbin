@@ -38,6 +38,7 @@ func (o *Plane) registerPrefs(srv *server.Server) {
 	srv.RegisterAPI("GET /prefs/{key}", o.apiPrefsGet)
 	srv.RegisterAPI("PUT /prefs/{key}", o.apiPrefsPut)
 	srv.RegisterAPI("DELETE /prefs/{key}", o.apiPrefsDelete)
+	srv.LayoutApplyEnded = o.layoutApplyEnded // a change set's apply tells its end to the lines it wrote (layoutwrite.go, D363)
 }
 
 func prefsKeys(p auth.Principal) (user, comp string) {
@@ -187,7 +188,7 @@ func writerOf(r *http.Request) string {
 }
 
 func (o *Plane) apiPrefsAll(w http.ResponseWriter, r *http.Request) {
-	m, err := o.prefsRead(auth.PrincipalOf(r))
+	m, err := o.prefsReadNoting(r, auth.PrincipalOf(r), true)
 	if err != nil {
 		writePrefsErr(w, err)
 		return
@@ -196,7 +197,7 @@ func (o *Plane) apiPrefsAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (o *Plane) apiPrefsGet(w http.ResponseWriter, r *http.Request) {
-	m, err := o.prefsRead(auth.PrincipalOf(r))
+	m, err := o.prefsReadNoting(r, auth.PrincipalOf(r), r.PathValue("key") == LayoutPref)
 	if err != nil {
 		writePrefsErr(w, err)
 		return
@@ -220,12 +221,13 @@ func (o *Plane) apiPrefsPut(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
 	user, comp := prefsKeys(p)
 	writer := writerOf(r)
+	session, _ := sessionOf(p)
 	mended := false
 	dep, err := o.prefsUpdate(p, func(m map[string]json.RawMessage) {
 		m[key] = raw
 		if key == LayoutPref && comp == prefsfile.Root {
 			// a person's own screens: a stale save must not undo a line xbind applied (layoutwrite.go, D363)
-			m[key], mended = o.mendLayout(user, writer, raw)
+			m[key], mended = o.mendLayout(user, writer, session, raw)
 		}
 	})
 	if err != nil {
