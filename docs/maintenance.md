@@ -1804,7 +1804,7 @@ working parts take the showcase's place, the record says `ended` and a
 reload opens on them; Watch the showcase again; Skip recorded; a note's
 link opens the board whatever the record says; a playing scene holds on
 another screen; reduced motion's stills (nothing moving on any frame after
-Next, watched from the click's own task); a hovered note's picture; deep
+each Next, all twelve, watched from the click's own task); a hovered note's picture; deep
 links; `xbin:open-agent` opening the dock on a click and not on a page's
 own message; the phone's dock under the top bar; no sideways scroll at 360
 and 390 px. It holds the tour's drawn menus to the shell's own lines and

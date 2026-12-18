@@ -847,18 +847,24 @@ async function welcome(browser) {
     await f.click('#tour [data-next]');
     s = await tour(f);
     check(s.mode === 'waiting' && s.at === 0 && s.running === 0 && s.breathes === 0 && s.next === 'Next', `reduced motion: scene 1's still, waiting, nothing moving, Next not breathing (${JSON.stringify(s)})`);
-    // Next clicked and watched from inside the page, in one task: every frame after it is seen, the first too. (The
-    // still's new message came in a frame later, after the still's instant render — faded and slid in: a look after
-    // that frame, a busy machine's, saw it, "running":2.)
-    const frames = await f.evaluate(() => new Promise((res) => {
-      const t = document.querySelector('#tour'), st = t.querySelector('.stage');
-      t.querySelector('[data-next]').click();
-      let n = 0, moving = 0;
-      const look = () => { n++; if (st.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) moving++; if (n < 30) requestAnimationFrame(look); else res({ frames: n, moving }); };
-      requestAnimationFrame(look);
-    }));
+    // Next through every still, each clicked and watched from inside the page in one task: every frame after it is
+    // seen, the first too — nothing moves. (A still's new message came in a frame after its instant render: a look
+    // after that frame, a busy machine's, saw it, "running":2. From the fourth on, the made row slid in again and the
+    // menus popped on every Next: taking .instant away started their animations from the start.)
+    const steps = [];
+    for (let i = 1; i < n; i++) {
+      steps.push(await f.evaluate(() => new Promise((res) => {
+        const t = document.querySelector('#tour'), st = t.querySelector('.stage');
+        t.querySelector('[data-next]').click();
+        let frames = 0, moving = 0;
+        const look = () => { frames++; if (st.getAnimations({ subtree: true }).some((a) => a.playState === 'running')) moving++; if (frames < 30) requestAnimationFrame(look); else res({ at: Number(t.dataset.at), frames, moving }); };
+        requestAnimationFrame(look);
+      })));
+    }
     s = await tour(f);
-    check(s.at === 1 && s.mode === 'waiting' && s.running === 0 && frames.moving === 0, `reduced motion: Next shows the next still, nothing moving on any frame after it (${JSON.stringify({ ...s, ...frames })})`);
+    check(s.at === n - 1 && s.mode === 'waiting' && s.running === 0 && steps.every((x, i) => x.at === i + 1 && x.moving === 0),
+      `reduced motion: Next shows each next still, nothing moving on any frame after it (${JSON.stringify(steps.map((x) => `${x.at + 1}:${x.moving}/${x.frames}`))})`);
+    await f.click('.steps .st[data-step="0"]'); // (the first still again: the skip is there)
     await f.click('#tour [data-skip]');
     await f.hover('welcome-notes >> .note.go >> nth=2');
     await sleep(200);

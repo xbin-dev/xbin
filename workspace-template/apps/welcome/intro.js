@@ -812,10 +812,7 @@ class Tour {
     this.mode = 'waiting';
     const S = this._stills[this.i];
     this.stage.render(S, true);
-    this.stage.el.classList.add('instant'); // a still: the pointer lands, it doesn't fade in
-    this._ptrAt(S.ptr);
-    void this.stage.el.offsetWidth;
-    this.stage.el.classList.remove('instant');
+    this.stage.instantly(() => this._ptrAt(S.ptr)); // a still: the pointer lands, it doesn't fade in
     this._caption();
     if (this.i === LAST) this._said('ended');
   }

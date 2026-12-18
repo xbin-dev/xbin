@@ -498,7 +498,24 @@ export class Stage {
     }
     this._menu(S.menu, prev.menu);
     this._callouts(S.callouts || []);
-    if (instant) { void el.offsetWidth; el.classList.remove('instant'); }
+    if (instant) this._landed();
+  }
+
+  // instantly(fn): what fn draws, at once (a still, a jump) — see _landed
+  instantly(fn) {
+    this.el.classList.add('instant');
+    try { fn(); } finally { this._landed(); }
+  }
+
+  // The end of an instant render: .instant took the stage's transitions and animations off while it drew; taking it
+  // away starts those animations again from their start (a made row coming in, a menu popping) — so each one that
+  // ends is put at its end, and the frame shows where they land. Under reduced motion every still did that: the row
+  // slid in again on each Next from the fourth.
+  _landed() {
+    const el = this.el;
+    void el.offsetWidth;
+    el.classList.remove('instant');
+    for (const a of el.getAnimations({ subtree: true })) if (a.animationName && a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
   }
 
   // the new tile's page: its first S.page parts in place, the note, the tab shown, the Configure form
