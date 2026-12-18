@@ -44,6 +44,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // The go test flags a shard takes (as -test.<name>), and the build's.
@@ -287,11 +288,17 @@ func tileTestMain(args []string, out io.Writer) int {
 		ivs = append(ivs, pv...)
 	}
 	var wg sync.WaitGroup
+	t0 := time.Now()
 	for _, iv := range ivs {
 		wg.Add(1)
 		go func() { defer wg.Done(); g.run(iv) }()
 	}
 	wg.Wait()
+	if len(ivs) > 1 { // what the shards cost: wait-bound tests use little of the CPU they wait beside
+		u, sy := g.cpu()
+		fmt.Fprintf(out, "tiletest: %d shards in %.1fs on %d CPUs, CPU %.0fs user %.0fs sys; slowest: %s\n",
+			len(ivs), time.Since(t0).Seconds(), runtime.NumCPU(), u.Seconds(), sy.Seconds(), strings.Join(g.slowestProcs(3), ", "))
+	}
 	if *storeAt != "" {
 		if err := st.save(); err != nil {
 			fmt.Fprintf(out, "tiletest: the store of test times %s: %v\n", st.path, err)
