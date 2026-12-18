@@ -33,6 +33,7 @@ import { hostCard, failureMarkView } from './cards.js';
 import { chipView, panelView } from './scope.js';
 import { sessionsView, emptyView, notebookView, bannersView, agentsChip, agentsView } from './panels.js';
 import { WS_CSS } from './css.js';
+import { tileIcon } from './tile-icon.js'; // the context chip's tile, named with its icon (D369)
 import { createStore } from './store.js';
 import * as commands from './commands.js'; // xbin's own slash commands (D316)
 try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words without glyphs */ }
@@ -218,7 +219,7 @@ function contextOf(kb) {
   const m = v && v.messages.find((x) => x.id === id);
   return (m && m.context) || null; // the run view's message: {tile, name?, connected?} | {screen}
 }
-const aboutChip = (a, extra = nothing) => html`<span class="wsp-about">${icon(a.tile ? 'grid' : 'columns')}About ${a.tile ? '' : 'the '}<b>${a.tile ? a.name || a.tile : a.screen}</b>${a.tile ? '' : ' screen'}${extra}</span>`;
+const aboutChip = (a, extra = nothing) => html`<span class="wsp-about">${a.tile ? tileIcon(a.tile, icon('grid')) : icon('columns')}About ${a.tile ? '' : 'the '}<b>${a.tile ? a.name || a.tile : a.screen}</b>${a.tile ? '' : ' screen'}${extra}</span>`;
 
 // ---- the composer ------------------------------------------------------------------------------
 
@@ -249,7 +250,7 @@ function contextChip() {
   const c = store.contextNow();
   if (!c) return nothing;
   const chip = c.not
-    ? html`<button class="wsp-about not" title="open the scope panel" @click=${() => store.openScope({})}>${icon('grid')}About <b>${c.name}</b> — not connected${c.reason ? ` (${c.reason})` : ''}</button>`
+    ? html`<button class="wsp-about not" title="open the scope panel" @click=${() => store.openScope({})}>${tileIcon(c.tile, icon('grid'))}About <b>${c.name}</b> — not connected${c.reason ? ` (${c.reason})` : ''}</button>`
     : aboutChip(c);
   return html`<div class="wsp-ctx">${chip}<button class="x quiet" aria-label="remove the context" title="don't send it with the next message" @click=${() => store.dropContext()}>${icon('xmark')}</button></div>`;
 }

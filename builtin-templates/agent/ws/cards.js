@@ -21,6 +21,7 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { agentCard, requestCard, briefCard, refusalCard, possessive, failureLines, W } from './words.js';
 import { planTable } from './plan-table.js';
+import { tileIcon } from './tile-icon.js'; // the plate in place of the grid glyph (D369)
 
 const icon = (name, label) => (name ? html`<bx-icon name=${name} aria-hidden=${label ? nothing : 'true'} label=${label || nothing}></bx-icon>` : nothing);
 
@@ -54,7 +55,7 @@ function sessionCard(a, act) {
   const w = agentCard(a, act.now(), act.tileName);
   return html`<div class="wsc wsc-agent ${w.waits ? 'wsc-waits' : ''}" data-agent=${a.id} data-status=${a.status || ''} data-tile=${a.tile || ''}>
     <div class="wsc-row">
-      <span class="wsc-name">${icon('grid')}<b>${w.tile}</b><span class="wsc-chip wsc-harness">${w.harness}</span></span>
+      <span class="wsc-name">${tileIcon(a.tile, icon('grid'))}<b>${w.tile}</b><span class="wsc-chip wsc-harness">${w.harness}</span></span>
       <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span>
       <button class="wsc-open ${w.waits ? 'primary' : ''}" ?disabled=${!a.session} title=${a.session ? `show this session in ${w.tile}` : 'its session isn’t open yet'}
         @click=${() => act.openSession(a)}>${w.button}${icon('external')}</button>

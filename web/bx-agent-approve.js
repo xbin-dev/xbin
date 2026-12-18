@@ -57,6 +57,7 @@
  */
 import { LitElement, html, css, nothing, keyed } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // the Tile row names the tile with its icon (D369)
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import '/vendor/agent-signin.js';
@@ -460,7 +461,7 @@ export class BxAgentApprove extends LitElement {
 
   _tileRow(req) {
     const t = tile(req), p = req.preview || {};
-    return html`<dt>Tile</dt><dd><span class="parts"><b>${shown(t.name)}</b><span class="mono muted">${shown(t.path)}</span>${t.org ? html`<span class="muted" data-org>${shown(t.org)}</span>` : nothing}</span>
+    return html`<dt>Tile</dt><dd><span class="parts">${t.path ? html`<bx-tile-icon tile=${t.path} size="16"></bx-tile-icon>` : nothing}<b>${shown(t.name)}</b><span class="mono muted">${shown(t.path)}</span>${t.org ? html`<span class="muted" data-org>${shown(t.org)}</span>` : nothing}</span>
       ${levelWords(p.level) ? html`<div class="small muted">${levelWords(p.level)}</div>` : nothing}</dd>`;
   }
 
