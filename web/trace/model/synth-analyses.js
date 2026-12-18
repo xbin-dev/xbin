@@ -58,6 +58,12 @@ export function findingsOf(W, { flavor, steps }) {
         text: `The call before it (call ${cm.prev}) sent the same first ${cm.could} tokens, but the provider read only ${cm.cached} of them from its cache: ${cm.could - cm.cached} tokens were sent and billed in full again.${cm.cause === 'gap' ? ` Likely the gap: it came ${Math.round(cm.gap / 60000)} minutes after the call before.` : ' The cause is not known from the trajectory.'}`,
         refs: [`call:${cm.call}`, `call:${cm.prev}`], calls: [cm.prev, cm.call], data: { call: cm.call, prev: cm.prev, cached: cm.cached, could: cm.could, missed: cm.could - cm.cached, cause: cm.cause, gap: cm.gap } });
     }
+    const churn = got('cacheChurn');
+    if (churn) {
+      add('cache-break-repeat', churn.calls[0], { severity: 'info', title: `Coordination (live: coordination) broke the prompt cache on ${churn.calls.length} calls`,
+        text: `In one conversation (run r1) coordination (live: coordination) changed on ${churn.calls.length} calls (${churn.calls.join(', ')}): each time the provider could read the prompt from its cache only up to it, and everything after it was sent and billed again.`,
+        refs: [...churn.calls.map((n) => `call:${n}`), ...churn.parts.map((h) => `part:${h}`)], calls: [churn.calls[0], churn.calls[0]], data: { kind: 'sys.coord', calls: churn.calls } });
+    }
     const rs = got('retryStorm');
     if (rs) {
       add('retry-storm', rs.call, { severity: 'warn', title: `A call was held ${Math.round(rs.heldMs / 1000)} s over ${rs.attempts} attempts`,

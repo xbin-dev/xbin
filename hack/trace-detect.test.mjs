@@ -126,7 +126,7 @@ test('with less truth they degrade: a connector capture, an event log', async ()
   const a = synth({ seed: 17, calls: 220, flavor: 'acp' });
   const ra = await run(a);
   assert.deepEqual(ra.errors, []);
-  assert.deepEqual(ra.skipped.map((x) => x.id).sort(), ['big-part', 'cache-collapse', 'cache-miss', 'compaction-lost', 'growth-no-progress']);
+  assert.deepEqual(ra.skipped.map((x) => x.id).sort(), ['big-part', 'cache-break-repeat', 'cache-collapse', 'cache-miss', 'compaction-lost', 'growth-no-progress']);
   for (const x of ra.skipped) assert.match(x.why, /no model calls/);
   const pa = by(a);
   assert.deepEqual(ra.findings.map((f) => f.detector).sort(), ['result-cut', 'step-cap', 'tool-loop', 'waited']);

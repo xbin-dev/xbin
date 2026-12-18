@@ -384,7 +384,15 @@ compaction's break) — and reads two recipes only for a drop
 background) or a call a view shows; `cacheVerdict(prev, call, o)` is the
 pure rule; `totals()` the trajectory's cached, new input, missed and
 what breaks sent again. The detector `cache-miss` names each miss with
-its cause; `cache-collapse` a break after a stable prefix. The graph,
+its cause; `cache-collapse` a break after a stable prefix;
+`cache-break-repeat` (D373) a part — its kind and provenance — that broke
+the cache on two or more calls of one conversation (not at its own tail,
+not by a compaction): the breaks, the tokens sent again and their share of
+the conversation's input (warn from 10%, bad from 30%), placed at the
+first — what a section rewritten before every call costs, which
+`cache-collapse` never names (it wants a stable prefix before). The
+synthetic source plants that pattern only when asked
+(`synth({scenarios: ['cacheChurn']})`, `EXTRA_SCENARIOS`). The graph,
 the head's totals and the inspector draw them ([elements.md](/docs/elements.md)
 §`<bx-trace>`); a view hears `cache` when more verdicts were read.
 

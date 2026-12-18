@@ -11,6 +11,8 @@ import { PLANTED, TEXT, sentence, para, code, testOutput, files } from './synth-
 /** The scenarios a trajectory can hold (all by default). */
 export const SCENARIOS = Object.freeze(['loop', 'cut', 'dropInstruction', 'cacheCollapse', 'retryStorm', 'subRuns',
   'approvalWait', 'stepCap', 'modelSwitch', 'cacheMiss']);
+/** Scenarios planted only when asked for by name (never by default: the default trajectories, their golden file and the passes that read them stay as they are). */
+export const EXTRA_SCENARIOS = Object.freeze(['cacheChurn']);
 
 // a 1×1 PNG, as a person's attachment is sent
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -206,7 +208,53 @@ export function play(W) {
     const c = W.calls.at(-1);
     W.planted.push({ scenario: 'stepCap', call: c.n, step: W.steps.filter((s) => s.kind === 'cap').at(-1).seq });
   }
+  if (want.has('cacheChurn')) plantChurn(W);
   if (want.has('cacheMiss')) plantMisses(W);
+}
+
+/**
+ * A part that changes on every call (cacheChurn, D373; opt-in: EXTRA_SCENARIOS): a live coordination section in
+ * the root's system prompt, after its rules, rewritten before each of four turn calls in a row late in the
+ * trajectory and kept as it was last from then on — what a workspace agent's coordination block does (the
+ * real-model run's s37). Planted after the story, on calls it already holds: their system prompt, tokens in,
+ * cached tokens (the provider's prefix, model/order.js's order) and cost are made again; no step, no call, no
+ * draw of the seed is added. Recorded: the calls whose coordination changed, the parts.
+ */
+function plantChurn(W) {
+  const root = W.root;
+  const turns = W.calls.filter((c) => c.run === root.id && c.purpose === 'turn');
+  const from = Math.floor(W.calls.length * 0.8);
+  const k0 = turns.findIndex((c, k) => c.n >= from && k + 4 < turns.length
+    && [0, 1, 2, 3].every((d) => turns[k + d].n === c.n + d && !(turns[k + d].flags & (8 | 32)) && turns[k + d].status === 'ok' && turns[k + d].model === c.model)
+    && !W.planted.some((p) => p.call >= c.n - 1 && p.call <= c.n + 4));
+  if (k0 < 0) return;
+  const p = { scenario: 'cacheChurn', calls: [], parts: [] };
+  const withCoord = new Map(); // a system prompt version → the same with the coordination section after its rules
+  let coord = null;
+  for (let k = k0; k < turns.length; k++) {
+    const c = turns[k];
+    if (k - k0 < 4) {
+      coord = W.part('sys.coord', `# Coordination\n- tiles open: ${2 + (k - k0)}\n- jobs running: ${k - k0}\n- updated before call ${c.n}\n\n`, 'str', { kind: 'live', name: 'coordination' });
+      p.calls.push(c.n); p.parts.push(coord);
+    }
+    const key = `${coord}\u0000${c.ctx.sys.sections.join(',')}`;
+    let sys = withCoord.get(key);
+    if (!sys) {
+      const secs = c.ctx.sys.sections.slice();
+      const at = secs.indexOf(W.sec.rule);
+      secs.splice(at >= 0 ? at + 1 : Math.min(4, secs.length), 0, coord);
+      sys = W.sysV(secs);
+      withCoord.set(key, sys);
+    }
+    const prev = turns[k - 1];
+    c.ctx = { ...c.ctx, sys };
+    c.m = W.measure(c.ctx);
+    let cached = W.shared(prev.ctx, c.ctx);
+    cached = cached >= 1024 ? Math.min(c.m.in, Math.floor(cached / 128) * 128) : 0;
+    c.usage = { ...c.usage, in: c.m.in, cached };
+    c.cost = W.costOf(c);
+  }
+  W.planted.push(p);
 }
 
 /**

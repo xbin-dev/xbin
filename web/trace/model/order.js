@@ -117,7 +117,9 @@ export function promptCum(call, order) {
  * go with it), `a` and `b` the parts there (undefined past an end),
  * `could` the later call's tokens before it, `order` its promptOrder.
  * `at` is the changed part's own body index (-1 when the later call has
- * none there: its prompt ended).
+ * none there: its prompt ended). `tail`: the change is in the earlier
+ * call's last message (its last two conversation parts: the text and its
+ * reminder) — the conversation's own tail, expected to change.
  * @param {object} prev  a whole call
  * @param {object} call  a whole call
  */
@@ -138,7 +140,9 @@ export function promptChange(prev, call) {
       const floor = k > 0 ? pb[k - 1] + 1 : 0;
       while (pos > floor && 'lit' in rb[ob[pos - 1]]) pos--;
     }
-    return { pos, at: b ? ob[pb[k]] : -1, a, b, could: cum[pos], order: ob };
+    // the conversation's own tail: the change is in the earlier call's last message (its text or its reminder), which is expected to change
+    const tail = a !== undefined && regionOf(a.kind) === 2 && k >= pa.length - 2;
+    return { pos, at: b ? ob[pb[k]] : -1, a, b, could: cum[pos], order: ob, tail };
   }
   return null;
 }

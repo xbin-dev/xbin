@@ -45,6 +45,7 @@ import { tightCompaction } from './tight-compaction.js';
 import { windowUnknown } from './window-unknown.js';
 import { cacheCollapse } from './cache-collapse.js';
 import { cacheMiss } from './cache-miss.js';
+import { cacheBreakRepeat } from './cache-break-repeat.js';
 import { bigPart } from './big-part.js';
 import { stubReread } from './stub-reread.js';
 import { toolErrorRepeat } from './tool-error-repeat.js';
@@ -59,7 +60,7 @@ export { T, TrajModel };
  * @type {ReadonlyArray<import('../kit.js').DetectorDef>}
  */
 export const DETECTORS = Object.freeze([toolLoop, resultCut, compactionLost, contradicted, retryStorm, growthNoProgress, stepCap,
-  waited, tightCompaction, windowUnknown, cacheCollapse, cacheMiss, bigPart, stubReread, toolErrorRepeat, switches, subRun]);
+  waited, tightCompaction, windowUnknown, cacheCollapse, cacheMiss, cacheBreakRepeat, bigPart, stubReread, toolErrorRepeat, switches, subRun]);
 
 /**
  * @typedef {object} RunOpts

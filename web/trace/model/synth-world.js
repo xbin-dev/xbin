@@ -154,6 +154,7 @@ export function buildWorld(o) {
     return { in: tk + litTokens, litTokens, blen, np, g };
   }
   W.measure = measure;
+  W.shared = (a, b) => shared(a, b);
 
   /**
    * Tokens of the longest prefix two contexts share — what a provider's prompt cache would hold. In the order a

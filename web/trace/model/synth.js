@@ -20,7 +20,7 @@
  * Options (all optional):
  *   seed         the generator's seed (default 1)
  *   calls        about how many model calls (default 200; 5,000 is the budget's size)
- *   scenarios    which of SCENARIOS to plant (default all)
+ *   scenarios    which of SCENARIOS to plant (default all), and of EXTRA_SCENARIOS (only by name)
  *   flavor       'engine' (our engine with capture), 'connector' (a coding agent through
  *                the connector: whole-message parts, an upstream body, inferred
  *                compactions), 'acp' (the event log only: no calls)
@@ -30,12 +30,12 @@
  *   t0           when it began, ms since the epoch (default 2026-01-05T09:00Z)
  */
 import { buildWorld } from './synth-world.js';
-import { play, SCENARIOS } from './synth-plan.js';
+import { play, SCENARIOS, EXTRA_SCENARIOS } from './synth-plan.js';
 import { PROTOCOL, LIMITS, CALL_COLS, PART_GROUP, DRIFT } from './shapes.js';
 import { Sha256, sha256Hex, utf8, utf8Len } from './sha256.js';
 import { findingsOf, analysesOf } from './synth-analyses.js';
 
-export { SCENARIOS };
+export { SCENARIOS, EXTRA_SCENARIOS };
 
 export const SYNTH_DEFAULTS = Object.freeze({
   seed: 1, calls: 200, scenarios: SCENARIOS, flavor: 'engine', captureFrom: 1, scale: 1, budget: 40000, t0: Date.UTC(2026, 0, 5, 9, 0, 0),
