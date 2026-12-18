@@ -827,8 +827,9 @@ What a person's agent sessions start with, kept by xbind per person
                                       //   first that can run (the catalog's order, xbin Agent last, never a hidden one)
                "use": {"claude": "signin"}},  // per harness: "signin" (my sign-in) | "connector" (the workspace's
                                       //   models, the default — a write of it removes the key)
- "keepRequests": false}               // "Keep my agent sessions' model requests for Diagnose context" (D354);
+ "keepRequests": false,                // "Keep my agent sessions' model requests for Diagnose context" (D354);
                                       //   absent: yes
+ "screens": false}                    // "Let my agent see and arrange my screens" (D362); absent: yes
 ```
 
 **`hidden`** (D340) is *Shown to me* off in the person's coding agents
@@ -877,6 +878,15 @@ agent on with xbin's words). Absent (never set, or `null` in a `PUT`) and
 `true` are yes; `false` is no: xbind refuses every preset (`403 {refusal:
 "nudge-off"}`) and says `nudge: false` in the agent's `GET /delegate/state`.
 Only the person sets it, as every key here.
+
+**`screens`** (D362) is *Let my agent see and arrange my screens* in the
+workspace agent's Preferences: absent (never set, or `null` in a `PUT`) and
+`true` are yes; `false` is no — the person's own screens are left out of
+the agent's `GET /delegate/map` (which says `ownScreensOff: true`), a plan's
+line on one is refused when it is proposed (and when it is applied), and the
+agent's `GET /delegate/state` says `screens: false`. The workspace's shared
+screens (an org's, the default) are not the person's to hide
+([delegation.md](/docs/protocol/delegation.md) §Screens).
 
 **`keepRequests`** (D354) is *Keep my agent sessions' model requests for
 Diagnose context* (Settings, You, Coding agents): absent (never set, or

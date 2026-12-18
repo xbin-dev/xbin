@@ -80,8 +80,15 @@ func TestAgentMapScreens(t *testing.T) {
 		t.Errorf("org %+v", org)
 	}
 	// its person switched it off: their own screens are left out, and the map says so
-	if _, err := w.srv.AgentPrefs.Update("alice", []byte(`{"screens":false}`)); err != nil {
-		t.Fatal(err)
+	_, alice := w.session("alice")
+	if code, out := w.do("PUT", "/agent/prefs", `{"screens":false}`, alice); code != 200 || !strings.Contains(out, `"screens":false`) {
+		t.Fatalf("switch off: %d %s", code, out)
+	}
+	if code, out := w.do("PUT", "/agent/prefs", `{"screens":true}`, agentOf("alice")); code < 400 {
+		t.Errorf("the agent set its person's switch: %d %s", code, out)
+	}
+	if _, st := w.do("GET", "/delegate/state", "", agentOf("alice")); !strings.Contains(st, `"screens":false`) {
+		t.Errorf("the agent's state while off: %s", st)
 	}
 	rows, body = read("all")
 	for _, r := range rows {
@@ -98,7 +105,6 @@ func TestAgentMapScreens(t *testing.T) {
 		t.Errorf("GET /screens for the agent: %d %s", code, scr)
 	}
 	// …and the person's own read is as stored
-	_, alice := w.session("alice")
 	if _, own := w.do("GET", "/screens", "", alice); !strings.Contains(own, "users/alice/mcp is the secret one") {
 		t.Errorf("the person's own GET /screens: %s", own)
 	}

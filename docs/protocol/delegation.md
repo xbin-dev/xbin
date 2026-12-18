@@ -1212,6 +1212,9 @@ GET    /delegate/state          the person, their agent's page, or their
                                  while the person turned off its
                                  presets (D334; §Sending a tile agent
                                  on with xbin's words; absent: on).
+                                 screens?: false while the person keeps
+                                 their agent out of their own screens
+                                 (D362; §Screens; absent: on).
                                  takes: what an
                                  approve and a Try again may carry beyond
                                  v0.3.84's — "seen-text" (seen.textLen),
