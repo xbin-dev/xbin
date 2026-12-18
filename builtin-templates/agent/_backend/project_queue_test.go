@@ -212,9 +212,13 @@ func TestPumpsBackToBack(t *testing.T) {
 // The engine is stopped first, so no pass of the run can come between.
 func TestCancelBeforeTheStartIsTaken(t *testing.T) {
 	fx := newProjFix(t)
-	p := heldProject(t, fx, 2)
+	p := heldProject(t, fx, 1)
 	_, runID := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "task 1"})
-	waitStatus(t, fx.ag.db, runID, statusSleep) // parked by the gate, its start in the inbox
+	waitStatus(t, fx.ag.db, runID, statusSleep)                    // parked by the gate, its start in the inbox
+	fx.newTask(t, asAlice, p.ID, map[string]any{"text": "task 2"}) // queued behind it: one slot
+	if startDelivered(fx, p.ID, 2) {
+		t.Fatal("task 2 started with task 1 holding the one slot")
+	}
 	drainEngine(t, fx.ag.eng)
 	if _, err := fx.ag.db.q.Exec(`UPDATE runs SET status=?, pending='', wake_at=0 WHERE id=?`, statusIdle, runID); err != nil {
 		t.Fatal(err) // as before its pass took the start
@@ -230,4 +234,6 @@ func TestCancelBeforeTheStartIsTaken(t *testing.T) {
 	if st, n := statusOf(fx.ag.db, runID), len(fx.ag.db.undelivered(runID)); st != statusCanceled || n != 0 {
 		t.Fatalf("the run after the cancel: %s, %d rows waiting", st, n)
 	}
+	// its turn's end as a stop's: the slot it held goes to the next task
+	waitFor(t, "task 2's start, in the freed slot", func() bool { return startDelivered(fx, p.ID, 2) })
 }
