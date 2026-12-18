@@ -19,6 +19,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	sl "github.com/xbin-dev/xbin/internal/screenlayout"
 )
 
 // layoutPref is person's layout pref as their shell reads it: each
@@ -59,12 +61,146 @@ func sorted(tiles []string) string {
 	return strings.Join(s, " ")
 }
 
+// screenKnows is what the person's review knows how to draw.
+var screenKnows = []string{"screen.new", "screen.layout", "screen.set", "notes"}
+
+// screenLayout is person's layout pref as xbind keeps it.
+func (e *wsEnv) screenLayout(person string) sl.Layout {
+	e.t.Helper()
+	r := e.d.Call(e.t, "GET", "/api/xbin/prefs/layout", nil, e.as(person)...)
+	l, _ := sl.ParseLayout(nil)
+	if r.Status == 200 {
+		l, _ = sl.ParseLayout(r.Body)
+	}
+	return l
+}
+
+// screenNamed is the screen of l called name (any case).
+func screenNamed(l sl.Layout, name string) (sl.Screen, bool) {
+	for _, s := range l.Screens() {
+		if strings.EqualFold(strings.TrimSpace(s.Name()), name) {
+			return s, true
+		}
+	}
+	return sl.Screen{}, false
+}
+
+// webShape is a Tiled screen's arrangement in the layout language with the
+// sizes left out: {"row":["apps/a",{"col":["apps/b","apps/c"]}]}.
+func webShape(s sl.Screen) string {
+	n, _ := sl.SeenTiled(s, func(string) bool { return true })
+	b, _ := json.Marshal(n)
+	var v any
+	_ = json.Unmarshal(b, &v)
+	var strip func(any) any
+	strip = func(v any) any {
+		switch x := v.(type) {
+		case map[string]any:
+			if t, ok := x["tile"]; ok {
+				return t
+			}
+			out := map[string]any{}
+			for k, y := range x {
+				if k != "size" {
+					out[k] = strip(y)
+				}
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, y := range x {
+				out[i] = strip(y)
+			}
+			return out
+		}
+		return v
+	}
+	out, _ := json.Marshal(strip(v))
+	return string(out)
+}
+
+// besideIn: a and b are children of one row ("row") or column ("col") of
+// the shape.
+func besideIn(shape, key, a, b string) bool {
+	var v any
+	_ = json.Unmarshal([]byte(shape), &v)
+	var walk func(any) bool
+	walk = func(v any) bool {
+		switch x := v.(type) {
+		case map[string]any:
+			for k, kids := range x {
+				list, _ := kids.([]any)
+				if k == key && slices.Contains(list, any(a)) && slices.Contains(list, any(b)) {
+					return true
+				}
+				if walk(kids) {
+					return true
+				}
+			}
+		case []any:
+			for _, y := range x {
+				if walk(y) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(v)
+}
+
+// othersAs: every screen of after but except is as it was in before (and
+// none of before is gone).
+func othersAs(before, after sl.Layout, except string) bool {
+	was := map[string]string{}
+	for _, s := range before.Screens() {
+		b, _ := json.Marshal(s)
+		was[s.ID()] = string(b)
+	}
+	for _, s := range after.Screens() {
+		if s.ID() == except {
+			continue
+		}
+		if b, _ := json.Marshal(s); was[s.ID()] != "" && was[s.ID()] != string(b) {
+			return false
+		}
+		delete(was, s.ID())
+	}
+	delete(was, except)
+	return len(was) == 0
+}
+
+// seedScreens writes person's layout pref: each screen a Tiled one of its
+// arrangement (in the layout language), the first active.
+func (e *wsEnv) seedScreens(person string, screens ...[3]string) {
+	e.t.Helper()
+	l, _ := sl.ParseLayout(nil)
+	for _, s := range screens {
+		n, err := sl.ParseWeb(json.RawMessage(s[2]))
+		if err != nil {
+			e.t.Fatalf("seed %s: %v", s[1], err)
+		}
+		ed, err := sl.NewWeb(s[0], s[1], "", sl.ModeTiled, n)
+		if err != nil {
+			e.t.Fatalf("seed %s: %v", s[1], err)
+		}
+		l, _ = l.Add(ed.Screen, nil)
+	}
+	var m map[string]any
+	b, _ := json.Marshal(l)
+	_ = json.Unmarshal(b, &m)
+	m["active"] = screens[0][0]
+	if r := e.d.Call(e.t, "PUT", "/api/xbin/prefs/layout", m, e.as(person)...); r.Status >= 300 {
+		e.t.Fatalf("seed the layout: %d %s", r.Status, r)
+	}
+}
+
 func TestWorkspaceAgentScreens(t *testing.T) {
 	const (
 		crm, inbox, notes = "apps/crm", "apps/inbox", "apps/notes"
 		report            = "apps/report" // the tile bea's plan creates and puts on her screen
 	)
-	knows := []string{"screen.new", "screen.layout", "screen.set", "notes"}
+	knows := screenKnows
 	e := startWsAgent(t)
 	d := e.d
 	for tile, title := range map[string]string{inbox: "Inbox", notes: "Notes"} {
@@ -93,6 +229,9 @@ func TestWorkspaceAgentScreens(t *testing.T) {
 		t.Fatal("no plan of bea's waits")
 		return wsPlanSet{}
 	}
+	// bea's own Home, which no line of hers is about: it must come out exactly as it went in, and stay her current screen
+	e.seedScreens("bea", [3]string{"home", "Home", `{"row":["` + inbox + `","` + notes + `"]}`})
+	home := e.screenLayout("bea")
 	bea := e.open("bea", map[string]any{"main": true})
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -119,6 +258,11 @@ func TestWorkspaceAgentScreens(t *testing.T) {
 	}
 	if s, ok := e.layoutPref("bea")["Sales"]; !ok || s.Mode != "tiled" || sorted(s.Tiles) != crm+" "+inbox+" "+notes {
 		t.Fatalf("bea's layout after the line: %+v", e.layoutPref("bea"))
+	}
+	// the arrangement as written, as the real-model scenarios grade it (wsagent_real_screens_test.go)
+	sales, _ := screenNamed(e.screenLayout("bea"), "sales")
+	if shape := webShape(sales); shape != `{"row":["`+crm+`",{"col":["`+inbox+`","`+notes+`"]}]}` || !besideIn(shape, "col", inbox, notes) || besideIn(shape, "row", crm, inbox) {
+		t.Fatalf("Sales's shape: %s", shape)
 	}
 	told := bea.woken(after, wsWakeWithin, "the screen was made", "xbin wrote it", "The screen is me/")
 	ref := told[strings.Index(told, "The screen is me/")+len("The screen is "):]
@@ -162,6 +306,10 @@ func TestWorkspaceAgentScreens(t *testing.T) {
 		t.Fatalf("Sales after the plan: %+v", e.layoutPref("bea"))
 	}
 	bea.woken(after, wsWakeWithin, "the plan was decided", "Rename your screen", "left out by your person — that screen stays as it was")
+
+	if now := e.screenLayout("bea"); !othersAs(home, now, "") || now.Active() != "home" {
+		t.Errorf("bea's Home moved, or she was moved off it: %s", e.d.Must(t, "GET", "/api/xbin/prefs/layout", nil, 200, e.as("bea")...))
+	}
 
 	// ---- switched off: the look says why, and a line on her screens is refused before anything is proposed ----
 	d.Must(t, "PUT", "/api/xbin/agent/prefs", map[string]any{"screens": false}, 200, e.as("bea")...)

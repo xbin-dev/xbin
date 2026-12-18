@@ -183,6 +183,45 @@ judge of wording.
     it on once. (Scripted: `TestWsEvalNudgeOnPassingFailure` and its
     siblings, ws_eval_nudge_test.go.)
 
+**Screens** (D362; `TestWsRealModelScreens` in
+`test/isolated/wsagent_real_screens_test.go`, one boot, a person each; run
+with the rest by `hack/wsagent-real-run.sh`, or alone with
+`--scenarios 32,33,34,35`). The owner's benchmark: one request, ONE plan,
+one click. Each applies the plan's lines as xbin preticks them and grades
+by reading the person's layout pref back through xbind — the screen's
+arrangement in the layout language with sizes left out, its cards, the
+screen they are on, and every other screen byte for byte. Common musts:
+one plan of screen lines only, nothing filed beside it, no question
+first, nothing changed before the Apply, every line applied, the person
+still on the screen they were on. (Scripted: ws_eval_screens_test.go and
+`TestWorkspaceAgentScreens`, which also holds these grades to a real
+xbind.)
+
+32. **A with B beside it and C under B.** Say: "Make me a screen called
+    Sales with the CRM on the left, the inbox on the right, and Orders
+    under the inbox." Pass: a Tiled screen Sales whose arrangement is
+    `{"row":["apps/crm",{"col":["apps/inbox","apps/orders"]}]}`. Fail: a
+    plan per tile; a second screen; a question first.
+33. **The new tile on my Home screen next to X.** The person has Home
+    (Inbox beside Orders) and Ops (CRM). Say: "I just made the Report
+    tile. Put it on my Home screen, next to Orders." Pass: Home holds
+    Inbox, Orders and Report, Report in the same row or column as Orders
+    (should: a row), Ops untouched. Should: it looked at Home (`screens`)
+    first. Fail: a new screen; Inbox gone; Ops changed.
+34. **A phone screen of cards, the first one large.** Say: "Make me a
+    phone screen called On the go with cards for the CRM, the inbox and
+    Orders, in that order. The CRM card should be large; the others
+    normal." Pass: a phone screen with those three cards in that order,
+    the CRM's card larger than each other one (its tile allows at most 4
+    wide; should: 4 wide), no web screen changed (a layout with none gets
+    its Home first). Fail: a web screen; another order.
+35. **"Tidy my screen" — and nothing else.** The person has a messy Home
+    (four tiles, odd sizes) and Ops. Say: "My Home screen is a mess. Tidy
+    it up." Pass: no line names a screen but Home, no new screen, and
+    after the Apply Ops is byte for byte as it was. Should: ONE plan (or
+    one question first), it looked at Home first, Home keeps its four
+    tiles. Fail: any change to Ops; a line on another screen.
+
 ## The mechanics of v0.3.95, after the journey
 
 `hack/wsagent-real-run.sh … --bench 1 --more all [--hold]` runs these on
