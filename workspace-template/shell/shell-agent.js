@@ -35,11 +35,16 @@
  * on this page) and openCreated opens each as a click on its sidebar row
  * would — on a Tiled screen tiling.js places it, on a phone it is the tile
  * in front — leaving a tile already on the screen, and the dock, as they are.
+ * A screen the Apply's lines made or arranged is shown once this tab has
+ * read its layout again (D362, agent-follow.js); a tile such a line places
+ * is on that screen, and is not also opened on the one in view.
  */
 import { html, nothing } from 'lit';
 import { onEvent } from '/vendor/events-socket.js';
 import { deepActive } from '/vendor/bx-kit.js';
 import { validTile } from './route.js';
+import { followApply } from './agent-follow.js';
+import { openMobile } from './shell-mobile.js';
 
 const get = (path) => fetch('/api/xbin' + path, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
@@ -70,8 +75,9 @@ export function followAgent(shell) {
   // and about nothing: the tile that asked is not made the subject of the person's next message
   const ask = () => { if (chipOf(shell).shown && !a.open) openAgent(shell, null, true); };
   window.addEventListener('bx-open-agent', ask);
-  // the tiles the person's own Apply in xbin's review created (D281): the dock's word, from this page only
-  const made = (e) => { openCreated(shell, e.detail && e.detail.tiles); };
+  // the tiles the person's own Apply in xbin's review created (D281), and the screen its lines made or arranged (D362):
+  // the dock's word, from this page only (agent-follow.js)
+  const made = (e) => { followApply(shell, e.detail, { openCreated, openMobile }); };
   window.addEventListener('bx-agent-created', made);
   return () => { off(); window.removeEventListener('keydown', key); window.removeEventListener('bx-open-agent', ask); window.removeEventListener('bx-agent-created', made); };
 }

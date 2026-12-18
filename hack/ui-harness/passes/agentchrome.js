@@ -326,7 +326,7 @@ async function agentChrome(browser) {
     const res = await page.$$eval(`${DLG} .item [data-result]`, (els) => els.map((e) => e.dataset.result));
     check(res.join(' ') === 'applied failed blocked skipped' && /1 of 3 changes applied/.test(await text(`${DLG} h2`)) && /One change failed, so the one after it was skipped\. The one that was applied stays\./.test(await text(`${DLG} .banner.warn`))
       && /xbin said: “the host name is taken”/.test(await text(`${DLG} [role="dialog"]`)), `[${width}] partial results, in words (${res.join(' ')}; ${await text(`${DLG} h2`)})`);
-    check(JSON.stringify(sentTo(/c1\/approve$/).map((c) => c.body)) === ((k) => `[{"items":[1,2,4],${k}},{"items":[1,2,4],${k},"password":"right"}]`)('"knows":["access.set","builtin.update","tile.import","import.update","import.settings","import.attach","import.detach","tile.disable","tile.delete","notes"]'), `[${width}] apply sent the ticked items (and the newer kinds it shows: D246, D248, D291, D353; that it shows a line's notes: D294), then again with the password`);
+    check(JSON.stringify(sentTo(/c1\/approve$/).map((c) => c.body)) === ((k) => `[{"items":[1,2,4],${k}},{"items":[1,2,4],${k},"password":"right"}]`)('"knows":["access.set","builtin.update","tile.import","import.update","import.settings","import.attach","import.detach","tile.disable","tile.delete","screen.new","screen.layout","screen.set","notes"]'), `[${width}] apply sent the ticked items (and the newer kinds it shows: D246, D248, D291, D353; that it shows a line's notes: D294), then again with the password`);
     await shot(page, `agent-chrome-results${tag}`, { fullPage: false });
     await page.click(`${DLG} [data-undo]`);
     await page.waitForFunction(() => document.querySelector('bx-agent-changes')?.set?.undoOf === 'c1');
@@ -389,8 +389,8 @@ async function agentChrome(browser) {
     await page.waitForTimeout(150); // (a negative: nothing may be sent)
     await page.$eval(`${DOCK} bx-agent-prefs [data-api]`, (e) => { e.checked = true; }); // (back as it is)
     const held = await page.$$eval(`${DOCK} bx-agent-prefs [data-start="allow"], ${DOCK} bx-agent-prefs [data-net], ${DOCK} bx-agent-prefs [data-api], ${DOCK} bx-agent-prefs [data-admin-changes]`, (els) => els.map((e) => e.checked));
-    check(unarmed.length === 8 && unarmed.every((u) => u.endsWith(':true')) && sentTo(/PUT \/agent\/prefs/).length === 0 && !S.state.adminChanges && JSON.stringify(held) === '[false,true,true,false]', // (eight since D334: sending its tile agents on after a failure is armed like the rest)
-      `[${width}] Preferences: what widens the agent's reach — start without asking, the internet, other tiles, sending its tile agents on, the admin opt-in — isn't armed at once, answers no script's click and no Enter (${unarmed.join(' ')}; ${JSON.stringify(held)})`);
+    check(unarmed.length === 9 && unarmed.every((u) => u.endsWith(':true')) && sentTo(/PUT \/agent\/prefs/).length === 0 && !S.state.adminChanges && JSON.stringify(held) === '[false,true,true,false]', // (eight since D334: sending its tile agents on after a failure is armed like the rest; nine since D362: seeing and arranging the person's screens)
+      `[${width}] Preferences: what widens the agent's reach — start without asking, the internet, other tiles, sending its tile agents on, seeing the person's screens, the admin opt-in — isn't armed at once, answers no script's click and no Enter (${unarmed.join(' ')}; ${JSON.stringify(held)})`);
     await armed(PREF('[data-start="allow"]'));
     await page.click(`${DOCK} bx-agent-prefs [data-admin-changes]`);
     await page.click(`${DOCK} bx-agent-prefs [data-start="allow"]`);

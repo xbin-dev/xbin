@@ -51,10 +51,11 @@
  *               bx-agent-new-session {tile, draft}   (cancelable) a new session of the tile's own agent, the draft in its
  *                         composer, unsent: a shell that can opens the tile's window on it and takes the event
  *                         (preventDefault); untaken — an older shell, /xbin/agent — the dock shows a plain link to the tile
- *               bx-agent-created {tiles}   the tiles the person's own Apply in this page created — a plan's
+ *               bx-agent-created {tiles, screens?}   the tiles the person's own Apply in this page created — a plan's
  *                         tile.create lines, once its review has closed; a "Create the tile" they allowed here, once
- *                         the agent's call made it: a shell opens each on the screen in view (D281); one that doesn't
- *                         listen, or /xbin/agent, does nothing with it
+ *                         the agent's call made it: a shell opens each on the screen in view (D281); screens: [{ref,
+ *                         tiles}] the screens its screen lines made or arranged — a current shell shows one and doesn't
+ *                         open a tile it places (D362); one that doesn't listen, or /xbin/agent, does nothing with it
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -290,10 +291,10 @@ export class BxAgentDock extends LitElement {
     if (!this._dialog) {
       this._dialog = document.createElement('bx-agent-changes');
       this._dialog.addEventListener('bx-agent-done', (e) => {
-        const made = (e.detail && e.detail.created) || [];
+        const made = (e.detail && e.detail.created) || [], screens = (e.detail && e.detail.screens) || [];
         this._settled(e.detail); // (a plan of the conversation on screen: decided here, or set aside — D302)
         this._dialog?.remove(); this._dialog = null; this.requestUpdate();
-        if (made.length) this._opened(made); // the review is closed: the tiles its Apply created open on the screen (D281)
+        if (made.length || screens.length) this._opened(made, screens); // the review is closed: the tiles its Apply created open on the screen (D281), its screen shows (D362)
         if (!this._nextQueued()) this.renderRoot.querySelector('[data-needs]')?.focus();
       });
       this._dialog.addEventListener('bx-agent-review', (e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id); });
@@ -303,9 +304,10 @@ export class BxAgentDock extends LitElement {
     this._dialog.set = set;
   }
 
-  // the tiles the person's own Apply here created: the shell opens them (D281)
-  _opened(tiles) {
-    this.dispatchEvent(new CustomEvent('bx-agent-created', { detail: { tiles: [...tiles] }, bubbles: true, composed: true }));
+  // the tiles the person's own Apply here created: the shell opens them (D281); the screens its lines made or arranged,
+  // [{ref, tiles}]: the shell shows one, and leaves on it the tiles it places (D362) — a shell from before reads `tiles` only
+  _opened(tiles, screens = []) {
+    this.dispatchEvent(new CustomEvent('bx-agent-created', { detail: { tiles: [...tiles], ...(screens.length ? { screens } : {}) }, bubbles: true, composed: true }));
   }
 
   // a "Create the tile" the person allowed on this page's sheet: its ticket is the agent's to use, so the tile
@@ -432,7 +434,7 @@ export class BxAgentDock extends LitElement {
     if (d.verdict === 'later') { this._aside.add(f.id); this._asked = ''; this._footFocus = 'review'; this.requestUpdate(); return; }
     this._decided.add(f.id);
     if (d.verdict === 'allow') this._watchCreate(f.data);
-    if (d.created && d.created.length) this._opened(d.created); // a plan's Apply here created tiles: they open (D281)
+    if ((d.created && d.created.length) || (d.screens && d.screens.length)) this._opened(d.created || [], d.screens || []); // a plan's Apply here created tiles: they open (D281); its screen shows (D362)
     this._foot = null;
     const next = this._items().find((x) => !this._aside.has(x.id));
     this._asked = next ? next.id : '';

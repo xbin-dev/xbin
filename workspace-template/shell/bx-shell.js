@@ -67,7 +67,7 @@ import { overlaps, spotNear } from './grid-layout.js';
 import { canvasMenuItems, tileMenuItems, offloaded, hidden, unlisted, shownTiles, keepUnlisted } from './menus.js';
 import { ago, newDraft, withDraft, withoutDraft, publish, conflictDialog } from './rev-draft.js';
 import { nextZ, frontWindow, onWindowFront, activeWindow } from './zorder.js';
-import { follow as followLayout, editing as layoutEditing } from './layout-sync.js';
+import { follow as followLayout, editing as layoutEditing, readLayout } from './layout-sync.js';
 import { framedTile } from './partition-mode.js';
 import { followAppearance } from './shell-appearance.js';
 import { alertsTpl, loadDismissals } from './shell-alerts.js'; // banners, dismissals (D188)
@@ -478,7 +478,7 @@ export class BxShell extends LitElement {
   async _loadLayout() {
     await this._loadShared(); // the ws default may seed the first screen
     try {
-      const r = await window.xbin?.fetch(`/api/xbin/prefs/${LAYOUT_PREF}`);
+      const r = await readLayout(this, LAYOUT_PREF); // (with this tab's writer id: D363)
       if (r?.ok) {
         const l = await r.json();
         if (Array.isArray(l?.tabOrder)) this._tabOrder = l.tabOrder.filter((x) => typeof x === 'string');
@@ -562,11 +562,11 @@ export class BxShell extends LitElement {
       org: dirty(this._orgDrafts, (d) => ({ tiles: d.tiles, blocks: d.blocks, baseRev: d.baseRev, name: d.name, ...layoutFields(d) })),
       folders: dirty(this._folderDrafts, (d) => ({ folders: d.folders, baseRev: d.baseRev })),
     };
-    return (window.xbin?.fetch(`/api/xbin/prefs/${LAYOUT_PREF}`, {
+    return (this._saving = (window.xbin?.fetch(`/api/xbin/prefs/${LAYOUT_PREF}`, { // (_saving: the save on its way — agent-follow.js reads after it, D362)
       method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Prefs-Writer': this._writer },
       body: JSON.stringify({ screens: joinScreens(this._screens, this._mobileScreens), active: this._active, side: this._side,
         tabOrder: this._tabOrder, hiddenOrg: this._hiddenOrg, recent: this._recent, drafts }),
-    }) ?? Promise.resolve()).catch(() => { /* best-effort; retried on next change */ });
+    }) ?? Promise.resolve()).catch(() => { /* best-effort; retried on next change */ }));
   }
 
   // ---- active screen helpers ----

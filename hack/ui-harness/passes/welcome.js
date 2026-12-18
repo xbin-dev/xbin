@@ -268,7 +268,7 @@ async function planWordsCheck(f, check) {
     [csGo, 'return "not bound"'], [notifyGo, `"${F.head}"`],
     // a binding line that waits for its own tile (D279): its after, its first effect, the card's word; its Change… at the end of the After row (D280)
     [slotGo, `"${F.effect}"`], [slotGo, 'pv.AfterText = prov + ", once " + body.Component + " declares " + body.Slot'], [planToolGo, 'return w.Component + " to declare its " + w.Slot + " slot"'],
-    [changes, "${stateText(it, 'after') ?? '—'}${change}</div>"],
+    [changes, "${outlined(stateText(it, 'after')) ?? '—'}${change}</div>"], // (outlined: a one-line state is drawn as it is; an outline a line a block, D362)
     [changes, '<dt>Mode</dt>'], [changes, '<dt>Coding agent</dt>'], [changes, '<dt>Network</dt>'], [changes, '<dt>What it will be told</dt>'], [changes, 'sent exactly like this'],
     [changes, '<span class="lb">Before</span>'], [changes, '<span class="lb">After</span>'], [changes, "Agent's reason — not checked by xbin"], [changes, "The agent's title — not checked by xbin"],
     [changes, '${it.undoByHand}.'], [cards, '<b>${W.marker}</b>'], [cards, '>${W.markerShow}</button>']];

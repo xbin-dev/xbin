@@ -193,6 +193,27 @@ export function nudgePatch(p, on) {
   return { nudge: on ? null : false };
 }
 
+// SCREENS: whether the workspace agent sees the person's own screens and
+// may propose lines on them (D362; agentprefs `screens`) — on by default.
+// Off, their own screens are not in its map and a line on one is refused
+// when it is proposed; the shared ones (an org's, the workspace default)
+// are not the person's to hide.
+export const SCREENS = {
+  title: 'Screens',
+  label: 'Let my agent see and arrange my screens',
+  line: 'It reads your own screens and proposes new ones and arrangements as plan lines you approve. Off, it sees only shared screens.',
+};
+
+// screensOn(prefs) → whether the switch is on: absent (never set) and true are on.
+export const screensOn = (p) => p?.screens !== false;
+
+// screensPatch(prefs, on) → the merge patch that saves the switch, or null
+// when it changes nothing: off is kept as false, on as never set (null).
+export function screensPatch(p, on) {
+  if (!!on === screensOn(p)) return null;
+  return { screens: on ? null : false };
+}
+
 // merge(target, patch): RFC 7386, as the server applies a PUT.
 function merge(t, p) {
   const out = t && typeof t === 'object' && !Array.isArray(t) ? { ...t } : {};

@@ -140,7 +140,7 @@ export class MobileStore {
   async _screens() { const d = await this._get('/api/xbin/screens'); if (d) { this.org = Array.isArray(d.orgMobile) ? d.orgMobile : []; this.def = d.default ?? null; } }
   async _layout() {
     try {
-      const r = await fetch('/api/xbin/prefs/layout');
+      const r = await fetch('/api/xbin/prefs/layout', { headers: { 'X-Prefs-Writer': this._writer } }); // (who reads: D363)
       if (r.ok) this.layout = await r.json();
       else if (r.status === 404) this.layout = {};
       else this.error = await errOf(r, 'reading your screens');
@@ -189,7 +189,7 @@ export class MobileStore {
     if (!this._pending.size) return;
     const pending = this._pending; this._pending = new Map();
     try {
-      const r = await fetch('/api/xbin/prefs/layout');
+      const r = await fetch('/api/xbin/prefs/layout', { headers: { 'X-Prefs-Writer': this._writer } }); // (read fresh, saying who reads: D363)
       let fresh = r.ok ? await r.json() : {};
       if (!fresh || typeof fresh !== 'object' || Array.isArray(fresh)) fresh = {};
       for (const [id, op] of pending) {

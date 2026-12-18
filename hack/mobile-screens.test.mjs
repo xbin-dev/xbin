@@ -423,3 +423,20 @@ test('a switched-off or gone card keeps its place: a move or resize of another c
     [['apps/en', 2, 2], ['apps/on', 4, 4], ['apps/off', 3, 2], ['apps/gone', 2, 2]], 'their order and sizes kept');
   assert.deepEqual(W.writerProblems(W.putMobile({}, s, home)), []);
 });
+
+test('the mobile editor\'s store says who reads its layout — on the load and on the fresh read before each save (D363)', async () => {
+  const { MobileStore } = await import('../web/mobile-store.js');
+  const calls = [];
+  const was = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => { calls.push({ url, method: init.method || 'GET', writer: (init.headers || {})['X-Prefs-Writer'] || '' }); return { ok: true, status: 200, json: async () => ({ screens: [] }) }; };
+  try {
+    const s = new MobileStore();
+    s.components = [{ path: 'apps/notes' }];
+    await s._layout();
+    s._put({ id: 'm1', name: 'On call', mode: 'mobile', parked: true, tiles: [], arrange: { mobile: { v: 1 } } });
+    await s.flush();
+    const layoutCalls = calls.filter((c) => c.url === '/api/xbin/prefs/layout');
+    assert.deepEqual(layoutCalls.map((c) => c.method), ['GET', 'GET', 'PUT']);
+    assert.ok(layoutCalls.every((c) => c.writer === s._writer && /^mobile-/.test(c.writer)), JSON.stringify(layoutCalls));
+  } finally { globalThis.fetch = was; }
+});

@@ -13,6 +13,8 @@
 //     agent send its tile agents on after a failure": on by default, said
 //     what it is, off saved at once ({nudge: false}) and shown so again, on
 //     again armed ({nudge: null}). Screenshots out/agent-nudge[-430]-*.png.
+//     And D362's "Let my agent see and arrange my screens", the same way
+//     ({screens: false} / {screens: null}): out/agent-screens-pref[-430]-*.png.
 //   real — the real xbind and the real holder xbin/wsagent (sandboxes:
 //     HARNESS_ISOLATE=1; SKIP without): a pick reaches xbind, holds through
 //     a reload of the page, and reaches the agent's backend — which says
@@ -65,6 +67,7 @@ async function faked(browser, check, width) {
       const p = route.request().postDataJSON() || {};
       if ('idleCompact' in p) { if (p.idleCompact === null) delete S.prefs.idleCompact; else S.prefs.idleCompact = p.idleCompact; }
       if ('nudge' in p) { if (p.nudge === null) delete S.prefs.nudge; else S.prefs.nudge = p.nudge; } // (D334)
+      if ('screens' in p) { if (p.screens === null) delete S.prefs.screens; else S.prefs.screens = p.screens; } // (D362)
     }
     return route.fallback();
   });
@@ -127,6 +130,30 @@ async function faked(browser, check, width) {
   for (let i = 0; i < 50 && 'nudge' in S.prefs; i++) await page.waitForTimeout(40);
   check(!('nudge' in S.prefs) && nudged().join(' ') === '{"nudge":false} {"nudge":null}', `[${width}] …on again, armed: {nudge: null} — the default (${nudged().join(' ')})`);
   check(await page.$eval(BOX, (b) => b.getAttribute('data-widen') === 'on'), `[${width}] …turning it on is a widening control (data-widen="on": WidenGuard's)`);
+
+  // D362: whether the agent sees and arranges the person's own screens — the same switch's rules, its own key
+  const SBOX = `${PREFS} input[data-screens-pref]`;
+  const screened = () => sent().filter((c) => c.body && 'screens' in c.body).map((c) => JSON.stringify(c.body));
+  await openPrefs(page);
+  await page.waitForSelector(SBOX);
+  const s0 = await page.$eval(SBOX, (b) => b.checked);
+  const sw = await text(`${PREFS} [data-screens]`);
+  check(s0 && /Let my agent see and arrange my screens/.test(sw) && /plan lines you approve/.test(sw) && /Off, it sees only shared screens/.test(sw) && !/·/.test(sw),
+    `[${width}] Preferences: "Let my agent see and arrange my screens" — on by default, said what it is in one line (${sw})`);
+  await page.$eval(PREFS, (el) => el.shadowRoot.querySelector('[data-screens]').scrollIntoView({ block: 'center' }));
+  for (const scheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme: scheme }); await sleep(200); await shot(page, `agent-screens-pref${tag}-${scheme}`, { fullPage: false }); }
+  await page.emulateMedia({ colorScheme: null });
+  await page.click(SBOX);
+  for (let i = 0; i < 50 && S.prefs.screens !== false; i++) await page.waitForTimeout(40);
+  check(S.prefs.screens === false && screened().join() === '{"screens":false}', `[${width}] …turned off at once: {screens: false} (${screened().join(' ')})`);
+  await openPrefs(page);
+  await page.waitForSelector(SBOX);
+  check(!(await page.$eval(SBOX, (b) => b.checked)), `[${width}] …and off when the panel opens again`);
+  await page.waitForTimeout(900); // (turning it on widens what the agent reads: armed like Allow)
+  await page.click(SBOX);
+  for (let i = 0; i < 50 && 'screens' in S.prefs; i++) await page.waitForTimeout(40);
+  check(!('screens' in S.prefs) && screened().join(' ') === '{"screens":false} {"screens":null}' && await page.$eval(SBOX, (b) => b.getAttribute('data-widen') === 'on'),
+    `[${width}] …on again, armed: {screens: null} — the default (${screened().join(' ')})`);
   await ctx.close();
 }
 

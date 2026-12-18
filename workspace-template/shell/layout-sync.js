@@ -9,6 +9,15 @@
 // between wins, as before this event existed. Plain helpers over the shell
 // element (passed in), so hack/layout-sync.test.mjs runs them under node.
 
+//
+// A READ of the layout carries the tab's writer id too (readLayout): that is
+// how xbind knows this tab has seen a screen line it applied to the layout
+// (D363, docs/protocol/workspace.md §Screens a plan writes), so this tab's
+// own edits after it always stand.
+
+// readLayout(s, key, f): GET the shell's layout pref, saying who reads (→ the Response, or undefined without a client).
+export const readLayout = (s, key, f = globalThis.window?.xbin?.fetch) => f?.(`/api/xbin/prefs/${key}`, { headers: { 'X-Prefs-Writer': s._writer } });
+
 // foreignWrite(e, key, writer): e is a prefs event about the shell's `key`
 // that another client wrote.
 export const foreignWrite = (e, key, writer) =>

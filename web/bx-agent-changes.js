@@ -57,8 +57,9 @@
  * card in the conversation keeps each line's outcome) — a failure stays
  * open until the person closes it.
  *
- *   events      bx-agent-done {id, verdict: 'applied' | 'rejected' | 'later', self?: true, created?: [path…]}
- *                 (created: the tiles an Apply made here created — the dock hands them to the shell, D281)
+ *   events      bx-agent-done {id, verdict: 'applied' | 'rejected' | 'later', self?: true, created?: [path…], screens?: [{ref, tiles}]}
+ *                 (created: the tiles an Apply made here created — the dock hands them to the shell, D281;
+ *                 screens: [{ref, tiles}] the screens its lines made or arranged, D362)
  *               bx-agent-review {kind: 'changeset', id}   (Undo made a new set: review it)
  *               bx-agent-full {id}   (docked: the person wants the whole dialog — the same set, its ticks kept)
  *
@@ -94,7 +95,7 @@ import { DANGER, isDanger, dangerOf, dangerChosen, dangerBody, dangerArmed, dang
 import { NOTE } from '/vendor/agent-decide-words.js';
 import { CHOICES, kindTag, warning, stateText, tickable, initialTicks, reviewWords, resultOf, resultsWords, stepUp, stopRefusal, stopWords, endedWords, knownState, UNKNOWN_STATE, clipNote, briefShown } from '/vendor/agent-chrome-words.js';
 import { lineState, canTick, planTicks, setTick, keepTicks, lineNotes, planWords, startRows, askedWords, waitingWords, closesItself, closingWords, PLAN_CLOSE_MS, signinLines, signinCount, SIGNIN_FOOT,
-  PICK, pickable, proposedOf, withPicks, pickedTicks, pickBody, pickRow, createdTiles } from '/vendor/agent-plan-words.js';
+  PICK, pickable, proposedOf, withPicks, pickedTicks, pickBody, pickRow, createdTiles, appliedScreens } from '/vendor/agent-plan-words.js';
 
 const KEEP = 'xbin-agent-ticks:'; // sessionStorage: a set's ticks, kept across signing in again
 const PICKS = 'xbin-agent-picks:'; // …and its picks of a provider (D280): {n: {provider, pin, item}}
@@ -106,6 +107,17 @@ function keptPicks(cs) {
   if (!kept || typeof kept !== 'object' || cs.state !== 'proposed') return {};
   return Object.fromEntries(Object.entries(kept).filter(([n, p]) => p && typeof p.provider === 'string' && p.item && pickable(cs, (cs.items || [])[Number(n) - 1])));
 }
+
+// a state xbind wrote as an outline (a screen's arrangement, D362: "Side by side:" and its 2-space indents): a line a
+// block, its indent kept, and a line too long for a narrow review hangs under its own text, not under the margin
+function outlined(t) {
+  if (typeof t !== 'string' || !t.includes('\n')) return t;
+  return t.split('\n').map((l) => html`<span class="ol" style=${`--i:${l.length - l.trimStart().length}`}>${l.trimStart() || '\u00a0'}</span>`);
+}
+
+// a note xbind wrote without a tag of its own (a screen line's "the screen is Canvas: its mode places the tiles…", D362):
+// a note, never drawn as a warning
+const noteOf = (w) => (/^[A-Z][A-Z ]{1,20}:/.test(String(w || '')) ? warning(w) : { tag: 'NOTE', icon: 'info', text: String(w || '') });
 
 export class BxAgentChanges extends LitElement {
   static properties = {
@@ -138,6 +150,7 @@ export class BxAgentChanges extends LitElement {
     .ba .b { background: var(--bx-diff-del-bg, #342429); } .ba .a { background: var(--bx-diff-add-bg, #1D302D); }
     .ba .lb { display: block; font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
+    .ba .ol { display: block; padding-left: calc((var(--i, 0) + 2) * 1ch); text-indent: -2ch; }
     .warning, .note { display: flex; gap: 8px; align-items: flex-start; }
     .warning .tag, .note .tag { flex: none; }
     .note > span:last-child { color: var(--bx-muted, #A3A6B6); }
@@ -186,7 +199,7 @@ export class BxAgentChanges extends LitElement {
     super();
     this.set = null; this.person = ''; this.docked = false;
     this._ticks = []; this._view = 'review'; this._step = null; this._busy = false; this._err = ''; this._armed = false;
-    this._stopped = ''; this._briefs = []; this._closing = false; this._note = null; this._picks = {}; this._pickOpen = null; this._created = [];
+    this._stopped = ''; this._briefs = []; this._closing = false; this._note = null; this._picks = {}; this._pickOpen = null; this._created = []; this._screens = [];
     this._given = {}; this._goArmed = false; this._stale = false; this._goTimer = 0;
     this._signins = {}; // n → {signin, trust, all}: a start line's own sign-in lines, ticked ("Use my … sign-in", "I trust this tile's source")
     this._widen = new WidenGuard(this); // …a tick held like Apply: the person's own click, a moment after it shows
@@ -201,7 +214,7 @@ export class BxAgentChanges extends LitElement {
     if (!ch.has('set') || !this.set) return;
     const cs = this.set;
     if ((ch.get('set') || {}).id !== cs.id) { // another set: nothing of the last one's closing, its words, its lines' sign-in answers, what an Apply created
-      this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = []; this._applied = false;
+      this._closing = false; clearTimeout(this._closeTimer); this._note = null; this._signins = {}; this._created = []; this._screens = []; this._applied = false;
       this._given = {}; this._stale = false; this._goArmed = false; // (a path typed for one set is never another's)
       this._picks = keptPicks(cs); this._pickOpen = null; // its own picks, as kept across signing in again (D280)
     }
@@ -270,9 +283,10 @@ export class BxAgentChanges extends LitElement {
     // over: D281, D302)
     if (verdict === 'later' && this._applied && this._view === 'results') verdict = 'applied';
     clearTimeout(this._closeTimer);
-    const created = this._created || [];
-    this._created = [];
-    this.dispatchEvent(new CustomEvent('bx-agent-done', { detail: { id: this.set && this.set.id, verdict, ...(self ? { self: true } : {}), ...(created.length ? { created } : {}) }, bubbles: true, composed: true }));
+    const created = this._created || [], screens = this._screens || [];
+    this._created = []; this._screens = [];
+    this.dispatchEvent(new CustomEvent('bx-agent-done', { detail: { id: this.set && this.set.id, verdict, ...(self ? { self: true } : {}), ...(created.length ? { created } : {}), ...(screens.length ? { screens } : {}) },
+      bubbles: true, composed: true }));
   }
 
   _tick(n, on) {
@@ -380,6 +394,7 @@ export class BxAgentChanges extends LitElement {
     if (r.ok) {
       try { sessionStorage.removeItem(KEEP + this.set.id); sessionStorage.removeItem(PICKS + this.set.id); } catch { /* nothing kept */ }
       this._created = createdTiles(r.set, chosen); // opened on the screen once the review closes (D281)
+      this._screens = appliedScreens(r.set, chosen); // …and the screen its lines made or arranged shown (D362)
       this._applied = true; // (its results are this review's own: a docked one stays until they are done, D302)
       this.set = r.set; this._view = 'results'; this._step = null;
       // every chosen line applied, nothing left to do here: the results show for a moment and the review closes
@@ -505,12 +520,12 @@ export class BxAgentChanges extends LitElement {
         <div class="line"><span>${it.line || it.kind}</span><span class="tag">${kindTag(it.kind)}</span>${notes.tag ? html`<span class="tag adm" data-admin=${notes.tag}>${notes.tag}</span>` : nothing}
           ${res && res.word ? html`<span class="res ${res.tone}" data-result=${it.result || ''}>${res.icon ? html`<bx-icon name=${res.icon}></bx-icon>` : nothing}${res.word}</span>` : nothing}</div>
         ${(it.warnings || []).map((w) => { const x = warning(w); return html`<div class="warning" data-warning=${x.tag}><span class="tag bad"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
-        ${/* xbind's notes (D294): read like a warning, in a note's quiet tag — they leave the line ticked */ ''}${(it.notes || []).map((w) => { const x = warning(w); return html`<div class="note small" data-note=${x.tag}><span class="tag"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
+        ${/* xbind's notes (D294): read like a warning, in a note's quiet tag — they leave the line ticked */ ''}${(it.notes || []).map((w) => { const x = noteOf(w); return html`<div class="note small" data-note=${x.tag}><span class="tag"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
         ${it.blocked && review ? html`<div class="banner warn" data-blocked><bx-icon name="lock"></bx-icon><span><b>Can't be applied.</b> ${it.blocked}</span></div>` : nothing}
         ${review && notes.why ? html`<div class="small muted" data-why>${notes.why}</div>` : nothing}
         ${res && res.text ? html`<div class="small ${res.tone === 'bad' ? 'err' : 'muted'}">${res.text}</div>` : nothing}
         ${it.kind === 'agent.start' && it.start ? this._start(it) : nothing}
-        ${ba ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${stateText(it, 'before') ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${stateText(it, 'after') ?? '—'}${change}</div></div>` : pick ? html`<div class="pickrow-alone">${change}</div>` : nothing}
+        ${ba ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${outlined(stateText(it, 'before')) ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${outlined(stateText(it, 'after')) ?? '—'}${change}</div></div>` : pick ? html`<div class="pickrow-alone">${change}</div>` : nothing}
         ${pick && this._pickOpen && this._pickOpen.n === it.n ? this._pickList(it.n) : nothing}
         ${picked || (!review && it.picked) ? html`<div class="small pickline" data-picked><span>${PICK.changed(proposedOf(review ? orig : it))}</span>${picked ? html`<button class="link" data-pick-undo ?disabled=${this._busy} @click=${() => this._unpick(it.n)}>${PICK.use}</button>` : nothing}</div>` : nothing}
         ${(it.effects || []).length ? html`<div class="small" data-effects>${[].concat(it.effects).join(' · ')}</div>` : nothing}

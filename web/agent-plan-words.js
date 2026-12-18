@@ -20,14 +20,15 @@ const items = (cs) => (cs && cs.items) || [];
 
 /** PLAN_KINDS: the kinds this chrome knows how to show. A line of any other kind is shown, and can't be ticked. */
 export const PLAN_KINDS = Object.freeze(['grant.add', 'grant.revoke', 'binding.set', 'binding.remove', 'org.share', 'limits.set', 'tile.create', 'agent.start', 'access.set', 'builtin.update',
-  'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete']);
+  'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete', 'screen.new', 'screen.layout', 'screen.set']);
 export const knownKind = (kind) => PLAN_KINDS.includes(kind);
 /**
  * NEWER_KINDS: the kinds newer than the eight every client knows that this
  * chrome draws for what they are — an Apply names them (`knows`), and xbind
- * applies a line of one only then (D246, D248; imported tiles D291).
+ * applies a line of one only then (D246, D248; imported tiles D291; screens D362).
  */
-export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete']);
+export const NEWER_KINDS = Object.freeze(['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete',
+  'screen.new', 'screen.layout', 'screen.set']);
 
 /**
  * lineState(item): what stands between a line and its tick — 'ok'
@@ -380,4 +381,18 @@ const CREATES = ['tile.create', 'tile.import'];
 export function createdTiles(cs, chosen) {
   return items(cs).filter((it) => CREATES.includes(it.kind) && it.result === 'applied' && (chosen || []).includes(it.n))
     .map((it) => it.out && typeof it.out.path === 'string' ? it.out.path : '').filter(Boolean);
+}
+
+/**
+ * appliedScreens(cs, chosen): the screens an Apply made in this page made
+ * or arranged (D362) — {ref, tiles} of its applied screen.new and
+ * screen.layout lines among those chosen: xbind's `out.screen`, and the
+ * tiles the line puts on it (`after.tiles`). The review hands them to the
+ * shell with the created tiles: it shows the screen once its layout holds
+ * it, and doesn't also open a tile such a line places on the screen in view.
+ */
+const SHOWS = ['screen.new', 'screen.layout'];
+export function appliedScreens(cs, chosen) {
+  return items(cs).filter((it) => SHOWS.includes(it.kind) && it.result === 'applied' && (chosen || []).includes(it.n) && it.out && typeof it.out.screen === 'string')
+    .map((it) => ({ ref: it.out.screen, tiles: ((it.after && Array.isArray(it.after.tiles) && it.after.tiles) || []).filter((p) => typeof p === 'string') }));
 }

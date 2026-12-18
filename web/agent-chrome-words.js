@@ -450,7 +450,7 @@ export const STANDING_NOTE = 'Starting a tile agent, creating a tile and reading
 
 const KIND_TAG = { 'grant.add': 'grant', 'grant.revoke': 'grant', 'binding.set': 'binding', 'binding.remove': 'binding', 'org.share': 'org share', 'limits.set': 'limit',
   'tile.create': 'new tile', 'agent.start': 'tile agent', 'builtin.update': 'update', 'tile.import': 'import', 'import.update': 'update', 'import.settings': 'settings', 'import.attach': 'follow', 'import.detach': 'stop following',
-  'tile.disable': 'disable', 'tile.delete': 'delete' };
+  'tile.disable': 'disable', 'tile.delete': 'delete', 'screen.new': 'new screen', 'screen.layout': 'screen layout', 'screen.set': 'screen' }; // (screens: D362)
 /** kindTag(kind): "grant" · "binding" · "org share" · "limit". */
 export const kindTag = (kind) => KIND_TAG[kind] || String(kind || '').split('.')[0];
 
@@ -740,7 +740,7 @@ export function did(row) {
   if (cls === 'mcp' && !row.refused) return { text: 'Ran a tool of ', strong: t, detail: [row.under === 'preference' ? 'without asking: marked read-only, your preference' : underWords(row), row.status >= 400 ? 'failed' : ''].filter(Boolean).join(' · '), icon: 'plug', group: 'change', at };
   if (cls === 'mcp-read' && !row.refused) return { text: 'Read the tools of ', strong: t, detail: '', icon: 'eye', group: 'read', at };
   // (a line whose tile the person changed on the review, D280: the row is the binding as applied, and says so)
-  if (cls.startsWith('changeset:')) return { text: 'Applied an admin change as you', strong: '', detail: `${kindTag(cls.slice(10))}${row.status >= 400 ? ' · failed' : ''}${row.picked ? ` — ${PICKED_ROW(row.proposed)}` : ''}`, icon: 'shield', group: 'change', at };
+  if (cls.startsWith('changeset:')) return { text: cls.startsWith('changeset:screen.') ? 'Changed a screen as you' : 'Applied an admin change as you', strong: '', /* (a screen line: D362) */ detail: `${kindTag(cls.slice(10))}${row.status >= 400 ? ' · failed' : ''}${row.picked ? ` — ${PICKED_ROW(row.proposed)}` : ''}`, icon: 'shield', group: 'change', at };
   if (row.refused) return { text: 'Was refused: ', strong: t || call, detail: String(row.refused), icon: 'lock', group: 'refused', at };
   const under = underWords(row);
   if (cls === 'session' || /\/term\/sessions$/.test(row.path || '')) return { text: 'Started a tile agent in ', strong: t, detail: [effect, under].filter(Boolean).join(' · '), icon: 'agent', group: 'change', at };
