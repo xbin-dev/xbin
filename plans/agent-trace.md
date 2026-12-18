@@ -267,6 +267,56 @@ by field, how true each thing it shows is.
     the hidden session's own trajectory is kept nowhere (`run` is empty,
     so unlike an agent-template analysis it cannot itself be debugged).
 
+- **D366 — The prompt cache, call by call: cached, new input, breaks and
+  misses; the token axis zoomable; a Why shows its element** (2026-12-18;
+  the owner's words: "Show Cached part of the conversation, show new
+  input&cache miss, add vertical stretch/zoom controls (incl
+  shift+scroll etc.); […] In Why explainer - 1. Show the contents of the
+  element that the why is on". He had looked at the cached prefix — a
+  2–3 px bar on a column's edge — and could not see what was cached.)
+  - **What.** The terms, once (`web/trace/model/cache.js`, kit revision
+    4): *cached* the provider's count (null not known, never zero); *new
+    input* `in − cached`; *could have been cached* the prefix the
+    conversation's call before (same run and purpose) sent unchanged, the
+    two recipes compared entry by entry — an estimate; a *cache break* the
+    prefix changed at a part with more than the slack after it (everything
+    after it is new input by necessity); a *cache miss* the prefix
+    unchanged and the provider read ≥2,048 tokens and ≥25% less than it
+    could — its likely cause said as likely: the gap when longer than five
+    minutes (as the gap, not a provider's rule), a wire or upstream change,
+    caching off (nothing read on ≥90% of ≥4 calls), else not known. Two
+    depths: the call index alone gives every call a row (no read); two
+    recipes are read only for a *drop* (read much less than the smaller of
+    the two prompts), at most 200 in the background after the first paint,
+    or for a call a view shows; a drop right after a compaction is the
+    compaction's break, named without a read. The graph draws it over the
+    whole width of every column at every zoom: the cached part muted and
+    hatched under a line, the new input at full colour, a miss's span in
+    caution stripes of the warn colour, what a break sent again in the
+    danger colour's, a mark with words above the column (● miss, ◆ break,
+    ○ being read) that selects the call or the part where it broke. The
+    head says new input and missed tokens; the Tokens tab the verdict;
+    the Parts list where the cache ends and a word per entry. The token
+    axis gets its own scale (buttons, Shift+wheel around the pointer, keys,
+    a drag on the axis); the stacked panes' split drags on a phone. The
+    Analyses view shows the element a Why is about (a part's words, a
+    message, a tool call and its result, a call's answer), and a failed
+    analysis says its failure once, in its detail, with Ask again.
+  - **Why.** A cost the person cannot see is a cost nobody fixes: a break
+    (a note rewritten into the system prompt) is the builder's to fix, a
+    miss the provider's or the timing's — different colours, different
+    words. Index first, recipes for the few that need them, keeps the
+    5,000-call budgets.
+  - **Rejected.** A bar on a column's edge (what the owner could not see).
+    Reading every call's recipe up front. Calling a pause past five
+    minutes "the TTL" as fact. Shift+wheel kept as a sideways pan (the
+    owner asked for it by name; drag, the minimap and a trackpad's sideways
+    scroll pan). A new colour outside the theme's tokens.
+  - **Defaults the owner has not confirmed (mine):** the thresholds above
+    (detect/thresholds.js, each with its reason); misses after a long gap
+    are findings of severity info, the others warn; the synthetic world's
+    provider reads the last message's text (it reads by prefix bytes).
+
 ## The phases (the study's §3), and what each must keep
 
 | Phase | Holds | Must keep |
