@@ -173,3 +173,45 @@ func SeenOrder(s Screen, seen func(string) bool) ([]string, int) {
 	_, kept := split(s.Tiles(), seen)
 	return out, kept
 }
+
+// KeepOpened is a line's result with the tiles a stale save's screen (cur)
+// has that neither the screen before the line nor the result has — a tile
+// a shell opened there while the line was applied — added after the
+// result's own: a card at its size (or its tile's default), a Tiled
+// screen's tree fitted to them as the shell would.
+func KeepOpened(after, cur, before Screen) Screen {
+	known := map[string]bool{}
+	for _, p := range append(after.Paths(), before.Paths()...) {
+		known[p] = true
+	}
+	var extra []Tile
+	for _, t := range cur.Tiles() {
+		if t.Path != "" && !known[t.Path] {
+			known[t.Path] = true
+			extra = append(extra, t)
+		}
+	}
+	if len(extra) == 0 {
+		return after
+	}
+	if after.Phone() {
+		none := func(string) TileCard { return TileCard{} }
+		cards := CardsOf(after, none)
+		for _, c := range CardsOf(cur, none) {
+			if slices.ContainsFunc(extra, func(t Tile) bool { return t.Path == c.Tile }) {
+				cards = append(cards, c)
+			}
+		}
+		merged := after.Clone()
+		merged.SetTiles(append(after.Tiles(), extra...))
+		return WithCards(merged, cards)
+	}
+	out := after.Clone()
+	out.SetTiles(append(after.Tiles(), extra...))
+	if out.Mode() == ModeTiled {
+		a := out.Arrange()
+		a["tiling"] = mustRaw(out.Tiling())
+		out.Set("arrange", a)
+	}
+	return out
+}

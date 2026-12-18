@@ -55,6 +55,7 @@ type Plane struct {
 
 	prefsMu    sync.Mutex
 	prefsLocks map[string]*sync.Mutex // bucket file → its read-modify-write lock
+	mend       *layoutMends           // the lines xbind applied to a person's layout (layoutwrite.go, D363)
 
 	changed changedLimiter // POST /tile-changed's rate windows (changed.go)
 }

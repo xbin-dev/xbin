@@ -109,7 +109,8 @@ func (l Layout) clone() Layout {
 // layout without a web screen gets home() first — the Home the shell and
 // the mobile writer seed — and `active` names that Home; otherwise
 // `active` is as it was (D281: nothing moves under a person), unless it
-// names a phone screen or none (putMobile's rule). seeded: home was added.
+// names a phone screen or none (putMobile's rule). seeded: home was added
+// (nil home: none is).
 func (l Layout) Add(s Screen, home func() Screen) (out Layout, seeded bool) {
 	raws := slices.Clone(l.rawScreens())
 	lastWeb, webs := -1, 0
@@ -125,7 +126,7 @@ func (l Layout) Add(s Screen, home func() Screen) (out Layout, seeded bool) {
 		raws = slices.Insert(raws, lastWeb+1, entry)
 	}
 	out = l.clone()
-	if webs == 0 {
+	if webs == 0 && home != nil {
 		h := home()
 		raws = slices.Insert(raws, 0, mustRaw(h))
 		out.f["active"] = mustRaw(h.ID())
@@ -191,4 +192,15 @@ func HomeScreen(id string, def json.RawMessage, readable func(string) bool) Scre
 		h.Set("arrange", a)
 	}
 	return h
+}
+
+// Put is the layout with s in place of the screen of its id, else filed as
+// Add files a new one — never with a Home seeded (a stale client's body
+// that lacks a screen a line made: the stale-save rule, obs/layoutwrite.go).
+func (l Layout) Put(s Screen) Layout {
+	if out, ok := l.With(s); ok {
+		return out
+	}
+	out, _ := l.Add(s, nil)
+	return out
 }

@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/xbin-dev/xbin/internal/auth"
-	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/prefsfile"
 	"github.com/xbin-dev/xbin/internal/server"
 )
@@ -174,16 +173,17 @@ func (c prefsChange) VisibleTo(p auth.Principal) bool {
 }
 
 func (o *Plane) prefsChanged(r *http.Request, p auth.Principal, key, dep string) {
-	if o.Hub == nil {
-		return
-	}
 	user, comp := prefsKeys(p)
+	o.publishPrefs(user, comp, key, writerOf(r), dep)
+}
+
+// writerOf is the client's writer id (X-Prefs-Writer), at most 64 bytes.
+func writerOf(r *http.Request) string {
 	w := r.Header.Get("X-Prefs-Writer")
 	if len(w) > 64 {
 		w = w[:64]
 	}
-	o.Hub.Publish(events.Event{Type: "prefs", Component: comp, Data: prefsChange{Key: key, Writer: w,
-		user: user, comp: comp, dep: dep, reach: o.prefsDeployment}})
+	return w
 }
 
 func (o *Plane) apiPrefsAll(w http.ResponseWriter, r *http.Request) {
@@ -218,12 +218,24 @@ func (o *Plane) apiPrefsPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := r.PathValue("key")
-	dep, err := o.prefsUpdate(p, func(m map[string]json.RawMessage) { m[key] = raw })
+	user, comp := prefsKeys(p)
+	writer := writerOf(r)
+	mended := false
+	dep, err := o.prefsUpdate(p, func(m map[string]json.RawMessage) {
+		m[key] = raw
+		if key == LayoutPref && comp == prefsfile.Root {
+			// a person's own screens: a stale save must not undo a line xbind applied (layoutwrite.go, D363)
+			m[key], mended = o.mendLayout(user, writer, raw)
+		}
+	})
 	if err != nil {
 		writePrefsErr(w, err)
 		return
 	}
-	o.prefsChanged(r, p, key, dep)
+	if mended {
+		writer = "" // xbind's: the tab that wrote reloads too
+	}
+	o.publishPrefs(user, comp, key, writer, dep)
 	server.WriteOK(w)
 }
 

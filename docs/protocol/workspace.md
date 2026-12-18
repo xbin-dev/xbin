@@ -247,6 +247,53 @@ in `hack/mobile-screens.test.mjs` (`web/mobile-screens.js`
   layout's `side.mobileFolded` (inside `side`, which every shell keeps
   whole).
 
+### Screens a plan writes (D362, D363)
+
+A person's workspace agent proposes screens as lines of a plan
+(`screen.new`, `screen.layout`, `screen.set`: delegation.md §Screens). A
+line on the person's **own** screen is applied by xbind itself, when that
+person approves it: under the bucket's lock it reads the `layout` pref,
+changes that one screen (or adds one), writes it, and publishes the `prefs`
+event for `root`/`layout` **with no writer id**, so every open client of the
+person reloads — the tab that approved included. xbind writes only what the
+clients' own writers write (the shell's new screen, its Tiled tree as
+`tiling.js` draws it, the mobile writer's cards; `hack/screen-layout.test.mjs`
+holds the Go port to them): a new web screen goes after the last web screen
+(the tab order lists it last), a new phone screen last; a layout without a
+web screen gets the Home first (as the mobile writer does); `active` never
+changes otherwise. An org's screen or the workspace default is written
+through `PUT /screens/org` (with the `rev` the line was described at) or
+`PUT /screens/default`, as the approving person.
+
+**The stale-save rule** — what every client author must know. A client
+that has not reloaded yet saves its whole stale layout, which would undo
+the line. So xbind remembers each line it applied (in memory: at most 32 a
+person, 24 h each; a restart forgets them) and looks at every
+`PUT /prefs/layout` of that person's own bucket while they have any. On a
+PUT by writer `w` (`X-Prefs-Writer`), for the screen a line changed:
+
+1. no writer id, or `w` has seen the line → the body stands (a body
+   without the screen: the person closed it; the line is forgotten);
+2. the body's screen is exactly what it was before the line (as JSON
+   values) → stale: the line's result is put in its place;
+3. it has the result's mode and the same tiles in the same order → `w`
+   has seen it; the body stands;
+4. the body lacks the screen: the line made it → stale, it is added; the
+   line changed one → the person closed it, the line is forgotten;
+5. otherwise, within 30 s of the apply → a save already on its way: the
+   result in its place, with any tile the body's screen has that neither
+   the before nor the result has (a tile just opened there); later → the
+   person's edit stands, and `w` has seen it.
+
+When xbind changed a body it stores the merged layout and publishes the
+event with no writer id (the tab that wrote reloads too). Nothing else about
+`PUT /prefs/<key>` changes: no other key, no tile's bucket, no other
+person's. So: a client that writes without `X-Prefs-Writer` must read the
+layout just before it writes (as the app does); a client with one keeps
+reloading on a `prefs` event whose writer is not its own (every shell since
+v0.3.62 does), and an edit it makes to a screen within 30 s of a line on it
+may be put back to the line's result (rule 5).
+
 
 ## Branding, native runtime, workspace settings, chrome, defaults
 
