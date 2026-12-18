@@ -49,3 +49,17 @@ test('follow: reloads keeping the active screen; waits out an edit; ignores our 
   await timers[0]();
   assert.equal(loads, 2, 'reloaded once the edit ended');
 });
+
+test('readLayout: a read of the layout says who reads — the writer id its saves carry (D363)', async () => {
+  const { readLayout } = await import('../workspace-template/shell/layout-sync.js');
+  const calls = [];
+  const r = await readLayout({ _writer: 'tab1' }, 'layout', async (url, init) => { calls.push([url, init]); return { ok: true }; });
+  assert.deepEqual(r, { ok: true });
+  assert.deepEqual(calls, [['/api/xbin/prefs/layout', { headers: { 'X-Prefs-Writer': 'tab1' } }]]);
+  assert.equal(readLayout({ _writer: 'tab1' }, 'layout', undefined), undefined, 'no xbin client (the page before its boot): nothing read, as before');
+  // the shell's one read of its layout is this one: no other GET of the layout pref without the id
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../workspace-template/shell/bx-shell.js', import.meta.url), 'utf8');
+  assert.match(src, /await readLayout\(this, LAYOUT_PREF\)/);
+  assert.equal([...src.matchAll(/prefs\/\$\{LAYOUT_PREF\}`\)/g)].length, 0, 'no read of the layout without the writer id');
+});
