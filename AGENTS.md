@@ -54,6 +54,10 @@ make check          # the definition of done: the guards (fmt-check vet
                     # machine (seconds on a big one; CHANGED=<rev> narrows
                     # gofmt/vet/shellcheck to a change) — CI runs the same
                     # split over parallel jobs, with integration's shards
+make prepush        # before a push: the whole set (check, oldest Go,
+                    # tile-check, integration, harness, two-core pass,
+                    # native, agent page, icon module, the release's
+                    # gates) as a graph, ~15 min on a big machine
 make hooks          # once per clone: fmt-check + js-check run pre-commit
 make agent-ui-check # the agent template's browser scripts (builtin-templates/
                     # agent/test/*.mjs: its real page in Chromium, a stubbed
@@ -138,10 +142,24 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   - one page: its harness pass, `hack/ui-harness/run.sh --all <pass>` (or
     `--changed origin/master`), a `node --test hack/<file>.test.mjs`, and
     `make agent-ui-check AGENT_UI=<script>` for the agent template's page.
-- Verify before pushing: `make check` (every guard and the unit tests at
+- Done with a change: `make check` (every guard and the unit tests at
   once; its last line is `>> make check: green`) — and
   `make integration` when you touched the runner/sandbox/broker path. The
-  guards and what each protects: `docs/maintenance.md`.
+  guards and what each protects: `docs/maintenance.md`. `make check` (and
+  the short loops above) stays the loop; `make prepush` below is for before
+  a push, never between edits.
+- Before a push: `make prepush` (`hack/prepush.sh`) — make check,
+  tile-check and the unit tests on the oldest Go too, integration, the UI
+  harness, the two-core pass, the native client's Linux checks, the agent
+  template's page, the icon module and the release's vulnerability and
+  licence gates, as a graph: about a quarter of an hour on a big machine (an
+  hour one after another), every core busy (on a shared machine, one such
+  run at a time). It refuses a tree
+  with changes (commit first), prints a line per step and a table at the
+  end, and keeps a log per step. A step that failed: find why, fix it, then
+  `make prepush PREPUSH_FLAGS='--failed <its results.txt>'` runs again what
+  failed — never a rerun to see it pass (docs/maintenance.md → "Before a
+  push").
 - `make test` is green on a machine with no user namespaces (or ones that
   give no capabilities, as under Ubuntu's AppArmor restriction), no sub-uids,
   FUSE, delegated cgroup or KVM — inside a tile sandbox, a container: the

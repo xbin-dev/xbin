@@ -506,6 +506,13 @@ async function runOne(r, ctx, gate = null) {
     try { fs.copyFileSync(path.join(dir, 'out/shots.log'), path.join(ctx.runDir, 'logs', `${path.basename(dir)}.shots.log`)); } catch { /* */ }
     // …and what the layout audit wrote down (HARNESS_LAYOUT_AUDIT, audit.js), where audit-diff.js reads it
     try { fs.copyFileSync(path.join(dir, 'out/layout-audit.jsonl'), path.join(ctx.runDir, 'logs', `${path.basename(dir)}.layout-audit.jsonl`)); } catch { /* none: the audit is off */ }
+    // …and a run measured alone keeps its checks: their PASS lines carry the budgets' numbers (a first frame's
+    // ms against its ≤), what a budget's margin is read from (hack/prepush.sh's runs compare them)
+    if (r.alone) {
+      let txt = [];
+      try { txt = fs.readdirSync(path.join(dir, 'out')).filter((f) => f.endsWith('.txt')); } catch { /* no out/ */ }
+      for (const f of txt) try { fs.copyFileSync(path.join(dir, 'out', f), path.join(ctx.runDir, 'logs', `${path.basename(dir)}.${f}`)); } catch { /* */ }
+    }
     if (res.verdict === 'PASS' && !ctx.keep && !mountsIn(dir).length) {
       const why = removeTree(dir);
       if (why) { res.dir = dir; res.note = `its tree stays: ${why}`; }
