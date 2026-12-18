@@ -11,8 +11,10 @@
  * sign-in's shell never is one) — seeded when the frame mounts on a tile
  * that has one, patched in place by `term` op `status` events, listed again
  * on the directory's other ops, and asked again for the session's last line
- * when a status arrives and every few seconds while one works and the tile
- * is on screen (never while the browser tab is hidden). One state a session:
+ * when a status arrives that it doesn't hold already (a listing read after
+ * the change said it: nothing to ask) and every few seconds while one works
+ * and the tile is on screen (never while the browser tab is hidden). One
+ * state a session:
  *
  *   needs you  waiting_permission, a permission or question unanswered
  *              (pending, questions > 0) — "needs your answer", Answer — or
@@ -126,6 +128,11 @@ function patch(e, d) {
   if (WORKED.has(e.status) || e.pending + e.questions > 0) e.seenBusy = true;
 }
 
+// whether status event data d says what entry e holds: the status, the unanswered counts, the sign-in wait, the turn
+const sameStatus = (e, d) => e.status === String(d.status || '') && e.pending === (Number(d.pending) || 0)
+  && e.questions === (Number(d.questions) || 0) && e.needsSignin === (d.needsSignin === true)
+  && (d.turn == null || e.turn === (Number(d.turn) || 0));
+
 function stateOf(e) {
   if (e.status === 'exited') return '';
   if (e.needsSignin) return 'signin';
@@ -236,8 +243,9 @@ export function noteUnmount(f) {
 }
 
 // noteEvent(f, e): every `term` event of the frame's tile — a status op
-// patches its session in place (and asks for its last line); any other op
-// lists again. One event reaches each frame of the tile: handled once.
+// patches its session in place (and asks for its last line, unless the note
+// holds that status already); any other op lists again. One event reaches
+// each frame of the tile: handled once.
 export function noteEvent(f, e) {
   if (e?.type !== 'term' || e.component !== f.src) return;
   const s = storeFor(f), d = e.data || {};
@@ -245,7 +253,15 @@ export function noteEvent(f, e) {
   s.lastEv = e;
   if (d.op !== 'status') { refresh(s); return; }
   const r = s.rows.get(d.id);
-  if (r) { r.at = performance.now(); patch(r, d); changed(s); refresh(s); return; }
+  if (r) {
+    // a status that says what the note holds, no listing out: a listing read after the change said it first, last
+    // line and all — nothing to ask. (xbind says a summary once, when it changes, after a burst's 40 ms; a listing
+    // the change's other op asked for — the agent's title is a rename — reads the session at once.)
+    const known = !s.asking && sameStatus(r, d);
+    r.at = performance.now(); patch(r, d); changed(s);
+    if (!known) refresh(s);
+    return;
+  }
   if (typeof d.id === 'string' && !s.notMine.has(d.id)) { s.unknown.set(d.id, { d, at: performance.now() }); refresh(s); } // a session not listed here yet
 }
 
