@@ -6866,3 +6866,34 @@ here: cut from the old end, never reword.
     `test/isolated` `TestWorkspaceAgentAnalysis` through xbind's real rule
     (the test whose absence let this ship); the browser pass
     `traceWs[why]`.
+
+- **D370 — xbind reads an agent session's stderr itself, from the process's start; the reap ends that read, not a timer** (2026-12-18).
+  Found while asking why twelve tests of `internal/term` each took an exact
+  5.0 s. A session's stderr was read by the ACP client, which starts its
+  reader only once the spawn frame is written. A process gone before that
+  frame reached it (ended at once, or dead on its own) had no reader, so a
+  failed start waited out a 5 s timer for a drain that could not happen
+  and then quoted nothing of what the process wrote. People met it in one
+  case: an xbin Agent session ended while a development xbind was still
+  building the agent's program stayed "starting" for the whole build plus
+  the 5 s (19.6 s measured; 8 ms now).
+  - **Decided.** `createAgent` gives the process a pipe of xbind's own and
+    reads it from `cmd.Start` on into the session's log, line by line. The
+    reader ends at the pipe's end, or when the process was waited for: the
+    reap sets a read deadline in the past and the reader takes exactly
+    what the pipe holds then, so no line written before the exit is lost
+    and a process that escaped the kill cannot keep it reading. A line is
+    held up to 16 KiB and logged in pieces beyond (the process is the
+    sandbox's). The start's context is the session's: ending the session
+    stops its wait for xbin Agent's program, while the shared build goes on
+    for the sessions still waiting.
+  - `exitWait` stays only as a bound on a broken premise (an error that
+    says the process went away while it is never reaped).
+  - Rejected: a shorter timer (still a wait, still quotes nothing);
+    skipping the wait for killed sessions (every end kills, so a deliberate
+    end can't be told from a failure, and the failure still loses its
+    lines); the same reader on `exec`'s `StderrPipe` (the wait's close cuts
+    off lines still in the pipe); `exec`'s writer with `WaitDelay` (changes
+    every session's wait and brings a timer back).
+  - Left: a release xbind's verification of the program (milliseconds,
+    once per boot) does not follow the context.
