@@ -571,6 +571,6 @@ export const listsCss = css`
       border-radius: 0; background: none; color: var(--bx-muted); cursor: pointer; }
     button.subtab:hover { color: var(--bx-text); }
     button.subtab[aria-selected="true"] { color: var(--bx-text); border-bottom-color: var(--bx-accent); }
-    @media (max-width: 900px) { .wide-only { display: none; } }
+    @media (max-width: 900px) { .wide-only { display: none; } tr bx-tile-icon.tic { display: none; } } /* narrow: a table's tile keeps its line (D369) */
     @media (max-width: 780px) { .mid-only { display: none; } }
 `;
