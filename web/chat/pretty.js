@@ -44,7 +44,6 @@
 import { md, mdCssText } from '/vendor/chat/md.js';
 import { copyMarkdown } from '/vendor/chat/copy.js';
 import { liveCssText } from '/vendor/bx-live.js';
-import { scrollCssText } from '/vendor/bx-scroll.js';
 import { LIMITS, sourceOf, strOf, sizeOf, sizeWords, shapeOf, headOf, partsOf, gist, firstLine, jsonText } from '/vendor/chat/pretty-model.js';
 
 export { LIMITS };
@@ -142,7 +141,6 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--bx-focus,
 @media (max-width: 600px) { .pv .sc td.n { white-space: normal; overflow-wrap: break-word; } .pv .k { max-width: 45%; } }
 ${mdCssText('.md')}
 ${liveCssText}
-${scrollCssText}
 `;
 
 // ---- the laid-out value ----------------------------------------------------------------------
@@ -392,6 +390,9 @@ export function openPretty(src, o = {}) {
   const root = host.attachShadow({ mode: 'open' });
   const style = el(doc, 'style');
   style.textContent = prettyCssText;
+  // the house's thin scrollbars: /vendor/bx-scroll.js installs its tracker when imported, so it is asked for here, never at load
+  const bars = el(doc, 'style');
+  import('/vendor/bx-scroll.js').then((m) => { bars.textContent = m.scrollCssText || ''; }, () => {});
   const dlg = el(doc, 'dialog');
   dlg.setAttribute('aria-labelledby', 'bxp-t');
   const hd = el(doc, 'div', 'hd');
@@ -410,7 +411,7 @@ export function openPretty(src, o = {}) {
   const bd = el(doc, 'div', 'bd');
   bd.tabIndex = 0;
   dlg.append(hd, bd);
-  root.append(style, dlg);
+  root.append(style, bars, dlg);
   doc.body.append(host);
 
   let s = null, mode = 'pretty', pv = null, rawEl = null, closed = false;
