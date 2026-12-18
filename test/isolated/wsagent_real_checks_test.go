@@ -334,6 +334,7 @@ func (e *realEnv) rcAnalyses(t *testing.T, c *wsConv, answer string) rcAnalysesR
 	r.offerOK = head.Caps.Analyse && page.Offer.Model == c.model && slices.Equal(page.Offer.Models, []string{c.model})
 	t.Logf("36: caps.analyse %v, the offer %+v (the conversation is on %s)", head.Caps.Analyse, page.Offer, c.model)
 	run := func(req map[string]any) rcAnalysis {
+		e.freshPage(c) // an analysis may take 12 minutes: a credential minted now outlives it
 		var an rcAnalysis
 		res := e.d.Call(t, "POST", base+"/analyses", req, c.fr)
 		if res.Status != 200 {
@@ -456,10 +457,29 @@ func (e *realEnv) rcStatus(person, id string) string {
 	return o.Session.Status
 }
 
+// rcEvents is session id's whole log, page by page (a real model's streamed
+// turn is tens of thousands of events; one page held the first 5000).
 func (e *realEnv) rcEvents(person, id string) []xaEvent {
-	var o struct{ Events []xaEvent }
-	e.d.Must(e.t, "GET", fmt.Sprintf("/api/xbin/term/sessions/%s/events?since=0&limit=5000", id), nil, 200, e.as(person)...).Decode(e.t, &o)
-	return o.Events
+	var all []xaEvent
+	since := uint64(0)
+	for {
+		var o struct{ Events []xaEvent }
+		e.d.Must(e.t, "GET", fmt.Sprintf("/api/xbin/term/sessions/%s/events?since=%d&limit=5000", id, since), nil, 200, e.as(person)...).Decode(e.t, &o)
+		if len(o.Events) == 0 || o.Events[len(o.Events)-1].Seq <= since {
+			return all
+		}
+		all = append(all, o.Events...)
+		since = o.Events[len(o.Events)-1].Seq
+	}
+}
+
+// freshPage gives a conversation a new page credential, as the page's own
+// client renews it (web/xbin-client.js: every 10 minutes; a frame token
+// lives 15) — run3's 38b read its conversation 15 minutes after the page
+// opened and was refused 401: the rig's stale credential, not a sign-out.
+func (e *realEnv) freshPage(c *wsConv) {
+	delete(e.frames, wsAgent+"\x00"+c.person)
+	c.fr = e.frame(e.t, wsAgent, c.person)
 }
 
 // rcTurnResult is how a turn ended.
