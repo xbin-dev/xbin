@@ -22,40 +22,34 @@ later sign-ins are a Face ID prompt.
 tile is a web app it hosts, shown in a WKWebView. A tile may also ship
 native.js: its own JavaScript modules, which the app downloads from that
 server and runs in WebKit (a hidden WKWebView). The script returns a screen,
-or a small card for the person's screens, in a fixed vocabulary (lists,
-fields, buttons, charts), drawn by the app's own SwiftUI views. The app keeps
-these files on the device by SHA-256, checks each against the hash the server
-names, fetches only what changed and, unless Settings → Preload code says
-otherwise, those of the tiles on the screen shown. It is interpreted
-JavaScript in WebKit, never native code: nothing is compiled or installed,
-and it changes what a tile shows, not what the app does. Tile code gets no
-native APIs (only the screen, dialogs, the tile's title, copy, share, links
-the user taps and the small store below); files reach it only when the user
-picks them. Settings
-→ Native views, or the app's remote switch for a faulty build, turns native
-screens off; neither enables anything. Example: the demo's <Counter> tile.
+or a small card, in a fixed vocabulary (lists, fields, buttons, charts),
+drawn by the app's own SwiftUI views. The app keeps
+these files by SHA-256, checked against the hash the server names, and
+fetches ahead only those of the tiles on the screen shown (Settings →
+Preload code). It is interpreted JavaScript in WebKit, never native code:
+nothing is compiled or installed, and it changes what a tile shows, not what
+the app does. Tile code gets no native APIs (only the screen, dialogs, the
+tile's title, copy, share, links the user taps and the small store below);
+files reach it only when the user picks them. Settings → Native views, or
+the app's remote switch for a faulty build, turns native screens off.
 
-**Cards on the person's screens.** A screen shows each tile as a card. A
-card's buttons may carry an action the app runs itself, also from the copy of
-the card it keeps for when the tile's script isn't running: a request to that
-tile's own API on the user's server (as the tile, never another tile's or the
-server's own API), opening the tile's page, copy, share, and an https link,
-which opens in Safari only when the user's server gave the tile the "open
-links" permission (otherwise nothing opens and the screen says why). A tile's
-script may keep small values on the device for its card (at most 5 MB a
-tile, 50 MB a workspace), out of backups; they go when the tile leaves the
-workspace, at sign-out and when the workspace is removed. Example: the
-<Counter> card's +1.
+**Cards.** A screen shows each tile as a card. A card's buttons may carry
+an action the app runs itself, also from its kept copy of the card: a
+request to that tile's own API (never another tile's or the server's own), opening the tile's page, copy, share, and an https
+link, which opens in Safari only when the user's server gave the tile the
+"open links" permission. A tile's script may keep small values on the
+device for its card, out of backups, removed with the tile, at sign-out and
+with the workspace. Example: the demo's <Counter> tile and its card's +1.
 
 **App tunnels (pairing).** An administrator can require that the app
 connects only through an encrypted tunnel. To test: sign in to the demo in a
-computer's browser, click **settings** (top right) → **add a device**; in the
+computer's browser, click **settings** → **add a device**; in the
 app, Log in → Scan QR code → **Pair**; click **Codes match** on the computer
 when both show the same six digits.
 
 **Workspace agent.** Where the administrator turned it on, each person has
 an assistant that runs on their own server, never in the app: the last
-button of every top bar and a row on Home open its conversation. When it
+button of every top bar and a row on Home open it. When it
 asks to change one of the person's apps or start a coding session, the app
 shows its own approval sheet with the exact request as the server reports
 it; nothing happens until the person taps Allow or Deny. Wider grants and
