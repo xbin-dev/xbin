@@ -52,6 +52,8 @@ test('the policy holds: raw HTML escaped, images as text, unsafe links bare', ()
   assert.match(md('<b>hi</b>'), /&lt;b&gt;hi&lt;\/b&gt;/);
   assert.match(md('![alt](https://x/y.png)'), /<span class="md-img">\[image: alt\]<\/span>/);
   assert.doesNotMatch(md('[x](javascript:alert(1))'), /href/);
+  // the scheme a browser follows: it drops a tab or newline anywhere in a URL (D364 found this one)
+  for (const s of ['[x](<java\tscript:alert(1)>)', '[x](<java\nscript:alert(1)>)', '[x](<\tjavascript:alert(1)>)', '[x](<data\t:text/html,x>)']) assert.doesNotMatch(md(s), /href/, s);
   assert.match(md('[x](https://example.com)'), /target="_blank" rel="noopener noreferrer"/);
 });
 
