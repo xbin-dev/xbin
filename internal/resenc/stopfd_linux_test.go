@@ -4,11 +4,14 @@ package resenc
 
 import (
 	"crypto/sha256"
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // stopFDManager is testManager on a gocryptfs that has -xbin-stop-fd
@@ -80,8 +83,18 @@ func TestViewOutlivesTheStopSignal(t *testing.T) {
 // covers D274 — what ends a view whose gocryptfs ignores the stop signal
 // when xbind cannot: xbind gone. Its -xbin-stop-fd is the read end of a
 // pipe whose write end xbind holds for its whole life; the write end's
-// close (as xbind's death closes it) unmounts the view and ends the
-// gocryptfs, as SIGTERM ended a stock one.
+// close (as xbind's death closes it) unmounts the view, and the gocryptfs
+// ends once the kernel lets go of the view, as SIGTERM ended a stock one.
+//
+// The kernel lets go when no namespace holds the view: every user+mount
+// namespace made on the machine while it was mounted — any sandbox, any
+// other test's — keeps a copy of its mount, which its gocryptfs serves
+// until that namespace ends or the mountpoint is removed
+// (removeMountpoint: xbind's next mount of the view does that, endStale).
+// On a busy machine there often is one (the exit alone, waited for 10 s,
+// failed in the pre-push runs B2 and P2, and does beside namespaces being
+// made), so the test makes one itself: the order is then the same on an
+// idle machine and a busy one.
 func TestViewEndsWithItsStarter(t *testing.T) {
 	m, root := stopFDManager(t)
 	cipher, mnt := filepath.Join(root, "cipher"), filepath.Join(root, "mnt")
@@ -116,15 +129,58 @@ func TestViewEndsWithItsStarter(t *testing.T) {
 		t.Fatalf("one mount runs %d gocryptfs: %v", len(pids), pids)
 	}
 	fd := pidfd(t, pids[0])
-	_ = syscall.Kill(pids[0], syscall.SIGTERM) // ignored
-	if exited(fd, 300*time.Millisecond) || !isMounted(mnt) {
+	if !(daemon{pid: pids[0]}).ignores(syscall.SIGTERM) {
+		t.Fatalf("the view's gocryptfs (pid %d) does not ignore SIGTERM", pids[0])
+	}
+	_ = syscall.Kill(pids[0], syscall.SIGTERM) // ignored: the kernel drops it as it is sent
+	if exited(fd, 0) || !isMounted(mnt) {
 		t.Fatal("the stop signal ended the view")
 	}
+	// a namespace made now, as any sandbox started on the machine is: its
+	// copy of the view reads f through the gocryptfs
+	ask := sandboxNS(t, `echo ready; while read -r f; do cat "$1/$f" 2>/dev/null || printf gone; echo; done`, mnt)
+	if got := ask("f"); got != "x" {
+		t.Fatalf("the namespace's copy of the view reads %q", got)
+	}
+	mounts, err := os.Open("/proc/self/mountinfo") // before the change it waits for
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mounts.Close()
+
 	w.Close() // its starter gone
+	if !unmountedWithin(mounts, mnt, 10*time.Second) {
+		t.Fatalf("the view is still mounted 10 s after the stop pipe closed (gocryptfs pid %d)", pids[0])
+	}
+	if got := ask("f"); got != "x" || exited(fd, 0) {
+		t.Fatalf("after its unmount the namespace's copy reads %q: the gocryptfs left it", got)
+	}
+	// what frees every namespace's copy (and xbind's next mount does)
+	if err := os.Remove(mnt); err != nil {
+		t.Fatal(err)
+	}
 	if !exited(fd, 10*time.Second) {
-		t.Fatalf("the gocryptfs (pid %d) still runs 10 s after the stop pipe closed", pids[0])
+		t.Fatalf("the gocryptfs (pid %d) still runs 10 s after the last copy of its view went", pids[0])
 	}
-	if isMounted(mnt) {
-		t.Error("the view is still mounted after its gocryptfs exited")
+	if got := ask("f"); got != "gone" {
+		t.Errorf("the namespace's copy still reads %q after the gocryptfs exited", got)
 	}
+}
+
+// unmountedWithin reports whether dir is no mount point here, waiting at
+// most within for it: poll on mounts — this namespace's mountinfo, opened
+// before the change — wakes at each change of the mount table, so within
+// only bounds a failure.
+func unmountedWithin(mounts *os.File, dir string, within time.Duration) bool {
+	deadline := time.Now().Add(within)
+	for isMounted(dir) {
+		ms := int(time.Until(deadline) / time.Millisecond)
+		if ms <= 0 {
+			return false
+		}
+		if _, err := unix.Poll([]unix.PollFd{{Fd: int32(mounts.Fd()), Events: unix.POLLPRI}}, ms); err != nil && !errors.Is(err, unix.EINTR) {
+			return false
+		}
+	}
+	return true
 }
