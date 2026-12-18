@@ -132,7 +132,9 @@ func pick(conv []turn, system string, tools []string) plan {
 				}
 			}
 		}
-		return script(conv, system)
+		p := script(conv, system)
+		p.Calls = wsNamed(p.Calls, tools) // a "ws:" step's "~part" names the tool offered as it is (ws.go)
+		return p
 	}
 	return demo.answer(conv, system, tools)
 }
