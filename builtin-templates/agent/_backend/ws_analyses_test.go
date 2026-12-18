@@ -193,6 +193,25 @@ func TestWsAnalysisUnderSession(t *testing.T) {
 	}
 }
 
+// TestWsAnalysisEveryTierOnItsModel: an analysis's run asks for the
+// conversation's model on every tier — also where the instance's settings
+// name another for summarising or code (the analyst compacting its own
+// context would otherwise call a model its session does not serve).
+func TestWsAnalysisEveryTierOnItsModel(t *testing.T) {
+	wsAnalysed(t, 4, wsAnalystScript)
+	inst := defaultConfig()
+	inst.Model, inst.Models = "cheap", ModelTiers{General: "cheap", Code: "coder", Memory: "summer", VLM: "eyes"}
+	if err := agent.db.putSetting("config", mustJSON(inst)); err != nil {
+		t.Fatal(err)
+	}
+	cfg := analystConfig(&analysisRow{ID: "a1", Model: "big", Kind: "why"}, 4)
+	for _, tier := range []string{"general", "code", "memory", "vlm"} {
+		if m := modelFor(context.Background(), cfg, tier); m != "big" {
+			t.Errorf("tier %s asks for %q, want the conversation's model", tier, m)
+		}
+	}
+}
+
 // TestWsAnalysisStart: a held conversation starts no analysis (its held
 // words), nor does an agent whose switch is off (the switch's) — nothing
 // made, no model called; a handle xbind forgot is opened once more, holding

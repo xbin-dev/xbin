@@ -597,9 +597,18 @@ func analysisStart(r *http.Request, db *DB, root int64, raw json.RawMessage, hos
 // analystConfig is an analysis run's config: the instance's settings for
 // models and limits, the analyst's binding, nothing else of a conversation's
 // (no sandbox, coding agent, MCP, subagents, approvals, optional features).
+// In workspace mode every tier is the analysis's model, as a workspace
+// conversation's are (wsConfig: one model for everything): the session it
+// runs under serves that model alone (D365), so a call on the instance's
+// summarising or coding tier — the analyst compacting its own context —
+// would be refused and end a long analysis.
 func analystConfig(a *analysisRow, n int) Config {
 	cfg := parseConfig(agent.db.getSetting("config"))
 	cfg.Class, cfg.Toolset, cfg.Pick = analystClass, "private", a.Model
+	if wsMode() {
+		cfg.Model = a.Model
+		cfg.Models = ModelTiers{General: a.Model, Code: a.Model, Memory: a.Model, VLM: a.Model}
+	}
 	cfg.Analysis = &AnalysisBinding{ID: a.ID, Of: a.Root, Kind: a.Kind, Call: a.ReqCall, Windows: a.Budget.Windows}
 	cfg.MaxTurnSteps = analystRootSteps
 	cfg.Subagents, cfg.Approve, cfg.Channel = false, false, false
