@@ -78,6 +78,22 @@ test('an edit under way here holds the read and the screen until it ends; one th
   assert.ok(!busy.log.includes('read layout') && !busy.log.some((l) => l.startsWith('show')), busy.log.join(' | '));
 });
 
+test('a save of this tab\'s on its way lands before the read: a read served first would bring back what it changed', async () => {
+  let land;
+  const s = shell({ served: { _screens: [{ id: 'home' }, { id: 's1' }] } });
+  s._saving = new Promise((r) => { land = () => { s.log.push('save landed'); r(); }; });
+  const done = followApply(s, { tiles: [], screens: [{ ref: 'me/s1', tiles: [] }] }, openers(s));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(s.log, [], 'nothing read while the save is on its way');
+  land();
+  await done;
+  assert.deepEqual(s.log, ['save landed', 'read layout', 'read shared', 'open -', 'show s1']);
+  const t = shell({ served: { _screens: [{ id: 'home' }, { id: 's1' }] } });
+  t._saving = Promise.resolve().then(() => { t._menu = {}; }); // an edit began while it landed
+  assert.equal(await followApply(t, { tiles: ['apps/x'], screens: [{ ref: 'me/s1', tiles: [] }] }, openers(t)), null);
+  assert.deepEqual(t.log, ['open apps/x'], 'nothing read, nothing shown: the screen is among the tabs once the layout reloads');
+});
+
 test('which screen shows: the last web screen the Apply made or arranged, an org\'s too; else the last phone screen; never the workspace default', () => {
   const s = shell({ _screens: [{ id: 'home' }, { id: 's1' }, { id: 's2' }], _orgScreens: [{ id: 'o1' }], _mobileScreens: [{ id: 'p1' }], _orgMobile: [{ id: 'op1' }] });
   const o = openers(s);

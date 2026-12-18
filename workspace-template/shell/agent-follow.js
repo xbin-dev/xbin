@@ -39,10 +39,14 @@ export function unplaced(d) {
   return (Array.isArray(d?.tiles) ? d.tiles : []).filter((p) => !placed.has(p));
 }
 
-// reread(s): the layout (and the shared screens) read again once nothing is edited here, the screen in view kept → read or not
+// reread(s): the layout (and the shared screens) read again once nothing is edited here and this tab's last save has
+// landed (a read served before it would bring back what it changed, and the save that shows the screen would keep
+// that), the screen in view kept → read or not
 export async function reread(s, { wait = sleep, doc } = {}) {
   for (let i = 0; i < TRIES && editing(s, doc); i++) await wait(WAIT);
   if (editing(s, doc)) return false;
+  await s._saving;
+  if (editing(s, doc)) return false; // (an edit began meanwhile: the screen is among the tabs when the layout reloads)
   const active = s._active;
   await Promise.all([s._loadLayout(), s._loadShared?.()]);
   if (s._screens.some((x) => x.id === active) || (s._orgScreens ?? []).some((x) => x.id === active)) s._active = active;

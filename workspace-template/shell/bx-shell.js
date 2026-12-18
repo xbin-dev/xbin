@@ -562,11 +562,11 @@ export class BxShell extends LitElement {
       org: dirty(this._orgDrafts, (d) => ({ tiles: d.tiles, blocks: d.blocks, baseRev: d.baseRev, name: d.name, ...layoutFields(d) })),
       folders: dirty(this._folderDrafts, (d) => ({ folders: d.folders, baseRev: d.baseRev })),
     };
-    return (window.xbin?.fetch(`/api/xbin/prefs/${LAYOUT_PREF}`, {
+    return (this._saving = (window.xbin?.fetch(`/api/xbin/prefs/${LAYOUT_PREF}`, { // (_saving: the save on its way — agent-follow.js reads after it, D362)
       method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Prefs-Writer': this._writer },
       body: JSON.stringify({ screens: joinScreens(this._screens, this._mobileScreens), active: this._active, side: this._side,
         tabOrder: this._tabOrder, hiddenOrg: this._hiddenOrg, recent: this._recent, drafts }),
-    }) ?? Promise.resolve()).catch(() => { /* best-effort; retried on next change */ });
+    }) ?? Promise.resolve()).catch(() => { /* best-effort; retried on next change */ }));
   }
 
   // ---- active screen helpers ----
