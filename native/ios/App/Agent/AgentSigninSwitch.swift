@@ -331,34 +331,47 @@ struct AgentSwitchMenu: View {
     }
 
     @ViewBuilder private func row(_ r: AgentSwitchWords.Row) -> some View {
-        Button { model.choose(r) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(XbinColor.accent)
-                    .opacity(r.checked ? 1 : 0).frame(width: 14).accessibilityHidden(!r.checked)
-                VStack(alignment: .leading, spacing: 2) {
-                    AgentChipFlow(spacing: 8) {
-                        Text(verbatim: r.label).font(.subheadline.weight(.semibold)).foregroundStyle(XbinColor.text)
-                        Text(verbatim: r.kind).font(.caption).foregroundStyle(XbinColor.muted)
-                        if !r.plan.isEmpty { Text(verbatim: r.plan).font(.caption).foregroundStyle(XbinColor.text) }
-                        if let m = r.meter { AgentSwitchMeter(meter: m) }
-                        if !r.note.isEmpty {
-                            Text(verbatim: r.note).font(.caption).foregroundStyle(r.disabled || r.trust != nil ? XbinColor.warn : XbinColor.muted)
-                        }
-                    }
-                    if !r.why.isEmpty {
-                        Text(verbatim: r.why).font(.caption2).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+        if r.checked {
+            // the one in use: ticked, not a button (nor greyed as one that can't be chosen)
+            rowContent(r)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isSelected)
+                .accessibilityIdentifier("agent-switch-row-\(r.use)")
+        } else {
+            // one that can't be chosen: greyed as a disabled button, its note and why said
+            Button { model.choose(r) } label: { rowContent(r) }
+                .buttonStyle(.plain)
+                .disabled(r.disabled)
+                .accessibilityIdentifier("agent-switch-row-\(r.use)")
+        }
+        trustLine(r)
+    }
+
+    private func rowContent(_ r: AgentSwitchWords.Row) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(XbinColor.accent)
+                .opacity(r.checked ? 1 : 0).frame(width: 14).accessibilityHidden(!r.checked)
+            VStack(alignment: .leading, spacing: 2) {
+                AgentChipFlow(spacing: 8) {
+                    Text(verbatim: r.label).font(.subheadline.weight(.semibold)).foregroundStyle(XbinColor.text)
+                    Text(verbatim: r.kind).font(.caption).foregroundStyle(XbinColor.muted)
+                    if !r.plan.isEmpty { Text(verbatim: r.plan).font(.caption).foregroundStyle(XbinColor.text) }
+                    if let m = r.meter { AgentSwitchMeter(meter: m) }
+                    if !r.note.isEmpty {
+                        Text(verbatim: r.note).font(.caption).foregroundStyle(r.disabled || r.trust != nil ? XbinColor.warn : XbinColor.muted)
                     }
                 }
-                Spacer(minLength: 0)
+                if !r.why.isEmpty {
+                    Text(verbatim: r.why).font(.caption2).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .disabled(r.disabled || r.checked)
-        .opacity(r.disabled ? 0.55 : 1)
-        .accessibilityAddTraits(r.checked ? .isSelected : [])
-        .accessibilityIdentifier("agent-switch-row-\(r.use)")
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func trustLine(_ r: AgentSwitchWords.Row) -> some View {
         if model.trustShown == r.use {
             // the app never answers the trust question: where it is asked, on the web
             VStack(alignment: .leading, spacing: 6) {
