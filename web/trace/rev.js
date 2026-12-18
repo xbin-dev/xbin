@@ -63,7 +63,10 @@
  *      the Analyses view reads AnalysesPage.offer (the models an analysis may
  *      use, its budgets), hands the browser's findings as AnalyseReq.findings,
  *      shows AnalysisSummary.progress and .used while one runs, stops one
- *   4  the prompt cache, call by call (D366): model/cache.js (CacheLedger,
+ *   4  the prompt cache, call by call (D366), read in the order a provider
+ *      reads a request — model/order.js (promptOrder, promptCum,
+ *      promptChange, regionOf, REGIONS, ORDER_RULES; attribute()'s mask,
+ *      order, pos, cachedCount) — and bounded by its count: model/cache.js (CacheLedger,
  *      cacheVerdict, ledgerOf, firstChange — detect/cache-collapse.js still
  *      re-exports it — cumTokens, entryAt, CACHE_KINDS, CACHE_PURPOSES), the
  *      detector detect/cache-miss.js (cacheMiss, in DETECTORS as

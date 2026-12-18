@@ -9,10 +9,9 @@
  * the strips and lanes around it, the gutter (the token axis's ticks, and
  * a thumb when it is zoomed) and the selection.
  */
-import { GROUPS } from '../model/index.js';
 import { representatives, callTicks, timeTicks } from '../model/lod.js';
 import { tok, dur, clock } from '../words.js';
-import { drawMain, groupTok, px, tag, fit, makeY, ticksOf } from './graph-main.js';
+import { drawMain, groupTok, px, tag, fit, makeY, ticksOf, STACK } from './graph-main.js';
 
 const SEV_C = { bad: 'danger', warn: 'warn', info: 'info' };
 const PHASE_C = { explore: 'blue', implement: 'green', verify: 'cyan', detour: 'yellow', stuck: 'red', recover: 'magenta', wait: 'subtle' };
@@ -93,7 +92,7 @@ function drawSub(G, l) {
     if (a + w < G.plot.x0 || a > G.plot.x0 + G.plot.w) continue;
     let cum = 0;
     if (M.hasGroups) {
-      for (const g of GROUPS) { const t = groupTok(M, g, n); if (t <= 0) continue; ctx.fillStyle = C.g[g]; ctx.fillRect(a, Y(cum + t), w, Y(cum) - Y(cum + t)); cum += t; }
+      for (const g of STACK) { const t = groupTok(M, g, n); if (t <= 0) continue; ctx.fillStyle = C.g[g]; ctx.fillRect(a, Y(cum + t), w, Y(cum) - Y(cum + t)); cum += t; }
     } else { ctx.fillStyle = C.g.sys; const t = M.calls.num('in', n); ctx.fillRect(a, Y(t), w, base - Y(t)); }
   }
   const a = px(G, M.x.u0(s.list[0])), b = px(G, M.x.u1(s.list[s.list.length - 1]));

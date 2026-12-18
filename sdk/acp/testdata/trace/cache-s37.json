@@ -1,0 +1,882 @@
+{
+ "about": "The cache table of a real workspace-agent conversation (the real-model run of 2026-12-18, scenario 37: DeepSeek over the chat wire, the engine's body carrying tools after messages), as numbers and part kinds only \u2014 none of its text: each call's in, cached and gap are the provider's; the recipes are shaped to reproduce the body-order verdicts the ledger first gave (could 4,852/4,844 at the coordination section for calls 2\u20133, 759 and 896 for calls 5\u20136, 6,058 at call 3's reminder for call 7); the part tokens, which the table does not hold, are chosen to sum to each call's in; ids are placeholders.",
+ "wrong": {
+  "2": [
+   "break",
+   4852
+  ],
+  "3": [
+   "break",
+   4844
+  ],
+  "5": [
+   "ok",
+   759
+  ],
+  "6": [
+   "ok",
+   896
+  ],
+  "7": [
+   "break",
+   6058
+  ]
+ },
+ "calls": [
+  {
+   "n": 1,
+   "run": "A",
+   "purpose": "turn",
+   "model": "deepseek",
+   "wire": "chat",
+   "at": 0,
+   "ms": 4000,
+   "usage": {
+    "in": 20428,
+    "cached": 2048
+   },
+   "recipe": [
+    "{\"model\":\"M\",\"messages\":[{\"role\":\"system\",\"content\":\"",
+    [
+     "A.base",
+     "sys.base",
+     2000
+    ],
+    [
+     "A.class",
+     "sys.class",
+     1200
+    ],
+    [
+     "A.task",
+     "sys.task",
+     900
+    ],
+    [
+     "A.rule",
+     "sys.rule",
+     752
+    ],
+    [
+     "A.coord1",
+     "sys.coord",
+     100
+    ],
+    "\"},{\"role\":\"user\",\"content\":\"",
+    [
+     "A.user1",
+     "msg.user",
+     243
+    ],
+    [
+     "A.rem1",
+     "msg.reminder",
+     60
+    ],
+    "\"}],\"tools\":[",
+    [
+     "A.tool1",
+     "tool.def",
+     1700
+    ],
+    ",",
+    [
+     "A.tool2",
+     "tool.def",
+     1500
+    ],
+    ",",
+    [
+     "A.tool3",
+     "tool.def",
+     1600
+    ],
+    ",",
+    [
+     "A.tool4",
+     "tool.def",
+     1400
+    ],
+    ",",
+    [
+     "A.tool5",
+     "tool.def",
+     1550
+    ],
+    ",",
+    [
+     "A.tool6",
+     "tool.def",
+     1450
+    ],
+    ",",
+    [
+     "A.tool7",
+     "tool.def",
+     1500
+    ],
+    ",",
+    [
+     "A.tool8",
+     "tool.def",
+     1600
+    ],
+    ",",
+    [
+     "A.tool9",
+     "tool.def",
+     1473
+    ],
+    ",",
+    [
+     "A.tool10",
+     "tool.def",
+     1400
+    ],
+    "]}"
+   ]
+  },
+  {
+   "n": 2,
+   "run": "A",
+   "purpose": "turn",
+   "model": "deepseek",
+   "wire": "chat",
+   "at": 4013,
+   "ms": 4000,
+   "usage": {
+    "in": 20700,
+    "cached": 4608
+   },
+   "recipe": [
+    "{\"model\":\"M\",\"messages\":[{\"role\":\"system\",\"content\":\"",
+    [
+     "A.base",
+     "sys.base",
+     2000
+    ],
+    [
+     "A.class",
+     "sys.class",
+     1200
+    ],
+    [
+     "A.task",
+     "sys.task",
+     900
+    ],
+    [
+     "A.rule",
+     "sys.rule",
+     752
+    ],
+    [
+     "A.coord2",
+     "sys.coord",
+     110
+    ],
+    "\"},{\"role\":\"user\",\"content\":\"",
+    [
+     "A.user1",
+     "msg.user",
+     243
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.calls1",
+     "msg.calls",
+     32
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool1",
+     "msg.tool",
+     80
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool2",
+     "msg.tool",
+     70
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool3",
+     "msg.tool",
+     80
+    ],
+    [
+     "A.rem2",
+     "msg.reminder",
+     60
+    ],
+    "\"}],\"tools\":[",
+    [
+     "A.tool1",
+     "tool.def",
+     1700
+    ],
+    ",",
+    [
+     "A.tool2",
+     "tool.def",
+     1500
+    ],
+    ",",
+    [
+     "A.tool3",
+     "tool.def",
+     1600
+    ],
+    ",",
+    [
+     "A.tool4",
+     "tool.def",
+     1400
+    ],
+    ",",
+    [
+     "A.tool5",
+     "tool.def",
+     1550
+    ],
+    ",",
+    [
+     "A.tool6",
+     "tool.def",
+     1450
+    ],
+    ",",
+    [
+     "A.tool7",
+     "tool.def",
+     1500
+    ],
+    ",",
+    [
+     "A.tool8",
+     "tool.def",
+     1600
+    ],
+    ",",
+    [
+     "A.tool9",
+     "tool.def",
+     1473
+    ],
+    ",",
+    [
+     "A.tool10",
+     "tool.def",
+     1400
+    ],
+    "]}"
+   ]
+  },
+  {
+   "n": 3,
+   "run": "A",
+   "purpose": "turn",
+   "model": "deepseek",
+   "wire": "chat",
+   "at": 8033,
+   "ms": 4000,
+   "usage": {
+    "in": 21291,
+    "cached": 4800
+   },
+   "recipe": [
+    "{\"model\":\"M\",\"messages\":[{\"role\":\"system\",\"content\":\"",
+    [
+     "A.base",
+     "sys.base",
+     2000
+    ],
+    [
+     "A.class",
+     "sys.class",
+     1200
+    ],
+    [
+     "A.task",
+     "sys.task",
+     900
+    ],
+    [
+     "A.rule",
+     "sys.rule",
+     752
+    ],
+    [
+     "A.coord3",
+     "sys.coord",
+     120
+    ],
+    "\"},{\"role\":\"user\",\"content\":\"",
+    [
+     "A.user1",
+     "msg.user",
+     243
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.calls1",
+     "msg.calls",
+     32
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool1",
+     "msg.tool",
+     80
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool2",
+     "msg.tool",
+     70
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool3",
+     "msg.tool",
+     80
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.calls2",
+     "msg.calls",
+     41
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool4",
+     "msg.tool",
+     200
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool5",
+     "msg.tool",
+     170
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool6",
+     "msg.tool",
+     170
+    ],
+    [
+     "A.rem3",
+     "msg.reminder",
+     60
+    ],
+    "\"}],\"tools\":[",
+    [
+     "A.tool1",
+     "tool.def",
+     1700
+    ],
+    ",",
+    [
+     "A.tool2",
+     "tool.def",
+     1500
+    ],
+    ",",
+    [
+     "A.tool3",
+     "tool.def",
+     1600
+    ],
+    ",",
+    [
+     "A.tool4",
+     "tool.def",
+     1400
+    ],
+    ",",
+    [
+     "A.tool5",
+     "tool.def",
+     1550
+    ],
+    ",",
+    [
+     "A.tool6",
+     "tool.def",
+     1450
+    ],
+    ",",
+    [
+     "A.tool7",
+     "tool.def",
+     1500
+    ],
+    ",",
+    [
+     "A.tool8",
+     "tool.def",
+     1600
+    ],
+    ",",
+    [
+     "A.tool9",
+     "tool.def",
+     1473
+    ],
+    ",",
+    [
+     "A.tool10",
+     "tool.def",
+     1400
+    ],
+    "]}"
+   ]
+  },
+  {
+   "n": 4,
+   "run": "B",
+   "purpose": "turn",
+   "model": "deepseek",
+   "wire": "chat",
+   "at": 12040,
+   "ms": 1500,
+   "usage": {
+    "in": 1792,
+    "cached": 0
+   },
+   "recipe": [
+    "{\"model\":\"M\",\"messages\":[{\"role\":\"system\",\"content\":\"",
+    [
+     "B.base",
+     "sys.base",
+     300
+    ],
+    [
+     "B.class",
+     "sys.class",
+     200
+    ],
+    [
+     "B.task",
+     "sys.task",
+     100
+    ],
+    "\"},{\"role\":\"user\",\"content\":\"",
+    [
+     "B.user",
+     "msg.user",
+     100
+    ],
+    [
+     "B.image",
+     "attach.image",
+     59
+    ],
+    "\"}],\"tools\":[",
+    [
+     "B.tool1",
+     "tool.def",
+     300
+    ],
+    ",",
+    [
+     "B.tool2",
+     "tool.def",
+     250
+    ],
+    ",",
+    [
+     "B.tool3",
+     "tool.def",
+     233
+    ],
+    ",",
+    [
+     "B.tool4",
+     "tool.def",
+     250
+    ],
+    "]}"
+   ]
+  },
+  {
+   "n": 5,
+   "run": "B",
+   "purpose": "turn",
+   "model": "deepseek",
+   "wire": "chat",
+   "at": 13552,
+   "ms": 1500,
+   "usage": {
+    "in": 2085,
+    "cached": 1856
+   },
+   "recipe": [
+    "{\"model\":\"M\",\"messages\":[{\"role\":\"system\",\"content\":\"",
+    [
+     "B.base",
+     "sys.base",
+     300
+    ],
+    [
+     "B.class",
+     "sys.class",
+     200
+    ],
+    [
+     "B.task",
+     "sys.task",
+     100
+    ],
+    "\"},{\"role\":\"user\",\"content\":\"",
+    [
+     "B.user",
+     "msg.user",
+     100
+    ],
+    [
+     "B.image",
+     "attach.image",
+     59
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.calls1",
+     "msg.calls",
+     30
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.tool1",
+     "msg.tool",
+     40
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.calls2",
+     "msg.calls",
+     27
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.tool2",
+     "msg.tool",
+     40
+    ],
+    [
+     "B.rem5",
+     "msg.reminder",
+     156
+    ],
+    "\"}],\"tools\":[",
+    [
+     "B.tool1",
+     "tool.def",
+     300
+    ],
+    ",",
+    [
+     "B.tool2",
+     "tool.def",
+     250
+    ],
+    ",",
+    [
+     "B.tool3",
+     "tool.def",
+     233
+    ],
+    ",",
+    [
+     "B.tool4",
+     "tool.def",
+     250
+    ],
+    "]}"
+   ]
+  },
+  {
+   "n": 6,
+   "run": "B",
+   "purpose": "turn",
+   "model": "deepseek",
+   "wire": "chat",
+   "at": 15067,
+   "ms": 1500,
+   "usage": {
+    "in": 2388,
+    "cached": 1920
+   },
+   "recipe": [
+    "{\"model\":\"M\",\"messages\":[{\"role\":\"system\",\"content\":\"",
+    [
+     "B.base",
+     "sys.base",
+     300
+    ],
+    [
+     "B.class",
+     "sys.class",
+     200
+    ],
+    [
+     "B.task",
+     "sys.task",
+     100
+    ],
+    "\"},{\"role\":\"user\",\"content\":\"",
+    [
+     "B.user",
+     "msg.user",
+     100
+    ],
+    [
+     "B.image",
+     "attach.image",
+     59
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.calls1",
+     "msg.calls",
+     30
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.tool1",
+     "msg.tool",
+     40
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.calls2",
+     "msg.calls",
+     27
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.tool2",
+     "msg.tool",
+     40
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.calls3",
+     "msg.calls",
+     30
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "B.tool3",
+     "msg.tool",
+     273
+    ],
+    [
+     "B.rem6",
+     "msg.reminder",
+     156
+    ],
+    "\"}],\"tools\":[",
+    [
+     "B.tool1",
+     "tool.def",
+     300
+    ],
+    ",",
+    [
+     "B.tool2",
+     "tool.def",
+     250
+    ],
+    ",",
+    [
+     "B.tool3",
+     "tool.def",
+     233
+    ],
+    ",",
+    [
+     "B.tool4",
+     "tool.def",
+     250
+    ],
+    "]}"
+   ]
+  },
+  {
+   "n": 7,
+   "run": "A",
+   "purpose": "turn",
+   "model": "deepseek",
+   "wire": "chat",
+   "at": 19098,
+   "ms": 4000,
+   "usage": {
+    "in": 22663,
+    "cached": 21184
+   },
+   "recipe": [
+    "{\"model\":\"M\",\"messages\":[{\"role\":\"system\",\"content\":\"",
+    [
+     "A.base",
+     "sys.base",
+     2000
+    ],
+    [
+     "A.class",
+     "sys.class",
+     1200
+    ],
+    [
+     "A.task",
+     "sys.task",
+     900
+    ],
+    [
+     "A.rule",
+     "sys.rule",
+     752
+    ],
+    [
+     "A.coord3",
+     "sys.coord",
+     120
+    ],
+    "\"},{\"role\":\"user\",\"content\":\"",
+    [
+     "A.user1",
+     "msg.user",
+     243
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.calls1",
+     "msg.calls",
+     32
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool1",
+     "msg.tool",
+     80
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool2",
+     "msg.tool",
+     70
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool3",
+     "msg.tool",
+     80
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.calls2",
+     "msg.calls",
+     41
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool4",
+     "msg.tool",
+     200
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool5",
+     "msg.tool",
+     170
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool6",
+     "msg.tool",
+     170
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.calls3",
+     "msg.calls",
+     40
+    ],
+    "\"},{\"role\":\"R\",\"content\":\"",
+    [
+     "A.tool7",
+     "msg.tool",
+     1332
+    ],
+    [
+     "A.rem7",
+     "msg.reminder",
+     60
+    ],
+    "\"}],\"tools\":[",
+    [
+     "A.tool1",
+     "tool.def",
+     1700
+    ],
+    ",",
+    [
+     "A.tool2",
+     "tool.def",
+     1500
+    ],
+    ",",
+    [
+     "A.tool3",
+     "tool.def",
+     1600
+    ],
+    ",",
+    [
+     "A.tool4",
+     "tool.def",
+     1400
+    ],
+    ",",
+    [
+     "A.tool5",
+     "tool.def",
+     1550
+    ],
+    ",",
+    [
+     "A.tool6",
+     "tool.def",
+     1450
+    ],
+    ",",
+    [
+     "A.tool7",
+     "tool.def",
+     1500
+    ],
+    ",",
+    [
+     "A.tool8",
+     "tool.def",
+     1600
+    ],
+    ",",
+    [
+     "A.tool9",
+     "tool.def",
+     1473
+    ],
+    ",",
+    [
+     "A.tool10",
+     "tool.def",
+     1400
+    ],
+    "]}"
+   ]
+  }
+ ]
+}

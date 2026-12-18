@@ -29,7 +29,8 @@ test('every call of a conversation: in, cached, new input, could have been cache
   const [first, ok, brk, miss, unk, other] = t.rows;
   assert.deepEqual([first.in, first.cached, first.fresh, first.could], [8200, 0, 8200, null]);
   assert.deepEqual([ok.cached, ok.fresh, ok.could, ok.words], [8192, 12200 - 8192, 8200, 'none']);
-  assert.deepEqual([brk.cause, brk.partKind, brk.could, brk.words], ['part', 'sys.notes', 4000, 'break (at entry 3, sys.notes)']);
+  // the provider read 4,096, 96 past the estimated 4,000 before the notes (within the tolerance): could is never below cached (D366)
+  assert.deepEqual([brk.cause, brk.partKind, brk.could, brk.words], ['part', 'sys.notes', 4096, 'break (at entry 3, sys.notes)']);
   assert.equal(miss.words, 'miss (likely cause: unknown)');
   assert.equal(miss.could, 16200);
   assert.deepEqual([unk.cached, unk.fresh, unk.words], [null, null, 'not known (no cached count)'], 'not known stays null');

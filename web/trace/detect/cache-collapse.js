@@ -10,8 +10,8 @@
  * near the start of the prompt changed, and every token after it was paid
  * in full again. Not judged: a call right after a compaction (its prompt
  * was rewritten on purpose), or after a pause longer than a provider keeps
- * a prefix (T.cacheTtlMs: the cache expired). The two calls' recipes are
- * compared entry by entry; the first that differs is named — a note
+ * a prefix (T.cacheTtlMs: the cache expired). The two calls' parts are
+ * compared in the order the provider reads them (model/order.js); the first that differs is named — a note
  * rewritten into the system prompt, a tool list that moved, a date line.
  * It needs cached tokens, which only a captured call has.
  */
@@ -49,9 +49,11 @@ export const cacheCollapse = {
       const [a, b] = [await m.call(p), await m.call(n)];
       if (!a || !b) continue;
       // a break (model/cache.js): the prefix changed inside what the call before sent; unchanged, it is a miss (cache-miss)
-      if (cacheVerdict(a, b, { gap, T: t }).kind !== 'break') continue;
-      const ch = firstChange(a.request.recipe, b.request.recipe);
-      const was = ch?.a && !('lit' in ch.a) ? ch.a.h : null, now = ch?.b && !('lit' in ch.b) ? ch.b.h : null;
+      // a break (model/cache.js): the prompt changed inside what the call before sent, in the order the provider reads it
+      const v = cacheVerdict(a, b, { gap, T: t });
+      if (v.kind !== 'break' || v.cause === 'model') continue;
+      const ch = { at: v.at, a: v.was ? { kind: v.partKind } : undefined, b: v.part ? { kind: v.partKind } : undefined };
+      const was = v.was, now = v.part;
       let what = 'the request\'s envelope (its JSON around the parts)';
       if (now || was) {
         const meta = await m.parts([now, was].filter(Boolean));

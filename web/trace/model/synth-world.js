@@ -155,7 +155,11 @@ export function buildWorld(o) {
   }
   W.measure = measure;
 
-  /** Tokens of the longest prefix two contexts share — what a provider's prompt cache would hold. */
+  /**
+   * Tokens of the longest prefix two contexts share — what a provider's prompt cache would hold. In the order a
+   * provider reads the request (model/order.js), not the body's: the system prompt, then the tools, then the
+   * conversation (this body sends the tools first; revision 4's first cut walked the body's order).
+   */
   function shared(a, b) {
     if (!a || a.model !== b.model) return 0;
     let t = tok(utf8Len(envHead(b.model)));
@@ -164,8 +168,8 @@ export function buildWorld(o) {
       for (; i < Math.min(xs.length, ys.length) && xs[i] === ys[i]; i++) t += cost(xs[i]);
       return i === xs.length && i === ys.length;
     };
-    if (!walk(a.tools.hashes, b.tools.hashes, (h) => P(h).tokens)) return t;
     if (!walk(a.sys.sections, b.sys.sections, (h) => P(h).tokens)) return t;
+    if (!walk(a.tools.hashes, b.tools.hashes, (h) => P(h).tokens)) return t;
     const n = Math.min(a.count, b.count);
     let i = 0;
     for (; i < n && a.epoch.msgs[i] === b.epoch.msgs[i]; i++) t += a.epoch.msgs[i].tok + (i < a.count - 1 ? tok(a.epoch.msgs[i].lit) : 0);
