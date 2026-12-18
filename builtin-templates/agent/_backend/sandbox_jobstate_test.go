@@ -256,7 +256,14 @@ func TestBashStartInFlightWhenDetached(t *testing.T) {
 			close(arrived)
 			<-release
 		case req.Method == "GET" && strings.HasSuffix(req.URL.Path, "/execs"):
-			listed <- struct{}{}
+			// never blocks: the test waits for the first listing, and its
+			// own polls below list through here too — a ninth poll once
+			// filled the buffer and held the test until go test's timeout
+			// when the stop took longer than eight polls (a starved run)
+			select {
+			case listed <- struct{}{}:
+			default:
+			}
 		}
 		return next.RoundTrip(req)
 	})
