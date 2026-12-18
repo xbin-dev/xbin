@@ -10,13 +10,29 @@
 # go.mod, which is not what runs; this is. Needs network on first run (each
 # tile's own deps).
 #
+# The tests: each package's test binary is built once and run as shards —
+# several processes of that one binary at once, each with its own share of
+# the tests (hack/check/tiletest.go). The agent template's ~1,300 tests
+# mostly wait (timers, subprocesses), so one process took six minutes on
+# any machine; every test still runs exactly once (the shards' lists are
+# the binary's own -test.list, and a shard passes only when each of its
+# tests reported there). A shard's failure shows that shard's output and
+# the command that runs it again. No result caching: every run runs every
+# test (a stamp keyed on the binary would miss the testdata and the
+# environment the tests read).
+#
 #   hack/tile-check.sh            # every tile (make tile-check)
 #   hack/tile-check.sh agent      # one
-#   TILE_TEST_FLAGS="-race -count=1" hack/tile-check.sh agent   # extra go test flags
-#                                 (-race without -timeout gets -timeout 30m: the
-#                                 agent template's tests take ~13 min under it,
-#                                 past go test's default 10)
-#   TILE_CHECK_JOBS=1 hack/tile-check.sh   # one at a time (default: one per CPU)
+#   TILE_TEST_FLAGS="-race -count=1" hack/tile-check.sh agent   # extra go test flags:
+#                                 -run/-skip narrow the shards' lists; -count, -cpu,
+#                                 -v, -timeout, -short, -failfast, -shuffle, -parallel
+#                                 reach every shard; -race, -tags, -gcflags, -ldflags
+#                                 the build; any other flag runs plain go test,
+#                                 unsharded. -race without -timeout gets -timeout 30m
+#                                 (a shard's, as go test's default 10m otherwise)
+#   TILE_TEST_SHARDS=1 hack/tile-check.sh agent   # shards per package (default: by
+#                                 the CPUs and the tests, tiletest.go shardCount)
+#   TILE_CHECK_JOBS=1 hack/tile-check.sh   # one backend at a time (default: one per CPU)
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 scratch=$(mktemp -d)
@@ -41,6 +57,10 @@ else
   done
 fi
 
+# the tests' runner, built once from this checkout (before any tile's
+# GOWORK is in the environment)
+(cd "$repo" && go build -o "$scratch/check" ./hack/check)
+
 # check_one <dir>: vet + test one backend in its scratch copy; its output
 # on stdout, its verdict the exit status.
 check_one() {
@@ -61,7 +81,7 @@ check_one() {
     gol=$(printf '%s\n' 1.24 "${gol:-1.24}" | sort -V | tail -1)
     printf 'go %s\n\nuse .\n\nreplace github.com/xbin-dev/xbin/sdk => "%s"\n' "$gol" "$repo/sdk" > go.work
     export GOWORK="$work/go.work" GOFLAGS="${GOFLAGS:+$GOFLAGS }-mod=readonly"
-    if out=$(go vet ./... 2>&1 && go test $test_flags ./... 2>&1); then
+    if out=$(go vet ./... 2>&1 && "$scratch/check" tiletest -name "$name" -root "$repo" -shards "${TILE_TEST_SHARDS:-0}" -- $test_flags ./... 2>&1); then
       echo "$out" | grep -v "no test files" || true
       echo "  ✓ $name"
     else

@@ -15,6 +15,7 @@ import (
 // points production uses — handlers, the inbox, Poke — and wait for state.
 func newTestAgent(t *testing.T, db *DB) *Agent {
 	t.Helper()
+	resetModelCaches()
 	ag := &Agent{db: db, repl: newReplRegistry(), toolSem: make(chan struct{}, maxToolsGlobal),
 		blobs: newMemBlobs(), blobCache: newBlobCache(8 << 20), noGateway: true}
 	f := &fakeLLM{t: t, gates: map[string]chan struct{}{}}
@@ -31,6 +32,24 @@ func newTestAgent(t *testing.T, db *DB) *Agent {
 		}
 	})
 	return ag
+}
+
+// resetModelCaches forgets the package's cached model resolution — the
+// preferred model per use (prefCache, kept 60 s) and the providers' merged
+// catalog — so a test resolves models against the providers it binds, not
+// what an earlier test's providers answered. The connector rig prefers
+// up/m1 for every use: for the next minute a later test's conversation had
+// a summarizing model, so its judge ran (an LLM call that test never
+// scripted) — TestCleanupRefusesUnpushed failed after
+// TestHarnessOnConnectorWithoutEgress whenever the two ran within a minute,
+// which one process in file order never did; tile-check's shards did.
+func resetModelCaches() {
+	prefMu.Lock()
+	clear(prefCache)
+	prefMu.Unlock()
+	catalogMu.Lock()
+	catalogCache = nil
+	catalogMu.Unlock()
 }
 
 // engineDrain bounds how long a test's end waits for its engine's actors

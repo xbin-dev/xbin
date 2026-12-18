@@ -100,7 +100,10 @@ if [[ $run_scenarios == 1 ]]; then
   # fake marks it as xbind does — ws_eval_bothplan_test.go)
   [[ -z "$scenarios" || ",$scenarios," == *,both,* ]] && pages+=(TestWsRealBothPlan)
   if (( ${#pages[@]} )); then
-    XBIN_REAL_LLM_BASE=$base XBIN_REAL_LLM_MODEL=$model XBIN_REAL_LLM_KEYFILE=$keyfile XBIN_REAL_OUT=$out \
+    # one process, the pages one after another, as before tile-check ran
+    # shards: each talks to the real model, whose deployment takes few
+    # requests at once
+    XBIN_REAL_LLM_BASE=$base XBIN_REAL_LLM_MODEL=$model XBIN_REAL_LLM_KEYFILE=$keyfile XBIN_REAL_OUT=$out TILE_TEST_SHARDS=1 \
       TILE_TEST_FLAGS="-run ^($(IFS='|'; echo "${pages[*]}"))\$ -count=1 -v" ./hack/tile-check.sh agent > "$out/scenario-pages.log" 2>&1 || rc=$?
     grep -E '^(---|ok|FAIL)' "$out/scenario-pages.log" || true
   fi

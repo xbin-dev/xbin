@@ -479,6 +479,27 @@ SH
 chmod +x "$bin"/*
 export PATH="$bin:$PATH"
 
+# A sleep that only logs ("sleep <args>" in $FAKE_LOG) and returns at once,
+# for the waits a dry test must not sit through — ci-uitests.sh's simulator
+# warm-up (30 s, then 10 and 5; 90, 30 and 15 on an iPad), mac-remote.sh's
+# grace for a lingering ssh: PATH=$FS puts it first. The tests assert the
+# waits from the log instead. Whatever must really wait while a script runs
+# under it (the fake ssh's linger) uses $FAKE_REAL_SLEEP.
+FAKE_REAL_SLEEP=$(command -v sleep)
+export FAKE_REAL_SLEEP
+mkdir -p "$tmp/fakesleep"
+printf '#!/bin/sh\necho "sleep $*" >>"$FAKE_LOG"\n' >"$tmp/fakesleep/sleep"
+chmod +x "$tmp/fakesleep/sleep"
+FS="$tmp/fakesleep:$PATH"
+# warmup_of <log>: what the log says a simulator's warm-up did, in order, on
+# one line — its waits (any but the 1-s polls of ci_timeout and the grace
+# loops) and Settings opened and closed between them:
+# "sleep 30|launch Settings|sleep 10|terminate Settings|sleep 5|".
+warmup_of() {
+  grep -E '^sleep ([02-9]|[1-9][0-9]+)$|com\.apple\.Preferences' "$1" |
+    sed 's/^xcrun simctl \([a-z]*\) .* com\.apple\.Preferences$/\1 Settings/' | tr '\n' '|'
+}
+
 # fake_xcode <dir> <version> <build> <iOS SDK> — an Xcode as the scripts look
 # at one: Contents/version.plist (XML, as Xcode's) and the SDK's directory;
 # the fake xcodebuild answers for it when DEVELOPER_DIR points into it.

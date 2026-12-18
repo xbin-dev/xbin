@@ -377,6 +377,13 @@ Its summary lists every check it skipped (`SKIPPED`): a skipped check is not
 a pass. actionlint shellchecks each `run:` script only with `shellcheck` on
 PATH (CI's runners have it; a container image is not enough).
 
+The dry tests wait on nothing real: where a script sleeps (`ci-uitests.sh`'s
+simulator warm-up, `mac-remote.sh`'s grace for an ssh a forward holds up),
+the run has a `sleep` that only logs (`dry-lib.sh`: `PATH=$FS`) and the test
+asserts the waits from the log (`warmup_of`); a fake that must really wait
+(the fake ssh's linger) uses `$FAKE_REAL_SLEEP`. Give a new wait the same,
+never a real one: `ci-local-check.sh` takes about a minute and a half.
+
 `make shellcheck` (part of `make check`) covers `native/ios/scripts/` too,
 `make actionlint` (part of `make check`) lints both workflows when actionlint
 is installed and prints `SKIP` when it isn't, and

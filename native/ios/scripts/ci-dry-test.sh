@@ -699,15 +699,14 @@ eq "ci-uitests: screenshots in E2E_DIR" "$(find "$RUNNER_TEMP/xbin-ci/e2e" -name
 isdir "ci-uitests: the result bundle" "$RUNNER_TEMP/xbin-ci/uitests.xcresult"
 has "ci-uitests: summary counts screenshots" "$(cat "$GITHUB_STEP_SUMMARY")" "passed against http://127.0.0.1:9871 — 4 screenshots"
 hasnt "ci-uitests: the password never reaches the log" "$out" "pw-secret-123"
-# a sleep that only logs stands in for the warm-up's waits
-mkdir -p "$tmp/fakesleep"
-printf '#!/bin/sh\necho "sleep $*" >>"$FAKE_LOG"\n' >"$tmp/fakesleep/sleep"
-chmod +x "$tmp/fakesleep/sleep"
-FS="$tmp/fakesleep:$PATH"
+# a sleep that only logs stands in for the warm-up's waits (dry-lib.sh: FS)
 : >"$FAKE_LOG"
 PATH=$FS XBIN_E2E_URL=http://127.0.0.1:9871 XBIN_E2E_USER=e2e XBIN_E2E_PASSWORD=pw-secret-123 FAKE_ATTACH=1 run "$S/ci-uitests.sh" "$dest"
 hasnt "ci-uitests: no erase unless asked" "$(cat "$FAKE_LOG")" "simctl erase"
 has "ci-uitests: …but a simulator this run boots warms up too" "$(cat "$FAKE_LOG")" "com.apple.Preferences"
+has "ci-uitests: an iPhone warms up for 30 s" "$out" "warm up simulator BBBBBBBB-0000-4000-8000-000000002714 (30s)"
+eq "ci-uitests: …waits 30 s, opens Settings, 10 s, closes it, 5 s" "$(warmup_of "$FAKE_LOG")" \
+  "sleep 30|launch Settings|sleep 10|terminate Settings|sleep 5|"
 has "ci-uitests: no PNG written → exports the attachments" "$(cat "$FAKE_LOG")" \
   "xcrun xcresulttool export attachments --path $RUNNER_TEMP/xbin-ci/uitests.xcresult --output-path $RUNNER_TEMP/xbin-ci/e2e/attachments"
 : >"$FAKE_LOG"
@@ -720,6 +719,8 @@ PATH=$FS FAKE_SIMCTL_JSON=$td/simctl-ipad-only.json XBIN_E2E_URL=http://127.0.0.
   run "$S/ci-uitests.sh" "platform=iOS Simulator,id=$ipad_udid"
 has "ci-uitests: an iPad warms up for 90 s" "$out" "warm up simulator $ipad_udid (90s)"
 has "ci-uitests: …and waits that long" "$(cat "$FAKE_LOG")" "sleep 90"
+eq "ci-uitests: …then Settings, 30 s, closed, 15 s" "$(warmup_of "$FAKE_LOG")" \
+  "sleep 90|launch Settings|sleep 30|terminate Settings|sleep 15|"
 : >"$FAKE_LOG"
 PATH=$FS XBIN_E2E_URL=http://127.0.0.1:9871 XBIN_E2E_USER=e2e XBIN_E2E_PASSWORD=pw-secret-123 XBIN_SIGNING=none run "$S/ci-uitests.sh" "$dest"
 has "ci-uitests: XBIN_SIGNING=none still wins when set" "$(cat "$FAKE_LOG")" "COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO"

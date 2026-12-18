@@ -45,9 +45,9 @@ type goPkg struct {
 
 func (p *goPkg) hasTests() bool { return len(p.TestGoFiles)+len(p.XTestGoFiles) > 0 }
 
-// listPackages lists patterns as go test would build them.
-func listPackages(root string, env []string, patterns []string) ([]*goPkg, error) {
-	args := append([]string{"list", "-e", "-tags", testTags, "-json=ImportPath,Dir,Name,TestGoFiles,XTestGoFiles,Error"}, patterns...)
+// listPackages lists patterns as go test -tags tags would build them.
+func listPackages(root string, env []string, tags string, patterns []string) ([]*goPkg, error) {
+	args := append([]string{"list", "-e", "-tags", tags, "-json=ImportPath,Dir,Name,TestGoFiles,XTestGoFiles,Error"}, patterns...)
 	cmd := exec.Command("go", args...)
 	cmd.Dir, cmd.Env = root, env
 	var stderr bytes.Buffer
@@ -126,6 +126,14 @@ type invocation struct {
 	pass  []string // TESTFLAGS (filter.go): -count=…, -race…
 	part  int      // part index within a split package (0 when light)
 	parts int      // 1 when light
+
+	// A shard of a test binary built beforehand (tiletest.go): the command
+	// in place of go test (test2json running the binary), its directory,
+	// the tests it alone runs, and the command that runs it again.
+	cmd   []string
+	dir   string
+	names []string
+	again string
 }
 
 func (iv *invocation) args(vet bool) []string {
@@ -140,6 +148,9 @@ func (iv *invocation) args(vet bool) []string {
 
 // repro is the command that runs this invocation's share of pkg again.
 func (iv *invocation) repro(pkg string) string {
+	if iv.again != "" {
+		return iv.again
+	}
 	s := "go test -tags " + testTags
 	for _, f := range iv.pass {
 		s += " " + f
@@ -196,6 +207,7 @@ type pkgRun struct {
 	topTimes  map[string]float64
 	nTests    int
 	testFails int
+	raw       []string // every output line in order, when the run is verbose
 }
 
 func newPkgRun(pkg string, iv *invocation) *pkgRun {
@@ -223,6 +235,16 @@ type gotestRun struct {
 	prebuild    time.Duration
 	events      io.Writer // every go test -json line, when -events asked for them
 	noTimes     bool      // the run's times are not a check's (-race, -cpu, -short): the store keeps its own
+	verbose     bool      // print every package's whole output (go test -v), part by part
+	word        string    // what a part is called in the output: "part" ("" too), "shard"
+}
+
+// partWord is what the output calls one of a package's processes.
+func (g *gotestRun) partWord() string {
+	if g.word == "" {
+		return "part"
+	}
+	return g.word
 }
 
 type wall struct {
@@ -234,6 +256,9 @@ type wall struct {
 func (g *gotestRun) run(iv *invocation) {
 	t0 := time.Now()
 	cmd := exec.Command("go", iv.args(g.vet)...)
+	if iv.cmd != nil {
+		cmd = exec.Command(iv.cmd[0], iv.cmd[1:]...)
+	}
 	defer func() {
 		w := wall{label: iv.label, d: time.Since(t0)}
 		if ps := cmd.ProcessState; ps != nil {
@@ -244,6 +269,9 @@ func (g *gotestRun) run(iv *invocation) {
 		g.runsMu.Unlock()
 	}()
 	cmd.Dir, cmd.Env = g.root, g.env
+	if iv.dir != "" { // as go test runs a test binary: in its directory, PWD saying so
+		cmd.Dir, cmd.Env = iv.dir, append(g.env[:len(g.env):len(g.env)], "PWD="+iv.dir)
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -293,6 +321,9 @@ func (g *gotestRun) run(iv *invocation) {
 			continue
 		}
 		r := get(ev.Package)
+		if g.verbose && ev.Action == "output" {
+			r.raw = append(r.raw, ev.Output)
+		}
 		if ev.Test == "" {
 			switch ev.Action {
 			case "output":
@@ -305,6 +336,9 @@ func (g *gotestRun) run(iv *invocation) {
 				}
 			case "pass", "fail", "skip":
 				r.result, r.elapsed, r.build = ev.Action, ev.Elapsed, ev.FailedBuild
+				if iv.cmd != nil && r.elapsed == 0 { // (a test binary run by itself prints no "ok pkg 1.2s")
+					r.elapsed = time.Since(t0).Seconds()
+				}
 				g.report(r)
 			}
 			continue
@@ -387,15 +421,27 @@ func (g *gotestRun) report(r *pkgRun) {
 		return
 	}
 	var b strings.Builder
+	all = append([]*pkgRun(nil), all...)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].iv.part < all[j].iv.part })
 	result, cached, noTests := "pass", true, true
 	var elapsed float64
 	for _, x := range all {
+		// a part that names its tests passes only when each of them ran
+		// there and nothing else did (unfinished, strays)
+		if x.result != "fail" && len(x.unfinished())+len(x.strays()) > 0 {
+			x.result = "fail"
+		}
 		if x.result == "fail" {
 			result = "fail"
 		}
 		cached = cached && x.cached
 		noTests = noTests && x.noTests
 		elapsed = max(elapsed, x.elapsed)
+		if g.verbose {
+			for _, l := range x.raw {
+				b.WriteString(l)
+			}
+		}
 	}
 	if result == "fail" {
 		for _, x := range all {
@@ -406,7 +452,7 @@ func (g *gotestRun) report(r *pkgRun) {
 	}
 	parts := ""
 	if want > 1 {
-		parts = fmt.Sprintf("\t[%d parts]", want)
+		parts = fmt.Sprintf("\t[%d %ss]", want, g.partWord())
 	}
 	switch {
 	case result == "fail":
@@ -425,7 +471,9 @@ func (g *gotestRun) report(r *pkgRun) {
 
 // writeFailure writes what go test (without -v) shows of a failed run: the
 // build's errors, each failed test's output without the -v framing, and the
-// package's own output (a panic, TestMain, FAIL lines).
+// package's own output (a panic, TestMain, FAIL lines) — a verbose run has
+// printed all that already — then which tests the part left unfinished and
+// how to run it again.
 func (g *gotestRun) writeFailure(b *strings.Builder, x *pkgRun) {
 	if x.build != "" {
 		g.runsMu.Lock()
@@ -436,7 +484,7 @@ func (g *gotestRun) writeFailure(b *strings.Builder, x *pkgRun) {
 	}
 	for _, name := range x.order {
 		ts := x.tests[name]
-		if ts.result != "fail" && ts.result != "" {
+		if g.verbose || ts.result != "fail" && ts.result != "" {
 			continue
 		}
 		for _, l := range ts.out {
@@ -447,14 +495,53 @@ func (g *gotestRun) writeFailure(b *strings.Builder, x *pkgRun) {
 		}
 	}
 	for _, l := range x.pkgOut {
-		if l == "PASS\n" || strings.HasPrefix(l, "=== ") {
+		if g.verbose || l == "PASS\n" || strings.HasPrefix(l, "=== ") {
 			continue
 		}
 		b.WriteString(l)
 	}
-	if x.iv.parts > 1 {
-		fmt.Fprintf(b, "    (part %d/%d — again: %s)\n", x.iv.part+1, x.iv.parts, x.iv.repro(x.pkg))
+	if u := x.unfinished(); len(u) > 0 {
+		fmt.Fprintf(b, "    (%s %d/%d ended before %d of its tests had finished: %s)\n",
+			g.partWord(), x.iv.part+1, x.iv.parts, len(u), strings.Join(u, " "))
 	}
+	if s := x.strays(); len(s) > 0 {
+		fmt.Fprintf(b, "    (%s %d/%d ran tests another %s owns: %s)\n", g.partWord(), x.iv.part+1, x.iv.parts, g.partWord(), strings.Join(s, " "))
+	}
+	if x.iv.parts > 1 || x.iv.again != "" {
+		fmt.Fprintf(b, "    (%s %d/%d — again: %s)\n", g.partWord(), x.iv.part+1, x.iv.parts, x.iv.repro(x.pkg))
+	}
+}
+
+// unfinished are the tests the invocation names that have no result in
+// it: never started, or running when the process ended (a panic, a
+// timeout, a kill). Nil for an invocation that names none.
+func (x *pkgRun) unfinished() []string {
+	var u []string
+	for _, n := range x.iv.names {
+		if ts := x.tests[n]; ts == nil || ts.result == "" {
+			u = append(u, n)
+		}
+	}
+	return u
+}
+
+// strays are the top-level tests that ran in an invocation that names its
+// tests without being among them: a -run that matched more than it owns.
+func (x *pkgRun) strays() []string {
+	if x.iv.names == nil {
+		return nil
+	}
+	own := make(map[string]bool, len(x.iv.names))
+	for _, n := range x.iv.names {
+		own[n] = true
+	}
+	var s []string
+	for _, n := range x.order {
+		if !strings.Contains(n, "/") && !own[n] {
+			s = append(s, n)
+		}
+	}
+	return s
 }
 
 // unitPlan is what the unit tests will run.
@@ -473,7 +560,7 @@ type unitPlan struct {
 // plan lists the unit packages and splits the ones that take long; f
 // (filter.go; nil: none) narrows the packages and their tests.
 func plan(root string, env []string, st *store, threads int, minPart float64, f *filter) (*unitPlan, error) {
-	pkgs, err := listPackages(root, env, unitPatterns)
+	pkgs, err := listPackages(root, env, testTags, unitPatterns)
 	if err != nil {
 		return nil, err
 	}
