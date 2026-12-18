@@ -204,8 +204,9 @@ func tileStorePath(root string) string {
 // tests in 97–98, 67–69, 54–55, 39–42 and 34–37 s (wall with the build and
 // vet: 112, 82, 69, 55, 50 s): green 5/5 up to 12; 16 was red once, on a
 // failure still open (TestHarnessTask) for 5 s more. On 2 CPUs one process
-// took 395–398 s, 2 shards 191–193 s (green), 4 shards 105–130 s, red once
-// on one still open (TestHarnessDeviceSignInHandoff). The two-core pass
+// took 390–398 s wall, 2 shards 209–214 s (tests 191–193 s, green 5/5), 4
+// shards 124–150 s, red once on one still open
+// (TestHarnessDeviceSignInHandoff). The two-core pass
 // exists to find tests that fail only when starved: one shard per CPU keeps
 // it at least as starved as one process was — two processes' tests run at
 // once on its two CPUs where one process's ran one after another, each
