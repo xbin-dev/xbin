@@ -52,6 +52,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   named to it. "Let my agent see and arrange my screens" in its
   Preferences turns it off for your own screens. A page or app from before
   this shows such a line but can't tick it.
+- xbin app (iOS): the plan review knows the screen lines (D362) — their
+  tags, an arrangement's before and after as an outline, a note xbind
+  writes without a tag reads NOTE (the web's too: it read WARNING), "Changed
+  a screen as you" in What my agent did; Preferences gains "Let my agent
+  see and arrange my screens"; a phone screen a plan made shows on Home once
+  the layout reloads, wherever the Apply was made. The app sends
+  `X-Prefs-Writer` on its layout reads (D363).
+- shell (`bx builtin update`): after your own Apply the shell shows the
+  screen the plan made or arranged, and a tile a screen line places is no
+  longer also opened on the screen you were on; the shell and the mobile
+  editor send `X-Prefs-Writer` on their layout reads, so your own edits
+  after an Apply always stand (D363). `bx-agent-created` gains `screens`.
 - API: xbind now writes a person's own `layout` pref when they approve a
   line on one of their screens, and mends a save of it made by a client
   that had not read the layout since (D363): what a client must know is in

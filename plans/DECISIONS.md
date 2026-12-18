@@ -6756,6 +6756,27 @@ here: cut from the old end, never reword.
     run, the line, before and after, the outline, a refusal and an inverse.
   - **Undo**: `screen.set` the old values; `screen.layout` on a Tiled or a
     phone screen when every tile was seen; otherwise by hand.
+  - **Clients.** The review draws xbind's outline as an outline (the code
+    face, a line a block, indents kept; the app draws each line as its own
+    text so a wrapped line keeps its depth at large text sizes) — rejected:
+    a tree widget (xbind's text is the contract). A note xbind writes
+    without a caps tag reads NOTE on the web and in the app (it read
+    WARNING). After the person's own Apply in that page the shell reads the
+    layout itself, with its writer id, then shows the screen the plan made
+    or arranged and opens only the created tiles no screen line places
+    (`agent-follow.js`) — rejected: switching at once (a save from a tab
+    that has not read the line); the shell, not xbind's dock, drops those
+    tiles, so an older shell behaves as before.
+  - **The agent's side.** A look tool `screens` (the list; one screen's
+    arrangement as a line takes it) rather than layouts in `workspace_map`,
+    which stays a line a screen. The backend maps a screen's name to its
+    ref, a tile's title to its path and an org's name to its id, and never
+    checks the layout language: xbind is the one validator. A refused line
+    refuses the plan, and the model is told to propose the rest again.
+    Verified against a real model (deepseek-v4.1-flash, 2026-12-18,
+    scenarios 32–35: a screen with one tile beside two stacked, a new tile
+    onto Home, a phone screen with its first card large, "tidy my screen"
+    touching that screen only — each one look and one plan, no question).
   - Rejected: a `screen.delete` (the person closes a screen with one click);
     a picture of the layout on the review (the line's outline says it; a
     follow-up if wanted); arranging Document, Fixed and Canvas screens by
