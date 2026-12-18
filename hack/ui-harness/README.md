@@ -90,7 +90,10 @@ The summary lists every run — `PASS`, `FAIL` (with the error, an
 unexpected `SKIP`, or what its instance left running after its stop),
 `NOT RUN` (with the need) — its checks and seconds, then the totals; the
 exit status is non-zero unless every run passed. It is saved as
-`summary.txt` in the run's directory, with each run's log under `logs/`.
+`summary.txt` in the run's directory, with each run's log under `logs/`
+— and, for a run measured alone, its check files (`<run>.<pass>.txt`):
+their PASS lines carry the budgets' numbers, the margins a comparison of
+runs reads.
 
 `--changed REV` picks the passes the files changed since REV (committed,
 staged, in the work tree, untracked) can reach: a pass's module under
