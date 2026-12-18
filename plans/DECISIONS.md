@@ -6971,3 +6971,15 @@ here: cut from the old end, never reword.
     list of what is allowed: any other scheme hands the click to a program
     on the person's machine). The coordinator's tightening; the owner has
     not confirmed that `tel:` and other schemes are no longer links.
+
+- **D366 — The prompt cache, call by call, in Diagnose context; a token axis that zooms; "Ask why" shows its element** (2026-12-18).
+  The owner's request (verbatim): "Diagnose context tool - Show Cached
+  part of the conversation, show new input&cache miss, add vertical
+  stretch/zoom controls (incl shift+scroll etc.); […] In Why explainer -
+  1. Show the contents of the element that the why is on". The full entry
+  — the terms (cached, new input, could have been cached, a break, a miss
+  and its likely cause), the thresholds and their reasons, how each is
+  drawn across a column's whole width, the wheel and key map, what was
+  rejected — is in [agent-trace.md](agent-trace.md) (trace kit revision
+  4). The thresholds and "a miss after a long gap is information, not a
+  warning" are the builder's defaults; the owner has not confirmed them.
