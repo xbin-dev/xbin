@@ -292,6 +292,9 @@ func (c *delCtx) undoForRestore() error {
 			failed = err
 			break
 		}
+		if testStepDone != nil {
+			testStepDone(*s)
+		}
 	}
 	if failed == nil {
 		return nil
@@ -353,18 +356,24 @@ func (b *Broker) recovery() *deleteRecovery {
 	return v.(*deleteRecovery)
 }
 
-// holdOpenDeletes holds the scope of every record a crash left open, from
-// the broker's making (before its first Provision) until RecoverTileDeletes
+// holdOpenDeletes holds the scope and the tile of every record a crash
+// left open, from the broker's making (before its first rescan settles
+// partition modes, and its first Provision) until RecoverTileDeletes
 // settles it: a scope whose data was moved into the area mounts nothing,
-// and Provision makes no fresh volume where its data was.
+// Provision makes no fresh volume where its data was, and no mode record
+// is decided or made where the tile's was.
 func (b *Broker) holdOpenDeletes() {
 	recs, _ := b.tdel().area.List()
 	w := b.tdel()
 	for _, r := range recs {
-		if r.Check() != nil || r.State != tiledelete.Deleting && r.State != tiledelete.Restoring || !r.RootsScope {
+		if r.Check() != nil || r.State != tiledelete.Deleting && r.State != tiledelete.Restoring {
 			continue
 		}
-		rel := b.holdScopeForDelete(r.Tile, r.Tile)
+		scope := "" // a tile that roots no scope moved no data: its records only
+		if r.RootsScope {
+			scope = r.Tile
+		}
+		rel := b.holdScopeForDelete(scope, r.Tile)
 		w.mu.Lock()
 		if w.open == nil {
 			w.open = map[string]func(){}

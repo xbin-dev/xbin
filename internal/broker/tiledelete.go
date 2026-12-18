@@ -70,7 +70,12 @@ type tileDeleteWiring struct {
 	hooks    TileDeleteHooks
 	area     *tiledelete.Area
 	deleting map[string]string // scope → the tile being deleted or restored there
-	open     map[string]func() // record id → its scope's hold, from the broker's making to the boot's settling
+	// moving: tile → the acts moving its files now (a delete, a restore, a
+	// boot's settling of one a crash left open): its partition mode is
+	// neither decided nor recorded meanwhile (settlePartition) — the act
+	// takes its record away and reads it again itself
+	moving map[string]int
+	open   map[string]func() // record id → its scope's hold, from the broker's making to the boot's settling
 	// mountMu: every mount of a volume holds it shared while it checks the
 	// holds and mounts; a hold is set under it exclusively, so a mount
 	// begun before the hold has finished when the hold is set, and none
@@ -86,7 +91,7 @@ type tileDeleteWiring struct {
 var tileDeleteWirings sync.Map // *Broker → *tileDeleteWiring
 
 func (b *Broker) tdel() *tileDeleteWiring {
-	v, _ := tileDeleteWirings.LoadOrStore(b, &tileDeleteWiring{area: &tiledelete.Area{Root: b.Reg.Root}, deleting: map[string]string{}})
+	v, _ := tileDeleteWirings.LoadOrStore(b, &tileDeleteWiring{area: &tiledelete.Area{Root: b.Reg.Root}, deleting: map[string]string{}, moving: map[string]int{}})
 	return v.(*tileDeleteWiring)
 }
 
@@ -117,34 +122,68 @@ func (b *Broker) scopeHeldForDelete(scope string) bool {
 	return w.deleting[scope] != ""
 }
 
+// tileMoving reports whether a delete, a restore or a boot's settling is
+// moving tile's files now: nothing decides its partition mode meanwhile.
+func (b *Broker) tileMoving(tile string) bool {
+	w := b.tdel()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.moving[tile] > 0
+}
+
+// holdScopeForDelete holds scope's data ("": the tile roots no scope, so
+// none) and tile's records for one act that moves them: no volume of the
+// scope mounts or is recorded, and the tile's partition mode isn't
+// decided, until release.
 func (b *Broker) holdScopeForDelete(scope, tile string) (release func()) {
-	if scope == "" {
-		return func() {}
-	}
 	w := b.tdel()
 	w.mountMu.Lock() // waits for a mount under way: none begins after
 	w.mu.Lock()
-	w.deleting[scope] = tile
+	if scope != "" {
+		w.deleting[scope] = tile
+	}
+	w.moving[tile]++
 	w.mu.Unlock()
 	w.mountMu.Unlock()
+	var once sync.Once
 	return func() {
-		w.mu.Lock()
-		if w.deleting[scope] == tile {
-			delete(w.deleting, scope)
-		}
-		w.mu.Unlock()
+		once.Do(func() {
+			w.mu.Lock()
+			if scope != "" && w.deleting[scope] == tile {
+				delete(w.deleting, scope)
+			}
+			if w.moving[tile]--; w.moving[tile] <= 0 {
+				delete(w.moving, tile)
+			}
+			w.mu.Unlock()
+		})
 	}
 }
 
 // errScopeHeldForDelete is a mount refused while its scope's data moves.
 var errScopeHeldForDelete = errors.New("its tile is being deleted or restored: its data mounts once that is done")
 
-// mountGate holds a mount's place against a delete's hold of scope: held
-// true refuses it. release ends it.
-func (b *Broker) mountGate(scope string) (release func(), held bool) {
+// errScopeGone is a mount or a hand-out of a volume whose scope no tile
+// declares any more — asked from a view taken before its tile was deleted
+// (a provisioning pass that listed the scopes, a start past its gate): it
+// would make a volume, or its record, at the deleted tile's place.
+var errScopeGone = errors.New("its tile was deleted (or no longer declares its scope): nothing of it is mounted or recorded")
+
+// volumeGate holds a volume's mount or record against a delete's or a
+// restore's hold of scope: refused while the hold is on (a mount begun
+// before it finishes first: holdScopeForDelete waits for it), and once the
+// scope is gone — the act's own rescan unregistered it before letting go,
+// so a caller whose view predates the act learns it here. release ends it.
+func (b *Broker) volumeGate(scope string) (release func(), err error) {
 	w := b.tdel()
 	w.mountMu.RLock()
-	return w.mountMu.RUnlock, b.scopeHeldForDelete(scope)
+	switch {
+	case b.scopeHeldForDelete(scope):
+		err = errScopeHeldForDelete
+	case !b.Reg.HasScope(scope):
+		err = errScopeGone
+	}
+	return w.mountMu.RUnlock, err
 }
 
 func (b *Broker) registerTileDelete(srv *server.Server) {

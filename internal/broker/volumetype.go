@@ -138,10 +138,23 @@ func (b *Broker) volumeType(k resKeys) string {
 	return rec.Type
 }
 
-// noteVolumeType records that k's volume is mounted as a resource of type
-// typ: a backend's type is kept for good, a blob only when there is no
-// record of this volume.
-func (b *Broker) noteVolumeType(k resKeys, typ string) error {
+// noteVolumeType records that k's volume, of scope, is mounted as a
+// resource of type typ: a backend's type is kept for good, a blob only when
+// there is no record of this volume. Nothing is recorded for a scope a
+// delete or a restore holds, nor for one no tile declares any more
+// (volumeGate): the record would stand at a deleted tile's place.
+func (b *Broker) noteVolumeType(k resKeys, scope, typ string) error {
+	release, err := b.volumeGate(scope)
+	defer release()
+	if err != nil {
+		return err
+	}
+	return b.noteVolumeTypeGated(k, typ)
+}
+
+// noteVolumeTypeGated is noteVolumeType inside volumeGate, which the
+// caller holds.
+func (b *Broker) noteVolumeTypeGated(k resKeys, typ string) error {
 	if !fileBackedType(typ) {
 		return nil
 	}
@@ -175,12 +188,12 @@ func (b *Broker) noteVolumeType(k resKeys, typ string) error {
 // mounts is recorded as a blob, which a later hand-out moves on to the
 // backend's type.
 
-// recordHanded records that k's volume is handed to a backend as a resource
-// of type typ (a no-op for a blob: the record only ever moves toward a
-// backend's type); false when that can't be recorded — then nothing may be
-// handed.
-func (b *Broker) recordHanded(k resKeys, typ string) bool {
-	if err := b.noteVolumeType(k, typ); err != nil {
+// recordHanded records that k's volume, of scope, is handed to a backend
+// as a resource of type typ (a no-op for a blob: the record only ever moves
+// toward a backend's type); false when that can't be recorded — then
+// nothing may be handed.
+func (b *Broker) recordHanded(k resKeys, scope, typ string) bool {
+	if err := b.noteVolumeType(k, scope, typ); err != nil {
 		slog.Error("resource volume: what it is handed to a backend as can't be recorded: not handed", "res", k.FSLabel, "type", typ, "err", err)
 		return false
 	}
@@ -191,7 +204,7 @@ func (b *Broker) recordHanded(k resKeys, typ string) bool {
 // its keys: "" names no volume, so nothing is handed.
 func (b *Broker) recordMainHanded(rt resTarget, typ string) bool {
 	k, err := b.resKeys(rt, util.MainDeployment)
-	return err == nil && b.recordHanded(k, typ)
+	return err == nil && b.recordHanded(k, rt.Scope, typ)
 }
 
 // mountVolume mounts k's volume (resenc.Ensure), a resource declared as
@@ -200,18 +213,19 @@ func (b *Broker) recordMainHanded(rt resTarget, typ string) bool {
 // hand-out then refuses, and the blob plane's own no-follow opens
 // (blobfs.go) hold regardless.
 func (b *Broker) mountVolume(k resKeys, scope, typ string) (string, error) {
-	// a scope whose data a delete or restore is moving mounts nothing: a
-	// mount begun before its hold finishes first (tiledelete.go)
-	release, held := b.mountGate(scope)
+	// a scope whose data a delete or restore is moving mounts nothing (a
+	// mount begun before its hold finishes first), nor one whose tile is
+	// gone, asked from a view taken before its delete (tiledelete.go)
+	release, err := b.volumeGate(scope)
 	defer release()
-	if held {
-		return "", errScopeHeldForDelete
+	if err != nil {
+		return "", err
 	}
 	dir, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, typ))
 	if err != nil {
 		return "", err
 	}
-	if err := b.noteVolumeType(k, typ); err != nil {
+	if err := b.noteVolumeTypeGated(k, typ); err != nil {
 		slog.Error("resource volume: what it is mounted as isn't recorded", "res", k.FSLabel, "type", typ, "err", err)
 	}
 	return dir, nil

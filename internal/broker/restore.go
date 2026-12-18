@@ -370,7 +370,7 @@ func (d *restoreDst) resource(scope, name, typ string) (*destTree, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := d.b.noteVolumeType(k, typ); err != nil { // and what the archive holds it as
+	if err := d.b.noteVolumeType(k, scope, typ); err != nil { // and what the archive holds it as
 		return nil, err
 	}
 	r, err := os.OpenRoot(mdir)

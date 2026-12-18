@@ -403,6 +403,13 @@ func (b *Broker) settlePartition(ask registry.PartitionAsk) registry.PartitionMo
 	case rec == nil && ask.Requested == nil && ask.Invalid == "":
 		pm.setHeld(ask.Tile, registry.PartitionMode{}, "") // the zero state, a code that can't be read included
 		return registry.PartitionMode{}
+	case b.tileMoving(ask.Tile):
+		// a delete, a restore or a boot's settling moves its record
+		// (tiledelete_steps.go: dropped from memory, then moved, or moved
+		// back, then read): deciding now would decide without it, and
+		// writing would make a record at its place. The tile keeps the mode
+		// the registry has; the act settles it again once it is done.
+		return b.modeWhileMoving(ask.Tile)
 	case rec == nil && b.inertSealed(ask):
 		// a sealed component nobody has used: its own code's mode, recorded
 		// once a person's partition first starts (inertSealed)
@@ -421,6 +428,18 @@ func (b *Broker) settlePartition(ask registry.PartitionAsk) registry.PartitionMo
 	}
 	pm.setHeld(ask.Tile, mode, cmp.Or(ask.Invalid, mode.Err))
 	return mode
+}
+
+// modeWhileMoving is what a tile whose records a delete or a restore moves
+// settles to: the mode the registry has for it, or — a restore's tile seen
+// before its record is back — held, R unknown. Nothing is recorded, and no
+// hold is set (the act holds the tile: nothing of it runs).
+func (b *Broker) modeWhileMoving(tile string) registry.PartitionMode {
+	if c, ok := b.Reg.Component(tile); ok {
+		return c.PartitionSettled()
+	}
+	return registry.PartitionMode{State: registry.PartitionInvalid, Unknown: true,
+		Err: "its tile is being deleted or restored: its partition mode is settled once that is done"}
 }
 
 // unreadRecord is the mode of a tile whose record can't be read: invalid,
@@ -757,5 +776,6 @@ func (pm *partitionModes) readTile(tile string) {
 		pm.unread[key] = err.Error()
 		return
 	}
+	delete(pm.unread, key) // what is on disk now was read
 	pm.recs[rec.Tile] = &rec
 }
