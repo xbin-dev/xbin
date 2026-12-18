@@ -60,6 +60,7 @@ import { steerWords } from './model/harness-ask.js'; // a coding harness's queue
 import { clsIcon } from './classes.js'; // a class's glyph (or its admin's emoji) before its name
 import { mountDirectMcp } from './mcp-direct.js'; // Settings → MCP: servers connected by URL
 import { traceReady, onTraceReady, openDebug, debugKey, debugMenu, followTrace, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js'; // Diagnose context (D355)
+import { prettyOf, onPrettyReady } from './pretty-open.js'; // Show Pretty (D364): Settings' prompts, on an xbind that serves it
 // The drawn glyphs (<bx-icon name>, D184). An xbind from before them serves
 // no /vendor/bx-icons.js: the buttons and badges keep their words.
 try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words without glyphs */ }
@@ -805,7 +806,7 @@ async function tabConfig(bd) {
       <div class="hint">Sent only to a model that reasons, mapped onto its own levels by the LLM connector; new conversations start with it, and each can change it from the composer.</div>
       ${provs ? `<div class="hint">Models from: ${provs}</div>` : ''}
     </div>
-    <div class="sec"><h4>Base system prompt</h4><textarea id="cf-system" rows="5">${esc(c.system || '')}</textarea></div>
+    <div class="sec"><h4>Base system prompt ${prettyOf('cf-system', 'Base system prompt')}</h4><textarea id="cf-system" rows="5">${esc(c.system || '')}</textarea></div>
     <div class="sec"><h4>Limits</h4><div class="grid4">
       <div class="field"><label title="the prompt size that starts compaction; 0 (or the old default 12000) = 60% of the model's context window, at least 32000">Token budget (0 = from the model)</label><input id="cf-budget" type="number" value="${num(c.tokenBudget)}"></div>
       <div class="field"><label>Max iters / drive</label><input id="cf-iters" type="number" value="${num(c.maxIters)}"></div>
@@ -925,7 +926,7 @@ async function tabSkills(bd) {
       ${cur ? '<button class="btn ghost btnsm" id="sk-new">+ new</button>' : ''}</h4>
       <div class="field"><label>Name</label><input id="sk-name" value="${esc(cur ? cur.name : '')}" ${cur ? 'readonly' : ''}></div>
       <div class="field"><label>Description</label><input id="sk-desc" value="${esc(cur ? cur.description : '')}"></div>
-      <div class="field"><label>Content</label><textarea id="sk-content" rows="10">${esc(cur ? cur.content : '')}</textarea></div>
+      <div class="field"><label>Content ${prettyOf('sk-content', 'Skill content')}</label><textarea id="sk-content" rows="10">${esc(cur ? cur.content : '')}</textarea></div>
       <div><button class="btn" id="sk-save">Save skill</button> <span class="err" id="sk-err"></span></div>
     </div>`;
   bd.querySelectorAll('[data-sk]').forEach((b) => b.onclick = () => { skillSel = skillsCache[+b.dataset.sk].name; tabSkills(bd); });
@@ -970,6 +971,7 @@ async function tabMcp(bd) {
 
 paint();
 onTraceReady(paint); // Diagnose context shows once this xbind is known to serve the debugger (debug-open.js)
+onPrettyReady(paint); // Show Pretty shows once this xbind is known to serve it (pretty-open.js)
 app.start();
 mountPartitionUI(app); // a partitioned instance's notices (partition-ui.js); nothing unpartitioned
 // A link to a conversation (#c=<id>) opens it; an invite (#join=…) joins it;

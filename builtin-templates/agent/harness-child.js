@@ -26,6 +26,7 @@
 // card but the one tail read. The list row's ⧉ N (coding agents at work below
 // a conversation, §4.3.8) is sidebar.js's; its look is here.
 import { html, nothing, unsafeHTML, classMap, directive, Directive, noChange } from '/vendor/lit-all.min.js';
+import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import { ext, ctx } from './web-ext.js';
 import { md } from './chat-md.js';
 import { blocksTpl } from './chat-cards.js';
@@ -142,7 +143,7 @@ function bodyTpl(b, ui, depth, c) {
   const failed = tail ? '' : tailError(ctx.app.session, c.id); // its read failed: why, and Retry (not "loading…" for ever)
   return html`<div class="acb hkbody" ${onScreen(tail ? 0 : c.id)}>
     ${c.task ? html`<div class="task ${ui.isOpen(b.id + ':task', false) ? 'on' : ''}" @click=${() => ui.toggle(b.id + ':task', false)}>
-      <span class="k">task</span> ${c.task}</div>` : nothing}
+      <span class="k">task</span> ${c.task}</div>${prettyBtn(() => ({ task: c.task, ...(c.answer ? { answer: c.answer } : {}) }), 'The task it was given')}` : nothing}
     ${c.plan ? html`<div class="hkplan">${c.plan.entries.map((e) => html`<div class="pe ${e.status || 'pending'}"><span class="pm"></span>${e.content}</div>`)}</div>` : nothing}
     ${tail ? html`<div class="hktail">${more ? html`<div class="muted small hkmore">… <button class="lnk" @click=${() => ui.act.select(c.id)}>all of it in its chat<bx-icon name="popout"></bx-icon></button></div>` : nothing}
         ${blocksTpl(tail, ui, depth + 1)}</div>`

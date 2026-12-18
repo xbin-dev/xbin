@@ -816,7 +816,7 @@ test('the page is its own tree: the normal app never imports ws/, ws/ never impo
   for (const f of ws) {
     const s = src('ws/' + f);
     for (const m of s.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) {
-      assert.ok(m[1].startsWith('/vendor/') || m[1].startsWith('./') || /^\.\.\/(model\/|chat-window\.js|chat-copy\.js|chat-md\.js)/.test(m[1]), `ws/${f} imports ${m[1]}`);
+      assert.ok(m[1].startsWith('/vendor/') || m[1].startsWith('./') || /^\.\.\/(model\/|chat-window\.js|chat-copy\.js|chat-md\.js|pretty-open\.js)/.test(m[1]), `ws/${f} imports ${m[1]}`);
     }
     assert.ok(s.split('\n').length <= 1000, `ws/${f} is under the 1000-line cap`);
   }

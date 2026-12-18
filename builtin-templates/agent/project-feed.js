@@ -28,6 +28,7 @@
 // partly from the scm provider (anyone may have written a comment or an
 // issue): drawn as plain text, clipped, never markdown or HTML.
 import { html, nothing, repeat } from '/vendor/lit-all.min.js';
+import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import { ctx } from './web-ext.js';
 import { projectFeed, feedWords, COORD_EMPTY } from './model/project-feed.js';
 import { can } from './model/projects.js';
@@ -131,7 +132,7 @@ export function feedTpl(p, pv) {
           ${w.wake ? html`<span class="badge" title="its coordinator was woken for it">coordinator</span>` : nothing}
           ${w.url ? html`<a href=${w.url} target="_blank" rel="noopener noreferrer" title="open it on the platform">↗</a>` : nothing}</span>
           ${w.text ? html`<span class="pevt">${w.text}</span>` : nothing}
-          ${w.detail ? html`<details class="pevd"><summary class="muted small">Details</summary><pre class="small">${w.detail}</pre></details>` : nothing}</span>
+          ${w.detail ? html`<details class="pevd"><summary class="muted small">Details</summary><pre class="small">${w.detail}</pre>${prettyBtn(() => w.detail, w.label || 'Details')}</details>` : nothing}</span>
       </div>`;
     })}
     ${st.more ? html`<div class="small" id="pfeed-more"><span class="muted">The oldest of this project's events are shown — newer ones wait.</span>
