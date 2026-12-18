@@ -186,6 +186,9 @@ func TestTrace5000Calls(t *testing.T) {
 			t.Fatalf("%s: %v", read, terr)
 		}
 		t.Logf("%s of 5,000 calls: %v, %d bytes", read, took, len(out))
+		if raceOn { // -race runs the reads several times slower: the bytes still hold, the time asserts nothing
+			took = 0
+		}
 		if took > 500*time.Millisecond || read == "calls" && len(out) > 300_000 {
 			t.Fatalf("%s of 5,000 calls took %v and %d bytes (the index budget: 300,000 bytes, served in 200 ms)", read, took, len(out))
 		}
