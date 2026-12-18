@@ -1795,7 +1795,9 @@ waits on those, and it clears the person's record of the showcase (the
 tile's `tour` pref) for a first visit: only the showcase in the layout,
 centred; nothing starts by itself (idle on every frame across 3 s);
 "Start the N-second showcase" with N within a second of the scenes' own
-length, which the measured play agrees with; each scene plays and waits,
+length, which the measured play agrees with — on a busy machine too,
+forced (every timer the tour sets 6 ms late: scene 2's 83 steps still
+take its length, laid end to end); each scene plays and waits,
 Next quiet while it plays and breathing only while it waits, one scene
 on per press; → ← Home End, the markers, Replay; after the last scene the
 working parts take the showcase's place, the record says `ended` and a

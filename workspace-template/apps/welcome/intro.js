@@ -59,9 +59,15 @@ const MOVE_MS = 600, PRESS_MS = 220, HOLD_MS = 560;
 // Clock: the scenes' time — sleeps that stop while the tour is paused and
 // end (rejecting with CANCEL) when it jumps elsewhere. rate stretches a
 // sleep (the tour's pace) unless it is exact; setRate changes it for the
-// sleeps under way too.
+// sleeps under way too. A scene's sleeps are laid end to end: one that
+// follows another is timed from when that one was due to end, not from when
+// its timer fired and the scene drew the step — so a timer late on a busy
+// machine, and the drawing between two steps, don't add up over a scene
+// (scene 2's question is 77 steps of typing: they made it 316 ms longer
+// than its length with 32 browsers on the machine, the typing slower than
+// composed). After a pause it goes on from when it goes on.
 class Clock {
-  constructor(rate = 1) { this.timers = new Set(); this.paused = false; this.rate = rate; }
+  constructor(rate = 1) { this.timers = new Set(); this.paused = false; this.rate = rate; this.due = 0; }
   setRate(rate) {
     if (!(rate > 0) || rate === this.rate) return;
     const paused = this.paused;
@@ -72,16 +78,20 @@ class Clock {
   }
   sleep(ms, exact = false) {
     return new Promise((res, rej) => {
-      const t = { left: exact ? ms : ms * this.rate, exact, at: 0, id: 0, res, rej };
-      t.go = () => { t.at = performance.now(); t.id = setTimeout(() => { this.timers.delete(t); res(); }, t.left); };
+      const t = { left: exact ? ms : ms * this.rate, exact, end: 0, id: 0, res, rej };
+      t.go = (from = performance.now()) => {
+        t.end = from + t.left;
+        t.id = setTimeout(() => { this.timers.delete(t); this.due = t.end; res(); }, Math.max(0, t.end - performance.now()));
+      };
+      const next = this.due > 0 && !this.timers.size; // (it follows the one that just ended)
       this.timers.add(t);
-      if (!this.paused) t.go();
+      if (!this.paused) t.go(next ? this.due : undefined);
     });
   }
   pause() {
     if (this.paused) return;
     this.paused = true;
-    for (const t of this.timers) { if (t.id) { clearTimeout(t.id); t.id = 0; t.left = Math.max(0, t.left - (performance.now() - t.at)); } }
+    for (const t of this.timers) { if (t.id) { clearTimeout(t.id); t.id = 0; t.left = Math.max(0, t.end - performance.now()); } }
   }
   resume() { if (!this.paused) return; this.paused = false; for (const t of this.timers) t.go(); }
   cancel() { for (const t of this.timers) { clearTimeout(t.id); t.rej(CANCEL); } this.timers.clear(); }

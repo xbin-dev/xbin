@@ -66,9 +66,17 @@ const PREFS = `${URL}/api/xbin/prefs/layout`;
 // under them had (document coordinates), those of the first 2.5 s of playing
 // apart; the first frame and the first playing frame; every change of the
 // tour's state (mode, scene, when); and what the stage drew that the rules
-// forbid.
+// forbid. And a busy machine when the pass says so (window.__late, ms):
+// every timer the tour sets fires that much late (window.__lateN counts them).
 const WATCH = () => {
   if (!/\/c\/apps\/welcome\//.test(location.pathname)) return;
+  const setT = window.setTimeout;
+  window.__late = 0; window.__lateN = 0;
+  window.setTimeout = function (fn, ms, ...a) {
+    if (!(window.__late > 0) || !/intro\.js/.test(new Error().stack || '')) return setT.call(window, fn, ms, ...a);
+    window.__lateN++;
+    return setT.call(window, fn, (Number(ms) || 0) + window.__late, ...a);
+  };
   const W = window.__tour = { boxes: { stage: {}, cap: {}, ctl: {}, foot: {} }, early: { stage: {}, cap: {}, ctl: {}, foot: {} }, frames: 0, play0: null, poster: null,
     modes: [], welcome: 0, winLow: [], cfg: [], keyBad: [], playing: false,
     noSlack: 0, planIn: 0, planBare: 0, res: [], cur: null, order: {}, boundEarly: [], presses: [], shownAt: {} };
@@ -131,6 +139,8 @@ const WATCH = () => {
   requestAnimationFrame(tick);
 };
 const watched = (f) => f.evaluate(() => window.__tour);
+// how late each of the tour's timers fires on the busy machine the light theme's run forces (WATCH)
+const LATE = 6;
 // when the watcher saw the tour go into a state (ms on the page's clock), waited for in the page: the state is in
 // the document a frame before the watcher's next tick records it (null: never recorded within ms)
 const seenAt = (f, mode, at, ms = 5000) => f.evaluate(([mode, at, ms]) => new Promise((res) => {
@@ -508,7 +518,16 @@ async function welcome(browser) {
       check(own.move === await dockMove(f) && own.typed.ms > 0 && own.typed.ms < own.typed.chars * 22 * 1.5 + 300,
         `…and what the drawing itself does keeps its speed: a move of it ${own.move} (${await dockMove(f)} as composed), scene 2's ${own.typed.chars} characters typed in ${own.typed.ms} ms`);
     } else {
+      // a busy machine, forced: each timer the tour sets fires LATE ms late. Scene 2 — its question typed in 77 steps,
+      // 83 in all — still plays for its length: its steps are laid end to end, one late timer is all that shows (they
+      // added up once, the typing slower than composed: "2:5200/4884" with 32 instances on the machine)
+      await f.evaluate((ms) => { window.__late = ms; window.__lateN = 0; }, LATE);
       await walk(f, 0, 1, check, theme);
+      await seenAt(f, 'waiting', 1);
+      const lateN = await f.evaluate(() => { window.__late = 0; return window.__lateN; });
+      const len2 = (await api(f, 'lengths', 1))[1], took2 = played((await watched(f)).modes)[1];
+      check(lateN >= 83 && took2 >= len2 - 50 && took2 <= len2 * 1.03 + 150,
+        `${theme}: on a busy machine — ${lateN} of the tour's timers each ${LATE} ms late, forced — scene 2 plays for its length: ${took2} ms against ${len2} ms, within a frame early and 3 % + 150 ms late`);
       // a marker plays its scene from its start, and it waits there
       await f.click(`.steps .st[data-step="${N - 1}"]`);
       s = await tour(f);
