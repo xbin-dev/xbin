@@ -34,6 +34,9 @@ var ErrClosed = errors.New("watch: closed")
 // event queued before the marker was handled first. What became of those
 // changes after that — the debounce, the consumer — Activity says.
 func (w *Watcher) Sync(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err // before the marker: a done context never races a quick watcher
+	}
 	w.mu.Lock()
 	if w.closed {
 		w.mu.Unlock()
