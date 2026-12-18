@@ -11,11 +11,23 @@
 //   3. a tile agent's card (xbin:agent-trace {session}): xbind's own
 //      debugger on that session (open.js; the kit stood in for);
 //   4. a page that says no conversation: no entry in the dock's ⋯.
+//   5. (HARNESS_PART=why, on sandboxes: the REAL workspace agent, its page,
+//      the real kit, hack/fakeopenai's scripted analyst, xbind's connector
+//      with its holder rule — D365) Why? on the agent's answer in the dock:
+//      the debugger at that message, its Analyses view offering the
+//      conversation's model alone; Ask why → the answer drawn, not the
+//      failed state (v0.3.100: "the analyst failed: llm-gw 403 …").
+// Parts (HARNESS_PART): dock (1–4) and why (5); unset, both — why SKIPs
+// without sandboxes.
 // Screenshots: trace-ws-*.png (both themes), kept in $TRACE_SHOTS too.
-const { URL, THEME, login, closeCtx, sleep, shot, checker, fs, OUT } = require('../lib');
+const { URL, THEME, login, closeCtx, sleep, shot, checker, fs, OUT, openShell, settle } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
 const { standIn, calls } = require('../trace-standin');
+const W = require('./wsagentpage');
+const K = require('./wsscreens-kit');
 const path = require('path');
+
+const PART = process.env.HARNESS_PART || '';
 
 const DOCK = 'bx-agent-dock';
 // (in debug mode — #debug&… — the page says where it is, as the template's debug/boot.js would draw the debugger there)
@@ -44,7 +56,13 @@ async function keep(page, name) {
 }
 
 async function traceWs(browser) {
-  const { check, done } = checker('trace-ws');
+  const { check, skip, done } = checker('trace-ws');
+  if (!PART || PART === 'dock') await dock(browser, check);
+  if (!PART || PART === 'why') await whyReal(browser, check, skip);
+  return done();
+}
+
+async function dock(browser, check) {
   const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 860 } });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
@@ -117,8 +135,55 @@ async function traceWs(browser) {
   } finally {
     await closeCtx(ctx, page);
   }
-  return done();
 }
 const settle2 = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+
+// the debugger's Analyses view, through the kit's own test surface
+const analyses = (dbg) => dbg.evaluate(() => {
+  const t = document.querySelector('bx-trace');
+  const a = t && t.testApi();
+  return a ? { phase: a.phase, view: a.view('analyses') } : null;
+});
+
+// ---- 5. Why? on the real agent's answer: the answer drawn (D365) ----
+async function whyReal(browser, check, skip) {
+  const no = W.noHolder();
+  if (no) { skip(`ask why on a workspace conversation: ${no}`); return; }
+  const A = await login(browser, 'admin', 'admin');
+  const found = await W.snapshot(W.caller(A.ctx));
+  await A.ctx.close();
+  const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 860 } });
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  try {
+    const call = W.caller(ctx);
+    await W.connectModel(call);
+    await W.agentOn(call);
+    await W.nothingWaits(call);
+    await openShell(page);
+    const f = await K.openDock(page);
+    const said = await W.say(f, 'Look at the map for me.\nws: workspace_map', 180000);
+    check(/^Done: /.test(said), `the agent answered (${said.slice(0, 80)})`);
+    // the answer's own Why? (shown with the pointer on it): the agent's page in debug mode over the window, at that message
+    const row = f.locator('.wsp-main .bxc-row[data-kind="assistant"]').last();
+    await row.hover();
+    await row.locator('button[data-diagnose="why"]').click();
+    const dbg = await until(async () => page.frames().find((x) => /#debug&trace=\d+&at=msg%3A[^&]+&view=why$/.test(x.url())), 'the debugger at that message', 30000);
+    const s0 = await until(async () => { const s = await analyses(dbg); return s?.phase === 'ready' && s.view?.offer ? s : null; }, 'the debugger\'s Analyses view with its offer', 120000);
+    check(s0.view.offer.models.length === 1 && s0.view.offer.models[0] === s0.view.offer.model, `the model picker offers the conversation's model alone (${JSON.stringify(s0.view.offer.models)})`);
+    await dbg.locator('textarea[aria-label="Your question"]').fill('Why did it look at the map?');
+    await dbg.locator('button.ib', { hasText: 'Ask why' }).click();
+    const s = await until(async () => { const x = await analyses(dbg); const d = x?.view?.detail; return d && !x.view.busy && ['done', 'error', 'stopped'].includes(d.status) ? x : null; }, 'the analysis to end', 120000);
+    const d = s.view.detail;
+    check(d.status === 'done' && d.claims.length >= 1 && !s.view.err, `Ask why: the answer, not the failed state (${d.status}: ${d.error || s.view.err || `${d.claims.length} claims`})`);
+    check(await dbg.locator('.det .err').count() === 0 && await dbg.locator('.det .cite').count() >= 1, 'the answer drawn with its citations, no failure');
+    await settle(page);
+    await keep(page, `trace-ws-why-${THEME}`);
+    check(errs.length === 0, `no page errors (${errs.join(' | ')})`);
+  } finally {
+    await closeCtx(ctx, page);
+    await W.putBackChecked(browser, found, check);
+  }
+}
 
 module.exports = { traceWs };
