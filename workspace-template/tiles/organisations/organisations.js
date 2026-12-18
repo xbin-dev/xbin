@@ -28,6 +28,9 @@ const glyph = (name) => (name && hasIcon(name) ? html`<bx-icon name=${name}></bx
 
 import { xbinApi as api, jbody } from '/vendor/bx-kit.js';
 import { agentsView } from './agents.js'; // an org's constraints on agents (D229)
+// a tile named with its icon (D369): xbind's element — an older xbind has none, and nothing is drawn
+import('/vendor/bx-tile-icon.js').catch(() => {});
+const tileIcon = (t) => html`<bx-tile-icon class="tic" tile=${t} size="16"></bx-tile-icon>`;
 
 export class BxOrganisations extends LitElement {
   static properties = {
@@ -55,6 +58,7 @@ export class BxOrganisations extends LitElement {
   // product's (28px; .go the primary, .rm the danger outline; a table row's
   // other actions quiet), status as an icon, a word and its colour.
   static styles = [scrollCss, css`
+    bx-tile-icon:not(:defined) { display: contents; } /* an older xbind: no icon, the row as it was (D369) */
     :host { display: block; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); padding: var(--bx-pad) var(--bx-pad) 24px; }
     button, input, select, textarea { font: inherit; letter-spacing: inherit; }
     ::placeholder { color: var(--bx-subtle); opacity: 1; }
@@ -730,7 +734,7 @@ export class BxOrganisations extends LitElement {
         <h3>my tiles</h3>
         <p class="muted hint">Tiles you own (D24) — sharing them is your call.</p>
         ${owned.map((t) => html`<div class="row" style="margin:2px 0">
-          <span class="mono">${t}</span>
+          ${tileIcon(t)}<span class="mono">${t}</span>
           <button @click=${() => this._openAcl(t)}>sharing…</button>
           <button @click=${() => this._transfer(t)}>transfer…</button>
         </div>`)}` : nothing}
@@ -766,7 +770,7 @@ export class BxOrganisations extends LitElement {
                 <input type="checkbox" .checked=${!!this._showHidden}
                   @change=${(e) => { this._showHidden = e.target.checked; }}> show hidden (${hiddenN})</label>` : nothing}
               ${shown.map((t) => html`<div class="row" style="margin:2px 0${hid(t) ? ';opacity:.55' : ''}">
-                <span class="mono">${t}</span>
+                ${tileIcon(t)}<span class="mono">${t}</span>
                 ${hid(t) ? html`<span class="pill">hidden</span>` : nothing}
                 <button @click=${() => this._openAcl(t)}>sharing…</button>
                 <button @click=${() => this._transfer(t)}>transfer…</button>

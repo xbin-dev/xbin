@@ -1649,7 +1649,7 @@ export class BxShell extends LitElement {
 
       ${this._menu ? html`
         <bx-menu open .items=${this._menu.items} .x=${this._menu.x} .y=${this._menu.y} .anchor=${this._menu.anchor}
-          ?sheet=${this._menu.sheet} title=${this._menu.title || nothing}
+          ?sheet=${this._menu.sheet} title=${this._menu.title || nothing} tile=${this._menu.sheet && this._menu.tile || nothing}
           @bx-menu-close=${() => { this._menu = null; }}></bx-menu>` : nothing}
 
       ${this._conflict ? html`

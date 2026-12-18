@@ -48,7 +48,7 @@ export function pickerTpl(el) {
           return html`${sep && !p.q ? html`<div class="hd">${h}</div>` : nothing}
             <button class="it" role="option" data-path=${r.path} aria-selected=${i === (p.at ?? 0) ? 'true' : 'false'} ?disabled=${r.on} tabindex="-1"
               title=${r.path} @click=${() => { el._pick = { ...el._pick, at: i }; pick(el, r); }}>
-              <span>${r.title}</span><span class="h">${r.on ? 'on this screen' : r.dir}</span></button>`;
+              <bx-tile-icon tile=${r.path} size="16"></bx-tile-icon><span>${r.title}</span><span class="h">${r.on ? 'on this screen' : r.dir}</span></button>`;
         }) : html`<div class="none">No tile matches.</div>`}
       </div>
     </div>`;

@@ -30,6 +30,7 @@
 import { LitElement, html, css, nothing } from 'lit';
 import { xbinApi as api, jbody, sandboxed } from '/vendor/bx-kit.js';
 import { base } from '../admin-css.js';
+import { tileIcon } from '../shared.js';
 import { importDefaults, importsRequest, privateHostsRequest } from './settings-view.js';
 import './settings-signins.js';
 
@@ -249,7 +250,7 @@ export class BxAdminImports extends LitElement {
         // what Update now installs: the version waiting, else the one that failed or waits for a person
         const cur = it.import?.current?.commit, next = [it.next?.commit, it.state?.failed?.commit, it.state?.review?.commit].find((c) => c && c !== cur) || '';
         return html`<tr data-import=${it.tile}>
-          <td data-l="Tile"><span class="mono">${it.tile}</span></td>
+          <td data-l="Tile">${tileIcon(it.tile)}<span class="mono">${it.tile}</span></td>
           <td data-l="Source"><span class="mono src">${it.import?.spec || ''}</span></td>
           <td data-l="Version"><span class="mono">${M.versionText(it.import?.current)}</span></td>
           <td data-l="State" class=${'st ' + st.tone}>${ICON[st.tone] ? html`<bx-icon name=${ICON[st.tone]}></bx-icon>` : nothing}${st.text}</td>

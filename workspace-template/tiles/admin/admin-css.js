@@ -18,6 +18,9 @@ export const base = [scrollCss, css`
     ::placeholder { color: var(--bx-subtle); opacity: 1; }
     :focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); box-shadow: var(--bx-focus-halo); }
     [hidden] { display: none !important; }
+    /* a tile's icon before its path (D369, shared.js tileIcon): none on an older xbind */
+    bx-tile-icon:not(:defined) { display: contents; }
+    bx-tile-icon.tic { margin-right: 6px; vertical-align: -3px; }
 
     /* filter bar (scales list views to 1000s of tiles) */
     .filterbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0 12px; }
@@ -461,6 +464,7 @@ export const deploymentsCss = css`
     .dcard { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; margin-bottom: 8px;
       background: var(--bx-panel); }
     .dhead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
+    .dhead .tic { margin-right: 0; }
     .dpath { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); font-weight: 700; margin-right: 4px; }
     .pill.prot { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
       border-color: var(--bx-border-strong); background: none; }
