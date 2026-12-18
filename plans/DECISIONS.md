@@ -7135,3 +7135,97 @@ here: cut from the old end, never reword.
   - Rejected: a sweep inside `Resolve` (embedders reply one resolution); a
     batch route; late arrivals unticked (against "preselected");
     docking the group in the tab's foot.
+- **D373 — A part that keeps breaking the prompt cache is a finding** (2026-12-18).
+  After the first real conversation looked at in Diagnose context: the
+  workspace agent's coordination section, rewritten before every call,
+  cost 31k of 85k input tokens and no detector said so. The full entry —
+  the detector `cache-break-repeat`, its thresholds, why `cache-collapse`
+  could not see it, what was rejected — is in
+  [agent-trace.md](agent-trace.md). What it found is fixed by D376.
+- **D374 — An "always" grants what was shown, never more** (2026-12-18).
+  From the real-model run of the grouped approvals (D372): xbin Agent's
+  "Always allow" recorded its rule by the tool's kind, so allowing one
+  command "always" allowed every later command.
+  - A rule is a request's kind AND title (`sdk/acp` `RuleFor`): a command
+    is allowed only as it was written; a different one asks again.
+  - A request may declare the wider rule "every one of this kind"
+    (`_meta.permission.rule: "kind"`), honoured for `RuleWideKinds` only —
+    edit, delete and move: changes to the session's files, which a person
+    reviews as a diff. The surface words it from the rule ("every edit"),
+    so no title is shown for a rule wider than that title. Never a command,
+    a fetch, another kind or a mode switch, whatever a request declares.
+  - A command shown clipped or on several lines offers no "always": what
+    would be granted could not be read whole.
+  - A session kept from before asks again for commands (its old kind-wide
+    rules are not carried over).
+  - The coordinator's rule; the owner was asked which width he wants for
+    edits and has not answered — the default above is the narrow one that
+    still lets "always" answer the edits waiting beside it.
+  - Rejected: prefix or pattern rules for commands (what a pattern covers
+    cannot be shown as words a person can check); keeping kind-wide rules
+    and warning.
+- **D375 — A tool call a model writes as text is not its answer** (2026-12-18).
+  Two real runs (2026-12-15, 2026-12-18): DeepSeek V4.1 Flash, through an
+  OpenAI-compatible upstream, wrote its `plan_propose` call as its own
+  tool-call markup inside its text, malformed; the turn ended with raw
+  markup as the reply and no plan.
+  - A reply with no tool call whose text holds a call written out — one of
+    the listed markup families (`leaked_call.go`, the one place they are
+    listed, each with where it was seen), outside code, naming a tool this
+    request offered — is kept out of what the person sees, noted in the
+    transcript, metered and counted against the step cap, and the model is
+    told once, on the next call only, to make the call itself. A second
+    leak in the step ends the turn in words a person can act on. The text
+    stays in Diagnose context as the call's response.
+  - It is never parsed and run: both leaks seen were malformed, and running
+    half-understood arguments is how a wrong plan gets proposed.
+  - Strict by design, so prose about a tool call is not taken for one:
+    outside fenced and inline code, a tool of this request; the JSON-fenced
+    form counts only as the whole reply.
+  - Rejected: repairing the markup; a provider-side parser setting (not
+    ours to set on every upstream); a silent retry (a person debugging a
+    slow turn must see why it took two calls).
+- **D376 — The workspace agent's per-call block ends the request; the rest of its prompt is read from the cache** (2026-12-18).
+  The owner, on D373's finding: "Move the coordination block in this
+  release as well, seems like a big win even for speed".
+  - The block that changes before every call (This session, Notebook — who
+    waits, what was approved, what the notes hold) no longer sits inside
+    the system prompt, 4.8k tokens in, where every rewrite made the
+    provider read everything after it again. It is appended to the request's
+    last message, fenced as xbind's own (`live_prompt.go`: its tag, the rule
+    that says what it is, text from anywhere else that imitates or closes
+    the tag neutralised). The system prompt and the tools are then the same
+    bytes call after call (`prompt_cache_test.go` holds two calls of a turn
+    to ≥ 95 % of their prefix shared).
+  - Measured on the real model: a turn's second call read 20,096 of 20,836
+    input tokens from the cache — 740 new, against about 16,000 before.
+  - The standing rules — what untrusted text is, what a tile's output may
+    not do — stay in the system prompt: only facts that change ride at the
+    end.
+  - The block is never stored: a conversation's history is the same with
+    and without it, and the call after reads everything before it from the
+    cache. Unchanged-prefix share between two calls of a turn: 22.7 % with
+    the block inside the system prompt, 96.3 % with it last.
+- **D377 — The pre-push set is a table scheduled by what each step needs** (2026-12-18).
+  The cycle-time analysis' item 2: the full set before a push took about
+  56 minutes run one after another on a machine with 192 threads.
+  - `hack/prepush.sh` (`make prepush`): every step once, in a table, with
+    its needs — `quiet` (asserts a time budget: never two at once, and only
+    steps marked safe beside it), `pair` (its own two cores, siblings idle,
+    everything else pinned to the rest), `heavy` (sizes itself to every
+    CPU: one at a time), `build` (docker and Swift builds, which escape
+    CPU pinning) — and a scheduler that runs what may run together.
+    13–15 minutes measured; the budget steps keep their margins (worst
+    integration latency budget: 63 % of its limit alone, 64–65 % in the
+    graph).
+  - Measured runs set the exclusions, not a model: starting everything at
+    once made timed tests fail (four Go runners stacked), so `heavy` and
+    `build` exist.
+  - A step is dropped only with proof that another step runs the same
+    thing (the four dropped ones are named in
+    [maintenance.md](../docs/maintenance.md) §Before a push).
+  - A failure seen only in the graph is a bug to root-cause — in the test
+    or the product — never a reason to rerun or to take the step out.
+  - Rejected: all steps at t=0; a CPU-weight model; editing the build
+    scripts' docker network (the iroh helper's cache key); a drawn
+    schedule that rots when a step's time changes.
