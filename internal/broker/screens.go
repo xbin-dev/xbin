@@ -230,7 +230,10 @@ func (b *Broker) apiScreensGet(w http.ResponseWriter, r *http.Request) {
 	memb := b.membershipsOf(p)
 	out, mobile := []screenView{}, []screenView{}
 	for _, s := range d.Org {
-		s.Tiles = b.agentTiles(p, s.Tiles) // a person's agent: not the tiles whose org keeps it out (delegatelist.go)
+		if p.Agent != "" { // a person's agent: not the tiles whose org keeps it out (delegatelist.go), in its tree too, nor the screen's text (screenmap.go, D362)
+			s.Tiles = b.agentTiles(p, s.Tiles)
+			s.Arrange, s.Blocks = agentArrange(s.Tiles, s.Arrange), nil
+		}
 		var v screenView
 		switch m, ok := memb[s.Org]; {
 		case admin:

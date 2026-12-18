@@ -42,9 +42,10 @@ type AgentWorld interface {
 	// AgentConnectionFor is the connection view of person p for a scope and
 	// a model, and what changing to whatIf ("" none) would do.
 	AgentConnectionFor(p auth.Principal, orgs, tiles []string, model, whatIf string) (agentpolicy.View, *agentpolicy.Change)
-	// AgentScreens lists the screens p sees with the tiles each holds, less
-	// the tiles hide reports.
-	AgentScreens(p auth.Principal, hide func(tile string) bool) []map[string]any
+	// AgentScreens lists the screens p sees — their own too, when own —
+	// with the tiles each holds and its arrangement, less the tiles hide
+	// reports (D362).
+	AgentScreens(p auth.Principal, hide func(tile string) bool, own bool) []map[string]any
 	// AgentPersonOrgs lists the orgs p is a member of.
 	AgentPersonOrgs(p auth.Principal) []map[string]any
 	// AgentOrgVisible reports an org p can see: "workspace", one they are
@@ -431,7 +432,13 @@ func (s *Server) apiDelegateMap(w http.ResponseWriter, r *http.Request) {
 	}
 	out := map[string]any{"user": p.UserID, "tiles": tiles, "leftOut": map[string]int{"hiddenByYou": hiddenByYou, "blocked": blocked}}
 	if s.AgentWorld != nil {
-		out["screens"] = s.AgentWorld.AgentScreens(personOf(p), func(tile string) bool { return left[tile] || !p.CanReadTile(tile) })
+		// a screen's tiles as a line of this conversation's sees them (changeset_screen.go): the others a count (D362)
+		sees := s.screenSees(personOf(p), planAgent{p: p})
+		own := p.Agent == "" || s.AgentPrefs.ScreensAllowed(p.UserID)
+		out["screens"] = s.AgentWorld.AgentScreens(personOf(p), func(tile string) bool { return left[tile] || !sees(tile) }, own)
+		if !own {
+			out["ownScreensOff"] = true // "Let my agent see and arrange my screens" is off: the agent can say why
+		}
 		out["orgs"] = s.AgentWorld.AgentPersonOrgs(personOf(p))
 	}
 	WriteJSON(w, http.StatusOK, out)

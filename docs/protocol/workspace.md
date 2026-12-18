@@ -86,7 +86,9 @@ GET    /screens                   signed-in. {default: {tiles,blocks?,
                                    ws-admins: every org) (D37/D55). A
                                    person's workspace agent reads it
                                    without the tiles, and the folder
-                                   items, whose org keeps it out (D228).
+                                   items, whose org keeps it out (D228)
+                                   — a Tiled tree without them too, and
+                                   no screen's blocks (D362).
                                    The orgs' mobile screens (D348, the
                                    xbin app's) come in orgMobile — a field
                                    older clients ignore — never in org, the

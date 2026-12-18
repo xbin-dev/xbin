@@ -284,9 +284,27 @@ GET    /delegate/start-defaults  the person's agent. [?tile=] → {tile,
 GET    /delegate/map            a person, or their agent. {user, tiles:
                                  [{tile, title, kind: "app" | "page",
                                  orgs, state, agent, tileAgents}],
-                                 screens: [{id, name, org?, tiles}], orgs:
+                                 screens: [{ref, id, name, for: "me" |
+                                 "org:<id>" | "everyone", org?, phone?,
+                                 mode, icon?, tiles, others?, canEdit,
+                                 layout?}], ownScreensOff?: true, orgs:
                                  [{id, name, level, admin, suspended}],
-                                 leftOut: {hiddenByYou, blocked}}
+                                 leftOut: {hiddenByYou, blocked}}.
+                                 screens (D362): the person's own (their
+                                 layout pref) — left out, and
+                                 ownScreensOff, while they keep their
+                                 agent out of them (agents.md §Agent
+                                 preferences) —, the workspace default
+                                 and their orgs'; ref is how a line names
+                                 it (§Screens), tiles its tiles the
+                                 conversation may see in reading order,
+                                 others how many more it holds (never
+                                 named), canEdit whether the person may
+                                 change it, layout its arrangement in the
+                                 layout language (a Tiled screen's rows
+                                 and columns, a phone screen's cards;
+                                 absent for the other modes). A screen's
+                                 text is never in it
 GET    /delegate/tile           the person's agent. ?tile= → where one
                                  tile stands, as the reads below give
                                  it to this agent (§Where a tile stands)

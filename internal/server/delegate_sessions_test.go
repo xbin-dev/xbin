@@ -54,7 +54,7 @@ func (f fakeWorld) AgentConnectionFor(p auth.Principal, orgs, tiles []string, mo
 	}
 	return f.view, nil
 }
-func (fakeWorld) AgentScreens(p auth.Principal, hide func(string) bool) []map[string]any {
+func (fakeWorld) AgentScreens(p auth.Principal, hide func(string) bool, _ bool) []map[string]any {
 	tiles := []string{}
 	for _, t := range []string{"apps/x", "apps/mail", "apps/secret"} {
 		if !hide(t) {

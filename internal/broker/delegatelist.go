@@ -89,6 +89,11 @@ func (b *Broker) agentDefaultScreen(p auth.Principal, raw json.RawMessage) json.
 	if len(doc["tiles"]) == 0 {
 		doc["tiles"] = json.RawMessage("[]")
 	}
+	doc["arrange"] = agentArrange(doc["tiles"], doc["arrange"]) // (its tree's leaves are tiles too; D362)
+	if doc["arrange"] == nil {
+		delete(doc, "arrange")
+	}
+	delete(doc, "blocks") // a screen's text is never an agent's to read
 	bts, _ := json.Marshal(doc)
 	return bts
 }
@@ -210,50 +215,6 @@ func (b *Broker) AgentConnectionFor(p auth.Principal, orgs, tiles []string, mode
 		return view, &ch
 	}
 	return view, nil
-}
-
-// AgentScreens lists the screens p sees — the workspace's default and
-// their orgs' — with the tiles each holds, less the ones hide reports.
-func (b *Broker) AgentScreens(p auth.Principal, hide func(tile string) bool) []map[string]any {
-	out := []map[string]any{}
-	d, err := b.screensRead()
-	if err != nil {
-		return out
-	}
-	paths := func(raw json.RawMessage) []string {
-		var rows []struct {
-			Path string `json:"path"`
-		}
-		_ = json.Unmarshal(raw, &rows)
-		res := []string{}
-		for _, r := range rows {
-			if r.Path != "" && !hide(r.Path) {
-				res = append(res, r.Path)
-			}
-		}
-		return res
-	}
-	if len(d.Default) > 0 {
-		var def struct {
-			Tiles json.RawMessage `json:"tiles"`
-		}
-		_ = json.Unmarshal(d.Default, &def)
-		out = append(out, map[string]any{"id": "default", "name": "Default", "tiles": paths(def.Tiles)})
-	}
-	memb := b.membershipsOf(p)
-	for _, sc := range d.Org {
-		if m, ok := memb[sc.Org]; ok && !m.Suspended || b.IsAdmin(p) {
-			row := map[string]any{"id": sc.ID, "name": sc.Name, "org": sc.Org, "tiles": paths(sc.Tiles)}
-			if sc.Mode == ScreenModeMobile { // the xbin app's (D348)
-				row["mode"] = ScreenModeMobile
-			}
-			if sc.Icon != "" {
-				row["icon"] = sc.Icon
-			}
-			out = append(out, row)
-		}
-	}
-	return out
 }
 
 // AgentPersonOrgs lists the orgs p is a member of.
