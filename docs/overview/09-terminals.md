@@ -664,7 +664,13 @@ reading. A folded tool card, file diff or thought renders its body when you
 open it; a message being written re-renders only its last paragraph, so a
 selection in it survives. Following the bottom, the view keeps up with the
 agent; scrolled up, new turns land below without pulling you down, and a
-**↓ N new — jump to latest** pill takes you back to the bottom.
+**↓ N new — jump to latest** pill takes you back to the bottom. Pages older
+than what the session holds in memory come from its kept log on disk: they
+may take a moment, and a grey "loading earlier messages…" row holds their
+place meanwhile — scrolling up ends at the session's first message.
+**Diagnose** at the end of the Agent tab's status row (above the message
+box) opens the context debugger ("Diagnose context") on its conversation —
+live, ended or a past one; the tab's right-click and Ctrl/⌘+Shift+D do too.
 
 What the agent gets:
 

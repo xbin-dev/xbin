@@ -1449,7 +1449,12 @@ Every agent UI opens the same debugger kit ([protocol/trace.md](/docs/protocol/t
 reads **Diagnose context** everywhere, and **Ctrl/⌘+Shift+D** in an agent
 view opens it on the conversation in view.
 
-- **A tile's window** (xbind's chrome, `web/agent-trace.js`): a right-click
+- **A tile's window** (xbind's chrome, `web/agent-trace.js`): every Agent
+  tab — xbin Agent's and any coding agent's, live, ended or a past
+  session's transcript — has **Diagnose** at the end of its status row
+  (above the message box: where the session's state, model, sign-in and
+  usage are; a button, so Tab reaches it), as an agent template's
+  conversation bar does. A right-click
   on a tab — or the keyboard's menu key, Shift+F10 — opens its menu in the
   window's `<bx-menu>`: Rename…, **Diagnose context** (an agent session's,
   live or past; a shell has none), End session (a live one, as its ×) or
