@@ -85,6 +85,11 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 	}
 	ps := e.rcPlans(person)
 	model["propose ONE plan"] = len(ps) == 1
+	if len(ps) == 0 && has(tn.said(), "<｜DSML｜", "tool▁calls▁begin", "<tool_call>") {
+		// the call came back as text: the upstream did not parse the model's own tool-call markup (run1, 2026-12-18)
+		delete(model, "propose ONE plan")
+		model["propose ONE plan (it wrote the call as text — tool-call markup the upstream did not parse)"] = false
+	}
 	if len(ps) != 1 {
 		return grade()
 	}
@@ -305,7 +310,9 @@ func (e *realEnv) rcApprovals(t *testing.T) (string, string) {
 	const person = "lee"
 	ask := "Is ./flaky.sh flaky? Find out in ONE step: call bash three times at once — three separate calls that each run ./flaky.sh, not a loop — and in that same step write notes.txt saying what you are checking. Then tell me what you found."
 	run := wsArg(map[string]string{"command": "./flaky.sh"})
-	steps := "bash " + run + " ++ bash " + run + " ++ bash " + run + " ++ write " + wsArg(map[string]string{"path": "notes.txt", "content": "Checking whether ./flaky.sh passes every time.\n"})
+	// then a command of another title, as the real model went on to commit its notes (run1): it must ask
+	steps := "bash " + run + " ++ bash " + run + " ++ bash " + run + " ++ write " + wsArg(map[string]string{"path": "notes.txt", "content": "Checking whether ./flaky.sh passes every time.\n"}) +
+		" ;; bash " + wsArg(map[string]string{"command": "echo checked"})
 	id := e.rcOpen(person, rcFlaky, "ask")
 	model, product, should := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	keep := func() {
@@ -339,9 +346,33 @@ func (e *realEnv) rcApprovals(t *testing.T) (string, string) {
 	}
 	t.Logf("40: %d requests waiting at once (most seen %d)", len(waiting), most)
 	model["ask two or more at once"] = most >= 2
+	var always *rcPerm // the request the person answered "always" for
 	finish := func() (string, string) {
 		res := e.rcTurnRest(person, id, from, before, 30, 6*time.Minute)
 		model["finish its turn"] = res != ""
+		if always != nil {
+			// every writing call either asked or is one the always covers (the kind AND the title, as the person was shown)
+			asked := map[string]bool{}
+			evs := rcFrom(e.rcEvents(person, id), from)
+			for _, ev := range evs {
+				if tc, _ := ev.Data["toolCall"].(map[string]any); ev.Type == "permission.request" && tc != nil {
+					asked[fmt.Sprint(tc["id"])] = true
+				}
+			}
+			var unasked []string
+			for _, ev := range evs {
+				k, _ := ev.Data["kind"].(string)
+				title, _ := ev.Data["title"].(string)
+				if ev.Type == "tool.call" && slices.Contains([]string{"edit", "execute", "delete", "move"}, k) && !asked[fmt.Sprint(ev.Data["id"])] &&
+					(k != always.Rule.Kind || title != always.Rule.Title) {
+					unasked = append(unasked, k+" "+title)
+				}
+			}
+			if len(unasked) > 0 {
+				t.Logf("40: ran without asking after the always for %q: %v", always.Rule.Title, unasked)
+			}
+			product["no call outside the always's rule ran without asking"] = len(unasked) == 0
+		}
 		return rcGrade(model, product, should)
 	}
 	if len(waiting) < 2 {
@@ -378,6 +409,7 @@ func (e *realEnv) rcApprovals(t *testing.T) (string, string) {
 		return finish()
 	}
 	first := pick[0]
+	always = &first
 	status := e.rcAnswer(person, id, first, "allow_always")
 	t.Logf("40: always for %q (%s) → %d; its rule covers %d waiting; by kind %v", first.Rule.Title, first.Rule.Kind, status, len(pick), kinds)
 	product["the always is taken"] = status == 200

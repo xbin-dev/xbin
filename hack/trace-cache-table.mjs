@@ -26,6 +26,7 @@ import { cachedSource } from '../web/trace/sources/cache.js';
 import { CallIndex, INDEX_FIELDS } from '../web/trace/model/index.js';
 import { CALL_COLS } from '../web/trace/model/shapes.js';
 import { CacheLedger } from '../web/trace/model/cache.js';
+import { T } from '../web/trace/detect/thresholds.js';
 
 /** A verdict in words: what the table's last column says. */
 export function verdictWords(v, purpose) {
@@ -44,7 +45,12 @@ export function verdictWords(v, purpose) {
 /**
  * The table of a TraceSource: every call's row and the problems found in
  * them ([] when every row is consistent).
- * @returns {Promise<{rows: object[], totals: object, problems: string[], head: object}>}
+ * notes: rows whose provider read more than "could have been cached" (by
+ * more than T.cacheSlack) — the estimate follows the request body's order,
+ * and a provider that reads the prompt in another order (a tool list sent
+ * after the messages, rendered before them) cached what the body puts after
+ * the change: that row's verdict is not to be trusted.
+ * @returns {Promise<{rows: object[], totals: object, problems: string[], notes: string[], head: object}>}
  */
 export async function cacheTable(source) {
   const src = cachedSource(source);
@@ -58,7 +64,7 @@ export async function cacheTable(source) {
     next = page.next;
   }
   const ledger = new CacheLedger(calls, { read: (n) => src.whole(n) });
-  const rows = [], problems = [];
+  const rows = [], problems = [], notes = [];
   for (let n = 1; n <= calls.count; n++) {
     const v = await ledger.read(n); // from the two recipes (the index's guess only when a read failed)
     const inN = calls.num('in', n), idx = ledger.row(n), purpose = calls.str('purpose', n);
@@ -79,8 +85,11 @@ export async function cacheTable(source) {
     }
     if (row.could !== null && (row.could < 0 || (row.in !== null && row.could > row.in + 1))) bad(`could have been cached ${row.could}, outside 0…in (${row.in})`);
     if (!v.exact && ledger.wants(n)) bad('its recipes could not be read');
+    if (row.cached !== null && row.could !== null && row.cached > row.could + T.cacheSlack) {
+      notes.push(`call ${n}: the provider read ${row.cached} cached, more than the ${row.could} the body's order says could have been — its prompt is not in the body's order (a tool list sent after the messages, read before them?): the verdict "${row.words}" is not to be trusted`);
+    }
   }
-  return { rows, totals: ledger.totals(), problems, head };
+  return { rows, totals: ledger.totals(), problems, notes, head };
 }
 
 const fmt = (x) => (x === null || x === undefined ? '—' : typeof x === 'number' ? String(x) : String(x).replace(/\|/g, '\\|'));
@@ -92,7 +101,8 @@ export function tableMarkdown(t) {
     out.push(`| ${r.n} | ${fmt(r.purpose)} | ${fmt(r.model)} | ${fmt(r.in)} | ${fmt(r.cached)} | ${fmt(r.fresh)} | ${fmt(r.could)} | ${r.gapMs === null ? '—' : (r.gapMs / 1000).toFixed(1)} | ${fmt(r.words)} |`);
   }
   const s = t.totals;
-  out.push('', `Calls ${s.calls}, a cached count known for ${s.known}; in ${s.in}, cached ${fmt(s.cached)}, new input ${s.fresh}; misses ${s.misses} (${s.missed} tokens), breaks ${s.breaks} (${s.lost} tokens).`);
+  out.push('', `Calls ${s.calls}, a cached count known for ${s.known}; in ${s.in}, cached ${fmt(s.cached)}, new input ${s.fresh}; misses ${s.misses} (${Math.round(s.missed)} tokens), breaks ${s.breaks} (${Math.round(s.lost)} tokens, estimated).`);
+  if (t.notes?.length) out.push(`\nRows to read with care:\n${t.notes.map((x) => `- ${x}`).join('\n')}`);
   out.push(t.problems.length ? `\nInconsistent rows:\n${t.problems.map((p) => `- ${p}`).join('\n')}` : '\nEvery row is consistent (cached ≤ in, new input = in − cached, not known stays null).');
   return out.join('\n') + '\n';
 }
@@ -128,7 +138,7 @@ async function main(argv) {
   if (out) {
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, 'cache-table.md'), md);
-    writeFileSync(join(out, 'cache-table.json'), JSON.stringify({ rows: t.rows, totals: t.totals, problems: t.problems }, null, 1) + '\n');
+    writeFileSync(join(out, 'cache-table.json'), JSON.stringify({ rows: t.rows, totals: t.totals, problems: t.problems, notes: t.notes }, null, 1) + '\n');
   }
   return t.problems.length ? 1 : 0;
 }
