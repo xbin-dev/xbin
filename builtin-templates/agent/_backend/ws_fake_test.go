@@ -79,6 +79,8 @@ type fakeXbin struct {
 
 	nudge fakeNudge // xbin's presets to a tile agent, and the person's switch (ws_fake_nudge_test.go; D334)
 
+	scr fakeScreens // the map's screens, the person's switch, a plan's screen lines (ws_fake_screens_test.go; D362)
+
 	said  map[string][]string // messages delivered to each tile agent
 	calls []string            // every call made, in order ("Request r-1", "Call POST /api/…")
 }
@@ -430,7 +432,7 @@ func (f *fakeXbin) Map(_ context.Context, sid string) (wsMap, error) {
 		}
 	}
 	sort.Slice(m.Tiles, func(i, j int) bool { return m.Tiles[i].Path < m.Tiles[j].Path })
-	m.Screens = []wsScreen{{ID: "s1", Name: "Sales desk", Tiles: []string{"apps/invoices", "apps/orders"}}}
+	m.Screens, m.OwnScreensOff = f.screensOf(), f.scr.off
 	m.Orgs = []wsOrg{{ID: "sales", Name: "Sales"}, {ID: "finance", Name: "Finance"}}
 	return m, nil
 }
@@ -1072,6 +1074,10 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 			}
 		case "access.set":
 			f.accessLine(&item, args) // as an agent reads it (ws_fake_access_test.go)
+		case "screen.new", "screen.layout", "screen.set":
+			if err := f.screenLine(&item, args, made); err != nil { // as xbind's broker describes it, or refuses the plan (ws_fake_screens_test.go)
+				return wsChangeSet{}, err
+			}
 		case "builtin.update":
 			f.builtinLine(&item, args) // as an agent reads it (ws_fake_updates_test.go)
 		case "tile.import", "import.update", "import.settings", "import.attach", "import.detach":
@@ -1195,6 +1201,9 @@ func (f *fakeXbin) applyPlan(id string, ticks []int, failAt int) {
 		case it.N == failAt:
 			it.Result, it.Error, failed = "failed", "the tile's org turned agents away meanwhile", true
 			problems++
+		case f.scr.stale && wsScreenKind(it.Kind): // the screen moved since it was proposed (D362)
+			it.Result, it.Error, failed = "stale", "the screen changed since the plan was proposed: nothing was applied — ask your agent to propose it again", true
+			problems++
 		case it.Wait != nil:
 			it.Result = "waiting"
 			w := *it.Wait
@@ -1210,6 +1219,8 @@ func (f *fakeXbin) applyPlan(id string, ticks []int, failAt int) {
 				it.Out = f.builtinOut(str(args["id"]))
 			case "tile.import", "import.update", "import.settings", "import.attach", "import.detach":
 				it.Out = f.importOut(it.Kind, args)
+			case "screen.new", "screen.layout", "screen.set":
+				it.Out = f.screenApplied(it.Kind, args)
 			case "agent.start":
 				a := &wsAgent{ID: f.id("s"), Tile: str(args["tile"]), Provider: "claude", Name: "Claude Code", Mode: "default", Asks: true, Status: "running", Origin: "agent", Mine: true, Turn: 1}
 				f.agents[a.ID] = a

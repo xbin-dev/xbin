@@ -66,6 +66,7 @@ func init() {
 			"repo_look", "import_check",
 			// the person's open sessions, and ending them (ws_tools_sessions.go; D321)
 			"sessions", "session_end",
+			"screens", // its person's screens and their layouts (ws_screens.go; D362)
 		},
 		Limits: coordBounds{Research: wsResearchMax, ResearchTimeout: wsResearchTimeout, Wakes: wsWakeBurst},
 		Is: func(d *DB, run *Run) bool {
@@ -92,6 +93,7 @@ func init() {
 	coordWorkspace.mustRegister(wsResearchGroupTools()...)
 	coordWorkspace.mustRegister(wsImportTools()...)
 	coordWorkspace.mustRegister(wsSessionTools()...)
+	coordWorkspace.mustRegister(wsScreenTools()...)
 }
 
 // wsResearchQueueMax is how many research subagents of a session may wait

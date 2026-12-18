@@ -232,11 +232,9 @@ func (h wsHTTP) Map(ctx context.Context, sid string) (wsMap, error) {
 			TileAgents                      int  `json:"tileAgents"`
 			MCP                             bool `json:"mcp"`
 		} `json:"tiles"`
-		Screens []struct {
-			ID, Name string
-			Tiles    []string
-		} `json:"screens"`
-		Orgs []wsOrg `json:"orgs"`
+		Screens       []wsScreen `json:"screens"`
+		OwnScreensOff bool       `json:"ownScreensOff"`
+		Orgs          []wsOrg    `json:"orgs"`
 	}
 	if err := h.get(ctx, sid, "/api/xbin/delegate/map", &raw); err != nil {
 		return wsMap{}, err
@@ -245,16 +243,13 @@ func (h wsHTTP) Map(ctx context.Context, sid string) (wsMap, error) {
 		Statuses map[string]struct{ Level, Message string } `json:"statuses"`
 	}
 	_ = h.get(ctx, sid, "/api/xbin/tile-report", &rep) // best effort: a map without status lines is still a map
-	out := wsMap{Orgs: raw.Orgs}
+	out := wsMap{Orgs: raw.Orgs, Screens: raw.Screens, OwnScreensOff: raw.OwnScreensOff}
 	for _, t := range raw.Tiles {
 		tile := wsTile{Path: t.Tile, Title: t.Title, Kind: t.Kind, Orgs: t.Orgs, Status: t.State, Agent: orStr(t.Agent, "full"), Running: t.TileAgents > 0, MCP: t.MCP}
 		if st, ok := rep.Statuses[t.Tile]; ok && st.Message != "" {
 			tile.Report = st.Level + ": " + st.Message
 		}
 		out.Tiles = append(out.Tiles, tile)
-	}
-	for _, sc := range raw.Screens {
-		out.Screens = append(out.Screens, wsScreen{ID: sc.ID, Name: sc.Name, Tiles: sc.Tiles})
 	}
 	return out, nil
 }

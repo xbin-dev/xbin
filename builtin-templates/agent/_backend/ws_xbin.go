@@ -447,8 +447,11 @@ type wsNudged struct {
 // wsMap is the compact map of what the person sees.
 type wsMap struct {
 	Tiles   []wsTile   `json:"tiles"`
-	Screens []wsScreen `json:"screens,omitempty"`
+	Screens []wsScreen `json:"screens,omitempty"` // (ws_screens.go)
 	Orgs    []wsOrg    `json:"orgs,omitempty"`
+	// OwnScreensOff: the person switched off "Let my agent see and arrange
+	// my screens" — their own screens are not among Screens (D362).
+	OwnScreensOff bool `json:"ownScreensOff,omitempty"`
 }
 
 type wsTile struct {
@@ -478,12 +481,6 @@ func (t wsTile) org() string {
 		return ""
 	}
 	return t.Orgs[0]
-}
-
-type wsScreen struct {
-	ID    string   `json:"id"`
-	Name  string   `json:"name"`
-	Tiles []string `json:"tiles,omitempty"`
 }
 
 type wsOrg struct {
