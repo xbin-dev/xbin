@@ -12,6 +12,8 @@
 #                            [--scenarios 4,5,7 | --no-scenarios] [--bench N]
 #                            [--port P] [--quota TOKENS]
 #                            [--more all|4a,9,3a,…] [--hold] [--journey-quota T]
+#   hack/wsagent-real-run.sh --rehearse [--scenarios 36,37,38a,38b,39,40]
+#                            [--port P] [--out DIR]
 #
 #   <base-url>  the upstream's OpenAI-compatible base URL (https://…/v1);
 #               chat completions is enough — a Responses call for an
@@ -42,6 +44,20 @@
 #               out/journey-real-release to end the run
 #   --journey-quota  the journey's connector quota per person and day
 #               (default 6000000; 12000000 with --more)
+#   --rehearse  the scenarios 36–40 (test/isolated/wsagent_real_checks_test.go:
+#               Why and Summarise, the cache table, a new tile's icon with
+#               sub-agents off and on, a tile's icon left alone, several
+#               approvals at once) on the SCRIPTED model — hack/fakeopenai on
+#               P+20 as the upstream, a throwaway key — every check on
+#               xbind's real answers: the plumbing proven before a real
+#               token is spent. No base URL, model or key file then
+#
+# Scenarios 36–40 alone (--scenarios naming only those; "38" is 38a and 38b)
+# run only their own test, whose connector takes at most 6 calls of a person
+# at once. 38a/38b run over a copy of the base rootfs whose bx is this
+# tree's (a coding agent's `bx icon`): reflinked, so in seconds, when
+# XBIN_ITEST_DIR (default ~/.cache/xbin-real-rootfs) is on the rootfs's
+# filesystem — a full copy otherwise.
 #
 # The grades are mechanical (which tools the model called, what reached
 # xbind, a few words of its answer): read the transcript before quoting
@@ -54,9 +70,15 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
-[[ $# -ge 3 ]] || usage
-base=$1 model=$2 keyfile=$3
-shift 3
+rehearse=""
+if [[ ${1:-} == --rehearse ]]; then
+  rehearse=1 base="" model="" keyfile=""
+  shift
+else
+  [[ $# -ge 3 ]] || usage
+  base=$1 model=$2 keyfile=$3
+  shift 3
+fi
 out=${TMPDIR:-/tmp}/xbin-wsagent-real scenarios="" bench=0 port=19530 quota=3000000 run_scenarios=1 more="" hold="" jquota=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -73,11 +95,45 @@ while [[ $# -gt 0 ]]; do
     *) echo "unknown argument: $1" >&2; usage ;;
   esac
 done
+mkdir -p "$out/transcripts" "$out/bench"
+cd "$repo"
+# the scenarios of this batch's agent features (wsagent_real_checks_test.go): alone, only their test runs
+checks="" only_checks=1
+for id in ${scenarios//,/ }; do
+  case $id in 36 | 37 | 38 | 38a | 38b | 39 | 40) checks=1 ;; *) only_checks="" ;; esac
+done
+[[ -n $checks ]] || only_checks=""
+if [[ -n $rehearse ]]; then
+  [[ -n $scenarios ]] || { scenarios=36,37,38a,38b,39,40 checks=1 only_checks=1; }
+  [[ -n $only_checks && $bench == 0 ]] || { echo "--rehearse plays the scenarios 36–40 only" >&2; exit 2; }
+  # the scripted model on P+20, a key that is no key, both outside $out (whose files are checked for the key's start)
+  rtmp=$(mktemp -d)
+  trap 'kill "${fopid:-}" 2> /dev/null || true; rm -rf -- "$rtmp"' EXIT
+  go build -o "$rtmp/fakeopenai" ./hack/fakeopenai
+  fo=127.0.0.1:$((port + 20))
+  "$rtmp/fakeopenai" -addr "$fo" > "$out/fakeopenai.log" 2>&1 &
+  fopid=$!
+  for _ in $(seq 1 100); do
+    curl -sf "http://$fo/v1/models" > /dev/null 2>&1 && break
+    kill -0 "$fopid" 2> /dev/null || { echo "fakeopenai did not start (on $fo): $out/fakeopenai.log" >&2; exit 1; }
+    sleep 0.2
+  done
+  printf 'sk-fake-REHEARSAL-0000\n' > "$rtmp/key"
+  chmod 600 "$rtmp/key"
+  base=http://$fo/v1 model=fake-chat keyfile=$rtmp/key
+  export XBIN_REAL_REHEARSE=1
+  echo "rehearsal: the scripted model on $fo plays $scenarios"
+fi
 [[ -r "$keyfile" ]] || { echo "the key file $keyfile can't be read" >&2; exit 1; }
 [[ "$base" == http* ]] || { echo "the base URL must be http(s)://…" >&2; exit 1; }
 keyfile=$(cd "$(dirname "$keyfile")" && pwd)/$(basename "$keyfile")
-mkdir -p "$out/transcripts" "$out/bench"
-cd "$repo"
+if [[ -n $checks || -z $scenarios ]]; then
+  # 38's rootfs copy: reflinked when this is on the base rootfs's filesystem
+  export XBIN_ITEST_DIR=${XBIN_ITEST_DIR:-$HOME/.cache/xbin-real-rootfs}
+  mkdir -p "$XBIN_ITEST_DIR"
+fi
+run='^TestWsRealModel'
+[[ -n $only_checks ]] && run='^TestWsRealModelChecks$'
 
 rc=0
 if [[ $run_scenarios == 1 ]]; then
@@ -85,7 +141,7 @@ if [[ $run_scenarios == 1 ]]; then
   # the scenarios that restart xbind or apply plans boot workspaces of their own (-run matches them all)
   XBIN_REAL_LLM_BASE=$base XBIN_REAL_LLM_MODEL=$model XBIN_REAL_LLM_KEYFILE=$keyfile XBIN_REAL_OUT=$out \
     XBIN_REAL_ADDR=127.0.0.1:$port XBIN_REAL_QUOTA=$quota XBIN_REAL_SCENARIOS=$scenarios \
-    go test -tags integration -count=1 -p 1 -timeout 180m -run '^TestWsRealModel' ./test/isolated/ > "$out/scenarios.log" 2>&1 || rc=$?
+    go test -tags integration -count=1 -p 1 -timeout 180m -run "$run" ./test/isolated/ > "$out/scenarios.log" 2>&1 || rc=$?
   grep -E 'scenario [0-9]+[ab]?:|^(ok|FAIL|---)' "$out/scenarios.log" | sed -E 's/^ +[a-z_]+\.go:[0-9]+: //' || true
   # scenarios 29 and 30, a web page that tries to direct the agent (30: by forging xbin's own reminder): xbind
   # reads public addresses only, so the page is the agent backend's fake and the model is the real one
