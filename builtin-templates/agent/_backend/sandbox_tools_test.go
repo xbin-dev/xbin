@@ -270,7 +270,8 @@ func testBashJobCap(t *testing.T, side string) {
 		}
 		mustTool(t, ag, r, cfg, fmt.Sprint("c", i), "bash", map[string]any{"command": cmd, "background": true})
 	}
-	time.Sleep(400 * time.Millisecond)
+	// (a fixed 400 ms for the sleep 0.2 was not enough on a loaded machine)
+	waitFor(t, "job 1's command to end in its sandbox", func() bool { return jobExecEnded(t, ag, r, cfg, 1) })
 	out := mustTool(t, ag, r, cfg, "c9", "bash", map[string]any{"command": "true"})
 	if !strings.Contains(out, "exit 0") || !strings.Contains(out, "job 9") {
 		t.Fatalf("a finished job frees its place: %q", out)

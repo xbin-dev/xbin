@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -648,5 +649,51 @@ func TestJobStartedAfterDelete(t *testing.T) {
 	}
 	if got := db.jobStarted(j2, "e2"); got != "lost" {
 		t.Fatalf("a row deleted while its start was in flight: %q, want lost", got)
+	}
+}
+
+// A KILLed command whose end shows only well after TERM's grace (a loaded
+// machine: the manager still says running a while after the process
+// died) is waited for: bash_kill says it stopped. Before, right after the
+// KILL it said "it is still running — bash_kill KILL forces it".
+func TestBashKillWaitsForTheKilledEnd(t *testing.T) {
+	ag := newTestAgent(t, newTestDB(t))
+	shortGrace(t)
+	r, cfg, _ := sideRun(t, ag, "manager", "late", "none")
+	var mu sync.Mutex
+	var killedAt time.Time
+	late := false // a look at the exec well past the grace: the wait went on
+	sbxTransport(t, func(req *http.Request, next http.RoundTripper) (*http.Response, error) {
+		if req.Method == "POST" && strings.HasSuffix(req.URL.Path, "/signal") && req.Body != nil {
+			body, _ := io.ReadAll(req.Body)
+			req.Body = io.NopCloser(bytes.NewReader(body))
+			if bytes.Contains(body, []byte("KILL")) {
+				mu.Lock()
+				killedAt = time.Now()
+				mu.Unlock()
+			}
+		}
+		resp, err := next.RoundTrip(req)
+		if err != nil || req.Method != "GET" || !strings.Contains(req.URL.Path, "/execs/") || strings.Count(strings.SplitN(req.URL.Path, "/execs/", 2)[1], "/") > 0 {
+			return resp, err
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if killedAt.IsZero() || late || time.Since(killedAt) > 3*killGrace {
+			late = late || !killedAt.IsZero()
+			return resp, err
+		}
+		return rewriteBody(rewriteBody(resp, `"state":"killed"`, `"state":"running"`), `"state":"exited"`, `"state":"running"`), nil
+	})
+	mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{"command": "trap '' TERM; echo ready; sleep 30", "background": true}) // TERM ignored: KILL follows
+	waitFor(t, "the trap in place", func() bool {
+		return strings.HasPrefix(mustTool(t, ag, r, cfg, "p", "bash_output", map[string]any{"job": 1, "offset": 0}), "ready\n")
+	})
+	out := mustTool(t, ag, r, cfg, "c2", "bash_kill", map[string]any{"job": 1})
+	mu.Lock()
+	sawLate := late
+	mu.Unlock()
+	if !strings.HasSuffix(out, "[job 1 stopped · killed by KILL]") || !sawLate {
+		t.Fatalf("a KILLed command's end, late: %q (looked at past the grace: %v)", out, sawLate)
 	}
 }
