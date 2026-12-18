@@ -76,6 +76,9 @@ func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, 
 	}
 	from := ""
 	if use != "" { // its person's switch (D361) or choice on its card (D267): judged now, refused with the session running
+		if why := switchFixed(s, st); why != "" {
+			return SessionInfo{}, false, 409, fmt.Errorf("this session keeps running: %s", why)
+		}
 		prov, _ := agent.Lookup(provider)
 		_, want, c, err := m.switchTo(p, s, tile, prov, use, net, gpu, api)
 		if err != nil {

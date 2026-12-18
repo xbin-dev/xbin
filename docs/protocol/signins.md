@@ -580,6 +580,10 @@ client draws its menu from it and decides nothing.
   in with ‹name›." (in a session its workspace agent started: "with your
   saved sign-in"), "Now signed in with ‹coding agent›'s own login in this
   home.", "Now running on the workspace's models."
+- `fixed` (with no `options`): this session's sign-in isn't switched here
+  — a sub-agent's follows its person's sub-agent setting (D345), a
+  scheduled job's run its job's rules (D346); a restart naming a sign-in
+  for it is 409, the session running.
 - An xbind before this answers no `switch`: a client offers no switch
   there (and its restart answers `home`/`connector` 404, the session
   running).

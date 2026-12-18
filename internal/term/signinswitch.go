@@ -105,9 +105,29 @@ type SigninSwitch struct {
 	// reopens it on the new sign-in), "new" (it can't: a new conversation
 	// starts, this one stays in Recent sessions; Why says so), "none"
 	// (nothing said yet: nothing to keep).
-	Conversation string         `json:"conversation"`
-	Why          string         `json:"why,omitempty"`
-	Options      []SwitchOption `json:"options"`
+	Conversation string `json:"conversation"`
+	Why          string `json:"why,omitempty"`
+	// Fixed: why this session's sign-in isn't switched here (no options) —
+	// a sub-agent's follows its person's sub-agent setting (D345), a
+	// scheduled job's run its job's rules (D346).
+	Fixed   string         `json:"fixed,omitempty"`
+	Options []SwitchOption `json:"options"`
+}
+
+// switchFixed is why s's sign-in can't be switched ("" it can): a session
+// whose sign-in another rule decides is never widened by a path that skips
+// that rule.
+func switchFixed(s *Session, st *agentState) string {
+	st.mu.Lock()
+	job := st.job
+	st.mu.Unlock()
+	switch {
+	case s.parentID() != "":
+		return "a sub-agent runs on what your sub-agent setting gives it (Settings, Coding agents), not a sign-in chosen for it"
+	case job != "":
+		return "a scheduled job's run signs in by its job's rules, not a sign-in chosen for one run"
+	}
+	return ""
 }
 
 // SwitchOption is one thing a session may run on.
@@ -151,6 +171,9 @@ func (m *Manager) SigninSwitchOf(p auth.Principal, id string) (*SigninSwitch, in
 	tile := m.tileOf(s)
 	out := &SigninSwitch{Session: id, Harness: prov.ID, Current: s.signinNow(),
 		Busy: status == agent.StatusRunning || status == agent.StatusWaiting || status == agent.StatusCancelling, Options: []SwitchOption{}}
+	if out.Fixed = switchFixed(s, st); out.Fixed != "" {
+		return out, 0, nil
+	}
 	switch {
 	case turns == 0 && reopened == "":
 		out.Conversation = "none"

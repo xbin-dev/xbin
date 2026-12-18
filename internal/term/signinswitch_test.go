@@ -381,3 +381,29 @@ func TestSigninSwitchRemovesCodexKeyFile(t *testing.T) {
 	}
 	r.endSession(t, info.ID)
 }
+
+// A sub-agent's sign-in follows its person's sub-agent setting (D345), a
+// scheduled job's run its job's rules (D346): neither is switched by a path
+// that skips them — no options, and the restart naming one is refused with
+// the session running.
+func TestSigninSwitchNotForASubagentOrAJobRun(t *testing.T) {
+	s, f := subSigninRig(t)
+	f.add("alice", "fake", "Work", "CLAUDE_CODE_OAUTH_TOKEN", signins.KindSetupToken, fakeWorkToken)
+	alice := termAdmin("alice")
+	p := s.alicesParent(t)
+	child := childID(t, s.tool(t, p, "agent_spawn", map[string]any{"task": "whoami", "label": "Who", "wait_seconds": 20}))
+	job := s.openLLM(t, alice, AgentOpen{Signin: SigninNone, Job: "j1"})
+	defer s.endSession(t, job.ID)
+	for what, id := range map[string]string{"a sub-agent": child, "a job's run": job.ID} {
+		sw, code, err := s.m.SigninSwitchOf(alice, id)
+		if err != nil || code != 0 || sw.Fixed == "" || len(sw.Options) != 0 {
+			t.Fatalf("%s's options: %d %v %+v", what, code, err, sw)
+		}
+		if _, _, code, err := s.m.RestartAgentSignin(alice, id, "", "", true, nil, "", "si_Work"); err == nil || code != 409 {
+			t.Fatalf("%s switched: %d %v", what, code, err)
+		}
+		if _, ok := s.m.Info(id); !ok {
+			t.Fatalf("a refused switch ended %s", what)
+		}
+	}
+}
