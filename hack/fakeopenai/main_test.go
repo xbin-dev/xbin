@@ -200,6 +200,36 @@ func TestWsScriptSleep(t *testing.T) {
 	}
 }
 
+// Calls joined by " ++ " are one step, made in one request (several
+// approvals waiting at once, D372's real-model rehearsal); a "~part" name is
+// the offered tool holding part; escaped separators inside an argument stay
+// the argument's.
+func TestWsScriptStepOfSeveralCalls(t *testing.T) {
+	user := func(s string) turn { return turn{Role: "user", Text: s} }
+	tool := func(name, s string) turn { return turn{Role: "tool", Tool: name, Text: s} }
+	conv := []turn{user(`ws: bash {"command":"./a.sh"} ++ bash {"command":"./a.sh"} ++ write {"path":"n.txt","content":"x\u003b\u003b y \u002b\u002b z"} ;; ~agent_spawn {"task":"t"}`)}
+	p := pick(conv, "", []string{"bash", "write", "mcp_xbin_agent_spawn_1a2b", "mcp_xbin_agent_list_3c4d"})
+	if len(p.Calls) != 3 || p.Calls[0].Name != "bash" || p.Calls[1].Name != "bash" || p.Calls[2].Name != "write" || p.Calls[2].Args["content"] != "x;; y ++ z" {
+		t.Fatalf("the step of three calls: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("bash", "pass"), tool("bash", "fail"), tool("write", "wrote n.txt"))
+	if p = pick(conv, "", []string{"bash", "mcp_xbin_agent_spawn_1a2b"}); len(p.Calls) != 1 || p.Calls[0].Name != "mcp_xbin_agent_spawn_1a2b" || p.Calls[0].Args["task"] != "t" {
+		t.Fatalf("the next step, its tool named as offered: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("mcp_xbin_agent_spawn_1a2b", "started"))
+	if p = pick(conv, "", nil); p.Text != "Done: pass | fail | wrote n.txt | started" {
+		t.Fatalf("the summary: %+v", p)
+	}
+	if p = pick([]turn{user("ws: ~nothing_like_it {}")}, "", []string{"bash"}); len(p.Calls) != 1 || p.Calls[0].Name != "~nothing_like_it" {
+		t.Fatalf("a name no offered tool holds stays as it is: %+v", p)
+	}
+	for _, bad := range []string{"ws: bash {} ++ sleep 10", "ws: wait x ++ bash {}", "ws: bash {} ++ bash {not json"} {
+		if p := script([]turn{user(bad)}, ""); len(p.Calls) != 1 || p.Calls[0].Name != "invalid_ws_script" {
+			t.Fatalf("%q: %+v", bad, p)
+		}
+	}
+}
+
 // The editor assistant's keyword (assist.go, D287) reads main.go, proposes
 // the edit, then says what it proposed — or that the edit didn't apply —
 // and only for a request that offers its tools.

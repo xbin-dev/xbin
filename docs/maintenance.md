@@ -1934,6 +1934,31 @@ tokens) and `-transcript.md`. `hack/wsagent-real-run.sh <base-url> <model>
 `XBIN_REAL_LLM_BASE` is set, so CI never calls a provider) and writes the
 graded table; `plans/wsagent/real-model-run-2026-11-17.md` is the first
 such run.
+Scenarios 36–40 (`test/isolated/wsagent_real_checks_test.go`,
+`wsagent_real_icon_test.go`) are the 2026-12-18 batch's agent features,
+run once against a real model before a release: Why and Summarise on a
+workspace conversation (36, D365), that conversation's prompt cache call by
+call — `node hack/trace-cache-table.mjs <trace-url>`, the kit's own
+`cache.js` on the served trajectory, its credential in `TRACE_HEADER` —
+(37, D366), a new tile's icon from its building agent with the person's
+sub-agents off and on (38a, 38b, D369), a tile's own icon left alone (39)
+and several approvals at once answered by one "always" (40, D372). Their
+tile agents are xbin Agent on the connector, which takes at most 6 calls
+of a person at once; each tile agent is stopped at a model-call cap and a
+wall clock. A row's grade is `pass`, `partial` (a "should" missed),
+`model` (the model did not do its part: the product was not reached) or
+`fail` (the product did not do its part). `--scenarios` naming only these
+runs only their test; `hack/wsagent-real-run.sh --rehearse [--scenarios …]
+[--port P] [--out DIR]` plays them on the scripted model
+(`hack/fakeopenai` on P+20, its `ws:` scripts carried by what the person
+says) so the plumbing is proven before a real token is spent. 38 runs over
+a reflinked copy of the base rootfs whose `bx` is this tree's (set
+`XBIN_ITEST_DIR` on the rootfs's filesystem; default
+`~/.cache/xbin-real-rootfs`). What each run keeps under `--out`:
+`table.md`, `transcripts/s<id>.md` and `s<id>-tile-<session>.md`,
+`analyses/` (36: the analyses whole and their claims with quotes),
+`cache/s37/cache-table.{md,json}`, `icons/38a|38b/` (the SVG, `bx icon`'s
+words and `look/look-16.png`, the check), `events/s40-*.json`.
 The tile agents have their own real-model run: `test/llm`
 `TestTileAgentReal` (D342–D346; skipped unless `XBIN_TILEAGENT_REAL_OUT`
 is set) boots a release-style xbind — sealed builds, auth, sandboxes —
