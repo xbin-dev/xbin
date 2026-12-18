@@ -131,6 +131,11 @@ type agentState struct {
 	// ends with its agent flushes no held message into it (flushQueue):
 	// they are dropped at the teardown, and said so (dropQueue)
 	killed atomic.Bool
+
+	// stopStart ends its start's wait for xbin Agent's program (spawn:
+	// waitProgram) once the session is ended (kill): it goes then, not when
+	// a development build it no longer needs is done
+	stopStart context.CancelCauseFunc
 }
 
 func (st *agentState) logf(line string) {
@@ -490,6 +495,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	st := &agentState{log: agent.NewLog(0, 0), perms: agent.NewPermissions(), provider: prov,
 		ready: make(chan struct{}), done: make(chan struct{}), gone: make(chan struct{}), mode: mode, status: agent.StatusStarting, resumed: resumed,
 		attachDir: attachDir, replay: replayState{on: resumeID != ""}, llm: o.llm, llmChoice: o.llmChoice, exit: newAgentExit(stderr), job: job}
+	startCtx, stopStart := context.WithCancelCause(context.Background()) // (before the session is visible: kill reads it)
+	st.stopStart = stopStart
 	s := &Session{
 		ID: id, Cwd: rel, tile: o.onTile(rel), Net: o.net, cmd: cmd, kind: KindAgent, agent: st, pgid: postStart == nil, vm: o.vm,
 		NetNote: o.netNote, Label: o.label, Scopes: o.scopes,
@@ -618,7 +625,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		if onAgentStart != nil {
 			onAgentStart(s.ID)
 		}
-		err := s.startFailed(drv.Start(context.Background(), cfg)) // a process gone before it answered says why (agentstart.go)
+		err := s.startFailed(drv.Start(startCtx, cfg)) // a process gone before it answered says why (agentstart.go)
 		if err == nil {
 			err = s.llmHeld(m) // only the connector may serve it: it is on it, or it ends (llmhook.go)
 		}

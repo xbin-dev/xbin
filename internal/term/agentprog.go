@@ -96,7 +96,9 @@ const xbinBuilding = "Building xbin Agent for this development xbind, once: the 
 
 // waitProgram is the spawn's wait for the program of an xbin session:
 // nothing for another, at once for one that is there, a development build
-// (said in the session) for one that is to come.
+// (said in the session) for one that is to come — until the session is
+// ended (ctx: its start's, which kill ends), and then not a moment longer:
+// the build goes on for the sessions still waiting.
 func (s *Session) waitProgram(ctx context.Context, m *Manager, prov agent.Provider, sp sessionProgram) error {
 	if !prov.HostProgram {
 		return nil
@@ -108,10 +110,17 @@ func (s *Session) waitProgram(ctx context.Context, m *Manager, prov agent.Provid
 		s.logEvent(m, agent.New(EvNotice, noticeData{Text: xbinBuilding}))
 	}
 	if _, err := m.XbinProgram.Wait(ctx); err != nil {
+		if ctx.Err() != nil { // the session was ended while it waited (kill: errEndedAtStart)
+			return context.Cause(ctx)
+		}
 		return errors.New(prov.Name + " can't start: " + err.Error())
 	}
 	return nil
 }
+
+// errEndedAtStart is the start's error of a session ended while its start
+// waited for xbin Agent's program (waitProgram).
+var errEndedAtStart = errors.New("the session was ended before its coding agent started")
 
 // ConnectorOnlyWhyNot is why a session of prov — a coding agent that runs
 // on the workspace's LLM connector alone (Provider.ConnectorOnly: xbin

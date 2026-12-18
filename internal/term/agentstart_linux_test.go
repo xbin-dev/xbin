@@ -1,10 +1,12 @@
 package term
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/auth"
+	"github.com/xbin-dev/xbin/internal/xbinagent"
 )
 
 // covers the end of an agent session whose process was gone before the
@@ -105,6 +108,73 @@ func TestAgentGoneBeforeItsFirstFrameSaysWhatItWrote(t *testing.T) {
 		"line 01 | line 02 | line 03 | line 04 | line 05 | line 06 | line 07 | line 08 | line 09 | line 10 | the last line, unended"
 	if why != want {
 		t.Errorf("why:\n%q\nwant\n%q", why, want)
+	}
+}
+
+// covers an xbin Agent session ended while its start waits for a
+// development build of the program (D342): it goes at once — the start's
+// wait ends with it (kill: stopStart), says why, and no timer stands under
+// it (exitWait an hour) — while the build goes on, one for every session:
+// the next session starts on it. It once stayed "starting" until the build
+// was done (a real development xbind, 2026-12-18: 14.5 s), then 5 s more.
+func TestXbinAgentEndedWhileItsBuildRuns(t *testing.T) {
+	defer func(w time.Duration) { exitWait = w }(exitWait)
+	exitWait = time.Hour
+	r := newAgentRig(t)
+	m := r.m
+	m.LLM = newFakeLLM()
+	m.Env = func() []string { return []string{"XBIN_URL=http://127.0.0.1:1"} }
+	release := make(chan struct{})
+	var builds atomic.Int32
+	m.XbinProgram = xbinagent.New(xbinagent.Options{Dev: true, DevDir: filepath.Join(xbinagent.DevRoot(r.root), "d1"), Compile: func(ctx context.Context, out string) error {
+		builds.Add(1)
+		<-release
+		b, err := os.ReadFile(fakeBin)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(out, b, 0o755)
+	}})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release) // (a failed test's build ends with it)
+		}
+	}()
+	owner := auth.Principal{Owner: true}
+	info, code, err := m.OpenAgent(owner, "apps/x", "", "xbin", "", "", "", nil)
+	if err != nil || code != 200 {
+		t.Fatalf("open: %d %v", code, err)
+	}
+	r.until(t, func(e SessionEvent) bool { // it waits for the build
+		return e.ID == info.ID && e.Type == EvNotice && strings.Contains(edata(e.Event)["text"].(string), "Building xbin Agent")
+	})
+	m.mu.Lock()
+	s := m.sessions[info.ID]
+	m.mu.Unlock()
+	m.Kill(info.ID)
+	select {
+	case <-s.agent.gone:
+	case <-time.After(30 * time.Second):
+		t.Fatal("a session ended during the build did not go: it waits for the build")
+	}
+	s.agent.mu.Lock()
+	startErr := s.agent.startErr
+	s.agent.mu.Unlock()
+	if !errors.Is(startErr, errEndedAtStart) {
+		t.Errorf("the start's error: %v", startErr)
+	}
+	close(release)
+	info2, code, err := m.OpenAgent(owner, "apps/x", "", "xbin", "", "", "", nil)
+	if err != nil || code != 200 {
+		t.Fatalf("open after the build: %d %v", code, err)
+	}
+	r.until(t, func(e SessionEvent) bool {
+		return e.ID == info2.ID && e.Type == agent.EvStatus && edata(e.Event)["status"] == agent.StatusIdle
+	})
+	if n := builds.Load(); n != 1 {
+		t.Errorf("%d builds", n)
 	}
 }
 
