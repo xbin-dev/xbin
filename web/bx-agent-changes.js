@@ -57,7 +57,7 @@
  * card in the conversation keeps each line's outcome) — a failure stays
  * open until the person closes it.
  *
- *   events      bx-agent-done {id, verdict: 'applied' | 'rejected' | 'later', self?: true, created?: [path…]}
+ *   events      bx-agent-done {id, verdict: 'applied' | 'rejected' | 'later', self?: true, created?: [path…], screens?: [{ref, tiles}]}
  *                 (created: the tiles an Apply made here created — the dock hands them to the shell, D281;
  *                 screens: [{ref, tiles}] the screens its lines made or arranged, D362)
  *               bx-agent-review {kind: 'changeset', id}   (Undo made a new set: review it)
