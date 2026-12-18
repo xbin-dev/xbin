@@ -149,7 +149,7 @@ struct StaticCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                if let workspace { TilePlate(workspace: workspace, path: path, points: 16, relativeTo: .footnote, place: "card", dim: true) }
+                if let workspace { TilePlate(workspace: workspace, path: path, points: 16, relativeTo: .footnote, place: "card-off", dim: true) }
                 Text(verbatim: title)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.secondary)

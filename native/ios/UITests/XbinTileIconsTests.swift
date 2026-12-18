@@ -131,7 +131,8 @@ final class XbinTileIconsTests: XCTestCase {
         _ = try await s.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/wide", "state": "disabled"])
         addTeardownBlock { _ = try? await s.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/wide", "state": "enabled"]) }
         e.openScreen()
-        expectPlate(e, "card:apps/wide", "ready \(px(16)) \(g) dim", "a switched-off tile's card")
+        // (its own place: an iPad keeps the screen's live card aside in its panel stack, which may draw again)
+        expectPlate(e, "card-off:apps/wide", "ready \(px(16)) \(g) dim", "a switched-off tile's card")
         e.shot("icons-\(appearance)-07-switched-off")
     }
 }
