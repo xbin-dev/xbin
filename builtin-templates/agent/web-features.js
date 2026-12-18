@@ -240,7 +240,7 @@ export const IMPLEMENTS = {
   'harness.login.remember': 'signin.js — #hl-remember and #hl-rname, or #hl-noremember saying why (model/harness-signins.js rememberOf)',
   'harness.login.task': 'signin.js — taskTpl on a project\'s task: #hl-all "Sign in once for every big task" (Remember, made the default) or #hl-all-key (a key saved as the default), then #hl-once "Sign in for this task only", or #hl-task-why (model/harness-signins.js taskSigninOf)',
   'harness.signins': 'harness-catalog.js — #hsignins in the Settings → Coding agents tab: .hsrow rows (Default, Make default, Rename, Forget), a paste form per coding agent (model/harness-signins.js signinGroups)',
-  'harness.account': 'harness-controls.js — #hctl\'s label ends with the account; its popover\'s Account section switches it (model/harness-signins.js accountOf, app.harness.pickSignin)',
+  'harness.account': 'harness-controls.js — #hctl ends with the account (#hctl-acct); its popover\'s Account section switches it: the one in use marked (.hacct-use), what can\'t be switched to disabled with why (#hctl-savedwhy, #hctl-acctbusy — D361), the usage line its source\'s (model/harness-signins.js accountOf, sourceOf, app.harness.pickSignin)',
   // Projects — the page, the board, new projects and tasks, settings, a task's chips
   'proj.entry': 'projects.js — listTopTpl through ext.listTop (sidebar.js, atop Mine): #projsec, #projfold (folds: model/projects.js setFolded, prefs/projects-folded), .projrow[data-pid] with its badge, #projentry All projects (model/projects.js pinned, pinWords)',
   'proj.list': 'projects.js — listTpl through ext.page(\'projects\'): .pcard[data-pid] by section (model/projects.js sections, load from every home)',

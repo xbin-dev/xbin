@@ -72,7 +72,7 @@ ext.register({
     if (!h && !home) st.open = false;
     const acct = h ? accountOf(h, app.harness.signins) : null;
     const c = h ? controls(h, app.harness.find(h.provider), who(v)) : null;
-    render(c ? buttonTpl(c.label + (acct.shown && acct.label ? ` · ${acct.label}` : ''), c.mode.explicit) : home ? buttonTpl(homeLabel(home)) : nothing, hctl);
+    render(c ? buttonTpl(c.label, c.mode.explicit, acct.shown ? acct.label : '') : home ? buttonTpl(homeLabel(home)) : nothing, hctl);
     drawPop(v, h, home);
     // the composer's words on a harness run (null: the built-in ones stand)
     const w = steerWords(v);
@@ -86,8 +86,10 @@ const who = (v) => ({ owner: ownerOf(v, ctx.app.me), talk: access(v).talk && !ba
 
 // --- #hctl ------------------------------------------------------------------------------
 
-const buttonTpl = (label, explicit = false) => html`<button class="btn ghost hctlb" type="button" title="the coding agent's mode, options and your setting"
-  @click=${(e) => { e.stopPropagation(); st.open = !st.open; st.err = ''; repaint(); }}>${explicit ? html`<bx-icon name="warning" label="a bypass mode"></bx-icon>` : nothing}<span class="hctlt">${label}</span><bx-icon name="caret-down"></bx-icon></button>`;
+// acct: the account its coding agent uses, an element of its own (D361: no "·")
+const buttonTpl = (label, explicit = false, acct = '') => html`<button class="btn ghost hctlb" type="button" title="the coding agent's mode, options and your setting"
+  @click=${(e) => { e.stopPropagation(); st.open = !st.open; st.err = ''; repaint(); }}>${explicit ? html`<bx-icon name="warning" label="a bypass mode"></bx-icon>` : nothing}<span class="hctlt">${label}</span>${
+    acct ? html`<span class="hctla" id="hctl-acct">${acct}</span>` : nothing}<bx-icon name="caret-down"></bx-icon></button>`;
 
 function homeLabel(entry) {
   const s = settingOf(entry, ctx.app.harness.setting(entry.id));
@@ -125,7 +127,10 @@ function drawPop(v, h, home) {
 
 // the account its coding agent uses (D179): the default, another saved
 // sign-in or the sandbox's own; a switch restarts it with that one at the
-// next message, resuming the session
+// next message, resuming the session. The one in use is marked; one that
+// can't be switched to is shown, not selectable, with why — refused,
+// expired, none may go into this sandbox (the backend's savedWhy), a turn
+// at work (D361); the usage line is the account line's source's.
 function accountTpl(runId, h, c) {
   const app = ctx.app;
   const acct = accountOf(h, app.harness.signins);
@@ -135,14 +140,17 @@ function accountTpl(runId, h, c) {
     st.note = '';
     patch(async () => { await app.harness.pickSignin(runId, ch.value); st.note = switchWords(c.name, ch); });
   };
-  const u = usageLine(h, app.harness.usage);
+  const u = usageLine(h, app.harness.usage, Date.now(), app.harness.signins);
   return html`<div class="hsec">Account</div>
     ${u.shown ? html`<div class="hacct-usage small" id="hctl-usage">${u.plan ? html`<span class="hu-plan">${u.plan}</span>` : nothing}${u.account ? html`<span class="muted">${u.account}</span>` : nothing}${
       u.exceeded ? html`<span class="err">${u.exceeded.text}</span>${u.exceeded.reset ? html`<span class="muted">${u.exceeded.reset}</span>` : nothing}` : u.meter ? html`<span class=${u.meter.tone === 'ok' ? '' : u.meter.tone === 'warn' ? 'warn' : 'err'}>${u.meter.label} ${u.meter.amount}</span>${u.meter.reset ? html`<span class="muted">${u.meter.reset}</span>` : nothing}` : nothing}${
       u.note ? html`<span class="muted">${u.note}</span>` : nothing}</div>` : nothing}
     ${acct.choices.map((ch) => html`<label class="hmode hacct ${ch.disabled ? 'off' : ''}" data-signin=${ch.value} title=${ch.why || nothing}>
       <input type="radio" name="hctl-acct" .checked=${live(ch.current)} ?disabled=${ch.disabled || st.busy || !c.talk} @change=${() => pick(ch)}>
-      <span>${ch.label}${ch.why ? html`<span class="muted small"> — ${ch.why}</span>` : nothing}</span></label>`)}
+      <span>${ch.label}${ch.why ? html`<span class="muted small"> — ${ch.why}</span>` : nothing}</span>${
+        ch.inUse ? html`<span class="hacct-use small">in use</span>` : nothing}</label>`)}
+    ${acct.busy ? html`<div class="muted small" id="hctl-acctbusy">${acct.busy}</div>` : nothing}
+    ${acct.savedWhy ? html`<div class="muted small" id="hctl-savedwhy">No saved sign-in goes in here: ${acct.savedWhy}</div>` : nothing}
     ${acct.warn ? html`<div class="err small" id="hctl-acctwarn">${acct.warn}</div>` : nothing}
     <button class="btn btnsm ghost" type="button" id="hctl-signins" @click=${() => { st.open = false; repaint(); openSignins(app); }}>Saved sign-ins…</button>`;
 }
@@ -223,7 +231,10 @@ style.textContent = `
   .hctl { align-self: flex-end; flex: 1 1 0; min-width: 2em; max-width: max-content; display: flex; } /* the pickers' row: what's left of it */
   .hctl .hctlb { min-width: 0; max-width: 34ch; }
   .hctl .hctlb .hctlt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hctl .hctlb .hctla { flex: 0 0 auto; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: 6px;
+    padding-left: 6px; border-left: 1px solid var(--bx-border); color: var(--bx-muted); }
   .hctlpop .hacct.off { opacity: .55; }
+  .hctlpop .hacct .hacct-use { margin-left: auto; padding: 0 4px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); color: var(--bx-muted); white-space: nowrap; }
   .hctlpop .hacct-usage { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0 0 6px; }
   .hctlpop .hacct-usage .warn { color: var(--bx-warn); }
   .hctlpop, .hsteer { position: fixed; z-index: 30; }

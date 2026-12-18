@@ -171,12 +171,17 @@ function controlsTpl(v, h, fold = false) {
   const rest = c.talk ? c.options.filter((o) => o !== model) : [];
   // the account (D179, a person's own partition): "using Work", and a switch
   // to another saved sign-in, the default or the sandbox's own — the
-  // coding agent resumes this conversation with it
+  // coding agent resumes this conversation with it. One that can't be
+  // switched to (refused, expired, none may go into this sandbox, a turn at
+  // work) is shown, not selectable, with why; the one in use says so (D361)
   if (h.signin) app.harness.ensureSignins();
   const acc = c.talk ? accountOf(h, app.harness.signins) : { shown: false };
+  const lead = acc.shown ? acc.busy || (acc.savedWhy ? `No saved sign-in goes in here: ${acc.savedWhy}` : '') : '';
   return html`${acc.shown ? html`<menu icon="key" label=${'Account: ' + (acc.label || '—')}>
-      ${acc.choices.filter((ch) => !ch.disabled || ch.current).map((ch) => html`<button icon=${ch.current ? 'check' : nothing}
-        @tap=${guard(() => (ch.current ? null : app.harness.pickSignin(id, ch.value)))}>${ch.label + (ch.why ? ` — ${ch.why}` : '')}</button>`)}
+      ${lead ? html`<button disabled>${lead}</button><divider/>` : nothing}
+      ${acc.choices.map((ch) => html`<button icon=${ch.current ? 'check' : nothing} ?disabled=${ch.disabled && !ch.current}
+        @tap=${guard(() => (ch.current || ch.disabled ? null : app.harness.pickSignin(id, ch.value)))}>${
+          ch.label + (ch.why ? ` — ${ch.why}` : '') + (ch.inUse ? ' — in use' : '')}</button>`)}
       ${acc.warn ? html`<divider/><button icon="warning" @tap=${openSignins}>${acc.warn}</button>` : nothing}
       <divider/><button icon="key" @tap=${openSignins}>Saved sign-ins…</button>
     </menu>` : nothing}

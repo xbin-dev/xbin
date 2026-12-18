@@ -12,9 +12,10 @@
 //     default; a key or token pasted, renamed, made the default, forgotten
 //     — only in a person's own partition (an unpartitioned agent says why;
 //     the shared space has none);
-//   - a conversation's account (accountOf): the harness chip's "using
-//     Work" and the switch menu — the default, another saved sign-in, or
-//     the sandbox's own.
+//   - a conversation's account (accountOf, sourceOf): the harness chip's
+//     "using Work" and the switch menu — the default, another saved
+//     sign-in, or the sandbox's own; the one in use marked, the ones that
+//     can't be switched to shown with why (D361).
 //
 // Pure (no DOM, no lit): node-tested in hack/agent-template-harness-signins.test.mjs.
 import { partitionState } from './partition.js';
@@ -92,40 +93,72 @@ export const attention = (st, now = Date.now()) => st.list.filter((s) => statusO
 
 // --- a conversation's account ---------------------------------------------------------
 
+// live: an adapter runs for h — what it uses is what it started with.
+const liveOf = (h) => h.state === 'ready' || h.state === 'working' || h.state === 'starting' || h.state === 'login';
+
+// sourceOf: the sign-in a coding agent's summary h runs on — while its
+// adapter runs, the saved sign-in it started with — else the one its next
+// start takes, as the backend's start judges it (credPick): the pick, the
+// default for "default"; one forgotten, refused or expired, or none where
+// no saved sign-in may go in (signin.savedWhy, D361), is the sandbox's own.
+// {id, name} of a saved sign-in, or null (the sandbox's own); undefined
+// when it can't be told (no saved sign-ins read). A summary with no state
+// is taken as running (what its snapshot says is what it uses).
+export function sourceOf(h, st, now = Date.now()) {
+  const sg = (h && h.signin) || {};
+  const using = sg.using && sg.using.id ? sg.using : null;
+  if (!h || !h.state || liveOf(h)) return using ? { id: using.id, name: using.name || '' } : null;
+  const pick = sg.pick || 'default';
+  if (pick === 'sandbox' || sg.savedWhy) return null;
+  if (!st || !st.loaded) return undefined;
+  const mine = st.list.filter((s) => s.harness === h.provider);
+  const s = pick === 'default' ? mine.find((x) => x.isDefault) : mine.find((x) => x.id === pick);
+  return s && usable(s, now) ? { id: s.id, name: s.name } : null;
+}
+
 // accountOf: the harness chip's account for a coding agent's summary h —
-// {shown, label, warn, choices: [{value, label, current, disabled, why}]};
-// shown only in a person's own partition, where h carries `signin` and
-// saved sign-ins exist (st: signinsOf). value is what PUT
-// /runs/{id}/harness/signin takes: "default", "sandbox" or an id.
+// {shown, label, warn, busy, savedWhy, choices: [{value, label, current,
+// inUse, disabled, why}]}; shown only in a person's own partition, where h
+// carries `signin` and saved sign-ins exist (st: signinsOf). value is what
+// PUT /runs/{id}/harness/signin takes: "default", "sandbox" or an id;
+// current is the conversation's pick, inUse the account its running adapter
+// signed in with (D361). Not selectable: a refused or expired one, every
+// saved one where none may go into this conversation's sandbox (savedWhy,
+// the backend's word), and all of them while a turn runs (busy: the backend
+// refuses a switch then).
 export function accountOf(h, st, now = Date.now()) {
   const sg = h && h.signin;
-  if (!sg || !st || !st.available) return { shown: false, label: '', warn: '', choices: [] };
+  if (!sg || !st || !st.available) return { shown: false, label: '', warn: '', busy: '', savedWhy: '', choices: [] };
   const mine = st.list.filter((s) => s.harness === h.provider);
   const def = mine.find((s) => s.isDefault) || null;
   const using = sg.using || null;
   const pick = sg.pick || 'default';
-  const live = h.state === 'ready' || h.state === 'working' || h.state === 'starting' || h.state === 'login';
+  const savedWhy = String(sg.savedWhy || '');
+  const live = liveOf(h);
+  const busy = h.state === 'working' ? `${h.name || 'it'} is at work — switch once its turn is over` : '';
   let label = '';
   if (using && live) label = using.name ? `using ${using.name}` : 'using a forgotten sign-in';
   else if (live) label = 'this sandbox\'s sign-in';
-  else if (pick === 'sandbox') label = 'this sandbox\'s sign-in';
   else {
-    const s = pick === 'default' ? def : mine.find((x) => x.id === pick) || def;
-    label = s ? s.name : (mine.length ? 'this sandbox\'s sign-in' : '');
+    const s = sourceOf(h, st, now);
+    label = s ? s.name : (mine.length || pick === 'sandbox' ? 'this sandbox\'s sign-in' : '');
   }
   const warnOf = (s) => (s ? statusOf(s, now, st.warnDays) : null);
   const cur = using && mine.find((s) => s.id === using.id);
   const w = warnOf(cur);
+  const inUse = (value) => live && (using ? !!using.id && value === using.id : value === 'sandbox');
   const choices = [
-    { value: 'default', label: def ? `Default (${def.name})` : 'Default (none saved: this sandbox\'s)', current: pick === 'default', disabled: false, why: '' },
+    { value: 'default', label: def ? `Default (${def.name})` : 'Default (none saved: this sandbox\'s)', current: pick === 'default', inUse: false,
+      disabled: !!busy, why: def && savedWhy ? 'here: this sandbox\'s own' : '' },
     ...mine.map((s) => {
       const ss = statusOf(s, now, st.warnDays);
       const ok = usable(s, now);
-      return { value: s.id, label: s.name, current: pick === s.id, disabled: !ok, why: ok ? (ss.state === 'expiring' ? ss.text : '') : ss.text };
+      const why = !ok ? ss.text : savedWhy ? 'not in this sandbox' : ss.state === 'expiring' ? ss.text : '';
+      return { value: s.id, label: s.name, current: pick === s.id, inUse: inUse(s.id), disabled: !ok || !!savedWhy || !!busy, why };
     }),
-    { value: 'sandbox', label: 'This sandbox\'s own sign-in', current: pick === 'sandbox', disabled: false, why: '' },
+    { value: 'sandbox', label: 'This sandbox\'s own sign-in', current: pick === 'sandbox', inUse: inUse('sandbox'), disabled: !!busy, why: '' },
   ];
-  return { shown: true, label, warn: w && w.state !== 'ok' ? `${cur.name}: ${w.text}` : '', choices };
+  return { shown: true, label, warn: w && w.state !== 'ok' ? `${cur.name}: ${w.text}` : '', busy, savedWhy, choices };
 }
 
 // switchWords: what a switch says while it goes, and once the backend took it.
@@ -249,12 +282,17 @@ export { nameOf };
 // account, meter: {label, amount, tone, reset} | null, exceeded: {text,
 // reset} | null, note}. The words are xbind's (web/agent-usage-words.js):
 // a setup-token names no email and has no usage before a turn; a key has
-// no plan usage; separate elements, no middle dot.
-export function usageLine(h, usage, now = Date.now()) {
+// no plan usage; separate elements, no middle dot. Its source is the
+// account line's (sourceOf, st: signinsOf): after a switch, the one the
+// next start takes — never the previous account's meters under the new
+// one's name (D361).
+export function usageLine(h, usage, now = Date.now(), st = null) {
   const none = { shown: false, plan: '', account: '', meter: null, exceeded: null, note: '' };
   if (!h || !Array.isArray(usage)) return none;
   const using = h.signin && h.signin.using;
-  const key = using && using.id ? `saved:${using.id}` : `sandbox:${h.provider}`;
+  const src = sourceOf(h, st, now);
+  const key = src === undefined ? (using && using.id ? `saved:${using.id}` : `sandbox:${h.provider}`)
+    : src ? `saved:${src.id}` : `sandbox:${h.provider}`;
   const s = usage.find((u) => u && u.key === key);
   if (!s) return none;
   const span = (ms) => { const m = Math.max(1, Math.round(ms / 60000)); if (m < 60) return `${m} min`; const hh = Math.floor(m / 60), mm = m % 60; if (hh < 24) return mm ? `${hh} h ${mm} min` : `${hh} h`; const d = Math.round(hh / 24); return d === 1 ? '1 day' : `${d} days`; };

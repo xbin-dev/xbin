@@ -510,11 +510,20 @@ export function STUB(seed) {
       if (!SI.available) return json({ error: siWhy() }, 409);
       const b = JSON.parse(o.body || '{}');
       const pick = b.signin === 'sandbox' ? 'sandbox' : !b.signin || b.signin === 'default' ? 'default' : b.signin;
-      if (pick !== 'sandbox' && pick !== 'default' && !SI.list.some((x) => x.id === pick && x.harness === r.harness.provider)) {
-        return json({ error: `signin: one of your saved sign-ins for ${r.harness.name}, "default" or "sandbox"` }, 400);
+      const h = r.harness;
+      if (pick !== 'sandbox' && pick !== 'default') {
+        const s = SI.list.find((x) => x.id === pick && x.harness === h.provider);
+        if (!s) return json({ error: `signin: one of your saved sign-ins for ${h.name}, "default" or "sandbox"` }, 400);
+        if (s.refusedAt || (s.expiresAt && Date.now() >= s.expiresAt)) return json({ error: `your saved sign-in ${s.name} was refused or has expired — sign in again first` }, 409);
+        // the gate, asked at the switch (D361): none where the summary says why
+        if (h.signin && h.signin.savedWhy) return json({ error: `your saved sign-in ${s.name} can't go into ${h.name} here: ${h.signin.savedWhy}` }, 409);
       }
-      return json({ harness: setHarness(id, { signin: { ...(r.harness.signin || {}), pick } }) });
+      if (h.state === 'working') return json({ error: `${h.name} is at work — switch once its turn is over` }, 409);
+      // an adapter at rest stops for it: the next message starts it with the pick, resuming the session
+      return json({ harness: setHarness(id, { signin: { ...(h.signin || {}), pick }, ...(h.state === 'ready' ? { state: 'stopped' } : {}) }) });
     }],
+    // the account and plan usage its adapters reported (D360): seed.harnessUsage
+    ['GET', /\/prefs\/harness-usage$/, () => json({ usage: seed.harnessUsage || [] })],
     ['GET', /\/prefs\/harness-mode$/, () => (person() ? json({ modes: H.modes }) : json({ error: "the setting is a person's own" }, 403))],
     ['PUT', /\/prefs\/harness-mode\/([^/?]+)$/, (m, o) => {
       const b = JSON.parse(o.body || '{}');

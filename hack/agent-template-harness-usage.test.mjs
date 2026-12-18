@@ -40,6 +40,19 @@ test('a saved setup-token, a key: honest words', () => {
   assert.equal(k.meter, null);
 });
 
+test('after a switch (D361): the usage of what the next start takes, never the old account\'s under the new name', () => {
+  const st = M.signinsOf({ available: true, signins: [{ id: 'hs_1', harness: 'claude', name: 'Work', isDefault: true }, { id: 'hs_2', harness: 'claude', name: 'Key' }] });
+  // the adapter stopped for the switch from Work to the key: its summary still names Work as what it started with
+  const switched = { provider: 'claude', state: 'stopped', signin: { pick: 'hs_2', using: { id: 'hs_1', name: 'Work' } } };
+  assert.equal(M.usageLine(switched, usage, NOW, st).note, 'an API key has no plan usage', 'the key\'s words, not Work\'s');
+  const toSandbox = { ...switched, signin: { pick: 'sandbox', using: { id: 'hs_1', name: 'Work' } } };
+  assert.deepEqual(M.usageLine(toSandbox, usage, NOW, st).exceeded, { text: 'Plan limit reached', reset: 'resets in 45 min' }, 'the sandbox\'s own login\'s');
+  // running again: what it started with
+  assert.equal(M.usageLine({ ...switched, state: 'ready', signin: { pick: 'hs_2', using: { id: 'hs_2', name: 'Key' } } }, usage, NOW, st).note, 'an API key has no plan usage');
+  // the saved sign-ins not read yet: as before (what it started with)
+  assert.equal(M.usageLine(switched, usage, NOW).note, 'usage appears after the first turn');
+});
+
 test('a used-up plan says so and when it resets; nothing said, nothing shown', () => {
   const u = M.usageLine({ provider: 'claude', signin: {} }, usage, NOW);
   assert.deepEqual(u.exceeded, { text: 'Plan limit reached', reset: 'resets in 45 min' });

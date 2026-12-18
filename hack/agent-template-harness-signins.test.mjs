@@ -102,6 +102,38 @@ test('a conversation\'s account: what it uses, and the switch', () => {
   assert.equal(M.switchWords('Claude Code', { label: 'Work' }), 'Switched to Work — Claude Code resumes this conversation with it at your next message.');
 });
 
+test('the switch (D361): the one in use marked, what can\'t be switched to said, the source after a switch', () => {
+  const s = st();
+  const h = (over) => ({ provider: 'claude', name: 'Claude Code', state: 'ready', signin: { pick: 'default', using: { id: 'hs1', name: 'Personal' } }, ...over });
+  // in use: the account its running adapter signed in with — not the pick's row
+  const a = M.accountOf(h(), s, NOW);
+  assert.deepEqual(a.choices.map((c) => [c.value, c.current, c.inUse]), [['default', true, false], ['hs1', false, true], ['hs2', false, false],
+    ['hs3', false, false], ['sandbox', false, false]]);
+  assert.deepEqual(M.accountOf(h({ signin: { pick: 'sandbox', using: null } }), s, NOW).choices.filter((c) => c.inUse).map((c) => c.value), ['sandbox']);
+  assert.equal(M.accountOf(h({ state: 'stopped' }), s, NOW).choices.some((c) => c.inUse), false, 'nothing runs: nothing in use');
+  // none may go into this sandbox (the backend's savedWhy): every saved one shown, not selectable, said once
+  const gated = M.accountOf(h({ signin: { pick: 'default', using: null, savedWhy: 'a saved sign-in goes only into a sandbox of your own that no one else uses' } }), s, NOW);
+  assert.deepEqual(gated.choices.map((c) => [c.value, c.disabled, c.why]), [['default', false, 'here: this sandbox\'s own'], ['hs1', true, 'not in this sandbox'],
+    ['hs2', true, 'not in this sandbox'], ['hs3', true, 'refused — sign in again'], ['sandbox', false, '']]);
+  assert.match(gated.savedWhy, /no one else uses/);
+  assert.equal(M.accountOf(h({ state: 'stopped', signin: { pick: 'hs2', using: null, savedWhy: 'x' } }), s, NOW).label, 'this sandbox\'s sign-in',
+    'stopped where none may go in: its next start is the sandbox\'s own');
+  // a turn at work: nothing switches until it is over (the backend's 409)
+  const busy = M.accountOf(h({ state: 'working' }), s, NOW);
+  assert.equal(busy.busy, 'Claude Code is at work — switch once its turn is over');
+  assert.ok(busy.choices.every((c) => c.disabled), 'every choice waits for the turn');
+  assert.equal(M.accountOf(h(), s, NOW).busy, '');
+  // a pick that is gone, refused or expired: its next start is the sandbox's own (credPick), never the default
+  assert.equal(M.accountOf(h({ state: 'stopped', signin: { pick: 'gone', using: null } }), s, NOW).label, 'this sandbox\'s sign-in');
+  assert.equal(M.accountOf(h({ state: 'stopped', signin: { pick: 'hs3', using: null } }), s, NOW).label, 'this sandbox\'s sign-in');
+  // the source: running, what it started with; stopped after a switch, the pick's
+  assert.deepEqual(M.sourceOf(h(), s, NOW), { id: 'hs1', name: 'Personal' });
+  assert.deepEqual(M.sourceOf(h({ state: 'stopped', signin: { pick: 'hs2', using: { id: 'hs1', name: 'Personal' } } }), s, NOW), { id: 'hs2', name: 'Work' });
+  assert.equal(M.sourceOf(h({ state: 'stopped', signin: { pick: 'sandbox', using: { id: 'hs1', name: 'Personal' } } }), s, NOW), null);
+  assert.equal(M.sourceOf(h({ state: 'stopped', signin: { pick: 'hs2', using: null } }), null, NOW), undefined, 'saved sign-ins not read: can\'t tell');
+  assert.ok(!JSON.stringify(gated).includes('·') && !JSON.stringify(busy).includes('·'), 'no middle dot');
+});
+
 test('Remember: only in a person\'s own partition, for an agent that mints, in a sandbox of theirs no one else uses', () => {
   const c = { shared: false, sandbox: { name: 'my-dev' } };
   const entry = { login: { command: 'claude auth login', guided: true, mint: true } };
@@ -354,7 +386,7 @@ test('native: Coding-agent sign-ins — rows, Make default, Rename, Forget; Add 
   assert.match(find(topScreen(r2.snapshots.s), { t: 'notice' }).p.text, /need a partitioned agent/);
 });
 
-test('native: a conversation\'s Account — "using Personal", the switch, a refused one left out', async () => {
+test('native: a conversation\'s Account — "using Personal", the switch, a refused one shown not selectable', async () => {
   const acct = (s) => {
     s.signins = structuredClone(SIGNINS);
     s.views[21].run.harness = { ...s.views[21].run.harness, signin: { pick: 'default', using: { id: 'hs1', name: 'Personal' } } };
@@ -371,14 +403,29 @@ test('native: a conversation\'s Account — "using Personal", the switch, a refu
   const menu = find(r.snapshots.chat, MENU);
   assert.ok(menu, 'the Account menu in the toolbar');
   assert.equal(menu.p.label, 'Account: using Personal');
-  const labels = all(menu, { t: 'button' }).map((b) => [b.p.label, b.p.icon || '']);
-  assert.deepEqual(labels.slice(0, 4), [['Default (Personal)', 'check'], ['Personal', ''], ['Work — expires in 5 days — sign in again soon', ''],
-    ['This sandbox\'s own sign-in', '']], 'the refused one left out');
+  const labels = all(menu, { t: 'button' }).map((b) => [b.p.label, b.p.icon || '', !!b.p.disabled]);
+  assert.deepEqual(labels.slice(0, 5), [['Default (Personal)', 'check', false], ['Personal — in use', '', false],
+    ['Work — expires in 5 days — sign in again soon', '', false], ['Old — refused — sign in again', '', true],
+    ['This sandbox\'s own sign-in', '', false]], 'the one in use said; the refused one shown, not selectable (D361)');
   assert.ok(labels.some(([l]) => l === 'Saved sign-ins…'));
   assert.deepEqual(sent(r, 'PUT', /\/runs\/21\/harness\/signin$/), [{ signin: 'hs2' }]);
-  assert.equal(find(r.snapshots.switched, MENU).p.label, 'Account: using Personal', 'still the running one\'s until it restarts');
+  assert.equal(find(r.snapshots.switched, MENU).p.label, 'Account: Work', 'the adapter at rest stopped for it: what its next start takes');
   const picked = all(find(r.snapshots.switched, MENU), { t: 'button', p: { icon: 'check' } }).map((b) => b.p.label);
   assert.deepEqual(picked, ['Work — expires in 5 days — sign in again soon'], 'the pick is Work now');
+  // where none may go in (the summary's savedWhy) and while a turn runs: said first, the choices not selectable
+  for (const [over, lead] of [[{ state: 'ready', signin: { pick: 'default', using: null, savedWhy: 'a saved sign-in goes only into a sandbox of your own that no one else uses' } },
+    'No saved sign-in goes in here: a saved sign-in goes only into a sandbox of your own that no one else uses'],
+  [{ state: 'working' }, 'Claude Code is at work — switch once its turn is over']]) {
+    const r3 = await run([{ wait: 80 }, { snapshot: 'chat' }], 'c=21', (s) => {
+      acct(s);
+      s.views[21].run.harness = { ...s.views[21].run.harness, ...over };
+      return s;
+    });
+    const btns = all(find(r3.snapshots.chat, MENU), { t: 'button' });
+    assert.deepEqual([btns[0].p.label, !!btns[0].p.disabled], [lead, true], lead);
+    const off = btns.filter((b) => /^(Personal|Work)/.test(b.p.label)).map((b) => !!b.p.disabled);
+    assert.deepEqual(off, [true, true], 'the saved ones not selectable');
+  }
   // unpartitioned (no signin on the summary): no Account menu
   const r2 = await run([{ wait: 80 }, { snapshot: 'chat' }], 'c=21');
   assert.equal(find(r2.snapshots.chat, MENU), null);
