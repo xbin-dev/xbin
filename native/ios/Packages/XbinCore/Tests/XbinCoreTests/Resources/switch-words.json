@@ -1,0 +1,488 @@
+{
+ "now": 1797508800000,
+ "states": {
+  "refused": "refused: sign in again",
+  "expired": "expired: sign in again",
+  "trust": "trust this tile first",
+  "home-first": "its own login in this home comes first",
+  "unavailable": "not available here"
+ },
+ "fresh": "Switching starts a new conversation; this one stays in Recent sessions.",
+ "cases": [
+  {
+   "name": "claude on a saved sign-in",
+   "provider": "Claude Code",
+   "switch": {
+    "session": "s1",
+    "harness": "claude",
+    "current": "si_1",
+    "conversation": "resumes",
+    "options": [
+     {
+      "use": "si_1",
+      "source": "saved",
+      "name": "Personal",
+      "kind": "setup-token",
+      "default": true,
+      "current": true,
+      "ok": false,
+      "usage": {
+       "key": "saved:si_1",
+       "harness": "claude",
+       "source": "saved",
+       "signin": "si_1",
+       "state": "authenticated",
+       "accountAt": 1797498000000,
+       "quotaAt": 1797336000000,
+       "account": {
+        "label": "Claude subscription",
+        "description": "OAuth token",
+        "active": true,
+        "kind": "account"
+       },
+       "quota": {
+        "pools": [
+         {
+          "poolId": "plan",
+          "label": "Plan usage",
+          "state": "available",
+          "meters": [
+           {
+            "meterId": "five_hour",
+            "label": "5-hour limit",
+            "usedPercent": 87,
+            "window": "PT5H",
+            "resetsAt": "2026-12-17T12:45:00Z",
+            "status": "warning"
+           },
+           {
+            "meterId": "seven_day",
+            "label": "Weekly limit",
+            "usedPercent": 12,
+            "window": "P7D",
+            "resetsAt": "2026-12-23T12:00:00Z"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     {
+      "use": "si_2",
+      "source": "saved",
+      "name": "Work",
+      "kind": "api-key",
+      "ok": true,
+      "usage": {
+       "key": "saved:si_2",
+       "harness": "claude",
+       "source": "saved",
+       "signin": "si_2",
+       "state": "authenticated",
+       "accountAt": 1797508740000,
+       "account": {
+        "label": "Anthropic API key",
+        "description": "ANTHROPIC_API_KEY",
+        "active": true,
+        "kind": "api_key"
+       }
+      }
+     },
+     {
+      "use": "si_3",
+      "source": "saved",
+      "name": "Old",
+      "kind": "setup-token",
+      "ok": false,
+      "state": "refused",
+      "why": "Claude Code refused it when a session last used it — sign in again"
+     },
+     {
+      "use": "si_4",
+      "source": "saved",
+      "name": "Gone",
+      "kind": "setup-token",
+      "ok": false,
+      "state": "expired",
+      "why": "it expired on 2026-11-01 — sign in again"
+     },
+     {
+      "use": "si_5",
+      "source": "saved",
+      "name": "Team",
+      "kind": "setup-token",
+      "ok": false,
+      "state": "trust",
+      "why": "apps/crm isn't only yours",
+      "trust": {
+       "tile": "apps/crm",
+       "name": "CRM",
+       "basis": "tb_1",
+       "ownerKind": "person",
+       "owner": "bob",
+       "editors": [
+        "carol"
+       ],
+       "allowed": true
+      }
+     },
+     {
+      "use": "home",
+      "source": "home",
+      "ok": true,
+      "usage": {
+       "key": "home:claude",
+       "harness": "claude",
+       "source": "home",
+       "state": "authenticated",
+       "accountAt": 1797508080000,
+       "quotaAt": 1797508620000,
+       "account": {
+        "label": "Claude Max",
+        "email": "ada@example.com",
+        "organization": "Example Org",
+        "active": true,
+        "kind": "account",
+        "plan": "max"
+       },
+       "quota": {
+        "pools": [
+         {
+          "poolId": "plan",
+          "label": "Plan usage",
+          "state": "available",
+          "meters": [
+           {
+            "meterId": "five_hour",
+            "label": "5-hour limit",
+            "usedPercent": 23,
+            "window": "PT5H",
+            "resetsAt": "2026-12-17T14:14:00Z",
+            "status": "ok"
+           },
+           {
+            "meterId": "seven_day",
+            "label": "Weekly limit",
+            "usedPercent": 41.5,
+            "window": "P7D",
+            "resetsAt": "2026-12-21T12:30:00Z"
+           }
+          ]
+         },
+         {
+          "poolId": "extra_usage",
+          "label": "Extra usage",
+          "description": "Extra usage is not set up",
+          "state": "unavailable",
+          "meters": []
+         }
+        ]
+       }
+      }
+     },
+     {
+      "use": "connector",
+      "source": "connector",
+      "ok": false,
+      "state": "unavailable",
+      "why": "the workspace has no LLM connector configured"
+     }
+    ]
+   },
+   "menu": {
+    "rows": [
+     {
+      "use": "si_1",
+      "label": "Personal",
+      "kind": "subscription token",
+      "plan": "Claude subscription",
+      "meter": {
+       "label": "5-hour limit",
+       "amount": "87%",
+       "tone": "warn"
+      },
+      "state": "current",
+      "note": "in use",
+      "why": "",
+      "checked": true,
+      "disabled": false,
+      "trust": null
+     },
+     {
+      "use": "si_2",
+      "label": "Work",
+      "kind": "API key",
+      "plan": "Anthropic API key",
+      "meter": null,
+      "state": "",
+      "note": "",
+      "why": "",
+      "checked": false,
+      "disabled": false,
+      "trust": null
+     },
+     {
+      "use": "si_3",
+      "label": "Old",
+      "kind": "subscription token",
+      "plan": "",
+      "meter": null,
+      "state": "refused",
+      "note": "refused: sign in again",
+      "why": "Claude Code refused it when a session last used it — sign in again",
+      "checked": false,
+      "disabled": true,
+      "trust": null
+     },
+     {
+      "use": "si_4",
+      "label": "Gone",
+      "kind": "subscription token",
+      "plan": "",
+      "meter": null,
+      "state": "expired",
+      "note": "expired: sign in again",
+      "why": "it expired on 2026-11-01 — sign in again",
+      "checked": false,
+      "disabled": true,
+      "trust": null
+     },
+     {
+      "use": "si_5",
+      "label": "Team",
+      "kind": "subscription token",
+      "plan": "",
+      "meter": null,
+      "state": "trust",
+      "note": "trust this tile first",
+      "why": "apps/crm isn't only yours",
+      "checked": false,
+      "disabled": false,
+      "trust": {
+       "tile": "apps/crm",
+       "name": "CRM",
+       "basis": "tb_1",
+       "ownerKind": "person",
+       "owner": "bob",
+       "editors": [
+        "carol"
+       ],
+       "allowed": true
+      }
+     },
+     {
+      "use": "home",
+      "label": "Claude Code's own login",
+      "kind": "in this home",
+      "plan": "Claude Max",
+      "meter": {
+       "label": "Weekly limit",
+       "amount": "42%",
+       "tone": "ok"
+      },
+      "state": "",
+      "note": "",
+      "why": "",
+      "checked": false,
+      "disabled": false,
+      "trust": null
+     }
+    ],
+    "note": "",
+    "busy": false
+   }
+  },
+  {
+   "name": "codex on its home login, busy, a conversation it cannot reopen",
+   "provider": "Codex",
+   "switch": {
+    "session": "s2",
+    "harness": "codex",
+    "current": "home",
+    "busy": true,
+    "conversation": "new",
+    "why": "Codex can't reopen this conversation",
+    "options": [
+     {
+      "use": "si_6",
+      "source": "saved",
+      "name": "Company key",
+      "kind": "api-key",
+      "ok": false,
+      "state": "home-first",
+      "why": "Codex is signed in on its own in this home and starts on that login — sign out of it to use a saved key"
+     },
+     {
+      "use": "si_7",
+      "source": "saved",
+      "name": "Workspace",
+      "kind": "access-token",
+      "ok": true
+     },
+     {
+      "use": "home",
+      "source": "home",
+      "current": true,
+      "ok": false,
+      "usage": {
+       "key": "home:codex",
+       "harness": "codex",
+       "source": "home",
+       "state": "authenticated",
+       "accountAt": 1797508500000,
+       "quotaAt": 1797508500000,
+       "account": {
+        "label": "ChatGPT Plus",
+        "email": "ada@example.com",
+        "organization": "Example Workspace",
+        "active": true
+       },
+       "quota": {
+        "pools": [
+         {
+          "poolId": "codex",
+          "meters": [
+           {
+            "meterId": "primary",
+            "label": "5h limit",
+            "usedPercent": 62,
+            "window": "PT5H",
+            "resetsAt": "2026-12-17T13:30:00Z"
+           },
+           {
+            "meterId": "secondary",
+            "label": "Weekly limit",
+            "usedPercent": 100,
+            "window": "P7D",
+            "resetsAt": "2026-12-19T12:00:00Z",
+            "status": "exceeded"
+           }
+          ]
+         }
+        ]
+       },
+       "exceeded": {
+        "poolId": "codex",
+        "meterId": "secondary",
+        "resetsAt": "2026-12-19T12:00:00Z"
+       },
+       "exceededAt": 1797508500000
+      }
+     },
+     {
+      "use": "connector",
+      "source": "connector",
+      "ok": true
+     }
+    ]
+   },
+   "menu": {
+    "rows": [
+     {
+      "use": "si_6",
+      "label": "Company key",
+      "kind": "API key",
+      "plan": "",
+      "meter": null,
+      "state": "home-first",
+      "note": "its own login in this home comes first",
+      "why": "Codex is signed in on its own in this home and starts on that login — sign out of it to use a saved key",
+      "checked": false,
+      "disabled": true,
+      "trust": null
+     },
+     {
+      "use": "si_7",
+      "label": "Workspace",
+      "kind": "workspace access token",
+      "plan": "",
+      "meter": null,
+      "state": "",
+      "note": "",
+      "why": "",
+      "checked": false,
+      "disabled": false,
+      "trust": null
+     },
+     {
+      "use": "home",
+      "label": "Codex's own login",
+      "kind": "in this home",
+      "plan": "ChatGPT Plus",
+      "meter": {
+       "label": "Weekly limit",
+       "amount": "100%",
+       "tone": "bad"
+      },
+      "state": "current",
+      "note": "in use",
+      "why": "",
+      "checked": true,
+      "disabled": false,
+      "trust": null
+     },
+     {
+      "use": "connector",
+      "label": "Workspace models",
+      "kind": "the workspace's LLM connector",
+      "plan": "",
+      "meter": null,
+      "state": "",
+      "note": "",
+      "why": "",
+      "checked": false,
+      "disabled": false,
+      "trust": null
+     }
+    ],
+    "note": "Switching starts a new conversation; this one stays in Recent sessions.",
+    "busy": true
+   }
+  },
+  {
+   "name": "signed out, nothing said yet",
+   "provider": "Gemini CLI",
+   "switch": {
+    "session": "s3",
+    "harness": "gemini",
+    "current": "none",
+    "conversation": "none",
+    "options": [
+     {
+      "use": "si_8",
+      "source": "saved",
+      "name": "Key",
+      "kind": "api-key",
+      "ok": true
+     }
+    ]
+   },
+   "menu": {
+    "rows": [
+     {
+      "use": "si_8",
+      "label": "Key",
+      "kind": "API key",
+      "plan": "",
+      "meter": null,
+      "state": "",
+      "note": "",
+      "why": "",
+      "checked": false,
+      "disabled": false,
+      "trust": null
+     }
+    ],
+    "note": "",
+    "busy": false
+   }
+  },
+  {
+   "name": "an older xbind",
+   "provider": "Claude Code",
+   "switch": null,
+   "menu": null
+  }
+ ]
+}
