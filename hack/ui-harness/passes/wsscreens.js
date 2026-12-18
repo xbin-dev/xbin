@@ -184,6 +184,9 @@ async function made(browser, check) {
       `the two side by side above the new tile, the screen still in view (${JSON.stringify(bx2)})`);
 
     // ---- a phone screen ----
+    // (the editor's module comes late, always: the layout sync has the screen well before the shell shows it — the order
+    // that once let the pass read the editor too early, now every run's)
+    await ctx.route('**/vendor/bx-mobile-screen.js', async (r) => { await sleep(1500); await r.continue(); });
     const ph = `On call ${stamp}`;
     const M = await K.propose(agent, 'A phone screen', [{ kind: 'screen.new', args: { name: ph, phone: true, layout: [b, { tile: a, span: 6, rows: 2 }] }, why: 'the two on the phone' }]);
     const m1 = (M.set && M.set.items[0]) || {};
@@ -197,7 +200,11 @@ async function made(browser, check) {
     await waitFor(page, (t, i) => t.mobileScreens.some((s) => s.id === i), mid, { timeout: 20000, label: 'the shell\'s mobile group lists the phone screen' });
     const row = await page.locator(`bx-shell bx-side [data-mobile="${mid}"]`).innerText().catch(() => '');
     check(row.includes(ph), `the sidebar's Mobile screens group lists it (${row})`);
-    check((await sh(page, (t) => t.mobileOpen)) === mid, `the shell shows the phone screen the Apply made, in its editor (${await sh(page, (t) => t.mobileOpen)})`);
+    // (the layout sync has the screen as soon as xbind's event comes; the shell shows it once the review has closed and its
+    // own read is in, then the editor module loads: read the editor only then — it was read too early once, 1 run in 5)
+    let shown = true;
+    await waitFor(page, (t, i) => t.mobileOpen === i && (t.mobileEditor()?.cards.length ?? 0) === 2, mid, { timeout: 20000, label: 'the shell shows the phone screen in its editor' }).catch(() => { shown = false; });
+    check(shown && (await sh(page, (t) => t.mobileOpen)) === mid, `the shell shows the phone screen the Apply made, in its editor (${await sh(page, (t) => t.mobileOpen)})`);
     const cards = await sh(page, (t) => t.mobileEditor()?.cards.map((c) => `${c.path}:${c.span}x${c.rows}`) || []);
     const lay = (((await call('GET', '/prefs/layout')).data || {}).screens || []).find((s) => s.id === mid) || {};
     const want2 = (lay.tiles || []).slice().sort((x, y) => x.mobile.i - y.mobile.i).map((t) => `${t.path}:${t.mobile.span}x${t.mobile.rows}`);
