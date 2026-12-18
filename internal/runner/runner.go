@@ -208,6 +208,7 @@ type Runner struct {
 	netmux *netMux
 	stats  statsState // live per-tile resource stats (stats.go)
 	long   longState  // the running sandboxes by class over the day (statslong.go)
+	act    activity   // activity.go: builds and the rebuilds changes asked for, for tests
 }
 
 func New(root string, a *auth.Auth, hub *events.Hub, reg *registry.Registry) *Runner {
@@ -259,10 +260,12 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 		s.buildDone = make(chan struct{})
 		epoch := s.retry.epoch
 		s.mu.Unlock()
+		r.moved() // activity.go
 
 		err := r.runCurrent(c, s)
 
 		retry := s.built(err)
+		r.moved()
 		r.startEnded(s, err, epoch) // retry.go: a failure that can clear by itself is tried again later
 		if retry {
 			return nil, err // a start to try again: this request's answer, never a loop here (sealed.go)

@@ -56,12 +56,12 @@ func (r *Runner) changedAt(c *registry.Component, saved time.Time) {
 	restart := hadProcess && (r.ShouldRun == nil || r.ShouldRun(c.Path))
 	done := r.changedPartitions(c, restart) // people's partitions follow, onto the same build (partstop.go)
 	if restart {
-		go func() {
+		r.background(func() { // counted: activity.go
 			defer done()
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 			defer cancel()
 			_, _ = r.Ensure(ctx, c)
-		}()
+		})
 	}
 }
 

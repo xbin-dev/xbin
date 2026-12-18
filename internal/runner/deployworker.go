@@ -172,6 +172,8 @@ func (r *Runner) deploy(ctx context.Context, c *registry.Component, dep string, 
 	if err := takeTurn(ctx, s); err != nil {
 		return err
 	}
+	r.moved() // activity.go
+	defer r.moved()
 	defer releaseTurn(s)
 	r.resetRetry(s) // retry.go: a deploy or restart is the start now
 	if !backend {

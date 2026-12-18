@@ -332,11 +332,11 @@ func (r *Runner) changedState(c *registry.Component, s *state) {
 	hadProcess := s.cur != nil || s.building || s.lastErr != nil
 	s.mu.Unlock()
 	if hadProcess && r.shouldRun(c.Path, s.dep) {
-		go func() {
+		r.background(func() { // counted: activity.go
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 			defer cancel()
 			_, _ = r.EnsureDeployment(ctx, c, s.dep) // deployment: the one ChangedDeployment or ChangedTile named (07-runtime §1.3)
-		}()
+		})
 	}
 }
 

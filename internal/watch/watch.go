@@ -42,6 +42,14 @@ type Watcher struct {
 	timer   *time.Timer
 	closed  bool // Close ran: no batch is sent any more, C is closed
 
+	// what Activity and Sync read (activity.go)
+	sent, handled uint64                   // batches sent on C, and those the consumer said it handled
+	seq           uint64                   // every change taken in, batch sent and batch handled
+	syncs         map[string]chan struct{} // Sync's markers not seen yet, by root-relative name
+	syncN         uint64
+	held          int  // Hold: batches are kept until it is let go
+	heldFlush     bool // a debounce ran out while held: flush once let go
+
 	// C carries the batches; Close closes it, so a consumer ranging over it
 	// ends — after the batch it holds, never with one more a debounce timer
 	// still had pending.
@@ -144,6 +152,9 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 		return
 	}
 	rel = filepath.ToSlash(rel)
+	if w.synced(rel) { // Sync's marker (activity.go): every event before it was handled
+		return
+	}
 	if ignoreDir(filepath.Dir(rel)) || ignoreFile(rel) {
 		return
 	}
@@ -163,6 +174,7 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	}
 	w.pending[rel] = struct{}{}
 	w.last = time.Now()
+	w.seq++
 	if w.timer == nil {
 		w.timer = time.AfterFunc(w.debounce, w.flush)
 	} else {
@@ -178,6 +190,10 @@ func (w *Watcher) flush() {
 	if w.closed {
 		return
 	}
+	if w.held > 0 { // Hold (activity.go): handed over once let go
+		w.timer, w.heldFlush = nil, true
+		return
+	}
 	paths := make([]string, 0, len(w.pending))
 	for p := range w.pending {
 		paths = append(paths, p)
@@ -188,8 +204,10 @@ func (w *Watcher) flush() {
 	if len(paths) == 0 {
 		return
 	}
+	w.seq++
 	select {
 	case w.C <- Event{Paths: paths, Last: last}:
+		w.sent++
 	default:
 		slog.Warn("watch: consumer slow, dropping batch", "n", len(paths))
 	}
