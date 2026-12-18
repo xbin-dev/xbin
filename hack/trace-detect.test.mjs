@@ -85,6 +85,10 @@ test('the planted scenarios are found, with their nodes, and nothing else (engin
   const cc = of('cache-collapse');
   assert.ok(cc.length === 1 && has(cc[0], [`call:${p.cacheCollapse.call}`, `part:${p.cacheCollapse.part}`, `part:${p.cacheCollapse.prev}`]), 'names the notes that changed, and what they were');
   assert.equal(cc[0].data.cachedAfter, p.cacheCollapse.cachedAfter);
+  // the misses: the prefix unchanged, the provider read much less; their likely causes (not the collapse: that is a break)
+  const cm = of('cache-miss'), misses = s.planted.filter((x) => x.scenario === 'cacheMiss');
+  assert.deepEqual(cm.map((f) => [f.data.call, f.data.cause]), misses.map((x) => [x.call, x.cause]), 'each planted miss, with its cause, and nothing else');
+  for (const f of cm) assert.ok(has(f, [`call:${f.data.call}`, `call:${f.data.prev}`]) && f.data.missed >= T.cacheSlack && f.data.cached === misses.find((x) => x.call === f.data.call).cached);
   const sw = of('switch');
   assert.ok(sw.some((f) => f.data.reason === 'model' && f.data.from === p.modelSwitch.from && f.data.to === p.modelSwitch.to && f.calls[0] === p.modelSwitch.call));
   assert.ok(sw.some((f) => f.data.reason === 'replay' && f.severity === 'warn' && f.calls[0] === p.retryStorm.resend), 'the refused replay');
@@ -92,8 +96,8 @@ test('the planted scenarios are found, with their nodes, and nothing else (engin
   assert.ok(cap.length === 1 && has(cap[0], [`call:${p.stepCap.call}`, `step:${p.stepCap.step}`]));
   // precision: exactly these, the sub-run (delivered) and its session (answered) are healthy
   assert.deepEqual([...new Set(r.findings.map((f) => f.detector))].sort(),
-    ['cache-collapse', 'compaction-lost', 'result-cut', 'retry-storm', 'step-cap', 'switch', 'tool-loop', 'waited']);
-  assert.equal(r.findings.length, 9);
+    ['cache-collapse', 'cache-miss', 'compaction-lost', 'result-cut', 'retry-storm', 'step-cap', 'switch', 'tool-loop', 'waited']);
+  assert.equal(r.findings.length, 9 + misses.length, "the nine of before and one a planted miss");
   // in the order of the calls they are about
   const firsts = r.findings.map((f) => f.calls?.[0] ?? Infinity);
   assert.deepEqual(firsts, [...firsts].sort((a, b) => a - b));
@@ -122,7 +126,7 @@ test('with less truth they degrade: a connector capture, an event log', async ()
   const a = synth({ seed: 17, calls: 220, flavor: 'acp' });
   const ra = await run(a);
   assert.deepEqual(ra.errors, []);
-  assert.deepEqual(ra.skipped.map((x) => x.id).sort(), ['big-part', 'cache-collapse', 'compaction-lost', 'growth-no-progress']);
+  assert.deepEqual(ra.skipped.map((x) => x.id).sort(), ['big-part', 'cache-collapse', 'cache-miss', 'compaction-lost', 'growth-no-progress']);
   for (const x of ra.skipped) assert.match(x.why, /no model calls/);
   const pa = by(a);
   assert.deepEqual(ra.findings.map((f) => f.detector).sort(), ['result-cut', 'step-cap', 'tool-loop', 'waited']);

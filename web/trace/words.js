@@ -166,3 +166,35 @@ export function stepWords(s) {
 /** Every severity, worst first. */
 export const SEVERITIES = Object.freeze([...ENUMS.Severity[0]].reverse());
 export const SEVERITY_WORDS = Object.freeze({ bad: 'Problems', warn: 'Warnings', info: 'Notes' });
+
+/**
+ * The prompt cache's terms (model/cache.js; kit revision 4), as every
+ * surface says them: the graph's legend and hover, the head's totals, the
+ * inspector's Tokens and Parts. The provider's counts are exact; what could
+ * have been cached is the kit's estimate from the recipes' entries.
+ */
+export const CACHE_WORDS = Object.freeze({
+  cached: 'cached: read from the provider\'s cache (the provider\'s count)',
+  fresh: 'new input: sent and billed in full (in − cached)',
+  could: 'could have been cached: what the call before in the conversation sent unchanged (estimated from its parts)',
+  missed: 'missed: could have been cached, was not',
+  break: 'cache break: the prompt changed at a part, so everything after it is new input',
+  miss: 'cache miss: the prompt was unchanged, the provider read much less than it could',
+  unknown: 'cached not known: the provider did not say',
+});
+
+/** A verdict's cause in words: why a break broke, what likely caused a miss (said as likely). */
+export function cacheCause(v, partWords = '') {
+  if (!v) return '';
+  switch (v.cause) {
+    case 'compaction': return 'a compaction rewrote the prompt';
+    case 'model': return 'the model changed: a provider caches per model';
+    case 'part': return `the prompt changed at ${partWords || kindWords(v.partKind) || 'a part'}${v.at >= 0 ? `, entry ${v.at}` : ''}`;
+    case 'envelope': return `the request's JSON around the parts changed${v.at >= 0 ? `, entry ${v.at}` : ''}`;
+    case 'gap': return `likely the gap: ${dur(v.gap)} after the call before`;
+    case 'upstream': return 'likely the route: the wire or the upstream changed';
+    case 'off': return 'likely caching itself: this conversation read nothing from the cache on almost every call';
+    case 'unknown': return 'cause not known from the trajectory';
+    default: return '';
+  }
+}

@@ -164,6 +164,27 @@ test('tight-compaction, window-unknown: budgets that do not hold; windows that w
   assert.equal((await find('window-unknown', { source: 'connector', calls: calls(2), window: null, steps: [] })).length, 0, 'a coding agent\'s window is its own');
 });
 
+test('cache-miss: the prefix unchanged but read much less, with its likely cause; a break, a small shortfall, an unknown count are not misses', async () => {
+  const parts = { sys: { kind: 'sys.base', text: 'base' }, notes: { kind: 'sys.notes', text: 'notes v1' }, notes2: { kind: 'sys.notes', text: 'notes v2' },
+    ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`m${i}`, { kind: 'msg.user', text: `message ${i}` }])) };
+  const rec = (n, notes = '@notes') => [['@sys', 2000], [notes, 100], ...Array.from({ length: n }, (_, i) => [`@m${i}`, 3000])];
+  // call 4 sends call 3's prompt unchanged and more, but the provider read only the base prompt
+  const story = (f = () => ({})) => ({ parts, calls: [1, 2, 3, 4].map((n) => ({ in: 2100 + n * 3000, cached: n === 4 ? 1024 : 2048 + (n - 1) * 3000, recipe: rec(n), ...f(n) })), steps: [] });
+  const pos = await find('cache-miss', story());
+  assert.equal(pos.length, 1);
+  assert.deepEqual([pos[0].calls, pos[0].refs, pos[0].severity, pos[0].data.cause, pos[0].data.cached], [[3, 4], ['call:4', 'call:3'], 'warn', 'unknown', 1024]);
+  assert.ok(pos[0].data.could >= 11000 && pos[0].data.missed === pos[0].data.could - 1024, `could ${pos[0].data.could}, missed ${pos[0].data.missed}`);
+  assert.match(pos[0].text, /not known/);
+  const late = await find('cache-miss', story((n) => (n === 4 ? { at: 3 * 10000 + 8 * MIN } : {})));
+  assert.deepEqual([late[0].data.cause, late[0].severity], ['gap', 'info']);
+  assert.match(late[0].text, /likely the gap: it came \d+ minutes after/);
+  assert.equal((await find('cache-miss', story((n) => (n === 4 ? { recipe: rec(4, '@notes2') } : {})))).length, 0, 'the notes changed: a break, not a miss');
+  assert.equal((await find('cache-miss', story((n) => (n === 4 ? { cached: 9000 } : {})))).length, 0, 'about what could be read: within the slack');
+  assert.equal((await find('cache-miss', story((n) => (n === 4 ? { cached: null } : {})))).length, 0, 'cached not known');
+  assert.equal((await find('cache-miss', story((n) => (n === 4 ? { purpose: 'title' } : {})))).length, 0, 'a titler\'s call is not the conversation');
+  assert.equal((await find('cache-miss', { ...story(), source: 'acp' })).skipped[0].id, 'cache-miss');
+});
+
 test('cache-collapse: names the earliest part that changed; a compaction, a pause, an unstable prefix are not collapses', async () => {
   const parts = { sys: { kind: 'sys.base', text: 'base' }, notes: { kind: 'sys.notes', text: 'notes v1' }, notes2: { kind: 'sys.notes', text: 'notes v2' },
     ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`m${i}`, { kind: 'msg.user', text: `message ${i}` }])) };

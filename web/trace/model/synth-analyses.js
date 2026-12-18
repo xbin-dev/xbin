@@ -53,6 +53,11 @@ export function findingsOf(W, { flavor, steps }) {
         text: `Cached tokens fell from ${cc.cachedBefore} to ${cc.cachedAfter} at call ${cc.call}: the notes changed near the start of the prompt.`,
         refs: [`call:${cc.call}`, `part:${cc.part}`], calls: [cc.call, cc.call], data: { cachedBefore: cc.cachedBefore, cachedAfter: cc.cachedAfter, part: cc.part, prev: cc.prev } });
     }
+    for (const cm of (W.planted || []).filter((p) => p.scenario === 'cacheMiss')) {
+      add('cache-miss', cm.call, { severity: cm.cause === 'gap' ? 'info' : 'warn', title: `Call ${cm.call} read ${cm.cached} tokens from the cache; ${cm.could} could have been`,
+        text: `The call before it (call ${cm.prev}) sent the same first ${cm.could} tokens, but the provider read only ${cm.cached} of them from its cache: ${cm.could - cm.cached} tokens were sent and billed in full again.${cm.cause === 'gap' ? ` Likely the gap: it came ${Math.round(cm.gap / 60000)} minutes after the call before.` : ' The cause is not known from the trajectory.'}`,
+        refs: [`call:${cm.call}`, `call:${cm.prev}`], calls: [cm.prev, cm.call], data: { call: cm.call, prev: cm.prev, cached: cm.cached, could: cm.could, missed: cm.could - cm.cached, cause: cm.cause, gap: cm.gap } });
+    }
     const rs = got('retryStorm');
     if (rs) {
       add('retry-storm', rs.call, { severity: 'warn', title: `A call was held ${Math.round(rs.heldMs / 1000)} s over ${rs.attempts} attempts`,

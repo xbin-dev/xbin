@@ -184,7 +184,7 @@ test('each event lands where the contract says', async () => {
   // the detectors on it
   const r = await runDetectors(src, undefined, () => {}, { yield: async () => {} });
   assert.deepEqual(r.errors, []);
-  assert.deepEqual(r.skipped.map((x) => x.id).sort(), ['big-part', 'cache-collapse', 'compaction-lost', 'growth-no-progress']);
+  assert.deepEqual(r.skipped.map((x) => x.id).sort(), ['big-part', 'cache-collapse', 'cache-miss', 'compaction-lost', 'growth-no-progress']);
   assert.deepEqual(r.findings.map((f) => f.detector).sort(), ['result-cut', 'step-cap', 'sub-run', 'switch', 'waited']);
   for (const f of r.findings) { ok('Finding', f, f.id); assert.equal(f.calls, null); }
 });

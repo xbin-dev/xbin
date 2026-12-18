@@ -166,10 +166,10 @@ export function buildWorld(o) {
     };
     if (!walk(a.tools.hashes, b.tools.hashes, (h) => P(h).tokens)) return t;
     if (!walk(a.sys.sections, b.sys.sections, (h) => P(h).tokens)) return t;
-    const n = Math.min(a.count, b.count) - 1; // the last message of `a` carried its reminder
+    const n = Math.min(a.count, b.count);
     let i = 0;
-    for (; i < n && a.epoch.msgs[i] === b.epoch.msgs[i]; i++) t += a.epoch.msgs[i].tok + tok(a.epoch.msgs[i].lit);
-    return t;
+    for (; i < n && a.epoch.msgs[i] === b.epoch.msgs[i]; i++) t += a.epoch.msgs[i].tok + (i < a.count - 1 ? tok(a.epoch.msgs[i].lit) : 0);
+    return t; // the last message of `a` carried its reminder after its text: its text is shared, the JSON closing it is not
   }
 
   // ---- the agent and its runs ----------------------------------------------------------
@@ -409,6 +409,7 @@ export function buildWorld(o) {
   const work = (n) => Array.from({ length: n }, (_, i) => (i === n - 1 ? { text: para(rng, rng.int(1, 3)) }
     : { text: rng() < 0.4 ? sentence(rng) : '', tools: [pickTool()] }));
   W.turn = turn; W.work = work; W.call = call; W.answer = answer; W.userMsg = userMsg; W.message = message;
+  W.costOf = costOf;
   W.epoch = epoch; W.sysV = sysV; W.toolsV = toolsV; W.order = order; W.MAIN = MAIN; W.MINI = MINI; W.sizes = sizes;
   return W;
 }
