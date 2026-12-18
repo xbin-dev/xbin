@@ -6628,3 +6628,65 @@ here: cut from the old end, never reword.
     sign-in offered is not ended (xbind keeps it up for the sign-in). A
     read of the dismissals that began before a change made on the device
     is dropped (it put a dismissed line back).
+
+- **D361 — Switch the sign-in of an open coding-agent session** (2026-12-18).
+  **Owner's request (verbatim):** "ACP harnesses - make it possible to switch
+  Sign In on an open/started session (currently that requires setting new
+  default signin, then stopping and starting sessions)". It completes his
+  2026-10-01 ruling: "Multiple logins per harness (e.g. personal + company
+  subscription); ideally switch within one session (adapter restart with the
+  other credential + session/load resume)."
+
+  **Decided (by the coordinator; the owner has not confirmed these):**
+  - The switch is the existing restart in place (D75/D267): `POST
+    /term/sessions/<id>/restart {signin}` now also takes `"home"` (the CLI's
+    own login in the $HOME the session mounts) and `"connector"` (the
+    workspace's models) beside a saved sign-in's id. A saved id is always
+    `si_…`, so the words never collide; the field stays a string, which an
+    older client (the app's `RestartOptions.signin: String?`) already carries.
+    An older xbind answers the words 404 "no such saved sign-in" with the
+    session running. Nothing else changes: not the default, not other
+    sessions. The conversation resumes where the coding agent can reopen it
+    (the home is kept; Claude Code's and Codex's conversations live in the
+    home, Codex's private key home links `sessions/`).
+  - `GET /agent/signins?session=<id>` answers `switch`: current, busy,
+    conversation (resumes | new | none), and per option ok / state (refused,
+    expired, trust, home-first, unavailable) / why / trust question / D360
+    snapshot — the menu draws it and decides nothing. `fixed` (no options)
+    for a sub-agent (D345) or a scheduled job's run (D346): their own rules
+    decide, and a restart naming a sign-in for them is 409.
+  - Who: the person themselves (`term.SigninOwnAct` = `signinPerson` minus
+    their workspace agent), checked FIRST in both routes
+    (`term.switchWho`): anyone else gets the same 403 words whatever the id,
+    another person (an admin too) the 404 of a made-up id. A session the
+    workspace agent started is switched by its person alone (D267's bound
+    otherwise stands; its row and notice still name no sign-in).
+  - The rule stands: refused/expired not choosable (the restart now refuses a
+    refused one too, 409); a tile that isn't only theirs asks the existing
+    trust card first; the connector's gate as for an open.
+  - The old credential: the old adapter and sandbox end before the new one
+    opens (a Codex key file lived in that sandbox's private key home); the
+    new session ALSO masks the old secret (its redactor adopts the old one's
+    needles), because a resumed replay carries what the old process printed.
+    Audit: `signin.switch` lines, from/to as ids and names.
+  - UI: the Agent tab's sign-in line is a menu (`<bx-agent-switch>`). A turn
+    at work: the switch WAITS for the turn to end ("Switches to ‹name› when
+    this turn ends", the one working mark, Cancel), and "Switch now" stops
+    the turn after a confirmation naming what is lost. Rejected: stopping the
+    turn by default as the network/tile-API pickers' restart does — a sign-in
+    switch is often wanted because a plan is near its limit, and waiting
+    costs nothing; the pickers' restart is unchanged.
+  - Rejected: an object form `signin: {use, id}` (an older xbind would 400
+    the whole restart body; an older app's typed string field couldn't send
+    it); a separate "switch" route (the restart already keeps tab, name,
+    options and resume); deciding options in the client.
+  - Not done: `bx agent` has no restart and no sign-in listing — nothing to
+    extend (a `bx agent restart <id> --signin <name|id|home|connector>` would
+    be refused from a tile's terminal anyway: a terminal's token is not the
+    person themselves). The app's screens (XbinCore model done; notes for the
+    Mac).
+  **Unverified without real accounts:** whether Claude Code and Codex
+  accept a resumed conversation under another account (thinking-block
+  signatures; Codex's reasoning bound to an organisation). Where one does
+  not, the menu must say "new conversation" for it: the owner's checklist
+  is in the keep folder (signin-switch/real-account-checklist.md).

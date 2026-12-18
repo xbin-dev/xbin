@@ -10,6 +10,27 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-18
+
+- coding agents: **switch the sign-in of an open session** (D361). The
+  Agent tab's sign-in line is a menu — your other saved sign-ins for that
+  coding agent (with plan and usage), its own login in your home, the
+  workspace's models. The session restarts in place on what you chose and
+  its conversation resumes where the coding agent can reopen it; your
+  default and your other sessions are untouched. A refused or expired
+  sign-in is shown and can't be chosen; on a tile that isn't only yours
+  the trust card asks first; while a turn runs the switch waits for it to
+  end (Switch now stops it, after saying what is lost).
+- API: `POST /term/sessions/<id>/restart {signin}` also takes `"home"` and
+  `"connector"`; `GET /agent/signins?session=<id>` answers `switch` — what
+  that session may switch to, and why not. Both are its person's own,
+  checked before anything else. A restart naming a refused sign-in is now
+  `409` ([protocol/signins.md](/docs/protocol/signins.md),
+  [protocol/agents.md](/docs/protocol/agents.md)).
+- agent template: a conversation's Account switch marks the one in use,
+  shows what can't be picked and why, asks its gate at the switch and
+  removes the old key at once (API.md).
+
 ## 2026-12-16
 
 - agent sessions: **a security fix: an admin's events socket carried the
