@@ -53,9 +53,10 @@ func newAgentExit(stderr *os.File) *agentExit {
 // so that a broken premise costs seconds, not a session that never goes: a
 // failed start's wait for its process to be waited for (startFailed: an
 // error that says the process went away while it still ran) and a
-// session's wait for its start to be judged (waited). A session's end and
-// its stderr's never wait on it: the stderr ends with the wait for the
-// process (readStderr). A var: tests set it to an hour, to show that.
+// session's wait for its start to be judged (waited). Neither a session's
+// end nor its stderr's last line waits on it: the stderr ends with the
+// wait for the process (readStderr). A var: tests set it to an hour, to
+// show that.
 var exitWait = 5 * time.Second
 
 // tailBytes bounds what a start's error quotes of the session's log: the
@@ -69,7 +70,7 @@ var exitWait = 5 * time.Second
 const tailBytes = 600
 
 // readStderr reads the session's stderr into its text log, a line at a
-// time, blank lines left out (as the ACP client's own reader did, sdk/acp
+// time, blank lines left out (as the ACP client's own reader does, sdk/acp
 // drainStderr), for as long as the session's process runs. It is xbind's
 // from the process's start, not the driver's from its spawn: a process
 // gone before the driver's first frame reached it (the frame's write
