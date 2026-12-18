@@ -54,7 +54,7 @@ import '/vendor/bx-agent-permits.js';
 import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
 import { batch, batchTitle, rowText, rowSeen, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
 import { rows as needRows } from '/vendor/agent-row-words.js';
-import { IDLE, idleChoice, idlePatch, NUDGE, nudgeOn, nudgePatch } from '/vendor/agent-prefs.js';
+import { IDLE, idleChoice, idlePatch, NUDGE, nudgeOn, nudgePatch, SCREENS, screensOn, screensPatch } from '/vendor/agent-prefs.js';
 
 // an element that draws the store: it subscribes while it is in the page
 class StoreView extends LitElement {
@@ -557,6 +557,22 @@ export class BxAgentPrefs extends StoreView {
         <span><b>${NUDGE.label}</b><div class="small muted" id="pnudge-line" data-nudge-line>${NUDGE.line}</div></span></label></div>`;
   }
 
+  // whether it sees and arranges the person's own screens (D362): on widens what it reads, so turning it on answers
+  // only a deliberate click, as the switch above; off is saved at once
+  _screens() {
+    return html`<div class="sec" data-bxs-row data-screens><h3 id="pscreens">${SCREENS.title}</h3>
+      <label class="row"><input type="checkbox" data-screens-pref data-widen="on" aria-describedby="pscreens-line" .checked=${screensOn(this._prefs)}
+        @click=${this._widen.click} @keydown=${this._widen.key} @change=${(e) => this._pickScreens(e.target)}>
+        <span><b>${SCREENS.label}</b><div class="small muted" id="pscreens-line" data-screens-line>${SCREENS.line}</div></span></label></div>`;
+  }
+
+  async _pickScreens(box) {
+    const patch = screensPatch(this._prefs, box.checked);
+    if (!patch) return;
+    await this._save(patch, true);
+    if (this._err) box.checked = screensOn(this._prefs); // not saved: the control says what holds
+  }
+
   async _pickNudge(box) {
     const patch = nudgePatch(this._prefs, box.checked);
     if (!patch) return;
@@ -613,6 +629,7 @@ export class BxAgentPrefs extends StoreView {
           <span><b>${x.label}</b><div class="small muted">${x.allowed ? x.note : x.why}</div></span></label>
         ${x.allowed && x.servers && x.servers.length ? html`<ul class="small outside" data-mcp-servers aria-label="MCP servers outside this workspace">${x.servers.map((s) => html`<li><b>${s.name}</b> <span class="mono muted">${s.host}</span></li>`)}</ul>` : nothing}`)}</div>
       ${this._nudge()}
+      ${this._screens()}
       ${this._idle()}
       ${st.canAdminChanges ? html`<div class="sec" data-bxs-row data-admin><h3>Admin changes</h3>
         <label class="row"><input type="checkbox" data-admin-changes data-widen="on" .checked=${!!st.adminChanges} @click=${this._widen.click} @keydown=${this._widen.key}

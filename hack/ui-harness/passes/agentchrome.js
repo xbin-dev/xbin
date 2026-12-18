@@ -389,8 +389,8 @@ async function agentChrome(browser) {
     await page.waitForTimeout(150); // (a negative: nothing may be sent)
     await page.$eval(`${DOCK} bx-agent-prefs [data-api]`, (e) => { e.checked = true; }); // (back as it is)
     const held = await page.$$eval(`${DOCK} bx-agent-prefs [data-start="allow"], ${DOCK} bx-agent-prefs [data-net], ${DOCK} bx-agent-prefs [data-api], ${DOCK} bx-agent-prefs [data-admin-changes]`, (els) => els.map((e) => e.checked));
-    check(unarmed.length === 8 && unarmed.every((u) => u.endsWith(':true')) && sentTo(/PUT \/agent\/prefs/).length === 0 && !S.state.adminChanges && JSON.stringify(held) === '[false,true,true,false]', // (eight since D334: sending its tile agents on after a failure is armed like the rest)
-      `[${width}] Preferences: what widens the agent's reach — start without asking, the internet, other tiles, sending its tile agents on, the admin opt-in — isn't armed at once, answers no script's click and no Enter (${unarmed.join(' ')}; ${JSON.stringify(held)})`);
+    check(unarmed.length === 9 && unarmed.every((u) => u.endsWith(':true')) && sentTo(/PUT \/agent\/prefs/).length === 0 && !S.state.adminChanges && JSON.stringify(held) === '[false,true,true,false]', // (eight since D334: sending its tile agents on after a failure is armed like the rest; nine since D362: seeing and arranging the person's screens)
+      `[${width}] Preferences: what widens the agent's reach — start without asking, the internet, other tiles, sending its tile agents on, seeing the person's screens, the admin opt-in — isn't armed at once, answers no script's click and no Enter (${unarmed.join(' ')}; ${JSON.stringify(held)})`);
     await armed(PREF('[data-start="allow"]'));
     await page.click(`${DOCK} bx-agent-prefs [data-admin-changes]`);
     await page.click(`${DOCK} bx-agent-prefs [data-start="allow"]`);

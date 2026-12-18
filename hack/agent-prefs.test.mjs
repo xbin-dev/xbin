@@ -244,6 +244,21 @@ test('nudge: on by default, off kept as false, on as never set', async () => {
   for (const w of [NUDGE.title, NUDGE.label, NUDGE.line]) assert.ok(!w.includes('·'), w);
 });
 
+test('screens (D362): on by default, off kept as false, on as never set; the switch in Preferences', async () => {
+  const { SCREENS, screensOn, screensPatch } = await import('../web/agent-prefs.js');
+  assert.ok(screensOn({}) && screensOn({ screens: true }) && screensOn(null) && !screensOn({ screens: false }));
+  assert.deepEqual(screensPatch({}, false), { screens: false });
+  assert.deepEqual(screensPatch({ screens: false }, true), { screens: null });
+  assert.equal(screensPatch({}, true), null);
+  assert.equal(screensPatch({ screens: false }, false), null);
+  assert.equal(SCREENS.label, 'Let my agent see and arrange my screens');
+  assert.ok(!/·/.test(SCREENS.line) && SCREENS.line.split(/(?<=\.) /).length <= 2, 'one line of explanation, no middots');
+  const { readFile } = await import('node:fs/promises');
+  const src = await readFile(new URL('../web/bx-agent-panels.js', import.meta.url), 'utf8');
+  assert.match(src, /data-screens-pref data-widen="on"/, 'turning it on widens what the agent reads: a deliberate click, as the other switches that widen');
+  assert.match(src, /\$\{this\._screens\(\)\}/, 'drawn in Preferences');
+});
+
 test('nudge: the Swift port\'s vectors are what the web\'s modules say now', async () => {
   const fs = await import('node:fs');
   const { nudgeWords } = await import('../native/tools/nudge-words.mjs');
