@@ -42,7 +42,8 @@
 # binaries via GOARCH (no emulation), the rootfs + fuse-overlayfs via
 # `--platform` and the engine's qemu (SLOW — register binfmt first, or run
 # this on native hardware of that arch). Needs: bash 5.1+, podman|docker,
-# git, zstd, sha256sum, python3, and (to upload) an authenticated `gh`.
+# git, zstd, sha256sum, python3, and (to upload) an authenticated `gh`; room
+# in TMPDIR for every arch's unpacked base image at once (about 6 GB each).
 #
 # Env:
 #   DOCKER               the engine (default: podman, else docker)
@@ -77,7 +78,7 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1; shift ;;
     --out) OUTDIR="$2"; shift 2 ;;
     --out=*) OUTDIR="${1#*=}"; shift ;;
-    -h|--help) sed -n '2,60p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,61p' "$0"; exit 0 ;;
     *) echo "error: unknown argument: $1" >&2; exit 1 ;;
   esac
 done
