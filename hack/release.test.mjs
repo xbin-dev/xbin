@@ -286,6 +286,8 @@ test('both arches at once: each bundle goes up to a draft as soon as it is packe
     assert.equal(member(join(f.out, v.file), 'rootfs/etc/xbin-base-version'), `${stamp}\n`);
   }
   assert.ok(listing(join(f.out, bundle('amd64'))).includes(' bin/vmlinux\n'), 'amd64 carries the VM assets');
+  const host = process.arch === 'arm64' ? 'arm64' : 'amd64';
+  assert.equal(readFileSync(join(f.r, 'bin/xbind'), 'utf8'), `xbind ${host}\n`, "bin/ is left with this machine's binaries (its arch built last)");
   assert.ok(!listing(join(f.out, bundle('arm64'))).includes(' bin/vmlinux\n'));
   // each arch's log: its steps' lines, prefixed
   const log = readFileSync(join(f.out, 'logs', `xbin-${TAG}-arm64.log`), 'utf8');

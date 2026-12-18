@@ -19,7 +19,8 @@
 #
 # The order. Every arch's rootfs image builds at once, from the start; the
 # binaries build beside them, one arch after another (`make build` writes
-# the shared bin/). An arch packs as soon as both are there (to a .part
+# the shared bin/; this machine's arch last, so bin/ is left with binaries
+# that run here). An arch packs as soon as both are there (to a .part
 # name, renamed when whole) and uploads as soon as it is packed, to a DRAFT
 # release, which no installer, updater or QA box can see (they fetch
 # releases/download/<tag>/release-manifest.json: a 404 for a draft). When
@@ -78,7 +79,7 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1; shift ;;
     --out) OUTDIR="$2"; shift 2 ;;
     --out=*) OUTDIR="${1#*=}"; shift ;;
-    -h|--help) sed -n '2,61p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,62p' "$0"; exit 0 ;;
     *) echo "error: unknown argument: $1" >&2; exit 1 ;;
   esac
 done
@@ -129,6 +130,11 @@ host_arch=$(dpkg --print-architecture 2>/dev/null || case "$(uname -m)" in
   x86_64|amd64) echo amd64 ;; aarch64|arm64) echo arm64 ;; *) echo "$(uname -m)" ;;
 esac)
 on_builder() { [ -n "$BUILDER" ] && [[ ",$BUILDER_ARCHES," == *",$1,"* ]]; }
+# The binaries' order: make build writes the shared bin/, so the host's arch
+# goes last and leaves bin/ runnable here (a rehearsal in a dev checkout).
+bin_order=()
+for a in "${arch_list[@]}"; do [ "$a" = "$host_arch" ] || bin_order+=("$a"); done
+for a in "${arch_list[@]}"; do [ "$a" != "$host_arch" ] || bin_order+=("$a"); done
 
 if [ "$DRY" = 1 ]; then
   echo "   publish $TAG (${arch_list[*]}) to $OUTDIR; logs: $LOGDIR/xbin-$TAG-<arch>.log"
@@ -142,7 +148,7 @@ if [ "$DRY" = 1 ]; then
       echo "     $a: \$ XBIN_ROOTFS_TAG=xbin-rootfs:dev-$a make rootfs ROOTFS=<work>/$a/rootfs   (engine $ENGINE$([ "$a" != "$host_arch" ] && echo ", PLATFORM=linux/$a"))"
     fi
   done
-  echo "   beside them, one arch after another (${arch_list[*]}): \$ make build$([[ ",$ARCHES," == *",amd64,"* ]] && echo " (amd64: + make vm-assets)"); xbind sealed-build --check → <work>/<arch>/stage"
+  echo "   beside them, one arch after another (${bin_order[*]}): \$ make build$([[ ",$ARCHES," == *",amd64,"* ]] && echo " (amd64: + make vm-assets)"); xbind sealed-build --check → <work>/<arch>/stage"
   echo "   each arch once its binaries and rootfs are there: \$ tar -C <stage> -cf - bin rootfs sdk | zstd -T0 -19 --long=27 → xbin-$TAG-linux-<arch>.tar.zst.part; refused at ≥ $((MAX_ASSET/1024/1024)) MiB; renamed"
   if [ "$UPLOAD" = 1 ]; then
     echo "   the first bundle packed: \$ gh release view $TAG --json isDraft"
@@ -363,8 +369,8 @@ ensure_release() {
 declare -A BIN_OK=() ROOTFS_OK=() PACKED=()
 BIN_NEXT=0
 next_bin() {
-  if [ "$BIN_NEXT" -lt "${#arch_list[@]}" ]; then
-    local a="${arch_list[BIN_NEXT]}"
+  if [ "$BIN_NEXT" -lt "${#bin_order[@]}" ]; then
+    local a="${bin_order[BIN_NEXT]}"
     BIN_NEXT=$((BIN_NEXT + 1))
     start "bin:$a" step_bin "$a"
   fi
