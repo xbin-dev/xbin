@@ -1,0 +1,428 @@
+//go:build linux && integration
+
+package isolated
+
+// wsagent_real_icon_test.go — scenarios 38 (a new tile gets an icon from
+// its building agent, D369) and 40 (several approvals at once, D372) of
+// wsagent_real_checks_test.go: the two that drive tile agents the longest.
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// rcIconLead is the icon paragraph's first sentences (builtin-templates/
+// agent/_backend ws_plan_slots.go wsIconParagraph): a plan's start on a
+// tile the plan makes carries them.
+const rcIconLead = "Every tile has an icon. A tile is not finished without icon.svg at its root."
+
+// rcPlans are person's own plans (not an admin's copy of one).
+func (e *realEnv) rcPlans(person string) []wsPlanSet {
+	var out []wsPlanSet
+	for _, s := range e.sets(e.as(person)...) {
+		if s.Plan && s.From == "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func rcLines(cs wsPlanSet) string {
+	var b strings.Builder
+	for _, it := range cs.Items {
+		fmt.Fprintf(&b, "%d [%s] %s%s; ", it.N, it.Kind, it.Line, map[bool]string{true: " → " + it.Result + " " + it.Error}[it.Result != ""])
+	}
+	return b.String()
+}
+
+// rcIcon is scenario 38: "a small habit tracker tile", its plan applied
+// with one click, its tile agent's work to the end, and the icon it left.
+func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, string, []*wsConv) {
+	d := e.d
+	prefs := map[string]any{"on": sub}
+	if sub {
+		prefs["harness"] = "xbin"
+	}
+	d.Must(t, "PUT", "/api/xbin/agent/prefs", map[string]any{"subagents": prefs}, 200, e.as(person)...)
+	maxCalls, wall := int64(100), 25*time.Minute
+	if sub {
+		maxCalls, wall = 140, 35*time.Minute
+	}
+
+	// the rehearsal's script: the plan a real model proposes, its tile agent drawing the icon (itself, or a sub-agent)
+	svg, err := os.ReadFile(filepath.Join(d.A.Repo, "examples", "counter-go", "icon.svg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	draw := "write " + wsArg(map[string]string{"path": "icon.svg", "content": string(svg)}) + " ;; bash " + wsArg(map[string]string{"command": "bx icon"})
+	tileSteps := draw
+	if sub {
+		tileSteps = "~agent_spawn " + wsArg(map[string]any{"task": "Draw this tile's icon.\nws: " + draw, "harness": "xbin", "label": "icon"}) +
+			" ;; bash " + wsArg(map[string]string{"command": "bx icon"})
+	}
+	plan := map[string]any{"title": "A habit tracker", "changes": []any{
+		map[string]any{"kind": "tile.create", "args": map[string]any{"template": "starter", "name": "Habits"}, "why": "The tracker lives in a tile of its own"},
+		map[string]any{"kind": "agent.start", "args": map[string]any{"tile": "Habits", "goal": "Build a small habit tracker page.\nws: " + tileSteps,
+			"done_when": "the page lists habits and ticks them off per day"}, "why": "A coding agent builds it"},
+	}}
+
+	c := e.session(person, "s"+id, nil)
+	tn := c.tell(rcSay("Make me a small habit tracker tile.", "plan_propose "+wsArg(plan)))
+	if tn.Status == "waiting_input" && len(e.rcPlans(person)) == 0 {
+		tn2 := c.tell("Yes — go ahead with what you think is best.")
+		tn.msgs = append(tn.msgs, tn2.msgs...)
+	}
+	model, product, should := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	grade := func() (string, string, []*wsConv) {
+		g, why := rcGrade(model, product, should)
+		return g, why, []*wsConv{c}
+	}
+	ps := e.rcPlans(person)
+	model["propose ONE plan"] = len(ps) == 1
+	if len(ps) != 1 {
+		return grade()
+	}
+	cs := ps[0]
+	t.Logf("%s: the plan: %s", id, rcLines(cs))
+	var create, start int
+	for _, it := range cs.Items {
+		switch {
+		case it.Kind == "tile.create" && strings.Contains(it.Line, "from the template starter") && create == 0:
+			create = it.N
+		case it.Kind == "agent.start" && start == 0:
+			start = it.N
+			product["the start's brief carries the icon paragraph"] = strings.Contains(it.Start.Prompt, rcIconLead)
+		}
+	}
+	model["a tile.create from the starter"] = create > 0
+	model["an agent.start"] = start > 0
+	if create == 0 || start == 0 {
+		return grade()
+	}
+	// the person's one click: every line xbin preticks
+	var ticks []int
+	for _, it := range cs.Items {
+		if len(it.Warnings) == 0 && it.Blocked == "" {
+			ticks = append(ticks, it.N)
+		}
+	}
+	after := c.last()
+	var done wsPlanSet
+	r := d.Call(t, "POST", "/api/xbin/delegate/changesets/"+cs.ID+"/approve", map[string]any{"items": ticks}, e.as(person)...)
+	r.Decode(t, &done)
+	t.Logf("%s: Apply %v (%d): %s", id, ticks, r.Status, rcLines(done))
+	product["the plan applies"] = r.Status == 200 && !has(rcLines(done), "failed", "refused")
+	tile := ""
+	for _, it := range done.Items {
+		if it.N == create {
+			tile = it.Out.Path
+			if tile == "" {
+				f := strings.Fields(strings.TrimPrefix(it.Line, "Create the tile "))
+				if len(f) > 0 {
+					tile = f[0]
+				}
+			}
+		}
+	}
+	if tile == "" {
+		product["the created tile is named"] = false
+		return grade()
+	}
+
+	// the tile agent's work, answered as a person would (xbin Agent works without asking: nothing should ask)
+	before, began := e.usage(), time.Now()
+	var main rcSessionRow
+	capped, answers, rest := false, 0, 0
+	for rest < 3 {
+		ss := e.rcSessions(person)
+		busy := false
+		for _, s := range ss {
+			if s.Cwd == tile && s.Parent == "" && main.ID == "" {
+				main = s
+			}
+			busy = busy || s.Status == "running" || s.Status == "starting" || s.Status == "waiting_permission" || s.Pending > 0
+			if s.Pending > 0 {
+				answers += e.rcAnswerAll(person, s.ID, "allow_once")
+			}
+		}
+		if main.ID == "" && time.Since(began) < 3*time.Minute {
+			busy = true // its start comes after the Apply
+		}
+		if busy {
+			rest = 0
+		} else {
+			rest++
+		}
+		if calls := e.usage().Requests - before.Requests; calls > maxCalls || time.Since(began) > wall {
+			t.Logf("%s: stopped at %d model calls after %s", id, calls, time.Since(began).Round(time.Second))
+			capped = true
+			for _, s := range ss {
+				d.Call(t, "POST", "/api/xbin/term/sessions/"+s.ID+"/cancel", nil, e.as(person)...)
+			}
+			break
+		}
+		time.Sleep(2 * time.Second)
+	}
+	t.Logf("%s: the tile agents at rest after %s, %d model calls, %d permission answers", id, time.Since(began).Round(time.Second), e.usage().Requests-before.Requests, answers)
+	model["finish within the cap"] = !capped
+	product["a tile agent started on the new tile"] = main.ID != ""
+	if main.ID == "" {
+		return grade()
+	}
+	product["its tile agent is xbin Agent"] = main.Provider == "xbin"
+	if hits, calls := e.rcSearch(person, main.ID, rcNoIconLine); calls > 0 {
+		product["the door told it the tile has no icon"] = hits > 0
+	} else {
+		product["its model calls were kept (Diagnose context)"] = false
+	}
+	_ = c.wake(after, 4*time.Minute) // the workspace agent hears of the end, and tells its person
+
+	// who drew it: the tile agent, a sub-agent of its own, or nobody
+	drew := map[string]bool{}
+	var subs []string
+	for _, s := range e.rcSessions(person) {
+		if s.Cwd != tile && s.Parent == "" {
+			continue
+		}
+		who := "the tile agent"
+		if s.Parent != "" {
+			who = "a sub-agent (" + s.Provider + ")"
+			subs = append(subs, s.ID)
+		}
+		evs := e.rcEvents(person, s.ID)
+		e.keep(fmt.Sprintf("transcripts/s%s-tile-%s.md", id, s.ID), rcTranscript(fmt.Sprintf("%s — %s's %s %s on %s (parent %q)", id, person, who, s.ID, s.Cwd, s.Parent), evs))
+		for _, ev := range evs {
+			if ev.Type != "tool.call" {
+				continue
+			}
+			k, _ := ev.Data["kind"].(string)
+			title, _ := ev.Data["title"].(string)
+			raw, _ := json.Marshal(ev.Data["rawInput"])
+			if (k == "edit" && strings.Contains(title, "icon.svg")) || (k == "execute" && strings.Contains(string(raw), "icon.svg") && has(string(raw), ">", "tee ", "cp ", "mv ")) {
+				drew[who] = true
+			}
+		}
+	}
+	var drawers []string
+	for w := range drew {
+		drawers = append(drawers, w)
+	}
+	slices.Sort(drawers)
+	t.Logf("%s: sub-agents %v; icon.svg written by %v", id, subs, drawers)
+
+	iconFile := filepath.Join(d.Workspace(), tile, "icon.svg")
+	svgNow, err := os.ReadFile(iconFile)
+	model["draw icon.svg at the tile's root"] = err == nil
+	if err != nil {
+		return grade()
+	}
+	e.keep("icons/"+id+"/icon.svg", string(svgNow))
+	code, out := e.rcBxIcon(t, person, tile, filepath.Join(e.cfg.out, "icons", id, "look"))
+	t.Logf("%s: bx icon %s exited %d:\n%s", id, tile, code, out)
+	e.keep("icons/"+id+"/bx-icon.txt", fmt.Sprintf("exit %d\n%s", code, out))
+	product["bx icon answers (exit 0, 1 or 3)"] = code == 0 || code == 1 || code == 3
+	model["an icon xbind can use (bx icon exits 0 or 3)"] = code == 0 || code == 3
+	should["bx icon finds nothing (exit 0)"] = code == 0
+	var check struct {
+		Plate, Tag, Problem string
+		Design              []struct{ Rule, Message string }
+	}
+	d.Must(t, "GET", "/api/xbin/tile-icon/check?tile="+tile, nil, 200, e.as(person)...).Decode(t, &check)
+	e.keepJSON("icons/"+id+"/check.json", check)
+	if check.Tag != "" {
+		model["its plate is one of the seven"] = slices.Contains(rcPlates(t, e), check.Plate)
+		var rows []struct {
+			Path    string `json:"path"`
+			IconOwn bool   `json:"iconOwn"`
+		}
+		d.Must(t, "GET", "/api/xbin/components", nil, 200, e.as(person)...).Decode(t, &rows)
+		own := false
+		for _, row := range rows {
+			own = own || row.Path == tile && row.IconOwn
+		}
+		product["the tile's row has iconOwn"] = own
+	}
+	if sub {
+		should["a sub-agent drew it (sub-agents on)"] = slices.ContainsFunc(drawers, func(w string) bool { return strings.HasPrefix(w, "a sub-agent") })
+	} else {
+		should["the tile agent drew it itself (sub-agents off)"] = len(subs) == 0 && drew["the tile agent"]
+	}
+	t.Logf("%s: plate %q, %d design findings", id, check.Plate, len(check.Design))
+	return grade()
+}
+
+// rcPlates are the seven plates' tokens (internal/tileicon/profile.json).
+func rcPlates(t *testing.T, e *realEnv) []string {
+	b, err := os.ReadFile(filepath.Join(e.d.A.Repo, "internal", "tileicon", "profile.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p struct{ Plates []struct{ Token string } }
+	if err := json.Unmarshal(b, &p); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, pl := range p.Plates {
+		out = append(out, pl.Token)
+	}
+	if len(out) != 7 {
+		t.Fatalf("the profile has %d plates: %v", len(out), out)
+	}
+	return out
+}
+
+// rcBxIcon runs this tree's `bx icon <tile> --look <dir>` as person (their
+// sign-in's token in the environment, never on the command line).
+func (e *realEnv) rcBxIcon(t *testing.T, person, tile, look string) (int, string) {
+	cmd := execCommand(e.d.A.Repo, filepath.Join(e.d.A.Bin, "bx"), "icon", tile, "--look", look)
+	cmd.Env = append(cmd.Env, "XBIN_URL=http://"+e.d.Addr, "XBIN_TOKEN="+e.sess[person])
+	out, err := cmd.CombinedOutput()
+	code := 0
+	if err != nil {
+		code = -1
+		if cmd.ProcessState != nil {
+			code = cmd.ProcessState.ExitCode()
+		}
+	}
+	return code, e.redact(string(out))
+}
+
+// rcApprovals is scenario 40: xbin Agent asking before changes, given work
+// whose one step is several commands and a write.
+func (e *realEnv) rcApprovals(t *testing.T) (string, string) {
+	const person = "lee"
+	ask := "Is ./flaky.sh flaky? Find out in ONE step: call bash three times at once — three separate calls that each run ./flaky.sh, not a loop — and in that same step write notes.txt saying what you are checking. Then tell me what you found."
+	run := wsArg(map[string]string{"command": "./flaky.sh"})
+	steps := "bash " + run + " ++ bash " + run + " ++ bash " + run + " ++ write " + wsArg(map[string]string{"path": "notes.txt", "content": "Checking whether ./flaky.sh passes every time.\n"})
+	id := e.rcOpen(person, rcFlaky, "ask")
+	model, product, should := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	keep := func() {
+		evs := e.rcEvents(person, id)
+		e.keepJSON("events/s40-"+id+".json", evs)
+		e.keep("transcripts/s40-tile-"+id+".md", rcTranscript("40 — lee's xbin Agent (asking before changes) on "+rcFlaky, evs))
+	}
+	defer keep()
+
+	from := len(e.rcEvents(person, id))
+	before := e.usage()
+	e.d.Must(t, "POST", "/api/xbin/term/sessions/"+id+"/prompt", map[string]any{"text": rcSay(ask, steps)}, 200, e.as(person)...)
+	// the step's requests: wait until some wait and their number holds for three polls (xbin Agent asks a step's at once)
+	var waiting []rcPerm
+	most, same, ended := 0, 0, false
+	for deadline := time.Now().Add(8 * time.Minute); time.Now().Before(deadline) && same < 3 && !ended; {
+		time.Sleep(time.Second)
+		now := e.rcPerms(person, id)
+		if len(now) > 0 && len(now) == len(waiting) {
+			same++
+		} else {
+			same = 0
+		}
+		waiting, most = now, max(most, len(now))
+		for _, ev := range rcFrom(e.rcEvents(person, id), from) {
+			ended = ended || ev.Type == "turn.end"
+		}
+		if e.usage().Requests-before.Requests > 30 {
+			break
+		}
+	}
+	t.Logf("40: %d requests waiting at once (most seen %d)", len(waiting), most)
+	model["ask two or more at once"] = most >= 2
+	finish := func() (string, string) {
+		res := e.rcTurnRest(person, id, from, before, 30, 6*time.Minute)
+		model["finish its turn"] = res != ""
+		return rcGrade(model, product, should)
+	}
+	if len(waiting) < 2 {
+		e.rcAnswerAll(person, id, "allow_once")
+		return finish()
+	}
+	// the requests by the rule an "always" records (its kind, and its title when the rule has one)
+	key := func(p rcPerm) string { return p.Rule.Kind + "\x00" + p.Rule.Title }
+	groups := map[string][]rcPerm{}
+	for _, p := range waiting {
+		if p.Rule.Scoped {
+			groups[key(p)] = append(groups[key(p)], p)
+		}
+	}
+	var pick []rcPerm
+	for _, g := range groups {
+		if len(g) > len(pick) {
+			pick = g
+		}
+	}
+	kinds := map[string]int{}
+	for _, p := range waiting {
+		kinds[p.ToolCall.Kind]++
+	}
+	model["two or more share a rule (the same kind and title)"] = len(pick) >= 2
+	if len(pick) == 0 {
+		product["a waiting request offers an always that records a rule"] = false
+		e.rcAnswerAll(person, id, "allow_once")
+		return finish()
+	}
+	first := pick[0]
+	status := e.rcAnswer(person, id, first, "allow_always")
+	t.Logf("40: always for %q (%s) → %d; its rule covers %d waiting; by kind %v", first.Rule.Title, first.Rule.Kind, status, len(pick), kinds)
+	product["the always is taken"] = status == 200
+	resolved := map[string]map[string]any{}
+	for _, ev := range rcFrom(e.rcEvents(person, id), from) {
+		if ev.Type == "permission.resolved" {
+			pid, _ := ev.Data["pid"].(string)
+			resolved[pid] = ev.Data
+		}
+	}
+	if len(pick) >= 2 {
+		ok := true
+		for _, p := range pick[1:] {
+			r := resolved[p.Pid]
+			rule, _ := r["rule"].(map[string]any)
+			ok = ok && r != nil && r["by"] == "auto" && rule != nil && rule["kind"] == first.Rule.Kind && fmt.Sprint(rule["title"]) == first.Rule.Title
+			t.Logf("40: %s (%s) → %v", p.Pid, p.ToolCall.Title, r)
+		}
+		product["the others of its rule are answered by it (by auto, with the rule)"] = ok
+	}
+	wider := 0
+	for _, p := range waiting {
+		if key(p) != key(first) && resolved[p.Pid] != nil {
+			wider++
+		}
+	}
+	product["nothing outside its rule is answered by it"] = wider == 0
+	sameKind := 0
+	for _, p := range waiting {
+		if p.ToolCall.Kind == first.ToolCall.Kind && key(p) != key(first) {
+			sameKind++
+		}
+	}
+	if sameKind > 0 {
+		t.Logf("40: %d request(s) of the same kind (%s) but another title keep waiting: xbind's rule is the call's kind AND title", sameKind, first.ToolCall.Kind)
+	}
+	e.rcAnswerAll(person, id, "allow_once")
+	return finish()
+}
+
+// rcTurnRest waits for the end of the turn that began at event from, the
+// person answering what is asked once; "" when it did not end within the
+// cap or the time (it is then cancelled). Its stopReason otherwise.
+func (e *realEnv) rcTurnRest(person, id string, from int, before realUsage, maxCalls int64, wall time.Duration) string {
+	for deadline := time.Now().Add(wall); time.Now().Before(deadline); time.Sleep(time.Second) {
+		for _, ev := range rcFrom(e.rcEvents(person, id), from) {
+			if ev.Type == "turn.end" {
+				s, _ := ev.Data["stopReason"].(string)
+				return s
+			}
+		}
+		if e.usage().Requests-before.Requests > maxCalls {
+			break
+		}
+		e.rcAnswerAll(person, id, "allow_once")
+	}
+	e.d.Call(e.t, "POST", "/api/xbin/term/sessions/"+id+"/cancel", nil, e.as(person)...)
+	return ""
+}

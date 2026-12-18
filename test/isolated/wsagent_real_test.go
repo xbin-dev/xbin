@@ -275,7 +275,22 @@ type realRow struct {
 // startReal boots the rig. fakeTile is where the scripted coding agent's
 // binary is planted (the scenarios that need a tile agent to behave a
 // certain way use it; the benchmark uses a real one).
-func startReal(t *testing.T, fakeTile string) *realEnv {
+func startReal(t *testing.T, fakeTile string) *realEnv { return startRealWith(t, fakeTile, realOpts{}) }
+
+// realOpts are what a rig may need beyond startReal's.
+type realOpts struct {
+	// concurrency: the connector's calls in flight per person (0: its
+	// default) — a small deployment takes a few at once; one person drives
+	// a scenario, so this bounds the scenario's.
+	concurrency int
+	// freshBx: the rig runs over a copy of the base rootfs (reflinked where
+	// $XBIN_ITEST_DIR is on its filesystem) whose bx is this tree's — the
+	// commands a coding agent runs in its sandbox (bx icon) are a release's,
+	// whose base image is built from the same tree.
+	freshBx bool
+}
+
+func startRealWith(t *testing.T, fakeTile string, o realOpts) *realEnv {
 	t.Helper()
 	cfg := realConfig(t)
 	a := xbindtest.Require(t)
@@ -283,6 +298,24 @@ func startReal(t *testing.T, fakeTile string) *realEnv {
 		xbindtest.Skip(t, "no gocryptfs: people's partitions keep their data in encrypted volumes")
 	}
 	a = a.WithSealedBuilds(t)
+	rootfs := ""
+	if o.freshBx {
+		rootfs = filepath.Join(xbindtest.TempRoot(t), "rootfs")
+		start := time.Now()
+		xbindtest.CopyTree(t, a.Rootfs, rootfs)
+		bx, err := os.ReadFile(filepath.Join(a.Bin, "bx"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(rootfs, "usr", "local", "bin", "bx")
+		if err := os.Remove(dst); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, bx, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("the rig's rootfs: a copy of %s with this tree's bx (%s)", a.Rootfs, time.Since(start).Round(time.Second))
+	}
 	dir, err := os.MkdirTemp("", "xbindtest-wsreal-*")
 	if err != nil {
 		t.Fatal(err)
@@ -309,12 +342,15 @@ func startReal(t *testing.T, fakeTile string) *realEnv {
 		"defaults": map[string]any{"model": realUp + "/" + cfg.model},
 		"quotas":   map[string]any{"default": map[string]any{"tokensPerDay": cfg.quota}},
 	}
+	if o.concurrency > 0 {
+		host["concurrency"] = o.concurrency
+	}
 	hb, _ := json.MarshalIndent(host, "", " ")
 	hostFile := filepath.Join(dir, "llm.jsonc")
 	if err := os.WriteFile(hostFile, append(hb, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Production: true, WS: ws, Addr: cfg.addr,
+	d := xbindtest.Start(t, a, xbindtest.Options{Auth: true, Production: true, WS: ws, Addr: cfg.addr, Rootfs: rootfs,
 		Env: []string{"XBIN_VAULT_PASSPHRASE=xbindtest-vault", "XBIN_AGENT_FAKE=" + acp + " --steps-file=" + acp + ".steps --fail-file=" + acp + ".fail", "XBIN_LLM_CONFIG=" + hostFile}})
 	if err := os.MkdirAll(filepath.Dir(acp), 0o755); err != nil {
 		t.Fatal(err)
