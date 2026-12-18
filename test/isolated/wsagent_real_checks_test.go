@@ -142,7 +142,7 @@ func TestWsRealModelChecks(t *testing.T) {
 		t.Skip("none of the scenarios 36–40 is asked for")
 	}
 	icons := cfg.only == nil || cfg.only["38a"] || cfg.only["38b"]
-	e := startRealWith(t, "apps/rc-unused", realOpts{concurrency: rcInFlight, freshBx: icons})
+	e := startRealWith(t, "apps/rc-unused", realOpts{concurrency: rcInFlight, freshBx: icons, quota: map[bool]int64{true: 20_000_000}[icons]})
 	e.cfg.only = cfg.only
 	d := e.d
 	rcSeed(t, e)

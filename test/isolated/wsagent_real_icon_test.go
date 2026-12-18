@@ -22,6 +22,23 @@ import (
 // tile the plan makes carries them.
 const rcIconLead = "Every tile has an icon. A tile is not finished without icon.svg at its root."
 
+// rcKnows are the plan line kinds newer than every client's eight, and
+// "notes": what the web chrome tells xbind it shows (docs/protocol/delegation.md,
+// POST …/changesets/<id>/approve).
+var rcKnows = []string{"access.set", "builtin.update", "tile.import", "import.update", "import.settings", "import.attach", "import.detach",
+	"tile.disable", "tile.delete", "screen.new", "screen.layout", "screen.set", "notes"}
+
+// rcQuotaStop says whether a session's log ends its turn on the connector's
+// daily quota — the rig's limit (XBIN_REAL_QUOTA), not the model's doing.
+func rcQuotaStop(evs []xaEvent) bool {
+	for _, ev := range evs {
+		if s, _ := ev.Data["text"].(string); ev.Type == "message.delta" && strings.Contains(s, "xbin_llm_quota_exceeded") {
+			return true
+		}
+	}
+	return false
+}
+
 // rcPlans are person's own plans (not an admin's copy of one).
 func (e *realEnv) rcPlans(person string) []wsPlanSet {
 	var out []wsPlanSet
@@ -66,11 +83,15 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 		tileSteps = "~agent_spawn " + wsArg(map[string]any{"task": "Draw this tile's icon.\nws: " + draw, "harness": "xbin", "label": "icon"}) +
 			" ;; bash " + wsArg(map[string]string{"command": "bx icon"})
 	}
-	plan := map[string]any{"title": "A habit tracker", "changes": []any{
+	changes := []any{
 		map[string]any{"kind": "tile.create", "args": map[string]any{"template": "starter", "name": "Habits"}, "why": "The tracker lives in a tile of its own"},
 		map[string]any{"kind": "agent.start", "args": map[string]any{"tile": "Habits", "goal": "Build a small habit tracker page.\nws: " + tileSteps,
 			"done_when": "the page lists habits and ticks them off per day"}, "why": "A coding agent builds it"},
-	}}
+	}
+	if sub { // run2's 38b plan: a screen of its own for the tile the plan makes (D362: a later line names it)
+		changes = append(changes, map[string]any{"kind": "screen.new", "args": map[string]any{"name": "Habit tracker", "layout": []string{"apps/habits"}, "for": "me"}, "why": "A screen for it"})
+	}
+	plan := map[string]any{"title": "A habit tracker", "changes": changes}
 
 	c := e.session(person, "s"+id, nil)
 	// (rehearsed with the real run's leak first: the plan's call written as text, which the agent retries once)
@@ -120,7 +141,12 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 	}
 	after := c.last()
 	var done wsPlanSet
-	r := d.Call(t, "POST", "/api/xbin/delegate/changesets/"+cs.ID+"/approve", map[string]any{"items": ticks}, e.as(person)...)
+	// as the chrome approves: the line kinds it shows for what they are, and their notes (web/agent-chrome-store.js
+	// NEWER_KINDS — without them a plan's screen line is refused, 409 {error, kinds}: run2's 38b)
+	r := d.Call(t, "POST", "/api/xbin/delegate/changesets/"+cs.ID+"/approve", map[string]any{"items": ticks, "knows": rcKnows}, e.as(person)...)
+	if r.Status != 200 {
+		t.Logf("%s: Apply %v refused (%d): %s", id, ticks, r.Status, e.redact(r.String()))
+	}
 	r.Decode(t, &done)
 	t.Logf("%s: Apply %v (%d): %s", id, ticks, r.Status, rcLines(done))
 	product["the plan applies"] = r.Status == 200 && !has(rcLines(done), "failed", "refused")
@@ -196,7 +222,7 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 	_ = c.wake(after, 4*time.Minute) // the workspace agent hears of the end, and tells its person
 
 	// who drew it: the tile agent, a sub-agent of its own, or nobody
-	drew := map[string]bool{}
+	drew, quota := map[string]bool{}, false
 	var subs []string
 	for _, s := range e.rcSessions(person) {
 		if s.Cwd != tile && s.Parent == "" {
@@ -208,6 +234,7 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 			subs = append(subs, s.ID)
 		}
 		evs := e.rcEvents(person, s.ID)
+		quota = quota || rcQuotaStop(evs)
 		e.keep(fmt.Sprintf("transcripts/s%s-tile-%s.md", id, s.ID), rcTranscript(fmt.Sprintf("%s — %s's %s %s on %s (parent %q)", id, person, who, s.ID, s.Cwd, s.Parent), evs))
 		for _, ev := range evs {
 			if ev.Type != "tool.call" {
@@ -228,6 +255,10 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 	slices.Sort(drawers)
 	t.Logf("%s: sub-agents %v; icon.svg written by %v", id, subs, drawers)
 
+	if quota { // the run's own limit stopped the work: neither the model's nor the product's result
+		product["the tile agent's turn ended by itself (not on the run's connector quota: raise --quota)"] = false
+		return grade()
+	}
 	iconFile := filepath.Join(d.Workspace(), tile, "icon.svg")
 	svgNow, err := os.ReadFile(iconFile)
 	model["draw icon.svg at the tile's root"] = err == nil

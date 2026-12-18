@@ -54,16 +54,19 @@ test('a provider count that is not consistent is named', async () => {
 
 // run1 (2026-12-18, a real provider): a change at the end of the messages,
 // and the provider read 93% of the prompt — the tool list, after the
-// messages in the body, is read before them. The row is named, not hidden.
-test('a provider that read more than the body\'s order allows is a note on that row', async () => {
+// messages in the body, is read before them. The kit now reads a request in
+// its provider's order, bounded by the provider's count (2de648658): no
+// break is judged and "could have been cached" covers what was read, so the
+// table has no row to warn about. (The note stays for a provider that reads
+// in yet another order.)
+test('a provider that read past the body\'s order: the verdict follows the provider, no note', async () => {
   const t = await cacheTable(mini({ parts, calls: [
     { in: 12200, cached: 0, recipe: [sys, m1, ['@notes', 200], m2] },
     { in: 12200, cached: 11500, recipe: [sys, m1, ['@notes2', 200], m2] },
   ] }));
   assert.deepEqual(t.problems, []);
-  assert.equal(t.notes.length, 1);
-  assert.match(t.notes[0], /^call 2: the provider read 11500 cached, more than the 8000 the body's order says could have been/);
-  assert.match(tableMarkdown(t), /Rows to read with care:\n- call 2:/);
+  assert.deepEqual(t.notes, []);
+  assert.deepEqual([t.rows[1].verdict, t.rows[1].could >= t.rows[1].cached], ['ok', true]);
 });
 
 test('a trajectory with no calls is an empty table', async () => {

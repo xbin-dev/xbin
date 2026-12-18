@@ -288,11 +288,16 @@ type realOpts struct {
 	// commands a coding agent runs in its sandbox (bx icon) are a release's,
 	// whose base image is built from the same tree.
 	freshBx bool
+	// quota: tokens per person and day at least this (the run's
+	// XBIN_REAL_QUOTA when larger): a tile agent's building turn on a real
+	// model passes 3 M (run2's 38a: 25 calls, ~120 k each, stopped by it)
+	quota int64
 }
 
 func startRealWith(t *testing.T, fakeTile string, o realOpts) *realEnv {
 	t.Helper()
 	cfg := realConfig(t)
+	cfg.quota = max(cfg.quota, o.quota)
 	a := xbindtest.Require(t)
 	if a.Gocryptfs == "" {
 		xbindtest.Skip(t, "no gocryptfs: people's partitions keep their data in encrypted volumes")
