@@ -16,8 +16,9 @@ import (
 // errors surface on save, not on next request.
 func (r *Runner) Changed(c *registry.Component) { r.changedAt(c, time.Time{}) }
 
-// ChangedSaved is ChangedDeployment for a batch of saves whose last landed
-// at saved (the watcher's, watch.Event.Last). A build of c's primary that
+// ChangedSaved is ChangedDeployment for a batch of saves of c whose last
+// landed at saved (c's own time in the watcher's batch, watch.Event.LastOf
+// its paths — never another tile's). A build of c's primary that
 // began after it read those files already, so it is left to finish, or to
 // keep running, instead of being followed by a rebuild of the same files:
 // a backend started on demand while the batch was still being handled

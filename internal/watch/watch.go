@@ -26,9 +26,32 @@ import (
 type Event struct {
 	// Paths are the workspace-relative file paths that changed in this batch.
 	Paths []string
-	// Last is when the batch's last change was seen: every save in it was
-	// made before then (the runner's ChangedSaved).
+	// Last is when the batch's last change was seen, of any path: every save
+	// in it was made before then.
 	Last time.Time
+	// At is when each path's last change in the batch was seen: every save
+	// of that file was made before then. A batch gathers the saves of every
+	// tile within one debounce, so a tile's own time is the latest of its
+	// paths' (LastOf) — what a judge of "was this tile's save read already"
+	// asks (the runner's ChangedSaved, the hold's covered), never Last,
+	// which another tile's later save moves.
+	At map[string]time.Time
+}
+
+// LastOf is the latest change of paths in the batch (At); a path without
+// one (a batch made without At) answers Last. Zero for no paths.
+func (e Event) LastOf(paths ...string) time.Time {
+	var t time.Time
+	for _, p := range paths {
+		at, ok := e.At[p]
+		if !ok {
+			at = e.Last
+		}
+		if at.After(t) {
+			t = at
+		}
+	}
+	return t
 }
 
 type Watcher struct {
@@ -37,8 +60,8 @@ type Watcher struct {
 	debounce time.Duration
 
 	mu      sync.Mutex
-	pending map[string]struct{}
-	last    time.Time // the pending batch's latest change
+	pending map[string]time.Time // path → its latest change seen (Event.At)
+	last    time.Time            // the pending batch's latest change
 	timer   *time.Timer
 	closed  bool // Close ran: no batch is sent any more, C is closed
 
@@ -96,7 +119,7 @@ func New(root string, debounce time.Duration) (*Watcher, error) {
 	}
 	w := &Watcher{
 		root: root, fs: fw, debounce: debounce,
-		pending: map[string]struct{}{},
+		pending: map[string]time.Time{},
 		C:       make(chan Event, 16),
 		done:    make(chan struct{}),
 	}
@@ -172,8 +195,9 @@ func (w *Watcher) handle(ev fsnotify.Event) {
 	if w.closed {
 		return
 	}
-	w.pending[rel] = struct{}{}
-	w.last = time.Now()
+	now := time.Now()
+	w.pending[rel] = now
+	w.last = now
 	w.seq++
 	if w.timer == nil {
 		w.timer = time.AfterFunc(w.debounce, w.flush)
@@ -198,15 +222,15 @@ func (w *Watcher) flush() {
 	for p := range w.pending {
 		paths = append(paths, p)
 	}
-	last := w.last
-	w.pending = map[string]struct{}{}
+	last, at := w.last, w.pending
+	w.pending = map[string]time.Time{}
 	w.timer = nil
 	if len(paths) == 0 {
 		return
 	}
 	w.seq++
 	select {
-	case w.C <- Event{Paths: paths, Last: last}:
+	case w.C <- Event{Paths: paths, Last: last, At: at}:
 		w.sent++
 	default:
 		slog.Warn("watch: consumer slow, dropping batch", "n", len(paths))

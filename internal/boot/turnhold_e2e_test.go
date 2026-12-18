@@ -30,8 +30,8 @@ import (
 // writes from its terminal, or a person writes in the tile. Each case has a
 // tile of its own: a python backend that answers the marker it read at its
 // start, or a static tile. The cases run at once on the one daemon, but for
-// three that touch what every case shares — the agent's command (t.Setenv),
-// the workspace setting, the watcher's batches — which run first, alone.
+// two that touch what every case shares — the agent's command (t.Setenv)
+// and the workspace setting — which run first, alone.
 // Nothing waits for a time: a negative is counted after settle
 // (settle_e2e_test.go), a step lasts until its gate opens.
 func TestTurnHoldEndToEnd(t *testing.T) {
@@ -75,11 +75,10 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 	// a later save, which builds again: turnhold.covered), and its batch is
 	// handed over only after the release (watch.Watcher.Hold) — on a busy
 	// machine the debounce could otherwise run out first, and the save be
-	// held, never reaching what this case is about. Alone, not beside the
-	// others: a batch is judged by its last change (watch.Event.Last), and
-	// another tile's save after the release, in the same batch, makes this
-	// one's a later batch, which builds again.
+	// held, never reaching what this case is about. Other cases' saves may
+	// share its batch: a batch is judged per tile (the next case).
 	t.Run("a save in the turn's last moment is not built a second time", func(t *testing.T) {
+		t.Parallel()
 		const tile = "apps/h-late"
 		x.pyTile(t, tile, "v0")
 		mark := x.mark()
@@ -105,6 +104,44 @@ func TestTurnHoldEndToEnd(t *testing.T) {
 		}
 		if st := x.st.turnHold.StatusOf(tile); st.Held || st.Changed != 0 {
 			t.Errorf("the tile after the turn: %+v", st)
+		}
+	})
+
+	// The same last-moment save, and in the same batch another tile's save
+	// made after the release — after the release's build began: a batch is
+	// judged per tile, by when that tile's own files last changed, so the
+	// other tile's later save neither reloads nor rebuilds this one again.
+	// The order is forced: both saves taken in by the watcher while it hands
+	// nothing over (Hold), the other one only once this tile's build began.
+	t.Run("another tile's later save in the batch builds this one no second time", func(t *testing.T) {
+		t.Parallel()
+		const tile, other = "apps/h-mixed", "apps/h-mixed-other"
+		x.pyTile(t, tile, "v0")
+		x.staticTile(t, other, "o0")
+		mark := x.mark()
+		id := x.open(t, tile, "yolo")
+		g1, g2 := x.gate(t), x.gate(t)
+		x.prompt(t, id, "fakeacp-steps: printf v1 > marker.txt; "+g1.wait+" ||| printf late > late.txt; "+g2.wait)
+		x.waitHold(t, tile, 1)
+		letGo := x.st.watcher.Hold()
+		t.Cleanup(letGo)
+		g1.open(t)
+		x.waitFor(t, "the last save", func() bool {
+			_, err := os.Stat(filepath.Join(x.ws, tile, "late.txt"))
+			return err == nil
+		})
+		x.taken(t) // this tile's last save: in the batch, before the turn's end
+		g2.open(t)
+		x.turnEnds(t, id, 1)
+		x.waitFor(t, "the release's build", func() bool { return x.count(mark, "build-start", tile) == 1 })
+		x.write(t, other, "index.html", "o1") // after the release, after its build read the work tree
+		x.taken(t)                            // the other tile's save: in the same batch
+		letGo()
+		x.waitFor(t, "the other tile's reload", func() bool { return x.count(mark, "reload", other) == 1 })
+		x.served(t, tile, "v1")
+		x.settle(t)
+		if n, r := x.count(mark, "build-start", tile), x.count(mark, "reload", tile); n != 1 || r != 1 {
+			t.Fatalf("%d builds and %d reloads for a turn whose last save shared its batch with a later save of another tile, want one each", n, r)
 		}
 	})
 

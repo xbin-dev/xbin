@@ -108,3 +108,50 @@ func TestActivityAndHold(t *testing.T) {
 		t.Fatalf("after Handled: busy %v, seq %d → %d", busy, seq, seq2)
 	}
 }
+
+// A batch says when each of its paths last changed (At), and Last is the
+// latest of them: a save taken in before another stays earlier in the same
+// batch — what a tile's own time is read from (LastOf).
+func TestBatchTimesPerPath(t *testing.T) {
+	root := t.TempDir()
+	w, err := New(root, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	letGo := w.Hold() // one batch for both
+	write := func(name string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("1"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Sync(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.txt")
+	between := time.Now()
+	write("b.txt")
+	letGo()
+	var ev Event
+	select {
+	case ev = <-w.C:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no batch")
+	}
+	if len(ev.Paths) != 2 {
+		t.Fatalf("one batch for both: %v", ev.Paths)
+	}
+	a, b := ev.At["a.txt"], ev.At["b.txt"]
+	if a.IsZero() || a.After(between) || b.Before(between) || !a.Before(b) || !ev.Last.Equal(b) {
+		t.Fatalf("a %v, b %v, between %v, Last %v", a, b, between, ev.Last)
+	}
+	if got := ev.LastOf("a.txt"); !got.Equal(a) {
+		t.Errorf("LastOf(a) %v, want %v", got, a)
+	}
+	if got := ev.LastOf("a.txt", "b.txt"); !got.Equal(b) {
+		t.Errorf("LastOf(a, b) %v, want %v", got, b)
+	}
+	if got := (Event{Paths: []string{"x"}, Last: b}).LastOf("x"); !got.Equal(b) {
+		t.Errorf("a batch without At: %v", got)
+	}
+}

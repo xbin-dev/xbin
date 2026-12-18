@@ -10,6 +10,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/turnhold"
+	"github.com/xbin-dev/xbin/internal/watch"
 )
 
 // covers D344 — the save router with the turn hold: a held tile's batch is
@@ -50,7 +51,8 @@ func TestHeldBatchRouting(t *testing.T) {
 		t.Helper()
 		changed, savedAt = nil, nil
 		reload, restart := changedComponents(reg, paths)
-		routeBatch(reload, restart, gate, hub, func(c *registry.Component, dep string) { note(c, dep, saved) }, heldBatch(tr, reg, paths, saved))
+		each := tileSaved(reg, reload, watch.Event{Paths: paths, Last: saved}) // one time for all: a batch without At
+		routeBatch(reload, restart, gate, hub, func(c *registry.Component, dep string) { note(c, dep, each[c.Path]) }, heldBatch(tr, reg, paths, each))
 		out := lrOut{events: lrDrain(t, ch), changed: slices.Clone(changed), moved: slices.Sorted(slices.Values(gate.moved))}
 		sort.Strings(out.changed)
 		gate.moved = nil
@@ -149,5 +151,66 @@ func TestOneLine(t *testing.T) {
 	}
 	if got := oneLine("aaaaaaaaaa", 4); got != "aaaa" {
 		t.Errorf("bounded: %q", got)
+	}
+}
+
+// covers D344 — a batch is judged per tile: a save of apps/x that the
+// release already read is covered even when its batch also holds a save of
+// apps/y made after the release (one debounce gathers both); apps/y is
+// driven as any save. Judged by the batch's Last, apps/x would reload and
+// rebuild a second time.
+func TestBatchJudgedPerTile(t *testing.T) {
+	ws := testWS(t)
+	lrWriteFiles(t, ws, map[string]string{
+		"apps/x/xbin.json":       `{"runtime":"go"}`,
+		"apps/x/backend/main.go": `package main`,
+		"apps/y/xbin.json":       `{"runtime":"static"}`,
+		"apps/y/index.html":      `<p>y</p>`,
+	})
+	reg, err := registry.Open(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := &lrGate{lr: map[string]string{}}
+	hub := events.NewHub()
+	ch, cancel := hub.Subscribe(nil)
+	defer cancel()
+	var changed []string
+	note := func(c *registry.Component, dep string, _ time.Time) { changed = append(changed, c.Path+"@"+dep) }
+	tr := &turnhold.Tracker{}
+	tr.Release = func(tile string, w turnhold.Withheld) { releaseHeld(reg, gate, hub, note, tile, w) }
+	route := func(ev watch.Event) lrOut {
+		t.Helper()
+		changed = nil
+		reload, restart := changedComponents(reg, ev.Paths)
+		each := tileSaved(reg, reload, ev)
+		routeBatch(reload, restart, gate, hub, func(c *registry.Component, dep string) { note(c, dep, each[c.Path]) }, heldBatch(tr, reg, ev.Paths, each))
+		out := lrOut{events: lrDrain(t, ch), changed: slices.Clone(changed)}
+		sort.Strings(out.changed)
+		return out
+	}
+	tick := func() time.Time { // a time after every earlier one
+		for was := time.Now(); ; {
+			if n := time.Now(); n.After(was) {
+				return n
+			}
+		}
+	}
+	tr.Hold("apps/x", "s1", "r1", true)
+	route(watch.Event{Paths: []string{"apps/x/backend/main.go"}, Last: tick()}) // held
+	late := tick()                                                              // x's last save, taken in before the turn ends
+	tr.Hold("apps/x", "s1", "r1", false)                                        // the release: one reload, one rebuild
+	if evs := lrDrain(t, ch); !reflect.DeepEqual(evs, []string{lrReloadEv("apps/x")}) || !reflect.DeepEqual(changed, []string{"apps/x@main"}) {
+		t.Fatalf("the release: %q %q", evs, changed)
+	}
+	after := tick() // y's save, after the release
+	got := route(watch.Event{
+		Paths: []string{"apps/x/backend/main.go", "apps/y/index.html"},
+		Last:  after,
+		At:    map[string]time.Time{"apps/x/backend/main.go": late, "apps/y/index.html": after},
+	})
+	want := lrOut{events: []string{lrReloadEv("apps/y")}, changed: []string{"apps/y@main"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("a batch with x's covered save and y's later one drove\n  %+v\nwant\n  %+v", got, want)
 	}
 }

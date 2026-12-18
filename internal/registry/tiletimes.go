@@ -24,11 +24,23 @@ type savedTimes struct {
 }
 
 // NoteSaved records that files of the tiles at paths were saved, the last
-// of them at `at` (the watcher's batch: watch.Event.Last). A tile that is
-// gone keeps its entry until the table holds more than twice as many as
-// there are tiles; then the gone ones are dropped.
+// of them at `at`: NoteSavedAt with one time for all.
 func (r *Registry) NoteSaved(paths []string, at time.Time) {
-	if len(paths) == 0 {
+	each := make(map[string]time.Time, len(paths))
+	for _, p := range paths {
+		each[p] = at
+	}
+	r.NoteSavedAt(each)
+}
+
+// NoteSavedAt records one batch of saves: the tile at each key had files
+// saved, the last of them at its time (that tile's own, from the watcher's
+// batch: watch.Event.LastOf its paths — not the batch's Last, which another
+// tile's later save moves). A tile that is gone keeps its entry until the
+// table holds more than twice as many as there are tiles; then the gone
+// ones are dropped.
+func (r *Registry) NoteSavedAt(each map[string]time.Time) {
+	if len(each) == 0 {
 		return
 	}
 	s := &r.saved
@@ -38,16 +50,13 @@ func (r *Registry) NoteSaved(paths []string, at time.Time) {
 		s.gen = map[string]uint64{}
 	}
 	s.count++
-	for _, p := range paths {
+	for p := range each {
 		s.gen[p] = s.count
-	}
-	if at.IsZero() {
-		return
 	}
 	if s.at == nil {
 		s.at = map[string]time.Time{}
 	}
-	for _, p := range paths {
+	for p, at := range each {
 		if at.After(s.at[p]) {
 			s.at[p] = at
 		}
