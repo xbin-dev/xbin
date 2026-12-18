@@ -232,7 +232,7 @@ final class XbinWorkspaceAgentScreensTests: XCTestCase {
         XCTAssertTrue(e.until(5) { words.exists }, "what it does, under it")
         e.shot("wsscreens-prefs-01-on")
         e.wsScrollTo(toggle)
-        XbinWorkspaceAgentNudgeTests.flip(toggle) // off: narrowing is never held
+        XbinWorkspaceAgentNudgeTests.flip(toggle, in: e) // off: narrowing is never held
         XCTAssertTrue(e.until(10) { toggle.value as? String == "0" }, "off: \(toggle.value ?? "")")
         await e.eventually("xbind keeps it off", timeout: 15) { try await saved() as? Bool == false }
         e.shot("wsscreens-prefs-02-off")
@@ -245,7 +245,7 @@ final class XbinWorkspaceAgentScreensTests: XCTestCase {
         XCTAssertTrue(e.until(10) { toggle.value as? String == "0" }, "kept off: \(toggle.value ?? "")")
         // on again: it widens what the agent reads — armed like Allow, so a moment after the sheet shows
         try await Task.sleep(for: .milliseconds(1200))
-        XbinWorkspaceAgentNudgeTests.flip(toggle)
+        XbinWorkspaceAgentNudgeTests.flip(toggle, in: e)
         XCTAssertTrue(e.until(10) { toggle.value as? String == "1" }, "on again: \(toggle.value ?? "")")
         await e.eventually("xbind has it on (never set)", timeout: 15) { let v = try await saved(); return v == nil || v is NSNull }
         e.tapSheetDone()
