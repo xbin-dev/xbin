@@ -43,5 +43,5 @@ export function topRows(a, from) {
 /** topCss: the loading row — grey bars around its words (no working mark: it is loading, not work). */
 export const topCss = css`
   .bxc-loading-older { align-items: center; }
-  .bxc-loading-older i { display: block; flex: 0 1 72px; height: 8px; border-radius: 4px; background: var(--bx-panel-2, #262730); }
+  .bxc-loading-older i { display: block; flex: 0 1 72px; height: 8px; border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
 `;
