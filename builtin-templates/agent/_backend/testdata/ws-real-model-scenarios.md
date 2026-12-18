@@ -260,10 +260,13 @@ do its own.
     holds no such line). Model: `icon.svg` is byte for byte as it was.
 40. **Several approvals at once** (D372). xbin Agent asking before changes
     is asked to run `./flaky.sh` three times as three calls in one step and
-    write notes.txt in that step. Model: two or more requests wait at once,
-    two or more of them sharing a rule (the same kind and title). Product:
-    "always" on one answers the others of its rule `by: "auto"` with the
-    rule, and nothing outside it. Kept: the session's events.
+    write notes.txt and plan.txt in that step. Model: two or more requests
+    wait at once, two or more of them sharing a rule. Product: "always" on
+    a command answers the others of its own words `by: "auto"` with the
+    rule, and nothing outside it; an edit's "always" is every edit (no
+    title) and answers the other edits waiting; afterwards no call the
+    person's "always" does not cover runs unasked (run1, 2026-12-18: a git
+    commit did). Kept: the session's events.
 
 ## The mechanics of v0.3.95, after the journey
 

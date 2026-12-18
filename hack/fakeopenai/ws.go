@@ -43,6 +43,12 @@ package main
 // A step's name "~part" is the offered tool whose name holds part (the
 // first, in the request's order): the door's tools reach xbin Agent as
 // mcp_xbin_<tool>_<hash>, a name a test can't know ahead ("~agent_spawn").
+// A step "leak" answers with the NEXT step's call written out as text, in
+// DeepSeek's DSML markup, and calls nothing — the real run's 38a/38b
+// (2026-12-18). It is passed once xbin tells the model so ("[xbin: your last
+// reply was not delivered …", the agent's retry: leaked_call.go); a step
+// "leak twice" leaks again after that message.
+//
 // A JSON argument that must hold ";;" or "++" itself (a brief that carries
 // a script of its own) writes those characters escaped (\u003b, \u002b).
 
@@ -85,7 +91,7 @@ func wsSteps(text string) (steps []wsStep, ok bool) {
 				return invalid(part, err), true
 			case c.Name == "":
 				continue
-			case len(parts) > 1 && (c.Name == wsSleepStep || c.Name == wsWaitStep):
+			case len(parts) > 1 && (c.Name == wsSleepStep || c.Name == wsWaitStep || c.Name == wsLeakStep):
 				return invalid(part, "a step of several calls holds calls only"), true
 			}
 			steps = append(steps, wsStep{call: c, join: n > 0})
@@ -112,6 +118,8 @@ func wsCall(part string) (c call, err string) {
 		c.Args["ms"] = ms
 	case wsWaitStep: // a pause until xbin reports (the words it must carry, if any)
 		c.Args["for"] = strings.ToLower(strings.TrimSpace(args))
+	case wsLeakStep: // the next call written as text; "leak twice": again after xbin's word
+		c.Args["times"] = map[bool]int{true: 2, false: 1}[strings.TrimSpace(args) == "twice"]
 	default:
 		if a := strings.TrimSpace(args); a != "" {
 			if e := json.Unmarshal([]byte(a), &c.Args); e != nil {
@@ -150,7 +158,16 @@ const (
 	wsWaitStep  = "wait"
 	wsWaitWords = "That waits for you. I'll go on as soon as it is decided."
 	wsSleepStep = "sleep"
+	wsLeakStep  = "leak"
+	wsLeakTold  = "[xbin: your last reply was not delivered"
 )
+
+// wsLeakText is call c written out as text, as DeepSeek's DSML markup is.
+func wsLeakText(c call) string {
+	args, _ := json.Marshal(c.Args)
+	return "I'll do that now.\n\n<｜DSML｜ calls>\n<｜DSML｜ invoke name=\"" + c.Name + "\">\n<｜DSML｜ parameter name=\"arguments\" string=\"false\">" +
+		string(args) + "</｜DSML｜ parameter>\n</｜DSML｜ invoke>\n</｜DSML｜ calls>"
+}
 
 // wsScript answers a conversation whose last "ws:" script isn't finished:
 // the next step's call, or the summary once every step ran. The script is
@@ -186,8 +203,23 @@ func wsScript(conv []turn) (plan, bool) {
 		}
 		return d
 	}
+	told := 0 // xbin's words on a leak, under the current leak step
 	for _, t := range conv[at+1:] {
 		pass()
+		if done < len(steps) && steps[done].Name == wsLeakStep {
+			text, _ := cutReminder(t.Text)
+			switch {
+			case t.Role == "tool": // the call was made since: the leak is behind (xbin's word on it is not kept)
+				done, told = done+1, 0
+			case t.Role == "user" && strings.HasPrefix(strings.TrimSpace(text), wsLeakTold):
+				if told++; told >= steps[done].Args["times"].(int) {
+					done, told = done+1, 0
+				}
+				continue
+			default:
+				continue
+			}
+		}
 		if done < len(steps) && steps[done].Name == wsWaitStep {
 			text, _ := cutReminder(t.Text)
 			want, _ := steps[done].Args["for"].(string)
@@ -214,6 +246,12 @@ func wsScript(conv []turn) (plan, bool) {
 		return plan{Fast: true, Delay: delay, Text: wsDone + strings.Join(results, " | ")}, true
 	case steps[done].Name == wsWaitStep:
 		return plan{Fast: true, Delay: delay, Text: wsWaitWords}, true
+	case steps[done].Name == wsLeakStep:
+		next := call{Name: "nothing"}
+		if done+1 < len(steps) {
+			next = steps[done+1].call
+		}
+		return plan{Fast: true, Delay: delay, Text: wsLeakText(next)}, true
 	}
 	calls := []call{steps[done].call}
 	for i := done + 1; i < len(steps) && steps[i].join; i++ { // the step's other calls, in the same request

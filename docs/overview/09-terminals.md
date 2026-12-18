@@ -627,7 +627,9 @@ connector can't serve the person it is listed unavailable with why. Its two
 modes: **Work without asking** (`auto`, what a session opens in inside a
 sandbox, D312) and **Ask before changes** (`ask`: a permission request
 before each change — what it opens in without isolation, and a person's
-"Always approve"). It keeps its conversations in the person's home
+"Always approve"; an "always" allows a command by its own words only — the
+same command, a different one asks again — and edits to the tile's files
+as a whole: "Always allow edits in this session", every edit). It keeps its conversations in the person's home
 (`~/.local/state/xbin-agent/`) and resumes them. A development xbind
 (`--dev`, `--no-auth`) with no release build compiles it once, through the
 runner as it compiles the workspace agent (in a throwaway sandbox under

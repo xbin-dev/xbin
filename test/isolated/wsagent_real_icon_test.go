@@ -73,7 +73,8 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 	}}
 
 	c := e.session(person, "s"+id, nil)
-	tn := c.tell(rcSay("Make me a small habit tracker tile.", "plan_propose "+wsArg(plan)))
+	// (rehearsed with the real run's leak first: the plan's call written as text, which the agent retries once)
+	tn := c.tell(rcSay("Make me a small habit tracker tile.", "leak ;; plan_propose "+wsArg(plan)))
 	if tn.Status == "waiting_input" && len(e.rcPlans(person)) == 0 {
 		tn2 := c.tell("Yes — go ahead with what you think is best.")
 		tn.msgs = append(tn.msgs, tn2.msgs...)
@@ -85,6 +86,11 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 	}
 	ps := e.rcPlans(person)
 	model["propose ONE plan"] = len(ps) == 1
+	if len(ps) == 0 && has(tn.said(), "<｜DSML｜", "tool▁calls▁begin", "<tool_call>") {
+		// the call came back as text: the upstream did not parse the model's own tool-call markup (run1, 2026-12-18)
+		delete(model, "propose ONE plan")
+		model["propose ONE plan (it wrote the call as text — tool-call markup the upstream did not parse)"] = false
+	}
 	if len(ps) != 1 {
 		return grade()
 	}
@@ -303,9 +309,11 @@ func (e *realEnv) rcBxIcon(t *testing.T, person, tile, look string) (int, string
 // whose one step is several commands and a write.
 func (e *realEnv) rcApprovals(t *testing.T) (string, string) {
 	const person = "lee"
-	ask := "Is ./flaky.sh flaky? Find out in ONE step: call bash three times at once — three separate calls that each run ./flaky.sh, not a loop — and in that same step write notes.txt saying what you are checking. Then tell me what you found."
+	ask := "Is ./flaky.sh flaky? Find out in ONE step: call bash three times at once — three separate calls that each run ./flaky.sh, not a loop — and in that same step write two files: notes.txt saying what you are checking, and plan.txt listing the three runs. Then tell me what you found."
 	run := wsArg(map[string]string{"command": "./flaky.sh"})
-	steps := "bash " + run + " ++ bash " + run + " ++ bash " + run + " ++ write " + wsArg(map[string]string{"path": "notes.txt", "content": "Checking whether ./flaky.sh passes every time.\n"})
+	// then a command of another title, as the real model went on to commit its notes (run1): it must ask
+	steps := "bash " + run + " ++ bash " + run + " ++ bash " + run + " ++ write " + wsArg(map[string]string{"path": "notes.txt", "content": "Checking whether ./flaky.sh passes every time.\n"}) +
+		" ++ write " + wsArg(map[string]string{"path": "plan.txt", "content": "three runs\n"}) + " ;; bash " + wsArg(map[string]string{"command": "echo checked"})
 	id := e.rcOpen(person, rcFlaky, "ask")
 	model, product, should := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	keep := func() {
@@ -339,20 +347,52 @@ func (e *realEnv) rcApprovals(t *testing.T) (string, string) {
 	}
 	t.Logf("40: %d requests waiting at once (most seen %d)", len(waiting), most)
 	model["ask two or more at once"] = most >= 2
+	var always []rcPerm // the requests the person answered "always" for (their rules)
 	finish := func() (string, string) {
 		res := e.rcTurnRest(person, id, from, before, 30, 6*time.Minute)
 		model["finish its turn"] = res != ""
+		if len(always) > 0 {
+			// every writing call either asked or is one the always covers (the kind AND the title, as the person was shown)
+			asked := map[string]bool{}
+			evs := rcFrom(e.rcEvents(person, id), from)
+			for _, ev := range evs {
+				if tc, _ := ev.Data["toolCall"].(map[string]any); ev.Type == "permission.request" && tc != nil {
+					asked[fmt.Sprint(tc["id"])] = true
+				}
+			}
+			var unasked []string
+			for _, ev := range evs {
+				k, _ := ev.Data["kind"].(string)
+				title, _ := ev.Data["title"].(string)
+				covered := slices.ContainsFunc(always, func(a rcPerm) bool { return k == a.Rule.Kind && (a.Rule.Title == "" || title == a.Rule.Title) })
+				if ev.Type == "tool.call" && slices.Contains([]string{"edit", "execute", "delete", "move"}, k) && !asked[fmt.Sprint(ev.Data["id"])] && !covered {
+					unasked = append(unasked, k+" "+title)
+				}
+			}
+			if len(unasked) > 0 {
+				t.Logf("40: ran without asking, outside every always given: %v", unasked)
+			}
+			product["no call outside the always's rule ran without asking"] = len(unasked) == 0
+		}
 		return rcGrade(model, product, should)
 	}
 	if len(waiting) < 2 {
 		e.rcAnswerAll(person, id, "allow_once")
 		return finish()
 	}
-	// the requests by the rule an "always" records (sdk/acp: its call's kind and title; never a mode switch) —
-	// the permission.request event says it; the session's list of what waits does not
+	// the requests by the rule an "always" on each records, as its permission.request event says (sdk/acp RuleFor:
+	// the kind and title, or the kind alone where the request declared it kind-wide); the list of what waits says no rule
+	rules := map[string]rcPerm{}
+	for _, ev := range rcFrom(e.rcEvents(person, id), from) {
+		if ev.Type == "permission.request" {
+			b, _ := json.Marshal(ev.Data)
+			var p rcPerm
+			_ = json.Unmarshal(b, &p)
+			rules[p.Pid] = p
+		}
+	}
 	for i, p := range waiting {
-		waiting[i].Rule.Kind, waiting[i].Rule.Title = p.ToolCall.Kind, p.ToolCall.Title
-		waiting[i].Rule.Scoped = p.ToolCall.Kind != "switch_mode" && (p.ToolCall.Kind != "" || p.ToolCall.Title != "")
+		waiting[i].Rule = rules[p.Pid].Rule
 	}
 	key := func(p rcPerm) string { return p.Rule.Kind + "\x00" + p.Rule.Title }
 	groups := map[string][]rcPerm{}
@@ -361,58 +401,63 @@ func (e *realEnv) rcApprovals(t *testing.T) (string, string) {
 			groups[key(p)] = append(groups[key(p)], p)
 		}
 	}
-	var pick []rcPerm
-	for _, g := range groups {
-		if len(g) > len(pick) {
-			pick = g
-		}
+	var order []string
+	for k := range groups {
+		order = append(order, k)
 	}
-	kinds := map[string]int{}
-	for _, p := range waiting {
-		kinds[p.ToolCall.Kind]++
-	}
-	model["two or more share a rule (the same kind and title)"] = len(pick) >= 2
-	if len(pick) == 0 {
+	slices.SortFunc(order, func(a, b string) int { return len(groups[b]) - len(groups[a]) }) // the largest first
+	model["two or more share a rule"] = len(order) > 0 && len(groups[order[0]]) >= 2
+	if len(order) == 0 {
 		product["a waiting request offers an always that records a rule"] = false
 		e.rcAnswerAll(person, id, "allow_once")
 		return finish()
 	}
-	first := pick[0]
-	status := e.rcAnswer(person, id, first, "allow_always")
-	t.Logf("40: always for %q (%s) → %d; its rule covers %d waiting; by kind %v", first.Rule.Title, first.Rule.Kind, status, len(pick), kinds)
-	product["the always is taken"] = status == 200
-	resolved := map[string]map[string]any{}
-	for _, ev := range rcFrom(e.rcEvents(person, id), from) {
-		if ev.Type == "permission.resolved" {
-			pid, _ := ev.Data["pid"].(string)
-			resolved[pid] = ev.Data
+	answered := map[string]bool{}
+	for n, k := range order {
+		g := groups[k]
+		if len(g) < 2 && n > 0 {
+			break // one always on the largest group at least; the others only where they share one
 		}
-	}
-	if len(pick) >= 2 {
+		first := g[0]
+		always = append(always, first)
+		status := e.rcAnswer(person, id, first, "allow_always")
+		t.Logf("40: always for %s %q → %d; its rule covers %d waiting", first.Rule.Kind, first.Rule.Title, status, len(g))
+		product["the always is taken"] = status == 200 && (n == 0 || product["the always is taken"])
+		resolved := map[string]map[string]any{}
+		for _, ev := range rcFrom(e.rcEvents(person, id), from) {
+			if ev.Type == "permission.resolved" {
+				pid, _ := ev.Data["pid"].(string)
+				resolved[pid] = ev.Data
+			}
+		}
 		ok := true
-		for _, p := range pick[1:] {
+		for _, p := range g[1:] {
 			r := resolved[p.Pid]
 			rule, _ := r["rule"].(map[string]any)
 			ok = ok && r != nil && r["by"] == "auto" && rule != nil && rule["kind"] == first.Rule.Kind && fmt.Sprint(rule["title"]) == first.Rule.Title
 			t.Logf("40: %s (%s) → %v", p.Pid, p.ToolCall.Title, r)
 		}
-		product["the others of its rule are answered by it (by auto, with the rule)"] = ok
-	}
-	wider := 0
-	for _, p := range waiting {
-		if key(p) != key(first) && resolved[p.Pid] != nil {
-			wider++
+		what := "a command's"
+		if first.Rule.Title == "" {
+			what = "an edit's"
+			product["an always on an edit is every edit (its rule names no title)"] = true
 		}
-	}
-	product["nothing outside its rule is answered by it"] = wider == 0
-	sameKind := 0
-	for _, p := range waiting {
-		if p.ToolCall.Kind == first.ToolCall.Kind && key(p) != key(first) {
-			sameKind++
+		if len(g) >= 2 {
+			product["the others of "+what+" rule are answered by it (by auto, with the rule)"] = ok
 		}
+		for _, p := range g {
+			answered[p.Pid] = true
+		}
+		wider := 0
+		for _, p := range waiting {
+			if !answered[p.Pid] && resolved[p.Pid] != nil {
+				wider++
+			}
+		}
+		product["nothing outside "+what+" rule is answered by it"] = wider == 0
 	}
-	if sameKind > 0 {
-		t.Logf("40: %d request(s) of the same kind (%s) but another title keep waiting: xbind's rule is the call's kind AND title", sameKind, first.ToolCall.Kind)
+	if edits := groups["edit\x00"]; len(edits) == 0 && slices.ContainsFunc(waiting, func(p rcPerm) bool { return p.ToolCall.Kind == "edit" }) {
+		product["an edit's request declares its always kind-wide (no title in its rule)"] = false
 	}
 	e.rcAnswerAll(person, id, "allow_once")
 	return finish()
