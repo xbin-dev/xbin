@@ -6897,3 +6897,58 @@ here: cut from the old end, never reword.
     every session's wait and brings a timer back).
   - Left: a release xbind's verification of the program (milliseconds,
     once per boot) does not follow the context.
+
+- **D368 — Tile icons: two fixed files, drawn in a sandbox, served as xbind's own PNGs** (2026-12-18).
+  The owner (verbatim): "Icon mechanics - probably one of two fixed
+  filenames, icon.png, at least 256x256, up to 1k, recommended 512, or
+  icon.svg, which xbin runtime renders (safely with some pretty
+  memory-safe/sandboxed renderer) to .png before serving to frontend."
+  The file names and the PNG's bounds are his; the renderer and the rest
+  below are the coordinator's and he has not confirmed them.
+  - **The files.** `icon.svg` (at most 64 KiB, a square viewBox, at most
+    4096 elements 64 deep, UTF-8, no entity declarations) or `icon.png`
+    (square, 256 to 1024 px, 512 recommended, 8-bit RGB/RGBA or a palette,
+    still, at most 1 MiB) at the tile's root; with both, the SVG wins. No
+    manifest field. Anything else is "no icon" with a reason a person can
+    act on.
+  - **A client only ever gets a PNG xbind encoded.** `GET
+    /api/xbin/tile-icon?tile=&size=[&ground=][&v=]` at ten fixed sizes
+    (16 to 512), immutable when `v` names the icon's content tag, `nosniff`
+    and a sandboxing CSP. A tile author's PNG chunks and SVG never reach a
+    browser or the app.
+  - **The SVG renderer** is resvg (Rust; no text, fonts, raster images or
+    svgz, every image resolver answering nothing) compiled to WebAssembly
+    with no imports at all, run inside xbind by wazero: memory-safe and
+    sandboxed. 64 MiB per render, 2 s (the context closes the module), two
+    renders at once, a fresh instance per render (nothing crosses between
+    tiles), the module answering pixels whose length xbind checks before it
+    encodes. A Go check refuses what safety needs before the module sees
+    the file. The module is committed (`internal/tileicon/xbin-icon.wasm.gz`,
+    410 KB, the same for every architecture) with its hash; `make
+    icon-check` and `make release` rebuild it from the pinned image and
+    must reproduce it, so a plain build needs neither docker nor Rust.
+  - **A PNG** has its chunks walked and its header held to the rules
+    before Go's decoder sees it; nothing after its end chunk is read.
+  - **Who may read it**: whoever the `/components` listing shows the tile
+    to (`listable`, the one rule for both); anyone else gets the answer of
+    a tile that does not exist, before any file is opened.
+  - **No walk, nothing at boot**: found when asked for (two names in a
+    tile the registry knows), kept in memory (256 icons, 32 MiB; nothing on
+    disk), a tile's state under its code root and save generation — and a
+    save elsewhere in the tile costs a stat of the icon, not a read.
+  - `/components` rows gain `iconImage` (the tag; `icon` was taken by the
+    manifest's glyph name, D194), `/tile-status` gains `icon`, `bx icon
+    <tile>` says what xbind makes of an icon and writes the PNG, so the
+    agent that drew it can look.
+  - `ground=day|night` is in the route, the tag's cache key and the ETag,
+    and is the identity today: room for a design that swaps a colour per
+    theme (the chosen one, D369, swaps nothing).
+  - Rejected: native resvg through `internal/confine` (a sandbox launch per
+    render, and none where isolation is off); a pure-Go rasteriser in
+    process (a hang cannot be cut off); a pool of module instances (state
+    could cross tiles); the module returning PNG bytes; a disk cache
+    (ceph); a render per size (one at 512, the rest area-averaged).
+  - Known: one tile whose author keeps rewriting a slow SVG can hold both
+    render slots (2 s each), delaying other tiles' first draw; drawn icons
+    are unaffected. The compiled module stays resident (about 25 MB) after
+    first use.
