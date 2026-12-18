@@ -276,7 +276,7 @@ async function traceTile(browser) {
       await fr(page, TILE, (f, t, id) => f.setActiveTab(f.tabs.findIndex((x) => x.id === id)), pid);
       const dx = await until(() => fr(page, TILE, (f) => f.agent()?.diagnose), 'xbin Agent\'s status row Diagnose');
       check(dx.text === 'Diagnose' && dx.label === 'Diagnose context', `xbin Agent's tab: "Diagnose" in its status row, named Diagnose context (${JSON.stringify(dx)})`);
-      const btn = page.locator(`${FRAME} bx-agent .status button[data-diagnose]`).first();
+      const btn = page.locator(`${FRAME} bx-agent .status button[data-diagnose]:visible`).first();
       await keep(page, `${FRAME} .pop`, `trace-tile-status-diagnose-${THEME}`);
       await btn.click();
       const c12 = await lastCall(12);
@@ -285,7 +285,7 @@ async function traceTile(browser) {
       const fb = await focused(page);
       check(fb && /diagnose/.test(fb.cls), `Esc: the focus is back on Diagnose (${JSON.stringify(fb)})`);
       // by keyboard: from the message box, back through the row, Enter
-      await page.locator(`${FRAME} bx-chat-composer textarea`).first().focus();
+      await page.locator(`${FRAME} bx-chat-composer textarea:visible`).first().focus(); // (the window's other tabs are there, hidden)
       let reached = false;
       for (let i = 0; i < 40 && !reached; i++) {
         await page.keyboard.press('Shift+Tab');

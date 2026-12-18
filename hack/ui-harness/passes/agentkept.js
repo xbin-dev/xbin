@@ -74,6 +74,18 @@ const surface = (page) => ({
 // toTop(page, move, label): move up until the first message is held and drawn — each page that is drawn
 // loading (held back), its anchor measured before and after it lands. → {steps, loads, drift, reached}
 const seen = { row: null }; // the first loading row seen: its shape (checked once)
+
+// settled(page): the transcript's scroll position has stopped moving (two equal readings 80 ms apart)
+async function settled(page) {
+  const { ag } = surface(page);
+  let last = null;
+  for (let i = 0; i < 40; i++) {
+    const st = await ag((a) => a.window.scrollTop);
+    if (st === last) return;
+    last = st;
+    await sleep(80);
+  }
+}
 async function toTop(page, move, label) {
   const { ag, until } = surface(page);
   let drift = 0, loads = 0, steps = 0, idle = 0;
@@ -91,21 +103,24 @@ async function toTop(page, move, label) {
     }
     idle = 0;
     if (!seen.row) {
-      seen.row = await page.locator(`${FRAME} bx-agent .scroll > [data-loading]`).first().evaluate((el) => ({ text: el.textContent.trim(), busy: el.getAttribute('aria-busy'),
+      seen.row = await page.locator(`${FRAME} bx-agent .scroll:visible > [data-loading]`).first().evaluate((el) => ({ text: el.textContent.trim(), busy: el.getAttribute('aria-busy'),
         bars: el.querySelectorAll('i').length, working: !!el.closest('.bx-working') })).catch(() => null);
       await shotEl(page, `${FRAME} .pop`, 'agent-kept-loading').catch(() => {});
     }
-    await sleep(120); // (a gesture's momentum ends)
-    const at = await ag((a) => { const k = a.firstVisible(); return { k, top: a.topOf(k), first: a.window.firstKey, from: a.window.from }; });
+    await settled(page); // a gesture's momentum ends: the place is the reader's from here
+    const at = await ag((a) => { const k = a.firstVisible(); return { k, top: a.topOf(k), first: a.window.firstKey, from: a.window.from, pending: a.window.loadingOlder }; });
     await until((g) => !g.window.loadingOlder && !g.window.loadingRow, null, `${label}: the page landed`, 15000);
     await until((g, a) => g.window.firstKey !== a.first || g.window.from !== a.from || (g.window.from === 0 && !g.window.hasOlder), at, `${label}: drawn`, 8000).catch(() => {});
-    await sleep(150);
+    await settled(page);
+    if (!at.pending) continue; // it landed while the hand still moved: nothing still to measure against
     const top = await ag((a, k) => a.topOf(k), at.k);
     if (top != null && at.top != null) drift = Math.max(drift, Math.abs(top - at.top));
     loads++;
   }
+  // everything is held: the same hand goes on to the very top, where the first message is in view
+  for (let i = 0; i < 12 && (await ag((a) => a.window.scrollTop)) > 1; i++) { await move(); await sleep(250); }
   const w = await ag((a) => a.window);
-  return { steps, loads, drift, reached: w.from === 0 && !w.hasOlder && !w.truncated && w.seqs && w.seqs[0] === 1, w };
+  return { steps, loads, drift, reached: w.from === 0 && !w.hasOlder && !w.truncated && w.seqs && w.seqs[0] === 1 && w.scrollTop <= 1, w };
 }
 
 async function openWindow(page) {
@@ -157,13 +172,13 @@ async function desk(page, check) {
   check(w.from === 0 && !w.hasOlder && w.seqs && w.seqs[0] === 1, `in steps: the first event is held and drawn (${steps} steps, ${pages} older pages, from seq ${w.seqs && w.seqs[0]})`);
   check(!w.truncated && !w.gapLine, `no "dropped" line at the top (truncated ${w.truncated} ${w.truncatedBy}; "${w.gapLine}")`);
   check(drift <= 1, `the block being read never moved while pages from the kept log landed above it (max drift ${drift.toFixed(2)}px)`);
-  check(/long 100/.test(await page.locator(`${FRAME} bx-agent .scroll`).innerText()), 'the session\'s first message is on screen');
+  check(/long 100/.test(await page.locator(`${FRAME} bx-agent .scroll:visible`).first().innerText()), 'the session\'s first message is on screen');
   await shotEl(page, `${FRAME} .pop`, 'agent-kept-top');
 
   // ---- 3. pages held back: the loading row, nothing moves, by every hand ----
   let release = 0;
   await page.route(/\/term\/sessions\/[^/]+\/events\?before=/, async (r) => { release++; await sleep(HOLD); await r.continue(); });
-  const sc = page.locator(`${FRAME} bx-agent .scroll`).first();
+  const sc = page.locator(`${FRAME} bx-agent .scroll:visible`).first();
   const box = async () => sc.boundingBox();
   const hands = [
     ['the wheel', async () => { const b = await box(); await page.mouse.move(b.x + b.width / 2, b.y + 60); for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -1200); }],
@@ -176,7 +191,7 @@ async function desk(page, check) {
     await until((g) => g.window.atBottom && !g.window.detached && g.window.hasOlder, null, `${hand}: back at the latest`, 15000);
     await sleep(300);
     const r = await toTop(page, move, hand);
-    check(r.reached && !r.w.gapLine, `${hand}: up to the session's first event, no gap line (${r.steps} moves, ${r.loads} pages held back, from seq ${r.w.seqs && r.w.seqs[0]})`);
+    check(r.reached && !r.w.gapLine, `${hand}: up to the session's first event, in view at the top, no gap line (${r.steps} moves, ${r.loads} pages held back, from seq ${r.w.seqs && r.w.seqs[0]}, scrollTop ${r.w.scrollTop})`);
     check(r.loads > 0, `${hand}: pages came held back, drawn loading (${r.loads})`);
     check(r.drift <= 1, `${hand}: nothing moved when a held page landed (max drift ${r.drift.toFixed(2)}px)`);
   }
@@ -203,9 +218,9 @@ async function phone(page, check, sid) {
   await fr(page, TILE, (f, t, id) => f.open({ session: id }), sid);
   await until((g, id) => g.sessionId === id && g.window.rendered > 0 && g.window.atBottom, sid, 'the session on a phone', 30000);
   await sleep(500);
-  await page.route(/\/term\/sessions\/[^/]+\/events\?before=/, async (r) => { await sleep(HOLD); await r.continue(); });
+  await page.route(/\/term\/sessions\/[^/]+\/events\?before=/, async (r) => { await sleep(2 * HOLD); await r.continue(); }); // longer than a drag's momentum
   const cdp = await page.context().newCDPSession(page);
-  const sc = page.locator(`${FRAME} bx-agent .scroll`).first();
+  const sc = page.locator(`${FRAME} bx-agent .scroll:visible`).first();
   // a finger dragged down the transcript, fast (Chromium's touch scrolling, as on a phone; a headless
   // Chromium ignores Input.synthesizeScrollGesture)
   const flick = async () => {
@@ -217,7 +232,7 @@ async function phone(page, check, sid) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
   const r = await toTop(page, flick, 'touch');
-  check(r.reached && !r.w.gapLine, `430 px, touch: up to the session's first event, no gap line (${r.steps} flicks, ${r.loads} pages held back)`);
+  check(r.reached && !r.w.gapLine, `430 px, touch: up to the session's first event, in view at the top, no gap line (${r.steps} flicks, ${r.loads} pages held back, scrollTop ${r.w.scrollTop})`);
   check(r.loads > 0 && r.drift <= 1, `430 px, touch: nothing moved when a held page landed (${r.loads} pages, max drift ${r.drift.toFixed(2)}px)`);
   await shotEl(page, `${FRAME} .pop`, 'agent-kept-phone-top').catch(() => {});
   await page.unroute(/\/term\/sessions\/[^/]+\/events\?before=/);

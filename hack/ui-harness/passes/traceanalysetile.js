@@ -85,7 +85,7 @@ async function traceAnalyseTile(browser) {
     const before = await listed();
 
     // ---- 1. Diagnose context from its tab's status row (in plain sight): the real kit, its requests, its Analyses view ----
-    await page.locator(`${FRAME} bx-agent .status button[data-diagnose]`).first().click();
+    await page.locator(`${FRAME} bx-agent .status button[data-diagnose]:visible`).first().click();
     await page.locator('[data-bx-trace]').waitFor({ timeout: 10000 });
     await until(async () => (await state(page))?.phase === 'ready', 'the debugger ready', 40000)
       .catch(async (e) => { await keep(page, `trace-analyse-tile-stuck-${THEME}`); throw e; });
