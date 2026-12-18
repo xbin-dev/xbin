@@ -84,7 +84,7 @@ export function lineWords(b) {
   return { verb: PERM_VERB[tool.kind] || PERM_VERB.other, what };
 }
 
-const ruleKey = (r) => (r ? `${r.kind || ''}\u0000${r.title || ''}` : '');
+const ruleKey = (r) => (r ? `${r.kind || ''}:${r.title || ''}` : ''); // (an ACP kind holds no ':')
 
 /** ruleWords(rule): what an "always" covers, in words — "every ‘npm test’ (run a command)", "every call to run a command". */
 export function ruleWords(rule) {
