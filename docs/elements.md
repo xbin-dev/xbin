@@ -1153,12 +1153,23 @@ the page). What is on it:
   pane (its tab's right-click, or the arrow at the strip's end); the
   divider drags and takes ← →. The panes' sizes, which pane each view is
   in and the tree are kept per browser (`localStorage`, when the document
-  has one). Under 1000 px the panes stack and the tree folds away.
+  has one). Under 1000 px the panes stack and the tree folds away; the
+  bar between them drags (↑ ↓ on it, a double-click resets) to give the
+  graph more or less of the height, kept per browser too.
   - **Graph** — the trajectory over time: the root run's context, a column
     a call, its height the prompt's tokens stacked by group in the prompt's
-    order (tool definitions and the system prompt at the bottom), the cached
-    prefix a bar at each column's edge (a line when columns are narrower
-    than a few pixels), a compaction a fold where each group's band flows
+    order (tool definitions and the system prompt at the bottom); the
+    **prompt cache** over the whole width of every column, at every zoom
+    (the terms: [frontend-kit.md](/docs/frontend-kit.md) §The prompt
+    cache) — the cached part muted and hatched under a line (the
+    provider's count; no line where it is not known), the new input above
+    it at full colour, a cache miss's span (what could have been cached
+    and was not) in caution stripes of the warn colour, what a cache break
+    made the call send again in stripes of the danger colour, and above
+    the column a mark with its words (● miss 24k, ◆ break 23k, ○ while the
+    two requests are read): a click selects the call — a break's mark the
+    part where it broke, its request opens there — and the hover says the
+    numbers in words; a compaction a fold where each group's band flows
     from the stack before to the stack after (a tight one in the danger
     colour), the window and the compaction budget dashed, a switch of model
     or wire a line through it, the summariser's and the titler's calls
@@ -1167,18 +1178,27 @@ the page). What is on it:
     started (a sub-agent's wait for its person on its row), the turns, the
     tool calls (a loop one bracket: "go test ×4"), the events (an approval
     as long as it waited, holds, retries, errors, caps), a strip of out
-    tokens, latency, cost, cached share or held time, the axis — calls, or
-    time with idle over a minute drawn a minute long and marked — and the
-    minimap. Wide enough, a column is its recipe: every part a segment, in
-    order. Wheel or + − zoom, a drag or the minimap pans, 0 fits, t
+    tokens, latency, cost, cached share, new input or held time, the axis —
+    calls, or time with idle over a minute drawn a minute long and marked —
+    and the minimap. Wide enough, a column is its recipe: every part a
+    segment, in order. Width: wheel or + − zoom, a drag, the minimap or a
+    sideways scroll pans. Height (the token axis's own scale): Taller,
+    Shorter and Fit height beside them, Shift+wheel around the pointer (a
+    plain wheel over the axis too), Shift+↑ Shift+↓, `h` fits, a drag up or
+    down on the axis, a double-click there fits; taller than the view, a
+    drag (or ↑ ↓) pans it and the ticks follow. 0 and Fit fit both ways, t
     switches the axis, l the scale; a click selects, a double-click
-    inspects, a right-click is the menu of what is under the pointer.
+    inspects, a right-click is the menu of what is under the pointer. The
+    legend says each colour and mark (under 700 px behind its button).
   - **Request** — the selected call's request as sent: its head (run,
     purpose, the model and the one that answered, how it ended, the truth
     chip with its drift list, the tokens, cost, attempts and holds; Why?
     and Copy request) and its tabs: **Parts** (the recipe in order, a row a
     part — its kind, where it came from, its first words, tokens, bytes,
-    whether the provider read it from its cache — virtualised; open, its
+    its word for the cache: cached, missed — sent before unchanged, not
+    read from the cache — or new; a boundary row where the cache ends,
+    where what the call before sent unchanged ends, and where a break
+    changed the prompt — virtualised; open, its
     text read a range at a time, the analyses' citations, the selected range
     and the search's hits marked; select words for Why? or a link to them;
     ↑ ↓ and Enter), **Wire** (the body as sent, read on as it scrolls; the
@@ -1187,7 +1207,10 @@ the page). What is on it:
     call: entered, left, masked to stubs, folded into a summary, replaced by
     a new version of its source — with a line diff — and the tokens of
     each), **Tokens** (by group and the largest parts, estimates scaled to
-    the provider's count; the cached prefix and the first part after it),
+    the provider's count; the prompt cache: cached, new input, what the
+    call before sent unchanged, and the verdict — a break at its part, a
+    miss with its likely cause — saying what is the provider's count and
+    what the kit's estimate),
     **Response** (its text, reasoning and the tool calls it asked for, each
     linked to its result), **Attempts** (each sending of the body, its
     status, timings, holds and error; the parameters).
@@ -1205,7 +1228,11 @@ the page). What is on it:
     detector that failed.
   - **Analyses** — "Summarise this trajectory" and "Ask why" (about the
     selected call, tool call, finding or words) on a chosen model, through
-    the source's `analyse` (a source that does not analyse says so); a
+    the source's `analyse` (a source that does not analyse says so); under
+    "About …", in the form and in a Why's detail, the element itself — a
+    part's words, a message, a tool call and its result, a call's answer —
+    a few lines with Show all ("not kept" when the source does not hold
+    it); a failed one says why once, in its detail, with Ask again; a
     finished overview's phases as a graph (each selects its calls), its
     decisions and problems; an answer's claims; every citation a link that
     shows the cited words in the request and the prompts — verified, moved,
@@ -1216,7 +1243,8 @@ the page). What is on it:
 Keys (`?` lists them): ← → the call before or after in its run (Alt: any
 run), Shift+← → or PageUp/PageDown the turn, `[` `]` the compaction, `n`
 `N` the finding, Home End, Enter the request; `g` `p` `i` `f` `a` the
-views; `/` search; Escape closes a menu. The debugger keeps the keyboard:
+views; `/` search; the graph's + − 0 t l, Shift+↑ Shift+↓ and `h`;
+Escape closes a menu. The debugger keeps the keyboard:
 a view that cannot take the focus leaves it on the frame.
 
 The selection is one ref (`call:12`, `part:<hash>`, `tool:<id>`,

@@ -524,6 +524,12 @@ A call's tokens (sdk/llm Usage: `in` includes `cached`, `out` includes `reasonin
 | `reasoning` | `int` | x | x | x | – | reasoning tokens |
 <!-- /generated:shape Usage -->
 
+The kit reads these counts as the prompt cache's terms — cached, new
+input (`in − cached`), what could have been cached, a cache break, a
+cache miss — in [frontend-kit.md](/docs/frontend-kit.md) §The prompt
+cache: the counts are exact; what could have been cached is the kit's
+estimate from two recipes.
+
 <!-- generated:shape Attempt (node hack/trace-docs.mjs --write) -->
 #### `Attempt`
 
