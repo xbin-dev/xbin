@@ -42,7 +42,7 @@ export function mount(el, api) {
   const I = {
     api, n: 0, call: null, err: null, tab: 'parts', drift: false, t0: 0, openMs: null, att: null, attTop: [],
     wire: { client: null, upstream: null, pretty: false }, diff: { vs: 0, res: null, ms: 0, err: '', open: new Set(), auto: true },
-    paint, setDiff, goPart, label, copyBody, moreBody, toggleVersion,
+    paint, setDiff, goPart, label, copyBody, bodyText, moreBody, toggleVersion,
   };
   const copy = (t) => { if (api.ctx?.copy) api.ctx.copy(t); else navigator.clipboard?.writeText(t).catch(() => {}); };
 
@@ -106,10 +106,15 @@ export function mount(el, api) {
     paint();
   }
   async function copyBody(w) {
+    const t = await bodyText(w).catch(() => null); // (a failed read says so in the tab)
+    if (t !== null) copy(t);
+  }
+  /** bodyText(w): the whole body as sent (read on to its end), or null when a read failed */
+  async function bodyText(w) {
     const b = I.wire[w];
     const n = I.n;
-    while (b && b.end < b.total && I.n === n) { await moreBody(w); if (b.err) return; }
-    if (b) copy(b.text);
+    while (b && b.end < b.total && I.n === n) { await moreBody(w); if (b.err) throw new Error(b.err); }
+    return b ? b.text : null;
   }
 
   // ---- diff ----

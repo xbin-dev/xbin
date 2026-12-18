@@ -9,7 +9,7 @@
  */
 import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { GROUP_TOKENS } from './css.js';
-import { markedText, marksOf, selectionIn } from './text.js';
+import { markedText, marksOf, selectionIn, prettyBtn } from './text.js';
 import { groupOf } from '../model/index.js';
 import { attribute } from '../model/attribution.js';
 import { tok, bytes, kindWords, GROUP_WORDS, provWords } from '../words.js';
@@ -214,6 +214,7 @@ export class PartsTab {
             ${m && m.units > lim ? html`<button class="ib" @click=${() => this.showAll(e.h, m.units)}>Show all ${m.units.toLocaleString('en-US')} units</button>` : nothing}
             <button class="ib" @click=${() => { api.dbg.cur = call.n; api.select(`part:${e.h}`); }}>Select part</button>
             <button class="ib" @click=${() => this.copyPart(e.h)}>Copy text</button>
+            ${m?.enc === 'b64' ? nothing : prettyBtn(api, () => api.parts.more(e.h, Infinity), `${kindWords(e.kind)}${m ? `: ${api.provLabel(m)}` : ''}`)}
             ${m && api.provOpen(m) ? html`<button class="ib" @click=${() => api.provOpen(m)()}>Open ${m.source?.kind === 'file' ? 'the file' : 'its source'}</button>` : nothing}
             ${m ? html`<span class="m">in ${m.uses} calls (${m.first}–${m.last})${m.versionOf ? ', a new version of an earlier part' : ''}${m.truth && m.truth !== 'exact' ? `, ${m.truth}` : ''}</span>` : nothing}
           </div></div>` : nothing}

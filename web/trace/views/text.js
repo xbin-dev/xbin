@@ -3,10 +3,30 @@
  * what points at them marked — a citation of an analysis (verified, or
  * not: rejected), the range selected (a deep link's, a sentence asked
  * about), the search's hits — and a person's selection read back as a
- * range of the part's text (UTF-16 units), for "Why?".
+ * range of the part's text (UTF-16 units), for "Why?". And "Show Pretty"
+ * on a block of it (D364): the chat kit's viewer, /vendor/chat/pretty.js.
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
+import { openPretty, PRETTY_WORDS } from '/vendor/chat/pretty.js';
 import { findText } from '../model/search.js';
+
+/** The host's copy, for the pop-up's Copy (the kit's own when the host has none). */
+const copyOf = (api) => (api?.ctx?.copy ? (t) => api.ctx.copy(t) : undefined);
+
+/**
+ * prettyBtn(api, get, title, label): the "Show Pretty" button of a block — get() the
+ * value or text (or a Promise of it: a part read whole), title the pop-up's.
+ */
+export function prettyBtn(api, get, title, label = '') {
+  return html`<button class="ib" data-pretty title=${label ? `${label}: ${PRETTY_WORDS.buttonTitle}` : PRETTY_WORDS.buttonTitle} aria-label=${label ? `${PRETTY_WORDS.button}: ${label}` : nothing}
+    @click=${(ev) => openPretty(get, { title, from: ev.currentTarget, copy: copyOf(api) })}>${PRETTY_WORDS.button}</button>`;
+}
+
+/** diffSides(api, a, b): Show Pretty on each side of a version diff — the earlier version and this one. */
+export function diffSides(api, a, b) {
+  return html`<div class="vl" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0"><span class="m">The earlier version</span>${prettyBtn(api, () => api.parts.more(a, Infinity), 'The earlier version', 'the earlier version')}
+    <span class="m">This version</span>${prettyBtn(api, () => api.parts.more(b, Infinity), 'This version', 'this version')}</div>`;
+}
 
 /**
  * Marks on a text, as one sorted list of non-overlapping spans.
