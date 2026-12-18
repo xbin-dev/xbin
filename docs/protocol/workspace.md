@@ -293,6 +293,9 @@ of the line: the page that pressed Apply acts once Apply answered.
 
 On a PUT, per line, oldest first, for the body's screen of the line's id:
 
+0. a write with no writer id and no session of a person's (a script, `bx`
+   with a token) is a tool's deliberate write, never a client that is
+   behind the layout: it is treated as one that has seen the line;
 1. the client has seen the line → the body stands (a body without the
    screen: the person closed it; the line is forgotten);
 2. it has not, and the body lacks the screen: the line made it → it is

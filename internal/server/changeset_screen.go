@@ -85,6 +85,13 @@ func (s *Server) screenCallOut(ctx context.Context, approver auth.Principal, a p
 		}
 		return http.StatusOK, "", out
 	}
+	// a shared screen's line is its route's call and no other: what names a
+	// person's own layout (ownCall: PUT /prefs/layout, the audit's name for
+	// xbind's own write) must never be sent — as a call it would replace
+	// their whole layout with its body
+	if pv.Call.Method != http.MethodPut || pv.Call.Path != "/screens/org" && pv.Call.Path != "/screens/default" {
+		return http.StatusInternalServerError, "this screen line names no route of a shared screen: nothing was applied", nil
+	}
 	status, msg, out := s.adminCallOut(ctx, approver, pv.Call)
 	switch {
 	case status == http.StatusConflict:
