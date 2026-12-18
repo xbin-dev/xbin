@@ -442,3 +442,40 @@ func TestHoldFollowsWork(t *testing.T) {
 	waitStatus(t, db, id, statusIdle)
 	waitFor(t, "the hold to be released", func() bool { return open.Load() == 0 })
 }
+
+// A row its pass consumed before anyone waited — the pass ran first, as on
+// a loaded machine — is delivered to the wait at once: before, the waiter
+// listened for a consume that had happened and sat out its whole bound
+// (POST /compact answered 202 "queued" for a compaction already done).
+func TestWaitDeliveredAfterTheConsume(t *testing.T) {
+	db := newTestDB(t)
+	ag := newTestAgent(t, db)
+	id := newRun(t, ag, Config{}, "hi")
+	waitStatus(t, db, id, statusIdle)
+	iid, _, err := db.enqueue(id, inboxCompact, inboxBody{}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.consume(iid, 0) // (or its pass did: either way, before the wait)
+	if !ag.eng.waitDelivered(iid, engineDrain) {
+		t.Fatal("a row consumed before the wait: not delivered")
+	}
+	ag.eng.mu.Lock()
+	left := len(ag.eng.delivery)
+	ag.eng.mu.Unlock()
+	if left != 0 {
+		t.Fatalf("%d waiters left behind", left)
+	}
+	// one never consumed: its wait ends with its bound, and leaves nothing
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if ag.eng.waitConsumed(ctx, iid+1000) {
+		t.Fatal("a row never consumed: delivered")
+	}
+	ag.eng.mu.Lock()
+	left = len(ag.eng.delivery)
+	ag.eng.mu.Unlock()
+	if left != 0 {
+		t.Fatalf("%d waiters left behind a wait that ended", left)
+	}
+}

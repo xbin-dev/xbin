@@ -471,6 +471,7 @@ func settleLoop(ctx context.Context, e *Engine) {
 		return
 	}
 	settleRecover(ctx, e)
+	e.settleLookedOnce.Do(func() { close(e.settleLooked) })
 	for {
 		select {
 		case <-ctx.Done():
