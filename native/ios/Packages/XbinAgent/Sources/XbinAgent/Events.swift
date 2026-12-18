@@ -77,7 +77,8 @@ public enum AgentEventPayload: Sendable, Hashable {
     case filesChanged(FilesChanged)
     case turnEnd(TurnEnd)
     case status(StatusUpdate)
-    case gap(before: UInt64)
+    /// `by`: why the events before it are not there (a page's `truncatedBy`), "" a gap inside the log.
+    case gap(before: UInt64, by: String)
     case queue(QueueUpdate)
     /// xbin's, not the agent's (D345): a sub-agent of this session moved.
     case subagent(SubagentInfo)
@@ -102,7 +103,7 @@ public enum AgentEventPayload: Sendable, Hashable {
         case .filesChanged: self = .filesChanged(FilesChanged(json: d))
         case .turnEnd: self = .turnEnd(TurnEnd(json: d))
         case .status: self = .status(StatusUpdate(json: d))
-        case .gap: self = .gap(before: d["before"]?.uint64 ?? 0)
+        case .gap: self = .gap(before: d["before"]?.uint64 ?? d["from"]?.uint64.map { $0 > 0 ? $0 - 1 : 0 } ?? 0, by: d["by"]?.string ?? "")
         case .queue: self = .queue(QueueUpdate(json: d))
         case .subagent: self = (d["id"]?.string ?? "").isEmpty ? .unknown(type: type, data: d) : .subagent(SubagentInfo(json: d))
         case .notice: self = .notice(NoticeLine(id: "", text: d["text"]?.string ?? "", info: d["info"]?.bool == true))
@@ -139,5 +140,16 @@ public struct SessionHubEvent: Sendable, Hashable {
         user = d["user"]?.string ?? ""
         component = json["component"]?.string ?? ""
         event = ev
+    }
+}
+
+extension AgentEvent {
+    /// Where a `gap` sits: right after `before` (a follow stream's); a page's
+    /// `{from, to}` (the kept log lacks those events, D371; its seq is
+    /// `from`) right before `from`; else `fallback`.
+    func gapBefore(or fallback: UInt64) -> UInt64 {
+        if let b = data["before"]?.uint64 { return b }
+        if let f = data["from"]?.uint64 ?? (seq > 0 ? seq : nil) { return f > 0 ? f - 1 : 0 }
+        return fallback
     }
 }

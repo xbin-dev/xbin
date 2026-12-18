@@ -30182,5 +30182,13 @@
     "error": null
    }
   ]
+ },
+ "keptWords": {
+  "ring": "… earlier events dropped (log limit)",
+  "cap": "… earlier messages are not kept: this conversation passed its 64 MiB limit",
+  "reader": "… earlier messages are kept for this session’s person alone",
+  "disk": "… earlier messages are not kept: the disk refused them",
+  "loading": "loading earlier messages…",
+  "gap": "… earlier events dropped (log limit)"
  }
 }
