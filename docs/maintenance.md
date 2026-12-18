@@ -1951,7 +1951,11 @@ wall clock. A row's grade is `pass`, `partial` (a "should" missed),
 runs only their test; `hack/wsagent-real-run.sh --rehearse [--scenarios …]
 [--port P] [--out DIR]` plays them on the scripted model
 (`hack/fakeopenai` on P+20, its `ws:` scripts carried by what the person
-says) so the plumbing is proven before a real token is spent. 38 runs over
+says) so the plumbing is proven before a real token is spent. 38's
+connector quota is at least 20 M tokens per person and day (a building
+turn passed 3 M on a real model; a turn the run's quota stopped is graded
+as such, not as the model's), and its Apply sends the line kinds the
+chrome shows (`knows`). 38 runs over
 a reflinked copy of the base rootfs whose `bx` is this tree's (set
 `XBIN_ITEST_DIR` on the rootfs's filesystem; default
 `~/.cache/xbin-real-rootfs`). What each run keeps under `--out`:
