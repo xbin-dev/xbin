@@ -121,6 +121,64 @@ func TestHarnessQuestionAheadOfOffset(t *testing.T) {
 	})
 }
 
+// A question the adapter asks before the prompt's writer has recorded the
+// prompt sent — the writer's commit and the consumer's are two goroutines',
+// and on a loaded machine the park came first (here the prompt's stdin
+// POST is answered only after the handoff): the park records it sent, so a
+// handoff right after it takes the turn up and parks on the question.
+// Before, the successor found the prompt "sending" and ended a turn whose
+// agent was asking: "send it again".
+func TestHarnessParkBeforeSentHandoff(t *testing.T) {
+	var held atomic.Bool
+	release := make(chan struct{})
+	ag, mux, box, _ := harnessFixtureWith(t, func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/stdin") {
+				body, _ := io.ReadAll(r.Body)
+				r.Body = io.NopCloser(bytes.NewReader(body))
+				if bytes.Contains(body, []byte(`"session/prompt"`)) && held.CompareAndSwap(false, true) {
+					rec := httptest.NewRecorder()
+					h.ServeHTTP(rec, r) // the adapter has the prompt …
+					<-release           // … and its writer hears so only now
+					for k, v := range rec.Header() {
+						w.Header()[k] = v
+					}
+					w.WriteHeader(rec.Code)
+					_, _ = w.Write(rec.Body.Bytes())
+					return
+				}
+			}
+			h.ServeHTTP(w, r)
+		})
+	}, false)
+	var once atomic.Bool
+	letGo := func() {
+		if once.CompareAndSwap(false, true) {
+			close(release)
+		}
+	}
+	t.Cleanup(letGo) // (before the fixture's own cleanups: they run last)
+	run := askHarness(t, mux, box, "ask")
+	parkOf(t, ag, run.ID, "question")
+	if hs, _ := ag.db.harnessSession(run.ID); hs == nil || hs.PromptState != "sent" || hs.PromptRPC == "" || !held.Load() {
+		t.Errorf("parked on the question with the prompt's POST unanswered: %+v", hs)
+	}
+	handOff(t, ag, run.ID)
+	successor(t, ag)
+	p := parkOf(t, ag, run.ID, "question")
+	letGo()
+	if _, _, err := ag.queue(run.ID, inboxHAnswer, inboxBody{Park: p.Park, Action: "accept", Sender: "alice",
+		Content: json.RawMessage(`{"question_0":"Postgres"}`)}, ""); err != nil {
+		t.Fatal(err)
+	}
+	hwait(t, "the answer", func() bool {
+		return turnOver(ag, run.ID)() && strings.Contains(fullText(ag.db, run.ID), `answers: {"question_0":"Postgres"}`)
+	})
+	if got := fullText(ag.db, run.ID); strings.Contains(got, "send it again") {
+		t.Fatalf("the handoff ended the turn:\n%s", got)
+	}
+}
+
 // stdinBusy answers the exec's stdin POSTs 503 while busy (a command that
 // isn't reading).
 func stdinBusy(busy *atomic.Bool) func(http.Handler) http.Handler {
