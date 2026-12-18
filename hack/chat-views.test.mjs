@@ -105,7 +105,7 @@ test('every kind of the model has a view, and the kit says its revision', () => 
   assert.match(src('chat/rev.js'), /\n \* {3}5 {2}a plan in the host's words/);
   assert.match(src('chat/rev.js'), /\n \* {3}6 {2}xbin's own slash commands/);
   assert.match(src('chat/rev.js'), /\n \* {3}8 {2}the context debugger's entries/);
-  assert.match(src('chat/rev.js'), /\n \* {3}9 {2}several permission requests that wait at once as one approval/);
+  assert.match(src('chat/rev.js'), /\n \* {2}10 {2}several permission requests that wait at once as one approval/);
 });
 
 test('revision 8: the context debugger\'s entries are drawn only for a host that sets ChatCtx.diagnose', () => {
