@@ -5,6 +5,7 @@
 // (lit escapes it): a tile's partitionNote and paths are the tiles' own
 // words.
 import { html, nothing } from '/vendor/lit-all.min.js';
+import '/vendor/bx-tile-icon.js'; // a card's tile named with its icon (D369)
 import {
   modeName, switchDeletes, deletesNothing, switchLabel, wipedText, decisions, whoDecides, plural,
   resetConfirm, rowState, usageText, mailText, credentialText, credentialAsk, edgesInto, ledgerTotals, ledgerKind, timeText,
@@ -100,7 +101,7 @@ function decisionCard(host, t) {
   const none = deletesNothing(t.from, t.to), dry = st.dry ?? {};
   const state = t.declined ? html`<span class="chip">kept ${modeName(t.from)}</span>` : html`<span class="chip warn">paused</span>`;
   return html`<div class="card ${t.declined ? '' : 'attn'}" data-decide=${t.tile}>
-    <div class="head"><h3>${t.tile}</h3>${state}<span class="chip">${modeName(t.from)} → ${modeName(t.to)}</span>
+    <div class="head"><bx-tile-icon tile=${t.tile} size="20"></bx-tile-icon><h3>${t.tile}</h3>${state}<span class="chip">${modeName(t.from)} → ${modeName(t.to)}</span>
       ${t.since ? html`<span class="muted small">asked since ${timeText(t.since)}</span>` : nothing}</div>
     <p>${t.declined
       ? html`A manager kept ${modeName(t.from)}: the tile runs as before. Its code still asks for ${modeName(t.to)}; switching deletes ${switchDeletes(t.from, t.to)}.`
@@ -158,7 +159,7 @@ function partitionCard(host, m, t) {
     ${t.state === 'invalid' ? html`<span class="chip warn">doesn't run: ${t.error || 'invalid partition request'}</span>` : nothing}
     ${row?.running ? html`<span class="chip ok">running</span>` : nothing}`;
   return html`<div class="card ${part ? 'part' : ''}" data-tile=${t.tile}>
-    <div class="head"><h3>${t.tile}</h3>${chips}</div>
+    <div class="head"><bx-tile-icon tile=${t.tile} size="20"></bx-tile-icon><h3>${t.tile}</h3>${chips}</div>
     ${t.state === 'pending' && !t.manage ? html`<p class="muted small">Until a manager decides, it doesn't run. Who decides: ${whoDecides(t.owner)}.</p>` : nothing}
     ${part || row ? ownPartition(host, m, t, row) : nothing}
     ${t.trust && t.from.user ? trustPanel(m, t) : nothing}
