@@ -387,7 +387,10 @@ func TestZeroStateListings(t *testing.T) {
 	// title, icon (D194) and backend (D196) are additive keys every tile may
 	// carry; agent (D228) a tile whose manifest narrows what a person's
 	// workspace agent may do — a new workspace's consoles say "off"
-	for _, k := range strings.Split("path,scope,runtime,hasIndex,template,state,roles,uses,deps,manifestError,owner,chrome,chromeRequested,sandbox,native,origin,title,icon,backend,agent", ",") {
+	// iconImage and iconOwn (D369): every row's picture — the tile's own
+	// icon, or the fallback from its title (its tag changes with xbind's
+	// renderer, so the goldens below drop it)
+	for _, k := range strings.Split("path,scope,runtime,hasIndex,template,state,roles,uses,deps,manifestError,owner,chrome,chromeRequested,sandbox,native,origin,title,icon,backend,agent,iconImage,iconOwn", ",") {
 		allowed[k] = true
 	}
 	for _, k := range strings.Split(zsKeys(t, comps), ",") {
@@ -479,7 +482,7 @@ Date: <date>
 }`
 
 var zsListingGoldens = []zsListing{
-	{path: "/api/xbin/components", as: "the owner", pick: "path",
+	{path: "/api/xbin/components", as: "the owner", pick: "path", drop: []string{"*.iconImage", "*.iconOwn"},
 		want: `[
   {
     "hasIndex": true,
@@ -504,7 +507,7 @@ var zsListingGoldens = []zsListing{
     "path": "notes+ideas"
   }
 ]`},
-	{path: "/api/xbin/components", as: "ana", pick: "path",
+	{path: "/api/xbin/components", as: "ana", pick: "path", drop: []string{"*.iconImage", "*.iconOwn"},
 		want: `[
   {
     "hasIndex": true,
