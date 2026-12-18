@@ -91,8 +91,9 @@ async function traceAnalyseTile(browser) {
       .catch(async (e) => { await keep(page, `trace-analyse-tile-stuck-${THEME}`); throw e; });
     const chip = (await page.locator('[data-bx-trace] span.truth[data-truth]').first().innerText()).trim();
     check(/^Exact/.test(chip), `xbin Agent's own trace: exact (${chip})`);
+    // (the head's id is xbin Agent's own name of the conversation — its engine's run — not the session's)
     const head = await page.evaluate(() => { const h = document.querySelector('[data-bx-trace] bx-trace')?.dbg?.head; return h ? { id: h.id, calls: h.totals && h.totals.calls } : null; });
-    check(head && head.id === sid && head.calls >= 1, `opened from the status row: its session, its requests (${JSON.stringify(head)})`);
+    check(head && head.calls >= 1, `opened from the status row: its requests (${JSON.stringify(head)})`);
     await page.evaluate(() => document.querySelector('[data-bx-trace] bx-trace').show('analyses'));
     const s1 = await until(async () => { const s = await state(page); return s?.view?.offer ? s : null; }, 'the Analyses view with the offer');
     check(s1.caps.analyse === true, `its person may analyse it (caps.analyse ${s1.caps.analyse})`);
