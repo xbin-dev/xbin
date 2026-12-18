@@ -123,6 +123,20 @@ final class XbinSigninSwitchTests: XCTestCase {
         XCTAssertTrue(any(e, "agent-switch-add").waitForExistence(timeout: 15), "the menu", file: file, line: line)
     }
 
+    /// The menu is as big as what it holds — no empty box under its actions — and sits under the anchor,
+    /// clear of the top bar (a popover the system put beside the anchor covered Home, 2026-12-18).
+    @MainActor private func fits(_ e: E2E, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        let menu = e.app.scrollViews["agent-switch-menu"], actions = any(e, "agent-switch-list"), a = anchor(e)
+        XCTAssertTrue(menu.waitForExistence(timeout: 10), "the menu's scroll view", file: file, line: line)
+        e.settled(menu)
+        let (m, l, an) = (menu.frame, actions.frame, a.frame)
+        print("xbin-e2e fit \(what): menu \(m) actions \(l) anchor \(an)")
+        let under = m.maxY - l.maxY
+        if under < 0 || under > 64 || m.minY < an.maxY - 1 { e.shot("fit-\(what.replacingOccurrences(of: " ", with: "-"))") }
+        XCTAssertTrue(under >= 0 && under <= 64, "\(what): as tall as its content (\(under) pt under the actions: menu \(m), actions \(l))", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(m.minY, an.maxY - 1, "\(what): under the anchor, not over the top bar (menu \(m), anchor \(an))", file: file, line: line)
+    }
+
     @MainActor private func choose(_ e: E2E, _ use: String, file: StaticString = #filePath, line: UInt = #line) {
         let r = row(e, use)
         XCTAssertTrue(r.waitForExistence(timeout: 15) && r.isEnabled, "the row \(use), choosable", file: file, line: line)
@@ -152,6 +166,9 @@ final class XbinSigninSwitchTests: XCTestCase {
         XCTAssertTrue(any(e, "agent-switch-list").exists, "Sign-ins…")
         for r in [personal, work, home, models] { XCTAssertFalse(r.label.contains("·"), "no middle dot: \(r.label)") }
         XCTAssertFalse(any(e, "agent-switch-fresh").exists, "the conversation resumes: nothing said of a new one")
+        fits(e, "the menu")
+        // as wide as its rows need: the longest first line on one line, as short a row as Work's
+        XCTAssertLessThanOrEqual(models.frame.height, work.frame.height + 2, "the workspace's models on one line: \(models.frame), Work \(work.frame)")
         e.shot("switch-01-menu")
 
         // Add a sign-in…: the add sheet for this coding agent; one saved meanwhile is a row once it closes
@@ -199,6 +216,7 @@ final class XbinSigninSwitchTests: XCTestCase {
         let e = try E2E(self)
         let w = try await world(e)
         let s = e.server
+        e.app.launchArguments += ["-XbinAppearance", "dark"] // the menu, the waiting line and the question in the dark
         e.launch()
         e.ensureWorkspace()
         open(e, w.first)
@@ -208,6 +226,7 @@ final class XbinSigninSwitchTests: XCTestCase {
         await e.eventually("the turn waits for a permission", timeout: 30) { try await Self.state(s, w.first).pids.count == 1 }
         openMenu(e)
         XCTAssertTrue(any(e, "agent-switch-busy").exists && any(e, "agent-switch-leave").exists, "the menu says the switch waits, and that leaving cancels it")
+        fits(e, "the busy menu")
         e.shot("switch-05-menu-busy")
         choose(e, w.work)
         let pending = any(e, "agent-switch-pending")
@@ -238,6 +257,9 @@ final class XbinSigninSwitchTests: XCTestCase {
         openMenu(e)
         choose(e, w.personal)
         XCTAssertTrue(pending.waitForExistence(timeout: 10) && pending.label == "Switches to Personal when this turn ends", pending.label)
+        // where the words wrap (a phone), the actions stay on their first line, not centred on the pair
+        let cancel = any(e, "agent-switch-cancel")
+        XCTAssertLessThanOrEqual(abs(cancel.frame.minY - pending.frame.minY), 4, "the actions on the words' first line: \(cancel.frame) \(pending.frame)")
         any(e, "agent-switch-now").tap()
         let alert = e.app.alerts["Stop the turn and switch to Personal?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 10), "asked first")
@@ -300,6 +322,7 @@ final class XbinSigninSwitchTests: XCTestCase {
         let words = any(e, "agent-switch-trust-web")
         XCTAssertTrue(words.waitForExistence(timeout: 10) && words.label.hasPrefix("Whether you trust this tile's source is answered on the web"), words.label)
         XCTAssertTrue(any(e, "agent-switch-open-web").exists, "Open on the web")
+        fits(e, "the menu with the trust line")
         e.shot("switch-09-trust")
         XCTAssertTrue(anchorSays(e, "Workspace models", 2), "nothing switched, nothing trusted")
     }
@@ -324,6 +347,7 @@ final class XbinSigninSwitchTests: XCTestCase {
         let row = row(e, old)
         XCTAssertTrue(row.exists && !row.isEnabled, "shown, not choosable")
         XCTAssertTrue(row.label.contains("refused: sign in again") && row.label.contains("refused it when a session last used it"), row.label)
+        fits(e, "the menu with a refused row")
         e.shot("switch-10-refused")
         row.tap()
         XCTAssertTrue(anchorSays(e, "Personal", 3) && !any(e, "agent-switch-pending").exists, "a tap does nothing")
@@ -356,7 +380,7 @@ final class XbinSigninSwitchTests: XCTestCase {
         XCTAssertFalse(anchor(e).exists, "no menu")
         plain.tap()
         let reason = any(e, "agent-switch-fixed-why")
-        XCTAssertTrue(reason.waitForExistence(timeout: 10) && reason.label.hasPrefix("a sub-agent runs on what your sub-agent setting gives it"), reason.label)
+        XCTAssertTrue(reason.waitForExistence(timeout: 10) && reason.label.hasPrefix("A sub-agent runs on what your sub-agent setting gives it"), reason.label)
         e.shot("switch-11-subagent")
     }
 

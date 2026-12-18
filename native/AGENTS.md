@@ -1896,8 +1896,12 @@ The app's half of the web's You → Coding agents and You → Sign-ins:
   anchor, a new conversation's question, the web tab's link) and
   `SigninSwitch` (`GET /agent/signins?session=` → `switch`).
 - **`App/Agent/AgentSigninSwitch.swift`** — the anchor at the head of the
-  usage header's row (`AgentUsageHeader`'s `signin`), the menu (a popover;
-  a sheet on iPhone), the line of a switch that waits for the turn's end
+  usage header's row (`AgentUsageHeader`'s `signin`), the menu (a popover
+  under the anchor, clear of the top bar; a sheet on iPhone) as big as what
+  it holds — `MenuFit`, measured where it is drawn: the popover as wide as
+  its rows' first lines (300–520 pt) and as tall as its content (to 560 pt,
+  then it scrolls), the sheet's one detent its content's height — the line
+  of a switch that waits for the turn's end
   (held in `AgentSigninSwitchModel`, dropped when the screen goes), the
   restart through `AgentScreenModel.restart(signin:)`. No menu where the
   read is refused or fails, or the answer has no `switch`.
@@ -1907,7 +1911,9 @@ The app's half of the web's You → Coding agents and You → Sign-ins:
   refused sign-in) needs a fake that refuses: `XBIN_E2E_FAKE_ARGS=
   "--require-login"` (it skips otherwise); test03 forces "a new
   conversation" with `-XbinSwitchConversationNew YES` (the fake always
-  reopens). App log lines (DEBUG): `xbin-switch` — counts and statuses.
+  reopens); test02 runs dark. Each menu shot first checks the fit (`fits`:
+  little under the actions, nothing over the anchor). App log lines (DEBUG):
+  `xbin-switch` — counts, statuses and the menu's measured sizes.
 
 ### xbin Agent, the turn hold, sub-agents, Copy as Markdown (D342, D344, D345)
 
