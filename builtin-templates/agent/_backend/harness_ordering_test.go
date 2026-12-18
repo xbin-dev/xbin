@@ -84,14 +84,26 @@ func TestHarnessQuestionAheadOfOffset(t *testing.T) {
 				break
 			}
 		}
-		if at < 1 || cs[at-1].pp != "" || cs[at-1].promptState != "sent" || !strings.Contains(cs[at].snapshot, `"elicitations"`) {
-			t.Fatalf("no commit before the park (at %d of %d)", at, len(cs))
+		// the prompt's "sent" is committed by the stdin writer, the adapter's
+		// frames by the consumer — two goroutines, in either order: on a
+		// loaded machine the question was parked before "sent" (the commit
+		// before the park still "sending"). The prompt as "sent" recorded it
+		// is the same either way (its request id and turn).
+		sent := -1
+		for i, c := range cs {
+			if c.promptState == "sent" {
+				sent = i
+				break
+			}
+		}
+		if at < 1 || sent < 0 || cs[at-1].pp != "" || !strings.Contains(cs[at].snapshot, `"elicitations"`) {
+			t.Fatalf("no commit before the park (at %d of %d, sent at %d)", at, len(cs), sent)
 		}
 		// the handoff right after the commit before the park, its snapshot
-		// already holding the question
-		c := cs[at-1]
+		// already holding the question, the prompt on the wire
+		c, sp := cs[at-1], cs[sent]
 		if _, err := ag.db.q.Exec(`UPDATE harness_sessions SET read_off=?, err_off=?, snapshot=?, prompt_state=?, draft=?, prompt_rpc=?,
-			turn=?, queue=? WHERE run_id=?`, c.readOff, c.errOff, cs[at].snapshot, c.promptState, c.draft, c.rpc, c.turn, c.queue, run.ID); err != nil {
+			turn=?, queue=? WHERE run_id=?`, c.readOff, c.errOff, cs[at].snapshot, sp.promptState, c.draft, sp.rpc, sp.turn, c.queue, run.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := ag.db.q.Exec(`UPDATE runs SET status=?, pending=? WHERE id=?`, c.status, c.pp, run.ID); err != nil {

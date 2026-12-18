@@ -120,7 +120,9 @@ func TestWaitAnyThenNotice(t *testing.T) {
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
 	f := fakeOf(ag)
-	f.on(taskIs("quick"), say("QUICK"))
+	// quick answers once the parent waits: done before its wait (a loaded
+	// machine), its answer came as a notice and the wait was never made
+	f.on(taskIs("quick"), say("QUICK")).block("quick")
 	f.on(taskIs("slow"), say("SLOW")).block("slow")
 	f.on(lastUser("go"), callTools(
 		tc("a", "subagent_spawn", `{"task":"quick","wait":false}`), tc("b", "subagent_spawn", `{"task":"slow","wait":false}`))).once()
@@ -135,6 +137,8 @@ func TestWaitAnyThenNotice(t *testing.T) {
 	f.on(lastIs("tool", "QUICK"), say("one is back"))
 	f.on(lastUser("[subagent results"), say("the other too"))
 	id := newRun(t, ag, Config{Subagents: true}, "go")
+	waitStatus(t, db, id, statusAwait)
+	f.release("quick")
 	waitFor(t, "the wait to resolve", func() bool { return strings.Contains(fullText(db, id), "one is back") })
 	got := fullText(db, id)
 	if !strings.Contains(got, "QUICK") || strings.Contains(got, "SLOW") {

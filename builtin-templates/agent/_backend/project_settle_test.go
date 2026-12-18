@@ -360,6 +360,14 @@ func TestSettleByPerson(t *testing.T) {
 func TestSettleLegacyStuckTask(t *testing.T) {
 	fx := newCoordFix(t)
 	d := fx.ag.db
+	// the takeover's own first look ran beside the planting below and,
+	// on a loaded machine, after part of it: it settled the task before
+	// the "before" check. Planted after it, the look below is the first.
+	select {
+	case <-fx.ag.eng.settleLooked:
+	case <-time.After(engineDrain):
+		t.Fatal("the settle loop's first look never ended")
+	}
 	fx.p, _ = d.getProject(fx.p.ID) // as stored (its state filled)
 	coord := fx.coordinator(t, asAlice, fx.p.ID)
 	k, run := fx.addTask(t, fx.p, 1, "alice")
