@@ -162,8 +162,9 @@ func (m *Manager) sweepKept(dir string, names map[string]bool) {
 // entry, once saved, would be p's to read (historyPath, the history
 // routes' scope): the person's own scope, a partition's session by the
 // person whose partition it is now and never view-as, never view-as of a
-// session on their saved sign-in, a session's own token only one of its
-// own kind of home, a tile they may still open a terminal on.
+// session on their saved sign-in or one whose home is kept encrypted for
+// them, a session's own token only one of its own kind of home, a tile
+// they may still open a terminal on.
 func (m *Manager) keptReader(p auth.Principal, s *Session) bool {
 	h := HistoryOf(p)
 	if h.Home != s.homeKey || !(p.CanTerminal() || p.Via == "terminal") {
@@ -172,7 +173,7 @@ func (m *Manager) keptReader(p auth.Principal, s *Session) bool {
 	if s.part.key != "" && m.partitionHistoryRoot(h) != filepath.Join(m.Root, "data", "agent-history", partHistoryDir, s.part.key) {
 		return false
 	}
-	if h.ViewAs && s.carriesSignin() {
+	if h.ViewAs && (s.carriesSignin() || s.home.enc != nil) { // the person's alone, as live (viewAsBarred) and as past (historyPath)
 		return false
 	}
 	if f := m.HistoryHomeFilter(p); f != nil && !f(HistoryMeta{Home: s.historyHome()}) {

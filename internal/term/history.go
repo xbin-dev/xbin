@@ -112,6 +112,22 @@ type HistoryMeta struct {
 // that ran on the person's saved sign-in.
 var ErrSigninHistory = errors.New("viewing as someone opens no past session that ran on their saved sign-in")
 
+// ErrEncHomeHistory refuses an admin viewing as a person on a past session
+// whose home was kept encrypted for that person (HistoryMeta.HomeKept: their
+// home, or their home on the tile). Live, viewing as someone opens no such
+// session (viewAsBarred): what it shows is theirs — and its transcript,
+// kept whole beside its entry (agentkept.go), is what it showed.
+var ErrEncHomeHistory = errors.New("viewing as someone opens no past session whose home was kept encrypted for them")
+
+// encKept reports a past session whose home was kept encrypted.
+func encKept(meta HistoryMeta) bool { return strings.HasPrefix(meta.HomeKept, homeKeptEnc) }
+
+// ViewAsBarsHistory reports a refusal of someone viewing as a person on a
+// past session that is the person's alone (the routes answer 403).
+func ViewAsBarsHistory(err error) bool {
+	return errors.Is(err, ErrSigninHistory) || errors.Is(err, ErrEncHomeHistory)
+}
+
 type historyFile struct {
 	Meta   HistoryMeta   `json:"meta"`
 	Events []agent.Event `json:"events"`
@@ -302,7 +318,7 @@ func (m *Manager) ListHistory(h HistoryScope, cwd string, may func(rel string) b
 			if !ok || (may != nil && !may(m.historyTile(meta))) || (d.cwd != "" && meta.Cwd != d.cwd) {
 				continue
 			}
-			if h.ViewAs && meta.Signin {
+			if h.ViewAs && (meta.Signin || encKept(meta)) {
 				meta.Preview = "" // listed, as its live row was; nothing of what was said in it
 			}
 			out = append(out, meta)
@@ -329,6 +345,8 @@ func (m *Manager) historyPath(h HistoryScope, id string) (path string, fromPart 
 					return "", false, ErrNoSession
 				} else if meta.Signin {
 					return "", false, ErrSigninHistory
+				} else if encKept(meta) { // nor one whose home was kept encrypted for them, as live
+					return "", false, ErrEncHomeHistory
 				}
 			}
 			return matches[0], i == 1, nil

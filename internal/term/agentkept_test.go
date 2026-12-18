@@ -136,6 +136,12 @@ func TestAgentKeptLog(t *testing.T) {
 	if m.keptReader(keptCarol, probe(false, "pk")) {
 		t.Fatal("a partition's session: only by the person whose partition it is now")
 	}
+	// one whose home is kept encrypted for her: hers alone, as the live session is (viewAsBarred)
+	encProbe := probe(false, "")
+	encProbe.home.enc = &encLease{}
+	if m.keptReader(viewAs, encProbe) || !m.keptReader(keptCarol, encProbe) {
+		t.Fatal("a session whose home is kept encrypted for her: view-as read its kept log, or she could not")
+	}
 
 	// ended: its history entry pages from the kept log; deleted, it goes
 	m.Kill(id)

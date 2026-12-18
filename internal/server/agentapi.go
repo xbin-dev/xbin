@@ -423,7 +423,7 @@ func (s *Server) apiAgentHistoryEvents(w http.ResponseWriter, r *http.Request) {
 	} else {
 		meta, evs, err = s.Term.ReadHistory(h, r.PathValue("id"))
 	}
-	if errors.Is(err, term.ErrSigninHistory) { // it ran on the person's saved sign-in: theirs alone (D230)
+	if term.ViewAsBarsHistory(err) { // it ran on the person's saved sign-in, or its home was kept encrypted for them: theirs alone (D230)
 		apiErr(w, http.StatusForbidden, err.Error())
 		return
 	}
@@ -451,7 +451,7 @@ func (s *Server) apiAgentHistoryDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	meta, err := s.Term.HistoryMeta(h, r.PathValue("id"))
-	if errors.Is(err, term.ErrSigninHistory) {
+	if term.ViewAsBarsHistory(err) {
 		apiErr(w, http.StatusForbidden, err.Error())
 		return
 	}
