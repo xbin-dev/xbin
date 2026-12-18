@@ -468,11 +468,17 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	if err != nil {
 		return fail(err)
 	}
-	stderr, err := cmd.StderrPipe()
+	// its stderr: a pipe of xbind's own, read from the start on and never
+	// closed by the wait for the process (agentstart.go readStderr)
+	stderr, stderrW, err := os.Pipe()
 	if err != nil {
 		return fail(err)
 	}
-	if err := cmd.Start(); err != nil {
+	cmd.Stderr = stderrW
+	err = cmd.Start()
+	_ = stderrW.Close() // the process has its own: the pipe ends with the last process that holds it
+	if err != nil {
+		_ = stderr.Close()
 		m.sbxFail(o, o.onTile(rel), err)
 		return fail(fmt.Errorf("spawn agent host: %w", err))
 	}
@@ -483,7 +489,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	}
 	st := &agentState{log: agent.NewLog(0, 0), perms: agent.NewPermissions(), provider: prov,
 		ready: make(chan struct{}), done: make(chan struct{}), gone: make(chan struct{}), mode: mode, status: agent.StatusStarting, resumed: resumed,
-		attachDir: attachDir, replay: replayState{on: resumeID != ""}, llm: o.llm, llmChoice: o.llmChoice, exit: newAgentExit(), job: job}
+		attachDir: attachDir, replay: replayState{on: resumeID != ""}, llm: o.llm, llmChoice: o.llmChoice, exit: newAgentExit(stderr), job: job}
 	s := &Session{
 		ID: id, Cwd: rel, tile: o.onTile(rel), Net: o.net, cmd: cmd, kind: KindAgent, agent: st, pgid: postStart == nil, vm: o.vm,
 		NetNote: o.netNote, Label: o.label, Scopes: o.scopes,
@@ -507,7 +513,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		s.cleanup = func() { sandboxCleanup(); rm() }
 	}
 	st.redact = s.redact
-	door := m.openDoor(s, prov) // xbind's MCP server for the agent (agentdoor.go, D343)
+	go st.exit.readStderr(st.logf) // its lines in its log, masked as every line is (agentstart.go)
+	door := m.openDoor(s, prov)    // xbind's MCP server for the agent (agentdoor.go, D343)
 	drv := acp.NewSessionFor(prov, func(h acp.HelloParams) {
 		s.llmHello(m, h)    // who serves its model calls (llmhook.go)
 		s.signinHello(m, h) // what it signs in with (signin.go)
@@ -559,7 +566,7 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 		if err := acp.Encode(stdin, &acp.Message{Method: acp.MXbinSpawn, Params: params}); err != nil {
 			return nil, err
 		}
-		return &agent.Process{Stdin: stdin, Stdout: stdout, Stderr: st.exit.watch(stderr), Kill: s.kill}, nil
+		return &agent.Process{Stdin: stdin, Stdout: stdout, Kill: s.kill}, nil // (its stderr is read already: readStderr)
 	}
 	cfgProv := prov
 	if reach.SessionMeta != nil { // the provider's own _meta with the sandbox's additions (Claude Code's read rule)

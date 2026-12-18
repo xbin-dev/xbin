@@ -33,22 +33,29 @@ import (
 )
 
 // agentExit is how an agent session's process ended, for a start that
-// failed (startFailed).
+// failed (startFailed), and the session's stderr, which xbind reads from
+// the process's start (readStderr).
 type agentExit struct {
 	done    chan struct{} // closed once the process was waited for (waited)
-	drained chan struct{} // closed once its stderr reached its end (watch)
+	drained chan struct{} // closed once its stderr was read to its end (readStderr)
 	err     error         // the wait's answer; read after done
 	oom     atomic.Int64  // OOM kills its leaf saw (noteOOM)
 	once    sync.Once
-	dOnce   sync.Once
+	stderr  *os.File      // the read end of the process's stderr (readStderr)
+	wait    time.Duration // exitWait when the session was made
 }
 
-func newAgentExit() *agentExit {
-	return &agentExit{done: make(chan struct{}), drained: make(chan struct{})}
+func newAgentExit(stderr *os.File) *agentExit {
+	return &agentExit{done: make(chan struct{}), drained: make(chan struct{}), stderr: stderr, wait: exitWait}
 }
 
-// exitWait bounds how long a failed start waits for the process's end and
-// its last output (a var: tests shorten it).
+// exitWait bounds two waits that end at once on every path xbind knows of,
+// so that a broken premise costs seconds, not a session that never goes: a
+// failed start's wait for its process to be waited for (startFailed: an
+// error that says the process went away while it still ran) and a
+// session's wait for its start to be judged (waited). A session's end and
+// its stderr's never wait on it: the stderr ends with the wait for the
+// process (readStderr). A var: tests set it to an hour, to show that.
 var exitWait = 5 * time.Second
 
 // tailBytes bounds what a start's error quotes of the session's log: the
@@ -61,33 +68,112 @@ var exitWait = 5 * time.Second
 // was told a JSONC dump without the file it came from).
 const tailBytes = 600
 
-// watch is the session's stderr as the driver reads it: drained closes at
-// its end — EOF, or the pipe closed by the wait.
-func (x *agentExit) watch(r io.Reader) io.Reader { return &drainWatch{r: r, x: x} }
-
-type drainWatch struct {
-	r io.Reader
-	x *agentExit
-}
-
-func (w *drainWatch) Read(p []byte) (int, error) {
-	n, err := w.r.Read(p)
-	if err != nil {
-		w.x.dOnce.Do(func() { close(w.x.drained) })
+// readStderr reads the session's stderr into its text log, a line at a
+// time, blank lines left out (as the ACP client's own reader did, sdk/acp
+// drainStderr), for as long as the session's process runs. It is xbind's
+// from the process's start, not the driver's from its spawn: a process
+// gone before the driver's first frame reached it (the frame's write
+// fails, the driver never starts) still says what it wrote, and a failed
+// start never waits for a reader that does not exist — it once waited out
+// exitWait for one, then quoted nothing. It reads to the pipe's end (every
+// process holding it gone) or, once the process was waited for (reaped),
+// to what the pipe holds then: all the process wrote is in it, and a
+// process that left the session holding it open (one the kill did not
+// reach) is not waited for. drained closes after its last line, the pipe
+// closed before it.
+func (x *agentExit) readStderr(log func(string)) {
+	f := x.stderr
+	defer close(x.drained)
+	defer f.Close()
+	var line []byte
+	put := func(b []byte) {
+		for _, c := range b {
+			if c != '\n' {
+				line = append(line, c)
+				continue
+			}
+			if s := strings.TrimRight(string(line), "\r"); s != "" {
+				log(s)
+			}
+			line = line[:0]
+		}
 	}
-	return n, err
+	if atStderrRead != nil {
+		atStderrRead(x)
+	}
+	buf := make([]byte, 4096)
+	for {
+		n, err := f.Read(buf)
+		put(buf[:n])
+		if errors.Is(err, os.ErrDeadlineExceeded) { // reaped
+			readHeld(f, buf, put)
+			break
+		}
+		if err != nil {
+			break
+		}
+	}
+	if s := strings.TrimRight(string(line), "\r"); s != "" {
+		log(s)
+	}
 }
 
-// waited records the session's process's end; then, for a session whose
-// start is still being judged, waits (bounded) until the start's error is
-// set, so that the session's end (st.done) never overtakes it: a prompt
-// waiting on both reads why it did not start, not only that it ended.
+// atStderrRead (tests) is told a session's stderr reader is about to read
+// its first bytes.
+var atStderrRead func(*agentExit)
+
+// readHeld hands put what the pipe holds now (TIOCINQ, Linux's FIONREAD)
+// and no more: a process that escaped the session and writes on cannot keep
+// it reading. The pipe is the runtime poller's (a read deadline ended the
+// read before): its reads never block.
+func readHeld(f *os.File, buf []byte, put func([]byte)) {
+	rc, err := f.SyscallConn()
+	if err != nil || f.SetReadDeadline(time.Time{}) != nil {
+		return
+	}
+	_ = rc.Read(func(fd uintptr) bool {
+		held, err := unix.IoctlGetInt(int(fd), unix.TIOCINQ)
+		for err == nil && held > 0 {
+			n, rerr := unix.Read(int(fd), buf[:min(held, len(buf))])
+			if rerr == unix.EINTR {
+				continue
+			}
+			if n <= 0 {
+				break
+			}
+			put(buf[:n])
+			held -= n
+		}
+		return true
+	})
+}
+
+// reaped tells the stderr reader that the process was waited for: a read
+// waiting for more ends at once (a deadline in the past), and the reader
+// takes what the pipe holds and stops (readStderr). On a file with no
+// deadlines (a pipe always has them on Linux) the pipe is closed instead,
+// as the wait used to close it.
+func (x *agentExit) reaped() {
+	if err := x.stderr.SetReadDeadline(time.Unix(1, 0)); errors.Is(err, os.ErrNoDeadline) {
+		_ = x.stderr.Close()
+	}
+}
+
+// waited records the session's process's end — its stderr's reader takes
+// what the pipe holds and stops (reaped) — then, for a session whose start
+// is still being judged, waits (bounded) until the start's error is set,
+// so that the session's end (st.done) never overtakes it: a prompt waiting
+// on both reads why it did not start, not only that it ended.
 func (s *Session) waited(err error) error {
 	st := s.agent
-	st.exit.once.Do(func() { st.exit.err = err; close(st.exit.done) })
+	st.exit.once.Do(func() {
+		st.exit.err = err
+		st.exit.reaped()
+		close(st.exit.done)
+	})
 	select {
 	case <-st.ready:
-	case <-time.After(2 * exitWait):
+	case <-time.After(2 * st.exit.wait):
 	}
 	return err
 }
@@ -104,12 +190,16 @@ func processGone(err error) bool {
 // last: logTail) and an OOM kill —
 // the driver's error kept at the end. Any other error (a refusal, a
 // handshake that timed out with the process alive) is returned as it is.
+// It waits until the process was waited for — the session's end waits for
+// it as soon as the driver has stopped — and for the last line of its
+// stderr, read right after (readStderr); exitWait bounds the two only
+// against an error that says the process went away while it still runs.
 func (s *Session) startFailed(err error) error {
 	st := s.agent
 	if err == nil || st.exit == nil || !processGone(err) {
 		return err
 	}
-	t := time.NewTimer(exitWait)
+	t := time.NewTimer(st.exit.wait)
 	defer t.Stop()
 	select {
 	case <-st.exit.done:
