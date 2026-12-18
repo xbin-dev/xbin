@@ -1877,7 +1877,8 @@ plans/wsagent/ux.md):
   by their immutable URL (memory and Caches), fetched through
   `WorkspaceAuth`. Placed: Home's search and All tiles rows (20 pt), card
   bars (16 pt; a switched-off card's dimmed), a tile's bar (`TileBarTitle`:
-  20 pt beside the name, the plate alone where the bar has no room), the
+  20 pt beside the name, the plate alone where it is narrow; an iPhone's
+  full bar drops the principal item, so a phone's web tile shows none), the
   switcher's Used recently, the inbox's source headings. Debug's
   `-XbinPlateProbe YES` lists what each place drew (`plate-probe`:
   `place:path=ready <px> <day|night>[ dim]`); `XbinTileIconsTests` read it,
