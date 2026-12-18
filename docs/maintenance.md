@@ -77,7 +77,7 @@ installed. `eval "$(hack/dev-setup.sh --env)"` gives your shell the same.
 CI (`.github/workflows/ci.yml`) runs what `make check` and `make
 integration` run, split over parallel GitHub-hosted jobs (below,
 "Integration shards"): the guards (`make guards`), the unit tests in two
-shards, `make tile-check`, `make sidecar-check`, the integration tests in four shards, the VM
+shards, `make tile-check`, `make sidecar-check`, `make icon-check`, the integration tests in four shards, the VM
 suite in a `vm` job with KVM, the split's own guard (`shards`), and the
 native client's Linux half in three jobs: `make swift-test` and `make
 swift-stubcheck` (the app's SwiftUI/UIKit code against SDK stubs) under
@@ -112,7 +112,12 @@ tunnel's iroh sidecar's own checks (`sidecar/xbin-iroh`: `cargo fmt --check`,
 clippy with `-D warnings`, `cargo test` — the header and control lines
 against the wire vectors Go writes, the fd pass, the hook, a loopback round
 trip) in its pinned builder image (docker; `XBIN_IROH_LOCAL=1` uses this
-machine's cargo), and CI runs it as a job of its own; `make website-check` runs the site's
+machine's cargo), and CI runs it as a job of its own; `make icon-check` does
+the same for the tile icon renderer (`sidecar/xbin-icon`, D368: fmt, clippy
+for the host and for wasm32, `cargo test`) and then rebuilds its WebAssembly
+module, failing unless the build is the committed
+`internal/tileicon/xbin-icon.wasm.gz` byte for byte (CI's `icon-check`
+job; below, "The icon renderer's module"); `make website-check` runs the site's
 guard and then every page of xbin.dev in Chromium (`hack/website-check.mjs`,
 Playwright from `PLAYWRIGHT_DIR`; six widths in light, dark and reduced motion:
 console errors, requests that leave the local server, horizontal overflow, layout
@@ -523,6 +528,25 @@ copyleft (GPL, LGPL, AGPL, MPL, EUPL…), and a licence the list doesn't name
 fails until someone reads it and decides. Fix a finding by bumping the crate
 (`cargo update -p <crate>`; `iroh` is pinned `=1.x.y` in `Cargo.toml`), and
 the release builds the new `Cargo.lock` (`--locked`).
+
+**The icon renderer's module.** Tile icons' SVGs are drawn by resvg compiled
+to WebAssembly (`sidecar/xbin-icon`, D368) and run inside xbind by wazero
+(`internal/tileicon`). A `.wasm` is the same file on every architecture, so
+the built module is committed: `internal/tileicon/xbin-icon.wasm.gz`, with
+its sha256 in `xbin-icon.wasm.sha256` beside it (`TestModuleIsPinned`
+checks the embedded one against it; `TestModuleImports` that it imports
+nothing). `make dev`, `go test` and CI's unit jobs need no docker or Rust.
+After a change to the crate (or a resvg bump: `=0.x.y` in `Cargo.toml`, then
+`cargo update -p resvg`), run `make icon-wasm` — `hack/build-xbin-icon.sh`
+rebuilds it in the iroh sidecar's digest-pinned builder with the wasm32
+standard library added, `--locked`, at fixed paths — and commit both files.
+The release runs `hack/build-xbin-icon.sh --deny` (cargo deny over the
+crate, `sidecar/xbin-icon/deny.toml`: the sidecar's rules) and `--verify`,
+which rebuilds the module from scratch and fails unless it is the committed
+one byte for byte; so does CI's `icon-check` job. A build that differs
+without a crate change means the build isn't reproducible any more (a
+different builder image, a path in the output): find why rather than
+recommitting.
 
 ## Embedded assets
 

@@ -166,7 +166,8 @@ JSONC (comments and trailing commas allowed). Everything is optional.
   // (frontend-kit.md §Icons; an unknown one draws nothing). Without them the
   // tile is its path's last segment and a window glyph. They show beside the
   // tile's path, never instead of it; a page may change them while it is
-  // open (xbin.meta, §Dialogs & windows).
+  // open (xbin.meta, §Dialogs & windows). A picture of its own is a file,
+  // not a key: icon.svg or icon.png at the tile's root (§Tile icon).
   "title": "Team mail",
   "icon": "mail",
 
@@ -449,6 +450,55 @@ JSONC (comments and trailing commas allowed). Everything is optional.
 Manifest errors don't take the workspace down: the component keeps serving
 statically, the parse error shows in `bx ls` / `bx doctor` /
 `/api/xbin/components`.
+
+## Tile icon
+
+A tile's own picture is one of two files at the tile's root — there is no
+manifest key:
+
+- **`icon.svg`** — preferred. At most **64 KiB**, a **square `viewBox`**
+  (`viewBox="0 0 24 24"`; width and height, when given, equal), at most
+  4096 elements nested at most 64 deep, UTF-8 text (not gzip'd), no
+  `<!DOCTYPE … [ … ]>` entity declarations.
+- **`icon.png`** — **square, 256 to 1024 pixels a side (make it 512)**,
+  8-bit RGB, RGBA or a palette (not 16-bit, not greyscale, not animated),
+  at most **1 MiB**.
+
+Both there: **`icon.svg` is the icon**, and a broken one is no icon
+whatever the PNG. Anything outside these rules is "no icon", with a
+reason: `bx icon` and the tile's status (`GET /tile-status`) say which
+file and why, and the file is never served.
+
+xbind never hands your file to anyone. It draws the SVG itself — with
+resvg, compiled to WebAssembly and run inside xbind with nothing to reach
+(D368; the renderer is the coordinator's choice, not yet confirmed by the
+owner) — or decodes the PNG, scales the pixels to each served size (16,
+24, 32, 48, 64, 96, 128, 180, 256 and 512 px) and encodes PNGs of its
+own. So in an SVG:
+
+- **text draws nothing** — there are no fonts: convert letters to paths;
+- **nothing outside the file is loaded** — `<image>` (even a `data:` URI),
+  `<use>` of another file, CSS `@import` and fonts draw nothing;
+- **scripts never run** — `<script>`, `on…` handlers and `<foreignObject>`
+  are ignored;
+- a drawing that takes more than 2 seconds or more than 64 MiB to render
+  is cut off: no icon, "its SVG took too long to draw".
+
+**Check it** from the tile's terminal: `bx icon` says which file xbind
+found, whether it is an icon or why not (with the line of an SVG's
+problem, and notes on what draws nothing), and each size; `bx icon --out
+icon-512.png` writes the PNG xbind serves, so you can look at it (`--size
+64`, `--ground night`). It exits 1 when the tile has no usable icon. The
+icon is the one the tile's pages are served from: while live reload is
+paused, the deployed version's ([tile-deployments.md](/docs/tile-deployments.md)).
+
+Clients (the shell, the app) learn of it from `iconImage` on the tile's
+`/components` row and fetch `GET /api/xbin/tile-icon`
+([protocol/tiles.md](/docs/protocol/tiles.md#tile-icons)); the
+manifest's `icon` name stays what is shown where there is no picture. A
+`ground` (day or night) is already part of that route: today both are
+the same picture; a later design may draw one named ink colour of an SVG
+differently on the dark theme. A PNG never changes with the ground.
 
 ## Views
 
