@@ -26,10 +26,20 @@
 //     Apply that doesn't name the kinds is refused. The person's switch off
 //     ("Let my agent see and arrange my screens"): the agent's map has none of
 //     their own screens and says why, and a line on one is refused.
-//   stale — (D363 as revised) a second tab that can't reload saves its stale
-//     layout after the Apply: the screen stays, and shows there once it
-//     reloads; an older shell's D281 race, its requests made in order; the
-//     person's own edits after the Apply stand.
+//   stale — (D363 as revised: who has seen a line is decided by reads) a
+//     second tab held "editing" (a menu open) through the Apply saves its
+//     whole stale layout: the screen the plan made stays, as made, the tab's
+//     own edit stands, and the tab has the screen once it reloads. The
+//     person's own edits after the Apply, in the tab that applied it (which
+//     read the layout after it, with its writer id), stand: the tile the
+//     line added, removed, and the screen it made, closed, stay gone after a
+//     reload — the order forced by waiting for that tab's own save after it
+//     showed the screen. An older shell's D281 race, its requests in its
+//     order (a read without a writer id, the Apply, a read under 5 s later,
+//     its whole stale layout with the plan's new tile opened on the screen
+//     in view): the plan's screen and arrangement survive, the tile is kept.
+//     On the rule before the revision the first two edits came back (the
+//     bug it fixes).
 //
 // Screenshots: out/ws-screens-*.png ($WS_SCREENS_SHOTS: copied there too).
 'use strict';
@@ -86,6 +96,7 @@ async function wsScreens(browser) {
     if (!PART || PART === 'made') await made(browser, check);
     if (!PART || PART === 'org') await org(browser, check);
     if (!PART || PART === 'old') await old(browser, check);
+    if (!PART || PART === 'stale') await stale(browser, check);
   } finally {
     await W.putBackChecked(browser, found, check);
     done();
@@ -317,6 +328,112 @@ async function old(browser, check) {
     check(own(await agent('GET', '/delegate/map')).length >= 1, 'on again: the map has them again');
   } finally {
     await call('PUT', '/agent/prefs', { screens: null }).catch(() => {});
+    await ctx.close();
+  }
+}
+
+// ---- stale: what xbind does to a save made in ignorance of a line (D363 as revised; workspace.md §Screens a plan writes) ----
+const KNOWS = ['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete', 'screen.new', 'screen.layout', 'screen.set', 'notes'];
+const layoutOf = async (call) => (await call('GET', '/prefs/layout')).data || {};
+const leaves = (t) => (!t ? [] : t.leaf !== undefined ? [t.leaf] : [...leaves(t.a), ...leaves(t.b)]);
+// the shell's own save once it has shown the screen its Apply made (agent-follow.js): a step that edits after an Apply
+// waits for it, so the tab's follow-up never races the person's edit (the order forced, not waited out)
+const followed = (page) => page.waitForResponse((r) => r.url().endsWith('/api/xbin/prefs/layout') && r.request().method() === 'PUT', { timeout: 30000 });
+const outOf = async (call, setId, n) => String(((((((await call('GET', `/delegate/changesets/${setId}`)).data || {}).items || [])[n - 1]) || {}).out || {}).screen || '');
+
+async function stale(browser, check) {
+  const { ctx, page, call, agent } = await admin(browser);
+  page.on('dialog', (d) => d.accept()); // (closing a screen with tiles asks first)
+  let B;
+  try {
+    const [a, b, c] = await ownTiles(call, ['sa', 'sb', 'sc']);
+    const home = await K.active(page);
+
+    // ---- 1. a second tab of the person's, held "editing" (a menu open) through the Apply, saves its whole stale layout ----
+    B = await ctx.newPage();
+    await B.goto(`${URL}/`);
+    await B.waitForSelector('bx-shell');
+    await waitFor(B, (t, h) => t.screens.length > 0 && t.activeScreen === h, home, { timeout: 15000, label: 'the second tab is up, on the same screen' });
+    await sh(B, (t) => t.openCanvasMenu({ x: 300, y: 300 }));
+    check(await sh(B, (t) => t.menuOpen), 'the second tab is held: a menu is open there (layout-sync.js: no reload while it is)');
+    const name = `Stale ${stamp}`;
+    const P = await K.propose(agent, 'A screen while another tab edits', [{ kind: 'screen.new', args: { name, layout: { row: [a, b] } }, why: 'w' }]);
+    await K.review(page, P.set.id);
+    const f1 = followed(page);
+    check((await K.apply(page, 'admin')).results === 'applied', 'applied in the first tab');
+    await K.closed(page);
+    const id = (await outOf(call, P.set.id, 1)).replace(/^me\//, '');
+    await waitFor(page, (t, i) => t.activeScreen === i, id, { timeout: 20000, label: 'the first tab shows the screen' });
+    await f1;
+    check(!(await sh(B, (t, i) => t.screens.some((x) => x.id === i), id)) && await sh(B, (t) => t.menuOpen), 'the second tab has not reloaded: the menu still holds it');
+    // its edit (a tile off the screen it shows), saved while the menu holds any reload: its whole layout, without the new screen
+    const gone = await sh(B, (t) => t.openTiles[t.openTiles.length - 1].path);
+    const put = B.waitForResponse((r) => r.url().endsWith('/api/xbin/prefs/layout') && r.request().method() === 'PUT', { timeout: 15000 });
+    await sh(B, (t) => t.setGeom((ts) => ts.slice(0, -1)));
+    const sent = await put;
+    const body = JSON.parse(sent.request().postData() || '{}');
+    check(sent.status() === 200 && !(body.screens || []).some((x) => x.id === id), `the stale save went: its body has no ${name} (${sent.status()})`);
+    let lay = await layoutOf(call);
+    const made = (lay.screens || []).find((x) => x.id === id);
+    const homeNow = (lay.screens || []).find((x) => x.id === home) || { tiles: [] };
+    check(made && made.mode === 'tiled' && JSON.stringify(leaves(made.arrange && made.arrange.tiling)) === JSON.stringify([a, b]) && !homeNow.tiles.some((t) => t.path === gone),
+      `xbind kept the screen the plan made, as it made it, and the second tab's own edit stands (${made && JSON.stringify(leaves(made.arrange && made.arrange.tiling))}; ${gone} off ${home})`);
+    await sh(B, (t) => t.closeMenu());
+    await waitFor(B, (t, i) => t.screens.some((x) => x.id === i), id, { timeout: 20000, label: 'the second tab, its edit over, reloads and has the screen' });
+    check(true, 'the stale tab shows the screen once it reloads (among its tabs)');
+    await K.themes(B, (s) => keep(B, `ws-screens-stale-tab-${s}`));
+    await B.close();
+    B = null;
+
+    // ---- 2. the person's own edits after the Apply stand (in the tab that applied it, which read the layout after it) ----
+    const L = await K.propose(agent, 'Add the third', [{ kind: 'screen.layout', args: { screen: `me/${id}`, layout: { row: [a, b, c] } }, why: 'w' }]);
+    await K.review(page, L.set.id);
+    const f2 = followed(page);
+    check((await K.apply(page, 'admin')).results === 'applied', 'a line adds a tile to the screen in view');
+    const t0 = Date.now();
+    await K.closed(page);
+    await waitFor(page, (t, p) => !!t.query(`.ttile[data-path="${p}"]`), c, { timeout: 20000, label: 'the added tile is drawn' });
+    await f2;
+    await sh(page, (t, p) => t.closeTile(p), c);
+    await sh(page, (t) => t.flushSave());
+    await page.reload();
+    await waitFor(page, (t, i) => t.screens.some((x) => x.id === i), id, { timeout: 15000, label: 'the shell is back' });
+    const kept = await K.screenOf(page, id);
+    check(kept && !kept.tiles.some((t) => t.path === c) && kept.tiles.length === 2, `the tile the line added, removed by the person ${Math.round((Date.now() - t0) / 1000)} s after the Apply, stays gone after a reload (${kept && kept.tiles.map((t) => t.path).join(',')})`);
+    await sh(page, (t, i) => t.setScreen(i), id);
+    await sh(page, (t, i) => t.closeScreen(i), id);
+    await sh(page, (t) => t.flushSave());
+    await page.reload();
+    await waitFor(page, (t) => t.screens.length > 0, null, { timeout: 15000, label: 'the shell is back' });
+    check(!(await K.screenOf(page, id)) && !((await layoutOf(call)).screens || []).some((x) => x.id === id), 'the screen the line made, closed by the person, stays gone after a reload');
+
+    // ---- 3. an older shell's D281 race: no writer id on its reads; it opens the plan's new tile on the screen in view and saves
+    //      its whole layout in the moment of the Apply. Its requests, in its order, each sent as the one before answered ----
+    await page.goto('about:blank'); // (no current shell of the person's is open meanwhile)
+    const n = `apps/wss-race-${stamp}`, race = `Race ${stamp}`;
+    const P2 = await K.propose(agent, 'A tile and its screen', [
+      { kind: 'tile.create', args: { template: 'starter', path: n }, why: 'w' },
+      { kind: 'screen.new', args: { name: race, layout: { col: [n, a] } }, why: 'w' }]);
+    const L0 = await layoutOf(call); // the older shell's read (no X-Prefs-Writer)
+    const ap = await call('POST', `/delegate/changesets/${P2.set.id}/approve`, { items: [1, 2], knows: KNOWS });
+    check(ap.status === 200, `the Apply (${ap.status} ${ap.text.slice(0, 160)})`);
+    const seenTooSoon = await layoutOf(call); // its reload on the prefs event, at once: under 5 s, not yet a read that saw the line
+    const opened = JSON.parse(JSON.stringify(L0));
+    const cur = (opened.screens || []).find((x) => x.id === opened.active);
+    cur.tiles.push({ path: n, x: 0, y: 1920, w: 576, h: 384 });
+    const pr = await ctx.request.fetch(`${URL}/api/xbin/prefs/layout`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Prefs-Writer': `old-shell-${stamp}` }, data: opened, failOnStatusCode: false });
+    check(pr.status() === 200 && (seenTooSoon.screens || []).some((x) => x.name === race), `its stale save went (${pr.status()})`);
+    lay = await layoutOf(call);
+    const rs = (lay.screens || []).find((x) => x.name === race), curNow = (lay.screens || []).find((x) => x.id === opened.active) || { tiles: [] };
+    check(rs && rs.mode === 'tiled' && JSON.stringify(leaves(rs.arrange && rs.arrange.tiling)) === JSON.stringify([n, a]) && (rs.arrange.tiling.split === 'col'),
+      `the plan's screen and its arrangement survive the older shell's save (${rs && JSON.stringify(rs.arrange)})`);
+    check(curNow.tiles.some((t) => t.path === n), `…and the tile it opened on the screen in view is kept (${curNow.tiles.map((t) => t.path).join(',')})`);
+    await openShell(page);
+    await waitFor(page, (t, nm) => t.screens.some((x) => x.name === nm), race, { timeout: 15000, label: 'a current shell has both' });
+    await K.themes(page, (s) => keep(page, `ws-screens-race-${s}`));
+  } finally {
+    if (B) await B.close().catch(() => {});
+    await sh(page, (t) => t.flushSave()).catch(() => {});
     await ctx.close();
   }
 }
