@@ -111,8 +111,11 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
 - Builtin tile backends aren't part of the workspace build: `make tile-check`
   vets and tests each one (and the agent template's) against its own
   `go.mod.tile` in a scratch copy, the way a workspace builds it (CI runs
-  it; `hack/tile-check.sh traefik` for one). Never copy `go.mod.tile` to
-  `go.mod` in place.
+  it; `hack/tile-check.sh traefik` for one). Each package's tests run as
+  shards of one test binary, every test once (the agent template's in
+  about a minute; `TILE_TEST_FLAGS="-run …"` narrows, `TILE_TEST_SHARDS=1`
+  is one process; docs/maintenance.md → "Builtin tiles and templates").
+  Never copy `go.mod.tile` to `go.mod` in place.
 - The agent template's page has browser scripts of its own,
   `builtin-templates/agent/test/*.mjs`: `make agent-ui-check` runs them all
   (`AGENT_UI="attach ci"` for some) and fails on a script that fails, skips,

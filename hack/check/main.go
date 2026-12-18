@@ -16,6 +16,9 @@
 // change reaches through their imports or their files (go list); every
 // other guard runs whole. When in doubt (go.mod, the Makefile, this tool
 // changed, or git can't say) it runs everything.
+//
+// `check tiletest …` is hack/tile-check.sh's test runner instead
+// (tiletest.go): a tile backend's tests as shards of one test binary.
 package main
 
 import (
@@ -40,6 +43,9 @@ type guardResult struct {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "tiletest" { // hack/tile-check.sh's tests (tiletest.go)
+		os.Exit(tileTestMain(os.Args[2:], os.Stdout))
+	}
 	changed := flag.String("changed", "", "only what changed since this git revision")
 	name := flag.String("name", "check", "the make target this is, for the last line")
 	minPart := flag.Float64("min-part", 4, "seconds: a package's tests split into parts no shorter than this")

@@ -814,7 +814,21 @@ stay byte for byte what it was.
   `builtin-tiles/*/backend` and the agent template's `_backend` against
   its own `go.mod.tile` in a scratch copy with the sdk replaced by the
   checkout — what a workspace actually builds. `make vet` compiles the
-  same sources against the root `go.mod`, which is not what runs.
+  same sources against the root `go.mod`, which is not what runs. Each
+  package's test binary is built once and run as shards, several processes
+  at once (`hack/check/tiletest.go`): the agent template's ~1,300 tests
+  mostly wait, and one process took six minutes on any machine. Every test
+  runs exactly once — the shards' lists are the binary's own `-test.list`,
+  placed by the times earlier runs recorded (by name without them), and a
+  shard passes only when each of its tests reported there; a failure prints
+  that shard's output and the command that runs it again
+  (`TILE_TEST_SHARDS=1 TILE_TEST_FLAGS='-run ^(…)$' hack/tile-check.sh
+  agent`). `TILE_TEST_FLAGS` takes go test's flags (`-run` narrows the
+  lists; any flag it can't give a shard runs plain `go test`), and
+  `TILE_TEST_SHARDS` the shard count. No result caching: every run runs
+  every test. Since the shards are processes of one binary, a test that
+  passes only after another (package state it leaves) fails in some
+  shard — fix that state, never pin the test to a shard.
 - `internal/builtins` `TestBuiltinManifestsAndRoleGuards`: every shipped
   manifest parses with xbind's JSONC reader, and every role a backend
   guards with `sdk.Role` / `RoleFunc` is declared under `expose.roles`
