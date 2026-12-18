@@ -6826,3 +6826,43 @@ here: cut from the old end, never reword.
     carry back (an edit path that drops it would turn a person's own edit
     into a stale one); persisting the entries.
 
+
+- **D365 — An analysis of a workspace agent's conversation runs under that conversation's agent session** (2026-12-18).
+  "Why" and "Summarise" (D356) failed on every workspace-agent
+  conversation in v0.3.99 and v0.3.100: the LLM connector's holder rule
+  (D228 C0) refused the analyst's calls, `403 xbin_llm_policy`, because an
+  analysis's runs carry origin `analysis` and the backend sent the
+  session's handle only for runs of origin `workspace`. The owner reported
+  it; the rule below is the coordinator's and he has not confirmed it.
+  - **Decided.** An analysis of a workspace conversation is that
+    conversation's text going to a model. So its model calls — its own run
+    and every window under it — carry the analysed conversation's handle
+    (`wsSessionOfText` follows an analysis run's `origin_id` to the
+    conversation, the same person at every hop), and the three hooks apply
+    to them as to the conversation's own calls: the header, no call while
+    the session is held, none while the agent is off. It runs on that
+    conversation's model alone: the offer is that one model, another is
+    refused at the start, and every tier of the analyst's config is that
+    model (the analyst compacting its own context would otherwise ask for
+    the instance's summarising model, which the session does not serve).
+    Before it starts, the session is made ready as the conversation's next
+    turn would: a handle xbind forgot is opened again holding what the
+    conversation holds, a held conversation or a switched-off agent starts
+    nothing, in their own words.
+  - A call the connector refuses ends the analysis with the connector's
+    reason, once, and what to do ("start it again"): no silent retry, and
+    not the chat's "write again". A handle that goes while it runs is not
+    reopened mid-run (a conversation's turn has nothing for that either).
+  - xbind's side is unchanged. AgTT and a tile session's analysis send no
+    session, as before.
+  - Why: the holder rule makes where a conversation's text goes the
+    decision of the orgs whose data it holds; an analysis is the same text.
+  - Rejected: an exemption for analyses at the connector (the text could
+    then reach any model); a session of the analysis's own (a second record
+    of what is held, to keep in step); offering the instance's model list
+    (the connector refuses all but the session's); starting while the agent
+    is off and letting the first call fail.
+  - Tests: the backend's with a stand-in connector that applies the rule;
+    `test/isolated` `TestWorkspaceAgentAnalysis` through xbind's real rule
+    (the test whose absence let this ship); the browser pass
+    `traceWs[why]`.
