@@ -82,6 +82,16 @@ export function closedFence(raw) {
  */
 const urlOf = (href) => String(href ?? '').replace(/[\t\n\r]/g, '').replace(/^[\u0000- ]+|[\u0000- ]+$/g, '');
 
+/**
+ * safeLink(h): an address a link may carry — one with no scheme (a path, a
+ * `#fragment`, `//host/…`: it stays on http(s)) or on http, https or
+ * mailto. A list of what is allowed, not of what is known to be bad:
+ * `javascript:` and `data:` run or show an attacker's page, and any other
+ * scheme hands the click to whatever program the person's machine has
+ * registered for it. Such a link is drawn as its text.
+ */
+const safeLink = (h) => !/^[a-z][a-z0-9+.-]*:/i.test(h) || /^(https?|mailto):/i.test(h);
+
 const marked = new Marked({
   breaks: true,
   renderer: {
@@ -90,7 +100,7 @@ const marked = new Marked({
     link({ href, title, tokens }) {
       const h = urlOf(href);
       const inner = this.parser.parseInline(tokens);
-      if (/^(javascript|data|vbscript):/i.test(h)) return inner;
+      if (!safeLink(h)) return inner;
       return `<a href="${esc(h)}" target="_blank" rel="noopener noreferrer"${title ? ` title="${esc(title)}"` : ''}>${inner}</a>`;
     },
     code({ text, lang, raw }) {
