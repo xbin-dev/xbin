@@ -62,10 +62,11 @@ no test fails, and TESTFLAGS takes -count -race -cpu -timeout -short
 don't go into the store); `make check` refuses them. A checkout's first run
 takes the times and splits of the newest store beside its own in
 `~/.cache/xbin-dev/check/` (one file per checkout: no walk), so a new
-worktree splits by real times at once. On this repo's 192-thread machine a
-warm `make check` takes ~13 s, a no-change one ~8 s (the floor: one test
-that waits out ten 0.7 s windows, `internal/server`
-`TestEventBytesZeroState`, and js-test's longest files).
+worktree splits by real times at once. On this repo's 192-thread machine
+`make check` with every test run again (`GOFLAGS=-count=1`) takes ~31 s:
+the js-test guard (~31 s) is the floor; the unit tests take 23–29 s, their
+longest processes `internal/term`'s parts (sessions killed while starting
+wait out 5 s each) and `internal/boot`'s with `TestTurnHoldEndToEnd`.
 
 **A machine that runs everything.** Much of `make integration` skips
 quietly where the machine lacks something (a delegated cgroup, KVM, sub-uid
