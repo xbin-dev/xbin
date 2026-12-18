@@ -86,6 +86,7 @@ test('the ledger on the synthetic trajectory: rows from the index, the drops rea
     assert.equal(r.fresh, calls.num('in', n) - calls.num('cached', n), `call ${n}: new input is in − cached`);
     if (r.kind === 'drop') assert.ok(planted.some((p) => p.call === n), `call ${n}: a drop the story did not plant`);
   }
+  assert.ok(L.notable().every((v) => v.kind === 'drop' && !v.exact), 'before the reads: the drops, as the index guesses them');
   const sus = L.suspects();
   assert.deepEqual(sus, planted.map((p) => p.call).sort((a, b) => a - b), 'the drops are the planted collapse and misses (a compaction\'s break is named by the index)');
   let each = 0;
@@ -103,6 +104,8 @@ test('the ledger on the synthetic trajectory: rows from the index, the drops rea
   // a compaction's break: named from the index, no read
   const cmp = [...Array(calls.count).keys()].map((i) => i + 1).find((n) => calls.flag(n, 'compacted') && L.row(n).kind === 'break');
   assert.ok(cmp && L.verdict(cmp).cause === 'compaction' && !L.verdict(cmp).exact);
+  // the marks the graph draws: the misses and the break at a part, in call order (a compaction's break is the fold's)
+  assert.deepEqual(L.notable().map((v) => [v.n, v.kind]), planted.map((p) => [p.call, p.scenario === 'cacheMiss' ? 'miss' : 'break']).sort((a, b) => a[0] - b[0]));
   const t = L.totals();
   const misses = planted.filter((x) => x.scenario === 'cacheMiss');
   assert.deepEqual([t.misses, t.breaks, t.drops, t.unread], [misses.length, 1, 0, 0]);
