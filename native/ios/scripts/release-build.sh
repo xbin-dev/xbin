@@ -82,7 +82,7 @@ me=$(id -un)
 [ "$(uname -s)" = Darwin ] || refuse "this runs on the Mac (uname: $(uname -s))"
 [ "$me" != "$ci_user" ] || refuse "never as the CI user $ci_user: the runner runs code from any pushed branch, and the release key must be out of its reach"
 [ "$me" = "$release_user" ] || refuse "run this as $release_user (the standard user that owns the App Store Connect key), not $me"
-if dsmemberutil checkmembership -U "$me" -G admin 2>/dev/null | grep -q 'is a member'; then
+if grep -q 'is a member' <<<"$(dsmemberutil checkmembership -U "$me" -G admin 2>/dev/null)"; then
   refuse "$me is an admin: the release user must be a standard user (System Settings → Users & Groups)"
 fi
 if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${RUNNER_NAME:-}" ]; then
@@ -101,9 +101,9 @@ if [ -n "${GITHUB_ACTIONS:-}" ] || [ -n "${RUNNER_NAME:-}" ]; then
 fi
 
 # ---- the key and its ids -------------------------------------------------
-printf '%s' "$team" | grep -Eq '^[A-Z0-9]{10}$' || refuse "--team: the 10-character team id (developer.apple.com → Membership details), got '${team}'"
-printf '%s' "$kid" | grep -Eq '^[A-Z0-9]{10}$' || refuse "--key-id: the API key's 10-character id, got '${kid}'"
-printf '%s' "$issuer" | grep -Eqi '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' ||
+grep -Eq '^[A-Z0-9]{10}$' <<<"$team" || refuse "--team: the 10-character team id (developer.apple.com → Membership details), got '${team}'"
+grep -Eq '^[A-Z0-9]{10}$' <<<"$kid" || refuse "--key-id: the API key's 10-character id, got '${kid}'"
+grep -Eqi '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' <<<"$issuer" ||
   refuse "--issuer: the issuer id (a UUID, above the keys in App Store Connect → Users and Access → Integrations), got '${issuer}'"
 key=${key:-$HOME/.appstoreconnect/private_keys/AuthKey_$kid.p8}
 if [ ! -f "$key" ] || [ -L "$key" ]; then
@@ -132,8 +132,8 @@ if [ -n "$(git status --porcelain 2>/dev/null)" ] && [ "$allow_dirty" = 0 ]; the
   refuse "the tree has uncommitted changes: release from a clean checkout of a tag (--allow-dirty for a test build)"
 fi
 build=${build:-$(date -u +%Y%m%d%H%M)}
-printf '%s' "$build" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$' || refuse "--build: digits and dots, got '$build'"
-[ -z "$version" ] || printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$' || refuse "--version: like 1.2.3, got '$version'"
+grep -Eq '^[0-9]+(\.[0-9]+){0,2}$' <<<"$build" || refuse "--build: digits and dots, got '$build'"
+[ -z "$version" ] || grep -Eq '^[0-9]+(\.[0-9]+){0,2}$' <<<"$version" || refuse "--version: like 1.2.3, got '$version'"
 out=${out:-$HOME/xbin-release/$build-$commit}
 
 # ---- the Xcode -------------------------------------------------------------
@@ -179,8 +179,8 @@ echo "               with $xcode_line"
 
 # A distribution identity in this keychain would be used instead of the
 # cloud-managed certificate — and is a distribution private key on disk.
-if security find-identity -v -p codesigning "$HOME/Library/Keychains/login.keychain-db" \
-  "${XBIN_SIGNING_KEYCHAIN:-$HOME/Library/Keychains/xbin-signing.keychain-db}" 2>/dev/null | grep -q 'Apple Distribution'; then
+if grep -q 'Apple Distribution' <<<"$(security find-identity -v -p codesigning "$HOME/Library/Keychains/login.keychain-db" \
+  "${XBIN_SIGNING_KEYCHAIN:-$HOME/Library/Keychains/xbin-signing.keychain-db}" 2>/dev/null)"; then
   ci_warn "an Apple Distribution identity is in $me's keychain: delete it (Keychain Access) so the export uses the cloud-managed certificate and no distribution key stays on this Mac"
 fi
 
@@ -323,7 +323,7 @@ ci_xcodebuild "$out/export.log" -exportArchive -archivePath "$out/Xbin.xcarchive
   -exportOptionsPlist "$out/ExportOptions.plist" "${auth[@]}"
 rm -rf "$out/derived"
 
-if security find-identity -v -p codesigning "$kc" 2>/dev/null | grep -q 'Apple Distribution'; then
+if grep -q 'Apple Distribution' <<<"$(security find-identity -v -p codesigning "$kc" 2>/dev/null)"; then
   ci_warn "the export left an Apple Distribution identity in $me's keychain (the key had no cloud-signing access?): delete it, and check the key's role (native/AGENTS.md → Mac mini)"
 fi
 if [ "$upload" = 1 ]; then

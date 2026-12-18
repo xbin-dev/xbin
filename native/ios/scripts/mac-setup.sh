@@ -404,7 +404,7 @@ elif [ "$(id -un)" = "$release_user" ]; then
 elif [ "$(id -un)" = "$dev_user" ]; then
   warn "the Actions runner: not as $dev_user — the ssh dev loop's user never runs CI jobs, which could reach its e2e tunnel and simulators (run this as $ci_user; here --no-runner)"
 else
-  if [ "$(id -un)" != "$ci_user" ] && dsmemberutil checkmembership -U "$(id -un)" -G admin 2>/dev/null | grep -q 'is a member'; then
+  if [ "$(id -un)" != "$ci_user" ] && grep -q 'is a member' <<<"$(dsmemberutil checkmembership -U "$(id -un)" -G admin 2>/dev/null)"; then
     warn "the runner runs as $(id -un), an admin: register it as the standard user $ci_user (native/AGENTS.md → Mac mini)"
   fi
   item "Actions runner $name for $repo_url ($runner_dir, labels self-hosted,macOS,xbin-mini, launchd, job hook)" runner_ready setup_runner
@@ -507,7 +507,7 @@ daemon_install() {
   sudo launchctl bootstrap system "$p"
 }
 if [ "$daemons" = 1 ]; then
-  if ! dsmemberutil checkmembership -U "$(id -un)" -G admin 2>/dev/null | grep -q 'is a member'; then
+  if ! grep -q 'is a member' <<<"$(dsmemberutil checkmembership -U "$(id -un)" -G admin 2>/dev/null)"; then
     miss "LaunchDaemons (--daemons): an admin's — $(id -un) is not one"
   else
     for u in "$ci_user" "$dev_user"; do
@@ -533,11 +533,11 @@ fi
 echo "--      the box"
 info() { echo "info    $*"; }
 me=$(id -un)
-is_admin() { dsmemberutil checkmembership -U "$1" -G admin 2>/dev/null | grep -q 'is a member'; }
+is_admin() { grep -q 'is a member' <<<"$(dsmemberutil checkmembership -U "$1" -G admin 2>/dev/null)"; }
 user_exists() { dscl . -read "/Users/$1" UniqueID >/dev/null 2>&1; }
 
 pm=$(pmset -g 2>/dev/null || true)
-pmval() { printf '%s\n' "$pm" | awk -v k="$1" '$1 == k { print $2; exit }'; }
+pmval() { awk -v k="$1" '$1 == k { print $2; exit }' <<<"$pm"; }
 if [ "$(pmval sleep)" = 0 ]; then ok "system sleep off"; else warn "the Mac may sleep: sudo pmset -a sleep 0 (a sleeping runner takes no jobs)"; fi
 if [ "$(pmval autorestart)" = 1 ]; then ok "restarts after a power loss (pmset autorestart 1)"
 else warn "stays off after a power loss: sudo pmset -a autorestart 1 (the PDU's power cycle then brings it back)"; fi
@@ -650,12 +650,12 @@ if launchctl print system/com.apple.screensharing >/dev/null 2>&1; then
 else
   ok "Screen Sharing off (the KVM-over-IP is the console)"
 fi
-if defaults read MobileMeAccounts Accounts 2>/dev/null | grep -q AccountID; then
+if grep -q AccountID <<<"$(defaults read MobileMeAccounts Accounts 2>/dev/null)"; then
   warn "an Apple ID is signed in for $me: sign it out (System Settings → the account) — nothing on this box syncs or buys anything"
 else
   ok "no Apple ID signed in ($me)"
 fi
-if system_profiler SPDisplaysDataType 2>/dev/null | grep -q 'Resolution:'; then
+if grep -q 'Resolution:' <<<"$(system_profiler SPDisplaysDataType 2>/dev/null)"; then
   ok "a display is attached (the HDMI dummy plug)"
 else
   warn "no display attached: an HDMI dummy plug gives the login session a real screen (the KVM-over-IP, Screen Sharing, the simulators)"
@@ -700,7 +700,7 @@ elif registered; then
   for p in "$HOME"/Library/LaunchAgents/actions.runner.*.plist; do
     [ -f "$p" ] || continue
     l=$(basename "$p" .plist)
-    if launchctl print "gui/$uid/$l" 2>/dev/null | grep -q 'state = running'; then ok "runner $l running"
+    if grep -q 'state = running' <<<"$(launchctl print "gui/$uid/$l" 2>/dev/null)"; then ok "runner $l running"
     else warn "runner $l not running (cd $runner_dir && ./svc.sh start — it runs in $me's login session)"; fi
   done
 fi

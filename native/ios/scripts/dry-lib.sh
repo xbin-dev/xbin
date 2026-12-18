@@ -26,10 +26,13 @@ fails=0 passes=0
 ok() { passes=$((passes + 1)); echo "ok   $*"; }
 bad() { fails=$((fails + 1)); echo "FAIL $*"; }
 eq() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: got [$2], want [$3]"; fi; }
-has() { if printf '%s\n' "$2" | grep -qF -- "$3"; then ok "$1"; else bad "$1: [$3] not in: $2"; fi; }
+# has/hasnt: grep -q fed the text itself, never by a pipe — printf, still
+# writing when grep has its match, died of SIGPIPE, and pipefail read a
+# match as none (ci-lib.sh's pipefail note)
+has() { if grep -qF -- "$3" <<<"$2"; then ok "$1"; else bad "$1: [$3] not in: $2"; fi; }
 isdir() { if [ -d "$2" ]; then ok "$1"; else bad "$1: no directory $2"; fi; }
 isfile() { if [ -f "$2" ]; then ok "$1"; else bad "$1: no file $2"; fi; }
-hasnt() { if printf '%s\n' "$2" | grep -qF -- "$3"; then bad "$1: [$3] unexpectedly in: $2"; else ok "$1"; fi; }
+hasnt() { if grep -qF -- "$3" <<<"$2"; then bad "$1: [$3] unexpectedly in: $2"; else ok "$1"; fi; }
 dry_done() {
   echo
   echo "$1: $passes passed, $fails failed (bash $BASH_VERSION)"
@@ -148,10 +151,21 @@ duo_bin() {
     printf 'bin' >"$1"
   fi
 }
+# FAKE_TAIL=<n>: n more lines after -version's and -list's, a write each by
+# this very process, far more than a pipe holds — so it is still writing
+# when a reader that stopped at its line has gone, and dies of SIGPIPE (not
+# `cat`: its splice may park the whole file in the pipe at once)
+fake_tail() {
+  i=0
+  while [ "$i" -lt "${FAKE_TAIL:-0}" ]; do
+    echo "  more of what xcodebuild says, past what a pipe holds"
+    i=$((i + 1))
+  done
+}
 case "$1" in
 -version)
   # -version -sdk iphoneos SDKVersion: the SDK's version alone
-  if [ "${2:-}" = -sdk ]; then echo "$xs"; else printf 'Xcode %s\nBuild version %s\n' "$xv" "$xb"; fi
+  if [ "${2:-}" = -sdk ]; then echo "$xs"; else printf 'Xcode %s\nBuild version %s\n' "$xv" "$xb"; fake_tail; fi
   exit 0 ;;
 -downloadComponent)
   [ "${FAKE_DOWNLOAD_STATUS:-0}" = 0 ] && [ "${FAKE_STATEFUL:-0}" = 1 ] && touch "$FAKE_STATE/metal"
@@ -175,6 +189,7 @@ case "$1" in
   printf 'Information about project "Fake":\n    Targets:\n        Xbin\n        XbinRenderer\n\n    Schemes:\n'
   for s in ${FAKE_SCHEMES:-}; do printf '        %s\n' "$s"; done
   printf '\n'
+  fake_tail
   exit 0 ;;
 esac
 bundle=""

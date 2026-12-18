@@ -74,7 +74,7 @@ ci_conditions
 cd "$ios"
 ci_project
 schemes=$(ci_schemes -project "$proj") || true
-if ! printf '%s\n' "$schemes" | grep -qxF "$scheme"; then
+if ! grep -qxF "$scheme" <<<"$schemes"; then
   ci_warn "$proj lists no scheme \"$scheme\" — project.yml should declare it (schemes.$scheme)"
 fi
 
@@ -136,7 +136,7 @@ echo "XBIN_E2E_URL=$XBIN_E2E_URL"
 if udid=$(ci_udid "$dest"); then
   # (booted already: a simulator that settled; else this run boots it)
   fresh=1
-  xcrun simctl list devices 2>/dev/null | grep -F "$udid" | grep -q "(Booted)" && fresh=0
+  case $(xcrun simctl list devices 2>/dev/null | grep -F "$udid") in *"(Booted)"*) fresh=0 ;; esac
   if [ "${XBIN_E2E_ERASE:-0}" = 1 ]; then
     fresh=1
     ci_group "erase simulator $udid"

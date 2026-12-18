@@ -47,7 +47,7 @@ ci_group "schemes in $proj"
 schemes=$(ci_schemes -project "$proj") || true
 echo "$schemes"
 ci_endgroup
-if ! printf '%s\n' "$schemes" | grep -qxF "$scheme"; then
+if ! grep -qxF "$scheme" <<<"$schemes"; then
   # xcodebuild has the final word; this only names the likely fix.
   ci_warn "$proj lists no scheme \"$scheme\" — project.yml should declare it (targets.$scheme.scheme or schemes.$scheme)"
 fi

@@ -354,7 +354,7 @@ start)
   if [ "${XBIN_E2E_TUNNEL:-0}" = 1 ]; then
     [ -x "${XBIN_IROH:-}" ] || { say "XBIN_E2E_TUNNEL=1 needs XBIN_IROH (hack/build-xbin-iroh.sh bin)"; stop; exit 1; }
     [ -x "${XBIN_IROH_RELAY_BIN:-}" ] || { say "XBIN_E2E_TUNNEL=1 needs XBIN_IROH_RELAY_BIN (an iroh-relay 1.4)"; stop; exit 1; }
-    relay_token=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)
+    relay_token=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c 1-32)
     printf 'http_bind_addr = "127.0.0.1:%s"\nenable_metrics = false\naccess.shared_token = ["%s"]\n' \
       "$relay_port" "$relay_token" >"$dir/relay.toml"
     chmod 600 "$dir/relay.toml"
@@ -383,7 +383,7 @@ start)
   # The tests' account: an admin (the tests read the counter and end their
   # sessions with it, and make invites), with a random password that
   # travels to the Mac on ssh's stdin as the owner token used to.
-  password=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)
+  password=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c 1-24)
   api POST /api/xbin/users "{\"id\":\"e2e\",\"name\":\"E2E Tester\",\"role\":\"admin\",\"password\":\"$password\"}" >/dev/null ||
     { say "could not create the e2e account — stopping"; stop; exit 1; }
   # The tests enroll (and replace) devices of this one account all along:
@@ -415,7 +415,7 @@ start)
     api PUT /api/xbin/app-tunnel "{\"enabled\":true,\"relay\":{\"mode\":\"custom\",\"url\":\"http://127.0.0.1:$relay_port\"}}" >/dev/null &&
       api POST /api/xbin/app-tunnel/relay-tokens "{\"action\":\"set-current\",\"token\":\"$relay_token\"}" >/dev/null ||
       { say "could not turn the app tunnel on — stopping"; stop; exit 1; }
-    tunnel_running() { api GET /api/xbin/app-tunnel | grep -q '"state":"running"'; }
+    tunnel_running() { grep -q '"state":"running"' <<<"$(api GET /api/xbin/app-tunnel)"; }
     wait_for 60 "the app tunnel's sidecar" tunnel_running
     say "app tunnel: relay http://127.0.0.1:$relay_port (log $dir/relay.log)"
   fi
@@ -478,7 +478,7 @@ print(json.dumps(c))' >"$dir/agent-config.json"
     frame=$(as_e2e GET '/api/xbin/frame-token?component=xbin/wsagent' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') ||
       { say "no frame token of xbin/wsagent for the e2e account — stopping"; stop; exit 1; }
     say "waiting for the e2e account's workspace agent (a --dev xbind compiles it on first use)"
-    ws_mode() { as_page GET /api/xbin/wsagent/ws/state | grep -Eq '"mode": ?"workspace"'; }
+    ws_mode() { grep -Eq '"mode": ?"workspace"' <<<"$(as_page GET /api/xbin/wsagent/ws/state)"; }
     wait_for "${XBIN_E2E_WSAGENT_WAIT:-900}" "the e2e account's workspace agent" ws_mode ||
       { say "the workspace agent did not start — stopping"; stop; exit 1; }
     as_page POST /api/xbin/wsagent/ws/sessions '{"main":true}' >/dev/null ||
@@ -508,8 +508,8 @@ smoke)
   e2e_user=$(sed -n 's/^XBIN_E2E_USER=//p' "$dir/env")
   e2e_password=$(sed -n 's/^XBIN_E2E_PASSWORD=//p' "$dir/env")
   signs_in() { # the e2e account's password (as the app's Log in sends it)
-    curl -fsS -X POST -H 'Content-Type: application/json' \
-      -d "{\"username\":\"$e2e_user\",\"password\":\"$e2e_password\"}" "$url/api/xbin/login" | grep -q '"token"'
+    grep -q '"token"' <<<"$(curl -fsS -X POST -H 'Content-Type: application/json' \
+      -d "{\"username\":\"$e2e_user\",\"password\":\"$e2e_password\"}" "$url/api/xbin/login")"
   }
   what="the e2e account signs in with its password (POST /api/xbin/login)"
   check signs_in
@@ -519,14 +519,13 @@ smoke)
   }
   what="admin/admin, --dev's seed, is gone"
   check refused
-  methods() { curl -fsS "$url/api/xbin/login/methods" | grep -Eq '"enabled": ?true'; }
+  methods() { grep -Eq '"enabled": ?true' <<<"$(curl -fsS "$url/api/xbin/login/methods")"; }
   what="the sign-in methods answer, password on (GET /api/xbin/login/methods)"
   check methods
   invite_checked() { # a fresh invite reads back, unspent (POST /api/xbin/invite/check)
     local link tok
     link=$("$0" invite --port "$port") && tok=${link##*invite=} &&
-      curl -fsS -X POST -H 'Content-Type: application/json' -d "{\"invite\":\"$tok\"}" "$url/api/xbin/invite/check" |
-      grep -q '"Invited Tester"'
+      grep -q '"Invited Tester"' <<<"$(curl -fsS -X POST -H 'Content-Type: application/json' -d "{\"invite\":\"$tok\"}" "$url/api/xbin/invite/check")"
   }
   what="an invite made here reads back (POST /api/xbin/invite/check)"
   check invite_checked
@@ -538,7 +537,7 @@ smoke)
   check sh -c 'curl -fsS -o /dev/null -H "Authorization: Bearer $1" "$2/c/apps/wide/" && curl -fsS -o /dev/null -H "Authorization: Bearer $1" "$2/c/apps/phone/"' _ "$(token)" "$url"
   parted() { # apps/parted's row says partitioned, and the partitions page is served (D181)
     api GET /api/xbin/components | python3 -c 'import json,sys; r=[c for c in json.load(sys.stdin) if c["path"]=="apps/parted"]; sys.exit(0 if r and (r[0].get("partition") or {}).get("user") else 1)' &&
-      api GET /api/xbin/partitions | grep -q '"partitions-page/1"'
+      grep -q '"partitions-page/1"' <<<"$(api GET /api/xbin/partitions)"
   }
   what="apps/parted is partitioned and xbind serves the partitions page"
   check parted
@@ -553,7 +552,7 @@ smoke)
     local id i
     id=$(api POST /api/apps/agent/ask '{"text":"quick"}' | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("id") or d["run"]["id"])') || return 1
     for i in $(seq 1 60); do
-      api GET "/api/apps/agent/runs/$id" | grep -q 'Quick answer\.' && { api DELETE "/api/apps/agent/runs/$id" >/dev/null; return 0; }
+      grep -q 'Quick answer\.' <<<"$(api GET "/api/apps/agent/runs/$id")" && { api DELETE "/api/apps/agent/runs/$id" >/dev/null; return 0; }
       sleep 0.5
     done
     api DELETE "/api/apps/agent/runs/$id" >/dev/null 2>&1
@@ -565,7 +564,7 @@ smoke)
   else
     echo "skip apps/agent — not set up (no gocryptfs, or XBIN_E2E_AGENT=0)"
   fi
-  has_fake() { api GET /api/xbin/agent/providers | grep -Eq '"id": ?"fake"'; }
+  has_fake() { grep -Eq '"id": ?"fake"' <<<"$(api GET /api/xbin/agent/providers)"; }
   what="the fake agent is a provider"
   check has_fake
   # The workspace agent (XBIN_E2E_WSAGENT=1, D233): what the app's chrome
@@ -581,7 +580,7 @@ smoke)
     check has_agent
     native_view() { # the sealed row is listed only when asked for, with its native entry; its runtime document is the page's own
       as_e2e GET '/api/xbin/components?sealed=1' | python3 -c 'import json,sys; r=[c for c in json.load(sys.stdin) if c["path"]=="xbin/wsagent"]; sys.exit(0 if r and r[0].get("sealed") and (r[0].get("native") or {}).get("entry") else 1)' &&
-        ! as_e2e GET /api/xbin/components | grep -q '"xbin/wsagent"' &&
+        ! grep -q '"xbin/wsagent"' <<<"$(as_e2e GET /api/xbin/components)" &&
         curl -fsS -o /dev/null -H "X-XBin-Frame-Token: $frame" "$url/c/xbin/wsagent/?native=1"
     }
     what="xbin/wsagent: a sealed row with a native entry (only with ?sealed=1) and its runtime document (/c/xbin/wsagent/?native=1)"
@@ -601,14 +600,14 @@ smoke)
       code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "X-XBin-Frame-Token: $frame" -H 'Content-Type: application/json' \
         -d '{"grant":"once"}' "$url/api/xbin/delegate/requests/$ref/approve")
       [ "$code" = 403 ] || { echo "the page's credential approving: $code" >&2; return 1; }
-      as_e2e GET "/api/xbin/delegate/requests/$ref" | grep -Eq '"state": ?"pending"' || return 1
+      grep -Eq '"state": ?"pending"' <<<"$(as_e2e GET "/api/xbin/delegate/requests/$ref")" || return 1
       # the person's own session: approved, and the agent's backend makes the call
       as_e2e POST "/api/xbin/delegate/requests/$ref/approve" '{"grant":"once"}' >/dev/null || return 1
       for i in $(seq 1 60); do
-        api GET /api/apps/note/seen | grep -q 'note="smoke"' && break
+        grep -q 'note="smoke"' <<<"$(api GET /api/apps/note/seen)" && break
         sleep 0.5
       done
-      api GET /api/apps/note/seen | grep -q 'note="smoke".*agent=xbin/wsagent' || return 1
+      grep -q 'note="smoke".*agent=xbin/wsagent' <<<"$(api GET /api/apps/note/seen)" || return 1
       as_page DELETE "/api/xbin/wsagent/ws/sessions/$run" >/dev/null 2>&1 || true
     }
     what="a scripted turn files a request; the agent page's credential can't approve it (403), the person's session does, and the note changes"

@@ -100,8 +100,8 @@ ci_group "schemes in XbinRenderer (xcodebuild -list: $(cat "$schemes_file.secs" 
 echo "$schemes"
 ci_endgroup
 scheme=${XBIN_RENDERER_SCHEME:-XbinRenderer}
-if [ -z "${XBIN_RENDERER_SCHEME:-}" ] && ! printf '%s\n' "$schemes" | grep -qxF XbinRenderer &&
-  printf '%s\n' "$schemes" | grep -qxF XbinRenderer-Package; then
+if [ -z "${XBIN_RENDERER_SCHEME:-}" ] && ! grep -qxF XbinRenderer <<<"$schemes" &&
+  grep -qxF XbinRenderer-Package <<<"$schemes"; then
   scheme=XbinRenderer-Package
 fi
 

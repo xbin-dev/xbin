@@ -185,6 +185,20 @@ eq "ci_timeout passes the command's status" "$rc" 3
 eq "ci-lib: XBIN_REPO is the tree root" "$(lib printenv XBIN_REPO)" "$repo"
 eq "ci-lib: SwiftPM clones sit in the DerivedData dir" "$(XBIN_CI_DERIVED=/d lib printenv XBIN_CI_SPM)" "/d/SourcePackages"
 eq "ci_xcode_slug" "$(lib ci_xcode_slug)" "27.0-27A5000a"
+# Under pipefail (every script here) a reader that stops at its line must
+# not end a pipeline whose status counts: the writer, still writing, dies of
+# SIGPIPE and its 141 is the pipeline's — "Xcode ?" in ci-toolchain's line
+# (2026-12-18). With FAKE_TAIL xcodebuild writes on past its lines, a line
+# at a time, ~1 MB — far more than a pipe holds — so it is still writing when
+# such a reader has gone: every time, not when the scheduler says so.
+eq "ci_xcode_line: xcodebuild still writing after its version" \
+  "$(FAKE_TAIL=20000 lib ci_xcode_line | cut -d' ' -f1-4)" "Xcode 27.0 (27A5000a, release)"
+eq "ci_xcode_slug: …the same" "$(FAKE_TAIL=20000 lib ci_xcode_slug)" "27.0-27A5000a"
+rc=0
+parsed=$(FAKE_TAIL=20000 FAKE_SCHEMES="Xbin XbinUITests" lib ci_schemes | tr '\n' ' ') || rc=$?
+eq "ci_schemes: xcodebuild -list still writing after its schemes" "$rc:$parsed" "0:Xbin XbinUITests "
+has "dry-lib: has finds what is on the first of many lines" \
+  "$(awk 'BEGIN { print "needle"; for (i = 0; i < 20000; i++) print "  and more, past what a pipe holds" }')" needle
 eq "ci_sha256" "$(printf abc | lib ci_sha256)" "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 eq "ci_content_stamps: blob 00000000… → 2001-01-01 00:00:00" \
   "$(printf '100644 0000000000000000000000000000000000000000 0\tnative/ios/a b.swift\n' | lib ci_content_stamps)" \
