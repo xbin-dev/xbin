@@ -269,6 +269,8 @@ func (b *Broker) previewChange(p auth.Principal, op delegation.ChangeOp, planned
 		pv, err = b.previewTileDisable(p, op, planned) // personal for a tile's manager, else an admin's: POST /lifecycle (tileline.go, D353)
 	case ChangeTileDelete:
 		pv, err = b.previewTileDelete(p, op, planned) // the same rule: POST /tiles/delete, from the delete's own preview (tileline.go, D353)
+	case delegation.KindScreenNew, delegation.KindScreenLayout, delegation.KindScreenSet:
+		return delegation.ChangePreview{}, errScreenNotPlan // a plan's, described with its conversation's view (screenline.go, D362)
 	default:
 		return delegation.ChangePreview{}, fmt.Errorf("no such kind of change (one of %s)", strings.Join(ChangeKinds(), ", "))
 	}

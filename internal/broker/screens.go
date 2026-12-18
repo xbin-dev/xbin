@@ -170,6 +170,19 @@ func screenEditable(s orgScreen, m users.OrgMembership) bool {
 	return false
 }
 
+// orgScreenMay is what a person may do with an org's screen, as a
+// workspace admin (admin) or by their membership m of its org: meta —
+// create one, change its name, icon, edit knob or mode — is the org's
+// admins' (and a workspace admin's); content — its tiles, blocks and
+// arrangement — follows the screen's edit knob (screenEditable). PUT
+// /screens/org holds every request to it, and a plan's screen line is
+// judged by it (screenline.go, D362): the rule's one home. m is a member
+// who is not suspended (the route refuses anyone else before).
+func orgScreenMay(admin bool, m users.OrgMembership, cur orgScreen) (meta, content bool) {
+	meta = admin || m.Admin
+	return meta, meta || screenEditable(cur, m)
+}
+
 // screenView is an org screen as the API returns it: the row plus whether
 // the caller may edit its tiles.
 type screenView struct {
@@ -404,7 +417,7 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 	by, at := stampOf(p)
 	var cur orgScreen
 	if body.ID == "" { // create: org admins / ws-admin only
-		if !admin && !m.Admin {
+		if meta, _ := orgScreenMay(admin, m, orgScreen{}); !meta {
 			server.WriteError(w, http.StatusForbidden, "creating org screens needs an org admin")
 			return
 		}
@@ -456,24 +469,22 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 			server.WriteError(w, http.StatusBadRequest, "nothing to change: send tiles/blocks/arrange and/or name/icon/edit/mode")
 			return
 		}
-		if !admin && !m.Admin {
-			if content && !screenEditable(cur, m) {
-				server.WriteError(w, http.StatusForbidden, "this screen is read-only for you (edit: "+cur.Edit+")")
-				return
-			}
-			if metaChange {
-				server.WriteError(w, http.StatusForbidden, "renaming, changing the icon, who may edit or the layout mode needs an org admin")
-				return
-			}
+		mayMeta, mayContent := orgScreenMay(admin, m, cur)
+		if content && !mayContent {
+			server.WriteError(w, http.StatusForbidden, "this screen is read-only for you (edit: "+cur.Edit+")")
+			return
+		}
+		if metaChange && !mayMeta {
+			server.WriteError(w, http.StatusForbidden, "renaming, changing the icon, who may edit or the layout mode needs an org admin")
+			return
 		}
 		if content {
 			if body.Rev != nil && *body.Rev != cur.Rev && !body.Force {
-				canEdit := admin || screenEditable(cur, m)
 				server.WriteJSON(w, http.StatusConflict, map[string]any{
 					"error": fmt.Sprintf("stale revision: the screen is at rev %d (saved by %s) and you sent %d — reload it or resend with force:true",
 						cur.Rev, savedBy(cur.UpdatedBy), *body.Rev),
 					"rev":    cur.Rev,
-					"screen": screenView{cur, canEdit},
+					"screen": screenView{cur, mayContent},
 				})
 				return
 			}
@@ -489,7 +500,7 @@ func (b *Broker) apiScreensOrgPut(w http.ResponseWriter, r *http.Request) {
 			cur.Rev++
 			cur.UpdatedBy, cur.UpdatedAt = by, at
 		}
-		if admin || m.Admin {
+		if mayMeta {
 			if body.Name != "" {
 				cur.Name = body.Name
 			}

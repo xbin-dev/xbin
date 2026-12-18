@@ -32,7 +32,8 @@ import (
 // line that disables or deletes a tile is approved, whatever is chosen of
 // it, only by a client that knows that kind: changeset_danger.go.)
 var newerKinds = []string{delegation.KindAccessSet, delegation.KindBuiltinUpdate, delegation.KindTileImport, delegation.KindImportUpdate, delegation.KindImportSettings,
-	delegation.KindImportAttach, delegation.KindImportDetach, delegation.KindTileDisable, delegation.KindTileDelete}
+	delegation.KindImportAttach, delegation.KindImportDetach, delegation.KindTileDisable, delegation.KindTileDelete,
+	delegation.KindScreenNew, delegation.KindScreenLayout, delegation.KindScreenSet}
 
 // accessForAgent is an access.set line as a person's agent reads it.
 func accessForAgent(it delegation.ChangeItem) delegation.ChangeItem {

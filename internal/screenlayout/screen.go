@@ -188,6 +188,9 @@ func (t Tile) float() bool {
 	return truthy(decodeAny(v))
 }
 
+// Float: the entry is a floating window.
+func (t Tile) Float() bool { return t.float() }
+
 // truthy is JavaScript's truthiness of a decoded JSON value.
 func truthy(v any) bool {
 	switch x := v.(type) {

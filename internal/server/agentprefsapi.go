@@ -106,5 +106,10 @@ func (s *Server) agentPrefsState(out map[string]any, user string) map[string]any
 	if !s.AgentPrefs.NudgeAllowed(user) {
 		out["nudge"] = false
 	}
+	// …and whether it may see and arrange their own screens (D362): said only when they turned it off — the map
+	// leaves their screens out then, and xbind refuses a line on one
+	if !s.AgentPrefs.ScreensAllowed(user) {
+		out["screens"] = false
+	}
 	return out
 }

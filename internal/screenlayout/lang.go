@@ -18,6 +18,7 @@ import (
 //	{"row": [layout, …], "size"?: n}        side by side, left to right
 //	{"col": [layout, …], "size"?: n}        stacked, top to bottom
 //	[layout, …]                             the same as {"col": […]}: the tiles in reading order
+//	[]                                      no tiles
 //
 // A phone screen: its cards in order,
 //
@@ -97,6 +98,9 @@ func ParseWeb(raw json.RawMessage) (Node, error) {
 		return Node{}, err
 	}
 	if arr, ok := v.([]any); ok {
+		if len(arr) == 0 {
+			return Node{}, nil // no tiles
+		}
 		v = map[string]any{"col": arr}
 	}
 	seen := map[string]bool{}
@@ -287,8 +291,8 @@ func (n Node) MarshalJSON() ([]byte, error) {
 		}{n.Tile, n.Size})
 	}
 	kids := n.Kids
-	if kids == nil {
-		kids = []Node{}
+	if len(kids) == 0 {
+		return []byte("[]"), nil // no tiles
 	}
 	key := "col"
 	if n.Row {

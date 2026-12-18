@@ -674,6 +674,8 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 					status, msg, out = s.attachCallOut(ctx, approver, pv.Call)
 				} else if it.Kind == delegation.KindTileImport { // exact: where the line showed (changeset_import.go)
 					status, msg, out = s.importCallOut(ctx, approver, pv.Call)
+				} else if delegation.ScreenKind(it.Kind) { // a person's own screens by xbind, only theirs; a shared one through its route (changeset_screen.go)
+					status, msg, out = s.screenCallOut(ctx, approver, agent, cs, it, pv)
 				} else {
 					status, msg, out = s.adminCallOut(ctx, approver, pv.Call)
 				}
@@ -683,6 +685,7 @@ func (s *Server) applyChangeSet(ctx context.Context, approver auth.Principal, cs
 				case delegation.ImportKind(it.Kind) && status < 300: // the tile made, the deploy started (changeset_import.go)
 					out = importOut(it.ChangeOp, pv, out)
 				case delegation.DangerKind(it.Kind): // its own: a delete's record and when it is wiped (changeset_danger.go)
+				case delegation.ScreenKind(it.Kind): // {screen: ref} (changeset_screen.go)
 				case it.Kind != delegation.KindTileCreate:
 					out = nil
 				default:

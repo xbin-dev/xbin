@@ -46,7 +46,7 @@ func compileKids(kids []Node, split string) (*Tree, bool) {
 // Decompile is the layout a Tiled tree draws: a run of nodes split the
 // same way is one row (or column) of parts, each sized by its share
 // relative to the smallest of them (two places; 1 is left out). nil tree:
-// an empty column.
+// no tiles ([]).
 func Decompile(t *Tree) Node {
 	if t == nil {
 		return Node{Kids: nil}

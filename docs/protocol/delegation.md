@@ -2142,7 +2142,8 @@ POST   /delegate/changesets/<id>/approve
                                  builtin.update, tile.import,
                                  import.update, import.settings,
                                  import.attach, import.detach,
-                                 tile.disable, tile.delete — that
+                                 tile.disable, tile.delete, screen.new,
+                                 screen.layout, screen.set — that
                                  this client shows
                                  for what they are, and "notes" when it
                                  shows a line's notes: a chosen line of
@@ -3176,6 +3177,91 @@ workspace admin.
   ("Your workspace agent wants to delete the tile apps/x — open to
   review."), its `changeset` carries `danger: "delete" | "disable"` (the
   app offers Review only), and its inbox row is `important`.
+
+### Screens
+
+A person's workspace agent makes and arranges screens and phone screens
+as lines of a plan (D362), never by itself. Three plan-only kinds, each a
+"newer kind" (approve's `knows`); none is a change set's
+(`POST /delegate/changesets`: 400):
+
+```
+screen.new    {name, for?: "me" (default) | "org:<id>" | "everyone",
+               phone?: true, mode?: "tiled" (default) | "doc" | "fixed" | "canvas",
+               icon?, layout}
+screen.layout {screen: <ref>, layout}          which tiles are on it, and how
+screen.set    {screen: <ref>, name?, icon?, mode?}
+```
+
+- **A ref** names a screen: `me/<id>` (one of the person's own, from
+  their `layout` pref), `org/<org>/<id>`, `default` (the workspace
+  default screen). The map's screens carry theirs (below).
+- **The layout language.** A web screen: `"apps/crm"` (a tile),
+  `{"tile": "apps/crm", "size": 2}` (sized relative to its siblings,
+  default 1, at most 100), `{"row": [layout, …], "size"?}` (side by side),
+  `{"col": [layout, …], "size"?}` (stacked); an array is a column (the
+  tiles in reading order), `[]` no tiles; rows and columns at most 16
+  deep. A phone screen: its cards in order, `["apps/x" | {"tile":
+  "apps/x", "span"?: 1–12, "rows"?: 1–8 | "auto"}, …]`. A Tiled screen is
+  written exactly (xbind compiles the rows and columns to its split tree:
+  a ratio past 0.1–0.9 is held to it and the line says so); a phone
+  screen's cards through the mobile writer's rules (a size outside the
+  tile's card range is clamped, said in the line's notes; a card already
+  there keeps its size unless the line gives one); on a Document, Fixed
+  width or Canvas screen only which tiles count — a tile that stays keeps
+  its place, a new one is placed by the mode's own rule, one not named
+  goes (a note says so).
+- **Tiles the conversation may not see** — not there for it, out of its
+  scope, kept out by an org's rules, a tile whose agent level is off —
+  stay on the screen and keep their place (on a Tiled screen, as they
+  were among themselves, beside the agent's arrangement); they are never
+  named to the agent: not in the line, `before`/`after`, the outline, a
+  dry run, a refusal or an inverse — a count (`others`) at most. Naming
+  one is the line's refusal in the scope's words; a tile named twice, a
+  tile that isn't there (or the person can't read) and more than 64
+  tiles on the screen are 400. A later line may name a tile an earlier
+  `tile.create` line makes (deferred, needs). A tile an earlier
+  `tile.import` line makes is not named by any later line (400, as for
+  every kind).
+- **Whose, and how applied.** A line on the person's own screens is
+  personal (no step-up, no warning) and applied by xbind into the
+  approving person's own `layout` pref — only for the plan's own person,
+  never asked of an admin (workspace.md §Screens a plan writes; a line
+  that needs an admin's earlier line is blocked instead). It is refused at
+  proposal (400, in words the agent passes on) while the person has
+  switched off "Let my agent see and arrange my screens" (agents.md
+  §Agent preferences). An org's screen is written through `PUT /screens/org` as
+  the approver, with the revision the line was described at: personal
+  where the route lets the person (tiles and arrangement: the screen's
+  edit knob; a new screen, its name, emoji or mode: the org's admins), a
+  workspace admin's line for a workspace admin who isn't, `needsAdmin`
+  otherwise; a screen of an org they aren't in is no screen (400). The
+  workspace default is a workspace admin's line, `PUT /screens/default`;
+  `screen.new {for: "everyone"}` makes it when there is none (400 when
+  there is; it has no name or emoji of its own, and is never a phone
+  screen). A line on a shared screen carries a warning (`SHARED:` …,
+  `EVERYONE:` …), so it starts unticked. A phone screen never becomes a
+  web screen nor back (400).
+- **xbind's words**: "Add the screen “Sales” to your screens: Tiled, 2
+  tiles", "Add the phone screen “On call” to Acme's screens: 4 cards",
+  "Arrange your screen “Home”: adds apps/crm, removes apps/old", "Arrange
+  the screen “Support” of Acme: rearranges it", "Rename your screen
+  “Home” to “Start”; make it Tiled (it is a Canvas now)". `before` and
+  `after` are `{tiles: [the tiles the conversation sees, in reading
+  order], others?: n}` (`screen.set`: `{name, icon?, mode}`);
+  `beforeText` / `afterText` the arrangement as an outline (rows and
+  columns with sizes; a phone screen's cards with their sizes; the other
+  modes' tiles in reading order; "and n more tiles your agent can't see").
+  A screen line whose screen moved since it was proposed is stale ("ask
+  your agent to propose it again"). An applied line's `out` is `{screen:
+  <ref>}` (a new own screen's id included).
+- **Undo**: `screen.set` — the old values; `screen.layout` on a Tiled or
+  phone screen whose every tile the conversation saw — the same kind with
+  the arrangement before; `screen.new` and the rest — `undoByHand`.
+- **What the agent reads** of a screen line of its own plan is that line
+  as proposed (built from what its conversation sees); of one of a set
+  xbind made (an undo), its arguments' line (`Arrange the screen
+  me/home`), whose it is and its outcome only.
 
 ## A tile's agent level
 

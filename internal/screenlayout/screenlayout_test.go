@@ -21,6 +21,7 @@ func TestParseWeb(t *testing.T) {
 		{in: `""`, err: "not a tile's path"},
 		{in: `7`, err: "a part of a layout"},
 		{in: `{"row":[]}`, err: "at least one part"},
+		{in: `[]`, out: `[]`},
 		{in: `{"row":["a"],"col":["b"]}`, err: "one of a tile"},
 		{in: `{"tile":"a","row":["b"]}`, err: "one of a tile"},
 		{in: `{"size":2}`, err: "one of a tile"},

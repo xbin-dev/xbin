@@ -149,6 +149,10 @@ func (s *Server) setFor(a delegateActor, cs delegation.ChangeSet) delegation.Cha
 			cs.Items[i] = importForAgent(it)
 		case delegation.KindTileDisable, delegation.KindTileDelete: // the line, its outcome, where it is undone — never xbind's facts of the tile (D353; changeset_danger.go)
 			cs.Items[i] = dangerForAgent(it)
+		case delegation.KindScreenNew, delegation.KindScreenLayout, delegation.KindScreenSet: // of a set xbind made, its arguments' line (D362; changeset_screen.go)
+			if cs.Agent == "" {
+				cs.Items[i] = screenForAgent(it)
+			}
 		}
 	}
 	if s.optedIn(a.user) {
@@ -291,6 +295,9 @@ func (s *Server) previewLine(person auth.Principal, a planAgent, op delegation.C
 		}
 		return s.previewStart(a, op, planned)
 	}
+	if delegation.ScreenKind(op.Kind) { // described with what the conversation may see (changeset_screen.go, D362)
+		return s.previewScreen(person, a, op, planned)
+	}
 	if wp, ok := s.ChangeSets.(WaitPreviewer); ok && len(starts) > 0 {
 		return wp.PreviewPlan(person, op, planned, starts) // a line after a start may wait for what that tile agent writes (planwait.go)
 	}
@@ -412,6 +419,8 @@ func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeI
 		argsLine = delegation.BuiltinArgsLine(op.Args)
 	} else if delegation.ImportKind(op.Kind) { // (versions a repository published)
 		argsLine = delegation.ImportArgsLine(op.Kind, op.Args)
+	} else if delegation.ScreenKind(op.Kind) { // (its ref, never a tile)
+		argsLine = delegation.ScreenArgsLine(op)
 	}
 	refused := false
 	if why := cmpOr(s.lineAgentRefusal(a, pv.Tiles), s.createScopeRefusal(a, pv.Creates), s.accessSelfRefusal(person, a, pv, op)); why != "" {
@@ -439,6 +448,8 @@ func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeI
 		// xbind can't apply: said as it is (the words name the line's own
 		// tiles and nothing else), to be proposed again later
 		it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: pv.Line, Admin: true, Blocked: pv.Later, Later: pv.Later, Needs: pv.Uses}
+	case waits != 0 && delegation.ScreenOwn(op): // the person's own screens are never a line for the admins (changeset_screen.go)
+		it.Blocked = fmt.Sprintf("line %d needs an admin first: ask your agent to propose this screen line again once the tile exists", waits)
 	case linePlain && (pv.Admin || waits != 0 && op.Kind != delegation.KindAgentStart):
 		// not theirs to apply — and not theirs to read: the line, and
 		// nothing of the state an admin would see behind it

@@ -188,6 +188,20 @@ func TestPlanLinesAreClosed(t *testing.T) {
 		`[{"kind":"tile.create","args":{"template":"tool","path":"apps/n"}},{"kind":"binding.remove","args":{"component":"apps/n","slot":"mcp"}}]`,
 		`[{"kind":"tile.create","args":{"template":"assistant","path":"apps/n"}},{"kind":"binding.set","args":{"component":"apps/n","slot":"mcp","provider":"apps/x","host":"a.example"}}]`,
 		`[{"kind":"tile.create","args":{"template":"tool","path":"apps/n"}},{"kind":"agent.start","args":{"tile":"apps/n","brief":"go","harness":"nope"}}]`,
+		// screens (D362): a ref, a name, a layout of tiles that are there, each once
+		`[{"kind":"screen.new","args":{"name":"S","layout":["apps/x"],"rows":2}}]`,
+		`[{"kind":"screen.new","args":{"name":"","layout":["apps/x"]}}]`,
+		`[{"kind":"screen.new","args":{"name":"S \u202e","layout":["apps/x"]}}]`,
+		`[{"kind":"screen.new","args":{"name":"S","for":"org:nope","layout":["apps/x"]}}]`,
+		`[{"kind":"screen.new","args":{"name":"S","phone":true,"mode":"tiled","layout":["apps/x"]}}]`,
+		`[{"kind":"screen.new","args":{"name":"S","mode":"grid","layout":["apps/x"]}}]`,
+		`[{"kind":"screen.new","args":{"name":"S","icon":"ab","layout":["apps/x"]}}]`,
+		`[{"kind":"screen.new","args":{"name":"S","layout":["apps/x","apps/x"]}}]`,
+		`[{"kind":"screen.new","args":{"name":"S","layout":["apps/none"]}}]`,
+		`[{"kind":"screen.new","args":{"name":"S","phone":true,"layout":{"row":["apps/x"]}}}]`,
+		`[{"kind":"screen.layout","args":{"screen":"home","layout":["apps/x"]}}]`,
+		`[{"kind":"screen.layout","args":{"screen":"me/nope","layout":["apps/x"]}}]`,
+		`[{"kind":"screen.set","args":{"screen":"default"}}]`,
 	} {
 		if code, body := w.do("POST", "/delegate/plans", `{"title":"t","items":`+bad+`}`, agentOf("bob")); code != 400 {
 			t.Errorf("a plan of %s: %d %s", bad, code, body)
@@ -481,6 +495,11 @@ func TestPersonalLinesNeedNoAdmin(t *testing.T) {
 		op(ChangeLimitsSet, map[string]any{"tile": a, "kind": "memMiB", "value": 4096})
 		op(ChangeTileDisable, map[string]any{"tile": a}) // (D353: a tile's manager's own act)
 		op(ChangeTileDelete, map[string]any{"tile": a})
+		op(delegation.KindScreenNew, map[string]any{"name": "S", "layout": []string{a}}) // (D362: the person's own screens)
+		op(delegation.KindScreenNew, map[string]any{"name": "S", "for": "org:fin", "layout": []string{a}})
+		op(delegation.KindScreenNew, map[string]any{"name": "S", "for": "everyone", "layout": []string{a}})
+		op(delegation.KindScreenLayout, map[string]any{"screen": "me/home", "layout": []string{a}})
+		op(delegation.KindScreenSet, map[string]any{"screen": "me/home", "name": "Start " + a})
 		for _, owner := range []string{"", "org:fin"} {
 			for _, tpl := range []string{"tool", "assistant", "nope"} {
 				op(ChangeTileCreate, map[string]any{"template": tpl, "path": a + "/new", "owner": owner})
@@ -497,17 +516,25 @@ func TestPersonalLinesNeedNoAdmin(t *testing.T) {
 		plainUser.Role = users.RoleUser
 		plain := p
 		plain.User = &plainUser
+		w.putLayout(t, user, homeLayout)
+		preview := func(p auth.Principal, o delegation.ChangeOp) (delegation.ChangePreview, error) {
+			if delegation.ScreenKind(o.Kind) {
+				return w.b.PreviewScreen(p, o, nil, all)
+			}
+			return w.b.PreviewPlanned(p, o, nil)
+		}
 		for _, o := range ops {
-			pv, err := w.b.PreviewPlanned(p, o, nil)
+			pv, err := preview(p, o)
 			if err != nil || pv.Admin || pv.Blocked != "" {
 				continue
 			}
 			personal[user+" "+o.Kind]++
-			got, err := w.b.PreviewPlanned(plain, o, nil)
+			got, err := preview(plain, o)
 			if err != nil || got.Blocked != "" {
 				t.Errorf("%s: %s %s is called personal, and takes an admin's rights: %v %q", user, o.Kind, o.Args, err, got.Blocked)
 			}
-			if !slices.Contains([]string{ChangeTileCreate, ChangeBindingSet, ChangeBindingRemove, ChangeTileDisable, ChangeTileDelete}, o.Kind) {
+			if !slices.Contains([]string{ChangeTileCreate, ChangeBindingSet, ChangeBindingRemove, ChangeTileDisable, ChangeTileDelete,
+				delegation.KindScreenNew, delegation.KindScreenLayout, delegation.KindScreenSet}, o.Kind) {
 				t.Errorf("%s: a %s line is called personal", user, o.Kind)
 			}
 		}
@@ -518,7 +545,8 @@ func TestPersonalLinesNeedNoAdmin(t *testing.T) {
 	}
 	// the corpus reaches the personal lines there are
 	for _, k := range []string{"bob tile.create", "bob binding.set", "bob binding.remove", "alice tile.create", "alice binding.set", "alice binding.remove",
-		"bob tile.disable", "bob tile.delete", "alice tile.disable", "alice tile.delete"} {
+		"bob tile.disable", "bob tile.delete", "alice tile.disable", "alice tile.delete",
+		"bob screen.new", "bob screen.layout", "bob screen.set", "alice screen.new", "alice screen.layout", "alice screen.set"} {
 		if personal[k] == 0 {
 			t.Errorf("no personal %s line in the corpus: the property is checked on nothing (%v)", k, personal)
 		}
