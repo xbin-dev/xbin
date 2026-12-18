@@ -3,6 +3,7 @@ package tileicon
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"image"
 	"image/draw"
 	"os"
@@ -16,7 +17,7 @@ import (
 )
 
 // The designer's test set (testdata/design, copied as delivered): the 25
-// icons of "Section plates", the 18 bad cases, the reference linter's
+// icons of the system (the 25 shipped and guide icons), the bad cases, the reference linter's
 // results on both (lint-results.txt) and the fallback's six examples.
 
 const designDir = "testdata/design"
@@ -526,4 +527,86 @@ func minHex(a, b string) string {
 		return strings.ToUpper(a)
 	}
 	return strings.ToUpper(b)
+}
+
+// knownTooClose are the designer's sample icons xbind's drawing measures
+// under a distinct bound the reference's renderer (cairo) measured over:
+// the pair's 45 degree edges halve pixels at 16 px, which each renderer
+// settles its own way (lookOf), and this pair is the one where no single
+// tie rule agrees with the reference's (the reference: 36 px).
+var knownTooClose = map[string]string{
+	"shop--catalogue": "27 pixels from email, needs 32",
+}
+
+// TestDesignWorkspaceIcons: the designer's sample workspaces — their own
+// tiles' icons — each pass every rule, distinct from the workspace's other
+// tiles and from the shipped tiles of a fresh install (the 25 but the two
+// that are guide examples only, as the reference measures them).
+func TestDesignWorkspaceIcons(t *testing.T) {
+	var ws []struct {
+		ID    string `json:"id"`
+		Tiles []struct {
+			Slug string `json:"slug"`
+		} `json:"tiles"`
+	}
+	if err := json.Unmarshal(readDesign(t, "workspaces.json"), &ws); err != nil {
+		t.Fatal(err)
+	}
+	fresh := goodLooks(t)
+	delete(fresh, "crm")
+	delete(fresh, "invoices")
+	icons := map[string][]byte{}
+	for k := range fresh {
+		icons[k] = readDesign(t, "icons/"+k+".svg")
+	}
+	n := 0
+	for _, w := range ws {
+		looks := map[string]*Look{}
+		for k, v := range fresh {
+			looks[k] = v
+		}
+		for _, tl := range w.Tiles {
+			name := w.ID + "--" + tl.Slug
+			icons[name] = readDesign(t, "workspaces/"+name+".svg")
+			_, fs, l := lookOfFile(t, name, icons[name])
+			if len(fs) != 0 || l == nil {
+				t.Errorf("%s: %v", name, fs)
+				continue
+			}
+			looks[name] = l
+			n++
+		}
+		for _, tl := range w.Tiles {
+			name := w.ID + "--" + tl.Slug
+			l := looks[name]
+			if l == nil {
+				continue
+			}
+			// a workspace's tile that is a shipped one (its mail is the
+			// email example) has its file: one icon, not two that look
+			// alike — as xbind compares (never an icon with its own file)
+			var others []Neighbour
+			for _, o := range neighboursBut(looks, name) {
+				if !bytes.Equal(icons[o.Tile], icons[name]) {
+					others = append(others, o)
+				}
+			}
+			_, f := Distinct(l, others)
+			if want, known := knownTooClose[name]; known {
+				// xbind's drawing measures this pair closer than the
+				// reference's renderer does: said in the report, held here
+				// to the number so a change shows
+				if f == nil || f.Detail != want {
+					t.Errorf("%s: %v, xbind measured %q", name, f, want)
+				}
+				continue
+			}
+			if f != nil {
+				t.Errorf("%s: %v", name, *f)
+			}
+		}
+	}
+	if n < 39 {
+		t.Fatalf("%d workspace icons", n)
+	}
 }

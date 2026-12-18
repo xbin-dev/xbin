@@ -228,7 +228,7 @@ func TestTileIconRoute(t *testing.T) {
 	rec = iconGet(s, "/api/xbin/tile-icon/check?tile=apps/none", iconOwner, nil)
 	chk = iconCheck{}
 	if err := json.Unmarshal(rec.Body.Bytes(), &chk); err != nil || rec.Code != 200 || chk.File != "" || chk.Fallback == nil ||
-		chk.Fallback.Char != "N" || chk.Fallback.Tag != rows["apps/none"] || chk.Profile.Name != "Section plates" || len(chk.Design) != 0 {
+		chk.Fallback.Char != "N" || chk.Fallback.Tag != rows["apps/none"] || chk.Profile.Name != tileicon.Design.Name || len(chk.Design) != 0 {
 		t.Fatalf("check of none: %d %s", rec.Code, rec.Body)
 	}
 	// a new title is a new fallback, from the registry alone

@@ -3,6 +3,7 @@ package tileicon
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,6 +31,8 @@ type docPlate struct {
 	Tone, ToneName, Tones, ToneHexes string
 	Label                            string // the plate's token, and its name when it has another
 	Kind, Lands                      string // what it says, and what lands on it (its meaning, with the categories' examples)
+	ToneList                         []PlateTone
+	ToneWhen                         string // an example's: when its plate takes the tone it has
 	ToneBrief                        string // the brief's: each tone's hex, and its "when" for a plate with several
 	N                                int    // the question that gives it
 	Ask                              string // that question
@@ -43,24 +46,17 @@ type docExample struct {
 // the worked examples: shipped tiles, what they are, and how the
 // pictogram is drawn — words that hold whatever the plate's colour is
 var docExamples = []struct{ dir, title, steps string }{
-	{"builtin-tiles/webhooks", "Webhooks: public URLs that outside services POST to, routed to agents", `2. The thing: a hook, the one outsiders hang their requests on.
-3. A hook is tall and open, with its weight at the bottom.
-4. An eye on top (a circle, with a plate-coloured circle cut in it), a shank, a U-shaped bowl with 45
-   degree corners and a barbed point. It opens to the right, so it does not read as the letter J.`},
-	{"builtin-tiles/egress-approver", "Egress approver: an outbound firewall where a person approves each new destination", `2. The thing: a shield, the guard on the way out, with an arrow pointing out.
-3. The shield is wide at the top and pointed at the bottom.
-4. One polygon for the shield (45 degree sides to the point), the arrow cut in the plate colour.`},
-	{"builtin-tiles/sandbox-terminal", "Sandbox terminal: terminals onto coding sandboxes", `2. The thing: the prompt, a chevron and a cursor bar.
-3. The prompt is a wedge on the left and a bar on the right.
-4. The chevron is one polygon whose arms are 6 units across at 45 degrees; the bar sits on the baseline.`},
-	{"examples/calendar", "Calendar: a person's events, by day and week", `2. The thing: a wall calendar's page.
-3. A page is wide and solid, with two binding prongs on top.
-4. One path for the page and its prongs; a window cut in the plate colour, and in it one day, a block in
-   the tone.`},
-	{"examples/mcp-server", "MCP server: a tool server whose tools models can call", `2. The thing: a wrench, a tool.
-3. The wrench runs on the diagonal, corner to corner.
-4. The head is a square turned 45 degrees with its jaw cut in the plate colour; the handle is a 45 degree
-   band.`},
+	{"builtin-tiles/webhooks", "Webhooks: public URLs that outside services POST to, routed to agents", `2. The thing: a hook, the one outsiders hang their requests on. A hook is tall and open, with its weight at
+   the bottom.
+3. An eye on top (a circle with a plate-coloured circle cut in it), a shank, a U-shaped bowl with 45 degree
+   corners and a barbed point, opening to the right so it does not read as the letter J.`},
+	{"builtin-tiles/egress-approver", "Egress approver: an outbound firewall where a person approves each new destination", `2. The thing: a shield with an arrow pointing out. Wide at the top, pointed at the bottom.
+3. One polygon for the shield (45 degree sides to the point), the arrow cut in the plate colour.`},
+	{"builtin-tiles/s3-archiver", "Backups: copies of every tile's data in object storage", `2. The thing: an archive box, its lid, body and handle slot.`},
+	{"builtin-tiles/sandbox-terminal", "Sandbox terminal: terminals onto coding sandboxes", `2. The thing: the prompt, a chevron and a cursor bar. A wedge on the left and a bar on the right.
+3. The chevron is one polygon whose arms are 6 units across at 45 degrees; the bar sits on the baseline.`},
+	{"testdata:invoices", "Invoices: bills sent to customers", `2. The thing: a receipt, tall and narrow with a torn sawtooth foot and three line items cut in the plate
+   colour.`},
 }
 
 // briefExample is the brief's example: a backup tile, the shipped archiver.
@@ -89,16 +85,16 @@ func docPlateOf(p *Plate) docPlate {
 	for _, tn := range p.Tones {
 		w := toneName(tn.Hex) + " `" + tn.Hex + "`"
 		if tn.When != "" && len(p.Tones) > 1 {
-			w += " (" + tn.When + ")"
+			w += " when " + tn.When
 		}
 		words = append(words, w)
 	}
-	d.Tones = strings.Join(words, " or ")
-	d.Kind, d.Lands = p.Kind, p.Meaning
+	d.Tones = strings.Join(words, ", or ")
+	d.Kind, d.Lands, d.ToneList = p.Kind, p.Meaning, p.Tones
 	if c := docCategories(); c != nil {
 		for _, cp := range c.Plates {
 			if cp.Token == p.Token && len(cp.Examples) > 0 {
-				d.Lands = p.Meaning + ": " + strings.Join(cp.Examples, ", ")
+				d.Lands = p.Meaning + ". For example: " + strings.Join(cp.Examples, ", ")
 			}
 			if cp.Token == p.Token && cp.Subject != "" {
 				d.Kind = cp.Subject
@@ -118,6 +114,13 @@ func docPlateOf(p *Plate) docPlate {
 		brief = append(brief, w)
 	}
 	d.ToneBrief = strings.Join(brief, " or ")
+	if len(p.Tones) > 1 {
+		var ws []string
+		for _, tn := range p.Tones {
+			ws = append(ws, "a "+toneName(tn.Hex)+" `"+tn.Hex+"` pictogram if "+tn.When)
+		}
+		d.ToneBrief = "with " + strings.Join(ws, ", or ")
+	}
 	for i, q := range Design.KindQuestions {
 		if q.Plate == p.Token && d.N == 0 {
 			d.N, d.Ask = i+1, q.Ask
@@ -128,7 +131,11 @@ func docPlateOf(p *Plate) docPlate {
 
 func shippedExample(t *testing.T, dir, title, steps string) docExample {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", dir, SVGName))
+	file := filepath.Join("..", "..", dir, SVGName)
+	if name, ok := strings.CutPrefix(dir, "testdata:"); ok { // an example of the designer's set that is no shipped tile
+		file = filepath.Join(designDir, "icons", name+".svg")
+	}
+	b, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +146,11 @@ func shippedExample(t *testing.T, dir, title, steps string) docExample {
 	}
 	d := docPlateOf(p)
 	d.Tone, d.ToneName = tone, toneName(tone)
+	for _, tn := range p.Tones {
+		if len(p.Tones) > 1 && strings.EqualFold(tn.Hex, tone) {
+			d.ToneWhen = tn.When
+		}
+	}
 	return docExample{Title: title, Steps: steps, SVG: strings.TrimSpace(string(b)), Plate: d}
 }
 
@@ -164,10 +176,11 @@ func iconDocData(t *testing.T) map[string]any {
 	type question struct {
 		N          int
 		Ask, Plate string
+		P          docPlate // the plate it gives
 	}
 	var qs []question
 	for i, q := range Design.KindQuestions {
-		qs = append(qs, question{i + 1, q.Ask, q.Plate})
+		qs = append(qs, question{i + 1, q.Ask, q.Plate, docPlateOf(Design.plateByToken(q.Plate))})
 	}
 	var ex []docExample
 	for _, e := range docExamples {
@@ -180,6 +193,7 @@ func iconDocData(t *testing.T) map[string]any {
 		"CoverMin": coverageMinPct, "CoverMax": coverageMaxPct, "DistinctAny": distinctAny, "DistinctSame": distinctSame,
 		"FallbackPlate": Design.Fallback.Plate, "Plates": plates, "Questions": qs, "Pairs": strings.Join(pairs, " "),
 		"Examples": ex, "BriefExample": shippedExample(t, briefExample, "", ""), "ToneQuestions": Design.ToneQuestions, "Rule": categoriesRule(),
+		"HandBack": shippedExample(t, "testdata:invoices", "", ""), "Count": countWord(len(Design.Plates)), "QCount": countWord(len(Design.KindQuestions)),
 	}
 }
 
@@ -374,4 +388,11 @@ func TestCategoriesAgreeWithProfile(t *testing.T) {
 			t.Errorf("question %d: %+v; the profile: %+v", i+1, q, Design.KindQuestions[i])
 		}
 	}
+}
+
+func countWord(n int) string {
+	if w := []string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"}; n < len(w) {
+		return w[n]
+	}
+	return fmt.Sprint(n)
 }

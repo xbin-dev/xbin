@@ -100,7 +100,7 @@ func read(img *image.RGBA, side int, pc, tc [3]int, tone func(x, y int)) {
 	for y := range side {
 		for x := range side {
 			var sum [3]int
-			for yy := y*k - 1; yy < y*k+k-1; yy++ {
+			for yy := y*k - 1; yy < y*k+k-1; yy++ { // read one drawing pixel higher: the tie rule (lookOf)
 				for xx := x * k; xx < x*k+k; xx++ {
 					c := straight(img, xx, max(yy, 0))
 					sum[0], sum[1], sum[2] = sum[0]+c[0], sum[1]+c[1], sum[2]+c[2]

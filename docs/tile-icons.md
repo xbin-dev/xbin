@@ -14,7 +14,7 @@ until it exits 0, and look at the picture it writes (`look-16.png`). If
 your harness has no sub-agents, say so and do the brief yourself as a
 separate, focused step.
 
-The system is **Section plates** (version 1). The plates, their
+The system is **Section plates, subjects (v3)** (version 3). The plates, their
 colours and what they mean, and the questions that choose one, are the
 design profile's data: the tables below are generated from it, and the
 linter reads the same data.
@@ -47,30 +47,34 @@ Night, and nothing is swapped between themes.
 
 | Plate | Hex | Pictogram | Kind | What goes here |
 |---|---|---|---|---|
-| cobalt | `#3350FF` | paper `#FFFFFF` | house | tiles that ship with xbin and run the workspace itself |
-| green | `#00A86B` | ink `#0B0C12` | machines | shells, sandboxes, source code |
-| magenta | `#DB0072` | paper `#FFFFFF` | agents | models and agents: chats with a model, agents at work, model keys and names, tools made for models |
-| yellow | `#FFD000` | ink `#0B0C12` | admin | granting or refusing: people, roles, access, approvals |
-| cyan | `#00C2F2` | ink `#0B0C12` | wires | carrying, keeping or watching other tiles' traffic and data |
-| violet | `#8A1FE0` | paper `#FFFFFF` | desk | people's own work: messages, time, records, money, documents |
+| graphite | `#44475A` | white `#FFFFFF` | Automation | a tile whose main job is to act on its own, whatever its subject. For example: bots, reconcilers, triage helpers, bridges, schedulers, webhook routes, workflows, rebalancers |
+| green | `#00A86B` | ink `#0B0C12` | Money | money is its main object. For example: payments, banking, invoices, accounting, payroll, budgets, prices, portfolios |
+| magenta | `#DB0072` | white `#FFFFFF` | AI and code | models, the agents a person works with, and the tools for writing software. For example: models, agents, coding tools, sandboxes, terminals, repositories, datasets |
+| cyan | `#00C2F2` | ink `#0B0C12` | People | messages and the people behind them. For example: mail, chat, contacts, customers, support, meetings, hiring |
+| yellow | `#FFD000` | ink `#0B0C12` | Operations | the things the workspace runs in the world. For example: orders, catalogue, stock, shipping, bookings, devices, sensors, energy |
+| cobalt | `#3350FF` | gold `#FFD000` when a person mainly works in it (the console), or white `#FFFFFF` when it runs underneath | Workspace | the workspace itself and what it stands on. For example: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways |
+| violet | `#8A1FE0` | white `#FFFFFF` | Knowledge and work | tasks, projects and what you know; anything else that is simply yours. For example: tasks, projects, plans, notes, documents, references, calendars |
 
 ## Which plate: ask in order
 
 The first yes wins.
 
-1. Is its main object a model or an agent: a chat with a model, agents at work, model keys and names, tools made for models to call? **magenta**
-2. Does it give a shell, a machine or source code? **green**
-3. Is its job to grant or refuse: people, roles, access, approvals? **yellow**
-4. Does it ship with xbin and run the workspace itself: installing tiles, the guide, the API? **cobalt**
-5. Does it carry, keep or watch other tiles' traffic and data: doors, routes, hooks, bridges, backups, metrics, uptime? **cyan**
-6. Otherwise: it is people's own work. **violet**
+1. Is its main job to act on its own, whatever its subject: a bot, a reconciler, a triage helper, a bridge, a scheduler, a webhook route, a workflow? Not a place a person works in, not a store, not a dashboard, not one outside service's connector. **graphite**
+2. Is money its main object: payments, accounts, invoices, payroll, budgets, prices, portfolios? **green**
+3. Is it about models, the agents a person works with, or writing software: coding tools, sandboxes, terminals, repositories, datasets? **magenta**
+4. Is it about people and what they say: mail, chat, contacts, customers, support, meetings, hiring? **cyan**
+5. Is it about things the workspace runs in the world: orders, catalogue, stock, shipping, bookings, devices, sensors, energy? **yellow**
+6. Is it the workspace itself or what it stands on: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways? **cobalt**
+7. Otherwise: it is knowledge, work, or simply yours. **violet**
 
-Some tiles sit between two. The order settles it.
+Some tiles sit between two. The order settles it. Connectors, stores and dashboards take their subject's plate: a bank connector is Money, a mail connector is People, a sales dashboard is Money. Only a tile whose main job is to act on its own is Automation.
 
-## Two colours, always the same pair
+On a **cobalt** plate, one more question picks the tone: Does a person mainly work in it? Yes: **gold**. No: **white**.
+
+## Two colours, always
 
 An icon has exactly two colours: its plate and one pictogram tone its
-plate allows. Paper on cobalt, magenta and violet. Ink on green, yellow and cyan. Where a plate allows more than one tone, the
+plate allows. White on graphite, magenta, cobalt and violet. Ink on green, cyan and yellow. Gold on cobalt. Where a plate allows more than one tone, the
 table above says which a tile takes; an icon never mixes them.
 
 There is no third colour, no lighter or darker shade, and no spot of
@@ -221,64 +225,57 @@ Each is a tile xbin ships; the file shown is its `icon.svg`.
 
 ### Webhooks: public URLs that outside services POST to, routed to agents
 
-1. The plate: **cyan**, ink pictogram — the first yes is question 5:
-   "Does it carry, keep or watch other tiles' traffic and data: doors, routes, hooks, bridges, backups, metrics, uptime?"
-2. The thing: a hook, the one outsiders hang their requests on.
-3. A hook is tall and open, with its weight at the bottom.
-4. An eye on top (a circle, with a plate-coloured circle cut in it), a shank, a U-shaped bowl with 45
-   degree corners and a barbed point. It opens to the right, so it does not read as the letter J.
+1. The plate: **graphite**, white pictogram — the first yes is question 1:
+   "Is its main job to act on its own, whatever its subject: a bot, a reconciler, a triage helper, a bridge, a scheduler, a webhook route, a workflow? Not a place a person works in, not a store, not a dashboard, not one outside service's connector."
+2. The thing: a hook, the one outsiders hang their requests on. A hook is tall and open, with its weight at
+   the bottom.
+3. An eye on top (a circle with a plate-coloured circle cut in it), a shank, a U-shaped bowl with 45 degree
+   corners and a barbed point, opening to the right so it does not read as the letter J.
 
 ```
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#00C2F2"/><circle cx="12" cy="8" r="4" fill="#0B0C12"/><circle cx="12" cy="8" r="2" fill="#00C2F2"/><path d="M10 12H14V18H10ZM10 18L14 18L14 22L16 24L18 24L20 22L20 18L18 16L22 12L24 12L26 14L26 24L22 28L14 28L10 24Z" fill="#0B0C12"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#44475A"/><circle cx="12" cy="8" r="4" fill="#FFFFFF"/><circle cx="12" cy="8" r="2" fill="#44475A"/><path d="M10 12H14V18H10ZM10 18L14 18L14 22L16 24L18 24L20 22L20 18L18 16L22 12L24 12L26 14L26 24L22 28L14 28L10 24Z" fill="#FFFFFF"/></svg>
 ```
 
 ### Egress approver: an outbound firewall where a person approves each new destination
 
-1. The plate: **yellow**, ink pictogram — the first yes is question 3:
-   "Is its job to grant or refuse: people, roles, access, approvals?"
-2. The thing: a shield, the guard on the way out, with an arrow pointing out.
-3. The shield is wide at the top and pointed at the bottom.
-4. One polygon for the shield (45 degree sides to the point), the arrow cut in the plate colour.
+1. The plate: **cobalt**, gold pictogram (a person mainly works in it (the console)) — the first yes is question 6:
+   "Is it the workspace itself or what it stands on: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways?"
+2. The thing: a shield with an arrow pointing out. Wide at the top, pointed at the bottom.
+3. One polygon for the shield (45 degree sides to the point), the arrow cut in the plate colour.
 
 ```
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#FFD000"/><path d="M6 4L26 4L26 18L16 28L6 18Z" fill="#0B0C12"/><path d="M10 12H16V16H10ZM14 8L20 14L14 20Z" fill="#FFD000"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#3350FF"/><path d="M6 4L26 4L26 18L16 28L6 18Z" fill="#FFD000"/><path d="M10 12H16V16H10ZM14 8L20 14L14 20Z" fill="#3350FF"/></svg>
+```
+
+### Backups: copies of every tile's data in object storage
+
+1. The plate: **cobalt**, white pictogram (it runs underneath) — the first yes is question 6:
+   "Is it the workspace itself or what it stands on: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways?"
+2. The thing: an archive box, its lid, body and handle slot.
+
+```
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#3350FF"/><path d="M4 6H28V12H4ZM6 14H26V28H6Z" fill="#FFFFFF"/><path d="M12 18H20V20H12Z" fill="#3350FF"/></svg>
 ```
 
 ### Sandbox terminal: terminals onto coding sandboxes
 
+1. The plate: **magenta**, white pictogram — the first yes is question 3:
+   "Is it about models, the agents a person works with, or writing software: coding tools, sandboxes, terminals, repositories, datasets?"
+2. The thing: the prompt, a chevron and a cursor bar. A wedge on the left and a bar on the right.
+3. The chevron is one polygon whose arms are 6 units across at 45 degrees; the bar sits on the baseline.
+
+```
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#DB0072"/><path d="M4 4L10 4L22 16L10 28L4 28L16 16ZM20 24H28V28H20Z" fill="#FFFFFF"/></svg>
+```
+
+### Invoices: bills sent to customers
+
 1. The plate: **green**, ink pictogram — the first yes is question 2:
-   "Does it give a shell, a machine or source code?"
-2. The thing: the prompt, a chevron and a cursor bar.
-3. The prompt is a wedge on the left and a bar on the right.
-4. The chevron is one polygon whose arms are 6 units across at 45 degrees; the bar sits on the baseline.
+   "Is money its main object: payments, accounts, invoices, payroll, budgets, prices, portfolios?"
+2. The thing: a receipt, tall and narrow with a torn sawtooth foot and three line items cut in the plate
+   colour.
 
 ```
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#00A86B"/><path d="M4 4L10 4L22 16L10 28L4 28L16 16ZM20 24H28V28H20Z" fill="#0B0C12"/></svg>
-```
-
-### Calendar: a person's events, by day and week
-
-1. The plate: **violet**, paper pictogram — the first yes is question 6:
-   "Otherwise: it is people's own work."
-2. The thing: a wall calendar's page.
-3. A page is wide and solid, with two binding prongs on top.
-4. One path for the page and its prongs; a window cut in the plate colour, and in it one day, a block in
-   the tone.
-
-```
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#8A1FE0"/><path d="M4 8H28V28H4ZM8 4H12V8H8ZM20 4H24V8H20Z" fill="#FFFFFF"/><path d="M8 16H24V24H8Z" fill="#8A1FE0"/><path d="M16 18H20V22H16Z" fill="#FFFFFF"/></svg>
-```
-
-### MCP server: a tool server whose tools models can call
-
-1. The plate: **magenta**, paper pictogram — the first yes is question 1:
-   "Is its main object a model or an agent: a chat with a model, agents at work, model keys and names, tools made for models to call?"
-2. The thing: a wrench, a tool.
-3. The wrench runs on the diagonal, corner to corner.
-4. The head is a square turned 45 degrees with its jaw cut in the plate colour; the handle is a 45 degree
-   band.
-
-```
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#DB0072"/><path d="M10 14L20 4L28 12L18 22ZM12 16L16 20L8 28L4 24Z" fill="#FFFFFF"/><path d="M22 6L26 10L22 14L18 10Z" fill="#DB0072"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#00A86B"/><path d="M8 4L24 4L24 28L20 24L16 28L12 24L8 28Z" fill="#0B0C12"/><path d="M12 8H20V10H12ZM12 12H20V14H12ZM12 16H16V18H12Z" fill="#00A86B"/></svg>
 ```
 

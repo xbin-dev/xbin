@@ -1,6 +1,6 @@
 {
-  "name": "Section plates",
-  "version": 1,
+  "name": "Section plates, subjects (v3)",
+  "version": 3,
   "appliesTo": "icon.svg at a tile's root. xbind lints it when the tile is installed or changes; bx icon reports the same results to the author.",
   "grid": {
     "viewBox": "0 0 32 32",
@@ -17,75 +17,129 @@
   },
   "plates": [
     {
-      "token": "cobalt",
-      "hex": "#3350FF",
-      "tone": "#FFFFFF",
-      "kind": "house",
-      "meaning": "tiles that ship with xbin and run the workspace itself"
+      "token": "graphite",
+      "hex": "#44475A",
+      "tones": [
+        {
+          "token": "white",
+          "hex": "#FFFFFF",
+          "when": "always"
+        }
+      ],
+      "kind": "Automation",
+      "meaning": "a tile whose main job is to act on its own, whatever its subject"
     },
     {
       "token": "green",
       "hex": "#00A86B",
-      "tone": "#0B0C12",
-      "kind": "machines",
-      "meaning": "shells, sandboxes, source code"
+      "tones": [
+        {
+          "token": "ink",
+          "hex": "#0B0C12",
+          "when": "always"
+        }
+      ],
+      "kind": "Money",
+      "meaning": "money is its main object"
     },
     {
       "token": "magenta",
       "hex": "#DB0072",
-      "tone": "#FFFFFF",
-      "kind": "agents",
-      "meaning": "models and agents: chats with a model, agents at work, model keys and names, tools made for models"
-    },
-    {
-      "token": "yellow",
-      "hex": "#FFD000",
-      "tone": "#0B0C12",
-      "kind": "admin",
-      "meaning": "granting or refusing: people, roles, access, approvals"
+      "tones": [
+        {
+          "token": "white",
+          "hex": "#FFFFFF",
+          "when": "always"
+        }
+      ],
+      "kind": "AI and code",
+      "meaning": "models, the agents a person works with, and the tools for writing software"
     },
     {
       "token": "cyan",
       "hex": "#00C2F2",
-      "tone": "#0B0C12",
-      "kind": "wires",
-      "meaning": "carrying, keeping or watching other tiles' traffic and data"
+      "tones": [
+        {
+          "token": "ink",
+          "hex": "#0B0C12",
+          "when": "always"
+        }
+      ],
+      "kind": "People",
+      "meaning": "messages and the people behind them"
+    },
+    {
+      "token": "yellow",
+      "hex": "#FFD000",
+      "tones": [
+        {
+          "token": "ink",
+          "hex": "#0B0C12",
+          "when": "always"
+        }
+      ],
+      "kind": "Operations",
+      "meaning": "the things the workspace runs in the world"
+    },
+    {
+      "token": "cobalt",
+      "hex": "#3350FF",
+      "tones": [
+        {
+          "token": "gold",
+          "hex": "#FFD000",
+          "when": "a person mainly works in it (the console)"
+        },
+        {
+          "token": "white",
+          "hex": "#FFFFFF",
+          "when": "it runs underneath"
+        }
+      ],
+      "kind": "Workspace",
+      "meaning": "the workspace itself and what it stands on"
     },
     {
       "token": "violet",
       "hex": "#8A1FE0",
-      "tone": "#FFFFFF",
-      "kind": "desk",
-      "meaning": "people's own work: messages, time, records, money, documents"
+      "tones": [
+        {
+          "token": "white",
+          "hex": "#FFFFFF",
+          "when": "always"
+        }
+      ],
+      "kind": "Knowledge and work",
+      "meaning": "tasks, projects and what you know; anything else that is simply yours"
     }
   ],
-  "tones": {
-    "paper": "#FFFFFF",
-    "ink": "#0B0C12"
-  },
   "kindQuestions": [
     {
-      "ask": "Is its main object a model or an agent: a chat with a model, agents at work, model keys and names, tools made for models to call?",
-      "plate": "magenta"
+      "ask": "Is its main job to act on its own, whatever its subject: a bot, a reconciler, a triage helper, a bridge, a scheduler, a webhook route, a workflow? Not a place a person works in, not a store, not a dashboard, not one outside service's connector.",
+      "plate": "graphite"
     },
     {
-      "ask": "Does it give a shell, a machine or source code?",
+      "ask": "Is money its main object: payments, accounts, invoices, payroll, budgets, prices, portfolios?",
       "plate": "green"
     },
     {
-      "ask": "Is its job to grant or refuse: people, roles, access, approvals?",
-      "plate": "yellow"
+      "ask": "Is it about models, the agents a person works with, or writing software: coding tools, sandboxes, terminals, repositories, datasets?",
+      "plate": "magenta"
     },
     {
-      "ask": "Does it ship with xbin and run the workspace itself: installing tiles, the guide, the API?",
-      "plate": "cobalt"
-    },
-    {
-      "ask": "Does it carry, keep or watch other tiles' traffic and data: doors, routes, hooks, bridges, backups, metrics, uptime?",
+      "ask": "Is it about people and what they say: mail, chat, contacts, customers, support, meetings, hiring?",
       "plate": "cyan"
     },
     {
-      "ask": "Otherwise: it is people's own work.",
+      "ask": "Is it about things the workspace runs in the world: orders, catalogue, stock, shipping, bookings, devices, sensors, energy?",
+      "plate": "yellow"
+    },
+    {
+      "ask": "Is it the workspace itself or what it stands on: access, tiles, organisations, docs, onboarding, health, storage, backups, network, gateways?",
+      "plate": "cobalt"
+    },
+    {
+      "ask": "Otherwise: it is knowledge, work, or simply yours.",
       "plate": "violet"
     }
   ],
@@ -93,7 +147,7 @@
     "plate": "#666A7E",
     "tone": "#FFFFFF",
     "alphabet": "alphabet.json",
-    "note": "Drawn by xbind only, never accepted in an icon file: its plate is not one of the six, so rule plate rejects it."
+    "note": "Drawn by xbind only, never accepted in an icon file: its plate is not one of the seven, so rule plate rejects it."
   },
   "elements": {
     "svg": [
@@ -159,7 +213,7 @@
   "definitions": {
     "drawable element": "a rect, circle, ellipse, polygon or path, anywhere in the tree (inside g too), in document order",
     "the plate": "the first drawable element in document order",
-    "tone element": "a drawable element whose fill equals the plate's paired tone",
+    "tone element": "a drawable element whose fill equals one of the plate's allowed tones",
     "counter": "a drawable element after the plate whose fill equals the plate's hex; it cuts the pictogram and counts as the plate colour",
     "path data": "tokens are the letters M L H V Z and numbers, separated by spaces and/or commas. M and L take x y pairs (pairs after the first pair of an M are lines), H takes x values, V takes y values, Z takes none. A subpath starts at M and ends at Z or at the next M. The current point after each pair, x or y is a vertex",
     "points": "numbers separated by spaces and/or commas, read as x y pairs; an odd count fails rule numbers",
@@ -195,18 +249,23 @@
     },
     {
       "id": "plate",
-      "check": "The plate is a rect whose x and y are absent or 0, whose width and height are 32, and whose fill equals, case-insensitively, the hex of one of the six plates.",
-      "message": "Make the first shape the plate: <rect width=\"32\" height=\"32\" fill=\"...\"/> in one of the six plate colours."
+      "check": "The plate is a rect whose x and y are absent or 0, whose width and height are 32, and whose fill equals, case-insensitively, the hex of one of the seven plates.",
+      "message": "Make the first shape the plate: <rect width=\"32\" height=\"32\" fill=\"...\"/> in one of the seven plate colours, exactly."
     },
     {
       "id": "colours",
-      "check": "Every fill is written #RRGGBB (six hex digits; no names, no #RGB, no rgb(), none or url()) and equals, case-insensitively, either the plate's hex or the tone paired with that plate.",
-      "message": "Fill every shape with the plate's colour or its paired tone (paper on cobalt, magenta, violet; ink on green, yellow, cyan) and nothing else."
+      "check": "Every fill is written #RRGGBB (six hex digits; no names, no #RGB, no rgb(), none or url()) and equals, case-insensitively, either the plate's hex or one of that plate's allowed tones (plates[].tones). Gold #FFD000 is a tone on cobalt only.",
+      "message": "Fill every shape with the plate's colour or a tone that plate allows: ink on green, cyan and yellow; white on magenta, violet and graphite; gold or white on cobalt."
     },
     {
       "id": "tone",
-      "check": "At least one drawable element after the plate is a tone element, so the file holds exactly two colours: the plate's and its tone.",
+      "check": "At least one drawable element after the plate is filled with one of the plate's allowed tones.",
       "message": "Draw the pictogram in the plate's tone; a plate with nothing on it, or only plate-coloured shapes, is not an icon."
+    },
+    {
+      "id": "oneTone",
+      "check": "All tone-filled elements use the same tone, so the file holds exactly two colours: the plate's and one tone (on cobalt: gold or white, never both).",
+      "message": "Use one tone for the whole pictogram: on cobalt, gold if a person mainly works in the tile, white if it runs underneath, never both."
     },
     {
       "id": "numbers",
@@ -254,6 +313,38 @@
       "id": "notALetter",
       "check": "The 16 px mask differs in at least 32 pixels from the mask of every glyph in alphabet.json drawn as xbind's fallback draws it.",
       "message": "Draw a pictogram, not a letter or digit: a lettered plate means a tile with no icon."
+    }
+  ],
+  "pairs": {
+    "#44475A": [
+      "#FFFFFF"
+    ],
+    "#00A86B": [
+      "#0B0C12"
+    ],
+    "#DB0072": [
+      "#FFFFFF"
+    ],
+    "#00C2F2": [
+      "#0B0C12"
+    ],
+    "#FFD000": [
+      "#0B0C12"
+    ],
+    "#3350FF": [
+      "#FFD000",
+      "#FFFFFF"
+    ],
+    "#8A1FE0": [
+      "#FFFFFF"
+    ]
+  },
+  "toneQuestions": [
+    {
+      "plate": "cobalt",
+      "ask": "Does a person mainly work in it?",
+      "yes": "gold",
+      "no": "white"
     }
   ]
 }
