@@ -121,16 +121,21 @@ func TestAgentKeptLog(t *testing.T) {
 	if !m.keptReader(viewAs, s) {
 		t.Fatal("someone viewing as carol reads her history of a session on no saved sign-in (D234), so its kept log")
 	}
-	s.agent.signin = &sessionSignin{held: true}
-	if m.keptReader(viewAs, s) || !m.keptReader(keptCarol, s) {
+	// the same session as one on her saved sign-in, and as a partition's (a probe: the live one's pump reads its fields)
+	probe := func(signin bool, part string) *Session {
+		x := &Session{ID: "probe", Cwd: s.Cwd, tile: s.tile, homeKey: s.homeKey, part: s.part, agent: &agentState{}}
+		if signin {
+			x.agent.signin = &sessionSignin{held: true}
+		}
+		x.part.key = part
+		return x
+	}
+	if p := probe(true, ""); m.keptReader(viewAs, p) || !m.keptReader(keptCarol, p) {
 		t.Fatal("a session on her saved sign-in: hers alone (ErrSigninHistory)")
 	}
-	s.agent.signin = nil
-	s.part.key = "pk"
-	if m.keptReader(keptCarol, s) {
+	if m.keptReader(keptCarol, probe(false, "pk")) {
 		t.Fatal("a partition's session: only by the person whose partition it is now")
 	}
-	s.part.key = ""
 
 	// ended: its history entry pages from the kept log; deleted, it goes
 	m.Kill(id)
