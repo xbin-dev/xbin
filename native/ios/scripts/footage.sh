@@ -147,7 +147,7 @@ on_mac_record() {
 
   # The simulator: our own, made of FOOTAGE_DEVICE's type when asked.
   local name=${XBIN_SIM_ENSURE:-xbin-e2e-footage} dest udid
-  if [ -n "${FOOTAGE_DEVICE:-}" ] && ! xcrun simctl list devices available | grep -q "^ *$name ("; then
+  if [ -n "${FOOTAGE_DEVICE:-}" ] && ! grep -q "^ *$name (" <<<"$(xcrun simctl list devices available)"; then
     local runtime
     runtime=$(xcrun simctl list runtimes available | sed -n 's/^iOS .* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9-]*\)$/\1/p' | tail -n 1)
     say "making $name: $FOOTAGE_DEVICE on $runtime"
@@ -159,7 +159,7 @@ on_mac_record() {
   # Build the UI tests, signed to run locally (the app's Keychain).
   XBIN_E2E_URL="" XBIN_SIGNING=adhoc "$S/ci-uitests.sh" "$dest"
   local proj
-  proj=$(cd "$repo/native/ios" && ls -d ./*.xcodeproj | head -n 1)
+  proj=$(cd "$repo/native/ios" && ls -d ./*.xcodeproj | sed -n 1p)
   proj=${proj#./}
 
   if [ "${XBIN_E2E_ERASE:-1}" = 1 ]; then
@@ -317,7 +317,7 @@ rbase=$XBIN_MAC_DIR
 rtree=$rbase/tree
 # A footage tree is one directory in the Mac user's home, named xbin-footage…
 # — never a path (xbin-footage/.. would make clean remove the home itself).
-if ! printf '%s' "$rbase" | grep -Eq '^xbin-footage[A-Za-z0-9._-]*$' || [[ "$rbase" == *..* ]]; then
+if ! grep -Eq '^xbin-footage[A-Za-z0-9._-]*$' <<<"$rbase" || [[ "$rbase" == *..* ]]; then
   say "XBIN_MAC_DIR=$rbase is not a footage tree (one directory: xbin-footage, letters, digits, . _ -; no ..)"
   exit 2
 fi

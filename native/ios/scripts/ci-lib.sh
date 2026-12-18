@@ -6,6 +6,13 @@
 #
 # Bash 3.2 (macOS's /bin/bash): no mapfile, no associative arrays, no
 # ${var,,}, and "${arr[@]}" of an empty array under `set -u` is an error.
+#
+# pipefail (every script here): a pipeline whose status counts never has a
+# reader that stops before its input ends — grep -q, head, awk's exit, sed's
+# q. The writer, still writing, dies of SIGPIPE and its 141 becomes the
+# pipeline's status: a match read as none, a value thrown away (bash's own
+# printf writes a line at a time into a pipe). Read to the end (sed -n 1p,
+# an awk flag), or feed the reader a variable (<<<"$text").
 
 # The repository root, from this file's location.
 XBIN_REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -174,10 +181,13 @@ ci_duo_linked() {
 # ci_xcode_line — what the build uses, in a line: the Xcode (version, build,
 # release or beta, where), its iOS SDK and whether the Duo code is in.
 ci_xcode_line() {
-  local app v b sdk kind=release duo
+  local app ver v b sdk kind=release duo
   app=$(ci_xcode_app)
-  v=$(xcodebuild -version 2>/dev/null | awk '/^Xcode /{ print $2; exit }') || v=""
-  b=$(xcodebuild -version 2>/dev/null | awk '/^Build version /{ print $3; exit }') || b=""
+  # all of it, then the lines (the header's pipefail note: an awk that
+  # stopped at its line, fed by xcodebuild, cost the version — "Xcode ?")
+  ver=$(xcodebuild -version 2>/dev/null) || ver=""
+  v=$(awk '/^Xcode /{ print $2; exit }' <<<"$ver")
+  b=$(awk '/^Build version /{ print $3; exit }' <<<"$ver")
   sdk=$(ci_sdk_version)
   if [ -n "$app" ] && ci_xcode_beta "$app"; then kind=beta; fi
   if ci_duo_sdk "$sdk"; then duo="the iPhone Duo code is in"
@@ -268,7 +278,9 @@ ci_xcodebuild() {
 # per line; ci_schemes_in parses that output from stdin (tested on Linux).
 ci_schemes() { xcodebuild -list "$@" 2>/dev/null | ci_schemes_in; }
 ci_schemes_in() {
-  awk 'f { sub(/^[ \t]+/, ""); if ($0 == "") exit; print } /^[ \t]*Schemes:[ \t]*$/ { f = 1 }'
+  # to the end of its input, past the section (f = 2): never a SIGPIPE for
+  # the xcodebuild that feeds it (the header's pipefail note)
+  awk 'f == 1 { sub(/^[ \t]+/, ""); if ($0 == "") f = 2; else print } f == 0 && /^[ \t]*Schemes:[ \t]*$/ { f = 1 }'
 }
 
 # ci_content_mtimes <path>… — give every file git tracks under <path>
@@ -394,7 +406,7 @@ ci_project() {
 ci_metal() {
   ci_group "Metal toolchain"
   if xcrun metal --version >/dev/null 2>&1; then
-    xcrun metal --version 2>&1 | head -n 1
+    xcrun metal --version 2>&1 | sed -n 1p
   else
     echo "missing — xcodebuild -downloadComponent MetalToolchain"
     ci_timeout 900 xcodebuild -downloadComponent MetalToolchain ||

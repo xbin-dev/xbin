@@ -40,7 +40,7 @@ libsqlite3-0 libstdc++-13-dev libxml2-dev libz3-dev pkg-config tzdata unzip zip 
 if command -v dpkg-query >/dev/null 2>&1 && grep -qiE '^ID(_LIKE)?=.*(ubuntu|debian)' /etc/os-release 2>/dev/null; then
   missing=""
   for p in $deps; do
-    dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q "install ok installed" || missing="$missing $p"
+    grep -q "install ok installed" <<<"$(dpkg-query -W -f='${Status}' "$p" 2>/dev/null)" || missing="$missing $p"
   done
   if [ -n "$missing" ]; then
     if [ "${1:-}" = --missing-deps ]; then
@@ -64,7 +64,7 @@ case $want in *.0) short=${want%.0} ;; esac
 have() {
   local v
   [ -x "$bindir/swift" ] || return 1
-  v=$("$bindir/swift" --version 2>/dev/null | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p' | head -n 1)
+  v=$("$bindir/swift" --version 2>/dev/null | sed -n 's/.*Swift version \([0-9.]*\).*/\1/p' | sed -n 1p)
   [ "$v" = "$want" ] || [ "$v" = "$short" ]
 }
 
@@ -96,8 +96,8 @@ if ! have; then
   fi
 fi
 
-have || { say "swift $want did not install ($("$bindir/swift" --version 2>&1 | head -n 1))"; exit 1; }
-"$bindir/swift" --version 2>&1 | head -n 1
+have || { say "swift $want did not install ($("$bindir/swift" --version 2>&1 | sed -n 1p))"; exit 1; }
+"$bindir/swift" --version 2>&1 | sed -n 1p
 if [ -n "${GITHUB_PATH:-}" ]; then echo "$bindir" >>"$GITHUB_PATH"; fi
 if [ -n "${GITHUB_ENV:-}" ]; then
   {
