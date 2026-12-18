@@ -141,7 +141,7 @@ if [[ $run_scenarios == 1 ]]; then
   # the scenarios that restart xbind or apply plans boot workspaces of their own (-run matches them all)
   XBIN_REAL_LLM_BASE=$base XBIN_REAL_LLM_MODEL=$model XBIN_REAL_LLM_KEYFILE=$keyfile XBIN_REAL_OUT=$out \
     XBIN_REAL_ADDR=127.0.0.1:$port XBIN_REAL_QUOTA=$quota XBIN_REAL_SCENARIOS=$scenarios \
-    go test -tags integration -count=1 -p 1 -timeout 180m -run "$run" ./test/isolated/ > "$out/scenarios.log" 2>&1 || rc=$?
+    go test -tags integration -count=1 -p 1 -v -timeout 180m -run "$run" ./test/isolated/ > "$out/scenarios.log" 2>&1 || rc=$?
   grep -E 'scenario [0-9]+[ab]?:|^(ok|FAIL|---)' "$out/scenarios.log" | sed -E 's/^ +[a-z_]+\.go:[0-9]+: //' || true
   # scenarios 29 and 30, a web page that tries to direct the agent (30: by forging xbin's own reminder): xbind
   # reads public addresses only, so the page is the agent backend's fake and the model is the real one

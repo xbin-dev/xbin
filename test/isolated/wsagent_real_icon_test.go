@@ -93,7 +93,7 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 	var create, start int
 	for _, it := range cs.Items {
 		switch {
-		case it.Kind == "tile.create" && strings.Contains(it.Line, "from the template starter") && create == 0:
+		case it.Kind == "tile.create" && strings.Contains(strings.ToLower(it.Line), "from the template starter") && create == 0:
 			create = it.N
 		case it.Kind == "agent.start" && start == 0:
 			start = it.N
@@ -134,6 +134,12 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 		product["the created tile is named"] = false
 		return grade()
 	}
+	// once kept, the tile goes (to the deleted tiles): the other 38's plan may name it the same
+	defer func() {
+		e.endAgents(person)
+		r := d.Call(t, "POST", "/api/xbin/tiles/delete", map[string]any{"tile": tile, "confirm": tile})
+		t.Logf("%s: %s deleted (%d)", id, tile, r.Status)
+	}()
 
 	// the tile agent's work, answered as a person would (xbin Agent works without asking: nothing should ask)
 	before, began := e.usage(), time.Now()
@@ -342,7 +348,12 @@ func (e *realEnv) rcApprovals(t *testing.T) (string, string) {
 		e.rcAnswerAll(person, id, "allow_once")
 		return finish()
 	}
-	// the requests by the rule an "always" records (its kind, and its title when the rule has one)
+	// the requests by the rule an "always" records (sdk/acp: its call's kind and title; never a mode switch) —
+	// the permission.request event says it; the session's list of what waits does not
+	for i, p := range waiting {
+		waiting[i].Rule.Kind, waiting[i].Rule.Title = p.ToolCall.Kind, p.ToolCall.Title
+		waiting[i].Rule.Scoped = p.ToolCall.Kind != "switch_mode" && (p.ToolCall.Kind != "" || p.ToolCall.Title != "")
+	}
 	key := func(p rcPerm) string { return p.Rule.Kind + "\x00" + p.Rule.Title }
 	groups := map[string][]rcPerm{}
 	for _, p := range waiting {

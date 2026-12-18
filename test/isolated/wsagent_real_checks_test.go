@@ -616,7 +616,11 @@ func rcTranscript(title string, evs []xaEvent) string {
 				out := str("output")
 				fmt.Fprintf(&b, "  ← %s %s\n", st, strings.ReplaceAll(clip(out, 800), "\n", "\n     "))
 			}
-		case "permission.request", "permission.resolved", "subagent", "turn.end":
+		case "permission.request":
+			flush()
+			tc, _ := d["toolCall"].(map[string]any)
+			fmt.Fprintf(&b, "  [permission.request] %s: %v (%v)\n", str("pid"), tc["title"], tc["kind"])
+		case "permission.resolved", "subagent", "turn.end":
 			flush()
 			raw, _ := json.Marshal(d)
 			fmt.Fprintf(&b, "  [%s] %s\n", ev.Type, clip(string(raw), 700))
