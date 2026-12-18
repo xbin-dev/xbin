@@ -499,20 +499,35 @@ POST   /term/sessions/<id>/restart
                                    fresh (the transcript stays in
                                    /agent/history). Its saved sign-in is
                                    what it was started with, never more
-                                   (none stays none) — unless {signin:
-                                   <id>} names one: the saved sign-in its
-                                   person chose for this session on its
-                                   own sign-in card (D267). Only the
-                                   person themselves (their own signed-in
+                                   (none stays none) — unless {signin}
+                                   names what it runs on next, its
+                                   person's own choice for THIS session
+                                   (D267's card, D361's switch): a saved
+                                   sign-in's id, "home" (the CLI's own
+                                   login in the $HOME it mounts) or
+                                   "connector" (the workspace's models).
+                                   Nothing else changes — not the
+                                   default, not their other sessions.
+                                   Checked FIRST: only the person
+                                   themselves (their own signed-in
                                    session, app or device — never their
                                    workspace agent, a session's or a
                                    tile's token, view-as, the root token:
-                                   403), one of theirs for its coding
-                                   agent (404), judged by the sign-in
-                                   rule (409 with why — the tile needs
-                                   their trust, it expired — and the
-                                   session keeps running); a later
-                                   restart keeps it. A brief the session
+                                   403 with the same words whatever the
+                                   id), then a session of their own (404
+                                   for another's, as for none); then
+                                   one of theirs for its coding agent
+                                   (404), judged by the sign-in rule (409
+                                   with why — the tile needs their trust,
+                                   it expired, its coding agent refused
+                                   it, the connector can't serve it — and
+                                   the session keeps running); a later
+                                   restart keeps it. What it may switch
+                                   to: GET /agent/signins?session=<id>
+                                   (signins.md). An xbind before D361
+                                   answers "home" and "connector" 404 (no
+                                   such saved sign-in), the session
+                                   running. A brief the session
                                    held for its person's sign-in goes
                                    into the new session. 403 with the reason,
                                    and the session keeps running, when its

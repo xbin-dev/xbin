@@ -87,12 +87,18 @@ func (s *Session) accountKey() (person string, snap AccountSnapshot, ok bool) {
 		}
 		return HomeKeyOf(ss.user), AccountSnapshot{Key: AccountSaved + ":" + ss.id, Harness: harness, Source: AccountSaved, Signin: ss.id}, true
 	}
-	snap = AccountSnapshot{Key: AccountHome + ":" + harness, Harness: harness, Source: AccountHome}
+	return s.homeKey, s.homeAccount(harness), true
+}
+
+// homeAccount is the snapshot the CLI's own login in the home s mounts
+// reports into. s.mu held.
+func (s *Session) homeAccount(harness string) AccountSnapshot {
+	snap := AccountSnapshot{Key: AccountHome + ":" + harness, Harness: harness, Source: AccountHome}
 	if pl := s.home.plan; pl.guarded && pl.mode == HomeFresh && pl.src.ID != "" { // a tile's fresh home: another login (signinhome.go)
 		snap.Key += ":tile:" + pl.src.ID
 		snap.Tile = s.tile
 	}
-	return s.homeKey, snap, true
+	return snap
 }
 
 // accountReport is the session's driver's Account hook: the report goes

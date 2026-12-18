@@ -219,6 +219,22 @@ func (s *Server) continueSession(w http.ResponseWriter, r *http.Request, id, pro
 	WriteJSON(w, http.StatusOK, out)
 }
 
+// switchWho is the first check of a route that names a session's sign-in
+// (D361, term/signinswitch.go): its person themselves, else 403 with the
+// same words whatever the session; a session that isn't theirs reads as
+// none (404). Writes the refusal itself.
+func (s *Server) switchWho(w http.ResponseWriter, r *http.Request) bool {
+	if s.Term == nil {
+		apiErr(w, http.StatusNotImplemented, "terminals are not enabled")
+		return false
+	}
+	if code, err := s.Term.SigninSwitchWho(auth.PrincipalOf(r), r.PathValue("id")); err != nil {
+		WriteError(w, code, err.Error(), agentSigninsDocs)
+		return false
+	}
+	return true
+}
+
 // apiAgentRestart restarts an agent session with other sandbox pickers
 // {net?, api?, gpu?, vm?} (fixed when a sandbox starts; vm absent = keep): the session ends and a
 // new one opens on the same tile with the same provider, mode, settings and
@@ -230,10 +246,6 @@ func (s *Server) continueSession(w http.ResponseWriter, r *http.Request, id, pro
 // themselves only, judged by the sign-in rule, refused before the session
 // ends (term/signinbind.go). → {session, resumed}.
 func (s *Server) apiAgentRestart(w http.ResponseWriter, r *http.Request) {
-	id, ok := s.driveOther(w, r)
-	if !ok {
-		return
-	}
 	var body struct {
 		Net, GPU string
 		API, VM  *bool
@@ -241,6 +253,13 @@ func (s *Server) apiAgentRestart(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.ContentLength != 0 && json.NewDecoder(r.Body).Decode(&body) != nil {
 		apiErr(w, http.StatusBadRequest, "need {net?, api?, gpu?, vm?, signin?}")
+		return
+	}
+	if body.Signin != "" && !s.switchWho(w, r) { // a switch of its sign-in (D361): its person themselves, before anything else
+		return
+	}
+	id, ok := s.driveOther(w, r)
+	if !ok {
 		return
 	}
 	info, resumed, code, err := s.Term.RestartAgentSignin(auth.PrincipalOf(r), id, body.Net, body.GPU, body.API == nil || *body.API, body.VM,

@@ -209,6 +209,9 @@ type signinsView struct {
 	// theirs on that tile would mount now.
 	Homes []homeCopyRow `json:"homes"`
 	Home  *homeHere     `json:"home,omitempty"`
+	// Switch, with ?session=: what that session of the caller's runs on and
+	// may switch to (D361, term/signinswitch.go).
+	Switch *term.SigninSwitch `json:"switch,omitempty"`
 	// Admin: the caller may see who has sign-ins and set the switch.
 	Admin bool `json:"admin,omitempty"`
 	// Kept, for admins: the copies of homes kept from accounts that no
@@ -267,6 +270,19 @@ func (s *Server) signinsViewFor(r *http.Request, user string) (signinsView, erro
 }
 
 func (s *Server) apiSigninsGet(w http.ResponseWriter, r *http.Request) {
+	var sw *term.SigninSwitch
+	if id := r.URL.Query().Get("session"); id != "" && s.Signins != nil { // (D361) its person themselves FIRST: nothing else is read for anyone else
+		if s.Term == nil {
+			WriteError(w, http.StatusNotImplemented, "terminals are not enabled", agentSigninsDocs)
+			return
+		}
+		got, code, err := s.Term.SigninSwitchOf(auth.PrincipalOf(r), id)
+		if err != nil {
+			WriteError(w, code, err.Error(), agentSigninsDocs)
+			return
+		}
+		sw = got
+	}
 	user := s.signinsTruster(w, r, false) // (the root token: its trusted tiles, its home and copies — signinsroot.go)
 	if user == "" {
 		return
@@ -276,6 +292,7 @@ func (s *Server) apiSigninsGet(w http.ResponseWriter, r *http.Request) {
 		writeSigninsErr(w, err)
 		return
 	}
+	v.Switch = sw
 	WriteJSON(w, http.StatusOK, v)
 }
 

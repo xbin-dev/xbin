@@ -41,8 +41,8 @@ func (m *Manager) signinChoice(p auth.Principal, tile string, prov agent.Provide
 	if m.Signins == nil {
 		return 501, errors.New("this xbind keeps no saved sign-ins")
 	}
-	if !signinPerson(p) || p.Agent != "" {
-		return 403, fmt.Errorf("%w: a saved sign-in goes into a session by its person's own choice, in their own signed-in session — not by a workspace agent, a session's or a tile's token, view-as or the root token", ErrForbidden)
+	if !SigninOwnAct(p) {
+		return 403, errSwitchWho
 	}
 	sg, err := m.Signins.Peek(p.UserID, prov.ID, use)
 	switch {
@@ -52,6 +52,8 @@ func (m *Manager) signinChoice(p auth.Principal, tile string, prov agent.Provide
 		return 404, errors.New("signin: you have no such saved sign-in for " + prov.Name + " (GET /api/xbin/agent/signins lists them)")
 	case sg.Expired(time.Now()):
 		return 409, fmt.Errorf("your saved sign-in %s expired on %s — sign in again", sg.Name, time.UnixMilli(sg.ExpiresAt).UTC().Format("2006-01-02"))
+	case sg.RefusedAt != 0: // (D361: what the switch's menu shows as refused, not to be chosen)
+		return 409, fmt.Errorf("%s refused your saved sign-in %s when a session last used it — sign in again", prov.Name, sg.Name)
 	}
 	if why, _ := m.SigninRule(p, tile, prov); why != "" {
 		return 409, errors.New("your saved sign-in " + sg.Name + " can't go into this session: " + why)

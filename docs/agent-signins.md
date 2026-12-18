@@ -395,10 +395,41 @@ A restart keeps what the session was started with and never adds to it:
 one started without a saved sign-in stays without, one your agent started
 keeps exactly what your approval put in — or nothing. (After you trust a tile, the Agent tab
 restarts your own session there — one you opened on your default — and
-that restart uses it.) The one exception is your own act on the
-session's sign-in card: the restart it makes names the sign-in you chose
-or just saved there, and puts in that one — not your default in its
-place (D267).
+that restart uses it.) The one exception is your own act for that
+session: on its sign-in card, or by switching it (below) — the restart
+names the sign-in you chose or just saved there, and puts in that one —
+not your default in its place (D267, D361).
+
+### Switching an open session (D361)
+
+You can move a running session to another sign-in without touching your
+default or your other sessions: a second saved sign-in of the same coding
+agent (a personal and a company subscription), the coding agent's own
+login in the home the session mounts, or the workspace's models. The
+session restarts in place — the same tab, name, tile, settings and home —
+and its conversation resumes where the coding agent can reopen it: Claude
+Code and Codex keep their conversations in your home whatever account
+they run on. Where it can't, you are told before you switch: it starts a
+new conversation, and this one stays in Recent sessions. The session
+then says, in one quiet line, what it runs on now ("Now signed in with
+Work."), and the header's plan and usage follow the new sign-in.
+
+- Only you switch it — in your own signed-in session, app or device; not
+  an admin, view-as, a tile's or a session's token, the root token, or
+  your workspace agent. A session your workspace agent started can be
+  switched by you alone: that is your choice for that session, as on its
+  card, and its row still names no sign-in to the agent.
+- The rule above still decides: a refused or expired sign-in is shown as
+  such and can't be chosen; on a tile that isn't only yours a saved
+  sign-in waits for "I trust this tile's source" (choosing it asks that
+  first); where the workspace runs a coding agent on its connector only,
+  nothing else is offered. Codex signed in on its own in the home starts
+  on that login, before any saved key: sign out of it first.
+- The old sign-in leaves with the old session: its coding agent's process
+  and sandbox end (a key Codex wrote went with that sandbox), and what the
+  old session printed stays masked in the new one.
+- Every switch is in xbind's audit log: who, which session, from what to
+  what — ids and names, never a secret.
 
 **Coming from the stricter rule.** Sessions that were refused a sign-in
 because someone else could change the tile get the question instead: the
@@ -665,7 +696,18 @@ One element, `<bx-agent-signin>`, in xbin's own chrome:
   keeps "Use my sign-in here…". The tab's status line says what a session
   signs in with ("your saved sign-in: Personal", "this tile's own login",
   "saved sign-in waits for your trust", "saved sign-in not used" with the
-  reason), and **Sign-ins…** opens the list.
+  reason), and **Sign-ins…** opens the list. On your own running session
+  that line is a menu (D361): your saved sign-ins for that coding agent —
+  each with its kind and, where its coding agent reported them, its plan
+  and the meter closest to its limit — the one in use ticked, a refused
+  or expired one greyed with why, one that waits for your trust with
+  "trust this tile first"; this home's own login where a session saw it;
+  the workspace's models where they can serve it; then **Add a
+  sign-in…** and **Sign-ins…**. Choosing one switches this session
+  (above); where the conversation can't be reopened the menu says so
+  first. While a turn is at work the switch waits for it to end — the
+  line says "Switches to Work when this turn ends" with the working mark,
+  **Cancel**, and **Switch now**, which stops the turn after asking.
 - **Settings → You → Coding agents** (D340): each coding agent's line
   says how it signs in for you (your saved sign-in by name, one to sign in
   again, the workspace's LLM connector, none saved); opened, it lists that

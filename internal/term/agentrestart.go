@@ -46,6 +46,11 @@ func (m *Manager) RestartAgentSignin(p auth.Principal, id, net, gpu string, api 
 }
 
 func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, vm *bool, deployment, use string, asked bool) (info SessionInfo, resumed bool, code int, err error) {
+	if use != "" { // a switch (D361) or the card's choice (D267): the person themselves FIRST, another's session reads as none
+		if _, _, code, err := m.switchWho(p, id); err != nil {
+			return SessionInfo{}, false, code, err
+		}
+	}
 	s, st, err := m.agentOf(id)
 	if err != nil {
 		return SessionInfo{}, false, 404, err
@@ -69,14 +74,18 @@ func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, 
 	if vm != nil {
 		inVM = *vm // nil keeps the session's sandbox kind
 	}
-	if use != "" {
+	from := ""
+	if use != "" { // its person's switch (D361) or choice on its card (D267): judged now, refused with the session running
 		prov, _ := agent.Lookup(provider)
-		if c, err := m.signinChoice(p, tile, prov, use); err != nil {
+		_, want, c, err := m.switchTo(p, s, tile, prov, use, net, gpu, api)
+		if err != nil {
 			return SessionInfo{}, false, c, fmt.Errorf("this session keeps running: %w", err)
 		}
+		llm, from = want, s.signinNow()
 	}
 	options := currentOptions(st.log)
 	signin, by := m.signinRestart(s, provider, use) // what it was opened with, never more — or its person's choice (signin.go)
+	masks := s.redactor().clone()                   // what the old process printed stays masked in the new session (D361)
 	probe := openOpts{api: api}
 	if c, err := m.pickTarget(p, &probe, tile, deployment); err != nil {
 		return SessionInfo{}, false, c, err
@@ -115,12 +124,15 @@ func (m *Manager) restartAgent(p auth.Principal, id, net, gpu string, api bool, 
 		}
 	}
 	info, code, err = m.OpenAgentWith(p, AgentOpen{Cwd: s.Cwd, Net: net, GPU: gpu, NoAPI: !api, VM: inVM,
-		Provider: provider, Mode: mode, Name: name, Resume: resume, Options: options, Deployment: deployment, LLM: llm, Signin: signin, signinBy: by,
+		Provider: provider, Mode: mode, Name: name, Resume: resume, Options: options, Deployment: deployment, LLM: llm, Signin: signin, signinBy: by, masks: masks,
 		origin:   s.origin,         // still the session the person's agent started (delegate.go)
 		home:     s.home.plan.mode, // on the tile's fresh home it stays on it (home.go)
 		replaces: s})               // admitted above, or xbind's own; a session token's ceiling when its terminal is gone (sessiontoken.go)
 	if err == nil && brief != nil {
 		m.carryBrief(info.ID, *brief)
+	}
+	if err == nil && use != "" {
+		m.auditSwitch(p, id, info.ID, provider, switchWords(from, m.switchName(p.UserID, provider, from)), switchWords(use, m.switchName(p.UserID, provider, use)))
 	}
 	return info, resume != "", code, err
 }

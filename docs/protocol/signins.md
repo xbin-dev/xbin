@@ -17,7 +17,9 @@ root token, or a person's workspace agent — each is 403.
 ```
 GET    /agent/signins             a person. your saved sign-ins —
                                    metadata only (below); with ?tile=<p>,
-                                   whether a session there would get one
+                                   whether a session there would get one;
+                                   with ?session=<id>, what that session
+                                   of yours may switch to (D361, below)
 POST   /agent/signins             a person. {harness, secret, name?,
                                    default?} → 201 {signin}: a pasted key
                                    or token
@@ -517,8 +519,70 @@ there, so a downgrade keeps it.
 Every save, removal, revoke, switch and use is in xbind's audit log
 (`audit` lines with `event` `signin.save`, `signin.remove`,
 `signin.revoke`, `signin.policy`, `signin.use`, `signin.trust`,
-`signin.untrust`) — ids, names, the tile and
-the session; never a secret.
+`signin.untrust`, `signin.switch`) — ids, names, the tile and
+the session; never a secret. A switch's line says who switched which
+session (`session`, and the one that replaced it, `new`) from what to
+what (`from`, `to`: `saved:<id> (<name>)`, `home`, `connector`, `none`).
+
+## Switching a session's sign-in
+
+`GET /agent/signins?session=<id>` (D361) adds `switch`: what a live agent
+session of the caller's own runs on now and what it may switch to. A
+client draws its menu from it and decides nothing.
+
+```
+"switch": { "session": "9c1e…", "harness": "claude",
+  "current": "si_3f0c…",        a saved sign-in's id | home | connector | none (signed out, or not settled)
+  "busy": true,                 a turn is at work: a switch ends it (a client may wait for it to end)
+  "conversation": "resumes",    resumes | new (it can't be reopened: "why") | none (nothing said yet)
+  "options": [
+    { "use": "si_3f0c…", "source": "saved", "name": "Personal", "kind": "setup-token", "default": true,
+      "current": true, "ok": false, "usage": { snapshot } },
+    { "use": "si_77aa…", "source": "saved", "name": "Work", "kind": "setup-token", "ok": true },
+    { "use": "si_0b2c…", "source": "saved", "name": "Old", "ok": false, "state": "refused", "why": "…" },
+    { "use": "si_51d0…", "source": "saved", "name": "Team", "ok": false, "state": "trust", "why": "…", "trust": { … } },
+    { "use": "home", "source": "home", "ok": true, "usage": { snapshot } },
+    { "use": "connector", "source": "connector", "ok": false, "state": "unavailable", "why": "…" } ] }
+```
+
+- `options` are every saved sign-in of the caller's for the session's
+  coding agent; the CLI's own login in the home the session mounts, once
+  a session saw it there (or it is the current one); and the workspace's
+  models for a coding agent that can run on the connector. `ok` false
+  carries `state` and `why`: `refused` / `expired` (sign in again),
+  `trust` (the tile's source isn't only the caller's and they haven't
+  said they trust it — `trust` is the question the card asks, as in
+  `here.trust`; once answered, the switch can go), `home-first` (Codex is
+  signed in on its own in that home and starts on that login, outranking
+  a saved key: sign out of it first), `unavailable` (the rule or the
+  workspace keeps it out). `usage` is the D360 snapshot of that source
+  ([below](#plan-usage-and-the-account)), absent when none was reported
+  since xbind started.
+- The switch itself is the restart: `POST /term/sessions/<id>/restart
+  {signin: <use>}` ([agents.md](/docs/protocol/agents.md)). It ends the
+  session and opens it again in place — same tile, coding agent, mode,
+  settings, name and home — on what `use` names, resuming the
+  conversation where the coding agent can reopen it (`resumed`). The
+  restart judges the choice again; `ok` is what a menu offers.
+- **Who.** Both routes check FIRST that the caller is the session's own
+  person, as themselves: anyone else — view-as, a frame or a backend, a
+  terminal's or an agent session's token, the root token, their
+  workspace agent — is 403 with the same words whatever the id; another
+  person (an admin too) gets 404, as for an id that doesn't exist. A
+  session their workspace agent started is switched only by them: its row
+  and events still name no sign-in.
+- **The old credential** leaves with the old session: its coding agent's
+  process and sandbox end before the new session opens (a key Codex wrote
+  lived in that sandbox's private key home), and the new session masks
+  the old secret too in what it shows — a resumed conversation replays
+  what the old process printed.
+- The words a session says after a switch, one quiet notice: "Now signed
+  in with ‹name›." (in a session its workspace agent started: "with your
+  saved sign-in"), "Now signed in with ‹coding agent›'s own login in this
+  home.", "Now running on the workspace's models."
+- An xbind before this answers no `switch`: a client offers no switch
+  there (and its restart answers `home`/`connector` 404, the session
+  running).
 
 ## Plan usage and the account
 

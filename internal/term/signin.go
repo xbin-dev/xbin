@@ -101,6 +101,7 @@ import (
 // SigninStore is the sign-in store as sessions use it (*signins.Store).
 type SigninStore interface {
 	Peek(user, harness, id string) (*signins.Signin, error)
+	List(user string) ([]signins.Signin, *signins.Notice, error) // metadata only: what a session may switch to (signinswitch.go)
 	Use(user, harness, id string, u signins.UseFor) (*signins.Credential, error)
 	MarkRefused(user, id, why string)
 	// Trusts: user said they trust src's source, and the answer still holds
@@ -189,6 +190,10 @@ type signinPlan struct {
 	// approval named is gone — not a choice or a rule: the session's
 	// notice about it is not one a person may hide (signinHello)
 	fault bool
+	// masks: a switch's (D361) — the masks of the session it replaces,
+	// which this one keeps too: its resumed replay may hold what the old
+	// process printed (signinswitch.go)
+	masks *redactor
 }
 
 // sessionSignin is a live session's: what it carries. secret is the
@@ -491,6 +496,12 @@ func (m *Manager) signinTake(pl signinPlan, id, rel string, prov agent.Provider,
 	if pl.past {
 		ss.red = newRedactor(nil) // the transcript it resumes was made on a sign-in: the shapes at least
 	}
+	if pl.masks != nil { // a switch: the old secret stays masked here (D361)
+		if ss.red == nil {
+			ss.red = newRedactor(nil)
+		}
+		ss.red, ss.held = ss.red.with(pl.masks), true
+	}
 	if pl.saved == nil {
 		ss.view.Why = pl.agentWhy
 		return ss, nil
@@ -514,7 +525,7 @@ func (m *Manager) signinTake(pl signinPlan, id, rel string, prov agent.Provider,
 		}
 		return ss, nil
 	}
-	ss.secret, ss.held, ss.red = []byte(cred.Secret), true, newRedactor([]byte(cred.Secret))
+	ss.secret, ss.held, ss.red = []byte(cred.Secret), true, newRedactor([]byte(cred.Secret)).with(pl.masks)
 	sp := &acp.SpawnSignin{Env: cred.Env + "=" + cred.Secret}
 	for _, k := range prov.Keys { // none of the provider's other credential variables outranks it
 		if k.Env != cred.Env {
@@ -549,14 +560,21 @@ func (m *Manager) signinRestart(s *Session, provider, use string) (string, strin
 	if ss == nil || m.Signins == nil {
 		return "", ""
 	}
-	if use != "" {
-		return use, "card" // its person's own act, for this session (D267)
+	switch use {
+	case "":
+	case SwitchHome, SwitchConnector: // its person's switch to a login that is no saved sign-in (D361)
+		return SigninNone, "switch"
+	default:
+		return use, "switch" // its person's own act, for this session (D267's card, D361's switch)
 	}
 	want, by := ss.choice, ""
 	if origin != "" { // agent-started: exactly what it carried
 		want = SigninNone
 		if ss.carries() {
 			want, by = ss.id, ss.by
+			if by == "switch" {
+				by = "card" // (chosen by its person: said so again, without "now")
+			}
 		}
 	}
 	if want == "" || want == SigninNone {
@@ -622,8 +640,10 @@ func (s *Session) signinHello(m *Manager, h acp.HelloParams) {
 	s.mu.Unlock()
 	text := ""
 	switch {
-	case v.Source == SigninSaved && v.Name == "" && by == "card": // (chosen by its person on this session's card: D267)
-		text = "Using your saved sign-in, as you chose for this session on its sign-in card."
+	case by == "switch" && v.Why == "": // its person chose it for this session just now (D267's card, D361's switch): one quiet line
+		text = switchedWords(v, s.agent.provider.Name)
+	case v.Source == SigninSaved && v.Name == "" && by == "card": // (chosen by its person for this session: D267)
+		text = "Using your saved sign-in, as you chose for this session."
 	case v.Source == SigninSaved && v.Name == "": // (a workspace agent's start: accepted on its approval, named there)
 		text = "Using your saved sign-in, as you approved for this start."
 	case v.Source == SigninSaved:

@@ -150,6 +150,26 @@ func (f *fakeSignins) Peek(user, harness, id string) (*signins.Signin, error) {
 	return nil, nil
 }
 
+// List is every sign-in of user's, metadata only: the default first.
+func (f *fakeSignins) List(user string) ([]signins.Signin, *signins.Notice, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := []signins.Signin{}
+	for k, c := range f.by {
+		if strings.HasPrefix(k, user+"\x00") {
+			out = append(out, c.Signin)
+		}
+	}
+	for k, cs := range f.others {
+		if strings.HasPrefix(k, user+"\x00") {
+			for _, c := range cs {
+				out = append(out, c.Signin)
+			}
+		}
+	}
+	return out, nil, nil
+}
+
 func (f *fakeSignins) Use(user, harness, id string, u signins.UseFor) (*signins.Credential, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

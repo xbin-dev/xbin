@@ -86,7 +86,7 @@ func TestSigninCardBindsAnAgentStartedSession(t *testing.T) {
 		t.Fatalf("the agent signed in with %q", got)
 	}
 	all := seen(t, r.m, bound.ID)
-	if bytes.Contains(all, []byte("Personal")) || !bytes.Contains(all, []byte("as you chose for this session on its sign-in card")) {
+	if bytes.Contains(all, []byte("Personal")) || !bytes.Contains(all, []byte("as you chose for this session")) {
 		t.Fatalf("what the session says of its sign-in:\n%s", all)
 	}
 	if uses := f.used(); len(uses) != 1 || uses[0].Origin != "agent" || uses[0].Session != bound.ID {
@@ -100,7 +100,7 @@ func TestSigninCardBindsAnAgentStartedSession(t *testing.T) {
 	if row := idle(again.ID); row.Signin == nil || row.Signin.Source != SigninSaved || row.Signin.Name != "" {
 		t.Fatalf("a later restart lost the sign-in she chose: %+v", row.Signin)
 	}
-	if all := seen(t, r.m, again.ID); !bytes.Contains(all, []byte("as you chose for this session on its sign-in card")) {
+	if all := seen(t, r.m, again.ID); !bytes.Contains(all, []byte("as you chose for this session")) {
 		t.Fatalf("the later restart's notice:\n%s", all)
 	}
 	r.endSession(t, again.ID)

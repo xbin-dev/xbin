@@ -175,7 +175,8 @@ type AgentOpen struct {
 	// Signin is the session's own choice of saved sign-in (signin.go): ""
 	// (the person's default for the harness), "none", or a sign-in's id.
 	Signin   string
-	signinBy string // a restart: "card" — its person chose Signin on the session's own card (signinbind.go)
+	signinBy string    // a restart: "card" | "switch" — its person chose Signin for this session (signinbind.go, signinswitch.go)
+	masks    *redactor // a switch: the masks of the session it replaces (signinswitch.go)
 	// Delegate says how a delegate's open was authorised (delegate.go): the
 	// server's delegate gate fills it; nil for everyone else, and a
 	// delegate's open without it is refused.
@@ -302,7 +303,7 @@ func (m *Manager) OpenAgentWith(p auth.Principal, a AgentOpen) (SessionInfo, int
 	// it into this session (signin.go) — after the partition is known
 	o.signin = m.signinPlanFor(p, o, rel, prov, a.Signin, m.credentialRule(o, rel, prov.ID, o.llmChoice).Forced, a.LLM == sdkacp.UseConnector, a.Delegate)
 	o.signin.past = resumeFrom != nil && resumeFrom.Signin // its transcript comes back with it
-	o.signin.by = a.signinBy
+	o.signin.by, o.signin.masks = a.signinBy, a.masks
 	if o.signin.bound && (o.signin.saved == nil || o.signin.why != "") {
 		// its person approved a start that uses their saved sign-in: it
 		// opens with that one, or not at all
