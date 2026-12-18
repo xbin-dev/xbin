@@ -993,6 +993,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - fix (scheduled jobs): the service's "settled" now waits for a run's
   owner to be told — a reader could count a finished run before its
   notification was sent.
+- fix (agent template): `browser_check`'s screenshot taken right after
+  the load (`screenshots_ms: [0]`) could come back as an error on a busy
+  machine — Chromium had no painted frame to copy yet ("Unable to capture
+  screenshot"). The runner now waits for a painted frame first and tries
+  that one refusal again.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,

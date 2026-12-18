@@ -162,12 +162,30 @@ try {
   const moments = [...new Set((req.screenshots_ms || []).map((n) => Math.max(0, Math.min(Number(n) || 0, 30000))))]
     .sort((a, b) => a - b).slice(0, 6);
   if (req.out_dir) fs.mkdirSync(req.out_dir, { recursive: true });
+  // A capture right after the load can find no frame to copy yet: Chromium
+  // then refuses with "Unable to capture screenshot" (a shot at 0 ms on a
+  // busy machine, 1 run in 60). So a painted frame is waited for first — two
+  // animation frames: the second fires once the first was presented — for a
+  // second at most (a page that is stuck in script still gets its attempt),
+  // and that one refusal is tried again after another frame, twice at most.
+  const painted = () => Promise.race([
+    page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))).catch(() => false),
+    new Promise((r) => setTimeout(() => r(false), 1000)),
+  ]);
+  const capture = async (file) => {
+    for (let again = 0; ; again++) {
+      await painted();
+      try { await page.screenshot({ path: file, timeout: 10000 }); return; } catch (e) {
+        if (again >= 2 || !/Unable to capture screenshot/i.test(String(e.message || e))) throw e;
+      }
+    }
+  };
   for (const [i, ms] of moments.entries()) {
     const d = loaded + ms - Date.now();
     if (d > 0) await page.waitForTimeout(d);
     const file = path.join(req.out_dir || '.', `shot-${i + 1}-${ms}ms.png`);
     try {
-      await page.screenshot({ path: file, timeout: 10000 });
+      await capture(file);
       out.screenshots.push({ at_ms: ms, path: file, bytes: fs.statSync(file).size });
     } catch (e) {
       out.screenshots.push({ at_ms: ms, error: clip(String(e.message || e).split('\n')[0], 300) });
