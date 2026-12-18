@@ -11,6 +11,7 @@ import { budgetWords, chipWords, contextChip, short, tok, windowWords, W } from 
 
 export { budgetWords }; // (its words are words.js's, shared with the app's view: D332)
 import { STATES, tree, staged } from './scope-model.js';
+import { tileIcon } from './tile-icon.js'; // a tile row named with its icon (D369)
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 
@@ -99,7 +100,7 @@ function tileRow(t, act) {
   const label = `${t.name}, ${w.word}${t.state === 'blocked' && t.reason ? `: ${t.reason}` : ''}${t.tickable ? '' : ', dimmed'}`;
   return html`<div class="wsp-ti tile ${t.tickable ? '' : 'dim'}" role="treeitem" aria-level="2" aria-checked=${t.ticked ? 'true' : 'false'} aria-disabled=${t.tickable ? 'false' : 'true'}
       aria-label=${label} tabindex="-1" data-key=${'t:' + t.tile} data-tile=${t.tile} @click=${() => act.tickTile(t.tile)}>
-    ${box(t.tickable ? (t.ticked ? 'on' : 'off') : 'disabled')}<span class="wsp-tname">${t.name}</span>
+    ${box(t.tickable ? (t.ticked ? 'on' : 'off') : 'disabled')}${tileIcon(t.tile)}<span class="wsp-tname">${t.name}</span>
     <span class="grow"></span><span class="wsp-state ${w.tone}">${icon(w.icon)}${w.word}</span>
     ${t.via ? html`<div class="wsp-via wsc-muted">This tile is under ${t.by || 'this org'} by its share <span class="wsc-mono">${t.via}</span>.</div>` : nothing}
   </div>`;

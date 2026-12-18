@@ -3,7 +3,9 @@
  * D202). `f` is the BxFrame; this reads its state and calls its handlers.
  *
  * Base Two: the window's 28 px title bar — the live square (the frame's
- * buildState), the tile's name and path — and the window's ✕. It drags the
+ * buildState), the tile's icon (16 px, D369; full colour whether or not the
+ * window is the active one: it names the tile, it says nothing of state),
+ * name and path — and the window's ✕. It drags the
  * window. Nothing else lives here any more (D202): the sessions are tabs in
  * the window's panes, the tools in the strip down its left side, and the
  * session's pickers in the status bar along its bottom (frame-ide-view.js,
@@ -18,6 +20,7 @@
  */
 import { html, css, nothing } from 'lit';
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js';
 
 // The live square (product-ui 3): the tile's code is live (the accent),
 // building (hollow) or its build failed (a danger outline and the word) —
@@ -35,7 +38,7 @@ export function titlebar(f) {
   const name = f.src.slice(f.src.lastIndexOf('/') + 1);
   return html`
     <div class="titlebar" @pointerdown=${(e) => { if (!e.target.closest('button')) f._dragStart(e); }}>
-      <span class="tname">${liveSquare(f.buildState, f.buildRetry)}<span class="path" title=${f.src}><b class="nm">${name}</b><span class="dir">${f.src}</span></span></span>
+      <span class="tname">${liveSquare(f.buildState, f.buildRetry)}<bx-tile-icon class="ticon" tile=${f.src} size="16"></bx-tile-icon><span class="path" title=${f.src}><b class="nm">${name}</b><span class="dir">${f.src}</span></span></span>
       <button class="winx ib" title="close (sessions keep running)" aria-label="close the window (sessions keep running)"
               @click=${() => { f._termOpen = false; }}><bx-icon name="xmark"></bx-icon></button>
     </div>`;
@@ -62,6 +65,7 @@ export const titlebarCss = css`
   .lsq { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-right: 8px; background: var(--bx-accent, #8C9BFF); }
   .lsq.building { background: transparent; border: 1px solid var(--bx-border-strong, #666A7E); }
   .lsq.failed { background: transparent; border: 1px solid var(--bx-danger, #FF7A7A); }
+  .titlebar .ticon { margin-right: 8px; }
   .lfail { flex: none; margin-right: 6px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; color: var(--bx-danger, #FF7A7A); }
   /* the name (UI 600) and the path (mono, muted): the path gives way first */
   .titlebar .path { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }

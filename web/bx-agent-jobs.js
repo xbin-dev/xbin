@@ -26,6 +26,7 @@
  */
 import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // the Tile column names the tile with its icon (D369)
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
 import { jobsApi, outcomeOf, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
@@ -303,7 +304,7 @@ export class BxAgentJobs extends LitElement {
     const stop = (e) => e.stopPropagation();
     return html`<tr class=${`jrow ${liveClass(j)} ${this._open === j.id ? 'on' : ''}`} data-job=${j.id} data-state=${j.state} tabindex="0"
         @click=${() => this._openJob(j.id)} @keydown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) this._openJob(j.id); }}>
-      ${this.all ? html`<td class="tile mono">${j.tile}</td>` : nothing}
+      ${this.all ? html`<td class="tile mono"><bx-tile-icon tile=${j.tile} size="16" style="margin-right:6px;vertical-align:-3px"></bx-tile-icon>${j.tile}</td>` : nothing}
       <td class="name"><span class="n" title=${j.name}>${j.name}</span>${j.state === 'proposed' ? html`<span class="bxs-chip warn" data-proposed>Proposed</span>` : nothing}</td>
       <td class="cad" title=${`${j.cadence}${j.timezone ? ` (${j.timezone})` : ''}`}>${j.every}${j.timezone && j.timezone !== browserZone() ? html`<span class="muted zone">${j.timezone}</span>` : nothing}</td>
       <td class="when" title=${full(j.next) || nothing}>${j.next ? when(j.next) : html`<span class="muted">none</span>`}</td>

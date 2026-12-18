@@ -523,6 +523,13 @@ without pictures. A
 the same picture; a later design may draw one named ink colour of an SVG
 differently on the dark theme. A PNG never changes with the ground.
 
+The workspace names a tile with its picture: left of the tile's name in
+the sidebar, a window's head and title bar in every screen mode, Open
+tile ▸, the inbox, the mobile screen editor, the admin's lists and the
+workspace agent's plan review, in place of the manifest's glyph (D369).
+Your own page can do the same for any tile it shows with
+`<bx-tile-icon tile="apps/x" size="16">` ([frontend-kit.md](/docs/frontend-kit.md#a-tiles-icon)).
+
 ## Views
 
 `GET /c/<component>/` serves the component directory (`index.html` for the
@@ -1469,7 +1476,8 @@ inputs and editable text keep the native menu.)
   open document's, "Inbox (3)"), an icon from the workspace's set, a badge
   (a count or a short word: at most 8 characters). Only the given fields
   change; `null` clears one. The shell shows them in the window's title bar
-  and the sidebar, always beside the tile's path; they are this viewer's,
+  and the sidebar, always beside the tile's path (the icon where the tile
+  has no picture: a tile's own picture stands in its place, §Tile icon); they are this viewer's,
   for this window, and stored nowhere — the manifest's `title` and `icon`
   are what everyone sees otherwise. Opened full page, the title becomes the
   document's. The xbin app shows them too.

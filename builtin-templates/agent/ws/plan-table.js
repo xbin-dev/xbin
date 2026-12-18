@@ -13,6 +13,7 @@
 // wraps under the text.
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { planRows, TEMPLATE_GLYPH } from './plan-rows.js';
+import { tileIcon } from './tile-icon.js'; // a line that names a tile wears its icon (D369)
 
 const icon = (name, label) => (name ? html`<bx-icon name=${name} aria-hidden=${label ? nothing : 'true'} label=${label || nothing}></bx-icon>` : nothing);
 const TONE = { ok: 'wsc-ok', warn: 'wsc-warn', bad: 'wsc-bad' };
@@ -32,7 +33,7 @@ function rowView(r) {
   return html`<li data-n=${r.n} data-result=${r.result} data-kind=${r.kind} data-shape=${r.shape}>
     <span class="wsc-pn">${r.n}</span>
     <span class="wsc-pact" title=${r.act.label}>${icon(r.act.glyph, r.act.label)}</span>
-    ${r.shape === 'parts' ? html`<span class="wsc-pmain"><b class="wsc-ptile" title=${r.tile}>${r.tile}</b><span class="wsc-pwhat">${r.els.map(el)}</span></span>`
+    ${r.shape === 'parts' ? html`<span class="wsc-pmain"><b class="wsc-ptile" title=${r.tile}>${tileIcon(r.tile)}${r.tile}</b><span class="wsc-pwhat">${r.els.map(el)}</span></span>`
     : html`<span class="wsc-ptext">${r.text}</span>`}
     <span class="wsc-pst ${TONE[r.status.tone] || ''}">${icon(r.status.glyph)}<span>${r.status.word}</span></span>
     ${r.subs.map((s) => html`<span class="wsc-psub ${TONE[s.tone] || ''}">${s.text}</span>`)}

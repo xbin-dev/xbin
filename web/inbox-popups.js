@@ -23,6 +23,7 @@
  */
 import { LitElement, html, nothing, unsafeCSS, repeat } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // the source tile's icon before its name (D369)
 import { inboxStore } from '/vendor/inbox-client.js';
 import { targetOf, sourceTitle } from '/vendor/inbox-model.js';
 import { popupsCssText } from '/vendor/inbox-css.js';
@@ -77,7 +78,7 @@ export class BxInboxPopups extends LitElement {
           <a class="open" href=${t.href || '#'} @click=${(e) => this._open(e, r)} title="Open">
             <span class="g">${r.level === 'important' ? html`<bx-icon name="bolt" label="Important"></bx-icon>` : html`<span class="dot"></span>`}</span>
             <span class="txt">
-              <span class="src"><b>${src}</b>${r.group && r.group.title ? html`<span>${r.group.title}</span>` : nothing}${r.level === 'important' ? html`<span class="lv">Important</span>` : nothing}</span>
+              <span class="src">${r.sender === 'tile' && r.tile ? html`<bx-tile-icon tile=${r.tile} size="16"></bx-tile-icon>` : nothing}<b>${src}</b>${r.group && r.group.title ? html`<span>${r.group.title}</span>` : nothing}${r.level === 'important' ? html`<span class="lv">Important</span>` : nothing}</span>
               <span class="t">${r.title}</span>
               ${r.body ? html`<span class="b">${r.body}</span>` : nothing}
             </span>

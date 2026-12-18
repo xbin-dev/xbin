@@ -224,7 +224,8 @@ async function agentChrome(browser) {
     // (the bar's words are elements of their own since D250: "xbin" "approval")
     check(/xbin\s*approval/i.test(sheet) && /Your agent wants to change something in Crawler/.test(sheet) && /POST \/api\/apps\/crawler\/links\/rebuild\?all=1/.test(sheet) && /35 bytes · shown in full/.test(sheet)
       && /you can write here/.test(sheet) && /xbin can't undo this/.test(sheet) && /1 of 3/.test(sheet), `[${width}] the sheet: xbin's reading of the call (${sheet.slice(0, 160)})`);
-    check(/The agent's own words — not checked by xbin/i.test(sheet) && !(await page.$(`${SHEET} img`)) && !(await page.$(`${SHEET} a`)) && /<img src=x/.test(sheet),
+    // (the quote's own: the sheet's Tile row draws the tile's icon, D369)
+    check(/The agent's own words — not checked by xbin/i.test(sheet) && !(await page.$(`${SHEET} .quote img`)) && !(await page.$(`${SHEET} a`)) && /<img src=x/.test(sheet),
       `[${width}] the agent's sentence is quoted as text: no image, no link`);
     check((await page.evaluate(() => { const s = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'); return s.shadowRoot.activeElement?.localName; })) === 'h2', `[${width}] focus lands on the heading`);
     // not armed at once; never by Enter

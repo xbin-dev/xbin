@@ -25,6 +25,7 @@ import { flaggedIn, promptWords } from './prompts.js';
 import { titleOf, iconOf, nameOf } from '/vendor/tile-meta.js';
 import { hasIcon } from '/vendor/bx-icons.js';
 import { screenIcon } from './modes.js';
+import { tileIcon, iconCss } from './shell-icons.js'; // the tile's icon in place of its glyph (D369)
 
 // The tree's row icons — drawn glyphs (/vendor/bx-icons.js), never emoji or
 // font glyphs, so they look the same everywhere: a tile is an app (a
@@ -44,7 +45,7 @@ export class BxSide extends LitElement {
     _dropBefore: { state: true },  // row hovered as a drop target
     _dropFolder: { state: true },  // folder hovered as a drop target
   };
-  static styles = [sideCss, statusCss, prbCss, partCss];
+  static styles = [sideCss, statusCss, prbCss, partCss, iconCss];
 
   constructor() {
     super();
@@ -324,7 +325,7 @@ export class BxSide extends LitElement {
            @dragleave=${() => { if (this._dropBefore === c.path) this._dropBefore = null; }}
            @drop=${(e) => this._dropOnItem(e, c.path, folderId, ctxKey)}
            @click=${(e) => (unlisted(c) ? this._a.tileMenu?.(e, c.path) : this._a.toggle?.(c.path))}>
-        <span class="tic">${icon ? html`<bx-icon name=${icon}></bx-icon>` : APP_ICON}</span>
+        <span class="tic">${tileIcon(c.path, 16, icon ? html`<bx-icon name=${icon}></bx-icon>` : APP_ICON)}</span>
         <span class="nm">${shown}</span>
         ${meta?.badge ? html`<span class="tbadge">${meta.badge}</span>` : nothing}
         ${pq?.n ? html`<bx-icon class="pq" name="key" data-prompts=${pq.n} label=${promptWords(pq)}></bx-icon>` : nothing}

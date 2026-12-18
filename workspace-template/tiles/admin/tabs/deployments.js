@@ -22,7 +22,7 @@ import { sandboxed } from '/vendor/bx-kit.js';
 import * as ds from '/vendor/deploy-state.js';
 import * as dp from '/vendor/deploy-panel.js';
 import { base, deploymentsCss } from '../admin-css.js';
-import { glyph, WithFilter, WithRouter } from '../shared.js';
+import { glyph, tileIcon, WithFilter, WithRouter } from '../shared.js';
 
 // The acts this tab does, and their routes under /api/xbin/deployments.
 const ROUTE = { primary: 'primary', protect: 'protect', unprotect: 'protect', deliveries: 'deliveries', alwaysOn: 'always-on' };
@@ -112,14 +112,14 @@ export class BxAdminDeployments extends WithFilter(WithRouter(LitElement)) {
   _tile(tile, s) {
     const said = this._said[tile], busy = this._busy === tile;
     if (!s || s.error) {
-      return html`<div class="dcard" data-dep-tile=${tile}><div class="dhead"><span class="mono dpath">${tile}</span></div>
+      return html`<div class="dcard" data-dep-tile=${tile}><div class="dhead">${tileIcon(tile)}<span class="mono dpath">${tile}</span></div>
         <div class="err"><bx-icon name="error"></bx-icon><span>${s?.error || 'no state'}</span></div></div>`;
     }
     const chip = ds.chip(s), last = lastDeploy(s), rows = dp.panelRows(s);
     const acts = dp.panelActions(s, null).filter((a) => TILE_ACTS.has(a.id));
     return html`<div class="dcard" data-dep-tile=${tile} data-view=${s.view || ''}>
       <div class="dhead">
-        <span class="mono dpath">${tile}</span>
+        ${tileIcon(tile)}<span class="mono dpath">${tile}</span>
         <span class="pill" title="everything from outside reaches the primary">primary: <b class="mono">${s.primary || 'main'}</b></span>
         ${s.protectedPrimary ? html`<span class="pill prot" data-dep-protected title="only tile managers change its code"><bx-icon name="shield"></bx-icon>protected</span>`
           : html`<span class="pill muted">not protected</span>`}

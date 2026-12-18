@@ -224,7 +224,8 @@ export function openTileItems(s, a) {
   const recent = (s.recent ?? []).filter((p) => byPath.has(p) && !open.has(p)).slice(0, 5);
   // a tile is listed by what it calls itself (its manifest's title, D194), found by that or its path
   const named = (p) => byPath.get(p)?.title || base(p);
-  const row = (p, extra = {}) => ({ label: named(p), keywords: `${p} ${byPath.get(p)?.title ?? ''}`.trim(), hint: dir(p), mono: !byPath.get(p)?.title,
+  // tile: its icon in the row's icon place (D369; bx-menu)
+  const row = (p, extra = {}) => ({ label: named(p), tile: p, keywords: `${p} ${byPath.get(p)?.title ?? ''}`.trim(), hint: dir(p), mono: !byPath.get(p)?.title,
     action: () => a.openTile(p), ...extra });
   const rest = readable.filter((c) => !recent.includes(c.path)).sort((x, y) => named(x.path).localeCompare(named(y.path)));
   return [

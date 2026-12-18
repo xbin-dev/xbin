@@ -5,6 +5,7 @@
 // calls.
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { sessionRow, day, pageTag, pageClosed, W, agentsSaid, needsWords } from './words.js';
+import { tileIcon } from './tile-icon.js'; // the plate in place of the grid glyph (D369)
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 
@@ -84,7 +85,7 @@ export function agentsView(v, act) {
   return html`<div class="wsp-pop wsp-agents" role="dialog" aria-label=${W.agentsTitle} @keydown=${(e) => act.key(e)}>
     <div class="wsp-pop-h"><b>${W.agentsTitle}</b><button class="quiet" aria-label="close" @click=${() => act.close()}>${icon('xmark')}</button></div>
     <ul class="wsp-alist">${v.list.map(({ a, w, at }) => html`<li class="wsp-arow ${w.waits ? 'bx-needs-you' : 'bx-working agent'}" data-agent=${a.id} data-live=${w.waits ? 'needs' : 'agent'}>
-      <div class="wsc-row"><span class="wsc-name">${icon('grid')}<b>${w.tile}</b><span class="wsc-chip wsc-harness">${w.harness}</span></span>
+      <div class="wsc-row"><span class="wsc-name">${tileIcon(a.tile, icon('grid'))}<b>${w.tile}</b><span class="wsc-chip wsc-harness">${w.harness}</span></span>
         <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span></div>
       ${w.line ? html`<div class="wsc-line"><span class="wsc-last">${w.line}</span></div>` : nothing}
       <div class="wsp-abtns">

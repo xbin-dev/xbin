@@ -9,6 +9,7 @@ import { html, nothing } from 'lit';
 import '/vendor/bx-icons.js';
 import { useDeployLookup, deploySummary, deployHint, deployFailed, deployNames, shownDeployment } from './menus.js';
 import { partitionView, markTitle, partitionChip, framedTile } from './partition-mode.js';
+import { tileIcon } from './shell-icons.js'; // the framed tile's icon before the window's title (D369)
 
 // The grid module lives in grid-layout.js (lit-free, so its layout math is
 // node-testable); re-exported here for the shell's existing imports.
@@ -102,13 +103,13 @@ export const chipTag = (chip) => (chip
 
 // spawnTitle(title, src, components, who) → the start of a tile's pop-out
 // window's head (bx-shell _spawnTemplate; xbin.window): the framed tile's
-// marker, the window's title and its partition chip — a pop-out framing a
+// marker and icon, the window's title and its partition chip — a pop-out framing a
 // partitioned tile (a sub-path of its own, or spec.src) is a window of it
 // too, so it says whose partition it shows, as the tile's card does.
 export function spawnTitle(title, src, components, who) {
   const { row, shown: want } = framedTile(src, components);
   const shown = row ? shownDeployment(want, deployState(row.path)) : '';
-  return html`${shown ? nothing : partitionMark(row)}<span class="stitle">${title}</span>${chipTag(partitionChip(partitionView(row), { shown, who }))}`;
+  return html`${shown ? nothing : partitionMark(row)}${row ? tileIcon(row.path, 16) : nothing}<span class="stitle">${title}</span>${chipTag(partitionChip(partitionView(row), { shown, who }))}`;
 }
 
 // Long-press (touch/pen, phones only — the mouse keeps right-click): hold
