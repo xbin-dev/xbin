@@ -280,8 +280,8 @@ async function org(browser, check) {
     check(Q.status === 200 && q.needsAdmin === true, `a member who may not edit it: the line needs an admin (${Q.status} ${q.line || Q.text.slice(0, 200)} needsAdmin=${q.needsAdmin})`);
     await K.review(M.page, Q.set.id);
     const ml = await K.lineOf(M.page, 1);
-    // (a line only an admin may apply is described to an admin: the person reads its arguments' line, as for every kind)
-    check(ml === `Arrange the screen org/sales/${board.id}` && /screen layout/i.test(await K.itemText(M.page, 1)), `…the person's review names the screen and the kind (${ml})`);
+    // (a line only an admin may apply is described to an admin; of a shared screen the person sees, they read xbind's sentence — the screen by its name, never its raw ref)
+    check(ml.startsWith(`Arrange the screen “${board.name}”`) && !ml.includes(`org/sales/${board.id}`) && /screen layout/i.test(await K.itemText(M.page, 1)), `…the person's review names the screen by its name, and the kind (${ml})`);
     const why = await M.page.locator(`${DLG} .item[data-n="1"] [data-why]`).innerText().catch(() => '');
     check((await K.ticks(M.page)) === '1-' && await M.page.$eval(`${DLG} .item[data-n="1"] input`, (e) => e.disabled) && /takes an admin/.test(why),
       `…unticked, can't be ticked, and says why (${why})`);

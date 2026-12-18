@@ -453,6 +453,9 @@ func (d *planLines) line(op delegation.ChangeOp, why string) (delegation.ChangeI
 	case linePlain && (pv.Admin || waits != 0 && op.Kind != delegation.KindAgentStart):
 		// not theirs to apply — and not theirs to read: the line, and
 		// nothing of the state an admin would see behind it
+		if delegation.ScreenKind(op.Kind) && pv.Line != "" {
+			argsLine = pv.Line // a shared screen they see: xbind's sentence names it and tiles of it they read, not a raw ref (D362)
+		}
 		it = delegation.ChangeItem{ChangeOp: op, Why: it.Why, Line: argsLine, Admin: true, NeedsAdmin: true, Needs: pv.Uses}
 	case waits != 0:
 		it.Blocked = fmt.Sprintf("line %d needs an admin first: ask your agent to propose this start again once the tile exists", waits)
