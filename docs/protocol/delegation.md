@@ -2075,7 +2075,9 @@ POST   /delegate/approvals      the person. {tile, grant: "hour" |
                                  for a tile the person can't read; 409
                                  {refusal} while the agent is stopped
 DELETE /delegate/approvals/<id> the person. 204; a write running under it
-                                 is cut
+                                 is cut. 200 {voided: [request, …]} when
+                                 it had allowed requests not used yet
+                                 (below)
 ```
 
 A standing approval has a **scope**:
@@ -2117,6 +2119,22 @@ approval, the sweep and the filing hold one lock per person, so none falls
 between, and a client answering one of them in the same moment finds it
 decided (`409`, first answer wins). An approval added from Preferences
 (`POST /delegate/approvals`) allows nothing that waits: no agent made it.
+
+A request asked in a conversation that read the web or an outside server
+(`preview.readWeb`) is decided only where its sheet's banner shows: it is
+swept only by a decision made on such a request (where that banner
+showed), never by one on a plain request, and it is never filed allowed —
+it waits for its sheet. A ticket an approval allowed never outlives the
+approval (its `expires` is at most the approval's `until`), and **taking
+the approval back takes back what it allowed that was not used yet**: the
+same step voids each such ticket (`state: "expired"`, `voided: true`), the
+revoke answers `200 {voided: […]}`, each gets its `request` event and a log
+row (class `decision:voided`: "Taking an approval back cancelled a request
+it had allowed"); one already redeemed is untouched. Dropping approvals
+for any other reason (a tile gone, the agent stopped) voids theirs the
+same way. An approval of the same thing given again replaces the old one
+and **keeps its id**, so what the old one allowed is the new one's to
+take back.
 
 ## Change sets
 

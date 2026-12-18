@@ -30,7 +30,13 @@ package delegation
 //   - an MCP call only under "this tool" with the definition the request
 //     was asked with (its pin) — never under a tile's approval, never from a
 //     conversation whose every outside call is asked (preview "each");
-//   - never another person's (the store is per person) nor another agent's.
+//   - never another person's (the store is per person) nor another agent's;
+//   - one asked in a conversation that read the web (preview.readWeb) only
+//     by a decision on such a request — made where the sheet's banner
+//     showed — and never filed allowed: it waits for its sheet.
+// A ticket an approval allowed never outlives it (its Until), and goes when
+// it is taken back unused (dropApprovals); one of the same thing given
+// again keeps the old one's id (addApproval).
 // What the ticket binds is checked when it is redeemed, as for any ticket
 // (the exact call; a tool whose definition changed is asked again).
 
@@ -59,11 +65,18 @@ func (a Approval) coversRequest(r Request) bool {
 }
 
 // allowUnder makes r a once-ticket under standing approval a, decided at
-// now through via ("" for one filed under it).
+// now through via ("" for one filed under it) — never outliving a.
 func allowUnder(r *Request, a Approval, now time.Time, via string) {
 	r.State, r.Grant, r.Under = Approved, GrantOnce, "approval:"+a.ID
 	r.Decided, r.ApprovedAt, r.Expires, r.DecidedVia = now, now, now.Add(TicketTTL), via
+	if !a.Until.IsZero() && a.Until.Before(r.Expires) {
+		r.Expires = a.Until
+	}
 }
+
+// readsWeb: r was asked in a conversation that read the web or an outside
+// server (preview.readWeb) — decided only where the sheet's banner says so.
+func readsWeb(r Request) bool { v, _ := r.Preview["readWeb"].(bool); return v }
 
 // sweepWaiting allows, in doc, every request of decided's agent still
 // waiting that a covers, oldest first (the caller holds the person's lock
@@ -72,7 +85,8 @@ func sweepWaiting(doc *requestsDoc, decided Request, a Approval, now time.Time, 
 	var out []Request
 	for i := range doc.Requests {
 		r := &doc.Requests[i]
-		if r.ID == decided.ID || r.Agent != decided.Agent || !a.coversRequest(*r) {
+		// (one that read the web only by a decision made where that banner showed: on one that read it too)
+		if r.ID == decided.ID || r.Agent != decided.Agent || readsWeb(*r) && !readsWeb(decided) || !a.coversRequest(*r) {
 			continue
 		}
 		allowUnder(r, a, now, via)

@@ -106,7 +106,7 @@ func (s *Server) apiDelegateApprovalRevoke(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
-	found, err := s.Delegation.RevokeApproval(a.user, r.PathValue("id"))
+	voided, found, err := s.Delegation.RevokeApproval(a.user, r.PathValue("id"))
 	switch {
 	case err != nil:
 		WriteError(w, http.StatusInternalServerError, "the approvals can't be written", delegationDocs)
@@ -117,5 +117,15 @@ func (s *Server) apiDelegateApprovalRevoke(w http.ResponseWriter, r *http.Reques
 	}
 	s.SweepDelegation() // a call running under it ends now
 	s.delegateEvent(a.user, "approval", r.PathValue("id"))
-	w.WriteHeader(http.StatusNoContent)
+	if len(voided) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	// the tickets it allowed that were not used went with it (delegation/sweep.go): a row and an event each
+	for _, v := range voided {
+		s.delegateAudit(delegation.Call{User: a.user, Agent: v.Agent, Method: v.Method, Path: v.Path(), Tile: v.Tile,
+			Class: "decision:voided", Effect: true, Status: http.StatusOK, Ticket: v.ID, Under: v.Under})
+		s.delegateEvent(a.user, "request", v.ID)
+	}
+	WriteJSON(w, http.StatusOK, map[string]any{"voided": voided})
 }

@@ -232,3 +232,87 @@ func TestSweepRaces(t *testing.T) {
 		}
 	}
 }
+
+// Taking an approval back takes back what it allowed that was not used:
+// the unused tickets are voided (and refused at redeem), a redeemed one is
+// left; an approval of the same thing given again keeps the old id, so
+// its revoke takes back what the old one allowed too.
+func TestSweepRevokeVoidsUnused(t *testing.T) {
+	s, _ := testStore(t)
+	d := fileCall(t, s, "xbin/agent", "apps/mail", "POST", "/api/apps/mail/send", nil)
+	used := fileCall(t, s, "xbin/agent", "apps/mail", "POST", "/api/apps/mail/send", nil)
+	unused := fileCall(t, s, "xbin/agent", "apps/mail", "POST", "/api/apps/mail/send", nil)
+	_, ap, swept, err := s.DecideAll("bob", d.ID, Decision{Grant: GrantAlways, Scope: ScopeCall, Via: "session"})
+	if err != nil || len(swept) != 2 {
+		t.Fatalf("%d swept, %v", len(swept), err)
+	}
+	if _, err := s.Redeem("bob", used.ID, "POST", "/api/apps/mail/send", "apps/mail", "application/json", nil); err != nil {
+		t.Fatal(err)
+	}
+	later := fileCall(t, s, "xbin/agent", "apps/mail", "POST", "/api/apps/mail/send", nil) // filed under it
+	again, err := s.AddApproval(Approval{User: "bob", Tile: "apps/mail", Scope: ScopeCall, Method: "POST", Path: "/api/apps/mail/send"}, GrantHour, "session")
+	if err != nil || again.ID != ap.ID {
+		t.Fatalf("the same thing given again keeps its id: %q, was %q (%v)", again.ID, ap.ID, err)
+	}
+	voided, found, err := s.RevokeApproval("bob", ap.ID)
+	if err != nil || !found || ids(voided) != unused.ID+" "+later.ID {
+		t.Fatalf("revoke voided %q, want %q (%v)", ids(voided), unused.ID+" "+later.ID, err)
+	}
+	for _, v := range voided {
+		if v.State != Expired || !v.Voided || v.Body != "" {
+			t.Fatalf("voided as VoidTickets voids: %+v", v)
+		}
+	}
+	if r, _ := s.Request("bob", used.ID); r.State != Used {
+		t.Fatalf("the redeemed one: %s", r.State)
+	}
+	if _, err := s.Redeem("bob", unused.ID, "POST", "/api/apps/mail/send", "apps/mail", "application/json", nil); err == nil {
+		t.Fatal("a voided ticket redeemed")
+	}
+}
+
+// A ticket an approval allowed never outlives it.
+func TestSweepTicketEndsWithItsApproval(t *testing.T) {
+	s, now := testStore(t)
+	ap, err := s.AddApproval(Approval{User: "bob", Tile: "apps/mail", Scope: ScopeTile}, GrantHour, "session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(50 * time.Minute)
+	r := fileCall(t, s, "xbin/agent", "apps/mail", "PUT", "/api/apps/mail/x", nil)
+	if r.State != Approved || !r.Expires.Equal(ap.Until) {
+		t.Fatalf("filed under an hour approval 50 min in: expires %v, the approval %v", r.Expires, ap.Until)
+	}
+}
+
+// A request asked in a conversation that read the web is decided only where
+// the sheet's banner showed: swept by a decision on such a request, never
+// by one on a plain request, never filed allowed.
+func TestSweepReadWeb(t *testing.T) {
+	s, _ := testStore(t)
+	web := func() Request {
+		t.Helper()
+		r, err := s.NewRequest(Request{User: "bob", Agent: "xbin/agent", Kind: KindCall, Method: "PUT", Target: "/api/apps/mail/x", Tile: "apps/mail", Preview: map[string]any{"readWeb": true}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	plain := fileCall(t, s, "xbin/agent", "apps/mail", "PUT", "/api/apps/mail/x", nil)
+	w1 := web()
+	plain2 := fileCall(t, s, "xbin/agent", "apps/mail", "PUT", "/api/apps/mail/x", nil)
+	_, _, swept, _ := s.DecideAll("bob", plain.ID, Decision{Grant: GrantAlways, Scope: ScopeTile, Via: "session"})
+	if ids(swept) != plain2.ID || stateOf(s, w1.ID) != Pending+"/" {
+		t.Fatalf("a plain decision swept %q (the web one %s)", ids(swept), stateOf(s, w1.ID))
+	}
+	if w2 := web(); w2.State != Pending {
+		t.Fatal("a request that read the web was filed allowed")
+	}
+	s2, _ := testStore(t)
+	s = s2
+	w3, p3, w4 := web(), fileCall(t, s, "xbin/agent", "apps/mail", "PUT", "/api/apps/mail/y", nil), web()
+	_, _, swept, _ = s.DecideAll("bob", w3.ID, Decision{Grant: GrantAlways, Scope: ScopeTile, Via: "session"})
+	if ids(swept) != p3.ID+" "+w4.ID {
+		t.Fatalf("a decision where the banner showed swept %q", ids(swept))
+	}
+}

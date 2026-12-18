@@ -419,7 +419,7 @@ func (s *Store) NewRequest(r Request, body []byte) (Request, error) {
 	// the grant and its sweep
 	if aps, _, err := s.approvals(p, r.User); err == nil {
 		for _, a := range aps.Approvals {
-			if a.coversRequest(r) {
+			if !readsWeb(r) && a.coversRequest(r) { // (one that read the web waits for its sheet: sweep.go)
 				allowUnder(&r, a, now, "")
 				break
 			}
@@ -745,6 +745,13 @@ func (s *Store) addApproval(p *person, a Approval, grant string) (Approval, erro
 	}
 	now := s.now().UTC().Truncate(time.Second)
 	a.ID, a.Created, a.Until = util.RandomToken(12), now, time.Time{}
+	// one of the same thing is replaced, and its id kept: what the old one
+	// allowed that waits to be used is the new one's to take back
+	if i := slices.IndexFunc(doc.Approvals, func(e Approval) bool {
+		return e.Tile == a.Tile && e.Scope == a.Scope && e.Method == a.Method && e.Path == a.Path
+	}); i >= 0 {
+		a.ID = doc.Approvals[i].ID
+	}
 	switch grant {
 	case GrantHour:
 		a.Until = now.Add(hourApproval)
@@ -795,30 +802,66 @@ func (s *Store) Approvals(user string) ([]Approval, error) {
 
 // RevokeApproval removes user's standing approval id; false when there is
 // none.
-func (s *Store) RevokeApproval(user, id string) (bool, error) {
-	n, err := s.DropApprovals(user, func(a Approval) bool { return a.ID == id })
-	return n > 0, err
+// It answers the unused tickets the approval had allowed, voided with it
+// (sweep.go).
+func (s *Store) RevokeApproval(user, id string) ([]Request, bool, error) {
+	n, voided, err := s.dropApprovals(user, func(a Approval) bool { return a.ID == id })
+	return voided, n > 0, err
 }
 
 // DropApprovals removes user's standing approvals that drop reports — a
 // tile that is gone, or that the person can no longer read — and answers
-// how many went.
+// how many went. What they allowed that was not used yet goes with them.
 func (s *Store) DropApprovals(user string, drop func(Approval) bool) (int, error) {
+	n, _, err := s.dropApprovals(user, drop)
+	return n, err
+}
+
+// dropApprovals is DropApprovals, and the tickets it voided: every request
+// still approved and unused that a dropped approval allowed (Under), voided
+// as VoidTickets voids one — under the same person lock, so none is
+// redeemed between the approval going and its tickets going.
+func (s *Store) dropApprovals(user string, drop func(Approval) bool) (int, []Request, error) {
 	if s == nil {
-		return 0, ErrNoStore
+		return 0, nil, ErrNoStore
 	}
 	p := s.lock(user)
 	defer p.mu.Unlock()
 	doc, changed, err := s.approvals(p, user)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	n := len(doc.Approvals)
-	doc.Approvals = slices.DeleteFunc(doc.Approvals, drop)
+	gone := map[string]bool{}
+	doc.Approvals = slices.DeleteFunc(doc.Approvals, func(a Approval) bool {
+		if drop(a) {
+			gone["approval:"+a.ID] = true
+			return true
+		}
+		return false
+	})
 	if len(doc.Approvals) == n && !changed {
-		return 0, nil
+		return 0, nil, nil
 	}
-	return n - len(doc.Approvals), s.saveApprovals(p, user, doc)
+	if err := s.saveApprovals(p, user, doc); err != nil {
+		return 0, nil, err
+	}
+	reqs, _, err := s.requests(p, user)
+	if err != nil || len(gone) == 0 {
+		return n - len(doc.Approvals), nil, err
+	}
+	now := s.now().UTC().Truncate(time.Second)
+	var voided []Request
+	for i := range reqs.Requests {
+		if r := &reqs.Requests[i]; r.State == Approved && gone[r.Under] {
+			r.State, r.Body, r.Expires, r.Voided = Expired, "", now, true
+			voided = append(voided, *r)
+		}
+	}
+	if len(voided) == 0 {
+		return n - len(doc.Approvals), nil, nil
+	}
+	return n - len(doc.Approvals), voided, s.saveRequests(p, user, reqs)
 }
 
 // Covers reports the standing approval under which user's agent may make
