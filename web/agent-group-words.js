@@ -13,7 +13,10 @@
  *     agent's start, a message, a new tile, a web page, an MCP tool's call
  *     and an end of sessions keep their own sheet (their picks, their
  *     text read whole, their once-only), and so does a body nobody can read
- *     (its own "unseen") and a call that reads the web (its banner);
+ *     (its own "unseen"); a call asked in a conversation that read the web
+ *     goes in under the sheet's READ_WEB banner, its line marked, and a
+ *     standing choice that covers it is sent through it (xbind sweeps such
+ *     a request only for a decision made where that banner showed);
  *   - a call whose body is more than a line is HELD — unticked, its tick
  *     off — until its line is opened and the whole body is on screen:
  *     xbind allows a text only once all of it was shown (seen.textLen);
@@ -35,8 +38,11 @@ export const INLINE_MAX = 120;
 /** groupable(req): a request one plain Allow decides as its sheet would — a pending tile call whose body is text, that reads no web page. */
 export function groupable(req) {
   const p = (req && req.preview) || {};
-  return !!req && req.state === 'pending' && req.kind === 'call' && !!req.tile && !req.bodyBinary && !(p.body && p.body.binary) && !p.readWeb;
+  return !!req && req.state === 'pending' && req.kind === 'call' && !!req.tile && !req.bodyBinary && !(p.body && p.body.binary);
 }
+
+/** readsWeb(req): asked in a conversation that read the web or an outside server — the group shows the sheet's READ_WEB banner, the line its mark. */
+export const readsWeb = (req) => !!(req && req.preview && req.preview.readWeb);
 
 /** callKey(req): the call a standing "this exact action" is for — its method on its path, of its tile. */
 const callKey = (req) => `${req.tile}|${req.method} ${String(req.target || '').split('?')[0]}`;
@@ -77,6 +83,14 @@ export function groupView(requests, st, now) {
   st.open ||= {};
   const lines = groupOf(requests).map((r) => lineOf(r, !!st.open[r.id]));
   const s = groupState(lines, st, now);
+  // a standing choice that covers a line which read the web goes through such a line (read, not held): xbind sweeps
+  // those only for a decision made where the banner showed (docs/protocol/delegation.md §Standing approvals) —
+  // none read yet, the choice waits to be offered
+  const viaOf = (rs) => (rs.some((r) => readsWeb(r.b.req)) ? rs.find((r) => readsWeb(r.b.req) && !r.held) : rs.find((r) => !r.held));
+  s.standing = s.standing.flatMap((a) => {
+    const via = viaOf(s.rows.filter((r) => a.pids.includes(r.pid)));
+    return via ? [{ ...a, via: { ...a.via, pid: via.pid } }] : [];
+  });
   const byTile = new Map();
   for (const r of s.rows) {
     const k = r.b.req.tile;
@@ -85,7 +99,7 @@ export function groupView(requests, st, now) {
   }
   const tiles = [];
   for (const [k, rs] of byTile) {
-    const via = rs.find((r) => !r.held);
+    const via = viaOf(rs);
     if (rs.length < 2 || !via) continue;
     const key = `tile:${k}`, ids = rs.map((r) => r.pid).join(',');
     if (!st.standing[key] || st.standing[key].pids !== ids) st.standing[key] = { pids: ids, at: now };
@@ -93,7 +107,7 @@ export function groupView(requests, st, now) {
     if (from > now && (s.armsAt == null || from < s.armsAt)) s.armsAt = from;
     tiles.push({ key, tile: k, name: via.b.tile.name || k, ids: rs.map((r) => r.pid), count: rs.length, via: via.pid, armed: now >= from && rs.every((r) => r.armed) });
   }
-  return { ...s, lines, tiles };
+  return { ...s, lines, tiles, readWeb: lines.some((l) => readsWeb(l.req)) };
 }
 
 /** onceBody(req): what the group's Allow sends for a line — the sheet's own once, with all of its text seen (a line is allowed only so). */

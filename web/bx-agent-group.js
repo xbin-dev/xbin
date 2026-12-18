@@ -32,8 +32,8 @@ import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
 import { shown, hiddenLine } from '/vendor/bx-agent-approve.js';
-import { sends, undoWords, widerWords, levelWords, DURATIONS, CHOICES, stopRefusal } from '/vendor/agent-chrome-words.js';
-import { groupView, onceBody, standingBody, GROUP } from '/vendor/agent-group-words.js';
+import { sends, undoWords, widerWords, levelWords, DURATIONS, CHOICES, stopRefusal, READ_WEB } from '/vendor/agent-chrome-words.js';
+import { groupView, onceBody, standingBody, readsWeb, GROUP } from '/vendor/agent-group-words.js';
 
 // what the group keeps between draws — the person's ticks, the lines opened, when each line was first shown — one per
 // document, not per element: the foot draws a new element when what it shows moves on (an Allow decided some), and a
@@ -65,6 +65,7 @@ export class BxAgentGroup extends LitElement {
     .row .more { border-color: transparent; background: none; padding: 1px 4px; }
     .new { flex: none; font-weight: 600; color: var(--bx-accent-ink, #0B0C12); background: var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); padding: 0 5px; }
     .warnic { flex: none; color: var(--bx-danger, #FF7A7A); }
+    .webic { flex: none; color: var(--bx-warn, #F2994A); }
     .sub { padding: 0 0 4px 26px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
     pre.inline { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .detail { padding: 4px 0 8px 26px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -168,6 +169,7 @@ export class BxAgentGroup extends LitElement {
         <button class="xclose" data-close aria-label="Close — decide later" title="Close — decide later" @click=${() => this._later()}><bx-icon name="xmark"></bx-icon></button></div>
       ${this._wider ? this._widerStep(dis) : html`<div class="in">
         <h2 id="h" tabindex="-1">${GROUP.heading(n, tiles)}</h2>
+        ${v.readWeb ? html`<div class="banner warn" data-read-web><bx-icon name="globe"></bx-icon><span>${READ_WEB}</span></div>` : nothing}
         <ul>${v.rows.map((r) => this._line(r))}</ul>
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
         ${v.unticked ? html`<div class="small muted" data-unticked>${GROUP.unticked(v.unticked)}</div>` : nothing}
@@ -186,11 +188,13 @@ export class BxAgentGroup extends LitElement {
 
   _line(r) {
     const req = r.b.req, t = r.b.tile, open = !!this._st.open[r.pid], p = req.preview || {};
-    return html`<li class=${r.late ? 'late' : ''} data-id=${r.pid} data-armed=${r.armed ? 'yes' : 'no'} ?data-late=${r.late} ?data-ticked=${r.ticked} ?data-held=${!!r.held} ?data-caution=${!!r.caution}>
+    const web = readsWeb(req);
+    return html`<li class=${r.late ? 'late' : ''} data-id=${r.pid} data-armed=${r.armed ? 'yes' : 'no'} ?data-late=${r.late} ?data-ticked=${r.ticked} ?data-held=${!!r.held} ?data-caution=${!!r.caution} ?data-read-web=${web}>
       <div class="row">
         <input type="checkbox" .checked=${r.ticked} ?disabled=${!!r.held || this._busy} aria-label=${`${t.name}: ${req.method} ${req.target}`} @change=${(e) => this._tick(r.pid, e.target.checked)}>
         ${r.late ? html`<span class="new small" title=${GROUP.lateTitle}>${GROUP.late}</span>` : nothing}
         <b class="t">${shown(t.name)}</b><span class="a mono small" title=${`${req.method} ${req.target}`}>${shown(`${req.method} ${req.target}`)}</span>
+        ${web ? html`<bx-icon class="webic" name="globe" title=${READ_WEB}></bx-icon>` : nothing}
         ${r.caution ? html`<bx-icon class="warnic" name="warning" title=${r.caution}></bx-icon>` : nothing}
         <button class="more" aria-expanded=${open ? 'true' : 'false'} title="what exactly it sends" @click=${() => this._open(r.pid)}><bx-icon name=${open ? 'chevron-down' : 'chevron-right'}></bx-icon></button>
         <button data-deny ?disabled=${this._busy} @click=${(e) => this._denyOne(e, r.pid)}>Deny</button>

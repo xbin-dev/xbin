@@ -4,7 +4,7 @@
 // standing choices, what each button sends. Run by `make js-test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupable, groupOf, lineOf, groupView, onceBody, standingBody, GROUP, INLINE_MAX } from '../web/agent-group-words.js';
+import { groupable, groupOf, lineOf, groupView, onceBody, standingBody, readsWeb, GROUP, INLINE_MAX } from '../web/agent-group-words.js';
 import { ARM_MS } from '../web/chat/permgroup.js';
 
 let n = 0;
@@ -22,7 +22,7 @@ test('what goes in: pending tile calls whose body is text; every other kind and 
   const rs = thirteen();
   const odd = [{ ...call('apps/x', 'POST', '/api/apps/x/y'), kind: 'session' }, { ...call('apps/x', 'POST', '/a'), kind: 'message' }, { ...call('apps/x', 'POST', '/a'), kind: 'mcp' },
     { ...call('apps/x', 'POST', '/a'), kind: 'web' }, { ...call('apps/x', 'POST', '/a'), kind: 'template' }, { ...call('apps/x', 'POST', '/a'), kind: 'end' },
-    call('apps/x', 'POST', '/api/apps/x/b', '', { bodyBinary: true }), call('apps/x', 'POST', '/api/apps/x/w', '', { preview: { readWeb: true } }),
+    call('apps/x', 'POST', '/api/apps/x/b', '', { bodyBinary: true }),
     { ...call('apps/x', 'POST', '/a'), state: 'approved' }, call('', 'POST', '/api/xbin/x')];
   for (const r of odd) assert.equal(groupable(r), false, JSON.stringify(r));
   assert.equal(groupOf([...rs, ...odd]).length, 13);
@@ -83,4 +83,26 @@ test('what each button sends: the sheet\'s own bodies, the whole text seen', () 
   assert.equal(GROUP.allow(0), 'Tick one to allow');
   assert.equal(GROUP.deny(3, false), 'Deny 3');
   assert.equal(GROUP.deny(0, false), 'Deny all');
+});
+
+test('a call asked after the conversation read the web: in the group under the banner, its line marked, and a standing choice that covers it goes through it', () => {
+  const rs = thirteen();
+  const web = (r) => ({ ...r, preview: { ...r.preview, readWeb: true } });
+  rs[4] = web(rs[4]); // a mail call that read the web (not the repeated one)
+  rs[2] = web(rs[2]); // the third "send": the repeated call holds one that read the web
+  const st = {};
+  let v = groupView(rs, st, 0);
+  assert.equal(v.lines.length, 13, 'it goes in');
+  assert.equal(v.readWeb, true, 'the group shows the READ_WEB banner');
+  assert.deepEqual(v.lines.filter((l) => readsWeb(l.req)).map((l) => l.pid), ['r3', 'r5']);
+  assert.equal(v.standing[0].via.pid, 'r3', '"this exact action" goes through the line that read the web');
+  assert.equal(v.tiles[0].via, 'r3', 'so does the tile\'s choice');
+  assert.equal(v.tiles[1].via, 'r11', 'a tile with no such line: its first');
+  assert.equal(groupView(thirteen(), {}, 0).readWeb, false, 'no line read the web: no banner');
+  // the only line that read the web is held: the choices that cover it wait to be offered
+  const held = thirteen();
+  held[0] = { ...held[0], body: 'a\nb', preview: { ...held[0].preview, readWeb: true } };
+  v = groupView(held, {}, 0);
+  assert.equal(v.standing.length, 0);
+  assert.deepEqual(v.tiles.map((t) => t.tile), ['apps/notes']);
 });
