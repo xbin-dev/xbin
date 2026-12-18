@@ -137,7 +137,10 @@
 // their sum as total_tokens on both wires.
 // The agent's task reminder (D133: a <task-reminder> block appended to the
 // last message, never stored) is cut off before a message is scripted, and
-// recorded on its own. /v1/models lists a 128 000-token context window.
+// recorded on its own; so is its live block (a <live-prompt> block before
+// the reminder: the part of its system prompt that changes from call to
+// call), which is read as the system prompt's end. /v1/models lists a
+// 128 000-token context window.
 //
 // A subagent's task (its first user message) drives it the same way:
 // "count…" → thinking + "one, two, three"; "slow job…" → 6 s, then "slow job done".
@@ -197,17 +200,36 @@ type reqRec struct {
 	Tools    []string `json:"tools"`    // the tools the request offered, by name
 }
 
-// Where the agent's task reminder starts (the agent's asks.go): after two
-// newlines in a text, or as a parts array's last text part (which
-// contentText joins on without a separator).
-const reminderOpen = "<task-reminder>"
+// Where the agent's task reminder and its live block start (the agent's
+// asks.go, live_prompt.go): after two newlines in a text, or as a parts
+// array's last text parts (which contentText joins on without a
+// separator) — the live block first.
+const (
+	reminderOpen = "<task-reminder>"
+	liveOpen     = "<live-prompt>"
+)
 
-// cutReminder splits a message's text from the task reminder appended to it.
+// cutReminder splits a message's text from what the agent appends to it:
+// the live block (dropped here: cutTail keeps it) and the task reminder.
 func cutReminder(s string) (text, reminder string) {
-	if i := strings.Index(s, reminderOpen); i >= 0 {
-		return strings.TrimRight(s[:i], "\n"), strings.TrimSpace(s[i:])
+	text, _, reminder = cutTail(s)
+	return text, reminder
+}
+
+// cutTail splits a message's text, the live block and the task reminder
+// appended to it.
+func cutTail(s string) (text, live, reminder string) {
+	text = s
+	if i := strings.Index(text, reminderOpen); i >= 0 {
+		text, reminder = text[:i], strings.TrimSpace(text[i:])
 	}
-	return s, ""
+	if i := strings.Index(text, liveOpen); i >= 0 {
+		text, live = text[:i], strings.TrimSpace(text[i:])
+	}
+	if live == "" && reminder == "" {
+		return s, "", ""
+	}
+	return strings.TrimRight(text, "\n"), live, reminder
 }
 
 var (
@@ -681,15 +703,18 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	names := map[string]string{}
 	var conv []turn
-	system, reminder := "", ""
+	system, reminder, live := "", "", ""
 	for _, m := range req.Messages {
 		if m.Role == "system" { // whole: its rule about the reminder names the tag (the Responses wire's instructions likewise)
 			system += contentText(m.Content)
 			continue
 		}
-		text, rem := cutReminder(contentText(m.Content))
+		text, l, rem := cutTail(contentText(m.Content))
 		if rem != "" {
 			reminder = rem
+		}
+		if l != "" {
+			live = l
 		}
 		switch m.Role {
 		case "assistant":
@@ -698,6 +723,9 @@ func chatCompletions(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		conv = append(conv, turn{Role: m.Role, Text: text, Tool: names[m.ToolCallID]})
+	}
+	if live != "" { // the system prompt's end
+		system += "\n\n" + live
 	}
 	thinker := req.Model == thinkModel
 	if thinker && len(req.Tools) > 0 {
@@ -803,7 +831,7 @@ func responses(w http.ResponseWriter, r *http.Request) {
 	}
 	names := map[string]string{}
 	var conv []turn
-	system, reminder := req.Instructions, ""
+	system, reminder, live := req.Instructions, "", ""
 	for _, raw := range req.Input {
 		var it struct {
 			Type    string          `json:"type"`
@@ -818,21 +846,30 @@ func responses(w http.ResponseWriter, r *http.Request) {
 		case it.Type == "function_call":
 			names[it.CallID] = it.Name
 		case it.Type == "function_call_output":
-			text, rem := cutReminder(it.Output)
+			text, l, rem := cutTail(it.Output)
 			if rem != "" {
 				reminder = rem
+			}
+			if l != "" {
+				live = l
 			}
 			conv = append(conv, turn{Role: "tool", Text: text, Tool: names[it.CallID]})
 		case it.Type == "reasoning":
 		case it.Role == "system" || it.Role == "developer":
 			system += contentText(it.Content)
 		case it.Role != "":
-			text, rem := cutReminder(contentText(it.Content))
+			text, l, rem := cutTail(contentText(it.Content))
 			if rem != "" {
 				reminder = rem
 			}
+			if l != "" {
+				live = l
+			}
 			conv = append(conv, turn{Role: it.Role, Text: text})
 		}
+	}
+	if live != "" { // the system prompt's end
+		system += "\n\n" + live
 	}
 	if len(conv) == 0 {
 		llm.WriteError(w, 400, llm.Error{Message: "empty input"})
