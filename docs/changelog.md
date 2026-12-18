@@ -998,6 +998,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   machine — Chromium had no painted frame to copy yet ("Unable to capture
   screenshot"). The runner now waits for a painted frame first and tries
   that one refusal again.
+- fix (agent template): a model request that holds a byte which is not
+  UTF-8 is written as the backend's own Go writes it (`\ufffd` on the base
+  image's Go 1.26, the character itself on 1.27) — the trace builder wrote
+  the 1.27 form on every Go, so such a request's bytes had changed on a
+  1.26 image.
 - sdk/acp: `Config.MCPServers` (nil sends the empty list, as before),
   `MCPServer`, `ClientOptions.OnExtRequest`, `Provider.MCPEnv`,
   `Provider.HostProgram`, `Provider.ConnectorOnly`, `XbinAgentID`,
