@@ -230,6 +230,30 @@ func TestWsScriptStepOfSeveralCalls(t *testing.T) {
 	}
 }
 
+// A "leak" step writes the next call out as text (DSML) and calls nothing;
+// xbin's word on it moves the script on to the call itself.
+func TestWsScriptLeak(t *testing.T) {
+	user := func(s string) turn { return turn{Role: "user", Text: s} }
+	conv := []turn{user(`ws: leak ;; note {"text":"x"}`)}
+	p := script(conv, "")
+	if len(p.Calls) != 0 || !strings.Contains(p.Text, "<｜DSML｜ invoke name=\"note\">") || !strings.Contains(p.Text, `{"text":"x"}`) {
+		t.Fatalf("the leak: %+v", p)
+	}
+	conv = append(conv, user(wsLeakTold+". It held a tool call written out as text …]"))
+	if p = script(conv, ""); len(p.Calls) != 1 || p.Calls[0].Name != "note" {
+		t.Fatalf("after xbin's word: %+v", p)
+	}
+	// a later call's history keeps no word of xbin's (it is the retry's alone): the call's result moves past the leak
+	later := []turn{user(`ws: leak ;; note {"text":"x"} ;; note {"text":"y"}`), {Role: "assistant"}, {Role: "tool", Tool: "note", Text: "noted"}}
+	if p = script(later, ""); len(p.Calls) != 1 || p.Calls[0].Args["text"] != "y" {
+		t.Fatalf("a later call, without xbin's word in its history: %+v", p)
+	}
+	twice := []turn{user(`ws: leak twice ;; note {}`), user(wsLeakTold + " …]")}
+	if p = script(twice, ""); len(p.Calls) != 0 || !strings.Contains(p.Text, "DSML") {
+		t.Fatalf("a second leak: %+v", p)
+	}
+}
+
 // The editor assistant's keyword (assist.go, D287) reads main.go, proposes
 // the edit, then says what it proposed — or that the edit didn't apply —
 // and only for a request that offers its tools.

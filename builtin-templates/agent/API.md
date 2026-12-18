@@ -1552,7 +1552,23 @@ answer with no text, no tool call and no usage (chat wire) — N attempts in
 M tries…", saying nothing is lost and that an admin can test the provider
 on /xbin/llm; no empty message is recorded. An answer that carries usage
 is the model's, even an empty one — it said nothing and was billed for
-it: taken as it is, never asked again.
+it: taken as it is, never asked again. **A tool call written as text is
+not an answer** (the 2026-12-18 real run: a model wrote its `plan_propose`
+call as its own markup, malformed, and the upstream passed it on as
+text): a reply with no tool call whose text, outside code, holds a call in
+one of the markups models are known to write (DeepSeek's DSML and
+tool-call tokens, `<tool_call>` tags, `<function=…>` tags, `[TOOL_CALLS]`,
+Kimi's tokens — `leaked_call.go` lists them and where each was seen) that
+names a tool the request offered, or that is wholly one fenced JSON call of
+such a tool, is never parsed nor run. It is kept out of the transcript (its
+draft stops at the markup), metered and counted as a step, a note says
+"The model (‹model›) wrote its action as text (‹markup›) instead of calling
+the tool, so nothing ran. It was asked once more to make the call itself
+(1 retry of 1 for this step)", and the next call alone carries one message
+telling the model to make the call itself. A second such reply in the step
+ends the turn: "The model (‹model›) wrote its action as text twice
+(‹markup›), so nothing ran. Ask again, or pick another model." The leaked
+text stays in Diagnose context as the call's response.
 
 **Tool summaries.** Every tool offered to the model gets a required `summary`
 argument — "one short line for the person watching: what this call does" — and

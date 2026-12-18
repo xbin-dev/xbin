@@ -73,7 +73,8 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 	}}
 
 	c := e.session(person, "s"+id, nil)
-	tn := c.tell(rcSay("Make me a small habit tracker tile.", "plan_propose "+wsArg(plan)))
+	// (rehearsed with the real run's leak first: the plan's call written as text, which the agent retries once)
+	tn := c.tell(rcSay("Make me a small habit tracker tile.", "leak ;; plan_propose "+wsArg(plan)))
 	if tn.Status == "waiting_input" && len(e.rcPlans(person)) == 0 {
 		tn2 := c.tell("Yes — go ahead with what you think is best.")
 		tn.msgs = append(tn.msgs, tn2.msgs...)

@@ -68,9 +68,9 @@ func (e *Engine) draftEvent(ts *turnState, ev LLMEvent) {
 		if d.ThinkStart != 0 && d.ThinkEnd == 0 {
 			d.ThinkEnd = nowMs
 		}
-		d.Text = ev.Text
+		d.Text = leakShown(ev.Text) // never the markup of a call written as text (leaked_call.go)
 		out = &Event{Type: evText, key: "text:" + itoa(id),
-			Data: map[string]any{"text": ev.Text, "model": d.Model, "started": d.Started, "msgId": d.MsgID}}
+			Data: map[string]any{"text": d.Text, "model": d.Model, "started": d.Started, "msgId": d.MsgID}}
 	case "tool":
 		if d.ThinkStart != 0 && d.ThinkEnd == 0 {
 			d.ThinkEnd = nowMs
