@@ -161,15 +161,23 @@ public final class XbinTreeModel {
     /// sequence the app has applied. Returns whether it was sent.
     @discardableResult
     public func emit(_ key: String, _ type: String, _ payload: JSONValue = [:]) -> Bool {
-        guard let node = nodes[key] else { return false }
+        guard let node = nodes[key] else { emitTrace(key, type, "dropped: no such node"); return false }
         var bound = false
         if let report = XbinVocabulary.report(node.type, type), let v = report.value(in: payload) {
             bound = node.show(report.prop, v)
             if bound { store.noteReported(key, report.prop, v) }
         }
-        guard bound || node.listens(to: type) else { return false }
+        guard bound || node.listens(to: type) else { emitTrace(key, type, "dropped: not listened"); return false }
         send(store.event(key, type, payload: payload))
+        emitTrace(key, type, "sent")
         return true
+    }
+
+    /// Debug builds: what became of a person's act (the UI tests read `xbin-emit` lines from the app's log).
+    private func emitTrace(_ key: String, _ type: String, _ what: String) {
+        #if DEBUG
+        if type != "input" { NSLog("xbin-emit %@ %@ %@", key, type, what) }
+        #endif
     }
 
     /// Sets a renderer-owned value for `prop` on `key` without telling the

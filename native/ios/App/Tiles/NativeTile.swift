@@ -238,7 +238,11 @@ final class NativeTileRuntime: NSObject {
 
     func call(_ c: RuntimeCall) {
         Task {
-            _ = try? await webView.callAsyncJavaScript(c.functionBody, arguments: [:], in: nil, contentWorld: .page)
+            do { _ = try await webView.callAsyncJavaScript(c.functionBody, arguments: [:], in: nil, contentWorld: .page) } catch {
+                #if DEBUG
+                NSLog("xbin-emit runtime %@ refused a call: %@", tile.path, String(describing: error))
+                #endif
+            }
             // Flush the render the event caused now, not on the throttled
             // hidden document's next animation frame.
             if case .event = c {
