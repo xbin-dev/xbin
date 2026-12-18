@@ -3533,7 +3533,7 @@ loop answers they are **409** `not a coding-agent conversation`.
 | `PATCH /runs/{id}/harness` | a participant; an explicit mode: the owner | `{mode?, option?: {id, value}}` | `{harness}` |
 | `POST /runs/{id}/harness/answer` | a participant | `{park?, action: accept\|decline\|cancel, content?}` | `{ok: "true"}` |
 | `POST /runs/{id}/harness/authenticate` | a participant who may use its sandbox | `{method, apiKey?, confirm?}`; `method: "guided"`: `{code?, remember?, name?, confirm?}` | **200** `{ok: "true", state: "ready"}` (guided with Remember: also `saved`, the saved sign-in's row) · **202** `{ok: "true", device: {url, message}}` · guided: **202** `{ok: "true", signin: {url, paste}}` |
-| `PUT /runs/{id}/harness/signin` | the conversation's owner, in their own partition | `{signin: "default" \| "sandbox" \| ‹id›}` | `{harness}` — the saved sign-in it uses, switched (D179) |
+| `PUT /runs/{id}/harness/signin` | the conversation's owner, in their own partition | `{signin: "default" \| "sandbox" \| ‹id›}` | `{harness}` — the saved sign-in it uses, switched (D179); **409** while a turn runs, for a refused or expired one, or one the gate keeps out of its sandbox (`harness.signin.savedWhy`, D361) |
 
 - **The mode and options.** `PATCH` switches the coding agent's mode (one
   of `harness.mode.available`) and/or one of its config options (one of
@@ -3704,8 +3704,12 @@ loop answers they are **409** `not a coding-agent conversation`.
   The environment is never stored: `harness_sessions.cred` keeps which
   saved sign-in the current generation started with (its id), and the
   summary's `signin: {pick: "default" | "sandbox" | ‹id›, using: {id,
-  name, refused?, forgotten?} | null}` names it (a person's partition
-  only). An adapter that refuses a prompt or a session while one is in
+  name, refused?, forgotten?} | null, savedWhy?}` names it (a person's
+  partition only); `savedWhy` says why no saved sign-in may go into this
+  conversation's coding agent as far as the agent knows — the gate's own
+  words: a sandbox shared or not yours (at its last start), one a hosted
+  conversation used, one with no egress, a conversation not yours (D361).
+  An adapter that refuses a prompt or a session while one is in
   marks it refused (`refusedAt`, `refused`: its words) and parks on its
   sign-in with the note `‹name› refused your saved sign-in ‹n› — saved
   sign-in refused: sign in again`; the next start leaves it out until it
@@ -3805,7 +3809,21 @@ loop answers they are **409** `not a coding-agent conversation`.
   from `$HOME/.claude/projects` in the sandbox, whatever account signs the
   requests); one parked on its sign-in is retried with it at once. A
   session that can't be reopened falls back to a fresh one with a note,
-  as any resume does.
+  as any resume does. Only this conversation changes — not your default,
+  not another conversation (D361). The owner is checked first, as
+  themself (never a manager, an admin viewing as them, the owner token,
+  cron, another tile or your workspace agent; a preview changes nothing):
+  anyone else gets the same **403** whatever sign-in they name. A saved
+  sign-in that is refused or expired, or one the gate keeps out of this
+  conversation's sandbox (shared or not yours, used by a hosted
+  conversation, no egress — the summary's `savedWhy`, asked of the
+  sandbox's manager again at the switch) is **409** with why, never
+  "switched" and then left out. A key codex kept in its `auth.json` from
+  the previous sign-in is removed at the switch itself (and again before
+  the next start). The log says who switched which conversation from what
+  to what (ids and names, never a secret). The harness ▾ Account section
+  marks the account in use, shows what can't be switched to (and why), and
+  its usage line is the account the next start takes.
 - **Its summary everywhere.** `POST /ask` and `POST /runs` answer a coding
   agent's new run with its `harness` too. `/tree` nodes carry `engine`
   and, for a coding agent, `harness` without `options`, `commands`,

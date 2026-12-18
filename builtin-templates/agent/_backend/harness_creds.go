@@ -354,6 +354,23 @@ func (d *DB) saveSignin(user, harness, name string, key acp.Key, secret string, 
 // have left something there that reads the next process's environment (a
 // hook, a PATH shim, a poller: the review's M1).
 func credWhy(run *Run, ref string, box *sbxSandbox) string {
+	if why := credRunWhy(run, rootRunOf); why != "" {
+		return why
+	}
+	if box == nil || !sandboxPrivate(box) || box.Owner.User != runUser {
+		return credNotOwnBox
+	}
+	if agent != nil && agent.db != nil {
+		return credHostedWhy(agent.db, ref, sbxLabel(box))
+	}
+	return ""
+}
+
+// credRunWhy is credWhy's judgement of the conversation alone: a person's
+// own partition, not a hosted conversation, the root (root(run)) theirs.
+// Shared with the summary's savedWhy (harness_switch.go, D361), which reads
+// the root through the database it was handed (inside a transaction).
+func credRunWhy(run *Run, root func(*Run) *Run) string {
 	if why := signinsWhy(); why != "" {
 		return why
 	}
@@ -363,14 +380,17 @@ func credWhy(run *Run, ref string, box *sbxSandbox) string {
 	if why := harnessBarred(run); why != "" {
 		return why
 	}
-	if root := rootRunOf(run); root.Owner != runUser {
+	if root(run).Owner != runUser {
 		return credNotOwnRun
 	}
-	if box == nil || !sandboxPrivate(box) || box.Owner.User != runUser {
-		return credNotOwnBox
-	}
-	if agent != nil && agent.db != nil && agent.db.hostedUsed(ref) {
-		return fmt.Sprintf(credHostedBox, sbxLabel(box))
+	return ""
+}
+
+// credHostedWhy is credWhy's last word: a hosted conversation used sandbox
+// ref (label: its name) — or the record can't be read (fail closed).
+func credHostedWhy(d *DB, ref, label string) string {
+	if d.hostedUsed(ref) {
+		return fmt.Sprintf(credHostedBox, label)
 	}
 	return ""
 }
@@ -408,21 +428,9 @@ func (d *DB) hostedUsed(ref string) bool {
 // could be another account (a conversation pinned to Work must not run on
 // Personal): the sandbox's own sign-in, with a note (the review's L10).
 func (d *DB) credPick(run *Run, cfg Config, ref string, box *sbxSandbox) (*hSignin, string) {
-	h := cfg.Harness
-	if h == nil || h.Signin == pickSandbox || !userMode() {
-		return nil, ""
-	}
-	var s *hSignin
-	if h.Signin != pickDefault {
-		if s = d.signin(h.Signin); s == nil || s.user != runUser || s.Harness != h.Provider {
-			return nil, "the saved sign-in this conversation picked is gone (forgotten) — it uses the sandbox's own sign-in until you pick another"
-		}
-	} else {
-		for _, x := range d.signins(runUser, h.Provider) {
-			if x.IsDefault {
-				s = x
-			}
-		}
+	s, gone := d.picked(cfg.Harness)
+	if gone {
+		return nil, "the saved sign-in this conversation picked is gone (forgotten) — it uses the sandbox's own sign-in until you pick another"
 	}
 	switch {
 	case s == nil:
@@ -438,6 +446,27 @@ func (d *DB) credPick(run *Run, cfg Config, ref string, box *sbxSandbox) (*hSign
 		return nil, fmt.Sprintf("your saved sign-in %s isn't used: %s", s.Name, why)
 	}
 	return s, ""
+}
+
+// picked is the saved sign-in h's pick names — the one picked, else the
+// person's default for the harness (nil: the sandbox's own, or no default
+// saved) — and gone: the one picked is no more (no default stands in).
+func (d *DB) picked(h *HarnessConfig) (s *hSignin, gone bool) {
+	if h == nil || h.Signin == pickSandbox || !userMode() {
+		return nil, false
+	}
+	if h.Signin != pickDefault {
+		if s = d.signin(h.Signin); s == nil || s.user != runUser || s.Harness != h.Provider {
+			return nil, true
+		}
+		return s, false
+	}
+	for _, x := range d.signins(runUser, h.Provider) {
+		if x.IsDefault {
+			s = x
+		}
+	}
+	return s, false
 }
 
 // credEnv is the environment the adapter starts with: the provider's, plus
@@ -612,8 +641,10 @@ const codexAPIKeyMode = `"auth_mode": "apikey"`
 // signinSummary is a coding agent's summary's `signin` (a person's
 // partition): pick — "default", "sandbox" or a saved sign-in's id — and
 // using, the saved sign-in its adapter started with ({id, name, refused?};
-// null: the sandbox's own). Names only, never a secret.
-func signinSummary(d *DB, h *HarnessConfig, hs *harnessSession) map[string]any {
+// null: the sandbox's own); savedWhy, when no saved sign-in may go into it
+// as far as the agent knows (D361: the switch's menu shows them not
+// selectable — harness_switch.go savedWhyKnown). Names only, never a secret.
+func signinSummary(d *DB, run *Run, h *HarnessConfig, hs *harnessSession, b SandboxBinding) map[string]any {
 	pick := "default"
 	switch h.Signin {
 	case pickDefault:
@@ -634,6 +665,9 @@ func signinSummary(d *DB, h *HarnessConfig, hs *harnessSession) map[string]any {
 			u["forgotten"] = true
 		}
 		out["using"] = u
+	}
+	if why := savedWhyKnown(d, run, h, hs, b); why != "" {
+		out["savedWhy"] = why
 	}
 	return out
 }
@@ -1109,134 +1143,6 @@ func stopCredsIn(ref, what string) int {
 		}
 	}
 	return len(runs)
-}
-
-// handlePickSignin picks the saved sign-in a coding agent's conversation
-// uses — one of the person's for its harness, "default" or "sandbox" (the
-// sandbox's own) — and switches to it: an adapter at rest restarts with it
-// and resumes the same session (session/load: the transcript lives in the
-// sandbox, not with the account); one parked on its sign-in starts again
-// as a Retry does. While a turn runs or a question waits: 409.
-//
-//	PUT /runs/{id}/harness/signin {signin: "<id>" | "default" | "sandbox"} → {harness}
-func handlePickSignin(w http.ResponseWriter, r *http.Request) {
-	id := pathID(r)
-	run, cfg, sum, ok := harnessRoute(w, id)
-	if !ok {
-		return
-	}
-	c := callerOf(r)
-	if why := signinsWhy(); why != "" {
-		xbin.WriteError(w, http.StatusConflict, why)
-		return
-	}
-	if !grantOwner(c, rootRunOf(run)) {
-		xbin.WriteError(w, http.StatusForbidden, credNotOwnRun)
-		return
-	}
-	var body struct {
-		Signin string `json:"signin"`
-	}
-	if !decodeHarnessBody(w, r, &body) {
-		return
-	}
-	name, _ := sum["name"].(string)
-	pick, label := pickDefault, "your default sign-in"
-	switch body.Signin {
-	case "default", "":
-	case "sandbox":
-		pick, label = pickSandbox, "the sandbox's own sign-in"
-	default:
-		s := agent.db.signin(body.Signin)
-		if s == nil || s.user != c.user || s.Harness != cfg.Harness.Provider {
-			xbin.WriteError(w, http.StatusBadRequest, "signin: one of your saved sign-ins for "+name+", \"default\" or \"sandbox\"")
-			return
-		}
-		if !s.usable(time.Now()) {
-			xbin.WriteError(w, http.StatusConflict, fmt.Sprintf("your saved sign-in %s was refused or has expired — sign in again first", s.Name))
-			return
-		}
-		pick, label = s.ID, s.Name
-	}
-	p := parsePending(run.Pending)
-	if run.Status == statusRunning || (run.Status == statusWaiting && p.Kind != "login") {
-		xbin.WriteError(w, http.StatusConflict, name+" is at work — switch once its turn is over")
-		return
-	}
-	if err := agent.eng.fenced(func(t *DB) error {
-		cur, err := t.runConfig(id)
-		if err != nil || cur.Harness == nil {
-			return err
-		}
-		cur.Harness.Signin = pick
-		raw, _ := json.Marshal(cur)
-		_, err = t.q.Exec(`UPDATE runs SET config=? WHERE id=?`, string(raw), id)
-		return err
-	}); err != nil {
-		if errors.Is(err, errHandoff) || errors.Is(err, errFenced) {
-			writeHeld(w, name)
-			return
-		}
-		xbin.WriteError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	why := fmt.Sprintf("switched to %s — %s resumes this conversation with it", label, name)
-	kind := inboxHSwitch
-	if run.Status == statusWaiting && p.Kind == "login" {
-		kind = inboxWake // a Retry with the new pick
-	}
-	if _, _, err := agent.queue(id, kind, inboxBody{Reason: why}, ""); err != nil {
-		xbin.WriteError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	run, _ = agent.db.getRun(id)
-	xbin.WriteJSON(w, http.StatusOK, map[string]any{"harness": harnessSummaryOf(run)})
-}
-
-// --- a switch ------------------------------------------------------------------------------
-
-// inboxHSwitch restarts a coding agent's adapter at rest with the sign-in
-// its conversation picks now (Reason: the note). Older binaries ignore it.
-const inboxHSwitch = "hswitch"
-
-// harnessSwitch applies hswitch rows: an adapter at rest is stopped (state
-// stopped — the next message starts one with the new pick, resuming the
-// session), with a note; one at work keeps the rows until its turn ends
-// (false: not consumed).
-func (e *Engine) harnessSwitch(ctx context.Context, run *Run, rows []*InboxRow) bool {
-	hs, _ := e.db.harnessSession(run.ID)
-	if hs != nil && (hs.PromptState != "" || run.Status == statusRunning ||
-		(run.Status == statusWaiting && parsePending(run.Pending).Kind != "login")) {
-		return false
-	}
-	e.consumeRows(rows)
-	why := rows[len(rows)-1].Body.Reason
-	if hs != nil && hsRunning(hs.State) {
-		if s := e.harnessOf(run.ID); s != nil {
-			if s.commit(nil, func(t *DB, hs *harnessSession) error {
-				hs.State = hsStopped
-				e.emitRun(t, s.run)
-				return nil
-			}) == nil {
-				s.stop()
-			}
-		} else if cfg, err := e.db.runConfig(run.ID); err == nil && cfg.Harness != nil {
-			e.dropExec(ctx, run, cfg, hs)
-			_ = e.fenced(func(t *DB) error {
-				cur, _ := t.harnessSession(run.ID)
-				if cur == nil || cur.Gen != hs.Gen {
-					return nil
-				}
-				cur.State = hsStopped
-				return t.putHarnessSession(cur)
-			})
-		}
-	}
-	if why != "" {
-		e.note(run, why)
-	}
-	e.publishHarness(run.ID)
-	return true
 }
 
 // credStillFits re-checks, as the sandbox's use is re-checked, that the
