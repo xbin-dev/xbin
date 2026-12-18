@@ -7,11 +7,13 @@
  * xbin.dialog / xbin.window (docs/elements.md).
  *
  *   <bx-menu open .items=${items} .x=${e.clientX} .y=${e.clientY}
- *            ?sheet=${mobile} title="apps/crawler"
+ *            ?sheet=${mobile} title="apps/crawler" tile="apps/crawler"   (tile: the sheet's title wears its icon)
  *            @bx-menu-close=${() => { this._menu = null; }}></bx-menu>
  *
  *   items: [
  *     { label, icon?, hint?, badge?, mono?, disabled?, danger?, checked?,
+ *       tile?,       // a tile's path: the row names that tile — its icon (D369) in
+ *                    //   the icon's place, `icon` its fallback on an xbind without icons
  *       keywords?,   // extra text an `input` sibling matches (e.g. the full path)
  *       quiet?,      // rendered only while an `input` sibling has a query
  *       action?,     // () => void — runs AFTER the menu has closed
@@ -39,6 +41,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
 import { deepActive } from '/vendor/bx-kit.js';
 import { hasIcon } from '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // an item naming a tile wears its icon (D369)
 
 const isItem = (it) => !it.kind || it.kind === 'item';
 // an item's icon: a glyph of the set, else its text
@@ -52,6 +55,7 @@ export class BxMenu extends LitElement {
     anchor: { attribute: false },   // {left, top, right, bottom}
     sheet: { type: Boolean, reflect: true },
     title: { type: String },
+    tile: { type: String },         // the tile the sheet is about: its icon before the title (D369)
     open: { type: Boolean, reflect: true },
     _pos: { state: true },          // main panel {left, top} once measured
     _sub: { state: true },          // the item whose flyout is open (desktop)
@@ -386,7 +390,7 @@ export class BxMenu extends LitElement {
         @pointerenter=${(e) => this._hoverItem(it, e.currentTarget, level)}
         @click=${(e) => this._choose(it, e.currentTarget)}>
       ${it.checked != null ? html`<span class="chk">${it.checked ? html`<bx-icon name="check" label="selected"></bx-icon>` : ''}</span>` : nothing}
-      <span class="ic">${glyph(it.icon)}</span>
+      <span class="ic">${it.tile ? html`<bx-tile-icon tile=${it.tile} size="16">${glyph(it.icon)}</bx-tile-icon>` : glyph(it.icon)}</span>
       <span class="lb">${it.label}</span>
       ${it.badge ? html`<span class="badge">${it.badge}</span>` : nothing}
       ${it.hint ? html`<span class="hint">${it.hint}</span>` : nothing}
@@ -432,7 +436,7 @@ export class BxMenu extends LitElement {
         <div class="sheet" role="menu" tabindex="-1" @keydown=${(e) => this._onKey(e, e.currentTarget, items)}>
           <div class="shead">
             ${top ? html`<button title="back" aria-label="back" @click=${() => this._back()}><bx-icon name="chevron-left"></bx-icon></button><span class="t">${top.label}</span>`
-              : html`<span class="t">${this.title || ''}</span>`}
+              : html`${this.tile ? html`<bx-tile-icon class="tic" tile=${this.tile} size="20"></bx-tile-icon>` : nothing}<span class="t">${this.title || ''}</span>`}
             <button title="close" aria-label="close" @click=${() => this._close()}><bx-icon name="xmark"></bx-icon></button>
           </div>
           <div class="sbody">${this._list(items, 0, this._q)}</div>

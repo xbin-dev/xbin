@@ -79,6 +79,10 @@ const PROFILES = {
   // 50 GiB default, nothing written — once wanted 110 GiB really free where
   // the harness ran, and ran on no machine with less.
   machine: { env: { XBIN_TEST_MACHINE: 'mem=64/48,disk=500/400' } },
+  // the plain harness with an agent session's ring of 80 events (XBIN_TEST_AGENT_RING,
+  // a test knob of xbind's: internal/agent event.go): a scripted turn overflows it
+  // several times, and pages older than it come from the session's kept log
+  smallring: { env: { XBIN_TEST_AGENT_RING: '80' } },
   // no harness xbind: the pass boots its own, as an install runs one
   // (--isolate, no --dev, the release's build of the workspace agent)
   own: { env: { HARNESS_ISOLATE: '1' }, boot: false, needs: ['rootfs', 'userns', 'sealed'] },
@@ -121,6 +125,7 @@ const PASSES = {
   agentHosted: { on: ['isopart'] },
   agentHarness: {},
   agentSignins: { on: ['plain', 'isopart'] },
+  agentGroup: {}, // several waiting requests as ONE approval (KIT 9): the scripted agent's permset, unisolated (a host path)
   // ---- passes-more.js
   demoStills: { all: false, why: 'the demo film set\'s stills (HARNESS_SEED=demo): screenshots, nothing asserted' },
   appearance: { on: ['plain', 'light'] },
@@ -135,6 +140,7 @@ const PASSES = {
   mobileCards: { on: ['plain', 'light'] }, // D350: the shipped tiles' cards, live, in both themes
   mobileEditor: { on: ['plain', 'light', 'origins', 'tokens'] }, // D348: the mobile screen editor, in both themes, and its live cards on their tiles' own origins
   trace3d: { parts: { plain: ['budget', 'views'] }, alone: ['budget'], skips: { plain: [/this Chromium has no WebGL2/] } }, // [budget] (each view's first frame ≤ 400 ms on 5,000 calls, the bytes) alone; [views] the rest.  D355: the debugger's creative views on synth() — budgets, picking, keys, fallbacks, truth notes; its own screenshots in both themes (a machine with no WebGL2 says so and tests the 2D fallbacks)
+  tileIcons: { on: ['plain', 'light'], skips: { plain: [/STANDIN/], light: [/STANDIN/] } }, // D369: until xbind draws the fallback (icons-system stream) the pass stands it in and says so
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
@@ -215,6 +221,7 @@ const PASSES = {
   turnHold: { on: ['plain', 'light'] }, // D344: the hold's chip, Reload now, the setting's row (the scripted agent: unisolated)
   agentNotify: { on: ['plain'] }, // D347: notify_user through the real stack and xbind's inbox (the scripted model on llm-gw)
   traceTile: { on: ['plain', 'light'] },
+  agentKept: { on: ['smallring'], parts: { smallring: ['desk', 'phone'] } }, // the Agent tab back to the first message from the kept log (a ring of 80 events)
   traceAgtt: { on: ['plain', 'light'] },
   traceAnalyse: { on: ['plain', 'light'] }, // D356: the analyst on the seeded apps/agent (fakeopenai), the real kit in its debug page
   traceAnalyseTile: { on: ['xbinreal', 'xbinreallight'] }, // D356 stage B: the analyst on a tile agent session (xbin Agent's real program on fakeopenai), the real kit through xbind's host

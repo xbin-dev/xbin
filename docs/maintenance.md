@@ -955,6 +955,31 @@ stay byte for byte what it was.
   excluded); a changed hash with an unchanged version is a red line. After
   the bump, `UPDATE_TILE_VERSIONS=1 go test ./internal/builtins -run
   TestTileVersions` moves the baseline.
+- **Tile icons** (D369, [tile-icons.md](/docs/tile-icons.md)). Every tile
+  the product ships but the starter template has an `icon.svg` the design
+  profile has no finding on, distinct from every other shipped icon;
+  the starter has none, on purpose (`internal/tileicon`
+  `TestShippedTilesHaveIcons`, `TestStarterHasNoIcon`). The profile —
+  the plates, their colours, names and meanings, the questions that
+  choose one, the rules and their messages — is
+  `internal/tileicon/profile.json` (and the fallback's glyphs
+  `alphabet.json`), the designer's files embedded unchanged: the one
+  place they live. `docs/tile-icons.md` and `docs/tile-icon-brief.md` are
+  generated from `internal/tileicon/docs/*.tmpl`, the profile and the
+  shipped icons (the worked examples): edit the template, then
+  `UPDATE_ICON_DOCS=1 go test ./internal/tileicon -run
+  TestIconDocsFromProfile`; the test fails on drift, and
+  `TestIconDocsNameNoPlate` on a template that types a plate. **Replacing
+  the system**: the new `profile.json`/`alphabet.json` into
+  `internal/tileicon/`, the designer's test set into
+  `internal/tileicon/testdata/design/` (icons, lint cases,
+  `lint-results.txt`, fallback examples), each shipped tile's `icon.svg`
+  copied over, the builtin tiles' version bumps with a changelog line
+  and `UPDATE_TILE_VERSIONS=1 …`, then `UPDATE_ICON_DOCS=1 …`; a new
+  profile version changes every fallback's tag (clients fetch the new
+  pictures). The fallback's character table is
+  `internal/tileicon/fallback_fold.go`, written by
+  `python3 hack/icon-fold.py` from the reference's own steps.
 - `make agent-ui-check` (`hack/agent-ui-check.mjs`; CI's `agent-ui` job)
   runs the agent template's browser scripts —
   `builtin-templates/agent/test/*.mjs`: the template's real page in Chromium
@@ -1317,7 +1342,9 @@ view imports by `/vendor/` URL only and never reaches into a host element
 or calls xbind's API. What they draw is driven by the UI harness:
 `agentTab` (the Agent tab, then the same functions in the shell's document
 with a plain `ChatCtx`, and on a page with no import map), `agentReview`,
-`agentLong`, `agentPolicy`.
+`agentLong`, `agentPolicy`, `agentGroup` (several waiting requests as one
+approval: the guard's timing on Playwright's clock, a late arrival, an
+"always" that answers what it covers, 430 px).
 
 ## The native reference (`docs/native.md`)
 

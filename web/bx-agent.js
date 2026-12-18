@@ -46,7 +46,7 @@ import '/vendor/bx-md.js'; // the markdown highlighter up front: the kit's rende
 import { diffHTML, langFor } from '/vendor/bx-code.js';
 import { onEvent } from '/vendor/events-socket.js';
 import { Transcript, PAGE_LIMIT } from '/vendor/agent-pages.js';
-import { blockOf, llmHint, llmLabel, messageText } from '/vendor/agent-fold.js';
+import { blockOf, llmHint, llmLabel, messageText, waitingGroup } from '/vendor/agent-fold.js';
 import { block } from '/vendor/chat/blocks.js';
 import { rowsView, activityView, usageView } from '/vendor/chat/views.js';
 import { signinView } from '/vendor/chat/asks.js';
@@ -70,7 +70,9 @@ import { hiddenLine } from '/vendor/harness-hidden-line.js';
 import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled job's card under its tool call (D346)
 import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
 import { agentNotices } from '/vendor/agent-notices.js'; // "Don't show this again" on xbin's informational lines
-import { agentDiagnose, agentKey } from '/vendor/agent-trace.js'; // the context debugger (D355): the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
+import { agentDiagnose, agentKey, diagnoseButton } from '/vendor/agent-trace.js'; // the context debugger (D355): the status row's Diagnose, the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
+import { topRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
+import { guardCtx } from '/vendor/agent-armed.js'; // the misclick guard of what allows (several requests as one approval)
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
 // doesn't ask at every start; a question that changed (another owner, someone new) is asked again
@@ -111,11 +113,12 @@ export class BxAgent extends LitElement {
 
   // product-ui §8 (D184): the chat kit's one stylesheet for what it draws
   // (css.js), agent-css.js for this element's own chrome around it
-  static styles = [unsafeCSS(scrollCssText), unsafeCSS(chatCssText), agentCss];
+  static styles = [unsafeCSS(scrollCssText), unsafeCSS(chatCssText), agentCss, topCss];
 
   constructor() {
     super();
     const tx = this._tx = new Transcript((q) => this._get(q)); // the pages of the log held (agent-pages.js)
+    tx.onLoading = () => this.requestUpdate(); // an older page from the kept log takes a while: drawn as loading
     // the window of rows rendered (chat/window.js) over those pages
     this._win = new ChatWindow({
       source: {
@@ -786,6 +789,9 @@ export class BxAgent extends LitElement {
       state: (b) => a._bag(b),
       // an option's answer; a plan kept with a word: the word goes in as the next message
       permit: (b, ans) => (b.plan && ans.verdict === 'reject' ? a._rejectPlan(b.pid, ans.optionId, ans.feedback) : a._permit(b.pid, ans.decision || null, ans.optionId)),
+      permGroup: () => waitingGroup(a._tx), // the requests that wait at once: one approval where the first waits (chat/permgroup.js)
+      where: () => a.component || '',
+      ...guardCtx(a), // its Allow: the person's own click, armed, uncovered, the window theirs (agent-armed.js)
       answer: (b, ans) => a._answer(b.eid, ans.action, ans.content),
       // an option that stops the agent asking is confirmed in the window's own dialog (bx-frame's), else the browser's
       confirm: async (text) => (a.ask
@@ -852,10 +858,8 @@ export class BxAgent extends LitElement {
     const queue = this.ended || this.history ? [] : tx.st.queue || [];
     const pill = win.pill();
     return html`
-      <div class="scroll">
-        ${tx.truncated && !from ? html`<div class="bxc-gap">… earlier events dropped (log limit)</div>` : nothing}
-        ${from || tx.hasOlder ? html`<div class="bxc-gap bxc-earlier">… ${from ? `${from}${tx.hasOlder ? '+' : ''} ` : ''}earlier ${from === 1 && !tx.hasOlder ? 'entry' : 'entries'}
-          <button @click=${() => this._older()}>load earlier</button><button @click=${() => this._loadAll()}>load all</button></div>` : nothing}
+      <div class="scroll" tabindex="0" aria-label="the conversation">
+        ${topRows(this, from) /* why nothing lies above, "N earlier entries", the grey row while a page comes from disk (agent-top.js) */}
         ${this.restarting ? html`<div class="hint">Restarting the agent in a new sandbox — the conversation resumes where the agent can reopen it…</div>` : nothing}
         ${!this.session && !this.provider && !this.history && !this.restarting && !blocks.length ? html`<div class="hint">Start a coding agent in this tile's sandbox. Pick a provider, then send a message.</div>` : nothing}
         ${!this.session && this.provider && !this.history && !lg ? html`<div class="hint">Starting ${this._provName()}…</div>` : nothing}
@@ -885,6 +889,7 @@ export class BxAgent extends LitElement {
           ${this._trustNeed(true) && !this._trustNeed() ? html`<button class="link trust-again" title="xbin asks whether you trust this tile's source" @click=${() => this._setDeclined('')}>Use my sign-in here…</button>` : nothing}
           ${!lg && this._savable() ? html`<bx-agent-signin class="signins" view="button" harness=${this.provider || this._provider || ''} component=${this.component}
             @bx-signins-changed=${() => { this._providersP = this._loadProviders(); }}></bx-agent-signin>` : nothing}
+          ${diagnoseButton(this) /* Diagnose context on this conversation, in plain sight (D355) */}
         </div>
         ${this._trustNeed() ? this._trustCard(this._trustNeed()) : lg ? this._signin(lg) : this._signedNote ? html`<div class="status signed"><bx-icon name="ok"></bx-icon>${this._signedNote}</div>` : nothing}
         ${this.session || this.provider || this.history || this.restarting ? nothing : hiddenLine(splitHidden(this._providers || [], this._provider).hidden, (p) => this._picked('provider', p.id))}

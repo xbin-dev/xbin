@@ -149,6 +149,41 @@ type Registry struct {
 
 	mu    sync.RWMutex
 	tools []Tool
+	notes []func(Session) string
+}
+
+// AddNote adds a line the server's instructions carry for a session when
+// note answers one for it — what xbind tells an agent about its tile at
+// the start of a session (an icon it lacks, D369), right after what the
+// server is. A note's panic or empty answer says nothing.
+func (r *Registry) AddNote(note func(Session) string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.notes = append(r.notes, note)
+}
+
+// notesFor are the notes for s, in the order they were added.
+func (r *Registry) notesFor(s Session) []string {
+	r.mu.RLock()
+	notes := r.notes
+	r.mu.RUnlock()
+	var out []string
+	for _, n := range notes {
+		if line := safeNote(n, s); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+func safeNote(n func(Session) string, s Session) (line string) {
+	defer func() {
+		if p := recover(); p != nil {
+			slog.Error("agent tools: a note panicked", "session", s.ID, "panic", fmt.Sprint(p))
+			line = ""
+		}
+	}()
+	return strings.TrimSpace(n(s))
 }
 
 // New is an empty registry; version is xbind's (the server's version).
@@ -232,6 +267,9 @@ func (r *Registry) Instructions(s Session) string {
 		b.WriteString(" (on the tile " + s.Tile + ")")
 	}
 	b.WriteString(". Its tools act as this session, with exactly the rights the `bx` command has in its terminal, and work in every network scope, offline included.")
+	for _, n := range r.notesFor(s) {
+		b.WriteString("\n\n" + n)
+	}
 	for _, t := range r.offered(s) {
 		if t.Rules != "" {
 			b.WriteString("\n\n" + strings.TrimSpace(t.Rules))

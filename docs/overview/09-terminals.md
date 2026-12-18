@@ -601,10 +601,12 @@ approval** (Claude's "Ready to code?", Codex's "Implement this plan?"): its
 choices are modes ("clear context and use auto mode", "bypass permissions"),
 not "remember this", so it is never turned into a rule and every plan is
 asked for. The session
-outlives every client; its **transcript outlives the session**: once it took a
-prompt and ended — or the daemon stopped — the log is kept on disk (per user,
-per tile, the newest 20; `GET /api/xbin/agent/history`), so a finished
-conversation can be read back, and **resumed** where the agent can reopen its
+outlives every client; its **transcript outlives the session**: from its first
+prompt the whole log is kept on disk as it goes (per user, per tile, the newest
+20; `GET /api/xbin/agent/history`), so the Agent tab scrolls a long
+conversation back to its first message — older pages load from disk as you
+near the top, yours alone — and a finished conversation can be read back, and
+**resumed** where the agent can reopen its
 own session (it replays the earlier turns, then continues — all four bundled
 agents advertise it, and Claude Code and OpenCode are verified end to end; an
 agent that cannot offers a fresh start instead). On a partitioned tile the
@@ -662,7 +664,13 @@ reading. A folded tool card, file diff or thought renders its body when you
 open it; a message being written re-renders only its last paragraph, so a
 selection in it survives. Following the bottom, the view keeps up with the
 agent; scrolled up, new turns land below without pulling you down, and a
-**↓ N new — jump to latest** pill takes you back to the bottom.
+**↓ N new — jump to latest** pill takes you back to the bottom. Pages older
+than what the session holds in memory come from its kept log on disk: they
+may take a moment, and a grey "loading earlier messages…" row holds their
+place meanwhile — scrolling up ends at the session's first message.
+**Diagnose** at the end of the Agent tab's status row (above the message
+box) opens the context debugger ("Diagnose context") on its conversation —
+live, ended or a past one; the tab's right-click and Ctrl/⌘+Shift+D do too.
 
 What the agent gets:
 

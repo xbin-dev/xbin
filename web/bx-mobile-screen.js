@@ -49,6 +49,7 @@
  */
 import { LitElement, html, nothing, unsafeCSS, repeat } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // a card's tile named with its icon (D369)
 import { liveCssText } from '/vendor/bx-live.js';
 import { dragPointer } from '/vendor/bx-kit.js';
 import { infoFor, frameSource } from '/vendor/frame-info.js';
@@ -385,7 +386,7 @@ export class BxMobileScreen extends LitElement {
     const mark = k.kind === 'off' ? ['power', 'switched off'] : k.kind === 'gone' && k.at ? ['trash', 'deleted'] : null;
     return html`<div class="tb ${phase ? 'bx-working' : ''} ${needs ? 'bx-needs-you' : ''}" @pointerdown=${(e) => this._dragStart(e, path)}
         title=${this._editable ? 'drag to move; its corner resizes' : ''}>
-      <span class="tn">${tileTitle(path, comp)}</span>
+      <bx-tile-icon tile=${path} size="16"></bx-tile-icon><span class="tn">${tileTitle(path, comp)}</span>
       ${mark ? html`<span class="mk" title=${cardWords(k).head}><bx-icon name=${mark[0]} label=${mark[1]}></bx-icon></span>` : nothing}
       ${phase ? html`<span class="sr">working: ${phase === 'starting' ? 'starting' : 'building'}</span>` : nothing}
       ${needs ? html`<span class="mk warn" title=${`${needs} waiting for you`}><bx-icon name="key" label=${`${needs} waiting for you`}></bx-icon></span>` : nothing}
@@ -510,7 +511,7 @@ export class BxMobileScreen extends LitElement {
       : 'The tile sets no range: any size.';
     const set = (size) => this._resize(c.path, clampCard({ ...c, ...size }, range));
     return html`
-      <div><h3>${tileTitle(c.path, comp)}</h3><div class="path mono">${c.path}</div></div>
+      <div><h3><bx-tile-icon tile=${c.path} size="20"></bx-tile-icon>${tileTitle(c.path, comp)}</h3><div class="path mono">${c.path}</div></div>
       <div><div class="lbl">Card</div><div class="note" data-card-note=${k.kind}>${kind}</div></div>
       <div><div class="lbl">Size</div>
         <div class="row step"><button aria-label="narrower" title="narrower (Shift+Left)" ?disabled=${!ed || c.span <= range.minSpan} @click=${() => set({ span: Math.min(c.span, cols) - 1 })}><bx-icon name="minus"></bx-icon></button>

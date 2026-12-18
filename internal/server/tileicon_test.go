@@ -107,28 +107,38 @@ func iconGet(s *Server, url string, p auth.Principal, hdr map[string]string) *ht
 
 func iconRows(t *testing.T, s *Server, p auth.Principal) map[string]string {
 	t.Helper()
+	tags, _ := iconRowsOwn(t, s, p)
+	return tags
+}
+
+// iconRowsOwn: each row's iconImage, and its iconOwn.
+func iconRowsOwn(t *testing.T, s *Server, p auth.Principal) (map[string]string, map[string]bool) {
+	t.Helper()
 	rec := iconGet(s, "/api/xbin/components", p, nil)
 	var rows []struct {
 		Path      string `json:"path"`
 		Icon      string `json:"icon"`
 		IconImage string `json:"iconImage"`
+		IconOwn   bool   `json:"iconOwn"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &rows); err != nil {
 		t.Fatal(err)
 	}
-	out := map[string]string{}
+	tags, own := map[string]string{}, map[string]bool{}
 	for _, r := range rows {
-		out[r.Path] = r.IconImage
+		tags[r.Path], own[r.Path] = r.IconImage, r.IconOwn
 	}
-	return out
+	return tags, own
 }
 
 func TestTileIconRoute(t *testing.T) {
 	s := iconWorkspace(t)
-	rows := iconRows(t, s, iconOwner)
-	for tile, has := range map[string]bool{"apps/a": true, "apps/b": true, "apps/secret": true, "apps/none": false, "apps/bad": false, "apps/link": false} {
-		if (rows[tile] != "") != has {
-			t.Fatalf("%s: iconImage %q", tile, rows[tile])
+	rows, own := iconRowsOwn(t, s, iconOwner)
+	// every row has a picture: its own, or the fallback from its title
+	// (none: no title, so its name, "none")
+	for tile, fallback := range map[string]string{"apps/a": "", "apps/b": "", "apps/secret": "", "apps/none": "N", "apps/bad": "B", "apps/link": "L"} {
+		if rows[tile] == "" || own[tile] != (fallback == "") || fallback != "" && rows[tile] != tileicon.FallbackTag(fallback) {
+			t.Fatalf("%s: iconImage %q, own %v", tile, rows[tile], own[tile])
 		}
 	}
 	tag := rows["apps/a"]
@@ -179,19 +189,28 @@ func TestTileIconRoute(t *testing.T) {
 			t.Fatalf("apps/b at %d: %d %v", n, rec.Code, err)
 		}
 	}
-	// no icon, with the reason
-	for tile, want := range map[string]string{
-		"apps/none": "apps/none has no icon: put an icon.svg or icon.png at its root",
-		"apps/bad":  "no icon: icon.png is 255×255",
-		"apps/link": "no icon: icon.svg is a link that leaves the tile",
-	} {
-		rec := iconGet(s, "/api/xbin/tile-icon?tile="+tile+"&size=64", iconOwner, nil)
-		if rec.Code != 404 || !strings.Contains(rec.Body.String(), want) {
-			t.Fatalf("%s: %d %s", tile, rec.Code, rec.Body)
+	// no icon of its own: the fallback, a grey plate with the letter of its
+	// title — and nothing of a file that isn't one reaches the answer
+	for tile, c := range map[string]string{"apps/none": "N", "apps/bad": "B", "apps/link": "L"} {
+		ftag := tileicon.FallbackTag(c)
+		rec := iconGet(s, "/api/xbin/tile-icon?tile="+tile+"&size=64&v="+ftag, iconOwner, nil)
+		if rec.Code != 200 || rec.Header().Get("ETag") != `"`+ftag+`-day-64"` || rec.Header().Get("Cache-Control") != "private, max-age=31536000, immutable" {
+			t.Fatalf("%s: %d %v %s", tile, rec.Code, rec.Header(), rec.Body)
+		}
+		img, err := png.Decode(bytes.NewReader(rec.Body.Bytes()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := color.NRGBAModel.Convert(img.At(2, 2)).(color.NRGBA); p != (color.NRGBA{0x66, 0x6a, 0x7e, 255}) {
+			t.Fatalf("%s: the plate is %v", tile, p)
 		}
 		if strings.Contains(rec.Body.String(), "NOT-THE-TILES") {
 			t.Fatal("the link's target reached the answer")
 		}
+	}
+	// the same letter, the same picture
+	if a, b := iconGet(s, "/api/xbin/tile-icon?tile=apps/bad&size=16", iconOwner, nil), iconGet(s, "/api/xbin/tile-icon?tile=apps/b&size=16", iconOwner, nil); bytes.Equal(a.Body.Bytes(), b.Body.Bytes()) {
+		t.Fatal("apps/b's own icon is the fallback's picture")
 	}
 	// /tile-status's brief
 	if b, _ := json.Marshal(s.TileIconBrief("apps/bad")); !strings.Contains(string(b), `"problem":"icon.png is 255×255`) {
@@ -207,8 +226,20 @@ func TestTileIconRoute(t *testing.T) {
 		t.Fatalf("check: %s", rec.Body)
 	}
 	rec = iconGet(s, "/api/xbin/tile-icon/check?tile=apps/none", iconOwner, nil)
-	if rec.Code != 200 || strings.Contains(rec.Body.String(), `"file"`) {
+	chk = iconCheck{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &chk); err != nil || rec.Code != 200 || chk.File != "" || chk.Fallback == nil ||
+		chk.Fallback.Char != "N" || chk.Fallback.Tag != rows["apps/none"] || chk.Profile.Name != tileicon.Design.Name || len(chk.Design) != 0 {
 		t.Fatalf("check of none: %d %s", rec.Code, rec.Body)
+	}
+	// a new title is a new fallback, from the registry alone
+	if err := os.WriteFile(filepath.Join(s.Reg.Root, "apps", "none", "xbin.json"), []byte(`{"title": "Mail room"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Reg.Rescan(); err != nil {
+		t.Fatal(err)
+	}
+	if got := iconRows(t, s, iconOwner)["apps/none"]; got != tileicon.FallbackTag("M") {
+		t.Fatalf("after the title changed: %q", got)
 	}
 }
 
@@ -366,4 +397,131 @@ func TestTileIconRouteConcurrent(t *testing.T) {
 	readers.Wait()
 	close(stop)
 	wg.Wait()
+}
+
+// TestTileIconDesign: what the check says of a tile's icon under the
+// design profile (D369) — the designer's icons pass, a silhouette too close
+// to another tile's names it, the instances of one icon are one icon, a
+// tile the caller may not list is nobody's neighbour, and /tile-status
+// counts the file's own findings.
+func TestTileIconDesign(t *testing.T) {
+	read := func(rel string) string {
+		b, err := os.ReadFile(filepath.Join("..", "tileicon", "testdata", "design", rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	root := t.TempDir()
+	for rel, content := range map[string]string{
+		"apps/agent/xbin.json":   `{"title": "Agent"}`,
+		"apps/agent/icon.svg":    read("icons/agent.svg"),
+		"apps/agent2/xbin.json":  `{"title": "Agent, again"}`,
+		"apps/agent2/icon.svg":   read("icons/agent.svg"),
+		"apps/metrics/xbin.json": `{}`,
+		"apps/metrics/icon.svg":  read("icons/prometheus-viewer.svg"),
+		"apps/close/xbin.json":   `{}`,
+		"apps/close/icon.svg":    read("lint-cases/bad-distinct.svg"),
+		"apps/thin/xbin.json":    `{}`,
+		"apps/thin/icon.svg":     read("lint-cases/bad-slants.svg"),
+		"apps/secret/xbin.json":  `{}`,
+		"apps/secret/icon.svg":   read("icons/llm-gw.svg"),
+		"apps/bobs/xbin.json":    `{}`,
+		"apps/bobs/icon.svg":     read("lint-cases/bad-distinct.svg"),
+		"apps/plain/xbin.json":   `{"title": "Plain"}`,
+	} {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := registry.Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := auth.Load(root, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Reg: reg, Auth: a}
+	s.Pol = testPolicy{}
+	check := func(tile string, p auth.Principal) iconCheck {
+		t.Helper()
+		rec := iconGet(s, "/api/xbin/tile-icon/check?tile="+tile, p, nil)
+		var c iconCheck
+		if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil || rec.Code != 200 {
+			t.Fatalf("%s: %d %s", tile, rec.Code, rec.Body)
+		}
+		return c
+	}
+	rules := func(c iconCheck) []string {
+		var out []string
+		for _, f := range c.Design {
+			out = append(out, f.Rule)
+		}
+		return out
+	}
+	// the designer's icon: clean; its twin is the same icon, not a neighbour
+	c := check("apps/agent", iconOwner)
+	_, hex := tileicon.LintDesign([]byte(read("icons/agent.svg")))
+	if len(c.Design) != 0 || c.Plate == "" || c.Plate != tileicon.Design.PlateOf(hex).Token || c.Coverage == nil || len(c.Neighbours) == 0 {
+		t.Fatalf("agent: %+v", c)
+	}
+	for _, n := range c.Neighbours {
+		if n.Tile == "apps/agent2" || n.Tag == "" {
+			t.Fatalf("agent's neighbours: %+v", c.Neighbours)
+		}
+	}
+	// too close to another tile's icon: distinct names it; nothing refuses it
+	c = check("apps/close", iconOwner)
+	if got := rules(c); len(got) != 1 || got[0] != "distinct" || !strings.Contains(c.Design[0].Detail, "apps/metrics") || c.Tag == "" || c.Neighbours[0].Tile != "apps/bobs" && c.Neighbours[0].Tile != "apps/metrics" {
+		t.Fatalf("close: %v %+v", got, c)
+	}
+	// a static rule broken: that rule, and no render check
+	c = check("apps/thin", iconOwner)
+	if got := rules(c); len(got) != 1 || got[0] != "slants" || c.Design[0].Line != 1 || c.Design[0].Msg == "" || c.Tag == "" {
+		t.Fatalf("thin: %v %+v", got, c)
+	}
+	// bob lists only his tile and apps/metrics: the secret tile is nobody's neighbour for him
+	bob := auth.Principal{UserID: "bob", Via: "session", User: &users.User{ID: "bob", Role: users.RoleUser,
+		Tiles: map[string]string{"apps/bobs": users.LevelRead, "apps/metrics": users.LevelRead}}}
+	c = check("apps/bobs", bob)
+	if len(c.Neighbours) != 1 || c.Neighbours[0].Tile != "apps/metrics" {
+		t.Fatalf("bob's neighbours: %+v", c.Neighbours)
+	}
+	// /tile-status: the file's own findings, not its neighbours'
+	for tile, want := range map[string]string{"apps/agent": `"design":0`, "apps/close": `"design":0`, "apps/thin": `"design":1`} {
+		if b, _ := json.Marshal(s.TileIconBrief(tile)); !strings.Contains(string(b), want) {
+			t.Fatalf("%s brief: %s", tile, b)
+		}
+	}
+	if s.TileIconBrief("apps/plain") != nil {
+		t.Fatal("a tile with no icon file has no brief")
+	}
+}
+
+// covers D369 — the line the door's instructions carry at a session's
+// start on a tile without a usable icon of its own: the fallback's letter
+// and the rule (a sub-agent draws it with the brief); nothing for a tile
+// with an icon or for no tile.
+func TestIconNote(t *testing.T) {
+	s := iconWorkspace(t)
+	for tile, want := range map[string]string{
+		"apps/a":     "",
+		"apps/b":     "",
+		"apps/none":  "This tile has no icon of its own yet: the shell shows a grey plate with the letter N, which reads as not finished. " + IconRule,
+		"apps/bad":   "This tile has no usable icon (icon.png: icon.png is 255×255",
+		"apps/ghost": "",
+	} {
+		got := s.IconNote(tile)
+		if want == "" && got != "" || want != "" && !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %q", tile, got)
+		}
+		if want != "" && (!strings.Contains(got, "sub-agent") || !strings.Contains(got, "/docs/tile-icon-brief.md") || strings.Contains(got, "\n")) {
+			t.Errorf("%s: %q", tile, got)
+		}
+	}
 }

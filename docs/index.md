@@ -36,6 +36,10 @@ overview is the map that puts them in context.
 5. [sdk.md](/docs/sdk.md) — the Go SDK, node/python patterns, and the in-frame `xbin` JS API
 6. [design.md](/docs/design.md) — how a tile looks and reads: the workspace's
    design rules (Base Two), both themes, components, words
+7. [tile-icons.md](/docs/tile-icons.md) — every tile has an icon: the
+   design system (plates, grid, checks) and `bx icon`;
+   [tile-icon-brief.md](/docs/tile-icon-brief.md) is the brief a building
+   agent hands the sub-agent that draws one
 
 **Reference:**
 

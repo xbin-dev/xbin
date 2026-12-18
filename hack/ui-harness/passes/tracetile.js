@@ -16,7 +16,11 @@
 //      menu) and a transcript's tab: the history's log;
 //   5. a sub-agent of xbin Agent (D345, on hack/fakeopenai): its card's
 //      Diagnose and its tab's menu open on the child session;
-//   6. a shell's tab has no Diagnose context.
+//   6. a shell's tab has no Diagnose context;
+//   7. the Agent tab's own entry, in its status row ("Diagnose", named
+//      Diagnose context): a past session's (section 4), xbin Agent's live
+//      one — its click, Esc back on it, Shift+Tab from the message box to
+//      it and Enter.
 // Screenshots: trace-tile-*.png (both themes: the plain and light runs), and
 // in $TRACE_SHOTS when set (a passing --all run's directory is removed).
 const { URL, THEME, login, closeCtx, openShell, usePersonalScreen, openTile, settle, sleep, fr, shotEl, shot, checker, fs, OUT } = require('../lib');
@@ -225,6 +229,13 @@ async function traceTile(browser) {
     const c8 = await lastCall(8);
     check(c8.head.kind === 'history', 'a transcript\'s tab: the history');
     await escClose();
+    // its status row says it too: a past session's Diagnose
+    const dh = await until(() => fr(page, TILE, (f) => f.agent()?.diagnose), 'the transcript\'s status row Diagnose');
+    check(dh.text === 'Diagnose', `a transcript's status row: Diagnose (${JSON.stringify(dh)})`);
+    await fr(page, TILE, (f) => f.agent().openDiagnose());
+    const c9h = await lastCall(9);
+    check(c9h.head.kind === 'history' && c9h.head.id === sid, `…on the past session (${JSON.stringify(c9h.head)})`);
+    await escClose();
 
     // ---- 5. a sub-agent of xbin Agent (D345) ----
     const fake = process.env.FAKEOPENAI_ADDR;
@@ -243,7 +254,7 @@ async function traceTile(browser) {
       await settle(page);
       await keep(page, `${FRAME} .pop`, `trace-tile-subagent-card-${THEME}`);
       await sc.locator('[data-diagnose="context"]').click();
-      const c9 = await lastCall(9);
+      const c9 = await lastCall(10);
       const log9 = (await calls(page)).log;
       check(log9.meta.id === sub.ref, `a sub-agent's card: its own session (${log9.meta.id} for ${sub.ref})`);
       check(c9.host.id === 'xbind', 'the same host');
@@ -256,10 +267,38 @@ async function traceTile(browser) {
       const citems = await until(menuItems, 'the sub-agent tab\'s menu');
       check(citems.includes('Diagnose context'), `a sub-agent's tab: Diagnose context (${citems})`);
       await pick('Diagnose context');
-      await lastCall(10);
+      await lastCall(11);
       const log10 = (await calls(page)).log;
       check(log10.meta.id === sub.ref, `…on the child's session (${log10.meta.id})`);
       await escClose();
+
+      // ---- 7. xbin Agent's own Agent tab: Diagnose in plain sight, in its status row, by mouse and keyboard ----
+      await fr(page, TILE, (f, t, id) => f.setActiveTab(f.tabs.findIndex((x) => x.id === id)), pid);
+      const dx = await until(() => fr(page, TILE, (f) => f.agent()?.diagnose), 'xbin Agent\'s status row Diagnose');
+      check(dx.text === 'Diagnose' && dx.label === 'Diagnose context', `xbin Agent's tab: "Diagnose" in its status row, named Diagnose context (${JSON.stringify(dx)})`);
+      const btn = page.locator(`${FRAME} bx-agent .status button[data-diagnose]:visible`).first();
+      await keep(page, `${FRAME} .pop`, `trace-tile-status-diagnose-${THEME}`);
+      await btn.click();
+      const c12 = await lastCall(12);
+      check(c12.head && c12.head.id === pid && (await calls(page)).log.meta.kind === 'session', `its click: the debugger on xbin Agent's live session (${JSON.stringify(c12.head)})`);
+      await escClose();
+      const fb = await focused(page);
+      check(fb && /diagnose/.test(fb.cls), `Esc: the focus is back on Diagnose (${JSON.stringify(fb)})`);
+      // by keyboard: from the message box, back through the row, Enter
+      await page.locator(`${FRAME} bx-chat-composer textarea:visible`).first().focus(); // (the window's other tabs are there, hidden)
+      let reached = false;
+      for (let i = 0; i < 40 && !reached; i++) {
+        await page.keyboard.press('Shift+Tab');
+        const fo = await focused(page);
+        reached = !!fo && /diagnose/.test(fo.cls);
+      }
+      check(reached, 'Shift+Tab from the message box reaches Diagnose');
+      if (reached) {
+        await page.keyboard.press('Enter');
+        const c13 = await lastCall(13);
+        check(c13.head && c13.head.id === pid, `Enter on it opens the same (${JSON.stringify(c13.head)})`);
+        await escClose();
+      }
     }
     check(errs.length === 0, `no page errors (${errs.join(' | ')})`);
   } finally {

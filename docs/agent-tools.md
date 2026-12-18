@@ -34,9 +34,12 @@ Nothing is configured: xbind names the server in the session's start
 (ACP's `session/new` and `session/load`), so it is there in every new,
 resumed and restarted session, beside whatever MCP servers the agent's own
 settings in your `$HOME` add. Each agent presents the tools to its model
-its own way, with the server's instructions (what this server is, and the
-rules of each tool offered — they reach agents in workspaces whose
-`AGENTS.md` predates the tools):
+its own way, with the server's instructions (what this server is, a line
+about the tile when there is one to say — on a tile without a usable icon
+of its own, that it has none and how one is drawn: a sub-agent with
+[tile-icon-brief.md](/docs/tile-icon-brief.md), D369; not for a
+sub-agent or a scheduled job's run — and the rules of each tool offered;
+they reach agents in workspaces whose `AGENTS.md` predates the tools):
 
 | Agent | The tools, to its model |
 |---|---|

@@ -46,6 +46,7 @@
 import { LitElement, html, css, nothing, repeat } from '/vendor/lit-all.min.js';
 import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // a standing approval's tile, named with its icon (D369)
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import { WidenGuard, shown, hiddenLine, signinName, noteBox, standingEl } from '/vendor/bx-agent-approve.js';
@@ -75,7 +76,7 @@ export class BxAgentNeeds extends StoreView {
   static styles = [chromeCss, css`:host { display: block; background: var(--bx-panel-2, #262730); border-bottom: 1px solid var(--bx-border-strong, #666A7E);
     box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); max-height: 60vh; overflow: auto; }
     .hd { padding: 8px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .hd h3 { color: var(--bx-text, #E9EAF0); } .hd .grow { flex: 1; }
-    .list > li .tx { display: flex; flex-direction: column; gap: 2px; } .list > li > button { flex: none; }
+    .list > li .tx { display: flex; flex-direction: column; gap: 2px; } .list > li .tx b bx-tile-icon { margin-right: 6px; } .list > li > button { flex: none; }
     /* a row that decides (D266): its actions on one line at its end where the dock is wide, under its text where it is narrow */
     .list > li.dec { flex-wrap: wrap; } .list > li.dec .tx { flex: 1 1 280px; min-width: 0; }
     .list > li.dec .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; align-self: flex-end; }
@@ -448,7 +449,7 @@ export class BxAgentApprovals extends StoreView {
     const list = this.store.approvals || [];
     return html`<div class="panel">${this.head('Approvals', html`<span class="small muted">${list.length} standing</span>`)}
       <div class="pb">${list.length ? html`<ul class="list">${list.map((a) => { const r = standingRow(a); return html`<li data-id=${a.id} data-scope=${a.scope}>
-          <span class="tx"><b>${r.tile}</b> <span class="mono small muted">${r.path}</span>
+          <span class="tx"><b>${a.tile && !a.server ? html`<bx-tile-icon tile=${a.tile} size="16"></bx-tile-icon>` : nothing}${r.tile}</b> <span class="mono small muted">${r.path}</span>
             <div>${r.wider ? html`<bx-icon name="warning" label="wider"></bx-icon> ` : nothing}${r.text}</div><div class="small muted">${[r.since, r.until].filter(Boolean).join(' · ')}</div></span>
           <button ?disabled=${this._busy === a.id} @click=${(e) => this._take(e, a.id)}>Take back</button></li>`; })}</ul>`
         : html`<div class="empty" data-empty>No standing approvals. Your agent asks each time.</div>`}

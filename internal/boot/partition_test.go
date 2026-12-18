@@ -105,13 +105,13 @@ func TestNoPartitionGolden(t *testing.T) {
 				continue
 			}
 			// backend (D196) says what the runner did, which this workspace and that test's differ in
-			nb := []string{"*.backend"}
+			nb := []string{"*.backend", "*.iconImage", "*.iconOwn"} // and every row's picture (D369), whose tag is the renderer's
 			if got, want := zsNorm(t, zsPick(t, b, "path"), nb, nil), zsNorm(t, []byte(g.want), nb, nil); got != want {
 				t.Errorf("%s: the zero-state fixture's rows:\n%s\nwant\n%s", who, got, want)
 			}
 		}
 		b, _ = json.Marshal(np)
-		if got := zsNorm(t, b, nil, nil); got != npGolden {
+		if got := zsNorm(t, b, []string{"*.iconImage", "*.iconOwn"}, nil); got != npGolden {
 			t.Errorf("%s: apps/np's row:\n%s\nwant\n%s", who, got, npGolden)
 		}
 		if code, body := d.do(t, "GET", "/api/xbin/components/apps/np", cred); code != 200 || strings.Contains(string(body), `"partition`) {

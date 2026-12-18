@@ -5,8 +5,9 @@
 // parks for approval on the engine's own machinery (actor_tools.go
 // parkApproval: the whole step, one park id), and the session asks the
 // person through the client, one session/request_permission per writing
-// call, with allow once, allow for this session (by the call's kind for
-// write, edit and bash; any other tool by its name) and reject. The verdict goes back as the park's
+// call — all of a step's at once — with allow once, allow for this
+// session (by the call's kind for write, edit and bash; any other tool by
+// its name) and reject. The verdict goes back as the park's
 // approve row; the calls rejected ride in it (inboxBody.Reject), and the
 // engine answers each of those with a refusal the model reads and acts
 // on, while the rest of the step runs. In mode auto nothing asks (D312:
@@ -121,48 +122,76 @@ var tilePermOptions = []acp.PermissionOption{
 	{OptionID: "reject", Name: "Reject", Kind: acp.RejectOnce},
 }
 
-// askPermissions asks the person about a parked step's writing calls, one
-// at a time, and queues the verdict. Withdrawn (a cancel, a steer that
-// answers instead), it queues nothing: the engine settles the park.
+// askPermissions asks the person about a parked step's writing calls —
+// all of them at once, each its own session/request_permission, so the
+// person sees them together (xbind's clients draw two or more waiting
+// requests as one approval) and answers in any order — and queues the
+// verdict once every one is answered. Withdrawn (a cancel, a steer that
+// answers instead), it queues nothing: the engine settles the park, and
+// the asks still open are withdrawn too.
 func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingState) {
-	var reject []string
-	for i, tc := range p.ToolCalls {
+	type ask struct {
+		tc toolCall
+		c  *tileCall
+	}
+	var asks []ask
+	defer func() { // none of them is the session's to withdraw any more
+		ss.mu.Lock()
+		for _, a := range asks {
+			delete(ss.waiting, a.c)
+		}
+		ss.mu.Unlock()
+	}()
+	withdraw := func(rest []ask) {
+		for _, a := range rest {
+			a.c.withdraw()
+		}
+	}
+	for _, tc := range p.ToolCalls {
 		if !ss.asks(tc.Function.Name) {
-			continue // a reading call of the step, or allowed for the session meanwhile
+			continue // a reading call of the step, or allowed for the session
 		}
 		args := decodeArgs(tc.Function.Arguments)
 		tool := ss.tr.toolCallFields(tc.ID, tc.Function.Name, args, true)
 		tool["status"] = "pending"
 		c, err := ss.srv.call(acp.MRequestPermission, map[string]any{"sessionId": ss.id, "toolCall": tool, "options": tilePermOptions})
 		if err != nil {
+			withdraw(asks)
 			return
 		}
+		ss.mu.Lock()
+		ss.waiting[c] = true // a cancel or a steer withdraws it from now on
+		ss.mu.Unlock()
+		asks = append(asks, ask{tc, c})
+	}
+	var reject []string
+	for i, a := range asks {
 		var res acp.RequestPermissionResult
-		err = ss.waitAsk(ctx, c, &res)
+		err := a.c.wait(ctx, &res)
 		switch {
 		case errors.Is(err, errTileWithdrawn) || ctx.Err() != nil:
+			withdraw(asks[i+1:])
 			return
 		case err != nil:
 			log.Printf("xbin agent: request_permission: %v — the call is rejected", err)
-			reject = append(reject, tc.ID)
+			reject = append(reject, a.tc.ID)
 			continue
 		}
 		switch {
 		case res.Outcome.Outcome == "cancelled":
 			// the person dismissed it (or the turn is being cancelled): this
 			// call and the rest of the step's asks are refused
-			for _, rest := range p.ToolCalls[i:] {
-				if ss.asks(rest.Function.Name) {
-					reject = append(reject, rest.ID)
-				}
+			for _, rest := range asks[i:] {
+				reject = append(reject, rest.tc.ID)
 			}
+			withdraw(asks[i+1:])
 			ss.verdict(p, reject)
 			return
 		case res.Outcome.OptionID == "allow_session":
-			ss.allow(tileRuleKey(tc.Function.Name))
+			ss.allow(tileRuleKey(a.tc.Function.Name))
 		case res.Outcome.OptionID == "allow":
 		default:
-			reject = append(reject, tc.ID)
+			reject = append(reject, a.tc.ID)
 		}
 	}
 	ss.verdict(p, reject)

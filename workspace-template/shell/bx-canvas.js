@@ -60,6 +60,7 @@ import { itemsOf } from './blocks.js';
 import { titleOf, iconOf } from '/vendor/tile-meta.js';
 import { resizeCorner, resizeCss } from '/vendor/win-resize.js'; // a float's corner (D217)
 import { hasIcon } from '/vendor/bx-icons.js';
+import { tileIcon, iconCss } from './shell-icons.js'; // the tile's icon in place of its glyph (D369)
 import { promptBadge, promptPop, promptLine, promptsCss } from './shell-prompts.js';
 import { nextZ, raiseTo, frontWindow, onWindowFront, activeWindow } from './zorder.js';
 import { canvasCss, prbCss, partCss, docCss } from './shell-css.js';
@@ -111,7 +112,7 @@ export class BxCanvas extends LitElement {
     _tdrag: { state: true },            // Tiled: a card dragged by its title bar {path, drop, x, y} (shell-tiled.js, D205)
     _tdiv: { state: true },             // Tiled: a divider being dragged {node, ratio}
   };
-  static styles = [canvasCss, prbCss, partCss, docCss, blocksCss, tiledCss, promptsCss, resizeCss];
+  static styles = [canvasCss, prbCss, partCss, docCss, blocksCss, tiledCss, promptsCss, resizeCss, iconCss];
 
   constructor() {
     super();
@@ -479,7 +480,7 @@ export class BxCanvas extends LitElement {
              @pointerup=${() => this._press.cancel()} @pointercancel=${() => this._press.cancel()} @pointerleave=${() => this._press.cancel()}>
           ${liveSquare(this._liveOf(o.path), this._runtimeOf(o.path), this.frameFor(o.path)?.buildRetry)}
           ${mark ?? nothing}
-          ${icon ? html`<bx-icon class="tico" name=${icon}></bx-icon>` : nothing}
+          ${tileIcon(o.path, this.mobile ? 20 : 16, icon ? html`<bx-icon class="tico" name=${icon}></bx-icon>` : nothing)}
           <span class="t" title=${name === o.path.slice(o.path.lastIndexOf('/') + 1) ? o.path : `${name} — ${o.path}`}><span class="nm">${name}</span><span class="path">${o.path}</span></span>
           ${meta?.badge ? html`<span class="tbadge" title=${`${o.path}: ${meta.badge}`}>${meta.badge}</span>` : nothing}
           ${buildChip(buildPhaseOf(this.frameFor(o.path), c), c?.runtime)}

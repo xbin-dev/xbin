@@ -18,7 +18,21 @@ func (st *State) agentTools() *agenttools.Registry {
 	st.subagentTools(r)                                                // xbin Agent's sub-agents (D345, subagents.go)
 	st.jobTools(r)                                                     // schedule_propose, schedule_list, schedule_remove (D346, agentjobs.go)
 	st.notifyTool(r)                                                   // notify_user (D347, below)
+	r.AddNote(st.iconNote)                                             // a tile without an icon is told so (D369, below)
 	return r
+}
+
+// iconNote is the line a session's instructions carry when its tile has
+// no usable icon of its own (D369): the building agent has one drawn by a
+// sub-agent. Not for a sub-agent (it may be the one drawing it), a
+// scheduled job's run (a fixed task) or a session on no tile. The server
+// is read at each session's start: boot makes it after the terminal
+// manager that holds the registry.
+func (st *State) iconNote(s agenttools.Session) string {
+	if s.Tile == "" || s.Parent != "" || s.Job != "" || st.Server == nil {
+		return ""
+	}
+	return st.Server.IconNote(s.Tile)
 }
 
 // notifyTool adds the door's notify_user (internal/push door.go): the

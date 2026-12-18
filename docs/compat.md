@@ -939,6 +939,30 @@ person kept):
   browser key, `localStorage['xbin-settings-section']`, the last section
   shown.
 
+## Tiles named with their icon (D369)
+
+- **Old shells** (rule 4) keep their glyphs: on this xbind they draw what
+  they drew. What xbind draws itself shows the icons at once — a tile
+  window's title bar, the inbox and its pop-ups, Settings ›
+  Notifications, the mobile screen editor, Open tile ▸'s rows (xbind's
+  menu, from the item's `tile`, which an old shell doesn't set: its rows
+  keep their glyph place), the workspace agent's dock, the limits and
+  partitions pages. `bx builtin update` brings the rest: the sidebar,
+  every screen mode's window heads, the Tiled switcher, pop-outs, the tile
+  admin pop-up, the admin console's and the organisations tile's lists,
+  the workspace agent's page.
+- **The scaffold's new files are siblings**: `shell/shell-icons.js`,
+  `builtin-templates/agent/ws/tile-icon.js`, imported relatively; every
+  file keeps its name and exports, and `menus.js`' items gain a field.
+- **A current shell or page on an older xbind** (a downgrade) finds no
+  `/vendor/bx-tile-icon.js`: the scaffold's pages import it dynamically,
+  keep today's glyph as the element's child and style an undefined
+  `<bx-tile-icon>` as `display: contents` — every row is as it was. On an
+  xbind whose rows carry no `iconImage` the element shows that child too,
+  never a broken image.
+- **Additive wire.** New: the module `/vendor/bx-tile-icon.js` (rule 3)
+  and its requests to `GET /tile-icon`; no prefs key, no browser key.
+
 ## A terminal's mounts and kernel surface (D307)
 
 - **On upgrade:** nothing on disk changes. From the upgrade on, a tile
@@ -1544,6 +1568,37 @@ What existing senders and apps see:
   it is never applied — the line reads `failed`, nothing is disabled or
   deleted. A plan proposed to it with such a line is refused (400). The
   `plan` of a held tile's record and a log row's `line` are ignored.
+
+## An agent session's kept log
+
+An agent session's whole event log, written to disk as it goes, so its
+pages reach back past the in-memory ring ([protocol/agents.md](/docs/protocol/agents.md)
+§The kept log).
+
+- **Additive wire.** A page's `truncatedBy` (absent from an older xbind:
+  read it as `ring`), and a `gap` event `{from, to}` inside a page where
+  the kept log has a hole — a client that doesn't know its fields shows a
+  gap as it does for a stream's. The page read's parameters and shape are
+  as they were: an older client (the iOS app's, a page from before) pages
+  further back with no change.
+- **On disk.** New entries only, beside a history entry:
+  `<session id>.events/` in the entry's directory, segment files
+  `<first seq>.jsonl` (mode 0600 in a 0700 directory). The entry
+  `<session id>.json` is written as before, with the ring's events as
+  before — an older xbind reads it as it always did. An entry saved by
+  v0.3.79…v0.3.100 has no kept log: its pages are cut from its events as
+  before, its oldest page `truncatedBy: "ring"`.
+- **A downgrade.** An xbind before the kept log reads the entries as
+  before and never opens the directories beside them (its listing, its
+  reads and its pruning take `.json` files alone); deleting or pruning an
+  entry there leaves its kept log behind, and the next prune of that
+  directory by a newer xbind removes it (one without its entry and no
+  live session). Whatever removes a history directory whole — a tile
+  deleted, a partition wiped, a person removed — takes them along on any
+  version.
+- **No walk.** A kept log is opened when its session takes its first
+  prompt and when a page is read; a prune reads the one directory it
+  prunes, as before. Nothing at a boot, a save or an upgrade.
 
 ## What this does *not* promise
 

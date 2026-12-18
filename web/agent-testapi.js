@@ -48,8 +48,14 @@ export function agentTestApi(a) {
         scrollTop: sc ? sc.scrollTop : 0, scrollHeight: sc ? sc.scrollHeight : 0, clientHeight: sc ? sc.clientHeight : 0,
         segments: tx.segs.length, events: tx.segs.reduce((n, g) => n + g.events.length, 0), hasOlder: tx.hasOlder, hasNewer: tx.hasNewer,
         detached: tx.detached, fresh: tx.fresh, paged: tx.paged, all: win.all, lastSeq: tx.lastSeq, firstKey: win.fromKey,
-        seqs: tx.segs.length ? [tx.segs[0].first, tx.segs[tx.segs.length - 1].events.at(-1)?.seq ?? 0] : null };
+        seqs: tx.segs.length ? [tx.segs[0].first, tx.segs[tx.segs.length - 1].events.at(-1)?.seq ?? 0] : null,
+        // the kept log (docs/protocol/agents.md): why the oldest page is the oldest, an older page loading, the lines drawn at the top
+        truncated: tx.truncated, truncatedBy: tx.truncatedBy, loadingOlder: tx.loadingOlder,
+        gapLine: sc?.querySelector(':scope > .bxc-gap[data-gap]')?.textContent.trim() || '', loadingRow: !!sc?.querySelector(':scope > [data-loading]') };
     },
+    // the status row's Diagnose (D355): there, and what it says
+    get diagnose() { const b = a.renderRoot?.querySelector('.status button[data-diagnose]'); return b ? { text: b.textContent.trim(), label: b.getAttribute('aria-label') } : null; },
+    openDiagnose() { a.renderRoot?.querySelector('.status button[data-diagnose]')?.click(); },
     get fetches() { return a._fetches.slice(); }, // the queries of the events route, in order
     get diffLoads() { return a._diffs.loads.slice(); }, // the full-diff route's URLs a file's row asked (D210)
     get pill() { return a.renderRoot?.querySelector('.bxc-pill')?.textContent.trim() || null; },

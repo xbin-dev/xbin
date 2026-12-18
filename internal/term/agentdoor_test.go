@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -192,5 +193,45 @@ func TestOpenDoorSetup(t *testing.T) {
 	s = &Session{ID: "x", agent: &agentState{}}
 	if d := m.openDoor(s, prov); len(d.servers) != 0 || d.sock != "" || d.call == nil || s.agent.doorDir != "" {
 		t.Fatalf("no bx: %+v", d)
+	}
+}
+
+// covers D369 — what xbind tells a coding agent about its tile at the
+// start of a session reaches the agent through its MCP server's
+// instructions: on a tile without an icon, the line that has one drawn;
+// on a tile with one, nothing. (The scripted agent says what the server's
+// instructions say; the note is the server's, stubbed here.)
+func TestAgentDoorTellsAMissingIcon(t *testing.T) {
+	r := newAgentRig(t)
+	tools := doorTools(t)
+	var drawn atomic.Bool
+	tools.AddNote(func(s agenttools.Session) string {
+		if s.Tile != "apps/x" || drawn.Load() {
+			return ""
+		}
+		return "This tile has no icon of its own yet: give the job to a sub-agent of your own."
+	})
+	r.m.AgentTools = tools
+	open := func() string {
+		info, code, err := r.m.OpenAgent(auth.Principal{Owner: true}, "apps/x", "none", "fake", "", "", "", nil)
+		if err != nil || code != 200 {
+			t.Fatalf("open: %d %v", code, err)
+		}
+		r.until(t, func(e SessionEvent) bool {
+			return e.Type == agent.EvStatus && edata(e.Event)["status"] == agent.StatusIdle
+		})
+		return info.ID
+	}
+	id := open()
+	said := r.say(t, id, "mcp-instructions")
+	if !strings.Contains(said, "mcp xbin: instructions: This server is xbind's own") ||
+		!strings.Contains(said, "\n\nThis tile has no icon of its own yet: give the job to a sub-agent of your own.") {
+		t.Fatalf("without an icon the agent was told: %q", said)
+	}
+	r.m.Kill(id)
+	drawn.Store(true)
+	id = open()
+	if said := r.say(t, id, "mcp-instructions"); !strings.Contains(said, "This server is xbind's own") || strings.Contains(said, "icon") {
+		t.Fatalf("with an icon the agent was told: %q", said)
 	}
 }

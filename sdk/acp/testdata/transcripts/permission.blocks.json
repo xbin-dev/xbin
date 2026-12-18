@@ -363,7 +363,11 @@
       "title": "run ls"
      },
      "by": "auto",
-     "optionId": "always"
+     "optionId": "always",
+     "byRule": {
+      "kind": "execute",
+      "title": "run ls"
+     }
     },
     {
      "k": "35",
@@ -647,7 +651,11 @@
       "title": "run ls"
      },
      "by": "auto",
-     "optionId": "always"
+     "optionId": "always",
+     "byRule": {
+      "kind": "execute",
+      "title": "run ls"
+     }
     },
     {
      "k": "35",

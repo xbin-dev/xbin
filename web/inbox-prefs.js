@@ -20,6 +20,7 @@
  */
 import { LitElement, html, nothing, unsafeCSS, css } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // a tile source named with its icon (D369)
 import { settingsCssText } from '/vendor/settings-css.js';
 import { inboxStore } from '/vendor/inbox-client.js';
 import { ago, when, sourceTitle } from '/vendor/inbox-model.js';
@@ -41,6 +42,7 @@ export class BxInboxPrefs extends LitElement {
     :host { display: block; }
     .src { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .src .nm { font-weight: 600; overflow-wrap: anywhere; }
+    .src .nm bx-tile-icon { margin-right: 6px; }
     .src .mono { color: var(--bx-muted, #A3A6B6); overflow-wrap: anywhere; }
     td.num { white-space: nowrap; color: var(--bx-muted, #A3A6B6); }
     .bxs-seg button { min-height: 24px; padding: 0 8px; }
@@ -122,7 +124,7 @@ export class BxInboxPrefs extends LitElement {
     const sub = k.sender === 'tile' || k.source.includes('/') ? k.source : SENDER_WORDS[k.source] || '';
     const busy = this._busy === `cap:${k.source}`;
     return html`<tr data-bxs-row data-source=${k.source}>
-      <td><span class="src"><span class="nm">${title}</span>${sub ? html`<span class=${k.source.includes('/') ? 'mono' : 'bxs-note'}>${sub}</span>` : nothing}</span></td>
+      <td><span class="src"><span class="nm">${k.sender === 'tile' || (k.tile && k.source === k.tile) ? html`<bx-tile-icon tile=${k.tile || k.source} size="16"></bx-tile-icon>` : nothing}${title}</span>${sub ? html`<span class=${k.source.includes('/') ? 'mono' : 'bxs-note'}>${sub}</span>` : nothing}</span></td>
       <td class="num" title=${k.last ? when(k.last) : ''}>${k.last ? ago(k.last) : ''}</td>
       <td class="num bxs-num">${k.rows != null ? k.rows : ''}</td>
       <td><span class="bxs-seg" role="group" aria-label=${`${title}: what reaches you`}>${CAPS.map(([id, word, about]) => html`<button data-cap=${id}

@@ -44,6 +44,7 @@ import { inboxStore } from '/vendor/inbox-client.js';
 import { groupRows, filterRows, sourcesOf, targetOf, ago, when, sourceTitle, FILTERS, reachOf, tileReach, reachWords, goneOf } from '/vendor/inbox-model.js';
 import { inboxCssText } from '/vendor/inbox-css.js';
 import '/vendor/inbox-popups.js'; // <bx-inbox-popups>, which a shell puts beside the panel
+import { feedTileIcons } from '/vendor/bx-tile-icon.js'; // a source tile's icon on its heading (D369)
 
 const FOLD = 6;           // rows a place shows before "N more"
 const UNDO_MS = 10_000;   // how long Undo stays after dismissing many
@@ -147,6 +148,7 @@ export class BxInbox extends LitElement {
       if (!r.ok) return false;
       const list = (await r.json()) || [];
       const all = (Array.isArray(list) ? list : []).filter((c) => c && c.path);
+      if (this.page) feedTileIcons(all); // the page's one read: its icons' tags too
       this._titles = new Map(all.filter((c) => c.title).map((c) => [c.path, String(c.title).slice(0, 80)]));
       this._comps = new Map(all.map((c) => [c.path, c.state || 'enabled']));
       this._rev++;
@@ -331,7 +333,7 @@ export class BxInbox extends LitElement {
     const sel = { source: s.source };
     const path = s.tile && s.title !== s.tile ? s.tile : '';
     return html`<div class="sh" data-source=${s.source}>
-      <span class="name">${s.title}</span>${path ? html`<span class="path">${path}</span>` : nothing}${this._mark(tileReach(s.tile, this._ts))}
+      ${s.tile ? html`<bx-tile-icon tile=${s.tile} size="16"></bx-tile-icon>` : nothing}<span class="name">${s.title}</span>${path ? html`<span class="path">${path}</span>` : nothing}${this._mark(tileReach(s.tile, this._ts))}
       <span class=${`cnt ${s.unread ? 'on' : ''}`} title=${s.unread ? `${s.unread} unread` : plural(s.rows.length, 'notification', 'notifications')}>${s.unread || s.rows.length}</span>
       ${muted ? html`<span class="cnt" title="Muted: its notifications are kept here, quiet, and never pushed to your phone">muted</span>` : nothing}
       <span class="acts">

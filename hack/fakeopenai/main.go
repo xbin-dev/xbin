@@ -543,6 +543,15 @@ func script(conv []turn, system string) plan {
 			"key": "acme-below-100", "summary": "Tell the person ACME fell below 100"}}}}
 	case strings.Contains(lastUser, "notify check: met"):
 		return plan{Text: "ACME is at 99, but nothing says nobody is watching: you read it here."}
+	case strings.Contains(lastUser, "icon check"): // D369: what xbind told the session about its tile's icon, in the prompt it sees
+		if _, line, ok := strings.Cut(system, "This tile has no icon of its own yet"); ok {
+			told, _, _ := strings.Cut(line, ".")
+			return plan{Text: "Told: no icon" + told + "."}
+		}
+		if strings.Contains(system, "This tile has no usable icon") {
+			return plan{Text: "Told: no usable icon."}
+		}
+		return plan{Text: "Told nothing of the icon."}
 	case strings.Contains(lastUser, "my schedules"):
 		return plan{Calls: []call{{"schedules_list", map[string]any{"summary": "List my schedules"}}}}
 	case strings.Contains(lastUser, "all my threads"):

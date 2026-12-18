@@ -1,0 +1,58 @@
+[
+  {"id": "shop", "name": "Online shop", "who": "one person selling goods online, with a courier and a payment provider",
+   "tiles": [
+     {"slug": "orders", "title": "Orders", "plate": "yellow", "tone": "ink", "q": 5, "picto": "clipboard", "note": "money changes hands (2), but the tile is the goods leaving (5)"},
+     {"slug": "catalogue", "title": "Catalogue", "plate": "yellow", "tone": "ink", "q": 5, "picto": "tag"},
+     {"slug": "stock", "title": "Stock", "plate": "yellow", "tone": "ink", "q": 5, "picto": "crates"},
+     {"slug": "shipping", "title": "Shipping", "plate": "yellow", "tone": "ink", "q": 5, "picto": "truck"},
+     {"slug": "payments", "title": "Payments", "plate": "green", "tone": "ink", "q": 2, "picto": "cards"},
+     {"slug": "support-inbox", "title": "Support inbox", "plate": "cyan", "tone": "ink", "q": 4, "picto": "tray"}]},
+  {"id": "consultant", "name": "Consultant", "who": "a freelance consultant billing clients by the hour",
+   "tiles": [
+     {"slug": "clients", "title": "Clients", "plate": "cyan", "tone": "ink", "q": 4, "picto": "crm"},
+     {"slug": "projects", "title": "Projects", "plate": "violet", "tone": "white", "q": 7, "picto": "kanban"},
+     {"slug": "time-tracking", "title": "Time tracking", "plate": "violet", "tone": "white", "q": 7, "picto": "stopwatch", "note": "hours become invoices (1), but the tile records work (7)"},
+     {"slug": "proposals", "title": "Proposals", "plate": "violet", "tone": "white", "q": 7, "picto": "proposal", "note": "they carry prices (1) and go to clients (3); the tile is documents (7)"},
+     {"slug": "invoices", "title": "Invoices", "plate": "green", "tone": "ink", "q": 2, "picto": "invoices"},
+     {"slug": "email", "title": "Email", "shipped": "email"}]},
+  {"id": "home", "name": "Home", "who": "a household running its house: lights, heating, cameras, groceries, bills",
+   "tiles": [
+     {"slug": "lights", "title": "Lights and devices", "plate": "yellow", "tone": "ink", "q": 5, "picto": "lamp"},
+     {"slug": "energy", "title": "Energy", "plate": "yellow", "tone": "ink", "q": 5, "picto": "gauge", "note": "the bill is money (1); the tile is the meter (4)"},
+     {"slug": "cameras", "title": "Cameras", "plate": "yellow", "tone": "ink", "q": 5, "picto": "camera"},
+     {"slug": "heating", "title": "Heating schedule", "plate": "graphite", "tone": "white", "q": 1, "picto": "flame", "note": "a scheduler: its main job is to switch the heating on its own (1); a person sets the schedule in it now and then, so it was close"},
+     {"slug": "shopping-list", "title": "Shopping list", "plate": "violet", "tone": "white", "q": 7, "picto": "cart"},
+     {"slug": "household-budget", "title": "Household budget", "plate": "green", "tone": "ink", "q": 2, "picto": "pie"}]},
+  {"id": "software", "name": "Small software project", "who": "two developers and their agents building one product",
+   "tiles": [
+     {"slug": "repositories", "title": "Repositories", "shipped": "scm-github"},
+     {"slug": "ci-runs", "title": "CI runs", "plate": "graphite", "tone": "white", "q": 1, "picto": "anvil", "note": "it runs on every push by itself (1); a person reads its list of runs, but does not work in it"},
+     {"slug": "review-agent", "title": "Review agent", "plate": "graphite", "tone": "white", "q": 1, "picto": "diff", "note": "it reviews every change on its own (1); an agent a person asks for a review would be AI and code (3)"},
+     {"slug": "issues", "title": "Issues", "plate": "violet", "tone": "white", "q": 7, "picto": "ticket", "note": "tasks about code: read as work (7); the AI and code question (3) could claim it"},
+     {"slug": "docs", "title": "Docs", "plate": "violet", "tone": "white", "q": 7, "picto": "reading-list"},
+     {"slug": "release-bot", "title": "Release bot", "plate": "graphite", "tone": "white", "q": 1, "picto": "rocket", "note": "a bot (1): the owner's own example"}]},
+  {"id": "investor", "name": "Investor", "who": "a private investor running a few strategies with agents",
+   "tiles": [
+     {"slug": "price-feeds", "title": "Price feeds", "plate": "green", "tone": "ink", "q": 2, "picto": "linechart", "note": "it pulls prices on its own, but it is the connector of outside services for one subject: Money (2)"},
+     {"slug": "portfolio", "title": "Portfolio", "plate": "green", "tone": "ink", "q": 2, "picto": "briefcase"},
+     {"slug": "trade-orders", "title": "Trade orders", "plate": "green", "tone": "ink", "q": 2, "picto": "exchange", "note": "a person places them: Money (2), not Automation"},
+     {"slug": "research-notes", "title": "Research notes", "plate": "violet", "tone": "white", "q": 7, "picto": "notes", "note": "about markets (1), but the tile is notes (7); the literal question would make it green"},
+     {"slug": "risk-dashboard", "title": "Risk dashboard", "plate": "green", "tone": "ink", "q": 2, "picto": "gauge"},
+     {"slug": "rebalancer", "title": "Rebalancer", "plate": "graphite", "tone": "white", "q": 1, "picto": "scales", "note": "a rebalancer (1): the owner's own example; it acts on the portfolio by itself"}]},
+  {"id": "office", "name": "Personal office", "who": "one person's paperwork, money and correspondence, kept by agents",
+   "tiles": [
+     {"slug": "bank-connector", "title": "Bank connector", "plate": "green", "tone": "ink", "q": 2, "picto": "safe", "note": "a connector of one outside service: its subject, Money (2)"},
+     {"slug": "wallet", "title": "Wallet", "plate": "green", "tone": "ink", "q": 2, "picto": "budget"},
+     {"slug": "mail-inbox", "title": "Mail inbox", "shipped": "email"},
+     {"slug": "contacts", "title": "Contacts", "plate": "cyan", "tone": "ink", "q": 4, "picto": "crm"},
+     {"slug": "documents-archive", "title": "Documents archive", "plate": "violet", "tone": "white", "q": 7, "picto": "folder", "note": "a store of documents: Knowledge and work (7), not the workspace's storage (6)"},
+     {"slug": "open-loops", "title": "Open loops", "plate": "violet", "tone": "white", "q": 7, "picto": "pushpin"}]},
+  {"id": "company", "name": "A company", "who": "a company of forty people with sales, hiring, payroll and a warehouse",
+   "tiles": [
+     {"slug": "crm", "title": "CRM", "plate": "cyan", "tone": "ink", "q": 4, "picto": "crm"},
+     {"slug": "hiring", "title": "Hiring", "plate": "cyan", "tone": "ink", "q": 4, "picto": "badge", "note": "people and access is the console's (5), but candidates are people (3), and 3 comes first"},
+     {"slug": "payroll", "title": "Payroll", "plate": "green", "tone": "ink", "q": 2, "picto": "notes-fanned", "note": "it runs each month, but a person prepares it: Money (2)"},
+     {"slug": "inventory", "title": "Inventory", "plate": "yellow", "tone": "ink", "q": 5, "picto": "crates"},
+     {"slug": "policies", "title": "Policies", "plate": "violet", "tone": "white", "q": 7, "picto": "rulebook"},
+     {"slug": "approvals", "title": "Approvals workflow", "plate": "graphite", "tone": "white", "q": 1, "picto": "flow", "note": "a workflow (1): it routes each request on its own; people only answer it"}]}
+]

@@ -9,6 +9,7 @@
 import { html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import '/vendor/bx-icons.js';
+import '/vendor/bx-tile-icon.js'; // a trusted tile named with its icon (D369)
 import { whyNot, kindWords, dayWords, expiryWords, nextStep, homeCopyWords, fmtBytes, HOME_DOCS } from '/vendor/agent-signins.js';
 import '/vendor/agent-usage.js'; // a sign-in's plan, account and usage (D360)
 
@@ -190,7 +191,7 @@ function trustedSection(el, d, now) {
     <div class="row"><h4>Tiles you trust</h4></div>
     <p class="lead">Your sign-in is used on your own tiles that nobody else can change, and your sessions there have your real home. On any other tile xbin asks first whether you trust its source — once per tile, and again when someone new can change it or it has another owner. Trusting a tile means two things: your sign-in is used there, and that tile's code can read and change your home. Stop trusting, and your sessions there get a fresh home of their own.</p>
     ${!rows.length ? html`<p class="lead">You have trusted no tile.</p>` : html`<div class="items">${rows.map((t) => html`<div class="item" data-trust=${t.id} data-holds=${t.holds ? 'true' : 'false'}>
-      <div class="what"><span class="name">${t.name && t.name !== t.tile ? html`${t.name} ` : nothing}<code>${t.tile}</code></span>
+      <div class="what"><span class="name"><bx-tile-icon tile=${t.tile} size="16" style="margin-right:6px"></bx-tile-icon>${t.name && t.name !== t.tile ? html`${t.name} ` : nothing}<code>${t.tile}</code></span>
         <div class="meta"><span>trusted ${dayWords(t.at, now)}</span>${t.holds ? nothing : html`<span class="warn">xbin will ask again: ${t.why}</span>`}</div></div>
       <button class="untrust" ?disabled=${!!el._m.busy} title="your sessions on this tile that run on a saved sign-in, or have your real home, are ended"
         @click=${() => act(el, t.id, () => el.api.untrust(t.id))}>Stop trusting</button>

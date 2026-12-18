@@ -77,7 +77,7 @@ func (m *Manager) HistoryTrace(p auth.Principal, h HistoryScope, id string) (tra
 		return nil, tracewire.Errorf(tracewire.Forbidden, "viewing as someone reads none of their sessions' model requests")
 	}
 	meta, fromPart, err := m.historyMetaFrom(h, id)
-	if errors.Is(err, ErrSigninHistory) {
+	if ViewAsBarsHistory(err) {
 		return nil, tracewire.Errorf(tracewire.Forbidden, err.Error())
 	}
 	if f := m.HistoryHomeFilter(p); err == nil && f != nil && !f(meta) {

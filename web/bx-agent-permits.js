@@ -35,6 +35,7 @@
 import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { permView } from '/vendor/chat/asks.js';
+import { permGroup } from '/vendor/chat/permgroup.js';
 import { uncovered, onUnsettled } from '/vendor/bx-agent-approve.js';
 import { CHOICES } from '/vendor/agent-chrome-words.js';
 import { chatCssText } from '/vendor/chat/css.js';
@@ -76,13 +77,14 @@ export class BxAgentPermits extends LitElement {
 
   /** rearm(): the card waits again — it shows something new, or something else just brought it into view. */
   rearm() {
-    this.armed = false;
+    this.armed = false; this._armedFrom = performance.now(); // (a group's controls wait from here too)
     clearTimeout(this._armTimer);
     this._armTimer = setTimeout(() => { this.armed = true; }, CHOICES.armMs);
   }
   updated(ch) {
     if (ch.has('session')) this._read();
-    for (const b of this.renderRoot.querySelectorAll('.bxc-btns button')) b.setAttribute('aria-disabled', this.armed ? 'false' : 'true');
+    // (a group of requests arms its own Allow and "always", data-armed: what they stand for may change under the card)
+    for (const b of this.renderRoot.querySelectorAll('.bxc-btns button')) if (!b.hasAttribute('data-armed')) b.setAttribute('aria-disabled', this.armed ? 'false' : 'true');
   }
 
   async _read() {
@@ -97,10 +99,12 @@ export class BxAgentPermits extends LitElement {
     } catch { /* offline: the next poll */ }
   }
 
-  // the kit's ChatCtx: what its permission card asks of a host
+  // the kit's ChatCtx: what its permission card asks of a host — one object for the element's life (a group of requests
+  // keeps the person's ticks and what it armed by it)
   get _ctx() {
+    if (this._ctxOnce) return this._ctxOnce;
     const self = this;
-    return {
+    return (this._ctxOnce = {
       // (xbind handed this document the request: its person may answer all of it — the route refuses anyone else, whatever is drawn)
       agentName: this.agentName || 'the tile agent', role: 'owner', sessionRules: true,
       repaint: () => self.requestUpdate(),
@@ -109,6 +113,10 @@ export class BxAgentPermits extends LitElement {
       setOpen: (b, slot, open) => { self._open.set(`${b.k}:${slot}`, !!open); self.requestUpdate(); },
       state: (b) => { let bag = self._bags.get(b.k); if (!bag) self._bags.set(b.k, (bag = {})); return bag; },
       note: () => self._err,
+      // two or more waiting at once: one approval (/vendor/chat/permgroup.js), armed by the card and by the group alike
+      permGroup: () => permGroup(self._blocks || []).lines,
+      mayAllow: (e) => !!e && e.isTrusted && self.armed && document.hasFocus() && uncovered(e.currentTarget),
+      settledAt: () => self._armedFrom || 0,
       async permit(b, answer) {
         self._err = '';
         const body = answer.optionId ? { optionId: answer.optionId } : { decision: answer.decision };
@@ -119,7 +127,7 @@ export class BxAgentPermits extends LitElement {
         await self._read();
         return true;
       },
-    };
+    });
   }
 
   render() {
@@ -127,11 +135,17 @@ export class BxAgentPermits extends LitElement {
     if (perms === null) return nothing;
     if (!perms.length) return html`<div class="none" data-none>Nothing waits for you in this session right now.</div>`;
     const ctx = this._ctx;
-    return html`${perms.map((p) => {
-      const tool = p.toolCall || {};
-      const b = { k: `perm:${p.pid}`, kind: 'perm', pid: p.pid, callId: tool.id || '', title: tool.title || '', tool: { kind: tool.kind, title: tool.title, name: tool.name, rawInput: tool.rawInput, content: tool.content }, options: p.options || [],
+    this._blocks = perms.map((p) => {
+      const tool = p.toolCall || {}, meta = p.meta || {};
+      return { k: `perm:${p.pid}`, kind: 'perm', pid: p.pid, callId: tool.id || '', title: tool.title || '', tool: { kind: tool.kind, title: tool.title, name: tool.name, rawInput: tool.rawInput, content: tool.content }, options: p.options || [],
         // xbind's "always" is its own session rule — later calls of this kind with this title —, offered only when the request can be scoped to one (sdk/acp ToolCallRef.Rule)
-        rule: tool.kind !== 'switch_mode' && (tool.kind || tool.title) ? { kind: tool.kind || '', title: tool.title || '' } : null };
+        rule: tool.kind !== 'switch_mode' && (tool.kind || tool.title) ? { kind: tool.kind || '', title: tool.title || '' } : null,
+        // the adapter's hint (an xbind that lists it): a request to refuse by default starts unticked in a group, with its words
+        description: typeof meta.description === 'string' ? meta.description : '', defaultToNo: !!meta.defaultToNo };
+    });
+    const inGroup = new Set(permGroup(this._blocks).lines.slice(1).map((b) => b.pid)); // drawn in the first one's approval: no line of their own here
+    return html`${this._blocks.filter((b) => !inGroup.has(b.pid)).map((b) => {
+      const tool = b.tool;
       try { return permView(b, ctx); } catch (e) { // a card the kit can't draw is still a request: its title, and the way to the tile's window
         return html`<div class="err" data-undrawn>${tool.title || 'A permission request'} — open the tile's window to answer it.</div>`;
       }

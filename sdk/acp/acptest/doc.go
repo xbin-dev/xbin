@@ -20,6 +20,9 @@
 //	            a chunk a server: "mcp <name>: server=<its name> protocol=<rev>
 //	            tools=<a,b> instructions=<n> | <tool>: [error ]<text>" (its
 //	            first 4000 bytes; "mcp: no servers" when it has none)
+//	mcp-instructions  the same client's first calls, and a chunk a server:
+//	            "mcp <name>: instructions: <its instructions>" (the first
+//	            4000 bytes) — what the server tells an agent at its start
 //	mcp-cancel <ms> <tool> <json>  the same, its tools/call cancelled <ms>
 //	            after it was sent (notifications/cancelled): "| <tool>:
 //	            cancelled (no answer)", or "answered after cancel: …"
@@ -112,6 +115,16 @@
 //	            completes its call, no fails it, then "perm2: ‹t1's option›
 //	            ‹t2's option›"; a cancelled one fails both and ends the turn
 //	            cancelled; mode yolo skips the requests ("perm2: yolo yolo")
+//	permset…    (a prefix) ten calls that ask at once: ten tool_calls
+//	            (three "npm test", edits, other commands, a fetch, and
+//	            "rm -rf build" whose request says _meta.permission
+//	            defaultToNo with a description), then ten
+//	            session/request_permission (once/always/no; ids
+//	            "permset-<n>"), all out before any answer; "late <file>"
+//	            adds an eleventh ("git status") once <file> exists. The
+//	            turn waits for every answer, then "permset: ‹each option›"
+//	            in order; a cancelled one fails them all and ends the turn
+//	            cancelled; mode yolo asks nothing ("permset: yolo")
 //	perm        a tool_call + session/request_permission (once/always/no);
 //	            selected → the tool completes, cancelled → the turn ends
 //	            cancelled; mode yolo skips the request

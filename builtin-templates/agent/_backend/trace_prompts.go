@@ -22,8 +22,8 @@ var promptSources = map[string]promptDecl{
 	"judgePrompt":      {"judge.go", 40},
 	"titlePrompt":      {"title.go", 14},
 	"tileBasePrompt":   {"tile_prompt.go", 85},
-	"tileEnvBlock":     {"tile_prompt.go", 114},
-	"tileInstructions": {"tile_prompt.go", 192},
+	"tileEnvBlock":     {"tile_prompt.go", 118},
+	"tileInstructions": {"tile_prompt.go", 196},
 	"tileMCPBlock":     {"tile_tools.go", 632},
 	"sandboxPrompt":    {"sandbox_tools.go", 251},
 	"notesBlock":       {"recall.go", 241},
@@ -38,7 +38,7 @@ var promptSources = map[string]promptDecl{
 	"traceDateLine":    {"trace_sections.go", 30},
 	"assembleContext":  {"context.go", 24},
 	"withImages":       {"attach.go", 381},
-	"tileSystemPrompt": {"tile_prompt.go", 265},
+	"tileSystemPrompt": {"tile_prompt.go", 269},
 }
 
 func promptFile(name string) string { return promptSources[name].file }

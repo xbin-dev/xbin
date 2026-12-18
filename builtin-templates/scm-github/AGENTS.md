@@ -54,3 +54,16 @@ tokens, the OAuth applications API, the device flow, content and CI — with
 ETags, counters and injected failures; `harness_test.go` runs a global
 instance and people's partitions in memory, each partition's relay wired to
 global as xbind would attribute it. A live GitHub App is never needed.
+
+## Its icon
+
+**Every tile has an icon.** A tile is not finished without `icon.svg` at
+its root. When the tile has none, give the job to a sub-agent of your
+own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+one line on what the tile does. Then check its work with `bx icon <tile>`
+until it exits 0, and look at the picture it writes (`look-16.png`). If
+your harness has no sub-agents, say so and do the brief yourself as a
+separate, focused step.
+
+This copy ships with its template's icon; draw a new one (the same way)
+only when the copy becomes something else.

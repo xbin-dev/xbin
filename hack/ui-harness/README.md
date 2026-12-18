@@ -29,7 +29,8 @@ variable already in the environment wins). Nothing else is set by hand:
   `isopart` — and a partitioned agent; `fixture` — no `--dev-overlay`, the
   sealedfixture build; `isoscaffold`; `isoharness` — `--isolate` on the
   harnessfixture build (the coding agents' fixture harness); `codexdevice` —
-  the scripted agent signing in as codex-acp does (a device code); `tokens` / `origins` — strict tile
+  the scripted agent signing in as codex-acp does (a device code); `smallring` — an agent session's
+  event ring of 80 events (`XBIN_TEST_AGENT_RING`), so a scripted turn overflows it; `tokens` / `origins` — strict tile
   asset gating; `light` — a light system; `own` — no harness xbind, the
   pass boots its own), what it needs (`bin/sealed`, zbarimg, ssh, room for
   a disk grant), and the `SKIP` lines each of its runs may print — a part

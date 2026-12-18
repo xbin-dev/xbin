@@ -259,6 +259,18 @@ func TestBuildFixKeyword(t *testing.T) {
 	}
 }
 
+// D369: icon check says what the session's prompt told it of its tile's
+// icon.
+func TestIconCheckScript(t *testing.T) {
+	user := turn{Role: "user", Text: "icon check"}
+	if p := script([]turn{user}, "# MCP servers\n## xbin\nThis server is xbind's own.\n\nThis tile has no icon of its own yet: the shell shows a grey plate with the letter P, which reads as not finished. Every tile has an icon."); p.Text != "Told: no icon: the shell shows a grey plate with the letter P, which reads as not finished." {
+		t.Fatalf("told: %+v", p)
+	}
+	if p := script([]turn{user}, "# MCP servers\n## xbin\nThis server is xbind's own."); p.Text != "Told nothing of the icon." {
+		t.Fatalf("not told: %+v", p)
+	}
+}
+
 // D347: a check tells its person only when its prompt says nobody watches
 // the run; not met, it tells nobody.
 func TestNotifyCheckScript(t *testing.T) {

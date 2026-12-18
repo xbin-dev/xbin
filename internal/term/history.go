@@ -3,7 +3,8 @@ package term
 // AGENT SESSION HISTORY: an agent session's transcript outlives it. When the
 // session ends (or the daemon stops), its event log and a little metadata are
 // written to data/agent-history/<user>/<tile>/<id>.json — per user and per
-// tile, like the prefs store — so a finished conversation can be read back
+// tile, like the prefs store (its whole log is kept beside it as it goes,
+// <id>.events/: agentkept.go) — so a finished conversation can be read back
 // (GET /agent/history/{id}/events renders it exactly like a live one) and,
 // where the agent advertised loadSession, reopened (POST /term/sessions with
 // resume:<id> → session/load). Retention keeps the newest historyKeep per
@@ -111,6 +112,22 @@ type HistoryMeta struct {
 // that ran on the person's saved sign-in.
 var ErrSigninHistory = errors.New("viewing as someone opens no past session that ran on their saved sign-in")
 
+// ErrEncHomeHistory refuses an admin viewing as a person on a past session
+// whose home was kept encrypted for that person (HistoryMeta.HomeKept: their
+// home, or their home on the tile). Live, viewing as someone opens no such
+// session (viewAsBarred): what it shows is theirs — and its transcript,
+// kept whole beside its entry (agentkept.go), is what it showed.
+var ErrEncHomeHistory = errors.New("viewing as someone opens no past session whose home was kept encrypted for them")
+
+// encKept reports a past session whose home was kept encrypted.
+func encKept(meta HistoryMeta) bool { return strings.HasPrefix(meta.HomeKept, homeKeptEnc) }
+
+// ViewAsBarsHistory reports a refusal of someone viewing as a person on a
+// past session that is the person's alone (the routes answer 403).
+func ViewAsBarsHistory(err error) bool {
+	return errors.Is(err, ErrSigninHistory) || errors.Is(err, ErrEncHomeHistory)
+}
+
 type historyFile struct {
 	Meta   HistoryMeta   `json:"meta"`
 	Events []agent.Event `json:"events"`
@@ -146,10 +163,10 @@ func (m *Manager) sessionHistoryDir(s *Session) string {
 	return m.historyDir(s.homeKey, s.Cwd)
 }
 
-// saveHistory persists a session's transcript and meta. Called when the
-// session ends (agentPump) and on shutdown (FlushAgents). It reports
-// whether it saved one.
-func (m *Manager) saveHistory(s *Session) bool {
+// saveHistoryEntry persists a session's transcript and meta: saveHistory
+// (agentkept.go), when the session ends (agentPump) and on shutdown
+// (FlushAgents). It reports whether it saved one.
+func (m *Manager) saveHistoryEntry(s *Session) bool {
 	st := s.agent
 	if st == nil {
 		return false
@@ -301,7 +318,7 @@ func (m *Manager) ListHistory(h HistoryScope, cwd string, may func(rel string) b
 			if !ok || (may != nil && !may(m.historyTile(meta))) || (d.cwd != "" && meta.Cwd != d.cwd) {
 				continue
 			}
-			if h.ViewAs && meta.Signin {
+			if h.ViewAs && (meta.Signin || encKept(meta)) {
 				meta.Preview = "" // listed, as its live row was; nothing of what was said in it
 			}
 			out = append(out, meta)
@@ -328,6 +345,8 @@ func (m *Manager) historyPath(h HistoryScope, id string) (path string, fromPart 
 					return "", false, ErrNoSession
 				} else if meta.Signin {
 					return "", false, ErrSigninHistory
+				} else if encKept(meta) { // nor one whose home was kept encrypted for them, as live
+					return "", false, ErrEncHomeHistory
 				}
 			}
 			return matches[0], i == 1, nil
@@ -385,7 +404,8 @@ func (m *Manager) DeleteHistory(h HistoryScope, id string) error {
 	if err := os.Remove(path); err != nil {
 		return err
 	}
-	m.traceDrop(path) // what its session sent its model goes with it (llmtrace.go, D354)
+	m.removeKept(keptDirOf(path)) // its kept log (agentkept.go)
+	m.traceDrop(path)             // what its session sent its model goes with it (llmtrace.go, D354)
 	return nil
 }
 
@@ -397,7 +417,9 @@ func (m *Manager) pruneHistory(dir string) {
 	ents, _ := os.ReadDir(dir)
 	type ent struct{ path, ended string }
 	groups := map[string][]ent{} // "" the person's own; a job's id its runs
+	names := map[string]bool{}
 	for _, e := range ents {
+		names[e.Name()] = true
 		if !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
@@ -414,9 +436,11 @@ func (m *Manager) pruneHistory(dir string) {
 		sort.Slice(all, func(i, j int) bool { return all[i].ended > all[j].ended })
 		for _, e := range all[min(len(all), keep):] {
 			_ = os.Remove(e.path)
+			delete(names, filepath.Base(e.path))
 			m.traceDrop(e.path) // its session's kept requests with it (llmtrace.go, D354)
 		}
 	}
+	m.sweepKept(dir, names) // the pruned entries' kept logs, and any left without an entry (agentkept.go)
 }
 
 // FlushAgents persists every live agent session — on shutdown, so an

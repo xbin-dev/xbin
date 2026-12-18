@@ -11,6 +11,8 @@
 package agent
 
 import (
+	"os"
+	"strconv"
 	"sync"
 	"time"
 
@@ -55,8 +57,10 @@ type Event = acp.Event
 // Log on Append (a driver never numbers).
 func New(typ string, data any) Event { return acp.NewEvent(typ, data) }
 
-// Log is a session's append-only event log: a ring bounded by count and
-// bytes, replayable by cursor. In memory — sessions die with the daemon.
+// Log is a session's append-only event log: a ring bounded by bytes (and,
+// far above what a stream reaches, by count), replayable by cursor. In
+// memory — a Journal (journal.go) keeps it on disk as it goes, and holds
+// back the trim of what it has not written yet.
 type Log struct {
 	mu       sync.Mutex
 	events   []Event  // oldest first
@@ -67,22 +71,57 @@ type Log struct {
 	maxBytes int
 	now      func() time.Time
 	waiters  []chan struct{} // closed on the next append (Wait)
+	// gone digests what the ring trimmed (statuses, turn ends): a page's
+	// state header starts from it (page.go stateFrom), not from nothing
+	gone stateDigest
+	// hold: a journal keeps this log — nothing past durable (the newest seq
+	// it wrote) is trimmed while the ring is under holdFactor × its bounds;
+	// kick wakes its writer (never blocks)
+	hold    bool
+	durable uint64
+	kick    func()
 }
 
-// NewLog bounds the ring; 0 for either means the default (5000 events, 8 MiB).
+// The ring's bounds (D130). An event costs its data and eventCost — the
+// Event, its cut-finder meta, the slice slots: a stream's delta is a few
+// dozen bytes of text, one per model chunk (the pump merges only chunks
+// closer than deltaCoalesce), and counting each as a whole slot of a
+// 5000-event ring held two or three minutes of streaming in well under a
+// tenth of the byte bound.
+const (
+	defaultMaxCount = 40000
+	defaultMaxBytes = 8 << 20
+	eventCost       = 256
+	// holdFactor: how far past its bounds the ring grows while its journal
+	// lags (a slow disk) before it trims unwritten events anyway — the
+	// journal then has a hole there, which a page from it says (journal.go)
+	holdFactor = 4
+)
+
+// RingEnv bounds new logs' rings to that many events instead of the
+// default: tests and the UI harness, to overflow a ring in a few turns;
+// never set in a release (internal/boot's table lists it).
+const RingEnv = "XBIN_TEST_AGENT_RING"
+
+// NewLog bounds the ring; 0 for either means the default (40000 events,
+// or RingEnv's; 8 MiB counted as data + eventCost each).
 func NewLog(maxCount, maxBytes int) *Log {
 	if maxCount <= 0 {
-		maxCount = 5000
+		maxCount = defaultMaxCount
+		if n, err := strconv.Atoi(os.Getenv(RingEnv)); err == nil && n > 0 {
+			maxCount = n
+		}
 	}
 	if maxBytes <= 0 {
-		maxBytes = 8 << 20
+		maxBytes = defaultMaxBytes
 	}
 	return &Log{maxCount: maxCount, maxBytes: maxBytes, next: 1, now: time.Now}
 }
 
 // Append numbers and stores e (its Seq/TS are overwritten, its Wire
-// dropped), trimming the oldest entries past the bounds, and wakes waiters.
-// Returns the stored event.
+// dropped), trimming the oldest entries past the bounds, and wakes waiters
+// (and a journal's writer). Returns the stored event. Never blocks on a
+// journal: an unwritten event stays in the ring instead.
 func (l *Log) Append(e Event) Event {
 	e.Wire = nil // where on the wire it came from is the driver's business, never the log's
 	l.mu.Lock()
@@ -90,22 +129,36 @@ func (l *Log) Append(e Event) Event {
 	l.next++
 	e.TS = l.now().UnixMilli()
 	l.events = append(l.events, e)
-	l.bytes += len(e.Data) + 48
-	for len(l.events) > 1 && (len(l.events) > l.maxCount || l.bytes > l.maxBytes) {
-		l.bytes -= len(l.events[0].Data) + 48
-		l.events = l.events[1:]
-		if len(l.metas) > 0 {
-			l.metas = l.metas[1:]
-		}
-	}
-	ws := l.waiters
+	l.bytes += len(e.Data) + eventCost
+	l.trimLocked()
+	ws, kick := l.waiters, l.kick
 	l.waiters = nil
 	l.mu.Unlock()
 	for _, w := range ws {
 		close(w)
 	}
+	if kick != nil {
+		kick()
+	}
 	return e
 }
+
+// trimLocked drops the oldest events past the bounds — while a journal
+// keeps the log, only what it wrote, unless the ring is past holdFactor ×
+// its bounds (l.mu held).
+func (l *Log) trimLocked() {
+	for len(l.events) > 1 && l.over(1) && (!l.hold || l.events[0].Seq <= l.durable || l.over(holdFactor)) {
+		l.gone.add(l.events[0])
+		l.bytes -= len(l.events[0].Data) + eventCost
+		l.events = l.events[1:]
+		if len(l.metas) > 0 {
+			l.metas = l.metas[1:]
+		}
+	}
+}
+
+// over reports the ring past f times its bounds (l.mu held).
+func (l *Log) over(f int) bool { return len(l.events) > f*l.maxCount || l.bytes > f*l.maxBytes }
 
 // Since returns the events with Seq > cursor, oldest first, and whether the
 // cursor predates the oldest kept event (the client should show a gap).
