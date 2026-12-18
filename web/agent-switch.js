@@ -43,7 +43,7 @@ export class BxAgentSwitch extends LitElement {
     :host { display: contents; }
     button.chip { display: inline-flex; align-items: center; gap: 2px; background: none; border: 0; padding: 0; min-height: 0; cursor: pointer;
       color: inherit; font: inherit; letter-spacing: inherit; }
-    button.chip:hover, button.chip:focus-visible { color: var(--bx-text, #E6E7EE); text-decoration: underline; }
+    button.chip:hover, button.chip:focus-visible { color: var(--bx-text, #E9EAF0); text-decoration: underline; }
     button.chip.warn { color: var(--bx-warn, #F2994A); }
     button.chip bx-icon { width: 12px; height: 12px; }
     .pending { display: inline-flex; align-items: center; gap: 6px; }
