@@ -473,7 +473,8 @@ changelog entry are still yours to write.
 **The build and the upload** (`deploy/publish-release.sh`; its header has
 the details, `--dry-run` prints the sequence). Both architectures' base
 images build at once from the start, the binaries beside them one arch
-after another (`make build` writes the shared `bin/`). An arch is packed as
+after another (`make build` writes the shared `bin/`; this machine's arch
+last, so `bin/` is left with binaries that run here). An arch is packed as
 soon as its binaries and image are there, to a `.part` name renamed when
 whole, and uploaded as soon as it is packed, to a **draft** release. When
 every bundle is up the manifest goes up, the assets are checked against
