@@ -77,7 +77,9 @@
  *  10  several permission requests that wait at once as one approval:
  *      /vendor/chat/permgroup.js (which group, what starts ticked, what
  *      Allow, Deny and an "always" answer and when each is armed: ARM_MS,
- *      a late arrival), asks.js permGroupView, drawn by permView where the
+ *      a late arrival; a line's `hold` keeps it unticked until it goes —
+ *      xbin's own group of the workspace agent's requests holds a body not
+ *      yet read), asks.js permGroupView, drawn by permView where the
  *      host sets ChatCtx.permGroup (and where, mayAllow, settledAt); a perm
  *      block's byRule (the session rule that answered it), said on its
  *      settled card. A host that doesn't set permGroup draws as before

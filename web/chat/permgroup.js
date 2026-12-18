@@ -98,13 +98,15 @@ export function ruleWords(rule) {
  * clock), from what the host keeps for it — st, updated in place:
  *   seen {pid: t}       when each line was first drawn
  *   first               when the group was first drawn
- *   ticks {pid: bool}   the person's own ticks
+ *   ticks {pid: bool}   the person's own ticks (a line whose block carries
+ *                       `hold` — why it can't be allowed yet — is unticked
+ *                       whatever they are, until the hold goes)
  *   settledAt           when the person's attention last came back (the
  *                       host sets it: the window focused, the tab shown)
  *   allowKey, allowAt   what Allow stood for, since when
  *   standing {key: {pids, at}}  the same for each "always"
  * → {rows, allow, deny, unticked, standing, armsAt}:
- *   rows      [{b, pid, ticked, armed, late, caution, verb, what, always}]
+ *   rows      [{b, pid, ticked, held, armed, late, caution, verb, what, always}]
  *   allow     {pids, count, armed}  the lines ticked and armed now
  *   deny      {pids, count}         the lines armed now
  *   unticked  how many lines are not ticked (they keep waiting)
@@ -124,9 +126,10 @@ export function groupState(lines, st, now) {
     if (st.seen[pid] == null) st.seen[pid] = now;
     const from = Math.max(st.seen[pid], settled) + ARM_MS;
     due(from);
-    const c = caution(b);
-    const ticked = pid in st.ticks ? !!st.ticks[pid] : !c;
-    return { b, pid, ticked, armed: now >= from, late: st.seen[pid] > st.first, caution: c, ...lineWords(b), always: alwaysOf(b) };
+    const c = caution(b), held = b.hold ? String(b.hold) : '';
+    // a held line (b.hold: why it can't be allowed yet — its text not read) is never ticked until the hold goes
+    const ticked = !held && (pid in st.ticks ? !!st.ticks[pid] : !c);
+    return { b, pid, ticked, held, armed: now >= from, late: st.seen[pid] > st.first, caution: c, ...lineWords(b), always: alwaysOf(b) };
   });
   // Allow: the ticked lines — armed only when every one of them is, and what it stands for has not changed for ARM_MS
   const ticked = rows.filter((r) => r.ticked);
@@ -146,7 +149,7 @@ export function groupState(lines, st, now) {
   }
   const standing = [];
   for (const [k, rs] of byRule) {
-    const via = rs.find((r) => r.always);
+    const via = rs.find((r) => r.always && !r.held);
     if (rs.length < 2 || !via) continue;
     const pids = rs.map((r) => r.pid).join(',');
     const s = st.standing[k];
