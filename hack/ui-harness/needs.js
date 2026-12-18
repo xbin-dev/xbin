@@ -153,6 +153,7 @@ const PASSES = {
   wsAgentPage: { on: ['iso'] },
   wsAgentLoad: { on: ['iso'] },
   importAgent: { on: ['iso'] },
+  wsScreens: { on: ['iso'], parts: { iso: ['made', 'org', 'old'] } }, // D362, D363: screens a workspace agent's plan makes (the real holder: sandboxes)
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },

@@ -115,6 +115,10 @@ function outlined(t) {
   return t.split('\n').map((l) => html`<span class="ol" style=${`--i:${l.length - l.trimStart().length}`}>${l.trimStart() || '\u00a0'}</span>`);
 }
 
+// a note xbind wrote without a tag of its own (a screen line's "the screen is Canvas: its mode places the tiles…", D362):
+// a note, never drawn as a warning
+const noteOf = (w) => (/^[A-Z][A-Z ]{1,20}:/.test(String(w || '')) ? warning(w) : { tag: 'NOTE', icon: 'info', text: String(w || '') });
+
 export class BxAgentChanges extends LitElement {
   static properties = {
     set: { attribute: false }, person: { type: String }, docked: { type: Boolean, reflect: true },
@@ -516,7 +520,7 @@ export class BxAgentChanges extends LitElement {
         <div class="line"><span>${it.line || it.kind}</span><span class="tag">${kindTag(it.kind)}</span>${notes.tag ? html`<span class="tag adm" data-admin=${notes.tag}>${notes.tag}</span>` : nothing}
           ${res && res.word ? html`<span class="res ${res.tone}" data-result=${it.result || ''}>${res.icon ? html`<bx-icon name=${res.icon}></bx-icon>` : nothing}${res.word}</span>` : nothing}</div>
         ${(it.warnings || []).map((w) => { const x = warning(w); return html`<div class="warning" data-warning=${x.tag}><span class="tag bad"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
-        ${/* xbind's notes (D294): read like a warning, in a note's quiet tag — they leave the line ticked */ ''}${(it.notes || []).map((w) => { const x = warning(w); return html`<div class="note small" data-note=${x.tag}><span class="tag"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
+        ${/* xbind's notes (D294): read like a warning, in a note's quiet tag — they leave the line ticked */ ''}${(it.notes || []).map((w) => { const x = noteOf(w); return html`<div class="note small" data-note=${x.tag}><span class="tag"><bx-icon name=${x.icon}></bx-icon>${x.tag}</span><span>${x.text}</span></div>`; })}
         ${it.blocked && review ? html`<div class="banner warn" data-blocked><bx-icon name="lock"></bx-icon><span><b>Can't be applied.</b> ${it.blocked}</span></div>` : nothing}
         ${review && notes.why ? html`<div class="small muted" data-why>${notes.why}</div>` : nothing}
         ${res && res.text ? html`<div class="small ${res.tone === 'bad' ? 'err' : 'muted'}">${res.text}</div>` : nothing}
