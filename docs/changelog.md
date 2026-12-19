@@ -12,6 +12,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- workspace agent: an approval xbin's dock has shown you live is never
+  held again. When the agent's next turn began under load, its page
+  could name the earlier plan as that turn's for an instant, and the
+  plan's Apply went dead and waited again under your pointer; now only
+  what the running turn filed, before it was ever live, waits for that
+  turn's end (D381) (after v0.3.101)
 - agent template: a CI read that was out when its watch moved to another
   head (a push, a task's merged pull request) now records nothing. Before,
   its answer — the old head's checks — was written over the newer head:

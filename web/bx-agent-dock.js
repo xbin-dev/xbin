@@ -71,7 +71,7 @@ import { seenWhile } from '/vendor/inbox-seen.js';
 import { infoFor, refreshFrameInfo, frameSource, SANDBOX } from '/vendor/frame-info.js';
 import { CHOICES, DRAFT_FROM, SIGNINS_MESSAGE, clampDock, dockStart, contextMessage, dockState, handoffLink, pageMessage, dockedMessage, conversationMessage } from '/vendor/agent-chrome-words.js';
 import { batch } from '/vendor/agent-start-words.js';
-import { footItems, footState, FOOT } from '/vendor/agent-foot-words.js';
+import { footItems, footState, restedNow, FOOT } from '/vendor/agent-foot-words.js';
 import { unsettle } from '/vendor/agent-armed.js';
 import { answerCopy } from '/vendor/copy-rich.js';
 import '/vendor/bx-agent-foot.js';
@@ -138,6 +138,7 @@ export class BxAgentDock extends LitElement {
     this._traceOver = null; // the agent's own context debugger, framed over the window (agent-dock-trace.js, D355)
     this._aside = new Set(); // ids the person set aside: a strip, while the dock lives — nothing declined
     this._decided = new Set(); // ids decided here, kept out of the foot until xbind's lists say so too
+    this._rested = new Set(); // ids shown alive (agent-foot-words.js restedNow): never held again (D381)
     this._epoch = 0; this._footWas = ''; this._told = undefined; this._footFocus = false; this._dockedWas = false;
     this.store = agentStore();
     this._onMsg = (e) => this._message(e);
@@ -393,19 +394,26 @@ export class BxAgentDock extends LitElement {
   // what the conversation on screen has waiting while its turn runs (D381): the tray's rows of those ids say the agent
   // may still change them — and stay live: xbind keeps no record of the turn, so the page's word holds the foot only
   _heldHere() {
-    const w = this._waits, turn = new Set((w && w.busy && w.turn) || []);
+    const turn = this._turnNow();
     return turn.size ? new Set(this._listed().map((x) => x.id).filter((id) => turn.has(id))) : null;
+  }
+
+  // what the turn running now filed, as the page says it — less what was shown alive (D381: never held again)
+  _turnNow() {
+    const w = this._waits;
+    return new Set(((w && w.busy && w.turn) || []).filter((id) => !this._rested.has(id)));
   }
 
   _footNow() {
     // ids decided here leave the set once xbind's lists no longer hold them as waiting
     for (const id of this._decided) if (!footItems([id], this.store).length) this._decided.delete(id);
+    for (const id of this._rested) if (!footItems([id], this.store).length) this._rested.delete(id); // (gone from xbind's lists)
     const w = this._waits || { busy: false, draft: false, turn: null };
     const items = this._items(), f = this._foot;
     const el = this.renderRoot && this.renderRoot.querySelector && this.renderRoot.querySelector('bx-agent-foot');
     // a decision under way in the foot stays shown until it says it is done (its results, D281's hand-over)
     const held = f && f.data && el && el.state === 'expanded' && el.holding ? { kind: f.kind, id: f.id, title: f.title, parts: [] } : null;
-    const now = { ...footState({ items, busy: w.busy, turn: w.turn, draft: w.draft, aside: this._aside, asked: this._asked, overlay: this._overlay(), held }), items, busy: !!w.busy };
+    const now = { ...footState({ items, busy: w.busy, turn: w.turn, rested: this._rested, draft: w.draft, aside: this._aside, asked: this._asked, overlay: this._overlay(), held }), items, busy: !!w.busy };
     if (now.state === 'expanded' && !held && (!f || f.id !== now.item.id || f.key !== this._listKey(now.item))) this._read(now.item);
     return now;
   }
@@ -454,7 +462,7 @@ export class BxAgentDock extends LitElement {
     if (now.state !== 'expanded' || now.item.kind !== 'request') return null;
     // (D381: this turn's filings, held, are one group of their own; an earlier turn's never take one in while it runs —
     // it joins, marked new, once that turn ended)
-    const w = this._waits, turn = new Set((w && w.busy && w.turn) || []);
+    const turn = this._turnNow();
     const here = new Set(now.items.filter((x) => x.kind === 'request' && !this._aside.has(x.id) && !this._decided.has(x.id) && turn.has(x.id) === !!now.hold).map((x) => x.id));
     const g = groupOf((this.store.requests || []).filter((r) => here.has(r.id)));
     return g.some((r) => r.id === now.item.id) ? g : null;
@@ -584,7 +592,12 @@ export class BxAgentDock extends LitElement {
     if (!m) return;
     // what waits in the conversation on screen (D302): the foot shows it as xbind lists and reads it — it shows nothing in the tray
     // (the first since the frame loaded: the page hears the foot's state again — it may have missed the word sent at load)
-    if (m.type === 'waits') { if (!this._waits) this._told = undefined; this._waits = { ids: m.ids, busy: m.busy, draft: m.draft, turn: m.turn || null, run: m.run || null }; return; }
+    if (m.type === 'waits') {
+      if (!this._waits) this._told = undefined;
+      this._waits = { ids: m.ids, busy: m.busy, draft: m.draft, turn: m.turn || null, run: m.run || null };
+      this._rested = restedNow(this._rested, this._waits); // (what it shows alive now is never held again, D381)
+      return;
+    }
     if (m.type === 'trace') { dockTrace(this, m); return; } // the context debugger: it only shows
     if (m.type === 'review') this.review(m.kind, m.id);
     else if (m.type === 'session') {

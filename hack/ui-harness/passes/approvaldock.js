@@ -190,11 +190,6 @@ async function fake(browser, check, width) {
     check(!(await has(page, FOOT)), `${tag} S2: a malformed message (busy not a boolean) is no message`);
 
     // ---- a request filed mid-turn: shown at once, held while the turn runs (D381) ----
-    // (an earlier turn's filing while a later turn runs: never held — the page's `turn` names only its running turn's, D381)
-    await say({ ids: [A, X], busy: true, draft: false, turn: [] });
-    await page.waitForFunction(() => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); const ap = ft && ft.shadowRoot.querySelector('bx-agent-approve');
-      return !!ap && !ft.hasAttribute('hold') && !!ap.shadowRoot && !!ap.shadowRoot.querySelector('button[data-allow]') && !ap.shadowRoot.querySelector('[data-held]'); }, null, { timeout: 8000 });
-    check(await composeShown() && !(await has(page, [...FOOT, '[data-foot-tell]'])), `${tag} a turn that filed none of it runs: the approval live, not held; the page keeps its composer and no "Or tell your agent…" is drawn under it`);
     await say({ ids: [A, X], busy: true, draft: false, turn: [A, X] });
     await page.waitForFunction(() => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); const ap = ft && ft.shadowRoot.querySelector('bx-agent-approve');
       return !!ap && ft.hasAttribute('hold') && !!ap.shadowRoot && !!ap.shadowRoot.querySelector('[data-held]'); }, null, { timeout: 8000 });
@@ -227,6 +222,21 @@ async function fake(browser, check, width) {
     check(fh <= 0.62, `${tag} …at most about 60 % of the dock (${Math.round(fh * 100)} %), the conversation above still readable`);
     await armedAt(page, ALLOW);
     await keep(page, `approval-dock-request-${width}`);
+
+    // ---- a later turn that filed none of it — and the page naming it as that turn's anyway: live and armed (D381) ----
+    const live = () => inShadow(page, FOOT, (el) => { const a = el.shadowRoot.querySelector('bx-agent-approve').shadowRoot.querySelector('button[data-allow]');
+      return { hold: el.hasAttribute('hold'), dis: a.disabled, aria: a.getAttribute('aria-disabled'), tell: !!el.shadowRoot.querySelector('[data-foot-tell]') }; });
+    await say({ ids: [A, X], busy: true, draft: false, turn: [] });
+    await f.waitForFunction(() => !document.getElementById('compose').hidden, null, { timeout: 5000 });
+    const l1 = await live();
+    check(!l1.hold && !l1.dis && l1.aria === 'false' && !l1.tell, `${tag} a later turn runs, which filed none of it: the approval live and armed, the page keeps its composer, no "Or tell your agent…" under it (${JSON.stringify(l1)})`);
+    // (what the page itself sent once under load: its "running" ahead of the person's message — the earlier one named as this turn's)
+    await say({ ids: [A, X], busy: true, draft: false, turn: [A] });
+    await page.waitForFunction(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
+    const l2 = await live();
+    check(!l2.hold && !l2.dis && l2.aria === 'false', `${tag} …and when the page names it as the running turn's after all: shown live once, never held again (${JSON.stringify(l2)})`);
+    await say({ ids: [A, X], busy: false, draft: false, turn: [] });
+    await f.waitForFunction(() => document.getElementById('compose').hidden, null, { timeout: 5000 });
 
     // ---- "Or tell your agent what to do instead…": set aside, the caret in the page's composer — nothing declined (S7) ----
     await clickAt(page, [...FOOT, '[data-foot-tell]']);

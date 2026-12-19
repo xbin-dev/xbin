@@ -7473,6 +7473,19 @@ here: cut from the old end, never reword.
     place. The app's view sends `busy` on its docked request only for its
     running turn's filing (vocab doc), and the dock hides its "Or tell…"
     while held; Needs you's line marks that one row.
+  - **Never held again once live** (found by a loaded pre-push run: part E's
+    earlier plan, Apply not armed mid-turn). The page sent `busy: true,
+    turn: [<the earlier plan>]` for ~2 ms at the later turn's start — its
+    "running" event painted before the person's message arrived, so
+    compose() still saw the earlier turn as the running one — then `turn:
+    []`: held, then alive, re-armed for 600 ms. A request is its turn's
+    filing only before it is ever alive, so the dock keeps what it has shown
+    alive (`restedNow`: listed at rest, or busy but not in `turn`) and never
+    holds it again; the page is untrusted anyway, so the rule lives in the
+    chrome. No identical re-read re-arms an approval in the foot: the dock
+    reads an item again only when xbind's list row of it changes (a new
+    element then, by design), and a group keeps each line's arming across
+    new arrays.
   - **The card.** "Waiting for your approval" and its needs-you mark stay;
     while the turn that filed it runs (`busy: true` on the card's data, only
     for that turn's filings) it has no "Show it": it would only point at what the foot already

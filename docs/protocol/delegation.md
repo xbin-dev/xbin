@@ -3599,7 +3599,10 @@ then your agent can still change or withdraw it."; when that turn ends the
 same approval comes alive by itself, armed from that moment. One an earlier
 turn filed is never held: a later turn (xbind's update, a tile agent's
 event) leaves it live; this turn's filings make a group of their own, and
-join an earlier turn's group only once the turn ended. A page that sends no
+join an earlier turn's group only once the turn ended. One the dock has
+shown alive — at rest, or while a turn ran that it was not among the
+filings of — is never held again, whatever a later `turn` says (a request
+is its turn's filing only before it is ever alive). A page that sends no
 `turn` (one before D381) holds nothing. While `busy` the dock tells the page
 `expanded: false` — it keeps its composer, the approval under it, without
 "Or tell your agent what to do instead…"; otherwise the approval takes the

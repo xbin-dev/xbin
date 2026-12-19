@@ -45,8 +45,11 @@ struct AgentRequestDock: View {
     @State private var waking = false
     @State private var arming = AgentArming()
 
+    /// Held: the turn that filed it still runs — and it was never shown alive (D381: never held again once it was).
+    private var held: Bool { busy && !workspace.agent.dockRested.contains(id) }
+
     /// Review… may be pressed: the turn ended, and a moment has passed since it did.
-    private var ready: Bool { !busy && !workspace.agent.dockHeld.contains(id) && (!waking || arming.armed) }
+    private var ready: Bool { !held && !workspace.agent.dockHeld.contains(id) && (!waking || arming.armed) }
 
     var body: some View {
         let agent = workspace.agent
@@ -94,8 +97,9 @@ struct AgentRequestDock: View {
     /// and is alive now — this view's, or one drawn before it as the node changed — arms from this moment.
     private func hold() {
         let agent = workspace.agent
-        agent.heldHere = busy ? [id] : []
-        if busy { agent.dockHeld.insert(id); agent.dockAlive[id] = nil; waking = false; return } // (held again: it arms anew when it comes alive)
+        agent.heldHere = held ? [id] : []
+        if held { agent.dockHeld.insert(id); agent.dockAlive[id] = nil; waking = false; return } // (held: it arms anew when it comes alive)
+        agent.dockRested.insert(id) // (shown alive: never held again)
         if agent.dockHeld.remove(id) != nil { agent.dockAlive[id] = Date() }
         // came alive by itself moments ago — in this view, or one drawn before it as the node changed: a moment before it answers
         if let at = agent.dockAlive[id], Date().timeIntervalSince(at) < AgentArming.seconds, !waking { waking = true; arming.arm() }
@@ -136,7 +140,7 @@ struct AgentRequestDock: View {
                 moreChip(others)
             }
             if !card.what.isEmpty { Text(verbatim: card.what).font(.callout) }
-            if busy { held }
+            if held { heldLine }
             // when it was asked and when it expires, each its own (no "·" in new UI): apart on one row, one under the
             // other where they don't fit
             if !card.facts.isEmpty {
@@ -174,7 +178,7 @@ struct AgentRequestDock: View {
                     buttons
                 }
             }
-            if let onInstead, !busy { // (held: the message box under it is the way to say something, D381)
+            if let onInstead, !held { // (held: the message box under it is the way to say something, D381)
                 // what the person does instead of deciding now (D335), the web foot's words — drawn as a quiet line of
                 // text, not as a box: here the message box stays under the dock (D302), and a second field-like box
                 // above it would read as two places to type
@@ -195,7 +199,7 @@ struct AgentRequestDock: View {
 
     /// While the turn runs (D381): why Review… waits, and when — the web foot's line — then, smaller, that the agent may
     /// still change it. A line of its own, read with the button it explains.
-    private var held: some View {
+    private var heldLine: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: AgentBridge.holdLine).font(.footnote.weight(.semibold))
             Text(verbatim: AgentBridge.holdSub).font(.caption).foregroundStyle(XbinColor.muted)
@@ -242,7 +246,7 @@ struct AgentRequestDock: View {
         .fixedSize()
         .disabled(workspace.agent.unreachable || !ready) // (while the turn runs, and a moment after: D381 — the label stays)
         .accessibilityLabel(Text(verbatim: "Review: \(card.what.isEmpty ? card.head : card.what)"))
-        .accessibilityHint(busy ? Text(verbatim: "\(AgentBridge.holdLine). \(AgentBridge.holdSub)") : Text(verbatim: ""))
+        .accessibilityHint(held ? Text(verbatim: "\(AgentBridge.holdLine). \(AgentBridge.holdSub)") : Text(verbatim: ""))
         .accessibilityIdentifier("agent-dock-review:\(id)")
     }
 
