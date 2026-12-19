@@ -8,12 +8,19 @@ import (
 	"unicode/utf8"
 )
 
+// newTestDB is a fresh in-memory database, closed at the test's end — after
+// the engine made on it is drained: an engine is made on a database that
+// exists, so its cleanup (newTestAgentWith's drain) is registered later and
+// runs first. Left open, each test kept its database and its pool's
+// opener goroutine to the binary's end (428 of them in one -count run's
+// timeout dump).
 func newTestDB(t *testing.T) *DB {
 	t.Helper()
 	d, err := openDB(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = d.sql.Close() })
 	return d
 }
 
