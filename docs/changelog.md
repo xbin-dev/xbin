@@ -12,6 +12,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a CI read that was out when its watch moved to another
+  head (a push, a task's merged pull request) now records nothing. Before,
+  its answer — the old head's checks — was written over the newer head:
+  the dock, the task's summary and the agent's outcome card showed the old
+  commit's result as current (and a gone watch live again) until the next
+  read (after v0.3.101).
+- agent template: a CI read asked for after a watch moved to a new head no
+  longer joins a read of the old head still in flight; it waits for that
+  one, then reads the new head. Before, the new head stayed unread until
+  the next event, someone opening the dock, or the refresher's next turn —
+  at least the 2 minutes a push's event holds it off — the task's summary
+  showing no CI for the new commit meanwhile (after v0.3.101).
+- agent template: the reads, subscriptions, unsubscriptions and push
+  detections a CI change starts end with the agent's engine: a restart or
+  handoff cuts them short (a read writes nothing; the next owner reads
+  again) and the shutdown waits for them, where before they ran on for up
+  to a minute against the provider and the database after the engine had
+  stopped (after v0.3.101).
+
 - agent template: a coding agent's permission request always reaches its
   person. Now and then, on a busy machine, a request was taken for one
   already answered: the conversation went on showing the agent at work

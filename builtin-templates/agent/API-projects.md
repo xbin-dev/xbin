@@ -1932,7 +1932,14 @@ its last read. With nothing heard for 2 minutes about a watch with
 anything not completed — a failed one too, while other jobs run — the
 agent reads it every minute for 20 minutes after its push, then every 10
 minutes until 2 hours, every 30 until a day, then not until someone looks
-— one read per watch at a time, whoever asks.
+— one read per watch at a time, whoever asks. A read stands only for the
+head it began on: one asked after the watch moved to another head waits
+for a read still in flight and then reads the new head itself, and a read
+whose watch moved while it was out (a push, a task's merged pull request)
+records nothing — an old head's checks, state and outcome never stand as
+the new head's. The reads, subscriptions and unsubscriptions a change
+starts end with the agent's engine (a restart or handoff cuts them short,
+writing nothing; the next owner reads again).
 
 **Untrusted text.** Names, titles, summaries, step names, annotation
 messages and log text are what a build printed: redacted (the scm token
