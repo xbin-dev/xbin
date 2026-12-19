@@ -66,7 +66,9 @@ func listed(t *testing.T, mux *http.ServeMux, c caller, id int64, q string) []st
 func TestDraftAskFromHome(t *testing.T) {
 	ag, mux := accessFixture(t)
 	f := fakeOf(ag)
-	f.on(lastUser("what are these?"), say("two images"))
+	// the answer waits until the release's answer was read: POST /ask reads the run after its poke, and on a
+	// busy machine the turn and its titler had already run — the run came back named "two images" by the titler
+	f.on(lastUser("what are these?"), say("two images")).block("answer")
 	const key = "k3y-home-0001"
 	var wg sync.WaitGroup
 	ups := make([]draftUpload, 3)
@@ -106,6 +108,7 @@ func TestDraftAskFromHome(t *testing.T) {
 		run.Owner != "alice" || run.Kind != "quick" {
 		t.Fatalf("released run: %+v", run)
 	}
+	f.release("answer")
 	waitFor(t, "the answer", func() bool { return strings.Contains(transcript(ag.db, id), "two images") })
 	if cfg, _ := ag.db.runConfig(id); cfg.Toolset != "web" {
 		t.Fatalf("the tool mode chosen at Send: %q", cfg.Toolset)
