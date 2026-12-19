@@ -266,7 +266,9 @@ func TestCIRerunPersonOnly(t *testing.T) {
 		t.Fatalf("without checks.rerun: %d %s", r.Code, r.Body)
 	}
 
-	// an unpartitioned agent: no person identity, never the bot
+	// an unpartitioned agent: no person identity, never the bot — once the
+	// re-run's read (ciReadLater, which reads the mode for its identity) ended
+	ciBG.Wait()
 	setMode(t, modeLegacy, "")
 	fx2 := newCIFix(t)
 	root2 := fx2.conv(t, "alice", true)
