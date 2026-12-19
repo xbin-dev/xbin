@@ -275,6 +275,10 @@ type Manager struct {
 	// sweep and ends): a session whose plan was made under an earlier count
 	// is judged again when it registers (home.go registered)
 	judged atomic.Uint64
+	// subWatchers counts the sub-agents' watchers running (followChild):
+	// each ends with its child, which ends with its parent at the latest —
+	// what waits for every session's end can wait for them too
+	subWatchers atomic.Int64
 	// beforeRegister (tests): called by a start just before its session is
 	// listed — a start held in flight. noReadGuard (tests): sessions get no
 	// Landlock read guard, as on a kernel without Landlock — which, where

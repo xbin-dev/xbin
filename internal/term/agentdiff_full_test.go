@@ -33,6 +33,7 @@ func TestSnapperFullDiff(t *testing.T) {
 	if s == nil {
 		t.Fatal("no snapper for a git tile")
 	}
+	defer endSnapper(s)
 	waitEv := func() {
 		t.Helper()
 		select {

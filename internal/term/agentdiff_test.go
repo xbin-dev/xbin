@@ -57,7 +57,7 @@ func TestSnapperToolAndTurnDiffs(t *testing.T) {
 	if s == nil {
 		t.Fatal("no snapper for a git tile")
 	}
-	defer s.close()
+	defer endSnapper(s)
 	next := func() map[string]any {
 		t.Helper()
 		select {
@@ -153,7 +153,7 @@ func TestSnapperCardBounds(t *testing.T) {
 	if s == nil {
 		t.Fatal("no snapper for a git tile")
 	}
-	defer s.close()
+	defer endSnapper(s)
 	s.turnStart(10 * time.Second)
 	s.observe(ev(agent.EvToolCall, map[string]any{"id": "t1", "kind": "execute", "status": "in_progress"}))
 	for i := range maxChanges + 50 {
@@ -269,6 +269,14 @@ func slowGit(t *testing.T, delay time.Duration, fail string) {
 // not be made never reads as an empty one: it is marked truncated, which
 // sends a client to GET …/diff for it; a list that could not be made is a
 // card that says so.
+// endSnapper closes s and waits for its worker, which reads diffTimeout:
+// one left on its last jobs read it while TestSnapperSlowGitStillReports
+// set it.
+func endSnapper(s *snapper) {
+	s.close()
+	<-s.stopped
+}
+
 func TestSnapperSlowGitStillReports(t *testing.T) {
 	was := diffTimeout
 	diffTimeout = time.Second
@@ -285,7 +293,7 @@ func TestSnapperSlowGitStillReports(t *testing.T) {
 			if s == nil {
 				t.Fatal("no snapper")
 			}
-			defer s.close()
+			defer endSnapper(s)
 			s.turnStart(10 * time.Second)
 			slowGit(t, 600*time.Millisecond, fail) // each step 0.6 of the budget
 			s.observe(ev(agent.EvToolCall, map[string]any{"id": "t1", "kind": "execute", "status": "in_progress"}))

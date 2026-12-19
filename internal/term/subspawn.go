@@ -138,7 +138,11 @@ func (m *Manager) SubSpawn(callerID string, req SubSpawnReq) (SubView, error) {
 	v := c.view(child.ID)
 	subMu.Unlock()
 	parent.logEvent(m, v.cardEvent())
-	go m.followChild(parent, child, task)
+	m.subWatchers.Add(1)
+	go func() {
+		defer m.subWatchers.Add(-1)
+		m.followChild(parent, child, task)
+	}()
 	return v, nil
 }
 
