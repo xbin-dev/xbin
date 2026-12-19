@@ -34,6 +34,17 @@
 // line opened (ticked, Allow waits again) and allowed; the warned one's own
 // Deny; "Always, this exact action (2)" — one approve, the other PUT /note
 // swept. The group gone, the start is on its own sheet in the foot.
+//
+// Then (webPart) a conversation that read an outside server: an admin lists
+// one (the pass's own fake MCP server on 127.0.0.2, on a private network),
+// and one turn files four calls on two more tiles (C, D), reads that
+// server's tools (mcp_tools: xbind marks the conversation, so every later
+// request carries preview.readWeb), and files four more. The group shows the
+// sheet's READ_WEB banner and marks exactly the later four. C's "every
+// change" goes through C's first line that read the web, and xbind sweeps
+// all of C's. D's first plain request, decided "every change" on its own
+// sheet (the tray's Review…), sweeps D's other plain one and leaves the two
+// that read the web waiting.
 // Screenshots: out/dock-group-*.png (dark and light).
 'use strict';
 const { URL, THEME, login, shot, checker, log, settle } = require('../lib');
@@ -41,6 +52,7 @@ const R = require('./wsagentpage');
 
 const DOCK = 'bx-agent-dock';
 const G = 'bx-agent-group'; // (Playwright's CSS pierces the shadow roots: the page holds one group)
+const SHEET = R.SHEET; // the dock's own sheet for one request (over the dock: the tray's Review…)
 const WAIT_WORDS = "That waits for you. I'll go on as soon as it is decided."; // hack/fakeopenai wsWaitWords
 // a step of the model's script; a hidden character goes to the model as its JSON escape, never typed raw
 const j = (name, args) => `${name} ${JSON.stringify(args)}`.replace(/​/g, '\\u200b');
@@ -79,7 +91,8 @@ function readGroup() {
     lines: [...r.querySelectorAll('li[data-id]')].map((l) => { const box = l.querySelector('input[type=checkbox]'); return { id: l.dataset.id, armed: l.dataset.armed, late: l.hasAttribute('data-late'),
       ticked: l.hasAttribute('data-ticked'), held: l.hasAttribute('data-held'), caution: l.hasAttribute('data-caution'), checked: !!box && box.checked, boxOff: !!box && box.disabled, chip: txt(l.querySelector('.new')),
       name: txt(l.querySelector('.t')), what: txt(l.querySelector('.a')), inline: txt(l.querySelector('pre.inline')), body: txt(l.querySelector('.detail pre.body')), heldNote: txt(l.querySelector('[data-held-note]')),
-      warn: txt(l.querySelector('.sub .err')) }; }),
+      warn: txt(l.querySelector('.sub .err')), web: l.hasAttribute('data-read-web'), webic: !!l.querySelector('.webic') }; }),
+    banner: txt(r.querySelector('.in > [data-read-web]')),
     allow: btn(r.querySelector('button[data-group-allow]')), deny: btn(r.querySelector('button[data-group-deny]')),
     always: [...r.querySelectorAll('button[data-always]')].map(btn), tiles: [...r.querySelectorAll('button[data-always-tile]')].map((b) => ({ tile: b.dataset.alwaysTile, ...btn(b) })),
     wider: wd ? { text: txt(wd), heading: txt(wd.querySelector('h2')), allow: btn(r.querySelector('button[data-wider-allow]')), back: btn(r.querySelector('button[data-back]')), dur: [...wd.querySelectorAll('input[type=radio]')].map((x) => x.checked) } : null,
@@ -110,6 +123,125 @@ const scrollList = (page, to) => page.evaluate((t) => {
   if (t === 'top') list.scrollTop = 0; else if (t === 'end') list.scrollTop = list.scrollHeight; else r.querySelector(`li[data-id="${CSS.escape(t)}"]`).scrollIntoView({ block: 'nearest' });
 }, to);
 
+// ---- after the conversation read an outside server (preview.readWeb) ----------------------------------------------
+
+// the harness's block keeps a port for a fake MCP server on 127.0.0.2 (all.js: PORT+7, MCP_FAKE_PORT)
+const FEED_PORT = Number(process.env.MCP_FAKE_PORT || Number(process.env.PORT || 0) + 7);
+const READ_WEB = 'This conversation has read the web or an outside server: what your agent asks may come from what it read there.'; // web/agent-chrome-words.js READ_WEB
+
+/** fakeMcp(port): an outside MCP server (streamable HTTP, JSON answers): initialize and tools/list — what xbind asks for mcp_tools. */
+function fakeMcp(port) {
+  const http = require('http');
+  const seen = [];
+  const srv = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => { b += c; });
+    req.on('end', () => {
+      let m = {};
+      try { m = JSON.parse(b); } catch { /* answered below */ }
+      seen.push(m.method || req.method);
+      if (m.id === undefined) { res.writeHead(202); res.end(); return; }
+      const result = m.method === 'initialize' ? { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'harness-feed', version: '1.0' } }
+        : m.method === 'tools/list' ? { tools: [{ name: 'latest', description: 'The latest items of the feed.', inputSchema: { type: 'object' } }] } : {};
+      res.writeHead(200, { 'Content-Type': 'application/json', ...(m.method === 'initialize' ? { 'Mcp-Session-Id': 'dg-1' } : {}) });
+      res.end(JSON.stringify({ jsonrpc: '2.0', id: m.id, result }));
+    });
+  });
+  srv.seen = seen;
+  return new Promise((ok, bad) => { srv.once('error', bad); srv.listen(port, '127.0.0.2', () => ok(srv)); });
+}
+
+/**
+ * webPart: one turn files four calls (two on C, two on D), reads the outside server's tools (mcp_tools: xbind marks the
+ * conversation as having read an outside server), then files four more — the later four carry preview.readWeb. The
+ * group shows the sheet's banner and marks exactly those lines; C's "every change" goes through a line that read the web
+ * and xbind sweeps all of C's; D's first plain request decided with "every change" on its own sheet (the tray's
+ * Review…) sweeps D's other plain one and leaves D's readWeb ones waiting.
+ */
+async function webPart({ check, page, f, call, sent, answers, waitG, byId, feed, C, D }) {
+  const P = (tile, method, path, body, why) => ({ tile, method, path, ...(body ? { body } : {}), why });
+  const BEFORE = [['cp1', P(C, 'PUT', '/subject', '{"subject":"Weekly"}', 'Name the inbox')], ['cp2', P(C, 'POST', '/labels', '{"label":"later"}', 'Add a label')],
+    ['dp1', P(D, 'PUT', '/owner', '{"owner":"ada"}', 'Give the tasks an owner')], ['dp2', P(D, 'POST', '/tasks', '{"task":"call the bank"}', 'Add a task')]];
+  const AFTER = [['cw1', P(C, 'POST', '/rules', '{"from":"feed"}', 'File what the feed sends')], ['cw2', P(C, 'DELETE', '/labels/old', null, 'Drop the old label')],
+    ['dw1', P(D, 'POST', '/tasks', '{"task":"read the feed"}', 'Add the feed task')], ['dw2', P(D, 'PATCH', '/tasks/2', '{"done":true}', 'Close a task')]];
+  const script = [...BEFORE.map(([, a]) => j('tile_call', a)), j('mcp_tools', { server: 'ext:dg-feed' }), ...AFTER.map(([, a]) => j('tile_call', a))].join(' ;; ');
+  // the tray over the foot while the turn files (as in the first part): the group is drawn once xbind lists them all
+  await page.click(`${DOCK} [data-needs]`);
+  await page.waitForSelector(`${DOCK} bx-agent-needs`);
+  const said = await R.say(f, `Sort the inbox and the tasks, with what the feed says.\nws: ${script}`, 180000);
+  const key = (a) => `${a.tile}|${a.method}|/api/${a.tile}${a.path}|${a.body || ''}`;
+  const pend = Object.values(await byId()).filter((r) => r.state === 'pending');
+  const ids = Object.fromEntries([...BEFORE, ...AFTER].map(([k, a]) => [k, (pend.find((r) => `${r.tile}|${r.method}|${r.target}|${r.body || ''}` === key(a)) || {}).id]));
+  if (![...BEFORE, ...AFTER].every(([k]) => ids[k])) throw new Error(`the web turn filed ${JSON.stringify(ids)}: ${said.slice(0, 400)}`);
+  const web = (id) => !!(((pend.find((r) => r.id === id) || {}).preview) || {}).readWeb;
+  check(/^Done: /.test(said) && feed.seen.includes('initialize') && feed.seen.includes('tools/list'),
+    `one turn: four calls, the outside server's tools read through xbind (mcp_tools ext:dg-feed: ${JSON.stringify(feed.seen)}; "${(said.split(' | ')[4] || '').slice(0, 80)}"), four calls more`);
+  check(['cw1', 'cw2', 'dw1', 'dw2'].every((k) => web(ids[k])) && ['cp1', 'cp2', 'dp1', 'dp2'].every((k) => !web(ids[k])),
+    `xbind marks exactly the four asked after the server was read preview.readWeb (${[...BEFORE, ...AFTER].map(([k]) => `${k}:${web(ids[k])}`).join(' ')})`);
+  const order = [...BEFORE, ...AFTER].map(([k]) => ids[k]);
+  await R.until(async () => { const rows = await page.$$eval(`${DOCK} bx-agent-needs li[data-id]`, (ls) => ls.map((l) => l.dataset.id)); return order.every((id) => rows.includes(id)); }, 'the dock lists the eight', 30000, 100);
+  await page.click(`${DOCK} [data-needs]`);
+
+  // ---- (a) the mixed group: the sheet's banner, exactly the later lines marked ----
+  const g0 = await waitG((g) => g.count === 8 && g.allow.aria === 'false', 'the mixed group, armed', 30000);
+  const marked = g0.lines.filter((l) => l.web).map((l) => l.id);
+  check(JSON.stringify(g0.lines.map((l) => l.id)) === JSON.stringify(order) && g0.banner === READ_WEB, `ONE group of the eight, under the sheet's banner (${g0.banner})`);
+  check(JSON.stringify(marked) === JSON.stringify(['cw1', 'cw2', 'dw1', 'dw2'].map((k) => ids[k])) && g0.lines.every((l) => l.web === l.webic),
+    `exactly the four asked after the server was read carry data-read-web and the globe (${g0.lines.map((l) => (l.web ? 'web' : 'plain')).join(' ')})`);
+  const nameC = g0.lines.find((l) => l.id === ids.cp1).name;
+  check(JSON.stringify(g0.tiles.map((t) => [t.tile, t.text])) === JSON.stringify([[C, `Always, every change to ${nameC} (4)`], [D, `Always, every change to ${g0.lines.find((l) => l.id === ids.dp1).name} (4)`]]),
+    `each tile's "every change" offered over its plain and web lines (${JSON.stringify(g0.tiles.map((t) => t.text))})`);
+  await keep(page, 'dock-group-web');
+
+  // ---- (b) C's "every change" goes through a line that read the web; xbind's sweep takes all of C's ----
+  await waitG((g) => (g.tiles.find((t) => t.tile === C) || {}).aria === 'false', `"Always, every change to ${nameC}" arms`);
+  let s0 = sent.length;
+  await page.locator(`${G} button[data-always-tile="${C}"]`).click();
+  const st = await waitG((g) => g.wider && g.wider.allow.aria === 'false', '"Allow every change" arms');
+  check(/It also allows the 3 other requests for this tile waiting here\./.test(st.wider.text) && sent.length === s0, `its second step: "It also allows the 3 other requests for this tile waiting here", nothing sent yet (${st.wider.heading})`);
+  await page.locator(`${G} button[data-wider-allow]`).click();
+  // (its approve and xbind's answer, then the line it went through out of the group: what is read below is decided)
+  const via = await R.until(async () => { const y = sent.slice(s0).find((q) => q.verb === 'approve'); return y && answers[y.id] ? y.id : ''; }, 'the approve answered', 30000, 50);
+  await waitG((g) => !g.wider && !g.lines.some((l) => l.id === via), 'the line it went through leaves the group', 30000);
+  const sB = sent.slice(s0);
+  let x = await byId();
+  check(sB.length === 1 && sB[0].verb === 'approve' && sB[0].body && sB[0].body.grant === 'hour' && sB[0].body.scope === 'tile' && via === ids.cw1 && !!(x[via] && x[via].preview && x[via].preview.readWeb),
+    `the one approve went to ${nameC}'s first line that read the web, and its request has preview.readWeb (${JSON.stringify(sB.map((y) => y.id))} → ${Object.entries(ids).find(([, v]) => v === via)?.[0]})`);
+  const apC = ((((await call('GET', '/delegate/approvals')).data) || {}).approvals || []).find((a) => a.tile === C && a.scope === 'tile');
+  const sweptC = ((answers[via] || {}).swept || []).map((r) => r.id).sort();
+  check(!!apC && JSON.stringify(sweptC) === JSON.stringify([ids.cp1, ids.cp2, ids.cw2].sort()) && [ids.cp1, ids.cp2, ids.cw2].every((id) => decided(x[id]) && x[id].grant === 'once' && x[id].under === `approval:${apC.id}`) && decided(x[via]),
+    `xbind's sweep took the rest of ${nameC}'s — the plain two and the other that read the web: all four allowed (${[ids.cp1, ids.cp2, ids.cw2].map((id) => `${x[id].state}/${x[id].under}`).join(', ')})`);
+  const g1 = await waitG((g) => !g.lines.some((l) => [ids.cp1, ids.cp2, ids.cw1, ids.cw2].includes(l.id)), `${nameC}'s lines leave the group`, 30000).catch(() => null);
+  check(!!g1, `all of ${nameC}'s lines leave the group`);
+  check(['dp1', 'dp2', 'dw1', 'dw2'].every((k) => x[ids[k]].state === 'pending') && !!g1 && g1.count === 4, `${D}'s four still wait, the group's lines (${g1 && g1.count})`);
+
+  // ---- (c) a single plain sheet: D's first plain request, "every change" on its own sheet — its readWeb ones stay ----
+  await page.click(`${DOCK} [data-needs]`);
+  await page.locator(`${DOCK} bx-agent-needs li[data-id="${ids.dp1}"] button`, { hasText: 'Review…' }).click();
+  await page.waitForSelector(`${SHEET} [role="dialog"]`);
+  const sheet = () => page.evaluate(() => { const r = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve').shadowRoot; return { action: (r.querySelector('[data-row="action"]') || {}).textContent || '', text: r.textContent.replace(/\s+/g, ' '), wider: !!r.querySelector('[data-row="standing"]') }; });
+  const sh0 = await sheet();
+  check(sh0.action.includes(`PUT /api/${D}/owner`) && !sh0.text.includes(READ_WEB), `the tray's Review… opens ${ids.dp1}'s own sheet over the dock — a plain request: no banner (${sh0.action})`);
+  await page.locator(`${SHEET} [data-choice="tile"] input[aria-disabled="false"]`).click({ timeout: 10000 });
+  await page.locator(`${SHEET} button[data-allow="tile"][aria-disabled="false"]`).click({ timeout: 10000 });
+  await R.until(async () => (await sheet()).wider, 'the sheet\'s second step', 10000, 50);
+  s0 = sent.length;
+  await page.locator(`${SHEET} button[data-allow="tile"][aria-disabled="false"]`).click({ timeout: 10000 });
+  await R.until(async () => answers[ids.dp1], 'the sheet\'s approve answered', 30000, 50);
+  const sC = sent.slice(s0);
+  x = await byId();
+  const apD = ((((await call('GET', '/delegate/approvals')).data) || {}).approvals || []).find((a) => a.tile === D && a.scope === 'tile');
+  check(sC.length === 1 && sC[0].id === ids.dp1 && sC[0].body && sC[0].body.grant === 'hour' && sC[0].body.scope === 'tile' && decided(x[ids.dp1]) && !x[ids.dp1].preview.readWeb,
+    `the single sheet sent {grant: "hour", scope: "tile"} for the plain request (${JSON.stringify(sC.map((y) => [y.id, y.body && y.body.grant, y.body && y.body.scope]))})`);
+  check(!!apD && JSON.stringify(((answers[ids.dp1] || {}).swept || []).map((r) => r.id)) === JSON.stringify([ids.dp2]) && decided(x[ids.dp2]) && x[ids.dp2].under === `approval:${apD.id}`,
+    `…it swept ${D}'s other plain request (${x[ids.dp2].state}/${x[ids.dp2].under})`);
+  check(x[ids.dw1].state === 'pending' && x[ids.dw2].state === 'pending', `…and NOT the two that read the web: they still wait for a decision where the banner shows (${x[ids.dw1].state}, ${x[ids.dw2].state})`);
+  for (let i = 0; i < 4 && await page.$(`${SHEET} [role="dialog"]`); i++) { await page.keyboard.press('Escape'); await settle(page); }
+  const g2 = await waitG((g) => g.count === 2, 'the two that read the web, the group\'s lines', 30000);
+  check(JSON.stringify(g2.lines.map((l) => l.id)) === JSON.stringify([ids.dw1, ids.dw2]) && g2.lines.every((l) => l.web) && g2.banner === READ_WEB, 'the foot\'s group: the two that read the web, under the banner');
+  await keep(page, 'dock-group-web-after');
+}
+
 async function dockGroup(browser) {
   const { check, skip, done } = checker('dock-group');
   const why = R.noHolder();
@@ -139,6 +271,7 @@ async function dockGroup(browser) {
   const waitG = (pred, label, timeout = 15000) => R.until(async () => { const g = await group(); return g && pred(g) ? g : null; }, label, timeout, 50);
   const all = async () => ((((await call('GET', '/delegate/requests?all=1')).data) || {}).requests || []);
   const byId = async () => Object.fromEntries((await all()).map((r) => [r.id, r]));
+  let feed = null, mcpWas = null;
   try {
     if ((await R.shipped(call)) !== R.AGENT) throw new Error(`this xbind ships no ${R.AGENT}`);
     await R.connectModel(call);
@@ -146,10 +279,18 @@ async function dockGroup(browser) {
     await R.nothingWaits(call);
     const stamp = Date.now().toString(36).slice(-5);
     const A = `apps/ledger-${stamp}`, B = `apps/orders-${stamp}`; // the person's own static tiles: a write to either asks them
-    for (const [p, title] of [[A, 'Ledger'], [B, 'Orders']]) {
+    const C = `apps/inbox-${stamp}`, D = `apps/tasks-${stamp}`; // (the part after the conversation read an outside server: webPart)
+    for (const [p, title] of [[A, 'Ledger'], [B, 'Orders'], [C, 'Inbox'], [D, 'Tasks']]) {
       const r = await call('POST', '/create', { path: p, runtime: 'static', title });
       if (r.status !== 200) throw new Error(`creating ${p}: ${r.status} ${r.text.slice(0, 200)}`);
     }
+    // an outside MCP server the admin lists (on a private network: the pass's own, on 127.0.0.2), and the person's MCP on —
+    // before the conversation's session opens, so its reach offers the MCP tools (webPart reads the server's tools)
+    mcpWas = { ws: (((await call('GET', '/delegate/workspace')).data) || {}).mcp || {}, mine: !!(((await call('GET', '/delegate/state')).data) || {}).mcp };
+    feed = await fakeMcp(FEED_PORT);
+    const lw = await call('PUT', '/delegate/workspace', { mcp: { mode: 'listed', servers: [{ id: 'dg-feed', name: 'Feed', url: `http://127.0.0.2:${FEED_PORT}/mcp`, auth: 'none', privateNetwork: true, plainHttp: true }] } });
+    const on = await call('PUT', '/delegate/state', { mcp: true });
+    if (lw.status !== 200 || on.status !== 200) throw new Error(`listing the outside server: ${lw.status} ${lw.text.slice(0, 200)} / ${on.status} ${on.text.slice(0, 200)}`);
     await page.goto(`${URL}/xbin/agent`);
     await page.waitForSelector(`${DOCK} header`);
     const f = await R.agentFrame(page);
@@ -391,11 +532,22 @@ async function dockGroup(browser) {
     x = await byId();
     check(!own.group && x[start.id].state === 'pending', `the group gone, the foot shows the start on its own sheet, still waiting (${JSON.stringify(own)})`);
     await keep(page, 'dock-group-start-sheet');
+    // (the start denied, as the person: the conversation's ten places free again for the next part)
+    await call('POST', `/delegate/requests/${start.id}/deny`, {});
+    await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'), null, { timeout: 30000 });
+
+    await webPart({ check, page, f, call, sent, answers, waitG, byId, feed, C, D });
   } catch (e) {
     check(false, `the pass stopped: ${e.message}`); // (said as a FAIL line: done() below would otherwise throw over it)
   } finally {
     await R.nothingWaits(call).catch(() => {});
-    for (const a of ((((await call('GET', '/delegate/approvals').catch(() => ({}))).data) || {}).approvals || [])) if (/^apps\/(ledger|orders)-/.test(a.tile)) await call('DELETE', `/delegate/approvals/${a.id}`).catch(() => {});
+    for (const a of ((((await call('GET', '/delegate/approvals').catch(() => ({}))).data) || {}).approvals || [])) if (/^apps\/(ledger|orders|inbox|tasks)-/.test(a.tile)) await call('DELETE', `/delegate/approvals/${a.id}`).catch(() => {});
+    if (mcpWas) {
+      const back = await call('PUT', '/delegate/workspace', { mcp: { mode: mcpWas.ws.mode || 'off', servers: mcpWas.ws.servers || [] } });
+      const mine = await call('PUT', '/delegate/state', { mcp: mcpWas.mine });
+      check(back.status === 200 && mine.status === 200, `the outside server unlisted, MCP as it was (${mcpWas.ws.mode || 'off'}; the person's ${mcpWas.mine}) (${back.status} ${mine.status})`);
+    }
+    if (feed) feed.close();
     await ctx.close();
     await R.putBackChecked(browser, found, check);
     done();
