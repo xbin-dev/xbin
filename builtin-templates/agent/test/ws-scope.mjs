@@ -10,7 +10,8 @@
 //     that put a tile under an org; a blocked tile can't be ticked; ticks
 //     are staged and Apply sends the scope (an org whose allowed tiles are
 //     all ticked by its id); the foot says scope is focus, not permission;
-//     the tree answers the keyboard (arrows, space);
+//     the tree answers the keyboard (arrows, space), and a redraw leaves
+//     the focus on the row the person put it on;
 //   - the model: the what-if before anything changes (connects, by name;
 //     disconnects; the resulting line), Switch model; a change the
 //     conversation's data doesn't allow — from the what-if or a 409 — is the
@@ -79,6 +80,17 @@ const seed = () => ({
   await page.click('[data-tile="finance/ledger"]', { force: true });
   ok('…a click on it changes nothing', !(await page.$eval('.wsp-pop-f button.primary', (b) => !b.disabled)));
   ok('the foot: scope is focus, not permission', (await text(page, '.wsp-pop-f p')).includes('It is not a permission — blocked stays blocked whatever you tick'));
+  // the focus stays where the person put it whatever the page draws next: after that click on Ledger, Tab into the tree
+  // (onto its first org), then a redraw — the sessions read again, said by an event, the name in the strip the sign it
+  // drew. It drew the focus back onto Ledger once, from the click before: the keys then acted on the wrong row
+  // (Space unticked Workspace in place of ticking Prices; on a busy machine the page's own second's tick did it)
+  await page.focus('.wsp-filter .quiet');
+  await page.keyboard.press('Tab');
+  const tabbed = await page.evaluate(() => document.activeElement && document.activeElement.dataset.key);
+  await page.evaluate(() => { window.__seed.sessions[0].name = 'Main, read again'; window.__event({ type: 'delegate', data: { op: 'sessions' } }); });
+  const redrawn = await until(async () => (await text(page, '.wsp-sess .nm')) === 'Main, read again');
+  const after = await page.evaluate(() => document.activeElement && document.activeElement.dataset.key);
+  ok('…a redraw leaves the focus where the person put it (Tab onto Sales), not on the row clicked before', tabbed === 'o:sales' && redrawn && after === 'o:sales', JSON.stringify({ tabbed, redrawn, after }));
   // unfold Sales and tick the hidden tile, by the keyboard
   await page.focus('.wsp-ti.org[data-key="o:sales"]');
   await page.keyboard.press('ArrowRight');

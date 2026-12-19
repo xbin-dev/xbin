@@ -485,7 +485,7 @@ export class Stage {
     this.k('chip').classList.toggle('counts', open > 0);
     this.k('chip').querySelector('.cnt').textContent = open || '';
     el.querySelector('.s-empty').style.display = S.convo.length ? 'none' : '';
-    this._convo(S.convo);
+    this._convo(S.convo, instant);
     el.querySelector('.s-comp .typed').textContent = S.comp || '';
     this.k('composer').classList.toggle('typing', !!S.comp || !!S.focus);
     this._plan(S.plan, prev.plan);
@@ -498,7 +498,24 @@ export class Stage {
     }
     this._menu(S.menu, prev.menu);
     this._callouts(S.callouts || []);
-    if (instant) { void el.offsetWidth; el.classList.remove('instant'); }
+    if (instant) this._landed();
+  }
+
+  // instantly(fn): what fn draws, at once (a still, a jump) — see _landed
+  instantly(fn) {
+    this.el.classList.add('instant');
+    try { fn(); } finally { this._landed(); }
+  }
+
+  // The end of an instant render: .instant took the stage's transitions and animations off while it drew; taking it
+  // away starts those animations again from their start (a made row coming in, a menu popping) — so each one that
+  // ends is put at its end, and the frame shows where they land. Under reduced motion every still did that: the row
+  // slid in again on each Next from the fourth.
+  _landed() {
+    const el = this.el;
+    void el.offsetWidth;
+    el.classList.remove('instant');
+    for (const a of el.getAnimations({ subtree: true })) if (a.animationName && a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
   }
 
   // the new tile's page: its first S.page parts in place, the note, the tab shown, the Configure form
@@ -549,7 +566,8 @@ export class Stage {
     }
   }
 
-  _convo(items) {
+  // (instant: a still or a jump — a new item is there, it doesn't come in a frame later, after the instant render)
+  _convo(items, instant = false) {
     const box = this.el.querySelector('.s-items');
     const seen = new Set();
     for (const it of items) {
@@ -560,10 +578,13 @@ export class Stage {
       const tmp = document.createElement('div');
       tmp.innerHTML = itemHTML(it);
       const node = tmp.firstElementChild;
-      if (had) had.node.replaceWith(node); else { node.classList.add('new'); box.appendChild(node); requestAnimationFrame(() => node.classList.remove('new')); }
+      if (had) had.node.replaceWith(node);
+      else if (instant) box.appendChild(node);
+      else { node.classList.add('new'); box.appendChild(node); requestAnimationFrame(() => node.classList.remove('new')); }
       this._items.set(it.id, { sig, node });
     }
     for (const [id, v] of this._items) if (!seen.has(id)) { v.node.remove(); this._items.delete(id); }
+    if (instant) for (const v of this._items.values()) v.node.classList.remove('new'); // (one still coming in: in place)
   }
 
   // a plan's review: {id, view: 'review' | 'results'}, or none. It pops in over everything; it leaves at once

@@ -890,9 +890,10 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   state and the button stay. Two frames of one tile say the same. It reads
   `GET /api/xbin/term/sessions?cwd=<tile>&compact=1` (the viewer's own
   sessions) when the frame mounts on a tile that has one and on the
-  directory's `term` events, takes the state from `term` op `status`
-  ([protocol/events.md](/docs/protocol/events.md)), and asks again for the
-  last line every few seconds while a session works and the frame is on
+  directory's `term` events (a `status` that says what it holds already,
+  read by a listing after the change: not), takes the state from `term` op
+  `status` ([protocol/events.md](/docs/protocol/events.md)), and asks again
+  for the last line every few seconds while a session works and the frame is on
   screen — never while the browser tab is hidden. A live region
   (`role="status"`), there while empty.
 - **Loading bar** (D301): until the iframe's document fires `load` — its
