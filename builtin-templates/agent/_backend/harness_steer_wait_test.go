@@ -114,6 +114,40 @@ func TestHarnessDetachedTurnWaitsOnAPerson(t *testing.T) {
 	d.over(t)
 }
 
+// The answer itself starts the quiet time again (hsess.answering), not a
+// look that happens to find the park around it. The last look that finds
+// the run parked is the test's, at t0. From there every look that finds it
+// parked — the engine's own passes, the one that makes the answer among
+// them — notes nothing (the seam's skip). That is a schedule in which no
+// pass happened to look while the turn waited. Skipping only takes events
+// away, so it can end the turn sooner, never keep it running. The answer,
+// at t0 + Q − 1 ms through POST /approve; the park ended; one look at
+// t0 + Q + 1 ms. Without answering the turn has been quiet since t0, and
+// that look (or a pass's at that clock) ends it under the adapter.
+func TestHarnessDetachedAnswerStartsTheQuietAgain(t *testing.T) {
+	const q = detachedWaitQuiet
+	d := newDetachedPark(t)
+	d.add(q)
+	if d.s.detachedQuiet() || !d.s.isDetached() { // the last parked look: t0
+		t.Fatal("a detached turn that waits on a person was found quiet")
+	}
+	skip := func(parked bool) (bool, func()) { return parked, nil }
+	testDetachedLook.Store(&skip)
+	t.Cleanup(func() { testDetachedLook.Store(nil) })
+	d.add(q - time.Millisecond)
+	if c := d.post("approve", map[string]any{"option": "once", "park": d.park.Park}); c != 200 {
+		t.Fatalf("approve: %d", c)
+	}
+	d.answered(t)
+	d.add(2 * time.Millisecond)
+	if d.s.detachedQuiet() || !d.s.isDetached() {
+		t.Fatal("quiet since the last look that found the park, the turn was found quiet 1 ms after a person's answer: the answer didn't start the quiet time again")
+	}
+	testDetachedLook.Store(nil)
+	d.add(q)
+	d.over(t)
+}
+
 // A look that read the run parked before the answer and notes only after
 // the answer and a whole quiet period since — held there by the seam, as a
 // pass's look is when descheduled between its read and its note (the pass
@@ -127,13 +161,13 @@ func TestHarnessDetachedLookHeldAcrossTheAnswer(t *testing.T) {
 	reached, release, noted := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var armed atomic.Bool
 	armed.Store(true)
-	hold := func(parked bool) func() {
+	hold := func(parked bool) (bool, func()) {
 		if !parked || !armed.CompareAndSwap(true, false) {
-			return nil
+			return false, nil
 		}
 		close(reached)
 		<-release
-		return func() { close(noted) }
+		return false, func() { close(noted) }
 	}
 	testDetachedLook.Store(&hold)
 	var let sync.Once

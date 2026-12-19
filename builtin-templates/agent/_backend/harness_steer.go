@@ -298,8 +298,10 @@ func (s *hsess) detachedQuiet() bool {
 	now := hNow()
 	run, err := s.e.db.getRun(s.run)
 	parked := err == nil && run.Status == statusWaiting
+	skip := false
 	if h := testDetachedLook.Load(); h != nil {
-		if noted := (*h)(parked); noted != nil {
+		var noted func()
+		if skip, noted = (*h)(parked); noted != nil {
 			defer noted()
 		}
 	}
@@ -309,7 +311,9 @@ func (s *hsess) detachedQuiet() bool {
 		return false
 	}
 	if parked {
-		s.det.Waiting(now)
+		if !skip {
+			s.det.Waiting(now)
+		}
 		s.quietLocked()
 		return false
 	}
@@ -322,9 +326,10 @@ var testQuietAdapter atomic.Bool
 
 // testDetachedLook, in tests: called by each look at the detached turn
 // between its read of the run (parked: it found it waiting on a person)
-// and what it notes; the func it returns (nil: none) runs once the look
-// has noted.
-var testDetachedLook atomic.Pointer[func(parked bool) func()]
+// and what it notes. skip: a look that found the run parked notes nothing
+// (it still finds the turn not quiet) — as if it hadn't been made then;
+// noted (nil: none) runs once the look has noted.
+var testDetachedLook atomic.Pointer[func(parked bool) (skip bool, noted func())]
 
 // touchDetached: an event of the detached turn — it goes on.
 func (s *hsess) touchDetached() {
