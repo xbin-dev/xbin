@@ -1657,7 +1657,10 @@ goes:
   name") that the agent answers in that chat. The agent's `schedule` tool
   does this by default (`deliver: "here"`; `"new"` and `"thread"` pick the
   other two). If that chat is gone, or its owner can no longer write there,
-  the schedule becomes `isolated` and says so in `lastStatus`.
+  the schedule becomes `isolated` and says so in `lastStatus` ("its
+  conversation is gone: now a new run per firing"); the run that firing
+  starts keeps it after its own status (`ok (its conversation is gone: …)`)
+  until the next run's turn ends.
 
 A **watcher** schedule re-drives one persistent run with a "check now" nudge;
 a round where the model doesn't call `state_changed` (or `notify_user`) is

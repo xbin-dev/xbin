@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a schedule that reported into a conversation now gone
+  keeps saying why its firings became runs of their own. Its `lastStatus`
+  said so ("its conversation is gone: now a new run per firing") only
+  until the run that firing started ended its turn, seconds later, which
+  wrote a plain `ok` over it: Automations showed the schedule moved out
+  of the chat with no reason given. That run now keeps the note after its
+  own status (`ok (its conversation is gone: …)`) until the next run's
+  turn ends (after v0.3.101).
 - agent template: a new project's coordinator gets its starter message as
   soon as task #1's dream round is over. While the round runs, the
   `starter` job looks every 30 seconds; a round that ended during one of
