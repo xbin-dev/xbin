@@ -10,6 +10,255 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-19
+
+- tiles: **every tile has an icon** (D369): a square plate whose colour says
+  what the tile is about — Automation, Money, AI and code, People,
+  Operations, Workspace, Knowledge and work — with one heavy pictogram; the
+  design system is [tile-icons.md](/docs/tile-icons.md), and
+  [tile-icon-brief.md](/docs/tile-icon-brief.md) is the brief a building
+  agent hands the sub-agent that draws one. Every `/components` row carries
+  `iconImage` (the tile's own icon, or the fallback xbind draws from its
+  title: a grey plate with one capital) and `iconOwn`; `GET /tile-icon`
+  answers 200 for every tile you can list.
+- tiles: **a tile's icon is a file at its root**, `icon.svg` (preferred) or
+  `icon.png` (square 256–1024 px, 512 recommended, ≤ 1 MiB) (D368). xbind
+  draws the SVG in a WebAssembly sandbox (no fonts; nothing outside the file
+  loads) and serves PNGs it encoded itself ([elements.md](/docs/elements.md)
+  §Tile icon).
+- API: `GET /api/xbin/tile-icon?tile=&size=[&ground=][&v=]` and `GET
+  /api/xbin/tile-icon/check?tile=`; `/components` rows gain `iconImage`;
+  `/tile-status` gains `icon` ([protocol/tiles.md](/docs/protocol/tiles.md)
+  §Tile icons).
+- icons: `/tile-icon/check` adds profile, design findings, plate, coverage,
+  the nearest neighbours and the fallback; `/tile-status`'s `icon` adds
+  `design`. Design findings never refuse an icon. `bx icon` prints them,
+  writes `look-16.png` into `--look`, and exits 3 on design findings.
+- bx: `bx icon [<tile>] [--out f.png]` says what xbind makes of a tile's
+  icon and exits 1 without a usable one.
+- builtin tiles: every builtin tile, template (except the starter), scaffold
+  tile and example ships an `icon.svg`; `bx builtin updates` offers them.
+- agents: a session on a tile without an icon of its own is told so when it
+  starts; `AGENTS.md`, the starter, xbin Agent and the workspace agent's
+  new-tile briefs say a sub-agent draws the icon.
+- agents: the icon rule now says to start with the icon, before building (a
+  sub-agent draws while the agent works; without one the agent draws it
+  first), so a turn that runs out of steps still leaves a tile with its
+  icon; `bx builtin update` brings the new words to a workspace's
+  `AGENTS.md`.
+- tile icons: the brief a sub-agent draws from says when an icon is finished
+  — look at the 16 px picture once, stop after two redraws (on a real model
+  the sub-agent had redrawn a clean icon ten times).
+- web: `/vendor/bx-tile-icon.js` — `<bx-tile-icon tile size label>` draws a
+  tile's icon (a grey square while it loads, your glyph as its child where
+  the row has no `iconImage`); `feedTileIcons(rows)` hands it your page's
+  listing ([frontend-kit.md](/docs/frontend-kit.md) §A tile's icon). Every
+  place the workspace names a tile shows its icon left of the name; `bx
+  builtin update` brings the shell's and the scaffold's part.
+- agent sessions: **the Agent tab scrolls back to the first message**
+  (D371). A session's whole event log is kept on disk as it goes, beside its
+  history entry (`<id>.events/`) and under the history's rules; pages older
+  than the in-memory ring (`GET /term/sessions/<id>/events?before=`, `GET
+  /agent/history/<id>/events?before=`) come from it for whoever may read
+  that entry. Pages gain `truncatedBy` (ring, cap, reader, disk) and a gap
+  event `{from,to}` where the disk fell behind. The ring counts an event as
+  its data + 256 B within 8 MiB (at most 40,000 events), not 5,000 events. A
+  slow older page draws a grey loading row and lands without moving the
+  view; "Diagnose" sits at the end of the tab's status row.
+- Agent tab: a session's log paged back past what the 64 MiB cap removed
+  says why nothing is above (`truncatedBy: "cap"`).
+- tile agents: **several waiting requests are one approval** (D372) in the
+  Agent tab and the dock — all ticked except a warned one, one Allow under
+  the misclick guard, a shared "Always allow", Deny for what was seen. An
+  "Always allow" answers every waiting request of the session it covers
+  (same kind and title; never a plan approval or an option that raises the
+  mode), each logged `permission.resolved` by `"auto"` with the new `rule`;
+  `GET /term/sessions/<id>` lists each waiting request's `meta`. xbin Agent
+  asks a step's writing calls at once.
+- xbin Agent: **"Always allow" covers what it says.** A command is allowed
+  only as written (a different one asks again; a command shown clipped or on
+  several lines offers no "always"); edits are allowed as "every edit",
+  declared with the request (`_meta.permission.rule: "kind"`, honoured for
+  edit, delete and move only), so that always also answers the edits waiting
+  beside it. A session kept from before asks again for commands.
+- agents: a model's tool call written as text is no longer shown as its
+  answer: the agent asks the model once to make the call, says so in the
+  transcript, and ends the turn in words if it happens twice.
+- workspace agent: **several calls at once are one approval** (D378) in the
+  dock and on `/xbin/agent` — a line each in xbind's words, all ticked
+  except a warned one and one whose body is longer than a line (held until
+  you open it), one Allow for exactly what is ticked, a line's own Deny,
+  "Always, this exact action" and "Always, every change to ‹tile›" as the
+  sheet has them. Calls asked after the conversation read the web join under
+  the sheet's warning, each marked.
+- delegation: **a standing approval allows what it covers that waits**
+  (D378). "Always, this exact action / this tool / every change to this
+  tile" allows every waiting request of the same agent it covers — the
+  gate's own rule, never a binary body, another agent's or another kind; one
+  asked after the conversation read the web only when the decision was made
+  on such a request. Each becomes a once-ticket with `under:
+  "approval:<id>"`; the approve answer lists `swept`; a request filed under
+  an approval that covers it is filed allowed (not one that read the web).
+  Log class `decision:covered`
+  ([protocol/delegation.md](/docs/protocol/delegation.md)).
+- delegation: **taking an approval back takes back what it allowed unused**:
+  its tickets are voided (`DELETE /delegate/approvals/<id>` answers `200
+  {voided}`, `204` when none; log class `decision:voided`), a ticket never
+  outlives an hour approval, the same approval given again keeps its id, and
+  a ticket is honoured only while its approval stands (refused with reason
+  `voided` otherwise).
+- workspace agent: **Diagnose context's Why and Summarise work on its
+  conversations** (D365). An analysis's model calls run under the
+  conversation's agent session (they were refused, `403 xbin_llm_policy`,
+  since v0.3.99), on its model alone; a held session or a switched-off agent
+  starts none, in words; a refusal of the LLM connector ends it with the
+  connector's reason and to start it again
+  ([protocol/trace.md](/docs/protocol/trace.md)).
+- workspace agent: its per-call block (This session, Notebook) now ends each
+  model request instead of sitting inside its system prompt: within a turn
+  every call reads the rest of its prompt from the provider's cache (on the
+  first real conversation looked at: about 16,000 fewer uncached tokens a
+  call).
+- Diagnose context: **the prompt cache is drawn over every call** (D366) —
+  the part read from the provider's cache muted under a line, new input in
+  full colour above it, a cache miss in caution stripes and a cache break
+  where the prompt changed, each with a mark that selects it and its numbers
+  in words; the head shows new input and missed tokens; the Request view's
+  Tokens and Parts say where the cache ends. New detector `cache-miss`;
+  `cache-collapse` now fires on a break only.
+- Diagnose context: **the token axis zooms** — Height − + Fit, Shift+wheel,
+  Shift+↑/↓, `h`, a drag on the axis; a tall stack pans. On a phone the
+  panes' split drags.
+- Diagnose context: "Ask why" shows the element it is about (a message, the
+  reasoning, a tool call and its result, a part's range), in the form and
+  beside the answer; a failed analysis says why once, with Ask again.
+- trace: new detector `cache-break-repeat` — a part that broke the prompt
+  cache on two or more calls of one conversation, with the tokens sent again
+  and their share of the conversation's input (warn from 10%, bad from 30%);
+  the synthetic source can plant it by name (`cacheChurn`,
+  `EXTRA_SCENARIOS`) (D373).
+- trace: the prompt cache's verdicts read a request in the order its
+  provider does (`/vendor/trace/model/order.js`: system prompt, tools,
+  conversation, whatever the body's order; `attribute()` gains `mask`,
+  `order`, `pos`, `cachedCount`), and the provider's count bounds them:
+  "could have been cached" is never below cached, and a change the provider
+  read past is no break.
+- agent trace: an analysis's "used" is final when it ends, the same live and
+  in the copy kept with the session
+  ([protocol/trace.md](/docs/protocol/trace.md)).
+- **Show Pretty** (D364): a button on every block that shows a prompt, a
+  tool description, a tool call or raw JSON — the debugger (an open part,
+  Prompts, Wire, Response, Attempts, each side of a diff), the Agent tab
+  (tool cards, approval sheets, briefs, scheduled prompts), the agent
+  template and the workspace agent (system prompt, skills, class addenda,
+  goals, tasks, MCP Test). It opens a pop-up that lays the value out for
+  reading: strings as rendered markdown, JSON inside a string unpacked,
+  messages by role, tool parameters as a table; Pretty/Raw, copy.
+- security: in agent and model text, a markdown link whose scheme hid a tab
+  or newline (`<java⇥script:…>`) is no longer live, and a link is live only
+  with no scheme or on `http`, `https` or `mailto` — a `tel:`, `file:` or
+  app-scheme link is now drawn as its text.
+- security: someone viewing as a person no longer reads the history of a
+  session whose home was kept encrypted for that person (403, as a live one
+  already was).
+- tiles: a restore of a deleted tile no longer fails with "its place is
+  taken", and a partitioned tile no longer comes back held invalid, when
+  provisioning or a rescan ran beside its delete or restore; a boot after an
+  interrupted delete no longer changes a partitioned tile's mode. (A tile's
+  backup still restores, with its file-backed data, into a workspace where
+  the tile doesn't exist.)
+- git imports: a failed attach is fully taken back before it shows as
+  failed, so attaching again at once is safe.
+- agent sessions: a session ended while xbin Agent's program is still being
+  built goes at once (it waited for the build, then 5 s); a session whose
+  process ended before its coding agent was started goes at once instead of
+  after 5 s, and its last status (`why`) now quotes what the process wrote
+  (D370).
+- automations: a job's time limit now ends a coding agent that takes no
+  cancel at all (the cancel went first and the wait for the kill started
+  only once it returned).
+- agent template: cancelling a subagent answers once it has stopped, so
+  writing to the path it held works right away; a hosted conversation whose
+  audience changes quickly is no longer paused again for a member who has
+  already left; a coding agent's question that arrives during a backend
+  handoff no longer ends its turn with "send it again"; Compact no longer
+  answers "queued" for a compaction that has already happened; a live trace
+  read includes the turn's last call.
+- agent template: `bash_kill` no longer says a command it has just killed is
+  still running on a busy machine (it waits for the killed command's end);
+  cancelling a task right after creating it cancels its conversation instead
+  of leaving it idle.
+- agent template: the scope panel keeps the keyboard focus where you put it;
+  a background redraw no longer pulls it back to the row you last clicked,
+  so Space ticks the row you see.
+- turn hold: a save made as a coding agent's turn ends now reloads and
+  rebuilds its tile once even when another tile is saved at the same moment
+  (it happened twice); the admin console's "last change" is each tile's own
+  time.
+- welcome: the showcase keeps its tempo on a busy machine — each scene lasts
+  what "Start the N-second showcase" counts, the typing at its composed
+  speed.
+- welcome: with reduced motion the showcase's stills don't move — no message
+  fades in, no row slides in, no menu pops on Next (a jump to a step lands
+  in place too).
+- core elements: a tile's agent note no longer reads the session list again
+  when a status says what it already knows
+  ([elements.md](/docs/elements.md)).
+- sandboxcontract: `Caller.Gone` counts a killed process its sandbox's init
+  hasn't reaped yet as gone, so a manager whose sandboxes reap late, or
+  never, no longer fails `run/timeout` and `execs/signal-delete`.
+- proxy: every 5xx xbind answers itself for a tile's backend is logged with
+  its cause (a failed build, a start that never became healthy, a partition
+  stopped while starting, a transport error) and whether the backend's
+  generation had been replaced.
+- iOS app: every place the app names a tile shows its icon (D369) — Home's
+  rows, card bars (a switched-off card's dimmed), a tile's bar, the
+  switcher, the inbox's headings — square, never tinted, a grey square while
+  it loads.
+- iOS app: several waiting requests of a tile agent's session are one
+  approval (D372), in the web's words; a request a rule answered reads
+  "allowed by your ‘Always allow’ for ‘…’".
+- iOS app: several tile calls your workspace agent waits on are one approval
+  from the dock's Review… — Allow N, a line's own Deny, "Always" for this
+  exact action or every change to a tile, a long body held until opened
+  (D378); requests a standing approval allowed say so, and What my agent did
+  shows the covered and voided ones.
+- iOS app: an agent session scrolls back to its first message (D371); the
+  top line says why nothing is above it (ring, cap, reader, disk); the
+  loading row is grey.
+- iOS app: Diagnose context's Why? shows the message it is about and says a
+  failure once with Ask again; the head shows new input and missed tokens
+  (D365, D366).
+- iOS app: a screen a tile's native view pushes inside the agent sheet keeps
+  its tree, so its buttons act — "Why?" on a workspace agent's answer now
+  asks and shows the answer (the Ask tap did nothing).
+- iOS app: links in agent text are live only on http, https and mailto
+  (D364).
+- iOS app, web reference renderer: an approval's settled line is two
+  separate elements instead of one line with a "·".
+- chat kit: revision 9 — `/vendor/chat/pretty.js` (`openPretty`,
+  `prettyButton`) and `pretty-model.js`; a tile's page may open it
+  ([frontend-kit.md](/docs/frontend-kit.md) §Show Pretty). A card's first
+  row is now `.bxc-metarow` holding `.bxc-meta`.
+- chat kit: revision 10 — `/vendor/chat/permgroup.js`, `permGroupView`,
+  `ChatCtx.permGroup/where/mayAllow/settledAt`, a perm block's `byRule`;
+  `agent-armed.js` `guardCtx`.
+- chat kit: revision 10 also carries a group line's `hold` (why it can't be
+  allowed yet).
+- trace kit: revision 4 — `/vendor/trace/model/cache.js` (the cache ledger),
+  `CACHE_WORDS`, the `cache` event ([frontend-kit.md](/docs/frontend-kit.md)
+  §The prompt cache).
+- maintainers: a release builds both architectures at once, packs and
+  uploads each bundle as soon as it is ready to a draft release, and
+  publishes it after the manifest: an installer never sees a manifest
+  without its bundles. `deploy/publish-release.sh --build-only` rehearses a
+  release; `XBIN_BUILDX_BUILDER` builds the base image with a cache that
+  outlives the builder ([maintenance.md](/docs/maintenance.md)).
+- maintainers: `make prepush` runs the whole pre-push set as a graph — every
+  step once, scheduled by what it needs (quiet, its own core pair, the whole
+  machine, a build) — in 13–15 minutes instead of about 56
+  ([maintenance.md](/docs/maintenance.md) §Before a push) (D377).
+
 ## 2026-12-18
 
 - coding agents: **switch the sign-in of an open session** (D361). The
