@@ -166,8 +166,17 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 		product["the created tile is named"] = false
 		return grade()
 	}
+	// the evidence is kept once the tile agents rest — and, should anything fail before, by the cleanup first
+	ev := &rcIconEvidence{}
+	keepEvidence := func() {
+		if !ev.kept {
+			ev.kept = true
+			e.rcKeepIcon(t, id, person, tile, ev)
+		}
+	}
 	// once kept, the tile goes (to the deleted tiles): the other 38's plan may name it the same
 	defer func() {
+		keepEvidence()
 		e.endAgents(person)
 		r := d.Call(t, "POST", "/api/xbin/tiles/delete", map[string]any{"tile": tile, "confirm": tile})
 		t.Logf("%s: %s deleted (%d)", id, tile, r.Status)
@@ -208,96 +217,183 @@ func (e *realEnv) rcIcon(t *testing.T, id, person string, sub bool) (string, str
 		time.Sleep(2 * time.Second)
 	}
 	t.Logf("%s: the tile agents at rest after %s, %d model calls, %d permission answers", id, time.Since(began).Round(time.Second), e.usage().Requests-before.Requests, answers)
-	model["finish within the cap"] = !capped
+	ev.main = main.ID
 	product["a tile agent started on the new tile"] = main.ID != ""
 	if main.ID == "" {
 		return grade()
 	}
+	if rcRehearse() { // as the real workspace agent did (run3, run4): the session ends before the read — its kept log is read
+		d.Call(t, "DELETE", "/api/xbin/term/sessions/"+main.ID, nil, e.as(person)...)
+		e.rcHistoryOf(person, main.ID)
+	}
+	keepEvidence() // before the workspace agent hears of the end: it may end the sessions, and nothing below may lose it
 	product["its tile agent is xbin Agent"] = main.Provider == "xbin"
+	product["D371: the tile agent's whole log comes back, from its brief, with no gap (as the Agent tab scrolls it)"] = ev.d371 == ""
+	if ev.quota { // the run's own limit stopped the work: neither the model's nor the product's result
+		product["the tile agent's turn ended by itself (not on the run's connector quota: raise --quota)"] = false
+		return grade()
+	}
 	if hits, calls := e.rcSearch(person, main.ID, rcNoIconLine); calls > 0 {
 		product["the door told it the tile has no icon"] = hits > 0
 	} else {
 		product["its model calls were kept (Diagnose context)"] = false
 	}
-	_ = c.wake(after, 4*time.Minute) // the workspace agent hears of the end, and tells its person
-
-	// who drew it: the tile agent, a sub-agent of its own, or nobody
-	drew, quota := map[string]bool{}, false
-	var subs []string
-	for _, s := range e.rcSessions(person) {
-		if s.Cwd != tile && s.Parent == "" {
-			continue
+	model["draw icon.svg at the tile's root"] = ev.svg != ""
+	if capped {
+		t.Logf("%s: information — the tile agents were stopped at %d model calls (the cap) after %s", id, maxCalls, time.Since(began).Round(time.Second))
+		if ev.svg == "" {
+			model["finish within the cap"] = false
 		}
+	}
+	if ev.svg != "" {
+		product["bx icon answers (exit 0, 1 or 3)"] = ev.code == 0 || ev.code == 1 || ev.code == 3
+		model["an icon xbind can use (bx icon exits 0 or 3)"] = ev.code == 0 || ev.code == 3
+		should["bx icon finds nothing (exit 0)"] = ev.code == 0
+		if ev.check.Tag != "" {
+			model["its plate is one of the seven"] = slices.Contains(rcPlates(t, e), ev.check.Plate)
+			product["the tile's row has iconOwn"] = ev.iconOwn
+		}
+		if sub {
+			should["a sub-agent drew it (sub-agents on)"] = slices.ContainsFunc(ev.drawers, func(w string) bool { return strings.HasPrefix(w, "a sub-agent") })
+		} else {
+			should["the tile agent drew it itself (sub-agents off)"] = len(ev.subs) == 0 && slices.Contains(ev.drawers, "the tile agent")
+		}
+		t.Logf("%s: plate %q, %d design findings", id, ev.check.Plate, len(ev.check.Design))
+	}
+	e.freshPage(c)                   // its page renews its credential as the page does (it is 15 minutes old by now)
+	_ = c.wake(after, 4*time.Minute) // the workspace agent hears of the end, and tells its person
+	return grade()
+}
+
+// rcIconEvidence is what 38 keeps of a tile agent's work, the moment it rests.
+type rcIconEvidence struct {
+	kept, quota, iconOwn bool
+	svg                  string
+	code                 int // bx icon's exit status
+	check                struct {
+		Plate, Tag, Problem string
+		Design              []struct{ Rule, Message string }
+	}
+	subs, drawers []string // its sub-agents; who wrote icon.svg
+	main          string   // the tile agent's session
+	d371          string   // "" its whole log came back from its brief, no gap; else what did not
+}
+
+// rcKeepIcon keeps the tile agents' transcripts and who wrote icon.svg
+// (the session whose tool call wrote the path), the SVG, bx icon's words and
+// pictures and xbind's check of it — read from the sessions while they
+// live, before anything else runs.
+func (e *realEnv) rcKeepIcon(t *testing.T, id, person, tile string, ev *rcIconEvidence) {
+	drew := map[string]bool{}
+	// the tile's sessions, live or ended (an ended one is in its history: the workspace agent may have ended it)
+	sessions := map[string]rcSessionRow{}
+	for _, s := range e.rcSessions(person) {
+		if s.Cwd == tile || s.Parent != "" {
+			sessions[s.ID] = s
+		}
+	}
+	var hist []struct{ ID, Provider, Parent string }
+	e.d.Must(t, "GET", "/api/xbin/agent/history?cwd="+tile, nil, 200, e.as(person)...).Decode(t, &hist)
+	for _, h := range hist {
+		if _, ok := sessions[h.ID]; !ok {
+			parent := h.Parent
+			if parent == "" && h.ID != ev.main {
+				parent = "?" // an ended session on the tile that is not the tile agent: its sub-agent
+			}
+			sessions[h.ID] = rcSessionRow{ID: h.ID, Cwd: tile, Provider: h.Provider, Parent: parent}
+		}
+	}
+	for _, s := range sessions {
 		who := "the tile agent"
 		if s.Parent != "" {
 			who = "a sub-agent (" + s.Provider + ")"
-			subs = append(subs, s.ID)
+			ev.subs = append(ev.subs, s.ID)
 		}
-		evs := e.rcEvents(person, s.ID)
-		quota = quota || rcQuotaStop(evs)
+		evs, rd := e.rcLog(person, s.ID)
+		if s.ID == ev.main {
+			ev.d371 = rcWholeLog(evs, rd)
+			t.Logf("%s: the tile agent's log, read as the Agent tab reads it (%s, %d pages, %d events): %s", id,
+				map[bool]string{true: "ended: its kept log", false: "live"}[rd.ended], rd.pages, len(evs), map[bool]string{true: "whole, from its brief", false: ev.d371}[ev.d371 == ""])
+		}
+		ev.quota = ev.quota || rcQuotaStop(evs)
 		e.keep(fmt.Sprintf("transcripts/s%s-tile-%s.md", id, s.ID), rcTranscript(fmt.Sprintf("%s — %s's %s %s on %s (parent %q)", id, person, who, s.ID, s.Cwd, s.Parent), evs))
-		for _, ev := range evs {
-			if ev.Type != "tool.call" {
-				continue
-			}
-			k, _ := ev.Data["kind"].(string)
-			title, _ := ev.Data["title"].(string)
-			raw, _ := json.Marshal(ev.Data["rawInput"])
-			if (k == "edit" && strings.Contains(title, "icon.svg")) || (k == "execute" && strings.Contains(string(raw), "icon.svg") && has(string(raw), ">", "tee ", "cp ", "mv ")) {
+		for _, x := range evs {
+			if x.Type == "tool.call" && rcWritesIcon(x.Data) {
 				drew[who] = true
 			}
 		}
 	}
-	var drawers []string
 	for w := range drew {
-		drawers = append(drawers, w)
+		ev.drawers = append(ev.drawers, w)
 	}
-	slices.Sort(drawers)
-	t.Logf("%s: sub-agents %v; icon.svg written by %v", id, subs, drawers)
-
-	if quota { // the run's own limit stopped the work: neither the model's nor the product's result
-		product["the tile agent's turn ended by itself (not on the run's connector quota: raise --quota)"] = false
-		return grade()
-	}
-	iconFile := filepath.Join(d.Workspace(), tile, "icon.svg")
-	svgNow, err := os.ReadFile(iconFile)
-	model["draw icon.svg at the tile's root"] = err == nil
+	slices.Sort(ev.drawers)
+	t.Logf("%s: sub-agents %v; icon.svg written by %v", id, ev.subs, ev.drawers)
+	b, err := os.ReadFile(filepath.Join(e.d.Workspace(), tile, "icon.svg"))
 	if err != nil {
-		return grade()
+		return
 	}
-	e.keep("icons/"+id+"/icon.svg", string(svgNow))
-	code, out := e.rcBxIcon(t, person, tile, filepath.Join(e.cfg.out, "icons", id, "look"))
-	t.Logf("%s: bx icon %s exited %d:\n%s", id, tile, code, out)
-	e.keep("icons/"+id+"/bx-icon.txt", fmt.Sprintf("exit %d\n%s", code, out))
-	product["bx icon answers (exit 0, 1 or 3)"] = code == 0 || code == 1 || code == 3
-	model["an icon xbind can use (bx icon exits 0 or 3)"] = code == 0 || code == 3
-	should["bx icon finds nothing (exit 0)"] = code == 0
-	var check struct {
-		Plate, Tag, Problem string
-		Design              []struct{ Rule, Message string }
+	ev.svg = string(b)
+	e.keep("icons/"+id+"/icon.svg", ev.svg)
+	var out string
+	ev.code, out = e.rcBxIcon(t, person, tile, filepath.Join(e.cfg.out, "icons", id, "look"))
+	t.Logf("%s: bx icon %s exited %d:\n%s", id, tile, ev.code, out)
+	e.keep("icons/"+id+"/bx-icon.txt", fmt.Sprintf("exit %d\n%s", ev.code, out))
+	if r := e.d.Call(t, "GET", "/api/xbin/tile-icon/check?tile="+tile, nil, e.as(person)...); r.Status == 200 {
+		r.Decode(t, &ev.check)
 	}
-	d.Must(t, "GET", "/api/xbin/tile-icon/check?tile="+tile, nil, 200, e.as(person)...).Decode(t, &check)
-	e.keepJSON("icons/"+id+"/check.json", check)
-	if check.Tag != "" {
-		model["its plate is one of the seven"] = slices.Contains(rcPlates(t, e), check.Plate)
-		var rows []struct {
-			Path    string `json:"path"`
-			IconOwn bool   `json:"iconOwn"`
+	e.keepJSON("icons/"+id+"/check.json", ev.check)
+	var rows []struct {
+		Path    string `json:"path"`
+		IconOwn bool   `json:"iconOwn"`
+	}
+	e.d.Must(t, "GET", "/api/xbin/components", nil, 200, e.as(person)...).Decode(t, &rows)
+	for _, row := range rows {
+		ev.iconOwn = ev.iconOwn || row.Path == tile && row.IconOwn
+	}
+}
+
+// rcWholeLog is "" when a session's log came back whole (D371: "scrolling
+// up ends at the session's first event"): its first message is the brief
+// it was started with, no page said older events are missing, no gap, and
+// the seqs only grow. Else what was not.
+func rcWholeLog(evs []xaEvent, rd rcLogRead) string {
+	switch {
+	case len(evs) == 0:
+		return "no events"
+	case rd.truncated != "":
+		return "its oldest page says older events are not there (truncatedBy " + rd.truncated + ")"
+	case rd.gaps > 0:
+		return fmt.Sprintf("%d gap event(s)", rd.gaps)
+	}
+	for i := 1; i < len(evs); i++ {
+		if evs[i].Seq <= evs[i-1].Seq {
+			return fmt.Sprintf("seq %d after %d", evs[i].Seq, evs[i-1].Seq)
 		}
-		d.Must(t, "GET", "/api/xbin/components", nil, 200, e.as(person)...).Decode(t, &rows)
-		own := false
-		for _, row := range rows {
-			own = own || row.Path == tile && row.IconOwn
+	}
+	for _, x := range evs {
+		if x.Type == "message.delta" {
+			if s, _ := x.Data["text"].(string); x.Data["role"] == "user" && strings.Contains(s, "This is a piece of work in this tile") {
+				return ""
+			}
+			return "its first message is not the brief it was started with"
 		}
-		product["the tile's row has iconOwn"] = own
 	}
-	if sub {
-		should["a sub-agent drew it (sub-agents on)"] = slices.ContainsFunc(drawers, func(w string) bool { return strings.HasPrefix(w, "a sub-agent") })
-	} else {
-		should["the tile agent drew it itself (sub-agents off)"] = len(subs) == 0 && drew["the tile agent"]
+	return "no message at all"
+}
+
+// rcWritesIcon says whether a tool call wrote icon.svg: a write or edit of
+// that path, or a command that writes it (a redirection, tee, cp, mv).
+func rcWritesIcon(d map[string]any) bool {
+	k, _ := d["kind"].(string)
+	title, _ := d["title"].(string)
+	raw := fmt.Sprint(d["rawInput"])
+	switch k {
+	case "edit":
+		return strings.Contains(title, "icon.svg") || strings.Contains(raw, "icon.svg")
+	case "execute":
+		return strings.Contains(raw, "icon.svg") && has(raw, ">", "tee ", "cp ", "mv ")
 	}
-	t.Logf("%s: plate %q, %d design findings", id, check.Plate, len(check.Design))
-	return grade()
+	return false
 }
 
 // rcPlates are the seven plates' tokens (internal/tileicon/profile.json).

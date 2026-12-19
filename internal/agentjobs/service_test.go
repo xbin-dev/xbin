@@ -502,6 +502,35 @@ func TestTimeLimitKills(t *testing.T) {
 	}
 }
 
+// The time limit holds against an agent that takes no cancel at all: one
+// whose cancel never returns (it reads nothing, so the send blocks) is
+// ended CancelWait after the limit all the same. The order is forced: the
+// clock moves only once the cancel is inside the agent and stuck there.
+func TestTimeLimitKillsThroughABlockedCancel(t *testing.T) {
+	r := newRig(t)
+	entered, stuck := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(stuck) })
+	r.ses.onCancel = func(string) { close(entered); <-stuck }
+	two := 120
+	v := r.create("alice", "apps/cal", "Long", "0 9 * * *", "go", StateOn)
+	if _, err := r.s.Update("alice", v.ID, Edit{Limit: &two}); err != nil {
+		t.Fatal(err)
+	}
+	r.advance(time.Hour)
+	id := r.ses.opened()[0]
+	r.clk.Advance(2 * time.Hour)
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the limit sent no cancel")
+	}
+	r.clk.Advance(30 * time.Second)
+	run := r.finished("alice", v.ID, OutcomeStopped)
+	if run.Reason != "it reached its time limit of 2 hours" || !r.ses.get(id).killed {
+		t.Fatalf("the run %+v", run)
+	}
+}
+
 // covers D346 — failures: a turn that errs (its reason), a session that
 // ends mid-turn, a session that can't open, one that takes no prompt.
 func TestRunFails(t *testing.T) {

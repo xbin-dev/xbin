@@ -204,3 +204,36 @@ func TestPumpsBackToBack(t *testing.T) {
 		t.Fatalf("after the runs took their starts: %d delivered", n)
 	}
 }
+
+// A task cancelled once its start is in its run's inbox but before the run
+// took it — its pass not come yet, as on a loaded machine — has its run
+// cancelled, as when the turn had begun (the gate's park). Before, the
+// start was dropped and the run left idle as if nothing had been asked.
+// The engine is stopped first, so no pass of the run can come between.
+func TestCancelBeforeTheStartIsTaken(t *testing.T) {
+	fx := newProjFix(t)
+	p := heldProject(t, fx, 1)
+	_, runID := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "task 1"})
+	waitStatus(t, fx.ag.db, runID, statusSleep)                    // parked by the gate, its start in the inbox
+	fx.newTask(t, asAlice, p.ID, map[string]any{"text": "task 2"}) // queued behind it: one slot
+	if startDelivered(fx, p.ID, 2) {
+		t.Fatal("task 2 started with task 1 holding the one slot")
+	}
+	drainEngine(t, fx.ag.eng)
+	if _, err := fx.ag.db.q.Exec(`UPDATE runs SET status=?, pending='', wake_at=0 WHERE id=?`, statusIdle, runID); err != nil {
+		t.Fatal(err) // as before its pass took the start
+	}
+	if len(fx.ag.db.undelivered(runID)) == 0 {
+		t.Fatal("no start waiting in the inbox")
+	}
+	pr, _ := fx.ag.db.getProject(p.ID)
+	k, _ := fx.ag.db.taskByN(p.ID, 1)
+	if err := fx.ag.cancelTask(pr, k, who{kind: whoUser, user: "alice"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if st, n := statusOf(fx.ag.db, runID), len(fx.ag.db.undelivered(runID)); st != statusCanceled || n != 0 {
+		t.Fatalf("the run after the cancel: %s, %d rows waiting", st, n)
+	}
+	// its turn's end as a stop's: the slot it held goes to the next task
+	waitFor(t, "task 2's start, in the freed slot", func() bool { return startDelivered(fx, p.ID, 2) })
+}

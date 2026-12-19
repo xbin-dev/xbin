@@ -212,9 +212,13 @@ func (s *Service) watch(id, runID, sid string, limitT Timer, limit time.Duration
 			ended = true // the last events are read once more above
 		case <-limitT.C():
 			byLimit = true
-			_ = ses.AgentCancel(sid)
+			// the kill's wait is set before the cancel is sent, and the
+			// cancel goes on its own: the wait counts from when the limit
+			// was reached, and an agent that takes no cancel (it reads
+			// nothing: the send blocks) is ended all the same
 			killT = s.clock.NewTimer(s.cfg.CancelWait)
 			killC = killT.C()
+			go func() { _ = ses.AgentCancel(sid) }()
 		case <-killC:
 			ses.Kill(sid)
 			killC = nil

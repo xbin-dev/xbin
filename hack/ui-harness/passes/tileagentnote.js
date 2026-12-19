@@ -16,7 +16,9 @@
 //   (d) a permission: "needs your answer", Answer — which opens the tile
 //       window on that session, and the strip hides while it shows it; the
 //       answer finishes the turn there, and the strip has nothing to say
-//       once the window closes;
+//       once the window closes; nothing is asked while nothing works — the
+//       turn's end said by xbind's status after a listing said it (a busy
+//       machine's order, forced: the pass holds the status back) included;
 //   (e) two sessions: the one that needs the person first, "2 agents"; a
 //       failed turn ("failed") outranks one that works; a session waiting
 //       for a sign-in says "needs you to sign in", Sign in;
@@ -49,6 +51,17 @@ async function tileAgentNote(browser) {
   // the scripted agent is a host path (XBIN_AGENT_FAKE), which a tile's sandbox can't run (as agentTab)
   if (process.env.HARNESS_ISOLATE === '1') { skip('the scripted agent (XBIN_AGENT_FAKE, a host path) can\'t start inside a tile\'s sandbox under HARNESS_ISOLATE=1: run it unisolated'); return done(); }
   const { ctx, page } = await login(browser, 'admin', 'admin', VIEW);
+  // the events socket, through the pass: (d) holds a session's `term` status events back while holdFor names it
+  const heldEv = [];
+  let holdFor = null;
+  await page.routeWebSocket(/\/ws\/events$/, (ws) => {
+    const server = ws.connectToServer();
+    server.onMessage((m) => {
+      let d = null;
+      try { const e = JSON.parse(m); if (e?.type === 'term' && e.data?.op === 'status') d = e.data; } catch { /* not ours */ }
+      if (holdFor && d?.id === holdFor) heldEv.push({ ws, m, d }); else ws.send(m);
+    });
+  });
   const req = ctx.request;
   const api = {
     get: async (p) => (await req.get(`${URL}/api/xbin${p}`)).json().catch(() => null),
@@ -198,12 +211,28 @@ async function tileAgentNote(browser) {
     await waitFor(page, (t, p) => t.frameFor(p)?.testApi().agentNote.shown === false, TILE, { label: 'the strip hides while the window shows it' });
     check(!(await geom()).note, 'the strip hides while the window shows that session');
     const pid = (await api.get(`/term/sessions/${enc(s1)}`))?.permissions?.[0]?.pid;
+    // The order a busy machine gave once, forced: the turn's end reaches the note by a listing first — the change's
+    // other op asks for one at once (the agent's own title is a rename; here the pass's), xbind's status after a
+    // burst's 40 ms — and that status comes when nothing is out. The note asked again for what it held (1 in 5 s).
+    holdFor = s1;
     check((await api.post(`/term/sessions/${enc(s1)}/permissions/${enc(pid)}`, { decision: 'allow_once' })).status === 200, `the permission is answered (${pid})`);
     await until(async () => (await statusOf(s1)) === 'idle', 'the turn ends');
-    await waitFor(page, (t, a) => { const n = t.frameFor(a.tile)?.testApi().agentNote; return !!n && !n.asking && n.sessions.find((x) => x.id === a.id)?.status === 'idle'; }, { tile: TILE, id: s1 }, { label: 'the note heard the turn end' });
+    await until(async () => heldEv.some((x) => x.d.status === 'idle'), 'xbind says the turn ended (held back)');
+    await api.patch(`/term/sessions/${enc(s1)}`, { name: 'perm' }); // a `term` op: the note lists again
+    const toldIdle = (label) => waitFor(page, (t, a) => { const n = t.frameFor(a.tile)?.testApi().agentNote; return !!n && !n.asking && n.sessions.find((x) => x.id === a.id)?.status === 'idle'; }, { tile: TILE, id: s1 }, { label });
+    await toldIdle('a listing told the note the turn ended');
     await fr(page, TILE, (f) => f.closeTerminal());
-    const idlePolls = await polls(5000);
-    check(idlePolls === 0, `nothing works: nothing is asked (${idlePolls} in 5 s)`);
+    // the held statuses as they came: those before the last (a stale one is listed again: the note's to ask), then,
+    // nothing out, the last — the turn's end the note holds — inside the window
+    holdFor = null;
+    const late = heldEv.splice(0), last = late.at(-1);
+    for (const x of late.slice(0, -1)) x.ws.send(x.m);
+    if (late.length > 1) await toldIdle('the note settled after the statuses before the last');
+    const counting = polls(5000);
+    last.ws.send(last.m);
+    const idlePolls = await counting;
+    check(last.d.status === 'idle' && idlePolls === 0,
+      `nothing works: nothing is asked — xbind's status of the turn's end, after a listing said it, included (${idlePolls} in 5 s; held ${late.map((x) => x.d.status).join(', ')})`);
     const n4 = await note();
     check(!n4.shown, `the turn finished where the person watched it: nothing to say once the window closes (${JSON.stringify(n4.sessions)})`);
 

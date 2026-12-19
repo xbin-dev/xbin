@@ -454,12 +454,10 @@ statically, the parse error shows in `bx ls` / `bx doctor` /
 ## Tile icon
 
 **Every tile has an icon.** A tile is not finished without `icon.svg` at
-its root. When the tile has none, give the job to a sub-agent of your
-own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+its root. When the tile has none, start with it, before you build: give the job to a sub-agent of your own, which draws while you work — hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
 one line on what the tile does. Then check its work with `bx icon <tile>`
 until it exits 0, and look at the picture it writes (`look-16.png`). If
-your harness has no sub-agents, say so and do the brief yourself as a
-separate, focused step.
+your harness has no sub-agents, say so and do the brief yourself as a separate, focused step, first.
 
 What to draw — the plates and what they mean, the grid, the weights, what
 never goes in — is the design system, [tile-icons.md](/docs/tile-icons.md)
@@ -890,9 +888,10 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   state and the button stay. Two frames of one tile say the same. It reads
   `GET /api/xbin/term/sessions?cwd=<tile>&compact=1` (the viewer's own
   sessions) when the frame mounts on a tile that has one and on the
-  directory's `term` events, takes the state from `term` op `status`
-  ([protocol/events.md](/docs/protocol/events.md)), and asks again for the
-  last line every few seconds while a session works and the frame is on
+  directory's `term` events (a `status` that says what it holds already,
+  read by a listing after the change: not), takes the state from `term` op
+  `status` ([protocol/events.md](/docs/protocol/events.md)), and asks again
+  for the last line every few seconds while a session works and the frame is on
   screen — never while the browser tab is hidden. A live region
   (`role="status"`), there while empty.
 - **Loading bar** (D301): until the iframe's document fires `load` — its

@@ -739,6 +739,7 @@ struct NativeTileScreen: View {
             }
         }
         .navigationTitle(Text(verbatim: runtime?.title ?? tile.title))
+        .tileBarTitle(workspace, tile.path, runtime?.title ?? tile.title)
         .toolbar {
             // The tile's ⋯ — unless, on a phone, the tile's first screen has a ⋯ of its own and took these items into
             // it: two side by side, beside the way back, the switcher, the screen's own button and the workspace

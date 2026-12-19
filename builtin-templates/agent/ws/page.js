@@ -264,7 +264,15 @@ const scopeAct = {
   close: () => closePop(),
   key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } },
   treeKey: (e) => treeKey(e),
+  treeFocus: (e) => treeFocus(e),
 };
+// The focus moved in the tree — the person's click, Tab, the arrows: that row is the one a redraw keeps it on (paint:
+// a redraw may draw another row in the focused element); on a control in it (a reason's button), none. A redraw once
+// drew the focus back onto the row last clicked or ticked, and the keys acted there.
+function treeFocus(e) {
+  const it = e.target.closest('[role=treeitem]');
+  S.scope.focus = it ? it.dataset.key : '';
+}
 // the tree's keys (the ARIA tree pattern): arrows move, right/left unfold and fold, space ticks
 function treeKey(e) {
   const items = [...e.currentTarget.querySelectorAll('[role=treeitem]')];

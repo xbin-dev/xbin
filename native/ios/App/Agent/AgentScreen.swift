@@ -92,6 +92,8 @@ final class AgentScreenModel {
     @ObservationIgnored weak var tabLink: SessionTabLink?
 
     @ObservationIgnored private var feed: AgentSessionFeed?
+    /// Several waiting requests as one approval (D372, AgentPermGroup.swift).
+    let permGroup = AgentPermGroupState()
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored let memo = MarkdownMemo()
     /// The files' diffs the review opened, parsed once (D210).
@@ -476,6 +478,19 @@ final class AgentScreenModel {
         }
     }
 
+    /// The group's answers (D372), each on the existing route, oldest first;
+    /// one that lost (answered elsewhere: 404) is skipped.
+    func answerPermissions(_ answers: [(String, PermissionAnswer)]) async {
+        guard let feed, !answers.isEmpty, !permGroup.busy else { return }
+        permGroup.busy = true
+        defer { permGroup.busy = false }
+        for (pid, a) in answers {
+            do { try await feed.client.answerPermission(feed.sessionID, pid: pid, a) } catch let e as AgentAPIError where e.isNotFound {
+            } catch { self.error = describe(error); Haptics.failed(); return }
+        }
+        Haptics.approve()
+    }
+
     /// A permission card's button (never answered for the user, D77). A
     /// plan rejected with feedback keeps the agent planning.
     func choose(_ card: PermissionCard, optionID: String, feedback: String) async {
@@ -741,9 +756,11 @@ struct AgentScreen: View {
     }
 
     /// An agent message's Why?: the compact sheet on this session, asking about it.
-    private func whyAction(_ m: AgentScreenModel) -> (@MainActor (String) -> Void)? {
+    private func whyAction(_ m: AgentScreenModel) -> (@MainActor (String, TraceAbout?) -> Void)? {
         guard let o = diagnoseOpen(m) else { return nil }
-        let set: @MainActor (String) -> Void = { ref in diagnose = TraceOpen(o.target, at: ref, view: "why", title: o.title) }
+        let set: @MainActor (String, TraceAbout?) -> Void = { ref, about in
+            diagnose = TraceOpen(o.target, at: ref, view: "why", title: o.title, about: about)
+        }
         return set
     }
 
@@ -882,7 +899,9 @@ struct AgentItemView: View {
                         onLink: { url in UIApplication.shared.open(url) }) {
                 if !msg.text.isEmpty { CopyMarkdownButton(text: copy) }
                 // the agent's message: Why? (D355) — the compact sheet asks about it
-                if msg.role == .agent, !msg.text.isEmpty { AgentWhyButton(ref: AgentWhy.ref(msg)) }
+                if msg.role == .agent, !msg.text.isEmpty {
+                    AgentWhyButton(ref: AgentWhy.ref(msg)) { TraceAbout(label: "the agent's message", text: copy()) }
+                }
             }
             .accessibilityAction(named: Text(CopyWords.label)) { let t = copy(); if !t.isEmpty { XbinPasteboard.copyMarkdown(t) } }
         case .thought(let t):
@@ -903,8 +922,16 @@ struct AgentItemView: View {
         case .plan(let p):
             PlanView(plan: AgentChat.plan(p))
         case .permission(let p):
-            ApprovalView(approval: AgentChat.approval(p)) { id, feedback in
-                Task { await model.choose(p, optionID: id, feedback: feedback) }
+            // two or more waiting: one approval where the first stands, the others' cards give way (D372)
+            let group = p.isPending ? AgentPermGroupState.lines(model.rows) : []
+            if let first = group.first, group.contains(where: { $0.pid == p.pid }) {
+                if first.pid == p.pid {
+                    AgentPermGroupCard(model: model, lines: group, agentName: model.rows.agentName ?? model.provider?.name ?? "the agent")
+                }
+            } else {
+                ApprovalView(approval: AgentChat.approval(p)) { id, feedback in
+                    Task { await model.choose(p, optionID: id, feedback: feedback) }
+                }
             }
         case .question(let q):
             QuestionView(question: AgentChat.question(q), onSubmit: { content in

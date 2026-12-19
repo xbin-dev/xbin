@@ -18,6 +18,8 @@ import Testing
         for (x, want) in pairs("tok") { #expect(TraceFormat.tok(x) == want, "tok \(String(describing: x))") }
         for (x, want) in pairs("dur") { #expect(TraceFormat.dur(x) == want, "dur \(String(describing: x))") }
         for (x, want) in pairs("usd") { #expect(TraceFormat.usd(x) == want, "usd \(String(describing: x))") }
+        for (x, want) in pairs("pct") { #expect(TraceFormat.pct(x) == want, "pct \(String(describing: x))") }
+        #expect(!pairs("pct").isEmpty)
     }
 
     @Test func truth() {

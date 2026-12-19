@@ -46,10 +46,11 @@ enum AgentWhy {
 }
 
 private struct AgentWhyKey: EnvironmentKey {
-    static let defaultValue: (@MainActor (String) -> Void)? = nil
+    static let defaultValue: (@MainActor (String, TraceAbout?) -> Void)? = nil
 }
 extension EnvironmentValues {
-    var agentWhy: (@MainActor (String) -> Void)? {
+    /// Asks Why? about a ref, with what it is about as the screen has it.
+    var agentWhy: (@MainActor (String, TraceAbout?) -> Void)? {
         get { self[AgentWhyKey.self] }
         set { self[AgentWhyKey.self] = newValue }
     }
@@ -58,10 +59,12 @@ extension EnvironmentValues {
 /// The message's Why?, beside its Copy as Markdown.
 struct AgentWhyButton: View {
     let ref: String
+    /// The message's text, read at the tap (a message still being written: what has arrived).
+    var about: (@MainActor () -> TraceAbout?)? = nil
     @Environment(\.agentWhy) private var why
     var body: some View {
         if let why {
-            Button { why(ref) } label: {
+            Button { why(ref, about?()) } label: {
                 Text(verbatim: TraceWords.why).font(.caption.weight(.semibold))
             }
             .buttonStyle(.borderless)

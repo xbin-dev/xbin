@@ -135,12 +135,10 @@ layout mode, D277) — or frame it from any other component.
 runtimes: `node`, `python`. Never overwrites existing files.
 
 **Every tile has an icon.** A tile is not finished without `icon.svg` at
-its root. When the tile has none, give the job to a sub-agent of your
-own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+its root. When the tile has none, start with it, before you build: give the job to a sub-agent of your own, which draws while you work — hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
 one line on what the tile does. Then check its work with `bx icon <tile>`
 until it exits 0, and look at the picture it writes (`look-16.png`). If
-your harness has no sub-agents, say so and do the brief yourself as a
-separate, focused step.
+your harness has no sub-agents, say so and do the brief yourself as a separate, focused step, first.
 
 Until then the shell shows a grey plate with the tile's letter. The design
 system — what each plate colour means, the grid, what never goes in — is

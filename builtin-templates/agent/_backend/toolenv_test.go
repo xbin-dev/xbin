@@ -76,6 +76,29 @@ func sideRun(t *testing.T, ag *Agent, side, name, egress string) (*Run, Config, 
 	return r, cfg, &sbxSandbox{ID: localRef, Name: name, Workdir: wd, Home: home}
 }
 
+// jobExecEnded: job's command has ended in its sandbox — asked of the
+// sandbox itself, the job table left as it is (what the tools then find
+// out for themselves).
+func jobExecEnded(t *testing.T, ag *Agent, r *Run, cfg Config, job int) bool {
+	t.Helper()
+	if j, err := ag.db.job(rootOf(r), job); err != nil || j.Exec == "" {
+		return false
+	} else if j.Ref == localRef {
+		e, err := localEnvNow()
+		if err != nil {
+			return false
+		}
+		x, _ := e.lookup(j.Exec)
+		return x != nil && x.view().State != "running"
+	}
+	j, use, _, err := ag.jobUse(context.Background(), r, cfg, map[string]any{"job": job})
+	if err != nil || use == nil || j.Exec == "" {
+		return false
+	}
+	ex, err := use.env().ExecGet(context.Background(), use.ID, j.Exec)
+	return err == nil && ex.State != "running"
+}
+
 // forSides runs f once per side, each a subtest with an agent of its own.
 func forSides(t *testing.T, f func(t *testing.T, side string)) {
 	for _, side := range toolSides {

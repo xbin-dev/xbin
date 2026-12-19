@@ -46,6 +46,14 @@ const (
 // killGrace is how long TERM gets before KILL.
 var killGrace = 3 * time.Second
 
+// killedWait bounds the wait for a KILLed command's end to show: KILL
+// can't be refused, so its end is waited for, not given TERM's grace — on a
+// loaded machine the end of a command already killed showed after the
+// grace, and bash_kill said it was still running ("KILL forces it", after
+// KILL). Past it (a process stuck in the kernel, a manager that lost it)
+// it is still named as running.
+var killedWait = 30 * time.Second
+
 // bashEnv keeps commands from waiting on a terminal nobody is at, and their
 // output free of colors and pagers; Python writes its output as it goes
 // (no TTY: it would block-buffer, and a TERM loses what is unflushed).
@@ -604,10 +612,14 @@ func (ag *Agent) stopJob(ctx context.Context, use *sbxUse, j *sbxJob, signal str
 	if err := use.env().ExecSignal(ctx, use.ID, j.Exec, sig, true); err != nil {
 		return nil, err
 	}
-	ex, err := awaitEnd(ctx, use, j.Exec, grace)
+	wait := grace
+	if sig == "KILL" {
+		wait = killedWait
+	}
+	ex, err := awaitEnd(ctx, use, j.Exec, wait)
 	if err == nil && ex.State == "running" && signal == "" {
 		if err = use.env().ExecSignal(ctx, use.ID, j.Exec, "KILL", true); err == nil {
-			ex, err = awaitEnd(ctx, use, j.Exec, grace)
+			ex, err = awaitEnd(ctx, use, j.Exec, killedWait)
 		}
 	}
 	if err == nil && ex.State != "running" {
