@@ -79,10 +79,15 @@ func (m *Manager) keepLog(s *Session) {
 	ready := make(chan struct{})
 	st.kept.ready = ready
 	st.mu.Unlock()
+	release := agent.HoldForJournal(st.log) // from now: the ring keeps every event until the journal has it
 	go func() {
 		defer close(ready)
+		if testKeepLogStart != nil {
+			testKeepLogStart(s.ID)
+		}
 		j, err := agent.StartJournal(m.keptDir(s), st.log, agent.JournalOptions{})
 		if err != nil {
+			release()
 			slog.Warn("agent session: its log is not kept", "id", s.ID, "err", err)
 		}
 		st.mu.Lock()
@@ -90,6 +95,10 @@ func (m *Manager) keepLog(s *Session) {
 		st.mu.Unlock()
 	}()
 }
+
+// testKeepLogStart, in tests: called as a kept log's start begins, off the
+// caller's path — where a slow disk holds it.
+var testKeepLogStart func(id string)
 
 // keptOf is s's kept log now (nil: none yet), and why it stopped or never
 // began.

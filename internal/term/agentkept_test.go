@@ -3,6 +3,7 @@ package term
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,7 +52,17 @@ func pagesOf(t *testing.T, page func(before uint64) (agent.Page, error)) ([]agen
 func sameEvents(t *testing.T, what string, got, want []agent.Event) {
 	t.Helper()
 	if len(got) != len(want) {
-		t.Fatalf("%s: %d events, %d logged", what, len(got), len(want))
+		seen := map[uint64]bool{}
+		for _, e := range want {
+			seen[e.Seq] = true
+		}
+		var extra []string
+		for _, e := range got {
+			if !seen[e.Seq] {
+				extra = append(extra, fmt.Sprintf("%d %s %s", e.Seq, e.Type, e.Data))
+			}
+		}
+		t.Fatalf("%s: %d events, %d logged (last logged %d); paged but not logged: %v", what, len(got), len(want), want[len(want)-1].Seq, extra)
 	}
 	for i := range got {
 		g, _ := json.Marshal(got[i])
@@ -105,7 +116,18 @@ func TestAgentKeptLog(t *testing.T) {
 		t.Fatalf("the kept log is at %s, not beside the history entry", m.keptDir(s))
 	}
 	got, oldest := pagesOf(t, func(b uint64) (agent.Page, error) { return m.AgentPageFor(keptCarol, id, b, 25) })
-	sameEvents(t, "live, its person", got, logged)
+	// the session goes on logging after the idle the test stopped at (the
+	// fake agent's command list follows its turn): what was logged is the
+	// pages' start, byte for byte, and only later events follow it
+	if len(got) < len(logged) {
+		t.Fatalf("live, its person: %d events paged, %d logged", len(got), len(logged))
+	}
+	for _, e := range got[len(logged):] {
+		if e.Seq <= logged[len(logged)-1].Seq {
+			t.Fatalf("live, its person: event %d paged after the logged ones, not after them in the log", e.Seq)
+		}
+	}
+	sameEvents(t, "live, its person", got[:len(logged)], logged)
 	if oldest.Truncated || got[0].Seq != 1 {
 		t.Fatalf("the oldest page: truncated %v (%s), from %d", oldest.Truncated, oldest.TruncatedBy, got[0].Seq)
 	}
