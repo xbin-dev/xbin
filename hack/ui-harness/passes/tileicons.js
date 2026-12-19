@@ -100,44 +100,43 @@ const scan = async (page) => {
   for (const f of page.frames()) { try { all.push(...await f.evaluate(SCAN)); } catch { /* a frame that went away */ } }
   return all;
 };
-// ROWS(): every row that holds an icon (its surface's row element), its
-// height. HIDE(on): the icons taken out (display: none) in the document and
-// every shadow root, or put back.
-const ROWS = () => {
-  const rows = [], surf = ['.item', '.card .head', '.tswitch button', '.it', 'tr', '.dhead'];
-  const walk = (root) => {
-    for (const el of root.querySelectorAll('bx-tile-icon')) {
-      for (const sel of surf) { const r = el.closest(sel); if (r) { rows.push({ key: `${sel} ${el.getAttribute('tile')}`, h: Math.round(r.getBoundingClientRect().height * 10) / 10 }); break; } }
+// KEPT(): every row that holds an icon (its surface's row element) and its
+// height, with the icons and then with them taken out (display: none, in
+// the document and every shadow root; display: none keeps the element, so
+// the same walk finds the same rows), and put back — in one task, so
+// nothing the page does meanwhile moves a row. (Measured in three calls, a
+// row of the admin console's table that the page redrew between them — a
+// backend building, on a loaded machine — "grew" 36→54 with no icon in it.)
+const KEPT = () => {
+  const surf = ['.item', '.card .head', '.tswitch button', '.it', 'tr', '.dhead'];
+  const roots = [];
+  const walk = (root) => { roots.push(root); for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot); };
+  walk(document);
+  const rows = () => {
+    const out = [];
+    for (const root of roots) {
+      for (const el of root.querySelectorAll('bx-tile-icon')) {
+        for (const sel of surf) { const r = el.closest(sel); if (r) { out.push({ key: `${sel} ${el.getAttribute('tile')}`, h: Math.round(r.getBoundingClientRect().height * 10) / 10 }); break; } }
+      }
     }
-    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot);
+    return out;
   };
-  walk(document);
-  return rows;
-};
-const HIDE = (on) => {
-  const roots = [document.head];
-  const walk = (root) => { for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { roots.push(el.shadowRoot); walk(el.shadowRoot); } };
-  walk(document);
-  for (const r of roots) {
-    const st = [...r.children].find((c) => c.matches('style[data-ti-hide]'));
-    if (on && !st) { const n = document.createElement('style'); n.dataset.tiHide = '1'; n.textContent = 'bx-tile-icon{display:none!important}'; r.appendChild(n); }
-    if (!on && st) st.remove();
-  }
+  const styles = roots.map((r) => { const n = document.createElement('style'); n.textContent = 'bx-tile-icon{display:none!important}'; return [r === document ? document.head : r, n]; });
+  const a = rows();
+  if (!a.length) return { a, b: [] };
+  for (const [r, n] of styles) r.appendChild(n);
+  const b = rows();
+  for (const [, n] of styles) n.remove();
+  return { a, b };
 };
 // heights with the icons, then without: no row grew
 async function rowsKept(page, check, where) {
   let n = 0;
   const grew = [];
   for (const f of page.frames()) {
-    let a, b;
-    try {
-      a = await f.evaluate(ROWS);
-      if (!a.length) continue;
-      await f.evaluate(HIDE, true);
-      b = await f.evaluate(ROWS); // display: none keeps the element: the same walk finds the same rows
-      await f.evaluate(HIDE, false);
-    } catch { continue; }
-    a.forEach((r, i) => { n++; if (b[i] && Math.abs(r.h - b[i].h) > 0.5) grew.push(`${r.key} ${b[i].h}→${r.h}`); });
+    let m;
+    try { m = await f.evaluate(KEPT); } catch { continue; }
+    m.a.forEach((r, i) => { n++; if (m.b[i] && Math.abs(r.h - m.b[i].h) > 0.5) grew.push(`${r.key} ${m.b[i].h}→${r.h}`); });
   }
   check(n > 0 && !grew.length, `${where}: no row holding an icon grew (${n} rows${grew.length ? `; grew: ${grew.slice(0, 4).join(', ')}` : ''})`);
 }
