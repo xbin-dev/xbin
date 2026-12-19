@@ -59,6 +59,7 @@ actor MemoryPipe {
     }
 
     var isFinished: Bool { finished }
+    var isCancelled: Bool { cancelled }
 
     private func wake() {
         let w = waiters
@@ -541,6 +542,12 @@ struct FakePairingServer {
     /// whether it closes after.
     let replies: [JSONValue]
     var close = true
+    /// Runs once the hello is read, before the replies (a test holds the
+    /// phone's reads here).
+    var afterHello: (@Sendable () async -> Void)?
+    /// Runs between the replies and the close (a test lets the phone hang
+    /// up here).
+    var beforeClose: (@Sendable () async -> Void)?
 
     func run(_ s: MemoryStream, selector: Data) async throws -> (hello: JSONValue, code: String) {
         let psk = keys.psk
@@ -549,10 +556,48 @@ struct FakePairingServer {
                                                         psk: { $0 == selector ? psk : nil })
         #expect(first == selector)
         let hello = try JSONValue(parsing: try await ch.receiver.receive())
+        await afterHello?()
         for r in replies { try await ch.sender.send(r.jsonData) }
-        if close { try await ch.sender.close() }
+        await beforeClose?()
+        // as xbind's servePair: the close after its answer is best-effort —
+        // the phone may hang up first, it has its answer (pairing.go)
+        if close { try? await ch.sender.close() }
         return (hello, NoiseTunnel.sas(handshakeHash: ch.handshakeHash))
     }
+}
+
+/// A one-way latch: `wait` returns once `open` was called; `pass` waits
+/// only once `arm` was called.
+actor Gate {
+    private var opened = false, armed = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    func arm() { armed = true }
+    func open() {
+        opened = true
+        let w = waiters
+        waiters = []
+        for c in w { c.resume() }
+    }
+    func wait() async {
+        if opened { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+    func pass() async { if armed { await wait() } }
+}
+
+/// A stream whose reads, once its gate is armed, hand nothing over until
+/// the gate opens (what arrived meanwhile stays queued behind them).
+struct GatedStream: ByteStream {
+    let base: MemoryStream
+    let gate: Gate
+    func read(max: Int) async throws -> Data {
+        let d = try await base.read(max: max)
+        await gate.pass()
+        return d
+    }
+    func write(_ data: Data) async throws { try await base.write(data) }
+    func finish() async throws { try await base.finish() }
+    func cancel() async { await base.cancel() }
 }
 
 final class Seen: @unchecked Sendable {
@@ -604,6 +649,51 @@ final class Seen: @unchecked Sendable {
                 #expect(ConnectProblem(f, server: k.link.server) == want)
             }
             _ = try await server
+        }
+    }
+
+    /// The phone hangs up the moment it has the refusal, before xbind's
+    /// close goes out (the order CI's runner met): the phone reports the
+    /// refusal, and xbind's late close meeting the hang-up is no error
+    /// (servePair ignores it: "the phone may hang up first").
+    @Test func hangsUpOnTheRefusalBeforeTheClose() async throws {
+        let k = TunnelKeys()
+        let (d, s) = MemoryStream.pair()
+        let phoneDone = Gate()
+        let fake = FakePairingServer(keys: k, replies: [["type": "await"], ["type": "rejected", "reason": "expired", "error": "no"]],
+                                     beforeClose: { await phoneDone.wait() })
+        let server = Task { try await fake.run(s, selector: NoiseTunnel.selector(k.link)) }
+        do {
+            _ = try await client(k).run(d) { _, _ in }
+            Issue.record("enrolled")
+        } catch let f as PairingFailure {
+            #expect(f == .rejected(.expired, message: "no"))
+        }
+        #expect(await s.outbound.isCancelled, "the phone hung up before xbind's close")
+        await phoneDone.open()
+        _ = try await server.value
+    }
+
+    /// xbind's refusal, its close and the stream's end have all arrived
+    /// before the phone reads the refusal: the refusal's words win — never
+    /// "closed without an answer" or a dropped connection.
+    @Test func theRefusalWinsOverTheClose() async throws {
+        for reason in ["mismatch", "expired", "limit", "refused"] {
+            let k = TunnelKeys()
+            let (d, s) = MemoryStream.pair()
+            let held = Gate()
+            let fake = FakePairingServer(keys: k, replies: [["type": "await"], ["type": "rejected", "reason": .string(reason), "error": "why"]],
+                                         afterHello: { await held.arm() })
+            let phone = Task { try await client(k).run(GatedStream(base: d, gate: held)) { _, _ in } }
+            _ = try await fake.run(s, selector: NoiseTunnel.selector(k.link))
+            #expect(await d.inbound.isFinished, "\(reason): xbind's close and end are in before the phone reads")
+            await held.open()
+            do {
+                _ = try await phone.value
+                Issue.record("\(reason): enrolled")
+            } catch let f as PairingFailure {
+                #expect(f == .rejected(PairingRejection(reason), message: "why"), "\(reason): \(f)")
+            }
         }
     }
 
