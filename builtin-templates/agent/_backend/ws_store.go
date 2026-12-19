@@ -3,8 +3,8 @@
 // conversation's session (its handle at xbind, scope, model, the connection
 // as last read, its plan), the requests it filed for its person's approval
 // and what came of each, the tile agents it started, the briefs it wrote
-// for them, the messages it holds behind a tile agent's question, and each
-// notebook page's stamp (the orgs whose data it holds, the tile and
+// for them, the messages it holds behind a tile agent's question, its plan
+// drafts (ws_drafts.go), and each notebook page's stamp (the orgs whose data it holds, the tile and
 // revision it describes, its one line). Additive tables, made by
 // schemaAdds; nothing here is read outside workspace mode.
 package main
@@ -12,6 +12,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -58,6 +59,17 @@ CREATE TABLE IF NOT EXISTS ws_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_ws_requests_run ON ws_requests(run_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_ws_requests_ref ON ws_requests(kind, ref);
+-- a plan as the model wrote it, kept per conversation to be proposed or changed without being sent again (D379, ws_drafts.go)
+CREATE TABLE IF NOT EXISTS ws_drafts (
+  run_id     INTEGER NOT NULL,
+  owner      TEXT    NOT NULL,
+  n          INTEGER NOT NULL,           -- its id in the conversation: p<n>
+  plan       TEXT    NOT NULL,           -- {title, changes: [{kind, args, why}]}, no name resolved
+  request_id INTEGER NOT NULL DEFAULT 0, -- the plan proposed from it, while that waits (ws_requests.id; 0: none)
+  created_ms INTEGER NOT NULL DEFAULT 0,
+  used_ms    INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (run_id, n)
+);
 -- the tile agents the agent started
 CREATE TABLE IF NOT EXISTS ws_agents (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -175,6 +187,8 @@ func (d *DB) addWsSchema() error {
 		`ALTER TABLE ws_agents ADD COLUMN ended_ms INTEGER NOT NULL DEFAULT 0`,
 		// the tile agent a resume start continues (D334, ws_failures.go): a good turn of this one resolves that one's failures
 		`ALTER TABLE ws_agents ADD COLUMN resumes INTEGER NOT NULL DEFAULT 0`,
+		// the number of the conversation's last plan draft (D379): p<n> is never given twice in one conversation
+		`ALTER TABLE ws_sessions ADD COLUMN drafts INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = d.q.Exec(q)
 	}
@@ -195,7 +209,7 @@ func (d *DB) addWsSchema() error {
 // Its handle at xbind is closed by the route that deletes it (ws_sessions.go).
 func wsRunDeleted(t *DB, runID int64) error {
 	_, _ = t.q.Exec(`DELETE FROM ws_held WHERE agent_id IN (SELECT id FROM ws_agents WHERE run_id=?)`, runID)
-	for _, tbl := range []string{"ws_sessions", "ws_requests", "ws_agents", "ws_briefs", "ws_refusals"} {
+	for _, tbl := range []string{"ws_sessions", "ws_requests", "ws_agents", "ws_briefs", "ws_refusals", "ws_drafts"} {
 		if _, err := t.q.Exec(`DELETE FROM `+tbl+` WHERE run_id=?`, runID); err != nil {
 			return err
 		}
@@ -409,6 +423,29 @@ const wsReqRetry = "retry"
 // filed for its person's approval (D250): Path names the session, Body is
 // the text.
 const wsReqMessage = "message"
+
+// wsWaitStates are the states in which a request still waits for its
+// person — to approve or deny it, to try a start again, to review a plan:
+// the one definition of "still waits" (wsWaits, and a plan draft's life,
+// ws_drafts.go: kept while its request is in one of these, gone the moment
+// it leaves them).
+//
+// A PLAN's row (kind changeset) is only ever "proposed" among them: filed
+// "proposed" (plan_propose), then what xbind decided — applied, partial,
+// rejected, withdrawn, expired — or wsReqWaiting (decided, a line of it left
+// for xbind to apply). It is never pending, approved, running or retry
+// (a single request's states: retry is a start's alone), and "applying" is
+// xbind's state of a change set being applied, which is never written to a
+// row (wsCheckReq waits it out).
+var wsWaitStates = []string{"pending", "approved", "proposed", wsReqRetry}
+
+// wsWaitsState: a request in this state still waits for its person.
+func wsWaitsState(state string) bool { return slices.Contains(wsWaitStates, state) }
+
+// wsWaitStatesSQL is wsWaitStates as an SQL list: 'pending', 'approved', ….
+func wsWaitStatesSQL() string {
+	return "'" + strings.Join(wsWaitStates, "','") + "'"
+}
 
 // open: nothing came of it yet.
 func (r *wsReq) open() bool {

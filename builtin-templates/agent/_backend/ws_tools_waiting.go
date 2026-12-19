@@ -64,14 +64,8 @@ func (d *DB) wsFindReq(runID int64, name string) *wsReq {
 
 // wsWaits: r still waits for its person — a request they haven't decided,
 // one approved and not made yet, a start they may try again, a proposal
-// they haven't reviewed.
-func wsWaits(r *wsReq) bool {
-	switch r.State {
-	case "pending", "approved", "proposed", wsReqRetry:
-		return true
-	}
-	return false
-}
+// they haven't reviewed (wsWaitStates, ws_store.go).
+func wsWaits(r *wsReq) bool { return wsWaitsState(r.State) }
 
 // wsReqKind is what a request is, in a few words.
 func wsReqKind(r *wsReq) string {

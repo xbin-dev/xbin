@@ -4448,7 +4448,9 @@ whose history calls it, for one release), `tile_agent_cancel`,
 `tile_agents`; `research`,
 `research_tiles` (one question over a list of tiles, each its own research
 subagent, the answers per tile in one result; below); `tile_create`;
-`plan_propose`; `admin_propose`, `admin_changes` (the change sets and
+`plan_propose` (each plan it is sent kept as a draft of the conversation,
+which `from` proposes, D379), `plan_draft` (a draft read back, or changed
+and described again); `admin_propose`, `admin_changes` (the change sets and
 plans this conversation proposed, never another session's); `preview`;
 `plan`; `notebook_search`,
 `notebook_read`, `notebook_write`, `notebook_edit`, `notebook_archive`;

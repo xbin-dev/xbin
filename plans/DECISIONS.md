@@ -7273,3 +7273,60 @@ here: cut from the old end, never reword.
     Preferences (no agent's request made it); a group Allow that counts a
     held body as seen; sweeping a web-read request from a plain decision;
     trusting the revoke's own write to end its tickets.
+- **D379 — The workspace agent keeps every plan it sends as a draft, to propose or change without sending it again** (2026-12-19).
+  The owner: "let it write plans in some eg session file? (workspace agent
+  sess files should have some auto-cleanup and strong cleanup-after-use),
+  so that the agent can dry run huge plans then quickly iterate,
+  re-dry-run and then run for real without rewriting constantly" — after a
+  real model, before proposing for real a plan it had dry-run: "I need
+  paste the whole JSON again. Sigh huge."
+  - **Kept, unasked.** Every `plan_propose` call whose arguments parse as a
+    title and 1–20 changes (within 256 KiB, as xbind takes a plan's body)
+    is kept as a draft — the plan as the model wrote it, before any name is
+    resolved — with an id per conversation (`p1`, `p2`, …): a dry run, a
+    call this backend's own checks refuse, a plan xbind's description says
+    it can't apply, a proposal. The answer says so in ONE closing sentence
+    — where the model learns it can reuse it (`Kept as draft p1:
+    plan_propose {from: "p1"} proposes exactly this; plan_draft {draft:
+    "p1", ops: […]} changes a part and describes it again.`; after a
+    refusal it leads with mending). The prompt gains nothing: the `from`
+    parameter, `plan_draft`'s description and the answers carry it.
+  - **Used.** `plan_propose {from}` proposes a draft (`dry_run` and
+    `replaces` as before; with `from`, title and changes are refused).
+    `plan_draft {draft, ops?}` without ops reads it back (a summarised
+    conversation lost the text); with ops — `set` (merge; null removes),
+    `args`, `why`, `kind`, `drop`, `add`/`after`, `title`, on the lines as
+    numbered before the call, adds and drops after the rest, all or none —
+    it changes it and describes it again in the same call, with the same
+    checks and xbind's dry run as `plan_propose {from, dry_run: true}`.
+  - **Gone.** A draft a plan was proposed from is bound to that request:
+    kept while it waits (so changing it is `plan_draft`, then
+    `plan_propose {from, replaces}`), deleted the moment it is decided,
+    withdrawn, expired or replaced by a plan from another draft; proposing
+    it again without `replaces: <its request>` is refused in words (the
+    same plan filed twice, easy now that it costs nothing). An unbound
+    draft goes 24 h after its last use; a conversation keeps at most 5 (a
+    sixth takes the place of the unbound one unused longest; five that wait
+    keep none more, in words); a conversation's drafts go with it. Rows in
+    the backend's own database (`ws_drafts`), never files — nothing walks
+    the workspace; swept in SQL on each draft read and write, each
+    reconcile pass and at start.
+  - **What it doesn't change.** What a person reviews is xbind's
+    description of the items actually proposed: a draft is never shown as
+    the plan, its names are resolved again each time it is used, and
+    nothing is proposed or applied by keeping or changing one. A halted
+    agent proposes nothing and may still dry-run and change drafts. A draft
+    holds only what the conversation's own tool calls hold in its
+    transcript (`plan_propose`'s arguments, `plan_draft`'s ops); it is read
+    only by that conversation's plan tools (every query scoped by the run
+    and its owner) and what they answer goes back into that transcript, to
+    that conversation's model — so it adds no flow of data to any other
+    session or model. That is why it needs no org stamps: a notebook page
+    has them because other sessions read it (D231); a draft is
+    read by none.
+  - Rejected: generic session files with write, edit and read tools (more
+    tools, and JSON edited as text — the edit a model gets wrong); a
+    "repeat the last dry run" handle only (no way to change a part — and
+    changing a part is the iteration); keeping drafts on disk beside the
+    conversation (a walk, a second store to secure); showing the person the
+    draft (they review xbind's description, never the agent's own copy).
