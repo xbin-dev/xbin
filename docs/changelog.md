@@ -31,6 +31,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   coding agent and mode keep their order; the person's pick on the approval
   still wins; a model left as preselected is never remembered (after
   v0.3.101).
+- workspace agent: it keeps each plan it writes as a draft of its
+  conversation (D379), so it can dry-run a large plan, change a line
+  (`plan_draft`), check it again and propose it (`plan_propose {from}`)
+  without sending the whole plan again. What you review is still xbin's
+  description of the lines proposed. A draft goes once the plan made from
+  it is decided, withdrawn, replaced or expired; any other after a day
+  unused; at most five a conversation, and all with the conversation
+  (after v0.3.101).
 - agent template: reading a PDF (`doc_read`, `doc_view`) closes the
   document before it answers. It used to answer first and close the
   document afterwards, while the PDF reader it had used was already being

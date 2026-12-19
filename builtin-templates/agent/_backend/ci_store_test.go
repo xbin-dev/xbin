@@ -150,7 +150,7 @@ func TestTaskCISummary(t *testing.T) {
 		told = append(told, fmt.Sprintf("%d:%s", k.N, what))
 		mu.Unlock()
 	})
-	t.Cleanup(func() { taskChangedHooks = old })
+	t.Cleanup(func() { drainEngine(t, fx.ag.eng); taskChangedHooks = old }) // (its engine reads it: ended first)
 	fx.scm.SetChecks("acme/web", "xbin/k3x9/1-fix-login", ciChecks(ciSHA1))
 	p, k := fx.ciTask(t, ciSHA1, []TaskPR{{Repo: "acme/web", Number: 42, State: "open", HeadSHA: ciSHA1}})
 	if taskCISummary(k.RunID) != nil {
