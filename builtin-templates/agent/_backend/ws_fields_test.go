@@ -352,10 +352,18 @@ func TestWsAskKinds(t *testing.T) {
 		t.Helper()
 		f.on(forRun(s.Run, lastUser(user)), callTools(tc("a-"+user, "ask_user", args))).once()
 		fx.say(t, s, user)
+		// the ask first, then the run: the new ask is stored by the turn this
+		// message resumed (running), so a run read after it waits on it. Read
+		// the other way round, the run read still waiting on the previous
+		// question and the ask read after the new reply: the listing then
+		// found the run running (on a loaded machine), no question in it.
 		waitFor(t, "the question", func() bool {
-			r, err := fx.ag.db.getRun(s.Run)
 			a := wsAskOf(fx.ag.db, s.Run)
-			return err == nil && r.Status == statusWaiting && a != nil && a.CallID == "a-"+user
+			if a == nil || a.CallID != "a-"+user {
+				return false
+			}
+			r, err := fx.ag.db.getRun(s.Run)
+			return err == nil && r.Status == statusWaiting
 		})
 		var needs struct {
 			Items []map[string]any `json:"items"`
