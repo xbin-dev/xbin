@@ -12,6 +12,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: nothing reaches a project task's coding agent before its
+  brief and its task. A person's own message to a task whose start was
+  still waiting for a slot went to the agent alone, as its first prompt —
+  no brief, no task — while the task itself kept waiting for the slot; and
+  a message sent with "interrupt" to a task waiting for its workspace went
+  ahead of the task's start. Such a message now waits behind the start and
+  brings it (a message waiting for a task holds it a slot): the start goes
+  first, the message right after. A start written by an older backend is
+  taken for briefed only when it opens with that task's own brief line
+  (after v0.3.101).
+- agent template: stopping a project task that waits for its workspace
+  no longer starts it. The stop let what waited (a coordinator's start, a
+  message sent with the stop) through before the workspace existed: a
+  coding agent failed at once ("this coding agent's sandbox is no longer
+  attached to the conversation") and the task sat in error, its start
+  spent, until someone pressed Resume. Now nothing starts — no turn ran
+  to stop, and a note says so; what was sent to the task still waits for
+  its workspace (cancel the task to drop it), and with nothing left
+  waiting the task rests (after v0.3.101).
 - agent template: a project task's coding agent is always told its brief
   first — the project, its branch and the rules on it (stay on it, never
   `gh pr create`, never push the default branch, never merge), its

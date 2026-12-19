@@ -75,7 +75,7 @@ type inboxBody struct {
 	Jump bool `json:"jump,omitempty"`
 	// BriefDue, on a project task's start for a coding agent (client id
 	// startClientID): Text is the task's own words, and the task's brief
-	// goes in front of them as the agent is given the start (briefStart,
+	// goes in front of them as the agent is given the start (startFirst,
 	// project_gate.go).
 	BriefDue bool `json:"briefDue,omitempty"`
 	// Option is the harness permission option an approve row picks (an
