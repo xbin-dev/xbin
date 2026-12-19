@@ -5,6 +5,7 @@ package main
 // driven here; nothing sleeps.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -533,4 +534,184 @@ func TestWsDraftConversationScope(t *testing.T) {
 		}
 	}
 	mustContain(t, "a draft on a store from before drafts", fx.tool(t, s, "plan_propose", planArgs("After", true, notesLine("After"))), "Kept as draft p1")
+}
+
+// --- what lands between ------------------------------------------------------------
+
+// toolCtx runs a workspace tool in s as fx.tool does, with ctx (a seam).
+func (fx *wsFix) toolCtx(t *testing.T, ctx context.Context, s *wsSession, name string, args map[string]any) string {
+	t.Helper()
+	run, err := fx.ag.db.getRun(s.Run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := fx.ag.db.runConfig(s.Run)
+	out, err := fx.ag.runTool(ctx, run, cfg, name, args)
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	return out
+}
+
+// seamAt is a context whose plan_propose runs fn at its seam `at` (once).
+func seamAt(at string, fn func()) context.Context {
+	done := false
+	return context.WithValue(context.Background(), wsDraftSeamKey{}, func(where string) {
+		if where == at && !done {
+			done = true
+			fn()
+		}
+	})
+}
+
+// A draft that replaces its own request: xbind withdraws that request in
+// the same step, and its word of it may reach this backend before the new
+// request's draft is bound. The settle of the old request is forced into
+// that moment: the draft is still kept — whole, as proposed, bound to the
+// new request — and usable. (With the bind an UPDATE, the settle deleted
+// the row first and the answer said "kept as draft p1" over nothing.) And
+// a request decided before its draft could be bound takes the draft with
+// it, as its settle would have.
+func TestWsDraftBindRacesTheSettle(t *testing.T) {
+	driveDraftClock(t)
+	fx := newWsFix(t)
+	s := fx.main(t)
+	fx.tool(t, s, "plan_propose", planArgs("Tile One", false, notesLine("One")))
+	fx.tool(t, s, "plan_draft", map[string]any{"draft": "p1", "ops": []any{map[string]any{"line": 1, "set": map[string]any{"name": "Fifth"}}}})
+	if draftRows(t, fx, s.Run) != "p1:1" {
+		t.Fatalf("before: %s", draftRows(t, fx, s.Run))
+	}
+	settled := ""
+	ctx := seamAt("bind", func() { // xbind has withdrawn request 1 in the replacement's own step: its settle lands now
+		old, _ := fx.ag.db.wsReq(1)
+		fx.ag.wsCheckReq(context.Background(), s, old)
+		cur, _ := fx.ag.db.wsReq(1)
+		settled = cur.State + " " + draftRows(t, fx, s.Run)
+	})
+	got := fx.toolCtx(t, ctx, s, "plan_propose", map[string]any{"from": "p1", "replaces": 1})
+	if settled != "withdrawn " {
+		t.Fatalf("the seam didn't land between the proposal and the bind: request 1 and the drafts there: %q", settled)
+	}
+	mustContain(t, "the replacement", got, "Proposed as one plan", "It is request 2, kept as draft p1")
+	if draftRows(t, fx, s.Run) != "p1:2" {
+		t.Fatalf("the draft after its old request's settle landed before the bind: %q", draftRows(t, fx, s.Run))
+	}
+	if p := draftPlanOf(t, fx, s.Run, 1); len(p.Changes) != 1 || p.Changes[0].Args["name"] != "Fifth" {
+		t.Fatalf("the draft as kept: %+v", p)
+	}
+	mustContain(t, "the draft used after", fx.tool(t, s, "plan_propose", map[string]any{"from": "p1", "dry_run": true}), "Create the tile apps/fifth", `Draft p1 is request 2:`)
+
+	// decided that fast: the new request is gone before the bind, and its draft with it
+	ctx = seamAt("bind", func() {
+		fx.x.mu.Lock()
+		var id string
+		for k, cs := range fx.x.sets {
+			if cs.State == "proposed" && k != fx.ag.db.wsReqs(`WHERE id=2`)[0].Ref {
+				id = k
+			}
+		}
+		fx.x.sets[id].State = "rejected"
+		fx.x.mu.Unlock()
+		nw, _ := fx.ag.db.wsReq(3)
+		fx.ag.wsCheckReq(context.Background(), s, nw)
+	})
+	got = fx.toolCtx(t, ctx, s, "plan_propose", map[string]any{"from": "p1", "replaces": 2})
+	if strings.Contains(got, "kept as draft") || draftRows(t, fx, s.Run) != "" {
+		t.Fatalf("a draft bound to a request decided before the bind: %q / %q", got, draftRows(t, fx, s.Run))
+	}
+}
+
+// The mirror: the settle of a draft's request lands after the call read the
+// draft and before it is checked and proposed (the person decided it
+// meanwhile). Nothing is filed, the model is told what became of the
+// request, and the draft it was using is kept, unbound — said in one
+// sentence — so plan_propose {from} files it as a new plan.
+func TestWsDraftReadRacesTheSettle(t *testing.T) {
+	driveDraftClock(t)
+	fx := newWsFix(t)
+	s := fx.main(t)
+	fx.tool(t, s, "plan_propose", planArgs("Tile One", false, notesLine("One")))
+	fx.tool(t, s, "plan_draft", map[string]any{"draft": "p1", "ops": []any{map[string]any{"line": 1, "set": map[string]any{"name": "Fifth"}}}})
+	decide := func(id int64, state string) func() {
+		return func() {
+			r, _ := fx.ag.db.wsReq(id)
+			fx.x.mu.Lock()
+			fx.x.sets[r.Ref].State = state
+			fx.x.mu.Unlock()
+			fx.ag.wsCheckReq(context.Background(), s, r)
+		}
+	}
+	got := fx.toolCtx(t, seamAt("read", decide(1, "rejected")), s, "plan_propose", map[string]any{"from": "p1", "replaces": 1})
+	mustContain(t, "a replacement of what was decided meanwhile", got, "no longer waits for your person", "Nothing was filed",
+		`Draft p1 is kept, no longer that request's: plan_propose {from: "p1"} files it as a new plan, if it is still wanted.`)
+	if draftRows(t, fx, s.Run) != "p1:0" || fx.x.count("ProposePlan") != 1 {
+		t.Fatalf("after: drafts %q, %v", draftRows(t, fx, s.Run), fx.x.calls)
+	}
+	mustContain(t, "the draft filed as a new plan", fx.tool(t, s, "plan_propose", map[string]any{"from": "p1"}), "Proposed as one plan", "It is request 2, kept as draft p1")
+	if cs := planOf(t, fx); cs.Items[0].Line != "Create the tile apps/fifth from the template starter — yours" {
+		t.Fatalf("the new plan: %+v", cs.Items)
+	}
+	// a dry run of it, its request applied meanwhile: described, and the draft kept unbound
+	got = fx.toolCtx(t, seamAt("read", decide(2, "applied")), s, "plan_propose", map[string]any{"from": "p1", "dry_run": true})
+	mustContain(t, "a dry run whose request was decided meanwhile", got, "As xbin would describe it", `Draft p1 is kept, no longer that request's`)
+	if draftRows(t, fx, s.Run) != "p1:0" {
+		t.Fatalf("after the dry run: %q", draftRows(t, fx, s.Run))
+	}
+}
+
+// Keeping a draft never makes a proposal fail: a store that refuses the
+// row, and plan_propose goes on as before drafts — proposed, no sentence
+// of a draft, the conversation's counter untouched.
+func TestWsDraftKeepFailsQuietly(t *testing.T) {
+	driveDraftClock(t)
+	fx := newWsFix(t)
+	s := fx.main(t)
+	wsDraftKeepWarned.Store(false)
+	t.Cleanup(func() { wsDraftKeepWarned.Store(false) })
+	if _, err := fx.ag.db.q.Exec(`CREATE TRIGGER refuse_drafts BEFORE INSERT ON ws_drafts BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
+		t.Fatal(err)
+	}
+	dry := fx.tool(t, s, "plan_propose", planArgs("Tile One", true, notesLine("One")))
+	if !strings.Contains(dry, "As xbin would describe it") || strings.Contains(dry, "draft") {
+		t.Fatalf("a dry run when no draft can be kept: %s", dry)
+	}
+	got := fx.tool(t, s, "plan_propose", planArgs("Tile One", false, notesLine("One")))
+	mustContain(t, "a proposal when no draft can be kept", got, "Proposed as one plan", "It is request 1: to change it, propose the plan as it should be with replaces: 1.")
+	if strings.Contains(got, "draft") || fx.x.count("ProposePlan") != 1 || !wsDraftKeepWarned.Load() {
+		t.Fatalf("proposed %d, warned %v: %s", fx.x.count("ProposePlan"), wsDraftKeepWarned.Load(), got)
+	}
+	if n := fx.ag.db.wsOne(`SELECT drafts FROM ws_sessions WHERE run_id=?`, s.Run); n != 0 || draftRows(t, fx, s.Run) != "" {
+		t.Fatalf("the counter %d, the drafts %q", n, draftRows(t, fx, s.Run))
+	}
+}
+
+// "Still waits" has one definition (wsWaitStates): wsWaits, the settle's
+// rule and the sweep keep a draft on exactly the same states.
+func TestWsDraftWaitsIsOneDefinition(t *testing.T) {
+	driveDraftClock(t)
+	fx := newWsFix(t)
+	s := fx.main(t)
+	states := []string{"pending", "approved", "proposed", wsReqRetry, "applying", "running", wsReqWaiting, "applied", "partial", "rejected", "withdrawn", "expired", "denied", "used"}
+	for i, st := range states {
+		r := &wsReq{Run: s.Run, Kind: wsReqChangeSet, Ref: "cs-state-" + st, Title: st, State: st}
+		if err := fx.ag.db.wsAddReq(r); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fx.ag.db.q.Exec(`INSERT INTO ws_drafts (run_id, owner, n, plan, request_id, created_ms, used_ms) VALUES (?, ?, ?, '{}', ?, ?, ?)`, s.Run, s.Owner, i+1, r.ID, wsDraftNow(), wsDraftNow()); err != nil {
+			t.Fatal(err)
+		}
+		if wsWaits(r) != wsWaitsState(st) {
+			t.Errorf("%s: wsWaits %v, wsWaitsState %v", st, wsWaits(r), wsWaitsState(st))
+		}
+	}
+	fx.ag.db.wsSweepDrafts()
+	for i, st := range states {
+		kept := fx.ag.db.wsOne(`SELECT COUNT(*) FROM ws_drafts WHERE run_id=? AND n=?`, s.Run, i+1) == 1
+		if kept != wsWaitsState(st) {
+			t.Errorf("%s: the sweep kept its draft: %v, the definition says it waits: %v", st, kept, wsWaitsState(st))
+		}
+	}
+	if !wsWaitsState("proposed") || wsWaitsState(wsReqWaiting) || wsWaitsState("applying") {
+		t.Error("a plan's row waits while proposed, and only then")
+	}
 }

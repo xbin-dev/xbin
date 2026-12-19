@@ -693,7 +693,7 @@ func (ag *Agent) wsSettled(r *wsReq, d wsDone) {
 	if n, _ := res.RowsAffected(); n != 1 {
 		return // decided already
 	}
-	if d.State != wsReqRetry { // decided, withdrawn, expired or replaced: the plan draft it was proposed from goes (D379)
+	if !wsWaitsState(d.State) { // decided, withdrawn, expired or replaced: the plan draft it was proposed from goes (D379)
 		ag.db.wsDraftsEnded(r.Run, r.ID)
 	}
 	if r.Brief != 0 && d.State != "used" && d.State != wsReqRetry {

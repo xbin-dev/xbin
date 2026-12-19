@@ -12,6 +12,7 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -422,6 +423,29 @@ const wsReqRetry = "retry"
 // filed for its person's approval (D250): Path names the session, Body is
 // the text.
 const wsReqMessage = "message"
+
+// wsWaitStates are the states in which a request still waits for its
+// person — to approve or deny it, to try a start again, to review a plan:
+// the one definition of "still waits" (wsWaits, and a plan draft's life,
+// ws_drafts.go: kept while its request is in one of these, gone the moment
+// it leaves them).
+//
+// A PLAN's row (kind changeset) is only ever "proposed" among them: filed
+// "proposed" (plan_propose), then what xbind decided — applied, partial,
+// rejected, withdrawn, expired — or wsReqWaiting (decided, a line of it left
+// for xbind to apply). It is never pending, approved, running or retry
+// (a single request's states: retry is a start's alone), and "applying" is
+// xbind's state of a change set being applied, which is never written to a
+// row (wsCheckReq waits it out).
+var wsWaitStates = []string{"pending", "approved", "proposed", wsReqRetry}
+
+// wsWaitsState: a request in this state still waits for its person.
+func wsWaitsState(state string) bool { return slices.Contains(wsWaitStates, state) }
+
+// wsWaitStatesSQL is wsWaitStates as an SQL list: 'pending', 'approved', ….
+func wsWaitStatesSQL() string {
+	return "'" + strings.Join(wsWaitStates, "','") + "'"
+}
 
 // open: nothing came of it yet.
 func (r *wsReq) open() bool {

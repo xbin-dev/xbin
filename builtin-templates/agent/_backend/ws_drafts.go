@@ -105,12 +105,13 @@ func wsDraftPlanOf(args map[string]any) (wsDraftPlan, bool) {
 }
 
 // wsSweepDrafts deletes what has gone: an unbound draft unused for 24 h,
-// and a bound one whose request no longer waits (wsSettled deletes it at
-// once; this is for a decision this backend recorded without it).
+// and a bound one whose request no longer waits (wsWaitStates: wsSettled
+// deletes it at once; this is for a decision this backend recorded without
+// it).
 func (d *DB) wsSweepDrafts() {
 	_, _ = d.q.Exec(`DELETE FROM ws_drafts WHERE request_id=0 AND used_ms < ?`, wsDraftNow()-wsDraftIdle.Milliseconds())
 	_, _ = d.q.Exec(`DELETE FROM ws_drafts WHERE request_id<>0 AND NOT EXISTS (SELECT 1 FROM ws_requests r
-		WHERE r.id=ws_drafts.request_id AND r.run_id=ws_drafts.run_id AND r.state IN ('pending','approved','proposed','applying'))`)
+		WHERE r.id=ws_drafts.request_id AND r.run_id=ws_drafts.run_id AND r.state IN (` + wsWaitStatesSQL() + `))`)
 }
 
 // wsDraftsEnded: the request a draft was proposed from no longer waits —
@@ -217,8 +218,59 @@ func (d *DB) wsPutDraft(s *wsSession, dr *wsDraft) error {
 	return nil
 }
 
-// wsBindDraft binds dr to the request proposed from it.
-func (d *DB) wsBindDraft(s *wsSession, dr *wsDraft, requestID int64) {
-	dr.Request, dr.Used = requestID, wsDraftNow()
-	_, _ = d.q.Exec(`UPDATE ws_drafts SET request_id=?, used_ms=? WHERE run_id=? AND owner=? AND n=?`, requestID, dr.Used, s.Run, s.Owner, dr.N)
+// wsBindDraft binds dr to the request proposed from it — the draft as the
+// call proposed it (dr.Plan), whatever became of its row meanwhile: a
+// draft that replaces its own request has that request withdrawn by xbind
+// in the same step, and xbind's word of it may reach this backend (the
+// settle, which deletes the draft bound to it) before this bind or after.
+// Either order ends the same: the row is written whole, not updated. Only
+// a request that no longer waits by now (decided that fast) takes the
+// draft with it, as its settle would have. → bound.
+func (d *DB) wsBindDraft(s *wsSession, dr *wsDraft, requestID int64) bool {
+	raw, err := json.Marshal(dr.Plan)
+	if err != nil {
+		return false
+	}
+	now, bound := wsDraftNow(), false
+	err = d.Tx(func(t *DB) error {
+		if t.wsOne(`SELECT 1 FROM ws_requests WHERE id=? AND run_id=? AND state IN (`+wsWaitStatesSQL()+`)`, requestID, s.Run) != 1 {
+			_, err := t.q.Exec(`DELETE FROM ws_drafts WHERE run_id=? AND owner=? AND n=?`, s.Run, s.Owner, dr.N)
+			return err
+		}
+		if _, err := t.q.Exec(`INSERT INTO ws_drafts (run_id, owner, n, plan, request_id, created_ms, used_ms) VALUES (?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(run_id, n) DO UPDATE SET plan=excluded.plan, request_id=excluded.request_id, used_ms=excluded.used_ms WHERE ws_drafts.owner=excluded.owner`,
+			s.Run, s.Owner, dr.N, string(raw), requestID, now, now); err != nil {
+			return err
+		}
+		bound = true
+		return nil
+	})
+	if err != nil || !bound {
+		return false
+	}
+	dr.Request, dr.Used = requestID, now
+	return true
+}
+
+// wsRestoreDraft keeps dr again, unbound, as the call holds it: its row
+// went during a call that used it and proposed nothing — the settle of the
+// request it was bound to landed between the call's read of the draft and
+// its end (that request was decided or withdrawn meanwhile). The model
+// was using it, so it is kept, as any unbound draft is. → kept.
+func (d *DB) wsRestoreDraft(s *wsSession, dr *wsDraft) bool {
+	raw, err := json.Marshal(dr.Plan)
+	if err != nil {
+		return false
+	}
+	now := wsDraftNow()
+	res, err := d.q.Exec(`INSERT INTO ws_drafts (run_id, owner, n, plan, request_id, created_ms, used_ms) VALUES (?, ?, ?, ?, 0, ?, ?) ON CONFLICT(run_id, n) DO NOTHING`,
+		s.Run, s.Owner, dr.N, string(raw), now, now)
+	if err != nil {
+		return false
+	}
+	if k, _ := res.RowsAffected(); k != 1 {
+		return false
+	}
+	dr.Request, dr.Used = 0, now
+	return true
 }

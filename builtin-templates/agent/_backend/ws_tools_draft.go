@@ -13,7 +13,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
+	"sync/atomic"
 
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
@@ -46,13 +48,30 @@ func wsDraftTools() []coordTool {
 // wsDraftUse is the draft a plan_propose call keeps or proposes from, and
 // what came of it.
 type wsDraftUse struct {
-	d    *wsDraft
-	kept bool  // this call kept it (the plan was sent inline)
-	req  int64 // the request proposed from it (0: none)
-	dead bool  // xbin can't apply a line of it as it stands
+	d        *wsDraft
+	kept     bool  // this call kept it (the plan was sent inline)
+	req      int64 // the request proposed from it (0: none)
+	dead     bool  // xbin can't apply a line of it as it stands
+	restored bool  // its request ended during the call, which proposed nothing: kept again, unbound
 }
 
 type wsDraftKey struct{}
+
+// wsDraftSeamKey carries a test's seam (func(at string)) into a call: "read"
+// once {from}'s draft is read, before the plan is checked and proposed;
+// "bind" once a proposal is answered and its row added, before its draft
+// is bound — where a settle arriving at the wrong moment is forced
+// (ws_drafts_test.go). Never set outside the tests.
+type wsDraftSeamKey struct{}
+
+func wsDraftSeam(ctx context.Context, at string) {
+	if f, _ := ctx.Value(wsDraftSeamKey{}).(func(string)); f != nil {
+		f(at)
+	}
+}
+
+// wsDraftKeepWarned: keeping a draft failed and was logged (once a process).
+var wsDraftKeepWarned atomic.Bool
 
 // wsDraftIn is the draft the plan_propose running in ctx keeps or uses (nil none).
 func wsDraftIn(ctx context.Context) *wsDraftUse {
@@ -75,8 +94,12 @@ func (ag *Agent) wsDraftProposed(ctx context.Context, s *wsSession, requestID in
 	if u == nil || u.d == nil {
 		return ""
 	}
-	ag.db.wsBindDraft(s, u.d, requestID)
+	wsDraftSeam(ctx, "bind")
 	u.req = requestID
+	if !ag.db.wsBindDraft(s, u.d, requestID) { // (the request was decided that fast: its draft went with it)
+		u.d = nil
+		return ""
+	}
 	n := u.d.Name()
 	return fmt.Sprintf("It is request %d, kept as draft %s: to change it, plan_draft {draft: %q, ops: […]}, then plan_propose {from: %q, replaces: %d}.", requestID, n, n, n, requestID)
 }
@@ -93,11 +116,14 @@ func wsDrafting(f func(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		if from == "" {
 			u, note := &wsDraftUse{}, ""
 			if p, ok := wsDraftPlanOf(c.Args); ok {
-				d, why, err := ag.db.wsKeepDraft(s, p)
-				if err != nil {
-					return "", err
+				// keeping a draft never makes a proposal fail: on an error the call goes on as before drafts, unsaid
+				if d, why, err := ag.db.wsKeepDraft(s, p); err != nil {
+					if wsDraftKeepWarned.CompareAndSwap(false, true) {
+						log.Printf("warn: workspace agent: a plan draft could not be kept, so plan_propose goes on without one (logged once): %v", err)
+					}
+				} else {
+					u.d, u.kept, note = d, d != nil, why
 				}
-				u.d, u.kept, note = d, d != nil, why
 			} else if c.Args["title"] == nil && c.Args["changes"] == nil {
 				return "", errors.New("plan_propose takes from (a draft's id, p1) or title and changes")
 			}
@@ -111,6 +137,7 @@ func wsDrafting(f func(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		if err != nil {
 			return "", err
 		}
+		wsDraftSeam(ctx, "read")
 		dry := c.Args["dry_run"] == true
 		if rep := strings.TrimSpace(fmt.Sprint(orAny(c.Args["replaces"], ""))); d.Request != 0 && !dry {
 			if old := ag.db.wsFindReq(s.Run, rep); rep == "" || rep == "0" || old == nil || old.ID != d.Request {
@@ -131,10 +158,19 @@ func wsDrafting(f func(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	}
 }
 
-// wsDraftStill is u with its draft forgotten when it went during the call
-// (its request was found decided at xbind meanwhile): nothing is said of it.
+// wsDraftStill is u once the call is over. A draft the call used and
+// didn't propose, whose row went meanwhile — the request it was bound to
+// was decided or withdrawn between the call's read of it and its end (the
+// settle deletes the draft bound to it) — is kept again, unbound, as the
+// call holds it: the model was using it. (A proposal's draft is written
+// whole by its bind, wsBindDraft.)
 func (d *DB) wsDraftStill(s *wsSession, u *wsDraftUse) *wsDraftUse {
-	if u.d != nil && u.req == 0 && d.wsOne(`SELECT 1 FROM ws_drafts WHERE run_id=? AND owner=? AND n=?`, s.Run, s.Owner, u.d.N) != 1 {
+	if u.d == nil || u.req != 0 || d.wsOne(`SELECT 1 FROM ws_drafts WHERE run_id=? AND owner=? AND n=?`, s.Run, s.Owner, u.d.N) == 1 {
+		return u
+	}
+	if d.wsRestoreDraft(s, u.d) {
+		u.restored = true
+	} else {
 		u.d = nil
 	}
 	return u
@@ -149,6 +185,8 @@ func wsDraftSaid(u *wsDraftUse, note, out string, err error) (string, error) {
 	case d == nil:
 		line = note
 	case u.req != 0:
+	case u.restored:
+		line = fmt.Sprintf("Draft %s is kept, no longer that request's: plan_propose {from: %q} files it as a new plan, if it is still wanted.", d.Name(), d.Name())
 	case err != nil && !wsPlanRefused(err): // xbind's refusal, a halt: nothing to mend
 		if u.kept {
 			line = fmt.Sprintf("Kept as draft %s: plan_propose {from: %q} proposes it as it is.", d.Name(), d.Name())
