@@ -90,26 +90,7 @@ func withPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc r
 		return fmt.Errorf("the PDF reader is busy: %w", err)
 	}
 	done := make(chan error, 1)
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				done <- fmt.Errorf("the PDF reader failed: %v", r)
-			}
-		}()
-		buf := data
-		doc, err := inst.OpenDocument(&requests.OpenDocument{File: &buf})
-		if err != nil {
-			done <- pdfOpenErr(err)
-			return
-		}
-		defer inst.FPDF_CloseDocument(&requests.FPDF_CloseDocument{Document: doc.Document})
-		pc, err := inst.FPDF_GetPageCount(&requests.FPDF_GetPageCount{Document: doc.Document})
-		if err != nil {
-			done <- err
-			return
-		}
-		done <- fn(inst, doc.Document, pc.PageCount)
-	}()
+	go pdfOn(inst, data, fn, done)
 	select {
 	case err := <-done:
 		_ = inst.Close()
@@ -118,6 +99,40 @@ func withPDF(ctx context.Context, data []byte, fn func(inst pdfium.Pdfium, doc r
 		_ = inst.Kill()
 		return fmt.Errorf("reading the PDF took too long (%v) — try fewer pages", pdfCallTimeout)
 	}
+}
+
+// pdfOn is withPDF's goroutine: it reports on done what pdfDo returns. The
+// report is the last thing it does with inst, sent once the document is
+// closed, on every path, a panic's too: withPDF closes inst the moment it
+// has the report and, its lock released, the next PDF goes on — a document
+// closed after the report was closed while Close tore its instance down
+// (go-pdfium's calls read the instance without its lock; the race detector
+// caught FPDF_CloseDocument against Close). Only a call still running at
+// withPDF's deadline has its instance killed under it (Kill takes no lock,
+// it is the last resort for a stuck call); its report nobody reads.
+func pdfOn(inst pdfium.Pdfium, data []byte, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error, done chan<- error) {
+	done <- pdfDo(inst, data, fn)
+}
+
+// pdfDo opens data in inst, runs fn on the document and closes it; it
+// returns once it is done with inst, a panic as an error.
+func pdfDo(inst pdfium.Pdfium, data []byte, fn func(inst pdfium.Pdfium, doc references.FPDF_DOCUMENT, pages int) error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("the PDF reader failed: %v", r)
+		}
+	}()
+	buf := data
+	doc, err := inst.OpenDocument(&requests.OpenDocument{File: &buf})
+	if err != nil {
+		return pdfOpenErr(err)
+	}
+	defer inst.FPDF_CloseDocument(&requests.FPDF_CloseDocument{Document: doc.Document}) // (runs before the recover above, on a panic too)
+	pc, err := inst.FPDF_GetPageCount(&requests.FPDF_GetPageCount{Document: doc.Document})
+	if err != nil {
+		return err
+	}
+	return fn(inst, doc.Document, pc.PageCount)
 }
 
 func pdfOpenErr(err error) error {
