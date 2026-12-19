@@ -86,15 +86,17 @@ func TestTraceHotPathCost(t *testing.T) {
 		captured = append(captured, time.Since(t0))
 		store.flush(10 * time.Second)
 	}
-	median := func(d []time.Duration) time.Duration {
-		slices.Sort(d)
-		return d[len(d)/2]
-	}
-	l, c := median(legacy), median(captured)
-	added := c - l
-	t.Logf("a %d KB request: json.Marshal %v, built as a recipe and captured %v: %v added on the call's path", len(before)>>10, l, c, added)
-	if added > time.Millisecond/2 {
-		t.Fatalf("capture adds %v to a call; the bound is well under a millisecond", added)
+	// the best of each side's interleaved runs: the least another process's
+	// load could slow (a shard beside eleven on four cores took both medians
+	// up and their difference past any absolute bound), and capture's cost
+	// as a multiple of the json.Marshal it replaces on the same machine at
+	// the same moment. As built, building the recipe costs about what the
+	// marshal did (×0.9 here); one marshal more on the path (×1.9) fails.
+	l, c := slices.Min(legacy), slices.Min(captured)
+	ratio := float64(c) / float64(l)
+	t.Logf("a %d KB request, best of %d interleaved pairs: json.Marshal %v, built as a recipe and captured %v: ×%.2f", len(before)>>10, runs, l, c, ratio)
+	if ratio > 1.5 {
+		t.Fatalf("capture costs ×%.2f the json.Marshal it replaces on a call's path (%v against %v); the bound is ×1.5", ratio, c, l)
 	}
 }
 
