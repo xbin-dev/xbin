@@ -173,3 +173,40 @@ func TestLegacyDatabaseMigratesAndCompletes(t *testing.T) {
 	}
 	assertTranscriptValid(t, db, ids.blockedParent)
 }
+
+// A pass reads its run before the transaction that normalizes a legacy
+// status (actor.go: queued → running); a status written in between —
+// the run put back to rest — is not written over: the normalization reads
+// the run again in its own transaction. Forced: the run as a pass read it
+// (queued), then set idle, then that pass's normalization. It wrote
+// running over the idle: TestUnshareMovesAtGlobal, which plants each busy
+// status under the brake and puts the run back to idle, found it
+// "working" once the brake was off — the export refused (409), nothing
+// running (a whole-backend run on a starved machine).
+func TestLegacyNormalizeReadsTheRunAgain(t *testing.T) {
+	db := newTestDB(t)
+	for _, legacy := range []string{statusQueued, statusBlocked} {
+		id, err := db.createRun("q", "", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = db.q.Exec(`UPDATE runs SET status=? WHERE id=?`, legacy, id)
+		read, _ := db.getRun(id) // the pass's read
+		_, _ = db.q.Exec(`UPDATE runs SET status='idle' WHERE id=?`, id)
+		if err := db.Tx(func(t *DB) error { return t.normalizeLegacy(read) }); err != nil {
+			t.Fatal(err)
+		}
+		if r, _ := db.getRun(id); r.Status != statusIdle {
+			t.Fatalf("%s read, idle since: the normalization left it %s", legacy, r.Status)
+		}
+		// still queued: normalized as ever
+		_, _ = db.q.Exec(`UPDATE runs SET status=? WHERE id=?`, legacy, id)
+		read, _ = db.getRun(id)
+		if err := db.Tx(func(t *DB) error { return t.normalizeLegacy(read) }); err != nil {
+			t.Fatal(err)
+		}
+		if r, _ := db.getRun(id); r.Status != statusRunning || read.Status != statusRunning {
+			t.Fatalf("%s: normalized to %s (the caller's copy %s)", legacy, r.Status, read.Status)
+		}
+	}
+}

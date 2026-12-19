@@ -134,7 +134,10 @@ func TestUnshareMovesAtGlobal(t *testing.T) {
 	// working (a turn, a wait, input not taken yet): not read yet. The
 	// states are planted under the brake: with the engine live, a pass took
 	// the planted message and ran a turn (on a loaded machine), and the
-	// conversation was rightly still working when the export came.
+	// conversation was rightly still working when the export came. A pass
+	// under the brake still normalizes the legacy queued status — reading
+	// the run in its own transaction, so it never writes running over the
+	// idle put back here (TestLegacyNormalizeReadsTheRunAgain).
 	calls := len(fakeOf(ag).callsFor(x.ID))
 	_ = ag.db.putSetting("halt", "1")
 	for _, s := range []string{statusRunning, statusSleep, statusWaiting, statusAwait, statusQueued} {
