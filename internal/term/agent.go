@@ -877,10 +877,11 @@ func (m *Manager) AgentCancel(id string) error {
 // action accept (content = the form's values) | decline | cancel. The first
 // answer wins; ErrNoQuestion after.
 func (m *Manager) AgentElicit(id, eid, action string, content json.RawMessage, by string) error {
-	_, st, err := m.agentOf(id)
+	s, st, err := m.agentOf(id)
 	if err != nil {
 		return err
 	}
+	s.answering(m) // the agent's own turn: the quiet time starts again (agentdetached.go)
 	if err := st.drv.RespondElicitation(eid, action, content, by); err != nil {
 		if errors.Is(err, agent.ErrNoElicitation) {
 			return fmt.Errorf("%w: %s", ErrNoQuestion, eid)
@@ -898,10 +899,11 @@ func (m *Manager) AgentElicit(id, eid, action string, content json.RawMessage, b
 // answered by the rule (sdk/acp Permissions.Answer) — so every client
 // sees them settled.
 func (m *Manager) AgentPermit(id, pid, optionID, decision, by string) error {
-	_, st, err := m.agentOf(id)
+	s, st, err := m.agentOf(id)
 	if err != nil {
 		return err
 	}
+	s.answering(m) // the agent's own turn: the quiet time starts again (agentdetached.go)
 	ress, err := st.perms.Answer(pid, optionID, decision, by)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrNoPermission, err)

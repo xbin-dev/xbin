@@ -36,6 +36,9 @@ import (
 // (a var: tests shorten it).
 var hDetachedQuiet = acp.DetachedQuiet
 
+// hNow is the detached turn's clock (a var: tests drive it).
+var hNow = time.Now
+
 // hCancelGrace: an adapter that doesn't end its turn this long after
 // session/cancel is stopped.
 const hCancelGrace = 15 * time.Second
@@ -251,7 +254,7 @@ func detachedStored(run *Run, hs *harnessSession) bool {
 // followDetached: the adapter runs a turn of its own (startedNewTurn).
 func (s *hsess) followDetached() {
 	s.mu.Lock()
-	s.det.Begin(time.Now())
+	s.det.Begin(hNow())
 	s.quietLocked()
 	s.mu.Unlock()
 	s.toWork(false) // at work: it keeps a person's partition up (harness_partition.go)
@@ -282,17 +285,46 @@ func (s *hsess) quietLocked() {
 	})
 }
 
-// detachedQuiet: the detached turn went quiet — the pass ends it.
+// detachedQuiet: the detached turn went quiet — the pass ends it. One
+// that waits on a person (the run parked on the adapter's request) is not
+// quiet, however long the answer takes: each look meanwhile counts as an
+// event (acp.DetachedTurn), and the answer starts the quiet time again
+// (answering).
 func (s *hsess) detachedQuiet() bool {
+	run, err := s.e.db.getRun(s.run)
+	parked := err == nil && run.Status == statusWaiting
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return !s.halted && s.det.Over(time.Now())
+	if s.halted || !s.det.Running() {
+		return false
+	}
+	now := hNow()
+	if parked {
+		s.det.Event(now)
+		s.quietLocked()
+		return false
+	}
+	return s.det.Over(now)
 }
 
 // touchDetached: an event of the detached turn — it goes on.
 func (s *hsess) touchDetached() {
 	s.mu.Lock()
-	if s.det.Event(time.Now()) {
+	if s.det.Event(hNow()) {
+		s.quietLocked()
+	}
+	s.mu.Unlock()
+}
+
+// answering: a person answers one of the adapter's requests (answer — every
+// answer, an approval or a question, goes through it), noted before the
+// answer is made: the quiet time of a detached turn starts again from it.
+// The park ends with the answer, and the adapter's next event reaches the
+// turn later: a look in between would find a turn that waits on no one
+// and has been quiet since the look before.
+func (s *hsess) answering() {
+	s.mu.Lock()
+	if s.det.Event(hNow()) {
 		s.quietLocked()
 	}
 	s.mu.Unlock()

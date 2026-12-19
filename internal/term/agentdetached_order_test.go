@@ -1,0 +1,105 @@
+package term
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/xbin-dev/xbin/internal/agent"
+)
+
+// usageTail: the scripted agent's last event of a turn — its usage, after
+// the script's last word (acptest).
+func usageTail(e SessionEvent) bool {
+	return e.Type == agent.EvStatus && edata(e.Event)["usage"] != nil
+}
+
+// detClock is a clock the test moves (detachedNow).
+type detClock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *detClock) now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.t }
+func (c *detClock) add(d time.Duration) {
+	c.mu.Lock()
+	c.t = c.t.Add(d)
+	c.mu.Unlock()
+}
+
+// covers D374's detached turn — the agent's own turn waits on a person (a
+// permission, a question); the answer comes late in a quiet period (1 ms
+// before the next look), and the agent's next events — the client's
+// resolution of the request, the step it then takes — reach the turn only
+// after that look (held in the pump). The look must not end the turn: the
+// quiet time starts again from the answer. Before, it found a turn that
+// waited on nothing and had been quiet since the look before, and ended it
+// under the running agent (its status after the answer said idle, never
+// running). The clock is the test's and the looks are made by the test; the
+// real quiet is an hour, so no timer of the session's looks meanwhile.
+func TestAgentDetachedQuietStartsAgainAtTheAnswer(t *testing.T) {
+	for _, c := range []struct {
+		name, script, reqType, says string
+		answer                      func(m *Manager, id string, req SessionEvent) error
+	}{
+		{"permission", "perm please", agent.EvPermissionRequest, "listed", func(m *Manager, id string, req SessionEvent) error {
+			return m.AgentPermit(id, edata(req.Event)["pid"].(string), "once", "", "user:test")
+		}},
+		{"question", "ask", agent.EvElicitRequest, "answers:", func(m *Manager, id string, req SessionEvent) error {
+			return m.AgentElicit(id, edata(req.Event)["eid"].(string), "accept", json.RawMessage(`{"question_0":"SQLite"}`), "user:test")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) { detachedAnswerCase(t, c.script, c.reqType, c.says, c.answer) })
+	}
+}
+
+func detachedAnswerCase(t *testing.T, script, reqType, says string, answer func(m *Manager, id string, req SessionEvent) error) {
+	const q = time.Hour
+	setDetachedQuiet(t, q)
+	clock := &detClock{t: time.Now()}
+	detachedNow = clock.now
+	t.Cleanup(func() { detachedNow = time.Now })
+	r := newAgentRig(t)
+	m := r.m
+	id := openFake(t, r, "--steer")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	detach(t, r, ctx, id, script)
+	req := r.until(t, ofType(reqType))
+	r.until(t, isStatus(agent.StatusWaiting))
+	s, st, _ := m.agentOf(id)
+	running := func() bool { st.mu.Lock(); defer st.mu.Unlock(); return st.det.Running() }
+
+	clock.add(q) // a look while it waits: the turn goes on
+	s.quietDue(m)
+	if !running() {
+		t.Fatal("a turn that waits on a person ended at a look")
+	}
+	// the agent's next events are held in the pump from the answer on
+	held, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	hold := func(agent.Event) { once.Do(func() { close(held) }); <-release }
+	testDetachedEvent.Store(&hold)
+	t.Cleanup(func() { testDetachedEvent.Store(nil) })
+	clock.add(q - time.Millisecond) // the answer, 1 ms before the next look
+	if err := answer(m, id, req); err != nil {
+		t.Fatal(err)
+	}
+	<-held // the request's resolution is in the pump, not yet noted
+	clock.add(time.Millisecond)
+	s.quietDue(m) // the look, before any event after the answer
+	if !running() {
+		close(release)
+		t.Fatal("the agent's own turn was declared over 1 ms after a person's answer, before the agent's next event came: the quiet time after an answer must be whole")
+	}
+	close(release) // (the hook passes everything from here on)
+	r.until(t, isStatus(agent.StatusRunning))
+	r.until(t, agentSays(says))
+	r.until(t, usageTail) // the agent's last event of the turn (its usage): every event is in before the clock moves
+	clock.add(q)          // and quiet after its last event: over
+	s.quietDue(m)
+	r.until(t, isDetachedEnd("end_turn"))
+	r.until(t, isStatus(agent.StatusIdle))
+}

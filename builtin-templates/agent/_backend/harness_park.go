@@ -364,6 +364,9 @@ func (a hAnswer) rpc() string {
 // has it (a reply that failed stays recorded for a successor).
 func (s *hsess) answer(a hAnswer) {
 	a.Gen = s.gen
+	if a.Park != nil {
+		s.answering() // a detached turn's quiet time starts again (harness_steer.go)
+	}
 	if a.Park == nil || !s.noteAnswer(a) {
 		return // answered already, or the session isn't this process's any more
 	}
