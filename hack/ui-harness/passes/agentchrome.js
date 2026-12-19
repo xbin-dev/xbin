@@ -44,7 +44,7 @@
 // shell takes it (/xbin/agent) the dock gives a plain link; Preferences'
 // mode picker offers only modes that ask (xbind refuses the others).
 // Run it in both themes (HARNESS_THEME=light). Screenshots: out/agent-chrome-*.png.
-const { URL, login, closeCtx, shot, checker, log, openShell, usePersonalScreen, openTile, closeTile, sh, settle, fr, waitFor, waitSel } = require('../lib');
+const { URL, login, closeCtx, unroutedAll, shot, checker, log, openShell, usePersonalScreen, openTile, closeTile, sh, settle, fr, waitFor, waitSel } = require('../lib');
 const R = require('./wsagentpage'); // the real holder's plumbing: the scripted model, the note tile, the page's frame
 const { sheetChecks } = require('./agentchrome-sheets');
 const { planChecks, createdChecks, pickRoute, pickApply } = require('./agentchrome-plan');
@@ -525,6 +525,7 @@ async function agentChrome(browser) {
     await page.reload();
     await page.waitForSelector('bx-shell button.chip.agent');
     check(/set up workspace agent/.test(await page.textContent('bx-shell button.chip.agent')), 'an admin before setup: "set up workspace agent"');
+    await unroutedAll(ctx); // (the reload's /alerts may still be out through the route above: let go before the close)
     await ctx.close();
     const U = await login(browser, 'dev1', 'devpass123', { viewport: { width: 1400, height: 900 } });
     const S2 = await fakeDelegation(U.ctx);

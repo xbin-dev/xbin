@@ -30,7 +30,7 @@
 // the screen are put back at the end.
 const path = require('path');
 const zlib = require('zlib');
-const { URL, fs, login, closeCtx, openShell, usePersonalScreen, settle, sh, shot, checker, waitFor, sleep, THEME, gotoTab } = require('../lib');
+const { URL, fs, login, closeCtx, unroutedAll, openShell, usePersonalScreen, settle, sh, shot, checker, waitFor, sleep, THEME, gotoTab } = require('../lib');
 
 const WS = process.env.WS || '';
 const SVG = {
@@ -100,44 +100,43 @@ const scan = async (page) => {
   for (const f of page.frames()) { try { all.push(...await f.evaluate(SCAN)); } catch { /* a frame that went away */ } }
   return all;
 };
-// ROWS(): every row that holds an icon (its surface's row element), its
-// height. HIDE(on): the icons taken out (display: none) in the document and
-// every shadow root, or put back.
-const ROWS = () => {
-  const rows = [], surf = ['.item', '.card .head', '.tswitch button', '.it', 'tr', '.dhead'];
-  const walk = (root) => {
-    for (const el of root.querySelectorAll('bx-tile-icon')) {
-      for (const sel of surf) { const r = el.closest(sel); if (r) { rows.push({ key: `${sel} ${el.getAttribute('tile')}`, h: Math.round(r.getBoundingClientRect().height * 10) / 10 }); break; } }
+// KEPT(): every row that holds an icon (its surface's row element) and its
+// height, with the icons and then with them taken out (display: none, in
+// the document and every shadow root; display: none keeps the element, so
+// the same walk finds the same rows), and put back — in one task, so
+// nothing the page does meanwhile moves a row. (Measured in three calls, a
+// row of the admin console's table that the page redrew between them — a
+// backend building, on a loaded machine — "grew" 36→54 with no icon in it.)
+const KEPT = () => {
+  const surf = ['.item', '.card .head', '.tswitch button', '.it', 'tr', '.dhead'];
+  const roots = [];
+  const walk = (root) => { roots.push(root); for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot); };
+  walk(document);
+  const rows = () => {
+    const out = [];
+    for (const root of roots) {
+      for (const el of root.querySelectorAll('bx-tile-icon')) {
+        for (const sel of surf) { const r = el.closest(sel); if (r) { out.push({ key: `${sel} ${el.getAttribute('tile')}`, h: Math.round(r.getBoundingClientRect().height * 10) / 10 }); break; } }
+      }
     }
-    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) walk(el.shadowRoot);
+    return out;
   };
-  walk(document);
-  return rows;
-};
-const HIDE = (on) => {
-  const roots = [document.head];
-  const walk = (root) => { for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { roots.push(el.shadowRoot); walk(el.shadowRoot); } };
-  walk(document);
-  for (const r of roots) {
-    const st = [...r.children].find((c) => c.matches('style[data-ti-hide]'));
-    if (on && !st) { const n = document.createElement('style'); n.dataset.tiHide = '1'; n.textContent = 'bx-tile-icon{display:none!important}'; r.appendChild(n); }
-    if (!on && st) st.remove();
-  }
+  const styles = roots.map((r) => { const n = document.createElement('style'); n.textContent = 'bx-tile-icon{display:none!important}'; return [r === document ? document.head : r, n]; });
+  const a = rows();
+  if (!a.length) return { a, b: [] };
+  for (const [r, n] of styles) r.appendChild(n);
+  const b = rows();
+  for (const [, n] of styles) n.remove();
+  return { a, b };
 };
 // heights with the icons, then without: no row grew
 async function rowsKept(page, check, where) {
   let n = 0;
   const grew = [];
   for (const f of page.frames()) {
-    let a, b;
-    try {
-      a = await f.evaluate(ROWS);
-      if (!a.length) continue;
-      await f.evaluate(HIDE, true);
-      b = await f.evaluate(ROWS); // display: none keeps the element: the same walk finds the same rows
-      await f.evaluate(HIDE, false);
-    } catch { continue; }
-    a.forEach((r, i) => { n++; if (b[i] && Math.abs(r.h - b[i].h) > 0.5) grew.push(`${r.key} ${b[i].h}→${r.h}`); });
+    let m;
+    try { m = await f.evaluate(KEPT); } catch { continue; }
+    m.a.forEach((r, i) => { n++; if (m.b[i] && Math.abs(r.h - m.b[i].h) > 0.5) grew.push(`${r.key} ${m.b[i].h}→${r.h}`); });
   }
   check(n > 0 && !grew.length, `${where}: no row holding an icon grew (${n} rows${grew.length ? `; grew: ${grew.slice(0, 4).join(', ')}` : ''})`);
 }
@@ -149,10 +148,25 @@ async function tileIcons(browser) {
   const api = (method, p, data) => A.ctx.request.fetch(`${URL}/api/xbin${p}`, { method, headers: { 'Content-Type': 'application/json' }, ...(data === undefined ? {} : { data: JSON.stringify(data) }) });
   const rows = async () => (await (await api('GET', '/components')).json()).filter((c) => ALL.includes(c.path));
   const original = await (await api('GET', '/prefs/layout')).json().catch(() => null);
-  const written = [];
-  const put = (tile, name, data) => { const f = path.join(WS, tile, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); written.push(f); };
+  const written = []; // [file, what it held before (null: nothing)] — a builtin tile's own icon.svg the pass draws over comes back
+  const put = (tile, name, data) => {
+    const f = path.join(WS, tile, name);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    if (!written.some(([w]) => w === f)) written.push([f, fs.existsSync(f) ? fs.readFileSync(f) : null]);
+    fs.writeFileSync(f, data);
+  };
+  // the pictures' gate (below): opened again in the end, whatever happened
+  let open = () => {}, gate = new Promise((r) => { open = r; });
   try {
     // ---- the workspace: the icon files ----
+    // Each own icon is waited for as the pass's file: its tag changed from the one listed before the write, and its own
+    // (iconOwn, on an xbind that says it). The builtin tiles ship icons of their own now: "tagged" alone was met by
+    // those before xbind saw the pass's files — on a loaded machine its tags then changed under the pass, and every
+    // surface drew "wrong" pictures (13 of 20 beside a whole run). The same for the PNG: its own, not the fallback
+    // xbind lists between the SVG gone and the PNG seen.
+    const before = new Map((await rows()).map((c) => [c.path, c.iconImage || '']));
+    const says = (await rows()).some((c) => 'iconOwn' in c);
+    const mine = (c, not) => !!c?.iconImage && c.iconImage !== not && (c.iconOwn === true || !says);
     for (const [t, svg] of Object.entries(SVG)) put(t, 'icon.svg', svg);
     put(PNG_TILE, 'icon.svg', BRIDGE_SVG);
     for (const t of [BROKEN, NONE]) {
@@ -160,12 +174,15 @@ async function tileIcons(browser) {
       put(t, 'xbin.json', JSON.stringify({ title: t === BROKEN ? 'Broken icon' : 'No icon' }) + '\n');
     }
     put(BROKEN, 'icon.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#00C2F2"><script>alert(1)</script></svg');
-    const bridgeTag = await until(async () => (await rows()).find((c) => c.path === PNG_TILE)?.iconImage, 'apps/bridge has its SVG drawn');
+    const bridgeTag = await until(async () => { const c = (await rows()).find((x) => x.path === PNG_TILE); return mine(c, before.get(PNG_TILE)) && c.iconImage; }, 'apps/bridge has its SVG drawn');
     const png = await (await A.ctx.request.fetch(`${URL}/api/xbin/tile-icon?tile=${PNG_TILE}&size=512&v=${bridgeTag}`)).body();
     check(png.length > 100 && png.slice(1, 4).toString() === 'PNG', `xbind drew ${PNG_TILE}'s SVG at 512 (${png.length} bytes)`);
     fs.rmSync(path.join(WS, PNG_TILE, 'icon.svg'));
     put(PNG_TILE, 'icon.png', png);
-    await until(async () => { const r = await rows(); return r.length === ALL.length && OWN.every((t) => r.find((c) => c.path === t)?.iconImage) && r.find((c) => c.path === PNG_TILE).iconImage !== bridgeTag; }, 'every own icon tagged (the PNG its own tag)');
+    await until(async () => {
+      const r = await rows(), of = (t) => r.find((c) => c.path === t);
+      return r.length === ALL.length && Object.keys(SVG).every((t) => mine(of(t), before.get(t))) && mine(of(PNG_TILE), bridgeTag);
+    }, 'every own icon tagged as the pass\'s file (the PNG its own tag)');
     const real = await rows();
     const fallback = real.filter((c) => [BROKEN, NONE].includes(c.path) && c.iconImage);
     const stand = fallback.length < 2;
@@ -175,7 +192,8 @@ async function tileIcons(browser) {
     const tagOf = new Map(real.map((c) => [c.path, c.iconImage || `standin-${c.path.replace(/\W/g, '')}`]));
 
     // ---- a page whose pictures wait on a gate, with the fallback stood in where xbind has none ----
-    let open = () => {}, gate = new Promise((r) => { open = r; });
+    // (the shell asks /components again whenever the workspace changes — the files this pass writes and takes away —
+    // so a listing may be out through this handler when a page closes: each closes unrouted first, lib unroutedAll)
     const wire = async (page) => {
       await page.route('**/api/xbin/components', async (route) => {
         const res = await route.fetch();
@@ -267,6 +285,7 @@ async function tileIcons(browser) {
     own((await scan(adm)).filter((i) => i.surface === 'table'), 'the admin console\'s components');
     await rowsKept(adm, check, 'the admin console\'s components');
     await shot(adm, `tileicons-admin-${THEME}`);
+    await unroutedAll(adm);
     await adm.close();
 
     // ---- an xbind whose rows carry no iconImage (any before tile icons): the glyphs as before, no picture asked ----
@@ -290,6 +309,7 @@ async function tileIcons(browser) {
     });
     check(glyphs.length > 0 && glyphs.every(Boolean), `…the sidebar's rows show their glyph, 16 px, as before (${glyphs.filter(Boolean).length} of ${glyphs.length})`);
     await rowsKept(old, check, 'an xbind without iconImage');
+    await unroutedAll(old);
     await old.close();
 
     // ---- 430 px at 3×: the drawer's rows and the Tiled switcher ----
@@ -315,7 +335,8 @@ async function tileIcons(browser) {
     await shot(ph, `tileicons-phonetiled-${THEME}`);
     await closeCtx(P, ph);
   } finally {
-    for (const f of written.reverse()) { try { fs.rmSync(f); } catch { /* gone */ } }
+    open();
+    for (const [f, was] of written.reverse()) { try { if (was) fs.writeFileSync(f, was); else fs.rmSync(f); } catch { /* gone */ } }
     for (const t of [BROKEN, NONE]) { try { fs.rmSync(path.join(WS, t), { recursive: true }); } catch { /* gone */ } }
     if (original) await api('PUT', '/prefs/layout', original);
     await closeCtx(A.ctx, A.page);

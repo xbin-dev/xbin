@@ -201,9 +201,26 @@ async function dumpSelects(page, name, selector = 'select') {
 // closeCtx: flush the shell's debounced layout save (400 ms) before closing
 // the context — otherwise the pass's last change (a closed tile, a screen
 // switch) never reaches the server and the NEXT pass starts from stale state.
+// And the pass's own routes finish first (unroutedAll).
 async function closeCtx(ctx, page) {
   await sh(page, (t) => t?.flushSave?.()).catch(() => {});
+  await unroutedAll(ctx);
   await ctx.close();
+}
+
+// unroutedAll(target): a page's or a context's routes (a context's pages'
+// too) taken off before it closes, the handlers under way let go: what
+// they still do is for a page that is going, and its errors are dropped. A
+// page asks again for what a route of the pass forwards (route.fetch) when
+// it likes — a listing a change of the workspace sent it for — and a
+// handler still out at the close rejected at the browser's close,
+// uncaught, after every check passed (tileIcons: "route.fetch: Target
+// page, context or browser has been closed … while running route
+// callback"). (Not behavior 'wait': a handler under way never settled
+// once, importSource's on a loaded machine, and the close waited forever.)
+async function unroutedAll(target) {
+  for (const p of typeof target.pages === 'function' ? target.pages() : []) await p.unrouteAll({ behavior: 'ignoreErrors' });
+  await target.unrouteAll({ behavior: 'ignoreErrors' });
 }
 
 // checker(name): PASS/FAIL lines to out/<name>.txt; done() throws when any failed.
@@ -241,4 +258,4 @@ const PICKERS = '.status';
 // those tiles skip on it rather than time out.
 const noGocryptfs = () => process.env.HARNESS_NO_GOCRYPTFS || '';
 
-module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, privateHosts, closeCtx, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };
+module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, privateHosts, closeCtx, unroutedAll, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };
