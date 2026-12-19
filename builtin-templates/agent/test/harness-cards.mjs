@@ -135,9 +135,14 @@ await page.click(`${card('toolu_21')} details.bxc-outx > summary`);
 ok('…"show all" shows all of it', await page.$eval(`${card('toolu_21')} details.bxc-outx`, (d) => d.open && d.querySelector('pre').textContent.length === 25007));
 await push({ type: 'message', run: 21, root: 21, data: { id: 44, runId: 21, seq: 44, role: 'assistant', content: '', created: now, acp: { parent: 'h1:toolu_99' },
   toolCalls: [{ id: 'h1:toolu_22', type: 'function', function: { name: 'acp:read', arguments: '{"file_path":"/work/api/x.go"}' } }] } });
+// (the order forced: the call drawn before its result — on a slow machine its result landed a render later, and the
+// mark, read from the result alone, wasn't there yet: the card first drawn flat with no ↳, a running call's for as long
+// as it ran)
+await page.waitForSelector(card('toolu_22'));
+ok('an orphan, its call still without a result, is flat, marked ↳', (await text(`${card('toolu_22')} .bxc-title`)).startsWith('↳ Read /work/api/x.go'), await text(`${card('toolu_22')} .bxc-title`));
 await push({ type: 'message', run: 21, root: 21, data: { id: 45, runId: 21, seq: 45, role: 'tool', toolCallId: 'h1:toolu_22', name: 'acp:read', content: 'package api', created: now,
   acp: { kind: 'read', status: 'completed', parent: 'h1:toolu_99' } } });
-await page.waitForSelector(card('toolu_22'));
+await page.waitForFunction((q) => document.querySelector(q)?.textContent.trim() === '1 line', `${card('toolu_22')} .bxc-oc`); // (its result drawn)
 ok('an orphan (its subagent\'s call paged out) is flat, marked ↳', (await text(`${card('toolu_22')} .bxc-title`)).startsWith('↳ Read /work/api/x.go'));
 // a code block in a thought or a Task's prompt scrolls inside its card, not the chat (#1)
 const wideCode = 'Look at this:\n```go\nreturn ' + 'aVeryLongIdentifierWithoutSpaces'.repeat(12) + '\n```';

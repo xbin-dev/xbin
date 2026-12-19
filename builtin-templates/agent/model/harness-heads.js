@@ -81,7 +81,7 @@ function textOf(result, acp) {
   return c === (acp.title || 'done') ? '' : c;
 }
 
-// acpRecord: a harness call as the kit's ToolRecord — b: its {name, callId,
+// acpRecord: a harness call as the kit's ToolRecord — b: its {name, callId, parent,
 // acp, result} (the fold's tool block, or those parts of it), a: its parsed
 // arguments. The summary is the adapter's label, else its title, else the
 // kind: one that is neither the title nor the kind is the label (a row
@@ -96,7 +96,7 @@ export function acpRecord(b, a = {}) {
   rec.label = acp.label || (said && said !== (acp.title || kind) ? said : '');
   rec.name = acp.tool || '';
   rec.status = acp.status || 'pending';
-  rec.parent = callIdOf(acp.parent);
+  rec.parent = callIdOf(acp.parent || (b && b.parent)); // (its call's row says it too: drawn under its subagent before a result is there)
   rec.subagent = !!acp.subagent;
   rec.planReview = !!acp.planReview;
   rec.rawInput = acp.rawInput !== undefined ? acp.rawInput : rawInputOf(a);
