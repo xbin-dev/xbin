@@ -101,6 +101,8 @@ public enum PermGroup {
     /// What an "always" covers, in words: "‘npm test’", "every request to run a command".
     public static func ruleWords(kind: String, title: String) -> String {
         if !title.isEmpty { return "‘\(title)’" }
+        // a rule of a whole kind, without a title (permgroup.js RULE_EVERY: xbind's RuleFor, file changes only)
+        if let every = ["edit": "every edit", "delete": "every deletion", "move": "every move"][kind] { return every }
         return "every request to \(verbs[kind] ?? (kind.isEmpty ? "call" : verbs["other"]!))"
     }
 

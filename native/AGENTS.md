@@ -1890,7 +1890,16 @@ plans/wsagent/ux.md):
   `waiting`/`armed`, `-deny`, `-always`), answers each on the existing route;
   a rule's answer reads "allowed by your ‘Always allow’ for ‘…’".
   `XbinAgentApprovalsTests` (the scripted agent's `permset`). The workspace
-  agent's own sheet is unchanged until its server side lands.
+  agent's own: `DelegationGroup` (XbinCore) is web/agent-group-words.js
+  (DelegationGroupTests hold hack/agent-group.test.mjs's cases); the dock's
+  Review… opens `AgentGroupSheet` when its request is one of two or more
+  tile calls the conversation on screen shows (the agent tree's `request`
+  nodes): lines `group-line:<id>`, ticks `group-tick:<id>` (value ticked /
+  not ticked / held), `group-open:<id>`, `group-line-deny:<id>`,
+  `group-allow` / `group-deny`, `group-always-call`, `group-always-tile:<tile>`
+  and its second step (`group-wider-allow`, gated as the single sheet's
+  wider grant). Needs you, notifications and the cards still open a request's
+  own sheet. `XbinWorkspaceAgentGroupTests` (XBIN_E2E_WSAGENT=1).
 - **The transcript (D371)**: a page's `truncatedBy` is the top line's words
   (`KeptWords`, held to web/agent-top.js through js-parity.json's
   `keptWords`); a page's `gap {from, to}` sits before `from`; the loading

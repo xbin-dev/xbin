@@ -500,21 +500,27 @@ final class XbinWorkspaceAgentTests: XCTestCase {
 
     /// One request at a time: after a decision the next that waits shows —
     /// as a sheet of its own, on Once, with Allow unarmed, whatever was
-    /// chosen for the one before.
+    /// chosen for the one before. The two are on different tiles (a
+    /// standing "this exact action" on the first would allow a second of the
+    /// same call itself, D372), and the first is opened from Needs you: the
+    /// dock opens two tile calls as one approval (XbinWorkspaceAgentGroupTests).
     @MainActor
     func test11NextRequestStartsFresh() async throws {
         let e = try E2E(self)
         let run = try await e.server.wsPrepare("E2E two requests")
         let first = try await e.server.wsFileNoteRequest(run, note: "the first of two")
-        let second = try await e.server.wsFileNoteRequest(run, note: "the second of two", after: first)
+        let second = try await e.server.wsFileNoteRequest(run, note: "the second of two", tile: "apps/counter")
         e.app.launchArguments += ["-XbinAgentArmSeconds", "8"]
         e.launch()
         e.ensureWorkspace()
         e.goHome()
-        e.wsOpen()
-        let review = e.wsReview(first)
-        e.expect(review, 90, "the first request's card")
-        if !review.isHittable { e.app.swipeDown() }
+        let needs = e.app.buttons["Needs you"]
+        e.expect(needs, 60, "Home's Needs you row")
+        XCTAssertTrue(e.wsHittable(needs), "Needs you can be tapped")
+        needs.tap()
+        let review = e.app.buttons.matching(identifier: "inbox-request:\(first)").firstMatch
+        e.expect(review, 30, "the first request's row in Needs you")
+        e.wsScrollTo(review)
         review.tap()
         e.expect(e.containing("\"the first of two\""), 30, "the first request's sheet")
         XCTAssertTrue(e.containing("1 of 2").exists, "its place among what waits")
@@ -806,9 +812,18 @@ extension E2EServer {
 
     /// The agent asks to write apps/note's note (a PUT: it needs the
     /// person's approval; its reason, in its own words, is "Update the
-    /// note"). The request's id at xbind.
-    func wsFileNoteRequest(_ run: Int, note: String, after earlier: String? = nil) async throws -> String {
-        try await wsSay(run, "Set the note in apps/note to \"\(note)\"")
+    /// note"), or `tile`'s. The request's id at xbind: the one pending call
+    /// that was not there before (the cards' order is not the filing order).
+    func wsFileNoteRequest(_ run: Int, note: String, after earlier: String? = nil, tile: String = "apps/note") async throws -> String {
+        func pending() async throws -> Set<String> {
+            let cards = try await wsCall("GET", "/ws/sessions/\(run)/cards")
+            return Set((cards["requests"] as? [[String: Any]] ?? []).filter { ($0["kind"] as? String) == "call" && ($0["state"] as? String) == "pending" }
+                .compactMap { $0["ref"] as? String }.filter { !$0.isEmpty })
+        }
+        let before = try await pending()
+        try await wsSay(run, "Set the note in \(tile) to \"\(note)\"")
+        let new = try await pending().subtracting(before)
+        if new.count == 1, let id = new.first { return id }
         return try await wsPendingRef(run, kind: "call", not: earlier)
     }
 

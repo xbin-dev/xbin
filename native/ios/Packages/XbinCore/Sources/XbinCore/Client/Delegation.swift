@@ -188,6 +188,8 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
     public var replaces: DelegateReplaced?
     /// On the request a newer one replaced (state withdrawn): its id ("" none).
     public var replacedBy: String
+    /// A request a standing approval allowed while it waited (D372): `approval:<id>` ("" none).
+    public var under: String = ""
     /// A denied one's words for its agent, "Deny and tell my agent" (D269):
     /// the person's own text, read by them and that agent — the app says
     /// there was one, never repeats it ("" none).
@@ -232,6 +234,7 @@ public struct DelegateRequest: Sendable, Equatable, Identifiable {
         user = json["user"]?.stringValue ?? ""
         replaces = DelegateReplaced(json: json["replaces"])
         replacedBy = json["replacedBy"]?.stringValue ?? ""
+        under = json["under"]?.stringValue ?? ""
         note = json["note"]?.stringValue ?? ""
         conversation = json["session"]?.stringValue ?? ""
     }

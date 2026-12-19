@@ -472,6 +472,7 @@ struct AgentChromeSheets: ViewModifier {
                     switch r {
                     case .request(let id): AgentApprovalSheet(workspace: workspace, id: id)
                     case .changeset(let id): AgentChangeSetSheet(workspace: workspace, id: id)
+                    case .group(let ids): AgentGroupSheet(workspace: workspace, ids: ids)
                     }
                 }
                 // One sheet a request: the next one that waits starts from
