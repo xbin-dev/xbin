@@ -66,11 +66,12 @@ type fakeSCM struct {
 	Speaks     int         // the protocol its hello says it speaks (0: 1, the agent's)
 	Person     *scmAccount // signed in (nil: not)
 	LongTokens bool
-	TokenTTL   time.Duration // default 1 h
-	NoCache    bool          // every token request mints a new one
-	TokenHold  func()        // called before each POST /token is answered (outside the fake's lock)
-	signin     *scmSignin    // under way
-	signinOut  string        // what the next poll says: pending | done | denied | expired
+	TokenTTL   time.Duration                       // default 1 h
+	NoCache    bool                                // every token request mints a new one
+	TokenHold  func()                              // called before each POST /token is answered (outside the fake's lock)
+	Hold       func(route string, r *http.Request) // called before each request ("GET /checks") is answered or recorded (outside the fake's lock)
+	signin     *scmSignin                          // under way
+	signinOut  string                              // what the next poll says: pending | done | denied | expired
 	tokens     []*fakeToken
 	reqs       []fakeSCMReq
 	revokes    []string // purposes (or "token") revoked
@@ -339,10 +340,13 @@ func (f *fakeSCM) serve(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	route := strings.TrimPrefix(r.URL.Path, "/scm")
 	f.mu.Lock()
-	hold := f.TokenHold
+	hold, held := f.TokenHold, f.Hold
 	f.mu.Unlock()
 	if hold != nil && r.Method == "POST" && route == "/token" {
 		hold()
+	}
+	if held != nil {
+		held(r.Method+" "+route, r)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -124,7 +124,7 @@ func ciEnd(t *DB, w *ciWatch) error {
 	}
 	ciChanged(t, w.RootRun, w.ID)
 	scm, key := w.SCM, w.SubKey
-	t.AfterCommit(func() { go ciUnsubscribe(scm, key) })
+	t.AfterCommit(func() { ciGo(func(ctx context.Context) { ciUnsubscribe(ctx, scm, key) }) })
 	return nil
 }
 
@@ -133,8 +133,8 @@ func ciEnd(t *DB, w *ciWatch) error {
 func ciStarted(t *DB, id int64) {
 	d := ciBase(t)
 	t.AfterCommit(func() {
-		ciGo(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ciGo(func(ctx context.Context) {
+			ctx, cancel := context.WithTimeout(ctx, time.Minute)
 			defer cancel()
 			ciSetUp(ctx, d, id)
 			_ = ciRead(ctx, d, id)
@@ -148,8 +148,8 @@ func ciStarted(t *DB, id int64) {
 func ciRenewLater(t *DB, id int64) {
 	d := ciBase(t)
 	t.AfterCommit(func() {
-		ciGo(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ciGo(func(ctx context.Context) {
+			ctx, cancel := context.WithTimeout(ctx, time.Minute)
 			defer cancel()
 			ciSetUp(ctx, d, id)
 		})
@@ -160,8 +160,8 @@ func ciRenewLater(t *DB, id int64) {
 func ciReadLater(t *DB, id int64) {
 	d := ciBase(t)
 	t.AfterCommit(func() {
-		ciGo(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ciGo(func(ctx context.Context) {
+			ctx, cancel := context.WithTimeout(ctx, time.Minute)
 			defer cancel()
 			_ = ciRead(ctx, d, id)
 		})
@@ -172,12 +172,32 @@ func ciReadLater(t *DB, id int64) {
 // before swapping back what that work reads (scmFor and the like).
 var ciBG sync.WaitGroup
 
-// ciGo runs f off the committing caller's path, counted in ciBG.
-func ciGo(f func()) {
+// ciGo runs f off the committing caller's path, counted in ciBG and —
+// under the process's engine owner — in that engine's background work,
+// with its context: BeginShutdown ends f (a read cut short writes nothing;
+// the next owner's refresher reads again) and Shutdown waits for it. With
+// the engine closing nothing starts. Without an owner (a host's engine
+// over team) f runs on its own timeouts, as before.
+func ciGo(f func(ctx context.Context)) {
+	ctx := context.Background()
+	e := projEng()
+	if e != nil {
+		e.mu.Lock()
+		if e.closing {
+			e.mu.Unlock()
+			return
+		}
+		e.bg.Add(1) // before closing is set: Shutdown's wait sees it
+		e.mu.Unlock()
+		ctx = e.base
+	}
 	ciBG.Add(1)
 	go func() {
 		defer ciBG.Done()
-		f()
+		if e != nil {
+			defer e.bg.Done()
+		}
+		f(ctx)
 	}()
 }
 
@@ -226,7 +246,7 @@ func ciSetUp(ctx context.Context, d *DB, id int64) {
 }
 
 // ciUnsubscribe drops the subscription keyed key at provider scm.
-func ciUnsubscribe(scm, key string) {
+func ciUnsubscribe(ctx context.Context, scm, key string) {
 	if key == "" {
 		return
 	}
@@ -234,7 +254,7 @@ func ciUnsubscribe(scm, key string) {
 	if err != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if h, err := api.Hello(ctx); err != nil || !h.has(scmCapEvents) {
 		return
@@ -252,51 +272,78 @@ func ciUnsubscribe(scm, key string) {
 
 // --- reading ----------------------------------------------------------------------------
 
-// ciReads is the read in flight per watch: one upstream read at a time,
-// whoever else asks meanwhile waits for it.
+// ciReads is the read in flight per watch: one upstream read at a time.
+// Whoever asks meanwhile about the head it reads waits for it; one asking
+// about another head (the watch moved since it began) waits for it too,
+// then reads that head itself — a read of the old head answers nothing
+// about the new one.
 var ciReads = struct {
 	sync.Mutex
-	m map[ciKey]chan struct{}
-}{m: map[ciKey]chan struct{}{}}
+	m map[ciKey]*ciInflight
+}{m: map[ciKey]*ciInflight{}}
 
-// ciRead reads watch id's checks now — or, with one in flight, waits for
-// that one (or ctx).
+type ciInflight struct {
+	done chan struct{}
+	head string // the watch's head when the read began: the one it reads
+}
+
+// ciRead reads watch id's checks now — or, with a read of its head in
+// flight, waits for that one (or ctx).
 func ciRead(ctx context.Context, d *DB, id int64) error {
 	key := ciKey{d.sql, id}
-	ciReads.Lock()
-	if ch := ciReads.m[key]; ch != nil {
-		ciReads.Unlock()
-		select {
-		case <-ch:
+	for {
+		w := d.ciWatchByID(id)
+		if w == nil || w.EndedMs != 0 {
 			return nil
+		}
+		ciReads.Lock()
+		f := ciReads.m[key]
+		if f == nil {
+			f = &ciInflight{done: make(chan struct{}), head: w.SHA}
+			ciReads.m[key] = f
+			ciReads.Unlock()
+			defer func() {
+				ciReads.Lock()
+				delete(ciReads.m, key)
+				ciReads.Unlock()
+				close(f.done)
+			}()
+			ciReadCount.Add(1)
+			return ciReadNow(ctx, d, w)
+		}
+		ciReads.Unlock()
+		if h := ciReadSeam.Load(); h != nil && h.Waits != nil {
+			h.Waits(id)
+		}
+		select {
+		case <-f.done:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+		if f.head == w.SHA {
+			return nil // that read was of the head asked about
+		}
 	}
-	ch := make(chan struct{})
-	ciReads.m[key] = ch
-	ciReads.Unlock()
-	defer func() {
-		ciReads.Lock()
-		delete(ciReads.m, key)
-		ciReads.Unlock()
-		close(ch)
-	}()
-	ciReadCount.Add(1)
-	return ciReadNow(ctx, d, id)
 }
 
 // ciReadCount counts upstream reads (tests).
 var ciReadCount atomic.Int64
 
-// ciReadNow is one conditional GET /scm/checks for a watch, recorded: the
-// snapshot (a new head starts it over), its state and outcome — or the
-// provider's refusal, kept on the watch (signin: the dock offers a sign-in).
-func ciReadNow(ctx context.Context, d *DB, id int64) error {
-	w := d.ciWatchByID(id)
-	if w == nil || w.EndedMs != 0 {
-		return nil
-	}
+// ciReadHooks, set by a test, see a read's steps: Landed when its answer
+// is in, before it is written; Waits when an ask finds a read in flight and
+// waits for it. (A test moves the watch in between.)
+type ciReadHooks struct{ Landed, Waits func(id int64) }
+
+var ciReadSeam atomic.Pointer[ciReadHooks]
+
+// ciReadNow is one conditional GET /scm/checks for watch w (as read just
+// now), recorded: the snapshot (a new head starts it over), its state and
+// outcome — or the provider's refusal, kept on the watch (signin: the dock
+// offers a sign-in). Recorded only while the watch is still on the head it
+// was on when the read began: one that moved meanwhile (a push, a task's
+// merged pull request) keeps its newer head, and its own read tells it.
+func ciReadNow(ctx context.Context, d *DB, w *ciWatch) error {
+	id := w.ID
 	api, err := scmFor(w.SCM)
 	var res *scmChecks
 	if err == nil {
@@ -311,10 +358,13 @@ func ciReadNow(ctx context.Context, d *DB, id int64) error {
 	if err != nil && ctx.Err() != nil {
 		return err // the caller gave up: nothing learned
 	}
+	if h := ciReadSeam.Load(); h != nil && h.Landed != nil {
+		h.Landed(id)
+	}
 	return d.Tx(func(t *DB) error {
 		cur := t.ciWatchByID(id)
-		if cur == nil || cur.EndedMs != 0 {
-			return nil
+		if cur == nil || cur.EndedMs != 0 || cur.SHA != w.SHA {
+			return nil // ended, or moved to another head since the read began: what it learned is the old head's
 		}
 		now := ciNowMs() // the refresher's clock: its passes compare fetched_ms with it
 		before := cur.Error + "|" + cur.Refusal
@@ -522,7 +572,7 @@ func ciRunDeleted(t *DB, id int64) error {
 	for _, w := range ws {
 		if w.EndedMs == 0 {
 			scm, key := w.SCM, w.SubKey
-			t.AfterCommit(func() { go ciUnsubscribe(scm, key) })
+			t.AfterCommit(func() { ciGo(func(ctx context.Context) { ciUnsubscribe(ctx, scm, key) }) })
 		}
 	}
 	return nil
