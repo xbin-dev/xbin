@@ -9,8 +9,10 @@
  * It is a permission gate with a misclick guard (the chrome's, ARM_MS):
  *   - a line is ARMED once it has been on screen ARM_MS — and the person's
  *     attention has been on the page that long (the host's `settledAt`);
- *     one that joined after the group was first drawn is `late`, marked
- *     new;
+ *     one that joined once the group had been on screen ARM_MS — when its
+ *     first lines could be answered — is `late`, marked new (the tail of
+ *     the burst the group came with, drawn a frame or two after its first
+ *     lines, is not: the person could not have acted on the group yet);
  *   - Allow answers exactly the lines ticked and armed when it is clicked,
  *     each with its plain "allow once" — never an "always", never an
  *     option that raises the mode; it waits again (ARM_MS) whenever what it
@@ -132,7 +134,7 @@ export function groupState(lines, st, now) {
     const c = caution(b), held = b.hold ? String(b.hold) : '';
     // a held line (b.hold: why it can't be allowed yet — its text not read) is never ticked until the hold goes
     const ticked = !held && (pid in st.ticks ? !!st.ticks[pid] : !c);
-    return { b, pid, ticked, held, armed: now >= from, late: st.seen[pid] > st.first, caution: c, ...lineWords(b), always: alwaysOf(b) };
+    return { b, pid, ticked, held, armed: now >= from, late: st.seen[pid] >= st.first + ARM_MS, caution: c, ...lineWords(b), always: alwaysOf(b) };
   });
   // Allow: the ticked lines — armed only when every one of them is, and what it stands for has not changed for ARM_MS
   const ticked = rows.filter((r) => r.ticked);

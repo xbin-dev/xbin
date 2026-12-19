@@ -105,6 +105,22 @@ test('a late eleventh joins ticked, marked new and unarmed; Allow waits again an
   assert.equal(s.rows.at(-1).late, true, 'it stays marked new');
 });
 
+test('the tail of the burst the group came with is not late: the lines that join before anything could be answered', () => {
+  // ten asked at once, drawn over a few frames on a loaded machine: nine at 1000, the tenth at 1016 and at 1599 —
+  // a frame later, a breath before ARM_MS — is not "new" (it was marked for good: agentGroup, "npm run lint")
+  for (const at of [1016, 1000 + ARM_MS - 1]) {
+    const ps = ten(), st = {};
+    groupState(ps.slice(0, 9), st, 1000);
+    const s = groupState(ps, st, at);
+    assert.equal(s.rows.filter((r) => r.late).length, 0, `the tenth at +${at - 1000} ms`);
+    assert.equal(s.rows[9].armed, false, 'it arms on its own clock all the same');
+  }
+  // one that joins once the group's first lines could be answered is
+  const ps = ten(), st = {};
+  groupState(ps.slice(0, 9), st, 1000);
+  assert.equal(groupState(ps, st, 1000 + ARM_MS).rows[9].late, true);
+});
+
 test('the person attention coming back re-arms everything', () => {
   const ps = ten(), st = {};
   groupState(ps, st, 0);
