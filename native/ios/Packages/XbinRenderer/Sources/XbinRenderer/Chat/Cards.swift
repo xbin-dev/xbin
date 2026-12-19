@@ -160,10 +160,18 @@ public struct ApprovalView: View {
             if let note = approval.note {
                 Text(verbatim: note).font(.footnote).foregroundStyle(XbinColor.muted)
             }
-            if let settled = approval.settledText {
-                Label(settled, systemImage: XbinIcons.UI.checkmark)
+            if let parts = approval.settledParts {
+                // the option and who answered, each its own element (no "·" between them)
+                Label {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { ForEach(Array(parts.enumerated()), id: \.offset) { Text(verbatim: $0.element) } }
+                        VStack(alignment: .leading, spacing: 2) { ForEach(Array(parts.enumerated()), id: \.offset) { Text(verbatim: $0.element) } }
+                    }
+                } icon: { Image(systemName: XbinIcons.UI.checkmark) }
                     .font(.subheadline)
                     .foregroundStyle(XbinColor.muted)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: approval.settledText ?? ""))
             } else {
                 if approval.feedback {
                     TextField("Feedback (optional)", text: $feedback, axis: .vertical)

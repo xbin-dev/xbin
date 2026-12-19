@@ -48,7 +48,7 @@ import XbinCore
         let a1 = ChatApproval(id: "a1", props: try props("chat-tools", "r.0.0:a1"))
         #expect(a1.options.map(\.id) == ["once", "always", "no"] && a1.feedback)
         #expect([0, 1, 2].map(a1.emphasis) == [.prominent, .standard, .destructive])
-        #expect(a1.settledText == "Allow once · answered by Ana")
+        #expect(a1.settledParts == ["Allow once", "answered by Ana"] && a1.settledText == "Allow once, answered by Ana")
         let a2 = ChatApproval(id: "a2", props: try props("chat-tools", "r.0.0:a2"))
         #expect(a2.settled == nil && a2.settledText == nil && a2.note == "Restarts 3 replicas.")
         #expect([0, 1].map(a2.emphasis) == [.prominent, .destructive])

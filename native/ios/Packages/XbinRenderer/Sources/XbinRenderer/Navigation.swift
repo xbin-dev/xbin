@@ -18,6 +18,8 @@ struct NavView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
+    @Environment(\.xbinImages) private var images
+    @Environment(\.xbinCompact) private var compact
     @State private var popped = 0
 
     var body: some View {
@@ -56,10 +58,15 @@ struct NavView: View {
                     // the host's bar items, as a hosted nav's screens have
                     // them: its pushed screen takes the panel's bar (a lone
                     // Back, apps/stack 2026-11-30); a sheet's bar is its own
+                    // The tree's environment carried to the pushed screen: a stack nested in the app's own
+                    // (a workspace agent's sheet, a panel) presents it on the outer one, whose environment
+                    // has no tree — its buttons and fields then had no context and did nothing (the
+                    // workspace agent's Why? Ask, 2026-12-18; CarriedXbinEnvironment's own story).
                     NodeView(node: screen)
                         .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: true, inSheet: inSheet, drawersHosted: true,
                                                              covered: shown.last != key))
                         .modifier(PushedChrome(active: !inSheet))
+                        .modifier(CarriedXbinEnvironment(cx: cx, images: images, compact: compact))
                 }
             }
         }

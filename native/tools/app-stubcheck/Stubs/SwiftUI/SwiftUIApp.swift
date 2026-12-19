@@ -323,9 +323,7 @@ extension PresentationSizing where Self == PagePresentationSizing {
 // A tile's agent note (D301, Shell/Screens/TileAgentStrip.swift): the
 // first of its layouts that fits, a repeating animation, and VoiceOver
 // told when the note comes.
-public struct ViewThatFits<Content: View>: _Leaf {
-    public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {}
-}
+// (ViewThatFits: swiftui-stubcheck's Controls.swift — the renderer draws one too)
 // (Animation's easeInOut and repeatForever: swiftui-stubcheck's State.swift, D324)
 public protocol AccessibilityNotification {}
 extension AccessibilityNotification {

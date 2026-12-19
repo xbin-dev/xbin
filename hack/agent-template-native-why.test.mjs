@@ -195,6 +195,24 @@ test('Why? in the workspace agent\'s native view: the agent\'s message carries i
   assert.equal(nav.c[nav.c.length - 1].p.title, 'Why?');
 });
 
+test('Why? in the workspace agent\'s native view: Ask on its pushed screen starts the analysis on the agent\'s own route', async () => {
+  // (the app drew this screen without the tree's context on a stack nested in its own and the tap went nowhere —
+  // the renderer's NavView carries it now; this holds the view's half: the tap starts it)
+  const caps = { ...PHONE, features: [...(PHONE.features || []), 'agent'] };
+  const r = await runNative({ caps, entry: TPL + 'native.js',
+    steps: [{ wait: 300 }, { tap: WHY_ITEM }, { wait: 300 }, { tap: { t: 'button', p: { label: 'Ask' } } }, { wait: 300 }],
+    data: { now: WSNOW, self: 'xbin/wsagent', setup: new URL('./agent-template-ws-why-stub.mjs', import.meta.url).pathname,
+      seed: { sessions: fresh(SESSIONS), full: fresh(FULL), empty: fresh(EMPTY), cards: { 1: fresh(CARDS) }, views: { 1: fresh(CONVERSATION) } } } });
+  assert.equal(r.fatal, null);
+  assert.deepEqual(r.errors, []);
+  const post = ((r.extra && r.extra.calls) || []).filter((c) => c.method === 'POST' && /\/api\/xbin\/wsagent\/runs\/1\/trace\/analyses$/.test(c.url));
+  assert.equal(post.length, 1, 'one start, on the workspace agent\'s own route');
+  const body = JSON.parse(post[0].body);
+  assert.equal(body.kind, 'why');
+  assert.equal(body.model, 'fake/fake-chat', 'the conversation\'s one model');
+  assert.equal(body.question, 'Why did the agent write this here?');
+});
+
 test('the workspace agent\'s view tells the app the conversation on screen again while the app does not take it (the shield\'s Diagnose context)', async () => {
   const caps = { ...PHONE, features: [...(PHONE.features || []), 'agent'] };
   const seed = () => ({ sessions: fresh(SESSIONS), full: fresh(FULL), empty: fresh(EMPTY), cards: { 1: fresh(CARDS) }, views: { 1: fresh(CONVERSATION) } });
