@@ -212,6 +212,7 @@ func (hd *Hold) request(req string, wantFD, reads bool) (rest string, fd int, er
 		// (a few short messages never fill the socket: this is no "slow")
 		return "", -1, hd.fail(fmt.Errorf("the overlay's hold: %w", err))
 	}
+	taken := false // the init said it took this request (holdsteps_linux.go)
 	for {
 		msg, fd, err := hd.recv(deadline)
 		drop := func() {
@@ -219,10 +220,22 @@ func (hd *Hold) request(req string, wantFD, reads bool) (rest string, fd int, er
 				unix.Close(fd)
 			}
 		}
+		if step, isStep := holdStepOf(msg); err == nil && isStep {
+			drop()
+			taken = taken || step == holdStepTook+" "+strconv.FormatUint(id, 10)
+			continue
+		}
 		if err != nil {
 			drop()
 			if reads && errors.Is(err, os.ErrDeadlineExceeded) {
 				return "", -1, hd.abandon(id)
+			}
+			if errors.Is(err, os.ErrDeadlineExceeded) {
+				how := "its init never took the request"
+				if taken {
+					how = "its init took the request and did not answer it"
+				}
+				return "", -1, hd.fail(fmt.Errorf("the overlay's hold: %s within %s: %w", how, secs(holdWait), err))
 			}
 			return "", -1, hd.fail(fmt.Errorf("the overlay's hold: %w", err))
 		}

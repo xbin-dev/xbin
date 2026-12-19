@@ -156,7 +156,7 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 		v := *hs.Volume // Launch writes the key's number into it
 		hs.Volume = &v
 	}
-	spec := &Spec{Hold: &hs, HostUID: o.HostUID, HostGID: o.HostGID, Lock: o.Lock}
+	spec := &Spec{Hold: &hs, HostUID: o.HostUID, HostGID: o.HostGID, Lock: o.Lock, Stall: testHoldStall}
 	cmd, h, err := Launch(spec)
 	if err != nil {
 		return nil, err
@@ -178,8 +178,15 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 		hd.sock.Close()
 		return nil, err
 	}
+	trail := &holdTrail{start: time.Now()}
 	fail := func(err error) (*Hold, error) {
+		t0 := time.Now()
 		endErr := hd.End() // ended and reaped: nothing reads the spec any more
+		if took := time.Since(t0); took >= time.Second {
+			// End waits up to 2×endWait for a killed hold that is slow to go:
+			// said, so a start's whole time can be read
+			err = fmt.Errorf("%w; it was ended in %s", err, secs(took))
+		}
 		h.Cleanup()
 		if out := hd.out.String(); out != "" {
 			err = fmt.Errorf("%w (%s)", err, out)
@@ -197,6 +204,7 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 	// goroutine's alone (a hold that dies at once — fuse-overlayfs missing —
 	// would otherwise have its Cleanup race Started below).
 	hd.done, err = mapThenWait(cmd, h.SetupUserns)
+	trail.ns = time.Since(trail.start)
 	if err != nil {
 		return fail(fmt.Errorf("userns: %w", err))
 	}
@@ -205,11 +213,30 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 	h.Started()
 	// (the first message of a hold with a FUSE server carries a pidfd of
 	// that server: kill)
-	msg, fd, err := hd.recv(time.Now().Add(holdWait))
+	// (before it, the steps of its start: kept, said if it does not answer)
+	deadline := time.Now().Add(holdWait)
+	var (
+		msg string
+		fd  int
+	)
+	for {
+		msg, fd, err = hd.recv(deadline)
+		step, isStep := holdStepOf(msg)
+		if err != nil || !isStep {
+			break
+		}
+		if fd >= 0 {
+			unix.Close(fd) // (a step carries none)
+		}
+		trail.note(step)
+	}
 	hd.killMu.Lock()
 	hd.server = fd
 	hd.killMu.Unlock()
 	if err != nil {
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			return fail(fmt.Errorf("the overlay's hold did not start: %s: %w", trail.words(len(hs.Overlays)), err))
+		}
 		return fail(fmt.Errorf("the overlay's hold did not start: %w", err))
 	}
 	// it answered, so its init is long past reading the spec (in range
@@ -531,6 +558,7 @@ func runHold(s *Spec) error {
 	// (fuse-overlayfs; gocryptfs ignores them itself under -xbin-fuse-fd).
 	signal.Ignore(syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP)
 	say := func(msg string) { _ = unix.Sendmsg(s.HoldFD, []byte(msg), nil, nil, 0) }
+	holdStep(s, holdStepStarted)
 	var (
 		st  *holdState
 		err error
@@ -591,6 +619,7 @@ func runHold(s *Spec) error {
 		if _, err := strconv.ParseUint(id, 10, 64); err != nil {
 			os.Exit(4) // not xbind's protocol: nothing to pair an answer with
 		}
+		say(holdStepPrefix + holdStepTook + " " + id) // a request not answered then says whether it was taken
 		mfd, rest, err := st.serve(req, s.Debug)
 		switch {
 		case err != nil:

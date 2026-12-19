@@ -98,6 +98,7 @@ func holdStack(s *Spec) (*holdState, error) {
 			return nil, must(err, "mkdir "+d)
 		}
 	}
+	holdStep(s, holdStepRoot)
 	// The ciphertext: the one thing of the host's this hold keeps. A
 	// directory that is not there fails here — never a new, empty volume
 	// in its place.
@@ -128,6 +129,7 @@ func holdStack(s *Spec) (*holdState, error) {
 		if err := unix.Mount("gocryptfs", in(holdVolumeDir), "fuse.gocryptfs", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOATIME, data); err != nil {
 			return nil, must(err, "mount fuse")
 		}
+		holdStep(s, holdStepFuse)
 	}
 	// leave the host's tree: the hold — and gocryptfs, started from here —
 	// keep a root that holds /proc, the ciphertext, the volume and its
@@ -144,6 +146,7 @@ func holdStack(s *Spec) (*holdState, error) {
 	if err := unix.Unmount("/old", unix.MNT_DETACH); err != nil {
 		return nil, must(err, "detach the host's tree")
 	}
+	holdStep(s, holdStepPivot)
 	// from here on this thread starts gocryptfs, with what it needs and no more
 	if err := confineHelpers(); err != nil {
 		return nil, err
@@ -164,6 +167,7 @@ func holdStack(s *Spec) (*holdState, error) {
 		if err := st.mountOverlay(o); err != nil {
 			return nil, err
 		}
+		holdStep(s, holdStepOverlay)
 	}
 	return st, nil
 }
@@ -322,6 +326,7 @@ func holdGocryptfs(s *Spec, bin, dev, key *os.File) (*exec.Cmd, error) {
 	}
 	dev.Close()
 	key.Close()
+	holdStep(s, holdStepGocryptfs)
 	pid := gc.Process.Pid
 	// statfs is answered by gocryptfs: it waits until it serves, and fails
 	// once it is dead (the connection is aborted) or killed below
@@ -335,6 +340,7 @@ func holdGocryptfs(s *Spec, bin, dev, key *os.File) (*exec.Cmd, error) {
 	}
 	if err == nil && st.Type == fuseMagic && !childExited(pid) {
 		dbg(s.Debug, "hold: gocryptfs pid %d serves the volume (args %v)", pid, args)
+		holdStep(s, holdStepVolume)
 		return gc, nil
 	}
 	_ = gc.Process.Kill()
