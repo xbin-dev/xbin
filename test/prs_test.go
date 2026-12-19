@@ -17,13 +17,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xbin-dev/xbin/test/gitenv"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	full := append([]string{"-C", dir,
+	full := append(append(gitenv.NoMaintenanceArgs(), "-C", dir,
 		"-c", "user.email=agent-a@apps-author", "-c", "user.name=Agent A",
-		"-c", "commit.gpgsign=false"}, args...)
+		"-c", "commit.gpgsign=false"), args...)
 	out, err := exec.Command("git", full...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v\n%s", args, err, out)

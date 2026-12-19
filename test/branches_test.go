@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xbin-dev/xbin/test/gitenv"
 )
 
 // covers D131 — branch-assigned deployments on an isolated xbind, where the
@@ -43,7 +45,7 @@ func TestBranchAssignedDeployments(t *testing.T) {
 	}
 	gitIn := func(args ...string) {
 		t.Helper()
-		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"}, args...)...)
+		cmd := exec.Command("git", append(append(gitenv.NoMaintenanceArgs(), "-C", dir, "-c", "user.email=t@t", "-c", "user.name=t"), args...)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}

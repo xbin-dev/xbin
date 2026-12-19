@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/xbin-dev/xbin/test/gitenv"
 )
 
 // Repo is a bare repository the server serves.
@@ -36,12 +38,16 @@ func (s *Server) Repo(t testing.TB, name string) *Repo {
 	}
 	r := &Repo{Path: name, Dir: dir, URL: s.URL + "/" + name + ".git"}
 	r.Git(t, nil, "init", "-q", "--bare", "-b", "main", ".")
+	for _, kv := range gitenv.NoMaintenance() { // what a push's receive-pack reads: its own configuration
+		r.Git(t, nil, "config", kv[0], kv[1])
+	}
 	r.Git(t, nil, "update-server-info")
 	return r
 }
 
 // Env is the environment the helpers run git with: none of the caller's
-// GIT_* variables, no global or system configuration, a fixed identity.
+// GIT_* variables, no global or system configuration, a fixed identity, and
+// no maintenance left running once a command returned (test/gitenv).
 func Env() []string {
 	var env []string
 	for _, e := range os.Environ() {
@@ -49,9 +55,10 @@ func Env() []string {
 			env = append(env, e)
 		}
 	}
-	return append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_TERMINAL_PROMPT=0",
+	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_TERMINAL_PROMPT=0",
 		"GIT_AUTHOR_NAME=gittest", "GIT_AUTHOR_EMAIL=gittest@example.invalid",
 		"GIT_COMMITTER_NAME=gittest", "GIT_COMMITTER_EMAIL=gittest@example.invalid")
+	return append(env, gitenv.NoMaintenanceEnv()...)
 }
 
 // Git runs git in the repository with stdin (nil for none) and answers its

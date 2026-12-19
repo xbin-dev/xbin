@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/xbin-dev/xbin/test/gitenv"
 )
 
 // covers D119c D119f SC-ZERO PO-7 PO-8 — 12-compat §6.1 on the aged workspace,
@@ -48,7 +50,7 @@ func TestLegacyWorkspaceNoDeploymentState(t *testing.T) {
 		{"remote", "add", "origin", "https://example.com/welcome.git"},
 		{"config", "tile.note", "kept"},
 	} {
-		cmd := exec.Command("git", append([]string{"-c", "core.hooksPath=/dev/null"}, args...)...)
+		cmd := exec.Command("git", append(append(gitenv.NoMaintenanceArgs(), "-c", "core.hooksPath=/dev/null"), args...)...)
 		cmd.Dir = welcome
 		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 		if out, err := cmd.CombinedOutput(); err != nil {

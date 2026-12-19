@@ -144,7 +144,7 @@ func ciGET(t *testing.T, mux *http.ServeMux, c caller, target string, out any) i
 // ciGit runs git on the host for a fixture, with extra env.
 func ciGit(t *testing.T, dir string, env []string, args ...string) string {
 	t.Helper()
-	c := exec.Command("git", args...) // exec-ok: a test fixture (a local origin and a clone in a host-directory sandbox)
+	c := exec.Command("git", fixtureGitArgs(args)...) // exec-ok: a test fixture (a local origin and a clone in a host-directory sandbox)
 	c.Dir = dir
 	c.Env = append(append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t",
 		"GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null"), env...)
