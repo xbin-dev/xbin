@@ -41,6 +41,32 @@ func afterAnswer(t *testing.T, r *agentRig, says string) {
 	}
 }
 
+// quietEnd moves the test's clock to the agent's own turn's deadline and
+// looks, until the turn is over: an event the agent still sends (its title
+// after a first turn, say) is noted at the clock's time and puts the
+// deadline off, and the look before it is not the end — the turn is over
+// once a whole quiet period passed with no event, as the rule says.
+func quietEnd(t *testing.T, r *agentRig, m *Manager, s *Session, clock *detClock) {
+	t.Helper()
+	st := s.agent
+	for looks := 0; ; looks++ {
+		st.mu.Lock()
+		on, d := st.det.Running(), st.det.Deadline()
+		st.mu.Unlock()
+		if !on {
+			break
+		}
+		if looks > 100 {
+			t.Fatal("the agent's own turn never went quiet")
+		}
+		if now := clock.now(); now.Before(d) {
+			clock.add(d.Sub(now))
+		}
+		s.quietDue(m)
+	}
+	r.until(t, isDetachedEnd("end_turn"))
+}
+
 // detClock is a clock the test moves (detachedNow).
 type detClock struct {
 	mu sync.Mutex
@@ -121,9 +147,7 @@ func detachedAnswerCase(t *testing.T, script, reqType, says string, answer func(
 	}
 	close(release) // (the hook passes everything from here on)
 	afterAnswer(t, r, says)
-	clock.add(q) // and quiet after its last event: over
-	s.quietDue(m)
-	r.until(t, isDetachedEnd("end_turn"))
+	quietEnd(t, r, m, s, clock) // and quiet after its last event: over
 	r.until(t, isStatus(agent.StatusIdle))
 }
 

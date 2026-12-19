@@ -163,9 +163,7 @@ func TestAgentDetachedTurnEndsWhenTheAgentGoesQuiet(t *testing.T) {
 	// idle), the script's last word and the agent's usage, in either order
 	afterAnswer(t, r, "listed")
 	// no turn.end comes from the agent: quiet for the quiet time, the turn is over
-	clock.add(q)
-	s.quietDue(m)
-	r.until(t, isDetachedEnd("end_turn"))
+	quietEnd(t, r, m, s, clock)
 	r.until(t, isStatus(agent.StatusIdle))
 	if info, _ := m.Info(id); info.Status != agent.StatusIdle {
 		t.Fatalf("after the quiet end: %q", info.Status)
