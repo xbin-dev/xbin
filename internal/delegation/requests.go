@@ -203,6 +203,11 @@ type Request struct {
 	// Ticked is, on an end's approval (kind "end"), the sessions the person
 	// left ticked — what the ticket ends; nil: every one it names (D321).
 	Ticked []string `json:"ticked,omitempty"`
+	// Under is "approval:<id>" on a request a standing approval of its
+	// person allowed — one that was waiting when they gave it, or filed after
+	// it (sweep.go) — rather than the person deciding this one: its ticket is
+	// an ordinary one.
+	Under string `json:"under,omitempty"`
 }
 
 // StartChoice is a person's pick on a tile agent start's approval (D250):
@@ -409,6 +414,17 @@ func (s *Store) NewRequest(r Request, body []byte) (Request, error) {
 	if len(r.Summary) > maxSummaryLen {
 		r.Summary = r.Summary[:maxSummaryLen]
 	}
+	// a standing approval given since the agent's call was refused allows it
+	// now, as it would the call made again (sweep.go): none falls between
+	// the grant and its sweep
+	if aps, _, err := s.approvals(p, r.User); err == nil {
+		for _, a := range aps.Approvals {
+			if !readsWeb(r) && a.coversRequest(r) { // (one that read the web waits for its sheet: sweep.go)
+				allowUnder(&r, a, now, "")
+				break
+			}
+		}
+	}
 	doc.Requests = append(doc.Requests, r)
 	return r, s.saveRequests(p, r.User, doc)
 }
@@ -504,29 +520,37 @@ type Decision struct {
 
 // DecideAs is DecideWith with where the decision was made recorded.
 func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error) {
+	r, ap, _, err := s.DecideAll(user, id, d)
+	return r, ap, err
+}
+
+// DecideAll is DecideAs, and the requests the standing approval it records
+// allowed (sweep.go): every one of the same agent's still waiting that the
+// new approval covers, oldest first, decided under the same lock.
+func (s *Store) DecideAll(user, id string, d Decision) (Request, *Approval, []Request, error) {
 	grant, scope, via, unseen := d.Grant, d.Scope, d.Via, d.Unseen
 	if s == nil {
-		return Request{}, nil, ErrNoStore
+		return Request{}, nil, nil, ErrNoStore
 	}
 	if grant != "" && grant != GrantOnce && grant != GrantHour && grant != GrantAlways {
-		return Request{}, nil, ErrBadGrant
+		return Request{}, nil, nil, ErrBadGrant
 	}
 	if scope != "" && scope != ScopeCall && scope != ScopeTile && scope != ScopeTool {
-		return Request{}, nil, ErrBadScope
+		return Request{}, nil, nil, ErrBadScope
 	}
 	p := s.lock(user)
 	defer p.mu.Unlock()
 	doc, _, err := s.requests(p, user)
 	if err != nil {
-		return Request{}, nil, err
+		return Request{}, nil, nil, err
 	}
 	i := slices.IndexFunc(doc.Requests, func(r Request) bool { return r.ID == id })
 	if i < 0 {
-		return Request{}, nil, ErrNoRequest
+		return Request{}, nil, nil, ErrNoRequest
 	}
 	r := &doc.Requests[i]
 	if r.State != Pending {
-		return *r, nil, ErrNotPending
+		return *r, nil, nil, ErrNotPending
 	}
 	tool, _ := r.Preview["tool"].(string)
 	switch {
@@ -536,24 +560,24 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 			scope = ScopeCall
 		}
 		if scope == ScopeTool {
-			return *r, nil, ErrBadScope
+			return *r, nil, nil, ErrBadScope
 		}
 	case r.Kind == KindMCP && r.Tile != "" && tool != "":
 		// "always for this tool": that server and that tool, any arguments —
 		// but not from a conversation whose every call to an outside server
 		// asks (D240): what leaves the workspace then is approved call by call
 		if each, _ := r.Preview["each"].(bool); each {
-			return *r, nil, ErrStandingEach
+			return *r, nil, nil, ErrStandingEach
 		}
 		if scope != "" && scope != ScopeTool {
-			return *r, nil, ErrBadScope
+			return *r, nil, nil, ErrBadScope
 		}
 		scope = ScopeTool
 	default:
-		return *r, nil, ErrStandingKind
+		return *r, nil, nil, ErrStandingKind
 	}
 	if grant != "" && r.BodyBinary && !unseen {
-		return *r, nil, ErrUnseenBody
+		return *r, nil, nil, ErrUnseenBody
 	}
 	now := s.now().UTC().Truncate(time.Second)
 	r.Decided, r.DecidedVia, r.Grant = now, via, grant
@@ -570,6 +594,7 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 		}
 	}
 	var ap *Approval
+	var swept []Request
 	if grant == "" {
 		r.State, r.Body, r.Note = Denied, "", d.Note
 	} else {
@@ -581,13 +606,14 @@ func (s *Store) DecideAs(user, id string, d Decision) (Request, *Approval, error
 			}
 			a, err := s.addApproval(p, give, grant)
 			if err != nil {
-				return Request{}, nil, err
+				return Request{}, nil, nil, err
 			}
 			ap = &a
+			swept = sweepWaiting(&doc, *r, a, now, via)
 		}
 	}
 	out := *r
-	return out, ap, s.saveRequests(p, user, doc)
+	return out, ap, swept, s.saveRequests(p, user, doc)
 }
 
 // Withdraw takes back user's request id that still waits for them —
@@ -660,6 +686,17 @@ func (s *Store) RedeemCall(user, id string, c TicketCall, check func(Request) *R
 	if e := callDiffers(*r, c); e != nil {
 		return Request{}, e
 	}
+	// a ticket a standing approval allowed (sweep.go) is good only while
+	// that approval stands — read here, under the lock that takes one back:
+	// taken back, lapsed or unreadable, the call is asked again. (Taking the
+	// approval back also voids its unused tickets; this holds when that
+	// write could not be made.)
+	if id, ok := strings.CutPrefix(r.Under, "approval:"); ok {
+		aps, _, err := s.approvals(p, user)
+		if err != nil || !slices.ContainsFunc(aps.Approvals, func(a Approval) bool { return a.ID == id }) {
+			return Request{}, underGone(*r, s.now())
+		}
+	}
 	if check != nil {
 		if e := check(*r); e != nil {
 			return Request{}, e
@@ -719,6 +756,13 @@ func (s *Store) addApproval(p *person, a Approval, grant string) (Approval, erro
 	}
 	now := s.now().UTC().Truncate(time.Second)
 	a.ID, a.Created, a.Until = util.RandomToken(12), now, time.Time{}
+	// one of the same thing is replaced, and its id kept: what the old one
+	// allowed that waits to be used is the new one's to take back
+	if i := slices.IndexFunc(doc.Approvals, func(e Approval) bool {
+		return e.Tile == a.Tile && e.Scope == a.Scope && e.Method == a.Method && e.Path == a.Path
+	}); i >= 0 {
+		a.ID = doc.Approvals[i].ID
+	}
 	switch grant {
 	case GrantHour:
 		a.Until = now.Add(hourApproval)
@@ -769,30 +813,66 @@ func (s *Store) Approvals(user string) ([]Approval, error) {
 
 // RevokeApproval removes user's standing approval id; false when there is
 // none.
-func (s *Store) RevokeApproval(user, id string) (bool, error) {
-	n, err := s.DropApprovals(user, func(a Approval) bool { return a.ID == id })
-	return n > 0, err
+// It answers the unused tickets the approval had allowed, voided with it
+// (sweep.go).
+func (s *Store) RevokeApproval(user, id string) ([]Request, bool, error) {
+	n, voided, err := s.dropApprovals(user, func(a Approval) bool { return a.ID == id })
+	return voided, n > 0, err
 }
 
 // DropApprovals removes user's standing approvals that drop reports — a
 // tile that is gone, or that the person can no longer read — and answers
-// how many went.
+// how many went. What they allowed that was not used yet goes with them.
 func (s *Store) DropApprovals(user string, drop func(Approval) bool) (int, error) {
+	n, _, err := s.dropApprovals(user, drop)
+	return n, err
+}
+
+// dropApprovals is DropApprovals, and the tickets it voided: every request
+// still approved and unused that a dropped approval allowed (Under), voided
+// as VoidTickets voids one — under the same person lock, so none is
+// redeemed between the approval going and its tickets going.
+func (s *Store) dropApprovals(user string, drop func(Approval) bool) (int, []Request, error) {
 	if s == nil {
-		return 0, ErrNoStore
+		return 0, nil, ErrNoStore
 	}
 	p := s.lock(user)
 	defer p.mu.Unlock()
 	doc, changed, err := s.approvals(p, user)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	n := len(doc.Approvals)
-	doc.Approvals = slices.DeleteFunc(doc.Approvals, drop)
+	gone := map[string]bool{}
+	doc.Approvals = slices.DeleteFunc(doc.Approvals, func(a Approval) bool {
+		if drop(a) {
+			gone["approval:"+a.ID] = true
+			return true
+		}
+		return false
+	})
 	if len(doc.Approvals) == n && !changed {
-		return 0, nil
+		return 0, nil, nil
 	}
-	return n - len(doc.Approvals), s.saveApprovals(p, user, doc)
+	if err := s.saveApprovals(p, user, doc); err != nil {
+		return 0, nil, err
+	}
+	reqs, _, err := s.requests(p, user)
+	if err != nil || len(gone) == 0 {
+		return n - len(doc.Approvals), nil, err
+	}
+	now := s.now().UTC().Truncate(time.Second)
+	var voided []Request
+	for i := range reqs.Requests {
+		if r := &reqs.Requests[i]; r.State == Approved && gone[r.Under] {
+			r.State, r.Body, r.Expires, r.Voided = Expired, "", now, true
+			voided = append(voided, *r)
+		}
+	}
+	if len(voided) == 0 {
+		return n - len(doc.Approvals), nil, nil
+	}
+	return n - len(doc.Approvals), voided, s.saveRequests(p, user, reqs)
 }
 
 // Covers reports the standing approval under which user's agent may make

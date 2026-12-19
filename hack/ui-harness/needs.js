@@ -160,6 +160,7 @@ const PASSES = {
   assistPanel: { on: ['plain', 'light'], alone: true }, // Stop ends the turn within 2 s, before the scripted model's 2.5 s answer
   codeAssist: { on: ['plain', 'light'] },
   wsAgentPage: { on: ['iso'] },
+  dockGroup: { on: ['iso'] }, // the workspace agent's tile calls as one approval in the dock's foot (the real holder: sandboxes)
   wsAgentLoad: { on: ['iso'] },
   importAgent: { on: ['iso'] },
   wsScreens: { on: ['iso', 'isodump'], parts: { iso: ['made', 'org', 'old', 'stale'], isodump: ['agent'] } }, // D362, D363: screens a workspace agent's plan makes (the real holder: sandboxes)

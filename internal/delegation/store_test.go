@@ -251,10 +251,10 @@ func TestStandingApprovals(t *testing.T) {
 	if _, err := s.AddApproval(Approval{User: "bob", Tile: "apps/mail", Scope: ScopeTile}, GrantOnce, "session"); !errors.Is(err, ErrBadGrant) {
 		t.Fatalf("a once approval: %v", err)
 	}
-	if ok, _ := s.RevokeApproval("alice", again.ID); ok {
+	if _, ok, _ := s.RevokeApproval("alice", again.ID); ok {
 		t.Fatal("alice revoked bob's approval")
 	}
-	if ok, err := s.RevokeApproval("bob", again.ID); !ok || err != nil {
+	if _, ok, err := s.RevokeApproval("bob", again.ID); !ok || err != nil {
 		t.Fatalf("revoke: %v %v", ok, err)
 	}
 	if _, ok := s.Covers("bob", "apps/mail", "POST", "/api/apps/mail/send"); ok {

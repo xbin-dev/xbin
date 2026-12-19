@@ -159,7 +159,11 @@ async function fake(browser, check, width) {
   try {
     const S = await fakeDelegation(ctx);
     const made = `apps/dice${width}`;
-    S.requests = [callReq(A, 'apps/notes', 'hello'), callReq(B, 'apps/board', 'standup at 10'), callReq(C, 'apps/notes', 'later'), callReq(D, 'apps/elsewhere', 'not in this conversation')];
+    // (C sends bytes nobody can read: it keeps its own sheet — two tile calls with text that wait here are one approval,
+    // dockGroup's; this pass is the one sheet's)
+    const binC = callReq(C, 'apps/notes', 'later', { body: '', bodyShown: false, bodyBinary: true });
+    binC.preview = { ...binC.preview, body: { binary: true, size: binC.bodySize, sha256: 'ab' } };
+    S.requests = [callReq(A, 'apps/notes', 'hello'), callReq(B, 'apps/board', 'standup at 10'), binC, callReq(D, 'apps/elsewhere', 'not in this conversation')];
     S.changesets = [planSet(P, made)];
     const sent = (re) => S.sent.filter((c) => c.top && re.test(`${c.m} ${c.p}`));
     const state = (id) => (S.requests.find((r) => r.id === id) || S.changesets.find((c) => c.id === id) || {}).state;

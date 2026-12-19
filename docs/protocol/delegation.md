@@ -2075,7 +2075,9 @@ POST   /delegate/approvals      the person. {tile, grant: "hour" |
                                  for a tile the person can't read; 409
                                  {refusal} while the agent is stopped
 DELETE /delegate/approvals/<id> the person. 204; a write running under it
-                                 is cut
+                                 is cut. 200 {voided: [request, …]} when
+                                 it had allowed requests not used yet
+                                 (below)
 ```
 
 A standing approval has a **scope**:
@@ -2090,6 +2092,53 @@ A standing approval has a **scope**:
 An approval goes when its tile is deleted or the person can no longer read
 it, and does not come back with the access. A session start and a tile
 create are approved each time.
+
+**A standing approval allows what it covers that waits.** When the person's
+approval of a request records a standing approval (`grant: "hour" |
+"always"` with `scope: "call"`, `"tile"` or `"tool"`), every other request
+of theirs **from the same agent** still pending that the new approval
+covers is allowed by it in the same step: each becomes an ordinary
+once-ticket (`state: "approved"`, `grant: "once"`, 15 minutes, bound as
+always) with **`under: "approval:<id>"`** — the agent redeems it as any
+ticket, and reads that the standing approval allowed it, not the person's
+click. "Covers" is the gate's own judgement of the same call made now — the
+tile and, for `call`, the method and path; for `tool`, the tool with the
+definition the request was asked with (`preview.pin`) — never wider, and
+narrower where the sheet asks more than a plain Allow: only a tile call
+(`kind: "call"`) or an MCP tool's call (`kind: "mcp"`, and only under a
+`tool` approval, never from a conversation that asks each outside call:
+`preview.each`); never a body nobody can read (`bodyBinary`: approving it
+needs its own `unseen`); never another person's or another agent's. The
+approve answer lists them as **`swept: [request, …]`** (oldest first); each
+gets its `request` event, its log row (class `decision:covered`, `under`
+the approval: "Your standing approval allowed a request that was waiting")
+and its unused ticket's notification, as if allowed alone. A request filed
+**after** a standing approval that covers it is filed allowed the same way
+(its answer is the approved request, `under` set; nobody is asked) — the
+approval, the sweep and the filing hold one lock per person, so none falls
+between, and a client answering one of them in the same moment finds it
+decided (`409`, first answer wins). An approval added from Preferences
+(`POST /delegate/approvals`) allows nothing that waits: no agent made it.
+
+A request asked in a conversation that read the web or an outside server
+(`preview.readWeb`) is decided only where its sheet's banner shows: it is
+swept only by a decision made on such a request (where that banner
+showed), never by one on a plain request, and it is never filed allowed —
+it waits for its sheet. A ticket an approval allowed never outlives the
+approval (its `expires` is at most the approval's `until`), and **taking
+the approval back takes back what it allowed that was not used yet**: the
+same step voids each such ticket (`state: "expired"`, `voided: true`), the
+revoke answers `200 {voided: […]}`, each gets its `request` event and a log
+row (class `decision:voided`: "Taking an approval back cancelled a request
+it had allowed"); one already redeemed is untouched. Dropping approvals
+for any other reason (a tile gone, the agent stopped) voids theirs the
+same way. An approval of the same thing given again replaces the old one
+and **keeps its id**, so what the old one allowed is the new one's to
+take back. Whatever the store could write, such a ticket is honoured only
+while its approval stands: redeeming one (`under: "approval:<id>"`) reads
+the approval again, and with it taken back, lapsed or unreadable the call
+is refused (`reason: "voided"`, in words that name the standing approval)
+and is asked as any request.
 
 ## Change sets
 

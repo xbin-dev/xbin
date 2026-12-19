@@ -36,11 +36,13 @@ import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { FOOT } from '/vendor/agent-foot-words.js';
 import '/vendor/bx-agent-approve.js';
 import '/vendor/bx-agent-changes.js';
+import '/vendor/bx-agent-group.js';
 
 export class BxAgentFoot extends LitElement {
   static properties = {
     state: { type: String, reflect: true }, item: { attribute: false }, data: { attribute: false },
     position: { type: String }, count: { type: Number }, person: { type: String }, epoch: { type: Number },
+    group: { attribute: false }, // two or more requests that wait here one approval decides (agent-group-words.js): <bx-agent-group>
   };
 
   static styles = [chromeCss, css`
@@ -54,7 +56,7 @@ export class BxAgentFoot extends LitElement {
     .strip .k { color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .strip .n { flex: none; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     .exp { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-    .exp > bx-agent-approve, .exp > bx-agent-changes { flex: 1 1 auto; min-height: 0; }
+    .exp > bx-agent-approve, .exp > bx-agent-changes, .exp > bx-agent-group { flex: 1 1 auto; min-height: 0; }
     /* what the person does instead of deciding: it looks like the message box it stands for */
     .tell { flex: none; justify-content: flex-start; margin: 8px 12px; min-height: 36px; padding: 6px 8px; cursor: text; text-align: left;
       font-weight: 400; color: var(--bx-subtle, #8E91A2); background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E); }
@@ -63,7 +65,7 @@ export class BxAgentFoot extends LitElement {
 
   constructor() {
     super();
-    this.state = ''; this.item = null; this.data = null; this.position = ''; this.count = 0; this.person = ''; this.epoch = 0;
+    this.state = ''; this.item = null; this.data = null; this.position = ''; this.count = 0; this.person = ''; this.epoch = 0; this.group = null;
   }
 
   connectedCallback() {
@@ -72,7 +74,7 @@ export class BxAgentFoot extends LitElement {
     this.setAttribute('aria-label', FOOT.label);
   }
 
-  _approval() { return this.renderRoot && this.renderRoot.querySelector('bx-agent-approve, bx-agent-changes'); }
+  _approval() { return this.renderRoot && this.renderRoot.querySelector('bx-agent-approve, bx-agent-changes, bx-agent-group'); }
 
   /** focusHeading(): focus on the approval's heading (tabindex -1): Enter and Space there decide nothing. */
   async focusHeading() {
@@ -99,6 +101,12 @@ export class BxAgentFoot extends LitElement {
   render() {
     const it = this.item;
     if (!it || !this.state) return nothing;
+    if (this.state === 'expanded' && this.group && this.group.length > 1) {
+      // several requests that wait here, one approval: the same element across a late arrival — its lines' arming is its own
+      return html`<div class="exp" data-foot-expanded data-kind="group" data-id=${it.id}>
+        ${keyed(`${this.epoch}:group`, html`<bx-agent-group .requests=${this.group} .person=${this.person}></bx-agent-group>`)}
+        <button class="tell" data-foot-tell @click=${() => this._fire('bx-foot-aside')} @focus=${this._tellFocus}>${FOOT.tell}</button></div>`;
+    }
     if (this.state === 'expanded' && this.data) {
       // handed xbind's reading once (guard): an approval that moved on by itself — a plan's results after Apply, a
       // request read again — is never put back by the foot drawing again
