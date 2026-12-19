@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -63,12 +64,26 @@ func kidsOf(t *testing.T, ag *Agent, parent int64, n int) []*Run {
 	return kids
 }
 
-// waitSaid waits for run's transcript to hold s.
+// waitSaid waits for run's transcript to hold s, the run resting.
 func waitSaid(t *testing.T, ag *Agent, run int64, s string) {
 	t.Helper()
-	hwait(t, fmt.Sprintf("#%d to say %q (it said: %s)", run, s, transcript(ag.db, run)), func() bool {
-		return strings.Contains(fullText(ag.db, run), s) && statusOf(ag.db, run) == statusIdle
-	})
+	deadline := time.Now().Add(30 * time.Second) // hwait's
+	for !strings.Contains(fullText(ag.db, run), s) || statusOf(ag.db, run) != statusIdle {
+		if time.Now().After(deadline) {
+			// what the run had said, and where it stood, when the wait gave
+			// up — not when it began
+			var waiting []string
+			for _, r := range ag.db.undelivered(run) {
+				waiting = append(waiting, r.Kind+": "+clip(r.Body.Text, 40))
+			}
+			st, pending := "?", ""
+			if r, err := ag.db.getRun(run); err == nil {
+				st, pending = r.Status, r.Pending
+			}
+			t.Fatalf("timed out waiting for #%d to say %q — it said: %s; status %s %s; inbox %q", run, s, transcript(ag.db, run), st, pending, waiting)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 // spawnSpec is subagent_spawn's parameters as offered.
