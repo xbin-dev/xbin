@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -75,6 +76,41 @@ func TestShardAccounting(t *testing.T) {
 	}
 	if u, s := newPkgRun("p", &invocation{}).unfinished(), newPkgRun("p", &invocation{}).strays(); u != nil || s != nil {
 		t.Errorf("an invocation that names no tests owes none: %v %v", u, s)
+	}
+}
+
+// A name's runs each count: one that failed fails it whatever came after,
+// its time is the runs' mean, it counts once among the tests (and the
+// failed ones), and a test with fewer runs than its shard's others did not
+// finish.
+func TestRepeatedRunsAccounting(t *testing.T) {
+	x := newPkgRun("p", &invocation{names: []string{"TestA", "TestB", "TestC"}})
+	for _, ev := range []testEvent{
+		{Action: "run", Test: "TestA"}, {Action: "output", Test: "TestA", Output: "a1\n"}, {Action: "fail", Test: "TestA", Elapsed: 3},
+		{Action: "run", Test: "TestB"}, {Action: "pass", Test: "TestB", Elapsed: 1},
+		{Action: "run", Test: "TestC"}, {Action: "run", Test: "TestC/x"}, {Action: "skip", Test: "TestC/x"}, {Action: "pass", Test: "TestC", Elapsed: 2},
+		{Action: "run", Test: "TestA"}, {Action: "output", Test: "TestA", Output: "a2\n"}, {Action: "pass", Test: "TestA", Elapsed: 1},
+		{Action: "run", Test: "TestB"}, {Action: "output", Test: "TestB", Output: "b2, then the process died\n"},
+	} {
+		x.see(ev)
+	}
+	a := x.tests["TestA"]
+	if a.result != "fail" || len(a.failed) != 1 || a.failed[0].n != 1 || !reflect.DeepEqual(a.failed[0].out, []string{"a1\n"}) {
+		t.Errorf("TestA failed in run 1 of 2: result %q, failed runs %+v", a.result, a.failed)
+	}
+	if want := map[string]float64{"TestA": 2, "TestB": 1, "TestC": 2}; !reflect.DeepEqual(x.topTimes, want) {
+		t.Errorf("times %v, want each test's mean per run %v", x.topTimes, want)
+	}
+	if x.nTests != 3 || x.testFails != 1 {
+		t.Errorf("nTests %d testFails %d, want 3 tests, 1 failed", x.nTests, x.testFails)
+	}
+	if u := x.unfinished(); !reflect.DeepEqual(u, []string{"TestB", "TestC"}) {
+		t.Errorf("unfinished %v: TestB was in its second run, TestC never had one", u)
+	}
+	var b strings.Builder
+	(&gotestRun{}).writeFailure(&b, x)
+	if want := "    (TestA: run 1 of 2)\na1\n    (TestB: run 2 of 2)\nb2, then the process died\n"; !strings.HasPrefix(b.String(), want) {
+		t.Errorf("shown:\n%s\nwant first:\n%s", b.String(), want)
 	}
 }
 
@@ -239,6 +275,96 @@ func TestFail(t *testing.T) { mark("TestFail") }
 	}
 	if strings.Contains(o, "A's quiet log") {
 		t.Errorf("a passing test's output shown:\n%s", o)
+	}
+}
+
+// A test and a subtest that fail in the first of two runs (-count=2) and
+// pass in the second, beside one that passes both.
+const failsInRunOne = `
+var flaky, sub int
+func TestFlaky(t *testing.T) {
+	flaky++
+	t.Logf("flaky log %d", flaky)
+	if flaky == 1 {
+		t.Error("the first run fails")
+	}
+}
+func TestSub(t *testing.T) {
+	sub++
+	t.Run("x", func(t *testing.T) {
+		t.Logf("sub log %d", sub)
+		if sub == 1 {
+			t.Error("the subtest's first run fails")
+		}
+	})
+}
+func TestOK(t *testing.T) { t.Log("OK's quiet log") }
+`
+
+// A name that runs more than once in a process (-count=N, -cpu 1,2) failed
+// when any of its runs did, and the report shows the run that failed,
+// saying which of how many — not the later run that passed, not nothing.
+// Both consumers of the event stream: tile-check's shards (test2json over
+// a test binary) and make check's go test -json.
+func TestAFailedRunOfManyIsShown(t *testing.T) {
+	dir := filepath.Dir(tinyModule(t, failsInRunOne))
+	want := []string{"    (TestFlaky: run 1 of 2)\n", "the first run fails", "flaky log 1", "--- FAIL: TestFlaky",
+		"    (TestSub/x: run 1 of 2)\n", "the subtest's first run fails", "sub log 1", "FAIL\texample.com/tt\t"}
+	notWant := []string{"flaky log 2", "sub log 2", "OK's quiet log", "--- PASS"}
+	check := func(how, o string) {
+		t.Helper()
+		for _, s := range want {
+			if !strings.Contains(o, s) {
+				t.Errorf("%s: no %q in:\n%s", how, s, o)
+			}
+		}
+		for _, s := range notWant {
+			if strings.Contains(o, s) {
+				t.Errorf("%s: a passing run's %q shown:\n%s", how, s, o)
+			}
+		}
+	}
+
+	var out bytes.Buffer
+	if rc := tileTestMain([]string{"-shards", "2", "--", "-count=2", "./..."}, &out); rc == 0 {
+		t.Errorf("tile-check: a run failed, exit 0:\n%s", out.String())
+	}
+	check("tile-check", out.String())
+
+	out.Reset()
+	g := &gotestRun{root: dir, env: os.Environ(), store: &store{Splits: map[string]*pkgSplit{}, Times: map[string]map[string]float64{}},
+		out: &out, mu: &sync.Mutex{}, scratch: &scratchWatch{dir: dir}, runs: map[string][]*pkgRun{}, build: map[string][]string{}}
+	g.run(&invocation{label: "light", pkgs: []string{"example.com/tt"}, pass: []string{"-count=2"}, parts: 1})
+	if ok, _, _, _ := g.summary(); ok {
+		t.Errorf("make check: a run failed, yet passed:\n%s", out.String())
+	}
+	check("make check", out.String())
+}
+
+// A shard whose process died in a later run of -count=2 names the test
+// that had not had that run yet as unfinished, though an earlier run of it
+// ended: TestBoom panics in the second run, so TestC ran once, not twice.
+func TestTileShardUnfinishedUnderCount(t *testing.T) {
+	tinyModule(t, `
+var runsA int
+func TestA(t *testing.T) { runsA++ }
+func TestBoom(t *testing.T) {
+	if runsA == 2 {
+		panic("boom in the second run")
+	}
+}
+func TestC(t *testing.T) {}
+`)
+	var out bytes.Buffer
+	rc := tileTestMain([]string{"-shards", "1", "--", "-count=2", "./..."}, &out)
+	o := out.String()
+	if rc == 0 {
+		t.Fatalf("a panicking run, exit 0:\n%s", o)
+	}
+	for _, s := range []string{"panic: boom in the second run", "    (TestBoom: run 2 of 2)\n", "shard 1/1 ended before 1 of its tests had finished: TestC)"} {
+		if !strings.Contains(o, s) {
+			t.Errorf("no %q in:\n%s", s, o)
+		}
 	}
 }
 
