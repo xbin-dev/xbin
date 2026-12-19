@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -195,5 +196,75 @@ func TestAgentDetachedEndIsLoggedBeforeWhatWasHeld(t *testing.T) {
 		case e.Type == EvQueue:
 			return // after the end and its idle
 		}
+	}
+}
+
+// A look that saw the request waiting before the answer and notes only
+// after the answer and a whole quiet period since — held there by
+// testDetachedLook, as a look descheduled between what it saw and its note
+// — notes it as of when it looked: a whole quiet period after the answer
+// and the agent's events after it, the turn is over. Before, it noted at
+// the clock of its note, and the turn went on a quiet period more.
+func TestAgentDetachedLookHeldAcrossTheAnswer(t *testing.T) {
+	const q = time.Hour
+	setDetachedQuiet(t, q)
+	clock := &detClock{t: time.Now()}
+	detachedNow = clock.now
+	t.Cleanup(func() { detachedNow = time.Now })
+	r := newAgentRig(t)
+	m := r.m
+	id := openFake(t, r, "--steer")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	detach(t, r, ctx, id, "perm please")
+	req := r.until(t, ofType(agent.EvPermissionRequest))
+	r.until(t, isStatus(agent.StatusWaiting))
+	s, st, _ := m.agentOf(id)
+
+	clock.add(q)
+	reached, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var armed atomic.Bool
+	armed.Store(true)
+	hold := func(waits bool) func() {
+		if !waits || !armed.CompareAndSwap(true, false) {
+			return nil
+		}
+		close(reached)
+		<-release
+		return func() { close(done) }
+	}
+	testDetachedLook.Store(&hold)
+	var let sync.Once
+	letGo := func() { let.Do(func() { close(release) }) }
+	t.Cleanup(func() { testDetachedLook.Store(nil); letGo() }) // a failure before the release holds nothing
+	// a look: it sees the request waiting, and is held before it notes that
+	go s.quietDue(m)
+	waitClosed(t, "the look held after it saw the request", reached)
+	clock.add(q - time.Millisecond) // the answer
+	if err := m.AgentPermit(id, edata(req.Event)["pid"].(string), "once", "", "user:test"); err != nil {
+		t.Fatal(err)
+	}
+	afterAnswer(t, r, "listed") // its events, noted at the answer's time: quiet since
+	clock.add(q)                // a whole quiet period after them
+	letGo()
+	waitClosed(t, "the held look's note", done)
+	s.quietDue(m)
+	st.mu.Lock()
+	over := !st.det.Running() || st.detEnding
+	st.mu.Unlock()
+	if !over {
+		t.Fatal("a whole quiet period after the answer, the agent's own turn goes on: a look that saw the request before the answer noted it after")
+	}
+	r.until(t, isDetachedEnd("end_turn"))
+	r.until(t, isStatus(agent.StatusIdle))
+}
+
+// waitClosed waits (up to 30 s) for ch to close.
+func waitClosed(t *testing.T, what string, ch <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-ch:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("timed out waiting for %s", what)
 	}
 }

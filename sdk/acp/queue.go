@@ -116,8 +116,9 @@ const DetachedQuiet = 5 * time.Second
 // before it is made: the request stops waiting then, while the events that
 // follow the answer may come later, and the quiet time after an answer is
 // whole — and ends the turn (End) when it has been quiet for Quiet and
-// nothing waits on a person (a look while one waits counts as an event):
-// Over says so; Deadline is when to look. It keeps no timer of its own. The zero
+// nothing waits on a person (a look while one waits counts as an event:
+// Waiting, as of the time the look read before it saw the request): Over
+// says so; Deadline is when to look. It keeps no timer of its own. The zero
 // value follows nothing; not safe for concurrent use.
 type DetachedTurn struct {
 	Quiet time.Duration // 0: DetachedQuiet
@@ -146,6 +147,22 @@ func (d *DetachedTurn) Event(now time.Time) bool {
 		d.last = now
 	}
 	return d.on
+}
+
+// Waiting notes a look at the turn that found a request of the agent's
+// waiting on a person — a turn that waits is not quiet, so the look counts
+// as an event, as of at: the time read before the look saw the request
+// (not when it gets to note it). A look that notes only after a later
+// event (a person's answer made meanwhile, noted with Event) moves nothing:
+// the quiet time after that event stays whole, and starts no later than
+// it. False when nothing was noted (none runs, or at isn't after the last
+// event).
+func (d *DetachedTurn) Waiting(at time.Time) bool {
+	if !d.on || !at.After(d.last) {
+		return false
+	}
+	d.last = at
+	return true
 }
 
 // Deadline is when the turn is over if nothing more comes (zero: none runs).

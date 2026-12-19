@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- sdk/acp: `DetachedTurn.Waiting(at)` notes a look at a detached turn
+  that found a request waiting on a person, as of `at` — the time read
+  before the look — and never moves the quiet time back past an event
+  noted since (a person's answer). A look that saw the request before an
+  answer and got to note it only after used to start the quiet time again
+  past the answer. xbind's agent sessions and the agent template's engine
+  look this way now (after v0.3.101).
 - agent template: reading a PDF (`doc_read`, `doc_view`) closes the
   document before it answers. It used to answer first and close the
   document afterwards, while the PDF reader it had used was already being

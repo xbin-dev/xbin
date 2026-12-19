@@ -289,12 +289,11 @@ func (s *hsess) quietLocked() {
 // detachedQuiet: the detached turn went quiet — the pass ends it. One
 // that waits on a person (the run parked on the adapter's request) is not
 // quiet, however long the answer takes: each look meanwhile counts as an
-// event (acp.DetachedTurn), and the answer starts the quiet time again
-// (answering). The look is made at the time it reads the run: one that
-// found the park before an answer and gets to note it after the answer
-// notes it as of its read — never later (it would start the quiet time
-// again past the answer, on a turn no longer waiting on anyone), and never
-// back past an event noted since (the answer's own).
+// event, and the answer starts the quiet time again (answering). The look
+// is made at the time it reads the run (acp.DetachedTurn.Waiting): one that
+// found the park before an answer and notes it after the answer moves
+// nothing — it would otherwise start the quiet time again past the answer,
+// on a turn no longer waiting on anyone.
 func (s *hsess) detachedQuiet() bool {
 	now := hNow()
 	run, err := s.e.db.getRun(s.run)
@@ -310,9 +309,7 @@ func (s *hsess) detachedQuiet() bool {
 		return false
 	}
 	if parked {
-		if d := s.det; d.Event(now) && d.Deadline().After(s.det.Deadline()) {
-			s.det = d
-		}
+		s.det.Waiting(now)
 		s.quietLocked()
 		return false
 	}
