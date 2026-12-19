@@ -65,6 +65,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   its data + 256 B within 8 MiB (at most 40,000 events), not 5,000 events. A
   slow older page draws a grey loading row and lands without moving the
   view; "Diagnose" sits at the end of the tab's status row.
+- Agent tab: a session's kept log holds its first events from the first
+  prompt, so its scroll-back after an xbind restart reaches the session's
+  start even when the disk is slow (a fast first turn could outrun the log's
+  start, and the kept log began later).
 - Agent tab: a session's log paged back past what the 64 MiB cap removed
   says why nothing is above (`truncatedBy: "cap"`).
 - tile agents: **several waiting requests are one approval** (D372) in the
