@@ -180,8 +180,10 @@ func TestCITaskLazyOnce(t *testing.T) {
 	if len(ws) != 1 || ws[0].State != ciGone {
 		t.Fatalf("the merged task's watch: %s", ciDump(ws))
 	}
-	ciWait(t, "its setup", func() bool { return len(fx.scm.Requests("POST /subscriptions")) == 1 })
 	ciBG.Wait() // the setup's whole work — its subscription, then its read — before the counts below
+	if n := len(fx.scm.Requests("POST /subscriptions")); n != 1 {
+		t.Fatalf("its setup posted %d subscriptions", n)
+	}
 	if _, err := fx.ag.db.q.Exec(`UPDATE ci_watch SET updated_ms=? WHERE id=?`, time.Now().Add(-25*time.Hour).UnixMilli(), ws[0].ID); err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +200,7 @@ func TestCITaskLazyOnce(t *testing.T) {
 	if err := fx.ag.db.Tx(func(t *DB) error { ciTaskRefs(t, p, k); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond)
+	ciBG.Wait() // whatever the visits and the refs job started after their commits (a setup, a read) has ended
 	if ws := fx.ag.db.ciWatchesWhere(`WHERE root_run=?`, k.RunID); len(ws) != 1 {
 		t.Fatalf("a finished task's visits made watches: %s", ciDump(ws))
 	}
