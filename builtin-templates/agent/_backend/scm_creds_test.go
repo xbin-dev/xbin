@@ -121,7 +121,13 @@ func credFixture(t *testing.T, mode agentMode) *credFx {
 		}
 		return fx.levels[user]
 	}
-	t.Cleanup(func() { projectsInSandbox, projectReposOf, projectLevelOf = oldIn, oldRepos, oldLevel })
+	t.Cleanup(func() {
+		// the engine's owner loops (scmRefreshLoop, on a token of this
+		// test's) read these seams: they end before the seams go back —
+		// homeAgent's own drain, registered first, would run after this
+		drainEngine(t, fx.ag.eng)
+		projectsInSandbox, projectReposOf, projectLevelOf = oldIn, oldRepos, oldLevel
+	})
 	scmForgetState(t)
 	return fx
 }

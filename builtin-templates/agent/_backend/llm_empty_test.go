@@ -159,7 +159,7 @@ func TestEngineEmptyAnswerRetriedThenSaid(t *testing.T) {
 	// a stalled provider (headers, then silence): retried, then said
 	old := llmIdleTimeout
 	llmIdleTimeout = 30 * time.Millisecond
-	t.Cleanup(func() { llmIdleTimeout = old })
+	t.Cleanup(func() { drainEngine(t, ag.eng); llmIdleTimeout = old }) // (its engine reads it: ended first)
 	var stalls atomic.Int32
 	stall := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		stalls.Add(1)

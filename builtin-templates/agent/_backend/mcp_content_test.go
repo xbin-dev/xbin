@@ -259,7 +259,7 @@ func TestMCPFilesLimits(t *testing.T) {
 	ag := newTestAgent(t, newTestDB(t))
 	oldBlock, oldResult := mcpBlockMax, mcpResultMax
 	mcpBlockMax, mcpResultMax = 3000, 5000
-	t.Cleanup(func() { mcpBlockMax, mcpResultMax = oldBlock, oldResult })
+	t.Cleanup(func() { drainEngine(t, ag.eng); mcpBlockMax, mcpResultMax = oldBlock, oldResult }) // (its engine reads them: ended first)
 	var content []any
 	srv := mcpResultServer(t, func(map[string]any) any { return map[string]any{"content": content} })
 	r, cfg := mcpFilesRun(t, ag, srv.URL, nil)
@@ -313,7 +313,7 @@ func TestMCPFilesReadCap(t *testing.T) {
 	ag := newTestAgent(t, newTestDB(t))
 	old := mcpCallReadMax
 	mcpCallReadMax = 4 << 10
-	t.Cleanup(func() { mcpCallReadMax = old })
+	t.Cleanup(func() { drainEngine(t, ag.eng); mcpCallReadMax = old }) // (its engine reads it: ended first)
 	srv := mcpResultServer(t, func(map[string]any) any {
 		return map[string]any{"content": []any{blobBlock("x://a.pdf", "application/pdf", testPDF(8000))}}
 	})

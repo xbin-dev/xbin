@@ -110,7 +110,7 @@ func testSandboxWriteAndEdit(t *testing.T, side string) {
 				_ = os.WriteFile(p, append(b, "// elsewhere\n"...), 0o644)
 			}
 		}
-		t.Cleanup(func() { localBeforeWrite = nil })
+		t.Cleanup(func() { drainEngine(t, ag.eng); localBeforeWrite = nil }) // (its engine reads it: ended first)
 		return func() int { return calls }
 	}
 	if out := mustTool(t, ag, r, cfg, "w", "write", map[string]any{"path": "a/b/c.go", "content": "package c\n\n// x x x\nfunc A() int { return 1 }\n"}); !strings.HasPrefix(out, "wrote "+box.Workdir+"/a/b/c.go (") {

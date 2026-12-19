@@ -459,7 +459,7 @@ func TestPendingSigninKept(t *testing.T) {
 	var pokes atomic.Int64
 	oldPoke := scmPokeRun
 	scmPokeRun = func(run int64) { pokes.Store(run) }
-	t.Cleanup(func() { scmPokeRun = oldPoke })
+	t.Cleanup(func() { drainEngine(t, fx.ag.eng); scmPokeRun = oldPoke }) // (its engine reads it: ended first)
 	run := fx.task(t, 1, statusSleep)
 	if err := fx.ag.db.setStatus(run, statusSleep, 0, "", `{"kind":"project"}`); err != nil {
 		t.Fatal(err)
