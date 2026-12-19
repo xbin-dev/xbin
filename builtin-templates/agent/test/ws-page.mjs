@@ -75,10 +75,12 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const brief = await text(page, '.wsc-brief');
   ok('the brief: the four fields in its card', ['GOAL', 'DONE WHEN', 'LEAVE ALONE', 'CHECK BY'].every((w) => brief.toUpperCase().includes(w)) && brief.includes('Export open orders'), brief);
   const req = await page.$eval('.wsc-req[data-req="12"]', (e) => ({ t: e.innerText, btns: [...e.querySelectorAll('button')].map((b) => b.innerText.trim()) })).catch(() => null);
-  // ONE item a pending act (D250): the conversation's card is a marker that asks xbin's chrome to show it — never a second
-  // approve; a quiet line and one button, its words pointing nowhere (D302)
-  ok('a request that waits: what, for which tile, how long it has, one button that asks xbin to show it', req && req.t.includes('Waiting for your approval') && req.t.includes('Invoices') && /expires in/.test(req.t)
-    && req.btns.length === 1 && req.btns[0] === 'Show it' && !/Allow|Approve|Review…|↑/.test(req.t), JSON.stringify(req));
+  // ONE item a pending act (D250): the conversation's card is a marker — never a second approve; its words pointing nowhere
+  // (D302). Filed by the turn that still runs (it does here), it is said and nothing more: xbin's chrome already shows
+  // it in its foot, held until that turn ends (D381) — "Show it" comes with the turn's end (the conversation at rest,
+  // below, clicks it)
+  ok('a request the running turn filed: what, for which tile, how long it has — and no button while that turn runs', req && req.t.includes('Waiting for your approval') && req.t.includes('Invoices') && /expires in/.test(req.t)
+    && req.btns.length === 0 && !/Show it|Allow|Approve|Review…|↑/.test(req.t), JSON.stringify(req));
   ok('…its facts are elements of their own: no "·"', !req.t.includes('·'), req && req.t);
   // D302: what the turn filed sits at the END of the turn — at the tail while it still runs (it does here), below the
   // last thing the agent wrote — and the calls that filed them draw nothing
@@ -116,14 +118,12 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('…and the button says so in its place', (await text(page, '.bxc-row[data-k="m2"] .bxc-cpw')) === 'Copied');
   ok('NO GRANT on the page', (await grants(page)).length === 0, (await grants(page)).join(', '));
 
-  // the ways out are messages with ids
-  await page.click('.wsc-req[data-req="12"] button');
+  // the ways out are messages with ids (a request's "Show it": the conversation at rest, below)
   await page.click('.wsc-agent[data-agent="8"] button');
   await page.click('.wsc-agent[data-agent="7"] button');
   await page.waitForTimeout(100);
   const out = await posted(page);
-  ok('Review… asks the chrome to open the request by its id, nothing else', JSON.stringify(out[0]) === JSON.stringify({ type: 'xbin:agent-open-request', id: 'rq-12' }), JSON.stringify(out));
-  ok('Answer and Open ask to show the tile agent\'s session', JSON.stringify(out.slice(1)) === JSON.stringify([{ type: 'xbin:open-session', session: 'ts-8', tile: 'sales/invoices' }, { type: 'xbin:open-session', session: 'ts-7', tile: 'sales/orders' }]), JSON.stringify(out));
+  ok('Answer and Open ask to show the tile agent\'s session', JSON.stringify(out) === JSON.stringify([{ type: 'xbin:open-session', session: 'ts-8', tile: 'sales/invoices' }, { type: 'xbin:open-session', session: 'ts-7', tile: 'sales/orders' }]), JSON.stringify(out));
 
   // the question answered: a choice, then something else
   await page.click('.bxc-ask .bxc-opt >> nth=0');
@@ -179,7 +179,10 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('the turn ended: what it filed sits after the agent\'s last words — its last row — request then plan', lastRow[1] === '21,22' && !(await page.$('.wsp-tail')), JSON.stringify(order));
   ok('…the agent\'s summary is above them', await page.$eval('.wsc-req[data-req="21"]', (c) => { const said = [...document.querySelectorAll('.bxc-row[data-kind="assistant"]')].pop(); return !!said && /Nothing has run yet/.test(said.textContent) && !!(said.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING); }).catch(() => false));
   // what the chrome is told: xbind's ids, oldest first, and two booleans — nothing else
-  ok('the page tells the chrome what waits here: xbind\'s ids, oldest first, the turn not running, no draft', JSON.stringify(await last()) === JSON.stringify({ type: 'xbin:agent-waits', ids: [REF, PLAN], busy: false, draft: false }), JSON.stringify(await waits()));
+  // at rest (D381): what an ended turn filed keeps its one button that asks xbin to show it
+  const atRest = await page.$$eval('.wsc-req[data-req="21"] button, .wsc-req[data-req="22"] button', (bs) => bs.map((b) => b.innerText.trim()));
+  ok('the conversation at rest: each card that waits has one button, "Show it" — the way to an approval of a finished turn', JSON.stringify(atRest) === JSON.stringify(['Show it', 'Show it']), JSON.stringify(atRest));
+  ok('the page tells the chrome what waits here: xbind\'s ids, oldest first, the turn not running, no draft, nothing its running turn filed', JSON.stringify(await last()) === JSON.stringify({ type: 'xbin:agent-waits', ids: [REF, PLAN], busy: false, draft: false, turn: [] }), JSON.stringify(await waits()));
   ok('…the composer as ever until the chrome says it docks (an older chrome: today\'s page)', (await page.$eval('bx-chat-composer textarea', (t) => t.placeholder)) === 'Reply, or ask for something else…' && !(await page.$('.wsp-compose[hidden]')));
   await page.fill('bx-chat-composer textarea', 'actually, wait');
   ok('a draft in the composer is said (draft: true)', await until(async () => { const m = await last(); return m && m.draft === true && m.busy === false; }), JSON.stringify(await last()));
@@ -223,7 +226,8 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const sentBody = sent.length ? JSON.parse(sent[sent.length - 1].body) : {};
   ok('…it carries what it takes the place of: xbind\'s ids, as `instead` (D335)', sentBody.text === 'Do the other thing first.' && JSON.stringify(sentBody.instead) === JSON.stringify([REF, PLAN]), JSON.stringify(sentBody));
   ok('…and disarms: the next message takes nothing\'s place', (await armed()) === '' && (await ph()) !== 'Say what to do instead — sending withdraws what waits');
-  ok('…and nothing of it ever says more than ids and two booleans', (await waits()).every((m) => JSON.stringify(Object.keys(m).sort()) === '["busy","draft","ids","type"]'));
+  ok('…and nothing of it ever says more than ids and two booleans — and which of the ids its running turn filed (turn: ids of its own, D381)', (await waits()).every((m) => JSON.stringify(Object.keys(m).sort()) === '["busy","draft","ids","turn","type"]'
+    && Array.isArray(m.turn) && m.turn.every((x) => m.ids.includes(x))), JSON.stringify((await waits()).slice(-3)));
   ok('NO GRANT on the page (D302)', (await grants(page)).length === 0, (await grants(page)).join(', '));
   ok('no page errors (D302)', errors.length === 0, errors.join(' | '));
   await ctx.close();
