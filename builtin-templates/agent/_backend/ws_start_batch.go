@@ -16,6 +16,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -71,4 +72,53 @@ func (ag *Agent) wsSameTurnStarts(run *Run, req *wsReq) string {
 	return fmt.Sprintf("This turn you also filed %s: your person now reviews %d starts one by one. Starts for one request are ONE review as a plan — "+
 		"file these as one plan so your person reviews once: take them back (request_withdraw %s) and propose one plan_propose with an agent.start line for each tile, its brief as specific as each start's. "+
 		"A start that isn't part of the same work can stay.", strings.Join(others, ", "), len(ids), strings.Join(ids, ", request_withdraw "))
+}
+
+// wsKeepSuggestion gives start, asked again, the model and mode the start
+// it replaces named (body: that request's) where it names none itself —
+// what its person named, which an edit of the brief doesn't change (D380).
+func wsKeepSuggestion(start *wsAgentStart, body []byte) {
+	var was wsAgentStart
+	if json.Unmarshal(body, &was) != nil {
+		return
+	}
+	start.Model, start.Mode = orStr(start.Model, was.Model), orStr(start.Mode, was.Mode)
+}
+
+// wsAskedModel is the model xbin's approval preselects for the start of
+// brief that waits for its person, and where it came from, when that start
+// names a model and its approval is of coding agent harness — so the
+// brief's card says what the approval does (D380: a named model leads
+// where it is offered); ok false otherwise.
+func (ag *Agent) wsAskedModel(ctx context.Context, s *wsSession, brief int64, harness string) (model, from string, ok bool) {
+	for _, req := range ag.db.wsReqs(`WHERE run_id=? AND brief_id=? AND state='pending'`, s.Run, brief) {
+		var asked wsAgentStart
+		if wsLocalRef(req.Ref) || json.Unmarshal(req.Body, &asked) != nil || asked.Model == "" {
+			continue
+		}
+		var xr wsRequest
+		if ag.wsWith(ctx, s, func(sid string) (err error) { xr, err = wsX.Request(ctx, sid, req.Ref); return }) != nil {
+			return "", "", false
+		}
+		ss, _ := xr.Preview["session"].(map[string]any)
+		if p, _ := ss["provider"].(string); ss == nil || p != harness {
+			return "", "", false
+		}
+		model, _ = ss["model"].(string)
+		f, _ := ss["from"].(map[string]any)
+		from, _ = f["model"].(string)
+		return model, from, true
+	}
+	return "", "", false
+}
+
+// wsWithFrom is from with key set to v (a copy; from may be nil).
+func wsWithFrom(from map[string]string, key, v string) map[string]string {
+	out := map[string]string{key: v}
+	for k, x := range from {
+		if k != key {
+			out[k] = x
+		}
+	}
+	return out
 }

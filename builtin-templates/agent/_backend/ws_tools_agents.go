@@ -55,13 +55,13 @@ func wsAgentTools() []coordTool {
 		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_start",
 			Description: "Start a tile agent from a brief (or continue one that stopped, with resume). Your person is asked (rarely, their preference lets it start unasked: then Start on the brief's card is their go-ahead): xbin shows the brief exactly as sent, and they pick the coding agent, model and mode there — their pick runs. Tile agents normally act without asking, in their tile's sandbox: your person approving what you tell them is the check. It answers \"pending\": file it and carry on, don't ask in chat first; what ran, or their no, reaches you as an update. " +
 				"If a tile agent this conversation started is idle there, the brief goes to IT as a follow-up — one session, one approval — unless you pass new: true with a reason they see; never open a new session to avoid an approval. A follow-up to a working session is tile_agent_message. " +
-				"Pass harness, model or mode only when your person named one: a model you pass is preselected where offered, harness and mode below their tile choice and preference (the brief's answer says which). " +
+				"Pass harness, model or mode only when your person named one: a harness or mode comes after their tile choice and preference (the brief's answer says which). " +
 				"The session is theirs to see and answer; you are told when it ends a turn, fails, or asks them a question.",
 			Parameters: obj(nil, map[string]any{
 				"brief":    coordIntProp("the brief's number (from tile_agent_brief)"),
 				"resume":   strProp("instead of a brief: the number of a tile agent that stopped or failed (#3), to continue it where it was"),
 				"harness":  strProp("only when your person named one: the coding agent they asked for (an id: claude, codex, opencode, …) — a suggestion they see. None named, xbin picks one they are signed in to, else one the workspace's model serves. If the one they asked for needs a sign-in while another is ready, tell them so before you file the start"),
-				"model":    strProp("only when your person named one: the model they asked for"),
+				"model":    strProp("only when your person named one: the model they asked for, preselected where offered"),
 				"mode":     strProp("only when your person named one: the mode they asked for — a suggestion they see; a bypass mode (one that skips every check) is never picked for them"),
 				"new":      map[string]any{"type": "boolean", "description": "true: a new session even where one you started is idle on the tile (say why in reason)"},
 				"reason":   strProp("with new: why a new session rather than the one there — shown to your person"),
