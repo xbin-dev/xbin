@@ -7229,3 +7229,47 @@ here: cut from the old end, never reword.
   - Rejected: all steps at t=0; a CPU-weight model; editing the build
     scripts' docker network (the iroh helper's cache key); a drawn
     schedule that rots when a step's time changes.
+- **D378 — A standing approval allows what it covers that waits, and takes it back with itself; the workspace agent's calls are one approval** (2026-12-19).
+  D372's two things for the workspace agent's own requests (the owner:
+  "10 calls are 10 separate approvals"; "the other pending approvals that
+  this always-approve would cover should get automatically approved"), and
+  what the coordinator's review of the gate added.
+  - **The sweep.** A decision that records a standing approval ("this exact
+    action", "this tool", "every change to this tile"; for an hour or until
+    taken back) allows, in the same step and under the same person lock,
+    every waiting request of the same agent that the approval covers — by
+    the gate's own function (`Approval.covers`), never a wider one. Narrower
+    where a sheet asks more than a plain Allow: only tile calls and MCP tool
+    calls (a tool only under its own approval with the definition it was
+    asked with, never from a conversation whose every outside call is
+    asked), never a body nobody can read, never another agent's. Each is an
+    ordinary once-ticket with `under: "approval:<id>"`; the answer lists
+    them (`swept`); a request filed later that an approval covers is filed
+    allowed. Verified against `apiDelegateRequestNew`: a request of kind
+    call on a tile is a tile API call and nothing else.
+  - **A conversation that read the web.** Its requests are decided where
+    their banner shows: swept only by a decision made on such a request,
+    never filed allowed. In return they join the group (below) under that
+    banner — left out, a research-then-update conversation kept its ten
+    sheets.
+  - **Taking it back.** Dropping an approval voids the unused tickets it
+    allowed (`200 {voided}`, a log row each); a ticket never outlives an
+    hour approval; the same approval given again keeps its id; and whatever
+    the store could write, a ticket is honoured at redeem only while its
+    approval stands (`RedeemCall` reads it under the lock) — the revoke
+    drops the approval first, and a failed write must not leave fifteen
+    minutes of tickets.
+  - **The group.** In the dock's foot and on `/xbin/agent`, two or more
+    waiting tile calls are one approval (`agent-group-words.js` over the
+    chat kit's `permgroup.js`): every line ticked but a warned one; a body
+    longer than a line held, unticked, until its line is opened and all of
+    it is on screen; Allow answers exactly the ticked and armed lines, each
+    the sheet's own once; the standing choices are the sheet's, the wider
+    one through its second step, which says how many others it allows; a
+    choice that covers a web-read line is sent through one that was read.
+    Starts, messages, new tiles, web pages, MCP calls, ends of sessions and
+    binary bodies keep their own sheet.
+  - Rejected: a sweep across agents; a sweep from an approval added in
+    Preferences (no agent's request made it); a group Allow that counts a
+    held body as seen; sweeping a web-read request from a plain decision;
+    trusting the revoke's own write to end its tickets.

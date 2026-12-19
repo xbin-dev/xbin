@@ -525,8 +525,7 @@ async function agentChrome(browser) {
     await page.reload();
     await page.waitForSelector('bx-shell button.chip.agent');
     check(/set up workspace agent/.test(await page.textContent('bx-shell button.chip.agent')), 'an admin before setup: "set up workspace agent"');
-    await unroutedAll(ctx); // (the reload's /alerts may still be out through the route above: let go before the close)
-    await ctx.close();
+    await unroutedAll(ctx); await ctx.close(); // (the reload's /alerts may still be out through the route above: let go before the close)
     const U = await login(browser, 'dev1', 'devpass123', { viewport: { width: 1400, height: 900 } });
     const S2 = await fakeDelegation(U.ctx);
     S2.state.workspace = false; S2.state.canAdminChanges = false;
