@@ -91,10 +91,7 @@ func TestCIFreshCoalesced(t *testing.T) {
 // by the refresher — until everything completed: the first failure (a
 // matrix leg, codecov) doesn't freeze the rest of its CI.
 func TestCIFailedStillRunningReread(t *testing.T) {
-	fx := newCIFix(t)
-	old := ciClock.Load()
-	ciClock.Store(&ciTimes{Tick: time.Hour, EventHold: old.EventHold, Cadence: old.Cadence, GoneFor: old.GoneFor, KeptFor: old.KeptFor})
-	t.Cleanup(func() { ciClock.Store(old) })
+	fx := newCIFix(t) // (the engine's own refresher held: the passes below are the test's)
 	root := fx.conv(t, "alice", true)
 	fx.scm.SetChecks("acme/web", "feature", ciChecks(ciSHA1)) // codecov failed; test running, build queued
 	w := fx.watchRow(t, root, "feature", ciSHA1, ciChecks(ciSHA1))

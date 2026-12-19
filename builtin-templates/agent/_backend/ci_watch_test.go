@@ -1,23 +1,25 @@
 package main
 
 import (
-	"context"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
 
-// The refresher (an ownerLoops entry) re-reads a pending watch nobody's
-// events moved at the cadence after its push — not one an event moved
-// lately, not a finished one, not one past the cadence (a day after its
-// push: left until someone looks) — and stops with its context.
+// The refresher — the engine's own, an ownerLoops entry its takeover
+// started — re-reads a pending watch nobody's events moved at the cadence
+// after its push: not one an event moved lately, not a finished one, not
+// one past the cadence (a day after its push: left until someone looks).
+// It stops with its engine and decides nothing after. Its clock is the
+// test's (installed before the takeover): each pass is a tick the test
+// sends, run to its end, at a time the test set — so each count below is
+// what the passes decided, exactly. (It once ran a second refresher of its
+// own on a 20 ms tick and slept to see what both did: the engine's, started
+// late, took that tick too and read on after the test stopped its own.)
 func TestCIBackgroundRefresh(t *testing.T) {
+	clk := newCIStepClock(t, 400*time.Millisecond, 150*time.Millisecond)
 	fx := newCIFix(t)
-	old := ciClock.Load()
-	ciClock.Store(&ciTimes{Tick: 20 * time.Millisecond, EventHold: 400 * time.Millisecond,
-		Cadence: []struct{ Until, Every time.Duration }{{time.Hour, 150 * time.Millisecond}, {24 * time.Hour, time.Hour}},
-		GoneFor: old.GoneFor, KeptFor: old.KeptFor})
-	t.Cleanup(func() { ciClock.Store(old) })
 	root := fx.conv(t, "alice", true)
 	pending := &scmChecks{SHA: ciSHA1, Checks: []scmCheck{{ID: "1", Name: "slow", Status: "in_progress"}}, Statuses: []scmStatus{}}
 	for _, ref := range []string{"fresh", "older", "stale", "done"} {
@@ -28,7 +30,7 @@ func TestCIBackgroundRefresh(t *testing.T) {
 	stale := fx.watchRow(t, root, "stale", ciSHA1, pending)
 	done := fx.watchRow(t, root, "done", ciSHA1, &scmChecks{SHA: ciSHA1, Checks: []scmCheck{{ID: "2", Name: "ok", Status: "completed", Conclusion: "success"}}, Statuses: []scmStatus{}})
 	set := func(id int64, since time.Duration) {
-		at := time.Now().Add(-since).UnixMilli()
+		at := clk.now().Add(-since).UnixMilli()
 		if _, err := fx.ag.db.q.Exec(`UPDATE ci_watch SET since=?, fetched_ms=? WHERE id=?`, at, at, id); err != nil {
 			t.Fatal(err)
 		}
@@ -37,43 +39,111 @@ func TestCIBackgroundRefresh(t *testing.T) {
 	set(older.ID, 2*time.Hour)  // two hours: hourly, read 2 h ago… once
 	set(stale.ID, 25*time.Hour) // past the cadence: left alone
 	set(done.ID, time.Second)   // nothing pending
-	reads := func(ref string) int {
-		n := 0
+	reads := func() string {
+		n := map[string]int{}
 		for _, r := range fx.scm.Requests("GET /checks") {
-			if containsQuery(r.Query, "ref", ref) {
-				n++
+			for _, ref := range []string{"fresh", "older", "stale", "done"} {
+				if containsQuery(r.Query, "ref", ref) {
+					n[ref]++
+				}
 			}
 		}
-		return n
+		return fmt.Sprintf("fresh %d, older %d, stale %d, done %d", n["fresh"], n["older"], n["stale"], n["done"])
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	stopped := make(chan struct{})
-	go func() { ciLoop(ctx, fx.ag.eng); close(stopped) }()
-	ciWait(t, "three reads of the fresh watch", func() bool { return reads("fresh") >= 3 })
-	if n := reads("older"); n != 1 {
-		t.Fatalf("the older watch read %d times (want once: its hour had passed)", n)
+	pass := func(after time.Duration, want, what string) {
+		t.Helper()
+		clk.advance(after)
+		clk.step(t)
+		if got := reads(); got != want {
+			t.Fatalf("%s: read %s (want %s)", what, got, want)
+		}
 	}
-	if reads("stale") != 0 || reads("done") != 0 {
-		t.Fatalf("read past the cadence (%d) or finished (%d)", reads("stale"), reads("done"))
-	}
+	pass(0, "fresh 1, older 1, stale 0, done 0", "the first pass (the older watch's hour had passed; past the cadence or finished: never)")
+	pass(100*time.Millisecond, "fresh 1, older 1, stale 0, done 0", "100 ms after the fresh watch's read")
+	pass(50*time.Millisecond, "fresh 2, older 1, stale 0, done 0", "150 ms after it: its turn")
 	// an event moved it just now: left alone while the hold lasts
-	ciEvented.Store(ciKey{fx.ag.db.sql, fresh.ID}, nowMs())
-	time.Sleep(30 * time.Millisecond)
-	n := reads("fresh")
-	time.Sleep(250 * time.Millisecond)
-	if got := reads("fresh"); got > n+1 {
-		t.Fatalf("read %d times while an event held it", got-n)
-	}
-	cancel()
+	ciEvented.Store(ciKey{fx.ag.db.sql, fresh.ID}, clk.now().UnixMilli())
+	pass(399*time.Millisecond, "fresh 2, older 1, stale 0, done 0", "its turn, 1 ms before the event's hold ends")
+	pass(time.Millisecond, "fresh 3, older 1, stale 0, done 0", "the hold over")
+	// the engine stops (BeginShutdown cancels its owner loops' context;
+	// Shutdown waits for them): the refresher returns, asking no next tick
+	before := reads()
+	fx.ag.eng.BeginShutdown()
+	returned := make(chan struct{})
+	go func() { fx.ag.eng.projWG.Wait(); close(returned) }()
 	select {
-	case <-stopped:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the refresher didn't stop with its context")
+	case <-returned:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the refresher didn't stop with its engine")
 	}
-	n = reads("fresh")
-	time.Sleep(200 * time.Millisecond)
-	if reads("fresh") != n {
-		t.Fatal("read after it stopped")
+	if n := len(clk.ticks); n != 0 || reads() != before {
+		t.Fatalf("after it stopped: %d ticks asked for, read %s (was %s)", n, reads(), before)
+	}
+}
+
+// ciStepClock is the refresher's clock in a test (ciTimes.Now and After),
+// installed before the fixture's engine takes over — so the refresher its
+// takeover starts asks it for every tick: now moves only when the test
+// advances it, and a pass runs only when the test steps it.
+type ciStepClock struct {
+	mu    sync.Mutex
+	at    time.Time
+	ticks chan chan time.Time // the ticks the refresher asked for, not yet taken
+	next  chan time.Time      // the one it waits for now (the test's goroutine only)
+}
+
+// newCIStepClock installs the clock: an event holds a watch for hold, and a
+// watch pushed within the hour is read every every (then hourly, to a day).
+func newCIStepClock(t *testing.T, hold, every time.Duration) *ciStepClock {
+	t.Helper()
+	c := &ciStepClock{at: time.UnixMilli(time.Now().UnixMilli()), ticks: make(chan chan time.Time, 1)}
+	old := ciClock.Load()
+	ciClock.Store(&ciTimes{Tick: time.Minute, EventHold: hold,
+		Cadence: []struct{ Until, Every time.Duration }{{time.Hour, every}, {24 * time.Hour, time.Hour}},
+		GoneFor: old.GoneFor, KeptFor: old.KeptFor, Now: c.now, After: c.after})
+	t.Cleanup(func() { ciClock.Store(old) })
+	return c
+}
+
+func (c *ciStepClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *ciStepClock) advance(d time.Duration) {
+	c.mu.Lock()
+	c.at = c.at.Add(d)
+	c.mu.Unlock()
+}
+
+// after is the refresher asking for its next tick; it never blocks there
+// (the loop waits for the tick in its select, beside its context).
+func (c *ciStepClock) after(time.Duration) <-chan time.Time {
+	ch := make(chan time.Time, 1)
+	c.ticks <- ch
+	return ch
+}
+
+// step gives the refresher its tick and returns when that pass ended: when
+// the loop asks for its next one.
+func (c *ciStepClock) step(t *testing.T) {
+	t.Helper()
+	if c.next == nil {
+		c.next = c.asked(t)
+	}
+	c.next <- c.now()
+	c.next = c.asked(t)
+}
+
+func (c *ciStepClock) asked(t *testing.T) chan time.Time {
+	t.Helper()
+	select {
+	case ch := <-c.ticks:
+		return ch
+	case <-time.After(10 * time.Second):
+		t.Fatal("the refresher didn't ask for its next tick")
+		return nil
 	}
 }
 

@@ -32,6 +32,19 @@ const ciSHA2 = "1f2e3d4c5b6a79881726354453627180a9b8c7d6"
 
 func newCIFix(t *testing.T) *ciFix {
 	t.Helper()
+	// The engine's own refresher (ciLoop, an ownerLoops entry its takeover
+	// starts) works this database too: it never ticks here — a test calls
+	// ciPass itself, or installed its clock before this (ciStepClock) and
+	// steps that refresher. A clock swapped after the takeover is luck: the
+	// loop reads it when its goroutine first runs, and one that ran late
+	// took a test's 20 ms tick and read on after that test had stopped the
+	// loop it ran itself (TestCIBackgroundRefresh, before its step clock).
+	if old := ciClock.Load(); old.After == nil {
+		held := *old
+		held.After = func(time.Duration) <-chan time.Time { return nil } // a nil channel never fires
+		ciClock.Store(&held)
+		t.Cleanup(func() { ciClock.Store(old) })
+	}
 	ag, mux := accessFixture(t)
 	m := bindSbx(t, "apps/cs")["apps/cs"]
 	box := mkSandbox(t, "apps/cs", "alice", sbxCreate{Egress: "internet"})
