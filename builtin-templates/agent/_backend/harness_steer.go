@@ -110,6 +110,7 @@ func (e *Engine) harnessSteer(ctx context.Context, run *Run, row *InboxRow) {
 		e.unmarkSteer(run.ID, row.ID)
 		return
 	}
+	begun := false
 	_ = e.fenced(func(t *DB) error {
 		if err := clearSteerTx(t, run.ID, row.ID); err != nil {
 			return err
@@ -120,6 +121,14 @@ func (e *Engine) harnessSteer(ctx context.Context, run *Run, row *InboxRow) {
 		}
 		if !detached {
 			return nil
+		}
+		// followed from inside this step: the prompt's end, which the
+		// consumer applies in a step of its own (onTurnEnd, harness_map.go),
+		// comes before it — the run rests, and is set running below — or
+		// after it, and finds the adapter's own turn followed (it goes on)
+		if !begun {
+			s.beginDetached()
+			begun = true
 		}
 		cur, err := t.getRun(run.ID)
 		if err != nil || cur.Status == statusRunning || cur.Status == statusWaiting {
@@ -138,9 +147,23 @@ func (e *Engine) harnessSteer(ctx context.Context, run *Run, row *InboxRow) {
 	})
 	e.delivered(row.ID)
 	if detached {
-		s.followDetached()
+		if h := testSteerFollows.Load(); h != nil {
+			(*h)()
+		}
+		if !begun { // the step didn't run (this process no longer owns the run)
+			s.beginDetached()
+		}
+		s.detachedAtWork()
 	}
 }
+
+// testSteerFollows, in tests: called once a steer that started the
+// adapter's own turn is stored, before the run follows that turn at work.
+var testSteerFollows atomic.Pointer[func()]
+
+// testTurnEnd, in tests: called as the consumer starts to apply a turn's
+// end (onTurnEnd, harness_map.go).
+var testTurnEnd atomic.Pointer[func()]
 
 // refusedBeforeSending: the pipe refused the frame before a byte of it
 // left — this process no longer owns the session (hpTarget.Guard), or the
@@ -254,10 +277,21 @@ func detachedStored(run *Run, hs *harnessSession) bool {
 
 // followDetached: the adapter runs a turn of its own (startedNewTurn).
 func (s *hsess) followDetached() {
+	s.beginDetached()
+	s.detachedAtWork()
+}
+
+// beginDetached starts following the adapter's own turn (its quiet time
+// from now); a turn's end applied after it finds the turn followed.
+func (s *hsess) beginDetached() {
 	s.mu.Lock()
 	s.det.Begin(hNow())
 	s.quietLocked()
 	s.mu.Unlock()
+}
+
+// detachedAtWork: the followed turn is at work.
+func (s *hsess) detachedAtWork() {
 	s.toWork(false) // at work: it keeps a person's partition up (harness_partition.go)
 	s.activity("thinking", "")
 }

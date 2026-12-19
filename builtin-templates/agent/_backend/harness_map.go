@@ -759,6 +759,9 @@ func (s *hsess) onStatus(ev acp.Event) {
 // refused signed out, the run parked on its sign-in with the prompt held;
 // while the adapter runs a turn of its own (detached), that goes on.
 func (s *hsess) onTurnEnd(ev acp.Event) {
+	if h := testTurnEnd.Load(); h != nil {
+		(*h)()
+	}
 	var d struct {
 		StopReason string `json:"stopReason"`
 		Error      string `json:"error"`
@@ -777,13 +780,17 @@ func (s *hsess) onTurnEnd(ev acp.Event) {
 	if d.StopReason != "error" {
 		s.authRefused.Store(false) // a turn that worked: signed in
 	}
-	detached := s.isDetached()
 	rests := false
 	mark := s.workMark() // the end's poke may send a queued prompt before the rest (harness_partition.go)
 	_ = s.commit(&ev, func(t *DB, hs *harnessSession) error {
 		if err := s.flushAllTx(t); err != nil {
 			return err
 		}
+		// read inside the step: a steer that starts the adapter's own turn
+		// follows it from inside its own (harnessSteer) — one or the other
+		// comes first, never a rest between its look at the run and the turn
+		// followed
+		detached := s.isDetached()
 		inFlight := hs.PromptState != ""
 		if inFlight && hs.PromptRPC != "" && ev.Wire != nil && len(ev.Wire.RPCID) > 0 && idKey(hs.PromptRPC) != idKey(string(ev.Wire.RPCID)) {
 			return nil // another prompt's (it can't be: one at a time) — ignored

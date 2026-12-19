@@ -186,3 +186,80 @@ func TestHarnessDetachedLookHeldAcrossTheAnswer(t *testing.T) {
 	hwait(t, "the held look's note", closed(noted))
 	d.over(t)
 }
+
+// holdFirst is a seam's hook that holds its first call until release is
+// closed (reached closes as it is held); later calls pass.
+func holdFirst(reached, release chan struct{}) func() {
+	var once sync.Once
+	return func() {
+		first := false
+		once.Do(func() { first = true })
+		if first {
+			close(reached)
+			<-release
+		}
+	}
+}
+
+// A steer that starts the adapter's own turn as the prompt's turn ends:
+// the prompt's end reaches the consumer after the steer's step (which
+// found the run still running, so it changed nothing) and before the run
+// follows the new turn — forced: the consumer held as it starts to apply
+// the turn's end, the steer held once stored. The run still reads running
+// while the adapter works, and the turn's quiet end is its end, with the
+// adapter's text as the answer. Before, the prompt's end found no turn
+// followed and rested the run: it read idle (a message was told it would
+// go at once, the page showed no turn) while the adapter ran on, and the
+// quiet end found nothing to end — no turn end was recorded for it.
+func TestHarnessDetachedTurnBegunAsThePromptEnds(t *testing.T) {
+	const q = detachedWaitQuiet
+	old := hDetachedQuiet
+	hDetachedQuiet = q
+	var mu sync.Mutex
+	at := time.Now()
+	hNow = func() time.Time { mu.Lock(); defer mu.Unlock(); return at }
+	t.Cleanup(func() { hDetachedQuiet = old; hNow = time.Now })
+	ag, mux, box := harnessFixture(t, false, "--steer")
+	run := askHarness(t, mux, box, "detach")
+	hwait(t, "the prompt's turn waiting for a steer", func() bool { return strings.Contains(draftText(ag.eng, run.ID), "waiting for a steer") })
+	testQuietAdapter.Store(true)
+	ending, endGo, stored, storedGo := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var endOnce, storedOnce sync.Once
+	letEnd := func() { endOnce.Do(func() { close(endGo) }) }
+	letStored := func() { storedOnce.Do(func() { close(storedGo) }) }
+	atEnd, atStored := holdFirst(ending, endGo), holdFirst(stored, storedGo)
+	testTurnEnd.Store(&atEnd)
+	testSteerFollows.Store(&atStored)
+	t.Cleanup(func() {
+		testTurnEnd.Store(nil)
+		testSteerFollows.Store(nil)
+		letEnd()
+		letStored()
+		testQuietAdapter.Store(false)
+	})
+	if w := callAs(t, mux, asAlice, "POST", fmt.Sprintf("/runs/%d/message", run.ID), map[string]any{"text": "echo hi"}); w.Code != 200 {
+		t.Fatalf("the steer: %d %s", w.Code, w.Body)
+	}
+	hwait(t, "the prompt's end at the consumer", closed(ending))
+	hwait(t, "the steer stored", closed(stored))
+	letEnd()
+	hwait(t, "the prompt's end applied", func() bool {
+		hs, _ := ag.db.harnessSession(run.ID)
+		return hs != nil && hs.PromptState == ""
+	})
+	letStored()
+	s := ag.eng.harnessOf(run.ID)
+	hwait(t, "the adapter's own turn followed", s.isDetached)
+	if st := statusOf(ag.db, run.ID); st != statusRunning {
+		t.Fatalf("while the adapter runs a turn of its own, the run reads %q", st)
+	}
+	hwait(t, "the adapter's own turn's text", func() bool { return strings.Contains(draftText(ag.eng, run.ID), "echo: echo hi") })
+	mu.Lock()
+	at = at.Add(q)
+	mu.Unlock()
+	ag.eng.Poke(run.ID)
+	hwait(t, "the quiet end", func() bool { return !s.isDetached() && statusOf(ag.db, run.ID) == statusIdle })
+	if !strings.Contains(transcript(ag.db, run.ID), "A:echo: echo hi") {
+		t.Fatalf("the adapter's own turn's answer: %s", transcript(ag.db, run.ID))
+	}
+}
