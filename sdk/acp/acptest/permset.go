@@ -34,15 +34,39 @@ var permSetLate = struct{ id, title, kind string }{"s11", "git status", "execute
 // do: every tool_call, then every session/request_permission (once /
 // always / no; ids "permset-<n>"), all out before any answer. With
 // "late <file>" an eleventh asks once <file> exists (polled; relative to
-// the agent's directory). The turn waits for every answer, then each
+// the agent's directory); with "split <file>" the tenth asks only once
+// <file> exists (the burst's tail landing after the page drew the first
+// nine). The turn waits for every answer, then each
 // allowed call completes, a denied one fails, and it says "permset:" and
 // each call's option in order; a cancelled request fails them all and
 // ends the turn cancelled (false). Mode yolo asks nothing.
 func (f *fake) permSet(text, mode string) bool {
-	late := ""
-	if i := strings.LastIndex(text, " late "); i >= 0 {
-		if fs := strings.Fields(text[i+len(" late "):]); len(fs) > 0 {
-			late = fs[0]
+	word := func(w string) string { // the file after " <w> ", "" none
+		if i := strings.LastIndex(text, " "+w+" "); i >= 0 {
+			if fs := strings.Fields(text[i+len(w)+2:]); len(fs) > 0 {
+				return fs[0]
+			}
+		}
+		return ""
+	}
+	late, split := word("late"), word("split")
+	// until(file): polls for it; false when the turn ended or was cancelled meanwhile
+	until := func(file string) bool {
+		for {
+			if _, err := os.Stat(file); err == nil {
+				return true
+			}
+			select {
+			case <-f.done:
+				return false
+			case <-time.After(20 * time.Millisecond):
+			}
+			f.mu.Lock()
+			gone := f.prompt == nil // cancelled meanwhile
+			f.mu.Unlock()
+			if gone {
+				return false
+			}
 		}
 	}
 	calls := append([]struct{ id, title, kind, warn string }(nil), permSetCalls...)
@@ -71,25 +95,15 @@ func (f *fake) permSet(text, mode string) bool {
 		waits = append(waits, f.conn.Expect(rid))
 		_ = f.conn.Send(&acp.Message{ID: rid, Method: acp.MRequestPermission, Params: params})
 	}
-	for _, c := range calls {
+	for i, c := range calls {
+		if split != "" && i == len(calls)-1 && !until(split) {
+			return false
+		}
 		ask(c.id, c.title, c.kind, c.warn)
 	}
 	if late != "" {
-		for {
-			if _, err := os.Stat(late); err == nil {
-				break
-			}
-			select {
-			case <-f.done:
-				return false
-			case <-time.After(20 * time.Millisecond):
-			}
-			f.mu.Lock()
-			gone := f.prompt == nil // cancelled meanwhile
-			f.mu.Unlock()
-			if gone {
-				return false
-			}
+		if !until(late) {
+			return false
 		}
 		l := permSetLate
 		f.update(map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": l.id, "title": l.title, "kind": l.kind, "status": "pending",

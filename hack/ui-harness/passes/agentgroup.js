@@ -5,14 +5,17 @@
 // s1 npm test, s2 Edit src/app.js, s3 npm test, s4 Edit src/style.css, s5 go vet
 // ./..., s6 npm test, s7 Edit README.md, s8 rm -rf build (defaultToNo, with a
 // warning), s9 Fetch https://example.com/api, s10 npm run lint; with "late
-// <file>" an eleventh (git status) asks once <file> exists. The turn ends once
+// <file>" an eleventh (git status) asks once <file> exists, with "split <file>" the
+// tenth only once <file> exists. The turn ends once
 // every one is answered, and the agent says "permset: ‹each option id›".
 // What this checks:
 //  (1) one approval where the first waits, its ten lines, the nine other rows
 //      pointing at it; s8 unticked with its warning; Allow "Allow 9", not armed
 //      as it is drawn nor 550 ms later, armed past 600 ms; ticking s8 re-arms
 //      it ("Allow 10"); ONE click answers all ten with "once";
-//  (2) unticking s2 and s4 → "Allow 7"; a late eleventh joins ticked, marked
+//  (2) the second turn's tenth asks 150 ms after the other nine were drawn
+//      (forced: "split <file>"), and is not marked new — it came with the
+//      burst; unticking s2 and s4 → "Allow 7"; a late eleventh joins ticked, marked
 //      new, and Allow ("Allow 8") is not armed: a person's click on it then
 //      answers nothing; "Always allow ‘npm test’" answers s1 and xbind's rule
 //      s3 and s6 (their rows say so); Allow the ticked rest; Deny all the
@@ -198,8 +201,24 @@ async function agentGroup(browser) {
   // ---- (2) a late arrival, an "always", Allow, Deny all ----
   const trigger = path.join(process.env.HARNESS_DIR || os.tmpdir(), `agentgroup-late-${process.pid}-${Date.now()}`);
   try { fs.unlinkSync(trigger); } catch { /* none */ }
-  await fr(A.page, TILE, (f, t, text) => f.agent().send(text), `permset late ${trigger}`);
-  const p2 = await until(async () => { const p = await pending(A.page); return p.length === 10 ? p : null; }, 'the second turn\'s ten requests');
+  // the burst's tail a frame late, forced (a loaded machine's order): the tenth asks only once `split` exists — after
+  // the page drew the first nine as one approval and its clock moved on 150 ms — and it is not "new": it joined before
+  // anything could be answered (it was marked new for good once, and the late eleventh's check saw two)
+  const split = `${trigger}-split`;
+  try { fs.unlinkSync(split); } catch { /* none */ }
+  await pause(A.page);
+  await fr(A.page, TILE, (f, t, text) => f.agent().send(text), `permset split ${split} late ${trigger}`);
+  await until(async () => (await pending(A.page)).length === 9, 'the second turn\'s first nine (paused clock)');
+  await step(A.page, 50);
+  const g9 = await groupNow(A.page);
+  await step(A.page, 100);
+  fs.writeFileSync(split, 'now\n');
+  const p2 = await until(async () => { const p = await pending(A.page); return p.length === 10 ? p : null; }, 'the second turn\'s tenth, a frame late (paused clock)');
+  await step(A.page, 50);
+  const g10 = await groupNow(A.page);
+  check(g9.lines.length === 9 && g10.lines.length === 10 && !g10.lines.some((l) => l.late),
+    `the tenth, drawn 150 ms after the other nine, joins as one of the burst, not "new" (${g9.lines.length} then ${g10.lines.length} lines; late: ${g10.lines.filter((l) => l.late).map((l) => l.pid).join(',') || 'none'})`);
+  await A.page.clock.resume();
   const T = Object.fromEntries(p2.map((p, i) => [`s${i + 1}`, p.pid]));
   await armedAllow(A.page, 'Allow 9').waitFor({ timeout: 10000 });
   for (const s of ['s2', 's4']) await A.page.locator(`${G} li.bxc-pgline[data-pid="${T[s]}"] input[type=checkbox]`).click();
@@ -217,7 +236,7 @@ async function agentGroup(browser) {
   const g5 = await groupNow(A.page);
   const late = g5.lines.find((l) => l.pid === T.s11);
   check(g5.lines.length === 11 && !!late && late.late && late.isNew === 'new' && late.ticked && late.checked && g5.lines.filter((l) => l.late).length === 1,
-    `it joins the approval: its line is late, chip "${late?.isNew}", ticked (${JSON.stringify(late)})`);
+    `it joins the approval: its line is late, chip "${late?.isNew}", ticked (${JSON.stringify(late)}; ${g5.lines.length} lines, late: ${g5.lines.filter((l) => l.late).map((l) => l.pid).join(',')})`);
   check(g5.allow.text === 'Allow 8' && g5.allow.aria === 'true' && g5.allow.armed === 'no', `…and Allow, which now stands for one more, waits again: "${g5.allow.text}", aria-disabled ${g5.allow.aria}`);
   check(g5.deny.text === 'Deny 10', `…Deny leaves the line not on screen long enough: "${g5.deny.text}"`);
   const at2 = sent.length;
