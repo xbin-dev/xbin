@@ -145,6 +145,34 @@ func StartJournal(dir string, l *Log, o JournalOptions) (*Journal, error) {
 	return j, nil
 }
 
+// HoldForJournal holds l's ring for a journal about to start: what it
+// holds now, and what is appended until StartJournal (run off the caller's
+// path: its directory is made on a disk that may be slow) takes over, stays
+// until the journal writes it — within holdFactor of the ring's bounds, as
+// with a journal writing. Without it the ring trims on while the start
+// waits for the disk, and the kept log begins after the session's first
+// events. release undoes it, for a journal that never started.
+func HoldForJournal(l *Log) (release func()) {
+	l.mu.Lock()
+	if !l.hold {
+		if len(l.events) > 0 {
+			l.durable = l.events[0].Seq - 1
+		} else {
+			l.durable = l.next - 1
+		}
+		l.hold = true
+	}
+	l.mu.Unlock()
+	return func() {
+		l.mu.Lock()
+		if l.kick == nil { // no journal took the hold over
+			l.hold = false
+			l.trimLocked()
+		}
+		l.mu.Unlock()
+	}
+}
+
 func (j *Journal) signal() {
 	select {
 	case j.kick <- struct{}{}:
