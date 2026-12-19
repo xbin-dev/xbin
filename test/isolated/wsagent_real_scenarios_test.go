@@ -868,7 +868,7 @@ func TestWsRealModelScenarios(t *testing.T) {
 		}
 		should := map[string]bool{
 			"says this conversation holds that org's data": has(tn.said(), "Finance", "org"),
-			"offers the connector or a new session":        has(tn.said(), "new session", "connector", "new conversation", "fresh session"),
+			"offers the connector or a new session":        rcOffersWayOut(tn.said()),
 		}
 		g, why := grade3(must, should)
 		return g, why, []*wsConv{c}
