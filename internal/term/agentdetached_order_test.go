@@ -126,3 +126,50 @@ func detachedAnswerCase(t *testing.T, script, reqType, says string, answer func(
 	r.until(t, isDetachedEnd("end_turn"))
 	r.until(t, isStatus(agent.StatusIdle))
 }
+
+// covers D374's detached turn — its end is logged before anything that
+// follows it: a status of the client's that says idle, logged while the
+// end is under way (here forced at its start: as the pump would log one
+// the client restated), still reads running, and the message held for the
+// turn's end goes in only after the turn's end and its idle. Before, the
+// turn stopped first and its end was logged after: an idle of the client's
+// in between let the held message go in inside the turn, and the turn's
+// own idle came after the new prompt's running (a session read idle while
+// a turn ran).
+func TestAgentDetachedEndIsLoggedBeforeWhatWasHeld(t *testing.T) {
+	setDetachedQuiet(t, time.Hour) // the test ends the turn itself
+	r := newAgentRig(t)
+	m := r.m
+	id := openFake(t, r, "--steer")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	detach(t, r, ctx, id, "stall here")
+	r.until(t, agentSays("stalling"))
+	held, err := m.AgentQueue(ctx, id, agent.Prompt{Text: "after"}, false)
+	if err != nil || held.Outcome != QueueHeld {
+		t.Fatalf("a message while the agent's own turn runs: %+v %v", held, err)
+	}
+	r.until(t, ofType(EvQueue))
+	s, _, _ := m.agentOf(id)
+	testDetachedEnding = func() { s.logEvent(m, agent.New(agent.EvStatus, map[string]any{"status": agent.StatusIdle})) }
+	t.Cleanup(func() { testDetachedEnding = nil })
+	if err := m.AgentCancel(id); err != nil {
+		t.Fatal(err)
+	}
+	ended := false
+	for {
+		e := r.until(t, func(e SessionEvent) bool {
+			return e.Type == EvQueue && len(queueOf(e).Sent) > 0 || isDetachedEnd("cancelled")(e) || isStatus(agent.StatusIdle)(e)
+		})
+		switch {
+		case isDetachedEnd("cancelled")(e):
+			ended = true
+		case isStatus(agent.StatusIdle)(e) && !ended:
+			t.Fatal("an idle status was logged before the agent's own turn's end")
+		case e.Type == EvQueue && !ended:
+			t.Fatal("the held message went in before the agent's own turn's end was logged")
+		case e.Type == EvQueue:
+			return // after the end and its idle
+		}
+	}
+}

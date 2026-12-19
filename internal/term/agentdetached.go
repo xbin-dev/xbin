@@ -101,7 +101,7 @@ func (s *Session) detachedEvent(m *Manager, e agent.Event) agent.Event {
 	}
 	st := s.agent
 	st.mu.Lock()
-	if st.det.Event(detachedNow()) {
+	if st.det.Event(detachedNow()) && !st.detEnding {
 		s.armQuietLocked(m)
 	}
 	st.mu.Unlock()
@@ -154,19 +154,38 @@ func (s *Session) restated(e agent.Event) agent.Event {
 }
 
 // endDetached ends the agent's own turn (why: end_turn when it went quiet,
-// cancelled for an interrupt): its turn.end and the idle status that lets
-// what was held go in. False when none ran.
+// cancelled for an interrupt): its turn.end, logged while the turn still
+// runs — a status of the client's meanwhile still reads running — and then
+// its idle, with the turn stopped under the same statusMu that logs it
+// (logOneEnding): nothing is logged idle, and nothing held goes in, before
+// the turn's end is. False when none ran (or its end is being logged).
 func (s *Session) endDetached(m *Manager, why string) bool {
-	if !s.stopDetached() {
+	st := s.agent
+	st.mu.Lock()
+	if !st.det.Running() || st.detEnding {
+		st.mu.Unlock()
 		return false
 	}
+	st.detEnding = true
+	if st.quiet != nil {
+		st.quiet.Stop()
+		st.quiet = nil
+	}
+	st.mu.Unlock()
+	if testDetachedEnding != nil {
+		testDetachedEnding()
+	}
 	s.logEvent(m, agent.New(agent.EvTurnEnd, map[string]any{"stopReason": why, "detached": true}))
-	s.logEvent(m, agent.New(agent.EvStatus, map[string]any{"status": agent.StatusIdle}))
+	s.logOneEnding(m, agent.New(agent.EvStatus, map[string]any{"status": agent.StatusIdle}), true)
 	return true
 }
 
+// testDetachedEnding, in tests: called once endDetached has begun, before
+// the turn's end is logged.
+var testDetachedEnding func()
+
 // stopDetached stops following the turn without a word (the session's
-// end); false when none ran.
+// end, or under logOneEnding); false when none ran.
 func (s *Session) stopDetached() bool {
 	st := s.agent
 	st.mu.Lock()
@@ -175,6 +194,7 @@ func (s *Session) stopDetached() bool {
 		st.quiet.Stop()
 		st.quiet = nil
 	}
+	st.detEnding = false
 	return st.det.End()
 }
 

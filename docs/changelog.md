@@ -17,9 +17,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   person answers one of its requests late in a quiet moment: the answer —
   a permission, grouped or swept by an "always", or a question — starts the
   quiet time again, so what was allowed runs inside the turn and a message
-  held for the turn's end isn't prompted into it. The agent template's
-  engine follows the same rule, and no longer takes such a turn for quiet
-  while it waits on a person at all (after v0.3.101).
+  held for the turn's end isn't prompted into it. Such a turn's end is
+  logged before the message held for it goes in: the session no longer
+  reads idle while that message's turn runs. The agent template's engine
+  follows the same rule, and no longer takes such a turn for quiet while
+  it waits on a person at all (after v0.3.101).
 - homes: an encrypted home whose start is not answered in time says where
   it stopped — "its start stopped at "gocryptfs is started" after 0.02s,
   waiting on "gocryptfs serves the volume" for 29.98s", with when each step
