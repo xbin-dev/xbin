@@ -4635,7 +4635,9 @@ session to avoid an approval):
 - `tile_agent_start {brief | tile, harness?, model?, mode?, new?, reason?}`
   — `harness`, `model` and `mode` only where the person named one: each is
   a suggestion they see on xbin's approval ("suggested by your agent"),
-  where they pick what runs; a suggested bypass mode is never picked for
+  where they pick what runs — the model preselected ahead of their own
+  where the coding agent selected offers it (D380), the coding agent and
+  mode below their choices; a suggested bypass mode is never picked for
   them. The tool reads xbind's `chosen` (start-defaults)
   first and says it. Where this conversation has an idle session on the
   tile the start continues it (xbind's `continue`; the person may start a
@@ -4677,8 +4679,9 @@ session to avoid an approval):
 `apps/<slug>`; later lines may use the name or the path), `agent.start`
 with a brief's fields (`{tile, goal, done_when, …}` or `{tile, template:
 "mcp-tool", tool}`; the brief is composed here and is the line's own
-argument, shown by xbin "exactly as sent"; `harness` and `mode` passed on
-only where the person named them — suggestions the line shows, D251),
+argument, shown by xbin "exactly as sent"; `harness`, `model` and `mode`
+passed on only where the person named them — suggestions the line shows,
+D251, its model run where offered, D380),
 `binding.set`, and
 `admin_propose`'s kinds — `access.set {tile, user, level}` among them, one
 person's own level on a tile (the tile as the map names it; of such a line

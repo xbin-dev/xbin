@@ -86,7 +86,8 @@ type AgentSessions struct {
 	// Tiles: per tile, the choice the person last approved there with
 	// "Remember for this tile" — the coding agent, its model and its mode
 	// (never a bypass mode). It outranks Harness, the models of Harnesses
-	// and Modes on that tile's approvals (D250) — preselected there, with a
+	// and Modes on that tile's approvals (D250; a model the agent's request
+	// names outranks both models where it can be picked, D380) — preselected there, with a
 	// mode that doesn't ask warned as ever; a start without asking takes
 	// its coding agent and model, and its mode only from Modes. At most
 	// MaxTiles.

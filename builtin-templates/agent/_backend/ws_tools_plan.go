@@ -47,7 +47,7 @@ func wsPlanTools() []coordTool {
 				"changes": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": obj([]string{"kind", "args", "why"}, map[string]any{
 					"kind": map[string]any{"type": "string", "enum": wsPlanKinds,
 						"description": "tile.create {template, name} — a new tile, your person's (name: \"Dice\" or a path, apps/dice); " +
-							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or the path of one this plan creates; harness or mode only when your person named one: theirs to choose — none named, xbin picks one they are signed in to, else one the workspace's model serves); " +
+							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or one this plan creates; harness, model or mode only when your person named one (a model runs if offered); none named, xbin picks one they are signed in to, else one the workspace's model serves); " +
 							"binding.set {component, slot, provider, provides?} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; provides {service, role?} only when the provider is a tile this plan's own tile agent is still to build too: what it is to provide (role reader if left out) — the line goes after both starts, waits for both ends, and xbin adds to each brief what to declare; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; " +
 							"tile.import {source, name?, follow?} — a new tile whose code is a git repository's, kept up to date by xbin (source as your person gave it: github.com/acme/tiles/calendar, @v1.2.0 pins a tag; repo_look first when you can read the web): xbin's line says it runs that repository's code (CODE:), and a line of its own — what uses the new tile is planned once it is there; " +
 							"tile.disable {tile} — switch a tile off: its backend stops and it leaves the tile listing, its terminals stay (its managers or an admin turn it back on); tile.delete {tile} — delete it: held 7 days, restorable until then, then wiped. Both only when your person asked for exactly that, never as a fix; xbin writes what goes with it (what uses it, who loses access) and your person approves it by typing the tile's path. At most one tile.delete a plan, never a tile the plan makes; " +
@@ -314,6 +314,7 @@ func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]a
 		Tool       *wsBriefToolAsk `json:"tool"`
 		Harness    string          `json:"harness"` // only what the person named: xbind resolves it otherwise
 		Mode       string          `json:"mode"`    // the same: a suggestion the line shows (D251), never a bypass one
+		Model      string          `json:"model"`   // the same: the line runs it where its coding agent offers it (D380)
 	}
 	if err := coordArgs(args, &a); err != nil {
 		return nil, "", err
@@ -369,6 +370,9 @@ func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]a
 	}
 	if m := strings.TrimSpace(a.Mode); m != "" {
 		line["mode"] = m
+	}
+	if m := strings.TrimSpace(a.Model); m != "" {
+		line["model"] = m
 	}
 	return line, tile, nil
 }

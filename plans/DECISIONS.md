@@ -7273,3 +7273,46 @@ here: cut from the old end, never reword.
     Preferences (no agent's request made it); a group Allow that counts a
     held body as seen; sweeping a web-read request from a plain decision;
     trusting the revoke's own write to end its tickets.
+- **D380 — A model the workspace agent names is preselected on the start's approval** (2026-12-19).
+  The owner: "when tile agent proposes a model, eg Sonnet, xbin proposal
+  still defaults to opus, in the list it just says that agent suggested
+  sonnet, but that's a manual change for me, plans should use whichever
+  model is suggested by the workspace agent by default if a suggestion is
+  made". D250 ranked the agent's suggestion below the person's remembered
+  and preferred choices for every field; this reverses that order for the
+  MODEL only.
+  - **The model's order** (`startPick`): the person's pick on the approval
+    > the model the start names, where it can be picked for the coding
+    agent that ends up selected — named with it or with none, and IN its
+    list where xbind knows the list (the connector's, `modelsKnown`),
+    anything where it doesn't, as before — > this tile's remembered model
+    > the person's preference > the default. `from.model` says `agent`; a
+    suggestion that is the person's own model too says theirs. Their own
+    model stays in the list, its `from` theirs — now also on a connector's
+    model — one pick away.
+  - **Not taken, and said.** A suggestion outside a known list, or named
+    with another coding agent than the one selected, leaves today's result;
+    the preview carries xbind's line (`modelNotTaken`: "Your agent
+    suggested sonnet, which isn't offered for Codex here." / "… with Claude
+    Code, not Codex."), drawn beside the model on the web and in the app,
+    among a plan line's effects, and keeping a start off the one-click row
+    (the sheet's to show).
+  - **One path.** A single start and a plan's `agent.start` line resolve by
+    the same `startPick`; the agent template now passes a plan line's
+    `model` on (it dropped it before, so no plan ever named one).
+  - **What stays.** The coding agent and the mode keep D250's order (the
+    person's choices first); a suggested bypass mode is never preselected
+    (D251); the person's pick wins over everything; nothing is granted,
+    started or remembered by a preselection — "Remember for this tile"
+    keeps only what the person changed (D250 review M1), so a suggested
+    model left as preselected is never kept, ticked or not; the agent still
+    names a model only when its person named one (the tools say so).
+  - **Open.** Whether a suggested coding agent should lead too: the owner
+    asked about the model. It would take the same switch for the harness
+    in `startPick`, its own not-taken line, and a look at `unaskedStart`
+    and the sign-in each coding agent brings.
+  - Rejected: preselecting a suggestion a known list lacks (the start
+    would fail, or run something else); saying the suggestion's source
+    when it equals the person's own model (theirs is the truer word);
+    remembering a preselected suggestion when Remember is ticked (D250
+    review M1 stands).

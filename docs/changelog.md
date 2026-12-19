@@ -12,6 +12,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- delegation: a model the workspace agent names for a tile agent it asks
+  to start is preselected on xbin's approval ahead of the person's model
+  remembered for the tile and their preference, wherever the coding agent
+  selected offers it (D380) — `preview.session.from.model` says `agent`,
+  and the person's own model stays in `choices`, its `from` theirs (now on
+  a connector's model too). One that can't be taken (not in the
+  connector's list, or named with another coding agent) leaves the old
+  result and is said: the new `preview.session.modelNotTaken`, xbind's
+  line, which the sheet shows beside the model and a plan's line among its
+  effects. A plan's `agent.start` line runs a model it names the same way,
+  and the agent template now passes it on. The coding agent and mode keep
+  their order; the person's pick on the approval still wins; a model left
+  as preselected is never remembered (after v0.3.101).
 - agent template: reading a PDF (`doc_read`, `doc_view`) closes the
   document before it answers. It used to answer first and close the
   document afterwards, while the PDF reader it had used was already being

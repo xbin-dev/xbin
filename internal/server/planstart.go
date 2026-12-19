@@ -172,8 +172,10 @@ func (d *delegateRuntime) allowDry(user, conv string) (ok bool, wait time.Durati
 // what a single start's request shows (sessionPreview), as a line. The
 // harness, model and mode are the agent's suggestion, as on a single start
 // (D250): the person's choice for the tile and their preference outrank
-// them, and a suggested mode that doesn't ask is never taken (the line says
-// so) — a plan's review has no pickers, so the line resolves by that chain
+// the harness and mode, the model outranks them where it can be picked
+// (D380), and a suggested mode that doesn't ask — or a model that can't be
+// taken — is never taken (the line says so) — a plan's review has no
+// pickers, so the line resolves by that chain
 // and shows where each part came from. A tile an
 // earlier line creates can't be asked yet: the start is described from the
 // person's preferences and the harness catalog, and checked when applied.
@@ -294,6 +296,9 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 		if pick.ModeNotTaken != "" {
 			shown["modeNotTaken"] = pick.ModeNotTaken
 		}
+		if pick.ModelNotTaken != "" {
+			shown["modelNotTaken"] = pick.ModelNotTaken
+		}
 		if pick.Model != "" {
 			shown["options"] = map[string]string{"model": pick.Model}
 		}
@@ -351,6 +356,9 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	if nt, _ := shown["modeNotTaken"].(string); nt != "" {
 		// the agent's suggestion never picks a bypass mode — the review has no picker to pick it
 		pv.Effects = append(pv.Effects, fmt.Sprintf("Your agent suggested the mode %q, which skips every check: not taken. To start it that way, approve a single start where you can pick it.", nt))
+	}
+	if nt, _ := shown["modelNotTaken"].(string); nt != "" { // a suggested model that can't be taken here (D380): said, as on the sheet
+		pv.Effects = append(pv.Effects, nt)
 	}
 	if asks {
 		pv.Effects = append(pv.Effects, "It asks you before it edits a file or runs a command: its questions and permission requests come to you, never to your workspace agent.")

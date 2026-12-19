@@ -23,12 +23,12 @@ import (
 // wsStartLook is what a start in tile would run on (wsRunsOn's clause) and,
 // when xbind says it would begin signed out, the words for that — one read
 // of xbind's start-defaults; both "" where xbind doesn't say.
-func (ag *Agent) wsStartLook(ctx context.Context, s *wsSession, tile, picked string) (on, signedOut string) {
+func (ag *Agent) wsStartLook(ctx context.Context, s *wsSession, tile, picked, named string) (on, signedOut string) {
 	var d wsStartDefaults
 	if err := ag.wsWith(ctx, s, func(sid string) (err error) { d, err = wsX.StartDefaults(ctx, sid, tile); return }); err != nil {
 		return "", ""
 	}
-	return wsRunsOnOf(d, picked), wsSignedOutOf(d, picked)
+	return wsRunsOnOf(d, picked, named), wsSignedOutOf(d, picked)
 }
 
 // wsBriefSignedOut is how tile_agent_brief's answer opens when its start
