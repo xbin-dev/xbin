@@ -7,24 +7,38 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
-// covers D254 — a hold's start that is not answered within holdWait says
-// how far its init got: held after each step of its start (testHoldStall),
-// the error names that step and the one it waits on, in words, with the
-// times — and nothing but the fixed names. The steps before gocryptfs runs
-// with a stand-in (it is never started); the rest with the real gocryptfs.
+// covers D254 — a hold's start that is not answered says how far its init
+// got: held after each step of its start (testHoldStall), the error names
+// that step and the one it waits on, in words, with the times — and nothing
+// but the fixed names. The start up to the step has the whole of holdWait,
+// as everywhere; once the step is reported xbind waits testHoldStallWait
+// (the init is held: no answer will come), so nothing here is a race with
+// the machine. The steps before gocryptfs runs with a stand-in (it is never
+// started); the rest with the real gocryptfs.
 func TestHoldStartSaysWhereItStopped(t *testing.T) {
 	_, gocryptfs := stackEnv(t)
-	old := holdWait
-	holdWait = 4 * time.Second
-	t.Cleanup(func() { holdWait = old; testHoldStall = "" })
+	t.Cleanup(func() { testHoldStall = "" })
 	standIn := filepath.Join(t.TempDir(), "gocryptfs")
 	if err := os.WriteFile(standIn, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cipher := stackVolume(t, gocryptfs)
+	says := func(t *testing.T, err error, step, next string) {
+		t.Helper()
+		msg := err.Error()
+		for _, want := range []string{
+			"the overlay's hold did not start: its start stopped at \"" + holdStepWords[step] + "\"",
+			"waiting on \"" + next + "\"",
+			"i/o timeout",
+		} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("the error doesn't say %q:\n%s", want, msg)
+			}
+		}
+		t.Logf("%s", msg)
+	}
 	for _, c := range []struct {
 		step, bin, next string
 	}{
@@ -47,20 +61,28 @@ func TestHoldStartSaysWhereItStopped(t *testing.T) {
 				hd.Close()
 				t.Fatal("a start held at a step was answered")
 			}
-			msg := err.Error()
-			for _, want := range []string{
-				"the overlay's hold did not start: its start stopped at \"" + holdStepWords[c.step] + "\"",
-				"waiting on \"" + c.next + "\"",
-				"i/o timeout",
-			} {
-				if !strings.Contains(msg, want) {
-					t.Errorf("the error doesn't say %q:\n%s", want, msg)
-				}
-			}
-			if strings.Contains(msg, cipher) || strings.Contains(msg, stackPassword) {
+			says(t, err, c.step, c.next)
+			if msg := err.Error(); strings.Contains(msg, cipher) || strings.Contains(msg, stackPassword) {
 				t.Errorf("the error carries a path or the key:\n%s", msg)
 			}
-			t.Logf("%s", msg)
 		})
 	}
+	// a hold of one overlay (D245) reports "started" and then answers: what
+	// it waits on is its overlay, never a step of a volume it has not got
+	t.Run("one overlay", func(t *testing.T) {
+		testHoldStall = holdStepStarted
+		defer func() { testHoldStall = "" }()
+		lower, upper, work := holdDirs(t)
+		hd, err := StartHold(HoldSpec{Lower: lower, Upper: upper, Work: work}, os.Getuid(), os.Getgid())
+		if err == nil {
+			hd.Close()
+			t.Fatal("a start held at a step was answered")
+		}
+		says(t, err, holdStepStarted, "its overlay to be mounted")
+		for _, p := range []string{lower, upper, work} {
+			if strings.Contains(err.Error(), p) {
+				t.Errorf("the error carries a path:\n%s", err)
+			}
+		}
+	})
 }

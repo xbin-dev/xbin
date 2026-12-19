@@ -48,8 +48,14 @@ var holdStepWords = map[string]string{
 }
 
 // testHoldStall, in tests: the init stops right after reporting this step
-// (Spec.Stall), until it is killed — a start that hangs there.
-var testHoldStall string
+// (Spec.Stall), until it is killed — a start that hangs there. Once xbind
+// has that step it waits testHoldStallWait more and no longer: the start
+// up to the step keeps the whole of holdWait, so the test waits on the
+// step being reached and never on a budget a busy machine may miss.
+var (
+	testHoldStall     string
+	testHoldStallWait = 200 * time.Millisecond
+)
 
 // holdStep reports step name to xbind: one message on the hold's socket.
 func holdStep(s *Spec, name string) {
@@ -88,13 +94,16 @@ func (t *holdTrail) note(step string) {
 
 func secs(d time.Duration) string { return strconv.FormatFloat(d.Seconds(), 'f', 2, 64) + "s" }
 
-// next is the step after the last one reported, in words.
-func (t *holdTrail) next(overlays int) string {
+// next is the step after the last one reported, in words (stack: the hold
+// of a volume; a hold of one overlay reports "started" and then answers).
+func (t *holdTrail) next(overlays int, stack bool) string {
 	if len(t.steps) == 0 {
 		return "its init to run"
 	}
 	last := t.steps[len(t.steps)-1]
 	switch {
+	case !stack:
+		return "its overlay to be mounted"
 	case last == holdStepOverlay && t.n < overlays, last == holdStepVolume && overlays > 0:
 		return "overlay " + strconv.Itoa(t.n+1) + " of " + strconv.Itoa(overlays) + " to be mounted"
 	case last == holdStepOverlay, last == holdStepVolume:
@@ -111,7 +120,7 @@ func (t *holdTrail) next(overlays int) string {
 // words says where a start that was not answered within waited stopped:
 // "its start stopped at ‹step› after ‹t›, waiting on ‹next› for ‹t›
 // (‹step› ‹t›, …)" — every time since the start.
-func (t *holdTrail) words(overlays int) string {
+func (t *holdTrail) words(overlays int, stack bool) string {
 	total := time.Since(t.start)
 	if len(t.steps) == 0 {
 		return fmt.Sprintf("its init reported no step in %s (its namespaces were set up in %s)", secs(total), secs(t.ns))
@@ -122,5 +131,5 @@ func (t *holdTrail) words(overlays int) string {
 		done = append(done, holdStepWords[s]+" "+secs(t.at[i]))
 	}
 	return fmt.Sprintf("its start stopped at %q after %s, waiting on %q for %s (namespaces %s, %s)",
-		holdStepWords[t.steps[last]], secs(t.at[last]), t.next(overlays), secs(total-t.at[last]), secs(t.ns), strings.Join(done, ", "))
+		holdStepWords[t.steps[last]], secs(t.at[last]), t.next(overlays, stack), secs(total-t.at[last]), secs(t.ns), strings.Join(done, ", "))
 }

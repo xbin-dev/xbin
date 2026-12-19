@@ -229,13 +229,16 @@ func StartHoldWith(hs HoldSpec, o HoldOptions) (*Hold, error) {
 			unix.Close(fd) // (a step carries none)
 		}
 		trail.note(step)
+		if testHoldStall != "" && step == testHoldStall {
+			deadline = time.Now().Add(testHoldStallWait) // (tests: held there, it will not answer)
+		}
 	}
 	hd.killMu.Lock()
 	hd.server = fd
 	hd.killMu.Unlock()
 	if err != nil {
 		if errors.Is(err, os.ErrDeadlineExceeded) {
-			return fail(fmt.Errorf("the overlay's hold did not start: %s: %w", trail.words(len(hs.Overlays)), err))
+			return fail(fmt.Errorf("the overlay's hold did not start: %s: %w", trail.words(len(hs.Overlays), hs.Volume != nil), err))
 		}
 		return fail(fmt.Errorf("the overlay's hold did not start: %w", err))
 	}
