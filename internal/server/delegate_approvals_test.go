@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -221,6 +222,7 @@ func TestSuggestionNeverPicksABypassModeOrSignin(t *testing.T) {
 // person's preference in every row: its own order is unchanged.
 func TestModelPrecedence(t *testing.T) {
 	w := delegateWorld(t)
+	minuteApart(w)
 	w.s.Term.LLM = offerLLM{term.LLMOffer{Agents: true, Wires: []string{sdkacp.WireChat}, Model: "m1", Models: []sdkacp.ConnectorModel{{ID: "m1"}, {ID: "m2"}}}, true}
 	w.s.Term.Credentials = func(user, tile, harness, choice string) term.CredentialRule {
 		return term.CredentialRule{Use: "connector"}
@@ -334,6 +336,138 @@ func TestModelPrecedence(t *testing.T) {
 	b := sessOf(w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "claude", "model", "sonnet", "mode", "bypassPermissions")))
 	if s["model"] != "xbin/m2" || s["mode"] != "build" || b["model"] != "sonnet" || b["mode"] != "auto" || b["modeNotTaken"] != "bypassPermissions" || fmt.Sprint(b["from"]) != "map[harness:preference mode:default model:agent]" {
 		t.Fatalf("a suggested model with a suggested mode: %v / a bypass one: %v", s, b)
+	}
+
+	for _, r := range func() []delegation.Request { rs, _ := w.store.Requests("alice", true); return rs }() { // (at most 20 wait)
+		w.do(w.full, "DELETE", "/api/xbin/delegate/requests/"+r.ID, "", alice)
+	}
+	// what the chain preselects for EACH coding agent, where it came from: what the sheet selects when the person
+	// switches to one — the suggestion for the coding agent it was named with (every one, named with none) where it
+	// can be picked, else theirs, else its default
+	perAgent := func(s map[string]any) string {
+		ch, _ := s["choices"].(map[string]any)
+		hs, _ := ch["harnesses"].([]any)
+		var out []string
+		for _, x := range hs {
+			h, _ := x.(map[string]any)
+			out = append(out, fmt.Sprintf("%v=%v/%v", h["id"], h["model"], h["modelFrom"]))
+		}
+		return strings.Join(out, " ")
+	}
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"codex","tiles":{"apps/x":null}},"harnesses":{"claude":{"model":"opus"},"codex":null,"opencode":{"model":"xbin/m1"}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, sugH, sugM, want string }{
+		{"named with Claude Code", "claude", "sonnet", "claude=sonnet/agent codex=/default gemini=/default opencode=xbin/m1/preference"},
+		{"named with none", "", "xbin/m2", "claude=xbin/m2/agent codex=xbin/m2/agent gemini=xbin/m2/agent opencode=xbin/m2/agent"},
+		{"named with none, not in the connector's list", "", "zz", "claude=zz/agent codex=zz/agent gemini=zz/agent opencode=xbin/m1/preference"},
+		{"none named", "", "", "claude=opus/preference codex=/default gemini=/default opencode=xbin/m1/preference"},
+	} {
+		var kv []string
+		if c.sugH != "" {
+			kv = append(kv, "provider", c.sugH)
+		}
+		if c.sugM != "" {
+			kv = append(kv, "model", c.sugM)
+		}
+		if got := perAgent(sessOf(w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", kv...)))); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+	// the person switches to the coding agent the suggestion was named with, the model as it came with it, Remember
+	// ticked: the coding agent is theirs, the agent's model isn't; their own model picked there instead is
+	remembered := func() *agentprefs.TileStart { r, _ := w.s.AgentPrefs.TileChoice("alice", "apps/x"); return r }
+	for _, pick := range []struct{ model, kept string }{{"sonnet", ""}, {"opus", "opus"}, {"", ""}} {
+		r := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "claude", "model", "sonnet"))
+		body := fmt.Sprintf(`{"harness":"claude","model":%q,"mode":"auto","remember":true,"knows":["continue"]}`, pick.model)
+		if rec := w.do(w.full, "POST", "/api/xbin/delegate/requests/"+r.ID+"/approve", w.seen("alice", r.ID, body), person); rec.Code != 200 {
+			t.Fatalf("the switch to Claude Code on %q: %d %s", pick.model, rec.Code, rec.Body.String())
+		}
+		if ts := remembered(); ts == nil || ts.Harness != "claude" || ts.Model != pick.kept {
+			t.Fatalf("switched to Claude Code on %q, Remember ticked: kept %+v, want the model %q", pick.model, ts, pick.kept)
+		}
+		if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"tiles":{"apps/x":null}}}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// minuteApart puts a minute between the agent's acts on w's clock: a table
+// of starts files more than the 30 a minute an agent may, and the rate
+// limit isn't what it holds.
+func minuteApart(w *dWorld) {
+	var mu sync.Mutex
+	tick := time.Unix(1_800_000_000, 0)
+	w.s.delegateRT.now = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		tick = tick.Add(time.Minute)
+		return tick
+	}
+}
+
+// A start's model is the agent's text, and since D380 the sheet's
+// preselection, sent to the coding agent with one click and said in xbind's
+// own words when it can't be taken: nothing but a model id
+// (sdkacp.ValidConnectorModel) is filed, opened or put on a plan's line — a
+// start that names anything else, as its model or its options' model, a
+// resume's too, is refused in words that never repeat it. A stored choice of
+// the person's that isn't one is never preselected nor listed.
+func TestModelIsAModelID(t *testing.T) {
+	w := delegateWorld(t)
+	w.s.AgentWorld = fakeWorld{}
+	w.s.ChangeSets = planStub{}
+	minuteApart(w)
+	alice := delegateCred("d-alice")
+	echoes := func(body, m string) bool {
+		esc, _ := json.Marshal(m)
+		return strings.Contains(body, m) || strings.Contains(body, strings.Trim(string(esc), `"`))
+	}
+	for _, m := range []string{"son net", `son"net`, "{env:HOME}", "son\nnet", strings.Repeat("m", 201), "$(id)", "a\\b"} {
+		model, _ := json.Marshal(m)
+		for what, body := range map[string]string{
+			"its model":          startBody("apps/x", "go", "provider", "claude", "model", m),
+			"its options' model": `{"cwd":"apps/x","kind":"agent","prompt":"go","options":{"model":` + string(model) + `}}`,
+			"a resume's model":   `{"cwd":"apps/x","kind":"agent","resume":"s-1","model":` + string(model) + `}`,
+		} {
+			in, _ := json.Marshal(map[string]string{"method": "POST", "path": "/api/xbin/term/sessions", "body": body})
+			if rec := w.do(w.full, "POST", "/api/xbin/delegate/requests", string(in), alice); rec.Code != 403 || !strings.Contains(rec.Body.String(), "a model id is 1 to 200 letters") || echoes(rec.Body.String(), m) {
+				t.Errorf("a start naming %q as %s, filed: %d %s", m, what, rec.Code, rec.Body.String())
+			}
+			if rec := w.do(w.full, "POST", "/api/xbin/term/sessions", body, alice); rec.Code != 403 || !strings.Contains(rec.Body.String(), `"refusal":"model"`) || echoes(rec.Body.String(), m) {
+				t.Errorf("a start naming %q as %s, opened: %d %s", m, what, rec.Code, rec.Body.String())
+			}
+		}
+		rec := w.do(w.full, "POST", "/api/xbin/delegate/plans", `{"title":"t","items":[{"kind":"agent.start","args":{"tile":"apps/x","brief":"go","harness":"claude","model":`+string(model)+`}}]}`, alice)
+		if rec.Code == 200 || !strings.Contains(rec.Body.String(), "a model id is 1 to 200 letters") || echoes(rec.Body.String(), m) {
+			t.Errorf("a plan line naming %q: %d %s", m, rec.Code, rec.Body.String())
+		}
+	}
+	if all, _ := w.store.Requests("alice", false); len(all) != 0 {
+		t.Fatalf("a refused start was filed: %+v", all)
+	}
+	// a valid one is filed as it is
+	if s := sessOf(w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "claude", "model", "anthropic/claude-sonnet-4.5@2025:x+y~z=1,2"))); s["model"] != "anthropic/claude-sonnet-4.5@2025:x+y~z=1,2" {
+		t.Fatalf("a model id of every allowed character: %v", s["model"])
+	}
+	// the person's stored choices (the store takes any text): one that isn't a model id is never preselected, listed
+	// or said — not on the sheet, not in what the agent reads of its person's choice
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"claude"},"harnesses":{"claude":{"model":"{env:HOME}"}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	r := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go"))
+	shown, _ := json.Marshal(r.Preview)
+	if s := sessOf(r); s["model"] != "" || fmt.Sprint(s["from"]) != "map[harness:preference mode:default model:default]" || strings.Contains(string(shown), "{env:HOME}") {
+		t.Fatalf("a stored preference that isn't a model id: %s", shown)
+	}
+	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "claude", Model: "son net"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	r = w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go"))
+	shown, _ = json.Marshal(r.Preview)
+	sd := w.do(w.full, "GET", "/api/xbin/delegate/start-defaults?tile=apps/x", "", alice)
+	if s := sessOf(r); s["model"] != "" || strings.Contains(string(shown), "son net") || strings.Contains(sd.Body.String(), "son net") || strings.Contains(sd.Body.String(), "{env:HOME}") {
+		t.Fatalf("a remembered model that isn't a model id: %s / start-defaults %s", shown, sd.Body.String())
 	}
 }
 

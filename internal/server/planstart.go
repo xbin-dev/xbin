@@ -225,8 +225,10 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	switch {
 	case in.Tile == "" || strings.TrimSpace(in.Brief) == "":
 		return delegation.ChangePreview{}, errors.New("agent.start names a tile and the brief the tile agent is told first")
-	case !nameOK(in.Tile) || !nameOK(in.Harness) || !nameOK(in.Mode) || len(in.Model) > 256:
+	case !nameOK(in.Tile) || !nameOK(in.Harness) || !nameOK(in.Mode):
 		return delegation.ChangePreview{}, errors.New("tile, harness, model and mode are names")
+	case !modelIDOK(in.Model): // the agent's text, never anything but a model id (D380)
+		return delegation.ChangePreview{}, errors.New(modelIDWords)
 	case len(in.Brief) > maxStartPrompt:
 		return delegation.ChangePreview{}, fmt.Errorf("a start's brief is at most %d KiB", maxStartPrompt>>10)
 	}
