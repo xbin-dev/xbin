@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/sdk/acp/acptest"
 )
@@ -207,4 +209,54 @@ func TestHarnessUnmarkedStarts(t *testing.T) {
 	if us := userWords(fx, run2); strings.Count(us[0], "# Project\n") != 1 {
 		t.Fatalf("task 2's start was briefed twice: %q", us[0])
 	}
+}
+
+// A handoff cuts a project task's start off between "sending" and its
+// frame: the successor can't tell whether the coding agent has it, so it
+// never sends it by itself — the turn fails once, and the start, its brief
+// and its task, is kept: Resume sends it as it was. (Nobody typed it, so
+// nobody could send it again: it was spent, the task left in error.)
+func TestHarnessStartCutOffByAHandoffIsKept(t *testing.T) {
+	held, release := make(chan struct{}), make(chan struct{})
+	var holdOnce, freeOnce sync.Once
+	free := func() { freeOnce.Do(func() { close(release) }) }
+	old := promptGoing
+	promptGoing = func(run *Run) {
+		if run.Origin == originProject {
+			holdOnce.Do(func() { close(held); <-release })
+		}
+	}
+	t.Cleanup(func() { promptGoing = old }) // registered first: runs after the engines stop
+	fx, run := harnessTaskFix(t, "fix the header", nil)
+	t.Cleanup(free)
+	select {
+	case <-held:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the start's frame never came near")
+	}
+	a := fx.ag.eng
+	a.BeginShutdown() // the handoff: the predecessor writes nothing more
+	free()
+	hwait(t, "the predecessor's pass", func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.actors[run] == nil
+	})
+	if hs, _ := fx.ag.db.harnessSession(run); hs == nil || hs.PromptState != "sending" {
+		t.Fatalf("the cut start's record: %+v", hs)
+	}
+	b := successor(t, fx.ag)
+	hwait(t, "the cut start's turn failed", func() bool { return statusOf(fx.ag.db, run) == statusError && b.harnessOf(run) != nil })
+	r, _ := fx.ag.db.getRun(run)
+	hs, _ := fx.ag.db.harnessSession(run)
+	if !strings.Contains(r.Result, "Resume") || hs == nil || !strings.Contains(hs.Held, `# Project\n`) || !strings.Contains(hs.Held, "fix the header") {
+		t.Fatalf("the cut start isn't kept for Resume: %q held %q", r.Result, hs.Held)
+	}
+	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/runs/%d/resume", run), nil); w.Code != 200 {
+		t.Fatalf("resume: %d %s", w.Code, w.Body)
+	}
+	hwait(t, "the start sent again, answered", func() bool {
+		return strings.Contains(fullText(fx.ag.db, run), "echo: # Project") && turnOver(fx.ag, run)()
+	})
+	briefedFirst(t, fx, run, "fix the header")
 }
