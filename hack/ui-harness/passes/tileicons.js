@@ -30,7 +30,7 @@
 // the screen are put back at the end.
 const path = require('path');
 const zlib = require('zlib');
-const { URL, fs, login, closeCtx, openShell, usePersonalScreen, settle, sh, shot, checker, waitFor, sleep, THEME, gotoTab } = require('../lib');
+const { URL, fs, login, closeCtx, unroutedAll, openShell, usePersonalScreen, settle, sh, shot, checker, waitFor, sleep, THEME, gotoTab } = require('../lib');
 
 const WS = process.env.WS || '';
 const SVG = {
@@ -151,6 +151,8 @@ async function tileIcons(browser) {
   const original = await (await api('GET', '/prefs/layout')).json().catch(() => null);
   const written = [];
   const put = (tile, name, data) => { const f = path.join(WS, tile, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); written.push(f); };
+  // the pictures' gate (below): open before any page closes, so a handler held at it finishes (closeCtx waits for them)
+  let open = () => {}, gate = new Promise((r) => { open = r; });
   try {
     // ---- the workspace: the icon files ----
     for (const [t, svg] of Object.entries(SVG)) put(t, 'icon.svg', svg);
@@ -175,7 +177,8 @@ async function tileIcons(browser) {
     const tagOf = new Map(real.map((c) => [c.path, c.iconImage || `standin-${c.path.replace(/\W/g, '')}`]));
 
     // ---- a page whose pictures wait on a gate, with the fallback stood in where xbind has none ----
-    let open = () => {}, gate = new Promise((r) => { open = r; });
+    // (the shell asks /components again whenever the workspace changes — the files this pass writes and takes away —
+    // so a listing may be out through this handler when a page closes: each closes unrouted first, its handlers done)
     const wire = async (page) => {
       await page.route('**/api/xbin/components', async (route) => {
         const res = await route.fetch();
@@ -267,6 +270,7 @@ async function tileIcons(browser) {
     own((await scan(adm)).filter((i) => i.surface === 'table'), 'the admin console\'s components');
     await rowsKept(adm, check, 'the admin console\'s components');
     await shot(adm, `tileicons-admin-${THEME}`);
+    await unroutedAll(adm);
     await adm.close();
 
     // ---- an xbind whose rows carry no iconImage (any before tile icons): the glyphs as before, no picture asked ----
@@ -290,6 +294,7 @@ async function tileIcons(browser) {
     });
     check(glyphs.length > 0 && glyphs.every(Boolean), `…the sidebar's rows show their glyph, 16 px, as before (${glyphs.filter(Boolean).length} of ${glyphs.length})`);
     await rowsKept(old, check, 'an xbind without iconImage');
+    await unroutedAll(old);
     await old.close();
 
     // ---- 430 px at 3×: the drawer's rows and the Tiled switcher ----
@@ -315,6 +320,7 @@ async function tileIcons(browser) {
     await shot(ph, `tileicons-phonetiled-${THEME}`);
     await closeCtx(P, ph);
   } finally {
+    open();
     for (const f of written.reverse()) { try { fs.rmSync(f); } catch { /* gone */ } }
     for (const t of [BROKEN, NONE]) { try { fs.rmSync(path.join(WS, t), { recursive: true }); } catch { /* gone */ } }
     if (original) await api('PUT', '/prefs/layout', original);
