@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -331,7 +332,7 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	tr, hold, err := px.ensureTarget(ctx, comp, target, d)
 	if err != nil {
 		maps.Copy(w.Header(), built)
-		ensureFailed(w, d, err)
+		ensureFailed(w, r, d, err)
 		return
 	}
 	onResponse := hold.onResponse
@@ -359,23 +360,39 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	px.forward(w, r, tr, endpoint, answering, onResponse)
 }
 
-// ensureFailed answers a call whose instance under decision d has no
+// ensureFailed answers call r whose instance under decision d has no
 // generation for it: the first ensure's error, or the ensure a rerouted
 // request asked again (rerouting) — answered alike, so a request a swap cut
 // off answers as one sent just after the swap would.
-func ensureFailed(w http.ResponseWriter, d Decision, err error) {
+func ensureFailed(w http.ResponseWriter, r *http.Request, d Decision, err error) {
 	var be *runner.BuildError
 	code, partErr := ensureStatus(d, err)
 	switch {
 	case partErr:
 		jsonErr(w, code, err.Error(), "")
 	case errors.As(err, &be):
-		jsonErr(w, http.StatusBadGateway, "backend build failed", be.Output)
+		code = http.StatusBadGateway
+		jsonErr(w, code, "backend build failed", be.Output)
 	case errors.Is(err, util.ErrNoDeployment):
 		jsonErr(w, http.StatusNotFound, err.Error(), "") // removed since Route answered
+		return
 	default:
-		jsonErr(w, http.StatusBadGateway, err.Error(), "")
+		code = http.StatusBadGateway
+		jsonErr(w, code, err.Error(), "")
 	}
+	logAnswered(r, code, err)
+}
+
+// logAnswered puts a call xbind answered for its backend with a 5xx of its
+// own — no generation for it, or the generation failed it — in xbind's log
+// with why: the answer's words reach only the caller (a person's agent
+// reads "→ 502" and goes on). A caller that left first heard nothing: not
+// logged (a page that navigated away cancels its calls by the dozen).
+func logAnswered(r *http.Request, code int, err error) {
+	if r.Context().Err() != nil {
+		return
+	}
+	slog.Warn("proxy: a call answered by xbind for its backend", "status", code, "method", r.Method, "path", r.URL.Path, "err", err)
 }
 
 // forward proxies r to the backend generation tr sends it to (rerouting),
@@ -423,12 +440,13 @@ func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, 
 		},
 		Transport:     tr,
 		FlushInterval: -1, // stream (SSE etc.)
-		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			if ee := (*ensureError)(nil); errors.As(err, &ee) {
-				ensureFailed(w, tr.d, ee.err) // the reroute's ensure: as the first one's
+				ensureFailed(w, r, tr.d, ee.err) // the reroute's ensure: as the first one's
 				return
 			}
 			jsonErr(w, http.StatusBadGateway, "backend error: "+err.Error(), "")
+			logAnswered(r, http.StatusBadGateway, fmt.Errorf("backend error (retired: %v): %w", tr.gen.Retired(), err))
 		},
 	}
 	httpgz.Pass(w) // a backend's answer goes on as it comes: the copy below flushes every piece (D303)
