@@ -290,18 +290,29 @@ func (s *hsess) quietLocked() {
 // that waits on a person (the run parked on the adapter's request) is not
 // quiet, however long the answer takes: each look meanwhile counts as an
 // event (acp.DetachedTurn), and the answer starts the quiet time again
-// (answering).
+// (answering). The look is made at the time it reads the run: one that
+// found the park before an answer and gets to note it after the answer
+// notes it as of its read — never later (it would start the quiet time
+// again past the answer, on a turn no longer waiting on anyone), and never
+// back past an event noted since (the answer's own).
 func (s *hsess) detachedQuiet() bool {
+	now := hNow()
 	run, err := s.e.db.getRun(s.run)
 	parked := err == nil && run.Status == statusWaiting
+	if h := testDetachedLook.Load(); h != nil {
+		if noted := (*h)(parked); noted != nil {
+			defer noted()
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.halted || !s.det.Running() {
 		return false
 	}
-	now := hNow()
 	if parked {
-		s.det.Event(now)
+		if d := s.det; d.Event(now) && d.Deadline().After(s.det.Deadline()) {
+			s.det = d
+		}
 		s.quietLocked()
 		return false
 	}
@@ -311,6 +322,12 @@ func (s *hsess) detachedQuiet() bool {
 // testQuietAdapter, in tests: touchDetached notes nothing — an adapter
 // that sends nothing more (what the turn before it still sends included).
 var testQuietAdapter atomic.Bool
+
+// testDetachedLook, in tests: called by each look at the detached turn
+// between its read of the run (parked: it found it waiting on a person)
+// and what it notes; the func it returns (nil: none) runs once the look
+// has noted.
+var testDetachedLook atomic.Pointer[func(parked bool) func()]
 
 // touchDetached: an event of the detached turn — it goes on.
 func (s *hsess) touchDetached() {
