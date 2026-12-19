@@ -7,12 +7,10 @@ for coding agents alike; the short brief a coding agent hands the
 sub-agent that draws one is [tile-icon-brief.md](/docs/tile-icon-brief.md).
 
 **Every tile has an icon.** A tile is not finished without `icon.svg` at
-its root. When the tile has none, give the job to a sub-agent of your
-own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+its root. When the tile has none, start with it, before you build: give the job to a sub-agent of your own, which draws while you work — hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
 one line on what the tile does. Then check its work with `bx icon <tile>`
 until it exits 0, and look at the picture it writes (`look-16.png`). If
-your harness has no sub-agents, say so and do the brief yourself as a
-separate, focused step.
+your harness has no sub-agents, say so and do the brief yourself as a separate, focused step, first.
 
 The system is **Section plates, subjects (v3)** (version 3). The plates, their
 colours and what they mean, and the questions that choose one, are the

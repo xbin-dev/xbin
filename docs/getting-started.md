@@ -117,12 +117,10 @@ Until it has an icon the card shows a grey plate with the letter H: give it
 one ([tile-icons.md](/docs/tile-icons.md)).
 
 **Every tile has an icon.** A tile is not finished without `icon.svg` at
-its root. When the tile has none, give the job to a sub-agent of your
-own: hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
+its root. When the tile has none, start with it, before you build: give the job to a sub-agent of your own, which draws while you work — hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
 one line on what the tile does. Then check its work with `bx icon <tile>`
 until it exits 0, and look at the picture it writes (`look-16.png`). If
-your harness has no sub-agents, say so and do the brief yourself as a
-separate, focused step.
+your harness has no sub-agents, say so and do the brief yourself as a separate, focused step, first.
 The layout around everything is itself a component (`shell/`) with the
 theme in `/vendor/theme.css` — edit either (from its own card's terminal) and
 watch the whole workspace restyle. The workspace follows your system's light

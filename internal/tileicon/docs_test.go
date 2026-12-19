@@ -271,7 +271,7 @@ func TestIconDocsNameNoPlate(t *testing.T) {
 
 // iconRule is the paragraph every place a coding agent learns how to build
 // a tile says, in the same words (D369; the owner: "very clear").
-const iconRule = "Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, give the job to a sub-agent of your own: hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with bx icon <tile> until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step."
+const iconRule = "Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, start with it, before you build: give the job to a sub-agent of your own, which draws while you work — hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with bx icon <tile> until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step, first."
 
 // plainWords is text as the rule is compared: no Markdown emphasis or code
 // marks, spaces collapsed.
