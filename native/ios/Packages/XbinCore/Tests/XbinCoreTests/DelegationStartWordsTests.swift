@@ -55,7 +55,7 @@ import Testing
                 let p = state["pick"]
                 #expect(pick.harness == s(p, "harness") && pick.model == s(p, "model") && pick.mode == s(p, "mode"), "\(id): \(pick)")
                 #expect(pick.remember == p?["remember"]?.boolValue && pick.cont == p?["cont"]?.boolValue, "\(id): \(pick)")
-                #expect(pick.changed == strings(p?["changed"]) && pick.defaulted == strings(p?["defaulted"]), "\(id): \(pick)")
+                #expect(pick.changed == strings(p?["changed"]) && pick.defaulted == strings(p?["defaulted"]) && pick.modelFrom == s(p, "modelFrom"), "\(id): \(pick)")
 
                 let view = StartWords.startView(r, pick, zone: utc)
                 let w = state["view"]
@@ -324,6 +324,15 @@ import Testing
         let onClaude = StartWords.choose(np, not, field: "harness", value: "claude")
         #expect(StartWords.startView(not, onClaude, zone: utc).pickers.first { $0.id == "model" }?.warn == "", "said of Codex only")
         #expect(RowWords.rowAllow(not) == nil && RowWords.rowAllow(r) != nil, "a suggestion not taken is the sheet's to show")
+
+        // switching to the coding agent the agent named its model with: xbind's model for it selected, said whose
+        let sw = try req("rq_st_model_switch")
+        let onIt = StartWords.choose(StartWords.pickOf(sw), sw, field: "harness", value: "claude")
+        let picked = try #require(StartWords.startView(sw, onIt, zone: utc).pickers.first { $0.id == "model" })
+        #expect(onIt.model == "sonnet" && onIt.defaulted == ["mode"] && picked.from == "suggested by your agent" && picked.warn.isEmpty)
+        #expect(picked.options.map(\.label) == ["its default", "opus (your preference)", "sonnet"])
+        let old = StartWords.choose(StartWords.pickOf(r), r, field: "harness", value: "codex")
+        #expect(old.model == "" && old.modelFrom.isEmpty, "an xbind that says no model for it: its default, as before")
     }
 
     /// The person's own names for their saved sign-ins, by id.

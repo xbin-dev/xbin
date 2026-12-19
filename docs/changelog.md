@@ -22,9 +22,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   result and is said: the new `preview.session.modelNotTaken`, xbind's
   line, which the sheet shows beside the model and a plan's line among its
   effects. A plan's `agent.start` line runs a model it names the same way,
-  and the agent template now passes it on. The coding agent and mode keep
-  their order; the person's pick on the approval still wins; a model left
-  as preselected is never remembered (after v0.3.101).
+  and the agent template now passes it on. Each coding agent in
+  `choices` carries the model the chain preselects for it (`model`,
+  `modelFrom`): the sheet selects it when the person switches coding agent.
+  A start's model must be a model id (1–200 letters, digits and
+  `. _ : / @ + ~ = , -`): any other is refused when filed (`refusal:
+  "model"`), and a stored choice that isn't one is never preselected. The
+  coding agent and mode keep their order; the person's pick on the approval
+  still wins; a model left as preselected is never remembered (after
+  v0.3.101).
 - agent template: reading a PDF (`doc_read`, `doc_view`) closes the
   document before it answers. It used to answer first and close the
   document afterwards, while the PDF reader it had used was already being

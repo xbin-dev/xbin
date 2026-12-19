@@ -234,7 +234,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -468,7 +469,8 @@
       "changed": [
        "model"
       ],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -708,7 +710,8 @@
        "model",
        "mode"
       ],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -948,7 +951,8 @@
        "model",
        "mode"
       ],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -1185,7 +1189,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -1412,7 +1417,8 @@
       ],
       "defaulted": [
        "model"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -1639,7 +1645,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -1879,7 +1886,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -2106,7 +2114,8 @@
       ],
       "defaulted": [
        "model"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -2557,7 +2566,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -2776,7 +2786,8 @@
       "changed": [
        "mode"
       ],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -3003,7 +3014,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -3466,7 +3478,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -3700,7 +3713,8 @@
       "changed": [
        "model"
       ],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -4164,7 +4178,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -4386,7 +4401,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -4608,6 +4624,1286 @@
       "harness": "claude",
       "model": "",
       "mode": "auto",
+      "remember": true
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "rq_st_model_switch",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "agent",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ],
+         "model": "",
+         "modelFrom": "default"
+        },
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ],
+         "model": "sonnet",
+         "modelFrom": "agent"
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ],
+         "model": "xbin/small",
+         "modelFrom": "tile"
+        }
+       ]
+      },
+      "from": {
+       "harness": "preference",
+       "model": "default",
+       "mode": "default"
+      },
+      "suggested": {
+       "harness": "claude",
+       "model": "sonnet"
+      },
+      "modelNotTaken": "Your agent suggested sonnet with Claude Code, not Codex."
+     }
+    }
+   },
+   "states": [
+    {
+     "step": null,
+     "pick": {
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": false,
+      "cont": false,
+      "changed": [],
+      "defaulted": [],
+      "modelFrom": ""
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "codex",
+        "from": "your preference",
+        "options": [
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "claude",
+          "label": "Claude Code (suggested by your agent)"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "xbin/big",
+          "label": "xbin/big"
+         }
+        ],
+        "note": "",
+        "warn": "Your agent suggested sonnet with Claude Code, not Codex."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "agent",
+        "from": "the default",
+        "options": [
+         {
+          "value": "read-only",
+          "label": "Ask for approval, asks before acting"
+         },
+         {
+          "value": "agent",
+          "label": "Approve for me, acts without asking"
+         },
+         {
+          "value": "agent-full-access",
+          "label": "Full access, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none"
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent"
+     },
+     "picked": {
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "agent",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "",
+      "trust": false
+     },
+     "session": {
+      "agent": "Codex",
+      "signin": null,
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "agent"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "codex",
+       "model": "",
+       "mode": "agent"
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "codex",
+       "model": "",
+       "mode": "agent"
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent"
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent"
+     }
+    },
+    {
+     "step": [
+      "harness",
+      "claude"
+     ],
+     "pick": {
+      "harness": "claude",
+      "model": "sonnet",
+      "mode": "auto",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness"
+      ],
+      "defaulted": [
+       "mode"
+      ],
+      "modelFrom": "agent"
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "claude",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "sonnet",
+        "from": "suggested by your agent",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "opus",
+          "label": "opus (your preference)"
+         },
+         {
+          "value": "sonnet",
+          "label": "sonnet"
+         }
+        ],
+        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "warn": ""
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "auto",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Manual, asks before acting"
+         },
+         {
+          "value": "auto",
+          "label": "Auto, acts without asking"
+         },
+         {
+          "value": "bypassPermissions",
+          "label": "Bypass permissions, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "sonnet",
+      "mode": "auto",
+      "remember": true
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "sonnet",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code · model sonnet, through the workspace's connector",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "sonnet",
+       "mode": "auto",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "sonnet",
+       "mode": "auto",
+       "remember": true
+      }
+     ],
+     "signinDecision": true,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "sonnet",
+      "mode": "auto",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "sonnet",
+      "mode": "auto",
+      "remember": true
+     }
+    },
+    {
+     "step": [
+      "model",
+      "opus"
+     ],
+     "pick": {
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness",
+       "model"
+      ],
+      "defaulted": [
+       "mode"
+      ],
+      "modelFrom": "agent"
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "claude",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "opus",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "opus",
+          "label": "opus"
+         },
+         {
+          "value": "sonnet",
+          "label": "sonnet (suggested by your agent)"
+         }
+        ],
+        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "warn": ""
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "auto",
+        "from": "the default",
+        "options": [
+         {
+          "value": "default",
+          "label": "Manual, asks before acting"
+         },
+         {
+          "value": "auto",
+          "label": "Auto, acts without asking"
+         },
+         {
+          "value": "bypassPermissions",
+          "label": "Bypass permissions, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none"
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "remember": true
+     },
+     "picked": {
+      "provider": "claude",
+      "providerName": "Claude Code",
+      "mode": "auto",
+      "asks": false,
+      "model": "opus",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "si_9",
+      "trust": false
+     },
+     "session": {
+      "agent": "Claude Code · model opus, through the workspace's connector",
+      "signin": {
+       "offer": true,
+       "id": "si_9",
+       "name": "Claude Code",
+       "without": "connector",
+       "trust": null
+      },
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "auto"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "Runs on the workspace's model.",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "opus",
+       "mode": "auto",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "si_9",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "claude",
+       "model": "opus",
+       "mode": "auto",
+       "remember": true
+      }
+     ],
+     "signinDecision": true,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "signin": true,
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": {
+      "id": "si_9",
+      "name": "Claude Code",
+      "out": ""
+     },
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "si_9",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "claude",
+      "model": "opus",
+      "mode": "auto",
+      "remember": true
+     }
+    },
+    {
+     "step": [
+      "harness",
+      "opencode"
+     ],
+     "pick": {
+      "harness": "opencode",
+      "model": "xbin/small",
+      "mode": "",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness"
+      ],
+      "defaulted": [
+       "mode"
+      ],
+      "modelFrom": "tile"
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "opencode",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "claude",
+          "label": "Claude Code (suggested by your agent)"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "xbin/small",
+        "from": "remembered for this tile",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "xbin/small",
+          "label": "xbin/small"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its own default, acts without asking"
+         },
+         {
+          "value": "build",
+          "label": "build, acts without asking"
+         },
+         {
+          "value": "plan",
+          "label": "plan, acts without asking"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none"
+      },
+      "harness": "opencode",
+      "model": "xbin/small",
+      "mode": "",
+      "remember": true
+     },
+     "picked": {
+      "provider": "opencode",
+      "providerName": "OpenCode",
+      "mode": "",
+      "asks": false,
+      "model": "xbin/small",
+      "net": "none",
+      "signIn": "",
+      "signInId": "",
+      "trust": false
+     },
+     "session": {
+      "agent": "OpenCode · model xbin/small, through the workspace's connector",
+      "signin": null,
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": ""
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "opencode",
+       "model": "xbin/small",
+       "mode": "",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "opencode",
+       "model": "xbin/small",
+       "mode": "",
+       "remember": true
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "xbin/small",
+      "mode": "",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "xbin/small",
+      "mode": "",
+      "remember": true
+     }
+    },
+    {
+     "step": [
+      "harness",
+      "codex"
+     ],
+     "pick": {
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "harness"
+      ],
+      "defaulted": [
+       "model",
+       "mode"
+      ],
+      "modelFrom": ""
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "codex",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "claude",
+          "label": "Claude Code (suggested by your agent)"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "xbin/big",
+          "label": "xbin/big"
+         }
+        ],
+        "note": "",
+        "warn": "Your agent suggested sonnet with Claude Code, not Codex."
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "agent",
+        "from": "the default",
+        "options": [
+         {
+          "value": "read-only",
+          "label": "Ask for approval, asks before acting"
+         },
+         {
+          "value": "agent",
+          "label": "Approve for me, acts without asking"
+         },
+         {
+          "value": "agent-full-access",
+          "label": "Full access, skips every check"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": true,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none"
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
+     },
+     "picked": {
+      "provider": "codex",
+      "providerName": "Codex",
+      "mode": "agent",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "",
+      "trust": false
+     },
+     "session": {
+      "agent": "Codex",
+      "signin": null,
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "agent"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "codex",
+       "model": "",
+       "mode": "agent",
+       "remember": true
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "codex",
+       "model": "",
+       "mode": "agent",
+       "remember": true
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
+      "remember": true
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "codex",
+      "model": "",
+      "mode": "agent",
       "remember": true
      }
     }
@@ -4863,7 +6159,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -5034,7 +6331,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -5289,7 +6587,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -5545,7 +6844,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -5956,7 +7256,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -6366,7 +7667,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -6524,7 +7826,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -7011,7 +8314,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -7418,7 +8722,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -7666,7 +8971,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -7839,7 +9145,8 @@
       "changed": [
        "mode"
       ],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -8044,7 +9351,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -8402,7 +9710,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -8620,7 +9929,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -9098,7 +10408,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -9513,7 +10824,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -9759,7 +11071,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -9926,7 +11239,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -10282,7 +11596,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -10492,7 +11807,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -10707,7 +12023,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -11140,7 +12457,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -11596,7 +12914,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -11839,7 +13158,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -12071,7 +13391,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -12331,7 +13652,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -12579,7 +13901,8 @@
       ],
       "defaulted": [
        "model"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -13062,7 +14385,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -13229,7 +14553,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -13485,7 +14810,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -13764,7 +15090,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -13987,7 +15314,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -14207,7 +15535,8 @@
       "defaulted": [
        "model",
        "mode"
-      ]
+      ],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -14665,7 +15994,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -15143,7 +16473,8 @@
       "remember": false,
       "cont": true,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [],
@@ -15316,7 +16647,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -15796,7 +17128,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -16032,7 +17365,8 @@
       "changed": [
        "mode"
       ],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -16350,7 +17684,8 @@
       "remember": false,
       "cont": false,
       "changed": [],
-      "defaulted": []
+      "defaulted": [],
+      "modelFrom": ""
      },
      "view": {
       "pickers": [
@@ -17779,6 +19114,7 @@
    "rq_st_suggested",
    "rq_st_model",
    "rq_st_model_not",
+   "rq_st_model_switch",
    "rq_st_cont",
    "rq_st_cont_xbin",
    "rq_st_cont_oc",
@@ -18578,6 +19914,24 @@
    {
     "kind": "request",
     "id": "rq_st_model_not",
+    "title": "Start a tile agent in Eui",
+    "chips": [
+     "Codex",
+     "acts without asking"
+    ],
+    "signInId": "",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "action": "Review…",
+    "review": true,
+    "inline": "",
+    "app": false
+   },
+   {
+    "kind": "request",
+    "id": "rq_st_model_switch",
     "title": "Start a tile agent in Eui",
     "chips": [
      "Codex",
@@ -28138,6 +29492,11 @@
   },
   {
    "id": "rq_st_model_not",
+   "inPlace": null,
+   "seen": null
+  },
+  {
+   "id": "rq_st_model_switch",
    "inPlace": null,
    "seen": null
   },

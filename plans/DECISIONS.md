@@ -7307,6 +7307,45 @@ here: cut from the old end, never reword.
     keeps only what the person changed (D250 review M1), so a suggested
     model left as preselected is never kept, ticked or not; the agent still
     names a model only when its person named one (the tools say so).
+  - **Switching coding agent on the sheet.** Each harness of `choices`
+    carries the model the chain preselects for it and where from (`model`,
+    `modelFrom`, as `defaultMode` is its mode): a sheet that switches to the
+    coding agent the suggestion was named with (or any, named with none)
+    selects the suggested model there, not its default — else it is again a
+    manual change. The clients read xbind's value, never the chain; an older
+    xbind sends none and its sheet resets to the default. What came with a
+    switched-to harness (its `model`, or its default) is not the person's
+    to have remembered.
+  - **A model is a model id** (the coordinator's review). The model is the
+    agent's text, and since this decision the preselected value one click
+    sends and the subject of a sentence in xbind's voice. A start's
+    `model`/`options.model` must be a `sdk/acp` `ValidConnectorModel` id
+    (1–200 of letters, digits and . _ : / @ + ~ = , -: what model ids are
+    made of, nothing a configuration format gives a meaning to) —
+    checked in `startScopeRefusal`, which the filing, its dry run, the open,
+    the ticket's redeem, a resume and a plan's planned-tile line all pass,
+    and in `previewStart`; refused with words that never repeat it. A stored
+    choice that isn't one (the store takes any text up to its length) is
+    never listed, preselected or said. How a start's model reaches each
+    coding agent — every one in the registry is an ACP agent, and the model
+    is the ACP config option `model`, set with `session/set_config_option`
+    after the session is up and the CLI loaded its own configuration (a
+    strict start sets nothing but a model or a thinking level; a session the
+    connector serves takes only the connector's models, `AllowsOption`):
+    - xbin Agent: that option, over ACP; the connector's models reach it as
+      `XBIN_LLM_MODEL`/`XBIN_LLM_MODELS` (validated ids).
+    - Claude Code (claude-agent-acp): that option; the connector's default
+      is rendered into `ANTHROPIC_MODEL` and its kin, from validated ids.
+    - Codex (codex-acp): that option; the connector's default model is
+      rendered into its `CODEX_CONFIG` override, from a validated id.
+    - Gemini CLI (`gemini --acp`): that option only (no connector).
+    - OpenCode (`opencode acp`): that option; the connector's models are
+      rendered into its inline config as `xbin/<id>`, from validated ids
+      (braces there would be `{env:…}`/`{file:…}` substitutions).
+    - the scripted agent (tests): that option.
+    No coding agent gets a start's chosen model rendered into a
+    configuration file or an argument; the check is still at the door,
+    since the same text is drawn on the sheet and said in xbind's words.
   - **Open.** Whether a suggested coding agent should lead too: the owner
     asked about the model. It would take the same switch for the harness
     in `startPick`, its own not-taken line, and a look at `unaskedStart`

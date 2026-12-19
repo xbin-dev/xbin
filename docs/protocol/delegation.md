@@ -1869,6 +1869,7 @@ from. A new session's `preview.session` carries:
 ```
 choices: {harnesses: [{id, name, defaultMode, modes: [{id, name, asks, explicit?}],
                        models: [{id, from?: "connector" | "tile" | "preference" | "agent"}],
+                       model, modelFrom,   // what the chain preselects for it, and from where (D380)
                        modelsKnown, noSignIn?, signIn?, signInId?, signInTrust?}]},
 from: {harness, model, mode},        // "tile" | "preference" | "agent" | "default"
 suggested?: {harness?, model?, mode?},
@@ -1893,7 +1894,21 @@ resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass on
   `modelNotTaken` says so in xbind's words ("Your agent suggested sonnet,
   which isn't offered for Codex here.", "Your agent suggested sonnet with
   Claude Code, not Codex."): show it beside the model; a plan's line says
-  it among its effects. **The default mode is the harness's work mode**
+  it among its effects. Each harness of `choices` carries the model the
+  chain preselects for it and where from (`model`, `modelFrom`): a sheet
+  selects it when the person switches to that harness, as it takes
+  `defaultMode` for the mode — the suggestion follows the harness it was
+  named with (every one, named with none). An xbind before them sends
+  neither: such a sheet resets to the harness's default model.
+- **A start's model is a model id** (D380): 1–200 letters, digits and
+  `. _ : / @ + ~ = , -` (`sdk/acp` `ValidConnectorModel`, the rule a
+  CLI's configuration needs). A start — a single one, its dry run, its
+  open, a resume, a plan's `agent.start` line — whose `model` or
+  `options.model` is anything else is refused when it is filed (403
+  `refusal: "model"`; a plan 400), in words that say what a model id is
+  and never repeat what was sent. A stored choice of the person's (the
+  tile's remembered model, their preference) that isn't one is never
+  preselected, listed or said. **The default mode is the harness's work mode**
   (`defaultMode`, D251) — its ordinary mode for a task, which acts without
   asking: Claude Code `auto`, Codex `agent`, Gemini CLI `autoEdit`,
   OpenCode its own (no mode named). Never an `explicit` (bypass) one. The
@@ -1924,7 +1939,9 @@ resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass on
   ("this start can't open as you picked it: …"), nothing decided either
   way. `remember: true` keeps for the tile only what the person CHANGED on
   the sheet — not what was preselected from the agent's suggestion (a
-  suggested model left as preselected is never kept, ticked or not, D380):
+  suggested model left as preselected is never kept, ticked or not, nor
+  the model a harness the person switched to came with — its `model`, or
+  its default — D380):
   the coding agent, the model and the mode — any but a bypass one (D251).
   The store refuses a bypass mode, and a read ignores one found there
   (what an earlier xbind saved loads as it is, or is ignored, never an

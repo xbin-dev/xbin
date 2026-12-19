@@ -60,7 +60,7 @@ export function pickOf(req) {
 export function contChoice(pick, req, cont) {
   const s = sess(req);
   if (cont && s.continue && s.continue.session) return { ...pick, cont: true, harness: s.continue.provider, changed: pick.changed.filter((f) => f !== 'harness') };
-  return { ...pick, cont: false, harness: String(s.provider || ''), model: String(s.model || ''), mode: String(s.mode ?? ''), changed: [] };
+  return { ...pick, cont: false, harness: String(s.provider || ''), model: String(s.model || ''), mode: String(s.mode ?? ''), changed: [], defaulted: [], modelFrom: '' };
 }
 
 const harnessesOf = (s) => (s.choices && Array.isArray(s.choices.harnesses) ? s.choices.harnesses : []);
@@ -154,8 +154,9 @@ export function startView(req, pick) {
   const continuing = !!(c && pick.cont && pick.harness === c.provider);
   const changed = (f) => pick.changed.includes(f);
   // a field the person changed is theirs; one a coding agent they switched to reset is its default — not theirs (so
-  // not what Remember keeps: the server's rule, D250 review M1) and no longer what the first chain said
-  const fromWords = (f) => FROM[changed(f) ? 'you' : (pick.defaulted || []).includes(f) ? 'default' : from[f]] || '';
+  // not what Remember keeps: the server's rule, D250 review M1) and no longer what the first chain said; the model
+  // the chain preselects for the coding agent they switched to says where xbind's came from (D380: modelFrom)
+  const fromWords = (f) => FROM[changed(f) ? 'you' : (pick.defaulted || []).includes(f) ? 'default' : f === 'model' && pick.modelFrom ? pick.modelFrom : from[f]] || '';
   const pickers = [];
   if (s.resume && h) {
     // a resume keeps its coding agent and model; its mode is picked again — a bypass one it ran in last is never
@@ -205,13 +206,24 @@ export function startView(req, pick) {
   };
 }
 
-/** choose(pick, req, field, value): the pick after the person changed one picker — a coding agent changed resets its model and mode to its own defaults. */
+/**
+ * choose(pick, req, field, value): the pick after the person changed one
+ * picker — a coding agent changed brings its default mode and the model the
+ * chain preselects for it, xbind's `model` and `modelFrom` on it (D380: the
+ * agent's suggestion where it can be picked there, else the person's own),
+ * or — from an xbind that doesn't say them — its default model.
+ */
 export function choose(pick, req, field, value) {
   const next = { ...pick, changed: [...new Set([...pick.changed, field])], defaulted: (pick.defaulted || []).filter((f) => f !== field) };
   if (field === 'harness') {
     const h = harnessesOf(sess(req)).find((x) => x.id === value);
     next.harness = value;
-    if (h) { next.model = ''; next.mode = h.defaultMode ?? ''; next.changed = next.changed.filter((f) => f !== 'model' && f !== 'mode'); next.defaulted = ['model', 'mode']; }
+    if (h) {
+      const chain = typeof h.model === 'string' && h.model !== '' ? h.model : '';
+      next.model = chain; next.mode = h.defaultMode ?? ''; next.changed = next.changed.filter((f) => f !== 'model' && f !== 'mode');
+      next.defaulted = chain ? ['mode'] : ['model', 'mode'];
+      next.modelFrom = chain ? String(h.modelFrom || '') : '';
+    }
   } else if (field === 'model') next.model = value;
   else if (field === 'mode') next.mode = value;
   next.remember = true; // a pick of their own: offered to keep — they can untick it

@@ -86,7 +86,14 @@ type harnessChoice struct {
 	// ModelsKnown: the list is the connector's, whole. Otherwise its own
 	// list shows once a session runs (said beside the picker).
 	ModelsKnown bool `json:"modelsKnown"`
-	NoSignIn    bool `json:"noSignIn,omitempty"`
+	// Model, ModelFrom: the model the chain preselects for it and where
+	// that came from (D380) — what the sheet selects when the person
+	// switches to it, as DefaultMode is its mode: the agent's suggestion
+	// where it can be picked for it, else theirs, else its default ("").
+	// Absent from an xbind before them: such a sheet resets to "".
+	Model     string `json:"model"`
+	ModelFrom string `json:"modelFrom"`
+	NoSignIn  bool   `json:"noSignIn,omitempty"`
 	// Net is the network a session of it starts on here (start-defaults): what the sheet shows for it
 	Net    string `json:"net"`
 	SignIn string `json:"signIn,omitempty"`
@@ -206,7 +213,9 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 			if ms, _, ok := s.Term.ConnectorModels(ctx, personOf(p).UserID, tile, prov); ok {
 				c.ModelsKnown = true
 				for _, m := range ms {
-					c.Models = append(c.Models, modelChoice{ID: m, From: "connector"})
+					if modelIDOK(m) { // (as a CLI's configuration takes them: sdkacp.ValidConnectorModel)
+						c.Models = append(c.Models, modelChoice{ID: m, From: "connector"})
+					}
 				}
 			}
 		}
@@ -215,7 +224,7 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 		add := func(id, from string) {
 			i := slices.IndexFunc(c.Models, func(m modelChoice) bool { return m.ID == id })
 			switch {
-			case id == "":
+			case id == "" || !modelIDOK(id): // (a stored model that isn't a model id: never offered, never echoed)
 			case i >= 0 && c.Models[i].From == "connector":
 				c.Models[i].From = from
 			case i < 0 && !c.ModelsKnown:
@@ -229,6 +238,7 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 		if sug.Harness == "" || sug.Harness == h.ID {
 			add(sug.Model, fromAgent)
 		}
+		c.Model, c.ModelFrom = modelFor(c, sug, tileChoice, prefs)
 		if s.Term != nil {
 			signIn, offer, trust := s.approvalSignIn(p, tile, prov)
 			c.SignIn, c.SignInID = signIn, offer
@@ -272,26 +282,36 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 		out.ModeNotTaken = sug.Mode
 	}
 	_ = prov
-	// its model (D380): the person's pick on the approval; else the model the request names, where it can be picked
-	// for this coding agent; else theirs — this tile's remembered model, their preference — or the default. Their own
-	// stays in the list, said as theirs; a suggestion that is their model too is said as theirs
-	own, ownFrom := "", fromDefault
-	switch {
-	case tileChoice != nil && tileChoice.Harness == out.Harness && tileChoice.Model != "" && hasModel(hc.Models, tileChoice.Model):
-		own, ownFrom = tileChoice.Model, fromTile
-	case prefs.Harnesses[out.Harness].Model != "" && hasModel(hc.Models, prefs.Harnesses[out.Harness].Model):
-		own, ownFrom = prefs.Harnesses[out.Harness].Model, fromPreference
-	}
-	switch {
-	case person != nil && person.Provider == out.Harness && hasModel(hc.Models, person.Model):
+	// its model (D380): the person's pick on the approval; else what the chain preselects for this coding agent
+	// (modelFor). Their own stays in the list, said as theirs
+	if person != nil && person.Provider == out.Harness && hasModel(hc.Models, person.Model) {
 		out.Model, out.From["model"] = person.Model, fromPerson
-	case sameSug && sug.Model != "" && sug.Model != own && hasModel(hc.Models, sug.Model):
-		out.Model, out.From["model"] = sug.Model, fromAgent
-	default:
-		out.Model, out.From["model"] = own, ownFrom
+	} else {
+		out.Model, out.From["model"] = hc.Model, hc.ModelFrom
 	}
 	out.ModelNotTaken = modelNotTaken(sug, out, hc)
 	return out, ""
+}
+
+// modelFor is the model the chain preselects for coding agent c and where it
+// came from (D380): the model the start names, where it can be picked for c —
+// named with c or with none, and in c's list — else the person's own for c
+// (this tile's remembered model when the tile's choice is c, their
+// preference), else c's default (""). A suggestion that is their own model
+// too is said as theirs. A stored model that isn't a model id counts as none
+// (modelIDOK; add never lists it either).
+func modelFor(c harnessChoice, sug startSuggestion, tileChoice *agentprefs.TileStart, prefs agentprefs.Prefs) (string, string) {
+	own, ownFrom := "", fromDefault
+	switch {
+	case tileChoice != nil && tileChoice.Harness == c.ID && tileChoice.Model != "" && hasModel(c.Models, tileChoice.Model):
+		own, ownFrom = tileChoice.Model, fromTile
+	case prefs.Harnesses[c.ID].Model != "" && hasModel(c.Models, prefs.Harnesses[c.ID].Model):
+		own, ownFrom = prefs.Harnesses[c.ID].Model, fromPreference
+	}
+	if (sug.Harness == "" || sug.Harness == c.ID) && sug.Model != "" && sug.Model != own && hasModel(c.Models, sug.Model) {
+		return sug.Model, fromAgent
+	}
+	return own, ownFrom
 }
 
 // modelNotTaken is xbind's line for the model sug names when pick isn't
@@ -348,7 +368,8 @@ func bodyOfPreview(shown map[string]any) []byte {
 // ownFields is what of pick c the person changed on the sheet that showed
 // them shown: a coding agent other than the one shown, and a model or mode
 // other than what came with it — the one shown, or for a coding agent they
-// switched to, its default model and its default mode (D250 review M1: a
+// switched to, the model the chain preselects for it (D380; its default
+// counts as come with it too) and its default mode (D250 review M1: a
 // field left at its preselection — the agent's suggestion included — is
 // not theirs to have remembered).
 func ownFields(shown map[string]any, harnesses []harnessChoice, c delegation.StartChoice) []string {
@@ -356,14 +377,17 @@ func ownFields(shown map[string]any, harnesses []harnessChoice, c delegation.Sta
 	baseMode, _ := shown["mode"].(string)
 	baseModel, _ := shown["model"].(string)
 	var own []string
-	if c.Provider != sp {
+	switched := c.Provider != sp
+	if switched {
 		own = append(own, "harness")
 		baseModel, baseMode = "", ""
 		if i := slices.IndexFunc(harnesses, func(h harnessChoice) bool { return h.ID == c.Provider }); i >= 0 {
-			baseMode = harnesses[i].DefaultMode
+			// what came with it: its default mode, and the model the chain preselects for it (D380) — the agent's
+			// suggestion left as it came isn't theirs; its default, the model a sheet before D380 reset to, isn't either
+			baseModel, baseMode = harnesses[i].Model, harnesses[i].DefaultMode
 		}
 	}
-	if c.Model != baseModel {
+	if c.Model != baseModel && !(switched && c.Model == "") {
 		own = append(own, "model")
 	}
 	if c.Mode != baseMode {

@@ -454,6 +454,12 @@ export const startCases = [
   [st({ model: 'sonnet', from: { harness: 'tile', model: 'agent', mode: 'default' }, suggested: { model: 'sonnet' } }, { id: 'rq_st_model' }), [['model', 'opus']]],
   [st({ provider: 'codex', providerName: 'Codex', mode: 'agent', signInId: '', from: { harness: 'preference', model: 'default', mode: 'default' }, suggested: { model: 'sonnet' },
     modelNotTaken: "Your agent suggested sonnet, which isn't offered for Codex here." }, { id: 'rq_st_model_not' }), [['harness', 'claude']]],
+  // …named with another coding agent than the one selected: said; switching to that one selects it (xbind's model and
+  // modelFrom for each coding agent), their own one pick away; back, the first one's
+  [st({ provider: 'codex', providerName: 'Codex', mode: 'agent', signInId: '', from: { harness: 'preference', model: 'default', mode: 'default' }, suggested: { harness: 'claude', model: 'sonnet' },
+    modelNotTaken: 'Your agent suggested sonnet with Claude Code, not Codex.',
+    choices: { harnesses: [{ ...HS[1], model: '', modelFrom: 'default' }, { ...HS[0], model: 'sonnet', modelFrom: 'agent' }, { ...HS[3], model: 'xbin/small', modelFrom: 'tile' }] } }, { id: 'rq_st_model_switch' }),
+    [['harness', 'claude'], ['model', 'opus'], ['harness', 'opencode'], ['harness', 'codex']]],
   // a follow-up: continuing the agent's own idle session first, a new session the other choice — the agent's text
   [st({ continue: CONT, prompt: FOLLOW, briefBy: 'agent', from: { harness: 'preference', model: 'preference', mode: 'default' } }, { id: 'rq_st_cont' }),
     [['cont', false], ['harness', 'gemini'], ['cont', true]]],
@@ -522,7 +528,7 @@ function played(req, steps) {
     const p = SW.picked(req, pick);
     const ps = p.preview.session;
     const brief = W.sessionRows(p).brief;
-    states.push({ step, pick: { harness: pick.harness, model: pick.model, mode: pick.mode, remember: pick.remember, cont: pick.cont, changed: pick.changed, defaulted: pick.defaulted || [] },
+    states.push({ step, pick: { harness: pick.harness, model: pick.model, mode: pick.mode, remember: pick.remember, cont: pick.cont, changed: pick.changed, defaulted: pick.defaulted || [], modelFrom: pick.modelFrom || '' },
       view, heading: SW.sheetHeading(req, view), body: SW.pickBody(req, pick),
       picked: { provider: ps.provider ?? '', providerName: ps.providerName ?? '', mode: ps.mode ?? '', asks: ps.asks === true, model: ps.model ?? '', net: ps.net ?? '', signIn: ps.signIn ?? '',
         signInId: ps.signInId ?? '', trust: !!ps.signInTrust },

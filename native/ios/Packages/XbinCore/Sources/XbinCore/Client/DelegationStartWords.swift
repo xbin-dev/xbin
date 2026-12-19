@@ -33,8 +33,12 @@ public struct StartPick: Sendable, Equatable {
     /// The model and mode a coding agent the person switched to reset to
     /// its own defaults: the defaults, not the person's pick.
     public var defaulted: [String]
+    /// Where the model a coding agent the person switched to came with came
+    /// from — xbind's `modelFrom` on it (D380: "agent", "tile",
+    /// "preference"); "" none.
+    public var modelFrom: String = ""
 
-    public init(harness: String, model: String, mode: String, remember: Bool = false, cont: Bool = false, changed: [String] = [], defaulted: [String] = []) {
+    public init(harness: String, model: String, mode: String, remember: Bool = false, cont: Bool = false, changed: [String] = [], defaulted: [String] = [], modelFrom: String = "") {
         self.harness = harness
         self.model = model
         self.mode = mode
@@ -42,6 +46,7 @@ public struct StartPick: Sendable, Equatable {
         self.cont = cont
         self.changed = changed
         self.defaulted = defaulted
+        self.modelFrom = modelFrom
     }
 }
 
@@ -301,11 +306,15 @@ public enum StartWords {
         next.model = str(s["model"])
         next.mode = str(s["mode"])
         next.changed = []
+        next.defaulted = []
+        next.modelFrom = ""
         return next
     }
 
     /// The pick after the person changed one picker — a coding agent changed
-    /// resets its model and mode to its own defaults.
+    /// brings its default mode and the model the chain preselects for it,
+    /// xbind's `model` and `modelFrom` on it (D380), or — from an xbind that
+    /// doesn't say them — its default model.
     public static func choose(_ pick: StartPick, _ r: DelegateRequest, field: String, value: String) -> StartPick {
         var next = pick
         if !next.changed.contains(field) { next.changed.append(field) }
@@ -314,10 +323,12 @@ public enum StartWords {
         case "harness":
             next.harness = value
             if let h = harnesses(session(r)).first(where: { str($0["id"]) == value }) {
-                next.model = ""
+                let chain = h["model"]?.stringValue ?? ""
+                next.model = chain
                 next.mode = str(h["defaultMode"])
                 next.changed = next.changed.filter { $0 != "model" && $0 != "mode" }
-                next.defaulted = ["model", "mode"]
+                next.defaulted = chain.isEmpty ? ["model", "mode"] : ["mode"]
+                next.modelFrom = chain.isEmpty ? "" : str(h["modelFrom"])
             }
         case "model": next.model = value
         case "mode": next.mode = value
@@ -429,7 +440,7 @@ public enum StartWords {
         let c = contOf(s)
         let isContinuing = continuing(s, pick) != nil
         func fromWords(_ f: String) -> String {
-            let key = pick.changed.contains(f) ? "you" : pick.defaulted.contains(f) ? "default" : str(fromOf?[f])
+            let key = pick.changed.contains(f) ? "you" : pick.defaulted.contains(f) ? "default" : f == "model" && !pick.modelFrom.isEmpty ? pick.modelFrom : str(fromOf?[f])
             return from[key] ?? ""
         }
         var pickers: [StartPicker] = []

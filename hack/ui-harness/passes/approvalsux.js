@@ -657,10 +657,23 @@ async function approvalsUx(browser) {
       check(!(await page.$(`${SHEET} [data-not-taken]`)), 'nothing said as not taken');
       await page.$eval(`${SHEET} [data-select="model"]`, (e) => e.scrollIntoView({ block: 'center' }));
       await shot(page, 'suggested-model-sheet', { fullPage: false });
+      // the person tries another coding agent and comes back: the agent's model is selected again, said so — not
+      // that coding agent's default (xbind's model for each coding agent)
+      const other = (await page.$$eval(`${SHEET} [data-select="harness"] option`, (os) => os.map((o) => o.value))).find((v) => v && v !== FAKE);
+      if (other) {
+        await page.selectOption(`${SHEET} [data-select="harness"]`, other);
+        await sleep(300);
+        await page.selectOption(`${SHEET} [data-select="harness"]`, FAKE);
+        await sleep(300);
+      }
+      const back = await page.$eval(`${SHEET} [data-select="model"]`, (e) => e.value);
+      const backFrom = await page.$eval(`${SHEET} [data-from="model"]`, (e) => e.textContent.trim()).catch(() => '');
+      check(!!other && back === SUG && backFrom === 'suggested by your agent', `switched to ${other} and back: ${SUG} selected again, "suggested by your agent" (${JSON.stringify(back)}, ${JSON.stringify(backFrom)})`);
       await sleep(800); // armed
       await page.click(`${SHEET} button[data-allow]`);
       const used3 = await until(async () => { const r = (await call('GET', `/delegate/requests/${third.id}`)).data; return r && ['used', 'failed'].includes(r.state) ? r : null; }, 120000);
-      check(used3 && used3.state === 'used' && used3.chosen && used3.chosen.model === SUG && !used3.chosen.remember, `Start sent ${SUG}, nothing to remember (${JSON.stringify(used3 && { state: used3.state, chosen: used3.chosen })})`);
+      // (the switch ticked Remember itself: what it keeps is what the person changed — nothing, here)
+      check(used3 && used3.state === 'used' && used3.chosen && used3.chosen.provider === FAKE && used3.chosen.model === SUG, `Start sent ${SUG} (${JSON.stringify(used3 && { state: used3.state, chosen: used3.chosen })})`);
       const after = ((await call('GET', '/agent/prefs')).data || {});
       const kept = ((after.agentSessions || {}).tiles || {})[TILE] || {};
       check(!kept.model && (((after.harnesses || {})[FAKE]) || {}).model === PREF, `nothing of the agent's model kept: the tile's choice ${JSON.stringify(kept)}, the preference still ${PREF}`);
