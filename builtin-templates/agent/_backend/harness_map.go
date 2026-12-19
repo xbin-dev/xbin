@@ -724,8 +724,13 @@ func (s *hsess) onStatus(ev acp.Event) {
 	if json.Unmarshal(ev.Data, &d) != nil || d.Status == acp.StatusExited {
 		return // the end is ended()'s
 	}
+	// the login rides every status while signed out: one emitted before a
+	// sign-in and applied after it was stored (the consumer lags behind)
+	// says nothing now — the client's word now is what counts (none: a
+	// log replayed, whose word is the client's)
+	signedOut := d.Login != nil && d.Login.Needed && (s.c == nil || s.c.State().AuthNeeded)
 	_ = s.commit(&ev, func(t *DB, hs *harnessSession) error {
-		if d.Login != nil && d.Login.Needed && hs.State == hsLive && hs.PromptState == "" && s.auth() == nil &&
+		if signedOut && hs.State == hsLive && hs.PromptState == "" && s.auth() == nil &&
 			(s.credID() == "" || s.authRefused.Load()) { // with a saved sign-in in, the adapter's own refusal only (harness_creds.go)
 			// signed out (_auth/status_update) with no turn: park on the
 			// sign-in now (mid-turn, the prompt's failure does)

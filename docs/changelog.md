@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a coding agent signed in through the conversation stays
+  signed in. Now and then, on a busy machine, a word from the coding agent
+  from before the sign-in was read after it: the message that waited went
+  out and was answered, and the conversation then showed the coding agent
+  signed out again, asking for a sign-in it had (after v0.3.101).
 - agent template: a coding agent's turn judged "not finished" just as the
   agent saves or restarts keeps its mark. The judgement ran on its own,
   and the agent could exit while its verdict was still being stored: the

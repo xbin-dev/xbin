@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // authErr is err as the authenticate route would answer it.
@@ -128,6 +130,29 @@ func TestHarnessAuthenticateAPIKey(t *testing.T) {
 		if err := ag.db.q.QueryRow(q).Scan(&n); err != nil || n != 0 {
 			t.Fatalf("the key was stored (%s): %d %v", q, n, err)
 		}
+	}
+}
+
+// A status the client emitted while the adapter was still signed out (its
+// login rides every status then) and the consumer applies only after the
+// sign-in was stored — it lags behind on a busy machine — doesn't park the
+// signed-in session on its sign-in again: the client says signed in now.
+// (TestHarnessRouteAuthenticate, starved: the second authenticate found
+// the session signed out after its held prompt's turn.)
+func TestHarnessStaleSignedOutStatus(t *testing.T) {
+	ag, _, _, run := signedOutFixture(t)
+	if res, err := ag.eng.harnessAuthenticate(context.Background(), run, "fake-api-key", "sk-fake-4712", "alice"); err != nil || res.State != "ready" {
+		t.Fatalf("authenticate: %+v %v", res, err)
+	}
+	hwait(t, "the held prompt", func() bool {
+		return turnOver(ag, run.ID)() && strings.Contains(fullText(ag.db, run.ID), "echo: echo hi")
+	})
+	s := ag.eng.harnessOf(run.ID)
+	s.onStatus(acp.NewEvent(acp.EvStatus, map[string]any{"status": "idle", "login": map[string]any{"needed": true}})) // applied late
+	hs, _ := ag.db.harnessSession(run.ID)
+	r, _ := ag.db.getRun(run.ID)
+	if hs.State != hsLive || r.Status != statusIdle {
+		t.Fatalf("a stale signed-out status parked the signed-in session: session %s, run %s %s", hs.State, r.Status, r.Pending)
 	}
 }
 
