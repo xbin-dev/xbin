@@ -80,6 +80,14 @@ func TestBackendSockHelper(t *testing.T) {
 		if err := c.Run(); err != nil {
 			os.Exit(4)
 		}
+		// Run has reaped the process that listened: it is ended for the
+		// kernel too (its pidfd says so, its pid names nothing), and only
+		// now is the socket "ready" for the dial that must be refused. Its
+		// child can't tell that moment: a child is handed to pid 1 while its
+		// parent's last thread is still on its way out, a step before the
+		// process counts as ended — on a busy machine a dial got in between
+		// and was served ("hi", want refused).
+		os.WriteFile(path+".ready", nil, 0o644)
 		select {} // pid 1 of the namespace stays
 	case "handoff-child":
 		ln, err := net.Listen("unix", path)
@@ -99,11 +107,7 @@ func TestBackendSockHelper(t *testing.T) {
 		if err != nil {
 			os.Exit(8)
 		}
-		for os.Getppid() != 1 { // the listening process has ended
-			time.Sleep(5 * time.Millisecond)
-		}
-		os.WriteFile(path+".ready", nil, 0o644)
-		serve(ln)
+		serve(ln) // (pid 1 says when the process that listened is gone)
 	}
 	os.Exit(9)
 }
