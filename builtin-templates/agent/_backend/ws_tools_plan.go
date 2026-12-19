@@ -42,7 +42,9 @@ func wsPlanTools() []coordTool {
 				"A binding to a tile that provides nothing yet, or of a slot a tile agent is still to add, goes after that agent.start line: it waits, and xbin applies it once the tile declares exactly that — both ends unbuilt: give it provides, after both starts. " +
 				"A line that takes an admin's rights (the workspace's LLM connector, a grant) starts unticked for an admin, and for anyone else xbin offers to ask one. " +
 				"This returns xbin's description at once; the decision reaches you as a workspace update, with each line's result and the tile agents it started.",
-			Parameters: obj([]string{"title", "changes"}, map[string]any{
+			// (no required list: either from, or title and changes — wsDrafting says which, D379)
+			Parameters: obj(nil, map[string]any{
+				"from":  strProp("a draft's id (p1) in place of title and changes: each plan you send is kept as one — change it with plan_draft"),
 				"title": strProp("what the plan is for, in a few words (shown as yours)"),
 				"changes": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": obj([]string{"kind", "args", "why"}, map[string]any{
 					"kind": map[string]any{"type": "string", "enum": wsPlanKinds,
@@ -59,10 +61,10 @@ func wsPlanTools() []coordTool {
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one line, in plain words (shown as yours)"),
 				})},
-				"replaces": strProp("only to CHANGE a plan of yours that still waits for your person's review (they asked for it otherwise: a line dropped, another brief): its request number. Propose the whole plan as it should now be — xbin withdraws the old one in this same step, and they review only the new one"),
+				"replaces": strProp("only to CHANGE a plan of yours that still waits for your person's review (they asked for it otherwise: a line dropped, another brief): its request number. Propose the whole plan as it should now be (its draft, changed with plan_draft) — xbin withdraws the old one in this same step, and they review only the new one"),
 				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsReplacing(true, wsScreensOff(wsPlanProposeTool)))},
+			Run: wsTool(wsDrafting(wsReplacing(true, wsScreensOff(wsPlanProposeTool))))},
 	}
 }
 
@@ -528,10 +530,11 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			return "", err
 		}
 		cs.ID, cs.State = "(not proposed)", "a dry run"
+		wsDraftBlocked(ctx, wsPlanBlocked(cs)) // (its draft's sentence then says to mend it, ws_tools_draft.go)
 		return "As xbin would describe it — " + wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + plain, nil
 	}
 	if e := projEng(); e != nil && e.halted() {
-		return "", errors.New("this agent is halted: nothing is proposed until it is resumed")
+		return "", errWsPlanHalted
 	}
 	// xbind's dry run first (D279): which lines bind a slot a tile agent is still to declare — that tile's brief then
 	// says exactly what to declare —, and whether a line is dead: such a plan is not put in front of anyone
@@ -544,6 +547,10 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	}
 	if dry != nil && wsPlanBlocked(*dry) {
 		plain := fmt.Sprintf("This would propose %d change(s) to your person as one plan, but xbin can't apply a line of it as it stands: nothing was proposed. Mend or drop that line and propose the plan again.", len(items))
+		if u := wsDraftIn(ctx); u != nil && u.d != nil { // its draft's sentence says how
+			plain = strings.TrimSuffix(plain, " Mend or drop that line and propose the plan again.")
+			wsDraftBlocked(ctx, true)
+		}
 		dry.ID, dry.State = "(not proposed)", "a dry run"
 		return "As xbin would describe it — " + wsChangeSetText(*dry) + "\n" + wsBriefsText(briefs) + wsPlanNotes(*dry) + plain, nil
 	}
@@ -569,13 +576,17 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		row.Replaces = rp.old.ID
 	}
 	_ = ag.db.wsAddReq(row)
+	tail := fmt.Sprintf("It is request %d: to change it, propose the plan as it should be with replaces: %d.", row.ID, row.ID)
+	if said := ag.wsDraftProposed(ctx, s, row.ID); said != "" { // bound to its draft before what it replaces goes (D379)
+		tail = said
+	}
 	if rp != nil {
 		_ = ag.wsReplaced(ctx, s, rp, row, true)
 	}
 	wsArmPoll()
 	ag.wsChanged(s.Run, "request")
 	return wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + "Proposed as one plan; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see) and applies what they tick, in order. " +
-		fmt.Sprintf("Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests. It is request %d: to change it, propose the plan as it should be with replaces: %d.", row.ID, row.ID), nil
+		"Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests. " + tail, nil
 }
 
 // wsPlanLimitWords is what a plan whose start line would meet the person's
