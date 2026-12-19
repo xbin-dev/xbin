@@ -224,6 +224,11 @@ func emitProject(t *DB, pid int64, change string, n int64) {
 
 // projStream coalesces project events per (project, change, task) for
 // projStreamDelay: a client re-reads what changed, so one event says it.
+// What it promises is at most one event per window, and an event after
+// every post: a post opens a window (its length read then) unless one is
+// open, and the window's end clears the key before it publishes — so a
+// post that lands after the end opens the next window, and a burst that
+// straddles an end makes two events.
 var projStream = &projCoalescer{pending: map[string]bool{}}
 
 var projStreamDelay atomic.Int64 // ns; 250 ms (tests shorten it)
@@ -233,6 +238,7 @@ func init() { projStreamDelay.Store(int64(250 * time.Millisecond)) }
 type projCoalescer struct {
 	mu      sync.Mutex
 	pending map[string]bool
+	after   func(time.Duration, func()) // schedules a window's end: nil is time.AfterFunc (a test drives its own clock)
 }
 
 func (c *projCoalescer) post(pid int64, change string, n int64) {
@@ -243,13 +249,19 @@ func (c *projCoalescer) post(pid int64, change string, n int64) {
 		return
 	}
 	c.pending[key] = true
+	after := c.after
 	c.mu.Unlock()
-	time.AfterFunc(time.Duration(projStreamDelay.Load()), func() {
+	end := func() {
 		c.mu.Lock()
 		delete(c.pending, key)
 		c.mu.Unlock()
 		publishProject(pid, change, n, nil)
-	})
+	}
+	if d := time.Duration(projStreamDelay.Load()); after != nil {
+		after(d, end)
+	} else {
+		time.AfterFunc(d, end)
+	}
 }
 
 // publishProject sends {id, change, n?} to the list subscribers who may see

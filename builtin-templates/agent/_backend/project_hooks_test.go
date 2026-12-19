@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -97,11 +98,8 @@ func TestTurnEndHooksEverySite(t *testing.T) {
 		if w := callAs(t, mux, asAlice, "POST", fmt.Sprintf("/runs/%d/message", run.ID), map[string]any{"text": "slow"}); w.Code != 200 {
 			t.Fatal(w.Body)
 		}
-		hwait(t, "the slow turn running", func() bool {
-			hs, _ := ag.db.harnessSession(run.ID)
-			return hs != nil && hs.PromptState != ""
-		})
-		time.Sleep(300 * time.Millisecond)
+		// cancelled mid-turn: the coding agent has begun its answer
+		hwait(t, "the slow turn under way", func() bool { return strings.Contains(draftText(ag.eng, run.ID), "tick 0") })
 		if w := callAs(t, mux, asAlice, "POST", fmt.Sprintf("/runs/%d/cancel", run.ID), map[string]any{}); w.Code != 200 {
 			t.Fatal(w.Body)
 		}
@@ -233,9 +231,58 @@ func newTestTeamDB(t *testing.T) *DB {
 	return &DB{sql: sq, q: sq}
 }
 
+// projClock is a clock a test drives for projStream: every window a post
+// opens stays open until the test fires it.
+type projClock struct {
+	mu  sync.Mutex
+	due []func()
+}
+
+func (k *projClock) after(_ time.Duration, end func()) {
+	k.mu.Lock()
+	k.due = append(k.due, end)
+	k.mu.Unlock()
+}
+
+// fire ends every window open now: their events are published when it
+// returns. A window a post opens meanwhile waits for the next fire.
+func (k *projClock) fire() {
+	k.mu.Lock()
+	due := k.due
+	k.due = nil
+	k.mu.Unlock()
+	for _, end := range due {
+		end()
+	}
+}
+
+// driveProjStream puts projStream on a clock the test drives. Call it
+// before the fixture: it is put back after the engine stops (cleanups run
+// last first), and the windows still open end then, so no key stays
+// pending for the next test.
+func driveProjStream(t *testing.T) *projClock {
+	t.Helper()
+	k := &projClock{}
+	projStream.mu.Lock()
+	projStream.after = k.after
+	projStream.mu.Unlock()
+	t.Cleanup(func() {
+		projStream.mu.Lock()
+		projStream.after = nil
+		projStream.mu.Unlock()
+		k.fire()
+	})
+	return k
+}
+
 // The `project` stream event reaches the list subscribers who may see the
-// project — coalesced, never anyone else — and a task's own stream.
+// project — coalesced, never anyone else — and a task's own stream. The
+// windows end when the test says (driveProjStream), so what it counts
+// never depends on the machine: the fixture's own windows — its repo
+// job's "cloning" opens one whenever the worker gets there — end at a
+// step of the test, never inside the count.
 func TestProjectStreamEvent(t *testing.T) {
+	clk := driveProjStream(t)
 	fx := newProjFix(t)
 	hub := fx.ag.eng.hub
 	alice, _, _ := hub.subscribe(0, hub.now(), who{kind: whoUser, user: "alice", level: "read"})
@@ -258,6 +305,7 @@ func TestProjectStreamEvent(t *testing.T) {
 		return out
 	}
 	waitFor(t, "alice's project events", func() bool {
+		clk.fire()
 		var proj, task bool
 		for _, d := range projEvents(alice) {
 			proj = proj || (d["change"] == "project" && d["id"] == p.ID)
@@ -265,35 +313,38 @@ func TestProjectStreamEvent(t *testing.T) {
 		}
 		return proj && task
 	})
-	waitFor(t, "the task's own stream", func() bool { return len(projEvents(taskSub)) > 0 })
-	time.Sleep(50 * time.Millisecond)
+	waitFor(t, "the task's own stream", func() bool { clk.fire(); return len(projEvents(taskSub)) > 0 })
+	// each event alice has reached every subscriber it was for before fire
+	// returned: bob, who may not see the project, got none of them
 	if got := projEvents(bob); len(got) != 0 {
 		t.Fatalf("bob got the project's events: %v", got)
 	}
-	// coalesced: a burst of the same change is one event
-	delay := 250 * time.Millisecond
-	projStreamDelay.Store(int64(delay)) // as in production
-	for try := 0; ; try++ {
-		before := len(projEvents(alice))
-		start := time.Now()
-		for i := 0; i < 20; i++ {
-			projStream.post(p.ID, "repo", 0)
-		}
-		fit := time.Since(start) < delay/2 // a loaded host can stall the burst past the window
-		waitFor(t, "the coalesced event", func() bool { return len(projEvents(alice)) > before })
-		time.Sleep(delay + 50*time.Millisecond)
+	// coalesced: a burst of the same change is one event. The windows open
+	// now end first, so the count starts with none of the fixture's open;
+	// one the worker opens from here on takes the burst in, or stays open
+	// past the count
+	repoSince := func(before int) int {
 		n := 0
 		for _, d := range projEvents(alice)[before:] {
 			if d["change"] == "repo" {
 				n++
 			}
 		}
-		if !fit && try < 4 {
-			continue
-		}
-		if n != 1 {
-			t.Fatalf("20 repo changes in a burst made %d events", n)
-		}
-		break
+		return n
+	}
+	clk.fire()
+	before := len(projEvents(alice))
+	for i := 0; i < 20; i++ {
+		projStream.post(p.ID, "repo", 0)
+	}
+	clk.fire()
+	if n := repoSince(before); n != 1 {
+		t.Fatalf("20 repo changes in a burst made %d events", n)
+	}
+	// and a change after the window's end is told: it opens the next one
+	projStream.post(p.ID, "repo", 0)
+	clk.fire()
+	if n := repoSince(before); n != 2 {
+		t.Fatalf("a repo change after the burst's window: %d events in all, want 2", n)
 	}
 }
