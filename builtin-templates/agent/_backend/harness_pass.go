@@ -47,13 +47,10 @@ func sortHarnessInbox(rows []*InboxRow) hInbox {
 	var h hInbox
 	for _, r := range rows {
 		switch r.Kind {
-		case inboxHPrompt:
-			h.prompt = append(h.prompt, r)
-		case inboxUser:
-			switch r.Body.Source {
-			case "", "human", "parent":
+		case inboxHPrompt, inboxUser:
+			if harnessPromptRow(r) {
 				h.prompt = append(h.prompt, r)
-			default:
+			} else {
 				h.stray = append(h.stray, r)
 			}
 		case inboxWatch:
@@ -77,6 +74,18 @@ func sortHarnessInbox(rows []*InboxRow) hInbox {
 		}
 	}
 	return h
+}
+
+// harnessPromptRow: r is a prompt for a coding agent — an hprompt, or a
+// user row a person or the parent agent wrote (hInbox).
+func harnessPromptRow(r *InboxRow) bool {
+	switch r.Kind {
+	case inboxHPrompt:
+		return true
+	case inboxUser:
+		return r.Body.Source == "" || r.Body.Source == "human" || r.Body.Source == "parent"
+	}
+	return false
 }
 
 // nextPrompt is the prompt that goes next: one sent with interrupt (the

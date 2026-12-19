@@ -121,7 +121,7 @@ func taskOver(k *ProjectTask) bool {
 
 // startClientID is the client id of a task's start in its run's inbox: a
 // coding agent's start is given its brief as it goes to the agent
-// (briefStart, project_gate.go).
+// (startFirst, project_gate.go).
 func startClientID(pid, n int64) string { return fmt.Sprintf("proj-start:%d:%d", pid, n) }
 
 // jobBind binds the task's conversation to its checkout — the sandbox
@@ -179,7 +179,7 @@ func jobBind(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (jo
 			return err
 		}
 		// a coding agent's start is given its brief as it goes to the agent
-		// (briefStart, project_gate.go), not here: a pass that read the inbox
+		// (startFirst, project_gate.go), not here: a pass that read the inbox
 		// before this commit would hand the agent the copy it read
 		//
 		// no wake row: the gate ends its own park once the workspace is

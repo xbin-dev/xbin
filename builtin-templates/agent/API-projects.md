@@ -685,8 +685,12 @@ failed workspace, a refused cleanup; Needs reason `project`) — with
 `pendingState` `{kind: "project", project: {project, n, ws, step, detail}}`
 and its messages left in its inbox; once the workspace is ready the turn
 goes on with them. A task waiting for a person this way keeps no process
-up and wakes no stopped space for itself: the person's act does. A cancel or an interrupt always passes, and a turn
-already under way is never stopped by it. A cancel of a turn parked here
+up and wakes no stopped space for itself: the person's act does. A cancel always passes, and a turn
+already under way is never stopped by the gate (an interrupt reaches it).
+An interrupt of a turn parked here (Stop) starts nothing — no turn ran: it
+is taken with a note, and the messages the turn was parked with still wait
+for the workspace (a person's own came back to them with the interrupt);
+with none left the run rests. A cancel of a turn parked here
 (`POST /runs/{id}/cancel`, or one that reaches it from its parent) drops
 the messages it was parked with, as the task's own cancel does: the run
 stays `canceled` and doesn't start when the workspace is ready — a message
@@ -702,7 +706,10 @@ oldest first while a slot is free (a message to a task already at work goes
 at once: it reads it at its next step); one sent for a person to answer
 first waits while its task waits for a person — the coordinator never
 answers in a person's place. A person's own message to a task (`POST
-/runs/{id}/message`) goes straight to it. Nothing starts while the agent is
+/runs/{id}/message`) goes straight to it — but a coding agent is told
+nothing before its task's start: until the start has reached it, a message
+(one sent with `interrupt` too) waits behind it and, holding the task a
+slot, brings the start from the queue. Nothing starts while the agent is
 halted or the project isn't active; the queues move again once the halt
 is lifted. The coordinator's messages reach the
 task framed `[message from the project coordinator]`.

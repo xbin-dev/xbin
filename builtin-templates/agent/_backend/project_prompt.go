@@ -16,7 +16,6 @@ import (
 func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 	pol := policyOf(p.Policy)
 	var b strings.Builder
-	b.WriteString("# Project\n")
 	// a task started from an issue may carry the issue's title (createTask's
 	// default): text from outside, so it is left out of this line and
 	// framed with the issue below
@@ -27,9 +26,9 @@ func projectPrompt(d *DB, p *Project, k *ProjectTask, sub bool) string {
 	// "task 3", never "task #3": an agent copies what it reads, and #3 in a
 	// repo links to its issue 3 (D283)
 	if sub {
-		fmt.Fprintf(&b, "You work for task %d of the project %q%s.\n", k.N, p.Name, title)
+		fmt.Fprintf(&b, "# Project\nYou work for task %d of the project %q%s.\n", k.N, p.Name, title)
 	} else {
-		fmt.Fprintf(&b, "This conversation is task %d of the project %q%s (%s).\n", k.N, p.Name, title, orStr(k.Size, sizeSmall))
+		fmt.Fprintf(&b, "%s%s (%s).\n", briefOpening(p, k), title, orStr(k.Size, sizeSmall))
 	}
 	if k.answerTask() { // it delivers its answer (D272): no pull request is opened from it
 		fmt.Fprintf(&b, "Branch: %s — stay on it. This task delivers its answer, not a pull request: your final message is its result, and "+
@@ -138,6 +137,12 @@ func setupOutcome(d *DB, k *ProjectTask) string {
 		s += "\n" + untrusted("the setup script's output", "the end of what it printed", k.SetupTail)
 	}
 	return s + "\n"
+}
+
+// briefOpening is how task k's brief opens (projectPrompt; briefedAlready
+// knows a briefed start by it).
+func briefOpening(p *Project, k *ProjectTask) string {
+	return fmt.Sprintf("# Project\nThis conversation is task %d of the project %q", k.N, p.Name)
 }
 
 // harnessBrief is a coding agent's first prompt: the same brief, then the

@@ -1,8 +1,8 @@
 // project_gate.go — the workspace gate and the other places the engine
 // asks Projects something (API-projects.md §The workspace): projectGate in
 // Engine.pass parks a task's turn until its workspace is ready (and while
-// its credential is being renewed), and briefStart gives a coding agent's
-// start its brief past the gate; a task's built-in run takes a
+// its credential is being renewed), and startFirst has a coding agent told
+// its start, briefed, before anything else; a task's built-in run takes a
 // subagent's place at the model-call gate; a project run's class never has
 // internal reach (projectClamp, in classOf); and the environment a task's
 // commands get (projectEnv). (A coordinator's project events are delivered
@@ -16,6 +16,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,21 +32,24 @@ var passInboxRead = func(run *Run, rows []*InboxRow) {}
 // person must act (a sign-in, a failed workspace, cleanup refused) — with
 // pendingState {kind: "project", project}, its inbox left unconsumed. A
 // park ends here once the workspace is ready (run is updated in place).
-// Cancel and interrupt rows always pass — a cancel of a parked turn with
-// the input it was parked with (cancelParked); so does a turn already in
-// flight.
+// A cancel always passes — a cancel of a parked turn with the input it was
+// parked with (cancelParked); so does a turn already in flight, with the
+// interrupt or the adapter's stop that ends it. Where the gate holds the
+// input back, no turn runs for those to end: they are taken here
+// (takeStops) and the input still waits.
 func (e *Engine) projectGate(run *Run, rows []*InboxRow) bool {
 	if hostedID(run.ID) || !e.db.features {
 		return true
 	}
 	input := false
+	var stops []*InboxRow // interrupts, an adapter's stops
 	for _, r := range rows {
 		switch r.Kind {
 		case inboxCancel:
 			e.cancelParked(run, r)
 			return true
 		case inboxInterrupt, inboxHStop:
-			return true
+			stops = append(stops, r)
 		case inboxUser, inboxHPrompt, inboxWake, inboxWatch, inboxApprove, inboxHAnswer:
 			input = true
 		}
@@ -84,7 +88,18 @@ func (e *Engine) projectGate(run *Run, rows []*InboxRow) bool {
 		return true
 	}
 	if !ours && (active(run.Status) || !input) {
-		return true // a turn in flight goes on; nothing here would start one
+		return true // a turn in flight goes on (a stop reaches it); nothing here would start one
+	}
+	if len(stops) > 0 {
+		e.takeStops(run, stops, input)
+		if !input { // nothing waits for the workspace any more (a person's own start went back to them): the run rests
+			e.unparkTask(run)
+			return false
+		}
+		if cur, err := e.db.getRun(run.ID); err == nil { // (an adapter's stop may have ended a park)
+			run, ps = cur, parsePending(cur.Pending)
+			ours = ps.Kind == pendKindProject
+		}
 	}
 	if p.State != projActive {
 		e.shelveTask(run, p, k) // archived: no workspace work goes on, so no park waits for it
@@ -144,47 +159,90 @@ func (e *Engine) projectGate(run *Run, rows []*InboxRow) bool {
 	return false
 }
 
-// briefStart (Engine.pass, once the gate let a task's pass through) is rows
-// with a coding agent's start given its brief: the brief (harnessBrief,
-// from the database as it is now — the workspace the gate just found
-// ready), then the task's own words. The row keeps the words alone
-// (BriefDue); what the agent is told is composed here, after the gate's
-// look, so no copy of the start read before the workspace was ready
-// reaches it — whatever made it ready (a bind, a sign-in that gave a bound
-// workspace back) and however the start came (at the task's creation, from
-// the queue once a slot was free, after a restart). A start an older
-// backend wrote has no mark: it is briefed unless it holds the brief
-// already (that backend's bind or pump wrote it into the row).
-func (e *Engine) briefStart(run *Run, rows []*InboxRow) []*InboxRow {
-	if run.Engine != engineHarness || hostedID(run.ID) || !e.db.features {
-		return rows
-	}
-	var p *Project
-	var k *ProjectTask
-	for _, r := range rows {
-		if !strings.HasPrefix(r.ClientID, "proj-start:") || (!r.Body.BriefDue && briefShaped(r.Body.Text)) {
-			continue
-		}
-		if k == nil {
-			if k = e.db.taskByRun(run.ID); k == nil {
-				return rows
-			}
-			var err error
-			if p, err = e.db.getProject(k.ProjectID); err != nil {
-				return rows
-			}
-		}
-		if r.ClientID == startClientID(p.ID, k.N) {
-			r.Body.Text, r.Body.BriefDue = harnessBrief(e.db, p, k, r.Body.Text), false
+// takeStops (projectGate): interrupts and an adapter's stops that reached
+// a run whose input the gate holds back — no turn runs for them to end.
+// An interrupt is taken, with a note; an adapter's stop stops it
+// (harnessStop). Neither lets the input through: what waits (input) still
+// waits for the workspace, as others' messages stay queued for the next
+// turn after an interrupt (D83) — a cancel drops it.
+func (e *Engine) takeStops(run *Run, stops []*InboxRow, input bool) {
+	var ints, ends []*InboxRow
+	for _, r := range stops {
+		if r.Kind == inboxHStop {
+			ends = append(ends, r)
+		} else {
+			ints = append(ints, r)
 		}
 	}
-	return rows
+	if len(ints) > 0 {
+		e.consumeRows(ints)
+		text := "stopped before its turn began: nothing ran, and nothing waits for it any more"
+		if input {
+			text = "stopped before its turn began: nothing ran — what was sent to it waits for its workspace (cancel the task to drop it)"
+		}
+		_ = e.fenced(func(t *DB) error {
+			e.emitStep(t, rootOf(run), t.journal(run.ID, "note", map[string]string{"text": text}))
+			return nil
+		})
+	}
+	if len(ends) > 0 {
+		e.harnessStop(e.base, run, ends)
+	}
 }
 
-// briefShaped: text opens with a task's brief and holds the task's words
-// under "# Your task" (harnessBrief) — a start an older backend briefed.
-func briefShaped(text string) bool {
-	return strings.HasPrefix(text, "# Project\n") && strings.Contains(text, "\n\n# Your task\n")
+// startFirst (Engine.pass, once the gate let a task's pass through) is rows
+// as a coding agent takes them until its task's start has reached it: the
+// first thing it is told is its brief, then its task. The start is the
+// pass's only prompt — whatever was sent to the task before it (a person's
+// own message, one sent with interrupt to jump the queue) waits behind it
+// — and it is given its brief here (harnessBrief, from the database as it
+// is now: the workspace the gate just found ready). While the start still
+// waits in the project's queue for a slot, no prompt goes: the pump runs,
+// and a message waiting in the inbox holds the task a slot, so the start
+// comes. The row keeps the task's words alone (BriefDue): composed past
+// the gate, no copy of the start read before the workspace was ready
+// reaches the agent, whatever made it ready (a bind, a sign-in that gave a
+// bound workspace back) and however the start came. A start an older
+// backend wrote has no mark: it is briefed unless it holds this task's
+// brief already (briefedAlready).
+func (e *Engine) startFirst(run *Run, rows []*InboxRow) []*InboxRow {
+	if run.Engine != engineHarness || hostedID(run.ID) || !e.db.features || !slices.ContainsFunc(rows, harnessPromptRow) {
+		return rows
+	}
+	k := e.db.taskByRun(run.ID)
+	if k == nil {
+		return rows
+	}
+	p, err := e.db.getProject(k.ProjectID)
+	if err != nil {
+		return rows
+	}
+	cid := startClientID(p.ID, k.N)
+	i := slices.IndexFunc(rows, func(r *InboxRow) bool { return r.ClientID == cid })
+	if i < 0 {
+		if !slices.ContainsFunc(e.db.queuedInputs(p.ID, k.N), func(in taskInput) bool { return in.Kind == "start" }) {
+			return rows // its start has reached it (or was dropped): nothing waits behind it
+		}
+		projectPump(p.ID)
+		return slices.DeleteFunc(slices.Clone(rows), harnessPromptRow)
+	}
+	start := rows[i]
+	if start.Body.BriefDue || !briefedAlready(p, k, start.Body.Text) {
+		start.Body.Text, start.Body.BriefDue = harnessBrief(e.db, p, k, start.Body.Text), false
+	}
+	return slices.DeleteFunc(slices.Clone(rows), func(r *InboxRow) bool { return r != start && harnessPromptRow(r) })
+}
+
+// briefedAlready: text is a start an older backend briefed in its row (its
+// bind's rewrite, its pump's at a ready workspace) — it opens with this
+// task's own brief line, task number and project name in it, and holds the
+// task's words under "# Your task". Such a backend's rows carry no mark,
+// so their text is all there is: task text it left bare is taken for
+// briefed only if a person wrote that line word for word. Every start
+// written since carries BriefDue; the rule lapses with the starts written
+// before the upgrade.
+func briefedAlready(p *Project, k *ProjectTask, text string) bool {
+	return strings.HasPrefix(text, briefOpening(p, k)) && strings.Contains(text, "\n\n# Your task\n")
 }
 
 // cancelParked: cancel reaches a run the gate holds parked. The turn it
