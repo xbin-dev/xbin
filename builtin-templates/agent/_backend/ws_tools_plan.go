@@ -42,12 +42,14 @@ func wsPlanTools() []coordTool {
 				"A binding to a tile that provides nothing yet, or of a slot a tile agent is still to add, goes after that agent.start line: it waits, and xbin applies it once the tile declares exactly that — both ends unbuilt: give it provides, after both starts. " +
 				"A line that takes an admin's rights (the workspace's LLM connector, a grant) starts unticked for an admin, and for anyone else xbin offers to ask one. " +
 				"This returns xbin's description at once; the decision reaches you as a workspace update, with each line's result and the tile agents it started.",
-			Parameters: obj([]string{"title", "changes"}, map[string]any{
+			// (no required list: either from, or title and changes — wsDrafting says which, D379)
+			Parameters: obj(nil, map[string]any{
+				"from":  strProp("a draft's id (p1) in place of title and changes: each plan you send is kept as one — change it with plan_draft"),
 				"title": strProp("what the plan is for, in a few words (shown as yours)"),
 				"changes": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": obj([]string{"kind", "args", "why"}, map[string]any{
 					"kind": map[string]any{"type": "string", "enum": wsPlanKinds,
 						"description": "tile.create {template, name} — a new tile, your person's (name: \"Dice\" or a path, apps/dice); " +
-							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or the path of one this plan creates; harness or mode only when your person named one: theirs to choose — none named, xbin picks one they are signed in to, else one the workspace's model serves); " +
+							"agent.start {tile, goal, done_when, leave_alone?, check_by?, known?} or {tile, template: \"mcp-tool\", tool: {name, arguments, result}} — a tile agent with that brief (tile: an existing tile, or one this plan creates; harness, model or mode only when your person named one (a model runs if offered); none named, xbin picks one they are signed in to, else one the workspace's model serves); " +
 							"binding.set {component, slot, provider, provides?} — provider a tile's path, or xbin:llm for the workspace's LLM connector; a slot the tile's agent is still to add (a tile this plan creates, or one it starts a tile agent in) is bound in this same plan after that start — xbin adds its declaration to the brief, and a second plan is only for what the tile turned out to need beyond what was approved; provides {service, role?} only when the provider is a tile this plan's own tile agent is still to build too: what it is to provide (role reader if left out) — the line goes after both starts, waits for both ends, and xbin adds to each brief what to declare; access.set {tile, user, level} — one person's own level on a tile (user: their account id — account_lookup — or the name your person gave; level none, read, write or terminal: terminal starts unticked); builtin.update {id} — a builtin's update as updates lists it, only the id (an admin's line; xbin applies it only where it merges cleanly, else files it as a proposal on the tile); agent.start {tile, template: \"update\"} — a tile's agent on xbin's brief for its update; " +
 							"tile.import {source, name?, follow?} — a new tile whose code is a git repository's, kept up to date by xbin (source as your person gave it: github.com/acme/tiles/calendar, @v1.2.0 pins a tag; repo_look first when you can read the web): xbin's line says it runs that repository's code (CODE:), and a line of its own — what uses the new tile is planned once it is there; " +
 							"tile.disable {tile} — switch a tile off: its backend stops and it leaves the tile listing, its terminals stay (its managers or an admin turn it back on); tile.delete {tile} — delete it: held 7 days, restorable until then, then wiped. Both only when your person asked for exactly that, never as a fix; xbin writes what goes with it (what uses it, who loses access) and your person approves it by typing the tile's path. At most one tile.delete a plan, never a tile the plan makes; " +
@@ -59,10 +61,10 @@ func wsPlanTools() []coordTool {
 					"args": map[string]any{"type": "object", "description": "the kind's arguments"},
 					"why":  strProp("the reason for this one line, in plain words (shown as yours)"),
 				})},
-				"replaces": strProp("only to CHANGE a plan of yours that still waits for your person's review (they asked for it otherwise: a line dropped, another brief): its request number. Propose the whole plan as it should now be — xbin withdraws the old one in this same step, and they review only the new one"),
+				"replaces": strProp("only to CHANGE a plan of yours that still waits for your person's review (they asked for it otherwise: a line dropped, another brief): its request number. Propose the whole plan as it should now be (its draft, changed with plan_draft) — xbin withdraws the old one in this same step, and they review only the new one"),
 				"dry_run":  wsDryProp(),
 			})}},
-			Run: wsTool(wsReplacing(true, wsScreensOff(wsPlanProposeTool)))},
+			Run: wsTool(wsDrafting(wsReplacing(true, wsScreensOff(wsPlanProposeTool))))},
 	}
 }
 
@@ -314,6 +316,7 @@ func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]a
 		Tool       *wsBriefToolAsk `json:"tool"`
 		Harness    string          `json:"harness"` // only what the person named: xbind resolves it otherwise
 		Mode       string          `json:"mode"`    // the same: a suggestion the line shows (D251), never a bypass one
+		Model      string          `json:"model"`   // the same: the line runs it where its coding agent offers it (D380)
 	}
 	if err := coordArgs(args, &a); err != nil {
 		return nil, "", err
@@ -369,6 +372,9 @@ func wsPlanStart(ctx context.Context, ag *Agent, s *wsSession, args map[string]a
 	}
 	if m := strings.TrimSpace(a.Mode); m != "" {
 		line["mode"] = m
+	}
+	if m := strings.TrimSpace(a.Model); m != "" {
+		line["model"] = m
 	}
 	return line, tile, nil
 }
@@ -528,10 +534,11 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 			return "", err
 		}
 		cs.ID, cs.State = "(not proposed)", "a dry run"
+		wsDraftBlocked(ctx, wsPlanBlocked(cs)) // (its draft's sentence then says to mend it, ws_tools_draft.go)
 		return "As xbin would describe it — " + wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + plain, nil
 	}
 	if e := projEng(); e != nil && e.halted() {
-		return "", errors.New("this agent is halted: nothing is proposed until it is resumed")
+		return "", errWsPlanHalted
 	}
 	// xbind's dry run first (D279): which lines bind a slot a tile agent is still to declare — that tile's brief then
 	// says exactly what to declare —, and whether a line is dead: such a plan is not put in front of anyone
@@ -544,6 +551,10 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	}
 	if dry != nil && wsPlanBlocked(*dry) {
 		plain := fmt.Sprintf("This would propose %d change(s) to your person as one plan, but xbin can't apply a line of it as it stands: nothing was proposed. Mend or drop that line and propose the plan again.", len(items))
+		if u := wsDraftIn(ctx); u != nil && u.d != nil { // its draft's sentence says how
+			plain = strings.TrimSuffix(plain, " Mend or drop that line and propose the plan again.")
+			wsDraftBlocked(ctx, true)
+		}
 		dry.ID, dry.State = "(not proposed)", "a dry run"
 		return "As xbin would describe it — " + wsChangeSetText(*dry) + "\n" + wsBriefsText(briefs) + wsPlanNotes(*dry) + plain, nil
 	}
@@ -569,13 +580,17 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 		row.Replaces = rp.old.ID
 	}
 	_ = ag.db.wsAddReq(row)
+	tail := fmt.Sprintf("It is request %d: to change it, propose the plan as it should be with replaces: %d.", row.ID, row.ID)
+	if said := ag.wsDraftProposed(ctx, s, row.ID); said != "" { // bound to its draft before what it replaces goes (D379)
+		tail = said
+	}
 	if rp != nil {
 		_ = ag.wsReplaced(ctx, s, rp, row, true)
 	}
 	wsArmPoll()
 	ag.wsChanged(s.Run, "request")
 	return wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + "Proposed as one plan; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see) and applies what they tick, in order. " +
-		fmt.Sprintf("Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests. It is request %d: to change it, propose the plan as it should be with replaces: %d.", row.ID, row.ID), nil
+		"Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests. " + tail, nil
 }
 
 // wsPlanLimitWords is what a plan whose start line would meet the person's

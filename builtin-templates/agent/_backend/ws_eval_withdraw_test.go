@@ -243,7 +243,7 @@ func TestWsEvalWithdrawReplaceAPlan(t *testing.T) {
 		return map[string]any{"kind": "agent.start", "args": map[string]any{"tile": "apps/invoices", "goal": goal, "done_when": "the filter shows overdue invoices"}, "why": "the filter"}
 	}
 	first := fx.tool(t, s, "plan_propose", map[string]any{"title": "Overdue filter", "changes": []any{line("Add an overdue filter"), line("Add a reminder button")}})
-	if !strings.Contains(first, "It is request 1: to change it, propose the plan as it should be with replaces: 1.") {
+	if !strings.Contains(first, `It is request 1, kept as draft p1: to change it, plan_draft {draft: "p1", ops: […]}, then plan_propose {from: "p1", replaces: 1}.`) { // (D379: every plan is kept as a draft)
 		t.Fatalf("the plan's answer: %q", first)
 	}
 	second := fx.tool(t, s, "plan_propose", map[string]any{"title": "Overdue filter", "replaces": 1, "changes": []any{line("Add an overdue filter")}})

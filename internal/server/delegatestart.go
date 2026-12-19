@@ -186,9 +186,10 @@ func reasoned(reason, msg string) string {
 // sessionPreviewFor is sessionPreview with the person's pick on the
 // approval (nil: none yet): the coding agent, model and mode the start
 // opens with. A body's provider, model and mode are the agent's
-// SUGGESTION, preselected below the person's own choices for the tile and
-// their preference (startPick) — and a suggested mode that doesn't ask is
-// never preselected.
+// SUGGESTION: its provider and mode preselected below the person's own
+// choices for the tile and their preference, its model above them where it
+// can be picked (D380; startPick) — and a suggested mode that doesn't ask
+// is never preselected.
 func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delegation.StartChoice) (map[string]any, string) {
 	var b struct {
 		Cwd, Kind, Provider, Mode, Net, GPU, Name, Model, Resume, Continue string
@@ -300,6 +301,9 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 		}
 		if pick.ModeNotTaken != "" {
 			out["modeNotTaken"] = pick.ModeNotTaken
+		}
+		if pick.ModelNotTaken != "" { // xbind's line: the suggested model, and why it isn't preselected (D380)
+			out["modelNotTaken"] = pick.ModelNotTaken
 		}
 		if b.Continue != "" { // the agent's own idle session there: continued unless the person starts a new one
 			if c, why := s.continuable(p, b.Continue, eff.Tile); why == "" {

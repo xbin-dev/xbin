@@ -120,6 +120,7 @@ test('a start whose sheet asks a choice the row can\'t: Deny and Review… only'
     ['the saved sign-in\'s tick and a Home question', { signInId: 'si_1', home: { mode: 'fresh', trust: { basis: 'b' } } }],
     ['a Home question', { home: { mode: 'fresh', trust: { basis: 'b' } } }],
     ['a bypass mode the agent suggested', { modeNotTaken: 'bypassPermissions' }],
+    ['a model the agent suggested that xbin couldn\'t take (D380)', { modelNotTaken: "Your agent suggested sonnet, which isn't offered for Codex here." }],
     ['a bypass mode preselected', { mode: 'bypassPermissions' }],
     ['a mode the picker has not', { mode: 'plan' }],
     ['a resume', { resume: true }],

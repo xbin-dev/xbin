@@ -664,9 +664,10 @@ func (a wsAgent) live() bool { return a.Status != "ended" && a.Status != "failed
 type wsAgentStart struct {
 	Tile string `json:"tile"`
 	// Harness, Model and Mode are the agent's suggestion (D250): xbin's
-	// approval preselects them below the person's own choices for the tile
-	// and their preferences — never a mode that doesn't ask — and the person
-	// picks what runs. Set only where the person named one.
+	// approval preselects the harness and mode below the person's own
+	// choices for the tile and their preferences — never a bypass mode — and
+	// the model above them where it is offered (D380); the person picks what
+	// runs. Set only where the person named one.
 	Harness string `json:"harness,omitempty"`
 	Model   string `json:"model,omitempty"`
 	Mode    string `json:"mode,omitempty"`

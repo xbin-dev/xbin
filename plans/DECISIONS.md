@@ -7273,6 +7273,145 @@ here: cut from the old end, never reword.
     Preferences (no agent's request made it); a group Allow that counts a
     held body as seen; sweeping a web-read request from a plain decision;
     trusting the revoke's own write to end its tickets.
+- **D379 — The workspace agent keeps every plan it sends as a draft, to propose or change without sending it again** (2026-12-19).
+  The owner: "let it write plans in some eg session file? (workspace agent
+  sess files should have some auto-cleanup and strong cleanup-after-use),
+  so that the agent can dry run huge plans then quickly iterate,
+  re-dry-run and then run for real without rewriting constantly" — after a
+  real model, before proposing for real a plan it had dry-run: "I need
+  paste the whole JSON again. Sigh huge."
+  - **Kept, unasked.** Every `plan_propose` call whose arguments parse as a
+    title and 1–20 changes (within 256 KiB, as xbind takes a plan's body)
+    is kept as a draft — the plan as the model wrote it, before any name is
+    resolved — with an id per conversation (`p1`, `p2`, …): a dry run, a
+    call this backend's own checks refuse, a plan xbind's description says
+    it can't apply, a proposal. The answer says so in ONE closing sentence
+    — where the model learns it can reuse it (`Kept as draft p1:
+    plan_propose {from: "p1"} proposes exactly this; plan_draft {draft:
+    "p1", ops: […]} changes a part and describes it again.`; after a
+    refusal it leads with mending). The prompt gains nothing: the `from`
+    parameter, `plan_draft`'s description and the answers carry it.
+  - **Used.** `plan_propose {from}` proposes a draft (`dry_run` and
+    `replaces` as before; with `from`, title and changes are refused).
+    `plan_draft {draft, ops?}` without ops reads it back (a summarised
+    conversation lost the text); with ops — `set` (merge; null removes),
+    `args`, `why`, `kind`, `drop`, `add`/`after`, `title`, on the lines as
+    numbered before the call, adds and drops after the rest, all or none —
+    it changes it and describes it again in the same call, with the same
+    checks and xbind's dry run as `plan_propose {from, dry_run: true}`.
+  - **Gone.** A draft a plan was proposed from is bound to that request:
+    kept while it waits (so changing it is `plan_draft`, then
+    `plan_propose {from, replaces}`), deleted the moment it is decided,
+    withdrawn, expired or replaced by a plan from another draft; proposing
+    it again without `replaces: <its request>` is refused in words (the
+    same plan filed twice, easy now that it costs nothing). An unbound
+    draft goes 24 h after its last use; a conversation keeps at most 5 (a
+    sixth takes the place of the unbound one unused longest; five that wait
+    keep none more, in words); a conversation's drafts go with it. Rows in
+    the backend's own database (`ws_drafts`), never files — nothing walks
+    the workspace; swept in SQL on each draft read and write, each
+    reconcile pass and at start.
+  - **What it doesn't change.** What a person reviews is xbind's
+    description of the items actually proposed: a draft is never shown as
+    the plan, its names are resolved again each time it is used, and
+    nothing is proposed or applied by keeping or changing one. A halted
+    agent proposes nothing and may still dry-run and change drafts. A draft
+    holds only what the conversation's own tool calls hold in its
+    transcript (`plan_propose`'s arguments, `plan_draft`'s ops); it is read
+    only by that conversation's plan tools (every query scoped by the run
+    and its owner) and what they answer goes back into that transcript, to
+    that conversation's model — so it adds no flow of data to any other
+    session or model. That is why it needs no org stamps: a notebook page
+    has them because other sessions read it (D231); a draft is
+    read by none.
+  - Rejected: generic session files with write, edit and read tools (more
+    tools, and JSON edited as text — the edit a model gets wrong); a
+    "repeat the last dry run" handle only (no way to change a part — and
+    changing a part is the iteration); keeping drafts on disk beside the
+    conversation (a walk, a second store to secure); showing the person the
+    draft (they review xbind's description, never the agent's own copy).
+- **D380 — A model the workspace agent names is preselected on the start's approval** (2026-12-19).
+  The owner: "when tile agent proposes a model, eg Sonnet, xbin proposal
+  still defaults to opus, in the list it just says that agent suggested
+  sonnet, but that's a manual change for me, plans should use whichever
+  model is suggested by the workspace agent by default if a suggestion is
+  made". D250 ranked the agent's suggestion below the person's remembered
+  and preferred choices for every field; this reverses that order for the
+  MODEL only.
+  - **The model's order** (`startPick`): the person's pick on the approval
+    > the model the start names, where it can be picked for the coding
+    agent that ends up selected — named with it or with none, and IN its
+    list where xbind knows the list (the connector's, `modelsKnown`),
+    anything where it doesn't, as before — > this tile's remembered model
+    > the person's preference > the default. `from.model` says `agent`; a
+    suggestion that is the person's own model too says theirs. Their own
+    model stays in the list, its `from` theirs — now also on a connector's
+    model — one pick away.
+  - **Not taken, and said.** A suggestion outside a known list, or named
+    with another coding agent than the one selected, leaves today's result;
+    the preview carries xbind's line (`modelNotTaken`: "Your agent
+    suggested sonnet, which isn't offered for Codex here." / "… with Claude
+    Code, not Codex."), drawn beside the model on the web and in the app,
+    among a plan line's effects, and keeping a start off the one-click row
+    (the sheet's to show).
+  - **One path.** A single start and a plan's `agent.start` line resolve by
+    the same `startPick`; the agent template now passes a plan line's
+    `model` on (it dropped it before, so no plan ever named one).
+  - **What stays.** The coding agent and the mode keep D250's order (the
+    person's choices first); a suggested bypass mode is never preselected
+    (D251); the person's pick wins over everything; nothing is granted,
+    started or remembered by a preselection — "Remember for this tile"
+    keeps only what the person changed (D250 review M1), so a suggested
+    model left as preselected is never kept, ticked or not; the agent still
+    names a model only when its person named one (the tools say so).
+  - **Switching coding agent on the sheet.** Each harness of `choices`
+    carries the model the chain preselects for it and where from (`model`,
+    `modelFrom`, as `defaultMode` is its mode): a sheet that switches to the
+    coding agent the suggestion was named with (or any, named with none)
+    selects the suggested model there, not its default — else it is again a
+    manual change. The clients read xbind's value, never the chain; an older
+    xbind sends none and its sheet resets to the default. What came with a
+    switched-to harness (its `model`, or its default) is not the person's
+    to have remembered.
+  - **A model is a model id** (the coordinator's review). The model is the
+    agent's text, and since this decision the preselected value one click
+    sends and the subject of a sentence in xbind's voice. A start's
+    `model`/`options.model` must be a `sdk/acp` `ValidConnectorModel` id
+    (1–200 of letters, digits and . _ : / @ + ~ = , -: what model ids are
+    made of, nothing a configuration format gives a meaning to) —
+    checked in `startScopeRefusal`, which the filing, its dry run, the open,
+    the ticket's redeem, a resume and a plan's planned-tile line all pass,
+    and in `previewStart`; refused with words that never repeat it. A stored
+    choice that isn't one (the store takes any text up to its length) is
+    never listed, preselected or said. How a start's model reaches each
+    coding agent — every one in the registry is an ACP agent, and the model
+    is the ACP config option `model`, set with `session/set_config_option`
+    after the session is up and the CLI loaded its own configuration (a
+    strict start sets nothing but a model or a thinking level; a session the
+    connector serves takes only the connector's models, `AllowsOption`):
+    - xbin Agent: that option, over ACP; the connector's models reach it as
+      `XBIN_LLM_MODEL`/`XBIN_LLM_MODELS` (validated ids).
+    - Claude Code (claude-agent-acp): that option; the connector's default
+      is rendered into `ANTHROPIC_MODEL` and its kin, from validated ids.
+    - Codex (codex-acp): that option; the connector's default model is
+      rendered into its `CODEX_CONFIG` override, from a validated id.
+    - Gemini CLI (`gemini --acp`): that option only (no connector).
+    - OpenCode (`opencode acp`): that option; the connector's models are
+      rendered into its inline config as `xbin/<id>`, from validated ids
+      (braces there would be `{env:…}`/`{file:…}` substitutions).
+    - the scripted agent (tests): that option.
+    No coding agent gets a start's chosen model rendered into a
+    configuration file or an argument; the check is still at the door,
+    since the same text is drawn on the sheet and said in xbind's words.
+  - **Open.** Whether a suggested coding agent should lead too: the owner
+    asked about the model. It would take the same switch for the harness
+    in `startPick`, its own not-taken line, and a look at `unaskedStart`
+    and the sign-in each coding agent brings.
+  - Rejected: preselecting a suggestion a known list lacks (the start
+    would fail, or run something else); saying the suggestion's source
+    when it equals the person's own model (theirs is the truer word);
+    remembering a preselected suggestion when Remember is ticked (D250
+    review M1 stands).
 
 - **D381 — What waits is shown from the moment it is filed; it opens when the agent's turn ends** (2026-12-19).
   The owner: "orange 'Waiting for your approval' appears as soon as the

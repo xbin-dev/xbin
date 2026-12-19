@@ -86,9 +86,22 @@ func newAgentRig(t *testing.T) *agentRig {
 }
 
 // endAll ends every session the rig's manager still has and waits for
-// each agent's teardown, and for its stderr's reader to end with it
-// (agentstart.go readStderr).
+// each agent's teardown, for its stderr's reader to end with it
+// (agentstart.go readStderr), and for every sub-agent's watcher to end
+// with its child (followChild) and every snapshotter's worker with its
+// session: one still on its last pass read the package's subIdleEnd (or
+// diffTimeout) while the next test set it.
 func (r *agentRig) endAll(t *testing.T) {
+	defer func() {
+		deadline := time.Now().Add(10 * time.Second)
+		for r.m.subWatchers.Load() != 0 {
+			if time.Now().After(deadline) {
+				t.Errorf("%d sub-agent watcher(s) outlived their sessions", r.m.subWatchers.Load())
+				return
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+	}()
 	for _, s := range r.m.sorted() {
 		var gone chan struct{}
 		if s.agent != nil {
@@ -107,6 +120,13 @@ func (r *agentRig) endAll(t *testing.T) {
 		case <-s.agent.exit.drained:
 		case <-time.After(10 * time.Second):
 			t.Errorf("session %s: its stderr's reader outlived it", s.ID)
+		}
+		if sn := s.agent.snap; sn != nil { // its snapshotter's worker, on the jobs left when it closed, reads diffTimeout
+			select {
+			case <-sn.stopped:
+			case <-time.After(10 * time.Second):
+				t.Errorf("session %s: its snapshotter outlived it", s.ID)
+			}
 		}
 	}
 }

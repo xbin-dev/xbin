@@ -559,7 +559,7 @@ func TestLocalSessionsAndLiveOutput(t *testing.T) {
 		}
 		live[toolCallOf(ctx)] += chunk
 	}
-	t.Cleanup(func() { localSessionDirs, localOutputHook = nil, nil })
+	t.Cleanup(func() { drainEngine(t, ag.eng); localSessionDirs, localOutputHook = nil, nil }) // (its engine reads them: ended first)
 	in := func(s string) context.Context { return context.WithValue(context.Background(), sessDirsKey{}, s) }
 	run := func(s, id, name string, args map[string]any) string {
 		t.Helper()

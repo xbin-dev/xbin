@@ -27,8 +27,11 @@
 // ordinary Start), never a warning; OpenCode the same; continuing is one
 // plain approval (Send), and a continue or a message is sent from its row
 // in the batch — chips, the first lines, Show all, Send; a plan's start
-// line is an ordinary line, ticked. Screenshots: out/approvals-*.png and
-// out/auto-*.png. Needs HARNESS_ISOLATE=1, make sealed.
+// line is an ordinary line, ticked. D380: a model the agent names is
+// preselected over the person's preferred one, said so under the picker,
+// theirs labelled in the list; Start sends it, nothing remembered.
+// Screenshots: out/approvals-*.png, out/auto-*.png and
+// out/suggested-model-sheet.png. Needs HARNESS_ISOLATE=1, make sealed.
 'use strict';
 const path = require('path');
 const { fs, checker, log, shot, OUT, sleep } = require('../lib');
@@ -616,6 +619,66 @@ async function approvalsUx(browser) {
       check(!(await page.$(`${SHEET} [role="dialog"]`)), 'and the walk ends there, nothing more to review');
     }
     for (const r of (((await call('GET', '/delegate/requests')).data || {}).requests || []).filter((x) => x.state === 'pending')) await call('POST', `/delegate/requests/${r.id}/deny`, {});
+
+    // ---- a model the agent names is preselected over the person's own (D380) ----
+    // the person prefers one of the tile agent's models; their agent, asked for the other, names it: the sheet
+    // preselects it and says "suggested by your agent" under it, keeps theirs one pick away and labelled theirs, and
+    // Start sends it — remembering nothing of it
+    const fakeChoice = (((start.preview.session.choices || {}).harnesses) || []).find((h) => h.id === FAKE) || {};
+    const listed = (fakeChoice.models || []).map((m) => m.id).filter(Boolean);
+    const [PREF, SUG] = fakeChoice.modelsKnown ? listed : ['fake-default', 'fake-fast']; // (a list xbind knows: two of it)
+    check(!!PREF && !!SUG && PREF !== SUG, `two models of ${FAKE} to choose between (${JSON.stringify(fakeChoice.models)}, known: ${!!fakeChoice.modelsKnown})`);
+    const setPref = await call('PUT', '/agent/prefs', { harnesses: { [FAKE]: { model: PREF } } });
+    check(setPref.status === 200, `the person prefers ${PREF} for ${FAKE} (${setPref.status} ${setPref.text.slice(0, 120)})`);
+    const BRIEF3 = { tile: TILE, goal: 'Add a move counter to the game.', done_when: 'The page shows how many moves were made.', leave_alone: 'Other tiles.', check_by: 'Play three moves.' };
+    await R.say(pf3, ws('brief a move counter', [j('tile_agent_brief', BRIEF3)]), 120000);
+    const brief3 = ((await cards()).briefs || []).find((b) => b.tile === TILE && b.goal === BRIEF3.goal);
+    check(!!brief3, `a brief for the move counter (${brief3 && brief3.id})`);
+    const t7 = await R.say(pf3, ws(`start it on ${SUG}`, [j('tile_agent_start', { brief: brief3 && brief3.id, model: SUG, new: true, reason: 'a separate piece of work' })]), 120000);
+    log(`approvalsUx: the start that names ${SUG}: ${t7.slice(0, 300)}`);
+    const third = await until(async () => (((await call('GET', '/delegate/requests')).data || {}).requests || []).find((r) => r.state === 'pending' && r.kind === 'session'), 60000);
+    const ts = (third && third.preview && third.preview.session) || {};
+    check(ts.model === SUG && (ts.from || {}).model === 'agent' && !ts.continue && !ts.modelNotTaken, `xbind preselects the model the agent named over the person's preference (${JSON.stringify({ model: ts.model, from: ts.from, continue: !!ts.continue })})`);
+    if (third) {
+      await page.goto(`${X.url}/xbin/agent`);
+      const pf4 = await R.agentFrame(page);
+      await until(async () => (await pf4.$$('.wsc-brief [data-marker="approval"]')).length >= 1, 60000);
+      // the brief's card says what the approval preselects: the model the start named, not the person's
+      const cardText = async () => pf4.evaluate(() => { const b = [...document.querySelectorAll('.wsc-brief')].pop(); return b ? b.innerText.replace(/\s+/g, ' ') : ''; });
+      const card = await until(async () => { const tx = await cardText(); return tx.includes(`model ${SUG}`) ? tx : null; }, 20000) || await cardText();
+      check(card.includes(`model ${SUG}`) && !card.includes(`model ${PREF}`), `the brief's card runs on the model the start named (${(card.match(/Runs on.{0,120}/) || [card.slice(0, 160)])[0]})`);
+      await pf4.locator('.wsc-brief [data-marker="approval"]').last().click();
+      await page.waitForSelector(`${SHEET} [data-select="model"]`, { timeout: 20000 });
+      const model = await page.$eval(`${SHEET} [data-select="model"]`, (e) => ({ value: e.value, options: [...e.options].map((o) => o.textContent.trim()) }));
+      const fromModel = await page.$eval(`${SHEET} [data-from="model"]`, (e) => e.textContent.trim()).catch(() => '');
+      check(model.value === SUG && fromModel === 'suggested by your agent', `the sheet: ${SUG} selected, "suggested by your agent" under it (${JSON.stringify(model.value)}, ${JSON.stringify(fromModel)})`);
+      check(model.options.includes(`${PREF} (your preference)`), `their own model one pick away, labelled theirs (${JSON.stringify(model.options)})`);
+      check(await page.$eval(`${SHEET} [data-remember]`, (e) => !e.checked).catch(() => false), 'Remember for this tile unticked: the agent\'s model isn\'t the person\'s to keep');
+      check(!(await page.$(`${SHEET} [data-not-taken]`)), 'nothing said as not taken');
+      await page.$eval(`${SHEET} [data-select="model"]`, (e) => e.scrollIntoView({ block: 'center' }));
+      await shot(page, 'suggested-model-sheet', { fullPage: false });
+      // the person tries another coding agent and comes back: the agent's model is selected again, said so — not
+      // that coding agent's default (xbind's model for each coding agent)
+      const other = (await page.$$eval(`${SHEET} [data-select="harness"] option`, (os) => os.map((o) => o.value))).find((v) => v && v !== FAKE);
+      if (other) {
+        await page.selectOption(`${SHEET} [data-select="harness"]`, other);
+        await sleep(300);
+        await page.selectOption(`${SHEET} [data-select="harness"]`, FAKE);
+        await sleep(300);
+      }
+      const back = await page.$eval(`${SHEET} [data-select="model"]`, (e) => e.value);
+      const backFrom = await page.$eval(`${SHEET} [data-from="model"]`, (e) => e.textContent.trim()).catch(() => '');
+      check(!!other && back === SUG && backFrom === 'suggested by your agent', `switched to ${other} and back: ${SUG} selected again, "suggested by your agent" (${JSON.stringify(back)}, ${JSON.stringify(backFrom)})`);
+      await sleep(800); // armed
+      await page.click(`${SHEET} button[data-allow]`);
+      const used3 = await until(async () => { const r = (await call('GET', `/delegate/requests/${third.id}`)).data; return r && ['used', 'failed'].includes(r.state) ? r : null; }, 120000);
+      // (the switch ticked Remember itself: what it keeps is what the person changed — nothing, here)
+      check(used3 && used3.state === 'used' && used3.chosen && used3.chosen.provider === FAKE && used3.chosen.model === SUG, `Start sent ${SUG} (${JSON.stringify(used3 && { state: used3.state, chosen: used3.chosen })})`);
+      const after = ((await call('GET', '/agent/prefs')).data || {});
+      const kept = ((after.agentSessions || {}).tiles || {})[TILE] || {};
+      check(!kept.model && (((after.harnesses || {})[FAKE]) || {}).model === PREF, `nothing of the agent's model kept: the tile's choice ${JSON.stringify(kept)}, the preference still ${PREF}`);
+      if (await page.$(`${SHEET} [role="dialog"]`)) await page.keyboard.press('Escape');
+    }
   } finally {
     for (const c of contexts) await c.close().catch(() => {});
     await X.stop();

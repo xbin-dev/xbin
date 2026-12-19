@@ -59,6 +59,73 @@ test('a mode that acts without asking: the chip and the plain line, the ordinary
   noDot([v, w], 'the start\'s view');
 });
 
+test('a model the agent named, preselected over the person\'s own (D380): said so, theirs one pick away and labelled theirs; Start sends it, nothing ticked to keep', () => {
+  const claude = { id: 'claude', name: 'Claude Code', defaultMode: 'auto', modelsKnown: false,
+    modes: [{ id: 'default', name: 'Manual', asks: true }, { id: 'auto', name: 'Auto', asks: false }], models: [{ id: '' }, { id: 'haiku', from: 'tile' }, { id: 'opus', from: 'preference' }, { id: 'sonnet', from: 'agent' }] };
+  const req = start({ provider: 'claude', providerName: 'Claude Code', mode: 'auto', model: 'sonnet', choices: { harnesses: [claude, ...harnesses] },
+    from: { harness: 'preference', model: 'agent', mode: 'default' }, suggested: { harness: 'claude', model: 'sonnet' } });
+  const pick = S.pickOf(req);
+  assert.deepEqual([pick.harness, pick.model, pick.remember], ['claude', 'sonnet', false], 'xbind\'s preselection, Remember unticked');
+  const m = S.startView(req, pick).pickers[1];
+  assert.deepEqual([m.id, m.value, m.from, m.warn], ['model', 'sonnet', 'suggested by your agent', '']);
+  assert.deepEqual(m.options.map((o) => o.label), ['its default', 'haiku (remembered for this tile)', 'opus (your preference)', 'sonnet'], 'the person\'s own, labelled theirs; the picked one\'s source is under the picker');
+  assert.deepEqual(S.sheetBody(req, pick, 'Goal: tic tac toe'), { grant: 'once', knows: ['continue', 'seen-text'], seen: { signInId: '', net: '', textLen: 17 }, harness: 'claude', model: 'sonnet', mode: 'auto' },
+    'Start sends the agent\'s model, and nothing to remember');
+  // one pick back to their own: theirs now, offered to keep
+  const mine = S.choose(pick, req, 'model', 'opus');
+  const v = S.startView(req, mine);
+  assert.deepEqual([v.pickers[1].value, v.pickers[1].from, mine.remember], ['opus', 'your pick', true]);
+  assert.deepEqual(v.pickers[1].options.map((o) => o.label), ['its default', 'haiku (remembered for this tile)', 'opus', 'sonnet (suggested by your agent)']);
+  assert.equal(S.pickBody(req, mine).model, 'opus');
+  noDot([m, v], 'the model picker');
+});
+
+test('a model the agent suggested that xbin couldn\'t take: xbind\'s line beside the model, while its coding agent is the one picked (D380)', () => {
+  const line = "Your agent suggested sonnet, which isn't offered for Codex here.";
+  const req = start({ suggested: { model: 'sonnet' }, modelNotTaken: line, from: { harness: 'preference', model: 'default', mode: 'default' } });
+  let pick = S.pickOf(req);
+  let m = S.startView(req, pick).pickers[1];
+  assert.deepEqual([m.value, m.from, m.warn], ['', 'the default', line], 'today\'s result, and why');
+  pick = S.choose(pick, req, 'model', 'xbin/big');
+  assert.equal(S.startView(req, pick).pickers[1].warn, line, 'still so after a pick of their own');
+  pick = S.choose(pick, req, 'harness', 'gemini');
+  m = S.startView(req, pick).pickers[1];
+  assert.deepEqual([m.warn, m.options.map((o) => o.label)], ['', ['its default', 'm-agent (suggested by your agent)']], 'said of Codex only');
+  const other = start({ suggested: { harness: 'gemini', model: 'm-agent' }, modelNotTaken: 'Your agent suggested m-agent with Gemini CLI, not Codex.' });
+  assert.equal(S.startView(other, S.pickOf(other)).pickers[1].warn, 'Your agent suggested m-agent with Gemini CLI, not Codex.');
+  noDot(m, 'the model picker');
+});
+
+test('switching to the coding agent the agent named its model with: xbind\'s model for it selected, said whose; an older xbind\'s: its default (D380)', () => {
+  const gemini = { ...harnesses[1], models: [{ id: '' }, { id: 'm-pref', from: 'preference' }, { id: 'm-agent', from: 'agent' }], model: 'm-agent', modelFrom: 'agent' };
+  const req = start({ choices: { harnesses: [{ ...harnesses[0], model: '', modelFrom: 'default' }, gemini] }, suggested: { harness: 'gemini', model: 'm-agent' },
+    modelNotTaken: 'Your agent suggested m-agent with Gemini CLI, not Codex.' });
+  let pick = S.choose(S.pickOf(req), req, 'harness', 'gemini');
+  assert.deepEqual([pick.model, pick.mode, pick.defaulted, pick.modelFrom], ['m-agent', 'default', ['mode'], 'agent']);
+  let v = S.startView(req, pick);
+  assert.deepEqual(v.pickers.map((x) => x.from), ['your pick', 'suggested by your agent', 'the default']);
+  assert.deepEqual([v.pickers[1].value, v.pickers[1].warn, v.pickers[1].options.map((o) => o.label)], ['m-agent', '', ['its default', 'm-pref (your preference)', 'm-agent']]);
+  assert.equal(S.pickBody(req, pick).model, 'm-agent', 'Start sends it (xbind keeps none of it: it came with the coding agent)');
+  // their own model there, one pick away: theirs
+  pick = S.choose(pick, req, 'model', 'm-pref');
+  assert.deepEqual([S.startView(req, pick).pickers[1].from, pick.model], ['your pick', 'm-pref']);
+  // back to Codex: what xbind preselects for it — its default, here
+  pick = S.choose(pick, req, 'harness', 'codex');
+  assert.deepEqual([pick.model, S.startView(req, pick).pickers[1].from, S.startView(req, pick).pickers[1].warn], ['', 'the default', 'Your agent suggested m-agent with Gemini CLI, not Codex.']);
+  // their preference for the coding agent switched to
+  const pref = start({ choices: { harnesses: [harnesses[0], { ...gemini, model: 'm-pref', modelFrom: 'preference' }] } });
+  assert.equal(S.startView(pref, S.choose(S.pickOf(pref), pref, 'harness', 'gemini')).pickers[1].from, 'your preference');
+  // a new session instead of a continue: xbind's preselection again, nothing of the switch left
+  const cont = start({ choices: { harnesses: [harnesses[0], gemini] }, continue: { session: 'ts-1', provider: 'gemini', providerName: 'Gemini CLI', mode: 'default', asks: true } });
+  const fresh = S.contChoice(S.choose(S.contChoice(S.pickOf(cont), cont, false), cont, 'harness', 'gemini'), cont, false);
+  assert.deepEqual([fresh.harness, fresh.model, fresh.defaulted, fresh.modelFrom], ['codex', '', [], '']);
+  // an xbind before these fields: the coding agent's default, as before
+  const old = start();
+  pick = S.choose(S.pickOf(old), old, 'harness', 'gemini');
+  assert.deepEqual([pick.model, pick.modelFrom, S.startView(old, pick).pickers[1].from], ['', '', 'the default']);
+  noDot(v, 'the switched pickers');
+});
+
 test('picking another coding agent: its own default mode, its models, ITS sign-in offer; models xbin knows said so', () => {
   const req = start();
   const pick = S.choose(S.pickOf(req), req, 'harness', 'gemini');

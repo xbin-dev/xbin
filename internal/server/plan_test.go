@@ -99,6 +99,36 @@ func TestPlanStartsATileAgent(t *testing.T) {
 	if it := cs.Items[0]; len(it.Warnings) != 0 || !strings.Contains(it.Line, `"default", which asks before it edits or runs anything`) {
 		t.Fatalf("a start the agent suggested its asking mode for: %+v", it)
 	}
+	// a model the line names is the line's, over the person's preference, where it can be picked (D380) — the same
+	// chain as a single start's; one named with another coding agent than the one that runs is said, not taken
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"claude":{"model":"opus"}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	modelOf := func(it delegation.ChangeItem) (model, from string) {
+		var st struct {
+			Model string
+			From  map[string]string
+		}
+		_ = json.Unmarshal(it.Start, &st)
+		return st.Model, st.From["model"]
+	}
+	_, cs, _ = plan(`[{"kind":"agent.start","args":{"tile":"apps/x","brief":"go","harness":"claude","model":"sonnet"}}]`)
+	if m, from := modelOf(cs.Items[0]); m != "sonnet" || from != "agent" {
+		t.Fatalf("a line that names a model, over the person's preference: %s from %s (%+v)", m, from, cs.Items[0])
+	}
+	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "codex"}, 1); err != nil {
+		t.Fatal(err)
+	}
+	_, cs, _ = plan(`[{"kind":"agent.start","args":{"tile":"apps/x","brief":"go","harness":"claude","model":"sonnet"}}]`)
+	if it := cs.Items[0]; !strings.Contains(it.Line, "Codex") || !strings.Contains(strings.Join(it.Effects, " "), "Your agent suggested sonnet with Claude Code, not Codex.") {
+		t.Fatalf("a line whose model was named with another coding agent than the one that runs: %+v", it)
+	}
+	if m, from := modelOf(cs.Items[0]); m != "" || from != "default" {
+		t.Fatalf("…runs Codex's own model: %s from %s", m, from)
+	}
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"claude":null},"agentSessions":{"tiles":{"apps/x":null}}}`)); err != nil {
+		t.Fatal(err)
+	}
 	// …and a mode remembered for the tile is the line's (D251), an ordinary line
 	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "claude", Mode: "acceptEdits"}, 1); err != nil {
 		t.Fatal(err)

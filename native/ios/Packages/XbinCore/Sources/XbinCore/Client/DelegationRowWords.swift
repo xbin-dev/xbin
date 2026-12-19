@@ -191,7 +191,7 @@ public enum RowWords {
         let t = StartWords.truthy
         let pick = StartWords.pickOf(r)
         let tick = StartWords.signinTick(r, pick: pick, takes: takes)
-        guard !hs.isEmpty, !t(s["continue"]), !t(s["resume"]), !t(s["modeNotTaken"]), !t(s["resumeModeNotTaken"]), !t(s["vm"]), !t(s["gpu"]),
+        guard !hs.isEmpty, !t(s["continue"]), !t(s["resume"]), !t(s["modeNotTaken"]), !t(s["modelNotTaken"]), !t(s["resumeModeNotTaken"]), !t(s["vm"]), !t(s["gpu"]),
               homeQuestion(r) == nil, !StartWords.signinDecision(r, pick: pick, takes: takes) || tick else { return nil }
         guard let h = hs.first(where: { $0["id"]?.stringValue == pick.harness }),
               let mode = (h["modes"]?.arrayValue ?? []).first(where: { $0["id"]?.stringValue == pick.mode }), !t(mode["explicit"]) else { return nil }

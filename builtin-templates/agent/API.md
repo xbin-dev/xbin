@@ -4422,7 +4422,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `GET /ws/sessions/{id}/cards` | `{requests: [{id, kind: call\|session\|template\|changeset\|web\|mcp\|message\|end, ref, callId?, tile, title, method, path, brief, state, outcome, createdMs, decidedMs, expiresMs?, grant?, grantUntilMs?, by?, via?, resultStatus?, result?, replaces?, replacedBy?, dismissedMs?}], agents: [{id, session, tile, harness, mode, asks, brief?, request?, callId?, status, waits, waiting, last, turn, held, startedMs, updatedMs, endedBy?, endedMs?, failures?: [{id, agent, turn, atMs, error, msgId?, resolvedMs?, resolvedBy?, preset?}]}], briefs: [{id, callId?, tile, goal, doneWhen, leaveAlone, checkBy, state, edited}], plan: [{text, kind: reads\|asks, state}], refusals: [{id, callId, tool, kind, reason, tile, createdMs}], ask?}` — the fields are described under "In fields" below. `ref` is xbind's request id: what its approval chrome is opened with. `session` is xbind's session id: what `open({session})` takes. A run event for the session says the cards changed |
 | `POST /ws/sessions/{id}/requests/{rid}/dismiss` | the person's **Dismiss** on a decided request's card that kept a failure mark (a plan with a line not applied) → `{id, dismissedMs}`: its `dismissedMs` from then on, on every device. Once — a second dismiss keeps the first time. `409` with words for a request that still waits for the person (`pending`, `proposed`, `retry`: it is denied, or withdrawn by the agent, not dismissed) or is still carried out (`approved`, `running`, `applying`); `404` for another session's or no such request. The time is this backend's alone: the model is told nothing, and xbind's request and change set stay as they were. A run event for the session says the cards changed |
 | `PUT /ws/sessions/{id}/briefs/{bid}` | `{goal?, doneWhen?, leaveAlone?, checkBy?, harness?}`: the person's edit of the brief's text. A request already filed for the old brief is filed again as its replacement (xbind's `replaces`, D265: the old one withdrawn in the same step, never both waiting), on the same row. `harness` (a coding agent among what the tile allows; 409 otherwise, `""` xbind's default again) is kept for an older page: the page no longer offers it — the person picks the coding agent, model and mode on xbin's approval (D250), and a pick is never an edit (`edited` is the text's alone) |
-| `GET /ws/sessions/{id}/briefs/{bid}/start-defaults` | what the brief's start would run on, from xbind: `{defaults, picked, harness, harnessName, mode, asks, model, from, chips, line}` — what xbin's approval would preselect and where each part came from (`from`, xbind's start-defaults `chosen`), each fact a chip of its own (`chips: [{text, kind: harness\|model\|mode\|signin, tone?}]`), and `line` them joined with commas for a view that draws text ("Claude Code, asks before acting") |
+| `GET /ws/sessions/{id}/briefs/{bid}/start-defaults` | what the brief's start would run on, from xbind: `{defaults, picked, harness, harnessName, mode, asks, model, from, chips, line}` — what xbin's approval would preselect and where each part came from (`from`, xbind's start-defaults `chosen`; while the brief's start that names a model waits, its model and `from.model` are that request's, as xbind reads it — D380), each fact a chip of its own (`chips: [{text, kind: harness\|model\|mode\|signin, tone?}]`), and `line` them joined with commas for a view that draws text ("Claude Code, asks before acting") |
 | `POST /ws/sessions/{id}/briefs/{bid}/start` | "Review and start…" → `{request, id}` (the request to review; filed now when the agent hadn't asked), or `{started, id, outcome}` where the person's preferences let tile agents start without xbind asking — there the click is the confirmation. Which one is xbind's dry run of the start at the click, not when the agent asked: a start that needs an approval now (the preference changed, or the call itself is refused `needs-approval`) is filed, and answered as `{request, id}` |
 | `GET /ws/needs` | `{items, count}`: what waits for the person because of the agent, oldest first per session — `approval` and `changeset` (with `request`), `tile-agent` (with `tileSession`, `text`; `signin: true` when it waits for its person's sign-in), `question` (the agent's own `ask_user`: `text`, and `ask` — its kind —, `choices`, `callId`, and for a redirect `tile`) |
 | `GET /ws/empty?session=` | the empty state, computed from xbind's map without a model call: `{heading, line, can[], cant[], connected, notConnected, summary, placeholder, hint, startersTitle, starters: [{kind: Ask\|Fix\|Change\|New, text, tile?, blank?}], off?}`. A starter fills the composer; a tile that reports a failure becomes a Fix. Nothing in `cant` is a thing the agent can get done another way: a tile's code is in `can` ("by briefing that tile's own agent"); the web and MCP tools are in `can` when the session's reach has them, in `cant` with who can turn them on when it doesn't. `off` is the agent's switch when xbind says it can't act (`paused`, `workspace-off`, `held`, `no-agent` — an admin too has no agent unless one was given them): `line` then says which, who changes it and where, and `can` and `starters` are empty |
@@ -4448,7 +4448,9 @@ whose history calls it, for one release), `tile_agent_cancel`,
 `tile_agents`; `research`,
 `research_tiles` (one question over a list of tiles, each its own research
 subagent, the answers per tile in one result; below); `tile_create`;
-`plan_propose`; `admin_propose`, `admin_changes` (the change sets and
+`plan_propose` (each plan it is sent kept as a draft of the conversation,
+which `from` proposes, D379), `plan_draft` (a draft read back, or changed
+and described again); `admin_propose`, `admin_changes` (the change sets and
 plans this conversation proposed, never another session's); `preview`;
 `plan`; `notebook_search`,
 `notebook_read`, `notebook_write`, `notebook_edit`, `notebook_archive`;
@@ -4635,7 +4637,9 @@ session to avoid an approval):
 - `tile_agent_start {brief | tile, harness?, model?, mode?, new?, reason?}`
   — `harness`, `model` and `mode` only where the person named one: each is
   a suggestion they see on xbin's approval ("suggested by your agent"),
-  where they pick what runs; a suggested bypass mode is never picked for
+  where they pick what runs — the model preselected ahead of their own
+  where the coding agent selected offers it (D380), the coding agent and
+  mode below their choices; a suggested bypass mode is never picked for
   them. The tool reads xbind's `chosen` (start-defaults)
   first and says it. Where this conversation has an idle session on the
   tile the start continues it (xbind's `continue`; the person may start a
@@ -4677,8 +4681,9 @@ session to avoid an approval):
 `apps/<slug>`; later lines may use the name or the path), `agent.start`
 with a brief's fields (`{tile, goal, done_when, …}` or `{tile, template:
 "mcp-tool", tool}`; the brief is composed here and is the line's own
-argument, shown by xbin "exactly as sent"; `harness` and `mode` passed on
-only where the person named them — suggestions the line shows, D251),
+argument, shown by xbin "exactly as sent"; `harness`, `model` and `mode`
+passed on only where the person named them — suggestions the line shows,
+D251, its model run where offered, D380),
 `binding.set`, and
 `admin_propose`'s kinds — `access.set {tile, user, level}` among them, one
 person's own level on a tile (the tile as the map names it; of such a line

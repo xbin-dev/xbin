@@ -102,28 +102,33 @@ func TestWsRunsOnSaysXbinsPick(t *testing.T) {
 		return &wsChosenNow{Harness: id, From: map[string]string{"harness": from}}
 	}
 	for _, c := range []struct {
-		d      wsStartDefaults
-		picked string
-		want   string
+		d             wsStartDefaults
+		picked, named string
+		want          string
 	}{
-		{wsStartDefaults{Harness: "opencode", Harnesses: hs, Chosen: chosen("opencode", "default")}, "",
+		{wsStartDefaults{Harness: "opencode", Harnesses: hs, Chosen: chosen("opencode", "default")}, "", "",
 			"OpenCode (xbin's pick: the workspace's model serves it), acts without asking, on the workspace's model with no sign-in"},
-		{wsStartDefaults{Harness: "codex", Harnesses: hs, Chosen: chosen("codex", "default")}, "",
+		{wsStartDefaults{Harness: "codex", Harnesses: hs, Chosen: chosen("codex", "default")}, "", "",
 			"Codex (xbin's pick: one your person is signed in to), acts without asking, on your person's own sign-in"},
-		{wsStartDefaults{Harness: "gemini", Harnesses: hs, Chosen: chosen("gemini", "default")}, "",
+		{wsStartDefaults{Harness: "gemini", Harnesses: hs, Chosen: chosen("gemini", "default")}, "", "",
 			"Gemini CLI (xbin's pick: one your person is signed in to), acts without asking, on your person's saved sign-in if they approve the start with it (xbin's approval names it)"},
-		{wsStartDefaults{Harness: "opencode", Harnesses: hs, Chosen: chosen("codex", "tile")}, "",
+		{wsStartDefaults{Harness: "opencode", Harnesses: hs, Chosen: chosen("codex", "tile")}, "", "",
 			"Codex (your person's own choice for this tile), acts without asking, on your person's own sign-in"},
-		{wsStartDefaults{Harness: "opencode", Harnesses: hs, Chosen: chosen("opencode", "default")}, "codex",
+		{wsStartDefaults{Harness: "opencode", Harnesses: hs, Chosen: chosen("opencode", "default")}, "codex", "",
 			"Codex, acts without asking, on your person's own sign-in"},
+		// their own model, and a model the start names, which comes before it where offered (D380)
+		{wsStartDefaults{Harness: "codex", Harnesses: hs, Chosen: &wsChosenNow{Harness: "codex", Model: "gpt-5", From: map[string]string{"harness": "preference", "model": "preference"}}}, "", "",
+			"Codex (your person's preference), model gpt-5, acts without asking, on your person's own sign-in"},
+		{wsStartDefaults{Harness: "codex", Harnesses: hs, Chosen: &wsChosenNow{Harness: "codex", Model: "gpt-5", From: map[string]string{"harness": "preference", "model": "preference"}}}, "", "o3",
+			"Codex (your person's preference), model o3 as named, where offered, acts without asking, on your person's own sign-in"},
 	} {
-		if got := wsRunsOnOf(c.d, c.picked); got != c.want {
+		if got := wsRunsOnOf(c.d, c.picked, c.named); got != c.want {
 			t.Errorf("%s picked %q:\n got %s\nwant %s", c.d.Chosen.Harness, c.picked, got, c.want)
 		}
 	}
 	// the one they named needs a sign-in: said, with the ready ones pointed to
 	d := wsStartDefaults{Harness: "opencode", Harnesses: hs, Chosen: chosen("opencode", "default")}
-	if got := wsRunsOnOf(d, "claude"); !strings.Contains(got, "it would start signed out") || !strings.Contains(got, `another coding agent is ready ("Coding agents", under This session)`) {
+	if got := wsRunsOnOf(d, "claude", ""); !strings.Contains(got, "it would start signed out") || !strings.Contains(got, `another coding agent is ready ("Coding agents", under This session)`) {
 		t.Fatalf("a named one that needs a sign-in: %s", got)
 	}
 }
