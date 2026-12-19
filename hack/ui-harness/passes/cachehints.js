@@ -14,6 +14,20 @@
 //      decode to. With MEASURE_SLOW=1 it also times a cold and a
 //      second load at 1 Mbps (40 ms), compressed and — the browser made to
 //      ask for identity — not, and prints the four (a measurement: no check).
+// The first load starts cold, and says so: none of its document's modules is
+// a 304. It runs in a browser context of its own, signed in with the sign-in
+// context's cookies: its HTTP cache and its renderer's memory cache start
+// empty, and nothing the sign-in page still has out — what the shell imports
+// late (dynamic import(): its inbox chrome, the agent's and the first-run's
+// words…) — can reach them, whatever that is. (It used to clear the sign-in
+// context's cache: answers the page was still waiting for landed after the
+// clear — in the HTTP cache, or only in the renderer's memory cache, which
+// then revalidates past the HTTP cache: Chrome keeps nothing of a request the
+// renderer conditionalized itself — and a later load fetched the file whole.
+// 2026-12-19: the second load fetched inbox-client.js and inbox-model.js, both
+// asked for by the sign-in page 11 ms before the first load's navigation.)
+// CACHEHINTS_HOLD=1 forces that order: the sign-in page's two inbox modules
+// are held until the loads' context exists, then land in their page.
 // Step 2 needs the workspace's own shell served: run.sh's default xbind
 // overlays the source tree's (--dev-overlay), so there it SKIPs, said so,
 // and the fixture instance (HARNESS_NO_OVERLAY=1) runs it. Live reload of a
@@ -34,7 +48,10 @@ const kind = (u) => {
 // netlog(cdp): every response the page's target sees, until the next reset
 function netlog(cdp) {
   let rows = new Map();
-  const row = (id) => { if (!rows.has(id)) rows.set(id, { id, url: '', status: 0, cached: false, bytes: 0, decoded: 0, enc: '', done: false }); return rows.get(id); };
+  const row = (id) => { if (!rows.has(id)) rows.set(id, { id, url: '', status: 0, cached: false, bytes: 0, decoded: 0, enc: '', done: false, type: '', loader: '', inm: false }); return rows.get(id); };
+  // the document it belongs to (a load's own rows: its document's loaderId), and whether it went out conditional
+  cdp.on('Network.requestWillBeSent', (e) => { const r = row(e.requestId); r.url ||= e.request.url; r.type = e.type || ''; r.loader = e.loaderId || ''; });
+  cdp.on('Network.requestWillBeSentExtraInfo', (e) => { row(e.requestId).inm ||= Object.keys(e.headers || {}).some((k) => k.toLowerCase() === 'if-none-match'); });
   cdp.on('Network.responseReceived', (e) => {
     const r = row(e.requestId);
     r.url = e.response.url;
@@ -76,6 +93,49 @@ async function load(page, net) {
 // bytes on it. Blink's memory cache answers with neither (a font's
 // immutable URL on a reload), the disk cache says so.
 const fetched = (rows, k) => rows.filter((r) => kind(r.url) === k && !r.cached && (r.status ? r.status !== 304 : r.bytes > 0));
+const named = (r) => `${r.status} ${new globalThis.URL(r.url).pathname}${r.inm ? ' (asked with If-None-Match)' : ''}`;
+
+// kept: the modules of the load's own document (the first document the load
+// asked for; a module is asked for once a document) that were revalidated —
+// something of them kept from before it
+function kept(rows) {
+  const doc = rows.find((r) => r.type === 'Document')?.loader;
+  return { doc, kept: rows.filter((r) => r.loader === doc && kind(r.url) !== 'other' && /\.js$/.test(new globalThis.URL(r.url).pathname) && (r.status === 304 || r.inm)) };
+}
+
+// signIn: login() — with hold, its page's inbox-client.js and inbox-model.js
+// held (CDP Fetch at the request stage, which leaves the HTTP cache on) — →
+// {ctx, page, cdp, held}
+async function signIn(browser, hold) {
+  if (!hold) return { ...(await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 } })), held: [] };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(page);
+  await cdp.send('Network.enable');
+  const held = [];
+  cdp.on('Fetch.requestPaused', (e) => held.push({ id: e.requestId, net: e.networkId }));
+  await cdp.send('Fetch.enable', { patterns: ['inbox-client.js', 'inbox-model.js'].map((f) => ({ urlPattern: `*/vendor/${f}`, requestStage: 'Request' })) });
+  await page.goto(`${URL}/login`);
+  await page.fill('input[name=username]', 'admin');
+  await page.fill('input[name=password]', 'admin');
+  await Promise.all([page.waitForNavigation(), page.click('button')]);
+  for (let i = 0; i < 300 && held.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  if (held.length < 2) throw new Error(`CACHEHINTS_HOLD: the sign-in page asked for ${held.length} of its two inbox modules`);
+  return { ctx, page, cdp, held };
+}
+
+// release: the held requests go on and land in their page (their answers, or their failures)
+async function release(cdp, held) {
+  const ended = new Set();
+  const end = (e) => ended.add(e.requestId);
+  cdp.on('Network.loadingFinished', end);
+  cdp.on('Network.loadingFailed', end);
+  const live = [];
+  for (const h of held) if (await cdp.send('Fetch.continueRequest', { requestId: h.id }).then(() => true, () => false)) live.push(h.net); // their page gone: nothing to continue
+  await cdp.send('Fetch.disable');
+  for (let i = 0; i < 200 && live.some((id) => !ended.has(id)); i++) await new Promise((r) => setTimeout(r, 25));
+  log(`cacheHints: CACHEHINTS_HOLD: the sign-in page's two inbox modules let go — ${live.filter((id) => ended.has(id)).length} of ${live.length} landed in it`);
+}
 
 // measureSlow times the shell's start on a slow link: from the navigation to
 // <bx-shell> defined, cold and again, as the browser asks (gzip) and asking
@@ -104,13 +164,17 @@ async function measureSlow(page, cdp) {
 
 async function cacheHints(browser) {
   const { check, skip, done } = checker('cache-hints');
-  const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 } });
+  const signin = await signIn(browser, !!process.env.CACHEHINTS_HOLD);
+  // the loads' own context, signed in: it starts cold (above)
+  const ctx = await browser.newContext({ storageState: await signin.ctx.storageState(), viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => log('admin: PAGE ERROR', e.message));
+  page.on('console', (m) => { if (m.type() === 'error') log('admin: console.error', m.text().slice(0, 200)); });
   const cdp = await ctx.newCDPSession(page);
   await cdp.send('Network.enable');
   const net = netlog(cdp);
-
-  // signing in already opened the workspace: the first load starts cold
-  await cdp.send('Network.clearBrowserCache');
+  if (signin.held.length) await release(signin.cdp, signin.held);
+  await closeCtx(signin.ctx, signin.page);
   const first = await load(page, net);
   const second = await load(page, net);
   const a = sum(first), b = sum(second);
@@ -127,9 +191,11 @@ async function cacheHints(browser) {
   }
   check(first.some((r) => kind(r.url) === 'shell') && second.some((r) => kind(r.url) === 'shell'), `both loads asked for the shell's modules (${first.filter((r) => kind(r.url) === 'shell').length}, ${second.filter((r) => kind(r.url) === 'shell').length})`);
   check(fetched(first, 'shell').length === first.filter((r) => kind(r.url) === 'shell').length, 'the first load fetched every shell module (cold)');
+  const cold = kept(first);
+  check(cold.doc && cold.kept.length === 0, `the first load started cold: none of its document's /c/shell/ or /vendor/ modules revalidated (${cold.doc ? cold.kept.map(named).join(', ') || 'none' : 'its document not seen'})`);
   for (const k of ['shell', 'vendor']) {
     const got = fetched(second, k);
-    check(got.length === 0, `the second load fetched no ${k === 'shell' ? '/c/shell/' : '/vendor/'} body (${got.map((r) => `${r.status} ${new globalThis.URL(r.url).pathname}`).join(', ') || 'all 304 or cached'})`);
+    check(got.length === 0, `the second load fetched no ${k === 'shell' ? '/c/shell/' : '/vendor/'} body (${got.map(named).join(', ') || 'all 304 or cached'})`);
   }
   check(b.total < a.total, `the first load: ${said(a)}; the second: ${said(b)}`);
 
