@@ -13,8 +13,10 @@ import Foundation
 ///     is on screen; one whose words hold a hidden character starts
 ///     unticked, warned;
 ///   - Allow answers exactly the ticked and armed lines with the sheet's own
-///     once; Deny what was on screen 600 ms; a late arrival is marked new
-///     and re-arms;
+///     once; Deny what was on screen 600 ms; a late arrival — one that
+///     joined once the group had been on screen `armMs`, when its first
+///     lines could be answered (the tail of the burst it came with, drawn
+///     a frame later, is not) — is marked new and re-arms;
 ///   - "Always, this exact action" for the same call twice or more, "Always,
 ///     every change to ‹tile›" for a tile twice or more (through the sheet's
 ///     second step), each sent as the approval of the first line it covers
@@ -133,7 +135,7 @@ public enum DelegationGroup {
             due(from)
             let held = !l.hold.isEmpty
             rows.append(Row(line: l, ticked: !held && (st.ticks[l.id] ?? l.caution.isEmpty), held: held, armed: now >= from,
-                            late: st.seen[l.id]! > (st.first ?? now)))
+                            late: st.seen[l.id]! >= (st.first ?? now) + arm))
         }
         let ticked = rows.filter(\.ticked)
         let key = ticked.map(\.id).joined(separator: ",")
