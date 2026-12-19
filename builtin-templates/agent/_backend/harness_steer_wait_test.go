@@ -51,7 +51,9 @@ func TestHarnessDetachedTurnWaitsOnAPerson(t *testing.T) {
 		t.Fatal("a detached turn was found quiet 1 ms after a person's answer, before the adapter's next event")
 	}
 	add(q)
-	if !s.detachedQuiet() {
+	// over: this look says so — or the engine's own pass, which looks too,
+	// already ended it
+	if !s.detachedQuiet() && s.isDetached() {
 		t.Fatal("quiet a whole period after the answer, the detached turn isn't over")
 	}
 }
