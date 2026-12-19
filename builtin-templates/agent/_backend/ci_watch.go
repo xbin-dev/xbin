@@ -316,7 +316,7 @@ func ciReadNow(ctx context.Context, d *DB, id int64) error {
 		if cur == nil || cur.EndedMs != 0 {
 			return nil
 		}
-		now := nowMs()
+		now := ciNowMs() // the refresher's clock: its passes compare fetched_ms with it
 		before := cur.Error + "|" + cur.Refusal
 		cur.FetchedMs = now
 		switch {
@@ -532,14 +532,36 @@ func ciRunDeleted(t *DB, id int64) error {
 
 // ciTimes is the refresher's clock: how often it looks, how long an event
 // for a watch keeps it from reading, the cadence after a push, when a gone
-// watch ends and when an ended one's row goes. Swapped whole (tests).
+// watch ends and when an ended one's row goes — and, set by a test, the
+// time and the ticks themselves (Now, After: nil is time.Now, time.After),
+// which the passes, a read's fetched_ms and an event's mark all go by.
+// Swapped whole (tests).
 type ciTimes struct {
 	Tick, EventHold  time.Duration
 	Cadence          []struct{ Until, Every time.Duration }
 	GoneFor, KeptFor time.Duration
+	Now              func() time.Time
+	After            func(time.Duration) <-chan time.Time
+}
+
+func (c *ciTimes) now() time.Time {
+	if c.Now != nil {
+		return c.Now()
+	}
+	return time.Now()
+}
+
+func (c *ciTimes) after(d time.Duration) <-chan time.Time {
+	if c.After != nil {
+		return c.After(d)
+	}
+	return time.After(d)
 }
 
 var ciClock atomic.Pointer[ciTimes]
+
+// ciNowMs is the refresher's now in unix ms.
+func ciNowMs() int64 { return ciClock.Load().now().UnixMilli() }
 
 func init() {
 	ciClock.Store(&ciTimes{Tick: 15 * time.Second, EventHold: 2 * time.Minute,
@@ -562,10 +584,11 @@ func ciLoop(ctx context.Context, e *Engine) {
 		return
 	}
 	for {
+		clk := ciClock.Load()
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(ciClock.Load().Tick):
+		case <-clk.after(clk.Tick):
 		}
 		ciPass(ctx, e.db)
 	}
@@ -578,7 +601,8 @@ func ciLoop(ctx context.Context, e *Engine) {
 // cadence came is read.
 func ciPass(ctx context.Context, d *DB) {
 	ciSettle(d)
-	now, clk := time.Now(), ciClock.Load()
+	clk := ciClock.Load()
+	now := clk.now()
 	for _, w := range d.ciWatchesWhere(`WHERE ended_ms=0 AND state=? AND updated_ms<?`, ciGone, now.Add(-clk.GoneFor).UnixMilli()) {
 		_ = d.Tx(func(t *DB) error { return ciEnd(t, w) })
 	}
