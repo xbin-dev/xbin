@@ -8,7 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
 	"github.com/xbin-dev/xbin/sdk/acp/acptest"
@@ -487,6 +490,107 @@ func TestHarnessTask(t *testing.T) {
 	text = fullText(fx.ag.db, run2)
 	if i, j := strings.Index(text, "# Project"), strings.Index(text, "fix the footer"); i < 0 || j < i {
 		t.Fatalf("a queued start's first prompt doesn't start with the brief: %s", clip(text, 600))
+	}
+}
+
+// The bind commits while a pass of the task's run is between reading its
+// inbox and asking the workspace gate (the seam holds it there): the gate
+// reads the workspace ready and lets the start through, and the coding
+// agent is told the brief, then the task — never the task alone, as the
+// copy of the start read before the bind had it.
+func TestHarnessStartBriefedPastAConcurrentBind(t *testing.T) {
+	var target atomic.Int64
+	held, bound := make(chan []*InboxRow, 1), make(chan struct{})
+	var holdOnce, freeOnce sync.Once
+	free := func() { freeOnce.Do(func() { close(bound) }) }
+	old := passInboxRead
+	passInboxRead = func(run *Run, rows []*InboxRow) {
+		if id := target.Load(); id == 0 || run.ID != id {
+			return
+		}
+		holdOnce.Do(func() { held <- rows; <-bound })
+	}
+	t.Cleanup(func() { passInboxRead = old }) // registered first: runs after the engine stops
+	fx := newProjFix(t)
+	t.Cleanup(free) // before the fixture's own end: a held pass never outlives the test
+	fx.m.Caps = []string{"exec", "files", "tar"}
+	argv := acptest.Command()
+	fx.m.Harnesses = []fsbHarness{{ID: "fake", Title: "Fake agent (tests)", Argv: argv, Login: argv[0] + " acptest login"}}
+	forgetHarnessProbes()
+	t.Cleanup(func() { settleHarnesses(fx.ag.eng) })
+	script, release := holdSetup(fx) // the workspace stays preparing until the test says so
+	p := fx.newProject(t, asAlice, map[string]any{"repos": []map[string]any{{"repo": "acme/web", "setup": script}}})
+	_, runID := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "fix the header", "agent": map[string]any{"provider": "fake"}})
+	waitStatus(t, fx.ag.db, runID, statusSleep) // parked by the gate, the start in its inbox
+	target.Store(runID)
+	fx.ag.eng.Poke(runID)
+	var rows []*InboxRow
+	select {
+	case rows = <-held:
+	case <-time.After(30 * time.Second):
+		t.Fatal("no pass of the task's run reached the seam")
+	}
+	if len(rows) != 1 || rows[0].ClientID != startClientID(p.ID, 1) || rows[0].Body.Text != "fix the header" {
+		var got []string
+		for _, r := range rows {
+			got = append(got, fmt.Sprintf("%s %q %q", r.Kind, r.ClientID, r.Body.Text))
+		}
+		t.Fatalf("the held pass read the start as it was before the bind, alone: %v", got)
+	}
+	if err := os.WriteFile(release, nil, 0o644); err != nil { // the setup ends, and the bind follows
+		t.Fatal(err)
+	}
+	fx.waitWS(t, p.ID, 1, wsReady) // the bind committed: the workspace ready
+	free()
+	hwait(t, "the coding agent's first turn", func() bool {
+		return strings.Contains(fullText(fx.ag.db, runID), "echo: ") && turnOver(fx.ag, runID)() // its answer, then its rest
+	})
+	text := fullText(fx.ag.db, runID)
+	if i, j := strings.Index(text, "# Project"), strings.Index(text, "fix the header"); i < 0 || j < i {
+		t.Fatalf("the first prompt doesn't start with the brief: %s", clip(text, 600))
+	}
+}
+
+// A start the queue delivers while its task's workspace, bound already,
+// waits for a sign-in (the credentials lapsed while the start waited for a
+// slot): the sign-in gives the workspace back as ready, no bind runs again,
+// and the coding agent's first prompt still starts with the brief.
+func TestHarnessStartBriefedAfterASignin(t *testing.T) {
+	fx, run1 := harnessTaskFix(t, "fix the header", map[string]any{"maxTasks": 1})
+	hwait(t, "task 1's first turn", func() bool {
+		// its answer (the fake agent's echo of the prompt) first: written as
+		// the turn ends — the prompt is there from the turn's start, and a
+		// rest read just before that would pass
+		return strings.Contains(fullText(fx.ag.db, run1), "echo: ") && turnOver(fx.ag, run1)()
+	})
+	k1 := fx.ag.db.taskByRun(run1)
+	p, _ := fx.ag.db.getProject(k1.ProjectID)
+	if err := fx.ag.db.setStatus(run1, statusWaiting, 0, "which one?", ""); err != nil { // task 1 holds the one slot
+		t.Fatal(err)
+	}
+	_, run2 := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "fix the footer", "agent": map[string]any{"provider": "fake"}})
+	k2 := fx.waitWS(t, p.ID, 2, wsReady)
+	if startDelivered(fx, p.ID, 2) {
+		t.Fatal("task 2 started without a slot")
+	}
+	scmTaskWS(p, k2, "", wsSignin, "sign in to let this task push", wsReady) // its credentials lapse
+	if err := fx.ag.db.setStatus(run1, statusIdle, 0, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	hwait(t, "task 2's start, parked for the sign-in", func() bool {
+		r, _ := fx.ag.db.getRun(run2)
+		return startDelivered(fx, p.ID, 2) && r.Status == statusWaiting && parsePending(r.Pending).Kind == pendKindProject
+	})
+	scmCredsReady(p, k2, "") // signed in: the workspace is ready again
+	hwait(t, "task 2's first turn", func() bool {
+		return strings.Contains(fullText(fx.ag.db, run2), "echo: ") && turnOver(fx.ag, run2)()
+	})
+	if n := len(fx.ag.db.jobsWhere(`WHERE task_id=? AND kind=?`, k2.ID, pjBind)); n != 1 {
+		t.Fatalf("task 2's binds: %d", n)
+	}
+	text := fullText(fx.ag.db, run2)
+	if i, j := strings.Index(text, "# Project"), strings.Index(text, "fix the footer"); i < 0 || j < i {
+		t.Fatalf("the first prompt after the sign-in doesn't start with the brief: %s", clip(text, 600))
 	}
 }
 

@@ -200,13 +200,10 @@ func deliverTaskInput(t *DB, p *Project, k *ProjectTask, run *Run, in taskInput)
 	}
 	cid := ""
 	if in.Kind == "start" {
-		// a coding agent's start gets its brief once the workspace is ready:
-		// here when it is already (a start that waited for a slot), else at
-		// bind (jobBind rewrites the row by this client id)
+		// a coding agent's start keeps the task's words alone: its brief goes
+		// in front as the agent is given it (briefStart, project_gate.go)
 		cid = startClientID(p.ID, k.N)
-		if run.Engine == engineHarness && k.WS == wsReady {
-			body.Text = harnessBrief(t, p, k, body.Text)
-		}
+		body.BriefDue = run.Engine == engineHarness
 	}
 	if _, _, err := t.enqueue(run.ID, kind, body, cid); err != nil {
 		return err

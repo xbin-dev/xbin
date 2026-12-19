@@ -29,7 +29,7 @@ var promptSources = map[string]promptDecl{
 	"sandboxPrompt":    {"sandbox_tools.go", 251},
 	"notesBlock":       {"recall.go", 241},
 	"unwatchedLine":    {"notify.go", 90},
-	"projectPromptFor": {"project_gate.go", 314},
+	"projectPromptFor": {"project_gate.go", 362},
 	"coordPromptFor":   {"coord_prompt.go", 75},
 	"coordSystemFor":   {"coord_prompt.go", 89},
 	"wsSystem":         {"ws_prompt.go", 36},

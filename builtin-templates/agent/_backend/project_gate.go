@@ -1,7 +1,8 @@
 // project_gate.go — the workspace gate and the other places the engine
 // asks Projects something (API-projects.md §The workspace): projectGate in
 // Engine.pass parks a task's turn until its workspace is ready (and while
-// its credential is being renewed); a task's built-in run takes a
+// its credential is being renewed), and briefStart gives a coding agent's
+// start its brief past the gate; a task's built-in run takes a
 // subagent's place at the model-call gate; a project run's class never has
 // internal reach (projectClamp, in classOf); and the environment a task's
 // commands get (projectEnv). (A coordinator's project events are delivered
@@ -19,6 +20,10 @@ import (
 	"strings"
 	"time"
 )
+
+// passInboxRead is a test's seam: Engine.pass has read run's inbox (rows),
+// and the workspace gate is next.
+var passInboxRead = func(run *Run, rows []*InboxRow) {}
 
 // projectGate (Engine.pass, after the inbox is read, before a coding
 // agent's pass): false parks the task's run — status sleeping while its
@@ -137,6 +142,49 @@ func (e *Engine) projectGate(run *Run, rows []*InboxRow) bool {
 		return nil
 	})
 	return false
+}
+
+// briefStart (Engine.pass, once the gate let a task's pass through) is rows
+// with a coding agent's start given its brief: the brief (harnessBrief,
+// from the database as it is now — the workspace the gate just found
+// ready), then the task's own words. The row keeps the words alone
+// (BriefDue); what the agent is told is composed here, after the gate's
+// look, so no copy of the start read before the workspace was ready
+// reaches it — whatever made it ready (a bind, a sign-in that gave a bound
+// workspace back) and however the start came (at the task's creation, from
+// the queue once a slot was free, after a restart). A start an older
+// backend wrote has no mark: it is briefed unless it holds the brief
+// already (that backend's bind or pump wrote it into the row).
+func (e *Engine) briefStart(run *Run, rows []*InboxRow) []*InboxRow {
+	if run.Engine != engineHarness || hostedID(run.ID) || !e.db.features {
+		return rows
+	}
+	var p *Project
+	var k *ProjectTask
+	for _, r := range rows {
+		if !strings.HasPrefix(r.ClientID, "proj-start:") || (!r.Body.BriefDue && briefShaped(r.Body.Text)) {
+			continue
+		}
+		if k == nil {
+			if k = e.db.taskByRun(run.ID); k == nil {
+				return rows
+			}
+			var err error
+			if p, err = e.db.getProject(k.ProjectID); err != nil {
+				return rows
+			}
+		}
+		if r.ClientID == startClientID(p.ID, k.N) {
+			r.Body.Text, r.Body.BriefDue = harnessBrief(e.db, p, k, r.Body.Text), false
+		}
+	}
+	return rows
+}
+
+// briefShaped: text opens with a task's brief and holds the task's words
+// under "# Your task" (harnessBrief) — a start an older backend briefed.
+func briefShaped(text string) bool {
+	return strings.HasPrefix(text, "# Project\n") && strings.Contains(text, "\n\n# Your task\n")
 }
 
 // cancelParked: cancel reaches a run the gate holds parked. The turn it
