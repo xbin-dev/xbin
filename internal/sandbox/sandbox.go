@@ -503,6 +503,9 @@ type Spec struct {
 	// mounts over a socket Launch makes (HoldFD). Nothing else of the spec
 	// is used but HostUID/HostGID, Lock and Debug. StartHold builds it.
 	Hold *HoldSpec `json:"hold,omitempty"`
+	// Stall, in tests only (testHoldStall): a hold's init stops right
+	// after reporting this step of its start (holdsteps_linux.go).
+	Stall string `json:"stall,omitempty"`
 
 	// VM, when set, makes this a VM sandbox (plans/vm-sandbox.md): the
 	// namespace sandbox becomes the rootless jail around a Firecracker microVM.

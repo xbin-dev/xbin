@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- homes: an encrypted home whose start is not answered in time says where
+  it stopped — "its start stopped at "gocryptfs is started" after 0.02s,
+  waiting on "gocryptfs serves the volume" for 29.98s", with when each step
+  was reached — in the error the person reads and in the log. The steps are
+  a fixed list of names: never a path, a key or anything read from the
+  home. A request to a running home that is not answered says whether it
+  was taken at all, and a start that took long to end says how long (after
+  v0.3.101).
 - shell: a new terminal's status bar always says which home it has (D255);
   on a busy machine it could stay without its "home" chip until another
   session opened or closed (after v0.3.101).
