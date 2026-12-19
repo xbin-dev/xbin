@@ -32,7 +32,10 @@
 //    files nothing runs (a message from elsewhere, the turn working a while):
 //    the plan is never held by it — no frame with Apply disabled or waiting
 //    again — the page's composer is back meanwhile, and a click on Apply in
-//    that turn applies it.
+//    that turn applies it. Forced: the page's own word at such a turn's start
+//    under load — its 'running' painted before the person's message came, so
+//    it named the earlier plan as this turn's (`turn`) for a moment; the dock
+//    never holds again what it has shown alive.
 //
 // Every screenshot also goes to $EARLY_SHOTS when it is set, with what each
 // surface showed (observed.json) — run against a tree from before D381 it
@@ -84,11 +87,11 @@ function trayLook(ids) {
 /**
  * record(): from the next frame on, every frame — the foot's deciding buttons (Allow, Apply, Allow N) as they are: when
  * one is live (not disabled) and armed (aria-disabled false), for which item and whether the foot held it. window.__ea:
- * {live: [{t, id, aria}], alive: [{t, id}], armed: [{t, id}]} — alive/armed: the first frame of each per item since
- * it was last held.
+ * {live: [{t, id, aria}], held: [{t, id}] (frames it was disabled), alive: [{t, id}], armed: [{t, id}]} — alive/armed:
+ * the first frame of each per item since it was last held.
  */
 function record() {
-  const out = (window.__ea = { live: [], alive: [], armed: [], frames: 0 });
+  const out = (window.__ea = { live: [], held: [], alive: [], armed: [], frames: 0 });
   const state = new Map(); // id → 'held' | 'alive' | 'armed'
   const tick = () => {
     out.frames++;
@@ -98,7 +101,7 @@ function record() {
     const id = foot && foot.item ? foot.item.id : '';
     if (b && id) {
       const live = !b.disabled, armed = live && b.getAttribute('aria-disabled') === 'false', t = performance.now();
-      if (live) out.live.push({ t, id, aria: b.getAttribute('aria-disabled'), hold: foot.hasAttribute('hold') });
+      if (live) out.live.push({ t, id, aria: b.getAttribute('aria-disabled'), hold: foot.hasAttribute('hold') }); else out.held.push({ t, id });
       const was = state.get(id) || 'held';
       if (!live) state.set(id, 'held');
       else if (was === 'held') { out.alive.push({ t, id }); state.set(id, armed ? 'armed' : 'alive'); if (armed) out.armed.push({ t, id }); }
@@ -351,13 +354,17 @@ async function drive({ check, page, f, call }) {
   const pe = await R.until(async () => (await proposed())[0], 'E: the plan is proposed', 60000);
   await turnEnded();
   await R.armed(page, [DOCK, 'bx-agent-foot', 'bx-agent-changes', 'button[data-apply]']);
-  await page.evaluate(() => { window.__ea.live = []; window.__ea.alive = []; window.__ea.armed = []; });
+  await page.evaluate(() => { window.__ea.live = []; window.__ea.held = []; window.__ea.alive = []; window.__ea.armed = []; });
   // the later turn: a message from elsewhere (another device: the agent's own API), working a while and filing nothing
   const sid = await f.evaluate(() => globalThis.wsAgentPage.testApi().sel);
   const sent = await call('POST', `/api/${R.AGENT}/runs/${sid}/message`, { text: 'Look around for a moment.\nws: workspace_map {} ;; sleep 12000' });
   check(sent.status < 300, `E: a turn that files nothing is started (${sent.status})`);
   await f.waitForFunction(() => !!document.querySelector('bx-chat-composer[busy]'), null, { timeout: 30000, polling: 100 });
+  // (the page's message of 2026-12-19's loaded pre-push run, verbatim in shape: busy, and the earlier plan named as the
+  // running turn's filing — sent from its frame, as it sent it)
+  await f.evaluate((id) => parent.postMessage({ type: 'xbin:agent-waits', ids: [id], busy: true, draft: false, turn: [id] }, '*'), pe.id);
   await f.waitForFunction(() => !document.querySelector('.wsp-compose[hidden]'), null, { timeout: 10000, polling: 100 });
+  await settle(page);
   const me = await L();
   const pageE = await f.evaluate((id) => { const c = document.querySelector(`.wsc-req[data-ref="${id}"]`); return { busy: !!document.querySelector('bx-chat-composer[busy]'), show: !!(c && c.querySelector('[data-marker]')) }; }, pe.id);
   note('E.laterTurn', { ...me, page: pageE });
@@ -367,13 +374,13 @@ async function drive({ check, page, f, call }) {
   check(pageE.show, 'E: …and its card keeps "Show it": it is no filing of the turn that runs');
   await keep(page, 'early-earlier-plan-later-turn-1280');
   // (every frame from the turn's start to the click — after it, Apply is under way)
-  const recE = await page.evaluate((id) => ({ live: window.__ea.live.filter((l) => l.id === id), alive: window.__ea.alive.filter((l) => l.id === id) }), pe.id);
+  const recE = await page.evaluate((id) => ({ live: window.__ea.live.filter((l) => l.id === id), held: window.__ea.held.filter((l) => l.id === id), alive: window.__ea.alive.filter((l) => l.id === id) }), pe.id);
   await page.locator(`${DOCK} bx-agent-foot bx-agent-changes button[data-apply][aria-disabled="false"]`).click();
   await R.until(async () => ((await sets()).find((c) => c.id === pe.id) || {}).state === 'applied', 'E: the plan is applied', 30000);
   const stillBusy = await busy();
-  note('E.after', { frames: recE.live.length, waited: recE.live.filter((l) => l.aria !== 'false').length, alive: recE.alive.length, stillBusy });
-  check(recE.live.length > 0 && recE.live.every((l) => l.aria === 'false' && !l.hold) && recE.alive.length === 0,
-    `E: in every frame of that turn Apply was live and armed — it never flipped to held or waited again (${recE.live.length} frames)`);
+  note('E.after', { frames: recE.live.length + recE.held.length, held: recE.held.length, waited: recE.live.filter((l) => l.aria !== 'false').length, alive: recE.alive.length, stillBusy });
+  check(recE.live.length > 0 && recE.held.length === 0 && recE.live.every((l) => l.aria === 'false' && !l.hold) && recE.alive.length === 0,
+    `E: in every frame of that turn Apply was live and armed — it never flipped to held or waited again (${recE.live.length} live, ${recE.held.length} held, ${recE.live.filter((l) => l.aria !== 'false').length} waiting)`);
   check(stillBusy, 'E: …and a click on it in that turn applied the plan');
   await turnEnded();
 }

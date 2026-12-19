@@ -95,6 +95,11 @@ final class WorkspaceAgentModel {
     @ObservationIgnored var dockHeld: Set<String> = []
     /// When each of them came alive (the turn ended).
     @ObservationIgnored var dockAlive: [String: Date] = [:]
+    /// The docked approvals shown alive: never held again (D381) — a
+    /// request is its turn's filing only before it is ever alive, so a view
+    /// that says `busy` of it again (its "running" ahead of the person's
+    /// next message, under load) holds nothing.
+    @ObservationIgnored var dockRested: Set<String> = []
     /// The sealed component whose native view is the agent's conversation.
     private(set) var holder: TileInfo?
     private(set) var providerNames: [String: String] = [:]

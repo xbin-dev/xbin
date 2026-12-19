@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../web/agent-chrome-words.js';
-import { FOOT, HOLD, footItems, footState } from '../web/agent-foot-words.js';
+import { FOOT, HOLD, footItems, footState, restedNow } from '../web/agent-foot-words.js';
 import { readFileSync } from 'node:fs';
 
 const A = '0123456789abcdef01234567', B = '89abcdef0123456789abcdef', C = 'aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -107,6 +107,29 @@ test('what the turn running now filed is shown, held; an earlier turn\'s never f
     assert.equal(r.hold, !!busy && !!turn && turn.includes(A), `busy ${JSON.stringify(busy)} turn ${JSON.stringify(turn)}`);
     assert.equal(r.item.id, A, 'the same item: busy and turn never change which one is shown');
   }
+});
+
+test('what was shown alive is never held again: a page naming it as its turn\'s once more holds nothing (D381)', () => {
+  const items = [{ kind: 'changeset', id: A, title: 'a' }];
+  // the turn that filed A runs: A held, not rested
+  let rested = restedNow(null, { ids: [A], busy: true, turn: [A] });
+  assert.equal(rested.has(A), false, 'held while its turn runs: not shown alive yet');
+  assert.equal(footState({ items, busy: true, turn: [A], rested }).hold, true);
+  // that turn ended: A alive — rested
+  rested = restedNow(rested, { ids: [A], busy: false, turn: [] });
+  assert.equal(rested.has(A), true);
+  // a later turn starts and the page, its "running" painted before the person's message, names A as its turn's (2026-12-19,
+  // a loaded pre-push run): nothing is held
+  const racing = { ids: [A], busy: true, turn: [A] };
+  rested = restedNow(rested, racing);
+  assert.equal(footState({ items, ...racing, rested }).hold, false, 'shown alive once: never held again');
+  // alive during a later turn (busy, not among its filings) counts the same as at rest
+  const r2 = restedNow(null, { ids: [A, B], busy: true, turn: [B] });
+  assert.deepEqual([r2.has(A), r2.has(B)], [true, false], 'an earlier turn\'s shown alive while a later turn runs; this turn\'s held');
+  assert.equal(footState({ items, busy: true, turn: [A], rested: r2 }).hold, false);
+  // an older page (no turn): everything is alive at once
+  assert.deepEqual([...restedNow(null, { ids: [A, B], busy: true })].sort(), [A, B].sort());
+  assert.equal(restedNow(new Set([C]), null).has(C), true, 'only ever added to');
 });
 
 test('xbin:agent-waits turn: ids of its own, or the message is none; absent from an older page (D381)', () => {

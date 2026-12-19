@@ -61,10 +61,27 @@ export function footItems(ids, store, gone = null) {
 }
 
 /**
+ * restedNow(prev, waits): the ids the dock has shown alive — listed while
+ * no turn ran, or not among what the running turn filed — prev and those of
+ * this xbin:agent-waits ({ids, busy, turn}). Only ever added to: a request
+ * is its running turn's filing before it is ever alive, never after, so a
+ * page that names one again (its "running" painted before the person's
+ * next message arrived, under load) holds nothing that was live (D381).
+ */
+export function restedNow(prev, w) {
+  const out = new Set(prev || []);
+  if (!w || !Array.isArray(w.ids)) return out;
+  const now = new Set(w.busy && Array.isArray(w.turn) ? w.turn : []);
+  for (const id of w.ids) if (!now.has(id)) out.add(id);
+  return out;
+}
+
+/**
  * footState(o) → {state: 'none' | 'strip' | 'expanded', item, index, hold}:
  * what the foot shows. o: {items (footItems), busy (the turn runs), turn (the
  * ids the turn running now filed, as the page says them — a Set or array;
- * null: a page from before D381 said none), draft (the
+ * null: a page from before D381 said none), rested (restedNow: what was
+ * shown alive — never held again), draft (the
  * composer holds one), aside (ids the person set aside), asked (the id the
  * person asked to see: the marker, Review, the next after a decision),
  * overlay (another of the dock's overlays is open: the sheet, the tray, the
@@ -84,7 +101,7 @@ export function footItems(ids, store, gone = null) {
  * in its own conversation's foot, never enable anything, and the tray stays
  * the way to it.
  */
-export function footState({ items = [], busy = false, turn = null, draft = false, aside = null, asked = '', overlay = false, held = null } = {}) {
+export function footState({ items = [], busy = false, turn = null, rested = null, draft = false, aside = null, asked = '', overlay = false, held = null } = {}) {
   if (held) return { state: 'expanded', item: held, index: Math.max(0, items.findIndex((x) => x.id === held.id)), hold: false };
   if (!items.length) return { state: 'none', item: null, index: -1, hold: false };
   const set = (id) => !!(aside && aside.has(id));
@@ -92,5 +109,5 @@ export function footState({ items = [], busy = false, turn = null, draft = false
   const item = wanted || items.find((x) => !set(x.id)) || items[0];
   const open = !overlay && (wanted ? true : !set(item.id) && !draft);
   const now = turn ? new Set(turn) : null;
-  return { state: open ? 'expanded' : 'strip', item, index: items.indexOf(item), hold: !!busy && !!now && now.has(item.id) };
+  return { state: open ? 'expanded' : 'strip', item, index: items.indexOf(item), hold: !!busy && !!now && now.has(item.id) && !(rested && rested.has(item.id)) };
 }
