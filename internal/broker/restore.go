@@ -366,11 +366,14 @@ func (d *restoreDst) resource(scope, name, typ string) (*destTree, error) {
 	if err != nil {
 		return nil, err
 	}
-	mdir, err := d.b.mountVolume(k, scope, d.b.resType(scope, name)) // mounted as declared, as before
+	// the restore is an act for scope, which took its names (restoreClaim)
+	// and may come before any scan has registered it: only a delete's or a
+	// restore's hold refuses it (actVolumeGate)
+	mdir, err := d.b.restoreMountVolume(k, scope, d.b.resType(scope, name)) // mounted as declared, as before
 	if err != nil {
 		return nil, err
 	}
-	if err := d.b.noteVolumeType(k, typ); err != nil { // and what the archive holds it as
+	if err := d.b.restoreNoteVolumeType(k, scope, typ); err != nil { // and what the archive holds it as
 		return nil, err
 	}
 	r, err := os.OpenRoot(mdir)

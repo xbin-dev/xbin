@@ -380,12 +380,10 @@ func TestAttachThatFails(t *testing.T) {
 		if e.Result != "failed" || !strings.Contains(e.Error, "go build") {
 			t.Fatalf("the deploy: %+v", e)
 		}
-		// The attach's own tidying follows the attempt's end, and its last
-		// step is the catch-up of the saves it held off — made once the undo
-		// has returned. That is what to wait for: the store reads as gone
-		// from the moment its HEAD is, while its materialized trees and
-		// .xbin/deploy are still being removed, and a walk of the workspace
-		// then meets a directory that goes under it.
+		// The attach's undo runs before the attempt's end is told
+		// (TestFailedAttachTakenBackBeforeItsEnd); the rest of its tidying
+		// follows the end, and its last step is the catch-up of the saves it
+		// held off. That is what to wait for.
 		waitFor(t, "the failed attach to be taken back", func() bool {
 			_, changed := f.run.counts()
 			return changed > 0 && !f.p.pausing.has(opAPI) && !f.p.store().Exists(opAPI)

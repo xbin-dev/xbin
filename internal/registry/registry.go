@@ -772,6 +772,18 @@ func (r *Registry) Components() []*Component {
 	return out
 }
 
+// HasScope reports whether the last scan found scope ("" is the
+// workspace's, always there).
+func (r *Registry) HasScope(scope string) bool {
+	if scope == "" {
+		return true
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	_, ok := r.scopes[scope]
+	return ok
+}
+
 func (r *Registry) Scopes() map[string]*ScopeManifest {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

@@ -366,8 +366,8 @@ func New(reg *registry.Registry, hub *events.Hub, scopeUIDs bool, opts ...Option
 		o(b)
 	}
 	go b.disk.run()
+	b.holdOpenDeletes()    // a delete or restore a crash left open: its scope's data is mounted, its mode decided, by nothing (tiledelete_restore.go)
 	b.initPartitionModes() // before the first Provision: a pending tile's mode is known
-	b.holdOpenDeletes()    // a delete or restore a crash left open: its scope's data is mounted by nothing (tiledelete_restore.go)
 	b.Provision()
 	return b, nil
 }

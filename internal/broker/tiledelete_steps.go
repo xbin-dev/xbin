@@ -48,6 +48,12 @@ var errTestCrash = errors.New("killed (test)")
 // write ("begun") or after the step ("done").
 var testDeleteCrash func(n int, phase string) bool
 
+// testStepDone, in tests: called once each step of a delete is done, and
+// once each step a restore undoes is undone — where a test runs what may
+// happen beside the act at that point (a watcher's rescan, a provisioning
+// pass begun before the act).
+var testStepDone func(s tiledelete.Step)
+
 // delCtx is one delete, rollback, restore or redo under way.
 type delCtx struct {
 	b    *Broker
@@ -103,6 +109,9 @@ func (c *delCtx) step(op, store, from, to string, do func(s *tiledelete.Step) er
 	}
 	if testDeleteCrash != nil && testDeleteCrash(n, "done") {
 		return errTestCrash
+	}
+	if testStepDone != nil {
+		testStepDone(*s)
 	}
 	return nil
 }

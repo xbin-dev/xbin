@@ -330,6 +330,14 @@ func (p *Plane) AttachImport(ctx context.Context, pr auth.Principal, n ImportAtt
 		}
 	}
 	p.prep.put(tile, preparation{tree: tree, pc: pc})
+	// a failed attempt is taken back before its end is told (finish): whoever
+	// sees it failed and attaches again never meets this one's undo, which
+	// would take that one's checkpoint store, stage or preparation
+	a.beforeEnd = func(result string) {
+		if result != resultOK {
+			undo()
+		}
+	}
 	if err := p.accept(ctx, tile, o.rec, a); err != nil {
 		undo()
 		return nil, opError(tile, err)
@@ -349,8 +357,7 @@ func (p *Plane) AttachImport(ctx context.Context, pr auth.Principal, n ImportAtt
 		if release != nil {
 			release()
 		}
-		if !ok {
-			undo()
+		if !ok { // taken back already (beforeEnd)
 			if follows {
 				p.catchUp(o, main) // the saves held off meanwhile reach main
 			}

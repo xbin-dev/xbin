@@ -97,7 +97,15 @@ type attempt struct {
 	// deployment served from the work tree: an attach of a repository whose
 	// version is what the tile already ran (import_attach.go).
 	same bool
+	// beforeEnd, when set, runs once as the attempt finishes, before anyone
+	// can learn it ended (its result, its event, its done): an attach's
+	// taking back of a failed attempt (import_attach.go), so a retry seen
+	// as allowed never meets the old attempt's undo.
+	beforeEnd func(result string)
 }
+
+// testEnded, in tests: called where an attempt's end becomes visible.
+var testEnded func(a *attempt)
 
 // restarter is the runner's Restart where the runner has one: a new
 // generation of a deployment's current code, committing nothing.
@@ -422,11 +430,21 @@ func (p *Plane) finish(a *attempt, result string, err error) {
 		p.markFailed(a) // before anyone waiting on the attempt reads the record
 	}
 	p.q.mu.Lock()
+	before := a.beforeEnd
+	a.beforeEnd = nil // once
+	p.q.mu.Unlock()
+	if before != nil {
+		before(result)
+	}
+	p.q.mu.Lock()
 	if a.finished() {
 		p.q.mu.Unlock()
 		return
 	}
 	a.Result, a.FinishedAt = result, p.stamp()
+	if testEnded != nil {
+		testEnded(a)
+	}
 	if err != nil {
 		a.Error = clip(err.Error(), maxErrorBytes)
 	}

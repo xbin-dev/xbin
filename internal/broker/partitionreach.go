@@ -295,7 +295,7 @@ func (b *Broker) PartitionEnv(c *registry.Component, dep, part string) ([]string
 				if !b.ensureVolume(k, rt.Scope, res.Type) {
 					continue
 				}
-			} else if !b.recordHanded(k, res.Type) { // today's volume, bound: recorded first (volumetype.go)
+			} else if !b.recordHanded(k, rt.Scope, res.Type) { // today's volume, bound: recorded first (volumetype.go)
 				continue
 			}
 			remap[canon] = runner.ResBind{Src: canon, Shared: true, RO: res.Shared == registry.SharedRead}

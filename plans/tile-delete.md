@@ -139,9 +139,20 @@ a rollback undoes every begun step newest first, idempotently.
 4. `unmount` — main's volumes under its write gate, every deployment's and
    partition's namespace held (`holdNS`), unmounted, kv closed. Provision
    and the mounts skip the scope meanwhile (`scopeHeldForDelete`), and at a
-   boot before the record is settled (`holdOpenDeletes`).
+   boot before the record is settled (`holdOpenDeletes`, before the boot's
+   first rescan). A mount or a volume-type record asked once the act is
+   over, from a view taken before it (a provisioning pass that listed the
+   scopes, a start past its gate), is refused too: the scope is no longer
+   registered (`volumeGate`), so nothing is made at the deleted tile's
+   places. A backup's restore of the tile's own archive is an act for the
+   scope, not a view: it takes the scope's names first and may come before
+   any scan registered it (a fresh workspace, a tile removed long ago), so
+   only the hold refuses it (`actVolumeGate`).
 5. `registrations` — its deployments' and partitions' cron and bus rows,
-   its partition mode record and ledgers, out of memory.
+   its partition mode record and ledgers, out of memory. From the act's
+   start to its end (a restore's too) no rescan decides or records the
+   tile's partition mode (`tileMoving`): it keeps the mode the registry
+   has, and the act's own settling decides it once the record is back.
 6. `deployments` — the plane forgets it in memory.
 7. `rows` — one step a shared file: `workspace` (grants either way,
    bindings both ways with their caps, interface instances, ingress hosts,

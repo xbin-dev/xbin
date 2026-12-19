@@ -153,6 +153,10 @@ func (c *Component) PartitionState() (PartitionState, PartitionSpec, *PartitionR
 	return m.State, m.Recorded, m.Request
 }
 
+// PartitionSettled is c's settled mode whole, as the mode store answered
+// it at the last scan.
+func (c *Component) PartitionSettled() PartitionMode { return c.partition.mode }
+
 // Partitioned answers R when it has user partitions and the tile isn't
 // pending or invalid.
 func (c *Component) Partitioned() (PartitionSpec, bool) {

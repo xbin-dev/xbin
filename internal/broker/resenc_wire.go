@@ -125,13 +125,13 @@ func (b *Broker) ensureVolume(k resKeys, scope, rtype string) bool {
 		return false
 	}
 	if volumeMounted(b.resenc, k) && b.resenc.Touch(k.DirKey, k.Name) { // a use: a partition's idle clock restarts
-		return b.recordHanded(k, rtype)
+		return b.recordHanded(k, scope, rtype)
 	}
 	if _, err := b.mountVolume(k, scope, rtype); err != nil {
 		slog.Error("resource encryption: mount failed", "res", k.FSLabel, "err", err)
 		return false
 	}
-	return volumeMounted(b.resenc, k) && b.recordHanded(k, rtype)
+	return volumeMounted(b.resenc, k) && b.recordHanded(k, scope, rtype)
 }
 
 // resMount returns the decrypted mount of a file-backed resource: the path
@@ -402,7 +402,7 @@ func (b *Broker) DeploymentEnv(c *registry.Component, dep string) ([]string, map
 		if rt.Scope == "" {
 			omit := !b.isPrimary(c.Path, dep)
 			if !omit { // main's workspace-level volume, bound for the primary: recorded first
-				if k, err := b.resKeys(rt, util.MainDeployment); err != nil || !b.recordHanded(k, res.Type) {
+				if k, err := b.resKeys(rt, util.MainDeployment); err != nil || !b.recordHanded(k, rt.Scope, res.Type) {
 					continue
 				}
 			}
