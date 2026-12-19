@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: reading a PDF (`doc_read`, `doc_view`) closes the
+  document before it answers. It used to answer first and close the
+  document afterwards, while the PDF reader it had used was already being
+  torn down from another goroutine, which the race detector caught
+  (after v0.3.101).
 - agent tabs: several permission requests as one approval mark a line
   "new" only when it joined once the approval had been on screen long
   enough to be answered (`ARM_MS`, chat kit `/vendor/chat/permgroup.js`;

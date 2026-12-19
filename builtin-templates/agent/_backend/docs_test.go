@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -14,6 +15,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/klippa-app/go-pdfium"
+	"github.com/klippa-app/go-pdfium/references"
+	"github.com/klippa-app/go-pdfium/requests"
+	"github.com/klippa-app/go-pdfium/responses"
 )
 
 // --- fixtures, made here ---------------------------------------------------------
@@ -360,6 +366,77 @@ func TestDocsPDF(t *testing.T) {
 	}
 	// the module mounts no filesystem: a PDF naming a host file reads nothing of it
 	// (pdfium never opens paths we don't hand it; FilePath isn't used)
+}
+
+// pdfFake is a PDFium instance that notes each call pdfOn makes and
+// whether the result had been reported by then.
+type pdfFake struct {
+	pdfium.Pdfium // the calls pdfOn doesn't make (nil: they would panic)
+	done          chan error
+	openErr       error
+	pagesErr      error
+	calls         []string
+}
+
+func (f *pdfFake) note(call string) {
+	f.calls = append(f.calls, fmt.Sprintf("%s, reported %v", call, len(f.done) > 0))
+}
+
+func (f *pdfFake) OpenDocument(*requests.OpenDocument) (*responses.OpenDocument, error) {
+	f.note("open")
+	if f.openErr != nil {
+		return nil, f.openErr
+	}
+	return &responses.OpenDocument{Document: "doc"}, nil
+}
+
+func (f *pdfFake) FPDF_GetPageCount(*requests.FPDF_GetPageCount) (*responses.FPDF_GetPageCount, error) {
+	f.note("page count")
+	if f.pagesErr != nil {
+		return nil, f.pagesErr
+	}
+	return &responses.FPDF_GetPageCount{PageCount: 2}, nil
+}
+
+func (f *pdfFake) FPDF_CloseDocument(*requests.FPDF_CloseDocument) (*responses.FPDF_CloseDocument, error) {
+	f.note("close document")
+	return &responses.FPDF_CloseDocument{}, nil
+}
+
+// pdfOn reports its result only when it is done with the instance — the
+// document closed first — on every path: withPDF closes the instance the
+// moment it has the result (the race detector caught go-pdfium's Close
+// against a FPDF_CloseDocument still running after the report).
+func TestPDFReportsAfterTheDocumentIsClosed(t *testing.T) {
+	boom := errors.New("boom")
+	ok := func(pdfium.Pdfium, references.FPDF_DOCUMENT, int) error { return nil }
+	closed := []string{"open, reported false", "page count, reported false", "close document, reported false"}
+	for _, c := range []struct {
+		name  string
+		fake  *pdfFake
+		fn    func(pdfium.Pdfium, references.FPDF_DOCUMENT, int) error
+		want  string // the reported error, "" for none
+		calls []string
+	}{
+		{"read", &pdfFake{}, ok, "", closed},
+		{"fn fails", &pdfFake{}, func(pdfium.Pdfium, references.FPDF_DOCUMENT, int) error { return boom }, "boom", closed},
+		{"fn panics", &pdfFake{}, func(pdfium.Pdfium, references.FPDF_DOCUMENT, int) error { panic("in fn") }, "the PDF reader failed: in fn", closed},
+		{"page count fails", &pdfFake{pagesErr: boom}, ok, "boom", closed},
+		{"open fails", &pdfFake{openErr: boom}, ok, "the PDF doesn't open: boom", []string{"open, reported false"}},
+	} {
+		c.fake.done = make(chan error, 2) // (room for a second report, to see one)
+		pdfOn(c.fake, []byte("%PDF"), c.fn, c.fake.done)
+		if got, want := strings.Join(c.fake.calls, "; "), strings.Join(c.calls, "; "); got != want {
+			t.Errorf("%s: calls %q, want %q", c.name, got, want)
+		}
+		if n := len(c.fake.done); n != 1 {
+			t.Errorf("%s: %d reports, want 1", c.name, n)
+			continue
+		}
+		if err := <-c.fake.done; (c.want == "") != (err == nil) || err != nil && err.Error() != c.want {
+			t.Errorf("%s: reported %v, want %q", c.name, err, c.want)
+		}
+	}
 }
 
 // --- hardening -----------------------------------------------------------------------

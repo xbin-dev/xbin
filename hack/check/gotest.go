@@ -174,10 +174,37 @@ type testEvent struct {
 	FailedBuild string
 }
 
+// testState is one test name's events in one process. A name runs more
+// than once there under -count=N or -cpu 1,2 (a subtest's, once per run of
+// its parent): each run has its own result and output, and the name failed
+// when any of its runs did — the last run's result standing for all of them
+// hid a run that failed behind a later one that passed.
 type testState struct {
-	out     []string
-	result  string
-	started time.Time // its run event's, or its cont event's when it ran in parallel
+	cur     *testRun   // its latest run; nil before any
+	failed  []*testRun // its runs that failed, in order
+	result  string     // "fail" when any run failed, else the last run's; "" until one ended
+	runs    int        // runs started
+	done    int        // runs ended
+	secs    float64    // the ended runs' wall seconds, summed
+	started time.Time  // its latest run event's, or its cont event's when it ran in parallel
+}
+
+// testRun is one run of a test: which (from 1) and its output.
+type testRun struct {
+	n   int
+	out []string
+}
+
+// open: a run of it has not ended — running when the process ended, or
+// none ever ended.
+func (ts *testState) open() bool { return ts.result == "" || ts.runs > ts.done }
+
+// run is its latest run, made when output comes before any run event.
+func (ts *testState) run() *testRun {
+	if ts.cur == nil {
+		ts.cur = &testRun{n: ts.runs}
+	}
+	return ts.cur
 }
 
 // wallSecs is how long a top-level test held its process: from its run (or
@@ -203,11 +230,61 @@ type pkgRun struct {
 	build     string // FailedBuild
 	pkgOut    []string
 	tests     map[string]*testState
-	order     []string
-	topTimes  map[string]float64
-	nTests    int
-	testFails int
-	raw       []string // every output line in order, when the run is verbose
+	order     []string           // each test name once, as it first appeared
+	topTimes  map[string]float64 // a top-level test's mean seconds per run (see)
+	nTests    int                // top-level tests that ended, each once however many runs it had
+	testFails int                // of them, the ones that failed in any run
+	raw       []string           // every output line in order, when the run is verbose
+}
+
+// see takes in an event of one of r's tests.
+//
+// The time kept for a test that ran more than once is its runs' mean: the
+// store's times are what one run of a test costs, which the split deals by
+// (lpt) — a later run is mostly a -count=1 one, and in a -count=N run every
+// test of a shard runs N times, so the shares stay as dealt. The runs' sum
+// would make a test N times heavier in the next plain run's split, the
+// last run alone is one sample picked by order, and the slowest would let
+// one starved moment decide.
+func (r *pkgRun) see(ev testEvent) {
+	ts := r.tests[ev.Test]
+	if ts == nil {
+		ts = &testState{}
+		r.tests[ev.Test] = ts
+		r.order = append(r.order, ev.Test)
+	}
+	top := !strings.Contains(ev.Test, "/")
+	switch ev.Action {
+	case "run":
+		ts.runs++
+		ts.cur = &testRun{n: ts.runs}
+		ts.started = ev.Time
+	case "cont": // a parallel test's time starts when it goes on, not while it waits paused
+		ts.started = ev.Time
+	case "output":
+		ts.run().out = append(ts.run().out, ev.Output)
+	case "pass", "fail", "skip":
+		ts.done++
+		ts.secs += wallSecs(ts, ev)
+		if top && ts.done == 1 {
+			r.nTests++
+		}
+		switch {
+		case ev.Action == "fail":
+			if top && ts.result != "fail" {
+				r.testFails++
+			}
+			ts.result = "fail"
+			// (the run itself, not a copy: output test2json gives it after
+			// its end, before its next run, is that run's)
+			ts.failed = append(ts.failed, ts.run())
+		case ts.result != "fail":
+			ts.result = ev.Action
+		}
+		if top {
+			r.topTimes[ev.Test] = ts.secs / float64(ts.done)
+		}
+	}
 }
 
 func newPkgRun(pkg string, iv *invocation) *pkgRun {
@@ -343,27 +420,7 @@ func (g *gotestRun) run(iv *invocation) {
 			}
 			continue
 		}
-		ts := r.tests[ev.Test]
-		if ts == nil {
-			ts = &testState{}
-			r.tests[ev.Test] = ts
-			r.order = append(r.order, ev.Test)
-		}
-		switch ev.Action {
-		case "run", "cont": // a parallel test's time starts when it goes on, not while it waits paused
-			ts.started = ev.Time
-		case "output":
-			ts.out = append(ts.out, ev.Output)
-		case "pass", "fail", "skip":
-			ts.result = ev.Action
-			if !strings.Contains(ev.Test, "/") {
-				r.topTimes[ev.Test] = wallSecs(ts, ev)
-				r.nTests++
-				if ev.Action == "fail" {
-					r.testFails++
-				}
-			}
-		}
+		r.see(ev)
 	}
 	err = cmd.Wait()
 	g.scratch.see(stderr.String())
@@ -470,10 +527,12 @@ func (g *gotestRun) report(r *pkgRun) {
 }
 
 // writeFailure writes what go test (without -v) shows of a failed run: the
-// build's errors, each failed test's output without the -v framing, and the
-// package's own output (a panic, TestMain, FAIL lines) — a verbose run has
-// printed all that already — then which tests the part left unfinished and
-// how to run it again.
+// build's errors, each failed test's output without the -v framing — of
+// the runs that failed and the one the process ended in, each said by
+// number when the test ran more than once — and the package's own output
+// (a panic, TestMain, FAIL lines) — a verbose run has printed all that
+// already — then which tests the part left unfinished and how to run it
+// again.
 func (g *gotestRun) writeFailure(b *strings.Builder, x *pkgRun) {
 	if x.build != "" {
 		g.runsMu.Lock()
@@ -483,15 +542,23 @@ func (g *gotestRun) writeFailure(b *strings.Builder, x *pkgRun) {
 		g.runsMu.Unlock()
 	}
 	for _, name := range x.order {
-		ts := x.tests[name]
-		if g.verbose || ts.result != "fail" && ts.result != "" {
-			continue
+		if g.verbose {
+			break
 		}
-		for _, l := range ts.out {
-			if strings.HasPrefix(l, "=== ") {
-				continue
+		ts := x.tests[name]
+		shown := ts.failed
+		if ts.open() && ts.cur != nil {
+			shown = append(shown[:len(shown):len(shown)], ts.cur)
+		}
+		for _, run := range shown {
+			if ts.runs > 1 {
+				fmt.Fprintf(b, "    (%s: run %d of %d)\n", name, run.n, ts.runs)
 			}
-			b.WriteString(l)
+			for _, l := range run.out {
+				if !strings.HasPrefix(l, "=== ") {
+					b.WriteString(l)
+				}
+			}
 		}
 	}
 	for _, l := range x.pkgOut {
@@ -512,21 +579,35 @@ func (g *gotestRun) writeFailure(b *strings.Builder, x *pkgRun) {
 	}
 }
 
-// unfinished are the tests the invocation names that have no result in
-// it: never started, or running when the process ended (a panic, a
-// timeout, a kill). Nil for an invocation that names none.
+// unfinished are the tests the invocation names that did not end every
+// run in it: never started, running when the process ended (a panic, a
+// timeout, a kill), or, under -count=N or -cpu 1,2, with fewer runs ended
+// than another of its tests (the process ended before their turn came
+// round again; every test and fuzz target runs as often as the others —
+// an example does not: runsOnce). Nil for an invocation that names none.
 func (x *pkgRun) unfinished() []string {
+	most := 0
+	for _, n := range x.iv.names {
+		if ts := x.tests[n]; ts != nil && !runsOnce(n) {
+			most = max(most, ts.done)
+		}
+	}
 	var u []string
 	for _, n := range x.iv.names {
-		if ts := x.tests[n]; ts == nil || ts.result == "" {
+		if ts := x.tests[n]; ts == nil || ts.open() || !runsOnce(n) && ts.done < most {
 			u = append(u, n)
 		}
 	}
 	return u
 }
 
+// runsOnce: go test runs an example once whatever -count and -cpu say
+// (it repeats tests and fuzz seeds), so its one run is all of its runs.
+func runsOnce(name string) bool { return strings.HasPrefix(name, "Example") }
+
 // strays are the top-level tests that ran in an invocation that names its
-// tests without being among them: a -run that matched more than it owns.
+// tests without being among them: a -run that matched more than it owns
+// (order holds a name once, however many runs it had).
 func (x *pkgRun) strays() []string {
 	if x.iv.names == nil {
 		return nil
