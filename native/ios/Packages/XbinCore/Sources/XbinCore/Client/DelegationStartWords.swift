@@ -11,8 +11,9 @@ import Foundation
 //
 // Everything is read from xbind's answers (docs/protocol/delegation.md): a
 // start's preview.session — what it opens with, `choices` (what may be
-// picked), `from` (where each part came from), `suggested` and
-// `modeNotTaken` (the agent's suggestion), `continue` (the agent's own idle
+// picked), `from` (where each part came from), `suggested`, `modeNotTaken`
+// and `modelNotTaken` (the agent's suggestion, and xbind's line for a model it
+// couldn't take: D380), `continue` (the agent's own idle
 // session the start would continue) — and a message's preview.message.
 // A fact is never joined to another with "·": lists of facts, each drawn as
 // an element of its own.
@@ -169,6 +170,8 @@ public enum StartWords {
     public static let from: [String: String] = [
         "tile": "remembered for this tile", "preference": "your preference", "agent": "suggested by your agent", "default": "the default", "you": "your pick",
     ]
+    /// A model's `from` the list says beside it: the person's own, and the agent's (a connector's says nothing).
+    static let modelFrom: Set<String> = ["tile", "preference", "agent"]
 
     /// The words the sheet says around a text it sends (the web's SHEET).
     public enum Sheet {
@@ -446,13 +449,18 @@ public enum StartWords {
                                        },
                                        from: fromWords("harness"), note: "", warn: ""))
             if let h {
+                // whose a model is beside each one not picked — the person's own (remembered, preferred) one pick from the
+                // agent's preselected suggestion (D380); the picked one's says it under the picker
                 let models: [StartPicker.Option] = (h["models"]?.arrayValue ?? []).map { m in
-                    let id = str(m["id"])
-                    return .init(value: id, label: id.isEmpty ? "its default" : str(m["from"]) == "agent" ? "\(id) (suggested by your agent)" : id)
+                    let id = str(m["id"]), whose = str(m["from"])
+                    return .init(value: id, label: id.isEmpty ? "its default" : modelFrom.contains(whose) && id != pick.model ? "\(id) (\(from[whose] ?? whose))" : id)
                 }
+                // xbind's line for a model the agent suggested that the start isn't on (D380): beside the coding agent it was said of
+                let notTakenLine = str(s["modelNotTaken"])
+                let modelNotTaken = !notTakenLine.isEmpty && str(h["id"]) == str(s["provider"]) ? notTakenLine : ""
                 pickers.append(StartPicker(id: "model", label: "Model", value: pick.model, options: models, from: fromWords("model"),
                                            note: h["modelsKnown"]?.boolValue == true ? "" : "\(str(h["name"]))'s own list shows in its session once it runs: these are the models xbin knows of it.",
-                                           warn: ""))
+                                           warn: modelNotTaken))
                 let notTakenOf = str(s["modeNotTaken"])
                 let notTaken = !notTakenOf.isEmpty && str(h["id"]) == str(s["provider"]) && pick.mode != notTakenOf ? notTakenOf : ""
                 let m = modes(h).first { str($0["id"]) == pick.mode }

@@ -133,7 +133,7 @@ function startRow(req, p, base) {
   const s = p.session || {};
   const hs = s.choices && Array.isArray(s.choices.harnesses) ? s.choices.harnesses : [];
   const pick = pickOf(req), tick = signinTick(req, pick);
-  if (!hs.length || s.continue || s.resume || s.modeNotTaken || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || (signinDecision(req, pick) && !tick)) return null;
+  if (!hs.length || s.continue || s.resume || s.modeNotTaken || s.modelNotTaken || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || (signinDecision(req, pick) && !tick)) return null;
   const h = hs.find((x) => x.id === pick.harness);
   const mode = h && (h.modes || []).find((m) => m.id === pick.mode);
   if (!h || !mode || mode.explicit) return null;

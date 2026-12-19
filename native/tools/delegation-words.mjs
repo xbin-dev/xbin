@@ -449,6 +449,11 @@ export const startCases = [
   // the agent's suggestion: a model and coding agent preselected, a bypass mode never (modeNotTaken)
   [st({ provider: 'codex', providerName: 'Codex', mode: 'agent', model: 'xbin/big', signInId: '', from: { harness: 'agent', model: 'agent', mode: 'default' },
     suggested: { harness: 'codex', model: 'xbin/big', mode: 'agent-full-access' }, modeNotTaken: 'agent-full-access' }, { id: 'rq_st_suggested' }), [['mode', 'agent-full-access'], ['harness', 'claude']]],
+  // a model the agent named, preselected over the person's preference (D380): the preference one pick away, labelled
+  // theirs; and one xbin couldn't take — xbind's line beside the model, while its coding agent is picked
+  [st({ model: 'sonnet', from: { harness: 'tile', model: 'agent', mode: 'default' }, suggested: { model: 'sonnet' } }, { id: 'rq_st_model' }), [['model', 'opus']]],
+  [st({ provider: 'codex', providerName: 'Codex', mode: 'agent', signInId: '', from: { harness: 'preference', model: 'default', mode: 'default' }, suggested: { model: 'sonnet' },
+    modelNotTaken: "Your agent suggested sonnet, which isn't offered for Codex here." }, { id: 'rq_st_model_not' }), [['harness', 'claude']]],
   // a follow-up: continuing the agent's own idle session first, a new session the other choice — the agent's text
   [st({ continue: CONT, prompt: FOLLOW, briefBy: 'agent', from: { harness: 'preference', model: 'preference', mode: 'default' } }, { id: 'rq_st_cont' }),
     [['cont', false], ['harness', 'gemini'], ['cont', true]]],

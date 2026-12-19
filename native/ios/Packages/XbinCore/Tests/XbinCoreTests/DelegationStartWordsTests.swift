@@ -293,6 +293,39 @@ import Testing
         #expect(body["knows"] == ["continue", "seen-text"] && body["seen"]?["textLen"] == 7 && body["grant"] == nil)
     }
 
+    /// A model the agent named, preselected over the person's own (D380):
+    /// the sheet says so under the picker, their own preferred model is in
+    /// the list labelled theirs, Start sends the agent's model with nothing
+    /// ticked to keep — and one xbin couldn't take keeps their model, with
+    /// xbind's line beside the model, and leaves the Needs you row for the
+    /// sheet.
+    @Test func suggestedModel() throws {
+        let starts = try #require(v["starts"]?.arrayValue)
+        func req(_ id: String) throws -> DelegateRequest {
+            try #require(DelegateRequest(json: starts.first { $0["json"]?["id"]?.stringValue == id }?["json"]))
+        }
+        let r = try req("rq_st_model")
+        let pick = StartWords.pickOf(r)
+        #expect(pick.model == "sonnet" && !pick.remember)
+        let model = try #require(StartWords.startView(r, pick, zone: utc).pickers.first { $0.id == "model" })
+        #expect(model.value == "sonnet" && model.from == "suggested by your agent" && model.warn.isEmpty)
+        #expect(model.options.map(\.label) == ["its default", "opus (your preference)", "sonnet"])
+        let body = StartWords.sheetBody(r, pick: pick, onScreen: StartWords.briefOf(r))
+        #expect(body["model"] == "sonnet" && body["remember"] == nil)
+        let mine = StartWords.choose(pick, r, field: "model", value: "opus")
+        let back = try #require(StartWords.startView(r, mine, zone: utc).pickers.first { $0.id == "model" })
+        #expect(back.from == "your pick" && mine.remember && back.options.map(\.label) == ["its default", "opus", "sonnet (suggested by your agent)"])
+
+        let not = try req("rq_st_model_not")
+        let line = "Your agent suggested sonnet, which isn't offered for Codex here."
+        let np = StartWords.pickOf(not)
+        let nm = try #require(StartWords.startView(not, np, zone: utc).pickers.first { $0.id == "model" })
+        #expect(nm.value == "" && nm.from == "the default" && nm.warn == line)
+        let onClaude = StartWords.choose(np, not, field: "harness", value: "claude")
+        #expect(StartWords.startView(not, onClaude, zone: utc).pickers.first { $0.id == "model" }?.warn == "", "said of Codex only")
+        #expect(RowWords.rowAllow(not) == nil && RowWords.rowAllow(r) != nil, "a suggestion not taken is the sheet's to show")
+    }
+
     /// The person's own names for their saved sign-ins, by id.
     @Test func savedSignInNames() {
         let j: JSONValue = ["harnesses": [["id": "claude", "signins": [["id": "si_9", "name": "Work"], ["id": "si_x", "name": ""], ["name": "no id"]]],
