@@ -533,8 +533,15 @@ func (d *DB) adoptLegacyStatuses(first bool) {
 }
 
 // normalizeLegacy rewrites one run left in a pre-engine state. Called inside
-// a transaction (at boot, and by the engine before it works on a run).
+// a transaction (at boot, and by the engine before it works on a run), with
+// r as its caller read it before: the run is read again here, so a status
+// written since (the run put to rest, cancelled) is never written over.
 func (d *DB) normalizeLegacy(r *Run) error {
+	cur, err := d.getRun(r.ID)
+	if err != nil {
+		return nil // gone meanwhile
+	}
+	*r = *cur
 	switch {
 	case r.CancelReq != 0 && r.SettledAt == 0 && !resting(r.Status):
 		r.Status = statusCanceled
