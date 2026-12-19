@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a message to a coding agent that a backend handoff cut
+  off on its way is kept. It may or may not have reached the agent, so it
+  is still never sent twice by itself: the turn fails once ("send it
+  again"), and now Resume sends it as it was. A project task's start lost
+  this way was spent — nobody had typed it, so nobody could send it again,
+  Resume sent nothing, and the task sat in error; Resume now sends it,
+  its brief included (after v0.3.101).
 - agent template: nothing reaches a project task's coding agent before its
   brief and its task. A person's own message to a task whose start was
   still waiting for a slot went to the agent alone, as its first prompt —

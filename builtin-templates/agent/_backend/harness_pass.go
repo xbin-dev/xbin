@@ -425,8 +425,13 @@ func (e *Engine) harnessPrompt(ctx context.Context, run *Run, row *InboxRow) {
 		}
 		return
 	}
+	promptGoing(run)
 	e.sendPrompt(ctx, s, run, m.Content)
 }
+
+// promptGoing is a test's seam: harnessPrompt recorded run's prompt
+// "sending", and the frame goes next.
+var promptGoing = func(run *Run) {}
 
 // sendPrompt starts the turn at the adapter; a prompt that can't go ends
 // it with why.

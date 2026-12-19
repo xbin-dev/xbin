@@ -896,8 +896,12 @@ func (e *Engine) attachHarness(ctx context.Context, run *Run, cfg Config, hs *ha
 		st.PromptRPC, st.Turn = json.RawMessage(hs.PromptRPC), uint64(hs.Turn)
 		s.act = hActivity{Kind: "thinking", At: nowMs()}
 	case "sending":
-		// it may never have reached the adapter: it fails (at most once,
-		// never sent twice) — the person sends it again
+		// it may never have reached the adapter, or it may have: the frame and
+		// its "sent" are two steps, and the record can't tell which was cut.
+		// So it is never sent twice by itself: the turn fails (once), the
+		// message kept held, as a session that couldn't be had keeps it
+		// (harnessPrompt) — Resume sends it as it was. A project task's start
+		// is one nobody typed: held, its brief and its task go again with it
 		st.PromptRPC = nil
 		err := e.fenced(func(t *DB) error {
 			cur, _ := t.harnessSession(run.ID)
@@ -905,11 +909,15 @@ func (e *Engine) attachHarness(ctx context.Context, run *Run, cfg Config, hs *ha
 				return errHarnessStale
 			}
 			cur.PromptState, cur.PromptRPC = "", ""
+			if m, err := t.messageBySeq(run.ID, int(cur.TurnSeq)); err == nil && m.Role == "user" && cur.Held == "" {
+				b, _ := json.Marshal(heldPrompt{Text: m.Content})
+				cur.Held = string(b)
+			}
 			if err := t.putHarnessSession(cur); err != nil {
 				return err
 			}
 			return e.endHarnessTurnTx(t, run.ID, "error",
-				"the backend was replaced while your message was on its way to "+prov.Name+" — send it again")
+				"the backend was replaced while your message was on its way to "+prov.Name+" — send it again: Resume sends it as it was")
 		})
 		if err != nil {
 			return nil, err
