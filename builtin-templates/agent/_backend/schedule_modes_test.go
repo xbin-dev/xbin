@@ -81,6 +81,21 @@ func TestScheduleModes(t *testing.T) {
 	if after.Mode != modeIsolated || after.LastRunID == chat || !strings.Contains(after.LastStatus, "gone") {
 		t.Fatalf("fallback: mode %q last run %d status %q", after.Mode, after.LastRunID, after.LastStatus)
 	}
+	// the run it started ends: its status, and still why it is a run of its
+	// own (it said "ok" alone, the note gone with the turn that read it —
+	// on a starved machine before the check above); the next run's end
+	// says how that one went
+	waitFor(t, "the fallback run's report", func() bool { r, _ := ag.db.getRun(after.LastRunID); return r.Status == statusIdle })
+	if s, _ := ag.db.getSchedule(conv.ID); s.LastStatus != "ok ("+scheduleGoneNote+")" {
+		t.Fatalf("the fallback run's end: status %q", s.LastStatus)
+	}
+	cur, _ := ag.db.getSchedule(conv.ID) // as the cron's firing reads it
+	ag.fireSchedule(cur)
+	next, _ := ag.db.getSchedule(conv.ID)
+	waitFor(t, "the next run's report", func() bool { r, _ := ag.db.getRun(next.LastRunID); return r.Status == statusIdle })
+	if s, _ := ag.db.getSchedule(conv.ID); s.LastRunID == after.LastRunID || s.LastStatus != "ok" {
+		t.Fatalf("the next firing: run %d status %q", s.LastRunID, s.LastStatus)
+	}
 }
 
 // A watcher checks in a run of its own: the schedule tool refuses one asked

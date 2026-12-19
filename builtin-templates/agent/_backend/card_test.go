@@ -138,56 +138,153 @@ func (s *sends) n() int {
 	return len(s.keys)
 }
 
+// cardClock is a card signal's clock that the test drives: a call the
+// signal schedules waits, its wait recorded, until the test runs it.
+type cardClock struct {
+	mu    sync.Mutex
+	at    time.Time
+	calls []*cardCall
+}
+
+type cardCall struct {
+	wait    time.Duration
+	f       func()
+	stopped bool
+}
+
+func (c *cardClock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *cardClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = c.at.Add(d)
+}
+
+func (c *cardClock) after(d time.Duration, f func()) func() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	k := &cardCall{wait: d, f: f}
+	c.calls = append(c.calls, k)
+	return func() bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		was := k.f != nil && !k.stopped
+		k.stopped = true
+		return was
+	}
+}
+
+// due is the scheduled calls neither run nor stopped.
+func (c *cardClock) due() []*cardCall {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []*cardCall
+	for _, k := range c.calls {
+		if k.f != nil && !k.stopped {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// runOne: exactly one call is scheduled, wait after the last; the clock
+// moves on by it and the call goes.
+func (c *cardClock) runOne(t *testing.T, wait time.Duration, what string) {
+	t.Helper()
+	due := c.due()
+	if len(due) != 1 || due[0].wait != wait {
+		var waits []time.Duration
+		for _, k := range due {
+			waits = append(waits, k.wait)
+		}
+		t.Fatalf("%s: scheduled %v, want one call in %v", what, waits, wait)
+	}
+	c.mu.Lock()
+	k := due[0]
+	f := k.f
+	k.f = nil
+	c.at = c.at.Add(k.wait)
+	c.mu.Unlock()
+	f()
+}
+
 // D349/D350: the card's changed signal is sent when what the card shows
 // changed — a conversation's state, title, what waits in it, one made or
-// gone, a person's own state of one — never for a message or a step, and
-// at most once per gap (the rest merged into the next call).
+// gone, a person's own state of one — never for a message or a step; at
+// most once per gap, and after every change: one due goes at once, and the
+// changes that come after it went are merged into the next call, a gap
+// after it. The test drives the signal's clock: a call goes when the test
+// runs it. (It slept through real gaps and counted on a call due at once
+// going after the two changes that followed: on a starved machine the
+// call went between them, the other two made a third — "three changes in
+// one gap: 3 calls, want 2" — which is the signal keeping its promise.)
 func TestCardSignalOnlyOnARealChange(t *testing.T) {
 	var got sends
+	clk := &cardClock{at: time.Unix(1_800_000_000, 0)}
 	s := newCardSignal(got.send)
-	s.gap = 80 * time.Millisecond
+	s.after, s.now = clk.after, clk.now
 	t.Cleanup(s.stop)
+	gap := s.gap
 	root := func(status, title string, waiting bool) *Event {
 		return &Event{Type: evRun, Run: 7, Root: 7, Data: map[string]any{"status": status, "title": title, "waiting": waiting, "kids": nil, "unfinished": nil}}
 	}
-	wait := func(n int, what string) {
+	calls := func(n int, what string) {
 		t.Helper()
-		deadline := time.Now().Add(2 * time.Second)
-		for got.n() < n && time.Now().Before(deadline) {
-			time.Sleep(5 * time.Millisecond)
-		}
 		if got.n() != n {
 			t.Fatalf("%s: %d calls, want %d", what, got.n(), n)
 		}
 	}
 	s.event(root(statusRunning, "t", false))
-	wait(1, "a new conversation")
+	clk.runOne(t, 0, "a new conversation")
+	calls(1, "a new conversation")
 	if k := got.keys[0]; len(k) != 1 || k[0] != "card" {
 		t.Fatalf("keys %v", k)
 	}
 	// the same summary again, a message, a step, a run below the root: nothing
+	clk.advance(3 * gap)
 	s.event(root(statusRunning, "t", false))
 	s.event(&Event{Type: evMessage, Run: 7, Root: 7, Data: map[string]any{"text": "hello"}})
 	s.event(&Event{Type: evStep, Run: 7, Root: 7})
 	s.event(&Event{Type: evRun, Run: 8, Root: 7, Data: map[string]any{"status": statusRunning}})
-	time.Sleep(3 * s.gap)
-	if got.n() != 1 {
-		t.Fatalf("no change sent %d calls", got.n())
+	if due := clk.due(); len(due) != 0 {
+		t.Fatalf("no change scheduled %d call(s)", len(due))
 	}
-	// three changes within the gap: one more call, after the gap
+	calls(1, "no change")
+	// three changes before the call due at once goes: that one call
 	s.event(root(statusWaiting, "t", true))
 	s.event(root(statusWaiting, "t2", true))
 	s.event(&Event{Type: evUState, Run: 7, Root: 7})
-	wait(2, "three changes at once")
-	time.Sleep(3 * s.gap)
-	if got.n() != 2 {
-		t.Fatalf("three changes in one gap: %d calls, want 2", got.n())
-	}
+	clk.runOne(t, 0, "three changes at once")
+	calls(2, "three changes at once")
+	// the call goes between the first change and the next two: those two
+	// are the next call's, a gap after it — never lost, never sooner
+	clk.advance(3 * gap)
+	s.event(root(statusIdle, "t2", false))
+	clk.runOne(t, 0, "a change")
+	clk.advance(gap / 4)
+	s.event(root(statusIdle, "t3", false))
+	s.event(&Event{Type: evUState, Run: 7, Root: 7})
+	clk.runOne(t, gap-gap/4, "two changes just after a call")
+	calls(4, "a change, a call, two changes")
 	// deleted, revoked: a change each
+	clk.advance(3 * gap)
 	s.event(&Event{Type: evRun, Run: 7, Root: 7, Data: map[string]any{"id": int64(7), "deleted": true}})
-	wait(3, "a deleted conversation")
+	clk.runOne(t, 0, "a deleted conversation")
 	s.event(&Event{Type: evRevoked, Run: 9, Root: 9})
-	wait(4, "a revoked one")
+	clk.runOne(t, gap, "a revoked one")
+	calls(6, "deleted, revoked")
+	// stopped: the call it scheduled doesn't go, and nothing more is
+	s.event(root(statusRunning, "again", false))
+	s.stop()
+	s.event(root(statusIdle, "again", false))
+	if due := clk.due(); len(due) != 0 {
+		t.Fatalf("after the stop: %d call(s) due", len(due))
+	}
+	calls(6, "stopped")
 
 	// off: nothing (a workspace agent, tests)
 	var none *cardSignal

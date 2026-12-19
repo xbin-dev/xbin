@@ -51,6 +51,13 @@ const (
 	modeConversation = "conversation" // into target_run, as a message there
 )
 
+// scheduleGoneNote is a conversation schedule's last status once its
+// conversation is gone and it became isolated. The run that firing starts
+// keeps it after its own status ("ok (…)", endTurnTx): written before the
+// run, it would otherwise go with that run's turn, seconds later, and
+// with it the only word of why the schedule moved.
+const scheduleGoneNote = "its conversation is gone: now a new run per firing"
+
 // access is what a caller may do with this automation (D83): its owner runs
 // and edits it; a legacy one (no owner) belongs to the tile's managers; a
 // team one is visible to everyone. Managers also OVERSEE every automation —
@@ -261,7 +268,7 @@ func (ag *Agent) fireSchedule(s *Schedule) {
 			}
 			return
 		}
-		_, _ = ag.db.q.Exec(`UPDATE schedules SET mode=?, target_run=0, last_status='its conversation is gone: now a new run per firing' WHERE id=?`, modeIsolated, s.ID)
+		_, _ = ag.db.q.Exec(`UPDATE schedules SET mode=?, target_run=0, last_status=? WHERE id=?`, modeIsolated, scheduleGoneNote, s.ID)
 	case modePersistent:
 		if id, _, err := ag.deliverInbound(inbound{Mode: "session", Key: "sched:" + strconv.FormatInt(s.ID, 10), Stamp: s.stamp(),
 			Title: "⏱ " + title, Cfg: cfg, Source: "schedule", Label: title, Text: s.Goal}); err == nil {

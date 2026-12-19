@@ -31,6 +31,7 @@ import (
 func init() {
 	projectJobKinds[pjStarter] = jobStarter
 	rerunMarks[pjStarter] = starterAgain // a kick while it runs: it runs once more (finish)
+	rerunWaitNow[pjStarter] = true       // — a wait it ends with too: the kick's moment came while it looked
 	turnEndHooks = append(turnEndHooks, starterTurnEnd)
 	taskChangedHooks = append(taskChangedHooks, starterTaskChanged)
 }
@@ -218,7 +219,8 @@ func workspaceReady(d *DB, p *Project) bool {
 }
 
 // starterKick queues pid's starter job; a live one is marked (starterAgain)
-// — a waiting one looks now, a running one runs once more when it ends. An
+// — a waiting one looks now, a running one runs once more when it ends,
+// even with a wait (rerunWaitNow: the round it waits for may be over). An
 // archived project's job waits, held (claimableSQL), until it is active.
 func starterKick(t *DB, pid int64, by string) {
 	if j, err := t.queueJob(pid, 0, "", pjStarter, by, 0); err == nil && j.State != pjQueued {

@@ -189,7 +189,8 @@ project's failed jobs) goes on from there: the starter is queued again
 whenever a sandbox or repo job of the project ends done and the record
 still has something due. An archived project's `starter` job is queued
 all the same and held (as its other jobs are) until it is active again. A
-`starter` job kicked while it runs runs once more when it ends. Refused before anything is made: a
+`starter` job kicked while it runs runs once more when it ends, even
+when it ended with a wait (task #1's dream round may be over). Refused before anything is made: a
 team project's definition (no tasks, no coordinator) and a project
 without a sandbox — 409 `refusal: "starter"`; `wiki` from a component
 (a coordinator is a person's own) — 409; `wiki` where the coordinator's

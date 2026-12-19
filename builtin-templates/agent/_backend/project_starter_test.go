@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -351,6 +353,99 @@ func TestProjectStarterDreamWaits(t *testing.T) {
 	hwait(t, "the record's message sent", func() bool { r, _ := d.starterOf(p.ID); return r.Wiki == stDone })
 	if n := len(starterRows(d, coord)); n != 1 {
 		t.Fatalf("%d starter messages: one coordinator inbox row per project, whatever the record says", n)
+	}
+}
+
+// Task #1's dream round ends while the starter's job runs, having read
+// that the round goes first: the round's end kicks the running job, and
+// the job looks again at once — it doesn't sleep out the poll it was about
+// to write (starterPoll: 30 s, an hour here), the coordinator's message
+// due. The kick's mark was kept, but only a done or failed end ran once
+// more: a wait kept its whole length (a whole-backend run on a starved
+// machine timed out waiting for the message). Forced: task #1's first
+// turn is held until the job's step that made it is over; the next step
+// — the one the turn's end queues, reading the round asked — is held
+// before its end is written until the round is over.
+func TestProjectStarterKickWhileItWaits(t *testing.T) {
+	held, let, written := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var armed, after atomic.Bool
+	var heldWiki atomic.Value
+	oldEnd, oldPoll := projStepEnd, starterPoll
+	starterPoll = time.Hour // only the kick brings the message in time
+	projStepEnd = func(j *ProjectJob, w bool) {
+		if j.Kind != pjStarter {
+			return
+		}
+		if w {
+			if after.CompareAndSwap(true, false) {
+				close(written)
+			}
+			return
+		}
+		if armed.CompareAndSwap(true, false) {
+			r, _ := projAg().db.starterOf(j.Project)
+			heldWiki.Store(r.Wiki)
+			close(held)
+			<-let
+			after.Store(true)
+		}
+	}
+	t.Cleanup(func() { projStepEnd, starterPoll = oldEnd, oldPoll }) // before the fixture: put back after its engine stops
+	var letOnce sync.Once
+	t.Cleanup(func() { letOnce.Do(func() { close(let) }) })
+	fx := newProjFix(t)
+	coordWakerReset()
+	t.Cleanup(coordWakerReset)
+	d := fx.ag.db
+	fake := fakeOf(fx.ag)
+	fake.on(func(r LLMRequest) bool {
+		u := userTexts(r)
+		return len(u) > 0 && strings.HasSuffix(u[len(u)-1], starterBrief)
+	}, nil).once().block("build")
+	fake.on(func(r LLMRequest) bool {
+		u := userTexts(r)
+		return len(u) > 0 && strings.HasPrefix(u[len(u)-1], "[dream round")
+	}, nil).block("dream")
+	var buildOnce, dreamOnce sync.Once
+	t.Cleanup(func() { buildOnce.Do(func() { fake.release("build") }); dreamOnce.Do(func() { fake.release("dream") }) })
+	p, _ := newStarterProject(t, fx, map[string]any{"build": true, "wiki": true})
+	var k *ProjectTask
+	hwait(t, "task #1 at work, the step that made it over", func() bool {
+		k, _ = d.taskByN(p.ID, 1)
+		return k != nil && len(fake.callsFor(k.RunID)) > 0 && d.liveJob(p.ID, 0, "", pjStarter) == nil
+	})
+	armed.Store(true)
+	buildOnce.Do(func() { fake.release("build") })
+	select {
+	case <-held:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the turn's end queued no starter step: %s", jobsDump(d, p.ID))
+	}
+	if w := heldWiki.Load(); w != stDream {
+		t.Fatalf("the held step read the wiki step %v, not its round under way", w)
+	}
+	dreamOnce.Do(func() { fake.release("dream") })
+	hwait(t, "the round's end, its kick on the running job", func() bool {
+		r, _ := d.starterOf(p.ID)
+		j := d.liveJob(p.ID, 0, "", pjStarter)
+		return r.Wiki == stDue && j != nil && j.State == pjRunning && j.ClientID == starterAgain
+	})
+	letOnce.Do(func() { close(let) })
+	select {
+	case <-written:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the held step's end was never written: %s", jobsDump(d, p.ID))
+	}
+	if j := d.liveJob(p.ID, 0, "", pjStarter); j != nil && j.State == pjWaiting && j.NextMs > nowMs() {
+		t.Fatalf("the kicked job sleeps its poll out (%d ms more), the message due: %s", j.NextMs-nowMs(), jobsDump(d, p.ID))
+	}
+	var coord int64
+	hwait(t, "the coordinator's starter message", func() bool {
+		coord = d.coordRunOf(p.ID, "alice")
+		return coord != 0 && len(starterRows(d, coord)) == 1
+	})
+	if r, _ := d.starterOf(p.ID); r.Wiki != stDone || r.Dream != drOver {
+		t.Fatalf("the record: %+v", r)
 	}
 }
 

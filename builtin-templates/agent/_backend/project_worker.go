@@ -489,13 +489,17 @@ func (w *projWorker) finish(p *Project, k *ProjectTask, j *ProjectJob, out jobOu
 			// requests, an owner forcing a cleanup): the mark is kept —
 			// for a retry or a wait too, which would otherwise write the
 			// client id read at claim over it — and an end runs once
-			// more, marked
+			// more, marked; so does a wait, for a kind whose mark is a
+			// kick (rerunWaitNow)
 			var cid string
 			if t.q.QueryRow(`SELECT client_id FROM project_jobs WHERE id=?`, j.ID).Scan(&cid) == nil && cid == mark {
 				j.ClientID = cid
-				if state == pjDone || state == pjFailed {
+				switch {
+				case state == pjDone || state == pjFailed:
 					state, next, errText, j.ExecID = pjQueued, now, "", ""
 					step = orStr(out.Step, j.Step)
+				case state == pjWaiting && rerunWaitNow[j.Kind]:
+					next = now
 				}
 			}
 		}
@@ -551,6 +555,12 @@ func stopOrphanExec(ref, exec, user string) {
 // runs (the route marks the live row, which may be the running one) runs
 // once more, marked — finish would otherwise write the mark over.
 var rerunMarks = map[string]string{pjRefs: refsReadPulls, pjCleanup: cleanupForce}
+
+// rerunWaitNow: kinds whose mark is a kick — one that finds the row
+// waiting makes it look now (starterKick), so one that finds it running
+// cuts short the wait it ends with too. Only a mark the job clears as it
+// takes it up: one that stays on the row would make every wait none.
+var rerunWaitNow = map[string]bool{}
 
 // jobFailed tells what a failed job means: a task's workspace fails; the
 // project's own (its sandbox, a repo) is an event the owner's coordinator

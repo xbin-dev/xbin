@@ -198,17 +198,21 @@ func cardTitle(r *Run) string {
 // conversation's state, title or what waits in it changed, one was made
 // or went, a person's own state of one (read, pinned) changed. Never for
 // a message's words or a step: those are no part of the card. At most one
-// call a second (xbind merges them too), best effort — an xbind before
-// D349 answers 404, which changes nothing.
+// call a second (xbind merges them too), and a call after every change: one
+// due now goes at once, and what changes after it went waits for the next,
+// a gap after it. Best effort — an xbind before D349 answers 404, which
+// changes nothing.
 type cardSignal struct {
-	send func(ctx context.Context, keys ...string) error // nil: off (tests, a workspace agent)
-	gap  time.Duration                                   // the least time between two calls
+	send  func(ctx context.Context, keys ...string) error // nil: off (tests, a workspace agent)
+	gap   time.Duration                                   // the least time between two calls
+	after func(time.Duration, func()) func() bool         // schedules a call, gives its stop: nil is time.AfterFunc (a test drives its own clock)
+	now   func() time.Time                                // nil is time.Now
 
-	mu    sync.Mutex
-	seen  map[int64]string // a conversation → what the card last saw of it
-	timer *time.Timer
-	last  time.Time
-	sent  int // calls made (tests)
+	mu      sync.Mutex
+	seen    map[int64]string // a conversation → what the card last saw of it
+	pending func() bool      // the scheduled call's stop (nil: none)
+	last    time.Time
+	sent    int // calls made (tests)
 }
 
 func newCardSignal(send func(ctx context.Context, keys ...string) error) *cardSignal {
@@ -259,24 +263,35 @@ func cardMark(d map[string]any) string {
 		"\x00", d["visibility"], "\x00", d["owner"])
 }
 
+func (s *cardSignal) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
 // poke schedules a call: now, or a second after the last one.
 func (s *cardSignal) poke() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.send == nil || s.timer != nil {
+	if s.send == nil || s.pending != nil {
 		return
 	}
-	wait := time.Until(s.last.Add(s.gap))
+	wait := s.last.Add(s.gap).Sub(s.clock())
 	if wait < 0 {
 		wait = 0
 	}
-	s.timer = time.AfterFunc(wait, s.fire)
+	if s.after != nil {
+		s.pending = s.after(wait, s.fire)
+	} else {
+		s.pending = time.AfterFunc(wait, s.fire).Stop
+	}
 }
 
 func (s *cardSignal) fire() {
 	s.mu.Lock()
-	s.timer = nil
-	s.last = time.Now()
+	s.pending = nil
+	s.last = s.clock()
 	s.sent++
 	send := s.send
 	s.mu.Unlock()
@@ -293,8 +308,8 @@ func (s *cardSignal) stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.send = nil
-	if s.timer != nil {
-		s.timer.Stop()
-		s.timer = nil
+	if s.pending != nil {
+		s.pending()
+		s.pending = nil
 	}
 }
