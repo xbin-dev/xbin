@@ -368,6 +368,27 @@ func TestC(t *testing.T) {}
 	}
 }
 
+// An example runs once whatever -count and -cpu say (go test repeats tests
+// and fuzz seeds, not examples), so its one run beside the others' two is
+// all of its runs: a shard that holds one passes under -count=2 and under
+// -cpu 1,2 — "fewer runs than the others" would name it unfinished.
+func TestTileShardExampleRunsOnceUnderCount(t *testing.T) {
+	for _, flag := range []string{"-count=2", "-cpu=1,2"} {
+		marks := tinyModule(t, passingTests)
+		var out bytes.Buffer
+		if rc := tileTestMain([]string{"-shards", "1", "--", flag, "./..."}, &out); rc != 0 {
+			t.Fatalf("%s: every test passed, exit %d:\n%s", flag, rc, out.String())
+		}
+		b, _ := os.ReadFile(marks)
+		if n := strings.Count(string(b), "ExampleG\n"); n != 1 {
+			t.Errorf("%s: the example ran %d times, want 1 (go test's rule changed?)", flag, n)
+		}
+		if n := strings.Count(string(b), "TestA\n"); n != 2 {
+			t.Errorf("%s: TestA ran %d times, want 2", flag, n)
+		}
+	}
+}
+
 // Three shards per CPU (the ones taskset leaves) from four CPUs, one per
 // CPU below four, at most maxShards and never more than the tests; -race,
 // one per four CPUs (shardCount says why).

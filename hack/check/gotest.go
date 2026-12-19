@@ -583,23 +583,27 @@ func (g *gotestRun) writeFailure(b *strings.Builder, x *pkgRun) {
 // run in it: never started, running when the process ended (a panic, a
 // timeout, a kill), or, under -count=N or -cpu 1,2, with fewer runs ended
 // than another of its tests (the process ended before their turn came
-// round again; every top-level test runs as often as the others). Nil for
-// an invocation that names none.
+// round again; every test and fuzz target runs as often as the others —
+// an example does not: runsOnce). Nil for an invocation that names none.
 func (x *pkgRun) unfinished() []string {
 	most := 0
 	for _, n := range x.iv.names {
-		if ts := x.tests[n]; ts != nil {
+		if ts := x.tests[n]; ts != nil && !runsOnce(n) {
 			most = max(most, ts.done)
 		}
 	}
 	var u []string
 	for _, n := range x.iv.names {
-		if ts := x.tests[n]; ts == nil || ts.open() || ts.done < most {
+		if ts := x.tests[n]; ts == nil || ts.open() || !runsOnce(n) && ts.done < most {
 			u = append(u, n)
 		}
 	}
 	return u
 }
+
+// runsOnce: go test runs an example once whatever -count and -cpu say
+// (it repeats tests and fuzz seeds), so its one run is all of its runs.
+func runsOnce(name string) bool { return strings.HasPrefix(name, "Example") }
 
 // strays are the top-level tests that ran in an invocation that names its
 // tests without being among them: a -run that matched more than it owns
