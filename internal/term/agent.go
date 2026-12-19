@@ -107,6 +107,7 @@ type agentState struct {
 	det       sdkacp.DetachedTurn // a turn the agent runs on its own (agentdetached.go); under mu
 	statusMu  sync.Mutex          // a status's logging, one step against det's begin (logEvent, beginDetached); before mu
 	quiet     *time.Timer         // looks at det's deadline; under mu
+	detEnding bool                // endDetached is logging det's end: it still runs until its idle (under mu)
 	said      []byte              // the tail of what the agent wrote since its last prompt (agentstatus.go); under mu
 	okTurns   uint64              // turns that ended neither in an error nor cancelled (agentstatus.go AgentTurnsOK); under mu
 	llm       *llmSession         // the session's hold on the LLM connector (llmhook.go); nil = none
@@ -724,11 +725,20 @@ func (s *Session) logEvent(m *Manager, e agent.Event) {
 	}
 }
 
-func (s *Session) logOne(m *Manager, e agent.Event) {
+func (s *Session) logOne(m *Manager, e agent.Event) { s.logOneEnding(m, e, false) }
+
+// logOneEnding is logOne; ends: e is the idle status that ends the agent's
+// own turn (endDetached) — the turn stops under statusMu, with its idle, so
+// no status of the client's is logged between the two (agentdetached.go).
+func (s *Session) logOneEnding(m *Manager, e agent.Event, ends bool) {
 	st := s.agent
 	if e.Type == agent.EvStatus {
 		st.statusMu.Lock() // unlocked once st.status says it (below)
-		e = s.restated(e)  // the agent's own turn runs: not idle (agentdetached.go)
+		if ends {
+			s.stopDetached()
+		} else {
+			e = s.restated(e) // the agent's own turn runs: not idle (agentdetached.go)
+		}
 	}
 	ev := st.log.Append(e)
 	st.noteSaid(e)          // its last line, for a status poll (agentstatus.go)
@@ -877,10 +887,11 @@ func (m *Manager) AgentCancel(id string) error {
 // action accept (content = the form's values) | decline | cancel. The first
 // answer wins; ErrNoQuestion after.
 func (m *Manager) AgentElicit(id, eid, action string, content json.RawMessage, by string) error {
-	_, st, err := m.agentOf(id)
+	s, st, err := m.agentOf(id)
 	if err != nil {
 		return err
 	}
+	s.answering(m) // the agent's own turn: the quiet time starts again (agentdetached.go)
 	if err := st.drv.RespondElicitation(eid, action, content, by); err != nil {
 		if errors.Is(err, agent.ErrNoElicitation) {
 			return fmt.Errorf("%w: %s", ErrNoQuestion, eid)
@@ -898,10 +909,11 @@ func (m *Manager) AgentElicit(id, eid, action string, content json.RawMessage, b
 // answered by the rule (sdk/acp Permissions.Answer) — so every client
 // sees them settled.
 func (m *Manager) AgentPermit(id, pid, optionID, decision, by string) error {
-	_, st, err := m.agentOf(id)
+	s, st, err := m.agentOf(id)
 	if err != nil {
 		return err
 	}
+	s.answering(m) // the agent's own turn: the quiet time starts again (agentdetached.go)
 	ress, err := st.perms.Answer(pid, optionID, decision, by)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrNoPermission, err)

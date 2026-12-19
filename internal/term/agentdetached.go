@@ -13,7 +13,8 @@ package term
 //     goes on is logged as running (waiting_permission while a request
 //     waits) — so the tab shows a turn, a prompt is refused as busy, and a
 //     message is held for the turn's end instead of being prompted into it;
-//   - each event of the agent's puts the end off; once it has been quiet
+//   - each event of the agent's puts the end off, and so does a person's
+//     answer to one of its requests (answering); once it has been quiet
 //     for detachedQuiet — and nothing waits for an answer — the turn is
 //     over: xbind logs a `turn.end` ({stopReason, detached: true}, no turn
 //     number: it was no prompt's) and an idle `status`, and what was held
@@ -24,6 +25,7 @@ package term
 
 import (
 	"encoding/json"
+	"sync/atomic"
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
@@ -34,13 +36,20 @@ import (
 // before it is over (a var: tests shorten it).
 var detachedQuiet = sdkacp.DetachedQuiet
 
+// detachedNow is the turn's clock (a var: tests drive it).
+var detachedNow = time.Now
+
+// testDetachedEvent, in tests: the pump calls it with each event of the
+// driver's before the agent's own turn notes it.
+var testDetachedEvent atomic.Pointer[func(agent.Event)]
+
 // beginDetached: the agent started a turn of its own with a steered message.
 func (s *Session) beginDetached(m *Manager) {
 	st := s.agent
 	st.statusMu.Lock() // a status being logged lands before the turn began, or says it runs (restated)
 	st.mu.Lock()
 	st.det.Quiet = detachedQuiet
-	st.det.Begin(time.Now())
+	st.det.Begin(detachedNow())
 	s.armQuietLocked(m)
 	st.mu.Unlock()
 	st.statusMu.Unlock()
@@ -71,7 +80,7 @@ func (s *Session) quietDue(m *Manager) {
 		st.mu.Unlock()
 		return
 	}
-	now := time.Now()
+	now := detachedNow()
 	if waits {
 		st.det.Event(now)
 	}
@@ -87,13 +96,34 @@ func (s *Session) quietDue(m *Manager) {
 // detachedEvent is an event of the driver's while the agent's own turn
 // runs (the pump, before the event is logged): the turn goes on.
 func (s *Session) detachedEvent(m *Manager, e agent.Event) agent.Event {
+	if h := testDetachedEvent.Load(); h != nil {
+		(*h)(e)
+	}
 	st := s.agent
 	st.mu.Lock()
-	if st.det.Event(time.Now()) {
+	if st.det.Event(detachedNow()) && !st.detEnding {
 		s.armQuietLocked(m)
 	}
 	st.mu.Unlock()
 	return e
+}
+
+// answering is a person's answer to a request of the agent's (AgentPermit,
+// AgentElicit — every answer, single, grouped or swept by an "always", goes
+// through one of them), noted before it is made: while the agent's own
+// turn runs, the quiet time starts again from the answer. The request
+// stops waiting the moment the answer is made, and the events that follow
+// it (its resolution, the agent's next step) reach the turn only through
+// the pump, later: a look at the deadline in between would otherwise find
+// a turn that waits on nothing and has been quiet since the look before —
+// and end it under the agent, which goes on with what was allowed.
+func (s *Session) answering(m *Manager) {
+	st := s.agent
+	st.mu.Lock()
+	if st.det.Event(detachedNow()) {
+		s.armQuietLocked(m)
+	}
+	st.mu.Unlock()
 }
 
 // restated is a status about to be logged (logEvent, st.statusMu held —
@@ -124,19 +154,38 @@ func (s *Session) restated(e agent.Event) agent.Event {
 }
 
 // endDetached ends the agent's own turn (why: end_turn when it went quiet,
-// cancelled for an interrupt): its turn.end and the idle status that lets
-// what was held go in. False when none ran.
+// cancelled for an interrupt): its turn.end, logged while the turn still
+// runs — a status of the client's meanwhile still reads running — and then
+// its idle, with the turn stopped under the same statusMu that logs it
+// (logOneEnding): nothing is logged idle, and nothing held goes in, before
+// the turn's end is. False when none ran (or its end is being logged).
 func (s *Session) endDetached(m *Manager, why string) bool {
-	if !s.stopDetached() {
+	st := s.agent
+	st.mu.Lock()
+	if !st.det.Running() || st.detEnding {
+		st.mu.Unlock()
 		return false
 	}
+	st.detEnding = true
+	if st.quiet != nil {
+		st.quiet.Stop()
+		st.quiet = nil
+	}
+	st.mu.Unlock()
+	if testDetachedEnding != nil {
+		testDetachedEnding()
+	}
 	s.logEvent(m, agent.New(agent.EvTurnEnd, map[string]any{"stopReason": why, "detached": true}))
-	s.logEvent(m, agent.New(agent.EvStatus, map[string]any{"status": agent.StatusIdle}))
+	s.logOneEnding(m, agent.New(agent.EvStatus, map[string]any{"status": agent.StatusIdle}), true)
 	return true
 }
 
+// testDetachedEnding, in tests: called once endDetached has begun, before
+// the turn's end is logged.
+var testDetachedEnding func()
+
 // stopDetached stops following the turn without a word (the session's
-// end); false when none ran.
+// end, or under logOneEnding); false when none ran.
 func (s *Session) stopDetached() bool {
 	st := s.agent
 	st.mu.Lock()
@@ -145,6 +194,7 @@ func (s *Session) stopDetached() bool {
 		st.quiet.Stop()
 		st.quiet = nil
 	}
+	st.detEnding = false
 	return st.det.End()
 }
 

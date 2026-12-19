@@ -125,8 +125,15 @@ func TestAgentDetachedTurnIsFollowedAndHoldsMessages(t *testing.T) {
 	}
 }
 
+// The quiet time is looked at on the test's clock, each look made by the
+// test (the real quiet is an hour: no timer of the session's looks), so no
+// step of it counts on how fast this machine answers.
 func TestAgentDetachedTurnEndsWhenTheAgentGoesQuiet(t *testing.T) {
-	setDetachedQuiet(t, 150*time.Millisecond)
+	const q = time.Hour
+	setDetachedQuiet(t, q)
+	clock := &detClock{t: time.Now()}
+	detachedNow = clock.now
+	t.Cleanup(func() { detachedNow = time.Now })
 	r := newAgentRig(t)
 	m := r.m
 	id := openFake(t, r, "--steer")
@@ -138,18 +145,25 @@ func TestAgentDetachedTurnEndsWhenTheAgentGoesQuiet(t *testing.T) {
 	detach(t, r, ctx, id, "perm please")
 	req := r.until(t, ofType(agent.EvPermissionRequest))
 	r.until(t, isStatus(agent.StatusWaiting))
-	time.Sleep(4 * detachedQuiet)
-	if info, _ := m.Info(id); info.Status != agent.StatusWaiting || info.Pending != 1 {
-		t.Fatalf("waiting on a person, well past the quiet time: %q, %d pending", info.Status, info.Pending)
+	s, st, _ := m.agentOf(id)
+	for i := 0; i < 4; i++ { // four quiet periods, a look at the end of each
+		clock.add(q)
+		s.quietDue(m)
+	}
+	st.mu.Lock()
+	on := st.det.Running()
+	st.mu.Unlock()
+	if info, _ := m.Info(id); !on || info.Pending != 1 {
+		t.Fatalf("waiting on a person, well past the quiet time: the turn runs %v, %d pending", on, info.Pending)
 	}
 	if err := m.AgentPermit(id, edata(req.Event)["pid"].(string), "once", "", "user:test"); err != nil {
 		t.Fatal(err)
 	}
-	// answered: running again (the client, with no prompt of its own, says idle), then the script's last word
-	r.until(t, isStatus(agent.StatusRunning))
-	r.until(t, agentSays("listed"))
-	// no turn.end comes from the agent: quiet for detachedQuiet, the turn is over
-	r.until(t, isDetachedEnd("end_turn"))
+	// answered: running again (the client, with no prompt of its own, says
+	// idle), the script's last word and the agent's usage, in either order
+	afterAnswer(t, r, "listed")
+	// no turn.end comes from the agent: quiet for the quiet time, the turn is over
+	quietEnd(t, r, m, s, clock)
 	r.until(t, isStatus(agent.StatusIdle))
 	if info, _ := m.Info(id); info.Status != agent.StatusIdle {
 		t.Fatalf("after the quiet end: %q", info.Status)
@@ -159,4 +173,17 @@ func TestAgentDetachedTurnEndsWhenTheAgentGoesQuiet(t *testing.T) {
 		t.Fatalf("a message after the agent's own turn: %+v %v", res, err)
 	}
 	r.until(t, agentSays("echo: next"))
+}
+
+// The session's own timer looks at the deadline: a turn the agent started
+// and then went quiet in ends by itself (whenever that is, it comes).
+func TestAgentDetachedTurnEndsByItsTimer(t *testing.T) {
+	setDetachedQuiet(t, 50*time.Millisecond)
+	r := newAgentRig(t)
+	id := openFake(t, r, "--steer")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	detach(t, r, ctx, id, "hello")
+	r.until(t, isDetachedEnd("end_turn"))
+	r.until(t, isStatus(agent.StatusIdle))
 }

@@ -112,8 +112,12 @@ const DetachedQuiet = 5 * time.Second
 // (SteerStartedNewTurn): the client runs no prompt, so no turn.end reports
 // its end and every status the client restates says idle. The host treats
 // the session as running from Begin, calls Event for each event the agent
-// sends, and ends the turn (End) when it has been quiet for Quiet — Over
-// says so; Deadline is when to look. It keeps no timer of its own. The zero
+// sends — and for each answer a person gives to one of the turn's requests,
+// before it is made: the request stops waiting then, while the events that
+// follow the answer may come later, and the quiet time after an answer is
+// whole — and ends the turn (End) when it has been quiet for Quiet and
+// nothing waits on a person (a look while one waits counts as an event):
+// Over says so; Deadline is when to look. It keeps no timer of its own. The zero
 // value follows nothing; not safe for concurrent use.
 type DetachedTurn struct {
 	Quiet time.Duration // 0: DetachedQuiet
