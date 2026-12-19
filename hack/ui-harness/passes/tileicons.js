@@ -149,12 +149,25 @@ async function tileIcons(browser) {
   const api = (method, p, data) => A.ctx.request.fetch(`${URL}/api/xbin${p}`, { method, headers: { 'Content-Type': 'application/json' }, ...(data === undefined ? {} : { data: JSON.stringify(data) }) });
   const rows = async () => (await (await api('GET', '/components')).json()).filter((c) => ALL.includes(c.path));
   const original = await (await api('GET', '/prefs/layout')).json().catch(() => null);
-  const written = [];
-  const put = (tile, name, data) => { const f = path.join(WS, tile, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); written.push(f); };
-  // the pictures' gate (below): open before any page closes, so a handler held at it finishes (closeCtx waits for them)
+  const written = []; // [file, what it held before (null: nothing)] — a builtin tile's own icon.svg the pass draws over comes back
+  const put = (tile, name, data) => {
+    const f = path.join(WS, tile, name);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    if (!written.some(([w]) => w === f)) written.push([f, fs.existsSync(f) ? fs.readFileSync(f) : null]);
+    fs.writeFileSync(f, data);
+  };
+  // the pictures' gate (below): opened again in the end, whatever happened
   let open = () => {}, gate = new Promise((r) => { open = r; });
   try {
     // ---- the workspace: the icon files ----
+    // Each own icon is waited for as the pass's file: its tag changed from the one listed before the write, and its own
+    // (iconOwn, on an xbind that says it). The builtin tiles ship icons of their own now: "tagged" alone was met by
+    // those before xbind saw the pass's files — on a loaded machine its tags then changed under the pass, and every
+    // surface drew "wrong" pictures (13 of 20 beside a whole run). The same for the PNG: its own, not the fallback
+    // xbind lists between the SVG gone and the PNG seen.
+    const before = new Map((await rows()).map((c) => [c.path, c.iconImage || '']));
+    const says = (await rows()).some((c) => 'iconOwn' in c);
+    const mine = (c, not) => !!c?.iconImage && c.iconImage !== not && (c.iconOwn === true || !says);
     for (const [t, svg] of Object.entries(SVG)) put(t, 'icon.svg', svg);
     put(PNG_TILE, 'icon.svg', BRIDGE_SVG);
     for (const t of [BROKEN, NONE]) {
@@ -162,12 +175,15 @@ async function tileIcons(browser) {
       put(t, 'xbin.json', JSON.stringify({ title: t === BROKEN ? 'Broken icon' : 'No icon' }) + '\n');
     }
     put(BROKEN, 'icon.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#00C2F2"><script>alert(1)</script></svg');
-    const bridgeTag = await until(async () => (await rows()).find((c) => c.path === PNG_TILE)?.iconImage, 'apps/bridge has its SVG drawn');
+    const bridgeTag = await until(async () => { const c = (await rows()).find((x) => x.path === PNG_TILE); return mine(c, before.get(PNG_TILE)) && c.iconImage; }, 'apps/bridge has its SVG drawn');
     const png = await (await A.ctx.request.fetch(`${URL}/api/xbin/tile-icon?tile=${PNG_TILE}&size=512&v=${bridgeTag}`)).body();
     check(png.length > 100 && png.slice(1, 4).toString() === 'PNG', `xbind drew ${PNG_TILE}'s SVG at 512 (${png.length} bytes)`);
     fs.rmSync(path.join(WS, PNG_TILE, 'icon.svg'));
     put(PNG_TILE, 'icon.png', png);
-    await until(async () => { const r = await rows(); return r.length === ALL.length && OWN.every((t) => r.find((c) => c.path === t)?.iconImage) && r.find((c) => c.path === PNG_TILE).iconImage !== bridgeTag; }, 'every own icon tagged (the PNG its own tag)');
+    await until(async () => {
+      const r = await rows(), of = (t) => r.find((c) => c.path === t);
+      return r.length === ALL.length && Object.keys(SVG).every((t) => mine(of(t), before.get(t))) && mine(of(PNG_TILE), bridgeTag);
+    }, 'every own icon tagged as the pass\'s file (the PNG its own tag)');
     const real = await rows();
     const fallback = real.filter((c) => [BROKEN, NONE].includes(c.path) && c.iconImage);
     const stand = fallback.length < 2;
@@ -178,7 +194,7 @@ async function tileIcons(browser) {
 
     // ---- a page whose pictures wait on a gate, with the fallback stood in where xbind has none ----
     // (the shell asks /components again whenever the workspace changes — the files this pass writes and takes away —
-    // so a listing may be out through this handler when a page closes: each closes unrouted first, its handlers done)
+    // so a listing may be out through this handler when a page closes: each closes unrouted first, lib unroutedAll)
     const wire = async (page) => {
       await page.route('**/api/xbin/components', async (route) => {
         const res = await route.fetch();
@@ -321,7 +337,7 @@ async function tileIcons(browser) {
     await closeCtx(P, ph);
   } finally {
     open();
-    for (const f of written.reverse()) { try { fs.rmSync(f); } catch { /* gone */ } }
+    for (const [f, was] of written.reverse()) { try { if (was) fs.writeFileSync(f, was); else fs.rmSync(f); } catch { /* gone */ } }
     for (const t of [BROKEN, NONE]) { try { fs.rmSync(path.join(WS, t), { recursive: true }); } catch { /* gone */ } }
     if (original) await api('PUT', '/prefs/layout', original);
     await closeCtx(A.ctx, A.page);
