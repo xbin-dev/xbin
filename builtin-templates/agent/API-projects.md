@@ -723,7 +723,12 @@ so on its line), "each repo's AGENTS.md / CLAUDE.md governs — read it first", 
 project's instructions, checks and pull request conventions, its ports,
 and a failed setup's outcome — built from the project's state alone, so it
 is the same from one turn to the next. A coding agent's first prompt starts
-with the same words and ends with the task's text. Text from outside — an
+with the same words and ends with the task's text: the brief is put in
+front as the agent is given its start, past the workspace gate — however
+the workspace became ready (a bind, a sign-in that gave a prepared one
+back) and however the start came (at the task's creation, from the queue
+once a slot was free, after a restart) — while the start waiting in the
+inbox holds the task's text alone. Text from outside — an
 issue's (the title of a task started from one, which may be the issue's,
 included: the task's line then names it by number only), a setup's
 output — loses its invisible characters, then is

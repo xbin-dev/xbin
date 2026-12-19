@@ -120,7 +120,8 @@ func taskOver(k *ProjectTask) bool {
 }
 
 // startClientID is the client id of a task's start in its run's inbox: a
-// coding agent's start is given the brief once the workspace is ready.
+// coding agent's start is given its brief as it goes to the agent
+// (briefStart, project_gate.go).
 func startClientID(pid, n int64) string { return fmt.Sprintf("proj-start:%d:%d", pid, n) }
 
 // jobBind binds the task's conversation to its checkout — the sandbox
@@ -174,17 +175,13 @@ func jobBind(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (jo
 			return err
 		}
 		_, _ = t.q.Exec(`UPDATE project_checkouts SET state='ready' WHERE task_id=? AND state IN ('added','setup')`, k.ID)
-		run, err := t.getRun(k.RunID)
-		if err != nil {
+		if _, err := t.getRun(k.RunID); err != nil {
 			return err
 		}
-		if run.Engine == engineHarness {
-			for _, row := range t.inboxRows(`WHERE run_id=? AND client_id=? AND delivered_at=0`, run.ID, startClientID(p.ID, k.N)) {
-				cur, _ := t.taskByID(k.ID)
-				row.Body.Text = harnessBrief(t, p, orTask(cur, k), row.Body.Text)
-				t.setInboxBody(row.ID, row.Body)
-			}
-		}
+		// a coding agent's start is given its brief as it goes to the agent
+		// (briefStart, project_gate.go), not here: a pass that read the inbox
+		// before this commit would hand the agent the copy it read
+		//
 		// no wake row: the gate ends its own park once the workspace is
 		// ready (the poke below; a takeover pokes a parked run anyway) — a
 		// wake left over would start a turn nobody asked for later
@@ -203,13 +200,6 @@ func jobBind(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (jo
 		e.Poke(k.RunID)
 	}
 	return doneJob("bound")
-}
-
-func orTask(a, b *ProjectTask) *ProjectTask {
-	if a != nil {
-		return a
-	}
-	return b
 }
 
 // --- refs: what the task pushed -----------------------------------------------------------------

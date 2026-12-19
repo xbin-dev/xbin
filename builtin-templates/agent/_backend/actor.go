@@ -138,8 +138,12 @@ func (e *Engine) pass(a *actor) {
 		}
 	}
 	rows := e.db.undelivered(run.ID)
-	if run.ParentID == 0 && run.Origin == originProject && !e.projectGate(run, rows) { // a task's workspace first (project_gate.go)
-		return
+	passInboxRead(run, rows)
+	if run.ParentID == 0 && run.Origin == originProject { // a task's workspace first, then its start's brief (project_gate.go)
+		if !e.projectGate(run, rows) {
+			return
+		}
+		rows = e.briefStart(run, rows)
 	}
 	if run.Engine == engineHarness { // a coding agent answers it (harness_pass.go)
 		e.harnessPass(run, rows)

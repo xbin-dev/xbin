@@ -12,6 +12,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a project task's coding agent is always told its brief
+  first — the project, its branch and the rules on it (stay on it, never
+  `gh pr create`, never push the default branch, never merge), its
+  checkouts, the repos' guidance — and then the task. A start taken in the
+  moment its workspace became ready could reach the agent as the task's
+  words alone, and so could every start the queue delivered while its
+  task, prepared already, waited for a sign-in: the task read as running,
+  its conversation opened with the bare task, the agent worked without
+  any of those rules, and nothing said so. The brief is now put in front
+  as the agent is given the start, whatever made the workspace ready; a
+  start still waiting in the conversation's queue shows the task's words
+  alone (after v0.3.101).
 - workspace agent: it keeps each plan it writes as a draft of its
   conversation (D379), so it can dry-run a large plan, change a line
   (`plan_draft`), check it again and propose it (`plan_propose {from}`)

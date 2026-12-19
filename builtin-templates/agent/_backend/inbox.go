@@ -73,6 +73,11 @@ type inboxBody struct {
 	// Jump, on a coding agent's prompt (hprompt) sent with interrupt: it
 	// goes before the ones queued earlier (harness_pass.go).
 	Jump bool `json:"jump,omitempty"`
+	// BriefDue, on a project task's start for a coding agent (client id
+	// startClientID): Text is the task's own words, and the task's brief
+	// goes in front of them as the agent is given the start (briefStart,
+	// project_gate.go).
+	BriefDue bool `json:"briefDue,omitempty"`
 	// Option is the harness permission option an approve row picks (an
 	// optionId of pendingState.harness.options; "" with approve false: the
 	// cancelled outcome). Action and Content are an hanswer row's answer to
