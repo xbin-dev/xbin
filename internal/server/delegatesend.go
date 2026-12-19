@@ -15,6 +15,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/agentpolicy"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/term"
+	sdkacp "github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // delegateDrives lets a delegate drive only the sessions it opened: a
@@ -222,6 +223,9 @@ func (s *Server) startScopeRefusal(p auth.Principal, ask sessionAsk) (refusal, w
 	if why := harnessCommand(ask.Prompt); why != "" {
 		return "command", why
 	}
+	if !modelIDOK(ask.Model) || !modelIDOK(ask.Options["model"]) { // the agent's text, never anything but a model id (D380)
+		return "model", modelIDWords
+	}
 	// a start is on a tile: one hidden from the person, or outside what they
 	// let this conversation see, is no place for it to start a tile agent
 	// (the gate's rule for every other request that names a tile) — except
@@ -236,6 +240,19 @@ func (s *Server) startScopeRefusal(p auth.Principal, ask sessionAsk) (refusal, w
 	}
 	return "", ""
 }
+
+// modelIDOK: m names no model, or a model id by the connector's rule
+// (sdkacp.ValidConnectorModel: 1–200 of letters, digits and . _ : / @ + ~ =
+// , -). A start's model is the agent's text: since D380 the sheet
+// preselects it and one click sends it to the coding agent, and xbind says
+// it in its own words when it can't take it — so nothing but a model id is
+// ever filed, opened, preselected or echoed. The person's stored choices
+// are held to it where they are read (startPick).
+func modelIDOK(m string) bool { return m == "" || sdkacp.ValidConnectorModel(m) }
+
+// modelIDWords is the refusal of a start whose model isn't a model id — it
+// never repeats what was sent.
+const modelIDWords = "model: a model id is 1 to 200 letters, digits and . _ : / @ + ~ = , - (no spaces, quotes, braces or other characters): name the model your person named, as the coding agent lists it, or none"
 
 // startTaintRefusal is startRefusal's second half: the conversation's taint
 // against the model a NEW session there would run on (a continued session

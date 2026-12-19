@@ -55,13 +55,13 @@ func wsAgentTools() []coordTool {
 		{Write: true, Spec: toolSpec{Type: "function", Function: funcDef{Name: "tile_agent_start",
 			Description: "Start a tile agent from a brief (or continue one that stopped, with resume). Your person is asked (rarely, their preference lets it start unasked: then Start on the brief's card is their go-ahead): xbin shows the brief exactly as sent, and they pick the coding agent, model and mode there — their pick runs. Tile agents normally act without asking, in their tile's sandbox: your person approving what you tell them is the check. It answers \"pending\": file it and carry on, don't ask in chat first; what ran, or their no, reaches you as an update. " +
 				"If a tile agent this conversation started is idle there, the brief goes to IT as a follow-up — one session, one approval — unless you pass new: true with a reason they see; never open a new session to avoid an approval. A follow-up to a working session is tile_agent_message. " +
-				"Pass harness, model or mode only when your person named one: their choice for the tile and their preference come first, then xbin's (the brief's answer says which). " +
+				"Pass harness, model or mode only when your person named one: a harness or mode comes after their tile choice and preference (the brief's answer says which). " +
 				"The session is theirs to see and answer; you are told when it ends a turn, fails, or asks them a question.",
 			Parameters: obj(nil, map[string]any{
 				"brief":    coordIntProp("the brief's number (from tile_agent_brief)"),
 				"resume":   strProp("instead of a brief: the number of a tile agent that stopped or failed (#3), to continue it where it was"),
-				"harness":  strProp("only when your person named one: the coding agent they asked for (an id: claude, codex, opencode, …) — a suggestion they see; their pick on the approval wins. None named, xbin picks one they are signed in to, else one the workspace's model serves. If the one they asked for needs a sign-in while another is ready, tell them so before you file the start"),
-				"model":    strProp("only when your person named one: the model they asked for — a suggestion"),
+				"harness":  strProp("only when your person named one: the coding agent they asked for (an id: claude, codex, opencode, …) — a suggestion they see. None named, xbin picks one they are signed in to, else one the workspace's model serves. If the one they asked for needs a sign-in while another is ready, tell them so before you file the start"),
+				"model":    strProp("only when your person named one: the model they asked for, preselected where offered"),
 				"mode":     strProp("only when your person named one: the mode they asked for — a suggestion they see; a bypass mode (one that skips every check) is never picked for them"),
 				"new":      map[string]any{"type": "boolean", "description": "true: a new session even where one you started is idle on the tile (say why in reason)"},
 				"reason":   strProp("with new: why a new session rather than the one there — shown to your person"),
@@ -211,7 +211,7 @@ func wsBriefTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (str
 	}
 	ag.wsChanged(s.Run, "brief")
 	on := ""
-	w, signedOut := ag.wsStartLook(ctx, s, t.Path, "")
+	w, signedOut := ag.wsStartLook(ctx, s, t.Path, "", "")
 	if signedOut != "" {
 		w, _, _ = strings.Cut(w, " — it would start signed out") // said first, below
 	}
@@ -247,15 +247,16 @@ func wsStartSummary(a wsAgentStart, b *wsBrief) string {
 }
 
 // wsRunsOn is what a start in tile would run on, in a clause ("Claude
-// Code, asks before acting"), by xbind's defaults and the person's pick;
-// "" when xbind doesn't say.
-func (ag *Agent) wsRunsOn(ctx context.Context, s *wsSession, tile, picked string) string {
-	on, _ := ag.wsStartLook(ctx, s, tile, picked)
+// Code, asks before acting"), by xbind's defaults and the person's pick —
+// picked the coding agent the start names, named its model; "" when xbind
+// doesn't say.
+func (ag *Agent) wsRunsOn(ctx context.Context, s *wsSession, tile, picked, named string) string {
+	on, _ := ag.wsStartLook(ctx, s, tile, picked, named)
 	return on
 }
 
 // wsRunsOnOf is wsRunsOn's clause from xbind's start-defaults d.
-func wsRunsOnOf(d wsStartDefaults, picked string) string {
+func wsRunsOnOf(d wsStartDefaults, picked, named string) string {
 	id, asks, model, from := orStr(picked, d.Harness), false, "", ""
 	if id == "" {
 		return ""
@@ -281,7 +282,10 @@ func wsRunsOnOf(d wsStartDefaults, picked string) string {
 		}
 	}
 	on := orStr(h.Name, id) + from
-	if model != "" {
+	switch { // a model the start names comes before the person's own where it is offered (D380)
+	case named != "":
+		on += ", model " + named + " as named, where offered"
+	case model != "":
 		on += ", model " + model
 	}
 	on += ", " + map[bool]string{true: "asks before acting", false: "acts without asking"}[asks]
@@ -315,7 +319,7 @@ func wsSigninFirst(name string, offered bool) string {
 // default) when xbind says it would begin signed out; "" otherwise, or when
 // xbind doesn't say.
 func (ag *Agent) wsSignedOutStart(ctx context.Context, s *wsSession, tile, picked string) string {
-	_, out := ag.wsStartLook(ctx, s, tile, picked)
+	_, out := ag.wsStartLook(ctx, s, tile, picked, "")
 	return out
 }
 
@@ -373,7 +377,8 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 		if r := ag.wsPlanCovers(s.Run, "", b.Tile); r != nil && args["dry_run"] != true {
 			return wsPlanWaits(r), nil
 		}
-		// the agent's suggestion, where its person named one (D250): xbin's approval preselects it below their own choices
+		// the agent's suggestion, where its person named one (D250): xbin's approval preselects its coding agent and
+		// mode below their own choices, its model above them where offered (D380)
 		start.Harness = orStr(strings.TrimSpace(str(args["harness"])), start.Harness)
 		start.Model, start.Mode = strings.TrimSpace(str(args["model"])), strings.TrimSpace(str(args["mode"]))
 		// the session that is there: this conversation's own idle tile agent on the tile takes the brief as a
@@ -403,7 +408,7 @@ func wsStartTool(ctx context.Context, ag *Agent, s *wsSession, c0 coordCall) (st
 		ag.wsDryRefused(ctx, s, dry, start.Tile)
 		out := wsDryWords("To "+title, dry)
 		if dry != nil && dry.Allowed {
-			if on := ag.wsRunsOn(ctx, s, start.Tile, start.Harness); on != "" {
+			if on := ag.wsRunsOn(ctx, s, start.Tile, start.Harness, start.Model); on != "" {
 				out += " It would run on " + on + "."
 			}
 			out += " The coding agent, its mode and its network are your person's preferences and the tile's rules; its questions and permission requests go to your person, never to you. The approval is of the brief; tile agents normally act without asking, so what you message it later is shown to your person and goes when they allow it — file it and carry on. What it changes in the tile stays until someone changes it back."

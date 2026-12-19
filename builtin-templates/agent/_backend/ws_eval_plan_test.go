@@ -423,17 +423,20 @@ func TestWsEvalPlanDryRunDescribes(t *testing.T) {
 	}
 }
 
-// A plan's agent.start line carries the coding agent and the mode only
-// where the agent passed them — what its person named; a mode is a
-// suggestion the line shows, as tile_agent_start's (D251).
+// A plan's agent.start line carries the coding agent, the model and the
+// mode only where the agent passed them — what its person named; a mode is
+// a suggestion the line shows, as tile_agent_start's (D251), and a model
+// the line runs where its coding agent offers it (D380: xbind's rule — a
+// model once dropped here never reached the plan).
 func TestWsPlanStartNamesOnlyWhatWasNamed(t *testing.T) {
 	made := map[string]string{"dice": "apps/dice"}
-	line, tile, err := wsPlanStart(context.Background(), nil, &wsSession{}, map[string]any{"tile": "Dice", "goal": "g", "done_when": "d", "harness": "codex", "mode": "read-only"}, made)
-	if err != nil || tile != "apps/dice" || line["harness"] != "codex" || line["mode"] != "read-only" {
-		t.Fatalf("a line whose coding agent and mode the person named: %v %v (%v)", line, tile, err)
+	line, tile, err := wsPlanStart(context.Background(), nil, &wsSession{}, map[string]any{"tile": "Dice", "goal": "g", "done_when": "d", "harness": "codex", "mode": "read-only", "model": " gpt-5 "}, made)
+	if err != nil || tile != "apps/dice" || line["harness"] != "codex" || line["mode"] != "read-only" || line["model"] != "gpt-5" {
+		t.Fatalf("a line whose coding agent, model and mode the person named: %v %v (%v)", line, tile, err)
 	}
 	line, _, err = wsPlanStart(context.Background(), nil, &wsSession{}, map[string]any{"tile": "Dice", "goal": "g", "done_when": "d"}, made)
-	if _, named := line["mode"]; err != nil || named || line["harness"] != nil {
+	_, mode := line["mode"]
+	if _, model := line["model"]; err != nil || mode || model || line["harness"] != nil {
 		t.Fatalf("a line that named nothing: %v (%v)", line, err)
 	}
 }

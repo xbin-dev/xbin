@@ -547,6 +547,48 @@ func TestWsNotebookStampsAndRoutes(t *testing.T) {
 	}
 }
 
+// A start that names a model (D380): the brief's card says the model
+// xbin's approval preselects for it — xbind's reading of that request,
+// which puts a named model first where it is offered — not the person's
+// own model from the tile's defaults; and an edit of the brief asks again
+// with the model and mode its person named still named.
+func TestWsBriefCardSaysTheNamedModel(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	f := fakeOf(fx.ag)
+	brief := `{"tile":"apps/orders","goal":"Export orders as CSV","done_when":"The Export button downloads a CSV of the visible orders"}`
+	f.on(forRun(s.Run, lastUser("csv export")), callTools(tc("b1", "tile_agent_brief", brief), tc("b2", "tile_agent_start", `{"brief":1,"model":"sonnet","mode":"default"}`))).once()
+	fx.say(t, s, "add a csv export to Orders, on sonnet")
+	fx.idle(t, s)
+	first := fx.x.pending(t)
+	fx.x.mu.Lock()
+	first.Preview = map[string]any{"session": map[string]any{"provider": "claude", "model": "sonnet", "from": map[string]any{"harness": "default", "model": "agent", "mode": "agent"}}}
+	fx.x.mu.Unlock()
+	base := fmt.Sprintf("/ws/sessions/%d", s.Run)
+	var defs struct {
+		Model string
+		From  map[string]string
+		Chips []map[string]string
+	}
+	fx.json(t, fx.call(t, wsAlice, "GET", base+"/briefs/1/start-defaults", nil), 200, &defs)
+	if defs.Model != "sonnet" || defs.From["model"] != "agent" || len(defs.Chips) < 2 || defs.Chips[1]["text"] != "model sonnet" {
+		t.Fatalf("the card of a start that names sonnet: %+v", defs)
+	}
+	// the person edits the brief: asked again, the model and mode still named
+	fx.json(t, fx.call(t, wsAlice, "PUT", base+"/briefs/1", map[string]any{"doneWhen": "The Export button downloads every order of the month as CSV"}), 200, nil)
+	second := fx.x.pending(t)
+	var asked wsAgentStart
+	_ = json.Unmarshal(second.call.Body, &asked)
+	if second.ID == first.ID || asked.Model != "sonnet" || asked.Mode != "default" || !strings.Contains(asked.Prompt, "every order of the month") {
+		t.Fatalf("asked again after the edit: %s", second.call.Body)
+	}
+	// xbind answers for the new request (no preview here: an xbind that says nothing of it): the defaults stand
+	fx.json(t, fx.call(t, wsAlice, "GET", base+"/briefs/1/start-defaults", nil), 200, &defs)
+	if defs.Model != "" {
+		t.Fatalf("a request whose approval says no model: %+v", defs)
+	}
+}
+
 func wsRunOf(t *testing.T, ag *Agent, id int64) *Run {
 	t.Helper()
 	r, err := ag.db.getRun(id)

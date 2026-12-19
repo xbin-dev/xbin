@@ -24,7 +24,8 @@ import (
 
 // A plan's agent.start line opens what its review showed (review H1): the
 // coding agent, model and mode the chain resolved — the person's choice for
-// the tile over the agent's suggestion in the line's arguments — never the
+// the tile over the agent's suggestion of a coding agent and mode, the
+// agent's suggestion of a model over the person's (D380) — never the
 // suggestion the line's call body still carries; and a suggested mode that
 // doesn't ask never runs from a plan, whose review has no pickers. The open
 // is the real one (no PlanStarter stub reads past the body).
@@ -33,11 +34,12 @@ func TestPlanStartRunsTheReviewedLine(t *testing.T) {
 	w.s.AgentWorld = fakeWorld{}
 	w.s.ChangeSets = planStub{}
 	alice, own := delegateCred("d-alice"), w.cookie("alice")
-	// the person's own choice for the tile — fake, fast, in its asking mode — outranks the line's suggestion
-	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "fake", Model: "fake-fast", Mode: "ask"}, 1); err != nil {
+	// the person's own choice for the tile — fake, its default model, in its asking mode — outranks the line's
+	// suggested mode; the model the line names, fake's fast one, outranks theirs (D380)
+	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "fake", Model: "fake-default", Mode: "ask"}, 1); err != nil {
 		t.Fatal(err)
 	}
-	rec := w.do(w.full, "POST", "/api/xbin/delegate/plans", `{"title":"t","items":[{"kind":"agent.start","args":{"tile":"apps/x","brief":"Goal: a game.","harness":"fake","model":"fake-default","mode":"auto"}}]}`, alice)
+	rec := w.do(w.full, "POST", "/api/xbin/delegate/plans", `{"title":"t","items":[{"kind":"agent.start","args":{"tile":"apps/x","brief":"Goal: a game.","harness":"fake","model":"fake-fast","mode":"auto"}}]}`, alice)
 	cs := decode[delegation.ChangeSet](t, rec)
 	if full, ok := w.store.ChangeSet("alice", cs.ID); ok {
 		cs = full
@@ -48,7 +50,7 @@ func TestPlanStartRunsTheReviewedLine(t *testing.T) {
 	it := cs.Items[0]
 	var start map[string]any
 	_ = json.Unmarshal(it.Start, &start)
-	if start["provider"] != "fake" || start["mode"] != "ask" || start["model"] != "fake-fast" || start["asks"] != true {
+	if start["provider"] != "fake" || start["mode"] != "ask" || start["model"] != "fake-fast" || start["asks"] != true || fmt.Sprint(start["from"]) != "map[harness:tile mode:tile model:agent]" {
 		t.Fatalf("the reviewed line: %v", start)
 	}
 	done := decode[delegation.ChangeSet](t, w.do(w.full, "POST", "/api/xbin/delegate/changesets/"+cs.ID+"/approve", `{"items":[1]}`, own))
@@ -168,18 +170,30 @@ func TestRememberKeepsOnlyThePersonsOwnPick(t *testing.T) {
 		}
 		forget()
 	}
-	// …the model (their preference's opus preselected, they pick sonnet), the mode left at its default: the model
-	// is kept, with the coding agent it is of
+	// …the model: the agent's sonnet is preselected over their preference's opus (D380). Left as it was, Remember
+	// ticked or not, nothing is kept — a model preselected from the agent's suggestion isn't theirs; nor is anything
+	// after an approval that changed nothing at all
 	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"claude":{"model":"opus"}}}`)); err != nil {
 		t.Fatal(err)
 	}
-	approve(`{"harness":"claude","model":"sonnet","mode":"auto","remember":true,"knows":["continue"]}`)
-	if r := remembered(); r == nil || r.Harness != "claude" || r.Model != "sonnet" || r.Mode != "" {
+	for _, body := range []string{
+		`{"harness":"claude","model":"sonnet","mode":"auto","remember":true,"knows":["continue"]}`,
+		`{"harness":"claude","model":"sonnet","mode":"auto","knows":["continue"]}`,
+		`{"grant":"once"}`, // (an older client: no picks)
+	} {
+		approve(body)
+		if r := remembered(); r != nil {
+			t.Fatalf("an approval that left the agent's model as preselected (%s) kept %+v", body, r)
+		}
+	}
+	// …they pick their own opus back, the mode left at its default: the model is kept, with the coding agent it is of
+	approve(`{"harness":"claude","model":"opus","mode":"auto","remember":true,"knows":["continue"]}`)
+	if r := remembered(); r == nil || r.Harness != "claude" || r.Model != "opus" || r.Mode != "" {
 		t.Fatalf("a changed model, the default mode: %+v", r)
 	}
-	// the next start preselects what was kept, in the work mode
+	// the next start that names no model preselects what was kept, in the work mode
 	req := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go"))
-	if s := sessOf(req); s["provider"] != "claude" || s["model"] != "sonnet" || s["mode"] != "auto" || s["asks"] != false {
+	if s := sessOf(req); s["provider"] != "claude" || s["model"] != "opus" || fmt.Sprint(s["from"]) != "map[harness:tile mode:default model:tile]" || s["mode"] != "auto" || s["asks"] != false {
 		t.Fatalf("the start after it: %v", s)
 	}
 }

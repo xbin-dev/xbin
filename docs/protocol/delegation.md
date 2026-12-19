@@ -1665,7 +1665,7 @@ option the start carries; `asks: false` means the mode lets the tile agent
 act without asking — the default (D251): say so on the card as a fact,
 not a warning. A new session's start also
 carries what the person may pick (§The person's pick): `choices`,
-`from`, `suggested?`, `modeNotTaken?` and `continue?` — and, for a brief,
+`from`, `suggested?`, `modeNotTaken?`, `modelNotTaken?` and `continue?` — and, for a brief,
 `prompt`, `briefBy` and `briefStanding?` (§Updates: xbin's standing lines
 at its end, which a client draws as one labelled element under the text
 above them). A message carries no standing lines: its text is the
@@ -1869,19 +1869,46 @@ from. A new session's `preview.session` carries:
 ```
 choices: {harnesses: [{id, name, defaultMode, modes: [{id, name, asks, explicit?}],
                        models: [{id, from?: "connector" | "tile" | "preference" | "agent"}],
+                       model, modelFrom,   // what the chain preselects for it, and from where (D380)
                        modelsKnown, noSignIn?, signIn?, signInId?, signInTrust?}]},
 from: {harness, model, mode},        // "tile" | "preference" | "agent" | "default"
 suggested?: {harness?, model?, mode?},
 modeNotTaken?: "<mode>",             // suggested, a bypass (explicit) one: not preselected
+modelNotTaken?: "<xbind's line>",    // a suggested model not preselected, and why (D380)
 continue?: {session, provider, providerName, mode, asks, model, name, started, since,
             signIn, signInId?, net?, netLabel?, api?}
 resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass one: it resumes in the work mode
 ```
 
-- **Preselected by one chain, per field**: this tile's remembered choice
-  (`agentSessions.tiles`, [agents.md](/docs/protocol/agents.md)) > the
-  person's preference > the agent's suggestion > the workspace's default;
-  `from` says which. **The default mode is the harness's work mode**
+- **Preselected by one chain, per field**: for the coding agent and the
+  mode, this tile's remembered choice (`agentSessions.tiles`,
+  [agents.md](/docs/protocol/agents.md)) > the person's preference > the
+  agent's suggestion > the workspace's default; for the **model** (D380),
+  the agent's suggestion — where it can be picked for the coding agent
+  selected: named with it or with none, and in its list where xbind knows
+  the list (`modelsKnown`) — > this tile's remembered model > the person's
+  preference > the default. `from` says which (a suggestion that is the
+  person's own model too says theirs). The person's own model stays in the
+  list, its `from` theirs — for a connector's model too — one pick away. A
+  suggested model that can't be taken leaves the chain's result, and
+  `modelNotTaken` says so in xbind's words ("Your agent suggested sonnet,
+  which isn't offered for Codex here.", "Your agent suggested sonnet with
+  Claude Code, not Codex."): show it beside the model; a plan's line says
+  it among its effects. Each harness of `choices` carries the model the
+  chain preselects for it and where from (`model`, `modelFrom`): a sheet
+  selects it when the person switches to that harness, as it takes
+  `defaultMode` for the mode — the suggestion follows the harness it was
+  named with (every one, named with none). An xbind before them sends
+  neither: such a sheet resets to the harness's default model.
+- **A start's model is a model id** (D380): 1–200 letters, digits and
+  `. _ : / @ + ~ = , -` (`sdk/acp` `ValidConnectorModel`, the rule a
+  CLI's configuration needs). A start — a single one, its dry run, its
+  open, a resume, a plan's `agent.start` line — whose `model` or
+  `options.model` is anything else is refused when it is filed (403
+  `refusal: "model"`; a plan 400), in words that say what a model id is
+  and never repeat what was sent. A stored choice of the person's (the
+  tile's remembered model, their preference) that isn't one is never
+  preselected, listed or said. **The default mode is the harness's work mode**
   (`defaultMode`, D251) — its ordinary mode for a task, which acts without
   asking: Claude Code `auto`, Codex `agent`, Gemini CLI `autoEdit`,
   OpenCode its own (no mode named). Never an `explicit` (bypass) one. The
@@ -1911,8 +1938,11 @@ resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass on
   bypass one too: the person's own pick, on that approval), 409 for a pick that can't open
   ("this start can't open as you picked it: …"), nothing decided either
   way. `remember: true` keeps for the tile only what the person CHANGED on
-  the sheet — not what was preselected from the agent's suggestion: the
-  coding agent, the model and the mode — any but a bypass one (D251).
+  the sheet — not what was preselected from the agent's suggestion (a
+  suggested model left as preselected is never kept, ticked or not, nor
+  the model a harness the person switched to came with — its `model`, or
+  its default — D380):
+  the coding agent, the model and the mode — any but a bypass one (D251).
   The store refuses a bypass mode, and a read ignores one found there
   (what an earlier xbind saved loads as it is, or is ignored, never an
   error: it never blocks a later write).
@@ -3617,7 +3647,7 @@ body — a `tile-` class, `application/json`, `text/plain` or none, nothing in
 the preview a tile call's doesn't hold, the body whole (`bodyShown`,
 `bodySize` its length); a new session's start as `preview.session`
 preselects it, with no `signInTrust`, Home question, `modeNotTaken`,
-`resume`, `continue`, `vm` or `gpu`, and no `signIn: "needed"` without a
+`modelNotTaken`, `resume`, `continue`, `vm` or `gpu`, and no `signIn: "needed"` without a
 `signInId` (a `signInId` with nothing more is the row's own sign-in line,
 unticked: D267); a new tile's
 `create` and body; a web page's `url`; an MCP tile's tool (no `outside`,

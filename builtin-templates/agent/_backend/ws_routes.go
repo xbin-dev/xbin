@@ -585,6 +585,7 @@ func handleWsBriefPut(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		start := wsStartOf(b, s.Owner)
+		wsKeepSuggestion(&start, req.Body) // the model and mode its person named, as the start asked: an edit keeps them (D380)
 		var xr wsRequest
 		rctx := wsReplacingRef(r.Context(), req.Ref)
 		err := agent.wsWith(rctx, s, func(sid string) (err error) {
@@ -633,6 +634,9 @@ func handleWsBriefDefaults(w http.ResponseWriter, r *http.Request) {
 	from := map[string]string{}
 	if c := d.Chosen; c != nil && b.Harness == "" { // what xbin's approval preselects now, and where from (D250)
 		id, mode, asks, model, from = c.Harness, c.Mode, c.Asks, c.Model, c.From
+	}
+	if m, f, ok := agent.wsAskedModel(r.Context(), s, b.ID, id); ok { // a start filed naming a model: its approval's (D380)
+		model, from = m, wsWithFrom(from, "model", f)
 	}
 	h, _ := d.of(id)
 	if mode == "" {

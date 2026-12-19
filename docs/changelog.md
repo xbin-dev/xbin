@@ -12,6 +12,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- delegation: a model the workspace agent names for a tile agent it asks
+  to start is preselected on xbin's approval ahead of the person's model
+  remembered for the tile and their preference, wherever the coding agent
+  selected offers it (D380) — `preview.session.from.model` says `agent`,
+  and the person's own model stays in `choices`, its `from` theirs (now on
+  a connector's model too). One that can't be taken (not in the
+  connector's list, or named with another coding agent) leaves the old
+  result and is said: the new `preview.session.modelNotTaken`, xbind's
+  line, which the sheet shows beside the model and a plan's line among its
+  effects. A plan's `agent.start` line runs a model it names the same way,
+  and the agent template now passes it on. Each coding agent in
+  `choices` carries the model the chain preselects for it (`model`,
+  `modelFrom`): the sheet selects it when the person switches coding agent.
+  A start's model must be a model id (1–200 letters, digits and
+  `. _ : / @ + ~ = , -`): any other is refused when filed (`refusal:
+  "model"`), and a stored choice that isn't one is never preselected. The
+  coding agent and mode keep their order; the person's pick on the approval
+  still wins; a model left as preselected is never remembered (after
+  v0.3.101).
 - workspace agent: it keeps each plan it writes as a draft of its
   conversation (D379), so it can dry-run a large plan, change a line
   (`plan_draft`), check it again and propose it (`plan_propose {from}`)

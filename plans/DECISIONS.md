@@ -7330,3 +7330,85 @@ here: cut from the old end, never reword.
     changing a part is the iteration); keeping drafts on disk beside the
     conversation (a walk, a second store to secure); showing the person the
     draft (they review xbind's description, never the agent's own copy).
+- **D380 — A model the workspace agent names is preselected on the start's approval** (2026-12-19).
+  The owner: "when tile agent proposes a model, eg Sonnet, xbin proposal
+  still defaults to opus, in the list it just says that agent suggested
+  sonnet, but that's a manual change for me, plans should use whichever
+  model is suggested by the workspace agent by default if a suggestion is
+  made". D250 ranked the agent's suggestion below the person's remembered
+  and preferred choices for every field; this reverses that order for the
+  MODEL only.
+  - **The model's order** (`startPick`): the person's pick on the approval
+    > the model the start names, where it can be picked for the coding
+    agent that ends up selected — named with it or with none, and IN its
+    list where xbind knows the list (the connector's, `modelsKnown`),
+    anything where it doesn't, as before — > this tile's remembered model
+    > the person's preference > the default. `from.model` says `agent`; a
+    suggestion that is the person's own model too says theirs. Their own
+    model stays in the list, its `from` theirs — now also on a connector's
+    model — one pick away.
+  - **Not taken, and said.** A suggestion outside a known list, or named
+    with another coding agent than the one selected, leaves today's result;
+    the preview carries xbind's line (`modelNotTaken`: "Your agent
+    suggested sonnet, which isn't offered for Codex here." / "… with Claude
+    Code, not Codex."), drawn beside the model on the web and in the app,
+    among a plan line's effects, and keeping a start off the one-click row
+    (the sheet's to show).
+  - **One path.** A single start and a plan's `agent.start` line resolve by
+    the same `startPick`; the agent template now passes a plan line's
+    `model` on (it dropped it before, so no plan ever named one).
+  - **What stays.** The coding agent and the mode keep D250's order (the
+    person's choices first); a suggested bypass mode is never preselected
+    (D251); the person's pick wins over everything; nothing is granted,
+    started or remembered by a preselection — "Remember for this tile"
+    keeps only what the person changed (D250 review M1), so a suggested
+    model left as preselected is never kept, ticked or not; the agent still
+    names a model only when its person named one (the tools say so).
+  - **Switching coding agent on the sheet.** Each harness of `choices`
+    carries the model the chain preselects for it and where from (`model`,
+    `modelFrom`, as `defaultMode` is its mode): a sheet that switches to the
+    coding agent the suggestion was named with (or any, named with none)
+    selects the suggested model there, not its default — else it is again a
+    manual change. The clients read xbind's value, never the chain; an older
+    xbind sends none and its sheet resets to the default. What came with a
+    switched-to harness (its `model`, or its default) is not the person's
+    to have remembered.
+  - **A model is a model id** (the coordinator's review). The model is the
+    agent's text, and since this decision the preselected value one click
+    sends and the subject of a sentence in xbind's voice. A start's
+    `model`/`options.model` must be a `sdk/acp` `ValidConnectorModel` id
+    (1–200 of letters, digits and . _ : / @ + ~ = , -: what model ids are
+    made of, nothing a configuration format gives a meaning to) —
+    checked in `startScopeRefusal`, which the filing, its dry run, the open,
+    the ticket's redeem, a resume and a plan's planned-tile line all pass,
+    and in `previewStart`; refused with words that never repeat it. A stored
+    choice that isn't one (the store takes any text up to its length) is
+    never listed, preselected or said. How a start's model reaches each
+    coding agent — every one in the registry is an ACP agent, and the model
+    is the ACP config option `model`, set with `session/set_config_option`
+    after the session is up and the CLI loaded its own configuration (a
+    strict start sets nothing but a model or a thinking level; a session the
+    connector serves takes only the connector's models, `AllowsOption`):
+    - xbin Agent: that option, over ACP; the connector's models reach it as
+      `XBIN_LLM_MODEL`/`XBIN_LLM_MODELS` (validated ids).
+    - Claude Code (claude-agent-acp): that option; the connector's default
+      is rendered into `ANTHROPIC_MODEL` and its kin, from validated ids.
+    - Codex (codex-acp): that option; the connector's default model is
+      rendered into its `CODEX_CONFIG` override, from a validated id.
+    - Gemini CLI (`gemini --acp`): that option only (no connector).
+    - OpenCode (`opencode acp`): that option; the connector's models are
+      rendered into its inline config as `xbin/<id>`, from validated ids
+      (braces there would be `{env:…}`/`{file:…}` substitutions).
+    - the scripted agent (tests): that option.
+    No coding agent gets a start's chosen model rendered into a
+    configuration file or an argument; the check is still at the door,
+    since the same text is drawn on the sheet and said in xbind's words.
+  - **Open.** Whether a suggested coding agent should lead too: the owner
+    asked about the model. It would take the same switch for the harness
+    in `startPick`, its own not-taken line, and a look at `unaskedStart`
+    and the sign-in each coding agent brings.
+  - Rejected: preselecting a suggestion a known list lacks (the start
+    would fail, or run something else); saying the suggestion's source
+    when it equals the person's own model (theirs is the truer word);
+    remembering a preselected suggestion when Remember is ticked (D250
+    review M1 stands).
