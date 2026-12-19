@@ -59,7 +59,7 @@ export function panelView(s, act) {
         ${filters.map(([k, w]) => html`<button class=${s.filter === k ? 'on' : ''} aria-pressed=${s.filter === k ? 'true' : 'false'} @click=${() => act.filter(k)}>${w}</button>`)}
         <span class="grow"></span><button class="quiet" @click=${() => act.selectAll()}>Select all allowed</button>
       </div>
-      <div class="wsp-tree" role="tree" aria-label="orgs and tiles" aria-multiselectable="true" @keydown=${(e) => act.treeKey(e)}>
+      <div class="wsp-tree" role="tree" aria-label="orgs and tiles" aria-multiselectable="true" @keydown=${(e) => act.treeKey(e)} @focusin=${(e) => act.treeFocus(e)}>
         ${rows.map((o, i) => orgRow(o, i, s, act))}
       </div>` : s.err ? nothing : html`<div class="wsc-muted wsp-pad">Reading what this session is connected to…</div>`}
     <div class="wsp-pop-f"><p>${W.scopeFoot}</p>
