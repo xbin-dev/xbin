@@ -253,6 +253,20 @@ test('tabsFrom: a guessed tab keeps what its element asked for and starts with',
   assert.ok(!('guess' in left));
 });
 
+test('tabsFrom + claimTab: a listing that lands before the terminal says its session gives the tab its home (D255)', () => {
+  // the order a loaded machine gave (termHome): the directory's listing — the term "open" event's — before the new
+  // terminal's own session frame. The tab was paired by a guess without the row's home, the claim kept the guess, and
+  // no listing follows a claim the last listing already placed: the status bar never said which home it has
+  const own = spawning('a');
+  const home = { mode: 'own', trusted: true };
+  const [g] = tabsFrom([{ id: 'z', kind: 'shell', home }], [own]);
+  assert.deepEqual([g.id, g.home], ['z', home], "the guessed tab has its row's home, for the status bar");
+  const [c] = claimTab([g], 'a', 'z');
+  assert.deepEqual([c.id, c.home, 'guess' in c], ['z', home, false], 'confirmed by its element, the home stays');
+  // a wrong guess goes back to spawning as it was: no home of another session's
+  assert.ok(!('home' in claimTab([g], 'a', 'y')[0]));
+});
+
 test('tabsFrom: two browsers spawning at once — the other\'s session is never shown twice, nor kept by the wrong tab', () => {
   // this browser's a spawns; another browser's x is listed first: the only pairing there is, a guess (a wrong one)
   const a = spawning('a');
