@@ -239,9 +239,14 @@ func TestConnectorOnlyLive(t *testing.T) {
 	}
 
 	// a tile whose opencode.json enables other providers: OpenCode 2.5.1
-	// ranks that above the inline config the connector rides in (1.18.32
-	// didn't), so the session would open on another provider's model — it
-	// is ended instead, saying why, and nothing reaches any model
+	// ranks that above the inline config the connector rides in, so the
+	// session would open on another provider's model — it is ended instead,
+	// saying why, and nothing reaches any model. An older CLI in the rootfs
+	// (1.18.32: a rootfs built before the pin moved) keeps the connector's
+	// model whatever the tile's file says: then there is nothing to end, and
+	// the session is ready on the connector. Which one ran is what its first
+	// status says, so the test asserts what that CLI must lead to — never a
+	// wait for an end an older CLI gives no cause for.
 	t.Run("opencode/tile-enables-others", func(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(ws, tile, "opencode.json"), []byte(`{"model": "opencode/big-pickle", "enabled_providers": ["opencode", "anthropic", "mine"]}`), 0o644); err != nil {
 			t.Fatal(err)
@@ -258,10 +263,14 @@ func TestConnectorOnlyLive(t *testing.T) {
 		_ = json.Unmarshal(r.Body, &info)
 		t.Cleanup(func() { _ = d.Call(t, "DELETE", "/api/xbin/term/sessions/"+info.ID, nil, alice) })
 		f := d.FollowSession(t, info.ID, alice) // an ended session leaves the list: its stream keeps what it said
-		said, ended := "", false
-		xbindtest.Eventually(t, 4*time.Minute, "the session ended, saying why", func() (bool, string) {
+		said, ended, version, model := "", false, "", ""
+		xbindtest.Eventually(t, 4*time.Minute, "the session ended saying why, or opened on the connector's model", func() (bool, string) {
 			for _, e := range f.Events() {
-				var d struct{ Text, Status string }
+				var d struct {
+					Text, Status string
+					Agent        struct{ Version string }
+					Options      []struct{ ID, CurrentValue string }
+				}
 				_ = json.Unmarshal(e.Data, &d)
 				if e.Type == "notice" && strings.Contains(d.Text, "a model that is not one of its models") {
 					said = d.Text
@@ -269,10 +278,22 @@ func TestConnectorOnlyLive(t *testing.T) {
 				if e.Type == "status" && (d.Status == "idle" || d.Status == "exited" || d.Status == "error") {
 					ended = d.Status != "idle"
 				}
+				if e.Type == "status" && d.Agent.Version != "" {
+					version = d.Agent.Version
+					for _, o := range d.Options {
+						if o.ID == "model" {
+							model = o.CurrentValue
+						}
+					}
+				}
 			}
-			return said != "" && ended, fmt.Sprintf("said %q, ended %v", said, ended)
+			onConnector := version != "" && strings.HasPrefix(model, "xbin/")
+			return said != "" && ended || onConnector, fmt.Sprintf("said %q, ended %v, OpenCode %q on %q", said, ended, version, model)
 		})
-		if !strings.Contains(said, `"opencode/big-pickle"`) {
+		if said == "" {
+			// the CLI kept the connector's model: the rule had nothing to refuse
+			t.Logf("OpenCode %s opened on %s whatever the tile's opencode.json says: nothing to end (the rootfs's CLI predates %s)", version, model, "2.5.1")
+		} else if !strings.Contains(said, `"opencode/big-pickle"`) {
 			t.Errorf("the reason doesn't name the model it opened on: %q", said)
 		}
 		if n := usage("house/fake-chat"); n != before {
