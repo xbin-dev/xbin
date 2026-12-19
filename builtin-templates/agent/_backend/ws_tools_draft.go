@@ -181,11 +181,13 @@ var errWsPlanHalted = errors.New("this agent is halted: nothing is proposed unti
 
 // wsPlanRefused: err is plan_propose refusing the plan itself — one of its
 // own checks (a line with no why, an unknown kind or template, a tile it
-// can't find) — and not xbind refusing the call or the agent halted.
+// can't find) — and not xbind refusing the call, the agent halted, or a
+// replaces that names no plan of its own (wsReplacing: the plan is fine).
 func wsPlanRefused(err error) bool {
 	var de *xbin.DelegateError
 	var held *wsHeldError
-	return !errors.As(err, &de) && !errors.As(err, &held) && !errors.Is(err, errWsPlanHalted) && !errors.Is(err, errWsUnavailable)
+	return !errors.As(err, &de) && !errors.As(err, &held) && !errors.Is(err, errWsPlanHalted) && !errors.Is(err, errWsUnavailable) &&
+		!strings.HasPrefix(err.Error(), "replaces: ")
 }
 
 // wsSentence is s ended as a sentence.

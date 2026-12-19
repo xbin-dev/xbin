@@ -318,6 +318,11 @@ func TestWsDraftHaltedAndOlderXbind(t *testing.T) {
 	if strings.Contains(got, "mend") {
 		t.Errorf("a halt is not the plan's to mend: %s", got)
 	}
+	// nor a replaces that names no plan of this conversation's
+	wrong := planArgs("Elsewhere", false, notesLine("Elsewhere"))
+	wrong["replaces"] = 42
+	got = fx.tool(t, s, "plan_propose", wrong)
+	mustContain(t, "a replaces of nothing", got, "replaces: there is no request 42 in this conversation", `Kept as draft p2: plan_propose {from: "p2"} proposes it as it is.`)
 	mustContain(t, "a halted agent's change", fx.tool(t, s, "plan_draft", map[string]any{"draft": "p1", "ops": []any{map[string]any{"line": 1, "set": map[string]any{"name": "Diary"}}}}),
 		"Draft p1 changed", "Create the tile apps/diary")
 	mustContain(t, "a halted agent's dry run", fx.tool(t, s, "plan_propose", map[string]any{"from": "p1", "dry_run": true}), "As xbin would describe it")
@@ -333,10 +338,10 @@ func TestWsDraftHaltedAndOlderXbind(t *testing.T) {
 	fx.x.noDryRun = true
 	fx.x.mu.Unlock()
 	mustContain(t, "a dry run on an older xbind", fx.tool(t, s, "plan_propose", planArgs("Two", true, notesLine("Two"))),
-		"This would propose 1 change(s)", `Kept as draft p2: plan_propose {from: "p2"}`)
-	mustContain(t, "a change on an older xbind", fx.tool(t, s, "plan_draft", map[string]any{"draft": "p2", "ops": []any{map[string]any{"title": "Two, renamed"}}}),
-		"Draft p2 changed", "This would propose 1 change(s)", `plan_propose {from: "p2"} proposes exactly this.`)
-	mustContain(t, "a proposal on an older xbind", fx.tool(t, s, "plan_propose", map[string]any{"from": "p2"}), "Proposed as one plan", "kept as draft p2")
+		"This would propose 1 change(s)", `Kept as draft p3: plan_propose {from: "p3"}`)
+	mustContain(t, "a change on an older xbind", fx.tool(t, s, "plan_draft", map[string]any{"draft": "p3", "ops": []any{map[string]any{"title": "Two, renamed"}}}),
+		"Draft p3 changed", "This would propose 1 change(s)", `plan_propose {from: "p3"} proposes exactly this.`)
+	mustContain(t, "a proposal on an older xbind", fx.tool(t, s, "plan_propose", map[string]any{"from": "p3"}), "Proposed as one plan", "kept as draft p3")
 	if cs := planOf(t, fx); cs.Title != "Two, renamed" {
 		t.Fatalf("proposed on an older xbind: %+v", cs)
 	}
