@@ -7534,3 +7534,35 @@ here: cut from the old end, never reword.
     card lacks "Show it" only while the turn that filed it runs. An older
     app with this view: its quiet line, now only for the running turn's
     filing (the node is unchanged).
+- **D382 — A seal ends a decrypted view that is still in use, after a short grace; a view is never forgotten while it is mounted** (2026-12-19).
+  Found by a test that failed once ("device or resource busy" removing a
+  test's directory): `resenc.Manager.UnmountAll`, the last step of a vault
+  seal, asked for a plain unmount of each view and, when one was refused
+  as busy, dropped it from its table all the same and said nothing. The
+  seal answered `{"sealed": true}`; the view stayed mounted, decrypted and
+  readable, its gocryptfs holding the volume's key, known to nothing until
+  xbind exited.
+  - **A seal means locked.** A view something still has open — a backup
+    or a download reading it, a process inside it — is detached (a lazy
+    unmount: no path reaches it any more) and its gocryptfs is ended:
+    asked to go, given the 5 s an idle one already gets, then killed
+    (`endView`, `endDaemons`). What was reading it gets an error. A seal is
+    the person's word that the data is locked now; a reader's convenience
+    does not outrank it.
+  - **Never silent.** `UnmountAll` returns what it could not end and keeps
+    such a view as its own, so the next seal or the stop tries again;
+    `SealResources` logs it; `POST /vault-seal` answers it as
+    `resourcesError` beside `homesError` (D254), and `bx vault seal` exits
+    non-zero on it. `Close` (xbind stopping) logs a view that stays.
+  - **What did not change.** The unmounts that already kept a busy view
+    and removed nothing — a reset, a removal, a restore, an idle sweep, a
+    tile's wipe — wait as before: they are not a lock, and ending a
+    reader for them would lose its work for nothing.
+  - Rejected: refusing the seal while a view is busy (a lock that a slow
+    download can hold off is no lock; and the barrier is sealed first, so
+    the answer would be half true); ending the gocryptfs at once (an idle
+    one is given the grace to flush; a busy one gets no less); a seal that
+    waits for every reader (unbounded).
+  - Known cost: a seal with several busy views waits the grace for each
+    in turn. Not established: what held the volume in the run that found
+    this (nothing in that test opens it; the fix does not depend on it).
