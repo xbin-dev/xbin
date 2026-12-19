@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent tabs: several permission requests as one approval mark a line
+  "new" only when it joined once the approval had been on screen long
+  enough to be answered (`ARM_MS`, chat kit `/vendor/chat/permgroup.js`;
+  the app the same) — the last of ten asked at once, drawn a frame after
+  the other nine on a busy machine, was marked "new" for good (after
+  v0.3.101). The workspace agent's approval in the dock and in the app
+  follow the same rule.
 - homes: an encrypted home whose start is not answered in time says where
   it stopped — "its start stopped at "gocryptfs is started" after 0.02s,
   waiting on "gocryptfs serves the volume" for 29.98s", with when each step

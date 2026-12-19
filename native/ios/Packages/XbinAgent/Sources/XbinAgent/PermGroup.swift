@@ -9,7 +9,9 @@ import Foundation
 /// A permission gate with the misclick guard (`armMs`):
 ///   - a line is ARMED once it has been on screen `armMs` — and the
 ///     person's attention has been on the screen that long (`settledAt`);
-///     one that joined after the group was first drawn is `late`;
+///     one that joined once the group had been on screen `armMs` — when
+///     its first lines could be answered — is `late` (the tail of the
+///     burst the group came with, drawn a frame later, is not);
 ///   - Allow answers exactly the lines ticked and armed when it is tapped,
 ///     each with its plain allow_once — never an "always", never an option
 ///     that raises the mode; it waits again whenever what it would allow
@@ -200,7 +202,7 @@ public enum PermGroup {
             due(from)
             let c = caution(r)
             let (verb, what) = lineWords(r)
-            rows.append(Row(pid: r.pid, ticked: st.ticks[r.pid] ?? c.isEmpty, armed: now >= from, late: seen > (st.first ?? now),
+            rows.append(Row(pid: r.pid, ticked: st.ticks[r.pid] ?? c.isEmpty, armed: now >= from, late: seen >= (st.first ?? now) + arm,
                             caution: c, verb: verb, what: what))
         }
         let ticked = rows.filter(\.ticked)

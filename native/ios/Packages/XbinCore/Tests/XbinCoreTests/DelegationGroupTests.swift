@@ -78,6 +78,22 @@ import Testing
         #expect(v.tiles[0].armed, "the other tile's choice stands")
     }
 
+    @Test func theTailOfTheBurstIsNotLate() {
+        // thirteen filed at once, drawn over a few frames: the last a frame after the twelve, or a breath before armMs, is not new
+        for at in [1016.0, 1000 + arm - 1] {
+            let rs = Self.thirteen()
+            var st = DelegationGroup.Memory()
+            _ = DelegationGroup.view(Array(rs.prefix(12)), &st, now: 1000)
+            let v = DelegationGroup.view(rs, &st, now: at)
+            #expect(!v.rows.contains { $0.late }, "the thirteenth at +\(at - 1000) ms")
+            #expect(!v.rows[12].armed, "it arms on its own clock all the same")
+        }
+        let rs = Self.thirteen()
+        var st = DelegationGroup.Memory()
+        _ = DelegationGroup.view(Array(rs.prefix(12)), &st, now: 1000)
+        #expect(DelegationGroup.view(rs, &st, now: 1000 + arm).rows[12].late, "once the group's first lines could be answered, it is")
+    }
+
     @Test func whatEachButtonSends() {
         let r = Self.call("b1", "apps/mail", "POST", "/api/apps/mail/send", "{\"a\":1}")
         #expect(DelegationGroup.onceBody(r) == ["grant": "once", "knows": ["seen-text"], "seen": ["textLen": 7]])

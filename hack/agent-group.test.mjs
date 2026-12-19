@@ -73,6 +73,20 @@ test('the standing choices: "this exact action" for the same call twice or more,
   assert.equal(v.tiles[0].armed, true, 'the other tile\'s choice stands');
 });
 
+test('the tail of the burst the group came with is not late: the dock follows the kit\'s rule (it shares its model; this keeps it so)', () => {
+  // thirteen filed at once, drawn over a few frames: the last a frame after the twelve, or a breath before ARM_MS, is not new
+  for (const at of [1016, 1000 + ARM_MS - 1]) {
+    const rs = thirteen(), st = {};
+    groupView(rs.slice(0, 12), st, 1000);
+    const v = groupView(rs, st, at);
+    assert.equal(v.rows.filter((r) => r.late).length, 0, `the thirteenth at +${at - 1000} ms`);
+    assert.equal(v.rows[12].armed, false, 'it arms on its own clock all the same');
+  }
+  const rs = thirteen(), st = {};
+  groupView(rs.slice(0, 12), st, 1000);
+  assert.equal(groupView(rs, st, 1000 + ARM_MS).rows[12].late, true, 'once the group\'s first lines could be answered, it is');
+});
+
 test('what each button sends: the sheet\'s own bodies, the whole text seen', () => {
   const r = call('apps/mail', 'POST', '/api/apps/mail/send', '{"a":1}');
   assert.deepEqual(onceBody(r), { grant: 'once', knows: ['seen-text'], seen: { textLen: 7 } });

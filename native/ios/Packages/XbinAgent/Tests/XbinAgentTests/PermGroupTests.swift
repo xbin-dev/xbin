@@ -104,6 +104,22 @@ import Testing
         #expect(s.rows.last!.late, "it stays marked new")
     }
 
+    @Test func theTailOfTheBurstIsNotLate() {
+        // ten asked at once, drawn over a few frames: the tenth a frame after the nine, or a breath before armMs, is not new
+        for at in [1016.0, 1000 + arm - 1] {
+            let ps = Self.ten()
+            var st = PermGroup.Memory()
+            _ = PermGroup.state(Array(ps.prefix(9)), &st, now: 1000)
+            let s = PermGroup.state(ps, &st, now: at)
+            #expect(!s.rows.contains { $0.late })
+            #expect(!s.rows[9].armed)
+        }
+        let ps = Self.ten()
+        var st = PermGroup.Memory()
+        _ = PermGroup.state(Array(ps.prefix(9)), &st, now: 1000)
+        #expect(PermGroup.state(ps, &st, now: 1000 + arm).rows[9].late, "once the group's first lines could be answered, it is")
+    }
+
     @Test func attentionComingBackReArms() {
         let ps = Self.ten()
         var st = PermGroup.Memory()
