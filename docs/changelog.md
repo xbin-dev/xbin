@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a coding agent's turn judged "not finished" just as the
+  agent saves or restarts keeps its mark. The judgement ran on its own,
+  and the agent could exit while its verdict was still being stored: the
+  conversation's "not finished" mark and its push could be lost, or
+  written after the next process had started. The agent now waits (a few
+  seconds at most) for a judgement under way before it exits (after
+  v0.3.101).
 - agent template: xbin Agent in a tile says how a turn ended before it
   ends it. A turn that stopped on an error ("The turn stopped. …") or at
   the step cap (its note) could, now and then, answer its prompt first:
