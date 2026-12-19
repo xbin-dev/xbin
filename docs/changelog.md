@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: xbin Agent in a tile says how a turn ended before it
+  ends it. A turn that stopped on an error ("The turn stopped. …") or at
+  the step cap (its note) could, now and then, answer its prompt first:
+  the Agent tab showed the turn over with those words missing, or after
+  it, outside the turn. They now always come before the `session/prompt`
+  answer; the conversation's name (`session_info_update`), given after
+  the first answer, may come either side of it (after v0.3.101).
 - agent template: a coding agent stopped just before the agent saves or
   restarts is stopped for good. Its stop closes its input, signals it a
   few seconds later and deletes it a few seconds after that; a restart

@@ -150,9 +150,14 @@ type DB struct {
 	// team, nor while migrate() rewrites legacy rows, so a hook that reads a
 	// feature's tables (runStatusHooks) runs only where they exist.
 	features bool
+	// track: the status writes whose transactions aren't done (events.go
+	// statusTrack); nil: none tracked
+	track *statusTrack
 }
 
-type txState struct{ after []func() }
+// txState is a transaction's hooks: after once it committed, then last
+// (even when one of after panics); undo instead when it didn't commit.
+type txState struct{ after, last, undo []func() }
 
 // dsn adds what the sqlite driver needs to share a file with another process
 // (a blue/green swap briefly runs two): wait for the other writer rather than
@@ -174,7 +179,7 @@ func openDB(path string) (*DB, error) {
 	// One connection: the engine's read-modify-write steps are transactions,
 	// and a second connection in this process would only add lock contention.
 	sq.SetMaxOpenConns(1)
-	d := &DB{sql: sq, q: sq}
+	d := &DB{sql: sq, q: sq, track: newStatusTrack()}
 	if err := d.migrate(); err != nil {
 		return nil, err
 	}
@@ -200,7 +205,17 @@ func (d *DB) Tx(fn func(t *DB) error) error {
 		return err
 	}
 	st := &txState{}
-	t := &DB{sql: d.sql, q: tx, tx: st, features: d.features}
+	t := &DB{sql: d.sql, q: tx, tx: st, features: d.features, track: d.track}
+	committed := false
+	defer func() { // also while a panic unwinds: a tracked write is never left open
+		fs := st.undo
+		if committed {
+			fs = st.last
+		}
+		for _, f := range fs {
+			f()
+		}
+	}()
 	if err := fn(t); err != nil {
 		_ = tx.Rollback()
 		return err
@@ -208,6 +223,7 @@ func (d *DB) Tx(fn func(t *DB) error) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	committed = true
 	for _, f := range st.after {
 		f()
 	}
@@ -386,6 +402,7 @@ func (d *DB) setStatus(id int64, status string, wakeAt int64, result, pending st
 		`UPDATE runs SET status=?, wake_at=?, result=?, pending=?, updated=? WHERE id=?`,
 		status, wakeAt, result, pending, now(), id)
 	if err == nil {
+		d.trackStatus(id)               // a reader may wait for what its commit publishes (events.go)
 		runStatusChanged(d, id, status) // runStatusHooks (project_events.go): never on team, nor before the feature tables
 	}
 	return err
@@ -395,6 +412,7 @@ func (d *DB) setStatus(id int64, status string, wakeAt int64, result, pending st
 func (d *DB) setStatusOnly(id int64, status string) error {
 	_, err := d.q.Exec(`UPDATE runs SET status=?, updated=? WHERE id=?`, status, now(), id)
 	if err == nil {
+		d.trackStatus(id)
 		runStatusChanged(d, id, status) // runStatusHooks (project_events.go)
 	}
 	return err

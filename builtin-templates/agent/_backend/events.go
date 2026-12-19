@@ -467,3 +467,84 @@ func rootOf(r *Run) int64 {
 	}
 	return r.ID
 }
+
+// --- what a status write's commit publishes -------------------------------------
+
+// statusTrack is, by run, the status writes (setStatus, setStatusOnly)
+// whose transactions aren't done: still open, or committed with their
+// follow-up hooks (AfterCommit: the events of what the transaction wrote
+// with the status — a turn's last words, its run event) still running. A
+// reader that found a run resting reads the database between a commit and
+// its hooks as easily as after them; statusSettled lets it wait for them,
+// so what it answers (a tile session's prompt: tile_session.go runTurn)
+// never goes out ahead of the words the turn ended with. It cannot hang on
+// a write that never comes: it waits only for writes already made, each
+// let go when its transaction ends — after its hooks, or rolled back.
+type statusTrack struct {
+	mu      sync.Mutex
+	cond    *sync.Cond
+	open    map[int64]int // run → its status writes in transactions not done
+	waiting map[int64]int // run → readers in statusSettled (statusSettling)
+}
+
+func newStatusTrack() *statusTrack {
+	k := &statusTrack{open: map[int64]int{}, waiting: map[int64]int{}}
+	k.cond = sync.NewCond(&k.mu)
+	return k
+}
+
+// trackStatus: a status write of run id in this transaction, let go when
+// the transaction is done (Tx: after its hooks, or as it rolls back). One
+// outside a transaction is committed already, with nothing to wait for.
+func (d *DB) trackStatus(id int64) {
+	if d.tx == nil || d.track == nil {
+		return
+	}
+	k := d.track
+	k.mu.Lock()
+	k.open[id]++
+	k.mu.Unlock()
+	var once sync.Once
+	done := func() {
+		once.Do(func() {
+			k.mu.Lock()
+			if k.open[id]--; k.open[id] <= 0 {
+				delete(k.open, id)
+			}
+			k.cond.Broadcast()
+			k.mu.Unlock()
+		})
+	}
+	d.tx.last = append(d.tx.last, done)
+	d.tx.undo = append(d.tx.undo, done)
+}
+
+// statusSettled waits until no transaction that wrote run id's status is
+// still open or still running its hooks: whatever status the caller read
+// before, what its commit published came first.
+func (d *DB) statusSettled(id int64) {
+	k := d.track
+	if k == nil {
+		return
+	}
+	k.mu.Lock()
+	k.waiting[id]++
+	for k.open[id] > 0 {
+		k.cond.Wait()
+	}
+	if k.waiting[id]--; k.waiting[id] <= 0 {
+		delete(k.waiting, id)
+	}
+	k.mu.Unlock()
+}
+
+// statusSettling: a reader waits in statusSettled for run id.
+func (d *DB) statusSettling(id int64) bool {
+	k := d.track
+	if k == nil {
+		return false
+	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.waiting[id] > 0
+}
