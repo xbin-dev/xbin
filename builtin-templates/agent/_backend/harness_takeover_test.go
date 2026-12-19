@@ -104,6 +104,51 @@ func TestHarnessStopsFailedExec(t *testing.T) {
 	hwait(t, "the deleted one's adapter stopped", func() bool { return !execRuns(tg, hd.ExecID) })
 }
 
+// A coding agent stopped just before the backend stops (its conversation
+// deleted): its kill doesn't keep its pace (stdin's eof, TERM 3 s later,
+// DELETE 3 s after that) once the backend stops — the command is deleted
+// at once, and the stop returns only once the manager answered: never cut
+// off by the process's exit, the coding agent left running in its sandbox
+// with no session pointing at it. The adapter here outlives its eof and
+// TERM (the gateway swallows them): only the DELETE ends it.
+func TestHarnessStopWaitsForAKill(t *testing.T) {
+	var deleted atomic.Int64 // the DELETE's arrival, unix ns
+	wrap := func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/stdin") && r.URL.Query().Get("eof") != "":
+				w.WriteHeader(200) // swallowed: it reads on
+				return
+			case r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/signal"):
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{}`)) // swallowed: TERM ignored
+				return
+			case r.Method == "DELETE" && strings.Contains(r.URL.Path, "/execs/"):
+				deleted.CompareAndSwap(0, time.Now().UnixNano())
+			}
+			h.ServeHTTP(w, r)
+		})
+	}
+	ag, mux, box, _ := harnessFixtureWith(t, wrap, false)
+	run := askHarness(t, mux, box, "echo hi")
+	hwait(t, "the turn", turnOver(ag, run.ID))
+	tg := ag.eng.harnessOf(run.ID).pipe.t
+	hs, _ := ag.db.harnessSession(run.ID)
+	if w := callAs(t, mux, asAlice, "DELETE", fmt.Sprintf("/runs/%d", run.ID), nil); w.Code != 200 {
+		t.Fatalf("delete: %d %s", w.Code, w.Body)
+	}
+	start := time.Now()
+	ag.eng.Shutdown(10 * time.Second)
+	switch d := deleted.Load(); {
+	case d == 0:
+		t.Fatalf("the stop returned after %v with the stopped coding agent's DELETE not sent", time.Since(start))
+	case time.Unix(0, d).Sub(start) > 2*time.Second:
+		t.Fatalf("the DELETE kept its pace through the stop: %v", time.Unix(0, d).Sub(start))
+	case execRuns(tg, hs.ExecID):
+		t.Fatal("the exec still runs")
+	}
+}
+
 // The manager doesn't answer while the successor takes over (it restarts
 // too): the attach is tried again, backing off, until it takes — the turn
 // the adapter ran meanwhile is read and ends once.

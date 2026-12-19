@@ -85,6 +85,11 @@ type hpTarget struct {
 	// requests: a response or a notification goes again (at least once).
 	// Called on its own goroutine; nil: nobody hears.
 	Dropped func(id json.RawMessage, method string)
+	// Kills counts a Kill with the process that stops the command, from
+	// the Kill to its last call's answer (done), and gives that process's
+	// closing signal: once it is closed the kill keeps no pace — the
+	// command is deleted at once (Engine.pipeKill). nil: neither.
+	Kills func() (done func(), closing <-chan struct{})
 }
 
 // harnessTarget is the target a sandbox use resolved (sandboxUse).
@@ -342,7 +347,16 @@ func (p *harnessPipe) Kill() {
 	if p.ctx.Err() != nil {
 		return // detached: another process's now
 	}
-	p.killOnce.Do(func() { go p.kill() })
+	p.killOnce.Do(func() {
+		done, closing := func() {}, (<-chan struct{})(nil)
+		if p.t.Kills != nil {
+			done, closing = p.t.Kills() // counted before Kill returns: a stop right after it waits for it
+		}
+		go func() {
+			defer done()
+			p.kill(closing)
+		}()
+	})
 }
 
 // KillNow deletes the command at once (its group killed), waiting for the
@@ -358,18 +372,27 @@ func (p *harnessPipe) KillNow(ctx context.Context) error {
 	return nil
 }
 
-func (p *harnessPipe) kill() {
+// kill is Kill's pace: stdin's eof, TERM, DELETE. Once closing is closed
+// (the process that stops the command stops itself), the rest goes at once
+// — TERM skipped, the command deleted — so that its exit never cuts the
+// kill off and leaves the command running in its sandbox, unread, with no
+// session pointing at it (it was stopped). That holds for a pipe the
+// handoff let go meanwhile too: it was being stopped (a gap mid-turn, a
+// turn that didn't stop when asked), and the successor finds it gone.
+func (p *harnessPipe) kill(closing <-chan struct{}) {
 	go func() { _ = p.closeStdin(p.killStep) }()
-	if p.ended(p.killStep) {
+	if p.ended(p.killStep, closing) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sbxCallTimeout)
 	defer cancel()
-	if err := p.t.Conn.ExecSignal(ctx, p.t.ID, p.execID, "TERM", true); gone(err) {
-		return
-	}
-	if p.ended(p.killStep) {
-		return
+	if !isClosed(closing) {
+		if err := p.t.Conn.ExecSignal(ctx, p.t.ID, p.execID, "TERM", true); gone(err) {
+			return
+		}
+		if p.ended(p.killStep, closing) {
+			return
+		}
 	}
 	p.mu.Lock()
 	p.killing = true
@@ -379,17 +402,36 @@ func (p *harnessPipe) kill() {
 	}
 }
 
+// isClosed: ch (nil: never) is closed.
+func isClosed(ch <-chan struct{}) bool {
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
 // ended waits up to d for the command to end — the reader reaching the end,
-// else the manager saying so.
-func (p *harnessPipe) ended(d time.Duration) bool {
+// else the manager saying so. Closing (kill) cuts the wait short: false,
+// the command to be deleted at once.
+func (p *harnessPipe) ended(d time.Duration, closing <-chan struct{}) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-p.done:
-		return true
+	case <-closing:
 	case <-p.ctx.Done():
-		return true // detached meanwhile: not ours to end
 	case <-t.C:
+	}
+	detached := p.ctx.Err() != nil // the reader ends with it too: not the command's end
+	switch {
+	case isClosed(closing) && (detached || !isClosed(p.done)):
+		return false // the stop: deleted at once — also let go by it meanwhile (kill)
+	case detached:
+		return true // detached meanwhile: not ours to end
+	case isClosed(p.done):
+		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sbxCallTimeout)
 	defer cancel()
@@ -812,4 +854,60 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	case <-ctx.Done():
 		return false
 	}
+}
+
+// killCount counts the pipe kills under way (hpTarget.Kills): a count that
+// may grow while someone waits for it to drop to zero (a WaitGroup may not).
+type killCount struct {
+	mu   sync.Mutex
+	n    int
+	zero chan struct{} // closed when n drops to 0; nil while it is 0
+}
+
+// add counts one; the func it returns uncounts it (once).
+func (k *killCount) add() func() {
+	k.mu.Lock()
+	if k.n == 0 {
+		k.zero = make(chan struct{})
+	}
+	k.n++
+	k.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			k.mu.Lock()
+			if k.n--; k.n == 0 {
+				close(k.zero)
+				k.zero = nil
+			}
+			k.mu.Unlock()
+		})
+	}
+}
+
+// wait waits up to d for the count to drop to zero: false when it didn't.
+func (k *killCount) wait(d time.Duration) bool {
+	k.mu.Lock()
+	ch := k.zero
+	k.mu.Unlock()
+	if ch == nil {
+		return true
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ch:
+		return true
+	case <-t.C:
+		return false
+	}
+}
+
+// pipeKill is the engine's hpTarget.Kills: every kill of a coding agent's
+// command it starts is counted (Shutdown waits for them, bounded), and
+// keeps no pace once the engine closes — a coding agent stopped just
+// before this process exits is deleted, never left running in its sandbox
+// unread, with no session pointing at it.
+func (e *Engine) pipeKill() (func(), <-chan struct{}) {
+	return e.hkills.add(), e.closingCh
 }

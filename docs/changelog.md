@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a coding agent stopped just before the agent saves or
+  restarts is stopped for good. Its stop closes its input, signals it a
+  few seconds later and deletes it a few seconds after that; a restart
+  within those seconds cut the stop off, and a coding agent that had not
+  exited by itself — a turn that did not stop when asked, one stopped as
+  its conversation was deleted — went on running in its sandbox, unread,
+  with nothing left pointing at it. A stop under way now deletes it at
+  once when the agent stops, and the agent waits (a few seconds at most)
+  for that before it exits (after v0.3.101).
 - agent template: a coding agent's device-code sign-in survives a save or
   restart of the agent that comes just after the code was shown. The
   coding agent starts such a sign-in only once it hears that its page was

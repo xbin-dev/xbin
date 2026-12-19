@@ -654,7 +654,7 @@ func (e *Engine) spawnHarness(ctx context.Context, run *Run, cfg Config, hs *har
 		return nil, err
 	}
 	tg := harnessTarget(u)
-	tg.Guard, tg.Dropped = s.guard, s.dropped
+	tg.Guard, tg.Dropped, tg.Kills = s.guard, s.dropped, e.pipeKill
 	pipe, err := startHarnessPipe(ctx, tg, hpSpawn{Run: run.ID, Root: rootOf(run), Gen: gen, Provider: prov.ID,
 		Argv: prov.Argv, Cwd: cwd, Env: env})
 	env = nil
@@ -852,7 +852,7 @@ func (e *Engine) dropExec(ctx context.Context, run *Run, cfg Config, hs *harness
 		logf("run #%d: stopping its coding agent (exec %s): %v", run.ID, hs.ExecID, err)
 		return
 	}
-	attachHarnessPipe(ctx, hpTarget{Conn: conn, ID: id}, hs.ExecID, hs.ReadOff, hs.ErrOff).Kill()
+	attachHarnessPipe(ctx, hpTarget{Conn: conn, ID: id, Kills: e.pipeKill}, hs.ExecID, hs.ReadOff, hs.ErrOff).Kill()
 }
 
 // --- attach: taking over a running adapter ---------------------------------------
@@ -951,7 +951,7 @@ func (e *Engine) attachHarness(ctx context.Context, run *Run, cfg Config, hs *ha
 		_ = json.Unmarshal([]byte(hs.Draft), &s.draft)
 	}
 	tg := harnessTarget(u)
-	tg.Guard, tg.Dropped = s.guard, s.dropped
+	tg.Guard, tg.Dropped, tg.Kills = s.guard, s.dropped, e.pipeKill
 	s.pipe = attachHarnessPipe(ctx, tg, hs.ExecID, hs.ReadOff, hs.ErrOff)
 	if !e.adopt(s) {
 		s.pipe.Detach()
