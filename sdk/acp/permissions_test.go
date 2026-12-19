@@ -1,8 +1,10 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 func TestPermissionsFirstAnswerWins(t *testing.T) {
@@ -105,5 +107,59 @@ func TestPermissionsRestoreAndRules(t *testing.T) {
 	}
 	if res, err = q.Resolve("p7", "once", "", "user:a"); err != nil || string(res.RPCID) != "12" {
 		t.Fatalf("the restored one answers to its rpc id: %v %v", res, err)
+	}
+}
+
+// covers an embedder that applies permission.request as it comes: the
+// Client files a request unshown and shows it only once its event is out
+// (an answer never reaches the clients before its request), so a consumer
+// that takes the event at once looks before the show. Waiting finds the
+// request then; List doesn't list it yet. The agent template asked List,
+// took a request it had just been told of for one already answered and
+// never parked its run: on a loaded machine, now and then, a coding agent
+// waited for an answer from a person nobody asked.
+func TestPermissionWaitingBeforeShown(t *testing.T) {
+	out, release := make(chan string, 1), make(chan struct{})
+	permEventOut = func(pid string) { out <- pid; <-release } // the Client held between the event and the show
+	c, _, perms, _ := rig(t, standard, "")
+	defer func() {
+		c.Close()
+		permEventOut = nil
+	}()
+	collect(t, c, func(e Event) bool { return e.Type == EvStatus && data(e)["status"] == StatusIdle })
+	if err := c.Send(context.Background(), "list files"); err != nil {
+		t.Fatal(err)
+	}
+	es := collect(t, c, func(e Event) bool { return e.Type == EvPermissionRequest })
+	pid, _ := data(es[len(es)-1])["pid"].(string)
+	select {
+	case held := <-out:
+		if held != pid {
+			t.Fatalf("the Client holds %s, the event names %s", held, pid)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the Client never reached the show")
+	}
+	if !perms.Waiting(pid) {
+		t.Fatalf("%s, its event out, isn't waiting before the Client shows it", pid)
+	}
+	if l := perms.List(); len(l) != 0 {
+		t.Fatalf("List lists %+v before its show", l)
+	}
+	close(release)
+	collect(t, c, func(e Event) bool { return e.Type == EvStatus && data(e)["status"] == StatusWaiting })
+	if l := perms.List(); len(l) != 1 || l[0].PID != pid || !perms.Waiting(pid) {
+		t.Fatalf("shown: List %+v, waiting %v", l, perms.Waiting(pid))
+	}
+	res, err := perms.Resolve(pid, "", AllowOnce, "user:dev1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.RespondPermission(res); err != nil {
+		t.Fatal(err)
+	}
+	collect(t, c, func(e Event) bool { return e.Type == EvTurnEnd })
+	if perms.Waiting(pid) {
+		t.Fatalf("%s answered, still waiting", pid)
 	}
 }

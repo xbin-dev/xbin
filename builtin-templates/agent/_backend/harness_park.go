@@ -488,14 +488,14 @@ func (s *hsess) reanswer(list []hAnswer) {
 	}
 }
 
-// pendingPID: the permission request is still waiting for an answer here.
+// pendingPID: the permission request is still waiting for an answer here —
+// shown or not yet. The client shows a request only after its event is
+// out, and this consumer may take the event first (a loaded machine): read
+// from List (shown ones only), a request it was just told of looked
+// answered, the run was never parked, and the coding agent waited for an
+// answer from a person nobody asked.
 func (s *hsess) pendingPID(pid string) bool {
-	for _, p := range s.perms.List() {
-		if p.PID == pid {
-			return true
-		}
-	}
-	return false
+	return s.perms.Waiting(pid)
 }
 
 // pendingRPC is the pid the permission request under the adapter's rpc id

@@ -286,7 +286,11 @@ err = c.Prompt(ctx, acp.Prompt{Text: "fix the build"}) // acp.ErrBusy while a tu
 - **Answering.** A `permission.request` names a `pid`:
   `res, err := perms.Resolve(pid, optionID, decision, by)` then
   `c.RespondPermission(res)` (first answer wins; `allow_always` records a
-  session rule; a plan approval — kind `switch_mode` — never does). An
+  session rule; a plan approval — kind `switch_mode` — never does).
+  `perms.Waiting(pid)` says whether a request still waits for an answer;
+  a consumer that applies `permission.request` as it comes asks it, not
+  `perms.List()`, which lists a request only once the client has shown
+  it — just after its event, so a consumer can be ahead of it. An
   option with `Explicit` (`explicit: true` in the event) raises the
   session's mode — see "The session rules" below; the client refuses
   nothing. A question: `c.RespondElicitation(eid, "accept"|"decline"|"cancel",

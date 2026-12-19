@@ -383,9 +383,25 @@ func (p *Permissions) CancelByRPC(rpcID json.RawMessage) *Resolution {
 	return nil
 }
 
+// Waiting reports whether request pid still waits for an answer here —
+// shown to the clients or not yet. An embedder applying permission.request
+// events as they come asks this, not List: a Client files a request
+// unshown and shows it only after its event is out, so a consumer that
+// takes the event at once finds it here while List doesn't list it yet.
+func (p *Permissions) Waiting(pid string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pending[pid] != nil
+}
+
+// permEventOut is a test's seam: a Client's permission.request event is
+// out, and the request is shown next.
+var permEventOut func(pid string)
+
 // List is the pending requests the clients have been told of, oldest
-// first (one a Client filed a moment ago is listed once its event is out:
-// an answer never reaches the clients before its request).
+// first (one a Client filed a moment ago is listed once its event is out
+// and the Client has shown it: an answer never reaches the clients before
+// its request — Waiting says whether one waits before that).
 func (p *Permissions) List() []Pending {
 	p.mu.Lock()
 	defer p.mu.Unlock()
