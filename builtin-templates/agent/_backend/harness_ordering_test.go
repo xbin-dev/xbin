@@ -15,9 +15,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
 // hCommit is one committed harness_sessions row (and the run's status and
@@ -437,8 +440,11 @@ func TestHarnessSteerOnItsWay(t *testing.T) {
 // A device-code sign-in across a handoff: the predecessor's authenticate
 // dies with it, the person completes the sign-in — the adapter's
 // elicitation/complete wakes the run here: the held prompt goes, once, and
-// the session is live. A device code the successor has no question for
-// (nothing will complete it here) isn't shown any more.
+// the session is live — also when the predecessor's accept of the URL
+// question was lost with the handoff (the adapter starts the sign-in only
+// once it has it: the successor accepts again). A device code the
+// successor has no question for (nothing will complete it here) isn't
+// shown any more.
 func TestHarnessDeviceSignInHandoff(t *testing.T) {
 	t.Run("completed", func(t *testing.T) {
 		ag, _, _, run := signedOutFixture(t, "--device-ms=1500")
@@ -455,6 +461,58 @@ func TestHarnessDeviceSignInHandoff(t *testing.T) {
 		r, _ := ag.db.getRun(run.ID)
 		if hs.State != hsLive || hs.Login != "" || hs.Held != "" || r.Status != statusIdle || strings.Count(fullText(ag.db, run.ID), "echo: echo hi") != 1 {
 			t.Fatalf("after the sign-in: session %s login %q held %q, run %s: %s", hs.State, hs.Login, hs.Held, r.Status, transcript(ag.db, run.ID))
+		}
+	})
+	t.Run("accept-lost-with-the-handoff", func(t *testing.T) {
+		// the predecessor's accept of the URL question: its client took it
+		// (the snapshot says accepted) but its reply was still on the wire
+		// when the handoff came — the POST never reached the manager
+		held, release := make(chan struct{}), make(chan struct{})
+		var first atomic.Bool
+		hold := func(h http.Handler) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/stdin") {
+					b, _ := io.ReadAll(r.Body)
+					r.Body = io.NopCloser(bytes.NewReader(b))
+					if bytes.Contains(b, []byte(`"action":"accept"`)) && first.CompareAndSwap(false, true) {
+						close(held)
+						select {
+						case <-release:
+						case <-r.Context().Done():
+						}
+						w.WriteHeader(http.StatusServiceUnavailable) // lost: the command never had it
+						return
+					}
+				}
+				h.ServeHTTP(w, r)
+			})
+		}
+		var once sync.Once
+		open := func() { once.Do(func() { close(release) }) }
+		t.Cleanup(open)
+		ag, mux, box, _ := harnessFixtureWith(t, hold, false, "--require-login", "--device-ms=300")
+		run := askHarness(t, mux, box, "echo hi")
+		parkOf(t, ag, run.ID, "login")
+		res, err := ag.eng.harnessAuthenticate(context.Background(), run, "fake-device", "", "alice")
+		if err != nil || res.Device == nil {
+			t.Fatalf("the device code: %+v %v", res, err)
+		}
+		<-held
+		hwait(t, "the snapshot's accepted URL question", func() bool {
+			hs, _ := ag.db.harnessSession(run.ID)
+			var st acp.SessionState
+			_ = json.Unmarshal([]byte(hs.Snapshot), &st)
+			return len(st.Elicitations) == 1 && st.Elicitations[0].Mode == "url" && st.Elicitations[0].Accepted
+		})
+		handOff(t, ag, run.ID)
+		successor(t, ag)
+		open()
+		hwait(t, "the held prompt's turn", func() bool {
+			return turnOver(ag, run.ID)() && strings.Contains(fullText(ag.db, run.ID), "echo: echo hi")
+		})
+		hs, _ := ag.db.harnessSession(run.ID)
+		if hs.State != hsLive || hs.Held != "" || strings.Count(fullText(ag.db, run.ID), "echo: echo hi") != 1 {
+			t.Fatalf("after the sign-in: session %s held %q: %s", hs.State, hs.Held, transcript(ag.db, run.ID))
 		}
 	})
 	t.Run("nothing-to-complete", func(t *testing.T) {

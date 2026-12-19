@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a coding agent's device-code sign-in survives a save or
+  restart of the agent that comes just after the code was shown. The
+  coding agent starts such a sign-in only once it hears that its page was
+  opened; that word could be lost with the restart, and the next process
+  did not say it again — the person entered the code, and the
+  conversation went on waiting for a sign-in that never completed, its
+  message held, until they signed in again or used Retry. The next process
+  now always says it again (the coding agent ignores a second one)
+  (after v0.3.101).
 - agent template: a coding agent's permission request always reaches its
   person. Now and then, on a busy machine, a request was taken for one
   already answered: the conversation went on showing the agent at work
