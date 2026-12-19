@@ -72,6 +72,7 @@ import { answerCopy } from '/vendor/copy-rich.js';
 import '/vendor/bx-agent-foot.js';
 import '/vendor/agent-signin.js';
 import '/vendor/bx-agent-approve.js';
+import { groupOf } from '/vendor/agent-group-words.js';
 import '/vendor/bx-agent-changes.js';
 import '/vendor/bx-agent-panels.js';
 import { dockTrace, traceOver, traceItem, dockTraceKey, traceCss } from '/vendor/agent-dock-trace.js'; // Diagnose context (D355)
@@ -428,6 +429,29 @@ export class BxAgentDock extends LitElement {
   }
 
   // the foot's approval is done: decided (the next that waits here is shown), gone, or set aside ("later": Esc, its ✕)
+  // two or more requests that wait here which one approval decides as their sheets would (agent-group-words.js): the
+  // foot shows them as ONE, from xbind's rows of them (the store's list), while the one to show is among them
+  _groupNow(now) {
+    if (now.state !== 'expanded' || now.item.kind !== 'request') return null;
+    const here = new Set(now.items.filter((x) => x.kind === 'request' && !this._aside.has(x.id) && !this._decided.has(x.id)).map((x) => x.id));
+    const g = groupOf((this.store.requests || []).filter((r) => here.has(r.id)));
+    return g.some((r) => r.id === now.item.id) ? g : null;
+  }
+
+  // the group decided some (they leave, as one decided alone does) or was set aside (all of it: a strip)
+  _groupDone = (e) => {
+    e.stopPropagation();
+    const d = e.detail || {}, ids = d.ids || [];
+    for (const id of ids) (d.verdict === 'later' ? this._aside : this._decided).add(id);
+    if (d.verdict === 'later') { this._asked = ''; this._footFocus = 'review'; this.requestUpdate(); return; }
+    this._foot = null;
+    const next = this._items().find((x) => !this._aside.has(x.id) && !this._decided.has(x.id));
+    this._asked = next ? next.id : '';
+    this._footFocus = next ? 'heading' : 'composer';
+    this.store.refresh();
+    this.requestUpdate();
+  };
+
   _footDone(e) {
     e.stopPropagation();
     const d = e.detail || {}, f = this._foot;
@@ -494,7 +518,8 @@ export class BxAgentDock extends LitElement {
     if (!now || now.state === 'none' || !this._framing()) return nothing;
     const f = this._foot && this._foot.id === now.item.id ? this._foot : null;
     const state = now.state === 'expanded' && f && !f.data ? 'strip' : now.state; // (a read that failed: the strip, Review reads it again)
-    return html`<bx-agent-foot state=${state} data-kind=${now.item.kind} .item=${now.item} .data=${f ? f.data : null} .person=${this._person()} .epoch=${this._epoch}
+    return html`<bx-agent-foot state=${state} data-kind=${now.item.kind} .item=${now.item} .data=${f ? f.data : null} .person=${this._person()} .epoch=${this._epoch} .group=${this._groupNow(now)}
+      @bx-agent-group-done=${this._groupDone}
       .position=${now.items.length > 1 ? FOOT.of(now.index + 1, now.items.length) : ''} .count=${now.items.length}
       @bx-agent-done=${this._footDone} @bx-foot-aside=${this._footAside} @bx-foot-review=${(e) => this._showInFoot(e.detail.id)}
       @bx-agent-full=${(e) => { e.stopPropagation(); if (f && f.data && f.kind === 'changeset') { this._fullFrom = f.id; this._openDialog(f.data); this.requestUpdate(); } }}

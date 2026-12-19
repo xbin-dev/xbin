@@ -704,6 +704,8 @@ export const DECISION_WORDS = Object.freeze({
   approved: 'You allowed a request',
   denied: 'You denied a request',
   approval: 'You gave your agent a standing approval',
+  covered: 'Your standing approval allowed a request that was waiting',
+  voided: 'Taking an approval back cancelled a request it had allowed',
   retry: 'You tried a start again',
   rejected: 'You rejected proposed changes',
   ask: 'You asked an admin to apply lines of your plan',

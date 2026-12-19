@@ -1088,13 +1088,13 @@ func TestDelegateCallsEndWithWhatAllowedThem(t *testing.T) {
 	ap := approve("apps/mail")
 	c := start("revoked while running", "POST", "/api/apps/mail/import")
 	running(c)
-	if _, err := w.store.RevokeApproval("bob", ap.ID); err != nil {
+	if _, _, err := w.store.RevokeApproval("bob", ap.ID); err != nil {
 		t.Fatal(err)
 	}
 	ended(c) // no sweep: the recheck
 	refused("revoked before the call", "POST", "/api/apps/mail/import", `"refusal":"needs-approval"`)
 	ap = approve("apps/mail")
-	atJudging(func() { _, _ = w.store.RevokeApproval("bob", ap.ID) })
+	atJudging(func() { _, _, _ = w.store.RevokeApproval("bob", ap.ID) })
 	refused("revoked while the gate judged the call", "POST", "/api/apps/mail/import", "approval")
 
 	// ---- the person loses the tile ----

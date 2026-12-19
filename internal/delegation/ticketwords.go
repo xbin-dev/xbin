@@ -99,6 +99,8 @@ func notApproved(r Request, now time.Time) *RedeemError {
 		return &RedeemError{ReasonFailed, fmt.Sprintf("request %s was used and didn't start (%s)%s", r.ID, why, retry)}
 	case Expired:
 		switch {
+		case r.Voided && strings.HasPrefix(r.Under, "approval:"):
+			return underGone(r, now)
 		case r.Voided:
 			return &RedeemError{ReasonVoided, fmt.Sprintf("the approval of request %s (%s) was voided at %s, unused, when the agent was paused or stopped: file it again", r.ID, at(r.ApprovedAt, now), at(r.Expires, now))}
 		case !r.ApprovedAt.IsZero():
@@ -107,6 +109,13 @@ func notApproved(r Request, now time.Time) *RedeemError {
 		return &RedeemError{ReasonExpired, fmt.Sprintf("request %s expired at %s after %d hours without a decision: file it again if it is still wanted", r.ID, at(r.Expires, now), int(PendingTTL/time.Hour))}
 	}
 	return &RedeemError{ReasonMissing, fmt.Sprintf("request %s is %s: it is no ticket", r.ID, r.State)}
+}
+
+// underGone is why a request a standing approval allowed (Under) is no
+// ticket once that approval no longer stands: the person took it back, or
+// it lapsed — the reason is the voided one, the words say which approval.
+func underGone(r Request, now time.Time) *RedeemError {
+	return &RedeemError{ReasonVoided, fmt.Sprintf("request %s was allowed at %s by a standing approval that no longer stands (the person took it back, or it lapsed): it was not used, and nothing runs under it — file it again and it is asked as any request", r.ID, at(r.ApprovedAt, now))}
 }
 
 // callDiffers is how call c differs from what request r approved (nil: it

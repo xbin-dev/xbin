@@ -159,7 +159,10 @@ async function fake(browser, check, width) {
   try {
     const S = await fakeDelegation(ctx);
     const made = `apps/dice${width}`;
-    S.requests = [callReq(A, 'apps/notes', 'hello'), callReq(B, 'apps/board', 'standup at 10'), callReq(C, 'apps/notes', 'later'), callReq(D, 'apps/elsewhere', 'not in this conversation')];
+    // (C reads the web: it keeps its own sheet — two plain tile calls that wait here are one approval, dockGroup's; this pass is the one sheet's)
+    const webC = callReq(C, 'apps/notes', 'later');
+    webC.preview = { ...webC.preview, readWeb: true };
+    S.requests = [callReq(A, 'apps/notes', 'hello'), callReq(B, 'apps/board', 'standup at 10'), webC, callReq(D, 'apps/elsewhere', 'not in this conversation')];
     S.changesets = [planSet(P, made)];
     const sent = (re) => S.sent.filter((c) => c.top && re.test(`${c.m} ${c.p}`));
     const state = (id) => (S.requests.find((r) => r.id === id) || S.changesets.find((c) => c.id === id) || {}).state;

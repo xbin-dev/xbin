@@ -117,6 +117,7 @@ function register(P) {
   P.tileIcons = require('./passes/tileicons').tileIcons; // D369: a tile named with its icon — the builtin tiles with an SVG, a PNG, a broken SVG and none; grey while held and nothing moves when the pictures arrive; each picture its tile's (URL, tag, ground, natural size at 1× and 3×) in the sidebar, the heads in every mode, Open tile ▸, the admin's components, the phone's drawer and Tiled switcher; no row grew; both themes
   P.wsScreens = require('./passes/wsscreens').wsScreens; // D362, D363: a workspace agent's screen lines — the review's lines and outlines, one Apply, the screen shown and measured, a phone screen, an org's, an older page, the switch off, the stale saves
   P.agentGroup = require('./passes/agentgroup').agentGroup; // several waiting requests as ONE approval in the Agent tab (chat kit KIT 10; the scripted agent's permset: unisolated)
+  P.dockGroup = require('./passes/dockgroup').dockGroup; // the workspace agent's tile calls as ONE approval in the dock's foot (bx-agent-group), filed by the real holder on the scripted model: held and warned lines, Allow armed late, a late arrival, the tile choice's second step and xbind's sweep, Allow's exact lines, 430 px (HARNESS_ISOLATE=1)
 }
 
 module.exports = { register };

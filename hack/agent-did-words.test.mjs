@@ -16,13 +16,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../web/agent-chrome-words.js';
 
-const SERVER = ['approved', 'denied', 'approval', 'retry', 'rejected', 'ask', 'retract'];
+const SERVER = ['approved', 'denied', 'approval', 'covered', 'voided', 'retry', 'rejected', 'ask', 'retract']; // (covered: a request a standing approval allowed — delegation/sweep.go)
 const row = (what, x = {}) => ({ ts: '2026-11-30T10:15:00Z', class: `decision:${what}`, tile: 'apps/invoices', status: 200, ...x });
 
 test('every decision class xbind writes has its own sentence in the person\'s log', () => {
   assert.deepEqual(Object.keys(W.DECISION_WORDS).sort(), [...SERVER].sort(), 'the words table names exactly the classes xbind writes');
   const said = SERVER.map((c) => W.did(row(c)).text);
-  assert.deepEqual(said, ['You allowed a request', 'You denied a request', 'You gave your agent a standing approval', 'You tried a start again',
+  assert.deepEqual(said, ['You allowed a request', 'You denied a request', 'You gave your agent a standing approval', 'Your standing approval allowed a request that was waiting', 'Taking an approval back cancelled a request it had allowed', 'You tried a start again',
     'You rejected proposed changes', 'You asked an admin to apply lines of your plan', 'You took back what you asked of the admins']);
   assert.equal(new Set(said).size, SERVER.length, 'no two classes say the same');
   for (const c of SERVER) {
@@ -35,6 +35,7 @@ test('every decision class xbind writes has its own sentence in the person\'s lo
 test('the decisions\' details: the tile, and what was given', () => {
   assert.equal(W.did(row('approved', { under: 'once' })).detail, 'Invoices · once');
   assert.equal(W.did(row('approval', { under: 'hour tile' })).detail, 'Invoices · for one hour, every change');
+  assert.equal(W.did(row('covered', { under: 'approval:ab12' })).text, 'Your standing approval allowed a request that was waiting'); // (delegation/sweep.go)
   assert.equal(W.did(row('denied', { note: true })).text, 'You denied a request, with a note for your agent');
   assert.equal(W.did(row('rejected', { tile: '', note: true })).text, 'You rejected proposed changes, with a note for your agent');
   // an admin's Decline of another person's request: whose it was
