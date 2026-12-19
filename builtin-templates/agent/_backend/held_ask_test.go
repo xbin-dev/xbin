@@ -166,6 +166,12 @@ func TestDraftAskRules(t *testing.T) {
 	if r, _ := ag.db.getRun(up.Run); r.Origin != heldOrigin {
 		t.Fatalf("a refused release left the draft alone: %+v", r)
 	}
+	// the turn waits until the release's answer was read: POST /ask reads the run after its poke, and on a
+	// busy machine the turn and its titler had already run — the run came back named "ok" by the titler
+	f := fakeOf(ag)
+	f.on(nil, nil).once().block("answer")
+	var answerOnce sync.Once
+	t.Cleanup(func() { answerOnce.Do(func() { f.release("answer") }) })
 	w := callAs(t, mux, asAlice, "POST", "/ask", map[string]any{"draft": key, "files": []string{up.Path}, "title": ""})
 	if w.Code != 200 {
 		t.Fatalf("files only: %d %s", w.Code, w.Body)
@@ -173,6 +179,7 @@ func TestDraftAskRules(t *testing.T) {
 	if r := decodeInto[Run](t, w); r.Title != "report.pdf" || r.TitleSrc != "clip" {
 		t.Fatalf("titled from its files: %+v", r)
 	}
+	answerOnce.Do(func() { f.release("answer") })
 }
 
 // A draft nobody sent is deleted, files and all, when its owner starts
