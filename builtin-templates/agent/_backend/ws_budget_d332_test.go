@@ -38,7 +38,8 @@ type fakeConnector struct {
 
 // newFakeConnector is the agent's one provider, the LLM connector, offering
 // the upstream main's model flash and the role model alias (the session's
-// model) for it.
+// model) for it. Called before the fixture, as newWindowProvider: its seams
+// are bound before the engine starts and put back after it stopped.
 func newFakeConnector(t *testing.T, alias string) *fakeConnector {
 	t.Helper()
 	c := &fakeConnector{}
@@ -140,11 +141,9 @@ func restart() {
 // Before D332 the agent read "described: false" as a model listed without a
 // window: 32 000 tokens, under its own prompt — a summary every other turn.
 func TestWsBudgetHisRun(t *testing.T) {
-	fx := newWsFix(t)
+	conn := newFakeConnector(t, wsFakeModel)
+	fx := newWsFixMade(t, withLists) // the budget reads the connector's list (nothing else here calls out)
 	s := fx.main(t)
-	conn := newFakeConnector(t, s.Model)
-	fx.ag.noGateway = false // the budget reads the connector's list (nothing else here calls out)
-	t.Cleanup(func() { fx.ag.noGateway = true })
 	fx.wsBudget(t, 1_000_000) // the default setting, as xbind says it
 	f := fakeOf(fx.ag)
 	wsSummarizer(f)
@@ -192,12 +191,10 @@ func TestWsBudgetHisRun(t *testing.T) {
 // only the ones its size calls for, never one a turn. An ordinary instance
 // with a small prompt keeps 32 000.
 func TestWsBudgetAssumed(t *testing.T) {
-	fx := newWsFix(t)
-	s := fx.main(t)
-	conn := newFakeConnector(t, s.Model)
+	conn := newFakeConnector(t, wsFakeModel)
 	conn.mode.Store(connBare)
-	fx.ag.noGateway = false
-	t.Cleanup(func() { fx.ag.noGateway = true })
+	fx := newWsFixMade(t, withLists)
+	s := fx.main(t)
 	fx.wsBudget(t, 1_000_000)
 	f := fakeOf(fx.ag)
 	wsSummarizer(f)
@@ -247,12 +244,10 @@ func TestWsBudgetAssumed(t *testing.T) {
 // (tight), so the page can say why every turn is summarised. An admin's
 // window is the budget's, said as an admin's.
 func TestWsBudgetKnownWindow(t *testing.T) {
-	fx := newWsFix(t)
-	s := fx.main(t)
-	conn := newFakeConnector(t, s.Model)
+	conn := newFakeConnector(t, wsFakeModel)
 	conn.mode.Store(connListed32k)
-	fx.ag.noGateway = false
-	t.Cleanup(func() { fx.ag.noGateway = true })
+	fx := newWsFixMade(t, withLists)
+	s := fx.main(t)
 	fx.wsBudget(t, 1_000_000)
 	f := fakeOf(fx.ag)
 	wsSummarizer(f)

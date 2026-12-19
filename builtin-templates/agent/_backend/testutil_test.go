@@ -24,9 +24,22 @@ func newTestAgent(t *testing.T, db *DB) *Agent {
 // a loaded machine (TestLegacyDatabaseMigratesAndCompletes).
 func newTestAgentWith(t *testing.T, db *DB, script func(f *fakeLLM)) *Agent {
 	t.Helper()
+	return newTestAgentMade(t, db, script, nil)
+}
+
+// newTestAgentMade is newTestAgentWith with made applied to the agent
+// before its engine takes over. A field of the agent is the test's to set
+// only there: the goroutines the takeover starts read the agent (its
+// clearing of the wake jobs, the owner loops), and a test that turned
+// noGateway off afterwards raced them.
+func newTestAgentMade(t *testing.T, db *DB, script func(f *fakeLLM), made func(ag *Agent)) *Agent {
+	t.Helper()
 	resetModelCaches()
 	ag := &Agent{db: db, repl: newReplRegistry(), toolSem: make(chan struct{}, maxToolsGlobal),
 		blobs: newMemBlobs(), blobCache: newBlobCache(8 << 20), noGateway: true}
+	if made != nil {
+		made(ag)
+	}
 	f := &fakeLLM{t: t, gates: map[string]chan struct{}{}}
 	if script != nil {
 		script(f)
@@ -64,15 +77,17 @@ func resetModelCaches() {
 	catalogMu.Unlock()
 }
 
-// engineDrain bounds how long a test's end waits for its engine's actors
-// and project work to stop.
+// engineDrain bounds how long a test's end waits for its engine's actors,
+// project work and background goroutines to stop.
 const engineDrain = 20 * time.Second
 
 // drainEngine stops e and waits — within engineDrain, or the test FAILS,
-// never silently — until its actors and its project work have ended: a
+// never silently — until its actors, its project work, its titler
+// (Engine.bg) and its takeover's clearing of the wake jobs have ended: a
 // turn left running past its test acts through the package's globals on
 // the next test's run (run ids restart at 1 in each test's database; the
-// flake "no plan waits", D250 re-review item 7).
+// flake "no plan waits", D250 re-review item 7), and a seam a test puts
+// back is put back under no reader only after this.
 func drainEngine(t *testing.T, e *Engine) {
 	t.Helper()
 	e.BeginShutdown()
@@ -91,12 +106,25 @@ func drainEngine(t *testing.T, e *Engine) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	done := make(chan struct{})
-	go func() { e.projWG.Wait(); close(done) }()
+	go func() { e.projWG.Wait(); e.bg.Wait(); e.clearing.Wait(); close(done) }() // (each Add came before closing was set)
 	select {
 	case <-done:
 	case <-time.After(time.Until(deadline)):
-		t.Errorf("this test's engine's project work still runs %v after its end", engineDrain)
+		t.Errorf("this test's engine's project work, titler or wake-job clearing still runs %v after its end", engineDrain)
 	}
+}
+
+// waitIdle is waitQuiet and the work a turn's end leaves running (the
+// titler, the judge): once it returns, nothing the engine started reads its
+// fields (its llm) until the test starts something again.
+func waitIdle(t *testing.T, ag *Agent) {
+	t.Helper()
+	waitQuiet(t, ag)
+	waitFor(t, "the engine's titling and judging to end", func() bool {
+		ag.eng.titleMu.Lock()
+		defer ag.eng.titleMu.Unlock()
+		return len(ag.eng.titling) == 0 && len(ag.eng.judging) == 0
+	})
 }
 
 func fakeOf(ag *Agent) *fakeLLM { return ag.eng.llm.(*fakeLLM) }

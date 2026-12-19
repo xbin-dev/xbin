@@ -388,8 +388,12 @@ func (f *fakeXbin) Connection(_ context.Context, sid, whatIf string) (wsConnecti
 	return now, what, nil
 }
 
+// wsFakeModel is the model the fake xbin's agent role is (a new session's):
+// a test binds its providers to it before its fixture starts the engine.
+const wsFakeModel = "big"
+
 func (f *fakeXbin) Models(context.Context) (wsModels, error) {
-	out := wsModels{Default: "big"}
+	out := wsModels{Default: wsFakeModel}
 	for _, m := range f.models {
 		private := f.private[m]
 		out.Models = append(out.Models, wsModel{ID: m, Private: &private, Where: wsWhere(private)})

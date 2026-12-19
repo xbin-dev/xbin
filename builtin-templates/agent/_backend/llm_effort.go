@@ -201,7 +201,7 @@ func (e *Engine) effortOf(ctx context.Context, model string) *effortRec {
 	if e.effortFn != nil {
 		return e.effortFn(model)
 	}
-	if e.ag == nil || (e.ag.noGateway && !tileMode()) { // a tile's coding agent reads its connector's list (tile_llm.go)
+	if !e.ag.listsModels() { // a tile's coding agent reads its connector's list (tile_llm.go)
 		return nil
 	}
 	return modelEffort(ctx, model)
