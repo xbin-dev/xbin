@@ -2134,7 +2134,11 @@ it had allowed"); one already redeemed is untouched. Dropping approvals
 for any other reason (a tile gone, the agent stopped) voids theirs the
 same way. An approval of the same thing given again replaces the old one
 and **keeps its id**, so what the old one allowed is the new one's to
-take back.
+take back. Whatever the store could write, such a ticket is honoured only
+while its approval stands: redeeming one (`under: "approval:<id>"`) reads
+the approval again, and with it taken back, lapsed or unreadable the call
+is refused (`reason: "voided"`, in words that name the standing approval)
+and is asked as any request.
 
 ## Change sets
 

@@ -686,6 +686,17 @@ func (s *Store) RedeemCall(user, id string, c TicketCall, check func(Request) *R
 	if e := callDiffers(*r, c); e != nil {
 		return Request{}, e
 	}
+	// a ticket a standing approval allowed (sweep.go) is good only while
+	// that approval stands — read here, under the lock that takes one back:
+	// taken back, lapsed or unreadable, the call is asked again. (Taking the
+	// approval back also voids its unused tickets; this holds when that
+	// write could not be made.)
+	if id, ok := strings.CutPrefix(r.Under, "approval:"); ok {
+		aps, _, err := s.approvals(p, user)
+		if err != nil || !slices.ContainsFunc(aps.Approvals, func(a Approval) bool { return a.ID == id }) {
+			return Request{}, underGone(*r, s.now())
+		}
+	}
 	if check != nil {
 		if e := check(*r); e != nil {
 			return Request{}, e
