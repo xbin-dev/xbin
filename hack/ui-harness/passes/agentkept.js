@@ -8,7 +8,9 @@
 //   2. in steps (as agentLong): every page above the ring comes from the
 //      kept log, the block being read never moves, the first message is
 //      reached, no "log limit" line;
-//   3. older pages held back 1.5 s (a slow disk): the grey loading row is
+//   3. an older page that lands as the reader is back at the latest leaves
+//      them there (forced: held until they are, then let go); older pages
+//      held back (a slow disk): the grey loading row is
 //      drawn where the "earlier entries" row is, nothing moves when the page
 //      lands — by the wheel, the keyboard (Home/PageUp), a drag of the
 //      scrollbar's thumb to the top (scrollTop 0) — and a fling (wheel
@@ -45,7 +47,7 @@ async function agentKept(browser) {
   await endSessions(ctx);
   try {
     const sid = await setup(A.page, check, ctx);
-    if (!PART || PART === 'desk') await desk(A.page, check);
+    if (!PART || PART === 'desk') await desk(A.page, check, sid);
     if (!PART || PART === 'phone') {
       const P = await login(browser, 'admin', 'admin', { viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true });
       try {
@@ -152,8 +154,17 @@ async function setup(page, check, ctx) {
   return sid;
 }
 
-async function desk(page, check) {
+async function desk(page, check, sid) {
   const { ag, until } = surface(page);
+  // The session as anyone opening it now gets it — its tail page, everything older from the kept log — the same
+  // start every run. The tab that followed the turns holds what the live stream gave it: on a loaded machine the hub
+  // dropped some of its live events, it caught up by ?since=, and its tail never grew to the size that splits it
+  // into pages — the whole session in one segment, nothing older to page: step 2 read no page from the kept log
+  // ("0 older pages") and step 3 waited 15 s for older pages that weren't there (a person sees the same transcript).
+  await openWindow(page);
+  await fr(page, TILE, (f, t, id) => f.open({ session: id }), sid);
+  await until((g, id) => g.sessionId === id && g.window.rendered > 0 && g.window.atBottom && g.window.hasOlder, sid, 'the session, opened from its tail', 30000);
+  await sleep(300);
 
   // ---- 2. in steps: every page from the kept log, the anchor still, the first message ----
   let drift = 0, steps = 0;
@@ -169,11 +180,32 @@ async function desk(page, check) {
   }
   let w = await ag((a) => a.window);
   const pages = (await ag((a) => a.fetches)).slice(fetched).filter((q) => q.startsWith('before=')).length;
-  check(w.from === 0 && !w.hasOlder && w.seqs && w.seqs[0] === 1, `in steps: the first event is held and drawn (${steps} steps, ${pages} older pages, from seq ${w.seqs && w.seqs[0]})`);
+  check(w.from === 0 && !w.hasOlder && w.seqs && w.seqs[0] === 1 && pages > 0, `in steps: the first event is held and drawn, the pages above the tail from the kept log (${steps} steps, ${pages} older pages, from seq ${w.seqs && w.seqs[0]})`);
   check(!w.truncated && !w.gapLine, `no "dropped" line at the top (truncated ${w.truncated} ${w.truncatedBy}; "${w.gapLine}")`);
   check(drift <= 1, `the block being read never moved while pages from the kept log landed above it (max drift ${drift.toFixed(2)}px)`);
   check(/long 100/.test(await page.locator(`${FRAME} bx-agent .scroll:visible`).first().innerText()), 'the session\'s first message is on screen');
   await shotEl(page, `${FRAME} .pop`, 'agent-kept-top');
+
+  // ---- 3a. an older page lands just as the reader went back to the latest: they stay at the latest ----
+  // (forced: the page asked for at the top is held until the reader is at the bottom again, then let go)
+  let held = true, letGo = () => {};
+  const HELD = /\/term\/sessions\/[^/]+\/events\?before=/;
+  await page.route(HELD, async (r) => { if (held) await new Promise((res) => { letGo = res; }); await r.continue(); });
+  await ag((a) => a.jumpLatest());
+  await until((g) => g.window.atBottom && !g.window.detached && g.window.hasOlder, null, 'back at the latest, older pages in the kept log', 15000);
+  // (to the top of what is held, rows first, until the page above it is asked for)
+  for (let i = 0; i < 40 && !(await ag((a) => a.window.loadingOlder)); i++) { await ag((a) => a.scrollTo(0)); await sleep(150); }
+  await until((g) => g.window.loadingOlder, null, 'an older page asked for, held', 8000);
+  await ag((a) => a.jumpLatest());
+  await until((g) => g.window.atBottom, null, 'at the latest while it is held', 8000);
+  held = false;
+  letGo();
+  await until((g) => !g.window.loadingOlder && !g.window.loadingRow, null, 'the held page landed', 8000);
+  await settled(page);
+  const back = await ag((a) => a.window);
+  check(back.atBottom && !back.detached && back.scrollHeight - back.scrollTop - back.clientHeight <= 2,
+    `an older page that lands as the reader is back at the latest leaves them there (${JSON.stringify({ atBottom: back.atBottom, detached: back.detached, gap: back.scrollHeight - back.scrollTop - back.clientHeight })})`);
+  await page.unroute(HELD);
 
   // ---- 3. pages held back: the loading row, nothing moves, by every hand ----
   let release = 0;

@@ -70,6 +70,9 @@ async function traceOpen(browser) {
     await page.locator('[data-bx-trace]').waitFor({ timeout: 5000 });
     await until(() => dbg(page, 't && t.phase === "ready" && t.views.graph && !t.views.graph.loading && t.steps > 0'), 'the kit\'s debugger, ready', 30000);
     await until(() => dbg(page, '!d.detecting && (d.skipped.length > 0 || d.findings.length > 0)'), 'the detectors in the browser', 20000);
+    // drawn: the graph draws its first frame on its first ResizeObserver callback, once the overlay is laid out — the
+    // view says ready when it is mounted, before that (a loaded machine read "0 frames" there; 2–7 by then otherwise)
+    await until(() => dbg(page, `t.view('graph')?.frames > 0`), 'the graph\'s first frame', 20000);
     const r = await dbg(page, `({ head: { source: d.head.source, kind: d.head.kind, id: d.head.id, truth: d.head.truth, findings: d.head.caps.findings }, calls: d.calls.count, steps: d.steps.list.length,
       users: d.steps.of('msg').filter((s) => s.role === 'user').length, ends: d.steps.of('turnEnd').length, skipped: d.skipped.length, why: d.skipped[0]?.why || '',
       chip: el.shadowRoot.querySelector('[data-truth]')?.textContent.trim(), frames: t.view('graph')?.frames, mode: t.view('graph')?.axis, sel: t.sel, host: d.host.id, hostTruth: d.host.truth })`);
