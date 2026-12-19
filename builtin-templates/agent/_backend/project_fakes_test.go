@@ -203,11 +203,28 @@ func (f *p1SCM) Unsubscribe(context.Context, string) error { return nil }
 
 // --- git fixtures -----------------------------------------------------------------------------
 
+// fixtureNoMaintenance keeps a fixture's git from leaving a `git
+// maintenance` running once it returned, holding objects/maintenance.lock
+// in the repository the test goes on with: xbin's test/gitenv NoMaintenance,
+// which this module can't import. As -c options on a fixture's command
+// (fixtureGitArgs); a push's receiving git reads only its own configuration,
+// so an origin has them there (bareOrigin).
+var fixtureNoMaintenance = [][2]string{{"maintenance.auto", "false"}, {"maintenance.autoDetach", "false"}, {"gc.autoDetach", "false"}}
+
+// fixtureGitArgs is args after fixtureNoMaintenance's -c options.
+func fixtureGitArgs(args []string) []string {
+	var out []string
+	for _, kv := range fixtureNoMaintenance {
+		out = append(out, "-c", kv[0]+"="+kv[1])
+	}
+	return append(out, args...)
+}
+
 // gitRun runs git on the host for a fixture (the fake manager's sandboxes
 // are host directories too).
 func gitRun(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	c := exec.Command("git", args...) // exec-ok: a test fixture (a local origin)
+	c := exec.Command("git", fixtureGitArgs(args)...) // exec-ok: a test fixture (a local origin)
 	c.Dir = dir
 	c.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t",
 		"GIT_COMMITTER_EMAIL=t@example.com", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
@@ -224,6 +241,9 @@ func bareOrigin(t *testing.T) (url, dir string) {
 	root := t.TempDir()
 	dir = filepath.Join(root, "origin.git")
 	gitRun(t, root, "init", "-q", "--bare", "-b", "main", dir)
+	for _, kv := range fixtureNoMaintenance {
+		gitRun(t, dir, "config", kv[0], kv[1])
+	}
 	work := filepath.Join(root, "seed")
 	gitRun(t, root, "clone", "-q", dir, work)
 	if err := os.WriteFile(filepath.Join(work, "README.md"), []byte("# web\n"), 0o644); err != nil {

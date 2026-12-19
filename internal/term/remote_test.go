@@ -14,6 +14,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/util"
+	"github.com/xbin-dev/xbin/test/gitenv"
 )
 
 // remoteRig is a terminal manager shaped like TestSessionEnvZeroState's (a
@@ -250,8 +251,10 @@ func fetchThroughInjectedRemote(t *testing.T, tile string) {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	setup := append([]string{"PATH=" + os.Getenv("PATH"),
-		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}, quiet...)
+	// the fixture's own git leaves no maintenance running (test/gitenv); the
+	// session's git, a person's in a terminal, runs as it would there
+	setup := append(append([]string{"PATH=" + os.Getenv("PATH"),
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}, quiet...), gitenv.NoMaintenanceEnv()...)
 
 	// The view repository: deploy/main points at a parentless git-view commit.
 	src, view := filepath.Join(tmp, "src"), filepath.Join(tmp, "view.git")
@@ -265,6 +268,9 @@ func fetchThroughInjectedRemote(t *testing.T, tile string) {
 	run(setup, src, "add", "-A")
 	run(setup, src, "commit", "-q", "-m", "checkpoint c:3f2a1c9 of "+tile+" (git view: ignored files left out)")
 	run(setup, tmp, "init", "-q", "--bare", view)
+	for _, kv := range gitenv.NoMaintenance() { // the push's receive-pack reads the view's own configuration
+		run(setup, view, "config", kv[0], kv[1])
+	}
 	run(setup, src, "push", "-q", view, "HEAD:refs/heads/deploy/main")
 	run(setup, view, "symbolic-ref", "HEAD", "refs/heads/deploy/main")
 	run(setup, view, "update-server-info")

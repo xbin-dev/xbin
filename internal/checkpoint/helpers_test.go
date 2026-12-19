@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/xbin-dev/xbin/internal/confine"
+	"github.com/xbin-dev/xbin/test/gitenv"
 )
 
 // needGit skips a unit-git test on a host without git or GNU find (the
@@ -120,10 +121,12 @@ func repo(t *testing.T, dir string, add ...string) string {
 	return strings.TrimSpace(hostGit(t, dir, "rev-parse", "HEAD"))
 }
 
-// hostGit runs git in dir with no global or system config.
+// hostGit runs git in dir with no global or system config, and no
+// maintenance left running once it returned (test/gitenv: on this command
+// alone; the store's own git, under test, is another process).
 func hostGit(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", append(gitenv.NoMaintenanceArgs(), args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "LC_ALL=C")
 	out, err := cmd.CombinedOutput()

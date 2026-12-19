@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xbin-dev/xbin/test/gitenv"
 	"github.com/xbin-dev/xbin/test/portlease"
 	"github.com/xbin-dev/xbin/test/prebuilt"
 )
@@ -1161,7 +1162,7 @@ func TestComponentCode(t *testing.T) {
 		{"add", "-A"},
 		{"-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "test snapshot"},
 	} {
-		cmd := exec.Command("git", append([]string{"-C", shellDir}, args...)...)
+		cmd := exec.Command("git", append(append(gitenv.NoMaintenanceArgs(), "-C", shellDir), args...)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}

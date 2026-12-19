@@ -42,6 +42,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/builtins"
 	"github.com/xbin-dev/xbin/internal/jsonc"
+	"github.com/xbin-dev/xbin/test/gitenv"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
 
@@ -54,7 +55,7 @@ const tmPreB2a = "bf5a56b1"
 // with PATH path when set.
 func tmGitIn(t *testing.T, dir, path string, args ...string) (string, error) {
 	t.Helper()
-	cmd := exec.Command("git", append([]string{"-c", "user.email=b@b", "-c", "user.name=builder"}, args...)...)
+	cmd := exec.Command("git", append(append(gitenv.NoMaintenanceArgs(), "-c", "user.email=b@b", "-c", "user.name=builder"), args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
 	if path != "" {
