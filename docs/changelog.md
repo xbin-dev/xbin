@@ -13,22 +13,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 ## 2026-12-19
 
 - workspace agent: what your agent files is shown from the moment it is
-  filed, and opens when its turn ends (D381). The dock's foot shows the
-  approval itself at once — the plan's review, the call's sheet, several
-  calls as one — with everything on it that opens or decides disabled in
-  its place under one line, "Available when your agent finishes its
-  turn" ("Until then your agent can still change or withdraw it."); the
-  message box stays meanwhile. At the turn's end it comes alive by
-  itself and takes the message box's place, Allow and Apply answering a
-  moment later; what the agent withdraws or replaces meanwhile leaves or
-  takes its place. The card in the conversation offers no "Show it"
-  while the turn runs. Waiting for you stays the way to it: its rows of
-  those requests say the agent may still change them and stay usable.
-  The app does the same above its message box (Review… waits, then 600
-  ms), and Needs you's rows say the same line. Components: `hold` on
-  `<bx-agent-approve>`, `<bx-agent-changes>`, `<bx-agent-group>` and
-  `<bx-agent-foot>`; `held` on `<bx-agent-needs>`; the page's
-  `xbin:agent-waits` is unchanged (after v0.3.101)
+  filed, and opens when the turn that filed it ends (D381). The dock's
+  foot shows the approval itself at once — the plan's review, the call's
+  sheet, several calls as one — with everything on it that opens or
+  decides disabled in its place under one line, "Available when your
+  agent finishes its turn" ("Until then your agent can still change or
+  withdraw it."). At that turn's end it comes alive by itself, Allow and
+  Apply answering a moment later; what the agent withdraws or replaces
+  meanwhile leaves or takes its place. Only that turn's filings wait: an
+  earlier one stays decidable while a later turn runs. While any turn
+  runs the message box stays, with the approval under it and no "Or tell
+  your agent what to do instead…". The card in the conversation offers
+  no "Show it" while its turn runs. Waiting for you stays the way to it:
+  its rows of those requests say the agent may still change them and
+  stay usable. The app does the same above its message box (Review…
+  waits, then 600 ms), and Needs you's row says the same line.
+  Components: `hold` on `<bx-agent-approve>`, `<bx-agent-changes>`,
+  `<bx-agent-group>` and `<bx-agent-foot>`, `inPlace` on
+  `<bx-agent-foot>`, `held` on `<bx-agent-needs>`; the page's
+  `xbin:agent-waits` gains `turn` (the ids its running turn filed; an
+  older chrome ignores it, an older page holds nothing) (after v0.3.101)
 
 - agent template: reading a PDF (`doc_read`, `doc_view`) closes the
   document before it answers. It used to answer first and close the

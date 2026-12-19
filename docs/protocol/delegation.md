@@ -3514,11 +3514,14 @@ xbin:agent-open-signin    {harness}        show the sign-in for one coding
                                            page never sees a link, a code
                                            or a key (D230)
 xbin:agent-waits          {ids, busy,      what waits in the conversation on
-                           draft, run?}    screen: request and change-set ids,
-                                           oldest first, at most 16, each
+                           draft, turn?,   screen: request and change-set ids,
+                           run?}           oldest first, at most 16, each
                                            once; whether the agent's turn
                                            runs; whether the composer holds
-                                           a draft — booleans. All of it
+                                           a draft — booleans; turn: those
+                                           of the ids the turn running now
+                                           filed (D381; a page before it
+                                           sends none). All of it
                                            well-formed or the message is
                                            ignored (D302). run: that
                                            conversation's run id, for the
@@ -3557,15 +3560,20 @@ overlays, the foot is one line — what waits, titled as xbind names it, and
 Review. Otherwise — or when the person asked: Review, the page's
 `xbin:agent-open-request {id}` / `…-changeset {id}` for an id in view,
 `review()` — the first that waits is shown there from the moment xbind
-lists it (D381). While the page's `busy` says its turn runs it is **held**:
-shown whole, but everything on it that opens or decides (Allow, Deny, Apply,
-Reject, Open full review, Ask for changes, the ticks and standing choices)
-is disabled in its place, each control described by one line —
-"Available when your agent finishes its turn", then "Until then your agent
-can still change or withdraw it." — and the dock tells the page
-`expanded: false`, so the page keeps its composer; when `busy` turns false
-the same approval comes alive by itself, armed from that moment, and takes
-the composer's place (`expanded: true`). `busy` only ever holds: nothing the
+lists it (D381). One the turn running now filed (in the page's `turn`,
+while `busy`) is **held**: shown whole, but everything on it that opens or
+decides (Allow, Deny, Apply, Reject, Open full review, Ask for changes, the
+ticks and standing choices) is disabled in its place, each control described
+by one line — "Available when your agent finishes its turn", then "Until
+then your agent can still change or withdraw it."; when that turn ends the
+same approval comes alive by itself, armed from that moment. One an earlier
+turn filed is never held: a later turn (xbind's update, a tile agent's
+event) leaves it live; this turn's filings make a group of their own, and
+join an earlier turn's group only once the turn ended. A page that sends no
+`turn` (one before D381) holds nothing. While `busy` the dock tells the page
+`expanded: false` — it keeps its composer, the approval under it, without
+"Or tell your agent what to do instead…"; otherwise the approval takes the
+composer's place (`expanded: true`). `turn` only ever holds: nothing the
 page sends enables a control, and the tray's rows of those ids (which say
 "Your agent can still change or withdraw this until it finishes its turn.")
 and the sheet stay live — xbind keeps no record of the agent's turn, so a

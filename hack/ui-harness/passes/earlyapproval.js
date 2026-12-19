@@ -11,8 +11,9 @@
 //    disabled, keeping their labels, each described by the one line that
 //    says why and when (xbin's words, HOLD in agent-foot-words.js); a
 //    trusted click on Apply sends nothing; the page keeps its composer (its
-//    Stop); the conversation's card says "Waiting for your approval" with
-//    no "Show it" while the turn runs; the tray's rows of those ids say the
+//    Stop) and no "Or tell your agent…" is drawn under the approval; the
+//    conversation's card says "Waiting for your approval" with no "Show it"
+//    while the turn runs; the tray's rows of those ids say the
 //    same line and stay live (the way out: xbind keeps no record of the
 //    turn). At 1280 and 430 px, dark and light. The turn ends: the same
 //    element comes alive by itself — Apply waits ARM_MS from that moment
@@ -27,6 +28,11 @@
 // D. Two tile calls filed together (one approval, D372): the group held —
 //    Allow 2, Deny all, each line's Deny and its tick — then alive, armed
 //    late, and Allow 2 allows both. At 430 px, dark and light.
+// E. A plan an EARLIER turn filed waits, alive and armed; a later turn that
+//    files nothing runs (a message from elsewhere, the turn working a while):
+//    the plan is never held by it — no frame with Apply disabled or waiting
+//    again — the page's composer is back meanwhile, and a click on Apply in
+//    that turn applies it.
 //
 // Every screenshot also goes to $EARLY_SHOTS when it is set, with what each
 // surface showed (observed.json) — run against a tree from before D381 it
@@ -189,7 +195,7 @@ async function drive({ check, page, f, call }) {
     `A: Apply, Reject, Open full review, Ask for changes and its ticks are disabled, keeping their labels (${JSON.stringify({ allow: ap1.allow, deny: ap1.deny, full: ap1.full, ask: ap1.ask, ticks: ap1.ticks })})`);
   check(ap1.held === 'Available when your agent finishes its turn Until then your agent can still change or withdraw it.' && ap1.heldHidden === null && ap1.described >= 4 && ap1.allow && ap1.allow.desc,
     `A: one line says why and when, in xbin's words, read to a screen reader by each disabled control (aria-describedby: ${ap1.described}; "${ap1.held}")`);
-  check(!!ap1.close && !ap1.close.dis && m1.foot && m1.foot.tell && !m1.foot.tell.dis, `A: what decides nothing stays: its close (decide later) and "Or tell your agent what to do instead…"`);
+  check(!!ap1.close && !ap1.close.dis && m1.foot && !m1.foot.tell, `A: its close (decide later) stays; while the turn runs the page's composer is the way to say something — no "Or tell your agent what to do instead…" under the approval (${JSON.stringify(m1.foot && m1.foot.tell)})`);
   check(page1.compose, `A: the page keeps its composer while the turn runs (its Stop, a message held for the turn's end)`);
   const cardA = page1.cards.find((c) => c.id === both.req.id) || {}, cardP = page1.cards.find((c) => c.id === both.cs.id) || {};
   check(/Waiting for your approval/.test(cardA.text || '') && !cardA.show && /Waiting for your approval/.test(cardP.text || '') && !cardP.show,
@@ -259,7 +265,7 @@ async function drive({ check, page, f, call }) {
   check(!!alive && !!armed && armed.t - alive.t >= ARM_MS - 20, `A: Apply arms only ARM_MS after it came alive (${alive && armed ? Math.round(armed.t - alive.t) : '?'} ms)`);
   check(m2.foot && !m2.foot.hold && m2.ap && !m2.ap.held && m2.ap.allow && !m2.ap.allow.dis && m2.ap.allow.t === ap1.allow.t, `A: no line any more, the same labels in the same places (${m2.ap && m2.ap.allow && m2.ap.allow.t})`);
   const compose2 = await f.evaluate(() => !document.querySelector('.wsp-compose[hidden]'));
-  check(!compose2, 'A: …and now it takes the composer\'s place, as at a turn\'s end before');
+  check(!compose2 && m2.foot && m2.foot.tell && !m2.foot.tell.dis, 'A: …and now it takes the composer\'s place, "Or tell your agent what to do instead…" under it, as at a turn\'s end before');
   await keep(page, 'early-plan-turnend-1280');
   await page.locator(`${DOCK} bx-agent-foot bx-agent-changes button[data-reject]`).click();
   await R.until(async () => !(await proposed()).length, 'the plan is rejected', 15000);
@@ -337,6 +343,38 @@ async function drive({ check, page, f, call }) {
   await page.locator(`${DOCK} bx-agent-foot bx-agent-group button[data-group-allow][aria-disabled="false"]`).click();
   await R.until(async () => !(await pending()).length, 'D: both allowed', 30000);
   check(true, 'D: Allow 2 allows both');
+  await turnEnded();
+
+  // ======== E: an earlier turn's plan, while a later turn that files nothing runs ========
+  const PE = { title: `One more tile ${stamp}`, changes: [{ kind: 'tile.create', args: { template: 'starter', name: `apps/early4-${stamp}` }, why: 'one more' }] };
+  await send(`Make one more tile.\nws: plan_propose ${JSON.stringify(PE)}`);
+  const pe = await R.until(async () => (await proposed())[0], 'E: the plan is proposed', 60000);
+  await turnEnded();
+  await R.armed(page, [DOCK, 'bx-agent-foot', 'bx-agent-changes', 'button[data-apply]']);
+  await page.evaluate(() => { window.__ea.live = []; window.__ea.alive = []; window.__ea.armed = []; });
+  // the later turn: a message from elsewhere (another device: the agent's own API), working a while and filing nothing
+  const sid = await f.evaluate(() => globalThis.wsAgentPage.testApi().sel);
+  const sent = await call('POST', `/api/${R.AGENT}/runs/${sid}/message`, { text: 'Look around for a moment.\nws: workspace_map {} ;; sleep 12000' });
+  check(sent.status < 300, `E: a turn that files nothing is started (${sent.status})`);
+  await f.waitForFunction(() => !!document.querySelector('bx-chat-composer[busy]'), null, { timeout: 30000, polling: 100 });
+  await f.waitForFunction(() => !document.querySelector('.wsp-compose[hidden]'), null, { timeout: 10000, polling: 100 });
+  const me = await L();
+  const pageE = await f.evaluate((id) => { const c = document.querySelector(`.wsc-req[data-ref="${id}"]`); return { busy: !!document.querySelector('bx-chat-composer[busy]'), show: !!(c && c.querySelector('[data-marker]')) }; }, pe.id);
+  note('E.laterTurn', { ...me, page: pageE });
+  const ae = me.ap || {};
+  check(pageE.busy && me.foot && me.foot.id === pe.id && !me.foot.hold && !ae.hold && !ae.held && ae.allow && !ae.allow.dis && ae.allow.aria === 'false' && !me.foot.tell,
+    `E: while a later turn runs, the earlier plan stays as it was — not held, Apply live and armed; the page's composer back, no "Or tell your agent…" (${JSON.stringify({ foot: me.foot, allow: ae.allow })})`);
+  check(pageE.show, 'E: …and its card keeps "Show it": it is no filing of the turn that runs');
+  await keep(page, 'early-earlier-plan-later-turn-1280');
+  // (every frame from the turn's start to the click — after it, Apply is under way)
+  const recE = await page.evaluate((id) => ({ live: window.__ea.live.filter((l) => l.id === id), alive: window.__ea.alive.filter((l) => l.id === id) }), pe.id);
+  await page.locator(`${DOCK} bx-agent-foot bx-agent-changes button[data-apply][aria-disabled="false"]`).click();
+  await R.until(async () => ((await sets()).find((c) => c.id === pe.id) || {}).state === 'applied', 'E: the plan is applied', 30000);
+  const stillBusy = await busy();
+  note('E.after', { frames: recE.live.length, waited: recE.live.filter((l) => l.aria !== 'false').length, alive: recE.alive.length, stillBusy });
+  check(recE.live.length > 0 && recE.live.every((l) => l.aria === 'false' && !l.hold) && recE.alive.length === 0,
+    `E: in every frame of that turn Apply was live and armed — it never flipped to held or waited again (${recE.live.length} frames)`);
+  check(stillBusy, 'E: …and a click on it in that turn applied the plan');
   await turnEnded();
 }
 

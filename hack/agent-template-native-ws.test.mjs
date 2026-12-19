@@ -306,7 +306,7 @@ test('the brief: editable, and its one button files the start and asks the app t
   assert.equal(sent(r, 'POST', /\/briefs\/4\/start$/).length, 1);
   assert.deepEqual(r.asked.filter(notWaits), [{ type: 'xbin:agent-open-request', id: 'rq-brief-4' }], 'the app opens xbind\'s request by its id');
   // the conversation on screen, told once (D355: the shield's Diagnose context opens on it) — nothing else of the view
-  assert.deepEqual(r.asked.filter((m) => !notWaits(m)), [{ type: 'xbin:agent-waits', ids: [], busy: false, draft: false, run: 1 }]);
+  assert.deepEqual(r.asked.filter((m) => !notWaits(m)), [{ type: 'xbin:agent-waits', ids: [], busy: false, draft: false, turn: [], run: 1 }]);
   assert.equal(find(r.snapshots.brief, { t: 'composer' }).p.placeholder, W.placeholderBrief);
 });
 

@@ -14,6 +14,9 @@
  *               count     how many wait here
  *               person    who is asked
  *               epoch     the dock's count of expands: each one draws a new approval, armed from that moment (S3)
+ *               inPlace   it is in the composer's place (default): under it, "Or tell your agent what to do
+ *                         instead…" — false while a turn runs and the page keeps its composer (D381): that is
+ *                         the way to say something then
  *               hold      the agent's turn that filed it still runs (D381; reflected): the approval is shown
  *                         as at the turn's end, everything on it that opens or decides waiting under one
  *                         line that says why and when (its own `hold`); lifted, the same element comes
@@ -46,7 +49,7 @@ import '/vendor/bx-agent-group.js';
 export class BxAgentFoot extends LitElement {
   static properties = {
     state: { type: String, reflect: true }, item: { attribute: false }, data: { attribute: false },
-    position: { type: String }, count: { type: Number }, person: { type: String }, epoch: { type: Number }, hold: { type: Boolean, reflect: true },
+    position: { type: String }, count: { type: Number }, person: { type: String }, epoch: { type: Number }, hold: { type: Boolean, reflect: true }, inPlace: { attribute: false },
     group: { attribute: false }, // two or more requests that wait here one approval decides (agent-group-words.js): <bx-agent-group>
   };
 
@@ -70,7 +73,7 @@ export class BxAgentFoot extends LitElement {
 
   constructor() {
     super();
-    this.state = ''; this.item = null; this.data = null; this.position = ''; this.count = 0; this.person = ''; this.epoch = 0; this.group = null; this.hold = false;
+    this.state = ''; this.item = null; this.data = null; this.position = ''; this.count = 0; this.person = ''; this.epoch = 0; this.group = null; this.hold = false; this.inPlace = true;
   }
 
   connectedCallback() {
@@ -103,6 +106,10 @@ export class BxAgentFoot extends LitElement {
   // chrome itself moved
   _tellFocus(e) { if (e.currentTarget.matches(':focus-visible')) this._fire('bx-foot-aside'); }
 
+  // "Or tell your agent what to do instead…": only where the approval stands in for the composer — while a turn runs the
+  // page's own composer is there, and it is the way to say something (D381)
+  _tell() { return this.inPlace ? html`<button class="tell" data-foot-tell @click=${() => this._fire('bx-foot-aside')} @focus=${this._tellFocus}>${FOOT.tell}</button>` : nothing; }
+
   render() {
     const it = this.item;
     if (!it || !this.state) return nothing;
@@ -110,7 +117,7 @@ export class BxAgentFoot extends LitElement {
       // several requests that wait here, one approval: the same element across a late arrival — its lines' arming is its own
       return html`<div class="exp" data-foot-expanded data-kind="group" data-id=${it.id}>
         ${keyed(`${this.epoch}:group`, html`<bx-agent-group .requests=${this.group} .person=${this.person} .hold=${this.hold}></bx-agent-group>`)}
-        <button class="tell" data-foot-tell @click=${() => this._fire('bx-foot-aside')} @focus=${this._tellFocus}>${FOOT.tell}</button></div>`;
+        ${this._tell()}</div>`;
     }
     if (this.state === 'expanded' && this.data) {
       // handed xbind's reading once (guard): an approval that moved on by itself — a plan's results after Apply, a
@@ -121,7 +128,7 @@ export class BxAgentFoot extends LitElement {
         : guard([this.data, this.epoch, this.person, this.position, this.hold], () => html`<bx-agent-approve docked .request=${this.data} .person=${this.person} .position=${this.position} .hold=${this.hold}></bx-agent-approve>`);
       return html`<div class="exp" data-foot-expanded data-kind=${it.kind} data-id=${it.id}>
         ${keyed(`${this.epoch}:${it.kind}:${it.id}`, one)}
-        <button class="tell" data-foot-tell @click=${() => this._fire('bx-foot-aside')} @focus=${this._tellFocus}>${FOOT.tell}</button></div>`;
+        ${this._tell()}</div>`;
     }
     return html`<div class="strip" data-foot-strip data-kind=${it.kind} data-id=${it.id}><bx-icon name="shield"></bx-icon>
       <span class="what"><span class="k">${this.state === 'expanded' ? FOOT.loading : FOOT.label}</span><span class="t" data-foot-title>${it.title}</span></span>

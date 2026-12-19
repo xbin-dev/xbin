@@ -389,7 +389,7 @@ const P = {
     props: { id: S, kind: en('call', 'session', 'template', 'changeset'),
       dock: since(2, { ...B, doc: 'a screen\'s child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; while `busy`, shown the same with its Review… waiting (D381) — and it decides nothing by itself' }),
       more: since(2, { ...N, doc: 'docked: how many more wait in the conversation besides it' }),
-      busy: since(2, { ...B, doc: 'docked: the agent\'s turn runs — the app shows it with Review… disabled under xbin\'s line why and when ("Available when your agent finishes its turn", D381), alive once `busy` is gone, a moment later; an app from before D381 shows its quiet form' }),
+      busy: since(2, { ...B, doc: 'docked: the turn that filed it is still running (an earlier turn\'s filing never carries it) — the app shows it with Review… disabled under xbin\'s line why and when ("Available when your agent finishes its turn", D381), alive once `busy` is gone, a moment later; an app from before D381 shows its quiet form' }),
       docked: since(2, { ...B, doc: 'in a transcript: this is the request docked above the composer — the app draws it as a quiet line with no button of its own (the dock is where it is reviewed)' }),
       muted: MUTED_APP(3) },
     events: {}, children: NONE },

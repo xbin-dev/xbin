@@ -127,14 +127,18 @@ export const reviewable = (q) => !!(q && q.ref && !/^(brief|resume):/.test(q.ref
  *         brief: a brief waits for the person}
  *   plan  the plan block (null: none), with waitsForGo
  *   waits what waits for the person's approval in this conversation, oldest
- *         first: [{kind: 'request' | 'changeset', id}] — xbind's ids (`ref`)
- *         of the pending requests and proposed change sets, a brief's start
- *         among them (D302: the chrome docks them where the input is) — the
- *         requests' own states, wherever their cards are drawn
- * A request (or a brief's) that waits while the turn runs carries busy:
- * true — its card says what waits and offers no "Show it": xbin's chrome
- * shows it in the foot from the moment it is filed, held until the turn
- * ends (D381).
+ *         first: [{kind: 'request' | 'changeset', id, turn?}] — xbind's ids
+ *         (`ref`) of the pending requests and proposed change sets, a
+ *         brief's start among them (D302: the chrome docks them where the
+ *         input is) — the requests' own states, wherever their cards are
+ *         drawn; turn: true when the turn running now filed it (its card
+ *         sits at the tail because that turn hasn't ended — D381: the chrome
+ *         holds those until it does; an earlier turn's never)
+ * A request (or a brief's) that the turn running now filed and that waits
+ * carries busy: true — its card says what waits and offers no "Show it":
+ * xbin's chrome shows it in the foot from the moment it is filed, held
+ * until that turn ends (D381). One an earlier turn filed has its "Show it"
+ * whatever runs.
  * blocks are the fold's (model/fold.js: k, id, name, callId, args, result,
  * created, text); cards GET /ws/sessions/{id}/cards; run the run (status,
  * pendingState); opts {words, goAheadAt} — W of words.js, and (for a test)
@@ -281,9 +285,11 @@ export function compose(blocks, cards, run, opts = {}) {
     const waits = briefWaitsFor(br) || (ofBrief.has(br.id) && reqWaits(ofBrief.get(br.id)));
     const own = br.callId && byCall.get(br.callId);
     const call = callOf(br.callId, waits);
-    const blk = host('brief', 'ws:brief:' + br.id, ofBrief.has(br.id) ? { ...br, request: ofBrief.get(br.id), ...(running && reqWaits(ofBrief.get(br.id)) ? { busy: true } : {}) } : br);
     if (own) slot(own.id).hide = true;
     const pos = lateAt(call ? call.id : anchorAt(br.createdMs || 0, waits), br.createdMs || 0);
+    // (its start filed by the turn running now: held by xbin's chrome until it ends, D381 — no "Show it" meanwhile)
+    const held = running && ofBrief.has(br.id) && reqWaits(ofBrief.get(br.id)) && pos.at == null && !pos.early;
+    const blk = host('brief', 'ws:brief:' + br.id, ofBrief.has(br.id) ? { ...br, request: ofBrief.get(br.id), ...(held ? { busy: true } : {}) } : br);
     placeLate(blk, pos, waits);
     briefAt.set(br.id, pos);
   }
@@ -300,8 +306,8 @@ export function compose(blocks, cards, run, opts = {}) {
     const call = callOf(q.callId, waits);
     if (own) slot(own.id).hide = true;
     const pos = lateAt(call ? call.id : anchorAt(q.createdMs || 0, waits), q.createdMs || 0);
-    // (one that waits while the turn runs says so to its card: xbin's chrome shows it held, D381 — no "Show it" meanwhile)
-    placeLate(host('request', 'ws:req:' + q.id, waits && running ? { ...q, busy: true } : q), pos, waits);
+    // (one this turn filed says so to its card while the turn runs: xbin's chrome shows it held, D381 — no "Show it" meanwhile)
+    placeLate(host('request', 'ws:req:' + q.id, waits && running && pos.at == null && !pos.early ? { ...q, busy: true } : q), pos, waits);
     reqAt.set(q.id, pos);
   }
 
@@ -343,7 +349,9 @@ export function compose(blocks, cards, run, opts = {}) {
   for (const [, e] of at) e.rev = [e.hide ? 'h' : '', ...(e.replace || []).map((x) => x.k + '@' + x.v), ...e.after.map((x) => x.k + '@' + x.v)].join(',');
   const briefWaits = briefs.some((b) => b.state === 'draft' || b.state === 'asked');
   // what waits for the person's approval here, oldest first: xbind's ids, for the chrome to dock (D302)
+  // (filed by the turn running now: placed at the end of that turn, which has no end yet — not an earlier card's head)
+  const thisTurn = (q) => { const p = reqAt.get(q.id); return running && !!p && p.at == null && !p.early; };
   const waits = reqs.filter((q) => reviewable(q) && (q.state === 'pending' || q.state === 'proposed'))
-    .map((q) => ({ kind: q.kind === 'changeset' ? 'changeset' : 'request', id: q.ref }));
+    .map((q) => ({ kind: q.kind === 'changeset' ? 'changeset' : 'request', id: q.ref, ...(thisTurn(q) ? { turn: true } : {}) }));
   return { at, head: head.map((x) => x.blk), tail, live: { ask: live, brief: briefWaits }, plan, waits };
 }

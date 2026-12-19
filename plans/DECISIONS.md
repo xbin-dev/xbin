@@ -7313,9 +7313,30 @@ here: cut from the old end, never reword.
     the page, it goes to the heading (S4). Withdrawn or replaced mid-turn,
     the foot follows xbind's lists: gone, or the replacing plan held in its
     place — never a live frame (recorded per frame).
+  - **Only this turn's filings are held.** The reason is that the agent can
+    still change what it JUST filed; the workspace agent gets turns of its
+    own all the time (xbin's updates, a tile agent's event), and a hold on
+    whatever waits made a plan read for a minute go dead and re-arm under
+    the person. So the page says which of the ids its running turn filed —
+    `turn` in `xbin:agent-waits`, additive (compose(): a card placed at the
+    end of the turn that has no end yet, never an earlier card) — and the
+    foot holds exactly those while `busy`. An earlier turn's approval while a
+    later turn runs is shown live and expanded as it was — not folded to the
+    pre-D381 strip: no fold, no hold, Apply stays armed (earlyApproval checks
+    it per frame and applies mid-turn). This turn's filings form a group of
+    their own (held); an earlier group takes a new call in, marked new, once
+    the turn ended. A replacing plan is this turn's (held); the old goes as
+    xbind lists. A page that sends no `turn` holds nothing (pre-D381 for a
+    page that doesn't know the rule). While ANY turn runs the page keeps its
+    composer (`expanded: false`) and "Or tell your agent what to do
+    instead…" is not drawn under the approval — the composer is the way to
+    say something; it comes back when the approval takes the composer's
+    place. The app's view sends `busy` on its docked request only for its
+    running turn's filing (vocab doc), and the dock hides its "Or tell…"
+    while held; Needs you's line marks that one row.
   - **The card.** "Waiting for your approval" and its needs-you mark stay;
-    while its turn runs (compose()'s run status: `busy: true` on the card's
-    data) it has no "Show it": it would only point at what the foot already
+    while the turn that filed it runs (`busy: true` on the card's data, only
+    for that turn's filings) it has no "Show it": it would only point at what the foot already
     shows, and for an id the dock's store hadn't listed yet it opened the
     LIVE sheet.
   - **Trust (item 7).** `busy` is the page's word, and xbind keeps no record
@@ -7354,9 +7375,10 @@ here: cut from the old end, never reword.
     on screen, whose Allow then never armed — dockGroup hit it once the
     agent's update turns held the group. A disconnected group now draws
     nothing and re-arms nothing.
-  - Compat: the page's `xbin:agent-waits` is unchanged. An older page with
-    this chrome: its `busy` holds the foot the same way, and its "Show it"
-    mid-turn brings the held approval into view (the foot's `_showInFoot`).
-    This page with an older chrome: the strip while the turn runs, its
-    Review as before; the card just lacks "Show it" mid-turn. An older app
-    with this view: its quiet line as before (the node is unchanged).
+  - Compat: `xbin:agent-waits` gains `turn` (an older chrome ignores it).
+    An older page with this chrome: no `turn`, nothing held — what waits is
+    shown live, the composer kept while its turn runs. This page with an
+    older chrome: the strip while a turn runs, its Review as before; the
+    card lacks "Show it" only while the turn that filed it runs. An older
+    app with this view: its quiet line, now only for the running turn's
+    filing (the node is unchanged).

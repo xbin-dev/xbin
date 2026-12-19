@@ -79,23 +79,42 @@ test('when the approval takes the input\'s place, and when it is a strip (S3–S
   assert.equal(footState({ items, aside: new Set([A]) }).index, 1);
 });
 
-test('while the agent\'s turn runs the approval is shown, held — the page\'s busy only ever delays (D381)', () => {
+test('what the turn running now filed is shown, held; an earlier turn\'s never flips to held (D381)', () => {
   const items = [{ kind: 'request', id: A, title: 'a' }, { kind: 'changeset', id: B, title: 'b' }];
   const at = (o) => { const r = footState({ items, ...o }); return [r.state, r.item && r.item.id, r.hold]; };
-  assert.deepEqual(at({ busy: true }), ['expanded', A, true], 'filed while the turn runs: the approval itself, held');
-  assert.deepEqual(at({ busy: false }), ['expanded', A, false], 'the turn ended: the same approval, alive');
-  assert.deepEqual(at({ busy: true, draft: true }), ['strip', A, true], 'over a draft: a strip, as at a turn\'s end (S5)');
-  assert.deepEqual(at({ busy: true, aside: new Set([A, B]) }), ['strip', A, true], 'set aside: a strip, as at a turn\'s end');
-  assert.deepEqual(at({ busy: true, overlay: true }), ['strip', A, true], 'under an overlay: a strip');
-  assert.deepEqual(at({ busy: true, asked: B, draft: true }), ['expanded', B, true], 'the person asked (Review, the marker): shown — and still held while the turn runs');
-  assert.deepEqual(at({ busy: true, aside: new Set([A]) }), ['expanded', B, true], 'the next that waits, held the same way');
+  // both filed by the turn running now
+  assert.deepEqual(at({ busy: true, turn: [A, B] }), ['expanded', A, true], 'filed while its turn runs: the approval itself, held');
+  assert.deepEqual(at({ busy: false, turn: [] }), ['expanded', A, false], 'that turn ended: the same approval, alive');
+  assert.deepEqual(at({ busy: true, turn: [A, B], draft: true }), ['strip', A, true], 'over a draft: a strip, as at a turn\'s end (S5)');
+  assert.deepEqual(at({ busy: true, turn: [A, B], aside: new Set([A, B]) }), ['strip', A, true], 'set aside: a strip, as at a turn\'s end');
+  assert.deepEqual(at({ busy: true, turn: [A, B], overlay: true }), ['strip', A, true], 'under an overlay: a strip');
+  assert.deepEqual(at({ busy: true, turn: [A, B], asked: B, draft: true }), ['expanded', B, true], 'the person asked (Review, the marker): shown — and still held while its turn runs');
+  assert.deepEqual(at({ busy: true, turn: [A, B], aside: new Set([A]) }), ['expanded', B, true], 'the next that waits, held the same way');
+  // mixed: A an earlier turn's, B this turn's
+  assert.deepEqual(at({ busy: true, turn: [B] }), ['expanded', A, false], 'an earlier turn\'s approval while a later turn runs: live, as it was — never held by it');
+  assert.deepEqual(at({ busy: true, turn: [B], aside: new Set([A]) }), ['expanded', B, true], 'this turn\'s, once the earlier one is set aside: held');
+  assert.deepEqual(at({ busy: true, turn: [B], asked: B }), ['expanded', B, true], 'asked for this turn\'s: held');
+  assert.deepEqual(at({ busy: true, turn: [] }), ['expanded', A, false], 'a turn that filed nothing (xbin\'s update, a tile agent\'s event) holds nothing');
+  assert.deepEqual(at({ busy: false, turn: [A] }), ['expanded', A, false], 'no turn runs: nothing is held, whatever the list says');
+  // a page from before D381 says no turn: nothing is held
+  assert.deepEqual(at({ busy: true }), ['expanded', A, false], 'no `turn` (an older page): nothing held');
+  assert.deepEqual(at({ busy: true, turn: null }), ['expanded', A, false]);
   const decided = { kind: 'request', id: A, title: 'a' };
-  assert.deepEqual(at({ busy: true, held: decided }), ['expanded', A, false], 'a decision already under way is never held back: its results show');
-  // nothing the page says enables anything: hold is only ever "wait", whatever busy is
-  for (const busy of [true, false, 1, 'yes', null, undefined]) {
-    const r = footState({ items, busy });
-    assert.equal(r.hold, !!busy, `busy ${JSON.stringify(busy)}`);
-    assert.equal(r.item.id, A, 'the same item: busy never changes which one is shown');
+  assert.deepEqual(at({ busy: true, turn: [A], held: decided }), ['expanded', A, false], 'a decision already under way is never held back: its results show');
+  // nothing the page says enables anything: hold is only ever "wait", and never picks which one is shown
+  for (const busy of [true, false, 1, 'yes', null, undefined]) for (const turn of [null, [], [A], [B], [A, B]]) {
+    const r = footState({ items, busy, turn });
+    assert.equal(r.hold, !!busy && !!turn && turn.includes(A), `busy ${JSON.stringify(busy)} turn ${JSON.stringify(turn)}`);
+    assert.equal(r.item.id, A, 'the same item: busy and turn never change which one is shown');
+  }
+});
+
+test('xbin:agent-waits turn: ids of its own, or the message is none; absent from an older page (D381)', () => {
+  assert.deepEqual(W.pageMessage({ type: 'xbin:agent-waits', ids: [A, B], busy: true, draft: false, turn: [B] }), { type: 'waits', ids: [A, B], busy: true, draft: false, turn: [B] });
+  assert.deepEqual(W.pageMessage({ type: 'xbin:agent-waits', ids: [A], busy: true, draft: false, turn: [] }).turn, []);
+  assert.equal('turn' in W.pageMessage({ type: 'xbin:agent-waits', ids: [A], busy: true, draft: false }), false, 'an older page: no turn');
+  for (const turn of [[C], 'x', [A, 7], A, [{ toString: () => A }], {}]) {
+    assert.equal(W.pageMessage({ type: 'xbin:agent-waits', ids: [A], busy: true, draft: false, turn }), null, JSON.stringify(turn));
   }
 });
 

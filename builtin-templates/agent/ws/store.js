@@ -299,8 +299,9 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   /**
    * dockWaits(): what the chrome is told (ws/dock.js waitsMessage) — the ids
    * of what waits here, whether the agent's turn runs, whether the composer
-   * holds a draft: it decides whether to show the approval in the input's
-   * place. Nothing else of the page reaches it.
+   * holds a draft, and which of the ids the turn running now filed (turn:
+   * the chrome holds those until it ends, D381): it decides how to show the
+   * approval where the input is. Nothing else of the page reaches it.
    */
   function dockWaits() {
     const v = session.current();
@@ -308,6 +309,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     if (S.awaitTurn && (running || answered(S.awaitTurn.users))) S.awaitTurn = false; // (the run says it from here)
     const queued = v ? session.queued().length > 0 : false; // (a message queued for when the turn ends starts the next one)
     return { ids: waits().map((w) => w.id), busy: running || queued || S.sending || !!S.awaitTurn, draft: !!String(S.drafts.get(S.sel) || '').trim(),
+      turn: running ? waits().filter((w) => w.turn).map((w) => w.id) : [],
       run: v && v.run ? Number(v.run.id) || null : null }; // the conversation on screen: the chrome's Diagnose context opens on it (D355)
   }
   // the agent answered after the person's newest message: the transcript holds more of their messages than `users`, and the

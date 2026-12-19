@@ -48,19 +48,22 @@
 //                                                   conversation of this
 //                                                   agent's, or a tile agent's
 //                                                   session
-//     xbin:agent-waits          {ids, busy, draft, run?} what waits for the
-//                                                   person's approval in the
+//     xbin:agent-waits          {ids, busy, draft,   what waits for the
+//                                turn, run?}       person's approval in the
 //                                                   conversation on screen
 //                                                   (xbind's ids, oldest
 //                                                   first, at most 16),
 //                                                   whether the agent's turn
 //                                                   runs, whether the
-//                                                   composer holds a draft —
-//                                                   the chrome shows the
-//                                                   first in the input's
-//                                                   place once the turn
-//                                                   ended (D302), read from
-//                                                   xbind by id
+//                                                   composer holds a draft,
+//                                                   and which of the ids the
+//                                                   turn running now filed
+//                                                   (turn: the chrome holds
+//                                                   those until it ends,
+//                                                   D381) — the chrome shows
+//                                                   the first where the
+//                                                   input is (D302), read
+//                                                   from xbind by id
 //   chrome → page
 //     xbin:agent-signins        {}                 the person's saved
 //                                                   sign-ins changed: read
@@ -123,14 +126,18 @@ export const WAITS_MAX = 16;
 // xbind's request and change-set ids, as the chrome reads them
 const XBIND_ID = /^[0-9a-f]{24}$/;
 /**
- * waitsMessage({ids, busy, draft}): what the chrome is told of the
+ * waitsMessage({ids, busy, draft, turn}): what the chrome is told of the
  * conversation on screen (D302) — xbind's ids of what waits there (oldest
- * first, at most WAITS_MAX), and two booleans. Nothing else: the chrome
- * reads each item from xbind itself.
+ * first, at most WAITS_MAX), two booleans, and `turn`: those of the ids
+ * the turn running now filed (D381: the chrome holds exactly those until
+ * it ends; always sent, empty when none, so the chrome knows this page
+ * says it). Nothing else: the chrome reads each item from xbind itself.
  */
-export function waitsMessage({ ids = [], busy = false, draft = false, run = null } = {}) {
+export function waitsMessage({ ids = [], busy = false, draft = false, turn = [], run = null } = {}) {
   const list = (Array.isArray(ids) ? ids : []).filter((x) => typeof x === 'string' && XBIND_ID.test(x));
   const m = { type: MSG.waits, ids: [...new Set(list)].slice(0, WAITS_MAX), busy: busy === true, draft: draft === true };
+  const now = new Set(Array.isArray(turn) ? turn : []);
+  m.turn = m.ids.filter((x) => now.has(x));
   if (Number.isSafeInteger(run) && run > 0) m.run = run; // the conversation on screen: the chrome's Diagnose context (D355) opens on it
   return m;
 }

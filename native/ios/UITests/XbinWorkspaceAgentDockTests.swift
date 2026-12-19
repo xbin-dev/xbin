@@ -107,6 +107,8 @@ final class XbinWorkspaceAgentDockTests: XCTestCase {
             XCTAssertTrue(review.exists, "Review… keeps its place")
             XCTAssertFalse(review.isEnabled, "…and waits while the turn runs")
             XCTAssertTrue(e.app.buttons.matching(identifier: "agent-dock-later:\(ref)").firstMatch.isEnabled, "Not now decides nothing: it stays")
+            let instead = e.app.buttons.matching(identifier: "agent-dock-instead:\(ref)").firstMatch
+            XCTAssertFalse(instead.exists, "held: no \"Or tell your agent…\" — the message box under it is the way to say something")
             XCTAssertFalse(e.app.buttons.matching(identifier: "approval-allow").firstMatch.exists, "no Allow outside the app's sheet")
             e.shot("wsagent-dock-held-\(mode)")
 
@@ -114,6 +116,7 @@ final class XbinWorkspaceAgentDockTests: XCTestCase {
             XCTAssertTrue(held.waitForNonExistence(timeout: 60), "the turn ended: the line goes")
             XCTAssertFalse(review.isEnabled, "come alive, Review… still waits a moment (the 600 ms rule, stretched)")
             XCTAssertTrue(e.until(15) { review.isEnabled }, "…then answers")
+            XCTAssertTrue(instead.exists, "alive: \"Or tell your agent what to do instead…\" is back")
             review.tap()
             let heading = e.element("approval-heading")
             e.expect(heading, 30, "the app's approval sheet")

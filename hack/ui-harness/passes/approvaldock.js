@@ -190,7 +190,12 @@ async function fake(browser, check, width) {
     check(!(await has(page, FOOT)), `${tag} S2: a malformed message (busy not a boolean) is no message`);
 
     // ---- a request filed mid-turn: shown at once, held while the turn runs (D381) ----
-    await say({ ids: [A, X], busy: true, draft: false });
+    // (an earlier turn's filing while a later turn runs: never held — the page's `turn` names only its running turn's, D381)
+    await say({ ids: [A, X], busy: true, draft: false, turn: [] });
+    await page.waitForFunction(() => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); const ap = ft && ft.shadowRoot.querySelector('bx-agent-approve');
+      return !!ap && !ft.hasAttribute('hold') && !!ap.shadowRoot && !!ap.shadowRoot.querySelector('button[data-allow]') && !ap.shadowRoot.querySelector('[data-held]'); }, null, { timeout: 8000 });
+    check(await composeShown() && !(await has(page, [...FOOT, '[data-foot-tell]'])), `${tag} a turn that filed none of it runs: the approval live, not held; the page keeps its composer and no "Or tell your agent…" is drawn under it`);
+    await say({ ids: [A, X], busy: true, draft: false, turn: [A, X] });
     await page.waitForFunction(() => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); const ap = ft && ft.shadowRoot.querySelector('bx-agent-approve');
       return !!ap && ft.hasAttribute('hold') && !!ap.shadowRoot && !!ap.shadowRoot.querySelector('[data-held]'); }, null, { timeout: 8000 });
     const heldA = await inShadow(page, FOOT, (el) => { const ap = el.shadowRoot.querySelector('bx-agent-approve'), r = ap.shadowRoot, a = r.querySelector('button[data-allow]');
@@ -233,7 +238,7 @@ async function fake(browser, check, width) {
     check(sent(/deny$|approve$|reject$/).length === 0 && state(A) === 'pending', `${tag} S7: setting it aside decides nothing — it still waits (${JSON.stringify(S.sent.map((c) => c.p))})`);
 
     // ---- S4: focus in the page's composer when the turn ends: it goes to the foot's heading; Enter and Space allow nothing ----
-    await say({ ids: [A, B, P, X], busy: true, draft: false });
+    await say({ ids: [A, B, P, X], busy: true, draft: false, turn: [A, B, P, X] });
     await page.waitForFunction((b) => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return f && f.getAttribute('state') === 'expanded' && f.hasAttribute('hold') && f.item && f.item.id === b; }, B);
     check(true, `${tag} set aside stays set aside: the next (B) is shown, held, while the turn runs`);
     await f.focus('#ta');

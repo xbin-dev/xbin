@@ -2610,7 +2610,7 @@
     },
     "busy": {
      "type": "bool",
-     "doc": "docked: the agent's turn runs — the app shows it with Review… disabled under xbin's line why and when (\"Available when your agent finishes its turn\", D381), alive once `busy` is gone, a moment later; an app from before D381 shows its quiet form",
+     "doc": "docked: the turn that filed it is still running (an earlier turn's filing never carries it) — the app shows it with Review… disabled under xbin's line why and when (\"Available when your agent finishes its turn\", D381), alive once `busy` is gone, a moment later; an app from before D381 shows its quiet form",
      "since": 2
     },
     "docked": {

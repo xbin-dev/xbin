@@ -64,10 +64,12 @@ export const handoffLink = (tile) => `/?tile=${encodeURIComponent(tilePath(tile)
  *                                     → {type: 'new-session', tile, draft}  (draft: plainDraft)
  *   xbin:agent-open {view}            → {type: 'open', view}  (needs | approvals | activity — never prefs)
  *   xbin:agent-open-signin {harness}  → {type: 'signin', harness}  (a coding agent's id: the chrome draws the sign-in, D230)
- *   xbin:agent-waits {ids, busy, draft, run?}
- *                                     → {type: 'waits', ids, busy, draft, run?}  (what waits in the conversation on screen,
- *                                       oldest first: at most WAITS_MAX ids, each once; two booleans — D302; that
- *                                       conversation's run when the page says it — the dock's Diagnose context opens on it, D355)
+ *   xbin:agent-waits {ids, busy, draft, turn?, run?}
+ *                                     → {type: 'waits', ids, busy, draft, turn?, run?}  (what waits in the conversation on
+ *                                       screen, oldest first: at most WAITS_MAX ids, each once; two booleans — D302; turn:
+ *                                       those of the ids the turn running now filed, which the dock holds until it ends —
+ *                                       D381; absent from a page before it, which then holds nothing; that conversation's
+ *                                       run when the page says it — the dock's Diagnose context opens on it, D355)
  *   xbin:agent-trace {run | session, at?, view?}
  *                                     → {type: 'trace', run | session, at, view}  (the context debugger, D355: on a
  *                                       conversation of the agent's — its own page in debug mode, which the dock frames —
@@ -100,8 +102,11 @@ export function pageMessage(data) {
     const ids = data.ids;
     if (!Array.isArray(ids) || ids.length > WAITS_MAX || !ids.every((x) => typeof x === 'string' && ID.test(x))) return null;
     if (typeof data.busy !== 'boolean' || typeof data.draft !== 'boolean') return null;
+    // (this turn's filings, D381: ids of the message's own, or the message is none; an older page says none)
+    const turn = data.turn;
+    if (turn !== undefined && (!Array.isArray(turn) || turn.length > WAITS_MAX || !turn.every((x) => typeof x === 'string' && ids.includes(x)))) return null;
     // (the conversation on screen, for the dock's own Diagnose context — D355; an older page says none)
-    return { type: 'waits', ids: [...new Set(ids)], busy: data.busy, draft: data.draft, ...(RUN(data.run) ? { run: data.run } : {}) };
+    return { type: 'waits', ids: [...new Set(ids)], busy: data.busy, draft: data.draft, ...(turn !== undefined ? { turn: [...new Set(turn)] } : {}), ...(RUN(data.run) ? { run: data.run } : {}) };
   }
   // the context debugger (D355): on one of the agent's conversations (its own page in debug mode, framed here), or a tile
   // agent's session (xbind's own): it only shows
