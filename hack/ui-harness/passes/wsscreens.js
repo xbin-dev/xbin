@@ -38,6 +38,15 @@
 //     switch off: the look the model got has none of the person's own
 //     screens and names the switch; a line on one comes back refused in
 //     words, and no plan is filed.
+//   drafts — (D379) the plan the agent dry-ran, changed and proposed from its
+//     draft, through the agent on the scripted model: an inline dry run of a
+//     tile.create and a screen.new (nothing proposed), plan_draft renaming the
+//     screen (described again), plan_propose {from: "p1"} — a call that
+//     carries no plan. The review in the dock's foot shows the EDITED plan
+//     (the screen's new name, never the first); Apply; the shell shows the
+//     screen under its new name; one plan was filed; the draft is gone once
+//     the plan is decided. (Before agent when all parts run: p1 is the
+//     conversation's first draft.)
 //   stale — (D363 as revised: who has seen a line is decided by reads) a
 //     second tab held "editing" (a menu open) through the Apply saves its
 //     whole stale layout: the screen the plan made stays, as made, the tab's
@@ -109,6 +118,7 @@ async function wsScreens(browser) {
     if (!PART || PART === 'org') await org(browser, check);
     if (!PART || PART === 'old') await old(browser, check);
     if (!PART || PART === 'stale') await stale(browser, check);
+    if (!PART || PART === 'drafts') await drafts(browser, check);
     if (!PART || PART === 'agent') await viaAgent(browser, check, skip);
   } finally {
     await W.putBackChecked(browser, found, check);
@@ -550,6 +560,62 @@ async function viaAgent(browser, check, skip) {
   } finally {
     await call('PUT', '/agent/prefs', { screens: null }).catch(() => {});
     await sh(page, (t) => t.flushSave()).catch(() => {});
+    await ctx.close();
+  }
+}
+
+// ---- drafts: a plan dry-run, changed with plan_draft, proposed from its draft (D379) ----
+async function drafts(browser, check) {
+  const { ctx, page, call, f } = await admin(browser);
+  try {
+    const notes = `Drafted ${stamp}`, notesPath = `apps/drafted-${stamp}`, named = `Draft ${stamp}`, edited = `Desk ${stamp}`, title = `A desk for drafts ${stamp}`;
+    const PLAN = { title, dry_run: true, changes: [
+      { kind: 'tile.create', args: { template: 'starter', name: notes }, why: 'the notes' },
+      { kind: 'screen.new', args: { name: named, layout: [notes] }, why: 'a screen for them' }] };
+    const OPS = { draft: 'p1', ops: [{ line: 2, set: { name: edited } }] };
+    const ours = async () => ((((await call('GET', '/delegate/changesets')).data || {}).changesets) || []).filter((c) => c.title === title);
+    // ---- 1. one turn: the dry run (kept as p1), the change (described again), the proposal from the draft ----
+    const done = await W.say(f, `Make me a screen with new notes. Check the plan first, then call the screen "${edited}".\nws: plan_propose ${JSON.stringify(PLAN)} ;; plan_draft ${JSON.stringify(OPS)} ;; plan_propose {"from":"p1"}`, 180000);
+    const [dry, changed, proposed] = done.replace(/^Done: /, '').split(' | ');
+    check(/^As xbin would describe it — .*a dry run\.$/.test(dry || ''), `the dry run: xbin's description, nothing proposed (${dry})`);
+    check(changed === 'Draft p1 changed — now 2 line(s): 1 tile.create, 2 screen.new.', `plan_draft changed the draft and described it again (${changed})`);
+    check(/: proposed\.$/.test(proposed || ''), `plan_propose {from: "p1"} proposed it (${proposed})`);
+    // the conversation's own record: three calls, the last carrying no plan
+    const sid = (await f.evaluate(() => globalThis.wsAgentPage.testApi())).sel;
+    const view = (await call('GET', `/api/${W.AGENT}/runs/${sid}/view?limit=40`)).data || {};
+    const calls = (view.messages || []).flatMap((m) => m.toolCalls || []) // (the view's calls, parsed: stream.go messageView)
+      .map((c) => ({ name: (c.function || {}).name, args: (() => { try { return JSON.parse((c.function || {}).arguments || '{}'); } catch { return {}; } })() }))
+      .filter((c) => c.name === 'plan_propose' || c.name === 'plan_draft');
+    const last = calls[calls.length - 1] || {};
+    check(calls.length === 3 && last.name === 'plan_propose' && last.args.from === 'p1' && !('changes' in last.args) && !('title' in last.args),
+      `the proposal's call carried no plan, only its draft (${JSON.stringify(calls.map((c) => ({ n: c.name, k: Object.keys(c.args) })))})`);
+    await keep(page, 'ws-screens-drafts-conversation');
+
+    // ---- 2. the review where the input is shows the EDITED plan; one plan was filed; Apply ----
+    await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`, { timeout: 30000 });
+    const l1 = await K.lineOf(page, 1), l2 = await K.lineOf(page, 2), all = await page.locator(`${DLG} [role="dialog"]`).innerText();
+    check(l1.startsWith(`Create the tile ${notesPath} from the template`) && l2 === `Add the screen “${edited}” to your screens: Tiled, 1 tile` && !all.includes(named),
+      `the review shows the plan as changed — the screen's new name, never the first (${l1} | ${l2})`);
+    const filed = await ours();
+    check(filed.length === 1 && filed[0].state === 'proposed' && (((filed[0].items || [])[1] || {}).args || {}).name === edited,
+      `one plan was filed, as changed: the dry run proposed nothing (${JSON.stringify(filed.map((c) => ({ id: c.id, state: c.state, name: ((((c.items || [])[1]) || {}).args || {}).name })))})`);
+    await K.themes(page, (sc) => keep(page, `ws-screens-drafts-review-${sc}`));
+    const res = await K.apply(page, 'admin');
+    check(res.results === 'applied applied', `applied (${res.results})`);
+    await K.closed(page);
+    const cs = (await ours()).pop() || {};
+    const id = String(((((cs.items || [])[1]) || {}).out || {}).screen || '').replace(/^me\//, '');
+    await waitFor(page, (t, i) => t.activeScreen === i, id, { timeout: 30000, label: 'the shell shows the screen the plan made' });
+    const sc = await K.screenOf(page, id);
+    check(sc && sc.name === edited && sc.tiles.some((t) => t.path === notesPath), `the shell shows "${edited}" with the new tile (${sc && sc.name}: ${sc && sc.tiles.map((t) => t.path).join(',')})`);
+    await keep(page, 'ws-screens-drafts-applied');
+
+    // ---- 3. decided: the draft went with its plan ----
+    await f.waitForFunction(() => /Updates from xbin and your tile agents/.test(document.querySelector('.wsp-main').textContent), null, { timeout: 60000 });
+    await f.waitForFunction(() => !document.querySelector('bx-chat-composer[busy]'), null, { timeout: 60000 });
+    const after = await W.say(f, 'Show me the draft again.\nws: plan_draft {"draft":"p1"}', 120000);
+    check(/^Done: error: there is no draft p1 in this conversation/.test(after), `once the plan is decided its draft is gone (${after.slice(0, 160)})`);
+  } finally {
     await ctx.close();
   }
 }

@@ -163,7 +163,7 @@ const PASSES = {
   dockGroup: { on: ['iso'] }, // the workspace agent's tile calls as one approval in the dock's foot (the real holder: sandboxes)
   wsAgentLoad: { on: ['iso'] },
   importAgent: { on: ['iso'] },
-  wsScreens: { on: ['iso', 'isodump'], parts: { iso: ['made', 'org', 'old', 'stale'], isodump: ['agent'] } }, // D362, D363: screens a workspace agent's plan makes (the real holder: sandboxes)
+  wsScreens: { on: ['iso', 'isodump'], parts: { iso: ['made', 'org', 'old', 'stale', 'drafts'], isodump: ['agent'] } }, // D362, D363: screens a workspace agent's plan makes (the real holder: sandboxes); D379: a plan proposed from its draft
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
