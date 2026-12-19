@@ -89,6 +89,9 @@ final class XbinTileIconsTests: XCTestCase {
         expectPlate(e, "row:apps/wide", "ready \(px(20)) \(g)", "the fallback plate (a tile with no icon)")
         e.shot("icons-\(appearance)-01-search")
         e.shot("icons-\(appearance)-02-fallback")
+        // back from All tiles to Home (its own way back: the panel's bar has none for a list pushed inside Home)
+        if let back = e.navBack(timeout: 10) { back.tap() }
+        XCTAssertTrue(e.until(10) { !e.tileRow("apps/counter").exists || e.app.buttons["All tiles"].exists }, "back on Home")
 
         // a screen's cards: each bar's plate left of the name
         e.openScreen()
