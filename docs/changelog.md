@@ -169,6 +169,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the tile doesn't exist.)
 - git imports: a failed attach is fully taken back before it shows as
   failed, so attaching again at once is safe.
+- workspace agent: ending a coding-agent session it opened always says so
+  ("this agent"), even when the session is already gone by the time the
+  answer is written (the label read the session after its teardown and said
+  "person"; the permission was never wrong).
 - agent sessions: a session ended while xbin Agent's program is still being
   built goes at once (it waited for the build, then 5 s); a session whose
   process ended before its coding agent was started goes at once instead of
