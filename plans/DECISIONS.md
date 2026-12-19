@@ -7273,3 +7273,90 @@ here: cut from the old end, never reword.
     Preferences (no agent's request made it); a group Allow that counts a
     held body as seen; sweeping a web-read request from a plain decision;
     trusting the revoke's own write to end its tickets.
+
+- **D381 — What waits is shown from the moment it is filed; it opens when the agent's turn ends** (2026-12-19).
+  The owner: "orange 'Waiting for your approval' appears as soon as the
+  toolcall runs, but the real plan opens only on turn end; The initial
+  approval dialog should show at the toolcall and open should say that it
+  will be available on turn end (we are doing turn end because workspace
+  agent has the option to withdraw/modify proposal before ending turn)".
+  Before (measured, the earlyApproval pass on the tree before this): while
+  the turn ran the dock's foot was a strip ("Waiting for your approval in
+  this conversation", Review), the card a needs-you marker with "Show it",
+  the header counted it, the tray's rows were live, a notification went out
+  at once — and the strip's Review and the card's Show it both opened the
+  approval LIVE mid-turn (Apply armed 600 ms later); the app's dock was its
+  quiet line with a live Review… into its sheet. So a person saw a "needs
+  you" mark with nothing behind it, or a live approval the agent could
+  still replace.
+  - **The rule.** The hold until the turn's end stays (request_withdraw,
+    plan_propose's `replaces`). From the moment xbind lists it, the foot
+    shows the approval in its initial form — the plan's review, the call's
+    sheet, a group (D372/D378) — HELD: everything on it that opens or
+    decides (Allow, Deny, Apply, Reject, Open full review, Ask for changes,
+    Ask an admin, a danger line's confirmation and red button, the ticks,
+    Change…, the grant's choices, a group's Allow N, Deny all, line Deny and
+    tick, the standing choices) is disabled in its place, label kept, each
+    `aria-describedby` one line (role=status, never aria-hidden): "Available
+    when your agent finishes its turn", smaller "Until then your agent can
+    still change or withdraw it." — one wording true of every kind (no
+    kind's verb). Reading stays: Show all, details, a group line's ▸, its ×
+    (decide later), "Or tell your agent what to do instead…" (the composer
+    queues a message mid-turn as it always did; D335 unchanged). Held, the
+    dock tells the page `expanded: false` — the page keeps its composer and
+    its Stop; at the turn's end the SAME element comes alive (no new epoch:
+    a person who scrolled the held plan keeps their place), takes the
+    composer's place, and each component re-arms on its own `hold` change:
+    Allow/Apply answer only ARM_MS after they came alive (the pass records
+    alive→armed ≥ 600 ms and a trusted click in the first alive frame sends
+    nothing). Focus: a held approval takes none; coming alive with focus in
+    the page, it goes to the heading (S4). Withdrawn or replaced mid-turn,
+    the foot follows xbind's lists: gone, or the replacing plan held in its
+    place — never a live frame (recorded per frame).
+  - **The card.** "Waiting for your approval" and its needs-you mark stay;
+    while its turn runs (compose()'s run status: `busy: true` on the card's
+    data) it has no "Show it": it would only point at what the foot already
+    shows, and for an id the dock's store hadn't listed yet it opened the
+    LIVE sheet.
+  - **Trust (item 7).** `busy` is the page's word, and xbind keeps no record
+    of the workspace agent's turn (its state's "working" counts tile agents;
+    a request knows its conversation, not the turn). So the hold is the
+    page's power over its own foot only — where it already decides whether
+    and when anything shows (ids, draft) — and it only ever delays: footState
+    gives `hold` from `busy` and nothing the page sends enables a control
+    (`_may`/`_deny`/`_apply`/`_reject` refuse while held, besides the
+    disabled attribute). Everything else is xbind's alone and stays live:
+    the header's Waiting for you tray (its rows of those ids say "Your agent
+    can still change or withdraw this until it finishes its turn." and keep
+    Deny, Review…, Allow and their select boxes; Review all walks them), the
+    sheet, the plan dialog. A page that says busy forever delays its own
+    foot; the tray is the way out. Rejected: holding the tray's rows on the
+    page's word (a broken page would lock the person out of their approvals
+    on the web), a time bound on the hold (a heuristic that still delays),
+    a server-side "held while its turn runs" (not built; reported).
+  - **Left as it is** (the chrome can't know the turn): another
+    conversation's items (its tray rows and sheets, live), another device,
+    and notifications — pushed when the request is filed, Review…/Allow on a
+    push as before. A notification's Allow mid-turn is the one way a person
+    decides something the agent may still replace; xbind refuses nothing
+    there because it knows no turn.
+  - **The app.** The same rule above its message box: the docked card is
+    shown expanded while `busy`, Review… disabled under the same two lines
+    (`AgentBridge.holdLine/holdSub`, held equal to `HOLD` by
+    hack/agent-foot.test.mjs), alive at the turn's end and answering only
+    after `AgentChoices.armSeconds` (AgentArming); Not now and "Or tell your
+    agent…" stay. Needs you's rows of the loaded conversation
+    (`heldHere`, set by the dock from the view's `busy` and `here`) say
+    `holdRow` and stay live, as the web's tray.
+  - Found on the way: a `<bx-agent-group>` the foot had let go of still drew
+    when a decision it awaited ended (its `rearm()`), and its view moved the
+    document's kept state (Allow's key and when it changed) under the group
+    on screen, whose Allow then never armed — dockGroup hit it once the
+    agent's update turns held the group. A disconnected group now draws
+    nothing and re-arms nothing.
+  - Compat: the page's `xbin:agent-waits` is unchanged. An older page with
+    this chrome: its `busy` holds the foot the same way, and its "Show it"
+    mid-turn brings the held approval into view (the foot's `_showInFoot`).
+    This page with an older chrome: the strip while the turn runs, its
+    Review as before; the card just lacks "Show it" mid-turn. An older app
+    with this view: its quiet line as before (the node is unchanged).

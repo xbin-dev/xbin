@@ -24,6 +24,23 @@ export const FOOT = Object.freeze({
 });
 
 /**
+ * HOLD: what an approval says while the agent's turn that filed it still
+ * runs (D381) — shown from the moment it is filed, everything on it that
+ * opens or decides waiting, keeping its label and place. line: why and when
+ * (the disabled controls' aria-describedby); sub: smaller, that the agent
+ * may still change it — true of every kind (a plan, a call, several).
+ * row: the tray's line on a row of those ids, whose buttons stay live (the
+ * way out: xbind keeps no record of the turn, so the page's word holds the
+ * foot and nothing else). The app says the same (AgentBridge.holdLine,
+ * holdSub, holdRow; hack/agent-foot.test.mjs holds them equal).
+ */
+export const HOLD = Object.freeze({
+  line: 'Available when your agent finishes its turn',
+  sub: 'Until then your agent can still change or withdraw it.',
+  row: 'Your agent can still change or withdraw this until it finishes its turn.',
+});
+
+/**
  * footItems(ids, store, gone): the page's ids that xbind lists as waiting
  * for this person — a pending request, a proposed change set — in the
  * page's order (oldest first), each once: [{kind: 'request' | 'changeset',
@@ -44,25 +61,31 @@ export function footItems(ids, store, gone = null) {
 }
 
 /**
- * footState(o) → {state: 'none' | 'strip' | 'expanded', item, index}: what
- * the foot shows. o: {items (footItems), busy (the turn runs), draft (the
+ * footState(o) → {state: 'none' | 'strip' | 'expanded', item, index, hold}:
+ * what the foot shows. o: {items (footItems), busy (the turn runs), draft (the
  * composer holds one), aside (ids the person set aside), asked (the id the
  * person asked to see: the marker, Review, the next after a decision),
  * overlay (another of the dock's overlays is open: the sheet, the tray, the
  * menu, a plan's dialog), held (the item whose decision is under way here:
  * it stays until it says it is done)}.
  *
- * none: nothing waits here. strip: one line and Review — while the turn
- * runs, over a draft, after the person set it aside, under an overlay.
- * expanded: the approval itself, in the input's place — when the person
- * asked for it, or when nothing of the above holds.
+ * none: nothing waits here. strip: one line and Review — over a draft,
+ * after the person set it aside, under an overlay. expanded: the approval
+ * itself — when the person asked for it, or when nothing of the above
+ * holds: from the moment it is filed (D381). hold: the agent's turn runs —
+ * the approval is shown but everything on it that opens or decides waits
+ * (HOLD says why), and it does not take the composer's place yet; at the
+ * turn's end it comes alive by itself, armed anew. A decision already under
+ * way (held) is never held back. The page's `busy` only ever delays: it can
+ * keep an approval waiting in its own conversation's foot, never enable
+ * anything, and the tray stays the way to it.
  */
 export function footState({ items = [], busy = false, draft = false, aside = null, asked = '', overlay = false, held = null } = {}) {
-  if (held) return { state: 'expanded', item: held, index: Math.max(0, items.findIndex((x) => x.id === held.id)) };
-  if (!items.length) return { state: 'none', item: null, index: -1 };
+  if (held) return { state: 'expanded', item: held, index: Math.max(0, items.findIndex((x) => x.id === held.id)), hold: false };
+  if (!items.length) return { state: 'none', item: null, index: -1, hold: false };
   const set = (id) => !!(aside && aside.has(id));
   const wanted = asked ? items.find((x) => x.id === asked) : null;
   const item = wanted || items.find((x) => !set(x.id)) || items[0];
-  const open = !overlay && (wanted ? true : !set(item.id) && !busy && !draft);
-  return { state: open ? 'expanded' : 'strip', item, index: items.indexOf(item) };
+  const open = !overlay && (wanted ? true : !set(item.id) && !draft);
+  return { state: open ? 'expanded' : 'strip', item, index: items.indexOf(item), hold: !!busy };
 }

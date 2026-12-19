@@ -87,7 +87,7 @@ function readGroup() {
   const btn = (b) => (b ? { text: txt(b), aria: b.getAttribute('aria-disabled'), armed: b.dataset.armed || null } : null);
   const wd = r.querySelector('[data-wider]');
   return {
-    count: Number(d.dataset.count), heading: txt(r.querySelector('.in > h2')), unticked: txt(r.querySelector('[data-unticked]')),
+    count: Number(d.dataset.count), hold: ft.shadowRoot.querySelector('bx-agent-group').hasAttribute('hold'), heading: txt(r.querySelector('.in > h2')), unticked: txt(r.querySelector('[data-unticked]')),
     lines: [...r.querySelectorAll('li[data-id]')].map((l) => { const box = l.querySelector('input[type=checkbox]'); return { id: l.dataset.id, armed: l.dataset.armed, late: l.hasAttribute('data-late'),
       ticked: l.hasAttribute('data-ticked'), held: l.hasAttribute('data-held'), caution: l.hasAttribute('data-caution'), checked: !!box && box.checked, boxOff: !!box && box.disabled, chip: txt(l.querySelector('.new')),
       name: txt(l.querySelector('.t')), what: txt(l.querySelector('.a')), inline: txt(l.querySelector('pre.inline')), body: txt(l.querySelector('.detail pre.body')), heldNote: txt(l.querySelector('[data-held-note]')),
@@ -269,6 +269,9 @@ async function dockGroup(browser) {
   const nClicks = () => page.evaluate(() => window.__dgClicks.length);
   const group = () => page.evaluate(readGroup);
   const waitG = (pred, label, timeout = 15000) => R.until(async () => { const g = await group(); return g && pred(g) ? g : null; }, label, timeout, 50);
+  // after a decision xbin tells the agent, and each of its turns on that word holds what waits here (D381) — the scripted
+  // model answers those word by word, a turn after another: what the pass reads or clicks next waits them out
+  const TURNS = 120000;
   const all = async () => ((((await call('GET', '/delegate/requests?all=1')).data) || {}).requests || []);
   const byId = async () => Object.fromEntries((await all()).map((r) => [r.id, r]));
   let feed = null, mcpWas = null;
@@ -459,7 +462,7 @@ async function dockGroup(browser) {
       `a call filed while the group is open joins at the end, ticked, marked "new", and Allow waits again (${JSON.stringify({ ...late, x: undefined, y: undefined })})`);
     await scrollList(page, late.id);
     await keep(page, 'dock-group-late');
-    await waitG((g) => g.allow.aria === 'false', 'Allow arms after the late arrival');
+    await waitG((g) => g.allow.aria === 'false', 'Allow arms after the late arrival', TURNS); // (once the turn that filed it ended: D381)
     x = await byId();
     check(lc.length === 1 && lc[0].trusted && lc[0].at.allow === 'true' && sent.length === s0 && x[late.id] && x[late.id].state === 'pending' && x[late.id].target === `/api/${A}/late`,
       `a trusted click on Allow at that moment answers nothing: no approve sent, the late call (${x[late.id] && x[late.id].method} ${x[late.id] && x[late.id].target}) still waits (${JSON.stringify(lc)})`);
@@ -481,7 +484,7 @@ async function dockGroup(browser) {
     await page.locator(`${G} li[data-id="${ids.h}"] button.more`).click();
     await settle(page);
     const op = (await clicksFrom(c0)).pop() || {};
-    const g4 = await group();
+    const g4 = await waitG((g) => !g.hold, 'the agent\'s turns on the three allowed end', TURNS);
     const Ho = line(g4, ids.h);
     check(!Ho.held && Ho.ticked && Ho.checked && !Ho.boxOff && Ho.body === flat(MULTI) && (op.after || {}).allowText === 'Allow 1' && (op.after || {}).allow === 'true',
       `opened, the held line shows its whole body and is ticked; Allow 1 waits again (${JSON.stringify({ held: Ho.held, ticked: Ho.ticked, after: op.after })})`);
@@ -494,7 +497,7 @@ async function dockGroup(browser) {
     log(`dockGroup: the opened body at its tick: ${JSON.stringify(inView)}`);
     await scrollList(page, ids.h);
     await keep(page, 'dock-group-held-open');
-    await waitG((g) => g.allow.aria === 'false' && g.allow.text === 'Allow 1', 'Allow 1 arms');
+    await waitG((g) => g.allow.aria === 'false' && g.allow.text === 'Allow 1', 'Allow 1 arms', TURNS);
     s0 = sent.length;
     await page.locator(`${G} button[data-group-allow][aria-disabled="false"]`).click();
     await waitG((g) => g.count === 3, 'the opened line leaves the group', 30000);
@@ -503,14 +506,14 @@ async function dockGroup(browser) {
 
     // ---- the warned line's own Deny ----
     s0 = sent.length;
-    await page.locator(`${G} li[data-id="${ids.w}"] button[data-deny]`).click();
+    await page.locator(`${G} li[data-id="${ids.w}"] button[data-deny]`).click({ timeout: TURNS }); // (enabled once the agent's turn on the last one ended)
     const g5 = await waitG((g) => g.count === 2, 'the denied line leaves the group', 30000);
     x = await byId();
     check(JSON.stringify(since(s0)) === JSON.stringify([`deny ${ids.w}`]) && x[ids.w].state === 'denied' && JSON.stringify(g5.lines.map((l) => l.id)) === JSON.stringify([ids.n2, ids.n3]),
       `a line's own Deny denies that one (${x[ids.w].state})`);
 
     // ---- "Always, this exact action (2)": one approve, the other PUT /note allowed under it ----
-    const g6 = await waitG((g) => g.always.length === 1 && g.always[0].aria === 'false', '"Always, this exact action" arms');
+    const g6 = await waitG((g) => g.always.length === 1 && g.always[0].aria === 'false', '"Always, this exact action" arms', TURNS);
     check(g6.always[0].text === 'Always, this exact action (2)' && g6.allow.text === 'Tick one to allow', `the two same calls left, unticked: "Always, this exact action (2)", Allow says to tick one (${g6.always[0].text} / ${g6.allow.text})`);
     s0 = sent.length;
     await page.locator(`${G} button[data-always]`).click();

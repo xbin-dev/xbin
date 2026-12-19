@@ -2600,7 +2600,7 @@
     },
     "dock": {
      "type": "bool",
-     "doc": "a screen's child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; quiet while `busy` — and it decides nothing by itself",
+     "doc": "a screen's child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; while `busy`, shown the same with its Review… waiting (D381) — and it decides nothing by itself",
      "since": 2
     },
     "more": {
@@ -2610,7 +2610,7 @@
     },
     "busy": {
      "type": "bool",
-     "doc": "docked: the agent's turn runs (the app shows it in its quiet form)",
+     "doc": "docked: the agent's turn runs — the app shows it with Review… disabled under xbin's line why and when (\"Available when your agent finishes its turn\", D381), alive once `busy` is gone, a moment later; an app from before D381 shows its quiet form",
      "since": 2
     },
     "docked": {

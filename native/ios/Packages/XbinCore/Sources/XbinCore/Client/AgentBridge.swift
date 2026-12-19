@@ -98,6 +98,17 @@ public enum AgentBridge {
     /// message the person then sends takes the place of what waits (D335).
     public static let insteadLabel = "Or tell your agent what to do instead…"
 
+    /// What a docked approval says while the agent's turn still runs
+    /// (D381) — shown from the moment it is filed, its Review… waiting —
+    /// the web chrome's own words (web/agent-foot-words.js `HOLD`), held
+    /// equal by hack/agent-foot.test.mjs: why and when, then, smaller, that
+    /// the agent may still change it. `holdRow` is Needs you's line on a
+    /// row of the conversation on screen, whose buttons stay live (the way
+    /// out: xbind keeps no record of the agent's turn).
+    public static let holdLine = "Available when your agent finishes its turn"
+    public static let holdSub = "Until then your agent can still change or withdraw it."
+    public static let holdRow = "Your agent can still change or withdraw this until it finishes its turn."
+
     /// The most of a person's words a new session's draft carries, in
     /// characters (UTF-16 units, as the web counts them).
     public static let draftMax = 8000

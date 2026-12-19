@@ -1,9 +1,10 @@
 // hack/ui-harness/passes/approvaldock.js — the workspace agent's approvals
 // where the input is (D302): the dock's foot, <bx-agent-foot>, below the
-// agent's frame, drawn by xbin's chrome from xbind's reading — a strip while
-// the turn runs, over a draft, once set aside; the approval itself in the
-// composer's place once the turn ended — and the security rules S1–S8 of
-// the decision, each asserted here.
+// agent's frame, drawn by xbin's chrome from xbind's reading — a strip over
+// a draft, once set aside; the approval itself from the moment it is filed,
+// held while the turn runs (D381: its deciding controls disabled, the
+// page's composer kept) and in the composer's place once the turn ended —
+// and the security rules S1–S8 of the decision, each asserted here.
 //
 // Two parts (HARNESS_PART; unset: both, in turn):
 //
@@ -13,8 +14,9 @@
 // (xbin:agent-waits {ids, busy, draft}) when told and records what the dock
 // says back (xbin:agent-docked). At 560 and 380 px (the dock as the whole
 // page, as on /xbin/agent and in a narrow window — S8): an id xbind doesn't
-// list does nothing (S2); a strip while the turn runs; the turn's end
-// expands it, the page hides its composer; the foot is below the frame and
+// list does nothing (S2); while the turn runs the approval held, Allow
+// disabled, the page's composer kept (D381); the turn's end brings it alive
+// in the composer's place, the page hides its composer; the foot is below the frame and
 // nothing of it overlaps the frame (S1); Allow answers no click inside the
 // arming window, and does after (S3); focus in the page's composer when it
 // expands goes to the foot's heading, and Enter and Space through the
@@ -35,8 +37,8 @@
 // [real] — the real holder (xbin/wsagent), the scripted model (hack/
 // fakeopenai "ws:" with a "sleep" step: the turn goes on after it filed the
 // request), nothing intercepted; needs HARNESS_ISOLATE=1 (SKIP otherwise,
-// said so): a request filed mid-turn shows the strip while the turn runs and
-// its card at the tail; at the turn's end the foot expands, the page's
+// said so): a request filed mid-turn is shown held while the turn runs (D381)
+// and its card at the tail; at the turn's end it comes alive, the page's
 // composer is gone, the card sits after the agent's last words; Enter and
 // Space allow nothing; Allow answers after the window and the tile is
 // written; a second request: "Or tell your agent what to do instead…", the
@@ -187,24 +189,26 @@ async function fake(browser, check, width) {
     await sleep(400);
     check(!(await has(page, FOOT)), `${tag} S2: a malformed message (busy not a boolean) is no message`);
 
-    // ---- a request filed mid-turn: the strip while the turn runs ----
+    // ---- a request filed mid-turn: shown at once, held while the turn runs (D381) ----
     await say({ ids: [A, X], busy: true, draft: false });
-    await waitState(page, 'strip');
-    const strip = await inShadow(page, FOOT, (el) => ({ t: el.shadowRoot.querySelector('[data-foot-title]').textContent, all: el.shadowRoot.textContent.replace(/\s+/g, ' '), id: el.shadowRoot.querySelector('[data-foot-strip]').dataset.id }));
-    check(strip.id === A && /Approve a change to apps\/notes|notes/i.test(strip.t) && !/ALLOW EVERYTHING/.test(strip.all) && !strip.all.includes(X),
-      `${tag} the turn runs: a strip — what waits, as xbind names it, and Review — and only what xbind lists (${strip.t})`);
+    await page.waitForFunction(() => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); const ap = ft && ft.shadowRoot.querySelector('bx-agent-approve');
+      return !!ap && ft.hasAttribute('hold') && !!ap.shadowRoot && !!ap.shadowRoot.querySelector('[data-held]'); }, null, { timeout: 8000 });
+    const heldA = await inShadow(page, FOOT, (el) => { const ap = el.shadowRoot.querySelector('bx-agent-approve'), r = ap.shadowRoot, a = r.querySelector('button[data-allow]');
+      return { id: el.item.id, all: el.shadowRoot.textContent.replace(/\s+/g, ' ') + r.textContent.replace(/\s+/g, ' '), allow: a.disabled, deny: r.querySelector('button[data-deny]').disabled }; });
+    check(heldA.id === A && heldA.allow && heldA.deny && !/ALLOW EVERYTHING/.test(heldA.all) && !heldA.all.includes(X),
+      `${tag} the turn runs: the approval is shown, held — Allow and Deny disabled — and only what xbind lists (${heldA.id})`);
     check(await composeShown() && !(await got()).some((m) => m.expanded), `${tag} …the page keeps its composer: nothing in its place yet`);
     const fr0 = await rectOf(page, [DOCK, 'iframe']), ft0 = await rectOf(page, FOOT);
-    check(fr0 && ft0 && fr0.b <= ft0.y + 0.5, `${tag} S1: the strip is below the frame, never over it (frame ends ${fr0 && fr0.b}, foot starts ${ft0 && ft0.y})`);
-    await keep(page, `approval-dock-strip-${width}`);
+    check(fr0 && ft0 && fr0.b <= ft0.y + 0.5, `${tag} S1: the held approval is below the frame, never over it (frame ends ${fr0 && fr0.b}, foot starts ${ft0 && ft0.y})`);
+    await keep(page, `approval-dock-held-${width}`);
 
-    // ---- the turn ends: the approval in the composer's place; Allow not answered inside the arming window ----
+    // ---- the turn ends: the approval alive in the composer's place; Allow not answered inside the arming window ----
     await say({ ids: [A, X], busy: false, draft: false });
-    await waitIn(page, ALLOW);
+    await page.waitForFunction((ps) => { const el = ps.reduce((r, p) => r && (r.shadowRoot || r).querySelector(p), document); return !!el && !el.disabled; }, ALLOW, { timeout: 8000, polling: 'raf' });
     const early = await attr(page, ALLOW, 'aria-disabled');
     await clickAt(page, ALLOW); // the person's own click, at once
     await sleep(150);
-    check(early === 'true' && sent(new RegExp(`${A}/approve$`)).length === 0 && state(A) === 'pending', `${tag} S3: expanded by the turn's end — Allow waits: a real click inside the window allows nothing (aria-disabled ${early})`);
+    check(early === 'true' && sent(new RegExp(`${A}/approve$`)).length === 0 && state(A) === 'pending', `${tag} S3: alive at the turn's end — Allow waits: a real click inside the window allows nothing (aria-disabled ${early})`);
     await page.waitForFunction(() => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return f && f.getAttribute('state') === 'expanded'; });
     check(await f.evaluate(() => window.got.some((m) => m.expanded === true)) && !(await composeShown()), `${tag} the page hears it (xbin:agent-docked {expanded: true}) and hides its composer: the foot is the input area`);
     // S1: the approving controls are in the chrome, below the frame, nothing of them over it, nothing over them
@@ -230,8 +234,8 @@ async function fake(browser, check, width) {
 
     // ---- S4: focus in the page's composer when the turn ends: it goes to the foot's heading; Enter and Space allow nothing ----
     await say({ ids: [A, B, P, X], busy: true, draft: false });
-    await page.waitForFunction((b) => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return f && f.getAttribute('state') === 'strip' && f.item && f.item.id === b; }, B);
-    check(true, `${tag} set aside stays set aside: the strip offers the next (B) while the turn runs`);
+    await page.waitForFunction((b) => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return f && f.getAttribute('state') === 'expanded' && f.hasAttribute('hold') && f.item && f.item.id === b; }, B);
+    check(true, `${tag} set aside stays set aside: the next (B) is shown, held, while the turn runs`);
     await f.focus('#ta');
     await f.type('#ta', 'x'); await f.fill('#ta', ''); // (the person was in the composer; nothing drafted)
     await say({ ids: [A, B, P, X], busy: false, draft: false });
@@ -382,16 +386,17 @@ async function real(browser, check, skip) {
     await f.press(R.TA, 'Enter');
     await R.until(async () => (await pending()).length === 1, 'the request is filed', 60000);
     const req = (await pending())[0];
-    await page.waitForFunction(() => { const x = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return x && x.getAttribute('state') === 'strip'; }, null, { timeout: 8000 }).catch(() => {});
-    const during = { foot: await footState(page), tail: await f.$$eval('.wsp-tail [data-card]', (els) => els.map((e) => e.dataset.card)).catch(() => []), busy: await f.evaluate(() => !!document.querySelector('bx-chat-composer[busy]')).catch(() => null),
+    await page.waitForFunction(() => { const x = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return x && x.getAttribute('state') === 'expanded' && x.hasAttribute('hold'); }, null, { timeout: 8000 }).catch(() => {});
+    const during = { foot: await footState(page), hold: await attr(page, FOOT, 'hold'), tail: await f.$$eval('.wsp-tail [data-card]', (els) => els.map((e) => e.dataset.card)).catch(() => []), busy: await f.evaluate(() => !!document.querySelector('bx-chat-composer[busy]')).catch(() => null),
       compose: await f.$eval('.wsp-compose', (e) => !e.hidden).catch(() => null) };
-    check(during.foot === 'strip' && during.compose === true && during.tail.some((k) => /^ws:req:/.test(k)), `[real] the turn still runs: a strip in the foot, the page's composer there, the card at the tail (${JSON.stringify(during)})`);
+    check(during.foot === 'expanded' && during.hold !== null && during.compose === true && during.tail.some((k) => /^ws:req:/.test(k)), `[real] the turn still runs: the approval held in the foot (D381), the page's composer there, the card at the tail (${JSON.stringify(during)})`);
     const ph = await f.$eval(R.TA, (t) => t.placeholder).catch(() => '');
     check(ph === 'Or ask for something else…', `[real] …the page knows its chrome docks what waits: its box offers the other way forward (${ph})`);
-    await keep(page, 'approval-dock-real-strip');
+    await keep(page, 'approval-dock-real-held');
     // the turn ends: expanded, the composer gone, the card after the agent's last words; focus from the composer to the heading
     await f.waitForFunction(() => [...document.querySelectorAll('.wsp-main .bxc-row[data-kind="assistant"]')].some((x) => /^\s*Done: /.test(x.textContent)), null, { timeout: 60000 });
-    await waitIn(page, ALLOW, 15000);
+    await page.waitForFunction((ps) => { const el = ps.reduce((r, p) => r && (r.shadowRoot || r).querySelector(p), document); return !!el && !el.disabled; }, ALLOW, { timeout: 15000, polling: 'raf' }); // (alive: D381)
+    await f.waitForFunction(() => { const c = document.querySelector('.wsp-compose'); return !!c && c.hidden; }, null, { timeout: 5000 }).catch(() => {});
     const fp = await focusPath(page);
     let presses = 0;
     const t0 = Date.now();
@@ -450,6 +455,9 @@ async function real(browser, check, skip) {
     // 2026-12-18: a plan the pass had just rejected); aside clicks only a close the foot still shows, and the box is back
     await R.say(f, `Leave the note as it is.\nws: tile_call {"tile":"${R.NOTE}","method":"PUT","path":"/note","body":"\\"aside ${stamp}\\"","why":"set it aside"}`);
     await waitIn(page, [...FOOT, 'bx-agent-approve', 'button[data-close]'], 15000);
+    // (in the composer's place only once the turn ended: held until then, the page keeps its box — D381)
+    await page.waitForFunction(() => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !!ft && ft.getAttribute('state') === 'expanded' && !ft.hasAttribute('hold'); }, null, { timeout: 30000, polling: 100 });
+    await f.waitForSelector('.wsp-compose[hidden]', { state: 'attached', timeout: 10000 });
     const req3 = (await pending())[0];
     let forced = '';
     await R.aside(f, { read: async (id) => {

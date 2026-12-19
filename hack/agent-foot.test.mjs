@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as W from '../web/agent-chrome-words.js';
-import { FOOT, footItems, footState } from '../web/agent-foot-words.js';
+import { FOOT, HOLD, footItems, footState } from '../web/agent-foot-words.js';
 import { readFileSync } from 'node:fs';
 
 const A = '0123456789abcdef01234567', B = '89abcdef0123456789abcdef', C = 'aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -65,7 +65,7 @@ test('when the approval takes the input\'s place, and when it is a strip (S3–S
   const items = [{ kind: 'request', id: A, title: 'a' }, { kind: 'changeset', id: B, title: 'b' }];
   const st = (o) => { const r = footState({ items, ...o }); return [r.state, r.item && r.item.id]; };
   assert.deepEqual(st({}), ['expanded', A], 'the turn ended, no draft, nothing set aside: the oldest, in the input\'s place');
-  assert.deepEqual(st({ busy: true }), ['strip', A], 'while the turn runs: a strip — the agent\'s closing words come first');
+  assert.deepEqual(st({ busy: true }), ['expanded', A], 'while the turn runs: shown from the moment it is filed (D381) — held, below');
   assert.deepEqual(st({ draft: true }), ['strip', A], 'over a draft: a strip (S5)');
   assert.deepEqual(st({ overlay: true }), ['strip', A], 'under the sheet, the tray, the menu, a dialog: a strip');
   assert.deepEqual(st({ aside: new Set([A]) }), ['expanded', B], 'set aside: the next that waits here');
@@ -75,8 +75,38 @@ test('when the approval takes the input\'s place, and when it is a strip (S3–S
   assert.deepEqual(st({ asked: C }), ['expanded', A], 'asked for one not listed: as if not asked');
   const held = { kind: 'changeset', id: C, title: 'c' };
   assert.deepEqual(st({ held, busy: true, overlay: true }), ['expanded', C], 'a decision under way stays until it says it is done (its results, D281)');
-  assert.deepEqual(footState({ items: [] }), { state: 'none', item: null, index: -1 }, 'nothing waits here: no foot');
+  assert.deepEqual(footState({ items: [] }), { state: 'none', item: null, index: -1, hold: false }, 'nothing waits here: no foot');
   assert.equal(footState({ items, aside: new Set([A]) }).index, 1);
+});
+
+test('while the agent\'s turn runs the approval is shown, held — the page\'s busy only ever delays (D381)', () => {
+  const items = [{ kind: 'request', id: A, title: 'a' }, { kind: 'changeset', id: B, title: 'b' }];
+  const at = (o) => { const r = footState({ items, ...o }); return [r.state, r.item && r.item.id, r.hold]; };
+  assert.deepEqual(at({ busy: true }), ['expanded', A, true], 'filed while the turn runs: the approval itself, held');
+  assert.deepEqual(at({ busy: false }), ['expanded', A, false], 'the turn ended: the same approval, alive');
+  assert.deepEqual(at({ busy: true, draft: true }), ['strip', A, true], 'over a draft: a strip, as at a turn\'s end (S5)');
+  assert.deepEqual(at({ busy: true, aside: new Set([A, B]) }), ['strip', A, true], 'set aside: a strip, as at a turn\'s end');
+  assert.deepEqual(at({ busy: true, overlay: true }), ['strip', A, true], 'under an overlay: a strip');
+  assert.deepEqual(at({ busy: true, asked: B, draft: true }), ['expanded', B, true], 'the person asked (Review, the marker): shown — and still held while the turn runs');
+  assert.deepEqual(at({ busy: true, aside: new Set([A]) }), ['expanded', B, true], 'the next that waits, held the same way');
+  const decided = { kind: 'request', id: A, title: 'a' };
+  assert.deepEqual(at({ busy: true, held: decided }), ['expanded', A, false], 'a decision already under way is never held back: its results show');
+  // nothing the page says enables anything: hold is only ever "wait", whatever busy is
+  for (const busy of [true, false, 1, 'yes', null, undefined]) {
+    const r = footState({ items, busy });
+    assert.equal(r.hold, !!busy, `busy ${JSON.stringify(busy)}`);
+    assert.equal(r.item.id, A, 'the same item: busy never changes which one is shown');
+  }
+});
+
+test('the hold\'s words: one line why and when, one smaller, plain, true of every kind (D381)', () => {
+  assert.equal(HOLD.line, 'Available when your agent finishes its turn');
+  assert.equal(HOLD.sub, 'Until then your agent can still change or withdraw it.');
+  assert.equal(HOLD.row, 'Your agent can still change or withdraw this until it finishes its turn.');
+  for (const w of Object.values(HOLD)) {
+    assert.doesNotMatch(w, /[·↑↓]/, w);
+    assert.doesNotMatch(w, /\b(approve|allow|apply|plan|request|call)\b/i, `no kind's own verb: true of a plan, a call, several: ${w}`);
+  }
 });
 
 test('the foot\'s words: no "·", no arrow pointing anywhere', () => {
@@ -88,4 +118,8 @@ test('the foot\'s words: no "·", no arrow pointing anywhere', () => {
 test('the app\'s control beside its docked approval says the foot\'s words (D335: AgentBridge.insteadLabel)', () => {
   const swift = readFileSync(new URL('../native/ios/Packages/XbinCore/Sources/XbinCore/Client/AgentBridge.swift', import.meta.url), 'utf8');
   assert.ok(swift.includes(`public static let insteadLabel = "${FOOT.tell}"`), 'the Swift label is FOOT.tell, character for character');
+  // the hold's sentences (D381): the app's docked approval and its Needs you rows say the web's, character for character
+  assert.ok(swift.includes(`public static let holdLine = "${HOLD.line}"`), 'AgentBridge.holdLine is HOLD.line');
+  assert.ok(swift.includes(`public static let holdSub = "${HOLD.sub}"`), 'AgentBridge.holdSub is HOLD.sub');
+  assert.ok(swift.includes(`public static let holdRow = "${HOLD.row}"`), 'AgentBridge.holdRow is HOLD.row');
 });

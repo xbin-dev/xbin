@@ -200,6 +200,39 @@ func TestWsScriptSleep(t *testing.T) {
 	}
 }
 
+// "$filed" in a step's arguments is what the script filed last — a
+// request's number, a change set's id — and "$filed<N>" the Nth: a turn that
+// files and then withdraws or replaces what it filed (earlyApproval, D381).
+func TestWsScriptFiled(t *testing.T) {
+	user := func(s string) turn { return turn{Role: "user", Text: s} }
+	tool := func(name, s string) turn { return turn{Role: "tool", Tool: name, Text: s} }
+	const cs = "0123456789abcdef01234567"
+	conv := []turn{user(`ws: request_withdraw {"request":"$filed"} ;; plan_propose {"title":"P"} ;; tile_call {"tile":"apps/x"} ;; plan_propose {"title":"Q","replaces":"$filed1"} ;; request_withdraw {"request":"$filed"} ;; x {"a":"$filed9","b":"$filedx","c":1}`)}
+	if p := script(conv, ""); len(p.Calls) != 1 || p.Calls[0].Args["request"] != "$filed" {
+		t.Fatalf("nothing filed yet: it stays as it is: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("request_withdraw", "error: no such request"))
+	conv = append(conv, turn{Role: "assistant"}, tool("plan_propose", "Change set "+cs+` — "P": proposed.`+"\n1. [tile.create] Create the tile"))
+	conv = append(conv, turn{Role: "assistant"}, tool("tile_call", "Pending — request 7 (PUT /note on apps/x) waits for your person's decision in xbin."))
+	p := script(conv, "")
+	if len(p.Calls) != 1 || p.Calls[0].Name != "plan_propose" || p.Calls[0].Args["replaces"] != cs || p.Calls[0].Args["title"] != "Q" {
+		t.Fatalf("$filed1: the change set filed first: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("plan_propose", "Change set fedcba9876543210fedcba98 — \"Q\": proposed."))
+	if p = script(conv, ""); len(p.Calls) != 1 || p.Calls[0].Args["request"] != "fedcba9876543210fedcba98" {
+		t.Fatalf("$filed: the newest: %+v", p)
+	}
+	conv = append(conv, turn{Role: "assistant"}, tool("request_withdraw", "Withdrawn."))
+	if p = script(conv, ""); len(p.Calls) != 1 || p.Calls[0].Args["a"] != "$filed9" || p.Calls[0].Args["b"] != "$filedx" || p.Calls[0].Args["c"] != float64(1) {
+		t.Fatalf("what names nothing filed stays: %+v", p)
+	}
+	// the request's number, not the change set, when the newest is a request
+	two := []turn{user(`ws: tile_call {} ;; request_withdraw {"request":"$filed"}`), {Role: "assistant"}, tool("tile_call", "Pending — request 12 (x) waits.")}
+	if p = script(two, ""); len(p.Calls) != 1 || p.Calls[0].Args["request"] != "12" {
+		t.Fatalf("a request's number: %+v", p)
+	}
+}
+
 // Calls joined by " ++ " are one step, made in one request (several
 // approvals waiting at once, D372's real-model rehearsal); a "~part" name is
 // the offered tool holding part; escaped separators inside an argument stay

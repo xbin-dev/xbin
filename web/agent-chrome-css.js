@@ -63,6 +63,8 @@ export const chromeCss = css`
     text-transform: uppercase; color: var(--bx-muted, #A3A6B6); margin-bottom: 2px; }
   .quote .qt { white-space: pre-wrap; overflow-wrap: anywhere; font-style: italic; }
   .banner { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028); }
+  /* an approval held while the agent's turn that filed it runs (D381): why and when, then smaller that it may still change — neutral, no mark of its own */
+  .banner.held { align-items: center; } .banner.held .hl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .banner.warn { border-color: var(--bx-warn, #F2994A); background: var(--bx-warn-bg, #382F2C); }
   .banner.bad { border-color: var(--bx-danger, #FF7A7A); background: var(--bx-danger-bg, #3A2B32); }
   .banner bx-icon { flex: none; margin-top: 1px; }

@@ -85,9 +85,10 @@ export function failureMarkView(m) {
 const marker = (act, label, open, off, data = 'approval') => html`<button class="link wsc-marker" ?disabled=${off}
   data-marker=${data} title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${icon('shield')}<span>${label}</span></button>`;
 // what waits, said quietly where the turn that filed it ends (D302), and one button that asks xbin to show it — where
-// the input is, or in its sheet; never an Allow of its own
-const waitingLine = (act, open, off) => html`<span class="wsc-name wsc-waiting">${icon('shield')}<b>${W.marker}</b></span>
-  <button class="link wsc-marker" ?disabled=${off} data-marker="approval" title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${W.markerShow}</button>`;
+// the input is, or in its sheet; never an Allow of its own. While the turn that filed it runs (busy) the words alone:
+// xbin's chrome already shows it in the foot, held until the turn ends (D381) — a button would only point at it
+const waitingLine = (act, open, off, busy = false) => html`<span class="wsc-name wsc-waiting">${icon('shield')}<b>${W.marker}</b></span>
+  ${busy ? nothing : html`<button class="link wsc-marker" ?disabled=${off} data-marker="approval" title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${W.markerShow}</button>`}`;
 const parts = (list) => (list && list.length ? html`<span class="wsc-parts">${list.map((p) => html`<span>${p}</span>`)}</span>` : nothing);
 
 function requestView(q, act, k = 'ws:req:' + q.id) {
@@ -98,7 +99,7 @@ function requestView(q, act, k = 'ws:req:' + q.id) {
   const off = act.offline && btn === W.review;
   if (btn === W.review) { // waiting: the quiet marker line, the what, when — the call is xbin's (D250, D302)
     return html`<div class="wsc wsc-req wsc-waits" data-req=${q.id} data-ref=${q.ref || ''} data-state=${q.state || ''} data-kind=${w.kind}>
-      <div class="wsc-row">${waitingLine(act, () => act.review(q), off)}</div>
+      <div class="wsc-row">${waitingLine(act, () => act.review(q), off, !!q.busy)}</div>
       ${w.parts.length ? html`<div class="wsc-row">${parts(w.parts)}</div>` : nothing}
       <div class="wsc-what"><span class="wsc-quote" title="the agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` — <b>${w.tile}</b>` : nothing}</div></div>`;
   }
@@ -164,7 +165,7 @@ function briefView(blk, act) {
         <button ?disabled=${bag.busy} @click=${() => { bag.editing = false; bag.vals = null; act.repaint(); }}>Cancel</button>`
         : w.button ? html`<button class="primary wsc-start" ?disabled=${bag.busy || w.none || (act.offline && w.button !== W.start)} @click=${start}
           title=${w.button === W.start ? 'your preference lets tile agents start without asking: this click starts it' : 'xbin shows the start exactly as it will be sent, and asks you'}>${icon(w.button === W.start ? 'play' : 'shield')}${w.button}</button>` : nothing}
-      ${w.waiting && !editing ? waitingLine(act, () => act.review(w.request), act.offline) : nothing}
+      ${w.waiting && !editing ? waitingLine(act, () => act.review(w.request), act.offline, !!b.busy) : nothing}
       ${w.retry && !editing ? marker(act, W.retryMarker, () => act.openNeeds(), act.offline, 'retry') : nothing}
       ${w.waiting && !editing ? parts(w.parts) : nothing}
     </div>

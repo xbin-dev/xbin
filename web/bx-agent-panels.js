@@ -10,6 +10,10 @@
  *                         plans and admin changes, a start that failed to
  *                         open (Try again), tile agent sessions that wait —
  *                         and Review all when more than one opens a review.
+ *                         `held`: the ids the dock's foot holds while the
+ *                         agent's turn runs (D381) — their rows say the
+ *                         agent may still change them, and stay live: the
+ *                         tray is the way to them whatever the page says.
  *                         A follow-up (a message, a continue) is allowed on
  *                         its row (D251): its chips, its first lines and
  *                         Show all, Send and Deny beside Review… — and so
@@ -56,6 +60,7 @@ import '/vendor/bx-agent-permits.js';
 import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, DID_NOTE, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
 import { batch, batchTitle, rowText, rowSeen, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
 import { rows as needRows } from '/vendor/agent-row-words.js';
+import { HOLD } from '/vendor/agent-foot-words.js';
 import { IDLE, idleChoice, idlePatch, NUDGE, nudgeOn, nudgePatch, SCREENS, screensOn, screensPatch } from '/vendor/agent-prefs.js';
 
 // an element that draws the store: it subscribes while it is in the page
@@ -70,7 +75,8 @@ class StoreView extends LitElement {
 }
 
 export class BxAgentNeeds extends StoreView {
-  static properties = { _err: { state: true }, _busy: { state: true }, _all: { state: true }, _stop: { state: true }, _rowErr: { state: true }, _ticked: { state: true },
+  static properties = { held: { attribute: false }, // ids of the conversation on screen filed while its turn runs (D381): their rows say so, and stay live
+    _err: { state: true }, _busy: { state: true }, _all: { state: true }, _stop: { state: true }, _rowErr: { state: true }, _ticked: { state: true },
     _notes: { state: true }, // _notes: the rows whose "Ask for changes…" is open, id → the words so far (D269)
     _sel: { state: true }, _done: { state: true } }; // _sel: the rows selected, id → what each was selected for (pickSig); _done: a group decision's outcome, as parts
   static styles = [chromeCss, css`:host { display: block; background: var(--bx-panel-2, #262730); border-bottom: 1px solid var(--bx-border-strong, #666A7E);
@@ -419,6 +425,7 @@ export class BxAgentNeeds extends StoreView {
           ${(r.allow ? r.allow.chips : r.chips).length ? html`<span class="chips" data-chips>${(r.allow ? r.allow.chips : r.chips).map((c) => html`<span class="chip">${shown(c)}</span>`)}${signinName(r.signInId)}</span>` : nothing}
           ${this._shows(r)}
           ${r.hold ? html`<span class="small" data-row-hold>${r.hold}</span>` : nothing}
+          ${this.held && this.held.has(r.id) ? html`<span class="small muted" data-row-held>${HOLD.row}</span>` : nothing}
           ${r.parts.length ? html`<span class="parts small muted" data-parts>${r.parts.map((p) => html`<span>${p}</span>`)}</span>` : nothing}
           ${this._rowErr && this._rowErr.id === r.id ? html`<span class="small err" role="alert" data-row-error>${this._rowErr.text}</span>` : nothing}
           ${this._notes.has(r.id) && this._asks(r) ? noteBox({ id: `note-${r.id}`, text: this._notes.get(r.id), busy: this._busy === r.id, label: r.kind === 'changeset' ? NOTE.reject : NOTE.deny,
