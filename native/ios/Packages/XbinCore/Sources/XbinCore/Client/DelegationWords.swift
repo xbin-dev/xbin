@@ -667,6 +667,9 @@ public enum DelegationWords {
     public static func settled(_ r: DelegateRequest, zone: TimeZone = .current) -> String {
         let at = r.decided.map { " · \(clock($0, zone: zone))" } ?? ""
         switch r.state {
+        case .approved where r.under.hasPrefix("approval:"):
+            // swept by a standing approval while it waited (D372), the words the web and the docs say
+            return "Allowed by your standing approval" + (r.decided.map { ", \(clock($0, zone: zone))" } ?? "")
         case .approved: return "Allowed\(r.grant == "once" || r.grant.isEmpty ? " once" : "") by you\(at)"
         case .used: return "Allowed by you, and used\(at)"
         case .denied: return "Denied by you\(r.note.isEmpty ? "" : ", with a note for your agent")\(at)" // (D269: the words are theirs, not repeated)
@@ -1054,6 +1057,7 @@ public enum DelegationWords {
     /// changes rejected, a plan's lines asked of the admins and taken back.
     public static let decisionWords: [String: String] = [
         "approved": "You allowed a request", "denied": "You denied a request", "approval": "You gave your agent a standing approval",
+        "covered": "Your standing approval allowed a request that was waiting", "voided": "Taking an approval back cancelled a request it had allowed",
         "retry": "You tried a start again", "rejected": "You rejected proposed changes", "ask": "You asked an admin to apply lines of your plan",
         "retract": "You took back what you asked of the admins",
     ]
