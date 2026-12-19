@@ -192,6 +192,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   still running on a busy machine (it waits for the killed command's end);
   cancelling a task right after creating it cancels its conversation instead
   of leaving it idle.
+- agent template: a coding agent's subagent call whose parent card is
+  further back is marked ↳ as soon as it shows, not only once it has
+  finished (the card was drawn unmarked, then shifted when its result
+  arrived).
 - agent template: the scope panel keeps the keyboard focus where you put it;
   a background redraw no longer pulls it back to the row you last clicked,
   so Space ticks the row you see.
