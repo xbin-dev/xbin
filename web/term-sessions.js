@@ -210,8 +210,10 @@ const WAIT = {}; // pairFor: more than one session and spawning tab of a kind to
 // a tab's id is a listing's guess its element has not confirmed (an id-less tab's `guess` is left from before)
 const isGuess = (t) => !!(t.id && t.guess);
 const withoutGuess = (t) => { if (!('guess' in t)) return t; const { guess, ...rest } = t; return rest; };
-// guessed(s, t, as) → spawning tab t (as it was: `as`) shown as row s's
-const guessed = (s, t, as) => ({ ...t, id: s.id, name: s.name || t.name || '', label: s.label || t.label || '', status: s.status || t.status || '', scopes: s.scopes ?? t.scopes ?? null, guess: as });
+// guessed(s, t, as) → spawning tab t (as it was: `as`) shown as row s's — with its home (D255): a claim that confirms the
+// guess brings no listing after it, so the status bar's home is the row's from here (without it, never said)
+const guessed = (s, t, as) => ({ ...t, id: s.id, name: s.name || t.name || '', label: s.label || t.label || '', status: s.status || t.status || '', scopes: s.scopes ?? t.scopes ?? null,
+  ...(s.home ? { home: s.home } : {}), guess: as });
 
 // claimTab(tabs, key, id, fields) → the tabs once the element on tab `key`
 // said its session is `id` (bx-terminal's session frame, bx-agent's start,
