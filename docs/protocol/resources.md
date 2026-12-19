@@ -38,7 +38,13 @@ POST   /vault-unseal              admin. body {passphrase} — unseal (or init
 POST   /vault-seal                admin. drop the key from memory; the
                                    sessions on encrypted homes end first
                                    → {sealed, endedSessions?, homesError?,
-                                   homesStuck?} (protocol/homes.md)
+                                   homesStuck?, resourcesError?}
+                                   (protocol/homes.md). Every resource's
+                                   decrypted view ends: one still in use
+                                   is detached and its gocryptfs ended;
+                                   resourcesError names one that could
+                                   not be (resources.md, Encryption at
+                                   rest)
 GET    /vault/<component>          backend/terminal self, or admin. {keys:
                                    […]} — list keys (admin
                                    may list any vault)

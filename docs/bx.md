@@ -420,8 +420,9 @@ bx vault status|unseal|seal|rekey      encryption-at-rest barrier; seal also
                                        ends the sessions on encrypted homes
                                        (waits up to 5 min; the vault is
                                        sealed first either way) and fails
-                                       when a home's hold could not be ended
-                                       (docs/isolation.md)
+                                       when a home's hold, or a resource's
+                                       decrypted view, could not be ended
+                                       (docs/isolation.md, docs/resources.md)
 bx vault ls|set|rm <component> [key] [value]
                                        write-only management — values are
                                        readable only by the tile's backend

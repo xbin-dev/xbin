@@ -354,20 +354,24 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 var errUnmountedMeanwhile = errors.New("the resource views were unmounted meanwhile (the vault was sealed or xbind is stopping)")
 
 // record notes k's mount, made under its lock, unless an UnmountAll or a
-// Close ran since epoch: then it takes the mount down instead.
+// Close ran since epoch: then it ends the view instead (endView) — and
+// notes one that stays mounted all the same, so the next UnmountAll or
+// Close ends it rather than nothing knowing of it.
 func (m *Manager) record(k, mount string, singleTenant bool, epoch uint64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var err error
 	if m.epoch != epoch {
-		if isMounted(mount) && fusermountU(mount, false) == nil {
-			_, _ = removeMountpoint(mount)
+		if err = endView(m.cipherOf(k), mount); err == nil {
+			return errUnmountedMeanwhile
 		}
-		return errUnmountedMeanwhile
+		err = fmt.Errorf("%w, and this one stays mounted: %v", errUnmountedMeanwhile, err)
+		slog.Error("resource encryption: a view mounted as the vault was sealed stays mounted", "mount", mount, "err", err)
 	}
 	m.used[k] = time.Now() // every Ensure is a use: the idle clock restarts
 	m.mounts[k] = mount
 	m.modes[k] = singleTenant
-	return nil
+	return err
 }
 
 // forget drops k from the maps (its view is unmounted).
@@ -539,6 +543,16 @@ func removeMountpoint(mount string) (bool, error) {
 // (-xbin-stop-fd); then kills it. One that outlives all that is an error,
 // and nothing mounts. It returns once none runs.
 func endStale(cipher, mount string) error {
+	if err := endDaemons(cipher, mount); err != nil {
+		return fmt.Errorf("%w: refusing to start a second one on the same ciphertext", err)
+	}
+	return nil
+}
+
+// endDaemons is endStale's work, also a seal's once it has detached a view
+// in use (endView): every gocryptfs serving cipher ended, the mountpoint
+// removed first.
+func endDaemons(cipher, mount string) error {
 	ds := daemonsOn(cipher)
 	if len(ds) == 0 {
 		return nil
@@ -549,7 +563,7 @@ func endStale(cipher, mount string) error {
 		if removed && d.wait(daemonExitGrace) {
 			continue
 		}
-		slog.Warn("resource encryption: ending a gocryptfs that still serves a view's ciphertext before mounting it again", "pid", d.pid, "cipher", cipher)
+		slog.Warn("resource encryption: ending a gocryptfs that still serves a view's ciphertext", "pid", d.pid, "cipher", cipher)
 		if !d.ignores(syscall.SIGTERM) {
 			d.signal(syscall.SIGTERM)
 			if d.wait(daemonStopGrace) {
@@ -558,10 +572,44 @@ func endStale(cipher, mount string) error {
 		}
 		d.signal(syscall.SIGKILL)
 		if !d.wait(daemonStopGrace) {
-			return fmt.Errorf("an earlier gocryptfs (pid %d) still serves %s and doesn't exit: refusing to start a second one on the same ciphertext", d.pid, cipher)
+			return fmt.Errorf("a gocryptfs (pid %d) still serves %s and doesn't exit", d.pid, cipher)
 		}
 	}
 	return nil
+}
+
+// endView ends xbind's decrypted view of cipher (absolute) at mount, for
+// a seal (UnmountAll) or an Ensure a seal overtook (record); nil means no
+// view is mounted there and no gocryptfs serves it. A view something
+// still has open — a file of it, a process's directory in it — refuses
+// the plain unmount: it is detached (a lazy unmount: no path reaches it
+// from then on), and its gocryptfs, which would go on serving what the
+// holder has open — decrypted, the volume key in its memory — until the
+// last of it closes, is ended (endDaemons). A view that stays mounted, or
+// a gocryptfs that outlives all that, is an error. A directory nothing is
+// mounted on stays as it is.
+func endView(cipher, mount string) error {
+	if !isMounted(mount) {
+		return nil
+	}
+	err := fusermountU(mount, false)
+	if err == nil {
+		_, _ = removeMountpoint(mount)
+		return nil
+	}
+	if lerr := fusermountU(mount, true); lerr != nil && isMounted(mount) {
+		return fmt.Errorf("%s stays mounted: %v; lazily: %v", mount, err, lerr)
+	}
+	slog.Warn("resource encryption: a view in use was detached and its gocryptfs is ended: nothing reads it decrypted any more", "mount", mount, "err", err)
+	err = endDaemons(cipher, mount)
+	_, _ = removeMountpoint(mount) // where no gocryptfs was left to end, endDaemons removed nothing
+	return err
+}
+
+// cipherOf is the absolute ciphertext directory of volume k (mkey).
+func (m *Manager) cipherOf(k string) string {
+	scopeKey, name, _ := strings.Cut(k, "\x00")
+	return absPath(m.CipherDir(scopeKey, name))
 }
 
 // absPath is p made absolute (p itself when that fails).
@@ -698,22 +746,30 @@ func (m *Manager) Mounts() []Mount {
 	return out
 }
 
-// UnmountAll unmounts every mount this Manager holds (seal / shutdown), and
-// removes their mountpoints, so no copy of one in a sandbox's namespace
-// keeps a gocryptfs — and its key — running (removeMountpoint). An Ensure
-// under way meanwhile takes its own mount down (record).
-func (m *Manager) UnmountAll() {
+// UnmountAll ends every view this Manager holds (a seal), and removes
+// their mountpoints, so no copy of one in a sandbox's namespace keeps a
+// gocryptfs — and its key — running (removeMountpoint). A view in use is
+// detached and its gocryptfs ended (endView): once this returns nil, no
+// view is mounted and none is served. One that still is stays this
+// Manager's, for the next UnmountAll or Close to end, and the error names
+// it — never forgotten while it is mounted (a seal on a busy machine
+// once left one mounted, decrypted, that nothing knew of any more). An
+// Ensure under way meanwhile takes its own mount down (record).
+func (m *Manager) UnmountAll() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.epoch++
+	var errs []error
 	for k, mount := range m.mounts {
-		if isMounted(mount) && fusermountU(mount, false) == nil {
-			_, _ = removeMountpoint(mount)
+		if err := endView(m.cipherOf(k), mount); err != nil {
+			errs = append(errs, err)
+			continue
 		}
 		delete(m.mounts, k)
 		delete(m.modes, k)
 		delete(m.used, k)
 	}
+	return errors.Join(errs...)
 }
 
 // Close unmounts every decrypted view as xbind shuts down, so nothing of a
@@ -721,7 +777,8 @@ func (m *Manager) UnmountAll() {
 // xbind is gone: the ciphertext stays, and the next boot mounts again. A
 // view something still holds (a terminal's bind, say) goes lazily:
 // detached now, its FUSE server gone with its last user. Its mountpoint
-// goes too, with every sandbox's copy of the mount (removeMountpoint).
+// goes too, with every sandbox's copy of the mount (removeMountpoint). One
+// that even so stays mounted is logged as an error.
 func (m *Manager) Close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -729,8 +786,10 @@ func (m *Manager) Close() {
 	m.epoch++
 	for k, mount := range m.mounts {
 		if isMounted(mount) {
-			if fusermountU(mount, false) != nil {
-				_ = fusermountU(mount, true)
+			if err := fusermountU(mount, false); err != nil {
+				if lerr := fusermountU(mount, true); lerr != nil && isMounted(mount) {
+					slog.Error("resource encryption: a decrypted view stays mounted as xbind stops", "mount", mount, "err", err, "lazily", lerr)
+				}
 			}
 			_, _ = removeMountpoint(mount)
 		}

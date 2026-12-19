@@ -303,10 +303,12 @@ func nsVolume(dirKey string) (scope, dep string, ok bool) {
 // deployments addresses a file-backed volume; StopBackend stops every
 // deployment of it. The tile sandboxes with a resource mounted are stopped
 // too, and waited for, before the views go: a sandbox's bind would keep one
-// alive (tilesbx_hooks.go).
-func (b *Broker) SealResources() {
+// alive (tilesbx_hooks.go). A view still in use then is detached and its
+// gocryptfs ended (resenc.UnmountAll); one that would not end is the
+// error, logged here and answered by the seal (resourcesError).
+func (b *Broker) SealResources() error {
 	if b.resenc == nil {
-		return
+		return nil
 	}
 	b.sealSandboxes()
 	if b.StopBackend != nil {
@@ -317,7 +319,11 @@ func (b *Broker) SealResources() {
 			}
 		}
 	}
-	b.resenc.UnmountAll()
+	if err := b.resenc.UnmountAll(); err != nil {
+		slog.Error("vault seal: a resource's decrypted view could not be ended", "err", err)
+		return err
+	}
+	return nil
 }
 
 // componentUsesFileRes reports whether deployment dep of c addresses a

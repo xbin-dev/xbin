@@ -259,7 +259,7 @@ func TestPartitionBindsThroughHooks(t *testing.T) {
 	b := w.b
 	realPartitionIdentity()
 	b.resenc = resenc.New(b.Reg.Root, bin, func(label string) ([]byte, error) { return b.barrier.DeriveKey(label) })
-	t.Cleanup(b.resenc.UnmountAll)
+	t.Cleanup(func() { b.resenc.UnmountAll() })
 	if err := b.UnsealOrInit("binds-pass"); err != nil {
 		t.Fatal(err)
 	}

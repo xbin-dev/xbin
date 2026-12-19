@@ -393,7 +393,12 @@ func (b *Broker) apiVaultSeal(w http.ResponseWriter, r *http.Request) {
 			out["homesStuck"] = stuck
 		}
 	}
-	b.SealResources() // stop stateful components + unmount encrypted resources
+	// stop stateful components + unmount encrypted resources: a view that
+	// would not end is said, as a home's hold is — it may still serve its
+	// decrypted data, its key in its gocryptfs's memory
+	if err := b.SealResources(); err != nil {
+		out["resourcesError"] = err.Error()
+	}
 	server.WriteJSON(w, http.StatusOK, out)
 }
 
