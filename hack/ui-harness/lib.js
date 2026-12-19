@@ -209,16 +209,18 @@ async function closeCtx(ctx, page) {
 }
 
 // unroutedAll(target): a page's or a context's routes (a context's pages'
-// too) removed once the handlers under way have finished — before it
-// closes. A page asks again for what a route of the pass forwards
-// (route.fetch) when it likes — a listing a change of the workspace sent it
-// for — and a handler still out at the close rejected at the browser's
-// close, uncaught, after every check passed (tileIcons: "route.fetch:
-// Target page, context or browser has been closed … while running route
-// callback").
+// too) taken off before it closes, the handlers under way let go: what
+// they still do is for a page that is going, and its errors are dropped. A
+// page asks again for what a route of the pass forwards (route.fetch) when
+// it likes — a listing a change of the workspace sent it for — and a
+// handler still out at the close rejected at the browser's close,
+// uncaught, after every check passed (tileIcons: "route.fetch: Target
+// page, context or browser has been closed … while running route
+// callback"). (Not behavior 'wait': a handler under way never settled
+// once, importSource's on a loaded machine, and the close waited forever.)
 async function unroutedAll(target) {
-  for (const p of typeof target.pages === 'function' ? target.pages() : []) await p.unrouteAll({ behavior: 'wait' });
-  await target.unrouteAll({ behavior: 'wait' });
+  for (const p of typeof target.pages === 'function' ? target.pages() : []) await p.unrouteAll({ behavior: 'ignoreErrors' });
+  await target.unrouteAll({ behavior: 'ignoreErrors' });
 }
 
 // checker(name): PASS/FAIL lines to out/<name>.txt; done() throws when any failed.

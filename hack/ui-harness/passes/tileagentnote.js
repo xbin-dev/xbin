@@ -310,7 +310,7 @@ async function tileAgentNote(browser) {
     await sh(page, (t, a) => t.setScreenMode(a.id, a.mode), { id: screen, mode: before.mode });
   } finally {
     release();
-    await page.unrouteAll({ behavior: 'wait' }).catch(() => { }); // (a listing out through the route: finished first)
+    await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => { }); // (a listing still out through the route is let go: lib unroutedAll)
     for (const s of (await api.get(`/term/sessions?cwd=${enc(TILE)}`)) || []) await api.del(`/term/sessions/${enc(s.id)}`);
     await sh(page, (t, b) => { t.setGeom(() => b.tiles); t.setGridScale(b.scale); return t.flushSave(); }, before).catch(() => { });
     await closeCtx(ctx, page);
