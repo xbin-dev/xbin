@@ -654,7 +654,7 @@ func (e *Engine) spawnHarness(ctx context.Context, run *Run, cfg Config, hs *har
 		return nil, err
 	}
 	tg := harnessTarget(u)
-	tg.Guard, tg.Dropped = s.guard, s.dropped
+	tg.Guard, tg.Dropped, tg.Kills = s.guard, s.dropped, e.pipeKill
 	pipe, err := startHarnessPipe(ctx, tg, hpSpawn{Run: run.ID, Root: rootOf(run), Gen: gen, Provider: prov.ID,
 		Argv: prov.Argv, Cwd: cwd, Env: env})
 	env = nil
@@ -852,7 +852,7 @@ func (e *Engine) dropExec(ctx context.Context, run *Run, cfg Config, hs *harness
 		logf("run #%d: stopping its coding agent (exec %s): %v", run.ID, hs.ExecID, err)
 		return
 	}
-	attachHarnessPipe(ctx, hpTarget{Conn: conn, ID: id}, hs.ExecID, hs.ReadOff, hs.ErrOff).Kill()
+	attachHarnessPipe(ctx, hpTarget{Conn: conn, ID: id, Kills: e.pipeKill}, hs.ExecID, hs.ReadOff, hs.ErrOff).Kill()
 }
 
 // --- attach: taking over a running adapter ---------------------------------------
@@ -932,6 +932,17 @@ func (e *Engine) attachHarness(ctx context.Context, run *Run, cfg Config, hs *ha
 	answers := answersOf(hs.Answers, hs.Gen) // on their way when the predecessor let go: answered again below
 	device := hs.State == hsLogin && loginDevice(hs.Login)
 	st.Elicitations = knownQuestions(st.Elicitations, p, hs.Queue, answers, device)
+	if device {
+		// the device code shown: its URL question restored unanswered, to
+		// be accepted again below — the snapshot's "accepted" is the
+		// predecessor's client taking it, not the adapter hearing it (the
+		// reply may have been on the wire when the handoff came)
+		for i := range st.Elicitations {
+			if st.Elicitations[i].Mode == "url" {
+				st.Elicitations[i].Accepted = false
+			}
+		}
+	}
 	var rules []acp.Rule
 	if json.Unmarshal([]byte(hs.Rules), &rules) == nil {
 		s.perms.SetRules(rules)
@@ -940,7 +951,7 @@ func (e *Engine) attachHarness(ctx context.Context, run *Run, cfg Config, hs *ha
 		_ = json.Unmarshal([]byte(hs.Draft), &s.draft)
 	}
 	tg := harnessTarget(u)
-	tg.Guard, tg.Dropped = s.guard, s.dropped
+	tg.Guard, tg.Dropped, tg.Kills = s.guard, s.dropped, e.pipeKill
 	s.pipe = attachHarnessPipe(ctx, tg, hs.ExecID, hs.ReadOff, hs.ErrOff)
 	if !e.adopt(s) {
 		s.pipe.Detach()
@@ -965,20 +976,19 @@ func (e *Engine) attachHarness(ctx context.Context, run *Run, cfg Config, hs *ha
 	}
 	if device {
 		// the device code shown: the adapter's URL question, accepted by
-		// the predecessor as it showed it (its accept perhaps lost with the
-		// handoff: accepted again — the adapter ignores a second answer).
-		// Its elicitation/complete wakes the run (onURLComplete). None
-		// restored: a code nobody here waits on is taken away — the person
-		// signs in again, or Retries.
+		// the predecessor as it showed it — accepted again, always: its
+		// accept may have been lost with the handoff (the adapter starts
+		// the sign-in only once it has it), and the adapter ignores a
+		// second answer. Its elicitation/complete wakes the run
+		// (onURLComplete). None restored: a code nobody here waits on is
+		// taken away — the person signs in again, or Retries.
 		urls := 0
 		for _, q := range st.Elicitations {
 			if q.Mode != "url" {
 				continue
 			}
 			urls++
-			if !q.Accepted {
-				go func(eid string) { _ = s.c.RespondElicitation(eid, "accept", nil, "agtt") }(q.EID)
-			}
+			go func(eid string) { _ = s.c.RespondElicitation(eid, "accept", nil, "agtt") }(q.EID)
 		}
 		if urls == 0 {
 			_ = s.commit(nil, func(t *DB, cur *harnessSession) error { return s.setDeviceTx(t, cur, nil) })

@@ -64,7 +64,10 @@ func TestTileACPTurn(t *testing.T) {
 	if usage == nil || usage["used"].(float64) < 500 || usage["size"].(float64) != 128000 {
 		t.Fatalf("usage %v", usage)
 	}
-	h.waitEvent(end, 10*time.Second, "the session's title", func(e acp.Event, d map[string]any) bool {
+	// named by the titler the turn's end starts: before the prompt's
+	// answer or after it, whichever is first (the answer waits for that
+	// end's follow-up hooks, the titler's start among them)
+	h.waitEvent(from, 10*time.Second, "the session's title", func(e acp.Event, d map[string]any) bool {
 		return e.Type == acp.EvStatus && d["title"] == "A test conversation"
 	})
 	turns := f.calls("turn")
@@ -144,6 +147,70 @@ func TestTileACPPromptBeforeTurn(t *testing.T) {
 	stop, from, end := h.prompt("hello")
 	if got := h.text(from, end, false); stop != "end_turn" || got != "back" {
 		t.Fatalf("the prompt ended %q with %q said in it (%d reads); events:\n%s", stop, got, reads, dumpEvents(h.events()[from:]))
+	}
+}
+
+// TestTileACPTurnEndAfterItsWords: a turn that ends in words its end
+// commits with the status — an error's "**The turn stopped.** …", the step
+// cap's note card — answers its prompt only after those went out, also
+// when the follower (runTurn) reads the resting run before the commit's
+// follow-up hooks published them: here the step's publication is held, and
+// the follower kicked, until the client has the turn's end or the follower
+// waits for the hooks. Before, the prompt was answered first: the words
+// came after the turn's end, outside it (TestTileACPOverflow's second
+// prompt and TestTileACPStepCap's card, under load).
+func TestTileACPTurnEndAfterItsWords(t *testing.T) {
+	for _, c := range []struct {
+		name, kind, word, stop string
+		reply                  func(r *tileReq) tileReply
+		said                   func(h *tileHarness, from, end int) bool
+	}{
+		{"error", "error", "prompt is too long", "end_turn", func(r *tileReq) tileReply {
+			return tileReply{Status: 400, Body: `{"error":{"message":"prompt is too long: 300000 tokens > 200000 maximum"}}`}
+		}, func(h *tileHarness, from, end int) bool {
+			got := h.text(from, end, false)
+			return strings.Contains(got, "The turn stopped.") && strings.Contains(got, "prompt is too long")
+		}},
+		{"cap", "note", "maxTurnSteps", "max_turn_requests", func(r *tileReq) tileReply {
+			return tileReply{Calls: []tileFakeCall{fcall("", "memory_get", map[string]any{"key": "x", "summary": "Look"})}}
+		}, func(h *tileHarness, from, end int) bool {
+			for _, c := range h.ofType(from, end, acp.EvToolCall) {
+				if strings.Contains(c["title"].(string), "maxTurnSteps") {
+					return true
+				}
+			}
+			return false
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tileTest(t)
+			f := newTileFakeModel(t, c.reply)
+			var h *tileHarness
+			var held atomic.Bool
+			tileOpened = func(ss *tileSession) {
+				tap := ss.eng.hub.tap
+				ss.eng.hub.tap = func(ev *Event) {
+					if st, ok := ev.Data.(*Step); ok && ev.Type == evStep && st.Kind == c.kind && strings.Contains(st.Detail, c.word) && held.CompareAndSwap(false, true) {
+						ss.kickTurn() // the follower reads the run now: resting, these words not out yet
+						deadline := time.Now().Add(20 * time.Second)
+						for h.c.Status() != acp.StatusIdle && !ss.db.statusSettling(ss.root) && time.Now().Before(deadline) {
+							time.Sleep(time.Millisecond)
+						}
+					}
+					tap(ev)
+				}
+			}
+			t.Cleanup(func() { tileOpened = nil })
+			var err error
+			h, err = startTile(t, tileTestEnv(t, f), t.TempDir(), tileStart{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			stop, from, end := h.prompt("go")
+			if stop != c.stop || !held.Load() || !c.said(h, from, end) {
+				t.Fatalf("the prompt ended %q (held %v) without its words; events:\n%s", stop, held.Load(), dumpEvents(h.events()[from:]))
+			}
+		})
 	}
 }
 

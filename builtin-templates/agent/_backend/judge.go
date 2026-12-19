@@ -120,18 +120,33 @@ func (e *Engine) judgeTurn(t *DB, run *Run, why string) {
 	t.AfterCommit(func() { e.maybeJudge(run.ID) })
 }
 
+// maybeJudge judges run runID's turn in the background — counted in e.bg,
+// as the titler is: Shutdown waits for it (bounded), so a verdict whose
+// model call answered just before the stop is stored (and the phone told)
+// before the process lets go, never after. Once closing, none starts: its
+// model call would be cancelled anyway — over, not stored (judgeDone).
 func (e *Engine) maybeJudge(runID int64) {
+	e.mu.Lock()
+	if e.closing {
+		e.mu.Unlock()
+		judgeDone(runID)
+		return
+	}
+	e.bg.Add(1) // before closing is set: Shutdown's wait sees it
+	e.mu.Unlock()
 	e.titleMu.Lock()
 	if e.judging == nil {
 		e.judging = map[int64]bool{}
 	}
 	if e.judging[runID] {
 		e.titleMu.Unlock()
+		e.bg.Done()
 		return
 	}
 	e.judging[runID] = true
 	e.titleMu.Unlock()
 	go func() {
+		defer e.bg.Done()
 		defer func() { e.titleMu.Lock(); delete(e.judging, runID); e.titleMu.Unlock(); judgeDone(runID) }()
 		e.judge(runID)
 	}()

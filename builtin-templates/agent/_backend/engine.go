@@ -68,6 +68,10 @@ type Engine struct {
 	// back. Once closing is set it sends nothing more, so the wait is one
 	// cron call's (cronCallTimeout) at most.
 	clearing sync.WaitGroup
+	// hkills: the kills of coding agents' commands under way (harness_pipe.go
+	// pipeKill), each from its Kill to its DELETE's answer: Shutdown waits
+	// for them (bounded), and once closing they delete at once.
+	hkills killCount
 
 	// replayRuns: runs whose provider refused the plain reasoning sent back
 	// (llm_effort.go); under replayMu
@@ -598,6 +602,7 @@ func (e *Engine) Shutdown(wait time.Duration) {
 	}
 	e.waitProjects(wait)
 	waitGroupFor(&e.bg, wait)
+	e.hkills.wait(wait) // a coding agent stopped just now: deleted before the exit, not left running (harness_pipe.go)
 	if s := traceStoreOf(e.db); s != nil {
 		s.flush(2 * time.Second) // the trace of the last calls (trace_store.go)
 	}

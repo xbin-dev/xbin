@@ -12,6 +12,43 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a coding agent signed in through the conversation stays
+  signed in. Now and then, on a busy machine, a word from the coding agent
+  from before the sign-in was read after it: the message that waited went
+  out and was answered, and the conversation then showed the coding agent
+  signed out again, asking for a sign-in it had (after v0.3.101).
+- agent template: a coding agent's turn judged "not finished" just as the
+  agent saves or restarts keeps its mark. The judgement ran on its own,
+  and the agent could exit while its verdict was still being stored: the
+  conversation's "not finished" mark and its push could be lost, or
+  written after the next process had started. The agent now waits (a few
+  seconds at most) for a judgement under way before it exits (after
+  v0.3.101).
+- agent template: xbin Agent in a tile says how a turn ended before it
+  ends it. A turn that stopped on an error ("The turn stopped. …") or at
+  the step cap (its note) could, now and then, answer its prompt first:
+  the Agent tab showed the turn over with those words missing, or after
+  it, outside the turn. They now always come before the `session/prompt`
+  answer; the conversation's name (`session_info_update`), given after
+  the first answer, may come either side of it (after v0.3.101).
+- agent template: a coding agent stopped just before the agent saves or
+  restarts is stopped for good. Its stop closes its input, signals it a
+  few seconds later and deletes it a few seconds after that; a restart
+  within those seconds cut the stop off, and a coding agent that had not
+  exited by itself — a turn that did not stop when asked, one stopped as
+  its conversation was deleted — went on running in its sandbox, unread,
+  with nothing left pointing at it. A stop under way now deletes it at
+  once when the agent stops, and the agent waits (a few seconds at most)
+  for that before it exits (after v0.3.101).
+- agent template: a coding agent's device-code sign-in survives a save or
+  restart of the agent that comes just after the code was shown. The
+  coding agent starts such a sign-in only once it hears that its page was
+  opened; that word could be lost with the restart, and the next process
+  did not say it again — the person entered the code, and the
+  conversation went on waiting for a sign-in that never completed, its
+  message held, until they signed in again or used Retry. The next process
+  now always says it again (the coding agent ignores a second one)
+  (after v0.3.101).
 - workspace agent: an approval xbin's dock has shown you live is never
   held again. When the agent's next turn began under load, its page
   could name the earlier plan as that turn's for an instant, and the

@@ -493,6 +493,10 @@ func (ss *tileSession) runTurn(ctx context.Context, cancelCh chan struct{}) stri
 		}
 		switch {
 		case resting(run.Status):
+			// read maybe between the commit that put it to rest and that
+			// commit's hooks: the turn's last words (its error, the cap's
+			// note) go out in those — before the prompt's answer, not after
+			ss.db.statusSettled(ss.root)
 			ss.mu.Lock()
 			if waiting || ss.queued() {
 				ss.mu.Unlock()

@@ -5381,11 +5381,13 @@ also as `_meta.terminal_output` and `_meta.terminal_exit.exit_code`. `plan`
 `{entries: [{content, priority: "medium", status}]}` from the todo tool (an
 item in progress shows its `activeForm`). `usage_update` `{used, size}`
 after each model call (`size` 0 while the window isn't known).
-`session_info_update {title}` once the conversation is named. A compaction,
+`session_info_update {title}` once the conversation is named (named after
+its first answer: before that prompt's answer or after it). A compaction,
 or a note of the engine's (a retry, the step cap), is a finished `tool_call`
 of kind `other`; a turn that stopped on an error says so in an
 `agent_message_chunk` ("The turn stopped. …") and ends `end_turn` — the
-session goes on.
+session goes on. What a turn says as it ends — those words, the step cap's
+note — comes before its `session/prompt` answer, never after it.
 
 **Stop reasons.** `end_turn`; `cancelled`; `max_turn_requests` (the step
 cap); `refusal` (the model's content filter); `max_tokens` (the model ran

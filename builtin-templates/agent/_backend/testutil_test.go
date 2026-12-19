@@ -112,6 +112,9 @@ func drainEngine(t *testing.T, e *Engine) {
 	case <-time.After(time.Until(deadline)):
 		t.Errorf("this test's engine's project work, titler or wake-job clearing still runs %v after its end", engineDrain)
 	}
+	if !e.hkills.wait(time.Until(deadline)) { // their DELETE would land on the next test's gateway
+		t.Errorf("a kill of this test's engine's coding agent still runs %v after its end", engineDrain)
+	}
 }
 
 // waitIdle is waitQuiet and the work a turn's end leaves running (the
