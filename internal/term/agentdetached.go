@@ -43,6 +43,11 @@ var detachedNow = time.Now
 // driver's before the agent's own turn notes it.
 var testDetachedEvent atomic.Pointer[func(agent.Event)]
 
+// testDetachedLook, in tests: called by each look at the agent's own turn
+// (quietDue) between what it saw (waits: a request waits on a person) and
+// what it notes; the func it returns (nil: none) runs once the look is done.
+var testDetachedLook atomic.Pointer[func(waits bool) func()]
+
 // beginDetached: the agent started a turn of its own with a steered message.
 func (s *Session) beginDetached(m *Manager) {
 	st := s.agent
@@ -71,18 +76,27 @@ func (st *agentState) waits() bool {
 }
 
 // quietDue is the deadline: the turn is over when the agent has been quiet
-// — a turn that waits on a person is not, however long that takes.
+// — a turn that waits on a person is not, however long that takes. The
+// look is made at the time read before it sees what waits (sdk/acp
+// DetachedTurn.Waiting): one that saw a request before an answer and notes
+// it after the answer moves nothing — it would otherwise start the quiet
+// time again past the answer, on a turn no longer waiting on anyone.
 func (s *Session) quietDue(m *Manager) {
 	st := s.agent
+	now := detachedNow()
 	waits := st.waits()
+	if h := testDetachedLook.Load(); h != nil {
+		if noted := (*h)(waits); noted != nil {
+			defer noted()
+		}
+	}
 	st.mu.Lock()
 	if !st.det.Running() {
 		st.mu.Unlock()
 		return
 	}
-	now := detachedNow()
 	if waits {
-		st.det.Event(now)
+		st.det.Waiting(now)
 	}
 	if !st.det.Over(now) { // an event came meanwhile, or it waits: look again later
 		s.armQuietLocked(m)

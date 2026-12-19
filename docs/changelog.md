@@ -12,6 +12,20 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a coding agent that starts a turn of its own as its
+  prompt's turn ends (codex, when a message is steered in just then) no
+  longer leaves the conversation reading idle while it works. When the
+  prompt's end reached the engine after the steered message was stored
+  and before the new turn was followed, the run rested: a message sent
+  meanwhile was answered `queued: false` although it waited for that turn,
+  and the turn's quiet end recorded no end of its own (after v0.3.101).
+- sdk/acp: `DetachedTurn.Waiting(at)` notes a look at a detached turn
+  that found a request waiting on a person, as of `at` — the time read
+  before the look — and never moves the quiet time back past an event
+  noted since (a person's answer). A look that saw the request before an
+  answer and got to note it only after used to start the quiet time again
+  past the answer. xbind's agent sessions and the agent template's engine
+  look this way now (after v0.3.101).
 - agent template: a project task's coding agent is always told its brief
   first — the project, its branch and the rules on it (stay on it, never
   `gh pr create`, never push the default branch, never merge), its

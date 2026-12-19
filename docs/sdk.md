@@ -606,10 +606,13 @@ pure: no I/O, no goroutine, no clock of its own.
     its turn ended by starting a turn of its own, which no `turn.end`
     reports and during which every status the client restates says idle.
     `acp.DetachedTurn` follows it: `Begin(now)` at the steer's answer,
-    `Event(now)` for each event the agent sends, `Over(now)` /
-    `Deadline()` to know when it has been quiet for `Quiet`
-    (`acp.DetachedQuiet`, 5 s), `End()`. It keeps no timer — arm yours for
-    `Deadline()`. Treat the session as running meanwhile, hold messages,
+    `Event(now)` for each event the agent sends and for a person's answer
+    to one of its requests (before you make it), `Waiting(at)` for a look
+    that found a request still waiting on a person (`at`: your clock read
+    before you looked — a look that saw the request before an answer and
+    gets to note it after moves nothing), `Over(now)` / `Deadline()` to
+    know when it has been quiet for `Quiet` (`acp.DetachedQuiet`, 5 s),
+    `End()`. It keeps no timer — arm yours for `Deadline()`. Treat the session as running meanwhile, hold messages,
     and end the turn in your own view at an interrupt (the client has no
     prompt to cancel). A request the agent makes outside a prompt leaves
     the client `idle` again once answered (it stayed `waiting_permission`).

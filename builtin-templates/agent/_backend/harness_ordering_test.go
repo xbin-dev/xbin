@@ -301,26 +301,34 @@ func recorded(ag *Agent, id int64) string {
 	return a
 }
 
-// holdOutput delays the adapter's output reads (exec routes) for 1.5 s once
-// a steer frame reached the manager, until released: its answer isn't read
-// before the handoff.
+// holdOutput delays the adapter's output reads (exec routes) until 1.5 s
+// after a steer frame reached the manager (seen), until released: its
+// answer isn't read before the handoff. The hold is armed before the frame
+// goes, so an output read that carries the answer — it can only come back
+// after the frame went — is always held, however soon the adapter answers;
+// seen is marked once the frame's POST is served.
 func holdOutput(seen *atomic.Int64, released *atomic.Bool) func(http.Handler) http.Handler {
+	var going atomic.Bool
 	return func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/stdin") {
 				b, _ := io.ReadAll(r.Body)
 				r.Body = io.NopCloser(bytes.NewReader(b))
-				h.ServeHTTP(w, r)
 				if bytes.Contains(b, []byte("_session/steering")) {
-					seen.CompareAndSwap(0, time.Now().UnixNano())
+					going.Store(true)
+					defer func() { seen.CompareAndSwap(0, time.Now().UnixNano()) }()
 				}
+				h.ServeHTTP(w, r)
 				return
 			}
 			if r.Method == "GET" && strings.HasSuffix(r.URL.Path, "/output") {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, r)
-				if at := seen.Load(); at != 0 && !released.Load() {
-					if d := time.Until(time.Unix(0, at).Add(1500 * time.Millisecond)); d > 0 {
+				if going.Load() && !released.Load() {
+					for seen.Load() == 0 { // the frame's POST is still being served
+						time.Sleep(time.Millisecond)
+					}
+					if d := time.Until(time.Unix(0, seen.Load()).Add(1500 * time.Millisecond)); d > 0 {
 						time.Sleep(d)
 					}
 				}

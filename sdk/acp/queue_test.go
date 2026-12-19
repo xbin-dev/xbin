@@ -108,3 +108,31 @@ func TestDetachedTurn(t *testing.T) {
 		t.Fatal("an ended turn is over for good")
 	}
 }
+
+// A look that found a request waiting counts as an event as of when it
+// looked — and one noted after a later event (the answer) moves nothing:
+// the quiet time after the answer stays whole.
+func TestDetachedTurnWaiting(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	at := func(ms int) time.Time { return t0.Add(time.Duration(ms) * time.Millisecond) }
+	var d DetachedTurn
+	if d.Waiting(at(0)) {
+		t.Fatal("the zero value follows nothing")
+	}
+	d = DetachedTurn{Quiet: 300 * time.Millisecond}
+	d.Begin(at(0))
+	if !d.Waiting(at(400)) || d.Over(at(699)) || !d.Over(at(700)) {
+		t.Fatalf("a look while it waits puts the end off: deadline %v", d.Deadline())
+	}
+	d.Event(at(650)) // the answer
+	if d.Waiting(at(500)) || d.Waiting(at(650)) || !d.Deadline().Equal(at(950)) {
+		t.Fatalf("a look made before the answer, noted after it, moved the quiet time: deadline %v", d.Deadline())
+	}
+	if !d.Waiting(at(700)) || !d.Deadline().Equal(at(1000)) {
+		t.Fatalf("a look after the answer that found it waiting again: deadline %v", d.Deadline())
+	}
+	d.End()
+	if d.Waiting(at(2000)) {
+		t.Fatal("an ended turn notes nothing")
+	}
+}

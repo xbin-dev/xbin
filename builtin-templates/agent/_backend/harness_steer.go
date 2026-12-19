@@ -110,6 +110,7 @@ func (e *Engine) harnessSteer(ctx context.Context, run *Run, row *InboxRow) {
 		e.unmarkSteer(run.ID, row.ID)
 		return
 	}
+	begun := false
 	_ = e.fenced(func(t *DB) error {
 		if err := clearSteerTx(t, run.ID, row.ID); err != nil {
 			return err
@@ -120,6 +121,14 @@ func (e *Engine) harnessSteer(ctx context.Context, run *Run, row *InboxRow) {
 		}
 		if !detached {
 			return nil
+		}
+		// followed from inside this step: the prompt's end, which the
+		// consumer applies in a step of its own (onTurnEnd, harness_map.go),
+		// comes before it — the run rests, and is set running below — or
+		// after it, and finds the adapter's own turn followed (it goes on)
+		if !begun {
+			s.beginDetached()
+			begun = true
 		}
 		cur, err := t.getRun(run.ID)
 		if err != nil || cur.Status == statusRunning || cur.Status == statusWaiting {
@@ -138,9 +147,23 @@ func (e *Engine) harnessSteer(ctx context.Context, run *Run, row *InboxRow) {
 	})
 	e.delivered(row.ID)
 	if detached {
-		s.followDetached()
+		if h := testSteerFollows.Load(); h != nil {
+			(*h)()
+		}
+		if !begun { // the step didn't run (this process no longer owns the run)
+			s.beginDetached()
+		}
+		s.detachedAtWork()
 	}
 }
+
+// testSteerFollows, in tests: called once a steer that started the
+// adapter's own turn is stored, before the run follows that turn at work.
+var testSteerFollows atomic.Pointer[func()]
+
+// testTurnEnd, in tests: called as the consumer starts to apply a turn's
+// end (onTurnEnd, harness_map.go).
+var testTurnEnd atomic.Pointer[func()]
 
 // refusedBeforeSending: the pipe refused the frame before a byte of it
 // left — this process no longer owns the session (hpTarget.Guard), or the
@@ -254,10 +277,21 @@ func detachedStored(run *Run, hs *harnessSession) bool {
 
 // followDetached: the adapter runs a turn of its own (startedNewTurn).
 func (s *hsess) followDetached() {
+	s.beginDetached()
+	s.detachedAtWork()
+}
+
+// beginDetached starts following the adapter's own turn (its quiet time
+// from now); a turn's end applied after it finds the turn followed.
+func (s *hsess) beginDetached() {
 	s.mu.Lock()
 	s.det.Begin(hNow())
 	s.quietLocked()
 	s.mu.Unlock()
+}
+
+// detachedAtWork: the followed turn is at work.
+func (s *hsess) detachedAtWork() {
 	s.toWork(false) // at work: it keeps a person's partition up (harness_partition.go)
 	s.activity("thinking", "")
 }
@@ -289,18 +323,19 @@ func (s *hsess) quietLocked() {
 // detachedQuiet: the detached turn went quiet — the pass ends it. One
 // that waits on a person (the run parked on the adapter's request) is not
 // quiet, however long the answer takes: each look meanwhile counts as an
-// event (acp.DetachedTurn), and the answer starts the quiet time again
-// (answering). The look is made at the time it reads the run: one that
-// found the park before an answer and gets to note it after the answer
-// notes it as of its read — never later (it would start the quiet time
-// again past the answer, on a turn no longer waiting on anyone), and never
-// back past an event noted since (the answer's own).
+// event, and the answer starts the quiet time again (answering). The look
+// is made at the time it reads the run (acp.DetachedTurn.Waiting): one that
+// found the park before an answer and notes it after the answer moves
+// nothing — it would otherwise start the quiet time again past the answer,
+// on a turn no longer waiting on anyone.
 func (s *hsess) detachedQuiet() bool {
 	now := hNow()
 	run, err := s.e.db.getRun(s.run)
 	parked := err == nil && run.Status == statusWaiting
+	skip := false
 	if h := testDetachedLook.Load(); h != nil {
-		if noted := (*h)(parked); noted != nil {
+		var noted func()
+		if skip, noted = (*h)(parked); noted != nil {
 			defer noted()
 		}
 	}
@@ -310,8 +345,8 @@ func (s *hsess) detachedQuiet() bool {
 		return false
 	}
 	if parked {
-		if d := s.det; d.Event(now) && d.Deadline().After(s.det.Deadline()) {
-			s.det = d
+		if !skip {
+			s.det.Waiting(now)
 		}
 		s.quietLocked()
 		return false
@@ -325,9 +360,10 @@ var testQuietAdapter atomic.Bool
 
 // testDetachedLook, in tests: called by each look at the detached turn
 // between its read of the run (parked: it found it waiting on a person)
-// and what it notes; the func it returns (nil: none) runs once the look
-// has noted.
-var testDetachedLook atomic.Pointer[func(parked bool) func()]
+// and what it notes. skip: a look that found the run parked notes nothing
+// (it still finds the turn not quiet) — as if it hadn't been made then;
+// noted (nil: none) runs once the look has noted.
+var testDetachedLook atomic.Pointer[func(parked bool) (skip bool, noted func())]
 
 // touchDetached: an event of the detached turn — it goes on.
 func (s *hsess) touchDetached() {
