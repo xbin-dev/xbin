@@ -20,6 +20,12 @@
  *                         appears (its host moves focus, never onto Allow), no
  *                         trap; the same choices, picks, sign-in lines and
  *                         calls as the sheet, armed the same way
+ *               hold      the agent's turn that filed it still runs (D381; the
+ *                         foot's): shown, read whole — Show all, Details — but
+ *                         Allow, Deny, Ask for changes and the grant's choices
+ *                         wait, disabled in their places, each described by one
+ *                         line (heldLine: HOLD's words); when it lifts Allow
+ *                         waits CHOICES.armMs from then, as on appearing
  *   methods     focusHeading()   focus on its heading — read, never acted on
  *               holding          a decision is under way (its host keeps it shown)
  *   events      bx-agent-done {id, verdict: 'allow' | 'deny' | 'later' | 'gone'}
@@ -68,12 +74,23 @@ import { agentPrefs } from '/vendor/agent-prefs.js';
 import { isHidden, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
 import { NOTE, noteOf } from '/vendor/agent-decide-words.js';
+import { HOLD } from '/vendor/agent-foot-words.js';
 import { pickOf, picked, startView, choose, contChoice, messageView, askedParts, sheetBody, sheetHeading, SHEET, signedOutStart, offerSaved, SIGNED_OUT, allowBase, signinWith } from '/vendor/agent-start-words.js';
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
   stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
   endRows, endLabel, END,
 } from '/vendor/agent-chrome-words.js';
+
+/**
+ * heldLine(): what an approval says while the agent's turn that filed it still runs (D381) — why everything on it that
+ * opens or decides waits, and when; then, smaller, that the agent may still change it. One element, never aria-hidden:
+ * each disabled control names it (aria-describedby HELD_ID). Shared by the sheet, a plan's review and the group.
+ */
+export const HELD_ID = 'held';
+export const heldLine = () => html`<div class="banner held" id=${HELD_ID} role="status" data-held><bx-icon name="wait"></bx-icon><span class="hl"><b>${HOLD.line}</b> <span class="small muted">${HOLD.sub}</span></span></div>`;
+/** described(hold): the aria-describedby of a control the hold disables. */
+export const described = (hold) => (hold ? HELD_ID : nothing);
 
 /** shown(text): the agent's text as parts — each hidden character (bidi, zero-width, control) a chip, ⟨U+202E⟩, never interpreted. */
 export const shown = (text) => reveal(text).parts.map((p) => (p.hidden ? html`<span class="hid" title=${`hidden character ${p.hidden}`}>⟨${p.hidden}⟩</span>` : p.text));
@@ -238,6 +255,7 @@ export class WidenGuard {
 export class BxAgentApprove extends LitElement {
   static properties = {
     request: { attribute: false }, person: { type: String }, position: { type: String }, docked: { type: Boolean, reflect: true },
+    hold: { type: Boolean, reflect: true }, // the agent's turn that filed it still runs (D381): everything that decides waits
     _choice: { state: true }, _duration: { state: true }, _step: { state: true }, _armed: { state: true }, _busy: { state: true }, _err: { state: true }, _all: { state: true },
     _stopped: { state: true }, _allBrief: { state: true }, _ticks: { state: true }, // _ticks: the start's own sign-in lines {signin, trust, all}
     _note: { state: true }, // "Ask for changes…": null closed, else the words so far (D269)
@@ -282,7 +300,7 @@ export class BxAgentApprove extends LitElement {
 
   constructor() {
     super();
-    this.request = null; this.person = ''; this.position = ''; this.docked = false;
+    this.request = null; this.person = ''; this.position = ''; this.docked = false; this.hold = false;
     this._choice = 'once'; this._duration = ''; this._step = 'main'; this._armed = false; this._busy = false; this._err = ''; this._all = false;
     this._stopped = ''; // a 409's refusal: the agent stopped while the sheet was open
     this._allBrief = false;
@@ -313,6 +331,8 @@ export class BxAgentApprove extends LitElement {
       this._pick = this.request && this.request.kind === 'session' ? pickOf(this.request) : null;
       this._arm();
     }
+    // held, or alive again: Allow waits CHOICES.armMs from the moment it can be clicked (D381) — never live at once under the pointer
+    if (ch.has('hold') && ch.get('hold') !== undefined && !ch.has('request')) this._arm();
   }
 
   updated(ch) {
@@ -356,7 +376,7 @@ export class BxAgentApprove extends LitElement {
 
   // the person's own click on an armed, visible button — nothing else allows
   _may(e) {
-    return !!e && e.isTrusted && this._armed && !this._busy && document.hasFocus() && uncovered(e.currentTarget);
+    return !!e && e.isTrusted && this._armed && !this._busy && !this.hold && document.hasFocus() && uncovered(e.currentTarget);
   }
 
   // a text is allowed only once all of it was on screen (D251 review H1): whether this sheet still clips one
@@ -412,7 +432,7 @@ export class BxAgentApprove extends LitElement {
   }
 
   async _deny(e, note = '') {
-    if (!e || !e.isTrusted || this._busy) return;
+    if (!e || !e.isTrusted || this._busy || this.hold) return;
     this._busy = true; this._err = '';
     const r = await this.store.deny(this.request.id, note);
     this._busy = false;
@@ -481,7 +501,7 @@ export class BxAgentApprove extends LitElement {
       <fieldset class="choices" role="radiogroup" aria-label="Allow">
         <legend><h3>Allow</h3></legend>
         ${choices.map((c) => html`<label class="choice ${this._choice === c.id ? 'on' : ''}" data-choice=${c.id}>
-          <input type="radio" name="grant" .checked=${this._choice === c.id} data-widen=${c.wider ? 'on' : nothing} @click=${c.wider ? this._widen.click : nothing}
+          <input type="radio" name="grant" .checked=${this._choice === c.id} ?disabled=${this.hold} aria-describedby=${described(this.hold)} data-widen=${c.wider ? 'on' : nothing} @click=${c.wider ? this._widen.click : nothing}
             @keydown=${c.wider ? this._widen.key : nothing} @change=${() => { this._choice = c.id; this._duration = ''; }}
             aria-label=${`${c.label}${c.wider ? ', wider' : ''}. ${c.text}`}>
           <span class="ct"><b>${shown(c.label)}${c.wider ? html`<span class="tag warn"><bx-icon name="warning"></bx-icon>wider</span>` : nothing}</b><span class="small muted">${shown(c.text)}</span></span></label>`)}
@@ -608,7 +628,7 @@ export class BxAgentApprove extends LitElement {
       <fieldset class="choices" role="radiogroup" aria-label="Allow">
         <legend><h3>Allow</h3></legend>
         ${choices.map((c) => html`<label class="choice ${this._choice === c.id ? 'on' : ''}" data-choice=${c.id}>
-          <input type="radio" name="grant" .checked=${this._choice === c.id} @change=${() => { this._choice = c.id; this._duration = ''; }} aria-label=${`${c.label}. ${c.text}`}>
+          <input type="radio" name="grant" .checked=${this._choice === c.id} ?disabled=${this.hold} aria-describedby=${described(this.hold)} @change=${() => { this._choice = c.id; this._duration = ''; }} aria-label=${`${c.label}. ${c.text}`}>
           <span class="ct"><b>${shown(c.label)}</b><span class="small muted">${shown(c.text)}</span></span></label>`)}
       </fieldset>
       ${this._choice !== 'once' ? this._durations() : nothing}`;
@@ -662,13 +682,15 @@ export class BxAgentApprove extends LitElement {
     const outLine = out && this._ticks.without && signinWith(req, this._pick) ? SIGNED_OUT.without(out) : SIGNED_OUT.line(out);
     // "Ask for changes…": a denial with the person's words for their agent (D269) — a request's, never a Try again's
     const asks = req.state === 'pending';
+    const hold = this.hold; // (D381: in their places, labels kept, the line naming why)
     return html`${out ? html`<div class="banner warn" role="status" data-signed-out><bx-icon name="warning"></bx-icon><span>${outLine}</span></div>` : nothing}
-      ${asks && this._note !== null ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; this.renderRoot.querySelector('button[data-ask-changes]')?.focus(); },
+      ${hold ? heldLine() : nothing}
+      ${asks && this._note !== null && !hold ? noteBox({ id: 'note', text: this._note, set: (t) => { this._note = t; }, close: () => { this._note = null; this.renderRoot.querySelector('button[data-ask-changes]')?.focus(); },
         send: (e, note) => this._deny(e, note), label: NOTE.deny, busy: this._busy }) : nothing}<div class="foot">
       <span class="when small muted">${unread ? html`<span data-unread>${SHEET.unread}</span>` : when.map((x) => html`<span>${x}</span>`)}</span>
-      ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy} @click=${this._deny}>Deny</button>
-      ${asks ? html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy} @click=${() => this._askChanges()}>${NOTE.ask}</button>` : nothing}
-      ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} aria-disabled=${on ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || req.kind === 'end' || out ? label : allowSpoken(req, this._choice)}
+      ${/* the quiet one — filled only where nothing can be allowed and it is the sheet's one button (as the app's) */ ''}<button data-deny class=${this.stopped ? 'primary' : ''} ?disabled=${this._busy || hold} aria-describedby=${described(hold)} @click=${this._deny}>Deny</button>
+      ${asks ? html`<button data-ask-changes aria-expanded=${this._note !== null ? 'true' : 'false'} ?disabled=${this._busy || hold} aria-describedby=${described(hold)} @click=${() => this._askChanges()}>${NOTE.ask}</button>` : nothing}
+      ${this.stopped ? this._stop() : html`<button class=${out ? 'arming' : 'primary arming'} data-allow=${this._choice} data-signed-out=${out ? 'true' : nothing} ?disabled=${hold} aria-describedby=${described(hold)} aria-disabled=${on && !hold ? 'false' : 'true'} aria-label=${v || req.kind === 'message' || req.kind === 'end' || out ? label : allowSpoken(req, this._choice)}
         @click=${this._allow}>${shown(label)}</button>`}
     </div>`;
   }

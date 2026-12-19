@@ -1472,9 +1472,9 @@ given.)
 - `connection` `not`: what is not ("6 not connected"); absent: nothing is left out.
 - `connection` `private`: the model is marked private.
 - `connection` `label`: the whole line as one sentence, for VoiceOver.
-- `request` `dock`: a screen's child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; quiet while `busy` — and it decides nothing by itself.
+- `request` `dock`: a screen's child, docked above its composer where the input is (D302): the app draws what waits there — compact, with Review… and a way to set it aside; while `busy`, shown the same with its Review… waiting (D381) — and it decides nothing by itself.
 - `request` `more`: docked: how many more wait in the conversation besides it.
-- `request` `busy`: docked: the agent's turn runs (the app shows it in its quiet form).
+- `request` `busy`: docked: the turn that filed it is still running (an earlier turn's filing never carries it) — the app shows it with Review… disabled under xbin's line why and when ("Available when your agent finishes its turn", D381), alive once `busy` is gone, a moment later; an app from before D381 shows its quiet form.
 - `request` `docked`: in a transcript: this is the request docked above the composer — the app draws it as a quiet line with no button of its own (the dock is where it is reviewed).
 - `request` `muted`: drawn quieter, as `card`'s `muted`: a decided card of a turn the agent now works from a summary of — no fill, its words in the secondary colours, its button and status colours as ever. One that still waits for the person is never quieted.
 - `session` `tile`: the tile it runs in (named while the session is being looked up).
@@ -1532,7 +1532,12 @@ by the app**.
   approval that waits in the conversation, drawn by the app compact (what
   waits, as the transcript's card words it, and **Review…**, its own sheet),
   with **Not now**, which sets it aside to a quiet line and declines
-  nothing; quiet while `busy` (the turn runs). `more` says how many more
+  nothing. While `busy` — the turn that filed it is still running; the
+  view says it only of that turn's filings — it is shown the same, from
+  the moment it is filed, its **Review…** disabled in its place under
+  xbin's line "Available when your agent finishes its turn" (D381) and
+  without "Or tell your agent…" — alive by itself once `busy` is gone, a
+  moment later. `more` says how many more
   wait there — the app shows no more than its own reading of what waits for
   the person holds. It approves nothing: the sheet does, with its guards.
   Its card in the transcript carries `docked` meanwhile — `<request id=…

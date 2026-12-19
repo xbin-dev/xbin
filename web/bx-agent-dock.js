@@ -12,10 +12,15 @@
  *     place, the state that explains why there is none (bx-agent-setup);
  *   - below the frame, its foot (<bx-agent-foot>, D302): what waits for
  *     the person's approval in the conversation on screen, where the input
- *     is — a strip while the agent's turn runs, over a draft, or once set
- *     aside; else the approval itself, in the composer's place (the page
- *     hides its composer meanwhile): a region the frame cannot draw in,
- *     like the sheet's;
+ *     is — a strip over a draft, or once set aside; else the approval
+ *     itself, from the moment it is filed (D381): one the turn running now
+ *     filed is held — everything on it that opens or decides waits under
+ *     xbin's line why and when — and comes alive by itself when that turn
+ *     ends, armed from then; one an earlier turn filed stays live whatever
+ *     runs. While any turn runs the page keeps its composer (its Stop) and
+ *     the approval sits under it; otherwise it takes the composer's place
+ *     (the page hides its composer meanwhile): a region the frame cannot
+ *     draw in, like the sheet's;
  *   - and every trusted overlay: the Needs-you tray, the approval sheet
  *     (it hangs from the top of the dock, over the header: a region the
  *     frame cannot draw in), the lists, and the change-set dialog, which it
@@ -117,6 +122,8 @@ export class BxAgentDock extends LitElement {
     /* the foot (D302): below the frame, never over it — the approval at most ~60 % of the dock, a plan's review more, scrolling inside */
     bx-agent-foot { flex: none; max-height: 60%; }
     bx-agent-foot[state="expanded"][data-kind="changeset"] { max-height: 78%; }
+    /* held while the agent's turn runs (D381): the conversation it is still writing keeps half the dock */
+    bx-agent-foot[state="expanded"][hold] { max-height: 50%; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   `];
 
@@ -131,7 +138,7 @@ export class BxAgentDock extends LitElement {
     this._traceOver = null; // the agent's own context debugger, framed over the window (agent-dock-trace.js, D355)
     this._aside = new Set(); // ids the person set aside: a strip, while the dock lives — nothing declined
     this._decided = new Set(); // ids decided here, kept out of the foot until xbind's lists say so too
-    this._epoch = 0; this._footWas = ''; this._told = undefined; this._footFocus = false;
+    this._epoch = 0; this._footWas = ''; this._told = undefined; this._footFocus = false; this._dockedWas = false;
     this.store = agentStore();
     this._onMsg = (e) => this._message(e);
     this._onResize = () => { this._narrow = window.innerWidth < CHOICES.narrow; };
@@ -350,8 +357,13 @@ export class BxAgentDock extends LitElement {
   //
   // WHICH: the page's ids (xbin:agent-waits), kept only where xbind lists them as waiting for this person
   // (footItems), each read from xbind by id before it is shown. WHEN: expanded when the person asked for it, else
-  // once the turn ended, with no draft, not set aside, under no overlay (footState); a strip otherwise. Each
-  // expand draws a new approval, armed from that moment; it never takes focus by appearing, and the dock moves
+  // with no draft, not set aside, under no overlay (footState); a strip otherwise. What the turn running now filed is
+  // HELD (D381; the page's `turn`): shown from the moment it is filed, everything on it that opens or decides waiting
+  // — the page's word only ever delays, and only here: the tray, from xbind's lists alone, stays the way to it (its rows
+  // say the agent may still change it). What an earlier turn filed is never held. While any turn runs the page keeps
+  // its composer (its Stop) and the approval sits under it, without "Or tell your agent what to do instead…". Each
+  // expand draws a new approval, armed from that moment — and coming alive at the turn's end arms it anew (the
+  // components' own hold); it never takes focus by appearing, and the dock moves
   // focus only to its heading (never onto Allow / Apply). Setting it aside, sending a message, closing the
   // dock: none of them decides anything here — but a message the person sends after "Or tell your agent what to do
   // instead…" takes the place of what waited: the page sends its ids with it, and the agent withdraws them (D335).
@@ -378,15 +390,22 @@ export class BxAgentDock extends LitElement {
 
   _overlay() { return !!(this._sheet || this._tray || this._menu || this._dialog); }
 
+  // what the conversation on screen has waiting while its turn runs (D381): the tray's rows of those ids say the agent
+  // may still change them — and stay live: xbind keeps no record of the turn, so the page's word holds the foot only
+  _heldHere() {
+    const w = this._waits, turn = new Set((w && w.busy && w.turn) || []);
+    return turn.size ? new Set(this._listed().map((x) => x.id).filter((id) => turn.has(id))) : null;
+  }
+
   _footNow() {
     // ids decided here leave the set once xbind's lists no longer hold them as waiting
     for (const id of this._decided) if (!footItems([id], this.store).length) this._decided.delete(id);
-    const w = this._waits || { busy: false, draft: false };
+    const w = this._waits || { busy: false, draft: false, turn: null };
     const items = this._items(), f = this._foot;
     const el = this.renderRoot && this.renderRoot.querySelector && this.renderRoot.querySelector('bx-agent-foot');
     // a decision under way in the foot stays shown until it says it is done (its results, D281's hand-over)
     const held = f && f.data && el && el.state === 'expanded' && el.holding ? { kind: f.kind, id: f.id, title: f.title, parts: [] } : null;
-    const now = { ...footState({ items, busy: w.busy, draft: w.draft, aside: this._aside, asked: this._asked, overlay: this._overlay(), held }), items };
+    const now = { ...footState({ items, busy: w.busy, turn: w.turn, draft: w.draft, aside: this._aside, asked: this._asked, overlay: this._overlay(), held }), items, busy: !!w.busy };
     if (now.state === 'expanded' && !held && (!f || f.id !== now.item.id || f.key !== this._listKey(now.item))) this._read(now.item);
     return now;
   }
@@ -433,7 +452,10 @@ export class BxAgentDock extends LitElement {
   // foot shows them as ONE, from xbind's rows of them (the store's list), while the one to show is among them
   _groupNow(now) {
     if (now.state !== 'expanded' || now.item.kind !== 'request') return null;
-    const here = new Set(now.items.filter((x) => x.kind === 'request' && !this._aside.has(x.id) && !this._decided.has(x.id)).map((x) => x.id));
+    // (D381: this turn's filings, held, are one group of their own; an earlier turn's never take one in while it runs —
+    // it joins, marked new, once that turn ended)
+    const w = this._waits, turn = new Set((w && w.busy && w.turn) || []);
+    const here = new Set(now.items.filter((x) => x.kind === 'request' && !this._aside.has(x.id) && !this._decided.has(x.id) && turn.has(x.id) === !!now.hold).map((x) => x.id));
     const g = groupOf((this.store.requests || []).filter((r) => here.has(r.id)));
     return g.some((r) => r.id === now.item.id) ? g : null;
   }
@@ -505,12 +527,16 @@ export class BxAgentDock extends LitElement {
     const want = this._footFocus;
     const active = this.shadowRoot && this.shadowRoot.activeElement;
     const fromComposer = !!active && (active.localName === 'iframe' || active === el);
+    // while a turn runs the page keeps its composer (D381) — an approval appearing then takes no focus from it; when it
+    // takes the composer's place (the turn ended, or it expanded after), focus there goes to its heading (S4)
+    const docked = expanded && !now.busy, took = docked && (fresh || !this._dockedWas);
+    this._dockedWas = docked;
     // (set aside with Esc: the strip's Review — or, where the next that waits took its place, that one's heading)
-    if (expanded && el && (want === 'heading' || want === 'review' || (fresh && fromComposer))) { this._footFocus = ''; el.focusHeading(); } else if (!expanded && want === 'review') { this._footFocus = ''; el?.focusReview(); }
+    if (expanded && el && (want === 'heading' || want === 'review' || (took && fromComposer))) { this._footFocus = ''; el.focusHeading(); } else if (!expanded && want === 'review') { this._footFocus = ''; el?.focusReview(); }
     if (now.state === 'none' && want === 'heading') this._footFocus = ''; // (nothing came to be shown)
     const toComposer = !expanded && (want === 'composer' || want === 'instead');
     if (toComposer) { this._footFocus = ''; this.renderRoot.querySelector('iframe')?.focus(); }
-    if (this._frameLoaded && (expanded !== this._told || toComposer)) this._sayDocked(expanded, toComposer, toComposer && want === 'instead');
+    if (this._frameLoaded && (docked !== this._told || toComposer)) this._sayDocked(docked, toComposer, toComposer && want === 'instead');
   }
 
   _footView() {
@@ -519,6 +545,7 @@ export class BxAgentDock extends LitElement {
     const f = this._foot && this._foot.id === now.item.id ? this._foot : null;
     const state = now.state === 'expanded' && f && !f.data ? 'strip' : now.state; // (a read that failed: the strip, Review reads it again)
     return html`<bx-agent-foot state=${state} data-kind=${now.item.kind} .item=${now.item} .data=${f ? f.data : null} .person=${this._person()} .epoch=${this._epoch} .group=${this._groupNow(now)}
+      .hold=${state === 'expanded' && !!now.hold} .inPlace=${!now.busy}
       @bx-agent-group-done=${this._groupDone}
       .position=${now.items.length > 1 ? FOOT.of(now.index + 1, now.items.length) : ''} .count=${now.items.length}
       @bx-agent-done=${this._footDone} @bx-foot-aside=${this._footAside} @bx-foot-review=${(e) => this._showInFoot(e.detail.id)}
@@ -557,7 +584,7 @@ export class BxAgentDock extends LitElement {
     if (!m) return;
     // what waits in the conversation on screen (D302): the foot shows it as xbind lists and reads it — it shows nothing in the tray
     // (the first since the frame loaded: the page hears the foot's state again — it may have missed the word sent at load)
-    if (m.type === 'waits') { if (!this._waits) this._told = undefined; this._waits = { ids: m.ids, busy: m.busy, draft: m.draft, run: m.run || null }; return; }
+    if (m.type === 'waits') { if (!this._waits) this._told = undefined; this._waits = { ids: m.ids, busy: m.busy, draft: m.draft, turn: m.turn || null, run: m.run || null }; return; }
     if (m.type === 'trace') { dockTrace(this, m); return; } // the context debugger: it only shows
     if (m.type === 'review') this.review(m.kind, m.id);
     else if (m.type === 'session') {
@@ -664,7 +691,7 @@ export class BxAgentDock extends LitElement {
           @click=${() => (v === 'trace' ? dockTrace(this, { run: this._waits.run }) : this.show(v))}>${label}</button>`)}</div>` : nothing}
       <div class="body" @bx-agent-review=${(e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id, '', true); }} @bx-agent-review-all=${(e) => { e.stopPropagation(); this.reviewAll(e.detail.items); }}
         @bx-agent-back=${() => { this._view = 'chat'; }}>
-        ${this._tray ? html`<div class="tray" @keydown=${this._key}><bx-agent-needs></bx-agent-needs></div>` : nothing}
+        ${this._tray ? html`<div class="tray" @keydown=${this._key}><bx-agent-needs .held=${this._heldHere()}></bx-agent-needs></div>` : nothing}
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
         ${this._note ? html`<div class="banner" role="status" data-walk-note><bx-icon name="info"></bx-icon><span>${this._note}</span></div>` : nothing}
         ${this._handoffView()}

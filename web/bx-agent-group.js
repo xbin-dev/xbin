@@ -21,6 +21,10 @@
  *
  *   properties  requests   xbind's rows of what waits here (two or more groupable, oldest first)
  *               person     who is asked
+ *               hold       the agent's turn that filed them still runs (D381): shown, each line
+ *                          openable (▸), but Allow N, Deny all, the standing choices, each
+ *                          line's Deny and tick wait, disabled in their places under one line
+ *                          (heldLine); when it lifts everything waits CHOICES.armMs again
  *   methods     rearm()    everything waits again
  *               holding    a decision is under way
  *               focusHeading()
@@ -31,7 +35,7 @@ import '/vendor/bx-icons.js';
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
-import { shown, hiddenLine } from '/vendor/bx-agent-approve.js';
+import { shown, hiddenLine, heldLine, described } from '/vendor/bx-agent-approve.js';
 import { sends, undoWords, widerWords, levelWords, DURATIONS, CHOICES, stopRefusal, READ_WEB } from '/vendor/agent-chrome-words.js';
 import { groupView, onceBody, standingBody, readsWeb, GROUP } from '/vendor/agent-group-words.js';
 
@@ -47,7 +51,7 @@ const keptFor = (requests) => {
 };
 
 export class BxAgentGroup extends LitElement {
-  static properties = { requests: { attribute: false }, person: { type: String }, _busy: { state: true }, _err: { state: true }, _wider: { state: true } };
+  static properties = { requests: { attribute: false }, person: { type: String }, hold: { type: Boolean, reflect: true }, _busy: { state: true }, _err: { state: true }, _wider: { state: true } };
 
   static styles = [chromeCss, css`
     :host { display: flex; flex-direction: column; min-height: 0; }
@@ -78,7 +82,7 @@ export class BxAgentGroup extends LitElement {
 
   constructor() {
     super();
-    this.requests = []; this.person = ''; this._busy = false; this._err = ''; this._wider = null;
+    this.requests = []; this.person = ''; this.hold = false; this._busy = false; this._err = ''; this._wider = null;
     this._st = kept; this._settled = 0; this._timer = 0; this.store = agentStore();
   }
 
@@ -89,8 +93,11 @@ export class BxAgentGroup extends LitElement {
   }
   disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this._timer); this._offSettle?.(); }
 
+  // held, or alive again (D381): everything waits CHOICES.armMs from the moment it can be clicked
+  willUpdate(ch) { if (ch.has('hold') && ch.get('hold') !== undefined) { this._settled = performance.now(); this._wider = null; } }
+
   /** rearm(): every control waits again. */
-  rearm() { this._settled = performance.now(); this.requestUpdate(); }
+  rearm() { if (!this.isConnected) return; this._settled = performance.now(); this.requestUpdate(); }
   get holding() { return this._busy; }
   async focusHeading() { await this.updateComplete; this.renderRoot.querySelector('h2')?.focus(); }
 
@@ -101,7 +108,7 @@ export class BxAgentGroup extends LitElement {
   }
 
   // the person's own click on a control nothing covers, the window theirs (and attended ARM_MS: agent-armed.js)
-  _may(e) { return !!e && e.isTrusted && !this._busy && document.hasFocus() && uncovered(e.currentTarget); }
+  _may(e) { return !!e && e.isTrusted && !this._busy && !this.hold && document.hasFocus() && uncovered(e.currentTarget); }
   _key = (e) => {
     if (e.key === 'Escape') { e.preventDefault(); this._later(); return; }
     if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.matches('button[data-allow], button[data-always], button[data-wider-allow]')) e.preventDefault(); // Enter never allows
@@ -133,8 +140,8 @@ export class BxAgentGroup extends LitElement {
     const v = this._view();
     if (v.allow.armed) this._decide(v.allow.pids, (req) => this.store.approve(req.id, onceBody(req)));
   };
-  _denyAll = (e) => { if (e && e.isTrusted) this._decide(this._view().deny.pids, (req) => this.store.deny(req.id)); };
-  _denyOne(e, id) { if (e && e.isTrusted) this._decide([id], (req) => this.store.deny(req.id)); }
+  _denyAll = (e) => { if (e && e.isTrusted && !this.hold) this._decide(this._view().deny.pids, (req) => this.store.deny(req.id)); };
+  _denyOne(e, id) { if (e && e.isTrusted && !this.hold) this._decide([id], (req) => this.store.deny(req.id)); }
   _always(e, key) {
     if (!this._may(e) || stopRefusal(this.store.state)) return;
     const a = this._view().standing.find((x) => x.key === key);
@@ -156,13 +163,17 @@ export class BxAgentGroup extends LitElement {
   _open(id) { this._st.open[id] = !this._st.open[id]; this.requestUpdate(); }
 
   render() {
+    // (one the foot already let go of draws nothing: its view would move the document's kept state — Allow's key and when
+    // it changed — under the group that is shown, which then never arms; a decision it awaited ends after it left)
+    if (!this.isConnected) return nothing;
     const now = performance.now(), v = this._view(now);
     if (v.lines.length < 2) return nothing;
     const wAt = this._wider ? Math.max(this._wider.at, this._settled) + CHOICES.armMs : null; // (the second step arms on its own clock)
     const next = [v.armsAt, wAt].filter((x) => x != null && x > now).sort((a, b) => a - b)[0];
     if (next != null) { clearTimeout(this._timer); this._timer = setTimeout(() => this.requestUpdate(), next - now + 5); }
     const stop = stopRefusal(this.store.state), n = v.lines.length, tiles = new Set(v.lines.map((l) => l.req.tile)).size;
-    const dis = (armed) => (armed && !this._busy && !stop ? 'false' : 'true');
+    const dis = (armed) => (armed && !this._busy && !stop && !this.hold ? 'false' : 'true');
+    const hold = this.hold, by = described(hold);
     return html`<div class="sheet" role="dialog" aria-labelledby="h" aria-roledescription="xbin approval" data-group data-count=${n} @keydown=${this._key}>
       <div class="xbar"><bx-icon name="shield"></bx-icon><span>xbin</span><span>approval</span><span data-position>${n} requests</span>
         ${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
@@ -174,14 +185,15 @@ export class BxAgentGroup extends LitElement {
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
         ${v.unticked ? html`<div class="small muted" data-unticked>${GROUP.unticked(v.unticked)}</div>` : nothing}
       </div>
+      ${hold ? heldLine() : nothing}
       <div class="foot">
-        <button data-group-deny ?disabled=${this._busy || !v.deny.count} title="denies the requests shown here — one that has only just arrived stays" @click=${this._denyAll}>${GROUP.deny(v.deny.count, v.deny.count === n)}</button>
-        ${v.standing.map((a) => html`<button data-always=${a.key} data-armed=${a.armed ? 'yes' : 'no'} aria-disabled=${dis(a.armed)} title="this method on this path, whatever it sends, without asking again: these and every later one"
+        <button data-group-deny ?disabled=${this._busy || !v.deny.count || hold} aria-describedby=${by} title="denies the requests shown here — one that has only just arrived stays" @click=${this._denyAll}>${GROUP.deny(v.deny.count, v.deny.count === n)}</button>
+        ${v.standing.map((a) => html`<button data-always=${a.key} data-armed=${a.armed ? 'yes' : 'no'} ?disabled=${hold} aria-describedby=${by} aria-disabled=${dis(a.armed)} title="this method on this path, whatever it sends, without asking again: these and every later one"
           @click=${(e) => this._always(e, a.key)}>${GROUP.call(a.count)}</button>`)}
-        ${v.tiles.map((t) => html`<button data-always-tile=${t.tile} data-armed=${t.armed ? 'yes' : 'no'} aria-disabled=${dis(t.armed)}
+        ${v.tiles.map((t) => html`<button data-always-tile=${t.tile} data-armed=${t.armed ? 'yes' : 'no'} ?disabled=${hold} aria-describedby=${by} aria-disabled=${dis(t.armed)}
           @click=${(e) => this._tile(e, t.key)}><bx-icon name="warning"></bx-icon>${GROUP.tile(t.name, t.count)}</button>`)}
         ${stop ? html`<span class="small err" data-stopped>${stop}</span>`
-          : html`<button class="primary" data-allow data-group-allow data-armed=${v.allow.armed ? 'yes' : 'no'} aria-disabled=${dis(v.allow.armed)} @click=${this._allow}>${GROUP.allow(v.allow.count)}</button>`}
+          : html`<button class="primary" data-allow data-group-allow data-armed=${v.allow.armed ? 'yes' : 'no'} ?disabled=${hold} aria-describedby=${by} aria-disabled=${dis(v.allow.armed)} @click=${this._allow}>${GROUP.allow(v.allow.count)}</button>`}
       </div>`}
     </div>`;
   }
@@ -191,13 +203,13 @@ export class BxAgentGroup extends LitElement {
     const web = readsWeb(req);
     return html`<li class=${r.late ? 'late' : ''} data-id=${r.pid} data-armed=${r.armed ? 'yes' : 'no'} ?data-late=${r.late} ?data-ticked=${r.ticked} ?data-held=${!!r.held} ?data-caution=${!!r.caution} ?data-read-web=${web}>
       <div class="row">
-        <input type="checkbox" .checked=${r.ticked} ?disabled=${!!r.held || this._busy} aria-label=${`${t.name}: ${req.method} ${req.target}`} @change=${(e) => this._tick(r.pid, e.target.checked)}>
+        <input type="checkbox" .checked=${r.ticked} ?disabled=${!!r.held || this._busy || this.hold} aria-describedby=${described(this.hold)} aria-label=${`${t.name}: ${req.method} ${req.target}`} @change=${(e) => this._tick(r.pid, e.target.checked)}>
         ${r.late ? html`<span class="new small" title=${GROUP.lateTitle}>${GROUP.late}</span>` : nothing}
         <b class="t">${shown(t.name)}</b><span class="a mono small" title=${`${req.method} ${req.target}`}>${shown(`${req.method} ${req.target}`)}</span>
         ${web ? html`<bx-icon class="webic" name="globe" title=${READ_WEB}></bx-icon>` : nothing}
         ${r.caution ? html`<bx-icon class="warnic" name="warning" title=${r.caution}></bx-icon>` : nothing}
         <button class="more" aria-expanded=${open ? 'true' : 'false'} title="what exactly it sends" @click=${() => this._open(r.pid)}><bx-icon name=${open ? 'chevron-down' : 'chevron-right'}></bx-icon></button>
-        <button data-deny ?disabled=${this._busy} @click=${(e) => this._denyOne(e, r.pid)}>Deny</button>
+        <button data-deny ?disabled=${this._busy || this.hold} aria-describedby=${described(this.hold)} @click=${(e) => this._denyOne(e, r.pid)}>Deny</button>
       </div>
       <div class="sub">
         ${r.b.inline && r.b.text ? html`${hiddenLine(r.b.text)}<pre class="inline mono small">${shown(r.b.text)}</pre>` : nothing}

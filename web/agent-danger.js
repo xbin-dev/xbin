@@ -71,7 +71,8 @@ export function heading(cs, lines) {
  * card(it, o): one line that disables or deletes a tile — xbind's facts, the
  * agent's reason, its confirmation; and, on the last such line, the red
  * button for all of them. o: {given, set(n, value), review, busy, adminTag,
- * result?: {word, tone, text}; button: {label, ready, armed, go(e)} | null}.
+ * result?: {word, tone, text}; button: {label, ready, armed, go(e)} | null;
+ * by: the id of the line that says why its controls wait (D381), or none}.
  */
 export function card(it, o) {
   const tile = dangerTile(it), del = it.kind === 'tile.delete';
@@ -92,11 +93,11 @@ export function card(it, o) {
     ${o.review && !it.blocked ? html`<div class="confirm">
       ${del ? html`<label class="typed small"><span>${DANGER.type(it)}</span>
           <input class="mono ${ok ? 'ok' : ''}" data-danger-type=${it.n} autocomplete="off" autocapitalize="off" spellcheck="false" aria-invalid=${typedWrong ? 'true' : 'false'}
-            .value=${typeof given === 'string' ? given : ''} ?disabled=${o.busy} @input=${(e) => o.set(it.n, e.target.value)}
+            .value=${typeof given === 'string' ? given : ''} ?disabled=${o.busy} aria-describedby=${o.by || nothing} @input=${(e) => o.set(it.n, e.target.value)}
             @keydown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } }}></label>`
-    : html`<label class="ticked"><input type="checkbox" data-danger-tick=${it.n} .checked=${ok} ?disabled=${o.busy}
+    : html`<label class="ticked"><input type="checkbox" data-danger-tick=${it.n} .checked=${ok} ?disabled=${o.busy} aria-describedby=${o.by || nothing}
           @change=${(e) => o.set(it.n, e.target.checked ? tile : '')}><span>${DANGER.tick(it)}</span></label>`}
-      ${o.button ? html`<button class="go" data-danger-go ?disabled=${!o.button.ready || o.busy} aria-disabled=${o.button.ready && o.button.armed && !o.busy ? 'false' : 'true'}
+      ${o.button ? html`<button class="go" data-danger-go ?disabled=${!o.button.ready || o.busy} aria-describedby=${o.by || nothing} aria-disabled=${o.button.ready && o.button.armed && !o.busy ? 'false' : 'true'}
         @click=${o.button.go} @keydown=${(e) => { if (e.key === 'Enter') e.preventDefault(); }}><bx-icon name=${del ? 'trash' : 'power'}></bx-icon>${o.button.label}</button>` : nothing}
     </div>` : nothing}
   </section>`;

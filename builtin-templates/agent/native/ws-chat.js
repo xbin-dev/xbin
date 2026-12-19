@@ -539,7 +539,10 @@ function dockTpl() {
   const w = st.waits();
   const q = ((st.S.cards && st.S.cards.requests) || []).find((r) => r.ref === id);
   const kind = w[0].kind === 'changeset' ? 'changeset' : q && KINDS.includes(q.kind) ? q.kind : 'call';
-  return html`<request id=${id} kind=${kind} dock more=${w.length > 1 ? w.length - 1 : nothing} busy=${st.dockWaits().busy || nothing}/>`;
+  // busy: the turn running now filed it — the app holds its Review… until that turn ends (D381); one an earlier turn filed
+  // is never held by a later one
+  const dw = st.dockWaits();
+  return html`<request id=${id} kind=${kind} dock more=${w.length > 1 ? w.length - 1 : nothing} busy=${(dw.busy && dw.turn.includes(id)) || nothing}/>`;
 }
 
 /**

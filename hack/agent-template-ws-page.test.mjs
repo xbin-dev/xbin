@@ -46,7 +46,7 @@ test('dock: the messages out carry ids only, and only ids that are ids', () => {
   assert.deepEqual(dock.traceMessage({ run: 12, at: 'msg:40', view: 'inspector', title: 'x' }), { type: 'xbin:agent-trace', run: 12, at: 'msg:40', view: 'inspector' });
   assert.deepEqual(dock.traceMessage({ session: 'a1b2', at: '../x', view: 'Graph!' }), { type: 'xbin:agent-trace', session: 'a1b2' });
   for (const bad of [{}, { run: 0 }, { run: '12' }, { session: 'new/x' }, { run: 1.5 }]) assert.equal(dock.traceMessage(bad), null, JSON.stringify(bad));
-  assert.deepEqual(dock.waitsMessage({ ids: [], run: 7 }), { type: 'xbin:agent-waits', ids: [], busy: false, draft: false, run: 7 }, 'the conversation on screen, for the dock\'s Diagnose context');
+  assert.deepEqual(dock.waitsMessage({ ids: [], run: 7 }), { type: 'xbin:agent-waits', ids: [], busy: false, draft: false, turn: [], run: 7 }, 'the conversation on screen, for the dock\'s Diagnose context');
 });
 
 test('dock: the conversation the chrome names (a notification\'s #c=<id>, D347) is read strictly, from the chrome alone, and kept when it came early', () => {
@@ -66,12 +66,14 @@ test('dock: the conversation the chrome names (a notification\'s #c=<id>, D347) 
 
 test('dock: what waits here is told as xbind\'s ids and two booleans; what the chrome shows is read strictly (D302)', () => {
   const A = '0123456789abcdef01234567', B = 'fedcba9876543210fedcba98';
-  assert.deepEqual(dock.waitsMessage({ ids: [A, B], busy: true, draft: false }), { type: 'xbin:agent-waits', ids: [A, B], busy: true, draft: false });
+  assert.deepEqual(dock.waitsMessage({ ids: [A, B], busy: true, draft: false }), { type: 'xbin:agent-waits', ids: [A, B], busy: true, draft: false, turn: [] });
+  // the ids the turn running now filed (D381): only ids of the message's own, always said (empty: none)
+  assert.deepEqual(dock.waitsMessage({ ids: [A, B], busy: true, draft: false, turn: [B, 'rq-1', A.toUpperCase(), 'ffffffffffffffffffffffff'] }).turn, [B]);
   // only xbind's ids (24 hex digits), each once, at most 16; anything but true is false
-  assert.deepEqual(dock.waitsMessage({ ids: [A, 'rq-12', 'brief:4', A, 7, null, '../x'], busy: 'yes', draft: 1 }), { type: 'xbin:agent-waits', ids: [A], busy: false, draft: false });
+  assert.deepEqual(dock.waitsMessage({ ids: [A, 'rq-12', 'brief:4', A, 7, null, '../x'], busy: 'yes', draft: 1 }), { type: 'xbin:agent-waits', ids: [A], busy: false, draft: false, turn: [] });
   assert.equal(dock.waitsMessage({ ids: Array.from({ length: 20 }, (_, i) => i.toString(16).padStart(24, '0')) }).ids.length, dock.WAITS_MAX);
-  assert.deepEqual(dock.waitsMessage(), { type: 'xbin:agent-waits', ids: [], busy: false, draft: false });
-  assert.deepEqual(Object.keys(dock.waitsMessage({ ids: [A], busy: true, draft: true, title: 'x', html: '<b>' })).sort(), ['busy', 'draft', 'ids', 'type'], 'nothing else rides on it');
+  assert.deepEqual(dock.waitsMessage(), { type: 'xbin:agent-waits', ids: [], busy: false, draft: false, turn: [] });
+  assert.deepEqual(Object.keys(dock.waitsMessage({ ids: [A], busy: true, draft: true, title: 'x', html: '<b>' })).sort(), ['busy', 'draft', 'ids', 'turn', 'type'], 'nothing else rides on it');
   assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: true }), { expanded: true, focus: false, instead: false });
   assert.deepEqual(dock.dockedOf({ type: 'xbin:agent-docked', expanded: false, focus: true, text: 'x' }), { expanded: false, focus: true, instead: false });
   // D335: "tell your agent what to do instead" — only with the caret's hand-over, never over an expanded approval

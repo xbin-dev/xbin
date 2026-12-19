@@ -51,9 +51,18 @@ package main
 //
 // A JSON argument that must hold ";;" or "++" itself (a brief that carries
 // a script of its own) writes those characters escaped (\u003b, \u002b).
+//
+// A string argument "$filed" is what this script filed last — the request's
+// number a tool answered "Pending — request N …" with, or the change set's
+// id of "Change set <id> — …" — and "$filed1", "$filed2"… the first, the
+// second it filed: a turn that files something and then, still running,
+// withdraws or replaces it (request_withdraw {"request":"$filed"}, a
+// plan_propose with "replaces":"$filed1"; the UI harness's earlyApproval
+// pass, D381). One that names nothing filed yet stays as it is.
 
 import (
 	"encoding/json"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -203,7 +212,8 @@ func wsScript(conv []turn) (plan, bool) {
 		}
 		return d
 	}
-	told := 0 // xbin's words on a leak, under the current leak step
+	told := 0          // xbin's words on a leak, under the current leak step
+	var filed []string // what the script's calls filed, in order ($filed)
 	for _, t := range conv[at+1:] {
 		pass()
 		if done < len(steps) && steps[done].Name == wsLeakStep {
@@ -230,6 +240,9 @@ func wsScript(conv []turn) (plan, bool) {
 		}
 		switch {
 		case t.Role == "tool":
+			if id := wsFiledOf(t.Text); id != "" {
+				filed = append(filed, id)
+			}
 			line := answerLine(t.Text)
 			if wsPending(line) { // the request's words are the model's instructions: say it to the person (wsphrases.go)
 				line = wsPendingWords
@@ -253,9 +266,59 @@ func wsScript(conv []turn) (plan, bool) {
 		}
 		return plan{Fast: true, Delay: delay, Text: wsLeakText(next)}, true
 	}
-	calls := []call{steps[done].call}
+	calls := []call{wsFill(steps[done].call, filed)}
 	for i := done + 1; i < len(steps) && steps[i].join; i++ { // the step's other calls, in the same request
-		calls = append(calls, steps[i].call)
+		calls = append(calls, wsFill(steps[i].call, filed))
 	}
 	return plan{Fast: true, Delay: delay, Calls: calls}, true
+}
+
+// wsFiledRe reads what a tool result says it filed for the person: a
+// request's number, or a change set's id.
+var wsFiledRe = regexp.MustCompile(`^(?:Pending — request (\d+)|Change set ([0-9a-f]{24}) —)`)
+
+// wsFiledOf is the request's number or the change set's id a tool result
+// says was filed ("" none).
+func wsFiledOf(text string) string {
+	m := wsFiledRe.FindStringSubmatch(strings.TrimSpace(text))
+	switch {
+	case m == nil:
+		return ""
+	case m[1] != "":
+		return m[1]
+	}
+	return m[2]
+}
+
+// wsFill is c with each string argument "$filed" (the newest of filed) or
+// "$filed<N>" (the Nth, from 1) put in; one that names nothing filed yet
+// stays as it is.
+func wsFill(c call, filed []string) call {
+	var out map[string]any
+	for k, v := range c.Args {
+		s, ok := v.(string)
+		if !ok || !strings.HasPrefix(s, "$filed") {
+			continue
+		}
+		at := len(filed)
+		if n := strings.TrimPrefix(s, "$filed"); n != "" {
+			if at, _ = strconv.Atoi(n); at < 1 {
+				continue
+			}
+		}
+		if at < 1 || at > len(filed) {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]any, len(c.Args))
+			for k2, v2 := range c.Args {
+				out[k2] = v2
+			}
+		}
+		out[k] = filed[at-1]
+	}
+	if out != nil {
+		c.Args = out
+	}
+	return c
 }

@@ -275,6 +275,9 @@ struct InboxView: View {
                                                 ForEach(Array(n.parts.enumerated()), id: \.offset) { _, p in
                                                     Text(verbatim: p).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted).multilineTextAlignment(.leading)
                                                 }
+                                                if w.agent.heldHere.contains(n.id) { // (D381: said, never held here)
+                                                    Text(verbatim: AgentBridge.holdRow).font(.caption).foregroundStyle(XbinColor.muted).multilineTextAlignment(.leading)
+                                                }
                                             }
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             Text(verbatim: n.kind == .retry ? DelegationWords.tryAgain : "Review…").font(.callout.weight(.semibold)).foregroundStyle(XbinColor.accentText)
@@ -508,6 +511,13 @@ struct AgentInlineRow: View {
                 ForEach(Array(need.parts.enumerated()), id: \.offset) { _, p in
                     Text(verbatim: p).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
                 }
+            }
+            // filed in the conversation on screen while its turn still runs (D381): the agent may still change it — said
+            // here; the row's buttons stay live (the way out: the view's word holds only the dock)
+            if agent.heldHere.contains(need.id) {
+                Text(verbatim: AgentBridge.holdRow).font(.caption).foregroundStyle(XbinColor.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("inbox-held:\(need.id)")
             }
             if !problem.isEmpty {
                 Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }

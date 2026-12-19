@@ -10,7 +10,10 @@ import XCTest
 /// it decides nothing; Not now sets it aside — its quiet line, still with
 /// Review… — and the request still waits at xbind. Light and dark
 /// screenshots (wsagent-dock-*). "Or tell your agent what to do instead…"
-/// then a message: the request withdrawn (D335).
+/// then a message: the request withdrawn (D335). Filed while the agent's
+/// turn still runs, it docks at once, held — Review… disabled in its place
+/// under the web's line why and when — and comes alive when the turn ends,
+/// a moment later (D381).
 final class XbinWorkspaceAgentDockTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -70,6 +73,57 @@ final class XbinWorkspaceAgentDockTests: XCTestCase {
             let afterLater = try await e.server.wsRequestState(ref)
             XCTAssertEqual(afterLater, "pending", "Not now declined nothing")
             e.shot("wsagent-dock-quiet-\(mode)")
+            e.app.terminate()
+        }
+    }
+
+    /// D381: a request filed while the agent's turn keeps running is docked
+    /// from that moment, expanded — what waits, Not now — with Review…
+    /// disabled in its place under xbin's line ("Available when your agent
+    /// finishes its turn", the web's HOLD); Needs you is not held. When the
+    /// turn ends the line goes and Review… comes alive by itself — only after
+    /// the arming delay (stretched to 4 s here, so the test sees it wait) —
+    /// and opens the app's sheet; closing it decides nothing. Screenshots
+    /// wsagent-dock-held-* (light and dark).
+    @MainActor
+    func testHeldWhileTheTurnRunsThenAlive() async throws {
+        for mode in ["light", "dark"] {
+            let e = try E2E(self)
+            let run = try await e.server.wsPrepare("E2E dock held \(mode)")
+            e.app.launchArguments += ["-XbinAppearance", mode, "-XbinAgentArmSeconds", "4"]
+            e.launch()
+            e.ensureWorkspace()
+            e.goHome()
+            e.wsOpen()
+            let ref = try await e.server.wsFileNoteRequestHeld(run, note: "held \(mode)", workMs: 30000)
+
+            let dock = e.app.descendants(matching: .any).matching(identifier: "agent-request-dock:\(ref)").firstMatch
+            e.expect(dock, 60, "docked from the moment it is filed, while the turn runs")
+            let held = e.app.descendants(matching: .any).matching(identifier: "agent-dock-held:\(ref)").firstMatch
+            e.expect(held, 20, "xbin's line why and when")
+            XCTAssertTrue(held.label.contains("Available when your agent finishes its turn") && held.label.contains("Until then your agent can still change or withdraw it."),
+                          "the web's words: \(held.label)")
+            let review = e.app.buttons.matching(identifier: "agent-dock-review:\(ref)").firstMatch
+            XCTAssertTrue(review.exists, "Review… keeps its place")
+            XCTAssertFalse(review.isEnabled, "…and waits while the turn runs")
+            XCTAssertTrue(e.app.buttons.matching(identifier: "agent-dock-later:\(ref)").firstMatch.isEnabled, "Not now decides nothing: it stays")
+            let instead = e.app.buttons.matching(identifier: "agent-dock-instead:\(ref)").firstMatch
+            XCTAssertFalse(instead.exists, "held: no \"Or tell your agent…\" — the message box under it is the way to say something")
+            XCTAssertFalse(e.app.buttons.matching(identifier: "approval-allow").firstMatch.exists, "no Allow outside the app's sheet")
+            e.shot("wsagent-dock-held-\(mode)")
+
+            // the turn ends: the line goes, Review… waits the arming delay, then answers
+            XCTAssertTrue(held.waitForNonExistence(timeout: 60), "the turn ended: the line goes")
+            XCTAssertFalse(review.isEnabled, "come alive, Review… still waits a moment (the 600 ms rule, stretched)")
+            XCTAssertTrue(e.until(15) { review.isEnabled }, "…then answers")
+            XCTAssertTrue(instead.exists, "alive: \"Or tell your agent what to do instead…\" is back")
+            review.tap()
+            let heading = e.element("approval-heading")
+            e.expect(heading, 30, "the app's approval sheet")
+            e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
+            XCTAssertTrue(e.until(10) { !heading.exists }, "the sheet closes")
+            let after = try await e.server.wsRequestState(ref)
+            XCTAssertEqual(after, "pending", "nothing was decided")
             e.app.terminate()
         }
     }

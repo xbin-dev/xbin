@@ -827,6 +827,28 @@ extension E2EServer {
         return try await wsPendingRef(run, kind: "call", not: earlier)
     }
 
+    /// D381: a turn that files a write of apps/note's note and then keeps
+    /// working `workMs` before it ends (the scripted model's "sleep" step).
+    /// Returns once xbind lists the new request — the turn still running —
+    /// with its id. The message is sent, not waited for.
+    func wsFileNoteRequestHeld(_ run: Int, note: String, workMs: Int) async throws -> String {
+        func pending() async throws -> Set<String> {
+            let cards = try await wsCall("GET", "/ws/sessions/\(run)/cards")
+            return Set((cards["requests"] as? [[String: Any]] ?? []).filter { ($0["kind"] as? String) == "call" && ($0["state"] as? String) == "pending" }
+                .compactMap { $0["ref"] as? String }.filter { !$0.isEmpty })
+        }
+        let before = try await pending()
+        let body = String(decoding: try JSONSerialization.data(withJSONObject: note, options: [.fragmentsAllowed]), as: UTF8.self)
+        let call = try wsArgs(["tile": "apps/note", "method": "PUT", "path": "/note", "body": body, "why": "Update the note"])
+        _ = try await wsCall("POST", "/runs/\(run)/message", json: ["text": "Set the note, then keep working.\nws: tile_call \(call) ;; sleep \(workMs)"])
+        let deadline = Date().addingTimeInterval(60)
+        while Date() < deadline {
+            if let id = try await pending().subtracting(before).first { return id }
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        throw Failure(description: "the agent filed no request within 60 s")
+    }
+
     /// The agent writes a brief for apps/note, the person picks the scripted
     /// coding agent on it and presses the brief's "Review and start…" (the
     /// route the button calls): xbind files the start. Its request id.
