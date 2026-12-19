@@ -15,15 +15,18 @@ import XbinRenderer
 /// agent what to do instead…** (the web foot's words, D335) sets it aside
 /// too, puts the caret in the message box and tells the agent's view: the
 /// message the person sends next takes the place of what waits — the agent
-/// withdraws it before that turn. Review… again undoes that. Quiet too
-/// while the agent's turn runs. Gone once it no longer waits.
+/// withdraws it before that turn. Review… again undoes that. While the
+/// agent's turn runs it is shown all the same, from the moment it is filed
+/// (D381), its Review… waiting under xbin's line why and when — the web
+/// foot's words — and alive by itself when the turn ends, answering only
+/// `AgentChoices.armSeconds` later. Gone once it no longer waits.
 struct AgentRequestDock: View {
     let workspace: WorkspaceModel
     let id: String
     let isChangeSet: Bool
     /// How many more the view says wait there (held to xbind's lists below).
     let more: Int
-    /// The agent's turn runs: the quiet line.
+    /// The agent's turn runs: shown, its Review… held (D381).
     let busy: Bool
     /// "Or tell your agent what to do instead…" (D335): the caret in the
     /// message box, the view told; nil: no such control (no view to tell).
@@ -35,6 +38,12 @@ struct AgentRequestDock: View {
     var here: (@MainActor () -> Set<String>)?
     @Environment(SceneModel.self) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Came alive at the turn's end: Review… answers only once `arming` armed (the 600 ms rule, D381).
+    @State private var waking = false
+    @State private var arming = AgentArming()
+
+    /// Review… may be pressed: the turn ended, and a moment has passed since it did.
+    private var ready: Bool { !busy && !workspace.agent.dockHeld.contains(id) && (!waking || arming.armed) }
 
     var body: some View {
         let agent = workspace.agent
@@ -51,7 +60,7 @@ struct AgentRequestDock: View {
             if let card, card.waits, card.button.hasPrefix("Review") {
                 let others = Self.others(said: more, requests: agent.requests.count, changesets: agent.changesets.count)
                 Group {
-                    if busy || agent.isSetAside(id) {
+                    if agent.isSetAside(id) {
                         quiet(card, others: others)
                     } else {
                         expanded(card, others: others)
@@ -68,10 +77,25 @@ struct AgentRequestDock: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .animation(.snappy, value: busy || agent.isSetAside(id))
+        .animation(.snappy, value: agent.isSetAside(id))
         .task(id: id) {
             if isChangeSet { await agent.changeset(id) } else { await agent.request(id) }
         }
+        .onAppear { hold() }
+        .onChange(of: busy) { hold() }
+        .onChange(of: id) { hold() }
+        .onDisappear { workspace.agent.heldHere = [] }
+    }
+
+    /// What the conversation on screen holds while its turn runs: Needs you says so on those rows (D381). One that was
+    /// shown held and is alive now — this view's, or one drawn before it as the node changed — arms from this moment.
+    private func hold() {
+        let agent = workspace.agent
+        agent.heldHere = busy ? (here?() ?? []).union([id]) : []
+        if busy { agent.dockHeld.insert(id); agent.dockAlive[id] = nil; waking = false; return } // (held again: it arms anew when it comes alive)
+        if agent.dockHeld.remove(id) != nil { agent.dockAlive[id] = Date() }
+        // came alive by itself moments ago — in this view, or one drawn before it as the node changed: a moment before it answers
+        if let at = agent.dockAlive[id], Date().timeIntervalSince(at) < AgentArming.seconds, !waking { waking = true; arming.arm() }
     }
 
     /// The view's count of the others that wait, never more than xbind's own
@@ -109,6 +133,7 @@ struct AgentRequestDock: View {
                 moreChip(others)
             }
             if !card.what.isEmpty { Text(verbatim: card.what).font(.callout) }
+            if busy { held }
             // when it was asked and when it expires, each its own (no "·" in new UI): apart on one row, one under the
             // other where they don't fit
             if !card.facts.isEmpty {
@@ -165,6 +190,18 @@ struct AgentRequestDock: View {
         }
     }
 
+    /// While the turn runs (D381): why Review… waits, and when — the web foot's line — then, smaller, that the agent may
+    /// still change it. A line of its own, read with the button it explains.
+    private var held: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: AgentBridge.holdLine).font(.footnote.weight(.semibold))
+            Text(verbatim: AgentBridge.holdSub).font(.caption).foregroundStyle(XbinColor.muted)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("agent-dock-held:\(id)")
+    }
+
     private func glyph(_ card: DelegationWords.RequestCard) -> some View {
         Image(systemName: AgentTone.symbol(card.glyph)).foregroundStyle(AgentTone.color(card.tone))
             .font(.subheadline.weight(.semibold)).accessibilityHidden(true)
@@ -200,8 +237,9 @@ struct AgentRequestDock: View {
             if prominent { button.xbinPrimary() } else { button.xbinSecondary() }
         }
         .fixedSize()
-        .disabled(workspace.agent.unreachable)
+        .disabled(workspace.agent.unreachable || !ready) // (while the turn runs, and a moment after: D381 — the label stays)
         .accessibilityLabel(Text(verbatim: "Review: \(card.what.isEmpty ? card.head : card.what)"))
+        .accessibilityHint(busy ? Text(verbatim: "\(AgentBridge.holdLine). \(AgentBridge.holdSub)") : Text(verbatim: ""))
         .accessibilityIdentifier("agent-dock-review:\(id)")
     }
 

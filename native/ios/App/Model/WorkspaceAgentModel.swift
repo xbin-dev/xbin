@@ -83,6 +83,18 @@ final class WorkspaceAgentModel {
     /// "Not now"): shown as a quiet line from then on. Nothing is declined;
     /// kept while the app runs.
     private(set) var setAsideDocked: Set<String> = []
+    /// What the conversation on screen has waiting while the agent's turn
+    /// runs (D381), as its view says it — the docked approval holds its
+    /// Review… meanwhile; Needs you only says so on those rows (its buttons
+    /// stay live: xbind keeps no record of the turn, so the view's word
+    /// never takes a way to an approval away). Empty when no turn runs.
+    var heldHere: Set<String> = []
+    /// The docked approvals shown held (D381), kept across the dock's view
+    /// being drawn anew as its node changes: the one that comes alive arms
+    /// from then (the 600 ms rule), whichever view draws it.
+    @ObservationIgnored var dockHeld: Set<String> = []
+    /// When each of them came alive (the turn ended).
+    @ObservationIgnored var dockAlive: [String: Date] = [:]
     /// The sealed component whose native view is the agent's conversation.
     private(set) var holder: TileInfo?
     private(set) var providerNames: [String: String] = [:]
