@@ -76,22 +76,15 @@ final class XbinTileIconsTests: XCTestCase {
         e.launch()
         e.ensureWorkspace()
 
-        // All tiles: a tile with its own icon, and one with the fallback — the rows Home's search draws too (no
-        // keyboard: a Duo's vertical bar folds its items while one is up)
-        e.goHome()
-        let allTiles = e.app.buttons["All tiles"]
-        XCTAssertTrue(allTiles.waitForExistence(timeout: 30), "Home's All tiles")
-        if !allTiles.isHittable { e.app.swipeUp() }
-        allTiles.tap()
-        XCTAssertTrue(e.tileRow("apps/counter").waitForExistence(timeout: 30), "All tiles lists the counter")
-        expectPlate(e, "row:apps/counter", "ready \(px(20)) \(g)", "a tile row's plate")
-        _ = e.revealInList(e.tileRow("apps/wide"))
-        expectPlate(e, "row:apps/wide", "ready \(px(20)) \(g)", "the fallback plate (a tile with no icon)")
+        // Home's search: a tile with its own icon, and one with the fallback
+        XCTAssertTrue(e.findTile("apps/counter").waitForExistence(timeout: 30), "search finds the counter")
+        expectPlate(e, "row:apps/counter", "ready \(px(20)) \(g)", "a search row's plate")
         e.shot("icons-\(appearance)-01-search")
+        e.endSearch()
+        XCTAssertTrue(e.findTile("apps/wide").waitForExistence(timeout: 30), "search finds apps/wide")
+        expectPlate(e, "row:apps/wide", "ready \(px(20)) \(g)", "the fallback plate (a tile with no icon)")
         e.shot("icons-\(appearance)-02-fallback")
-        // back from All tiles to Home (its own way back: the panel's bar has none for a list pushed inside Home)
-        if let back = e.navBack(timeout: 10) { back.tap() }
-        XCTAssertTrue(e.until(10) { !e.tileRow("apps/counter").exists || e.app.buttons["All tiles"].exists }, "back on Home")
+        e.endSearch()
 
         // a screen's cards: each bar's plate left of the name
         e.openScreen()
