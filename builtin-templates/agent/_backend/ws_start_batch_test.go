@@ -26,9 +26,7 @@ func (x signedOutX) StartDefaults(ctx context.Context, sid, tile string) (wsStar
 func TestWsBriefLeadsWithSignedOut(t *testing.T) {
 	fx := newWsFix(t)
 	s := fx.main(t)
-	old := wsX
-	wsX = signedOutX{fx.x}
-	t.Cleanup(func() { wsX = old })
+	fx.useX(t, signedOutX{fx.x})
 	f := fakeOf(fx.ag)
 	f.on(forRun(s.Run, lastUser("square dots")), callTools(tc("b1", "tile_agent_brief", `{"tile":"apps/orders","goal":"Square status dots","done_when":"Every dot is an 8 px square"}`))).once()
 	f.on(forRun(s.Run, lastTool("tile_agent_brief")), say("Waiting for the sign-in.")).once()

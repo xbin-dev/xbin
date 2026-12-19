@@ -232,14 +232,23 @@ func (ag *Agent) registerResumeJob() {
 }
 
 // clearWakeJobs removes the resume job and the pre-engine "heartbeat" job:
-// a running owner needs neither.
-func (ag *Agent) clearWakeJobs() {
+// a running owner needs neither. It sends no delete once stopped says its
+// engine shuts down — the exit leaves its own way back then (Engine.Shutdown
+// waits for this first), which a delete sent later would remove — and
+// reports whether it cleared them all.
+func (ag *Agent) clearWakeJobs(stopped func() bool) bool {
 	if ag.noGateway {
-		return
+		return true
 	}
-	ag.cronDelete("resume")
-	ag.cronDelete("heartbeat")
+	names := []string{"resume", "heartbeat"}
 	if userMode() {
-		ag.cronDelete("wake") // a person's partition's sleeping-run wake (resume_mode.go)
+		names = append(names, "wake") // a person's partition's sleeping-run wake (resume_mode.go)
 	}
+	for _, name := range names {
+		if stopped != nil && stopped() {
+			return false
+		}
+		ag.cronDelete(name)
+	}
+	return true
 }

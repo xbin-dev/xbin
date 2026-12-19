@@ -38,6 +38,10 @@ type Agent struct {
 	blobCache *blobCache
 	// noGateway is set in tests: no cron, bus or hold calls.
 	noGateway bool
+	// readsLists: a test's agent (noGateway) that still reads its providers'
+	// model lists (listsModels). Set when the agent is made, never after:
+	// its engine's goroutines read the agent's fields.
+	readsLists bool
 	// acl caches who may see which conversation (acl.go).
 	acl aclCache
 	// needs pushes "Needs you" to people's phones (needs_push.go); nil: off.
@@ -51,6 +55,13 @@ type Agent struct {
 }
 
 var agent *Agent
+
+// listsModels: ag's engine reads its providers' model lists (a budget's
+// window, a model's effort) — through the gateway; a tile's coding agent
+// through its connector (tile_llm.go); a test's agent when made to.
+func (ag *Agent) listsModels() bool {
+	return ag != nil && (!ag.noGateway || ag.readsLists || tileMode())
+}
 
 func main() {
 	// legacy, global or one person's partition (mode.go); an unknown kind of

@@ -315,6 +315,7 @@ func TestWsAnalysisRefusedWords(t *testing.T) {
 func TestAnalysisNormalNoSession(t *testing.T) {
 	ag, mux, _, root := analystFixture(t)
 	u := newSessionUp(t, nil, quickWhy)
+	waitIdle(t, ag) // the fixture's turns' titler reads the engine's llm: over before it is swapped
 	ag.eng.llm = testGW(u.srv)
 	st := startAnalysis(t, mux, asAlice, root, map[string]any{"kind": "why", "target": map[string]any{"call": 1}, "question": "why?"}, 200)
 	if a := waitAnalysis(t, ag, mux, root, st["id"].(string)); a["status"] != "done" {

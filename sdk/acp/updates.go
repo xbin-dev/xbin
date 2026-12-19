@@ -240,6 +240,9 @@ func (c *Client) onRequest(m *Message) (any, *Error) {
 		rule := RuleFor(tc, meta)
 		c.emitW(w, NewEvent(EvPermissionRequest, map[string]any{"pid": pd.PID, "toolCall": tc, "options": opts,
 			"rule": map[string]any{"kind": rule.Kind, "title": rule.Title, "scoped": tc.Rule()}, "meta": meta}))
+		if permEventOut != nil {
+			permEventOut(pd.PID)
+		}
 		if auto == nil {
 			// the clients know of it now: a rule recorded since it was filed
 			// (a person's "always" on another request) answers it here

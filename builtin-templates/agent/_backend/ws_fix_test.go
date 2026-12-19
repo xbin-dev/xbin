@@ -119,12 +119,19 @@ func wsSyncReset() {
 
 func newWsFix(t *testing.T) *wsFix {
 	t.Helper()
+	return newWsFixMade(t, nil)
+}
+
+// newWsFixMade is newWsFix with made applied to its agent before the
+// takeover (newTestAgentMade): never a field of it written later.
+func newWsFixMade(t *testing.T, made func(ag *Agent)) *wsFix {
+	t.Helper()
 	setWsMode(t, true)
 	wsNoPreviews.Store(false) // what a process learned of its xbind: each test's own
 	t.Cleanup(func() { wsNoPreviews.Store(false) })
 	t.Setenv("XBIN_COMPONENT", "xbin/wsagent")
 	db := newTestDB(t)
-	ag := newTestAgent(t, db)
+	ag := newTestAgentMade(t, db, nil, made)
 	useGlobalAgent(t, ag)
 	x := newFakeXbin()
 	oldX := wsX
@@ -155,6 +162,20 @@ func newWsFix(t *testing.T) *wsFix {
 	mux := http.NewServeMux()
 	routes(mux)
 	return &wsFix{ag: ag, mux: wsGate(mux, mux), raw: mux, x: x}
+}
+
+// useX makes x the xbind the agent reaches for the rest of the test. Only
+// while nothing reads wsX — before the test's first turn or notice (the
+// takeover starts nothing that does) — and put back once the engine is
+// drained, never under its last turn.
+func (fx *wsFix) useX(t *testing.T, x wsXbin) {
+	t.Helper()
+	old := wsX
+	wsX = x
+	t.Cleanup(func() {
+		drainEngine(t, fx.ag.eng)
+		wsX = old
+	})
 }
 
 // call makes a request as c through the gate.

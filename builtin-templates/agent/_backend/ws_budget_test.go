@@ -34,10 +34,10 @@ func TestWsContextBudget(t *testing.T) {
 			t.Errorf("wsEffectiveBudget(%d, %d) = %d, want %d", c.setting, c.window, got, c.want)
 		}
 	}
-	fx := newWsFix(t)
-	s := fx.main(t)
-	prov := newWindowProvider(t, s.Model, 131_072)
+	prov := newWindowProvider(t, wsFakeModel, 131_072) // bound before the engine runs, put back once it stopped
 	t.Cleanup(func() { wsBudgetSet.Store(0) })
+	fx := newWsFixMade(t, withLists) // the view reads the provider's list (nothing else here calls out)
+	s := fx.main(t)
 	wsBudgetSet.Store(0)
 	e := &Engine{ag: &Agent{noGateway: true}}
 	if got, why := e.tokenBudget(context.Background(), Config{}); got != budgetFloor || why != assumedFrom("", budgetFloor, 0) {
@@ -61,8 +61,6 @@ func TestWsContextBudget(t *testing.T) {
 			Known                                          *bool
 		} `json:"budget"`
 	}
-	fx.ag.noGateway = false // the view reads the provider's list (nothing else here calls out)
-	t.Cleanup(func() { fx.ag.noGateway = true })
 	fx.json(t, fx.call(t, wsAlice, "GET", fmt.Sprintf("/ws/sessions/%d/connection", s.Run), nil), 200, &conn)
 	if b := conn.Budget; b.Setting != 150_000 || b.Tokens != 78_643 || b.Window != 131_072 || b.Known != nil || b.WindowFrom != windowListed ||
 		b.InUse <= 0 || !strings.Contains(b.From, "131072-token window less 64000") {
@@ -169,7 +167,7 @@ func TestNoCompactionWhileTheWindowIsNotKnown(t *testing.T) {
 	prov := newWindowProvider(t, model, 1_048_576)
 	prov.mode.Store(windowFails)
 	db := newTestDB(t)
-	ag := newTestAgent(t, db)
+	ag := newTestAgentMade(t, db, nil, withLists) // the budget asks the providers (and nothing else here calls out)
 	run := askRun(t, ag, "look through the logs")
 	for k := 1; k <= 8; k++ {
 		c := tc(fmt.Sprintf("c%d", k), "bash", fmt.Sprintf(`{"command":"cat log%d"}`, k))
@@ -178,9 +176,7 @@ func TestNoCompactionWhileTheWindowIsNotKnown(t *testing.T) {
 	}
 	db.setPromptTokens(run.ID, 50_000)
 	run, _ = db.getRun(run.ID)
-	ag.noGateway = false // the budget asks the providers (and nothing else here calls out)
 	ag.eng.maybeCompact(context.Background(), &turnState{run: run, cfg: Config{System: "test agent", Model: model}, root: run.ID}, false)
-	ag.noGateway = true
 	var steps, masked int
 	_ = db.q.QueryRow(`SELECT count(*) FROM steps WHERE run_id=? AND kind='compaction'`, run.ID).Scan(&steps)
 	_ = db.q.QueryRow(`SELECT count(*) FROM messages WHERE run_id=? AND (masked=1 OR compacted=1)`, run.ID).Scan(&masked)
@@ -201,8 +197,14 @@ type windowProvider struct {
 	asked atomic.Int32
 }
 
+// withLists makes a test's agent read its providers' model lists, as the
+// budget does in production (Agent.readsLists: set before its takeover).
+func withLists(ag *Agent) { ag.readsLists = true }
+
 // newWindowProvider is the agent's one provider (XBIN_IFACE_LLM), listing
-// model with window as mode says.
+// model with window as mode says. Its seams (llmClient) are bound before a
+// test's engine starts and put back after it stopped: called before the
+// fixture, its cleanup runs after the fixture's.
 func newWindowProvider(t *testing.T, model string, window int) *windowProvider {
 	t.Helper()
 	p := &windowProvider{}

@@ -86,7 +86,7 @@ func (e *Engine) tokenBudget(ctx context.Context, cfg Config) (int, string) {
 // compacted a 1 M-token model's conversation at 32 000 tokens (D329, round
 // three).
 func (e *Engine) budget(ctx context.Context, cfg Config, overhead int) budgetFacts {
-	gateway := e.ag != nil && (!e.ag.noGateway || tileMode()) // a tile's coding agent reads its connector's list (tile_llm.go)
+	gateway := e.ag.listsModels() // a tile's coding agent reads its connector's list (tile_llm.go)
 	var model string
 	var win windowFact
 	if gateway {

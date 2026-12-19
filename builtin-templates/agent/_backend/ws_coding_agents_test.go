@@ -58,33 +58,34 @@ func TestWsPromptCodingAgents(t *testing.T) {
 	}
 
 	for _, refuse := range []bool{false, true} {
-		fx := newWsFix(t)
-		s := fx.main(t)
-		reads.Store(0)
-		old := wsX
-		wsX = workspaceViewX{fakeXbin: fx.x, reads: &reads, refuse: refuse}
-		t.Cleanup(func() { wsX = old })
-		f := fakeOf(fx.ag)
-		f.on(forRun(s.Run, lastUser("what runs")), callTools(tc("m1", "workspace_map", `{}`))).once()
-		f.on(forRun(s.Run, lastTool("workspace_map")), say("Codex, by default.")).once()
-		fx.say(t, s, "what runs my tile agents?")
-		fx.idle(t, s)
-		calls := f.callsFor(s.Run)
-		if len(calls) < 2 {
-			t.Fatalf("%d model calls", len(calls))
-		}
-		for _, c := range calls {
-			dyn := systemOf(c)[len(wsSystem()):]
-			if has := strings.Contains(dyn, want); has == refuse {
-				t.Fatalf("refused %v: the block:\n%s", refuse, dyn)
+		// a subtest each: one fixture's engine is drained, and the seams put back, before the next one's
+		t.Run(map[bool]string{false: "allowed", true: "refused"}[refuse], func(t *testing.T) {
+			fx := newWsFix(t)
+			s := fx.main(t)
+			reads.Store(0)
+			fx.useX(t, workspaceViewX{fakeXbin: fx.x, reads: &reads, refuse: refuse})
+			f := fakeOf(fx.ag)
+			f.on(forRun(s.Run, lastUser("what runs")), callTools(tc("m1", "workspace_map", `{}`))).once()
+			f.on(forRun(s.Run, lastTool("workspace_map")), say("Codex, by default.")).once()
+			fx.say(t, s, "what runs my tile agents?")
+			fx.idle(t, s)
+			calls := f.callsFor(s.Run)
+			if len(calls) < 2 {
+				t.Fatalf("%d model calls", len(calls))
 			}
-			if refuse && strings.Contains(dyn, "Coding agents") {
-				t.Fatalf("a refused read still speaks of coding agents:\n%s", dyn)
+			for _, c := range calls {
+				dyn := systemOf(c)[len(wsSystem()):]
+				if has := strings.Contains(dyn, want); has == refuse {
+					t.Fatalf("refused %v: the block:\n%s", refuse, dyn)
+				}
+				if refuse && strings.Contains(dyn, "Coding agents") {
+					t.Fatalf("a refused read still speaks of coding agents:\n%s", dyn)
+				}
 			}
-		}
-		if n := reads.Load(); n != 1 {
-			t.Fatalf("refused %v: xbind asked %d times for %d model calls", refuse, n, len(calls))
-		}
+			if n := reads.Load(); n != 1 {
+				t.Fatalf("refused %v: xbind asked %d times for %d model calls", refuse, n, len(calls))
+			}
+		})
 	}
 }
 
