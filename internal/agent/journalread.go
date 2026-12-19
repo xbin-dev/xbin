@@ -191,6 +191,19 @@ func storePage(src storeSrc, before uint64, limit int, open Open) Page {
 	if p.Truncated && start <= k && !h.Segment.Start {
 		p.TruncatedBy = CutCap
 	}
+	if start > k && !p.HasOlder && len(src.segs) > 0 && (len(p.Events) == 0 || p.Events[0].Seq > 1) {
+		// no kept event lies before the page — asked before the first one
+		// the log still holds: the page ends where the log was cut, the cap's
+		// cut, or the ring's when the journal began late (its oldest
+		// segment's header says which; the read stops at its first event)
+		oldest := src.segs[0].first
+		if hd, _, err := readSegment(filepath.Join(src.dir, segName(oldest)), oldest); err == nil && (oldest > 1 || hd.Segment.Start) {
+			p.Truncated, p.TruncatedBy = true, CutCap
+			if hd.Segment.Start {
+				p.TruncatedBy = CutRing
+			}
+		}
+	}
 	return p
 }
 
