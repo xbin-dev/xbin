@@ -12,6 +12,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- shell: a new terminal's status bar always says which home it has (D255);
+  on a busy machine it could stay without its "home" chip until another
+  session opened or closed (after v0.3.101).
 - tiles: **every tile has an icon** (D369): a square plate whose colour says
   what the tile is about — Automation, Money, AI and code, People,
   Operations, Workspace, Knowledge and work — with one heavy pictogram; the
