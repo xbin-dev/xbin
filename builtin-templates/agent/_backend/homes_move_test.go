@@ -131,7 +131,12 @@ func TestUnshareMovesAtGlobal(t *testing.T) {
 	if st, _ := moveRow(ag, x.ID); st != "asked" {
 		t.Fatalf("bob's calls changed alice's move: %q", st)
 	}
-	// working (a turn, a wait, input not taken yet): not read yet
+	// working (a turn, a wait, input not taken yet): not read yet. The
+	// states are planted under the brake: with the engine live, a pass took
+	// the planted message and ran a turn (on a loaded machine), and the
+	// conversation was rightly still working when the export came.
+	calls := len(fakeOf(ag).callsFor(x.ID))
+	_ = ag.db.putSetting("halt", "1")
 	for _, s := range []string{statusRunning, statusSleep, statusWaiting, statusAwait, statusQueued} {
 		_, _ = ag.db.q.Exec(`UPDATE runs SET status=? WHERE id=?`, s, x.ID)
 		exportMove(t, h, ag, x.ID, 409)
@@ -141,6 +146,10 @@ func TestUnshareMovesAtGlobal(t *testing.T) {
 	qid, _ := res.LastInsertId()
 	exportMove(t, h, ag, x.ID, 409)
 	_, _ = ag.db.q.Exec(`DELETE FROM inbox WHERE id=?`, qid)
+	if n := len(fakeOf(ag).callsFor(x.ID)); n != calls {
+		t.Fatalf("a planted state was taken up: %d model calls, %d before", n, calls)
+	}
+	_ = ag.db.putSetting("halt", "")
 	b := exportMove(t, h, ag, x.ID, 200)
 	if !hasMsg(&b.convBundle, "user", "plan it") || b.Owner != "alice" || b.Ticket == "" {
 		t.Fatalf("the export: %+v", b)
