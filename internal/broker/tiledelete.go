@@ -169,18 +169,33 @@ var errScopeHeldForDelete = errors.New("its tile is being deleted or restored: i
 // would make a volume, or its record, at the deleted tile's place.
 var errScopeGone = errors.New("its tile was deleted (or no longer declares its scope): nothing of it is mounted or recorded")
 
-// volumeGate holds a volume's mount or record against a delete's or a
-// restore's hold of scope: refused while the hold is on (a mount begun
-// before it finishes first: holdScopeForDelete waits for it), and once the
-// scope is gone — the act's own rescan unregistered it before letting go,
-// so a caller whose view predates the act learns it here. release ends it.
+// volumeGate holds a volume's mount or record, for a caller acting on a
+// view of the registry (a provisioning pass, a start, a hand-out, a
+// request): refused while a delete's or a restore's hold of scope is on (a
+// mount begun before it finishes first: holdScopeForDelete waits for it),
+// and once the scope is gone — the act's own rescan unregistered it before
+// letting go, so a caller whose view predates the act learns it here.
+// release ends it.
 func (b *Broker) volumeGate(scope string) (release func(), err error) {
+	return b.volumeGateFor(scope, false)
+}
+
+// actVolumeGate is volumeGate for an act for scope itself that may come
+// before any scan has seen the scope — a backup's restore into a fresh
+// workspace or a path whose tile went long ago, which takes the scope's
+// names first (restoreClaim) and writes the source before the data: only
+// a delete's or a restore's hold refuses it.
+func (b *Broker) actVolumeGate(scope string) (release func(), err error) {
+	return b.volumeGateFor(scope, true)
+}
+
+func (b *Broker) volumeGateFor(scope string, act bool) (release func(), err error) {
 	w := b.tdel()
 	w.mountMu.RLock()
 	switch {
 	case b.scopeHeldForDelete(scope):
 		err = errScopeHeldForDelete
-	case !b.Reg.HasScope(scope):
+	case !act && !b.Reg.HasScope(scope):
 		err = errScopeGone
 	}
 	return w.mountMu.RUnlock, err

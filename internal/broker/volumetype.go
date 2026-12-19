@@ -152,6 +152,17 @@ func (b *Broker) noteVolumeType(k resKeys, scope, typ string) error {
 	return b.noteVolumeTypeGated(k, typ)
 }
 
+// restoreNoteVolumeType is noteVolumeType for a backup's restore of
+// scope's own archive (actVolumeGate): its scope may not be registered yet.
+func (b *Broker) restoreNoteVolumeType(k resKeys, scope, typ string) error {
+	release, err := b.actVolumeGate(scope)
+	defer release()
+	if err != nil {
+		return err
+	}
+	return b.noteVolumeTypeGated(k, typ)
+}
+
 // noteVolumeTypeGated is noteVolumeType inside volumeGate, which the
 // caller holds.
 func (b *Broker) noteVolumeTypeGated(k resKeys, typ string) error {
@@ -221,6 +232,23 @@ func (b *Broker) mountVolume(k resKeys, scope, typ string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return b.mountVolumeGated(k, scope, typ)
+}
+
+// restoreMountVolume is mountVolume for a backup's restore of scope's own
+// archive (actVolumeGate): its scope may not be registered yet — a fresh
+// workspace, a tile removed long ago — and only a hold refuses it.
+func (b *Broker) restoreMountVolume(k resKeys, scope, typ string) (string, error) {
+	release, err := b.actVolumeGate(scope)
+	defer release()
+	if err != nil {
+		return "", err
+	}
+	return b.mountVolumeGated(k, scope, typ)
+}
+
+// mountVolumeGated is mountVolume inside a gate the caller holds.
+func (b *Broker) mountVolumeGated(k resKeys, scope, typ string) (string, error) {
 	dir, err := b.resenc.Ensure(k.FSLabel, k.DirKey, k.Name, b.resSingleTenant(scope, typ))
 	if err != nil {
 		return "", err

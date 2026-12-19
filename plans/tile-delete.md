@@ -144,7 +144,10 @@ a rollback undoes every begun step newest first, idempotently.
    over, from a view taken before it (a provisioning pass that listed the
    scopes, a start past its gate), is refused too: the scope is no longer
    registered (`volumeGate`), so nothing is made at the deleted tile's
-   places.
+   places. A backup's restore of the tile's own archive is an act for the
+   scope, not a view: it takes the scope's names first and may come before
+   any scan registered it (a fresh workspace, a tile removed long ago), so
+   only the hold refuses it (`actVolumeGate`).
 5. `registrations` — its deployments' and partitions' cron and bus rows,
    its partition mode record and ledgers, out of memory. From the act's
    start to its end (a restore's too) no rescan decides or records the
