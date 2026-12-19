@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -596,8 +597,21 @@ func projectRunView(t *DB, w who, run *Run, v map[string]any) {
 // queued inputs; its conversation, worktrees and branch stay.
 func (ag *Agent) cancelTask(p *Project, k *ProjectTask, by who, reason string) error {
 	return ag.db.Tx(func(t *DB) error {
+		why := orStr(reason, "cancelled")
 		if k.RunID != 0 {
-			ag.cancelRuns(t, k.RunID, true, orStr(reason, "cancelled"))
+			stopped := ag.cancelRuns(t, k.RunID, true, why)
+			// its start (or a message) delivered but not yet taken — the
+			// run's pass not come yet, as on a loaded machine — is dropped
+			// below: the run is cancelled with it, as the turn it would
+			// have started is, never left idle as if nothing was asked
+			if !slices.Contains(stopped, k.RunID) && t.dropUntaken(k.RunID, 0) > 0 {
+				if err := t.setStatus(k.RunID, statusCanceled, 0, why, ""); err != nil {
+					return err
+				}
+				if e := projEng(); e != nil {
+					e.emitRun(t, k.RunID)
+				}
+			}
 		}
 		t.dropQueued(p.ID, k.N)
 		t.dropUntaken(k.RunID, 0)

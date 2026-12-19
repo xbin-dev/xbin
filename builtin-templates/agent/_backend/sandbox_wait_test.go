@@ -137,7 +137,8 @@ func testJobsTool(t *testing.T, side string) {
 	mustTool(t, ag, r, cfg, "c1", "bash", map[string]any{"command": "exit 4"})
 	mustTool(t, ag, r, cfg, "c2", "bash", map[string]any{"command": "sleep 0.2", "background": true})
 	mustTool(t, ag, r, cfg, "c3", "bash", map[string]any{"command": "sleep 30", "background": true})
-	time.Sleep(400 * time.Millisecond)
+	// (a fixed 400 ms for the sleep 0.2 was not enough on a loaded machine)
+	waitFor(t, "job 2's command to end in its sandbox", func() bool { return jobExecEnded(t, ag, r, cfg, 2) })
 	out := mustTool(t, ag, r, cfg, "c4", "jobs", nil)
 	lines := strings.Split(out, "\n")
 	if len(lines) != 4 || !strings.HasPrefix(lines[0], "job 3 · running · ") || !strings.HasPrefix(lines[1], "job 2 · exit 0 · ran ") ||

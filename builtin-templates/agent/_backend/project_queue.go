@@ -235,19 +235,24 @@ func (d *DB) dropQueued(pid, n int64) {
 // next pass would start the turn again, and it would hold a slot. before
 // != 0 keeps the rows queued after that one (a parked turn's cancel:
 // cancelParked).
-func (d *DB) dropUntaken(runID, before int64) {
+func (d *DB) dropUntaken(runID, before int64) int {
 	if runID == 0 {
-		return
+		return 0
 	}
 	if before == 0 {
 		before = math.MaxInt64
 	}
 	res, err := d.q.Exec(`DELETE FROM inbox WHERE run_id=? AND delivered_at=0 AND id<? AND kind IN (?, ?, ?)`, runID, before, inboxUser, inboxHPrompt, inboxWake)
-	if err == nil && rowsAffected(res) > 0 {
+	n := 0
+	if err == nil {
+		n = int(rowsAffected(res))
+	}
+	if n > 0 {
 		if e := projEng(); e != nil {
 			e.emitInbox(d, runID, runID)
 		}
 	}
+	return n
 }
 
 // queueWaits: work waits in the queue for task n (the task view's
