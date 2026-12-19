@@ -61,6 +61,13 @@ type Engine struct {
 	// bg: the titler's goroutines (title.go), which Shutdown waits for like
 	// actors: their write lands before the database closes, never after
 	bg sync.WaitGroup
+	// clearing: the takeover's clearing of the last owner's wake jobs
+	// (owner.go clearWakeJobs), which Shutdown waits for before it leaves
+	// its own — a delete of the clearing's landing after the exit's
+	// registration left a process stopped right after its takeover no way
+	// back. Once closing is set it sends nothing more, so the wait is one
+	// cron call's (cronCallTimeout) at most.
+	clearing sync.WaitGroup
 
 	// replayRuns: runs whose provider refused the plain reasoning sent back
 	// (llm_effort.go); under replayMu
@@ -231,12 +238,20 @@ func (e *Engine) takeOver() {
 	}
 	e.mu.Lock()
 	e.owned, e.epoch = true, epoch
+	clear := e.ag != nil && !e.closing
+	if clear {
+		e.clearing.Add(1) // under e.mu, before closing can be set: Shutdown's wait sees it
+	}
 	e.mu.Unlock()
 	if e.ag != nil {
-		go func() {
-			e.ag.clearWakeJobs()
-			e.keep.wakeKeepReady() // a person's partition keeps them from now on (resume_keep.go)
-		}()
+		if clear {
+			go func() {
+				defer e.clearing.Done()
+				if e.ag.clearWakeJobs(e.isClosing) {
+					e.keep.wakeKeepReady() // a person's partition keeps them from now on (resume_keep.go)
+				}
+			}()
+		}
 		go e.sweepSigninExecs(nowMs()) // sign-in execs an earlier process left (harness_guided.go)
 		e.startProjects()              // the project worker and the owner loops (project_worker.go)
 	}
@@ -586,6 +601,7 @@ func (e *Engine) Shutdown(wait time.Duration) {
 	if s := traceStoreOf(e.db); s != nil {
 		s.flush(2 * time.Second) // the trace of the last calls (trace_store.go)
 	}
+	e.clearing.Wait() // the takeover's clearing is over: none of its deletes lands after the way back below
 	if owned && e.wake != nil {
 		e.wake() // a host's engine (hosted_engine.go)
 	} else if owned && e.ag != nil {

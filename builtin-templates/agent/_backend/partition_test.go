@@ -673,7 +673,7 @@ func TestLeaveWakeUpByMode(t *testing.T) {
 		t.Fatalf("a partition under a halt registered %v", j)
 	}
 	confInP.Store(nil)
-	ag.clearWakeJobs()
+	ag.clearWakeJobs(nil)
 	mu.Lock()
 	got := strings.Join(deletes, ",")
 	mu.Unlock()

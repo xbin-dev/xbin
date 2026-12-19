@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- agent template: a backend stopped right after it started keeps its way
+  back. Its start clears the jobs the previous process left to start it
+  again (`resume`, a person's partition's `wake`); a stop while one of
+  those deletes was still on its way registered the stopping process's own
+  job first, and the delete then removed it — work left pending was not
+  picked up until someone opened the agent. The stop now waits for that
+  delete to be answered, and none is sent after the stop began (after
+  v0.3.101).
 - agent template: a message to a coding agent that a backend handoff cut
   off on its way is kept. It may or may not have reached the agent, so it
   is still never sent twice by itself: the turn fails once ("send it
