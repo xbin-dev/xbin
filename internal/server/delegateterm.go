@@ -116,7 +116,12 @@ func sessionBusy(si term.SessionInfo) (working, waits bool) {
 // openBy is who opened live session id, by xbind's own record, as p's agent
 // is told it.
 func (s *Server) openBy(p auth.Principal, id string) string {
-	switch origin := s.Term.AgentOrigin(id); {
+	return openByOrigin(p, s.Term.AgentOrigin(id))
+}
+
+// openByOrigin is openBy of a session whose recorded origin is origin.
+func openByOrigin(p auth.Principal, origin string) string {
+	switch {
 	case origin == "":
 		return "person"
 	case p.Agent != "" && origin == p.Agent:
@@ -220,9 +225,14 @@ func readEndBody(raw []byte) (endBody, string) {
 type endTarget struct {
 	info           term.SessionInfo
 	tile           string
-	own            bool // xbind's record says this person's agent opened it
+	own            bool   // xbind's record says this person's agent opened it
+	by             string // …and who, as the agent is told it: one read of the record with own
 	working, waits bool
 }
+
+// testAfterKill, in tests: called once an end has killed session id, before
+// its answer is written (the session may be gone from the manager by then).
+var testAfterKill func(id string)
 
 // endTargetOf is session id as p's conversation may end it; ok false when
 // it is no open session of the person's that the conversation can see —
@@ -237,7 +247,8 @@ func (s *Server) endTargetOf(p auth.Principal, id string) (endTarget, bool) {
 	if !ok {
 		return endTarget{}, false
 	}
-	t := endTarget{info: info, tile: tile, own: p.Agent != "" && s.Term.AgentOrigin(id) == p.Agent}
+	origin := s.Term.AgentOrigin(id) // fixed at the session's start: what it may be ended as and what it is called
+	t := endTarget{info: info, tile: tile, own: p.Agent != "" && origin == p.Agent, by: openByOrigin(p, origin)}
 	t.working, t.waits = sessionBusy(info)
 	return t, true
 }
@@ -263,9 +274,21 @@ func interruptedWords(t endTarget, user string) string {
 // files and the dry run answer: the sessions it names as the conversation
 // may end them, or why not ("" code: it may be made or asked for).
 func (s *Server) endDry(p auth.Principal, b endBody) (own, others, busy []string, code, why string) {
+	targets := map[string]endTarget{}
+	for _, id := range b.IDs {
+		if t, ok := s.endTargetOf(p, id); ok {
+			targets[id] = t
+		}
+	}
+	return endDryOf(p.UserID, b, targets)
+}
+
+// endDryOf is endDry over the targets already read (endTargetOf): the end
+// is judged and made, and its rows labelled, from one read of each.
+func endDryOf(user string, b endBody, targets map[string]endTarget) (own, others, busy []string, code, why string) {
 	var unknown []string
 	for _, id := range b.IDs {
-		t, ok := s.endTargetOf(p, id)
+		t, ok := targets[id]
 		switch {
 		case !ok:
 			unknown = append(unknown, id)
@@ -280,7 +303,7 @@ func (s *Server) endDry(p auth.Principal, b endBody) (own, others, busy []string
 		}
 	}
 	if len(unknown) > 0 {
-		return nil, nil, nil, "session", noOpenSession(p.UserID, unknown)
+		return nil, nil, nil, "session", noOpenSession(user, unknown)
 	}
 	return own, others, busy, "", ""
 }
@@ -429,13 +452,18 @@ func (s *Server) apiDelegateEndSessions(w http.ResponseWriter, r *http.Request) 
 	var ended []endedRow
 	end := func(t endTarget) {
 		if s.Term.Kill(t.info.ID) {
-			ended = append(ended, endedRow{ID: t.info.ID, Tile: t.tile, Kind: sessionKind(t.info), By: s.openBy(p, t.info.ID), Interrupted: interruptedWords(t, p.UserID)})
+			if testAfterKill != nil {
+				testAfterKill(t.info.ID)
+			}
+			// who opened it as read with the permission (endTargetOf): the kill
+			// takes the session, and its record, out of the manager
+			ended = append(ended, endedRow{ID: t.info.ID, Tile: t.tile, Kind: sessionKind(t.info), By: t.by, Interrupted: interruptedWords(t, p.UserID)})
 		}
 	}
 	skipped := []skippedRow{}
 	var reqID string
 	if ticket == "" {
-		own, others, busy, code, why := s.endDry(p, b)
+		own, others, busy, code, why := endDryOf(p.UserID, b, targets)
 		switch {
 		case why != "":
 			refuse(http.StatusNotFound, code, why, nil)
