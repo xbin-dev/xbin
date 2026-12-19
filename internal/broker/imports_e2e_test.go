@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -44,7 +45,33 @@ type e2e struct {
 	git    *gittest.Server
 	repo   *gittest.Repo
 	pushes *pushTape
+	late   *recordLate // nil: the service talks to dp itself
 }
+
+// recordLate is the plane as the update service sees it, which can hold
+// back the service's record of an install's end — its "updated" event,
+// published just before it frees the tile's install slot — until release.
+// On a busy machine that record came after the plane's deploy had ended,
+// and a step that took the deploy's end for the install's met "an update
+// … is being installed" (TestAgentImportLinesEndToEnd's detach, 2 of 81
+// runs); held, it comes after every time.
+type recordLate struct {
+	imports.Plane
+	arm  atomic.Bool // hold the next "updated"
+	gate chan struct{}
+	once sync.Once
+}
+
+func newRecordLate() *recordLate { return &recordLate{gate: make(chan struct{})} }
+
+func (p *recordLate) PublishImport(tile, op string, data map[string]any) {
+	if op == imports.OpUpdated && p.arm.CompareAndSwap(true, false) {
+		<-p.gate
+	}
+	p.Plane.PublishImport(tile, op, data)
+}
+
+func (p *recordLate) release() { p.once.Do(func() { close(p.gate) }) }
 
 // pushTape keeps the push notices the broker sent.
 type pushTape struct {
@@ -113,7 +140,11 @@ func newE2EOn(t *testing.T, b *Broker, st *users.Store, dp *deployments.Plane) *
 // test's end.
 func (x *e2e) start() {
 	x.t.Helper()
-	svc, err := imports.New(imports.Config{Root: x.b.Reg.Root, WorkspaceID: "ws-e2e", Plane: x.dp, Remote: imports.GitRemote(x.src),
+	var plane imports.Plane = x.dp
+	if x.late != nil {
+		x.late.Plane, plane = x.dp, x.late
+	}
+	svc, err := imports.New(imports.Config{Root: x.b.Reg.Root, WorkspaceID: "ws-e2e", Plane: plane, Remote: imports.GitRemote(x.src),
 		Notifier: x.b.ImportNotifier(), Settings: x.set, Clock: x.clk})
 	if err != nil {
 		x.t.Fatal(err)
@@ -187,7 +218,11 @@ func (x *e2e) importAs(id, folder, path, extra string) map[string]any {
 	return out
 }
 
-// waitDeploy waits for deploy of tile to end, and wants it ok.
+// waitDeploy waits for the install deploy of tile to end ok — as the
+// update service has it, not only the plane: the deploy's end is the
+// plane's, and the service then records it and frees the tile's install
+// slot, so an act a step after the deploy alone met "an update … is being
+// installed" on a busy machine (x.late holds that record back until now).
 func (x *e2e) waitDeploy(tile string, deploy int64) {
 	x.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -196,6 +231,10 @@ func (x *e2e) waitDeploy(tile string, deploy int64) {
 	if !ok || err != nil {
 		x.t.Fatalf("deploy %d of %s: %v %q %v", deploy, tile, ok, text, err)
 	}
+	if x.late != nil {
+		x.late.release()
+	}
+	x.settle()
 }
 
 // running is the commit tile's main runs, as its record says, and the

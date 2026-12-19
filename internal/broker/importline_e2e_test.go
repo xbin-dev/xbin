@@ -36,6 +36,10 @@ func agentImportWorld(t *testing.T) (*csWorld, *e2e) {
 	w.b.DeploymentHooks = DeploymentHooks{ResetDeploymentState: dp.ResetDeploymentState, SetAsideDeploymentState: dp.SetAsideDeploymentState,
 		DeploymentLeftovers: dp.DeploymentLeftovers, RewriteDeploymentOwner: dp.RewriteDeploymentOwner, DeploymentSummary: dp.PrimarySummary}
 	x := newE2EOn(t, w.b, w.b.Users, dp)
+	x.svc.Close() // again, on a plane that can hold back the record of an install's end
+	x.late = newRecordLate()
+	x.start()
+	t.Cleanup(x.late.release) // before the service's Close
 	w.b.SetImportFacts(ImportFactsOf(dp, x.svc))
 	x.repo.Commit(t, map[string]string{"agenda/xbin.json": `{"title":"Agenda","uses":[{"target":"apps/pg","role":"reader"}]}`,
 		"agenda/index.html": "<h1>agenda 1</h1>\n"}, gittest.Msg("The agenda"))
@@ -171,6 +175,7 @@ func TestAgentImportLinesEndToEnd(t *testing.T) {
 	if it := cs.Items[0]; flags(cs) != "[]" || it.Line != "Update "+tile+" to "+short(c2) || it.BeforeText != "runs "+short(first) {
 		t.Fatalf("the update's line: %s %+v", flags(cs), it)
 	}
+	x.late.arm.Store(true) // its install's end is recorded late
 	done = approve(cs)
 	o := importOutOf(t, done.Items[0])
 	if results(done) != "applied" || o.Tile != tile || o.Version != short(c2) || o.Deploy == 0 {
