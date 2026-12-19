@@ -21,11 +21,14 @@ import XbinTerm
 enum AgentReview: Hashable, Identifiable {
     case request(String)
     case changeset(String)
+    /// Several tile calls that wait in the conversation on screen, as one approval (D372: AgentGroupSheet).
+    case group([String])
 
     var id: String {
         switch self {
         case .request(let id): return "request:" + id
         case .changeset(let id): return "changeset:" + id
+        case .group(let ids): return "group:" + (ids.first ?? "")
         }
     }
 }
@@ -60,6 +63,8 @@ final class WorkspaceAgentModel {
     private(set) var llmHosted = false
     /// Pending requests, oldest first.
     private(set) var requests: [DelegateRequest] = []
+    /// The requests the conversation on screen shows now (the agent's tree, read by the dock): the group's "here" (D372).
+    @ObservationIgnored var groupHere: (@MainActor () -> Set<String>)?
     /// Starts that were approved and didn't open, which their person may try
     /// again (`GET /delegate/requests?failed=1`; D250 review L3, the app's
     /// since D253).
@@ -421,6 +426,7 @@ final class WorkspaceAgentModel {
         let out = await decide(DelegateRoute.takeBack(a.id))
         await readApprovals()
         await readState()
+        await readRequests() // (a take-back may answer {voided: […]}: those requests are expired now, D372)
         if case .failed(let why) = out { return why }
         return nil
     }

@@ -230,8 +230,10 @@ struct AgentTileView: View {
                     box.runtime?.tellAgent(instead ? AgentBridge.docked(expanded: false, focus: true, instead: true) : AgentBridge.docked(expanded: true))
                     if instead { box.composerFocus.request() }
                 }
+                // the requests the conversation on screen shows: the agent's tree's request nodes (D372's group)
+                let here: @MainActor () -> Set<String> = { AgentTileHere.ids(box.runtime?.store.tree.root) }
                 return AnyView(AgentRequestDock(workspace: workspace, id: id, isChangeSet: kind == "changeset", more: more, busy: busy,
-                                                onInstead: { tell(true) }, onReview: { tell(false) })
+                                                onInstead: { tell(true) }, onReview: { tell(false) }, here: here)
                     .environment(scene))
             case .session(let id, let tile, let muted):
                 return AnyView(AgentSessionCard(workspace: workspace, id: id, tileHint: tile, muted: muted, opened: opened)
@@ -239,5 +241,21 @@ struct AgentTileView: View {
             }
         }
         return AgentHost(ask: ask, node: node, composerFocus: box.composerFocus)
+    }
+}
+
+/// The ids of the requests the workspace agent's tree shows (its `request` nodes, docked or in the transcript): the
+/// conversation on screen's, for the group (D372).
+@MainActor
+enum AgentTileHere {
+    static func ids(_ root: Node?) -> Set<String> {
+        var out: Set<String> = []
+        func walk(_ n: Node, _ depth: Int) {
+            guard depth < 64 else { return }
+            if n.type == "request", let id = n.props["id"]?.stringValue, !id.isEmpty { out.insert(id) }
+            for c in n.children { walk(c, depth + 1) }
+        }
+        if let root { walk(root, 0) }
+        return out
     }
 }

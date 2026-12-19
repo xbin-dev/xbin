@@ -30,12 +30,22 @@ struct AgentRequestDock: View {
     var onInstead: (@MainActor () -> Void)?
     /// Review… was tapped: the view hears the approval is shown again.
     var onReview: (@MainActor () -> Void)?
+    /// The requests the conversation on screen shows (the agent's tree): two or more tile calls among them that the
+    /// docked one belongs to open as ONE approval (D372, AgentGroupSheet).
+    var here: (@MainActor () -> Set<String>)?
     @Environment(SceneModel.self) private var scene
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let agent = workspace.agent
-        let card = card(agent)
+        let grouped = group(agent)
+        let card = card(agent).map { c -> DelegationWords.RequestCard in
+            guard grouped.count > 1 else { return c }
+            var g = c
+            g.head = DelegationGroup.Words.heading(grouped.count, tiles: Set(grouped.map(\.tilePath)).count)
+            g.what = ""
+            return g
+        }
         ZStack {
             Color.clear.frame(height: 0) // (always there: the read below runs before there is anything to show)
             if let card, card.waits, card.button.hasPrefix("Review") {
@@ -176,7 +186,13 @@ struct AgentRequestDock: View {
         let button = Button {
             AgentKeyboard.dismiss()
             onReview?() // (shown again: a message written meanwhile no longer takes its place, D335)
-            scene.review(isChangeSet ? .changeset(id) : .request(id))
+            let g = group(workspace.agent)
+            if g.count > 1 {
+                workspace.agent.groupHere = here
+                scene.review(.group(g.map(\.id)))
+            } else {
+                scene.review(isChangeSet ? .changeset(id) : .request(id))
+            }
         } label: {
             Text(verbatim: card.button).font(.subheadline.weight(.semibold)).frame(minHeight: prominent ? 36 : 30)
         }
@@ -187,6 +203,13 @@ struct AgentRequestDock: View {
         .disabled(workspace.agent.unreachable)
         .accessibilityLabel(Text(verbatim: "Review: \(card.what.isEmpty ? card.head : card.what)"))
         .accessibilityIdentifier("agent-dock-review:\(id)")
+    }
+
+    /// The group the docked request belongs to (empty: it is its own sheet).
+    private func group(_ agent: WorkspaceAgentModel) -> [DelegateRequest] {
+        guard !isChangeSet, let here = here?() else { return [] }
+        let g = DelegationGroup.group(agent.requests.filter { here.contains($0.id) })
+        return g.contains { $0.id == id } ? g : []
     }
 
     private func card(_ agent: WorkspaceAgentModel) -> DelegationWords.RequestCard? {
