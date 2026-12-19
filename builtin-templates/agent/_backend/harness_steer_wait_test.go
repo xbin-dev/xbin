@@ -35,6 +35,8 @@ func TestHarnessDetachedTurnWaitsOnAPerson(t *testing.T) {
 		}
 	}
 	setStatus(statusRunning)
+	testQuietAdapter.Store(true) // what "echo one" still sends never reaches the turn: every look is the test's
+	t.Cleanup(func() { testQuietAdapter.Store(false) })
 	s.followDetached()
 	setStatus(statusWaiting) // the adapter asked a person: the run is parked
 	add(2 * q)

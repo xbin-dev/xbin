@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
@@ -307,8 +308,15 @@ func (s *hsess) detachedQuiet() bool {
 	return s.det.Over(now)
 }
 
+// testQuietAdapter, in tests: touchDetached notes nothing — an adapter
+// that sends nothing more (what the turn before it still sends included).
+var testQuietAdapter atomic.Bool
+
 // touchDetached: an event of the detached turn — it goes on.
 func (s *hsess) touchDetached() {
+	if testQuietAdapter.Load() {
+		return
+	}
 	s.mu.Lock()
 	if s.det.Event(hNow()) {
 		s.quietLocked()
