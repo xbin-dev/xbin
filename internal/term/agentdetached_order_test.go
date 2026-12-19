@@ -16,6 +16,31 @@ func usageTail(e SessionEvent) bool {
 	return e.Type == agent.EvStatus && edata(e.Event)["usage"] != nil
 }
 
+// afterAnswer waits for every event an answer in the agent's own turn
+// brings, in whichever order they come: the client's status restated as
+// running (it has no prompt of its own: it says idle; no usage in it), the
+// script's last word, and the agent's usage after it (the turn's last
+// event of the agent's). The client's status comes from the answering
+// goroutine, the rest from the agent: either may be last. Once all are in,
+// the turn has been quiet since — and the test's clock may move.
+func afterAnswer(t *testing.T, r *agentRig, says string) {
+	t.Helper()
+	restated, said, used := false, false, false
+	for !restated || !said || !used {
+		e := r.until(t, func(e SessionEvent) bool {
+			return isStatus(agent.StatusRunning)(e) || agentSays(says)(e)
+		})
+		switch {
+		case agentSays(says)(e):
+			said = true
+		case usageTail(e):
+			used = true
+		default:
+			restated = true
+		}
+	}
+}
+
 // detClock is a clock the test moves (detachedNow).
 type detClock struct {
 	mu sync.Mutex
@@ -95,10 +120,8 @@ func detachedAnswerCase(t *testing.T, script, reqType, says string, answer func(
 		t.Fatal("the agent's own turn was declared over 1 ms after a person's answer, before the agent's next event came: the quiet time after an answer must be whole")
 	}
 	close(release) // (the hook passes everything from here on)
-	r.until(t, isStatus(agent.StatusRunning))
-	r.until(t, agentSays(says))
-	r.until(t, usageTail) // the agent's last event of the turn (its usage): every event is in before the clock moves
-	clock.add(q)          // and quiet after its last event: over
+	afterAnswer(t, r, says)
+	clock.add(q) // and quiet after its last event: over
 	s.quietDue(m)
 	r.until(t, isDetachedEnd("end_turn"))
 	r.until(t, isStatus(agent.StatusIdle))

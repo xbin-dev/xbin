@@ -159,10 +159,9 @@ func TestAgentDetachedTurnEndsWhenTheAgentGoesQuiet(t *testing.T) {
 	if err := m.AgentPermit(id, edata(req.Event)["pid"].(string), "once", "", "user:test"); err != nil {
 		t.Fatal(err)
 	}
-	// answered: running again (the client, with no prompt of its own, says idle), then the script's last word
-	r.until(t, isStatus(agent.StatusRunning))
-	r.until(t, agentSays("listed"))
-	r.until(t, usageTail) // the agent's last event of the turn (its usage): every event is in before the clock moves
+	// answered: running again (the client, with no prompt of its own, says
+	// idle), the script's last word and the agent's usage, in either order
+	afterAnswer(t, r, "listed")
 	// no turn.end comes from the agent: quiet for the quiet time, the turn is over
 	clock.add(q)
 	s.quietDue(m)
