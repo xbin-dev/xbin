@@ -460,9 +460,10 @@ async function real(browser, check, skip) {
     // 2026-12-18: a plan the pass had just rejected); aside clicks only a close the foot still shows, and the box is back
     await R.say(f, `Leave the note as it is.\nws: tile_call {"tile":"${R.NOTE}","method":"PUT","path":"/note","body":"\\"aside ${stamp}\\"","why":"set it aside"}`);
     await waitIn(page, [...FOOT, 'bx-agent-approve', 'button[data-close]'], 15000);
-    // (in the composer's place only once the turn ended: held until then, the page keeps its box — D381)
-    await page.waitForFunction(() => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !!ft && ft.getAttribute('state') === 'expanded' && !ft.hasAttribute('hold'); }, null, { timeout: 30000, polling: 100 });
-    await f.waitForSelector('.wsp-compose[hidden]', { state: 'attached', timeout: 10000 });
+    // (in the composer's place only once no turn runs — the page keeps its box while one does, D381 — and xbin's word of
+    // the withdrawal above may start one right after this turn's "Done", which the scripted model answers word by word)
+    await f.waitForSelector('.wsp-compose[hidden]', { state: 'attached', timeout: 90000 });
+    await page.waitForFunction(() => { const ft = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !!ft && ft.getAttribute('state') === 'expanded' && !ft.hasAttribute('hold'); }, null, { timeout: 10000, polling: 100 });
     const req3 = (await pending())[0];
     let forced = '';
     await R.aside(f, { read: async (id) => {
