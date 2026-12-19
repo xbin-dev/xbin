@@ -12,6 +12,16 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- vault: sealing the vault ends every encrypted resource's decrypted view,
+  one still in use too. A view something had open as the seal came — a
+  file a backup or a blob download was reading — refused the seal's
+  unmount, and xbind then forgot it: it stayed mounted, decrypted and
+  readable, its gocryptfs holding the key, while the seal answered
+  `{"sealed": true}` and nothing would unmount it until xbind stopped.
+  Such a view is now detached at once and its gocryptfs ended after a few
+  seconds' grace, so nothing reads it decrypted after the seal; one that
+  still can't be ended is named in the seal's new `resourcesError`, and
+  `bx vault seal` fails (after v0.3.101).
 - agent template: a coding agent signed in through the conversation stays
   signed in. Now and then, on a busy machine, a word from the coding agent
   from before the sign-in was read after it: the message that waited went

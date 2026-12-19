@@ -38,7 +38,7 @@ func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 func TestEnsureRoundTripAndLeak(t *testing.T) {
 	m, _ := testManager(t)
-	t.Cleanup(m.UnmountAll)
+	t.Cleanup(func() { m.UnmountAll() })
 
 	mnt, err := m.Ensure("res:apps/thing/store", "apps_thing", "store", false)
 	if err != nil {
@@ -235,7 +235,7 @@ func TestEnsureRefusesPathSteering(t *testing.T) {
 // holds open too (lazily): no decrypted view, no gocryptfs, outlives it.
 func TestCloseUnmountsAll(t *testing.T) {
 	m, _ := testManager(t)
-	t.Cleanup(m.UnmountAll)
+	t.Cleanup(func() { m.UnmountAll() })
 	free, err := m.Ensure("res:apps/thing/a", "apps_thing", "a", false)
 	if err != nil {
 		t.Skipf("gocryptfs mount failed (no userns/FUSE perms here?): %v", err)

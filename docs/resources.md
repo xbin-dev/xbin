@@ -76,6 +76,13 @@ a passphrase / manual unseal in production, or a built-in dev key under a bare
   to a held component's backend answers `502` naming the resource and the
   cause ("component apps/x is held: it uses the encrypted resource
   res:apps/x/db, and …"). Everything resumes on unseal.
+- **Sealing ends every decrypted view.** The components using one are
+  stopped first; a view something still has open then — a file a backup
+  or a blob download is reading — is detached at once, and its gocryptfs
+  ended after a few seconds' grace for the holder to let go: nothing
+  reads it decrypted after the seal, and its key is out of memory. A view
+  that can't be ended is named in the seal's answer (`resourcesError`;
+  `bx vault seal` fails) and in xbind's log.
 - **On Ubuntu, AppArmor must let `fusermount3` mount under the workspace.**
   gocryptfs mounts through `fusermount3`, whose AppArmor profile allows FUSE
   mount points only under home dirs, `/mnt`, `/media` and `/tmp`. With the

@@ -193,7 +193,7 @@ func TestPartitionDirKeys(t *testing.T) {
 // idle unmount and the next mount.
 func TestPartitionVolumeRoundTrip(t *testing.T) {
 	m, _ := testManager(t)
-	t.Cleanup(m.UnmountAll)
+	t.Cleanup(func() { m.UnmountAll() })
 	mnt, err := m.Ensure(partKey+"/files", partKey, "files", false)
 	if err != nil {
 		t.Skipf("gocryptfs mount failed (no userns/FUSE perms here?): %v", err)

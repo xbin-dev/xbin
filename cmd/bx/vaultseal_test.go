@@ -32,3 +32,22 @@ func TestVaultSealTimeoutSaysItIsSealed(t *testing.T) {
 		t.Fatalf("a seal the client stopped waiting for: %v", err)
 	}
 }
+
+// `bx vault seal` fails when the seal could not end a resource's decrypted
+// view (resourcesError): the vault is sealed, but that view may still be
+// readable — as it fails for a home's hold that would not end.
+func TestVaultSealSaysAViewThatStayed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"sealed":true,"resourcesError":"/ws/.xbin/resenc/apps~x/db stays mounted"}`))
+	}))
+	defer srv.Close()
+	t.Setenv("XBIN_URL", srv.URL)
+	t.Setenv("XBIN_TOKEN", "t")
+	prevAPI := apiTimeout
+	defer func() { apiTimeout = prevAPI }()
+	err := cmdVault([]string{"seal"})
+	if err == nil || !strings.Contains(err.Error(), "decrypted view") || !strings.Contains(err.Error(), "apps~x/db stays mounted") {
+		t.Fatalf("a seal that left a view: %v", err)
+	}
+}

@@ -184,3 +184,35 @@ func unmountedWithin(mounts *os.File, dir string, within time.Duration) bool {
 	}
 	return true
 }
+
+// covers D274 — a seal (UnmountAll) while a file of a view stays open
+// through it in xbind's own namespace (a backup still reading, a terminal
+// in the view): the plain unmount is refused, so the view is detached,
+// and its gocryptfs — which would go on serving that file, decrypted, the
+// volume key in its memory, until it closed — is ended once a holder had
+// the grace to let go. UnmountAll answers nil with nothing mounted,
+// nothing serving the ciphertext, and the open file reading nothing more.
+// It used to forget the refused view, still mounted, and say nothing.
+func TestSealEndsAViewStillOpen(t *testing.T) {
+	m, _ := stopFDManager(t)
+	t.Cleanup(m.Close)
+	mnt, _, pid := pinnedView(t, m)
+	fd := pidfd(t, pid)
+	held, err := os.Open(filepath.Join(mnt, "hello")) // nothing read: no page of it cached
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	if err := m.UnmountAll(); err != nil {
+		t.Fatalf("the seal: %v", err)
+	}
+	if isMounted(mnt) || m.Mounted(pinnedKey, "db") || len(m.Mounts()) != 0 {
+		t.Errorf("after the seal %s is mounted: %v, the manager holds %v", mnt, isMounted(mnt), m.Mounts())
+	}
+	if !exited(fd, 0) {
+		t.Errorf("the view's gocryptfs (pid %d) still runs after the seal", pid)
+	}
+	if n, err := held.ReadAt(make([]byte, 4), 0); err == nil {
+		t.Errorf("the file open through the seal still reads %d bytes of the decrypted view", n)
+	}
+}
