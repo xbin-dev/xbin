@@ -62,12 +62,29 @@ type FileChange struct {
 }
 
 type diffJob struct {
-	what string // "base" | "tool" | "turn" | "sync"
-	id   string // tool call id
-	emit bool   // tool: report it (an edit tool reports its own diff)
+	what string   // "base" | "tool" | "turn" | "sync"
+	id   string   // tool call id
+	also []string // a silent tool job: the calls merged into it after id, sharing its snapshot (enqueue)
+	emit bool     // tool: report it (an edit tool reports its own diff)
 	turn int64
 	done chan struct{} // sync: closed when the jobs before it ran
 }
+
+// The queue's bounds (enqueue). A var for the tests.
+var (
+	// reportMax: the reporting tool jobs that wait at most; a call's past
+	// it is snapshotted as a silent one (its changes show in the turn's
+	// summary), never dropped — a dropped job's changes went to the next
+	// job's diff, a neighbour's.
+	reportMax = 128
+	// mergeMax: the calls one silent job's snapshot serves at most (each
+	// is a range the full-patch route keeps: maxDiffRanges).
+	mergeMax = maxDiffRanges
+	// queueMax: the jobs that wait in all; past it — turns ending faster
+	// than a snapshot runs — the session's diffs go off, said in the log,
+	// as when a snapshot fails: never a turn's summary silently missing.
+	queueMax = 1024
+)
 
 // key names a tool's or a turn's job in snapper.pending: a job that may
 // log a files.changed. A tool job that reports nothing (emit false: an
@@ -95,10 +112,12 @@ type snapper struct {
 	work      string // the tile (the work tree)
 	gitDir    string // private
 	emit      func(agent.Event)
-	jobs      chan diffJob
+	queue     []diffJob     // the jobs waiting, oldest first; under mu
+	reports   int           // the reporting tool jobs in queue; under mu
+	wake      chan struct{} // a job was queued, or the snapper closed (one token)
 	mu        sync.Mutex
 	closed    bool
-	off       bool                 // a snapshot failed: no more diffs this session
+	off       bool                 // a snapshot failed, or the queue passed queueMax: no more diffs this session
 	ranges    map[string]diffRange // "tool:<id>" | "turn:<n>" → its trees, for the full patch (agentdiff_full.go); under mu
 	pending   map[string]int       // "tool:<id>" | "turn:<n>" → its snapshots that may report, not yet run (a page never cuts across one; diffJob.key); under mu
 	expecting string               // expect's mark for the event being logged (pump goroutine only)
@@ -115,6 +134,18 @@ type snapper struct {
 // is its own, plans/lifecycle.md); nil when it isn't or git is unusable.
 // work is the session's directory, in the workspace root.
 func newSnapper(root, work string, emit func(agent.Event)) *snapper {
+	s := idleSnapper(root, work, emit)
+	if s == nil {
+		return nil
+	}
+	go s.run()
+	s.enqueue(diffJob{what: "base"})
+	return s
+}
+
+// idleSnapper is a snapshotter whose worker is not started (newSnapper
+// starts it; the tests step it, job by job).
+func idleSnapper(root, work string, emit func(agent.Event)) *snapper {
 	if _, err := os.Stat(filepath.Join(work, ".git")); err != nil {
 		return nil
 	}
@@ -122,7 +153,7 @@ func newSnapper(root, work string, emit func(agent.Event)) *snapper {
 	if err != nil {
 		return nil
 	}
-	s := &snapper{root: root, work: work, gitDir: gd, emit: emit, jobs: make(chan diffJob, 128), kinds: map[string]string{}, settled: map[string]bool{},
+	s := &snapper{root: root, work: work, gitDir: gd, emit: emit, wake: make(chan struct{}, 1), kinds: map[string]string{}, settled: map[string]bool{},
 		ranges: map[string]diffRange{}, pending: map[string]int{}, full: make(chan struct{}, 1), stopped: make(chan struct{})}
 	ctx, cancel := context.WithTimeout(context.Background(), diffTimeout)
 	defer cancel()
@@ -130,8 +161,6 @@ func newSnapper(root, work string, emit func(agent.Event)) *snapper {
 		os.RemoveAll(gd)
 		return nil
 	}
-	go s.run()
-	s.enqueue(diffJob{what: "base"})
 	return s
 }
 
@@ -174,6 +203,19 @@ func (s *snapper) gitShown(ctx context.Context, max int, args ...string) ([]byte
 // first maxChanges whole. A var for the tests.
 var changesMax = maxChanges*(2*4096+16) + 4096
 
+// enqueue queues a job for the worker, never waiting (the pump calls it:
+// the event log must not wait on git). The worker snapshots the work tree
+// when it reaches a job, so a job still queued when the next call ends is
+// snapshotted after that call's changes too: two silent calls in a row
+// (edit, read, search…: snapshotted only to advance the tree) need one
+// snapshot, and the second merges into the first while it waits — a burst
+// of 300 edit calls is a few snapshots, not 300 (on a sandboxed xbind
+// about 60 ms each), and every call of a merged job has its range, the
+// snapshot it shared (what they changed together; a call's own is in it).
+// A reporting call's job, a turn's, a turn's base and a sync are never
+// merged, so the tree a reporting call diffs from is the one after the job
+// before it, as unmerged. Nothing is dropped below the bounds (reportMax,
+// queueMax): a turn's end always has its job.
 func (s *snapper) enqueue(j diffJob) {
 	if s == nil {
 		return
@@ -183,13 +225,61 @@ func (s *snapper) enqueue(j diffJob) {
 	if s.closed {
 		return
 	}
-	select {
-	case s.jobs <- j:
-		if k := j.key(); k != "" {
-			s.pending[k]++
-		}
-	default: // backed up: this job's changes fold into the next one's diff
+	if j.what == "tool" && j.emit && s.reports >= reportMax {
+		j.emit = false // its changes in the turn's summary; its neighbours' diffs stay theirs
 	}
+	if n := len(s.queue); j.what == "tool" && !j.emit && n > 0 {
+		if t := &s.queue[n-1]; t.what == "tool" && !t.emit && len(t.also) < mergeMax-1 {
+			t.also = append(t.also, j.id)
+			return
+		}
+	}
+	if len(s.queue) >= queueMax {
+		if !s.off {
+			slog.Warn("agent diffs off for this session: snapshots fell too far behind", "tile", s.work, "queued", len(s.queue))
+			s.off = true
+		}
+		if j.done != nil {
+			close(j.done) // a sync has nothing to wait for
+		}
+		return
+	}
+	s.queue = append(s.queue, j)
+	if j.what == "tool" && j.emit {
+		s.reports++
+	}
+	if k := j.key(); k != "" {
+		s.pending[k]++
+	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// take is the oldest queued job, without waiting (false: none).
+func (s *snapper) take() (diffJob, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.queue) == 0 {
+		return diffJob{}, false
+	}
+	j := s.queue[0]
+	s.queue[0] = diffJob{}
+	if s.queue = s.queue[1:]; len(s.queue) == 0 {
+		s.queue = nil
+	}
+	if j.what == "tool" && j.emit {
+		s.reports--
+	}
+	return j, true
+}
+
+// queued is how many jobs wait.
+func (s *snapper) queued() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.queue)
 }
 
 // expect marks the snapshot an event is about to ask for (observe enqueues
@@ -330,11 +420,12 @@ func (s *snapper) close() {
 		return
 	}
 	s.mu.Lock()
-	if !s.closed {
-		s.closed = true
-		close(s.jobs)
-	}
+	s.closed = true
 	s.mu.Unlock()
+	select { // the worker runs what is queued, then stops
+	case s.wake <- struct{}{}:
+	default:
+	}
 }
 
 // discard is close for a daemon on its way out: the worker is not waited
@@ -355,49 +446,68 @@ func (s *snapper) discard(wait time.Duration) {
 func (s *snapper) run() {
 	defer close(s.stopped)
 	defer os.RemoveAll(s.gitDir)
-	off := false
-	for j := range s.jobs {
-		if j.what == "sync" {
-			close(j.done)
+	for {
+		if j, ok := s.take(); ok {
+			s.do(j)
 			continue
 		}
-		if off {
-			s.settle(j.key())
-			continue
+		s.mu.Lock()
+		closed := s.closed
+		s.mu.Unlock()
+		if closed {
+			return
 		}
-		tree, err := s.snapshot()
-		if err != nil {
-			slog.Warn("agent diffs off for this session: snapshot failed", "tile", s.work, "err", err)
-			off = true
-			s.mu.Lock()
-			s.off = true
-			s.mu.Unlock()
-			s.settle(j.key())
-			continue
-		}
-		from := s.prev
-		s.prev = tree
-		switch j.what {
-		case "base":
-			s.base = tree
-		case "tool":
-			if from != "" && from != tree {
-				// remembered before it is reported: a client asks for the
-				// full patch when it sees the event
-				s.remember("tool:"+j.id, from, tree)
-				if j.emit {
-					s.report(map[string]any{"toolCallId": j.id}, from, tree, toolPatchCap)
-				}
-			}
-		case "turn":
-			if s.base != "" && s.base != tree {
-				s.remember("turn:"+strconv.FormatInt(j.turn, 10), s.base, tree)
-				s.report(map[string]any{"turn": j.turn}, s.base, tree, turnPatchCap)
-			}
-			s.base = tree
-		}
-		s.settle(j.key()) // reported (logged) or nothing to report
+		<-s.wake
 	}
+}
+
+// do runs one job (the worker goroutine).
+func (s *snapper) do(j diffJob) {
+	if j.what == "sync" {
+		close(j.done)
+		return
+	}
+	s.mu.Lock()
+	off := s.off
+	s.mu.Unlock()
+	if off {
+		s.settle(j.key())
+		return
+	}
+	tree, err := s.snapshot()
+	if err != nil {
+		slog.Warn("agent diffs off for this session: snapshot failed", "tile", s.work, "err", err)
+		s.mu.Lock()
+		s.off = true
+		s.mu.Unlock()
+		s.settle(j.key())
+		return
+	}
+	from := s.prev
+	s.prev = tree
+	switch j.what {
+	case "base":
+		s.base = tree
+	case "tool":
+		if from != "" && from != tree {
+			// remembered before it is reported: a client asks for the
+			// full patch when it sees the event
+			s.remember("tool:"+j.id, from, tree)
+			for _, id := range j.also {
+				s.remember("tool:"+id, from, tree)
+			}
+			if j.emit {
+				s.report(map[string]any{"toolCallId": j.id}, from, tree, toolPatchCap)
+			}
+		}
+	case "turn":
+		if s.base != "" && s.base != tree {
+			s.remember("turn:"+strconv.FormatInt(j.turn, 10), s.base, tree)
+			s.report(map[string]any{"turn": j.turn}, s.base, tree, turnPatchCap)
+		}
+		s.base = tree
+	}
+	s.settle(j.key()) // reported (logged) or nothing to report
 }
 
 func (s *snapper) snapshot() (string, error) {

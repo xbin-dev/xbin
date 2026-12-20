@@ -12,6 +12,19 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- agents: a turn's `files.changed` summary is always there, however many
+  calls the turn made. The snapshots' queue held 128 jobs and dropped what
+  came past it, so a turn of more than about 128 quick calls on a sandboxed
+  xbind lost its summary (and `GET …/diff?turn=`), and a next turn started
+  at once took both turns' files in its own. Snapshots of edit, delete,
+  move, read and search calls, which only move the tree on, now wait
+  merged: 300 edit calls are a few snapshots, not 300, and each of those
+  calls answers `GET …/diff?toolCallId=` with the snapshot it shared. A
+  reporting call's snapshot is never merged; past 128 of them waiting, a
+  call's is taken without a report (its changes in the turn's summary), no
+  longer dropped into the next call's
+  ([protocol/agents.md](/docs/protocol/agents.md) §Agent session events,
+  `files.changed`) (after v0.3.101).
 - agents: a page of a session's log (`GET …/events?limit=`, `?before=`)
   no longer waits for the snapshot of an edit, delete, move, read or search
   call: that snapshot reports no `files.changed` (an edit reports its own

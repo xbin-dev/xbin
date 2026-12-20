@@ -138,6 +138,7 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 	case strings.HasPrefix(text, "long"):
 		n := 100
 		fmt.Sscanf(strings.TrimPrefix(text, "long"), "%d", &n)
+		write := strings.HasSuffix(strings.TrimSpace(text), " write")
 		for i := 1; i <= n; i++ {
 			if cancelled(cancel) {
 				return
@@ -159,6 +160,9 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 			id := fmt.Sprintf("long%d", i)
 			f.update(map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": id, "title": fmt.Sprintf("Edit file%d.go", i), "kind": "edit", "status": "in_progress",
 				"content": []map[string]any{{"type": "diff", "path": fmt.Sprintf("file%d.go", i), "oldText": before.String(), "newText": after.String()}}})
+			if write { // the edit made, as an edit tool makes it, before the call completes
+				_ = os.WriteFile(inCwd(cwd, fmt.Sprintf("file%d.go", i)), []byte(after.String()), 0o644)
+			}
 			f.update(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": id, "status": "completed"})
 		}
 		f.say(fmt.Sprintf("done: %d units", n))

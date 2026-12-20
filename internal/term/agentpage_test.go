@@ -134,7 +134,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // The snapshots still to come are open to a page cut: marked before the
 // event that asks for them is logged, held while queued, dropped when done.
 func TestSnapperPendingMarks(t *testing.T) {
-	s := &snapper{pending: map[string]int{}, kinds: map[string]string{}, settled: map[string]bool{}, jobs: make(chan diffJob, 4)}
+	s := &snapper{pending: map[string]int{}, kinds: map[string]string{}, settled: map[string]bool{}, wake: make(chan struct{}, 1)}
 	done := agent.New(agent.EvToolUpdate, map[string]any{"id": "t1", "kind": "execute", "status": "completed"})
 	s.expect(done)
 	if o := s.Open(); !o.Tools["t1"] {
@@ -149,14 +149,15 @@ func TestSnapperPendingMarks(t *testing.T) {
 	if s.pending["tool:t1"] != 1 {
 		t.Fatalf("a settled call asks nothing more: %v", s.pending)
 	}
-	j := <-s.jobs
+	j, _ := s.take()
 	s.settle(j.key()) // the worker ran it
 	end := agent.New(agent.EvTurnEnd, map[string]any{"turn": 3})
 	s.observe(end) // observe alone (the tests' path) holds only the job's own mark
 	if o := s.Open(); len(o.Tools) != 0 || !o.Turns[3] || len(s.pending) != 1 {
 		t.Fatalf("after the call's job ran, the turn's is pending: %+v %v", o, s.pending)
 	}
-	s.settle((<-s.jobs).key())
+	j, _ = s.take()
+	s.settle(j.key())
 	if len(s.pending) != 0 {
 		t.Fatalf("nothing pending: %v", s.pending)
 	}
@@ -176,7 +177,7 @@ func TestSnapperPendingMarks(t *testing.T) {
 // burst asks for is still queued when the page is cut (the app's order:
 // it asked 6 s after the turn end, before the queue was through).
 func TestSnapperSilentSnapshotsHoldNoCut(t *testing.T) {
-	s := &snapper{pending: map[string]int{}, kinds: map[string]string{}, settled: map[string]bool{}, jobs: make(chan diffJob, 512)}
+	s := &snapper{pending: map[string]int{}, kinds: map[string]string{}, settled: map[string]bool{}, wake: make(chan struct{}, 1)}
 	var evs []agent.Event
 	log := func(typ string, d map[string]any) uint64 {
 		e := agent.New(typ, d)
@@ -225,9 +226,10 @@ func TestSnapperSilentSnapshotsHoldNoCut(t *testing.T) {
 	s.settle("tool:long50")
 	p = agent.PageOf(evs, nil, 0, 30, s.Open())
 	if n := len(p.Events); n == 0 || n > 30 || !p.HasOlder || p.NextBefore != p.Events[0].Seq {
-		t.Fatalf("tail page of 30 with %d silent snapshots queued: %d events from seq %d (of %d)", len(s.jobs), n, p.Events[0].Seq, len(evs))
+		t.Fatalf("tail page of 30 with %d silent snapshots queued: %d events from seq %d (of %d)", s.queued(), n, p.Events[0].Seq, len(evs))
 	}
-	if len(s.jobs) < 59 {
-		t.Fatalf("the burst's jobs are queued (the tree still advances on each): %d", len(s.jobs))
+	// the burst's silent calls wait merged, on each side of the shell call (agentdiff_queue_test.go)
+	if n := s.queued(); n != 4 {
+		t.Fatalf("queued: %d jobs; want the silent calls before the shell call, it, those after, the turn", n)
 	}
 }
