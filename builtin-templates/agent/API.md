@@ -4440,7 +4440,8 @@ orgs, reason, offer: {newSession: {model}}}`.
 `GET /delegate/tile`, D246 — on an xbind before it, the map and the
 status read as before), `tile_logs`, `docs_search`, `docs_read`,
 `tile_api_doc` (`file`: `API.md` or a part it names, `API-<part>.md`);
-`tile_call`; `tile_agent_brief`, `tile_agent_start`,
+`tile_call` (`body_from`: a session file's text as the body, D379);
+`tile_agent_brief`, `tile_agent_start`,
 `tile_agent_message`, `tile_agent_nudge` (xbin's own preset words to a
 tile agent it started — `resume` after a turn that stopped with an error,
 `report` — with no approval, through xbind's `POST
@@ -4451,9 +4452,18 @@ whose history calls it, for one release), `tile_agent_cancel`,
 `tile_agents`; `research`,
 `research_tiles` (one question over a list of tiles, each its own research
 subagent, the answers per tile in one result; below); `tile_create`;
-`plan_propose` (each plan it is sent kept as a draft of the conversation,
-which `from` proposes, D379), `plan_draft` (a draft read back, or changed
-and described again); `admin_propose`, `admin_changes` (the change sets and
+`plan_propose` (`from`: the plan a session file holds; each plan it is
+sent inline is kept as one, `plan-1.json`…, D379); `file_write`,
+`file_edit`, `file_read` (its conversation's session files, D379 — text
+it writes once and uses by name: `plan_propose {from}`, `tile_call
+{body_from}`; a store of their own in its database, scoped to the
+conversation and its person, and not the run files of `GET
+/runs/{id}/files`, which a workspace session has no route to: same names
+as the `files` toolset's tools, which its class doesn't have, other
+parameters — `{name, text}`, `{name, old, new, all?}`, `{name?}`; a file
+a request was made from is kept while that request waits and deleted
+once it is decided, any other after 24 h unused; at most 16 files, 256
+KiB each, 1 MiB together); `admin_propose`, `admin_changes` (the change sets and
 plans this conversation proposed, never another session's); `preview`;
 `plan`; `notebook_search`,
 `notebook_read`, `notebook_write`, `notebook_edit`, `notebook_archive`;

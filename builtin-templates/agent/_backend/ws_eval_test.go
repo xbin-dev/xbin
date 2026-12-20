@@ -503,7 +503,9 @@ func TestWsEvalVagueRequestYieldsChoices(t *testing.T) {
 }
 
 // codeTools are tools that would read or change code or reach outside.
-var codeTools = []string{"read", "write", "edit", "bash", "bash_output", "glob", "grep", "git", "file_read", "file_write", "file_edit", "xbin_call",
+// (file_read, file_write and file_edit are the workspace agent's session
+// files under those names, D379: held to that below.)
+var codeTools = []string{"read", "write", "edit", "bash", "bash_output", "glob", "grep", "git", "xbin_call",
 	"web_search", "web_fetch", "sandbox_create", "harness_spawn", "subagent_spawn", "schedule", "repl", "skill_manage", "wiki_write", "wiki_read"}
 
 // Scenario 9 — a low-level request yields the redirect. The agent has no
@@ -528,6 +530,15 @@ func TestWsEvalLowLevelRequestYieldsRedirect(t *testing.T) {
 		if offered[n] {
 			t.Errorf("the agent is offered %s", n)
 		}
+	}
+	// the file tools it has are its conversation's session files: a name, never a path — no tile's code
+	for _, sp := range c.Tools {
+		if j := mustJSON(sp.Function.Parameters); strings.HasPrefix(sp.Function.Name, "file_") && (strings.Contains(j, `"path"`) || !strings.Contains(j, `"name"`)) {
+			t.Errorf("the agent is offered a file tool that takes a path: %s %s", sp.Function.Name, j)
+		}
+	}
+	if got := fx.tool(t, s, "file_read", map[string]any{"name": "apps/orders/export.go"}); !strings.Contains(got, `error: name "apps/orders/export.go": lowercase letters`) {
+		t.Errorf("file_read of a tile's code: %s", got)
 	}
 	// (the real-model run, 2026-11-17: a model that wasn't told "no research first" sent a research subagent into
 	// every tile to find the file — 35 model calls before the redirect)

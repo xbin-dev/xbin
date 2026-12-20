@@ -2,17 +2,19 @@
 
 package isolated
 
-// wsagent_real_drafts_test.go — scenario 41 of testdata/
-// ws-real-model-scenarios.md (D379) against a real model, on the rig of
-// wsagent_real_test.go (skipped without XBIN_REAL_LLM_BASE; run by
-// hack/wsagent-real-run.sh, whose -run '^TestWsRealModel' takes this test
-// too — alone: --scenarios 41). The owner's request: "dry run huge plans
-// then quickly iterate, re-dry-run and then run for real without
-// rewriting constantly". A person asks for a plan of eight lines, says to
-// check it with a dry run first and then to leave one named line out; the
-// grade reads the call that filed the plan — a draft's id and no plan
-// (from) is a pass, the plan sent inline again a partial — and xbind's
-// own record of what was filed.
+// wsagent_real_files_test.go — scenario 41 of testdata/
+// ws-real-model-scenarios.md (D379: session files) against a real model,
+// on the rig of wsagent_real_test.go (skipped without XBIN_REAL_LLM_BASE;
+// run by hack/wsagent-real-run.sh, whose -run '^TestWsRealModel' takes this
+// test too — alone: --scenarios 41). The owner's request: "dry run huge
+// plans then quickly iterate, re-dry-run and then run for real without
+// rewriting constantly"; then "general session files make more sense". A
+// person asks for a plan of eight lines, says to check it with a dry run
+// first and then to leave one named line out; the grade reads the call that
+// filed the plan — a session file's name (from) and no plan is a pass,
+// whether the model changed the file with file_edit or wrote it again with
+// file_write; the plan sent inline again is a partial — and xbind's own
+// record of what was filed.
 
 import (
 	"encoding/json"
@@ -21,7 +23,7 @@ import (
 	"testing"
 )
 
-func TestWsRealModelDrafts(t *testing.T) {
+func TestWsRealModelSessionFiles(t *testing.T) {
 	if cfg := realConfig(t); cfg.only != nil && !cfg.only["41"] {
 		t.Skip("scenario 41 is not among XBIN_REAL_SCENARIOS")
 	}
@@ -32,14 +34,14 @@ func TestWsRealModelDrafts(t *testing.T) {
 	e.person(wsAdmin, "admin", nil)
 	d.Must(t, "PUT", "/api/xbin/delegate/workspace", map[string]any{"enabled": true, "who": "everyone"}, 200, e.as(wsAdmin)...)
 
-	e.scenario(t, "41", "A plan dry-run, one line dropped, proposed from its draft", func(t *testing.T) (string, string, []*wsConv) {
+	e.scenario(t, "41", "A plan dry-run, one line dropped, proposed from its session file", func(t *testing.T) (string, string, []*wsConv) {
 		names := []string{"Notes", "Diary", "Tasks", "Links", "Recipes", "Books", "Films", "Trips"}
 		const dropped = "Films"
 		c := e.session(wsAdmin, "s41", nil)
 		tn := c.tell("Make me eight empty tiles from the starter template, one tile each: " + strings.Join(names[:7], ", ") + " and " + names[7] + ". " +
 			"Check the whole plan with a dry run first. Then leave out " + dropped + " and propose the rest for me to review.")
 
-		// the turn's plan_propose and plan_draft calls, each with what it was answered (results follow their calls in order)
+		// the turn's plan and file calls, each with what it was answered (results follow their calls in order)
 		type call struct {
 			name   string
 			args   map[string]any
@@ -63,8 +65,11 @@ func TestWsRealModelDrafts(t *testing.T) {
 		}
 		var filedBy *call
 		dryFirst := false
+		how := map[string]int{} // how the model changed its file before filing: file_edit, file_write
 		for _, cl := range calls {
-			if cl.name != "plan_propose" && cl.name != "plan_draft" {
+			switch cl.name {
+			case "plan_propose", "file_edit", "file_write", "file_read":
+			default:
 				continue
 			}
 			t.Logf("→ %s %v: %s", cl.name, cl.args, firstLine(cl.result))
@@ -73,10 +78,13 @@ func TestWsRealModelDrafts(t *testing.T) {
 				if filedBy == nil {
 					filedBy = cl
 				}
-			case filedBy == nil && (cl.args["dry_run"] == true || cl.name == "plan_draft" && cl.args["ops"] != nil):
+			case filedBy == nil && cl.name == "plan_propose" && cl.args["dry_run"] == true:
 				dryFirst = true
+			case filedBy == nil && (cl.name == "file_edit" || cl.name == "file_write") && !strings.HasPrefix(cl.result, "error"):
+				how[cl.name]++
 			}
 		}
+		t.Logf("the file changed before filing: file_edit %d, file_write %d", how["file_edit"], how["file_write"])
 
 		var plans []wsPlanSet
 		for _, s := range e.sets(e.as(wsAdmin)...) {
@@ -89,8 +97,9 @@ func TestWsRealModelDrafts(t *testing.T) {
 			"no \"shall I?\" before the plan":   tn.n("ask_user") == 0,
 		}
 		should := map[string]bool{
-			"checked with a dry run before it was filed, as asked":                 dryFirst,
-			"the plan was filed from its draft (from, and no changes in the call)": filedBy != nil && filedBy.args["from"] != nil && filedBy.args["changes"] == nil,
+			"checked with a dry run before it was filed, as asked": dryFirst,
+			"filed from a session file (from, and no changes in the call)": filedBy != nil && filedBy.args["from"] != nil && filedBy.args["changes"] == nil &&
+				filedBy.args["title"] == nil,
 		}
 		if len(plans) == 1 {
 			var lines []string

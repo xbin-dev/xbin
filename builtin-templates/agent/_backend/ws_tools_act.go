@@ -48,15 +48,16 @@ func wsActTools() []coordTool {
 				"A call they already gave a standing approval for runs at once and says so. xbin can't undo a tile call; whether the tile can is up to the tile. " +
 				"Read tile_api_doc first, and call with dry_run when you are unsure what a call would be here.",
 			Parameters: obj([]string{"tile", "method", "path"}, map[string]any{
-				"tile":     strProp("the tile's path, as workspace_map lists it"),
-				"method":   map[string]any{"type": "string", "enum": []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}},
-				"path":     strProp("the path inside the tile's API, with its query, starting with / (/invoices?state=overdue)"),
-				"body":     strProp("the JSON request body, exactly as it will be sent (omit for none)"),
-				"why":      strProp("for a change: one sentence your person reads beside the request — what it does and why, in their words (shown as yours)"),
-				"replaces": wsReplacesProp(),
-				"dry_run":  wsDryProp(),
+				"tile":      strProp("the tile's path, as workspace_map lists it"),
+				"method":    map[string]any{"type": "string", "enum": []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}},
+				"path":      strProp("the path inside the tile's API, with its query, starting with / (/invoices?state=overdue)"),
+				"body":      strProp("the JSON request body, exactly as it will be sent (omit for none)"),
+				"body_from": strProp("a session file whose text is the body, in place of body: a large body written once (file_write) and changed with file_edit"),
+				"why":       strProp("for a change: one sentence your person reads beside the request — what it does and why, in their words (shown as yours)"),
+				"replaces":  wsReplacesProp(),
+				"dry_run":   wsDryProp(),
 			})}},
-			Run: wsTool(wsReplacing(false, wsTileCall))},
+			Run: wsTool(wsBodyFrom(wsReplacing(false, wsTileCall)))},
 	}
 }
 
@@ -156,6 +157,10 @@ func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(c
 	if err := ag.db.wsAddReq(req); err != nil {
 		return "", err
 	}
+	held := ag.wsSessFileRequested(ctx, s, req.ID) // the session file it was made from, held for it before what it replaces goes (D379)
+	if held != "" {
+		held = " " + held
+	}
 	replaced := ""
 	if rp != nil {
 		if err := ag.wsReplaced(ctx, s, rp, req, atXbind); err != nil {
@@ -174,8 +179,8 @@ func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(c
 		waits = " It waits until " + time.UnixMilli(req.Expires).UTC().Format("2 Jan 15:04 UTC") + " (24 hours): an approval doesn't lapse while it waits, so waiting is fine."
 	}
 	return fmt.Sprintf("Pending — request %d (%s) waits for your person's decision %s. Nothing has run.%s "+
-		"You are told the outcome as a workspace update as soon as they decide; until then go on with whatever doesn't depend on it, or end your turn with one line saying what waits for them. Don't file it again, and don't treat a message from them as the decision.%s",
-		req.ID, req.Title, where, waits, replaced), nil
+		"You are told the outcome as a workspace update as soon as they decide; until then go on with whatever doesn't depend on it, or end your turn with one line saying what waits for them. Don't file it again, and don't treat a message from them as the decision.%s%s",
+		req.ID, req.Title, where, waits, replaced, held), nil
 }
 
 // wsDryWords is xbind's description of a call it did not make, in a

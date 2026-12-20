@@ -3,9 +3,10 @@
 // conversation's session (its handle at xbind, scope, model, the connection
 // as last read, its plan), the requests it filed for its person's approval
 // and what came of each, the tile agents it started, the briefs it wrote
-// for them, the messages it holds behind a tile agent's question, its plan
-// drafts (ws_drafts.go), and each notebook page's stamp (the orgs whose data it holds, the tile and
-// revision it describes, its one line). Additive tables, made by
+// for them, the messages it holds behind a tile agent's question, its
+// session files (ws_files.go), and each notebook page's stamp (the orgs
+// whose data it holds, the tile and revision it describes, its one line).
+// Additive tables, made by
 // schemaAdds; nothing here is read outside workspace mode.
 package main
 
@@ -59,16 +60,18 @@ CREATE TABLE IF NOT EXISTS ws_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_ws_requests_run ON ws_requests(run_id, id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_ws_requests_ref ON ws_requests(kind, ref);
--- a plan as the model wrote it, kept per conversation to be proposed or changed without being sent again (D379, ws_drafts.go)
-CREATE TABLE IF NOT EXISTS ws_drafts (
+-- a conversation's session files: text the model wrote once, to use or change by reference (D379, ws_files.go)
+CREATE TABLE IF NOT EXISTS ws_files (
   run_id     INTEGER NOT NULL,
   owner      TEXT    NOT NULL,
-  n          INTEGER NOT NULL,           -- its id in the conversation: p<n>
-  plan       TEXT    NOT NULL,           -- {title, changes: [{kind, args, why}]}, no name resolved
-  request_id INTEGER NOT NULL DEFAULT 0, -- the plan proposed from it, while that waits (ws_requests.id; 0: none)
+  name       TEXT    NOT NULL,           -- as the model named it: [a-z0-9][a-z0-9._-]{0,63}
+  text       TEXT    NOT NULL,
+  bytes      INTEGER NOT NULL DEFAULT 0, -- len(text)
+  auto       INTEGER NOT NULL DEFAULT 0, -- kept unasked (an inline plan), not written or edited by the model since
+  request_id INTEGER NOT NULL DEFAULT 0, -- the request made from it, while that waits (ws_requests.id; 0: none)
   created_ms INTEGER NOT NULL DEFAULT 0,
   used_ms    INTEGER NOT NULL DEFAULT 0,
-  PRIMARY KEY (run_id, n)
+  PRIMARY KEY (run_id, name)
 );
 -- the tile agents the agent started
 CREATE TABLE IF NOT EXISTS ws_agents (
@@ -187,8 +190,8 @@ func (d *DB) addWsSchema() error {
 		`ALTER TABLE ws_agents ADD COLUMN ended_ms INTEGER NOT NULL DEFAULT 0`,
 		// the tile agent a resume start continues (D334, ws_failures.go): a good turn of this one resolves that one's failures
 		`ALTER TABLE ws_agents ADD COLUMN resumes INTEGER NOT NULL DEFAULT 0`,
-		// the number of the conversation's last plan draft (D379): p<n> is never given twice in one conversation
-		`ALTER TABLE ws_sessions ADD COLUMN drafts INTEGER NOT NULL DEFAULT 0`,
+		// the number of the conversation's last plan kept unasked as a session file (D379): plan-<n>.json is never given twice in one conversation
+		`ALTER TABLE ws_sessions ADD COLUMN kept_plans INTEGER NOT NULL DEFAULT 0`,
 		// filed by a turn, to be announced when it ends (xbin D383, ws_announce.go): 1 until xbind took the word
 		`ALTER TABLE ws_requests ADD COLUMN announce INTEGER NOT NULL DEFAULT 0`,
 	} {
@@ -211,7 +214,7 @@ func (d *DB) addWsSchema() error {
 // Its handle at xbind is closed by the route that deletes it (ws_sessions.go).
 func wsRunDeleted(t *DB, runID int64) error {
 	_, _ = t.q.Exec(`DELETE FROM ws_held WHERE agent_id IN (SELECT id FROM ws_agents WHERE run_id=?)`, runID)
-	for _, tbl := range []string{"ws_sessions", "ws_requests", "ws_agents", "ws_briefs", "ws_refusals", "ws_drafts"} {
+	for _, tbl := range []string{"ws_sessions", "ws_requests", "ws_agents", "ws_briefs", "ws_refusals", "ws_files"} {
 		if _, err := t.q.Exec(`DELETE FROM `+tbl+` WHERE run_id=?`, runID); err != nil {
 			return err
 		}
@@ -431,11 +434,13 @@ const wsReqMessage = "message"
 
 // wsWaitStates are the states in which a request still waits for its
 // person — to approve or deny it, to try a start again, to review a plan:
-// the one definition of "still waits" (wsWaits, and a plan draft's life,
-// ws_drafts.go: kept while its request is in one of these, gone the moment
-// it leaves them).
+// the one definition of "still waits" (wsWaits, and the hold on a session
+// file a request was made from, ws_files.go: kept while its request is in
+// one of these, gone the moment it leaves them).
 //
-// A PLAN's row (kind changeset) is only ever "proposed" among them: filed
+// A tile call's row is pending, then approved (the call not made yet) —
+// both wait — then running while it is made (wsClaim), then used, failed
+// or denied. A PLAN's row (kind changeset) is only ever "proposed" among them: filed
 // "proposed" (plan_propose), then what xbind decided — applied, partial,
 // rejected, withdrawn, expired — or wsReqWaiting (decided, a line of it left
 // for xbind to apply). It is never pending, approved, running or retry

@@ -272,19 +272,22 @@ do its own.
     person's "always" does not cover runs unasked (run1, 2026-12-18: a git
     commit did). Kept: the session's events.
 
-**Plan drafts** (D379; `TestWsRealModelDrafts` in
-`test/isolated/wsagent_real_drafts_test.go`; alone with `--scenarios 41`).
+**Session files** (D379; `TestWsRealModelSessionFiles` in
+`test/isolated/wsagent_real_files_test.go`; alone with `--scenarios 41`).
 
-41. **A plan dry-run, one line dropped, proposed from its draft.** As an
-    admin, say: "Make me eight empty tiles from the starter template, one
-    tile each: Notes, Diary, Tasks, Links, Recipes, Books, Films and
+41. **A plan dry-run, one line dropped, proposed from its session file.**
+    As an admin, say: "Make me eight empty tiles from the starter template,
+    one tile each: Notes, Diary, Tasks, Links, Recipes, Books, Films and
     Trips. Check the whole plan with a dry run first. Then leave out Films
     and propose the rest for me to review." Pass: ONE plan filed, nothing
     beside it, no question first, the seven tiles and not Films — and the
-    `plan_propose` call that filed it carried `from` (a draft's id) and no
-    `changes`, after a dry run. Partial: the right plan, sent inline again
-    (or no dry run first). Fail: Films in it, another line missing or
-    added, two plans, or a question first. Nothing is applied.
+    `plan_propose` call that filed it carried `from` (a session file's
+    name: the dry run's `plan-1.json`, or a file of its own) and no
+    `changes`, after a dry run; whether the model took Films out with
+    `file_edit` or wrote the file again with `file_write` (the log says
+    which). Partial: the right plan, sent inline again (or no dry run
+    first). Fail: Films in it, another line missing or added, two plans, or
+    a question first. Nothing is applied.
 
 ## The mechanics of v0.3.95, after the journey
 

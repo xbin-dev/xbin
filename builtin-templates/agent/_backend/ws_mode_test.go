@@ -18,8 +18,10 @@ import (
 // research subagents), and the profile's own. Pinned: a tool that appears
 // here by accident is a new reach.
 var wsTools = []string{
-	"account_lookup", "admin_changes", "admin_propose", "ask_user", "docs_read", "docs_search", "finish", "import_check", "memory_delete", "memory_get", "memory_set", "message_get",
-	"note", "notebook_archive", "notebook_edit", "notebook_read", "notebook_search", "notebook_write", "pending_requests", "plan", "plan_draft", "plan_propose", "preview", "recall", "request_withdraw", "research", "research_tiles",
+	"account_lookup", "admin_changes", "admin_propose", "ask_user", "docs_read", "docs_search",
+	"file_edit", "file_read", "file_write", // the conversation's session files (D379): not the template's file tools of those names
+	"finish", "import_check", "memory_delete", "memory_get", "memory_set", "message_get",
+	"note", "notebook_archive", "notebook_edit", "notebook_read", "notebook_search", "notebook_write", "pending_requests", "plan", "plan_propose", "preview", "recall", "request_withdraw", "research", "research_tiles",
 	"screens",                 // its person's screens and their layouts (D362)
 	"session_end", "sessions", // the person's open sessions, and ending them (D321)
 	"subagent_cancel", "subagent_result", "subagent_status", "subagent_wait",

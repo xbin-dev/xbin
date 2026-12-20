@@ -361,6 +361,12 @@ func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string,
 	if cfg.CodeRead != nil { // a research subagent: its tools only, whatever its class (coord_reader.go, D222)
 		return ag.runCodeReadTool(ctx, run, cfg, name, args)
 	}
+	// A coordinator's own tool under a core tool's name (coord_tools.go
+	// coordShadows: the workspace agent's file tools) is its profile's, and
+	// never the core one; for every other conversation it is the core one.
+	if coordShadowOf(ag.db, run, name) != nil {
+		return ag.runCoordTool(ctx, run, cfg, name, args)
+	}
 	// The class's toolsets (classes.go), whatever the model was offered: a
 	// hallucinated call, or a transcript from another class, stops here.
 	if err := classAllows(classOf(cfg), name); err != nil {

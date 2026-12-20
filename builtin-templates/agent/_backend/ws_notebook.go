@@ -494,6 +494,7 @@ func (ag *Agent) wsPromptFor(run *Run, cfg Config) string {
 			}
 		}
 	}
+	b.WriteString(ag.db.wsSessFilesLines(s)) // the conversation's session files, in a line; nothing when none (ws_files.go; D379)
 	store, err := ag.db.knowID(wsNotebook(s.Owner), false)
 	if err != nil {
 		b.WriteString("\n# Notebook\nEmpty so far. notebook_write keeps what should outlast this session.\n")
