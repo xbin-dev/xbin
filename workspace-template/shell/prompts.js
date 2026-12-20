@@ -51,10 +51,10 @@ export function promptsByTile({ grants, bindings, consents, limits } = {}, hidde
 // most grant requests; a consent ask or a limit keeps the popover.
 export const foldsToLine = (e) => !!e?.bindings && (e.optional || 0) === e.bindings && !e.consents && !e.limits;
 
-// lineWords(e) → that line: "3 optional interfaces", "1 grant request · 2 optional interfaces".
+// lineWords(e) → that line: "3 optional interfaces", "1 grant request and 2 optional interfaces".
 export function lineWords(e) {
   const part = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : '');
-  return [part(e?.grants, 'grant request', 'grant requests'), part(e?.optional, 'optional interface', 'optional interfaces')].filter(Boolean).join(' · ');
+  return [part(e?.grants, 'grant request', 'grant requests'), part(e?.optional, 'optional interface', 'optional interfaces')].filter(Boolean).join(' and ');
 }
 
 // flaggedIn(prompts, paths) → how many of these tiles have something waiting

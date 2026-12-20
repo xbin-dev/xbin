@@ -126,9 +126,9 @@ export class BxAdminDeployments extends WithFilter(WithRouter(LitElement)) {
         ${chip ? html`<span class="pill lr" title=${chip.title}>${glyph(chip.icon)}${chip.text}</span>` : nothing}
         ${s.view === 'reader' ? html`<span class="pill muted" title="you don't manage this tile: the primary's facts only">reader view</span>` : nothing}
       </div>
-      ${last ? html`<div class="muted dlast" data-dep-last>last deploy: ${last.how || 'deploy'} ${last.checkpoint || ''} → ${last.deployment}
-        · ${last.result}${last.by ? ` · ${ds.who(last.by)}` : ''}${last.at ? ` · ${ds.ago(last.at)}` : ''}</div>` : nothing}
-      <table class="dtab"><tr><th>deployment</th><th>code</th><th>status</th><th>data</th><th>deliveries · alwaysOn</th></tr>
+      ${last ? html`<div class="muted dlast facts" data-dep-last><span>last deploy: ${last.how || 'deploy'} ${last.checkpoint || ''} → ${last.deployment}</span>
+        <span>${last.result}</span>${last.by ? html`<span>${ds.who(last.by)}</span>` : nothing}${last.at ? html`<span>${ds.ago(last.at)}</span>` : nothing}</div>` : nothing}
+      <table class="dtab"><tr><th>deployment</th><th>code</th><th>status</th><th>data</th><th><span class="facts"><span>deliveries</span><span>alwaysOn</span></span></th></tr>
         ${rows.map((r) => html`<tr data-dep-row=${r.name}>
           <td class="mono">${r.name}${r.primary ? html` <span class="muted">(primary${r.protected ? html` <bx-icon name="shield" label="protected"></bx-icon>` : ''})</span>` : nothing}</td>
           <td class="mono">${glyph(r.codeIcon || r.icon)}${r.code}</td>

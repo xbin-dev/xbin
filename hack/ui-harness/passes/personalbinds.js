@@ -74,10 +74,10 @@ async function personalBinds(browser) {
 
     await gotoTab(A.page, 'wiring', 'Each component');
     const tr = A.page.locator('tr', { has: A.page.locator('td.mono', { hasText: TILE }) }).first();
-    const pill = tr.locator('span.pill', { hasText: `personal · dev1 → ${MINE}` });
+    const pill = tr.locator('span.pill', { has: A.page.locator(`span:text-is("dev1 → ${MINE}")`) });
     await pill.waitFor({ timeout: 10000 });
     check(await tr.locator('span.pill', { hasText: /^global$/ }).count() === 1, 'the slot is labelled global');
-    check(await pill.count() === 1, "dev1's personal bind is listed, labelled personal");
+    check(await pill.count() === 1 && (await pill.locator('span.muted').textContent()) === 'personal', "dev1's personal bind is listed, labelled personal");
     await shot(A.page, 'admin-wiring-personal');
     // the remove control is a drawn xmark (D184), found by its name
     await pill.locator('button[aria-label="remove this personal bind"]').click();

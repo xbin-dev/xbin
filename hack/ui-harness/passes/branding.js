@@ -90,7 +90,7 @@ async function branding(browser) {
     })),
     lockup: await lockupIn(A.page, shellRoot),
   });
-  await waitFor(A.page, () => /workspace · xbin$/.test(document.title), null, { timeout: 10000, label: 'the unbranded tab title' });
+  await waitFor(A.page, () => /workspace — xbin$/.test(document.title), null, { timeout: 10000, label: 'the unbranded tab title' });
   let h = await hdr();
   check(h.logo === 'xbin' && lockupOK(h.lockup, 24) && !h.img && h.chip === 'workspace' && h.icon === '/vendor/favicon.svg',
     `unbranded: xbin's mark and wordmark, the workspace chip, xbin's favicon (${JSON.stringify(h)})`);
@@ -99,7 +99,7 @@ async function branding(browser) {
   // set a title + icon over the API; the open shell follows on the branding event
   const r = await put({ title: 'Acme Ops', icon: PNG });
   check(r.status() === 200, `PUT /branding as admin (${r.status()})`);
-  await waitFor(A.page, () => /Acme Ops · xbin$/.test(document.title), null, { timeout: 10000, label: 'the tab title follows the brand' });
+  await waitFor(A.page, () => /Acme Ops — xbin$/.test(document.title), null, { timeout: 10000, label: 'the tab title follows the brand' });
   h = await hdr();
   check(h.logo === 'Acme Ops' && h.img && !h.lockup && !h.chip && (h.icon || '').startsWith('data:image/png'), `branded header: icon + title, no lockup, data-URI favicon (${JSON.stringify(h)})`);
   await shot(A.page, 'branding-shell', { fullPage: false });
@@ -116,7 +116,7 @@ async function branding(browser) {
 
   // an icon without a title: the icon beside xbin's word, never its tile
   await put({ title: '' });
-  await waitFor(A.page, () => /workspace · xbin$/.test(document.title), null, { timeout: 10000, label: 'the title cleared, the icon kept' });
+  await waitFor(A.page, () => /workspace — xbin$/.test(document.title), null, { timeout: 10000, label: 'the title cleared, the icon kept' });
   h = await hdr();
   check(h.img && h.word && h.logo === 'xbin' && !h.lockup && h.chip === 'workspace' && (h.icon || '').startsWith('data:image/png'),
     `an icon alone: the icon, xbin's word, the chip (${JSON.stringify(h)})`);

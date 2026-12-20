@@ -152,7 +152,7 @@ export function deployMenu(path, c, st, shown, a) {
   const items = [{ kind: 'header', label: 'this window shows' }];
   for (const n of names.length ? names : [P]) {
     const d = byName.get(n), cp = d?.checkpoint?.id || '';
-    const hint = n === P ? `primary${sum?.pinned ? ` · ${cp ? `pinned to ${cp}` : 'pinned'}` : ''}`
+    const hint = n === P ? `primary${sum?.pinned ? ` (${cp ? `pinned to ${cp}` : 'pinned'})` : ''}`
       : st?.liveReload === n ? 'live reload' : cp ? `pinned to ${cp}` : '';
     items.push({ label: n, mono: true, hint, checked: (shown || P) === n, action: () => a.show(n === P ? '' : n) });
   }

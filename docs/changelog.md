@@ -10,6 +10,12 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-20
+
+- scaffold, builtin tiles: their UI no longer separates facts with a middle
+  dot: each fact is its own element, or the words make one sentence; the
+  workspace's tab title reads "<title> — xbin" (after v0.3.101).
+
 ## 2026-12-19
 
 - workspace agent: the phone's notification for what the agent files in

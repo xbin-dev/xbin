@@ -24,5 +24,3 @@ builtin-templates/agent/native-features.js  emoji  the native view's half of the
 web/**  middot  not swept yet (the middle-dot sweep)
 internal/server/*  middot  not swept yet (the middle-dot sweep)
 builtin-templates/agent/**  middot  not swept yet (the middle-dot sweep)
-workspace-template/**  middot  not swept yet (the middle-dot sweep)
-examples/**  middot  not swept yet (the middle-dot sweep)

@@ -1616,9 +1616,9 @@ console from before the tab (from git) against this xbind;
 partitioned tile: an admin refused a personal bind of someone else's tile,
 the person's own bind, their document's `xbin-interfaces` meta (the global
 row, then theirs with `personal: true`) against the admin's (the global row
-alone), and the binding → wiring view's `global` and `personal · <user> →
-<provider>` labels, whose remove control (the `xmark` glyph) removes the
-bind. The runtime → partitions tab
+alone), and the binding → wiring view's `global` and personal labels (a
+muted `personal`, then `<user> → <provider>`), whose remove control (the
+`xmark` glyph) removes the bind. The runtime → partitions tab
 is `tabs/partitions.js` (the list, a `PLAIN_TABS` entry), its tile view
 `tabs/partition-tile.js`, and their words and request bodies
 `tabs/partitions-view.js` — lit-free, tested in

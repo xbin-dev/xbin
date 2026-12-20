@@ -215,7 +215,7 @@ export class BxAdminBinding extends WithRouter(WithFilter(WithDrafts(LitElement)
         </select>
         ${custom !== undefined ? html`<form class="inline" style="display:inline-flex; gap:4px; margin-left:4px"
             @submit=${(e) => { e.preventDefault(); const v = e.target.ref.value.trim(); if (!v) return; this._dropDraft(ck); this._bindSet(r.comp, r.slot, v); }}>
-            <input name="ref" size="28" placeholder="lan:10.0.0.0/8 · internet:api.example.com:443" .value=${custom}
+            <input name="ref" size="28" placeholder="lan:10.0.0.0/8 or internet:api.example.com:443" .value=${custom}
               title="filtered egress (D35): lan:<ip|cidr>[:port] or internet:<host|ip|cidr>[:port][,…] — hostnames are DNS-pinned; no globs in bindings — or set:<name>, one network set (D65)">
             <button class="act go">bind</button>
             <button class="act quiet icon" type="button" aria-label="cancel" title="cancel" @click=${() => this._dropDraft(ck)}><bx-icon name="xmark"></bx-icon></button></form>` : nothing}
@@ -257,7 +257,7 @@ export class BxAdminBinding extends WithRouter(WithFilter(WithDrafts(LitElement)
     const mine = (this._personal ?? []).filter((b) => b.requester === r.comp && b.slot === r.slot);
     return html`<span class="pill" title="a global bind: every person's partition and the global instance see it">global</span>
       ${mine.map((b) => html`<span class="pill" title=${b.live ? `${b.user}'s personal bind: only their partition sees it` : `inert: ${b.why}`}>
-        personal · ${b.user} → ${b.provider}${b.live ? '' : ' (inert)'}
+        <span class="muted">personal</span><span>${b.user} → ${b.provider}${b.live ? '' : ' (inert)'}</span>
         <button class="act quiet icon" title="remove this personal bind" aria-label="remove this personal bind" @click=${() => this._dropPersonal(b)}><bx-icon name="xmark"></bx-icon></button></span>`)}`;
   }
   async _dropPersonal(b) {

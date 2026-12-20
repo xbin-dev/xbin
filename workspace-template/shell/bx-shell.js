@@ -454,8 +454,8 @@ export class BxShell extends LitElement {
     if (!d) {
       return html`<div class="orgbar">
         <bx-icon class="ico" name="lock" label="shared with every member of ${os.org}" title="shared with every member of ${os.org}"></bx-icon>
-        <span class="txt">shared org screen · <b>${os.org}</b>${os.updatedBy
-          ? html` · last saved by ${this._whoLabel(os.updatedBy)} ${ago(os.updatedAt)} (rev ${os.rev ?? 1})` : nothing}</span>
+        <span class="txt">shared org screen of <b>${os.org}</b>${os.updatedBy
+          ? html`, last saved by ${this._whoLabel(os.updatedBy)} ${ago(os.updatedAt)} (rev ${os.rev ?? 1})` : nothing}</span>
         <span class="spacer"></span>
         <button class="act" title="fork this layout into a screen of your own" @click=${() => this._copyOrgScreen(os.id)}>copy to my screens</button>
         ${os.canEdit ? html`<button class="act go" title="open a draft — nothing changes for others until you save" @click=${() => this._enterEdit(os.id)}>edit layout</button>`
@@ -465,7 +465,7 @@ export class BxShell extends LitElement {
     const newer = (os.rev ?? 1) > d.baseRev;
     return html`<div class="orgbar editing">
       <bx-icon class="ico" name="pencil"></bx-icon>
-      <span class="txt">editing <b>${os.name}</b> · based on rev ${d.baseRev}${d.dirty ? ' · unsaved changes' : ''}</span>
+      <span class="txt">editing <b>${os.name}</b>, based on rev ${d.baseRev}${d.dirty ? ', with unsaved changes' : ''}</span>
       ${newer ? html`<span class="newer"><bx-icon name="warning" label="Warning"></bx-icon> a newer version (rev ${os.rev}) was saved by ${this._whoLabel(os.updatedBy)} ${ago(os.updatedAt)} —
         <a @click=${() => { if (!d.dirty || confirm('Drop your draft and take the newer version?')) this._dropDraft(os.id); }}>reload theirs</a></span>` : nothing}
       <span class="spacer"></span>
@@ -1285,9 +1285,9 @@ export class BxShell extends LitElement {
   // the level's word (a title can't draw a glyph).
   _reflectTitle() {
     const worst = worstStatus(this._status, Object.keys(this._status));
-    const mark = worst === 'error' || worst === 'warn' ? `${STATUS[worst].word} · ` : '';
+    const mark = worst === 'error' || worst === 'warn' ? `${STATUS[worst].word}: ` : '';
     const nm = this._brand?.title || this.name; // the admin's title, else the name attribute (D76)
-    document.title = mark + (nm ? `${nm} · xbin` : 'xbin');
+    document.title = mark + (nm ? `${nm} — xbin` : 'xbin');
   }
   _setBrand(b) { this._brand = b; applyFavicon(b); this._reflectTitle(); }
   _pushToast(comp, d, ttl = 6500) {

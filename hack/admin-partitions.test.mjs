@@ -13,7 +13,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   modeName, specOf, stateWords, requestText, switchDeletes, deletesNothing, modeBody, wipedText, switchLines,
-  resetConfirm, partitionOp, regsText, mailText, runningText, historyText, limitsBody, tileNotes, bytesText, shortId,
+  resetConfirm, partitionOp, regsParts, mailParts, runningParts, historyParts, limitsBody, tileNotes, bytesText, shortId,
   orphanWhy, purgeBodies, untrackedOf, withUntracked, when, zoneName,
 } from '../workspace-template/tiles/admin/tabs/partitions-view.js';
 import { timeText } from '../web/partitions-kit.js';
@@ -94,28 +94,28 @@ test('a reset names the person\'s partition and needs it typed', () => {
 });
 
 test('a row\'s metadata in words: counts only, absent fields left out', () => {
-  assert.equal(regsText({ cronJobs: 2, busSubscriptions: 1, ifaceInstances: 0, ingressHosts: 0, missedTicks: 0, dormantDrops: 3, vaultKeys: 4 }),
-    '2 cron jobs · 1 bus subscription · 4 vault keys · 3 dropped deliveries');
-  assert.equal(regsText(undefined), '');
-  assert.equal(mailText({ pending: 2, bytes: 3000, expired: 1 }), '2 waiting (2.9 KB) · 1 expired');
-  assert.equal(mailText({ pending: 0, bytes: 0, expired: 0, undeliverable: 2 }), '0 waiting · 2 undeliverable');
-  assert.equal(mailText(undefined), '', 'an inbox that never held an item: no mail field');
-  assert.equal(runningText({ running: false }), 'stopped');
-  assert.equal(runningText({ running: false, crashLoop: true }), 'stopped (crash loop)');
-  assert.equal(runningText({ running: true, instance: { state: 'running', uptimeSec: 3700, rssKb: 2048, restarts: 1, errorClass: 'exit' } }),
-    'running · 1h1m · 2.0 MB · 1 restart · error: exit');
+  assert.deepEqual(regsParts({ cronJobs: 2, busSubscriptions: 1, ifaceInstances: 0, ingressHosts: 0, missedTicks: 0, dormantDrops: 3, vaultKeys: 4 }),
+    ['2 cron jobs', '1 bus subscription', '4 vault keys', '3 dropped deliveries']);
+  assert.deepEqual(regsParts(undefined), []);
+  assert.deepEqual(mailParts({ pending: 2, bytes: 3000, expired: 1 }), ['2 waiting (2.9 KB)', '1 expired']);
+  assert.deepEqual(mailParts({ pending: 0, bytes: 0, expired: 0, undeliverable: 2 }), ['0 waiting', '2 undeliverable']);
+  assert.deepEqual(mailParts(undefined), [], 'an inbox that never held an item: no mail field');
+  assert.deepEqual(runningParts({ running: false }), ['stopped']);
+  assert.deepEqual(runningParts({ running: false, crashLoop: true }), ['stopped (crash loop)']);
+  assert.deepEqual(runningParts({ running: true, instance: { state: 'running', uptimeSec: 3700, rssKb: 2048, restarts: 1, errorClass: 'exit' } }),
+    ['running', '1h1m', '2.0 MB', '1 restart', 'error: exit']);
   assert.equal(bytesText(0), '0 bytes');
   assert.equal(shortId('u-0123456789abcdef0123456789abcdef'), 'u-01234567…');
 });
 
 test('the mode history in words', () => {
-  assert.equal(historyText({ op: 'switch', from: null, to: { user: true }, by: 'root2', wiped: { namespaces: 1, partitions: 0, vaultKeys: 0, registrations: 0, bytes: 10 } }),
-    'switched unpartitioned → user · by root2 · deleted 1 data namespace, 0 people\'s partitions, 0 vault keys, 0 registrations, 10 bytes');
-  assert.equal(historyText({ op: 'keep', from: { user: true }, to: null, by: 'mona' }), 'kept user, declining unpartitioned · by mona');
-  assert.equal(historyText({ op: 'backup-erase', wiped: { subkeys: 1 }, partition: 'u-0123456789abcdef0123456789abcdef', reason: 'partition reset: apps/pg user:alice', by: 'bob' }),
-    'backup keys erased · by bob · 1 key · partition u-01234567… · partition reset: apps/pg user:alice');
-  assert.equal(historyText({ op: 'auto', from: null, to: { user: true } }), 'recorded user (the tile held no data)');
-  assert.equal(historyText(null), '');
+  assert.deepEqual(historyParts({ op: 'switch', from: null, to: { user: true }, by: 'root2', wiped: { namespaces: 1, partitions: 0, vaultKeys: 0, registrations: 0, bytes: 10 } }),
+    ['switched unpartitioned → user', 'by root2', 'deleted 1 data namespace, 0 people\'s partitions, 0 vault keys, 0 registrations, 10 bytes']);
+  assert.deepEqual(historyParts({ op: 'keep', from: { user: true }, to: null, by: 'mona' }), ['kept user, declining unpartitioned', 'by mona']);
+  assert.deepEqual(historyParts({ op: 'backup-erase', wiped: { subkeys: 1 }, partition: 'u-0123456789abcdef0123456789abcdef', reason: 'partition reset: apps/pg user:alice', by: 'bob' }),
+    ['backup keys erased', 'by bob', '1 key', 'partition u-01234567…', 'partition reset: apps/pg user:alice']);
+  assert.deepEqual(historyParts({ op: 'auto', from: null, to: { user: true } }), ['recorded user (the tile held no data)']);
+  assert.deepEqual(historyParts(null), []);
 });
 
 test('the limits\' body: empty leaves a value, 0 clears it', () => {

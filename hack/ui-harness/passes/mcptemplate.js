@@ -10,7 +10,7 @@
 //      net slot and cap:open-links: unbound, its popover is over the
 //      window and says llm is required;
 //   3. llm bound (to apps/mcpt-llm, a tile providing openai): no popover —
-//      one line in the card's flow above the tile, "1 grant request · 2
+//      one line in the card's flow above the tile, "1 grant request and 2
 //      optional interfaces", and nothing bound or dismissed by it (shot:
 //      mcptemplate-line-<theme>);
 //   4. its "show" opens the popover with every row (the slots unfolded),
@@ -94,7 +94,9 @@ async function mcpTemplate(browser) {
       const frame = await until(async () => A.page.frames().find((f) => f.url().includes(`/c/${DICE}/`)), 'the page\'s frame', 30000);
       const listed = await until(async () => (await frame.locator('section.tool').count()) > 0 || null, 'the tools listed (the backend builds in its sandbox)', 300000).catch(() => false);
       const text = (await frame.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
-      check(!!listed && /roll_dice/.test(text) && /read-only/.test(text) && /1 tool · MCP 2025-06-18/.test(text), `the page lists roll_dice, read-only (${text.slice(0, 200)})`);
+      // the count, the protocol and the server: three elements on one line, no separator glyph between them
+      const facts = (await frame.locator('p.note.facts > span').allInnerTexts().catch(() => [])).join('|');
+      check(!!listed && /roll_dice/.test(text) && /read-only/.test(text) && facts === '1 tool|MCP 2025-06-18|mcp-server 1.0.0', `the page lists roll_dice, read-only (${text.slice(0, 200)}; facts ${facts})`);
       if (listed) {
         await frame.locator('section.tool input[name="sides"]').fill('20');
         await frame.locator('section.tool button[type="submit"]').click();
@@ -123,7 +125,7 @@ async function mcpTemplate(browser) {
     const bound = await api('POST', '/bindings', { component: ASST, slot: 'llm', providers: [LLM] });
     check(bound.ok(), `llm bound (${bound.status()})`);
     a = await until(async () => { const v = await look(A.page, ASST); return v.line ? v : null; }, 'the one line').catch(async () => look(A.page, ASST));
-    check(!a.pop && a.line.startsWith('1 grant request · 2 optional interfaces') && /show$/.test(a.line), `its required slot bound: one line, no popover (${a.line})`);
+    check(!a.pop && a.line.startsWith('1 grant request and 2 optional interfaces') && /show$/.test(a.line), `its required slot bound: one line, no popover (${a.line})`);
     check(a.lineBeforeBody && a.lineRect && a.bodyRect && a.lineRect.y + a.lineRect.h <= a.bodyRect.y + 1 && a.lineRect.h <= 40, `the line is in the card's flow above the tile, one line high (${JSON.stringify([a.lineRect, a.bodyRect])})`);
     check(a.badge === 3, `the badge still counts what waits (${a.badge})`);
     await shotEl(A.page, `bx-canvas .card[data-path="${ASST}"]`, `mcptemplate-line-${THEME}`);

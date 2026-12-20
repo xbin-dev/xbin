@@ -66,7 +66,8 @@ export class BxAdminNetsets extends WithRouter(WithDrafts(LitElement)) {
         <span class="muted hint">starts as all internet and opens for editing — add LAN ranges or destinations there</span>
       </form>
       <p class="muted hint" style="margin-top:8px">Rule grammar:
-        <span class="mono">internet · internet:&lt;host|*.glob|ip|cidr&gt;[:port] · lan:&lt;ip|cidr&gt;[:port] · host · provider:&lt;tile-glob&gt;</span>
+        <span class="mono facts"><span>internet</span><span>internet:&lt;host|*.glob|ip|cidr&gt;[:port]</span><span>lan:&lt;ip|cidr&gt;[:port]</span>
+          <span>host</span><span>provider:&lt;tile-glob&gt;</span></span>
         — the <span class="mono">net:</span> allowance forms without the prefix. Hostnames are DNS-pinned by the
         relay (one <span class="mono">*</span> per glob); same-org provider tiles need no rule. A workspace or org
         <span class="mono">deny net</span> ceiling row still beats everything.</p>`;

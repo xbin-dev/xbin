@@ -245,7 +245,7 @@ export class BxOrganisations extends LitElement {
           this._do(() => api('/access', jbody({
             tile: a.tile, kind: g('acl-kind'), id: g('acl-id'), level: g('acl-level') }, 'PUT')), 'shared');
         }}>share</button>
-        <span class="muted hint">read = see it · write = use/edit · terminal = shell on it ·
+        <span class="muted hint">read = see it, write = use/edit, terminal = shell on it;
           an exact user entry is authoritative (none = exclude, D31)</span>
       </div>
     </div>`;
@@ -375,7 +375,7 @@ export class BxOrganisations extends LitElement {
       <div class="row"><b>reset link for ${inv.id}</b>
         <input class="mono" size="42" readonly .value=${inv.link} @focus=${(e) => e.target.select()}>
         <button @click=${() => navigator.clipboard?.writeText(inv.link)}>copy</button>
-        <span class="muted hint">single-use · 72h · their current password
+        <span class="muted hint">single-use, expires in 72h; their current password
           works until they redeem it</span>
         <button class="icon" aria-label="dismiss" title="dismiss" @click=${() => { this._invite = null; }}><bx-icon name="xmark"></bx-icon></button></div>
     </div>`;
@@ -406,7 +406,7 @@ export class BxOrganisations extends LitElement {
     return html`<div class="card">
       <b>per-user overrides on org tiles</b>
       ${rows.map((x) => html`<div class="row" style="margin:2px 0">
-        <span class="mono">${x.user}</span> · <span class="mono">${x.tile}</span>
+        <span class="mono">${x.user}</span> on <span class="mono">${x.tile}</span>
         <span class="pill">${x.level}</span>
         ${x.excluded ? html`<span class="pill bad" title="an exact none entry — deliberate exclusion (D31)"><bx-icon name="error"></bx-icon>excluded</span>` : nothing}
         ${x.clamps ? html`<span class="pill warn"
@@ -444,7 +444,8 @@ export class BxOrganisations extends LitElement {
             jbody({ id: x.id, org: x.org, edit: e.target.value }, 'PUT')), 'updated')}>
           ${['admins', 'write', 'members'].map((v) => html`<option value=${v} ?selected=${x.edit === v}>${v === 'write' ? 'write-level members' : v === 'members' ? 'all members' : 'org admins'}</option>`)}
         </select>
-        <span class="muted hint" title=${x.updatedAt ?? ''}>rev ${x.rev ?? 1}${x.updatedBy ? ` · saved by ${x.updatedBy} ${ago(x.updatedAt)}` : ''}</span>
+        <span class="muted hint" title=${x.updatedAt ?? ''}>rev ${x.rev ?? 1}</span>
+        ${x.updatedBy ? html`<span class="muted hint" title=${x.updatedAt ?? ''}>saved by ${x.updatedBy} ${ago(x.updatedAt)}</span>` : nothing}
         <span style="flex:1"></span>
         <button class="rm" @click=${() => this._do(() =>
           api('/screens/org', jbody({ id: x.id, org: x.org }, 'DELETE')), 'deleted')}>delete</button>
@@ -456,10 +457,11 @@ export class BxOrganisations extends LitElement {
     </div>`;
   }
 
-  // askWho: "org:data admins · workspace admin" from the server's hints (D33).
+  // askWho: "org:data admins or workspace admin" from the server's hints (D33):
+  // any one of them can approve.
   _askWho(p) {
     return (p.approvers ?? []).map((a) =>
-      a === 'workspace-admin' ? 'workspace admin' : `${a} admins`).join(' · ') || 'a workspace admin';
+      a === 'workspace-admin' ? 'workspace admin' : `${a} admins`).join(' or ') || 'a workspace admin';
   }
 
   // ---- pending approvals (D26/D33) + my waiting requests ----
@@ -469,7 +471,7 @@ export class BxOrganisations extends LitElement {
     const mine = all.filter((p) => !p.approvable && p.direction === 'mine');
     const held = all.filter((p) => !p.approvable && p.direction !== 'mine');
     if (!pending.length && !mine.length && !held.length) return nothing;
-    const dir = (p) => p.direction ? html`<span class="pill" title="your relation: consumer = your org's tile asking · provider = targeting your org's property">${p.direction}</span>` : nothing;
+    const dir = (p) => p.direction ? html`<span class="pill" title="your relation: consumer = your org's tile asking; provider = targeting your org's property">${p.direction}</span>` : nothing;
     return html`
       <h3>pending approvals</h3>
       ${pending.length ? html`<div class="card">
@@ -535,7 +537,7 @@ export class BxOrganisations extends LitElement {
       <h3>wiring &amp; ingress</h3>
       ${bindPending.length ? html`<div class="card">
         ${bindPending.map((p) => html`<div class="row" style="margin:3px 0; flex-wrap:wrap">
-          <span class="mono">${p.component}</span> · <span class="pill">${p.slot}</span>
+          <span class="mono">${p.component}</span> <span class="pill">${p.slot}</span>
           <span class="muted">${p.add ? `another ${p.kind === 'http' ? 'hostname' : 'host port'}` : p.expose ? `publish ${p.kind}` : p.service ? `${p.kind}:${p.service}` : p.kind}</span>
           ${(p.options ?? []).length ? html`
             <select id="bp-${p.component}-${p.slot}" @change=${(e) => {
@@ -546,7 +548,7 @@ export class BxOrganisations extends LitElement {
               ${p.kind === 'net' && !p.expose ? html`<option value="__custom">custom…</option>` : nothing}
             </select>
             ${this._netCustom === ck(p) ? html`
-              <input id=${routeId(p, 'custom')} size="26" placeholder="lan:10.0.0.0/8 · internet:api.example.com:443"
+              <input id=${routeId(p, 'custom')} size="26" placeholder="lan:10.0.0.0/8 or internet:api.example.com:443"
                 title="filtered egress: lan:<ip|cidr>[:port] or internet:<host|ip|cidr>[:port][,…] — must sit inside your org's network sets">` : nothing}
             ${p.expose && p.kind === 'http' ? html`
               <select id=${routeId(p, 'mode')} title="exact hostname, or a delegated wildcard zone">
@@ -577,7 +579,7 @@ export class BxOrganisations extends LitElement {
       ${bound.length ? html`<div class="card">
         <b>active bindings on org tiles</b>
         ${bound.map((b) => html`<div class="row" style="margin:2px 0">
-          <span class="mono">${b.comp}</span> · <span class="pill">${b.slot}</span>
+          <span class="mono">${b.comp}</span> <span class="pill">${b.slot}</span>
           <span class="muted">→ ${b.ref === 'org'
             ? html`<span title=${(orgOf(b.comp)?.resolvedNet ?? []).map(ruleLabel).join('\n')}>${glyph(SCOPE_ICON.org)} ${orgNetLabel(orgOf(b.comp))}</span>`
             : b.ref === 'none' ? html`${glyph(SCOPE_ICON.none)} none — explicitly offline`
@@ -609,12 +611,14 @@ export class BxOrganisations extends LitElement {
         only when a workspace admin binds their <span class="mono">net</span> slot; terminals on them
         follow term-net.</p>`;
     }
+    // what the org's tiles reach: the rules' tags, then host networking's
+    // (the sentence's period follows the last tag)
+    const reach = [...rules.map((r) => html`<span class="pill mono" title=${r}>${ruleLabel(r)}</span>`),
+      ...(o.netHost ? [html` <span class="pill warn" title="org-bound tiles and terminals share the host's network stack — no relay, no filtering, no metering"><bx-icon name="warning"></bx-icon>host networking</span>`] : [])];
     return html`<p class="muted hint">
       network: <b>${sets.join(' + ')}</b> <span class="muted">(set by a workspace admin)</span> —
-      org tiles reach ${rules.map((r) => html`<span class="pill mono" title=${r}>${ruleLabel(r)}</span>`)}
-      ${o.netHost ? html`<span class="pill warn" title="org-bound tiles and terminals share the host's network stack — no relay, no filtering, no metering"><bx-icon name="warning"></bx-icon>host networking</span>` : nothing}
-      ${!rules.length && !o.netHost ? html`<span>nothing (the sets carry no rules)</span>` : nothing}
-      · org tiles bind <span class="mono">net=org</span> by default; terminals on them get this reach.</p>`;
+      org tiles reach ${reach.length ? reach : html`<span>nothing (the sets carry no rules)</span>`}.
+      Org tiles bind <span class="mono">net=org</span> by default; terminals on them get this reach.</p>`;
   }
 
   // ---- human access requests (D36) ----
@@ -697,7 +701,7 @@ export class BxOrganisations extends LitElement {
       </div>` : nothing}
       ${boundIn.length ? html`<div class="card">
         ${boundIn.map((b) => html`<div class="row" style="margin:3px 0">
-          <span class="mono">${b.comp}</span> · <span class="pill">${b.slot}</span>
+          <span class="mono">${b.comp}</span> <span class="pill">${b.slot}</span>
           <span class="muted hint">bound to your <span class="mono">${b.prov}</span>${b.route ? html` for <span class="mono">${b.route}</span>` : nothing}</span>
         </div>`)}
       </div>` : nothing}`;
@@ -720,9 +724,9 @@ export class BxOrganisations extends LitElement {
       <h3>my organisations</h3>
       ${myOrgs.length ? myOrgs.map((o) => o.suspended
         ? html`<span class="pill" style="opacity:.6" title="this membership is paused — it confers nothing until an org admin reinstates it (D34)">
-            ${o.id} · membership suspended</span>`
-        : html`<span class="pill ${o.admin ? 'on' : ''}" title="level ${o.level}${o.create ? ' · may create org tiles' : ''}${o.admin ? ' · org admin' : ''}">
-          ${o.admin ? html`<bx-icon name="key" label="org admin"></bx-icon>` : ''}${o.id} · ${o.level}${o.create ? ' +create' : ''}</span>`)
+            ${o.id} (membership suspended)</span>`
+        : html`<span class="pill ${o.admin ? 'on' : ''}" title="level ${o.level}${o.create ? ', may create org tiles' : ''}${o.admin ? ', org admin' : ''}">
+          ${o.admin ? html`<bx-icon name="key" label="org admin"></bx-icon>` : ''}<span>${o.id}</span><span class="muted">${o.level}${o.create ? ' +create' : ''}</span></span>`)
         : who.admin
           ? html`<p class="muted">No organisations exist yet — create them in the
               admin console (user management → organisations).</p>`

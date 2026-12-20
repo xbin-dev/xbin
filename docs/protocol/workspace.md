@@ -334,7 +334,7 @@ it opened, and a later one stands.
 GET    /branding                  authenticated. {title, icon, hasIcon} — the
                                    workspace's branding (D76): title replaces
                                    "workspace" in the shell header and the
-                                   tab title ("<title> · xbin"); icon is a
+                                   tab title ("<title> — xbin"); icon is a
                                    data: URI that replaces xbin's mark as the
                                    favicon and logo on the workspace page and
                                    the sign-in / invite pages. Empty = xbin's

@@ -158,7 +158,7 @@ function divider(c, d) {
     ? `left:${Math.round(d.x) - GUT}px; top:${Math.round(d.y + GUT)}px; width:${2 * GUT}px; height:${Math.round(d.h - 2 * GUT)}px`
     : `left:${Math.round(d.x + GUT)}px; top:${Math.round(d.y) - GUT}px; width:${Math.round(d.w - 2 * GUT)}px; height:${2 * GUT}px`;
   return html`<div class="tdiv ${d.split} ${on ? 'on' : ''}" data-node=${d.node} style=${style}
-    title="drag to share the space · two clicks: half each" @pointerdown=${(e) => divStart(c, e, d)}></div>`;
+    title="drag to share the space; two clicks: half each" @pointerdown=${(e) => divStart(c, e, d)}></div>`;
 }
 function divStart(c, ev, d) {
   if (ev.button !== 0) return;
@@ -248,7 +248,7 @@ function landing(c, tree, pane, td) {
   const after = d ? boxesOf(drop(tree, td.path, d), pane) : null, at = after?.get(td.path);
   if (!at) return chip;
   const ghost = (cls, b, text) => html`<div class="tghost ${cls}" style="left:${b.x}px; top:${b.y}px; width:${b.w}px; height:${b.h}px"><span>${text}</span></div>`;
-  if (d.screen) return [ghost('land', at, `${me} · ${d.zone} half of the screen`), chip];
+  if (d.screen) return [ghost('land', at, `${me} takes the ${d.zone} half of the screen`), chip];
   const was = boxesOf(tree, pane).get(d.target), now = after.get(d.target);
   const verb = d.zone === 'swap' || !was || !now ? 'moves here'
     : area(now) > area(was) * 1.02 ? 'grows to here' : area(now) < area(was) * 0.98 ? 'squeezes here' : 'moves here';

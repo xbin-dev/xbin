@@ -31,8 +31,13 @@ import { base } from '../admin-css.js';
 import { WithRouter } from '../shared.js';
 import {
   modeName, stateWords, requestText, switchLines, modeBody, deletesNothing, resetConfirm, partitionOp,
-  bytesText, regsText, mailText, runningText, shortId, when, historyText, limitsBody, orphanWhy,
+  bytesText, regsParts, mailParts, runningParts, shortId, when, historyParts, limitsBody, orphanWhy,
 } from './partitions-view.js';
+
+// facts(parts) → the words of one cell set side by side, each its own span
+// (base's .facts), or the muted dash for none.
+const facts = (parts) => (parts.length ? html`<span class="facts">${parts.map((p) => html`<span>${p}</span>`)}</span>`
+  : html`<span class="muted">—</span>`);
 
 // The view's styles (partitions.js adopts them too).
 export const partitionsCss = css`
@@ -137,7 +142,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
     const a = this._ask?.kind === 'switch' ? this._ask : null;
     return html`<div data-pt-mode=${d.state}>
       <div class="line">mode <span class="pt-mode">${modeName(from)}</span>
-        <span class="pt-state ${d.state}">· ${stateWords(d.state)}</span></div>
+        <span class="pt-state ${d.state}">${stateWords(d.state)}</span></div>
       ${d.error ? html`<div class="pt-note warn">${d.error}</div>` : nothing}
       ${q ? html`<div class="line ${q.declined ? 'muted' : 'pt-note warn'}" data-pt-request>${requestText(this.tile, d)}</div>
         <div class="pt-bar">
@@ -182,7 +187,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
     if (!l) return nothing;
     const dr = this._limits;
     return html`<div data-pt-limits>
-      <div class="line"><b>limits</b> — people's instances running at once: <span class="mono">${l.maxRunning || 'no cap'}</span> ·
+      <div class="line"><b>limits</b> — people's instances running at once: <span class="mono">${l.maxRunning || 'no cap'}</span>;
         data per partition: <span class="mono">${l.partitionBytes ? bytesText(l.partitionBytes) : 'no ceiling'}</span>
         ${dr ? nothing : html`<button class="act" data-pt-limits-edit @click=${() => { this._limits = { maxRunning: '', partitionMiB: '' }; }}>edit</button>`}</div>
       ${dr ? html`<form class="inline" @submit=${(e) => { e.preventDefault(); this._saveLimits(); }}>
@@ -192,7 +197,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
           .value=${dr.partitionMiB} @input=${(e) => { this._limits = { ...dr, partitionMiB: e.target.value }; }}></label>
         <button class="act go" type="submit" ?disabled=${this._busy}>save</button>
         <button class="act" type="button" @click=${() => { this._limits = null; }}>cancel</button>
-        <span class="muted hint">empty: unchanged · 0: back to the default</span>
+        <span class="muted hint">empty: unchanged; 0: back to the default</span>
       </form>` : nothing}
     </div>`;
   }
@@ -235,7 +240,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
       ${a.versions.length ? html`Replace ${row.user}'s partition of ${this.tile} — its data, vault and registrations — with a backup of it.
         The restore is audited and ${row.user} is told. Type <span class="mono">${want}</span> to confirm.
         <div class="row"><select data-pt-version @change=${(e) => { this._ask = { ...a, version: e.target.value }; }}>
-            ${a.versions.map((v) => html`<option value=${v.version} ?selected=${v.version === a.version}>${when(v.time)} · ${bytesText(v.size)}</option>`)}
+            ${a.versions.map((v) => html`<option value=${v.version} ?selected=${v.version === a.version}>${when(v.time)} (${bytesText(v.size)})</option>`)}
           </select>${typed}
           <button class="act rm" data-pt-restore-go ?disabled=${this._busy || a.typed.trim() !== want}
             @click=${() => this._act('/partitions/restore', { tile: this.tile, user: row.user, version: a.version, confirm: want }, `restored ${row.user}'s partition of ${this.tile}`)}>Restore</button>
@@ -254,11 +259,11 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
           <td class="mono">${r.user}</td>
           <td class="mono" title=${r.partitionId}>${shortId(r.partitionId)}</td>
           <td>${r.state}${r.why ? html`<span class="pt-note info">${r.state === 'orphaned' ? orphanWhy(r.why) : r.why}</span>` : nothing}</td>
-          <td>${runningText(r)}${r.lastStarted ? html`<span class="pt-note info">last started ${when(r.lastStarted)}</span>` : nothing}
-            ${r.lastExit ? html`<span class="pt-note info">last exit ${when(r.lastExit)}${r.restarts ? ` · ${r.restarts} restarts` : ''}</span>` : nothing}</td>
+          <td>${facts(runningParts(r))}${r.lastStarted ? html`<span class="pt-note info">last started ${when(r.lastStarted)}</span>` : nothing}
+            ${r.lastExit ? html`<span class="pt-note info">last exit ${when(r.lastExit)}${r.restarts ? ` (${r.restarts} restarts)` : ''}</span>` : nothing}</td>
           <td class="num">${bytesText(r.bytes)}</td>
-          <td>${regsText(r.registrations) || html`<span class="muted">—</span>`}</td>
-          <td data-pt-mail>${mailText(r.mail) || html`<span class="muted">—</span>`}</td>
+          <td>${facts(regsParts(r.registrations))}</td>
+          <td data-pt-mail>${facts(mailParts(r.mail))}</td>
           <td>${r.logShare?.until ? html`<span title="read it in the tile's logs panel in the shell">shared until ${when(r.logShare.until)}</span>` : html`<span class="muted">private</span>`}</td>
           <td class="acts">${r.state === 'orphaned' ? nothing : html`
             ${r.running ? html`<button class="act quiet" data-pt-stop ?disabled=${this._busy}
@@ -293,7 +298,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
     return html`<h4>mode history</h4>
       ${d.lastWipe ? html`<div class="line muted" data-pt-lastwipe>last switch that deleted data: ${modeName(d.lastWipe.from)} → ${modeName(d.lastWipe.to)}, ${when(d.lastWipe.at)}
         (a workspace backup of ${this.tile} from before it restores only with that date typed; a person's partition restores as above)</div>` : nothing}
-      <table class="hist" data-pt-history=${h.length}>${h.slice(0, 20).map((e) => html`<tr><td class="mono">${when(e.at)}</td><td>${historyText(e)}</td></tr>`)}</table>`;
+      <table class="hist" data-pt-history=${h.length}>${h.slice(0, 20).map((e) => html`<tr><td class="mono">${when(e.at)}</td><td>${facts(historyParts(e))}</td></tr>`)}</table>`;
   }
 
   render() {
@@ -315,7 +320,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
       ${this._people(d)}
       ${this._binds(d)}
       ${(d.orphans || []).length ? html`<h4>orphaned here</h4><div class="muted line" data-pt-tile-orphans=${d.orphans.length}>
-        ${d.orphans.map((o) => `${o.user} · ${shortId(o.partition)} (${orphanWhy(o.reason)})`).join(' · ')} — purge them in the list below.</div>` : nothing}
+        ${d.orphans.map((o) => `${o.user}'s partition ${shortId(o.partition)} (${orphanWhy(o.reason)})`).join(', ')} — purge them in the list below.</div>` : nothing}
       ${this._history(d)}
     </div>`;
   }

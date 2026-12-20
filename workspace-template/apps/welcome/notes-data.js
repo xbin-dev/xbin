@@ -694,7 +694,7 @@ bx doctor              # manifest errors, missing API.md, dangling deps</pre>
     docs: 'overview/11-interfaces.md',
     children: [
       {
-        id: 'iface-model', title: 'request · provide · bind',
+        id: 'iface-model', title: 'request, provide, bind',
         teaser: 'declare the slot; leave binding to the owner',
         body: html`
           <p>Declare what you need and what you offer in the manifest:</p>
@@ -741,7 +741,7 @@ $XBIN_IFACE_LLM_URL                 // backend env</pre>
           changes.</p>`,
       },
       {
-        id: 'iface-multi', title: 'many inputs · many outputs',
+        id: 'iface-multi', title: 'many inputs, many outputs',
         teaser: 'multi:true slots bind a set; providers expose #instances',
         body: html`
           <p>Need <em>all</em> the owner's channels on one slot? Opt in with
@@ -838,8 +838,8 @@ bx expose apps/mc   game=runtime --listen :25565</pre>
       people join by <strong>admin-minted invite links</strong> (single-use;
       there is no self-signup), and orgs can pin shared <strong>org
       screens</strong> every member gets — read-only until <em>Edit this org
-      screen</em>, published only by <em>Save and update for everyone</em>. The sidebar groups it all by owner:
-      <em>mine · each org · workspace</em>, each section one tree of curated
+      screen</em>, published only by <em>Save and update for everyone</em>. The sidebar groups it all by owner,
+      in three sections (<em>mine</em>, <em>each org</em>, <em>workspace</em>), each one tree of curated
       folders plus its remaining tiles.</p>`,
     docs: 'auth.md',
   },

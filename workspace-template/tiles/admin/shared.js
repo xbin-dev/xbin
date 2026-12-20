@@ -84,7 +84,7 @@ export const WithDrafts = (Base) => class extends Base {
             if (!this._err) this._dropDraft(ctx);
           }}>save</button>
           <button class="act" @click=${() => this._dropDraft(ctx)}>cancel</button>
-          <span class="muted hint">read = see it · write = use/edit · terminal = root shell on it ·
+          <span class="muted hint">read = see it, write = use/edit, terminal = root shell on it;
             exact entries are authoritative (none = exclude, D31)</span>
         </div>
       </div>`;

@@ -33,6 +33,11 @@ export const base = [scrollCss, css`
     .chip:hover { background: var(--bx-hover); color: var(--bx-text); }
     .chip.on { background: var(--bx-selection); border-color: var(--bx-accent); color: var(--bx-selection-text); }
     .count-note { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    /* facts side by side on one line: each its own span, a gap between them
+       and no separator glyph (two facts are two elements) */
+    .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
+    /* a table's header and its number cells keep their facts on one line (the row stays one line tall) */
+    th .facts, td.num .facts { flex-wrap: nowrap; }
     /* a row's disclosure (component rows aren't inside .bk) */
     .caret { display: inline-flex; align-items: center; color: var(--bx-muted); cursor: pointer; }
     .caret:hover { color: var(--bx-text); }

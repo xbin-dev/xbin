@@ -65,13 +65,13 @@ export function docView(c) {
   const ro = !c.canMutate || c.mobile, w = c.mobile ? 0 : c._dw ?? docWidth(c.arrange);
   return html`
     <div class="doc ${c.canMutate ? '' : 'ro'}" style=${w ? `max-width:${w}px` : ''} @contextmenu=${(e) => c._onContextMenu(e)}>
-      ${ro ? nothing : html`<div class="dwidth" title=${w ? 'drag to change the page width · two clicks: the full width again' : 'drag in to limit the page width'}
+      ${ro ? nothing : html`<div class="dwidth" title=${w ? 'drag to change the page width; two clicks: the full width again' : 'drag in to limit the page width'}
         @pointerdown=${(e) => widthStart(c, e)}></div>`}
       ${repeat(list, (x) => x.t.path, (x) => isBlockKey(x.t.path) ? docBlock(c, x, docDragStart) : html`
         <div class="dcell ${x.cols === 1 ? 'one' : ''} ${dd?.path === x.t.path ? 'dragging' : ''}" data-path=${x.t.path}
              data-row=${x.row} data-col=${x.col} data-cols=${x.cols} data-n=${x.n} style=${x.style}>
           ${c._cardTemplate(dh?.path === x.t.path ? { ...x.t, doc: { ...x.t.doc, h: dh.h } } : x.t, 'doc')}
-          ${ro ? nothing : html`<div class="dh" title="drag to set a fixed height · double-click: fit the content again"
+          ${ro ? nothing : html`<div class="dh" title="drag to set a fixed height; double-click: fit the content again"
             @pointerdown=${(e) => heightStart(c, e, x.t.path)}></div>`}
         </div>`)}
     </div>
