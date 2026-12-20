@@ -42,6 +42,7 @@ import '/vendor/bx-frame.js';
 | `/vendor/bx-scroll.js` | the scrollbar CSS for **shadow roots** (a document stylesheet does not reach them): `scrollCssText`, the same rules `theme.css` carries — a lit element puts `unsafeCSS(scrollCssText)` (or `/vendor/scroll-css.js`'s shared `scrollCss`) in its `static styles`. Importing it installs `installScrollFocus()` once per document: it keeps `data-bx-scroll` on the scroller the next scroll would move — the innermost scrollable under the mouse, the one a wheel actually latches onto (at its end, the next one out), or the focused element's on a scroll key — and hands off to/from framed documents (`xbin:scroll-focus`, [protocol.md](/docs/protocol.md)). Dependency-free |
 | `/vendor/bx-facts.js` | the row of facts' CSS for **shadow roots**: `factsCssText`, the same rules `theme.css` carries for documents — `.bx-facts` (an inline flex row on the line it sits on: its children on one baseline, 12px apart, nothing drawn between them, each one line that ellipsizes when the row is short of room) and `.bx-facts.wrap` (a fact that doesn't fit goes to the next line whole). Two facts side by side are two elements in it, never one string with a separator glyph (§Rules). A lit element puts `unsafeCSS(factsCssText)` in its `static styles`; a document that links `theme.css` just uses the classes. Dependency-free |
 | `/vendor/bx-live.js` | the live marks' CSS for **shadow roots** (D313): `liveCssText`, the same rules `theme.css` carries for documents — `.bx-working` (a 2px line that keeps moving along the element's top edge: work goes on in the background for what it stands for; `agent` beside it puts the line in the agent field) and `.bx-needs-you` (a warning rule on the left edge over the warning's tint: it waits for the person). A lit element puts `unsafeCSS(liveCssText)` in its `static styles`; a document that links `theme.css` just uses the classes ([design.md](/docs/design.md) §Components, "Live marks"). Dependency-free |
+| `/vendor/bx-chart.js` | `<bx-chart>` — a time series (lines, areas, bars, stacked or not; gaps where a value is `null`) in inline SVG, with a heading line of its values, a quiet y axis and time axis, a limit line, shaded bands and marks; **one cursor for every chart of a `group`** in the document (pointer, touch, ← →), each saying its own values at that time, the one under the pointer with a tooltip (D389, [Charts](#charts-bx-chart) below). Exports `formatValue(unit, v)`, `UNITS`, `nearestTenUnit(avgPerSecond)`, `rescale(values, step, unit)`. Dependency-free; theme tokens only |
 | `/vendor/chat/blocks.js`, `/vendor/chat/rev.js` | the **chat kit**'s contract ([The chat kit](#the-chat-kit) below says how the modules fit) — the kit is what xbind's Agent tab draws its transcript with, and what a tile's own chat can. `blocks.js` is pure (no lit, no DOM, no imports): the block model a transcript is a list of — JSDoc typedefs of every kind (`user`, `assistant`, `draft`, `thought`, `tool`, `agent`, `changes`, `plan`, `perm`, `ask`, `signin`, `notice`, `turn`, `gap`, and `host`: a card the host draws itself), each with a key `k` and a version `v`; the one record of a tool call (`ToolRecord`, `newToolRecord(id)`, `toolDone(status)`, `toolState(rec, hint)`); what a view may ask of its host (`ChatCtx`); a reducer's helpers — `block`, `up`, `bump`, `adopt`, `nest`, `inner`, `walk`, `find`, `Versions`, `plain`, `cached(block, slot, fn)` (a value memoized per version); `usageBadge(usage)` (its `text` and `title` as they always were — `ctx 26% · $0.41` — its tone, and from revision 11 `parts`, the facts a view draws an element each, `['ctx 26%', '$0.41']`, and `tip`, the tooltip as a sentence); `KINDS`, `TOOL_KINDS`, `TOOL_STATUS`, `TOOL_STATES`. `rev.js` exports `KIT`, the kit's revision (11: facts side by side as elements — `css.js` `.bxc-facts`, `usageBadge`'s `parts` and `tip`, `views.js` `thoughtTokenWords`; 10: several permission requests as one approval, `permgroup.js`; 9: Show Pretty, `pretty.js` and `pretty-model.js`, and the button on the kit's cards — a tool call, a subagent, a sub-conversation, a permission request's raw input; 8: the context debugger's entries — a sub-agent card's Diagnose, an agent message's Inspect request and Why? — for a host that sets `ChatCtx.diagnose`; 7: a Copy as Markdown by every message, `copy.js`; 6: xbin's own slash commands, `commands.js` and the composer's `xbinCommands`; 5: a plan's and a question's words in the host's; 3: the views; 2: `tools.js` and `ask.js`): import it with a guarded dynamic `import()` — an xbind without the kit answers 404 — and compare before relying on a newer kit. The shapes only grow: a field or an export is never removed or re-shaped |
 | `/vendor/chat/tools.js` | the chat kit's model of **one tool call**, read from its `ToolRecord` — pure (its one import is `blocks.js`), so a native view loads it too. The record from an agent's events: `mergeTool(rec, data, {cap})` (one `tool.call` / `tool.update`: fields replace, a content list is read into `text`, `diffs` and `terminal` and never loses the diffs or text a later list leaves out, `output` replaces then `outputDelta` appends, `files` = locations then diffs), `startsNewCall`, `ToolRecords` / `records(events)` (a whole log, the id-reuse rule included), `toolDiff`, `lineCounts`, `textLines`, `changeSet`, `firstText`, `OUTPUT_MAX`. Its words: `headline(rec)` — the harness's label, a `description` argument, a shell command read deterministically (`describeCommand`: "Python script (12 lines) → main.go", "Edit a.txt (sed)"), the title's first line, a reading by kind (`reading`: "Read a.go:10–49"), the tool's name — `subline(rec, said)` (an execute's `$ command` under a headline that says something else), `commandOf`, `inputCommand`, `inputPath`, `rawText`, `taskOf`, `placesOf`, `firstLine`, `oneLine`. What it came to: `outcome(rec)` (`exit 1`, `+3 −1`, `2 files …`, `12 lines`, `4 matches` as `{text, tone}`), `stateChip(rec, state)`, `diffTotals`. Output: `stripAnsi` (the one rule: CSI with any parameter byte, an OSC up to its own terminator — a hyperlink keeps its text — character-set designations, two-byte escapes), `outputTail(rec, n)` → `{text, cut, dropped}`, `OUTPUT_TAIL` (20 000). Diffs, as a patch or as the two texts: `diffFiles`, `diffPatch`, `unifiedDiff`, `joinPatches`, `patchLines` (a patch's lines with `bx-code.js` `diffHTML`'s classes, for drawing one plain), `filesStat`; a request's preview: `lineDiff`, `contentPreview`, `diffsPreview`, `patchOf`, `PREVIEW_LINES`. Plans: `isPlanApproval`, `planText`, `planPath` |
 | `/vendor/chat/ask.js` | the chat kit's model of **what an agent asks and what a person types to it** — pure. A permission request (a `perm` block) as its card: `permission(perm, {name, can, diffs, scopedOnly, where})` → `{plan, planText, planPath, lead, title, label, command, raw, preview, description, rule, options, hidden, reject}` — the agent's options in its order (rejections first when it defaults to no), an `explicit` one (it raises what the agent does without asking) only for who may raise, counted in `hidden` otherwise, what "always" will also allow in words; `decisions(perm)` (Allow once / Allow for the session / Deny for a host that takes a bare decision), `permAnswer(option, feedback)` → `{optionId \| decision, verdict, feedback}` (feedback only with a rejection), `optionConfirm`, `modeConfirm`, `isAllow`, `isReject`, `PERM_VERB`. A question (an `ask` block): `question(ask)` → a form (`fields`), a page to open (`mode: 'url'`, a link only when http(s)) or only its message; `formFields(schema)` (a single choice from `oneOf`, `anyOf` or `enum` with `enumNames`, a multiple one, boolean, number, text; each property's `default` as `dflt`; an "Other" box riding on its question), `formContent(fields, values)` (an untouched field answers its default), `missingRequired`, and for the native `question` primitive `nativeSchema` / `nativeContent`. The slash menu's one rule — names that start with what is typed, then names or descriptions containing it, at most `SLASH_MAX` (8): `slashCommands`, `slashQuery`, `matchCommands`, `slashMenu`, `commandHint`, `slashText`. The composer while a turn runs: `composerWords(state)`, `steerTracker(ms)`. `cleanCode(s)` (a pasted sign-in code) |
@@ -60,6 +61,79 @@ import '/vendor/bx-frame.js';
 | `/vendor/scroll-window.js` | `ScrollWindow` — a long list that renders a window of its rows and never moves what the reader is looking at (D124, D130; the Agent tab's, framework-free): `attach(scroller)` (it sets `overflow-anchor: none`), then `before()` right before every render and `after()` right after it, in the same frame — the bottom stays pinned while the reader is there, else the first visible row keeps its place. Rows are the scroller's direct children with a key (`rows`: a selector, default `:scope > [data-k]`; `keyOf(el)`). `wantsAbove()` / `wantsBelow()` say when to render (or fetch) more rows, `trimAbove()` / `trimBelow()` the key of the last row to keep once more than 6 views of rows lie beyond the view (keep 2.5: never ping-pongs with the 1.5-view fill); `onScroll`, `onResize`, `atBottom`, `keepView`, `toBottom()`, `firstVisible()`, `rowsPerView()`. A touch scroll grows the window only once it settles. Dependency-free |
 | `/vendor/xb-native.js` | a tile's **native UI** for the xbin mobile app: `html`, `render`, `repeat`, `nothing` (lit-shaped), and `widget` (the tile's card on the app's screens) over the native vocabulary (`/vendor/xb/vocab.js`: `screen`, `section`, `row`, `field`, `button`, …). A tile's `native.js` imports it; the app runs that file in a hidden document with the tile's own identity and draws what it renders with platform UI, re-rendering by patches. Also exports `native` — in the app the same object as `xbin.native` (`caps`, `supports()`, `meta()`, `copy()`, `share()`, `open()`, `state`, `saveState()`, `widgetSize`, `on('widgetsize')`). Outside the app nothing loads `native.js`; browsers keep showing `index.html`. The reference — templates, every primitive, the rules — is [native.md](/docs/native.md). Worked examples: `examples/counter-go/native.js` (one round trip, and a widget) and `examples/calendar/native.js` (a list, a form, a bus refresh, inner screens) — each with its card on the app's mobile screens, `card.js`, as `examples/email` has (D350); the builtin chat, egress-approver, prometheus-viewer, s3-archiver and webhooks tiles ship one too — logic a page and its native view share lives in a plain module both import (chat's `chat-core.js`, the viewer's `prom.js`) |
 | `/vendor/xbin-client.js` | injected into every tile document by xbind — do not import it yourself. Besides `xbin.self` (the tile path in every deployment) it sets `xbin.deployment` only in a document of a tile deployment other than the primary (`/c/<tile>+<name>/`): its name; absent means the primary. Likewise `xbin.partition`, only in a partitioned tile's document: the partition the viewer reaches, `user:<id>` or `global` ([partitions.md](/docs/partitions.md)) |
+
+## Charts: `<bx-chart>`
+
+`/vendor/bx-chart.js` draws a time series of buckets — the Runtime view's
+charts and the admin tile's are drawn with it (D389). One chart is one
+`<svg>` at the width its box has (280 px to a 4K screen, crisp: nothing
+is stretched) and one path a series, so thousands of buckets stay cheap.
+
+```js
+import '/vendor/bx-chart.js';
+const chart = document.createElement('bx-chart');
+chart.group = 'runtime';                 // the charts of one group share a cursor
+chart.heading = 'Memory';                // the line above the plot
+chart.t0 = 1766253600; chart.step = 10;  // unix seconds of values[0]; seconds a bucket
+chart.series = [
+  { id: 'avg', label: 'avg', unit: 'bytes', kind: 'area', tone: 0, values: [52e6, 54e6, null, 61e6] },
+  { id: 'max', label: 'max', unit: 'bytes', kind: 'line', tone: 1, values: [60e6, 70e6, null, 64e6] },
+];
+chart.ceiling = { value: 512 * 2 ** 20, label: 'limit' };
+chart.bands = [{ values: [1, 1, 0, 0.5], label: 'active' }];
+chart.marks = [{ t: 1766253612, kind: 'wake', label: 'wake, a request' }];
+```
+
+| Property | |
+|---|---|
+| `series` | `[{id, label, unit, kind, stack?, tone?, values}]`. `kind` `line` (the default), `area` or `bars`; series that name the same `stack` sit on one another in their order. `tone` 0–5 is the series' colour — the six chart tones, the terminal palette's blue, magenta, cyan, green, yellow, red, as in the admin tile — and defaults to the series' place in the list. `values` holds a number or `null` a bucket: `null` is "not known" (a gap: no line is drawn across it, and it is never a zero). One unit a chart: the y axis is the first series' |
+| `t0`, `step` | the time of `values[0]` (unix seconds) and the seconds a bucket covers; bucket `i` starts at `t0 + i·step` |
+| `marks` | `[{t, kind, label}]` — ticks under the plot at their time (a `wake` taller, a `stop` fainter), the label their title, and listed in the tooltip of their bucket |
+| `bands` | `[{values, label}]` — 0..1 a bucket; shaded behind the plot where above 0, and said in the tooltip as a percentage |
+| `ceiling` | `{value, label}` — a dashed line with its label, on the series' scale when it is at most four times the largest value; further up it is said ("limit 2 GB, off the scale") and not drawn, so it never flattens what is drawn |
+| `group` | the charts of one group in the document share one cursor (also an attribute) |
+| `heading` | the heading line's first words (also an attribute) |
+| `compact` | (attribute) a sparkline: the heading line and the plot only — no axes, no tooltip — for a table cell; the cursor still follows its group and its values say the cursor's time |
+| `cursor` | read-only: the group's cursor time (the start of the bucket it was put on), `null` when there is none. `data-cursor` is on the element while it draws a cursor |
+
+Its height is the plot's, `--bx-chart-height` (default 120px); the heading
+line sits above it and the time axis below. Units (`UNITS`), formatted by
+`formatValue(unit, v)`: `bytes` ("1.5 GB", in 1024s), `bytes-per-s`
+("3.4 MB/s"), `percent` (the number is the percentage: "42%"), `cores`
+("0.25 cores", 1 = one core), `count` ("1.2k"), `ms` ("12 ms", "1.5 s",
+"2 min"), `per-s`, `per-min`, `per-h` ("12/s"); no value is "—". For a
+count of requests a bucket, `rescale(values, step, unit)` gives it as a
+rate, and `nearestTenUnit(avgPerSecond)` picks the rate whose average is
+nearest 10 (`'per-s'`, `'per-min'` or `'per-h'`; on a log scale, a tie to
+the finer).
+
+**The heading line** says the heading, then each series' key, label and
+value: the latest value at rest, the value at the cursor while there is
+one (each value as wide as the widest it will say: nothing moves). Series
+are told apart by their label beside a key in their tone, never by colour
+alone. The y axis has two or three gridlines with their values, the time
+axis labels that fit its width: HH:MM up to two days (a midnight is its
+day), the day and month beyond.
+
+**The cursor.** A pointer over the plot, a touch dragged along it (a
+vertical swipe still scrolls), or ← → with the chart focused (Home and End
+jump, Escape clears; focusing it by keyboard puts the cursor on the latest
+bucket) puts the cursor on the nearest bucket — on **every chart of the
+same `group` in the document**, in any shadow root. Each chart draws a
+line at its own bucket that holds that time (charts with other `t0` or
+`step` line up by time; a chart whose range doesn't reach it draws none
+and says "—") and says its own values there; the one under the pointer or
+the keyboard also shows a tooltip — the time, then each value, its bands,
+its marks — inside its box. Leaving it clears the cursor on all.
+`bx-chart-cursor` (bubbles, composed; `detail: {group, t}`, `t` the start
+of the bucket, `null` when cleared) is for a page that follows it.
+
+Accessible: the plot is focusable, `role="img"`, its `aria-label` the
+heading, the range and the latest values ("Memory, 1 hour to 19:00, latest
+avg 274 MB, max 323 MB, limit 512 MB"); the cursor's readout is text in an
+`aria-live="polite"` region, at most every 0.8 s, from the chart the person
+moves. Colours, type and corners are the theme's tokens (with Night's
+values as fallbacks), so both themes need nothing of yours.
 
 ## The chat kit
 

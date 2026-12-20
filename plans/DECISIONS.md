@@ -7814,3 +7814,66 @@ here: cut from the old end, never reword.
     announcing at the handoff (the turn goes on in the successor, which
     may still change what it filed); keying "who" on the holder alone (the
     owner's "only the session that filed it").
+- **D389 — One chart component for time series; its cursor is shared by the charts of a view** (2026-12-20).
+  The owner: "would be nice if charts in both the tile resource monitor
+  and in admin panel had on-hover tooltip + synced cursor showing usage at
+  the highlighted point across all charts". Every chart but the admin
+  tile's active-sandboxes one was a bare SVG polyline, each drawn its own
+  way; the Runtime view (D388) needs a dozen more.
+  - **What.** `/vendor/bx-chart.js`, `<bx-chart>` — a module tiles may
+    import ([frontend-kit.md](../docs/frontend-kit.md) §Charts; its URL is
+    frozen from here): `series` (line, area, bars; `stack`; `tone` 0–5;
+    a number or `null` a bucket), `t0`, `step`, `marks`, `bands`,
+    `ceiling`, `group`, `heading`, as `plans/tile-runtime.md` §The chart
+    has them, plus `compact` (an attribute: a sparkline for a table cell,
+    the heading line and the plot only) and a read-only `cursor`. Exports
+    `formatValue(unit, v)` and `UNITS`, and the Runtime view's two helpers,
+    `nearestTenUnit(avgPerSecond)` (the rate unit whose average is nearest
+    10 on a log scale, a tie to the finer) and `rescale(values, step,
+    unit)`. Its arithmetic is `web/bx-chart-model.js` (pure, node-tested;
+    not a tile module).
+  - **The cursor** is a module-level registry keyed by group (on
+    `globalThis`, so two copies of the module share it), never a DOM
+    query: the charts of a view live in different shadow roots. The person
+    moves over one chart (pointer, touch drag, ← → Home End, Escape); the
+    group's cursor is that chart's bucket; every chart of the group draws
+    its own bucket holding the middle of that one — so charts of other
+    `t0` or `step` line up by time, and one whose range doesn't reach it
+    draws none and says "—". Each heading says its own values; only the
+    chart moved over shows a tooltip (inside its box) and speaks
+    (`aria-live`, throttled to 0.8 s). `bx-chart-cursor` (bubbles,
+    composed, `{group, t}`) tells a page.
+  - **Drawing.** One `<svg>` at the box's pixel width (a shared
+    ResizeObserver), one path a series whatever the bucket count; a run of
+    values between gaps is one subpath and a lone value is drawn across its
+    slot. Points sit in the middle of their bucket's slot so lines, areas
+    and bars line up. The y axis: 0, the half and a nice top (1, 1.5, 2, 3,
+    4, 5, 6, 8 a power of ten — of the unit's tier for bytes — so the half
+    is round; a count is never split in halves; two lines under 72 px). A
+    ceiling shares the scale only within four times the largest value,
+    else it is said, not drawn: a 2 GB limit over 50 MB of use would
+    flatten the data. The time axis: local round times that fit with room,
+    HH:MM up to two days (a midnight says its day), the day and month
+    beyond, a week's ticks on Mondays. Bars get a pixel of air when the
+    slot has room and meet on whole pixels when it hasn't (no seams); a
+    stacked segment starts a pixel above the one under it; a non-zero bar
+    is at least a pixel high. Nothing moves when the cursor comes and goes:
+    each heading value is as wide as the widest it will say, the tooltip
+    floats.
+  - **Theme.** Tokens only, with Night's fallbacks: the tones are the
+    terminal palette's normal six in the admin tile's order (blue,
+    magenta, cyan, green, yellow, red), no new token. Checked against the
+    dataviz palette rules: tones 0 and 1 — what most charts use — pass the
+    colour-blind separation in both themes; the later pairs don't
+    (cyan↔green, yellow↔red), which is why a series is always its label
+    beside a key in its tone, in the heading and the tooltip, never colour
+    alone. Text never wears a tone.
+  - Rejected: a vendored chart library (every one worth having is built,
+    and would be a frozen dependency a tile inherits forever, for
+    features none of these charts use); canvas (the axis text, the
+    tooltip and the readout would be pixels: no theme type, no
+    accessibility, a repaint per theme change); a tooltip on every chart
+    of the group at once (a dozen boxes covering the data — the headings
+    already say each chart's values, the tooltip belongs to the chart the
+    person is looking at); an element per point (thousands of nodes a
+    chart).

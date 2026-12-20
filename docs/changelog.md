@@ -12,6 +12,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- frontend kit: `/vendor/bx-chart.js`, `<bx-chart>` — a time series of
+  buckets (lines, areas, bars, stacked; a `null` is a gap, never a zero)
+  with a heading line of its values, a limit line, shaded bands and marks;
+  the charts of one `group` in the document share a cursor (pointer,
+  touch, ← →), each saying its own values at that time, the one moved over
+  with a tooltip; `bx-chart-cursor` follows it. Exports `formatValue`,
+  `UNITS`, `nearestTenUnit`, `rescale` ([frontend-kit.md](/docs/frontend-kit.md)
+  §Charts) (after v0.3.101).
 - shell: the UI no longer separates facts with a middle dot; two facts are two
   elements (`.bx-facts`, `/vendor/bx-facts.js`) or one sentence, the frontend
   kit's new rule, which `make theme-check` enforces (after v0.3.101).
