@@ -245,6 +245,16 @@ async function tileRuntime(browser) {
       });
       check(!d.denied && d.charts > 0 && d.canKill === false && d.acts === 0, `dev1 sees the tab, no act in the DOM (${JSON.stringify({ canKill: d.canKill, acts: d.acts, charts: d.charts })})`);
       check(d.others.sandboxes >= 1 && !d.kinds.some(([k, mine]) => k === 'terminal' && !mine) && d.row === W.othersWords(d.others.sandboxes), `the admin's terminal is only counted (${JSON.stringify(d)})`);
+      // dev1's window is a short one (about 400 px): the strip's eight tools don't fit it, and never lie over the status bar
+      const strip = await page2.locator(sel).evaluate((el) => {
+        const r = el.shadowRoot, nav = r.querySelector('nav.tools'), st = r.querySelector('.status');
+        const box = (x) => { const b = x.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom) }; };
+        const last = [...nav.querySelectorAll('.tool')].pop();
+        last.scrollIntoView({ block: 'nearest' });
+        return { nav: box(nav), status: st ? box(st) : null, last: box(last), tools: nav.querySelectorAll('.tool').length, scrolls: nav.scrollHeight > nav.clientHeight };
+      });
+      check(strip.tools >= 8 && (!strip.status || strip.nav.bottom <= strip.status.top + 1) && strip.last.bottom <= strip.nav.bottom + 1 && strip.last.top >= strip.nav.top - 1,
+        `in a short window the tool strip keeps inside its box and off the status bar, its last tool reachable (${JSON.stringify(strip)})`);
       await shotEl(page2, `${sel} .pop`, `tile-runtime-person-${THEME}`);
     });
     // infra1: read level on apps/reloady — the one line

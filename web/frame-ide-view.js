@@ -659,13 +659,17 @@ export const ideCss = css`
   .ide .grow { flex: 1; min-width: 0; }
   /* the tool strip: a glyph and one word, down the left — as wide as its
      longest word ("Changes") and a little air either side, never narrower
-     than it was (D305: the words are wider than the 56 px it had) */
+     than it was (D305: the words are wider than the 56 px it had). A
+     window shorter than its tools scrolls the strip: it never spills over
+     the status bar below (eight tools need about 410 px) */
   .tools {
     display: flex; flex-direction: column; gap: 2px; flex: none; box-sizing: border-box; min-width: 56px; padding: 6px 4px;
+    min-height: 0; overflow: hidden auto; scrollbar-width: none;
     background: var(--bx-panel-2, #262730); border-right: 1px solid var(--bx-border, #33353F);
   }
   .tools .grow { flex: 1; }
   .tool {
+    flex: none;
     position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 3px 5px;
     border: 0; border-radius: var(--bx-radius, 2px); background: transparent; color: var(--bx-muted, #A3A6B6); cursor: pointer;
   }
