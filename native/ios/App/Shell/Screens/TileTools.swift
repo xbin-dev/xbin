@@ -115,7 +115,7 @@ struct CodeToolView: View {
             Section {
                 folderRows(t.root, depth: 0)
             } header: {
-                Text(verbatim: "\(model.tile) · \(t.fileCount) file\(t.fileCount == 1 ? "" : "s")")
+                FactsRow([model.tile, "\(t.fileCount) file\(t.fileCount == 1 ? "" : "s")"])
             }
         }
     }
@@ -619,6 +619,34 @@ private struct StateTag: View {
     }
 }
 
+/// A proposal's facts under its title, an element each (bx-code.js's
+/// diff stats): when it was opened, its base, the lines added and removed
+/// (one fact, in their colours) and how many files.
+private struct ProposalFacts: View {
+    let created: String
+    let base: String
+    let stats: (added: Int, removed: Int, files: Int)?
+
+    var body: some View {
+        var texts = [Text(verbatim: "opened \(DeployView.ago(created, now: Date()))")]
+        var spoken = ["opened \(DeployView.ago(created, now: Date()))"]
+        if !base.isEmpty {
+            texts.append(Text(verbatim: "base \(base.prefix(8))").monospaced())
+            spoken.append("base \(base.prefix(8))")
+        }
+        if let s = stats {
+            var added = AttributedString("+\(s.added)")
+            added.foregroundColor = XbinColor.ok
+            var removed = AttributedString(" −\(s.removed)")
+            removed.foregroundColor = XbinColor.danger
+            texts.append(Text(added + removed))
+            texts.append(Text(verbatim: "\(s.files) file\(s.files == 1 ? "" : "s")"))
+            spoken += ["+\(s.added) −\(s.removed)", "\(s.files) file\(s.files == 1 ? "" : "s")"]
+        }
+        return FactsRow(texts: texts, spoken: spoken)
+    }
+}
+
 /// One proposal: its header, the command that applies it, the patch
 /// series, the review thread, a comment, and the target's decisions —
 /// each asking for its note first, as the web's prompt does.
@@ -648,16 +676,8 @@ private struct ProposalSheet: View {
                                 Text(verbatim: "from \(p.from)")
                             }
                             .font(.caption).foregroundStyle(.secondary)
-                            HStack(spacing: 6) {
-                                Text(verbatim: "opened \(DeployView.ago(p.created, now: Date()))")
-                                if !p.base.isEmpty { Text(verbatim: "base \(p.base.prefix(8))").monospaced() }
-                                if let s = stats {
-                                    Text(verbatim: "+\(s.added)").foregroundStyle(XbinColor.ok)
-                                    Text(verbatim: "−\(s.removed)").foregroundStyle(XbinColor.danger)
-                                    Text(verbatim: "· \(s.files) file\(s.files == 1 ? "" : "s")")
-                                }
-                            }
-                            .font(.caption).foregroundStyle(.secondary)
+                            ProposalFacts(created: p.created, base: p.base, stats: stats)
+                                .font(.caption).foregroundStyle(.secondary)
                             if !p.message.isEmpty { Text(verbatim: p.message).font(.callout) }
                         }
                     }
@@ -686,7 +706,7 @@ private struct ProposalSheet: View {
                         Section("Thread") {
                             ForEach(Array(p.events.enumerated()), id: \.offset) { _, e in
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: "\(e.who) · \(DeployView.ago(e.ts, now: Date()))").font(.caption).foregroundStyle(.secondary)
+                                    FactsRow([e.who, DeployView.ago(e.ts, now: Date())]).font(.caption).foregroundStyle(.secondary)
                                     Text(verbatim: Proposal.text(e)).font(.callout)
                                 }
                             }

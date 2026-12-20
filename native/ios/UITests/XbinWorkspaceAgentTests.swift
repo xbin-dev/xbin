@@ -349,7 +349,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         open.tap()
         // the app's own agent screen for that session, behind the sheet (now at medium) or beside the column
         let screen = e.app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS %@", "Agent")).firstMatch
-        XCTAssertTrue(e.until(30) { screen.exists || e.containing("Agent · Note").exists }, "the app's agent screen for the session")
+        XCTAssertTrue(e.until(30) { screen.exists || e.containing("Agent — Note").exists }, "the app's agent screen for the session")
         if !e.isPad {
             XCTAssertTrue(e.until(10) { e.wsClose.exists && e.wsClose.frame.minY > e.app.windows.firstMatch.frame.height * 0.3 },
                           "the sheet drops to medium so both show")

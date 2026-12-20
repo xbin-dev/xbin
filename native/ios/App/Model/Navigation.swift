@@ -39,9 +39,10 @@ enum Surface: Hashable, Codable {
     var title: String {
         switch self {
         case .tile(let t, _, _), .build(let t): return TileInfo.humanize(t)
-        case .terminal(let cwd, _): return "Terminal · \(TileInfo.humanize(cwd))"
-        case .agent(let cwd, _): return "Agent" + (cwd.map { " · \(TileInfo.humanize($0))" } ?? "")
-        case .sessions(let t, _): return "Sessions · \(TileInfo.humanize(t))"
+        // a title is one string: the kind, then the tile — "Terminal — Notes" (the web's tab titles' form)
+        case .terminal(let cwd, _): return "Terminal — \(TileInfo.humanize(cwd))"
+        case .agent(let cwd, _): return "Agent" + (cwd.map { " — \(TileInfo.humanize($0))" } ?? "")
+        case .sessions(let t, _): return "Sessions — \(TileInfo.humanize(t))"
         case .page(let p): return p.title
         }
     }

@@ -77,7 +77,10 @@ import XbinCore
             #expect(WindowTarget(encoded: t.encoded) == t)
         }
         #expect(Surface.sessions(tile: "apps/crm", show: .first).tilePath == "apps/crm")
-        #expect(Surface.agent(cwd: "apps/my-tile", session: nil).title.hasPrefix("Agent · "))
+        // a title is one string, the kind then the tile, never a dot between them
+        #expect(Surface.agent(cwd: "apps/my-tile", session: nil).title == "Agent — My tile" && Surface.agent(cwd: nil, session: nil).title == "Agent")
+        #expect(Surface.terminal(cwd: "apps/my-tile", session: nil).title == "Terminal — My tile")
+        #expect(Surface.sessions(tile: "apps/my-tile", show: .first).title == "Sessions — My tile")
         // xbind's partitions page (D181): restored as it was, about no tile.
         let page = WindowTarget(workspace: "w1", screen: "s1", surface: .page(.partitions))
         #expect(WindowTarget(encoded: page.encoded) == page)

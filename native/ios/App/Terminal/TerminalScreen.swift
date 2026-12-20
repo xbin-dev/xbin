@@ -58,7 +58,7 @@ struct TerminalScreen: View {
                 }
             }
         }
-        .modifier(SessionTitle(title: controller?.title.isEmpty == false ? controller!.title : "Terminal · \(TileInfo.humanize(cwd))"))
+        .modifier(SessionTitle(title: controller?.title.isEmpty == false ? controller!.title : "Terminal — \(TileInfo.humanize(cwd))"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(fullScreen ? .hidden : .visible, for: .navigationBar)
         .statusBarHidden(fullScreen)
@@ -247,7 +247,7 @@ struct TermSessionsSheet: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(verbatim: s.title).font(.body)
-                                    Text(verbatim: "\(s.label.isEmpty ? s.net : s.label)\(s.vm ? " · VM" : "") · \(s.clients) attached")
+                                    FactsRow([s.label.isEmpty ? s.net : s.label, s.vm ? "VM" : "", "\(s.clients) attached"])
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()

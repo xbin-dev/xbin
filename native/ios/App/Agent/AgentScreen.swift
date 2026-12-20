@@ -651,7 +651,7 @@ struct AgentScreen: View {
                 ProgressView()
             }
         }
-        .modifier(SessionTitle(title: model?.state?.title ?? "Agent" + (cwd.map { " · \(TileInfo.humanize($0))" } ?? "")))
+        .modifier(SessionTitle(title: model?.state?.title ?? "Agent" + (cwd.map { " — \(TileInfo.humanize($0))" } ?? "")))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(fullScreen ? .hidden : .visible, for: .navigationBar)
         .task {
