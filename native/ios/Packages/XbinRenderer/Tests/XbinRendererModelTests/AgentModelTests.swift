@@ -58,11 +58,11 @@ import XbinCore
 
     @Test func cards() throws {
         let brief = CardModel(props: try props("workspace-agent", "r.0.1.0:b1"))
-        #expect(brief.title == "Brief for Orders’ agent" && brief.subtitle == "Claude Code · asks before acting")
+        #expect(brief.title == "Brief for Orders’ agent" && brief.subtitle == "Claude Code: asks before acting")
         let badge = try #require(brief.badge) // where the brief stands, a word
         #expect(brief.icon == "doc" && brief.tone == .accent && brief.accent == .accent)
         #expect(brief.note?.hasPrefix("This is what the tile agent is told first.") == true && brief.hasHeader)
-        #expect(brief.accessibilityHeader == "Brief for Orders’ agent, \(badge), Claude Code · asks before acting")
+        #expect(brief.accessibilityHeader == "Brief for Orders’ agent, \(badge), Claude Code: asks before acting")
         // its buttons are the button row, wherever they sit; the rest is the body, in order
         let kids = try node("workspace-agent", "r.0.1.0:b1").children
         let parts = CardModel.split(kids) { $0.type }

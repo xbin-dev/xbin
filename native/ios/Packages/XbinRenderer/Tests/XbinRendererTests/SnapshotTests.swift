@@ -195,7 +195,7 @@ import XbinRendererModel
                                     hint: "Say what you want and how you’ll know it’s done.")
         for type in [DynamicTypeSize.large, .accessibility2] {
             let view = VStack(spacing: 0) {
-                ConnectionView(connection: ConnectionModel(connected: "14 tiles · 3 orgs", not: "6 not connected", model: "big", isPrivate: true),
+                ConnectionView(connection: ConnectionModel(connected: "14 tiles in 3 orgs", not: "6 not connected", model: "big", isPrivate: true),
                                onTap: {}, onModel: {})
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
