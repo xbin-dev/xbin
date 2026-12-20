@@ -14,16 +14,15 @@ web/theme.css  colour,font,radius  the token file: values are written here
 web/term-palettes.js  colour  the terminal settings menu's named palettes (data; programs choose ANSI colours)
 web/xb/render-theme.js  colour,font,radius  the native renderer's token table; it previews the app (Base Two's values, D185; its list sections and controls keep iOS's shapes)
 web/xb/render-*.js  radius  the native renderer draws the app's shapes (frontend-kit: it follows the app's look)
-builtin-templates/agent/model/features.js  emoji  the agent template's feature catalogue (parity-test data): it names the controls it describes by their glyphs (⋯ the app's More menu, ✕ a close control), and is never drawn
-builtin-templates/agent/web-features.js  emoji  the web view's half of the feature catalogue: data for the parity test, never drawn
-builtin-templates/agent/native-features.js  emoji  the native view's half of the feature catalogue: data for the parity test, never drawn
+builtin-templates/agent/model/features.js  emoji,middot  the agent template's feature catalogue (parity-test data): it names the controls it describes by their glyphs (⋯ the app's More menu, ✕ a close control), and is never drawn
+builtin-templates/agent/web-features.js  emoji,middot  the web view's half of the feature catalogue: data for the parity test, never drawn
+builtin-templates/agent/native-features.js  emoji,middot  the native view's half of the feature catalogue: data for the parity test, never drawn
 
 # The middle-dot sweep (2026-12-20; the owner: no '·' in UI — two facts are
 # two elements, or one sentence). The areas not swept yet: a line goes when
 # its area is clean, and none is to stay.
 web/**  middot  not swept yet (the middle-dot sweep)
 internal/server/*  middot  not swept yet (the middle-dot sweep)
-builtin-templates/agent/**  middot  not swept yet (the middle-dot sweep)
 builtin-templates/coding-sandbox/**  middot  not swept yet (the middle-dot sweep)
 builtin-templates/scm-github/**  middot  not swept yet (the middle-dot sweep)
 builtin-templates/agent-messaging-bridge/**  middot  not swept yet (the middle-dot sweep)

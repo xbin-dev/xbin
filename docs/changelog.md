@@ -10,6 +10,12 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-20
+
+- agent template: its pages, native view and workspace agent page no
+  longer separate facts with a middle dot: facts are elements of their
+  own with a gap between, or one sentence (after v0.3.101).
+
 ## 2026-12-19
 
 - workspace agent: the phone's notification for what the agent files in
