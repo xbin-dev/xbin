@@ -74,51 +74,58 @@ func (ag *Agent) wsSameTurnStarts(run *Run, req *wsReq) string {
 		"A start that isn't part of the same work can stay.", strings.Join(others, ", "), len(ids), strings.Join(ids, ", request_withdraw "))
 }
 
-// wsKeepSuggestion gives start, asked again, the model and mode the start
-// it replaces named (body: that request's) where it names none itself —
-// what its person named, which an edit of the brief doesn't change (D380).
+// wsKeepSuggestion gives start, asked again, the coding agent, model and
+// mode the start it replaces named (body: that request's) where it names
+// none itself — what its person named, which an edit of the brief doesn't
+// change (D380).
 func wsKeepSuggestion(start *wsAgentStart, body []byte) {
 	var was wsAgentStart
 	if json.Unmarshal(body, &was) != nil {
 		return
 	}
-	start.Model, start.Mode = orStr(start.Model, was.Model), orStr(start.Mode, was.Mode)
+	start.Harness, start.Model, start.Mode = orStr(start.Harness, was.Harness), orStr(start.Model, was.Model), orStr(start.Mode, was.Mode)
 }
 
-// wsAskedModel is the model xbin's approval preselects for the start of
-// brief that waits for its person, and where it came from, when that start
-// names a model and its approval is of coding agent harness — so the
-// brief's card says what the approval does (D380: a named model leads
-// where it is offered); ok false otherwise.
-func (ag *Agent) wsAskedModel(ctx context.Context, s *wsSession, brief int64, harness string) (model, from string, ok bool) {
+// wsAsked is what xbin's approval preselects for the start of brief that
+// waits for its person — its coding agent, mode (and whether it asks), model
+// and where each came from — when that start names a coding agent or a
+// model, so the brief's card says what the approval does (D380: a named
+// coding agent leads, a named model where it is offered); ok false
+// otherwise, or when xbind doesn't say.
+type wsAsked struct {
+	Harness, Mode, Model string
+	Asks                 bool
+	From                 map[string]string
+}
+
+// wsAskedStart reads it from xbind: the waiting request's preview.
+func (ag *Agent) wsAskedStart(ctx context.Context, s *wsSession, brief int64) (wsAsked, bool) {
 	for _, req := range ag.db.wsReqs(`WHERE run_id=? AND brief_id=? AND state='pending'`, s.Run, brief) {
 		var asked wsAgentStart
-		if wsLocalRef(req.Ref) || json.Unmarshal(req.Body, &asked) != nil || asked.Model == "" {
+		if wsLocalRef(req.Ref) || json.Unmarshal(req.Body, &asked) != nil || asked.Model == "" && asked.Harness == "" {
 			continue
 		}
 		var xr wsRequest
 		if ag.wsWith(ctx, s, func(sid string) (err error) { xr, err = wsX.Request(ctx, sid, req.Ref); return }) != nil {
-			return "", "", false
+			return wsAsked{}, false
 		}
 		ss, _ := xr.Preview["session"].(map[string]any)
-		if p, _ := ss["provider"].(string); ss == nil || p != harness {
-			return "", "", false
+		var a wsAsked
+		a.Harness, _ = ss["provider"].(string)
+		if ss == nil || a.Harness == "" {
+			return wsAsked{}, false
 		}
-		model, _ = ss["model"].(string)
+		a.Mode, _ = ss["mode"].(string)
+		a.Model, _ = ss["model"].(string)
+		a.Asks, _ = ss["asks"].(bool)
+		a.From = map[string]string{}
 		f, _ := ss["from"].(map[string]any)
-		from, _ = f["model"].(string)
-		return model, from, true
-	}
-	return "", "", false
-}
-
-// wsWithFrom is from with key set to v (a copy; from may be nil).
-func wsWithFrom(from map[string]string, key, v string) map[string]string {
-	out := map[string]string{key: v}
-	for k, x := range from {
-		if k != key {
-			out[k] = x
+		for k, v := range f {
+			if v, ok := v.(string); ok {
+				a.From[k] = v
+			}
 		}
+		return a, true
 	}
-	return out
+	return wsAsked{}, false
 }

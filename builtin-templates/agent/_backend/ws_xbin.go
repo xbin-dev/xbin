@@ -549,6 +549,9 @@ type wsDry struct {
 	// RefusalCode is xbind's code for a refusal its dry run found below the
 	// gate (the handler's own check): command | taint | start | create | …
 	RefusalCode string `json:"refusalCode,omitempty"`
+	// Chosen: a start's — what its approval would preselect (D380); nil from
+	// an older xbind, and for every other call
+	Chosen *wsChosenNow `json:"chosen,omitempty"`
 }
 
 // wsRequest is a request for the person's approval, as xbind keeps it.
@@ -664,10 +667,10 @@ func (a wsAgent) live() bool { return a.Status != "ended" && a.Status != "failed
 type wsAgentStart struct {
 	Tile string `json:"tile"`
 	// Harness, Model and Mode are the agent's suggestion (D250): xbin's
-	// approval preselects the harness and mode below the person's own
-	// choices for the tile and their preferences — never a bypass mode — and
-	// the model above them where it is offered (D380); the person picks what
-	// runs. Set only where the person named one.
+	// approval preselects the harness, and the model where it is offered,
+	// above the person's own choices for the tile and their preferences
+	// (D380), the mode below them — never a bypass mode; the person picks
+	// what runs. Set only where the person named one; none named, theirs.
 	Harness string `json:"harness,omitempty"`
 	Model   string `json:"model,omitempty"`
 	Mode    string `json:"mode,omitempty"`
@@ -724,13 +727,16 @@ type wsStartDefaults struct {
 	Ticket bool         `json:"ticket"`
 }
 
-// wsChosenNow is start-defaults' chosen.
+// wsChosenNow is start-defaults' chosen — and a start's dry run's (an xbind
+// from D380's second part): what its approval would preselect, ModeHeld
+// xbind's line when the coding agent it names is held to a mode that asks.
 type wsChosenNow struct {
-	Harness string            `json:"harness"`
-	Model   string            `json:"model"`
-	Mode    string            `json:"mode"`
-	Asks    bool              `json:"asks"`
-	From    map[string]string `json:"from"`
+	Harness  string            `json:"harness"`
+	Model    string            `json:"model"`
+	Mode     string            `json:"mode"`
+	Asks     bool              `json:"asks"`
+	From     map[string]string `json:"from"`
+	ModeHeld string            `json:"modeHeld,omitempty"`
 }
 
 // of is the harness id among the allowed ones (ok false: it isn't one).

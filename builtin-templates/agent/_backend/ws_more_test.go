@@ -589,6 +589,53 @@ func TestWsBriefCardSaysTheNamedModel(t *testing.T) {
 	}
 }
 
+// A start that names a coding agent (D380): the brief's card says the one
+// xbin's approval preselects — xbind's reading of that request, which puts
+// a named coding agent first — not the person's own from the tile's
+// defaults; an edit of the brief asks again with it still named; and the
+// start's dry run says what the approval would preselect (xbind's chosen),
+// its mode held to asking where the person's own asks.
+func TestWsBriefCardSaysTheNamedCodingAgent(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	f := fakeOf(fx.ag)
+	fx.x.mu.Lock()
+	fx.x.startHeld = "Your own choice asks before acting, so Codex opens in Ask, not Auto, which acts without asking."
+	fx.x.mu.Unlock()
+	brief := `{"tile":"apps/orders","goal":"Export orders as CSV","done_when":"The Export button downloads a CSV of the visible orders"}`
+	f.on(forRun(s.Run, lastUser("csv export")), callTools(tc("b1", "tile_agent_brief", brief), tc("b2", "tile_agent_start", `{"brief":1,"harness":"codex","dry_run":true}`),
+		tc("b3", "tile_agent_start", `{"brief":1,"harness":"codex"}`))).once()
+	fx.say(t, s, "add a csv export to Orders, with codex")
+	fx.idle(t, s)
+	var dry string
+	_ = fx.ag.db.q.QueryRow(`SELECT content FROM messages WHERE run_id=? AND tool_call_id='b2'`, s.Run).Scan(&dry)
+	if !strings.Contains(dry, "It would run on Codex (as you named it: the approval preselects it), asks before acting (held so: your person's own choice asks).") ||
+		!strings.Contains(dry, "The coding agent and model are your person's own unless you named one") {
+		t.Fatalf("the dry run of a start naming Codex: %s", dry)
+	}
+	first := fx.x.pending(t)
+	fx.x.mu.Lock()
+	first.Preview = map[string]any{"session": map[string]any{"provider": "codex", "mode": "read-only", "asks": false, "model": "", "from": map[string]any{"harness": "agent", "model": "default", "mode": "default"}}}
+	fx.x.mu.Unlock()
+	base := fmt.Sprintf("/ws/sessions/%d", s.Run)
+	var defs struct {
+		Harness, Mode string
+		From          map[string]string
+		Chips         []map[string]string
+	}
+	fx.json(t, fx.call(t, wsAlice, "GET", base+"/briefs/1/start-defaults", nil), 200, &defs)
+	if defs.Harness != "codex" || defs.Mode != "read-only" || defs.From["harness"] != "agent" || len(defs.Chips) == 0 || defs.Chips[0]["text"] != "Codex" {
+		t.Fatalf("the card of a start that names Codex: %+v", defs)
+	}
+	fx.json(t, fx.call(t, wsAlice, "PUT", base+"/briefs/1", map[string]any{"doneWhen": "The Export button downloads every order of the month as CSV"}), 200, nil)
+	second := fx.x.pending(t)
+	var asked wsAgentStart
+	_ = json.Unmarshal(second.call.Body, &asked)
+	if second.ID == first.ID || asked.Harness != "codex" || !strings.Contains(asked.Prompt, "every order of the month") {
+		t.Fatalf("asked again after the edit: %s", second.call.Body)
+	}
+}
+
 func wsRunOf(t *testing.T, ag *Agent, id int64) *Run {
 	t.Helper()
 	r, err := ag.db.getRun(id)
