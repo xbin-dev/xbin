@@ -85,7 +85,10 @@
 //	long N      (a prefix) N units back to back, a long transcript for the
 //	            Agent tab's windowing (D124): a markdown message (heading,
 //	            list, code fence), an edit tool_call carrying a ~30-line diff,
-//	            its completion; every tenth unit starts with a thought
+//	            its completion; every tenth unit starts with a thought.
+//	            "long N write": each unit also writes its file<i>.go in the
+//	            session's directory before its call completes (a burst of
+//	            edits on disk, for the snapshots' queue)
 //	burst       fifty one-character chunks back to back (the daemon coalesces them)
 //	slow        ten chunks 200 ms apart (cancel lands mid-turn)
 //	ask…        (a prefix) Claude's AskUserQuestion: a tool_call, then
