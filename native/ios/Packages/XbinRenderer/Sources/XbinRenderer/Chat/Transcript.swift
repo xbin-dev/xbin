@@ -289,7 +289,10 @@ public struct MessageView<Actions: View>: View {
     let actions: Actions
 
     public init(message: ChatMessage, onLink: (@MainActor (URL) -> Void)? = nil, onTap: (@MainActor () -> Void)? = nil,
+                thinking: ChatThinking? = nil, thinkingOpen: Binding<Bool> = .constant(false),
                 @ViewBuilder actions: () -> Actions) {
+        self.thinking = thinking
+        self.thinkingOpen = thinkingOpen
         self.message = message
         self.onLink = onLink
         self.onTap = onTap

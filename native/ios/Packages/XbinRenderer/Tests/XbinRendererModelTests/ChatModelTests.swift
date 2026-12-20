@@ -35,6 +35,13 @@ import XbinCore
         #expect(ChatFormat.shortAgentName("") == "")
     }
 
+    @Test func foldedThoughts() {
+        let kinds: [(type: String, role: String?)] = [("thinking", nil), ("message", "assistant"), ("thinking", nil),
+                                                      ("message", "user"), ("thinking", nil), ("toolcard", nil),
+                                                      ("thinking", nil), ("message", nil), ("thinking", nil)]
+        #expect(ChatFold.thoughts(kinds) == [0: 1, 6: 7])
+    }
+
     @Test func thinking() throws {
         let t = ChatThinking(id: "t", props: try props("chat-transcript", "r.0.1:m2.0"))
         #expect(t.label == "Thought for 4s" && !t.live)

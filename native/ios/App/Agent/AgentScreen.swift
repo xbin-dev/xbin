@@ -840,7 +840,7 @@ struct AgentTranscriptList: View {
                        onMore: { model.loadOlder() }, onNewer: { model.loadNewer() },
                        onScrolled: { model.atBottom($0) }, onVisible: { model.visible($0) },
                        onJump: { model.jumpToLatest() }) {
-            ForEach(rows.rows) { row in AgentRowView(model: model, row: row) }
+            ForEach(rows.shown) { row in AgentRowView(model: model, row: row) }
             AgentActivityLine(rows: rows)
         }
         #if DEBUG
@@ -894,7 +894,7 @@ struct AgentItemView: View {
             // copies what has arrived (read at the tap)
             let copy: @MainActor () -> String = { model.rows.window.markdown(ofMessage: msg.id) }
             // the thought just before an agent's message rides on its meta line
-            let lead = msg.role == .agent && !msg.text.isEmpty ? rows.thought(foldedInto: msg.id) : nil
+            let lead = rows.thought(foldedInto: msg.id)
             let folded: ChatThinking? = {
                 guard let lead, case .thought(let t) = lead.item else { return nil }
                 return AgentChat.thinking(t, status: t.done ? .idle : rows.status, ended: !t.done && rows.ended)
@@ -913,11 +913,9 @@ struct AgentItemView: View {
                                                       set: { if let lead { rows.setOpen(lead, $0) } }))
             .accessibilityAction(named: Text(CopyWords.label)) { let t = copy(); if !t.isEmpty { XbinPasteboard.copyMarkdown(t) } }
         case .thought(let t):
-            // folded into the next agent message's meta line when one follows
-            if rows.message(foldingThought: t.id) == nil {
-                ThinkingView(thinking: AgentChat.thinking(t, status: t.done ? .idle : rows.status, ended: !t.done && rows.ended),
-                             isOpen: isOpen)
-            }
+            // one folded into the next agent message's meta line is not in `rows.shown`
+            ThinkingView(thinking: AgentChat.thinking(t, status: t.done ? .idle : rows.status, ended: !t.done && rows.ended),
+                         isOpen: isOpen)
         case .tool(let t) where t.sub != nil:
             // xbin Agent's agent_spawn: the call is its sub-agent's card (D345)
             SubagentCardView(model: model, view: SubagentView(t.sub!, task: t.rawInput?["task"]?.string ?? ""), isOpen: isOpen)
