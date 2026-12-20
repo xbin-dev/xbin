@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import SwiftUI
 import UIKit
+import XbinRenderer
 
 /// The left-edge swipe for a screen the renderer stacks itself — a split
 /// column's `nav` (``ColumnNav``), which is no `UINavigationController`: the
@@ -8,32 +9,35 @@ import UIKit
 /// (the agent template's list), and the app's panel swipe would close the
 /// whole panel. This one pops the column's top screen instead, and tells the
 /// app's pan (``XbinInnerBack/canPop(in:at:)``) to leave the swipe alone.
-public enum XbinInnerBack {
+enum XbinInnerBack {
     /// Whether a column screen that can pop is under `point` (window coordinates).
-    @MainActor public static func canPop(in window: UIWindow, at point: CGPoint) -> Bool {
-        Registry.shared.views.allObjects.contains { v in
-            v.window === window && v.armed && v.convert(v.bounds, to: window).contains(point)
+    @MainActor static func canPop(in window: UIWindow, at point: CGPoint) -> Bool {
+        Registry.shared.views.contains { v in
+            v.window === window && v.armed && v.bounds.contains(v.convert(point, from: window))
         }
     }
 
     @MainActor final class Registry {
         static let shared = Registry()
-        let views = NSHashTable<EdgeView>.weakObjects()
+        private var boxes: [Weak] = []
+        struct Weak { weak var view: EdgeView? }
+        var views: [EdgeView] { boxes.compactMap(\.view) }
+        func add(_ v: EdgeView) { boxes = boxes.filter { $0.view != nil } + [Weak(view: v)] }
     }
 
     /// Whether `g` is a sidebar-style edge pan of a split view controller's — one the pop swipe goes before.
-    public static func isSplitEdge(_ g: UIGestureRecognizer) -> Bool {
+    @MainActor static func isSplitEdge(_ g: UIGestureRecognizer) -> Bool {
         guard g is UIScreenEdgePanGestureRecognizer else { return false }
         var r: UIResponder? = g.view
         while let cur = r {
-            if cur is UISplitViewController { return true }
+            if cur is UIViewController, String(describing: type(of: cur)).contains("SplitViewController") { return true }
             r = cur.next
         }
         return false
     }
 
     final class EdgeView: UIView, UIGestureRecognizerDelegate {
-        var pop: () -> Void = {}
+        var pop: @MainActor () -> Void = {}
         var armed = false
         private let pan = UIScreenEdgePanGestureRecognizer(target: nil, action: nil)
 
@@ -43,7 +47,7 @@ public enum XbinInnerBack {
             pan.edges = .left
             pan.delegate = self
             pan.addTarget(self, action: #selector(panned(_:)))
-            MainActor.assumeIsolated { Registry.shared.views.add(self) }
+            Registry.shared.add(self)
         }
 
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -61,7 +65,7 @@ public enum XbinInnerBack {
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard armed, let window else { return false }
-            return convert(bounds, to: window).contains(g.location(in: window))
+            return bounds.contains(convert(g.location(in: window), from: window))
         }
 
         /// The split's sidebar swipe waits for this one to fail.
@@ -70,26 +74,18 @@ public enum XbinInnerBack {
         }
     }
 
-    struct Modifier: ViewModifier {
-        let armed: Bool
-        let pop: () -> Void
-        func body(content: Content) -> some View {
-            content.background(Representable(armed: armed, pop: pop).accessibilityHidden(true))
-        }
-    }
-
     struct Representable: UIViewRepresentable {
         let armed: Bool
-        let pop: () -> Void
+        let pop: @MainActor () -> Void
         func makeUIView(context: Context) -> EdgeView { EdgeView() }
         func updateUIView(_ v: EdgeView, context: Context) { v.armed = armed; v.pop = pop }
     }
 }
 
-extension View {
-    /// The left-edge swipe pops this column screen (``XbinInnerBack``) while `armed`.
-    func innerEdgeBack(armed: Bool, pop: @escaping () -> Void) -> some View {
-        modifier(XbinInnerBack.Modifier(armed: armed, pop: pop))
+extension XbinInnerBack {
+    /// What the renderer's column nav lays behind a screen (`xbinEdgeBack`).
+    static var installer: XbinEdgeBack {
+        XbinEdgeBack { armed, pop in AnyView(Representable(armed: armed, pop: pop).accessibilityHidden(true)) }
     }
 }
 #endif

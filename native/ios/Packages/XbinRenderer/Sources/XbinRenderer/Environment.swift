@@ -488,6 +488,24 @@ public struct XbinHostMenu: @unchecked Sendable {
     }
 }
 
+/// A view the host lays behind a screen of a split column's `nav`, to take the
+/// left-edge swipe as Back while `armed` (that nav is no `UINavigationController`).
+public struct XbinEdgeBack {
+    public let install: @MainActor (_ armed: Bool, _ pop: @escaping @MainActor () -> Void) -> AnyView
+    public init(_ install: @escaping @MainActor (_ armed: Bool, _ pop: @escaping @MainActor () -> Void) -> AnyView) { self.install = install }
+}
+
+private struct EdgeBackKey: EnvironmentKey {
+    static var defaultValue: XbinEdgeBack? { nil }
+}
+
+extension EnvironmentValues {
+    public var xbinEdgeBack: XbinEdgeBack? {
+        get { self[EdgeBackKey.self] }
+        set { self[EdgeBackKey.self] = newValue }
+    }
+}
+
 private struct HostMenuKey: EnvironmentKey {
     static var defaultValue: XbinHostMenu? { nil }
 }

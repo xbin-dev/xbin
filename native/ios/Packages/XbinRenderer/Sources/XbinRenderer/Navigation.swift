@@ -305,6 +305,7 @@ private final class SettleClock {
 private struct ColumnNav: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
+    @Environment(\.xbinEdgeBack) private var edgeBack
 
     var body: some View {
         let screens = node.children
@@ -316,8 +317,9 @@ private struct ColumnNav: View {
             NodeView(node: top)
                 .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: depth > 1, drawersHosted: false))
                 .id(top.key)
-                .innerEdgeBack(armed: under != nil) {
-                    context?.emit(n, "pop", ["depth": .int(Int64(depth - 1))])
+                .background {
+                    // the host's left-edge swipe for this screen (XbinEdgeBack)
+                    edgeBack?.install(under != nil) { context?.emit(n, "pop", ["depth": .int(Int64(depth - 1))]) }
                 }
                 .toolbar {
                     if let under {
