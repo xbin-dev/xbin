@@ -42,6 +42,8 @@ type rerouting struct {
 	// d is the decision that routed the request (ensureTarget): a failed
 	// again answers as that decision's first ensure would (ensureFailed).
 	d Decision
+	// got is what the caller got (forward, for the meter, D385).
+	got forwarded
 }
 
 // ensureError is why the instance a rerouted request follows has no
