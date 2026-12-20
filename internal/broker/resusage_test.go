@@ -72,3 +72,22 @@ func TestCachedUsage(t *testing.T) {
 		t.Fatalf("compute ran %d times within the TTL, want 1", n)
 	}
 }
+
+// A bus's row in the admin's resource table says what it is and, when
+// backends subscribe to it, how many — one phrase, no separator glyph.
+func TestBusUsageDetail(t *testing.T) {
+	b := testBroker(t)
+	const id = "res:apps/x/events"
+	if d := b.resourceUsageIn("apps/x", "events", "bus", id, "").Detail; d != "ephemeral" {
+		t.Errorf("no subscription: %q", d)
+	}
+	b.bus.mu.Lock()
+	b.bus.subs = map[string]*busSubState{
+		"apps/a\x00s": {sub: busSub{Name: "s", Resource: id, Component: "apps/a"}},
+		"apps/b\x00s": {sub: busSub{Name: "s", Resource: id, Component: "apps/b"}},
+	}
+	b.bus.mu.Unlock()
+	if d := b.resourceUsageIn("apps/x", "events", "bus", id, "").Detail; d != "ephemeral, 2 push subscriptions" {
+		t.Errorf("two subscriptions: %q", d)
+	}
+}

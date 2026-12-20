@@ -139,11 +139,11 @@ func (m *Manager) pickPartition(p auth.Principal, o *openOpts, rel string) (int,
 	case sp.key != "" && !m.Isolate:
 		// no sandbox: the shell runs on the host as xbind, which reads every
 		// partition's files (bx doctor flags the tile) — say so, promise nothing
-		sp.note = "partition: " + sp.part + " · no isolation: this shell runs on the host and can read every partition's data"
+		sp.note = "partition: " + sp.part + ". No isolation: this shell runs on the host and can read every partition's data"
 	case sp.person():
-		sp.note = "partition: yours (" + sp.part + ") · the tile directory is shared code — keep your own files in $HOME"
+		sp.note = "partition: yours (" + sp.part + "). The tile directory is shared code — keep your own files in $HOME"
 	case sp.part != "":
-		sp.note = "partition: " + sp.part + " · the tile directory is shared code"
+		sp.note = "partition: " + sp.part + ". The tile directory is shared code"
 	}
 	o.part = sp
 	if !m.opening(o) {

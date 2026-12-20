@@ -167,7 +167,7 @@ func (b *Broker) resourceUsageIn(scope, name, typ, id, dep string) ResourceInfo 
 	case "bus":
 		ri.Detail = "ephemeral"
 		if n := b.bus.countFor(id); n > 0 {
-			ri.Detail += " · " + plural(n, "push subscription")
+			ri.Detail += ", " + plural(n, "push subscription") // "ephemeral, 2 push subscriptions"
 		}
 		ri.Events = b.busEventCount(id)
 	}

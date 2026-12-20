@@ -266,7 +266,7 @@ func TestPartitionSessionOpen(t *testing.T) {
 	}
 	hello := s.helloFields("")
 	// a host shell (isolation off) reads every partition: its note says so
-	if hello["partition"] != "user:ana" || !strings.Contains(hello["partitionNote"].(string), "no isolation") || hello["api"] != nil {
+	if hello["partition"] != "user:ana" || hello["partitionNote"] != "partition: user:ana. No isolation: this shell runs on the host and can read every partition's data" || hello["api"] != nil {
 		t.Errorf("the session frame: %v", hello)
 	}
 	// … a sandboxed one's promises its own partition (the note alone: no
@@ -274,7 +274,7 @@ func TestPartitionSessionOpen(t *testing.T) {
 	iso := &Manager{Root: m.Root, Isolate: true}
 	h.install(iso)
 	io := openOpts{api: true}
-	if code, err := iso.pickPartition(ana, &io, "apps/p"); err != nil || !strings.Contains(io.part.note, "partition: yours (user:ana)") {
+	if code, err := iso.pickPartition(ana, &io, "apps/p"); err != nil || io.part.note != "partition: yours (user:ana). The tile directory is shared code — keep your own files in $HOME" {
 		t.Errorf("the isolated note: %d %v %q", code, err, io.part.note)
 	}
 	iso.partOpened(&io)

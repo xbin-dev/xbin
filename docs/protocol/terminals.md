@@ -182,9 +182,9 @@ The frames are [the terminal wire](#the-terminal-wire) (below), with
     three are absent for a session that sent no `deployment` and follows the
     primary. On a partitioned tile only, the frame adds `partition`
     (`user:<id>` | `global`: what the session acts in), `partitionNote` (a
-    line to print like `netNote`: `partition: yours (user:<id>) · the tile
+    line to print like `netNote`: `partition: yours (user:<id>). The tile
     directory is shared code — keep your own files in $HOME`; `partition:
-    user:<id> · no isolation: this shell runs on the host and can read every
+    user:<id>. No isolation: this shell runs on the host and can read every
     partition's data` on an xbind without `--isolate`; or `tile API off:
     <why>`) and `api:false` when the session has no person and the tile
     no global instance; a tile sandbox's TTY, which speaks this wire too, adds
