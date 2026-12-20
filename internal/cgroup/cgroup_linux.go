@@ -505,6 +505,35 @@ func ReadUsage(dir string) (Usage, bool) {
 	return u, true
 }
 
+// Caps are a cgroup's limits as its files say them; 0 is none ("max").
+type Caps struct {
+	MemMax, PidsMax     int64
+	CPUQuota, CPUPeriod int64 // cpu.max, µs
+}
+
+// ReadCaps reads a leaf's memory.max, pids.max and cpu.max (the tile's
+// Runtime view, D387); ok=false if disabled/absent.
+func (m *Manager) ReadCaps(name string) (Caps, bool) {
+	if !m.Enabled() {
+		return Caps{}, false
+	}
+	dir, _, valid := m.path(name)
+	if !valid || !isDir(dir) {
+		return Caps{}, false
+	}
+	num := func(file string) int64 {
+		s := strings.TrimSpace(readStr(filepath.Join(dir, file)))
+		n, _ := strconv.ParseInt(s, 10, 64) // "max" and a missing file read 0
+		return n
+	}
+	c := Caps{MemMax: num("memory.max"), PidsMax: num("pids.max")}
+	if f := strings.Fields(readStr(filepath.Join(dir, "cpu.max"))); len(f) == 2 {
+		c.CPUQuota, _ = strconv.ParseInt(f[0], 10, 64)
+		c.CPUPeriod, _ = strconv.ParseInt(f[1], 10, 64)
+	}
+	return c, true
+}
+
 // Procs lists the pids currently in a leaf (the backend's whole process
 // tree — cgroup membership is inherited). ok=false if disabled/absent. It
 // names only the leaf's own members: a node's are ProcsTree's.

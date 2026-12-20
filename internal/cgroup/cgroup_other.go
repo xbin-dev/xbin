@@ -81,5 +81,13 @@ func (m *Manager) OOMKills(string) int64                            { return 0 }
 func (m *Manager) Sweep(string) ([]string, error)                   { return nil, nil }
 func (m *Manager) Pids() (int64, bool)                              { return 0, false }
 
+// Caps are a cgroup's limits (none off Linux).
+type Caps struct {
+	MemMax, PidsMax     int64
+	CPUQuota, CPUPeriod int64
+}
+
+func (m *Manager) ReadCaps(string) (Caps, bool) { return Caps{}, false }
+
 // ReadUsage reads a cgroup directory's accounting (none off Linux).
 func ReadUsage(string) (Usage, bool) { return Usage{}, false }
