@@ -4,6 +4,7 @@ package main
 // upstream a recording runs against), proxies in each mode, and a client.
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -40,6 +41,12 @@ type seenReq struct {
 type fakeAPI struct {
 	*httptest.Server
 	gap time.Duration
+	// step, when set, orders a stream with its caller: an event after the
+	// first is sent — its gap waited — only once a token says the one before
+	// reached the caller (sendStep gives one per event). A recorder stamps
+	// an event before it hands it on, so the pause it records is then never
+	// shorter than gap, however late it was for an event.
+	step chan struct{}
 
 	mu      sync.Mutex
 	n       int
@@ -97,6 +104,13 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	for i, p := range parts {
 		if i > 0 && req.Stream {
+			if f.step != nil {
+				select {
+				case <-f.step:
+				case <-r.Context().Done():
+					return
+				}
+			}
 			time.Sleep(f.gap)
 		}
 		_, _ = w.Write(p)
@@ -340,6 +354,13 @@ type resp struct {
 
 func send(t *testing.T, url string, hdr map[string]string, body any) resp {
 	t.Helper()
+	return sendStep(t, url, hdr, body, nil)
+}
+
+// sendStep is send with a token into step for every event of the answer as
+// it arrives (fakeAPI.step).
+func sendStep(t *testing.T, url string, hdr map[string]string, body any, step chan<- struct{}) resp {
+	t.Helper()
 	method, rd := http.MethodGet, io.Reader(nil)
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -361,11 +382,64 @@ func send(t *testing.T, url string, hdr map[string]string, body any) resp {
 		t.Fatal(err)
 	}
 	defer r.Body.Close()
-	b, err := io.ReadAll(r.Body)
+	b, err := readEvents(r.Body, step)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return resp{r.StatusCode, r.Header, string(b)}
+}
+
+// readEvents reads a body to its end, a token into step for every event (the
+// blank line that ends one) as it arrives.
+func readEvents(rd io.Reader, step chan<- struct{}) ([]byte, error) {
+	if step == nil {
+		return io.ReadAll(rd)
+	}
+	var all []byte
+	br := bufio.NewReader(rd)
+	for {
+		line, err := br.ReadBytes('\n')
+		all = append(all, line...)
+		if len(line) == 1 {
+			step <- struct{}{}
+		}
+		if err != nil {
+			if err == io.EOF {
+				err = nil
+			}
+			return all, err
+		}
+	}
+}
+
+// lateTransport keeps the caller from the first bytes of every answer's
+// body for late: a recorder a busy machine held up at an event.
+type lateTransport struct {
+	rt   http.RoundTripper
+	late time.Duration
+}
+
+func (l lateTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := l.rt.RoundTrip(r)
+	if err == nil {
+		resp.Body = &lateBody{ReadCloser: resp.Body, late: l.late}
+	}
+	return resp, err
+}
+
+type lateBody struct {
+	io.ReadCloser
+	late time.Duration
+	was  bool
+}
+
+func (b *lateBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 && !b.was {
+		b.was = true
+		time.Sleep(b.late)
+	}
+	return n, err
 }
 
 // --- request builders ------------------------------------------------------------

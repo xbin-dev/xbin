@@ -22,11 +22,12 @@ import (
 // carries another timestamp, gets the very same bytes.
 func TestChatStreamRecordReplay(t *testing.T) {
 	f := newFakeAPI(t, 30*time.Millisecond)
+	f.step = make(chan struct{}, 64)
 	cas := cassettePath(t)
 	rp := recordProxy(t, fakeUps(f), cas)
 	hdr := map[string]string{"Authorization": "Bearer llm-gw-placeholder"}
 	req := chat("gpt-5.1", true, "You are Northwind's launch assistant.", user("Plan the launch review for 2026-10-02T09:30:00Z"))
-	got := send(t, rp.URL+"/lane/agent/v1/chat/completions", hdr, req)
+	got := sendStep(t, rp.URL+"/lane/agent/v1/chat/completions", hdr, req, f.step)
 	if got.status != 200 || !strings.Contains(got.body, `"content":"Answer `) || !strings.HasSuffix(got.body, "data: [DONE]\n\n") {
 		t.Fatalf("recorded call: %d %q", got.status, got.body)
 	}
@@ -60,7 +61,7 @@ func TestChatStreamRecordReplay(t *testing.T) {
 	var joined strings.Builder
 	for i, ch := range ex.Chunks {
 		joined.Write(ch.bytes())
-		if i > 0 && ch.Ms < 20 { // the fake pauses 30 ms between events
+		if i > 0 && ch.Ms < 30 { // the fake pauses 30 ms once the caller has the event before
 			t.Fatalf("event %d recorded %.1f ms after the one before", i, ch.Ms)
 		}
 	}
@@ -80,6 +81,38 @@ func TestChatStreamRecordReplay(t *testing.T) {
 	}
 	if strings.Contains(pp.log.String(), "DRIFT") || !strings.Contains(pp.log.String(), "thread") {
 		t.Fatalf("a timestamp alone should match by thread, quietly:\n%s", pp.log.String())
+	}
+}
+
+// A recorder stamps an event when it reads it, so one a busy machine kept
+// from an event stamps that one late — and the next one early by as much,
+// had the upstream not waited: the pause it records is the time between its
+// own reads. With the upstream sending an event only once the caller has
+// the one before (fakeAPI.step), a recorded pause is never shorter than the
+// upstream's, however late the recorder was.
+func TestRecordedPauseWhenTheRecorderIsLate(t *testing.T) {
+	f := newFakeAPI(t, 30*time.Millisecond)
+	f.step = make(chan struct{}, 64)
+	cas := cassettePath(t)
+	rp := recordProxy(t, fakeUps(f), cas)
+	rp.s.client.Transport = lateTransport{rp.s.client.Transport, 50 * time.Millisecond}
+	got := sendStep(t, rp.URL+"/lane/agent/v1/chat/completions", map[string]string{"Authorization": "Bearer llm-gw-placeholder"},
+		chat("gpt-5.1", true, "You are Northwind's launch assistant.", user("Plan the launch review")), f.step)
+	if got.status != 200 || !strings.HasSuffix(got.body, "data: [DONE]\n\n") {
+		t.Fatalf("recorded call: %d %q", got.status, got.body)
+	}
+	finish(t, rp, cas)
+	c, err := loadCassette(cas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Exchanges) != 1 || len(c.Exchanges[0].Chunks) < 6 {
+		t.Fatalf("%d exchanges", len(c.Exchanges))
+	}
+	for i, ch := range c.Exchanges[0].Chunks {
+		if i > 0 && ch.Ms < 30 {
+			t.Fatalf("event %d recorded %.1f ms after the one before", i, ch.Ms)
+		}
 	}
 }
 
