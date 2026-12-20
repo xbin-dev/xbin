@@ -35,6 +35,8 @@ const seed = harnessSeed();
 const page = await open(seed);
 const card = (id) => `#timeline [data-k="ch1:${id}"]`;
 const text = (sel) => page.textContent(sel).then((t) => (t || '').trim());
+// the facts an element shows side by side, each its own element (facts.js)
+const factsIn = (sel) => page.$$eval(`${sel} .fact`, (els) => els.map((e) => e.textContent.trim())).then((x) => JSON.stringify(x));
 const has = (sel) => page.$(sel).then(Boolean);
 // click, then wait for the page to show it (the chat paints on the next frame)
 const flip = async (target, sel) => {
@@ -162,10 +164,10 @@ const sideways = await page.evaluate(() => {
 ok('a wide code line in a thought or a Task prompt does not widen the chat', sideways.note && sideways.task && sideways.tl === 0, JSON.stringify(sideways));
 
 // --- the top bar: usage, changes, the plan pin ----------------------------------------------------------
-ok('usage: ctx and the cost', (await text('#top .husage')) === 'ctx 26% · $0.41'
-  && (await page.getAttribute('#top .husage', 'title')).includes('52 000 of 200 000 tokens'));
-ok('what it changed', (await text('#top .hcounts')) === '13 tool calls · 4 files +5 −15');
-ok('the plan pin, folded: its progress and where it is', (await text('#top .planpin .tasktoggle')).startsWith('Plan · 3/3')
+ok('usage: ctx and the cost, each its own element', (await factsIn('#top .husage')) === JSON.stringify(['ctx 26%', '$0.41'])
+  && (await page.getAttribute('#top .husage', 'title')).includes('52 000 of 200 000 tokens'), await factsIn('#top .husage'));
+ok('what it changed, each its own element', (await factsIn('#top .hcounts')) === JSON.stringify(['13 tool calls', '4 files +5 −15']), await factsIn('#top .hcounts'));
+ok('the plan pin, folded: its progress and where it is', (await factsIn('#top .planpin .tasktoggle')) === JSON.stringify(['Plan', '3/3'])
   && (await text('#top .planpin .taskline')) === 'all done');
 await flip('#top .planpin .tasktoggle', '#top .planpin.open');
 ok('…unfolded: its entries with their status', (await page.$$('#top .planpin .planlist li.completed')).length === 3);

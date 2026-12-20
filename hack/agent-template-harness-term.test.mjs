@@ -31,11 +31,11 @@ test('the dock: tabs open, show, hide behind a pill, close to a neighbour; a New
   assert.deepEqual([a.key, a.purpose, a.gen, a.session, a.ended, 'shown' in a], [1, 'shell', 1, '', '', false], 'only a tab\'s own fields');
   const b = d.open({ ref: API_DEV, name: 'api-dev', src: '/m/tty?cmd=codex%20login', purpose: 'login', run: 24, harness: 'Codex' });
   assert.equal(d.active, b.key, 'a new tab is shown');
-  assert.deepEqual([T.tabLabel(a), T.tabLabel(b)], ['api-dev', 'Sign in · Codex']);
+  assert.deepEqual([T.tabLabel(a), T.tabLabel(b)], ['api-dev', 'Sign in to Codex']);
   // words in the strings; the web draws a shell's sandbox glyph beside them (D184 §1.6)
   assert.deepEqual([T.tabIcon(a), T.tabIcon(b), T.tabHead(a).icon, T.tabHead(b).icon], ['box', '', 'box', '']);
   const hb = T.tabHead(b);
-  assert.deepEqual([hb.title, hb.where, hb.retry, hb.done], ['Sign in · Codex · api-dev', 'its workdir', 'Retry Codex', '']);
+  assert.deepEqual([hb.title, hb.where, hb.retry, hb.done], ['Sign in to Codex in api-dev', 'its workdir', 'Retry Codex', '']);
   assert.match(hb.hint, /copy it from the terminal/);
   assert.deepEqual([T.tabHead(a).title, T.tabHead(a).where, T.tabHead(a).retry, T.tabHead(a).hint], ['api-dev', '/work/api', '', '']);
   d.hide();
@@ -199,8 +199,8 @@ test('native: a login park — the notice, Sign in in the composer and the menu;
   assert.ok(find(topScreen(r.snapshots.confirmed), { t: 'row', p: { title: 'Open a login terminal' } }).p.disabled !== true, 'confirmed: offered');
 
   const term = topScreen(r.snapshots.term);
-  assert.deepEqual([term.p.title, term.p.subtitle], ['Sign in · Codex', 'in api-dev']);
-  assert.deepEqual(find(term, { t: 'terminal' }).p, { src: 'runs/24/harness/terminal?login=1', title: 'Sign in · Codex' }, 'the run\'s relay, tile-relative');
+  assert.deepEqual([term.p.title, term.p.subtitle], ['Sign in to Codex', 'in api-dev']);
+  assert.deepEqual(find(term, { t: 'terminal' }).p, { src: 'runs/24/harness/terminal?login=1', title: 'Sign in to Codex' }, 'the run\'s relay, tile-relative');
   assert.deepEqual(posts(r, /\/runs\/24\/resume$/), [null], 'Retry: POST /resume');
   assert.equal(find(r.snapshots.retried, { t: 'terminal' }), null, '…and the login terminal goes');
   assert.equal(all(r.snapshots.retried.root || r.snapshots.retried, { t: 'screen' }).filter((x) => /^Sign in/.test(x.p.title)).length, 0, '…with the Sign in screen it came from');
@@ -310,7 +310,7 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
     { tap: { t: 'button', p: { label: 'Terminal' }, in: { t: 'menu' } } },
     { snapshot: 'shell' },
   ], 'c=21');
-  assert.deepEqual(tabTerm(r2.snapshots.shell), { src: 'runs/21/harness/terminal', title: 'Terminal · api-dev' });
+  assert.deepEqual(tabTerm(r2.snapshots.shell), { src: 'runs/21/harness/terminal', title: 'Terminal: api-dev' });
   const r3 = await run([
     { wait: 50 },
     { tap: { t: 'button', has: 'Sandbox: api-dev', in: { t: 'menu' } } },
@@ -320,7 +320,7 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
     { snapshot: 'boxTerm' },
   ], 'c=21');
   assert.deepEqual(tabTerm(r3.snapshots.boxTerm),
-    { src: `sandboxes/apps/coding-sandbox%7Csb-7f3a/terminal?cwd=${encodeURIComponent('/work/api')}`, title: 'Terminal · api-dev' });
+    { src: `sandboxes/apps/coding-sandbox%7Csb-7f3a/terminal?cwd=${encodeURIComponent('/work/api')}`, title: 'Terminal: api-dev' });
   const r4 = await run([
     { wait: 50 },
     { tap: { t: 'button', has: 'Sandbox: api-dev', in: { t: 'menu' } } },
@@ -335,7 +335,7 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
     .map((x) => [x.p.title, all(x, { t: 'button' }).some((b) => b.p.label === 'Terminal')]);
   assert.deepEqual(rows.sort(), [['api-dev', true], ['go-dev', true], ['scratch', true]], 'a row\'s Terminal where the manager has tty');
   assert.deepEqual(tabTerm(r4.snapshots.rowTerm),
-    { src: `sandboxes/apps/coding-sandbox%7Csb-7f3a/terminal?cwd=${encodeURIComponent('/work/api')}`, title: 'Terminal · api-dev' }, 'at the cwd this conversation has it at');
+    { src: `sandboxes/apps/coding-sandbox%7Csb-7f3a/terminal?cwd=${encodeURIComponent('/work/api')}`, title: 'Terminal: api-dev' }, 'at the cwd this conversation has it at');
 
   // an approval park is the built-in card's (or its own module's), never the sign-in's
   const r5 = await run([{ wait: 50 }, { snapshot: 'chat' }], 'c=22');
@@ -361,7 +361,7 @@ test('native, a partitioned agent: a shared conversation\'s coding agent — the
   assert.equal(find(chat, { t: 'button', p: { label: 'Sign in…' }, in: { t: 'menu' } }), null, '…nor in the menu');
   const comp = find(chat, { t: 'composer' }).p;
   assert.deepEqual([comp.disabled, comp.placeholder], [true, BARRED_WORDS], 'the shared space runs no coding agent: its composer is off, saying why');
-  assert.deepEqual(tabTerm(r.snapshots.shell), { src: 'runs/24/harness/terminal?xbin-partition=global', title: 'Terminal · api-dev' },
+  assert.deepEqual(tabTerm(r.snapshots.shell), { src: 'runs/24/harness/terminal?xbin-partition=global', title: 'Terminal: api-dev' },
     'its shell: the run\'s relay at the global instance');
   assert.ok(r.calls.filter((c) => /\/runs\/24\//.test(c.url)).length > 0);
   // the global instance's own page: none signs in there

@@ -83,12 +83,17 @@ await page.click('#clf-cancel');
 await tab('harnesses', '.hrow');
 const rows = await page.$$eval('.hrow', (els) => els.map((e) => ({ id: e.dataset.harness, t: e.textContent.replace(/\s+/g, ' ').trim() })));
 const row = (id) => (rows.find((r) => r.id === id) || {}).t || '';
+// a row's line of facts (its label's), each its own element (facts.js)
+const factsOf = (id, label) => page.$$eval(`.hrow[data-harness="${id}"] .hfact`, (els, l) => {
+  const f = els.find((e) => e.querySelector('.muted')?.textContent === l);
+  return f ? [...f.querySelectorAll('.fact')].map((e) => e.textContent.trim()) : null;
+}, label).then((x) => JSON.stringify(x));
 ok('coding agents: each of the catalog\'s', rows.map((r) => r.id).join() === 'claude,codex,gemini,opencode', rows.map((r) => r.id).join());
-ok('…available, its images, sandboxes, classes', /^CC\s*Claude Code available/.test(row('claude')) && row('claude').includes('Coding sandboxes · base — internet, open network')
-  && row('claude').includes('api-dev: installed · signed in') && row('claude').includes('Classes ▣ Coding'), row('claude'));
-ok('…its modes and sign-in', row('claude').includes('default Ask before acting · Auto: Accept edits · plan: Plan · the owner only: Bypass permissions')
-  && row('claude').includes('claude auth login'), row('claude'));
-ok('…not signed in where it was', row('codex').includes('api-dev: installed · not signed in'), row('codex'));
+ok('…available, its images, sandboxes, classes', /^CC\s*Claude Code available/.test(row('claude')) && (await factsOf('claude', 'Images')) === JSON.stringify(['Coding sandboxes: base — internet, open network'])
+  && row('claude').includes('api-dev: installed, signed in') && row('claude').includes('Classes ▣ Coding'), row('claude'));
+ok('…its modes, each its own element, and sign-in', (await factsOf('claude', 'Modes')) === JSON.stringify(['default Ask before acting', 'Auto: Accept edits', 'plan: Plan', 'the owner only: Bypass permissions'])
+  && row('claude').includes('claude auth login'), await factsOf('claude', 'Modes'));
+ok('…not signed in where it was', row('codex').includes('api-dev: installed, not signed in'), row('codex'));
 ok('…one that isn\'t available says why', row('gemini').includes('not available needs internet access — Coding sandboxes offers none') && row('opencode').includes('Images none has it')
   && row('opencode').includes('no auto mode'), row('gemini') + ' | ' + row('opencode'));
 await page.selectOption('#hc-ref', 'apps/coding-sandbox|sb-9c1d');

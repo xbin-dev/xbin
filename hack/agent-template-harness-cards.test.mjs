@@ -67,11 +67,11 @@ test('an edit\'s diffs: per file, one patch for native, each line\'s class', () 
 
 test('the usage badge and the plan\'s entries', () => {
   assert.deepEqual(H.usageBadge({ used: 52000, size: 200000, cost: { amount: 0.41, currency: 'USD' } }),
-    { text: 'ctx 26% · $0.41', head: 'ctx 26%', pct: 26, tone: '', title: '52 000 of 200 000 tokens of context · $0.41' });
+    { parts: ['ctx 26%', '$0.41'], head: 'ctx 26%', pct: 26, tone: '', title: '52 000 of 200 000 tokens of context, $0.41 so far' });
   assert.equal(H.usageBadge({ used: 160000, size: 200000 }).tone, 'warn');
   assert.equal(H.usageBadge({ used: 190000, size: 200000 }).tone, 'bad');
-  assert.deepEqual(H.usageBadge({ used: 12400 }), { text: '12k tokens', head: '12k tokens', pct: null, tone: '', title: '12 400 tokens of context' });
-  assert.equal(H.usageBadge({ cost: { amount: 1.5, currency: 'EUR' } }).text, 'EUR 1.50');
+  assert.deepEqual(H.usageBadge({ used: 12400 }), { parts: ['12k tokens'], head: '12k tokens', pct: null, tone: '', title: '12 400 tokens of context' });
+  assert.deepEqual(H.usageBadge({ cost: { amount: 1.5, currency: 'EUR' } }).parts, ['EUR 1.50']);
   assert.equal(H.usageBadge({ cost: { amount: 1.5, currency: 'EUR' } }).head, 'EUR 1.50', 'the cost, when that is all it says');
   assert.equal(H.usageBadge({}), null);
   assert.equal(H.usageBadge(null), null);
@@ -147,17 +147,17 @@ test('native: the subtitle\'s plan and context, Progress (the plan) and the harn
   // the conversation over the list (the stack's root: D190)
   const chat = all(r.snapshots.chat.root, { t: 'screen' })[1];
   assert.equal(all(chat, { t: 'toolbar' })[0].c.filter((c) => c.t === 'badge').length, 0, 'no toolbar badge: a phone\'s bar keeps its ⋯');
-  assert.match(chat.p.subtitle, /^CC ready · shared · plan 3\/3 · ctx 26% · /, 'first in the subtitle; the cost is on Progress');
+  assert.match(chat.p.subtitle, /^CC ready, shared, plan 3\/3, ctx 26%, /, 'first in the subtitle; the cost is on Progress');
   const scr = all(r.snapshots.progress.root, { t: 'screen', has: 'Progress' }).pop();
-  assert.equal(scr.p.subtitle, 'Claude Code · 3/3');
+  assert.equal(scr.p.subtitle, 'Claude Code (3/3)');
   assert.deepEqual(all(scr, { t: 'plan' })[0].p.entries.map((e) => e.status), ['completed', 'completed', 'completed']);
-  assert.ok(all(scr, { t: 'step', has: '13 tool calls · 4 files +5 −15' }).length, 'what it changed');
+  assert.ok(all(scr, { t: 'step', has: '13 tool calls, 4 files +5 −15' }).length, 'what it changed');
   assert.ok(all(scr, { t: 'step', has: '52 000 of 200 000 tokens' }).length, 'the usage');
   const after = r.snapshots.after.root;
   const s2 = all(after, { t: 'screen', has: 'Progress' }).pop();
   assert.deepEqual(all(s2, { t: 'plan' })[0].p.entries, [{ text: 'Find why', status: 'completed' }, { text: 'Fix it', status: 'in_progress' }, { text: 'Test it', status: 'pending' }],
     'the harness event: the plan follows');
-  assert.equal(s2.p.subtitle, 'Claude Code · 1/3 · now: Fix it');
+  assert.equal(s2.p.subtitle, 'Claude Code (1/3, now: Fix it)');
 });
 
 test('native: one call in full (↗); a parked call; a failed one opens by itself', async () => {
@@ -170,7 +170,7 @@ test('native: one call in full (↗); a parked call; a failed one opens by itsel
     { wait: 50 }, { snapshot: 'failed' },
   ], 'c=21');
   const scr = all(r.snapshots.call.root, { t: 'screen', has: 'Run the flaky test 20 times' }).pop();
-  assert.equal(scr.p.subtitle, 'acp:execute · Bash');
+  assert.equal(scr.p.subtitle, 'acp:execute (Bash)');
   assert.ok(all(scr, { t: 'code', has: 'got 503' }).length, 'the output');
   assert.ok(all(scr, { t: 'code', has: 'TestClientRetry -count=20' }).length >= 2, 'the command and the arguments');
 

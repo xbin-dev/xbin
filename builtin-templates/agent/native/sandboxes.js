@@ -20,7 +20,7 @@ import { pickTpl } from './pick.js';
 
 const NEW = '+new';
 const MANAGE = '+manage';
-const GROUP = { shared: ' · shared', team: ' · team' };
+const GROUP = { shared: 'shared', team: 'team' };
 
 // openSandboxes pushes the Sandboxes screen (read afresh from the managers),
 // with the create form over it when create is set.
@@ -40,8 +40,10 @@ export function sandboxPickerTpl(fold = false) {
   if (!p.shown || p.disabled) return nothing;
   app.sbx.ensure();
   // short labels: the bar shows the current one beside the model's
-  const rows = p.groups.flatMap((g) => g.rows.map((r) => ({ ...r,
-    label: r.name + (r.state && r.state !== 'running' ? ` (${S.STATES[r.state] || r.state})` : '') + (GROUP[g.id] || '') })));
+  const rows = p.groups.flatMap((g) => g.rows.map((r) => {
+    const aside = [r.state && r.state !== 'running' ? S.STATES[r.state] || r.state : '', GROUP[g.id] || ''].filter(Boolean).join(', ');
+    return { ...r, label: r.name + (aside ? ` (${aside})` : '') };
+  }));
   const options = [
     { value: '', label: p.none.label, icon: 'minus' },
     ...rows.map((r) => ({ value: r.value, label: r.disabled || r.why ? `${r.label} — unavailable` : r.label,
@@ -86,7 +88,7 @@ export function badgeWords(v) {
   const b = ctx.app.sbx.badge(v);
   if (!b) return '';
   ctx.app.sbx.ensure();
-  return `sandbox ${b.label}` + (b.broken ? ' · broken' : '');
+  return `sandbox ${b.name}${b.cwd ? ` at ${b.cwd}` : ''}${b.broken ? ' (broken)' : ''}`;
 }
 
 // brokenTpl: why the binding no longer resolves, said in the transcript.
@@ -204,7 +206,7 @@ function rowTpl(r, busy, act, managers) {
   const facts = [busy === r.ref ? `${r.stateLabel.replace(/…$/, '')}…` : r.stateLabel, r.stateDetail, r.where,
     r.visLabel, managers && r.manager, r.image, r.size, r.egressLabel, `owner: ${r.owner}`, r.lastLabel && `active ${r.lastLabel}`,
     r.bound ? `in ${r.bound} conversation${r.bound === 1 ? '' : 's'}` : '', r.sharedWith.length ? `shared with ${r.sharedWith.join(', ')}` : '']
-    .filter(Boolean).join(' · ');
+    .filter(Boolean).join(', '); // one line of words: a row's subtitle is one text
   return html`<row title=${r.name} subtitle=${facts} icon="box" ?selected=${r.active} tone=${r.state === 'error' ? 'danger' : nothing}>
     ${r.actions.length ? html`<actions>${repeat(r.actions, (a) => a.id, (a) => html`<button icon=${ACT_ICON[a.id]}
       role=${a.danger ? 'destructive' : nothing} ?disabled=${!!busy}

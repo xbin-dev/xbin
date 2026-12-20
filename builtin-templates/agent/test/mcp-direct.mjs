@@ -87,7 +87,8 @@ const calls = (page, method, re) => page.evaluate(([m, s]) => window.__calls.fil
   await page.evaluate(() => { Object.assign(window.__mcp.mine[0], { state: 'ready', signedIn: true, tools: ['search_flights', 'book'] }); window.dispatchEvent(new Event('focus')); });
   await page.waitForFunction(() => document.querySelector('.mcpd-row[data-id="mcp2"]')?.dataset.state === 'ready', null, { timeout: 5000 });
   const row = page.locator('.mcpd-row[data-id="mcp2"]');
-  ok('signed in: its tools, no link, Sign out offered', (await row.textContent()).includes('signed in · 2 tools') && (await row.textContent()).includes('search_flights')
+  ok('signed in: its tools, no link, Sign out offered', JSON.stringify(await row.locator('[data-role="state"] .fact').allTextContents()) === JSON.stringify(['signed in', '2 tools'])
+    && (await row.textContent()).includes('search_flights')
     && (await page.$('#mcpd-open-mcp2')) === null && (await row.locator('button[data-act="signout"]').count()) === 1);
   await row.locator('button[data-act="remove"]').click();
   await page.waitForFunction(() => !document.querySelector('.mcpd-row[data-id="mcp2"]'), null, { timeout: 5000 });

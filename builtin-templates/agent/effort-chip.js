@@ -1,5 +1,5 @@
 // effort-chip.js — the composer's reasoning-effort chip (D249), beside the
-// model picker (#msel): "High ▾", "Default · High ▾". Hidden for a model
+// model picker (#msel): "High ▾", "Default (High) ▾". Hidden for a model
 // with no record or no reasoning, a coding agent's conversation and the
 // workspace agent. Its popover is a notched track over the model's own
 // levels (Off first when it can be turned off; Off | On for a model that is
@@ -14,6 +14,7 @@ import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { ext, ctx } from './web-ext.js';
 import { chip, step, DEFAULT } from './model/effort.js';
 import { access } from './model/rules.js';
+import { facts } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 const st = { open: false, busy: false, err: '', chip: null };
@@ -100,7 +101,7 @@ function drawPop(c, v) {
   const long = !!v && (v.messages || []).length > 12;
   const isDefault = c.value === DEFAULT;
   render(html`
-    <div class="esec">Reasoning · <span class="mono">${bare}</span></div>
+    <div class="esec">${facts(['Reasoning', html`<span class="mono">${bare}</span>`])}</div>
     <div class="etrack" role="radiogroup" aria-label="reasoning effort">
       ${c.notches.map((n, i) => html`<button type="button" class="enotch ${n.value === c.value ? 'on' : ''}" role="radio" data-notch=${n.value}
           aria-checked=${n.value === c.value ? 'true' : 'false'} tabindex=${n.value === c.value || (isDefault && i === 0) ? '0' : '-1'}

@@ -119,7 +119,7 @@ function termsTpl(s) {
     if (!T.tabs.length) { const i = ui.stack.indexOf(s); if (i >= 0) ui.stack.splice(i); }
     ctx.paint();
   };
-  return html`<screen title="Terminals" subtitle=${`${h.title} · ${h.where}`} style="scroll">
+  return html`<screen title="Terminals" subtitle=${`${h.title} at ${h.where}`} style="scroll">
     <toolbar>
       <button icon="plus" @tap=${another}>New shell</button>
       <button icon="xmark" role="destructive" confirm=${{ title: `Close ${names.get(cur.key)}?`, message: 'Its shell ends.', label: 'Close', destructive: true }}
@@ -127,7 +127,7 @@ function termsTpl(s) {
     </toolbar>
     <tabs style="bar" selected=${String(cur.key)} @change=${(e) => T.select(+e.key)}>
       ${repeat(T.tabs, (t) => t.key, (t) => html`<tab key=${String(t.key)} title=${names.get(t.key)} icon="terminal">
-        <terminal src=${tabSrc(t)} title=${`Terminal · ${tabHead(t).title}`}/>
+        <terminal src=${tabSrc(t)} title=${`Terminal: ${tabHead(t).title}`}/>
       </tab>`)}
     </tabs>
   </screen>`;
@@ -271,7 +271,7 @@ function signInTpl(s) {
       : `Runs ${c.command} in ${c.sandbox.name}, as you — then Retry.`}>
     <row title=${c.guided ? 'Use a terminal instead' : 'Open a login terminal'} icon="terminal" nav ?disabled=${blocked || !!tt.why}
       @tap=${blocked || tt.why ? nothing : () => push({ kind: 'term', src: runTerminalSrc(c.run, { login: true }), login: true, run: c.run, harness: c.name,
-        title: `Sign in · ${c.name}`, subtitle: `in ${c.sandbox.name}` })}/>
+        title: `Sign in to ${c.name}`, subtitle: `in ${c.sandbox.name}` })}/>
   </section>`;
   const sendKey = (m) => run('key', async () => {
     const apiKey = keys.get(s) || '';

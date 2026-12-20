@@ -361,7 +361,7 @@ test('native: Coding-agent sign-ins — rows, Make default, Rename, Forget; Add 
   const claude = find(list, { t: 'section', p: { title: 'Claude Code' } });
   const rows = all(claude, { t: 'row' }).map((x) => [x.p.title, x.p.detail || '', x.p.tone || '']);
   assert.deepEqual(rows, [['Personal', 'Default', ''], ['Work', '', 'warn'], ['Old', '', 'danger'], ['Add a key or token', '', '']]);
-  assert.match(find(claude, { t: 'row', p: { title: 'Work' } }).p.subtitle, /^Claude subscription token \(claude setup-token\) · expires in/);
+  assert.match(find(claude, { t: 'row', p: { title: 'Work' } }).p.subtitle, /^Claude subscription token \(claude setup-token\), expires in/);
   assert.ok(find(list, { t: 'section', p: { title: 'OpenCode' } }), 'one with none saved: Add only');
   assert.deepEqual(sent(r, 'PUT', /\/prefs\/harness-signins\/hs2$/), [{ default: true }]);
   assert.equal(find(topScreen(r.snapshots.defaulted), { t: 'row', p: { title: 'Work' } }).p.detail, 'Default');

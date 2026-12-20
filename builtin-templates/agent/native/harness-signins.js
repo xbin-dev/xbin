@@ -56,7 +56,7 @@ function listScreen(s) {
     ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}
     ${repeat(groups, (g) => g.harness, (g) => html`<section title=${g.name}
         footer=${g.mint ? `A ${g.name} sign-in is made by signing in with Remember (a one-year token), or by pasting a key or token.` : `Paste a ${g.keys.map((k) => k.label).join(' or ')}.`}>
-      ${repeat(g.rows, (r) => r.id, (r) => html`<row title=${r.name} subtitle=${`${r.what} · ${r.status.text}`} icon="key" tone=${TONE[r.status.tone] || nothing}
+      ${repeat(g.rows, (r) => r.id, (r) => html`<row title=${r.name} subtitle=${`${r.what}, ${r.status.text}`} icon="key" tone=${TONE[r.status.tone] || nothing}
           detail=${r.isDefault ? 'Default' : nothing} nav @tap=${() => push({ kind: 'signin-edit', id: r.id })}>
         <actions>
           ${r.isDefault ? nothing : html`<button icon="check" @tap=${guard(async () => { await app.harness.updateSignin(r.id, { default: true }); s.msg = `${r.name} is ${g.name}'s default now.`; })}>Make default</button>`}
@@ -88,7 +88,7 @@ function editScreen(s) {
   return html`<screen title=${sg.name} subtitle=${g ? g.name : nothing} style="form">
     ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}
     ${s.msg ? html`<section><notice tone="ok" text=${s.msg}/></section>` : nothing}
-    <section footer=${row ? `${row.what} · ${row.status.text}` : nothing}>
+    <section footer=${row ? `${row.what}, ${row.status.text}` : nothing}>
       <field kind="text" label="Name" value=${s.name} submit="done" @input=${(e) => { s.name = e.value; }} @submit=${rename}/>
       <button @tap=${rename}>Rename</button>
     </section>

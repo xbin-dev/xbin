@@ -54,14 +54,17 @@ export const signinDirect = (s) => homeApi(s.home, `/mcp/servers/${encodeURIComp
 export const signoutDirect = (s) => homeApi(s.home, `/mcp/servers/${encodeURIComponent(s.id)}/signout`, jbody({}, 'POST'));
 export const refreshDirect = (s) => homeApi(s.home, `/mcp/servers/${encodeURIComponent(s.id)}/refresh`, jbody({}, 'POST'));
 
-/** stateOf(s): {text, tone: ok|warn|bad} — what its row says of it. */
+/** stateOf(s): {parts, text, tone: ok|warn|bad} — what its row says of it:
+ * its facts a part each (a web view draws each its own element), and text,
+ * the parts in one line for a view that draws text. */
 export function stateOf(s) {
   const n = (s.tools || []).length;
   const tools = `${n} tool${n === 1 ? '' : 's'}`;
-  if (s.state === 'signin') return { text: s.error ? `needs a sign-in — ${s.error}` : 'needs a sign-in', tone: 'warn' };
-  if (s.auth === 'oauth') return { text: `signed in · ${tools}`, tone: 'ok' };
-  if (s.auth === 'bearer') return { text: `token · ${tools}`, tone: 'ok' };
-  return { text: tools, tone: 'ok' };
+  const out = (parts, tone) => ({ parts, text: parts.join(', '), tone });
+  if (s.state === 'signin') return out([s.error ? `needs a sign-in — ${s.error}` : 'needs a sign-in'], 'warn');
+  if (s.auth === 'oauth') return out(['signed in', tools], 'ok');
+  if (s.auth === 'bearer') return out(['token', tools], 'ok');
+  return out([tools], 'ok');
 }
 
 /** scopeWords(s): who it is for, as its row says it. */

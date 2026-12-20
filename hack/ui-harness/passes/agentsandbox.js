@@ -122,6 +122,7 @@ const lastCard = (page, tool) => page.$$eval(`#timeline .tcard[data-tool="${tool
     ic: e.querySelector('summary .bxc-ic')?.getAttribute('name') || '' }; // its glyph's name (D184)
 });
 const badge = (page) => page.$eval('#sbxbadge', (e) => e.textContent.trim()).catch(() => '');
+const badgeFacts = (page) => page.$eval('#sbxbadge', (e) => JSON.stringify([...e.querySelectorAll('.fact')].map((f) => f.textContent))).catch(() => '');
 
 const reQuote = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // the open terminal pane's buffer as text; its grid; wait for a line in it
@@ -327,7 +328,7 @@ async function agentSandbox(browser) {
     await a.fill('#sbx-cwd', home);
     await a.click('#sbx-cwd-set');
     await until(a, (h) => document.getElementById('sbxbadge')?.textContent.includes(h), home, 10000);
-    check((await badge(a)) === `${BOX} · ${home}`, `Set: the badge says name · cwd (${await badge(a)})`);
+    check((await badgeFacts(a)) === JSON.stringify([BOX, home]), `Set: the badge says name and cwd, each its own element (${await badgeFacts(a)})`);
     check(!(await a.$('#sbx-err')), 'the popover took the working directory');
     await shot(a, 'agent-sandbox-badge', { fullPage: false });
     await a.keyboard.press('Escape');
@@ -361,7 +362,7 @@ async function agentSandbox(browser) {
     const job = await turn(a, 'sandbox long', 'Job: ', 45000);
     check(job === 'Job: slow done', `"sandbox long": the job ran to its end (${job})`);
     const lcard = await lastCard(a, 'bash');
-    check(lcard && /^still running · .*\bjob \d+$/.test(lcard.oc) && /\brun\b/.test(lcard.tone), `the bash card says it went on as a job: "${lcard && lcard.oc}"`);
+    check(lcard && /^still running, .*\bjob \d+$/.test(lcard.oc) && /\brun\b/.test(lcard.tone), `the bash card says it went on as a job: "${lcard && lcard.oc}"`);
     const ocard = await lastCard(a, 'bash_output');
     check(ocard && ocard.fam === 'box' && /^exit 0\b/.test(ocard.oc) && /Output of job \d+/.test(ocard.hl), `bash_output reads the job to its end (${ocard && ocard.hl} → ${ocard && ocard.oc})`);
     await shot(a, 'agent-sandbox-job', { fullPage: false });
@@ -376,7 +377,7 @@ async function agentSandbox(browser) {
     const killed = await turn(a, 'sandbox kill', 'Killed: ');
     check(/^Killed: \[job \d+ stopped · killed by TERM\]$/.test(killed), `"sandbox kill": bash_kill says how it ended (${killed})`);
     const kcard = await lastCard(a, 'bash_kill');
-    check(kcard && /^job \d+ stopped · killed by TERM$/.test(kcard.oc), `the bash_kill card reads its footer (${kcard && kcard.oc})`);
+    check(kcard && /^job \d+ stopped, killed by TERM$/.test(kcard.oc), `the bash_kill card reads its footer (${kcard && kcard.oc})`);
     await a.click('#timeline .tcard[data-tool="bash_kill"] summary >> nth=-1');
     await until(a, () => !!document.querySelector('#timeline .tcard.on[data-tool="bash_kill"] .bxc-res'));
     const kres = await a.textContent('#timeline .tcard.on[data-tool="bash_kill"] .bxc-res');

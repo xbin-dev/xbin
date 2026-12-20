@@ -32,6 +32,7 @@ import { barredWhy } from './model/harness-homes.js'; // one in the shared space
 import { accountOf, switchWords, usageLine } from './model/harness-signins.js';
 import { partitionState } from './model/partition.js';
 import { openSignins } from './harness-catalog.js';
+import { facts } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 const st = { open: false, busy: false, err: '', note: '', timer: 0 };
@@ -88,7 +89,7 @@ const who = (v) => ({ owner: ownerOf(v, ctx.app.me), talk: access(v).talk && !ba
 
 // acct: the account its coding agent uses, an element of its own (D361: no "·")
 const buttonTpl = (label, explicit = false, acct = '') => html`<button class="btn ghost hctlb" type="button" title="the coding agent's mode, options and your setting"
-  @click=${(e) => { e.stopPropagation(); st.open = !st.open; st.err = ''; repaint(); }}>${explicit ? html`<bx-icon name="warning" label="a bypass mode"></bx-icon>` : nothing}<span class="hctlt">${label}</span>${
+  @click=${(e) => { e.stopPropagation(); st.open = !st.open; st.err = ''; repaint(); }}>${explicit ? html`<bx-icon name="warning" label="a bypass mode"></bx-icon>` : nothing}<span class="hctlt">${Array.isArray(label) ? facts(label) : label}</span>${
     acct ? html`<span class="hctla" id="hctl-acct">${acct}</span>` : nothing}<bx-icon name="caret-down"></bx-icon></button>`;
 
 function homeLabel(entry) {

@@ -111,30 +111,31 @@ export function activityStill(r) {
 
 const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
-// countsWords: "12 tool calls · 3 files +40 −7" ('' before any call).
+// countsWords: what the coding agent did, a fact a part — ["12 tool calls",
+// "3 files +40 −7"] ([] before any call); a view draws each its own element.
 export function countsWords(c) {
-  if (!c || !(c.tools || c.files)) return '';
+  if (!c || !(c.tools || c.files)) return [];
   const parts = [`${c.tools || 0} tool call${c.tools === 1 ? '' : 's'}`];
   if (c.files) parts.push(`${c.files} file${c.files === 1 ? '' : 's'} +${c.add || 0} −${c.del || 0}`);
-  return parts.join(' · ');
+  return parts;
 }
 
 // usageWords: the context in use as a badge — {text: "ctx 26%", title, pct} — or null.
 export function usageWords(u) {
   if (!u || !(Number(u.size) > 0)) return null;
   const pct = Math.min(100, Math.round((Number(u.used) || 0) * 100 / Number(u.size)));
-  const cost = u.cost && u.cost.amount != null ? ` · ${u.cost.currency === 'USD' || !u.cost.currency ? '$' : u.cost.currency + ' '}${Number(u.cost.amount).toFixed(2)}` : '';
+  const cost = u.cost && u.cost.amount != null ? `, ${u.cost.currency === 'USD' || !u.cost.currency ? '$' : u.cost.currency + ' '}${Number(u.cost.amount).toFixed(2)} so far` : '';
   return { text: `ctx ${pct}%`, pct, title: `${fmtN(u.used)} of ${fmtN(u.size)} tokens of context${cost}` };
 }
 
 // planOf: the last ACP plan — {entries, done, total, now (the entry in
-// progress), text: "3/7 · now: …"} — or null.
+// progress), text: "3/7, now: …"} — or null.
 export function planOf(h) {
   const es = h && h.plan && Array.isArray(h.plan.entries) ? h.plan.entries : [];
   if (!es.length) return null;
   const done = es.filter((e) => e.status === 'completed').length;
   const cur = es.find((e) => e.status === 'in_progress');
-  return { entries: es, done, total: es.length, now: cur ? cur.content : '', text: `${done}/${es.length}${cur ? ` · now: ${cur.content}` : ''}` };
+  return { entries: es, done, total: es.length, now: cur ? cur.content : '', text: `${done}/${es.length}${cur ? `, now: ${cur.content}` : ''}` };
 }
 
 // modeOf: the session's mode — {current, name, explicit, available} (explicit
@@ -209,11 +210,11 @@ export function sandboxFits(h, s) {
   return out('');
 }
 
-// usageBadge: the top bar's usage badge — {text: "ctx 26% · $0.41", head:
-// "ctx 26%" (the native toolbar's: a phone's bar has no room for the cost,
-// which Progress shows), title, pct, tone: warn | bad | ''} — the context
-// in use, else the tokens, and the cost so far when the adapter says; null
-// when it says nothing.
+// usageBadge: the top bar's usage badge — {parts: ["ctx 26%", "$0.41"] (a
+// view draws each its own element), head: "ctx 26%" (the native toolbar's: a
+// phone's bar has no room for the cost, which Progress shows), title, pct,
+// tone: warn | bad | ''} — the context in use, else the tokens, and the cost
+// so far when the adapter says; null when it says nothing.
 export function usageBadge(u) {
   if (!u) return null;
   const w = usageWords(u);
@@ -222,9 +223,9 @@ export function usageBadge(u) {
   if (!w && !used && !c) return null;
   const head = w ? w.text : used ? `${used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
   return {
-    text: [head, c].filter(Boolean).join(' · '), head: head || c, pct: w ? w.pct : null,
+    parts: [head, c].filter(Boolean), head: head || c, pct: w ? w.pct : null,
     tone: w && w.pct >= 90 ? 'bad' : w && w.pct >= 75 ? 'warn' : '',
-    title: w ? w.title : [used ? `${fmtN(used)} tokens of context` : '', c ? `${c} so far` : ''].filter(Boolean).join(' · '),
+    title: w ? w.title : [used ? `${fmtN(used)} tokens of context` : '', c ? `${c} so far` : ''].filter(Boolean).join(', '),
   };
 }
 

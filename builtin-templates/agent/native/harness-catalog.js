@@ -36,7 +36,7 @@ function catalogScreen(s) {
     <section footer="Your own saved sign-ins — every person keeps theirs in their own space.">
       <row title="Your coding-agent sign-ins" icon="key" nav @tap=${openSignins}/>
     </section>
-    ${repeat(rows, (r) => r.id, (r) => html`<section title=${`${r.mono} · ${r.name}`} footer=${modesWords(r)}>
+    ${repeat(rows, (r) => r.id, (r) => html`<section title=${r.name} badge=${r.mono} footer=${modesWords(r).join('; ')}>
       <row title=${r.available ? 'Available' : 'Not available'} subtitle=${r.why || nothing} icon=${r.available ? 'check' : 'warning'} tone=${r.available ? 'ok' : 'warn'}/>
       ${r.images.length ? repeat(r.images, (i) => i.label, (i) => html`<row title=${i.label} icon="box"/>`) : html`<row title="No bound manager's image has it" icon="box" tone="muted"/>`}
       ${repeat(r.sandboxes, (x) => x.ref, (x) => html`<row title=${x.name} subtitle=${x.label} icon="terminal" tone=${TONE[x.tone] || nothing}/>`)}

@@ -43,10 +43,10 @@ test('a record → its notches: Off first where it can be off, on/off as two, no
 });
 
 test('Default is named after the model\'s own', () => {
-  assert.equal(E.defaultLabel(deepseek), 'Default · High');
-  assert.equal(E.defaultLabel({ ...deepseek, default_level: 'none' }), 'Default · Off');
+  assert.equal(E.defaultLabel(deepseek), 'Default (High)');
+  assert.equal(E.defaultLabel({ ...deepseek, default_level: 'none' }), 'Default (Off)');
   assert.equal(E.defaultLabel({ supported_levels: ['low'] }), 'Default');
-  assert.equal(E.defaultLabel({ ...toggle, thinks_by_default: true }), 'Default · On');
+  assert.equal(E.defaultLabel({ ...toggle, thinks_by_default: true }), 'Default (On)');
 });
 
 test('what a level becomes: exact, the alias, the highest at or below, the lowest; none only where it can be off', () => {
@@ -91,7 +91,7 @@ const view = (config, cls = { id: 'internal' }, run = { id: 1 }) => ({ run, conf
 test('the chip: shown for a model that reasons, hidden otherwise; its label and the value the track marks', () => {
   let c = E.chip(view({ pick: 'house/deepseek-v4.1-flash' }), { catalog });
   assert.equal(c.shown, true);
-  assert.equal(c.label, 'Default · High');
+  assert.equal(c.label, 'Default (High)');
   assert.equal(c.value, 'default');
   c = E.chip(view({ pick: 'house/deepseek-v4.1-flash', effort: 'max' }), { catalog });
   assert.deepEqual([c.label, c.value, c.always], ['Max', 'max', false]);
@@ -100,8 +100,8 @@ test('the chip: shown for a model that reasons, hidden otherwise; its label and 
   assert.equal(E.chip(view({ pick: 'house/kimi-k3' }, { id: 'x' }, { id: 1, engine: 'harness' }), { catalog }).shown, false, 'a coding agent');
   // the model a turn uses: the pick, the class's, the tiers, the agent's default; an alias: its target's record
   assert.equal(E.chip(view({}), { catalog }).model, 'house/deepseek-v4.1-flash');
-  assert.equal(E.chip(view({}, { id: 'c', model: 'house/kimi-k3' }), { catalog }).def, 'Default · Max');
-  assert.equal(E.chip(view({ pick: 'xbin/default' }), { catalog }).def, 'Default · Max');
+  assert.equal(E.chip(view({}, { id: 'c', model: 'house/kimi-k3' }), { catalog }).def, 'Default (Max)');
+  assert.equal(E.chip(view({ pick: 'xbin/default' }), { catalog }).def, 'Default (Max)');
   // a model switch keeps the level: the chip says what it became
   c = E.chip(view({ pick: 'house/kimi-k3', effort: 'none' }), { catalog });
   assert.deepEqual([c.label, c.value, c.always], ['Low (always thinks)', 'low', true]);
@@ -111,7 +111,7 @@ test('the chip: shown for a model that reasons, hidden otherwise; its label and 
   // the class's, then the agent's default (the run's snapshot of it), then nothing
   assert.equal(E.chip(view({ pick: 'house/kimi-k3' }, { id: 'c', effort: 'high' }), { catalog }).label, 'High');
   assert.equal(E.chip(view({ pick: 'house/kimi-k3', reasoningEffort: 'low' }), { catalog }).label, 'Low');
-  assert.equal(E.chip(view({ pick: 'house/kimi-k3', reasoningEffort: 'low', effort: 'default' }), { catalog }).label, 'Default · Max');
+  assert.equal(E.chip(view({ pick: 'house/kimi-k3', reasoningEffort: 'low', effort: 'default' }), { catalog }).label, 'Default (Max)');
   // at home: the next new chat's pick, over the agent's default
   assert.equal(E.chip(null, { catalog, model: 'house/kimi-k3', effort: 'high' }).label, 'High');
   assert.equal(E.chip(null, { catalog: { ...catalog, defaultEffort: 'low' }, model: 'house/kimi-k3' }).label, 'Low');

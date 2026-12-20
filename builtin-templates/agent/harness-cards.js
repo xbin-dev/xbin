@@ -15,6 +15,7 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { ext, ctx } from './web-ext.js';
 import { harnessOf, planOf, usageBadge, countsWords } from './model/harness.js';
+import { facts } from './facts.js';
 
 const icon = (name) => (name ? html`<bx-icon name=${name}></bx-icon>` : nothing);
 // a plan entry's state, said by its square's title (the square's fill is the colour)
@@ -34,9 +35,9 @@ function topTpl(v) {
   const u = usageBadge(h.usage);
   const c = countsWords(h.counts);
   const p = planOf(h);
-  if (!u && !c && !p) return null;
-  return html`${u ? html`<span class="badge husage ${u.tone}" title=${u.title}>${u.text}</span>` : nothing}
-    ${c ? html`<span class="badge hcounts" title="what this conversation's coding agent did (across its restarts); each edit's patch is on its card">${c}</span>` : nothing}
+  if (!u && !c.length && !p) return null;
+  return html`${u ? html`<span class="badge husage ${u.tone}" title=${u.title}>${facts(u.parts)}</span>` : nothing}
+    ${c.length ? html`<span class="badge hcounts" title="what this conversation's coding agent did (across its restarts); each edit's patch is on its card">${facts(c)}</span>` : nothing}
     ${p ? planTpl(v.run.id, p) : nothing}`;
 }
 
@@ -46,7 +47,7 @@ function planTpl(id, p) {
   const next = p.entries.find((e) => e.status !== 'completed');
   const line = p.now ? `now: ${p.now}` : next ? `next: ${next.content}` : 'all done';
   return html`<div class="taskpin planpin ${open ? 'open' : ''}">
-    <button class="tasktoggle" @click=${toggle} title=${open ? 'fold the plan' : 'the coding agent\'s plan, as it keeps it'}>${icon('clipboard')}Plan · ${p.done}/${p.total}${icon(open ? 'caret-down' : 'caret-right')}</button>
+    <button class="tasktoggle" @click=${toggle} title=${open ? 'fold the plan' : 'the coding agent\'s plan, as it keeps it'}>${icon('clipboard')}${facts(['Plan', `${p.done}/${p.total}`])}${icon(open ? 'caret-down' : 'caret-right')}</button>
     ${open ? html`<ol class="planlist">${p.entries.map((e) => html`<li class="pe ${e.status || 'pending'}">
         <span class="pg" title=${PLAN_WORD[e.status] || PLAN_WORD.pending}></span><span class="pt">${e.content}</span>${e.priority === 'high' ? html`<span class="pp">high</span>` : nothing}</li>`)}</ol>`
       : html`<span class="taskline" title=${line}>${line}</span>`}

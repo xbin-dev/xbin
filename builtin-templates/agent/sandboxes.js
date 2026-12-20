@@ -17,6 +17,7 @@ import { html, render, nothing } from '/vendor/lit-all.min.js';
 import * as S from './model/sandboxes.js';
 import { termDock } from './terminals.js';
 import { ext } from './web-ext.js';
+import { facts } from './facts.js';
 
 const NEW = '+new';
 const MANAGE = '+manage';
@@ -77,7 +78,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
     if (pop.open && pop.ref !== b.ref) { pop.ref = b.ref; pop.cwd = b.cwd; }
     return html`<span class="sbxwrap"><span class="badge sbxbadge ${b.broken ? 'broken' : ''}" id="sbxbadge" role="button" tabindex="0"
         aria-expanded=${pop.open ? 'true' : 'false'} title=${b.title} @click=${() => toggle(b)}
-        @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(b); } }}><bx-icon name=${b.icon}></bx-icon>${b.label}${b.broken ? html`<bx-icon name="warning" label="broken"></bx-icon>` : nothing}</span>${pop.open ? popTpl(b) : nothing}</span>`;
+        @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(b); } }}><bx-icon name=${b.icon}></bx-icon>${facts(b.label)}${b.broken ? html`<bx-icon name="warning" label="broken"></bx-icon>` : nothing}</span>${pop.open ? popTpl(b) : nothing}</span>`;
   }
   function toggle(b) {
     pop.open = !pop.open;
@@ -201,9 +202,8 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
   }
 
   function rowTpl(r) {
-    const facts = [r.manager, r.image, r.size, r.egressLabel, `owner: ${r.owner}`, r.lastLabel && `active ${r.lastLabel}`,
-      r.bound ? `in ${r.bound} conversation${r.bound === 1 ? '' : 's'}` : '', r.sharedWith.length ? `shared with ${r.sharedWith.join(', ')}` : '']
-      .filter(Boolean).join(' · ');
+    const said = [r.manager, r.image, r.size, r.egressLabel, `owner: ${r.owner}`, r.lastLabel && `active ${r.lastLabel}`,
+      r.bound ? `in ${r.bound} conversation${r.bound === 1 ? '' : 's'}` : '', r.sharedWith.length ? `shared with ${r.sharedWith.join(', ')}` : ''];
     // the name and its badges on the left; the actions one group on the
     // right, wrapping within itself (under it on a phone); the facts below
     return html`<div class="sbxrow ${r.active ? 'on' : ''}" data-ref=${r.ref}>
@@ -215,7 +215,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
         ${r.actions.length ? html`<div class="acts">${r.actions.map((a) => html`<button class="btn btnsm ${a.danger ? 'rm' : 'ghost'}"
           data-act=${a.id} ?disabled=${!!dl.busy} @click=${() => act(r, a)}>${a.label}</button>`)}</div>` : nothing}
       </div>
-      <div class="l2 muted">${facts}</div>
+      <div class="l2 muted">${facts(said)}</div>
     </div>`;
   }
 

@@ -21,7 +21,7 @@ import { harnessOf, planOf, usageBadge } from '../model/harness.js';
 
 // options: a picker's rows — one that isn't available says so (it can't be disabled).
 const options = (rows) => rows.map((r) => ({ value: r.value, icon: r.disabled ? 'lock' : r.icon,
-  label: `${r.value === AGENT ? r.name : `${r.mono} · ${r.name}`}${r.disabled ? ' — unavailable' : ''}` }));
+  label: `${r.value === AGENT ? r.name : `${r.name} (${r.mono})`}${r.disabled ? ' — unavailable' : ''}` }));
 
 // homeSetupTpl: at home, who answers the next new chat — a picker at the top
 // of the page, not in its toolbar: a phone's home bar already holds the
@@ -64,7 +64,7 @@ ext.register({
     const t = HS.topChip(v);
     if (!t) return null;
     const h = harnessOf(v), p = planOf(h), u = usageBadge(h.usage);
-    return [`${t.mono} ${t.state === 'login' ? 'sign-in' : t.word}`, t.shared ? 'shared' : '', p ? `plan ${p.done}/${p.total}` : '', u ? u.head : ''].filter(Boolean).join(' · ');
+    return [`${t.mono} ${t.state === 'login' ? 'sign-in' : t.word}`, t.shared ? 'shared' : '', p ? `plan ${p.done}/${p.total}` : '', u ? u.head : ''].filter(Boolean).join(', ');
   },
   // composer: at home, who answers (and where) in its placeholder
   composer: (v) => {

@@ -65,7 +65,7 @@ export function agentPicker(cat, pick, o = {}) {
       const cls = x.available ? resolveClass(x, o.classId || '') : '';
       return { value: x.id, name: nameOf(x), mono: monogram(x.id), icon: HARNESSES[x.id]?.icon || 'terminal', on: !!h && h.id === x.id,
         disabled: !x.available, why: whyNot(x), signedIn: seenOn(x),
-        detail: x.available ? [cls ? `in ${clsLabel(o.classes, cls)}` : '', seenOn(x)].filter(Boolean).join(' · ') : whyNot(x) };
+        detail: x.available ? [cls ? `in ${clsLabel(o.classes, cls)}` : '', seenOn(x)].filter(Boolean).join(', ') : whyNot(x) };
     }),
   ];
   const any = hs.some((x) => x.available);
@@ -112,7 +112,7 @@ export function sandboxOptions(h, list, cls = null) {
   return usable(list).map((s) => {
     const f = fitsIn(h, s, cls);
     const st = SBX_STATES[s.state] || s.state || '';
-    return { value: s.ref, name: sbxName(s), label: `${sbxName(s)}${st ? ' · ' + st : ''}${f.signedIn ? ' · signed in' : ''}`,
+    return { value: s.ref, name: sbxName(s), label: `${sbxName(s)}${st || f.signedIn ? ` (${[st, f.signedIn ? 'signed in' : ''].filter(Boolean).join(', ')})` : ''}`,
       state: s.state || '', disabled: !f.ok, why: f.why, signedIn: f.signedIn };
   }).sort((a, b) => rank(a) - rank(b));
 }
@@ -201,7 +201,8 @@ export function kindOf(r) {
 }
 
 // topChip: the open conversation's coding agent for its top bar —
-// {mono, name, state, word, tone, label, title, shared} — else null. shared says
+// {mono, name, state, word, tone, label ([name, word]: a view draws each its own
+// element), title, shared} — else null. shared says
 // who can read what it does (§2.2 Privacy: its sandbox's co-users). In a
 // person's partition its title also says that it stays in their own space
 // (it has no Share there: model/rules.js topBar).
@@ -213,7 +214,7 @@ export function topChip(v) {
   const sb = h.sandbox || {};
   const where = sb.name || (sb.ref ? splitRef(sb.ref).id : '');
   const shared = sb.shared ? `${where} is shared — the people who may use it can read what ${name} does here` : '';
-  return { mono: monogram(h.provider), name, state: st.state, word: st.word, tone: st.tone, label: `${name} · ${st.word}`,
+  return { mono: monogram(h.provider), name, state: st.state, word: st.word, tone: st.tone, label: [name, st.word],
     title: [`${name} answers this conversation${where ? ` in ${where}${sb.cwd ? ' at ' + sb.cwd : ''}` : ''} — fixed for its life`,
       st.title, shared, keepsHome(v && v.run) && publishes(v.run.id) ? KEEPS_HOME : ''].filter(Boolean).join('\n'), shared };
 }

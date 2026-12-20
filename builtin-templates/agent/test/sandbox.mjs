@@ -131,7 +131,7 @@ await page.selectOption('#ssel', '+manage');
 await page.waitForFunction(() => document.querySelector('#sbxdlg[open] .sbxrow') && !document.querySelector('#sbxdlg .sbxrow[data-ref$="|old-box"]'));
 await page.click('#sbx-close');
 const stale = await page.$eval('#ssel', (el) => ({ value: el.value, text: el.selectedOptions[0].textContent.trim(), why: el.selectedOptions[0].title, title: el.title }));
-ok('a pick the list no longer has says why in the picker', stale.value === `${MGR}|old-box` && stale.text.endsWith('old-box · unavailable')
+ok('a pick the list no longer has says why in the picker', stale.value === `${MGR}|old-box` && stale.text.endsWith('old-box (unavailable)')
   && /^gone/.test(stale.why) && stale.title.includes('old-box: gone'), JSON.stringify(stale));
 await page.fill('#msg', 'a long first message');
 await page.click('#send');
@@ -149,7 +149,8 @@ ok('a new chat is asked with the picked sandbox', ask.sandbox && ask.sandbox.ref
 // --- a conversation: the badge, the popover ------------------------------------------------
 await page.goto(`${ORIGIN}/#c=1`);
 await page.waitForSelector('#sbxbadge');
-ok('the badge: the box glyph, then name · cwd', (await page.textContent('#sbxbadge')).trim() === 'api · /work', await page.textContent('#sbxbadge'));
+const badgeFacts = () => page.$$eval('#sbxbadge .fact', (els) => els.map((e) => e.textContent)).then((x) => JSON.stringify(x));
+ok('the badge: the box glyph, then name and cwd, each its own element', !!(await page.$('#sbxbadge > bx-icon:first-child')) && (await badgeFacts()) === JSON.stringify(['api', '/work']), await badgeFacts());
 ok('the picker shows its sandbox', (await page.$eval('#ssel', (el) => el.value)) === `${MGR}|api`);
 const here = await page.$$eval('#ssel optgroup', (els) => els.map((e) => e.label));
 ok('…with This conversation first', here[0] === 'This conversation', here.join('|'));
@@ -167,7 +168,8 @@ await page.evaluate(() => {
 await page.click('#ports-load');
 await page.waitForSelector('#sbx-ports .prow');
 const prows = await page.$$eval('#sbx-ports .prow', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-ok('Ports lists the live previews, each probed now', prows.length === 2 && prows[0].includes('api:8000/') && prows[0].includes('HTTP 200 · text/html')
+ok('Ports lists the live previews, each probed now', prows.length === 2 && prows[0].includes('api:8000/') && prows[0].includes('HTTP 200 text/html 12 ms')
+  && JSON.stringify(await page.$$eval('#sbx-ports .prow[data-port="8000"] .pres .fact', (els) => els.map((e) => e.textContent))) === JSON.stringify(['HTTP 200', 'text/html', '12 ms'])
   && prows[1].includes('api:5173/app/') && prows[1].includes('its server isn\'t running'), prows.join(' | '));
 await page.fill('#ports-port', '9000');
 await page.fill('#ports-path', '/x');
@@ -199,7 +201,7 @@ const att = await page.$$eval('#sbxpop .sbxatt', (els) => els.map((e) => (e.quer
 ok('the popover lists the attached ones', att.length === 2 && att.some((t) => t.startsWith('* web')) && att.some((t) => t.startsWith('- api')), att.join(' | '));
 await page.fill('#sbx-cwd', '/work/web');
 await page.click('#sbx-cwd-set');
-await page.waitForFunction(() => document.getElementById('sbxbadge').textContent.includes('web · /work/web'));
+await page.waitForFunction(() => [...document.querySelectorAll('#sbxbadge .fact')].map((e) => e.textContent).join('|') === 'web|/work/web');
 await page.click(`#sbxpop .sbxatt[data-ref="${MGR}|api"]`);
 await page.waitForFunction(() => document.getElementById('sbxbadge').textContent.includes('api'));
 ok('switching makes it active again', (await lastBody('PATCH', /\/runs\/1$/)).sandbox.ref === `${MGR}|api`);
@@ -217,7 +219,7 @@ await page.selectOption('#ssel', `${MGR}|web`);
 await page.waitForFunction(() => document.getElementById('sbxbadge').textContent.includes('web'));
 ok('a re-pick sends its stored cwd', JSON.stringify(await lastBody('PATCH', /\/runs\/1$/)) === JSON.stringify({ sandbox: { ref: `${MGR}|web`, cwd: '/work/web' } }),
   JSON.stringify(await lastBody('PATCH', /\/runs\/1$/)));
-ok('…the badge says it', (await page.textContent('#sbxbadge')).trim() === 'web · /work/web', await page.textContent('#sbxbadge'));
+ok('…the badge says it', (await badgeFacts()) === JSON.stringify(['web', '/work/web']), await badgeFacts());
 await page.click('#sbxbadge');
 await page.waitForSelector('#sbxpop .sbxatt');
 await page.click(`#sbxpop .sbxatt[data-ref="${MGR}|api"]`);
@@ -232,7 +234,7 @@ await page.waitForFunction(() => window.__streams() > 0);
 await page.evaluate((b) => window.__push({ type: 'run', run: 1, root: 1, data: { id: 1, status: 'idle', sandbox: b, attached: 1 } }),
   { ref: `${MGR}|web`, name: 'web', cwd: '/srv/web', egress: 'none', manager: 'Coding sandboxes' });
 await page.waitForSelector('#sbxbadge');
-ok('a run event with {sandbox} updates the badge', (await page.textContent('#sbxbadge')).includes('web · /srv/web'));
+ok('a run event with {sandbox} updates the badge', (await badgeFacts()) === JSON.stringify(['web', '/srv/web']), await badgeFacts());
 // one the agent just made (sandbox_create): the list read before lacks it —
 // it is read again, not called gone (harness: a ⚠ on the new one)
 const fresh0 = (await calls('GET', /\/sandboxes\?fresh=1$/)).length;
@@ -254,7 +256,7 @@ await page.evaluate((c) => {
   window.__views[1].config = c;
   window.__push({ type: 'run', run: 1, root: 1, data: { id: 1, status: 'idle', sandbox: c.sandbox, attached: (c.attached || []).length } });
 }, cfg1);
-await page.waitForFunction(() => (document.getElementById('sbxbadge') || {}).textContent?.includes('web · /srv/web'));
+await page.waitForFunction(() => [...document.querySelectorAll('#sbxbadge .fact')].map((e) => e.textContent).join('|') === 'web|/srv/web');
 
 // --- the tool cards -----------------------------------------------------------------------
 const cards = await page.$$eval('.tcard[data-fam="box"] summary', (els) => els.map((e) => ({
@@ -262,10 +264,10 @@ const cards = await page.$$eval('.tcard[data-fam="box"] summary', (els) => els.m
   oc: e.querySelector('.bxc-oc') ? e.querySelector('.bxc-oc').textContent : '', tone: e.querySelector('.bxc-oc') ? e.querySelector('.bxc-oc').className : '' })));
 ok('four sandbox cards, the sandbox family', cards.length === 4, JSON.stringify(cards));
 ok('bash: the summary, the command under it', cards[0].hl === 'Run the tests$ go test ./...', cards[0].hl);
-ok('…and the footer: exit 1 · 14s · job 3, marked bad', cards[0].oc === 'exit 1 · 14s · job 3' && /\bbad\b/.test(cards[0].tone), JSON.stringify(cards[0]));
+ok('…and the footer: exit 1, 14s, job 3, marked bad', cards[0].oc === 'exit 1, 14s, job 3' && /\bbad\b/.test(cards[0].tone), JSON.stringify(cards[0]));
 ok('grep: pattern and count', cards[1].hl === 'Search /TODO/ under src' && cards[1].oc === '2 matches', JSON.stringify(cards[1]));
 ok('edit: old → new', cards[2].hl === 'Edit /work/api/main.go: return nil → return err' && cards[2].oc === '1 replacement', JSON.stringify(cards[2]));
-ok('a command that went on as a job', cards[3].hl === '$ make serve &' && cards[3].oc === 'still running · 2m00s · job 4' && /\brun\b/.test(cards[3].tone), JSON.stringify(cards[3]));
+ok('a command that went on as a job', cards[3].hl === '$ make serve &' && cards[3].oc === 'still running, 2m00s, job 4' && /\brun\b/.test(cards[3].tone), JSON.stringify(cards[3]));
 
 // --- the Sandboxes dialog: lifecycle, sharing, delete, create --------------------------------
 await page.selectOption('#ssel', '+manage');
@@ -364,7 +366,7 @@ const made = await lastBody('POST', /\/sandboxes$/);
 ok('Create: POST /sandboxes for this conversation', made.name === 'fresh' && made.conversation === 1 && made.egress === 'internet'
   && made.cwd === '/work/fresh' && made.image === 'base' && made.size === 'small' && !!made.clientId, JSON.stringify(made));
 await page.waitForFunction(() => (document.getElementById('sbxbadge') || {}).textContent?.includes('fresh'));
-ok('…bound there: the badge says it', (await page.textContent('#sbxbadge')).includes('fresh · /work/fresh'));
+ok('…bound there: the badge says it', (await badgeFacts()) === JSON.stringify(['fresh', '/work/fresh']), await badgeFacts());
 ok('…its row comes last (new rows append)', (await order()) === 'web,vault,pending,team-box,sb-fresh', await order());
 await page.click('#sbx-close');
 ok('the dialog closes', !(await page.$('#sbxdlg[open]')));

@@ -128,8 +128,8 @@ function sectionsTpl(v, root) {
 
 function watchTpl(app, root, view, w) {
   const sub = [w.pr ? `PR #${w.pr}` : '', w.state === 'gone' ? 'branch gone' : w.state,
-    w.source === 'task' ? 'the task\'s branch' : w.source === 'pushed' ? 'pushed here' : 'watched by hand', w.since ? 'since ' + when(w.since) : ''].filter(Boolean).join(' · ');
-  return html`<section title=${`CI · ${w.title}`} badge=${w.state} footer=${w.error || (w.refusal === 'signin' ? 'Sign in to the provider (Projects → the project\'s settings) to see this CI.' : '')}>
+    w.source === 'task' ? 'the task\'s branch' : w.source === 'pushed' ? 'pushed here' : 'watched by hand', w.since ? 'since ' + when(w.since) : ''].filter(Boolean).join(', ');
+  return html`<section title=${`CI: ${w.title}`} badge=${w.state} footer=${w.error || (w.refusal === 'signin' ? 'Sign in to the provider (Projects → the project\'s settings) to see this CI.' : '')}>
     <row title=${w.title} subtitle=${sub} icon="branch" tone=${TONE[w.tone] || nothing} mono="title">
       <actions>
         ${isHttps(w.urls.branch) ? html`<button icon="external" @tap=${() => open(w.urls.branch)}>Open the branch</button>` : nothing}
@@ -137,7 +137,7 @@ function watchTpl(app, root, view, w) {
         ${w.source !== 'task' ? html`<button icon="xmark" role="destructive" @tap=${guard(() => app.ci.unwatch(root, w.watch))}>Stop watching</button>` : nothing}
       </actions>
     </row>
-    ${w.runs.map((r) => html`<row title=${r.name} subtitle=${[r.event, r.attempt > 1 ? `attempt ${r.attempt}` : '', r.state, elapsed(r.elapsedMs)].filter(Boolean).join(' · ')}
+    ${w.runs.map((r) => html`<row title=${r.name} subtitle=${[r.event, r.attempt > 1 ? `attempt ${r.attempt}` : '', r.state].filter(Boolean).join(', ') + (elapsed(r.elapsedMs) ? ` (${elapsed(r.elapsedMs)})` : '')}
         icon=${icon(r.tone)} tone=${TONE[r.tone] || nothing}>
         <actions>
           ${isHttps(r.url) ? html`<button icon="external" @tap=${() => open(r.url)}>Open the run</button>` : nothing}
@@ -145,7 +145,7 @@ function watchTpl(app, root, view, w) {
             @tap=${guard(() => app.ci.rerun(root, { watch: w.watch, runId: r.id, failedOnly: true }))}>Re-run failed</button>` : nothing}
         </actions>
       </row>
-      ${r.jobs.map((j) => html`<row title=${j.name} subtitle=${[j.progress.current || (j.status === 'completed' ? j.conclusion : j.status), elapsed(j.elapsedMs)].filter(Boolean).join(' · ')}
+      ${r.jobs.map((j) => html`<row title=${j.name} subtitle=${`${j.progress.current || (j.status === 'completed' ? j.conclusion : j.status)}${elapsed(j.elapsedMs) ? ` (${elapsed(j.elapsedMs)})` : ''}`}
           detail=${j.progress.total ? `${j.progress.done}/${j.progress.total}` : nothing} icon=${icon(j.tone)} tone=${TONE[j.tone] || nothing} nav
           @tap=${() => push({ kind: 'ci-job', root, watch: w.watch, job: j.id })}>
         ${j.progress.total ? html`<progress value=${j.progress.pct / 100}/>` : nothing}
@@ -200,7 +200,7 @@ function jobScreen(s) {
   const live = (s.log && s.log.url) || (j && j.url) || '';
   const q = String(s.q || '').trim().toLowerCase();
   const lines = s.log && q ? s.log.text.split('\n').map((l, i) => [i, l]).filter(([, l]) => l.toLowerCase().includes(q)) : [];
-  return html`<screen title=${j ? j.name : 'Job'} subtitle=${x ? `${x.r.name} · ${x.w.title}` : ''} style="list" search=${s.q || ''}
+  return html`<screen title=${j ? j.name : 'Job'} subtitle=${x ? `${x.r.name} — ${x.w.title}` : ''} style="list" search=${s.q || ''}
       @search=${(e) => { s.q = e.value; ctx.paint(); }}>
     <toolbar>
       ${isHttps(live) ? html`<button icon="external" @tap=${() => open(live)}>Open live log</button>` : nothing}

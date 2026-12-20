@@ -120,7 +120,8 @@ const span = (secs) => {
  *   run  childRun(b, …)
  *   now  ms since the epoch (the elapsed time)
  * → {id, parent, provider, mono, name, title, task, where, state: {key, word,
- *    tone}, status, counts, cost, elapsed, meta (the three joined), plan
+ *    tone}, status, counts ([] or its parts), cost, elapsed, meta (those as
+ *    parts, a view draws each its own element), plan
  *    (planOf), park (pendingOf: kind approval | question | login, park,
  *    title, harness — the full card data when the summary carries
  *    pendingState), answer, live, can: {stop, cancel, message}}
@@ -153,7 +154,7 @@ export function childCard(b, run, now = Date.now()) {
     whereIcon: sname ? GLYPH : '', // drawn before where (the web's card)
     state: { key, ...CARD[key] },
     status: statusLine(key, run, park, name, answer),
-    counts, cost, elapsed, meta: [counts, cost, elapsed].filter(Boolean).join(' · '),
+    counts, cost, elapsed, meta: [...counts, cost, elapsed].filter(Boolean),
     plan: planOf(h), park, answer, live,
     // Stop: its turn, or the ask it parked on (a sign-in waits for no turn);
     // no message to one in the shared space, which never runs again
@@ -210,7 +211,7 @@ export function kidsWords(r) {
   const k = r && r.kids;
   if (!k || !(k.harness > 0)) return null;
   const n = k.harness;
-  const w = k.waiting > 0 ? ` · ${k.waiting === 1 ? 'one run' : k.waiting + ' runs'} below ${k.waiting === 1 ? 'waits' : 'wait'} for you` : '';
+  const w = k.waiting > 0 ? ` — ${k.waiting === 1 ? 'one run' : k.waiting + ' runs'} below ${k.waiting === 1 ? 'waits' : 'wait'} for you` : '';
   return { text: `${n}`, icon: 'agent', label: `${n} coding agent${n === 1 ? '' : 's'}`, title: `${n} coding agent${n === 1 ? '' : 's'} at work in this conversation${w}` };
 }
 

@@ -96,24 +96,26 @@ export function jobProgress(job) {
 }
 
 /** chipWords(summary, now, failed?): the top bar's chip — "CI running 3/5
- * jobs · 2:14", "CI passed", "CI failed: test (ubuntu)", "CI —" — {text,
- * tone, title}, the views drawing the tone's glyph (ICON) before it; null
- * with no summary. failed: the first failing job's name, when known. */
+ * jobs" and "2:14", "CI passed", "CI failed: test (ubuntu)", "CI —" —
+ * {parts (a web view draws each its own element), text (the parts in one
+ * line, for a view that draws text), tone, title}, the views drawing the
+ * tone's glyph (ICON) before it; null with no summary. failed: the first
+ * failing job's name, when known. */
 export function chipWords(summary, now = Date.now(), failed = '') {
   if (!summary) return null;
   const j = summary.jobs || {};
   switch (summary.state) {
     case 'pending': {
       const t = summary.startedAt ? elapsed(now - summary.startedAt) : '';
-      const text = `CI running ${j.done || 0}/${j.total || 0} jobs${t ? ' · ' + t : ''}`;
-      return { text, tone: 'run', title: summary.current ? `running: ${summary.current}` : 'CI is running — open it' };
+      const parts = [`CI running ${j.done || 0}/${j.total || 0} jobs`, t].filter(Boolean);
+      return { parts, text: parts.join(', '), tone: 'run', title: summary.current ? `running: ${summary.current}` : 'CI is running — open it' };
     }
     case 'success':
-      return { text: 'CI passed', tone: 'ok', title: `CI passed${j.total ? ` (${j.total} job${j.total === 1 ? '' : 's'})` : ''} — open it` };
+      return { parts: ['CI passed'], text: 'CI passed', tone: 'ok', title: `CI passed${j.total ? ` (${j.total} job${j.total === 1 ? '' : 's'})` : ''} — open it` };
     case 'failure':
-      return { text: failed ? `CI failed: ${failed}` : 'CI failed', tone: 'bad', title: `CI failed${j.failed ? `: ${j.failed} of ${j.total}` : ''} — open it` };
+      return { parts: [failed ? `CI failed: ${failed}` : 'CI failed'], text: failed ? `CI failed: ${failed}` : 'CI failed', tone: 'bad', title: `CI failed${j.failed ? `: ${j.failed} of ${j.total}` : ''} — open it` };
   }
-  return { text: 'CI —', tone: 'idle', title: 'nothing reported yet — open CI' };
+  return { parts: ['CI —'], text: 'CI —', tone: 'idle', title: 'nothing reported yet — open CI' };
 }
 
 // the snapshot's job and step that failed first: {job, step, name}
@@ -159,7 +161,7 @@ export function watchRows(view, now = Date.now()) {
         jobs: (r.jobs || []).map((j) => jobRow(j, checks, now)) };
     });
     return {
-      watch: w.id, source: w.source, run: w.run, title: `${w.repo} · ${w.ref}`, repo: w.repo, ref: w.ref, pr: w.pr || 0, sha: w.sha || '',
+      watch: w.id, source: w.source, run: w.run, title: `${w.repo} (${w.ref})`, repo: w.repo, ref: w.ref, pr: w.pr || 0, sha: w.sha || '',
       state: w.state, tone: toneOf(w.state), urls: w.urls || {}, since: w.since || 0, error: w.error || '', refusal: w.refusal || '',
       scm: w.scm, outcome: w.outcome || '', runs,
       checks: checks.filter((k) => !(k.job && jobIds.has(k.job))).map((k) => ({ id: k.id, name: k.name, app: k.app || '', status: k.status,
