@@ -1191,10 +1191,14 @@ message or thought run, a tool call and its updates (and a subagent's
 calls and text under it), a request and its answer, a turn's plan, or a
 turn's end and its `files.changed` — nor after anything that may still
 change (the running turn's unfinished calls and unanswered requests, the
-text being written, a snapshot not yet reported). So folding the pages
-one by one gives the blocks the whole log gives; a card longer than
-`limit` makes its page longer. `{events, hasOlder, nextBefore, truncated,
-truncatedBy?, next, last, state}`: `hasOlder` events before the page can be
+text being written, a snapshot not yet reported — one that may report: an
+edit, delete, move, read or search call's snapshot sends no `files.changed`,
+so it holds no cut). So folding the pages one by one gives the blocks the
+whole log gives; a card longer than `limit` makes its page longer, and so
+does a snapshot still to be reported: until it is, the page starts at or
+before its call (a sandboxed xbind takes tens of milliseconds a snapshot:
+after a burst of such calls, seconds). `{events, hasOlder, nextBefore,
+truncated, truncatedBy?, next, last, state}`: `hasOlder` events before the page can be
 read (the ring holds them, or the session's kept log — below), `nextBefore`
 its first seq (0 when none), `truncated` the oldest page, and events before
 it are not there — `truncatedBy` says why: `ring` (the ring's limit, and

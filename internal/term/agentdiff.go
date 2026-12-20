@@ -69,10 +69,18 @@ type diffJob struct {
 	done chan struct{} // sync: closed when the jobs before it ran
 }
 
-// key names a tool's or a turn's job in snapper.pending.
+// key names a tool's or a turn's job in snapper.pending: a job that may
+// log a files.changed. A tool job that reports nothing (emit false: an
+// edit tool reports its own diff, a read or a search changes nothing worth
+// a card) has none — its snapshot only advances the tree, and a page must
+// not wait for an event that never comes (no cut after its call while it
+// is queued: a page of hundreds of events past its limit).
 func (j diffJob) key() string {
 	switch j.what {
 	case "tool":
+		if !j.emit {
+			return ""
+		}
 		return "tool:" + j.id
 	case "turn":
 		return "turn:" + strconv.FormatInt(j.turn, 10)
@@ -92,7 +100,7 @@ type snapper struct {
 	closed    bool
 	off       bool                 // a snapshot failed: no more diffs this session
 	ranges    map[string]diffRange // "tool:<id>" | "turn:<n>" → its trees, for the full patch (agentdiff_full.go); under mu
-	pending   map[string]int       // "tool:<id>" | "turn:<n>" → its snapshots not yet reported (a page never cuts across one); under mu
+	pending   map[string]int       // "tool:<id>" | "turn:<n>" → its snapshots that may report, not yet run (a page never cuts across one; diffJob.key); under mu
 	expecting string               // expect's mark for the event being logged (pump goroutine only)
 	rorder    []string             // ranges' keys, oldest first (the bound)
 	kinds     map[string]string    // tool id → kind (pump goroutine only)
@@ -261,10 +269,6 @@ func (s *snapper) observe(e agent.Event) {
 			return
 		}
 		s.settled[j.id] = true
-		k := s.kinds[j.id]
-		// edit/delete/move calls carry their own diff; a read or a search
-		// changes nothing worth a card (still snapshotted: the tree advances)
-		j.emit = k != "edit" && k != "delete" && k != "move" && k != "read" && k != "search"
 	case agent.EvTurnEnd:
 		s.kinds, s.settled = map[string]string{}, map[string]bool{} // ids may be reused next turn
 	}
@@ -278,7 +282,10 @@ func (s *snapper) observe(e agent.Event) {
 }
 
 // jobFor is the snapshot an event asks for: a tool call's terminal status
-// (once per call), a turn's end; the zero job for anything else.
+// (once per call), a turn's end; the zero job for anything else. A tool
+// job's emit is decided here, so expect (before the event is logged) and
+// observe (after) agree on whether it may report — on the call's kind as
+// of this event: its own, else the latest its earlier events named.
 func (s *snapper) jobFor(e agent.Event) diffJob {
 	switch e.Type {
 	case agent.EvToolCall, agent.EvToolUpdate:
@@ -289,7 +296,14 @@ func (s *snapper) jobFor(e agent.Event) diffJob {
 		switch d.Status {
 		case "completed", "failed", "cancelled":
 			if !s.settled[d.ID] {
-				return diffJob{what: "tool", id: d.ID}
+				k := d.Kind
+				if k == "" {
+					k = s.kinds[d.ID]
+				}
+				// edit/delete/move calls carry their own diff; a read or a search
+				// changes nothing worth a card (still snapshotted: the tree advances)
+				emit := k != "edit" && k != "delete" && k != "move" && k != "read" && k != "search"
+				return diffJob{what: "tool", id: d.ID, emit: emit}
 			}
 		}
 	case agent.EvTurnEnd:
