@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- agents: a page of a session's log (`GET …/events?limit=`, `?before=`)
+  no longer waits for the snapshot of an edit, delete, move, read or search
+  call: that snapshot reports no `files.changed` (an edit reports its own
+  diff), so it holds no cut. On a sandboxed xbind a burst of such calls
+  queues their snapshots for seconds, and a tail page of 30 asked meanwhile
+  came back with hundreds of events (909 right after a 300-call turn); it is
+  its limit now. A call whose snapshot may report, and the turn's, still
+  holds the cut until it is reported ([protocol/agents.md](/docs/protocol/agents.md)
+  §Pages) (after v0.3.101).
 - shell: the tile window has a **Runtime** tool (the `gauge` glyph, above
   Logs): a tab with the tile's use over time (CPU, memory, requests in the
   unit nearest 10 on average, their duration, I/O, network, processes; 1h,

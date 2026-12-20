@@ -165,3 +165,69 @@ func TestSnapperPendingMarks(t *testing.T) {
 		t.Fatal("no snapper: nothing open")
 	}
 }
+
+// A snapshot that reports nothing holds no cut: an edit call's (it reports
+// its own diff), a read's, a search's. The scripted agent's `long 300` (a
+// message and an edit call a unit) on a sandboxed xbind queued 121 such
+// snapshots, run at about 60 ms each: the tail page asked for 30 events
+// got 909 right after the turn, 608 six seconds on, 29 once the queue was
+// through — every call queued was held open for a files.changed that
+// never comes. Here the snapshotter's worker never runs, so every job the
+// burst asks for is still queued when the page is cut (the app's order:
+// it asked 6 s after the turn end, before the queue was through).
+func TestSnapperSilentSnapshotsHoldNoCut(t *testing.T) {
+	s := &snapper{pending: map[string]int{}, kinds: map[string]string{}, settled: map[string]bool{}, jobs: make(chan diffJob, 512)}
+	var evs []agent.Event
+	log := func(typ string, d map[string]any) uint64 {
+		e := agent.New(typ, d)
+		e.Seq = uint64(len(evs) + 1)
+		s.expect(e) // the pump's order (runAgent): marked, logged, observed
+		evs = append(evs, e)
+		s.observe(e)
+		return e.Seq
+	}
+	unit := map[int]uint64{} // a unit's first event
+	var shell uint64         // the one call whose snapshot reports: its tool.call
+	for i := 1; i <= 60; i++ {
+		if i%10 == 1 {
+			unit[i] = log(agent.EvThoughtDelta, map[string]any{"text": fmt.Sprintf("Planning unit %d", i)})
+		}
+		seq := log(agent.EvMessageDelta, map[string]any{"messageId": fmt.Sprintf("long-%d", i), "text": fmt.Sprintf("### Unit %d\n", i)})
+		if unit[i] == 0 {
+			unit[i] = seq
+		}
+		kind := map[int]string{7: "read", 8: "search", 9: "delete", 11: "move", 50: "execute"}[i]
+		if kind == "" {
+			kind = "edit"
+		}
+		id := fmt.Sprintf("long%d", i)
+		call := log(agent.EvToolCall, map[string]any{"id": id, "title": "Edit file.go", "kind": kind, "status": "in_progress"})
+		if kind == "execute" {
+			shell = call
+		}
+		log(agent.EvToolUpdate, map[string]any{"id": id, "status": "completed"})
+	}
+	log(agent.EvMessageDelta, map[string]any{"messageId": "done", "text": "done: 60 units"})
+	log(agent.EvTurnEnd, map[string]any{"turn": 1, "stopReason": "end_turn"})
+
+	o := s.Open()
+	if len(o.Tools) != 1 || !o.Tools["long50"] || !o.Turns[1] {
+		t.Fatalf("open: only the snapshots that may report (the shell call's, the turn's), not %d calls; the tail page of 30 is %d events",
+			len(o.Tools), len(agent.PageOf(evs, nil, 0, 30, o).Events))
+	}
+	// the shell call's snapshot is still to come: the page holds its card
+	p := agent.PageOf(evs, nil, 0, 30, o)
+	if len(p.Events) == 0 || p.Events[0].Seq > shell || p.Events[0].Seq < unit[48] {
+		t.Fatalf("tail page with the shell call's snapshot queued: %d events from seq %d; want from its call (seq %d) or just before",
+			len(p.Events), p.Events[0].Seq, shell)
+	}
+	// that one reported (the worker reached it), the edit calls' still queued: the page is its limit
+	s.settle("tool:long50")
+	p = agent.PageOf(evs, nil, 0, 30, s.Open())
+	if n := len(p.Events); n == 0 || n > 30 || !p.HasOlder || p.NextBefore != p.Events[0].Seq {
+		t.Fatalf("tail page of 30 with %d silent snapshots queued: %d events from seq %d (of %d)", len(s.jobs), n, p.Events[0].Seq, len(evs))
+	}
+	if len(s.jobs) < 59 {
+		t.Fatalf("the burst's jobs are queued (the tree still advances on each): %d", len(s.jobs))
+	}
+}
