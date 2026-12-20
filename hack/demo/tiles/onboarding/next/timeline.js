@@ -47,7 +47,7 @@ export function timeline(cs, now = Date.now()) {
           <div class="stem" style="left:${x}%; height:${8 + row * 18}px"></div>
           <div class="mark ${late ? 'late' : ''}" style="left:${x}%"></div>
           <div class="tag ${late ? 'late' : ''} ${x > 70 ? 'end' : ''}" style="left:${x}%; bottom:${34 + row * 18}px">
-            <b>${firstWords(c.name)}</b> <span>${day(c.goLive)}${late ? ' · late step' : ''}</span></div>`;
+            <b>${firstWords(c.name)}</b> <span>${day(c.goLive)}${late ? ', late step' : ''}</span></div>`;
       })}
       <div class="tick now" style="left:0">today</div>
       ${months.map((m) => html`<div class="tick" style="left:${at(m)}%">${new Date(m).toLocaleDateString('en-US', { month: 'short' })}</div>`)}

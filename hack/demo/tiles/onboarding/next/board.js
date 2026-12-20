@@ -45,7 +45,8 @@ class OnboardingBoard extends LitElement {
     return html`<div class="wrap">
       <header>
         <h1>Onboarding</h1>
-        <span class="sub">${this._cs.length} customers in flight${next ? html` · next go-live: ${next.name}, ${until(next.goLive)}` : nothing}</span>
+        <span class="sub">${this._cs.length} customers in flight</span>
+        ${next ? html`<span class="sub">next go-live: ${next.name}, ${until(next.goLive)}</span>` : nothing}
       </header>
       ${timeline(this._cs)}
       <div class="grid">${this._cs.map((c) => this._card(c))}</div>
@@ -65,13 +66,13 @@ class OnboardingBoard extends LitElement {
         <span class="av" title=${c.csmName}>${initials(c.csmName)}</span>
       </div>
       <div class="facts">
-        ${a ? html`<span class="chip">${a.status === 'customer' ? a.plan : 'Prospect'}</span><span class="chip">${a.vans} vans · ${a.depots} depot${a.depots > 1 ? 's' : ''}</span>` : nothing}
+        ${a ? html`<span class="chip">${a.status === 'customer' ? a.plan : 'Prospect'}</span><span class="chip">${a.vans} vans</span><span class="chip">${a.depots} depot${a.depots > 1 ? 's' : ''}</span>` : nothing}
         ${h ? html`<span class="chip ${h[0]}"><bx-icon name=${h[1]}></bx-icon>${h[2]}</span>` : nothing}
         <span class="chip">go-live ${day(c.goLive)}</span>
       </div>
       <div class="bar"><i style="width:${Math.round(100 * done / c.steps.length)}%"></i></div>
       <div class="prog"><span><b>${done}</b> of ${c.steps.length} steps</span><span>go-live ${until(c.goLive)}</span></div>
-      ${nx ? html`<div class="next ${late ? 'late' : ''}">${late ? html`<bx-icon name="error"></bx-icon> ` : nothing}Next: <b>${nx.title}</b> <span>· ${late ? `late, was due ${day(nx.due)}` : `due ${day(nx.due)}`}</span></div>` : html`<div class="next">Ready for go-live</div>`}
+      ${nx ? html`<div class="next ${late ? 'late' : ''}">${late ? html`<bx-icon name="error"></bx-icon> ` : nothing}Next: <b>${nx.title}</b><span>, ${late ? `late, was due ${day(nx.due)}` : `due ${day(nx.due)}`}</span></div>` : html`<div class="next">Ready for go-live</div>`}
       ${this._open[c.id] ? checklist(c, {
         open: !!this._shown[c.id],
         onToggle: (cc, s, on) => this._toggle(cc, s, on),

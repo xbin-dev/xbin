@@ -82,7 +82,7 @@ class MyExpenses extends LitElement {
     const drafts = d.items.filter((x) => x.status === 'draft');
     return html`<div class="wrap">
       <header>
-        <div><h1>My expenses</h1><div class="sub">${d.name ? `${d.name} · ` : ''}only you can see this book</div></div>
+        <div><h1>My expenses</h1><div class="sub facts-line">${d.name ? html`<span>${d.name}</span>` : nothing}<span>only you can see this book</span></div></div>
         <span class="sp"></span>
         ${drafts.length ? html`<button class="btn" ?disabled=${this._busy} @click=${this._submitDrafts}>Submit ${drafts.length} draft${drafts.length > 1 ? 's' : ''}</button>` : nothing}
         <button class="btn primary" @click=${() => { this._adding = !this._adding; }}>${this._adding ? 'Cancel' : html`<bx-icon name="plus"></bx-icon>New expense`}</button>
@@ -111,7 +111,7 @@ class MyExpenses extends LitElement {
             <span class="dt">${dateShort(x.date)}</span>
             <span class="cat"><span class="badge">${x.category}</span></span>
             <div><div class="m">${x.merchant}${x.trip ? html`<span class="badge">${x.trip}</span>` : nothing}</div>
-              <div class="n">${x.note}${x.category === 'mileage' ? ` · ${x.miles} mi at $${d.rate.toFixed(2)}` : ''}</div></div>
+              <div class="n facts-line">${x.note ? html`<span>${x.note}</span>` : nothing}${x.category === 'mileage' ? html`<span>${x.miles} mi at $${d.rate.toFixed(2)}</span>` : nothing}</div></div>
             <span class="rc ${x.receipt || x.category === 'mileage' ? '' : 'miss'}">${x.category === 'mileage' ? ''
               : x.receipt ? html`<bx-icon name="paperclip"></bx-icon>receipt` : html`<bx-icon name="warning"></bx-icon>receipt missing`}</span>
             <span class="amt">${money(x.amount)}${st === 'draft' ? html`<button class="btn quiet icon" title="Delete draft" aria-label="Delete draft" @click=${() => this._remove(x.id)}><bx-icon name="xmark"></bx-icon></button>` : nothing}</span>

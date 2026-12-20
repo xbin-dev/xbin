@@ -74,6 +74,9 @@ export const baseCss = css`
   .num { font-variant-numeric: tabular-nums; }
   .meta { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
   .label { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
+  /* facts side by side: each its own element, a gap between them (a div's row is a block, a span's inline) */
+  .facts-line { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
+  div.facts-line { display: flex; }
   bx-icon { flex: none; }
   /* status: the colour and its tint, for whatever carries the class */
   .ok { --st: var(--bx-ok); --st-bg: var(--bx-ok-bg); }

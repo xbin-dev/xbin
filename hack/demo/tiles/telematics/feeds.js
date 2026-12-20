@@ -38,7 +38,7 @@ class TelematicsFeeds extends LitElement {
       <div class="sub">Van positions from our customers' telematics providers and weather alerts for every depot's county, for live dispatch.
         The feeds start once an admin decides where this tile's network goes.</div>
       <div class="list">${this._feeds.map((f) => html`<div class="f">
-        <div><span class="n">${f.name}</span> <span class="w">· ${f.what}</span></div>
+        <div class="facts-line"><span class="n">${f.name}</span><span class="w">${f.what}</span></div>
         <div class="st"><span class="badge warn"><bx-icon name="wait"></bx-icon>waiting for network</span><div class="t">${f.every}</div></div>
       </div>`)}</div>
     </div>`;
