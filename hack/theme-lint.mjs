@@ -61,6 +61,9 @@
 //            selector, a \u{1F…} escape) or one of the text glyphs plans'
 //            §1.6 replaces with a drawn one (✕ ⋯ ☰ ⚙ ✉ ✏ ★ ⏸ ▣ …) in UI
 //            source; a data table mapping them says so with theme-ok.
+//   middot   a middle dot (·, &middot;, \u00B7 …) in UI text: the owner's
+//            rule (2026-12) — two facts are two elements (spans in a row
+//            with a gap, chips), or one sentence; never a dot between them.
 //   contrast the pairs of plans' §1.4 recomputed from theme.css's Night and
 //            Day values against WCAG thresholds (4.5 text, 3 UI parts), and
 //            the not-opted-in document's status colours (its old values).
@@ -77,7 +80,7 @@ import { readTheme, dayTokens as themeDay, compatTokens } from './theme-fallback
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 export const TREES = ['web', 'workspace-template', 'builtin-tiles', 'builtin-templates', 'examples', 'hack/demo/tiles', 'internal/server'];
 const SKIP_DIRS = new Set(['vendor', 'node_modules', 'deps', 'data', 'test', 'testdata', '_backend', '.git']);
-export const CHECKS = ['colour', 'radius', 'font', 'small', 'tracking', 'emoji', 'contrast'];
+export const CHECKS = ['colour', 'radius', 'font', 'small', 'tracking', 'emoji', 'middot', 'contrast'];
 
 // ---- comment stripping: comments become spaces, newlines stay ----------
 
@@ -514,7 +517,14 @@ function emojiFindings(line) {
   return out;
 }
 
-const LINE_CHECKS = { colour: colourFindings, radius: radiusFindings, font: fontFindings, small: smallFindings, emoji: emojiFindings };
+// a middle dot as a separator in UI text, however it is written: the
+// character, an HTML entity, a JS/CSS escape
+const MIDDOT = /\u00B7|&middot;|&#183;|&#x0*b7;|\\u00b7|\\u\{0*b7\}|\\xb7|\\0*b7(?![0-9a-f])/gi;
+function middotFindings(line) {
+  return [...line.matchAll(MIDDOT)].map((m) => `${m[0]} (two facts are two elements, or one sentence)`);
+}
+
+const LINE_CHECKS = { colour: colourFindings, radius: radiusFindings, font: fontFindings, small: smallFindings, emoji: emojiFindings, middot: middotFindings };
 
 // ---- tracking: a role's font comes with its letter-spacing (D305) ---------
 
@@ -804,7 +814,7 @@ function main(argv) {
     console.error(`theme-lint: ${findings.length} finding(s) (${counts}) — use the tokens (docs/frontend-kit.md §Theme), or give the line a reason: \`theme-ok: <why>\` or hack/theme-allow.txt (docs/maintenance.md)`);
     process.exit(1);
   }
-  console.log(`theme-lint: no colour, radius, font, small type or emoji outside the tokens; every role's font has its tracking; the contrast pairs hold (${counts})`);
+  console.log(`theme-lint: no colour, radius, font, small type or emoji outside the tokens; no middle dot in UI text; every role's font has its tracking; the contrast pairs hold (${counts})`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.argv.slice(2));

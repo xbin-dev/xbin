@@ -1378,7 +1378,10 @@ one of them never sees. Two scripts, both run, both must pass:
   not follow a child's size; the message names the token to write); an
   **emoji**, or one of the text glyphs used as icons (`✕ ⋯ ☰ ⚙ ✉ ✏ ★ ⏸ ▣`
   and the rest D184 replaces with drawn glyphs; typography like `– « › →`
-  is fine) — draw `<bx-icon>` instead; and the **contrast** pairs of the
+  is fine) — draw `<bx-icon>` instead; a **middot**, a middle dot between
+  two facts in UI text (`·`, `&middot;`, an escape of it) — make them two
+  elements (spans in a row with a gap, chips) or one sentence; and the
+  **contrast** pairs of the
   token table, recomputed from `theme.css` in both themes (4.5:1 text, 3:1
   UI parts), and the not-opted-in document's old status values, so a token
   edit can't quietly drop one. `--checks a,b` runs some; paths limit the

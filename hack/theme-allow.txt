@@ -4,7 +4,8 @@
 #   <path-glob>  <checks>  <reason>
 #
 # path-glob is repo-relative (* within a directory, ** across them); checks
-# is a comma list of colour, radius, font, small, emoji, contrast (or *);
+# is a comma list of colour, radius, font, small, emoji, middot, contrast (or
+# *);
 # the reason is required and must hold. A single line is better excepted in
 # place with a `theme-ok: <reason>` comment on it or on the line before.
 # Keep this list short: every entry is a file the light theme can't reach.
@@ -16,3 +17,17 @@ web/xb/render-*.js  radius  the native renderer draws the app's shapes (frontend
 builtin-templates/agent/model/features.js  emoji  the agent template's feature catalogue (parity-test data): it names the controls it describes by their glyphs (⋯ the app's More menu, ✕ a close control), and is never drawn
 builtin-templates/agent/web-features.js  emoji  the web view's half of the feature catalogue: data for the parity test, never drawn
 builtin-templates/agent/native-features.js  emoji  the native view's half of the feature catalogue: data for the parity test, never drawn
+
+# The middle-dot sweep (2026-12-20; the owner: no '·' in UI — two facts are
+# two elements, or one sentence). The areas not swept yet: a line goes when
+# its area is clean, and none is to stay.
+web/**  middot  not swept yet (the middle-dot sweep)
+internal/server/*  middot  not swept yet (the middle-dot sweep)
+builtin-templates/agent/**  middot  not swept yet (the middle-dot sweep)
+builtin-templates/coding-sandbox/**  middot  not swept yet (the middle-dot sweep)
+builtin-templates/scm-github/**  middot  not swept yet (the middle-dot sweep)
+builtin-templates/agent-messaging-bridge/**  middot  not swept yet (the middle-dot sweep)
+builtin-tiles/**  middot  not swept yet (the middle-dot sweep)
+workspace-template/**  middot  not swept yet (the middle-dot sweep)
+examples/**  middot  not swept yet (the middle-dot sweep)
+hack/demo/tiles/**  middot  not swept yet (the middle-dot sweep)

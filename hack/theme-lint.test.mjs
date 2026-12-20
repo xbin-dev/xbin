@@ -280,6 +280,28 @@ test('emoji: the text glyphs §1.6 replaces; typography passes', () => {
   ]);
 });
 
+test('middot: a middle dot in UI text, however it is written; a comment passes', () => {
+  assert.deepEqual(run({
+    'web/a.js': [
+      "const t = html`<span>${a} \u00B7 ${b}</span>`; // a \u00B7 in a comment",
+      "const u = 'one &middot; two &#183; three &#xB7; four';",
+      "const v = 'five \\u00b7 six \\xB7 seven \\u{b7} eight';",
+      "const ok = 'a, b — c: d; e. f';",
+    ].join('\n'),
+    'web/a.css': ".x::before { content: '\\b7'; } .y::before { content: '\\00b7 '; } .z { color: var(--bx-b7ok); } /* \u00B7 */\n",
+  }, { checks: ['middot'] }).map((l) => l.replace(/ \(two facts.*$/, '')), [
+    'web/a.css:1: middot: \\b7',
+    'web/a.css:1: middot: \\00b7',
+    'web/a.js:1: middot: \u00B7',
+    'web/a.js:2: middot: &middot;',
+    'web/a.js:2: middot: &#183;',
+    'web/a.js:2: middot: &#xB7;',
+    'web/a.js:3: middot: \\u00b7',
+    'web/a.js:3: middot: \\xB7',
+    'web/a.js:3: middot: \\u{b7}',
+  ]);
+});
+
 test('theme-ok on the line before excepts the next line only when it is the comment alone', () => {
   assert.deepEqual(run({
     'web/a.js': [
