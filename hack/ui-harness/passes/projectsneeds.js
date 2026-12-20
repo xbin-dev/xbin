@@ -35,7 +35,7 @@ async function world() {
       text: 'git clone: repository not found', since: now - 3 * 3600e3 },
     { reason: 'question', subRun: 103, run: { id: 103, title: 'Bump deps', status: 'waiting_input' }, project: { id: 7, name: 'Web', n: 3 },
       text: 'Deploy the fix to staging now?', since: now - 2 * 86400e3 },
-    { reason: 'question', subRun: 0, run: { id: 300, title: 'Coordinator · Web', status: 'waiting_input' }, project: { id: 7, name: 'Web', n: 0 },
+    { reason: 'question', subRun: 0, run: { id: 300, title: 'Coordinator — Web', status: 'waiting_input' }, project: { id: 7, name: 'Web', n: 0 },
       text: 'Which repo should I start with: acme/web or acme/api?', since: now - 5 * 60e3 },
     { reason: 'review', subRun: 0, run: { id: 101, title: 'Fix the login loop', status: 'idle' }, project: { id: 7, name: 'Web', n: 1 } },
   ];
@@ -47,7 +47,7 @@ async function world() {
     103: view({ id: 103, title: 'Bump deps', status: 'waiting_input', result: 'Deploy the fix to staging now?' },
       [['user', 'Bump the dependencies and check the build.'], ['assistant', 'The build passes with the new versions. Deploy the fix to staging now?']],
       { project: { id: 7, name: 'Web', n: 3, role: 'task' }, projectTask: tasks.find((t) => t.n === 3) }),
-    300: view({ id: 300, title: 'Coordinator · Web', status: 'waiting_input', result: 'Which repo should I start with: acme/web or acme/api?' },
+    300: view({ id: 300, title: 'Coordinator — Web', status: 'waiting_input', result: 'Which repo should I start with: acme/web or acme/api?' },
       [['user', 'Plan the work for the release.'], ['assistant', 'Which repo should I start with: acme/web or acme/api?']],
       { project: { id: 7, name: 'Web', n: 0, role: 'coordinator' } }),
   };
@@ -65,7 +65,7 @@ async function stub(page, w) {
     if (p === '/projects/7/tasks') return json(route, { items: w.tasks, next: '' });
     if (p === '/projects/7/needs') return json(route, { items: w.needs });
     if (p === '/projects/7/overview') return json(route, w.ov);
-    if (p === '/projects/7/coordinator') return json(route, { run: { id: 300, title: 'Coordinator · Web', status: 'waiting_input', rootId: 300 } });
+    if (p === '/projects/7/coordinator') return json(route, { run: { id: 300, title: 'Coordinator — Web', status: 'waiting_input', rootId: 300 } });
     if (p === '/projects/7/events') return json(route, { items: [], next: '' });
     let m = p.match(/^\/runs\/(\d+)\/view$/);
     if (m && w.views[m[1]]) return json(route, w.views[m[1]]);

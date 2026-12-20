@@ -175,9 +175,9 @@ async function agentEffort(browser) {
     await page.fill('#msg', 'quick one');
     await page.press('#msg', 'Enter');
     await answered(page, 'Quick answer.');
-    const line = await until(page, () => [...document.querySelectorAll('#timeline *')].map((e) => e.textContent).find((t) => /model → fake-chat · effort Max → High/.test(t)), null, 20000)
+    const line = await until(page, () => [...document.querySelectorAll('#timeline *')].map((e) => e.textContent).find((t) => /model → fake-chat, effort Max → High/.test(t)), null, 20000)
       .then((h) => h.jsonValue(), () => '');
-    check(/model → fake-chat · effort Max → High \(its highest at or below\)/.test(line || ''), `the transcript's line (${String(line).slice(0, 120)})`);
+    check(/model → fake-chat, effort Max → High \(its highest at or below\)/.test(line || ''), `the transcript's line (${String(line).slice(0, 120)})`);
     const reqs = await (await fetch(`${FAKE}/debug/requests`)).json();
     check(reqs.some((q) => q.model === 'fake-chat' && q.purpose === 'turn'), 'fake-chat answered the turn');
     await shot(page, `agent-effort-switch-${THEME}`, { fullPage: false });

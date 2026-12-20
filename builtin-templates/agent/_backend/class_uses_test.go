@@ -121,7 +121,7 @@ func TestNamedClassesStay(t *testing.T) {
 	}
 	ch := helloAs(t, mux, "apps/slack", "T1")
 	claim(t, mux, ch, map[string]any{"privateLane": true, "privateClass": "ops"})
-	if out := putClassesAs(t, mux, 400, research); !strings.Contains(out, `class ops is used by channel "Slack · Acme" (privateClass)`) {
+	if out := putClassesAs(t, mux, 400, research); !strings.Contains(out, `class ops is used by channel "Acme on Slack" (privateClass)`) {
 		t.Fatalf("deleting a channel's private class: %s", out)
 	}
 	// moved elsewhere: free to go

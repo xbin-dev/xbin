@@ -865,7 +865,7 @@ test('Waiting for you (#56): first on a project\'s screen — the questions red,
   s.needs = [
     { reason: 'failed', subRun: 0, run: { id: 108, title: 'Workspace failed' }, project: { id: 7, name: 'Web', n: 8 }, text: 'git clone: repository not found', since: NOW - 3 * 3600e3 },
     { reason: 'question', subRun: 103, run: { id: 103, title: 'Bump deps' }, project: { id: 7, name: 'Web', n: 3 }, text: 'Deploy the fix to staging now?', since: NOW - 2 * 86400e3 },
-    { reason: 'question', subRun: 0, run: { id: 300, title: 'Coordinator · Web' }, project: { id: 7, name: 'Web', n: 0 }, text: 'Which repo first: web or api?', since: NOW - 5 * 60e3 },
+    { reason: 'question', subRun: 0, run: { id: 300, title: 'Coordinator — Web' }, project: { id: 7, name: 'Web', n: 0 }, text: 'Which repo first: web or api?', since: NOW - 5 * 60e3 },
     { reason: 'review', subRun: 0, run: { id: 101, title: 'Fix the login loop' }, project: { id: 7, name: 'Web', n: 1 } },
   ];
   const drawer = await run(s, [{ wait: 40 }, { snapshot: 'list' }]);

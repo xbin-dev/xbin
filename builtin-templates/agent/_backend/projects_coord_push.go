@@ -2,7 +2,7 @@
 // (API-projects.md §The coordinator, "Needs and pushes"): GET /needs items of a
 // project's run carry project {id, name, n} (n 0: a coordinator); GET
 // /projects/{pid}/needs is the same list for one project; a push about a
-// task (a question, an approval, a failure) is titled "<project> · <task>";
+// task (a question, an approval, a failure) is titled "<project> — <task>";
 // and the project's digest pushes — pr-ready (a task's pull request went
 // green), task-failed (a task's turn or workspace failed), ci-stuck (CI
 // kept failing past the day's fixes), all-done (every task of the project
@@ -55,7 +55,7 @@ func withNeedsProject(d *DB, item map[string]any, x *Run) map[string]any {
 
 // projectPushTitle is a push's title for root's conversation: a project's
 // task's starts with the project's name. A coordinator's doesn't — its
-// title ("Coordinator · <project>") names the project already.
+// title ("Coordinator — <project>") names the project already.
 func projectPushTitle(d *DB, root *Run, title string) string {
 	if root == nil || root.Origin != originProject || !d.features || d.projectRefOf(root).isCoordinator() {
 		return title
@@ -64,12 +64,12 @@ func projectPushTitle(d *DB, root *Run, title string) string {
 	if err != nil {
 		return title
 	}
-	return clip(p.Name, 60) + " · " + title
+	return clip(p.Name, 60) + " — " + title
 }
 
 // groupTitleOf is the inbox group's title of root's conversation (D347):
 // its title, a project task's after its project's name — with a dash, as
-// xbind's own notices are titled (a new heading carries no "·").
+// xbind's own notices and this tile's pushes are titled.
 func groupTitleOf(d *DB, root *Run) string {
 	title := orStr(strings.TrimSpace(root.Title), fmt.Sprintf("Conversation %d", root.ID))
 	if root.Origin != originProject || !d.features || d.projectRefOf(root).isCoordinator() {
@@ -113,7 +113,7 @@ func coordDigest(t *DB, p *Project, ev *ProjectEvent) {
 	n := needsPush{user: user, title: clip(p.Name, 60), link: fmt.Sprintf("#proj=%d", p.ID),
 		group: fmt.Sprintf("proj=%d", p.ID), groupTitle: p.Name}
 	if k != nil {
-		n.title += " · " + clip(plainText(k.Title), 80)
+		n.title += " — " + clip(plainText(k.Title), 80)
 		if k.RunID != 0 {
 			n.run, n.root, n.link = k.RunID, k.RunID, fmt.Sprintf("#c=%d", k.RunID)
 		}

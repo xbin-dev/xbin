@@ -239,7 +239,7 @@ func effortWord(w string) string {
 
 // effortSwitchNote is the line a conversation gets when its model changed
 // and the level it asked for became another on the new model (header:
-// X-XBin-LLM-Effort): "model → X · effort Max → High (its highest)". ""
+// X-XBin-LLM-Effort): "model → X, effort Max → High (its highest)". ""
 // when the level is the model's as asked.
 func effortSwitchNote(model, header string) string {
 	parts := strings.Split(header, ";")
@@ -270,7 +270,7 @@ func effortSwitchNote(model, header string) string {
 	if cant {
 		to = "none"
 	}
-	return fmt.Sprintf("model → %s · effort %s → %s (%s)", bareModel(model), effortWord(asked), to, why)
+	return fmt.Sprintf("model → %s, effort %s → %s (%s)", bareModel(model), effortWord(asked), to, why)
 }
 
 // effortNotes writes the lines a call leaves in the conversation: the model

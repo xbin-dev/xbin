@@ -35,7 +35,7 @@ func testPkillDoesNotKillItsOwnJob(t *testing.T, side string) {
 		conn, _ = localEnvNow()
 	}
 	execs, _ := conn.ExecList(context.Background(), box.ID)
-	if len(execs) != 1 || execs[0].Cmd != jobShellCmd || !strings.HasPrefix(execs[0].Label, "agent · job 1 · m="+marker+"; echo before; pkill") {
+	if len(execs) != 1 || execs[0].Cmd != jobShellCmd || !strings.HasPrefix(execs[0].Label, "agent job 1: m="+marker+"; echo before; pkill") {
 		t.Fatalf("the exec: %+v", execs[0])
 	}
 	if side == "local" {

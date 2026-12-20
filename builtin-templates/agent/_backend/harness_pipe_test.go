@@ -289,7 +289,7 @@ func TestHarnessPipeTurn(t *testing.T) {
 		if stdio {
 			wantArgv = cmd
 		}
-		if strings.Join(req.Argv, " ") != wantArgv || !req.Stdin || req.Split != stdio || req.Label != "harness fake · #3" || req.ClientID != "harness:7:1" ||
+		if strings.Join(req.Argv, " ") != wantArgv || !req.Stdin || req.Split != stdio || req.Label != "harness fake for conversation #3" || req.ClientID != "harness:7:1" ||
 			req.Env["IS_SANDBOX"] != "1" || req.Env["NO_COLOR"] != "1" || req.Env["FAKE_X"] != "1" {
 			t.Fatalf("the exec: %+v", req)
 		}

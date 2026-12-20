@@ -233,7 +233,7 @@ func taskBlock(asks []*Ask) string {
 			left -= min(len(a.Text), taskItemMax)
 			continue
 		}
-		items[i] = fmt.Sprintf("\n[#%d · %s — %d characters, not shown: message_get {\"seq\": %d}] %s\n",
+		items[i] = fmt.Sprintf("\n[#%d · %s — %d characters, not shown: message_get {\"seq\": %d}] %s\n", // theme-ok: model-facing: the task block in the model's context
 			a.Seq, askWho(a), len(a.Text), a.Seq, flatClip(a.Text, 100))
 	}
 	for _, s := range items {
@@ -248,7 +248,7 @@ func askItem(a *Ask, maxChars int) string {
 		text = fmt.Sprintf("%s\n… [cut — %d more characters: message_get {\"seq\": %d}]",
 			strings.ToValidUTF8(text[:maxChars], ""), len(text)-maxChars, a.Seq)
 	}
-	return fmt.Sprintf("\n[#%d · %s · %s]\n%s\n", a.Seq, askWho(a), time.Unix(a.At, 0).UTC().Format("2006-01-02 15:04Z"), text)
+	return fmt.Sprintf("\n[#%d · %s · %s]\n%s\n", a.Seq, askWho(a), time.Unix(a.At, 0).UTC().Format("2006-01-02 15:04Z"), text) // theme-ok: model-facing: the task block in the model's context
 }
 
 func askWho(a *Ask) string {

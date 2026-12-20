@@ -30,7 +30,7 @@ ok('pinWords carries the split', w.asks === 1 && w.ready === 2 && w.need === 3, 
 const items = [
   { reason: 'failed', subRun: 0, run: { id: 108, title: 'Workspace failed' }, project: { id: 7, n: 8 }, text: 'git clone: repository not found', since: NOW - 3 * 3600e3 },
   { reason: 'question', subRun: 103, run: { id: 103, title: 'Bump deps' }, project: { id: 7, n: 3 }, text: 'Deploy the fix to staging now?', since: NOW - 2 * 86400e3 },
-  { reason: 'question', subRun: 0, run: { id: 300, title: 'Coordinator · Web' }, project: { id: 7, n: 0 }, text: 'Which repo first: web or api?', since: NOW - 5 * 60e3 },
+  { reason: 'question', subRun: 0, run: { id: 300, title: 'Coordinator — Web' }, project: { id: 7, n: 0 }, text: 'Which repo first: web or api?', since: NOW - 5 * 60e3 },
   { reason: 'review', subRun: 0, run: { id: 101, title: 'Fix the login loop' }, project: { id: 7, n: 1 } },
 ];
 const rows = needRows(items, NOW);

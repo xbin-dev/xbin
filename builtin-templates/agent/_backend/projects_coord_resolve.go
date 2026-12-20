@@ -203,7 +203,7 @@ func (ag *Agent) ensureCoordinator(w who, p *Project) (run *Run, made bool, err 
 			return nil
 		}
 		var err error
-		id, err = ag.startRunTx(t, runOpts{Title: "Coordinator · " + p.Name, Cfg: cfg, Hold: true, Stamp: runStamp{
+		id, err = ag.startRunTx(t, runOpts{Title: "Coordinator — " + p.Name, Cfg: cfg, Hold: true, Stamp: runStamp{
 			Owner: w.user, Visibility: visPrivate, TeamRole: roleViewer, Origin: originProject, OriginID: p.ID,
 			SessionKey: coordSessionKey(p.ID, w.user), TitleSrc: "origin"}})
 		if err != nil {

@@ -86,7 +86,7 @@ func subagentToolSpecs(cfg Config, depth int) []toolSpec {
 				"timeout_s 0 just checks. A message from the owner ends the wait early.",
 			Parameters: obj([]string{"ids"}, map[string]any{
 				"ids":       idsProp("subagent ids to wait for"),
-				"mode":      strProp("all (default): until every one finished · any: until the first one finishes"),
+				"mode":      strProp("all (default): until every one finished · any: until the first one finishes"), // theme-ok: model-facing: tool parameter description
 				"timeout_s": intProp("longest to wait (default 300, max 3600)"),
 			}),
 		}},

@@ -121,3 +121,18 @@ func TestFeedShowsQuestionText(t *testing.T) {
 		t.Fatalf("the feed's event: %q", text)
 	}
 }
+
+// A coding agent's form with several questions reads as sentences, one
+// after another — never strung on a separator glyph; one without its mark
+// is followed by a semicolon.
+func TestQuestionWordsReadAsSentences(t *testing.T) {
+	schema := `{"type":"object","properties":{
+	"question_0":{"type":"string","description":"Pick a region","enum":["eu","us"]},
+	"question_1":{"type":"string","description":"Deploy the fix to staging now?","oneOf":[{"const":"Yes"},{"const":"No"}]},
+	"question_1_custom":{"type":"string","title":"Other"},
+	"question_2":{"type":"string","title":"Which branch?","enum":["main","dev"]}}}`
+	got := questionWords(&hPark{Schema: json.RawMessage(schema)})
+	if want := "Pick a region; Deploy the fix to staging now? Which branch?"; got != want {
+		t.Fatalf("questionWords = %q, want %q", got, want)
+	}
+}

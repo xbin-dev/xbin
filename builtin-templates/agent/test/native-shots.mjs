@@ -141,7 +141,7 @@ const seed = (extra = {}) => ({
     { reason: 'question', run: { id: 6, title: 'Pick a vendor' } },
     { reason: 'failed', run: { id: 4, title: 'Nightly import' } }],
   automations: [
-    { kind: 'channel', id: 5, name: 'Slack · acme', access: 'claim', summary: 'Slack workspace acme', config: { adapter: 'apps/slack-bridge', platform: 'slack' } },
+    { kind: 'channel', id: 5, name: 'acme on Slack', access: 'claim', summary: 'Slack workspace acme', config: { adapter: 'apps/slack-bridge', platform: 'slack' } },
     { kind: 'schedule', id: 3, name: 'Nightly import', access: 'owner', enabled: true, mode: 'isolated', lastStatus: 'error: llm-gw 502', lastRunAt: now - 3600,
       config: { cron: '0 9 * * *', goal: 'Import yesterday\'s orders and flag anything unusual.' }, runs: 31 },
     { kind: 'schedule', id: 8, name: 'Morning digest', access: 'owner', enabled: true, mode: 'persistent', unread: 2, lastRunAt: now - 7200,

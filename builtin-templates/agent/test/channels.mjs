@@ -12,10 +12,10 @@ const now = Date.now();
 const seed = {
   runs: [{ id: 1, title: 'a chat', status: 'idle', parentId: 0, rootId: 1, activityMs: now }],
   automations: [
-    { kind: 'channel', id: 7, name: 'Slack · Acme', access: 'claim', attention: 1, enabled: false, visibility: 'private',
-      summary: 'Slack · Acme via apps/slack', config: { adapter: 'apps/slack', platform: 'slack', state: 'unclaimed', lastSeen: now / 1000 - 30 } },
+    { kind: 'channel', id: 7, name: 'Acme on Slack', access: 'claim', attention: 1, enabled: false, visibility: 'private',
+      summary: 'Acme on Slack, via apps/slack', config: { adapter: 'apps/slack', platform: 'slack', state: 'unclaimed', lastSeen: now / 1000 - 30 } },
     { kind: 'channel', id: 8, name: 'Support bot', owner: 'admin', access: 'owner', attention: 2, enabled: true, visibility: 'private', runs: 3,
-      summary: 'Slack · Beta via apps/slack2', config: { adapter: 'apps/slack2', platform: 'slack', state: 'active', botName: 'helper',
+      summary: 'Beta on Slack, via apps/slack2', config: { adapter: 'apps/slack2', platform: 'slack', state: 'active', botName: 'helper',
         policy: { dm: { policy: 'pairing' }, groups: { policy: 'allowlist', allow: ['C1'], scope: 'per-user' } }, pendingPeers: 1, failedDeliveries: 1 } },
   ],
   classes: { classes: [{ id: 'bridge', name: 'Bridge', icon: '🌉', toolsets: ['internal', 'web'] }], default: '' },
@@ -67,7 +67,7 @@ await page.selectOption('.autos-page select >> nth=1', 'allowlist');
 await page.click('.autos-page button:has-text("Claim")');
 await page.waitForFunction(() => window.__calls.some((c) => c.method === 'POST' && c.url.endsWith('/channels/7/claim')));
 const cl = JSON.parse((await called('POST', '/channels/7/claim'))[0]);
-ok('the claim carries its rules', cl.policy.dm.policy === 'allowlist' && cl.policy.groups.policy === 'allowlist' && cl.name === 'Slack · Acme',
+ok('the claim carries its rules', cl.policy.dm.policy === 'allowlist' && cl.policy.groups.policy === 'allowlist' && cl.name === 'Acme on Slack',
   JSON.stringify(cl));
 
 // the owned one

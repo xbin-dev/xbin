@@ -585,10 +585,10 @@ func TestParseEffortUntrusted(t *testing.T) {
 // line; the same model, or a level the new model has, gets none.
 func TestEffortModelSwitchLine(t *testing.T) {
 	for header, want := range map[string]string{
-		"high; asked=max":         "model → m2 · effort Max → High (its highest at or below)",
-		"high; asked=medium":      "model → m2 · effort Medium → High (its own mapping)",
-		"low; asked=none":         "model → m2 · effort Off → Low (it always thinks)",
-		"none; asked=high; can't": "model → m2 · effort High → none (it has no reasoning)",
+		"high; asked=max":         "model → m2, effort Max → High (its highest at or below)",
+		"high; asked=medium":      "model → m2, effort Medium → High (its own mapping)",
+		"low; asked=none":         "model → m2, effort Off → Low (it always thinks)",
+		"none; asked=high; can't": "model → m2, effort High → none (it has no reasoning)",
 		"high":                    "",
 		"ultra; asked=x":          "",
 	} {
@@ -614,7 +614,7 @@ func TestEffortModelSwitchLine(t *testing.T) {
 	send(t, ag, id, "second")
 	waitFor(t, "the second answer", func() bool { return strings.Contains(transcript(db, id), "two") })
 	waitStatus(t, db, id, statusIdle)
-	if n := runNotes(db, id); !strings.Contains(n, "model → m2 · effort Max → High") {
+	if n := runNotes(db, id); !strings.Contains(n, "model → m2, effort Max → High") {
 		t.Errorf("notes: %q", n)
 	}
 	var detail string

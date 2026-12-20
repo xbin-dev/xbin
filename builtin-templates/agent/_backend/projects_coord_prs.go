@@ -360,7 +360,7 @@ func (ag *Agent) coordRefreshOne(ctx context.Context, p *Project, n int64, off b
 	fmt.Fprintf(&b, "#%d — %s", k.N, coordProject.stateWords(v.State))
 	prs := k.taskPRs()
 	if len(prs) == 0 {
-		b.WriteString(" · no pull request")
+		b.WriteString(" · no pull request") // theme-ok: model-facing: task_refresh's result
 	}
 	for _, pr := range prs {
 		fmt.Fprintf(&b, "\n- PR #%d on %s: %s", pr.Number, pr.Repo, pr.State)
@@ -371,7 +371,7 @@ func (ag *Agent) coordRefreshOne(ctx context.Context, p *Project, n int64, off b
 			fmt.Fprintf(&b, ", checks %s", orStr(pr.Checks, "none"))
 		}
 		if pr.HeadSHA != "" {
-			fmt.Fprintf(&b, " · head %s", sha7(pr.HeadSHA))
+			fmt.Fprintf(&b, " · head %s", sha7(pr.HeadSHA)) // theme-ok: model-facing: task_refresh's result
 		}
 		if pr.Head != "" {
 			fmt.Fprintf(&b, " on %s", coordPlain(pr.Head))

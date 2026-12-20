@@ -126,7 +126,7 @@ func harnessExecReq(t hpTarget, s hpSpawn) sbxExecReq {
 		argv = append([]string{"sh", "-c", harnessWrapper, "h", harnessLogName(s.Run, s.Gen)}, argv...)
 	}
 	return sbxExecReq{Argv: argv, Cwd: s.Cwd, Env: env, Stdin: true, Split: t.Stdio,
-		Label: fmt.Sprintf("harness %s · #%d", s.Provider, s.Root), ClientID: harnessClientID(s.Run, s.Gen)}
+		Label: fmt.Sprintf("harness %s for conversation #%d", s.Provider, s.Root), ClientID: harnessClientID(s.Run, s.Gen)}
 }
 
 // startHarnessPipe starts an adapter in the target sandbox and returns its

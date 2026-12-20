@@ -45,7 +45,7 @@ export function PROJ_MORE_STUB(seed) {
   // --- the coordinator (C) ----------------------------------------------------------------
   for (const [pid, c] of Object.entries(seed.coordinator || {})) {
     const id = (seed.coordRun || 900) + Object.keys(M.coord).length;
-    M.coord[pid] = { id, title: 'Coordinator · Web', status: c.status || 'idle', parentId: 0, rootId: id, origin: 'project', originId: +pid,
+    M.coord[pid] = { id, title: 'Coordinator — Web', status: c.status || 'idle', parentId: 0, rootId: id, origin: 'project', originId: +pid,
       ...(c.status === 'waiting_input' ? { pendingState: { kind: 'ask' } } : {}) };
     window.__views[id] = { run: M.coord[pid], project: { id: +pid, name: 'Web', n: 0, role: 'coordinator' }, messages: c.messages || [], hasOlder: !!c.hasOlder };
   }

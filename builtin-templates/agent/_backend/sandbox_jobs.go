@@ -82,7 +82,7 @@ func jobExecEnv(command string) map[string]string {
 // jobShellCmd): the job and its command, on one line, within the contract's
 // label.
 func jobLabel(n int, command string) string {
-	l := fmt.Sprintf("agent · job %d · %s", n, strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+	l := fmt.Sprintf("agent job %d: %s", n, strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if r < ' ' || r == 0x7f {
 			return ' '
 		}
@@ -409,7 +409,7 @@ func (ag *Agent) toolBash(ctx context.Context, run *Run, cfg Config, args map[st
 	}
 	if bg {
 		ag.db.jobBackground(j)
-		return fmt.Sprintf("started job %d in %s: %s\n[bash_output {\"job\": %d} reads its output · bash_kill {\"job\": %d} stops it]",
+		return fmt.Sprintf("started job %d in %s: %s\n[bash_output {\"job\": %d} reads its output · bash_kill {\"job\": %d} stops it]", // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 			j.Job, j.Cwd, clip(j.Command, 200), j.Job, j.Job), nil
 	}
 	start := time.Now()
@@ -424,7 +424,7 @@ func (ag *Agent) toolBash(ctx context.Context, run *Run, cfg Config, args map[st
 		}
 		if gone(err) {
 			ag.jobEnded(j, "lost", nil, "")
-			return withFooter(r.out.String(), fmt.Sprintf("lost · job %d — %s", j.Job, byMode("the sandbox no longer has this command (it restarted?)", "it ended with an earlier session of this agent"))), nil
+			return withFooter(r.out.String(), fmt.Sprintf("lost · job %d — %s", j.Job, byMode("the sandbox no longer has this command (it restarted?)", "it ended with an earlier session of this agent"))), nil // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 		}
 		return "", err
 	}
@@ -432,11 +432,11 @@ func (ag *Agent) toolBash(ctx context.Context, run *Run, cfg Config, args map[st
 	took := fmtDur(time.Since(start))
 	if r.state == "running" {
 		ag.db.jobBackground(j)
-		return withFooter(r.out.String(), fmt.Sprintf("still running after %s%s · job %d — bash_output {\"job\": %d} follows it, bash_kill {\"job\": %d} stops it",
+		return withFooter(r.out.String(), fmt.Sprintf("still running after %s%s · job %d — bash_output {\"job\": %d} follows it, bash_kill {\"job\": %d} stops it", // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 			took, cut, j.Job, j.Job, j.Job)), nil
 	}
 	ag.jobEnded(j, r.state, r.exit, r.signal)
-	return withFooter(r.out.String(), fmt.Sprintf("%s · %s · job %d", endWords(r.state, r.exit, r.signal), took, j.Job)), nil
+	return withFooter(r.out.String(), fmt.Sprintf("%s · %s · job %d", endWords(r.state, r.exit, r.signal), took, j.Job)), nil // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 }
 
 // bashStopped: the turn stopped while bash followed its command. A handoff
@@ -460,7 +460,7 @@ func (ag *Agent) bashStopped(ctx context.Context, use *sbxUse, j *sbxJob, r *job
 		out = r.out.String()
 	}
 	stopped := func(what string) error {
-		return &partialResult{cause: cause, text: withFooter(out, fmt.Sprintf("%s · job %d %s — bash_output {\"job\": %d} shows the rest and how it ended",
+		return &partialResult{cause: cause, text: withFooter(out, fmt.Sprintf("%s · job %d %s — bash_output {\"job\": %d} shows the rest and how it ended", // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 			stopWords(cause), j.Job, what, j.Job))}
 	}
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*killGrace+sbxCallTimeout)
@@ -736,11 +736,11 @@ func (ag *Agent) toolBashOutput(ctx context.Context, run *Run, cfg Config, args 
 		out = "(no new output)"
 	}
 	if r.state == "running" {
-		return withFooter(out, fmt.Sprintf("running · %s so far%s · job %d · read to byte %d",
+		return withFooter(out, fmt.Sprintf("running · %s so far%s · job %d · read to byte %d", // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 			fmtDur(time.Since(time.UnixMilli(j.Created))), cut, j.Job, r.since)), nil
 	}
 	ag.jobEnded(j, r.state, r.exit, r.signal)
-	return withFooter(out, fmt.Sprintf("%s · %s · job %d", endWords(r.state, r.exit, r.signal),
+	return withFooter(out, fmt.Sprintf("%s · %s · job %d", endWords(r.state, r.exit, r.signal), // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 		fmtDur(time.Duration(j.Ended-j.Created)*time.Millisecond), j.Job)), nil
 }
 
@@ -771,7 +771,7 @@ func (ag *Agent) toolBashKill(ctx context.Context, run *Run, cfg Config, args ma
 	case ex.State == "running":
 		return fmt.Sprintf("sent %s to job %d; it is still running — bash_kill {\"job\": %d, \"signal\": \"KILL\"} forces it", orStr(sig, "TERM, then KILL,"), j.Job, j.Job), nil
 	}
-	return withFooter(ag.jobTail(ctx, use, j, ex.Total), fmt.Sprintf("job %d stopped · %s", j.Job, endWords(ex.State, ex.ExitCode, ex.Signal))), nil
+	return withFooter(ag.jobTail(ctx, use, j, ex.Total), fmt.Sprintf("job %d stopped · %s", j.Job, endWords(ex.State, ex.ExitCode, ex.Signal))), nil // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 }
 
 // jobGoneWords says why a job's command is no longer there.
@@ -883,7 +883,7 @@ func (ag *Agent) toolJobs(ctx context.Context, run *Run, cfg Config, args map[st
 	if len(jobs) == 0 {
 		return "no jobs yet — every bash command becomes one", nil
 	}
-	return jobLines(jobs) + "\n[bash_output {\"job\": N} reads one · bash_kill {\"job\": N} stops one]", nil
+	return jobLines(jobs) + "\n[bash_output {\"job\": N} reads one · bash_kill {\"job\": N} stops one]", nil // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 }
 
 // jobLines is a line per job, newest first: its number, how it stands, how
@@ -899,14 +899,14 @@ func jobLines(jobs []*sbxJob) string {
 		var state string
 		switch {
 		case j.running():
-			state = fmt.Sprintf("%s · %s so far", j.State, fmtDur(time.Since(created)))
+			state = fmt.Sprintf("%s · %s so far", j.State, fmtDur(time.Since(created))) // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 		case j.Ended > 0:
-			state = fmt.Sprintf("%s · ran %s · ended %s ago", endWords(j.State, j.Exit, j.Signal),
+			state = fmt.Sprintf("%s · ran %s · ended %s ago", endWords(j.State, j.Exit, j.Signal), // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 				fmtDur(time.UnixMilli(j.Ended).Sub(created)), fmtDur(time.Since(time.UnixMilli(j.Ended))))
 		default:
 			state = endWords(j.State, j.Exit, j.Signal)
 		}
-		fmt.Fprintf(&s, "job %d · %s · %s", j.Job, state, clip(strings.Join(strings.Fields(j.Command), " "), 100))
+		fmt.Fprintf(&s, "job %d · %s · %s", j.Job, state, clip(strings.Join(strings.Fields(j.Command), " "), 100)) // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 		if j.Cwd != "" {
 			fmt.Fprintf(&s, " (in %s", j.Cwd)
 			if len(refs) > 1 {

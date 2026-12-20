@@ -428,7 +428,7 @@ func TestSigninExecSwept(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := sandboxRef("apps/cs", box.ID)
-	left, err := c.ExecStart(context.Background(), box.ID, sbxExecReq{Argv: []string{"sleep", "300"}, Label: "sign-in fake · #1",
+	left, err := c.ExecStart(context.Background(), box.ID, sbxExecReq{Argv: []string{"sleep", "300"}, Label: "sign-in fake for conversation #1",
 		ClientID: "signin:1:1"})
 	if err != nil {
 		t.Fatal(err)

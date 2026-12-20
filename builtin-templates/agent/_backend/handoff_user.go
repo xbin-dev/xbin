@@ -113,7 +113,7 @@ func (ag *Agent) takeDM(ctx context.Context, t *DB, h *dmHandoff) error {
 	label := orStr(h.PeerName, h.PeerID) + " (@" + runUser + ")"
 	platform := (&Channel{Platform: h.Platform}).platformName()
 	runID, _, _, err := ag.deliverInboundTx(t, inbound{Mode: "session", Key: h.Session, Stamp: stamp,
-		Title: platform + " · " + orStr(h.PeerName, h.PeerID), Cfg: cfg, Reset: h.Reset, Source: "channel", Sender: runUser,
+		Title: orStr(h.PeerName, h.PeerID) + " on " + platform, Cfg: cfg, Reset: h.Reset, Source: "channel", Sender: runUser,
 		Label: label, Text: text, Addr: addr, Client: "ho:" + h.Handoff,
 		Adopt: func(t *DB, runID int64) ([]string, error) { return ag.adoptInline(ctx, t, runID, h.Files) }})
 	if err != nil {

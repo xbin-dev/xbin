@@ -203,7 +203,7 @@ func (ag *Agent) replFormat(s *replSession, r replResult, banner string) string 
 		b.WriteString(banner)
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "[stmt #%d · %dms]\n", s.stmt, r.ms)
+	fmt.Fprintf(&b, "[stmt #%d · %dms]\n", s.stmt, r.ms) // theme-ok: model-facing: tool result
 	if r.output != "" {
 		b.WriteString(r.output)
 	}

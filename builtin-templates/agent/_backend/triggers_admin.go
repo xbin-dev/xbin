@@ -50,7 +50,7 @@ func triggerItems(w who) []AutomationItem {
 		case lv >= lvViewer:
 			it.Access = "viewer"
 		case w.manager() && w.viewedBy == "":
-			it.Access, it.Config, it.Summary = "oversee", nil, tr.Source+" · "+tr.SourceRef
+			it.Access, it.Config, it.Summary = "oversee", nil, triggerSource(tr)
 		default:
 			continue
 		}
@@ -59,15 +59,23 @@ func triggerItems(w who) []AutomationItem {
 	return out
 }
 
-func triggerSummary(tr *Trigger) string {
-	what := "a push from " + tr.SourceRef
+// triggerSource is what a trigger listens to, in words: "a push from
+// apps/github", "an event on res:apps/cal/bus".
+func triggerSource(tr *Trigger) string {
 	if tr.Source == "bus" {
-		what = "an event on " + tr.SourceRef
+		return "an event on " + tr.SourceRef
 	}
+	return "a push from " + tr.SourceRef
+}
+
+// triggerSummary is a trigger's line on the Automations page, one phrase:
+// "an event on res:apps/cal/bus, one ongoing thread".
+func triggerSummary(tr *Trigger) string {
+	what := triggerSource(tr)
 	if tr.Match != "" {
 		what += " (" + tr.Match + "…)"
 	}
-	return what + " · " + map[string]string{"isolated": "a new run each time", "persistent": "one ongoing thread",
+	return what + ", " + map[string]string{"isolated": "a new run each time", "persistent": "one ongoing thread",
 		"conversation": "into a conversation"}[tr.Mode]
 }
 

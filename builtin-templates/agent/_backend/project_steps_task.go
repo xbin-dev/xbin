@@ -63,7 +63,7 @@ func jobSetup(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (j
 		env["REPO"], env["REPO_DIR"], env["AGENT_SETUP"] = r.Repo, c, path
 		j.ClientID = fmt.Sprintf("agent:proj:%d:setup:%d:%s", p.ID, k.N, r.Slug)
 		ex, err := s.conn.ExecStart(ctx, s.id, sbxExecReq{Cmd: `sh "$AGENT_SETUP"`, Cwd: c, Env: env,
-			TimeoutMs: policyOf(p.Policy).SetupTimeout * 1000, Label: "agent · task " + strconv.FormatInt(k.N, 10) + " · setup " + r.Slug,
+			TimeoutMs: policyOf(p.Policy).SetupTimeout * 1000, Label: "agent task " + strconv.FormatInt(k.N, 10) + ": setup " + r.Slug,
 			ClientID: j.ClientID})
 		if err != nil {
 			return jobOutcome{}, err

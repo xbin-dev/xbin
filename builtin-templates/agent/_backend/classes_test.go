@@ -526,7 +526,7 @@ func TestClassesWebClassGuard(t *testing.T) {
 		"gains internal reach": with(research, "toolsets", []string{"web", "internal"}),
 		"loses its egress":     with(research, "toolsets", []string{"files"}),
 	} {
-		if out := put(400, c); !strings.Contains(out, "class research is everyone else's class (webClass) on channel \"Slack · Acme\"") {
+		if out := put(400, c); !strings.Contains(out, "class research is everyone else's class (webClass) on channel \"Acme on Slack\"") {
 			t.Errorf("%s: %s", name, out)
 		}
 	}

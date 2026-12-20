@@ -309,7 +309,7 @@ func (e *Engine) guidedStart(ctx context.Context, run *Run, prov acp.Provider, c
 		return nil, &hAuthErr{409, fmt.Sprintf("%s offers no terminals, which %s needs — paste a key or token instead", sbxLabel(box), spec.Command)}
 	}
 	req := sbxExecReq{Argv: spec.Argv, Cwd: cwd, Env: spec.Env, TTY: spec.TTY, Stdin: true, TimeoutMs: int(gsFor / time.Millisecond),
-		Label: fmt.Sprintf("sign-in %s · #%d", prov.ID, rootOf(run)), ClientID: fmt.Sprintf("signin:%d:%d", run.ID, nowMs())}
+		Label: fmt.Sprintf("sign-in %s for conversation #%d", prov.ID, rootOf(run)), ClientID: fmt.Sprintf("signin:%d:%d", run.ID, nowMs())}
 	if mint { // the image's CLI, a clean environment, a throwaway HOME (the review's L12)
 		req.Argv, req.Env = mintArgv(spec), nil
 	}

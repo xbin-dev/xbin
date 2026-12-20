@@ -14,10 +14,10 @@ const seed = {
   runs: [{ id: 1, title: 'a chat', status: 'idle', parentId: 0, rootId: 1, activityMs: now }],
   automations: [
     { kind: 'trigger', id: 3, name: 'calendar changes', owner: 'admin', access: 'owner', attention: 1, enabled: true, mode: 'persistent',
-      lastStatus: 'needs-grant: 403 apps/agent needs role "reader" on res:apps/cal/bus', summary: 'an event on res:apps/cal/bus · one ongoing thread',
+      lastStatus: 'needs-grant: 403 apps/agent needs role "reader" on res:apps/cal/bus', summary: 'an event on res:apps/cal/bus, one ongoing thread',
       config: { name: 'calendar changes', source: 'bus', sourceRef: 'res:apps/cal/bus', match: 'events/', goal: 'Note what changed',
         mode: 'persistent', toolset: 'private', dataClass: 'private', maxPerHour: 30, visibility: 'private' } },
-    { kind: 'channel', id: 8, name: 'Support bot', owner: 'admin', access: 'owner', enabled: true, summary: 'Slack · Beta', config: { state: 'active' } },
+    { kind: 'channel', id: 8, name: 'Support bot', owner: 'admin', access: 'owner', enabled: true, summary: 'Beta on Slack', config: { state: 'active' } },
   ],
   classes: { classes: [{ id: 'bridge', name: 'Bridge', icon: '🌉', toolsets: ['internal', 'web'] }], default: '' },
 };

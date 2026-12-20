@@ -43,9 +43,9 @@ func init() {
 }
 
 // title is what the Automations page calls a channel: its name, else its
-// platform and account.
+// account on its platform ("Acme on Slack").
 func (c *Channel) title() string {
-	return orStr(c.Name, c.platformName()+" · "+orStr(c.AccountName, c.AccountID))
+	return orStr(c.Name, orStr(c.AccountName, c.AccountID)+" on "+c.platformName())
 }
 
 // channelItems lists channels as automations: yours and the team's; for a
@@ -59,7 +59,7 @@ func channelItems(w who) []AutomationItem {
 	for _, c := range agent.db.listChannels() {
 		it := AutomationItem{Kind: "channel", ID: c.ID, Name: c.title(),
 			Owner: c.Owner, Visibility: c.Visibility, Enabled: c.State == chActive, Mode: c.State,
-			Summary: c.platformName() + " · " + orStr(c.AccountName, c.AccountID) + " via " + c.Adapter}
+			Summary: orStr(c.AccountName, c.AccountID) + " on " + c.platformName() + ", via " + c.Adapter}
 		switch lv := c.access(w); {
 		case c.State == chUnclaimed && !(w.manager() && w.viewedBy == ""):
 			continue

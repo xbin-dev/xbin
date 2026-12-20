@@ -304,7 +304,7 @@ func TestNeedsProjectField(t *testing.T) {
 		t.Fatalf("bob reads the project's needs: %d", w.Code)
 	}
 	ps := fx.ag.needsPushes(task.ID)
-	if len(ps) != 1 || ps[0].title != "Web · task 1" {
+	if len(ps) != 1 || ps[0].title != "Web — task 1" {
 		t.Fatalf("the task's push: %+v", ps)
 	}
 	if ps := fx.ag.needsPushes(chat); len(ps) != 1 || strings.Contains(ps[0].title, "·") {
@@ -315,7 +315,7 @@ func TestNeedsProjectField(t *testing.T) {
 	if err := fx.ag.db.Tx(func(t *DB) error { return t.setStatus(coord.ID, statusWaiting, 0, "which task first?", "") }); err != nil {
 		t.Fatal(err)
 	}
-	if ps := fx.ag.needsPushes(coord.ID); len(ps) != 1 || ps[0].title != "Coordinator · Web" {
+	if ps := fx.ag.needsPushes(coord.ID); len(ps) != 1 || ps[0].title != "Coordinator — Web" {
 		t.Fatalf("the coordinator's push: %+v", ps)
 	}
 }
@@ -350,7 +350,7 @@ func TestDigestPushes(t *testing.T) {
 	addEv(1, pevPRReady, map[string]any{"text": "checks passed", "sha": "abc"}, true)
 	waitFor(t, "the pr-ready push", func() bool { return len(got()) == 1 })
 	if n := got()[0]; n.Kind != pushPRReady || n.CollapseID != fmt.Sprintf("project:%d:pr-ready", pid) || n.User != "alice" ||
-		n.Link != fmt.Sprintf("#c=%d", r1.ID) || n.Title != "Web · Task 1" {
+		n.Link != fmt.Sprintf("#c=%d", r1.ID) || n.Title != "Web — Task 1" {
 		t.Fatalf("the pr-ready push: %+v", n)
 	}
 	addEv(1, pevPRReady, map[string]any{"text": "checks passed", "sha": "abc"}, true) // the same again: deduped
@@ -373,7 +373,7 @@ func TestDigestPushes(t *testing.T) {
 	}
 	addEv(1, pevTaskState, map[string]any{"why": turnError}, true)
 	waitFor(t, "the coding agent's task-failed", func() bool { return len(got()) == 4 })
-	if n := got()[3]; n.Kind != pushTaskFailed || n.Body != "It failed." || n.Title != "Web · Task 1" {
+	if n := got()[3]; n.Kind != pushTaskFailed || n.Body != "It failed." || n.Title != "Web — Task 1" {
 		t.Fatalf("a coding agent's task-failed push: %+v", n)
 	}
 	// every task finished: all-done, once

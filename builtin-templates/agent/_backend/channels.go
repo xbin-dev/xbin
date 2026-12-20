@@ -507,10 +507,10 @@ func (ag *Agent) channelDeliver(t *DB, ch *Channel, m *adapterMsg, key, addr str
 		}
 	}
 	_, _ = t.q.Exec(`UPDATE sessions SET reset_policy=? WHERE key=?`, ch.Policy.Reset, key)
-	label, title := who, ch.platformName()+" · "+orStr(m.Sender.Name, m.Sender.ID)
+	label, title := who, orStr(m.Sender.Name, m.Sender.ID)+" on "+ch.platformName() // "Ana on Telegram"
 	if !m.dm() {
 		label += " in " + convLabel(m)
-		title = ch.platformName() + " · " + convLabel(m)
+		title = convLabel(m) + " on " + ch.platformName() // "#general on Slack"
 		text = fmt.Sprintf("[%s %s] %s: %s", ch.platformName(), convLabel(m), who, text)
 	}
 	cfg := parseConfig(t.getSetting("config"))
@@ -590,7 +590,7 @@ func commandOf(m *adapterMsg) (cmd, arg string) {
 	return "", ""
 }
 
-const channelHelp = "Commands: /new [message] — start a new conversation · /reset — forget this one · /status — where we are · /stop — stop what I'm doing · /link — link this chat account to your xbin account · /help"
+const channelHelp = "Commands: /new [message] — start a new conversation; /reset — forget this one; /status — where we are; /stop — stop what I'm doing; /link — link this chat account to your xbin account; /help — this list"
 
 // channelCommand runs a command; deliver says the rest goes on as a message
 // ("/new <text>").
@@ -624,7 +624,7 @@ func (ag *Agent) channelCommand(t *DB, ch *Channel, m *adapterMsg, key, addr str
 			return false, nil, err
 		}
 		cfg, _ := t.runConfig(cur)
-		say(fmt.Sprintf("Session %s · run #%d (%s) · %s lane · %d queued · %d tokens used",
+		say(fmt.Sprintf("Session %s: run #%d (%s), %s lane, %d queued, %d tokens used",
 			key, run.ID, run.Status, cfg.toolset(), len(t.undelivered(cur)), run.PromptTokens+run.CompletionTokens))
 	case "stop":
 		if !has {

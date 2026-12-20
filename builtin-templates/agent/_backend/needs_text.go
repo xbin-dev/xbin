@@ -108,13 +108,23 @@ func questionWords(h *hPark) string {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys) // question_0, question_1, … (a map keeps no order)
-	var qs []string
+	// the questions one after another, as sentences: "Deploy now? Which
+	// branch?" — a question that ends without its mark is followed by a
+	// semicolon ("Pick a region; Deploy now?")
+	var b strings.Builder
 	for _, k := range keys {
 		f := s.Properties[k]
 		choice := len(f.OneOf) > 0 || len(f.Enum) > 0 || (f.Items != nil && (len(f.Items.AnyOf) > 0 || len(f.Items.Enum) > 0))
 		if q := plainText(orStr(f.Description, f.Title)); choice && q != "" {
-			qs = append(qs, q)
+			if prev := b.String(); prev != "" {
+				if strings.ContainsAny(prev[len(prev)-1:], "?.!:") {
+					b.WriteString(" ")
+				} else {
+					b.WriteString("; ")
+				}
+			}
+			b.WriteString(q)
 		}
 	}
-	return strings.Join(qs, " · ")
+	return b.String()
 }

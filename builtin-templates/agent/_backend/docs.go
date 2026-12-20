@@ -78,11 +78,11 @@ func docToolSpecs(cfg Config) []toolSpec {
 			Name: "sheet_write",
 			Description: "Change an Excel workbook (.xlsx) in place — creating it when the path is new — with a list of operations; formatting you don't touch is kept. " +
 				"Values starting with '=' are formulas (=SUM(B2:B9)); their results are computed and reported. A preview of the workbook opens for the human. Ops: " +
-				`{"op":"set","sheet":"Sales","cell":"A1","values":[["Region","Q1"],["EU",120]]} (a block from cell; null clears) · ` +
-				`{"op":"formula","cell":"C2","formula":"=B2*1.2"} · ` +
-				`{"op":"style","range":"A1:C1","bold":true,"fill":"#E8E9EE","color":"#0B0C12","numFmt":"#,##0.00","align":"center","wrap":true,"border":true,"size":12} · ` +
-				`{"op":"width","cols":"A:C","width":18} · {"op":"height","rows":"1:1","height":24} · {"op":"freeze","cell":"A2"} · {"op":"merge","range":"A1:D1"} · ` +
-				`{"op":"clear","range":"A10:D20"} · {"op":"filter","range":"A1:D50"} · {"op":"add_sheet","name":"Summary"} · {"op":"rename_sheet","from":"Sheet1","to":"Data"} · {"op":"delete_sheet","name":"Old"} · ` +
+				`{"op":"set","sheet":"Sales","cell":"A1","values":[["Region","Q1"],["EU",120]]} (a block from cell; null clears) · ` + // theme-ok: model-facing: tool description
+				`{"op":"formula","cell":"C2","formula":"=B2*1.2"} · ` + // theme-ok: model-facing: tool description
+				`{"op":"style","range":"A1:C1","bold":true,"fill":"#E8E9EE","color":"#0B0C12","numFmt":"#,##0.00","align":"center","wrap":true,"border":true,"size":12} · ` + // theme-ok: model-facing: tool description
+				`{"op":"width","cols":"A:C","width":18} · {"op":"height","rows":"1:1","height":24} · {"op":"freeze","cell":"A2"} · {"op":"merge","range":"A1:D1"} · ` + // theme-ok: model-facing: tool description
+				`{"op":"clear","range":"A10:D20"} · {"op":"filter","range":"A1:D50"} · {"op":"add_sheet","name":"Summary"} · {"op":"rename_sheet","from":"Sheet1","to":"Data"} · {"op":"delete_sheet","name":"Old"} · ` + // theme-ok: model-facing: tool description
 				`{"op":"chart","cell":"F2","type":"col|bar|line|pie|area|scatter|doughnut|col_stacked|bar_stacked","title":"…","categories":"A2:A9","series":[{"name":"Q1","values":"B2:B9"}]} (a series is named by the header cell above its values). ` +
 				"An op's sheet defaults to the one the op before used (a new workbook's first sheet takes the first name you give).",
 			Parameters: obj([]string{"path", "ops"}, map[string]any{
@@ -103,7 +103,7 @@ func docToolSpecs(cfg Config) []toolSpec {
 		}},
 		{Type: "function", Function: funcDef{
 			Name: "slides_write",
-			Description: "Write a PowerPoint deck (.pptx), 16:9, from slides. Layouts: title {title, subtitle} · content {title, bullets, and optionally a table {header, rows} or an image beside them} · two {title, left, right} (two bullet columns) · image {title, image, caption} · section {title, subtitle}. " +
+			Description: "Write a PowerPoint deck (.pptx), 16:9, from slides. Layouts: title {title, subtitle} · content {title, bullets, and optionally a table {header, rows} or an image beside them} · two {title, left, right} (two bullet columns) · image {title, image, caption} · section {title, subtitle}. " + // theme-ok: model-facing: tool description
 				"bullets are strings with **bold**/*italic*; an array right after a bullet is its sub-bullets. image names a session PNG/JPEG. notes are speaker notes. theme {accent:'#RRGGBB', font, dark}. " +
 				"Keep slides short: a title and 3–6 bullets. Overwrites the file (its earlier version is kept); a preview opens for the human. To revise a deck, doc_read it and write it again. " +
 				"A [link](data.csv) to a session file is a download in the preview (the .pptx keeps only web links).",

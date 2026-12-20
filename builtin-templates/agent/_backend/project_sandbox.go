@@ -445,7 +445,7 @@ func cloneIntoFork(ctx context.Context, s *wsbx, p *Project, k *ProjectTask, rep
 		}
 		cid := fmt.Sprintf("agent:proj:%d:fork:%d:repo:%s", p.ID, k.N, r.Slug)
 		ex, err := s.conn.ExecStart(ctx, s.id, sbxExecReq{Cmd: "set -eu\n" + repoScript, Env: env, TimeoutMs: int((30 * time.Minute).Milliseconds()),
-			Label: "agent · task " + strconv.FormatInt(k.N, 10) + " · clone " + r.Repo, ClientID: cid})
+			Label: "agent task " + strconv.FormatInt(k.N, 10) + ": clone " + r.Repo, ClientID: cid})
 		if err != nil {
 			return err
 		}

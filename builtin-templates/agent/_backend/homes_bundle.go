@@ -196,7 +196,7 @@ func writeBundleErr(w http.ResponseWriter, err error) {
 
 // automationOrigins are the user-message origins (msgMeta.Origin) an
 // automation delivers; copyOrigin marks a message a copy brought from
-// elsewhere, which the page shows as "copied · <label>".
+// elsewhere, which the page shows as "copied from <label>".
 var automationOrigins = map[string]bool{"schedule": true, "watch": true, "learn": true, "trigger": true, "channel": true}
 
 const copyOrigin = "copy"
