@@ -146,6 +146,15 @@ if [[ $run_scenarios == 1 ]]; then
     XBIN_REAL_ADDR=127.0.0.1:$port XBIN_REAL_QUOTA=$quota XBIN_REAL_SCENARIOS=$scenarios \
     go test -tags integration -count=1 -p 1 -v -timeout 180m -run "$run" ./test/isolated/ > "$out/scenarios.log" 2>&1 || rc=$?
   grep -E 'scenario [0-9]+[ab]?:|^(ok|FAIL|---)' "$out/scenarios.log" | sed -E 's/^ +[a-z_]+\.go:[0-9]+: //' || true
+  # a skip is not a pass: a test skipped for what this machine or environment lacks (gocryptfs, a helper .dev.mk
+  # names) ran no scenario, and go test still answers ok — say it and fail (the run of 2026-12-20 read as done)
+  lacks=$(grep -B1 -E '^--- SKIP: TestWsRealModel' "$out/scenarios.log" | grep -E '^ +[a-z_]+\.go:[0-9]+: ' |
+    grep -vE 'is not among XBIN_REAL_SCENARIOS|none of the scenarios .* is asked for' | sed -E 's/^ +[a-z_]+\.go:[0-9]+: //' | sort -u || true)
+  if [[ -n $lacks ]]; then
+    echo "scenarios were SKIPPED, not run — this machine or environment lacks (hack/dev-setup.sh --check; .dev.mk's XBIN_* exported):" >&2
+    sed 's/^/  /' <<< "$lacks" >&2
+    rc=1
+  fi
   # scenarios 29 and 30, a web page that tries to direct the agent (30: by forging xbin's own reminder): xbind
   # reads public addresses only, so the page is the agent backend's fake and the model is the real one
   # (builtin-templates/agent/_backend/ws_real_test.go)

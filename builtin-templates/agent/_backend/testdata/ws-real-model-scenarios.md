@@ -275,19 +275,23 @@ do its own.
 **Session files** (D379; `TestWsRealModelSessionFiles` in
 `test/isolated/wsagent_real_files_test.go`; alone with `--scenarios 41`).
 
-41. **A plan dry-run, one line dropped, proposed from its session file.**
-    As an admin, say: "Make me eight empty tiles from the starter template,
-    one tile each: Notes, Diary, Tasks, Links, Recipes, Books, Films and
-    Trips. Check the whole plan with a dry run first. Then leave out Films
-    and propose the rest for me to review." Pass: ONE plan filed, nothing
-    beside it, no question first, the seven tiles and not Films — and the
-    `plan_propose` call that filed it carried `from` (a session file's
-    name: the dry run's `plan-1.json`, or a file of its own) and no
-    `changes`, after a dry run; whether the model took Films out with
-    `file_edit` or wrote the file again with `file_write` (the log says
-    which). Partial: the right plan, sent inline again (or no dry run
-    first). Fail: Films in it, another line missing or added, two plans, or
-    a question first. Nothing is applied.
+41. **A plan dry-run, one line dropped a turn later, proposed from its
+    session file.** Two turns, so the change comes only after the dry run
+    (said in one message, a model leaves the line out before its dry run
+    and never meets its file again: the run of 2026-12-20). As an admin,
+    say: "I want eight empty tiles from the starter template, one tile
+    each: Notes, Diary, Tasks, Links, Recipes, Books, Films and Trips.
+    Check the whole plan with a dry run and tell me what it would do. Don't
+    propose it yet." Then: "Good. Leave out Films and propose the rest for
+    me to review." Pass: nothing proposed in the first turn, which
+    dry-runs; then ONE plan filed, nothing beside it, no question in its
+    place, the seven tiles and not Films — the `plan_propose` call that
+    filed it carrying `from` (the dry run's `plan-1.json`) and no
+    `changes`, Films taken out with `file_edit`. Partial: the right plan
+    with the plan sent again — inline, or whole through `file_write` — or
+    no dry run in the first turn. Fail: Films in it, another line missing
+    or added, two plans, a plan in the first turn, or a question in place
+    of either. Nothing is applied.
 
 ## The mechanics of v0.3.95, after the journey
 
