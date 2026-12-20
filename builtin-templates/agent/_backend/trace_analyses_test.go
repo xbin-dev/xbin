@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -228,6 +229,39 @@ func TestAnalysesHidden(t *testing.T) {
 	_ = ag.db.q.QueryRow(`SELECT count(*) FROM runs WHERE origin='analysis'`).Scan(&runs)
 	if rows != 0 || runs != 0 {
 		t.Fatalf("after the conversation's delete: %d analyses, %d analysis runs", rows, runs)
+	}
+}
+
+// The order a loaded machine gave TestAnalysesHidden, forced: the
+// conversation's title call — the engine's own, after its first answer,
+// which holds up no actor — still out when its turns are done (held at the
+// upstream here). The head's totals read then lack its attempt and gain
+// it once it answers: TestAnalysesHidden took that for the analysis
+// changing the trajectory it analyses ("attempts:4 … in:660 … → attempts:5
+// … in:680", the title's 20 tokens in and 2 out). traceStill waits for it.
+func TestTraceStillWaitsForTheTitle(t *testing.T) {
+	hold := make(chan struct{})
+	var once sync.Once
+	free := func() { once.Do(func() { close(hold) }) }
+	ag, mux, u, root := analystConversation(t, func(u *analystUp) { u.title = hold })
+	t.Cleanup(free) // before the fixture's end: a held call never outlives the test
+	waitFor(t, "the title call at the upstream", func() bool { return u.titles.Load() > 0 })
+	totals := func() string {
+		return fmt.Sprint(mustShape(t, "head", traceGet(t, mux, asAlice, fmt.Sprintf("/runs/%d/trace/head", root), 200))["totals"])
+	}
+	traceStoreOf(ag.db).flush(5 * time.Second)
+	held := totals() // what the fixture's flush left, with the title out
+	free()
+	traceStill(t, ag)
+	still := totals()
+	t.Logf("with the title out: %s; after it: %s", held, still)
+	if held == still {
+		t.Fatalf("the totals with the title out and after it are the same (%s): the order wasn't forced", held)
+	}
+	waitQuiet(t, ag)
+	traceStill(t, ag)
+	if again := totals(); again != still {
+		t.Fatalf("the trace moved after traceStill: %s → %s", still, again)
 	}
 }
 

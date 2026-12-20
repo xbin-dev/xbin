@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -210,19 +211,73 @@ func TestAfterDependencies(t *testing.T) {
 	}
 }
 
+// A dependency that failed is reported to the subagent that waited for
+// it. The parent spawns that one at its step after the first spawn's
+// "background" answer — which may no longer be its transcript's last
+// message: a dependency that fails at once has its result delivered at
+// that boundary, after the tool result (deliverBoundary). The rule matches
+// the spawn's answer wherever it is (toolSaid), so the test doesn't hang
+// on the order (TestFailedDependencyBeforeTheParentsStep).
 func TestFailedDependencyIsReported(t *testing.T) {
+	failedDependencyChain(t, nil)
+}
+
+// The order a loaded machine gave TestFailedDependencyIsReported, forced:
+// the parent's step after the first spawn waits at its boundary (the seam)
+// until the dependency has failed, so its result is delivered there, after
+// the spawn's "background". A rule that wanted the spawn's answer as the
+// last message never fired: no second child, "timed out waiting for two
+// children".
+func TestFailedDependencyBeforeTheParentsStep(t *testing.T) {
+	var parent atomic.Int64
+	settled := make(chan struct{})
+	var steps atomic.Int32
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(settled) }) }
+	old := stepBoundary
+	stepBoundary = func(run *Run) {
+		if id := parent.Load(); id != 0 && run.ID == id && steps.Add(1) == 2 { // its step after the spawn's answer
+			<-settled
+		}
+	}
+	t.Cleanup(func() { stepBoundary = old }) // registered first: runs after the engine stops
+	t.Cleanup(release)                       // before the engine's stop: a held step never outlives the test
+	failedDependencyChain(t, func(db *DB, id int64) {
+		parent.Store(id)
+		waitFor(t, "the first child", func() bool { return len(children(db, id)) >= 1 })
+		one := children(db, id)[0].ID
+		waitFor(t, "the dependency failed and its link settled", func() bool {
+			var n int
+			_ = db.q.QueryRow(`SELECT count(*) FROM links WHERE child_id=? AND state<>'running'`, one).Scan(&n)
+			return n == 1
+		})
+		release()
+	})
+	if n := steps.Load(); n < 2 {
+		t.Fatalf("the parent's steps at the seam: %d — the order wasn't forced", n)
+	}
+}
+
+// failedDependencyChain: the parent spawns "will fail" in the background,
+// then "after it" after it; the second is told the first failed. between,
+// when set, runs once the parent's run exists (newRun has returned).
+func failedDependencyChain(t *testing.T, between func(db *DB, id int64)) {
+	t.Helper()
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
 	f := fakeOf(ag)
 	f.on(taskIs("will fail"), fail("boom"))
 	f.on(taskIs("after it"), say("handled"))
 	f.on(lastUser("chain"), callTools(tc("a", "subagent_spawn", `{"task":"will fail","wait":false}`))).once()
-	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) {
+	f.on(toolSaid("a", "background"), func(r LLMRequest) (LLMReply, error) {
 		a := children(db, r.Run)[0].ID
 		return callTools(tc("b", "subagent_spawn", fmt.Sprintf(`{"task":"after it","after":[%d]}`, a)))(r)
 	}).once()
 	id := newRun(t, ag, Config{Subagents: true}, "chain")
-	waitFor(t, "two children", func() bool { return len(children(db, id)) == 2 })
+	if between != nil {
+		between(db, id)
+	}
+	waitForOr(t, "two children", func() bool { return len(children(db, id)) == 2 }, func() string { return transcript(db, id) })
 	two := childByTask(db, id, "after it")
 	waitStatus(t, db, two.ID, statusIdle)
 	if got := fullText(db, two.ID); !strings.Contains(got, "failed") {
