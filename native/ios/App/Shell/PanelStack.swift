@@ -198,6 +198,7 @@ struct EdgePans: UIViewRepresentable {
 
     final class Installer: UIView {
         var config: EdgePans
+        fileprivate var leftPan: UIGestureRecognizer { left }
         private let left = UIScreenEdgePanGestureRecognizer(target: nil, action: nil)
         private let right = UIScreenEdgePanGestureRecognizer(target: nil, action: nil)
         // (UIView has a gestureRecognizerShouldBegin of its own: the
@@ -261,6 +262,8 @@ struct EdgePans: UIViewRepresentable {
         /// Whether a navigation stack holding what's under `point` has
         /// something to pop: its own swipe goes back first.
         static func innerStackCanPop(in window: UIWindow, at point: CGPoint) -> Bool {
+            // a rendered split column's own screens (XbinInnerBack): not a UINavigationController
+            if XbinInnerBack.canPop(in: window, at: point) { return true }
             var r: UIResponder? = window.hitTest(point, with: nil)
             while let cur = r {
                 if let nc = cur as? UINavigationController, nc.viewControllers.count > 1 { return true }
@@ -278,7 +281,9 @@ struct EdgePans: UIViewRepresentable {
             /// Pans of scroll views and pages wait for an edge pan to fail
             /// (at once, away from the edge).
             func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-                other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && other.view?.window === g.view
+                // …and so does a split view's sidebar swipe (the agent template's list): back goes first
+                (other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && other.view?.window === g.view)
+                    || (g === installer?.leftPan && XbinInnerBack.isSplitEdge(other))
             }
         }
     }
