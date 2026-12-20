@@ -350,6 +350,12 @@ export const runtimeCss = css`
     td.stbig { padding: 8px 0 12px; }
     td.stbig > .stchart, .stbig > .stchart { display: inline-block; margin: 0 18px 4px 0; vertical-align: top; }
     .stchart b { font: var(--bx-font-code); font-weight: 700; color: var(--bx-text); text-transform: none; letter-spacing: 0; }
+    /* the charts as <bx-chart> (D389): a cell's sparkline, the opened row's and the totals' */
+    .stcell.bxc bx-chart { --bx-chart-height: 18px; }
+    .stchart.bxc { max-width: 100%; }
+    .stchart.bxc.tot { width: 280px; } .stchart.bxc.tot bx-chart { --bx-chart-height: 44px; }
+    .stchart.bxc.big { width: 320px; } .stchart.bxc.big bx-chart { --bx-chart-height: 56px; }
+    @media (max-width: 640px) { .stbig > .stchart.bxc, td.stbig > .stchart.bxc { width: 100%; margin-right: 0; } }
     table.stats .grouphd { padding: 4px 8px; }
     /* chart series: the six normal ANSI colours in the order blue, magenta,
        cyan, green, yellow, red — a tool palette with contrast in both themes */
@@ -513,6 +519,7 @@ export const activeCss = css`
     .f0 { fill: var(--bx-term-blue); fill-opacity: .18; } .f1 { fill: var(--bx-term-magenta); fill-opacity: .18; }
     .f2 { fill: var(--bx-term-cyan); fill-opacity: .18; }
     .act-chart:focus-visible { outline: var(--bx-focus-outline); outline-offset: var(--bx-focus-offset); }
+    .act-chart bx-chart { --bx-chart-height: 64px; }
     /* the range's peak: a quiet figure, no frame */
     .fig.peak { cursor: default; border-color: transparent; background: none; }
     .fig.peak .n { font: inherit; font-weight: 700; letter-spacing: inherit; }

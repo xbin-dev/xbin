@@ -43,7 +43,13 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
   default, or 24 h of the minute series xbind keeps from its start —
   `stats.active.long` / `active.long`, its points with `?long=1`, asked
   for at most once a minute; the range in the hash, `range=24h`), with the
-  peak of the range's total; *deployments* (every tile
+  peak of the range's total. The charts are `<bx-chart>`s
+  (`/vendor/bx-chart.js`, D389), one cursor a tab: the pointer over one, or
+  ← → with it focused, puts a line at that time on every chart of the tab —
+  on resources the active sandboxes, the workspace totals, each tile's
+  cells and its opened row — each saying its value then, the one under the
+  pointer with a tooltip; on an xbind without the module they are drawn as
+  before; *deployments* (every tile
   with a deployment record: its primary, 🛡 protection, live reload, its
   deployments and the last deploy; protect / unprotect the primary,
   reassign it behind the terminal window's loud confirmation, deliveries

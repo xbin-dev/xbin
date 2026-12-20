@@ -1566,7 +1566,15 @@ older workspace's monolith keeps working while a fresh one gets the split
 
 The active sandboxes chart is one element, `tabs/active-chart.js`
 (`<bx-admin-active>`), on both runtime → resources and runtime →
-sandboxes; the vault page's search is `vault-model.js`. A view's filters,
+sandboxes; the vault page's search is `vault-model.js`. The charts of
+those tabs are `<bx-chart>`s (D389) of one group a tab (`tabs/charts.js`
+`GROUPS`, which imports `/vendor/bx-chart.js` guarded: on an xbind without
+it the views keep their drawing from before, marked FALLBACK), their
+samples bucketed onto one grid by `tabs/chart-model.js`
+(`hack/admin-charts.test.mjs`); `hack/admin-charts-page.test.mjs` draws the
+resources view in Chromium both ways (Playwright, skipped without it), and
+`hack/bx-chart.test.mjs` / `hack/bx-chart-page.test.mjs` are the
+component's own. A view's filters,
 order and tab are its hash's drill-in (`#components/org=…&sort=-changed`,
 `#resources/tab=brokered`, `#sandboxes/cls=terminals`: the router hands
 `sub` down, the element writes it back with `history.replaceState`).
@@ -1585,7 +1593,9 @@ refused VMs — and against a routed VM-capable host. The `adminRuntime` pass
 (`hack/ui-harness/passes/adminruntime.js`, D323) drives the runtime tabs
 for a big workspace: the active sandboxes on resources and sandboxes (three
 named series, the figures equal to `GET /sandboxes`' rows counted by
-class, the numbers on focus), a figure filtering the sandboxes listing
+class, the numbers on focus), one cursor across the resources tab's charts
+(the CPU total hovered: every chart of the tab at that time, the tiles'
+cells included, the tooltip on the hovered one only; leaving clears all), a figure filtering the sandboxes listing
 (said, cleared, through a reload of the hash), the listing folded past
 100 rows and ordered, a component's uses / used by and its link, every
 state badge one measured width and a failed start's retry in words, the

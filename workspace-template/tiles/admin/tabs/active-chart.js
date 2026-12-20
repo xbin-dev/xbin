@@ -22,10 +22,20 @@
  * default — an hour where the long series is, 3 minutes (and no control)
  * from an older xbind. Beside the figures, the peak of the range's total:
  * the number limits are sized by.
+ *
+ * The chart is a <bx-chart> (D389) of the host's `group` (charts.js GROUPS):
+ * its cursor runs through every chart of the tab; its heading line is the
+ * readout (the three numbers at the cursor's time, the latest at rest), its
+ * tooltip the time, and every time printed beside it (the peak's, "since …")
+ * is on its clock (charts.js chartTime). On an xbind without
+ * /vendor/bx-chart.js it is drawn as before, its readout line and the
+ * locale's clock with it (FALLBACK below).
  */
 import { LitElement, html, svg, nothing } from 'lit';
 import { base, runtimeCss, activeCss } from '../admin-css.js';
 import { CLASSES, RANGES, captionOf, hasLong, peakOf, rangeOf, total, windowOf } from './sbx-model.js';
+import { bucketsOf, spanGrid } from './chart-model.js';
+import { chartTime, hasChart, WithChart } from './charts.js';
 
 // a time on the chart: the clock for the short range; hours and minutes,
 // and the day when it isn't today, for the long ones
@@ -38,17 +48,30 @@ const at = (t, long) => {
 
 const W = 600, H = 64; // the drawing's own units; it is stretched to the box
 
-export class BxAdminActive extends LitElement {
+export class BxAdminActive extends WithChart(LitElement) {
   static properties = {
     active: { attribute: false }, // {cur, series, intervalSec, history}
     on: { type: String },         // the class the listing is filtered by
     range: { type: String },      // the range asked for ('' the default; RANGES)
     pickTitle: { type: String },  // what a figure's click does, in words
-    _i: { state: true },          // the point read out (hover, focus), -1 none
+    group: { type: String },      // the <bx-chart> group: the tab's (charts.js GROUPS)
+    _i: { state: true },          // the point read out (hover, focus), -1 none (FALLBACK)
   };
   static styles = [base, runtimeCss, activeCss];
 
-  constructor() { super(); this._i = -1; this.on = ''; this.range = ''; this.pickTitle = ''; }
+  constructor() { super(); this._i = -1; this.on = ''; this.range = ''; this.pickTitle = ''; this.group = ''; }
+
+  _group() { return this.group || 'admin-active'; }
+
+  // the seconds a point of the range stands for
+  _step(w) { return w.r.long ? this.active?.long?.intervalSec || 60 : this.active?.intervalSec || 2; }
+
+  // a time of the range in words: the chart's clock where the chart is a
+  // <bx-chart> (the day first when it isn't today), else the locale's (at)
+  _clock(t, w) {
+    const c = hasChart ? chartTime(t, this._step(w), w.r.long && new Date(t).toDateString() !== new Date().toDateString()) : null;
+    return c ?? at(t, w.r.long);
+  }
 
   _pick(id) {
     this.dispatchEvent(new CustomEvent('bx-active-pick', { detail: this.on === id ? '' : id, bubbles: true, composed: true }));
@@ -79,7 +102,7 @@ export class BxAdminActive extends LitElement {
         ${CLASSES.map(fig)}
         <span class="fig total" data-active-fig="total" title="every sandbox running now"><b class="n">${total(cur)}</b><span class="w">total</span></span>
         ${peak && a.history ? html`<span class="fig plain peak" data-active-peak=${peak.n} data-active-peak-t=${peak.t}
-          title="the most sandboxes running at once in the range shown: what limits are sized by"><span class="w">peak</span><b class="n">${peak.n}</b><span class="w">at ${at(peak.t, w.r.long)}</span></span>` : nothing}
+          title="the most sandboxes running at once in the range shown: what limits are sized by"><span class="w">peak</span><b class="n">${peak.n}</b><span class="w">at ${this._clock(peak.t, w)}</span></span>` : nothing}
         ${hasLong(a) ? html`<span class="segs" role="group" aria-label="range" data-active-ranges>${RANGES.map((r) => html`<button class="chip seg ${w.r.id === r.id ? 'on' : ''}"
           data-active-range=${r.id} aria-pressed=${w.r.id === r.id ? 'true' : 'false'} title=${r.words} @click=${() => this._setRange(r.id)}>${r.word}</button>`)}</span>` : nothing}
       </div>
@@ -94,6 +117,9 @@ export class BxAdminActive extends LitElement {
       return html`<div class="act-chart act-none muted" data-active-chart="none">this xbind keeps no history of them: the count now</div>`;
     }
     if (pts.length < 2) return html`<div class="act-chart act-none muted" data-active-chart="gathering">gathering, ${w.r.long ? 'a point a minute' : `a point every ${a.intervalSec || 2} s`}</div>`;
+    if (hasChart) return this._bxChart(w);
+    // FALLBACK (an xbind without /vendor/bx-chart.js, D389): the drawing from
+    // before the chart component, kept as it was
     const max = Math.max(1, ...pts.map(total));
     const x = (p) => (((p.t - start) / span) * W).toFixed(1);
     const y = (v) => (H - (v / max) * (H - 4)).toFixed(1);
@@ -125,6 +151,22 @@ export class BxAdminActive extends LitElement {
             <span>total <b class="n">${total(pt)}</b></span>`
           : html`<span class="muted" data-active-caption>${caption}</span>`}
       </div>
+    </div>`;
+  }
+
+  // the chart as a <bx-chart>: the three classes stacked, a bucket a point
+  // of the range. Its heading line says the numbers at the cursor's time,
+  // its tooltip the time; under it the range in words
+  _bxChart(w) {
+    const a = this.active;
+    const { pts } = w;
+    const grid = spanGrid(w.start, w.end, this._step(w));
+    const series = CLASSES.map((c) => ({ id: c.id, label: c.word, unit: 'count', kind: 'area', stack: 'a', tone: c.series,
+      values: bucketsOf(pts, grid, (p) => p[c.id] || 0) }));
+    return html`<div class="act-chart act-bx">
+      <bx-chart data-active-chart="series" data-active-range-shown=${w.r.id} data-active-points=${pts.length}
+        group=${this._group()} .t0=${grid.t0} .step=${grid.step} .series=${series}></bx-chart>
+      <div class="act-read"><span class="muted" data-active-caption>${captionOf(w.r, w, a, (t) => this._clock(t, w))}</span></div>
     </div>`;
   }
 

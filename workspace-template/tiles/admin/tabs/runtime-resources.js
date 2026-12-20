@@ -6,10 +6,19 @@
 // sampled by xbind) — and the brokered resources by type, every column
 // with an order sortable. ResourcesView(Base) is a mixin over the element's
 // shared state (the /runtime snapshot it polls, the bus-rate ring).
+//
+// The charts of live usage are <bx-chart>s of one group (D389, charts.js):
+// the active sandboxes, the totals, every tile's cells and its opened row
+// share one cursor, each saying its value at that time; the samples of
+// every tile sit on one grid of 2-second buckets (chart-model.js gridOf).
+// On an xbind without /vendor/bx-chart.js they are drawn as before
+// (FALLBACK below).
 import { html, nothing, svg } from 'lit';
 import { fmtBytes, fmtDur, guardLines, rebootCell, rebootLines } from '../shared.js';
 import { activeOf } from './sbx-model.js';
 import { nextSort, resCols, sortResources } from './runtime-model.js';
+import { bucketsOf, gridOf, sumBuckets } from './chart-model.js';
+import { GROUPS, hasChart, WithChart } from './charts.js';
 import './active-chart.js';
 
 // the resources view's tabs, in the hash as tab=<id> (usage is the default)
@@ -20,7 +29,7 @@ export const RES_STATE = { tab: 'usage', type: '', sort: '', range: '' };
 // a separator character.
 const rw = (r, w) => html`<span class="parts"><span>r ${r}</span> <span>w ${w}</span></span>`;
 
-export const ResourcesView = (Base) => class extends Base {
+export const ResourcesView = (Base) => class extends WithChart(Base) {
   // the Resources host card's VM line (GET /vm: availability, policy, use)
   _vmSummary() {
     const v = this._vm;
@@ -106,6 +115,9 @@ export const ResourcesView = (Base) => class extends Base {
   // CPU / memory / I/O rates sampled by xbind (cgroup leaves, /proc fallback;
   // internal/runner/stats.go), polled with the rest of /runtime every 2s.
 
+  // FALLBACK (an xbind without /vendor/bx-chart.js, D389): the drawing from
+  // before the chart component, kept as it was — _stSpark, the cell over it,
+  // _stSparkN and the totals and the opened row drawn with them.
   // Multi-line SVG sparkline over a stats series. keys/colors pick up to two
   // fields of each point; scaled to the window max (shared across lines).
   // colors are series classes (runtimeCss .s0–.s5: the ANSI chart order).
@@ -124,7 +136,37 @@ export const ResourcesView = (Base) => class extends Base {
     </svg>`;
   }
 
-  // One metric cell: current value over its sparkline.
+  // ---- the charts (D389) --------------------------------------------------
+  // the tab's grid: every tile's samples in 2-second buckets from the
+  // oldest; one a snapshot
+  _stGridOf(stats) {
+    if (this._stGridFor !== stats) {
+      this._stGridFor = stats;
+      this._stGrid = gridOf((stats?.tiles || []).map((t) => t.series), stats?.active?.intervalSec || 2);
+    }
+    return this._stGrid;
+  }
+
+  // a metric of a tile as the chart's series: one a key (read, write)
+  _stSeries(t, m, grid) {
+    return m.keys.map((k, j) => ({ id: k, label: m.keys.length > 1 ? (j ? 'w' : 'r') : '', unit: m.unit, kind: 'line',
+      tone: Number(m.colors[j].slice(1)), values: bucketsOf(t.series, grid, (p) => p[k] || 0) }));
+  }
+
+  // a cell: the value at the cursor (the latest at rest) over its sparkline
+  _stChartCell(t, m, grid) {
+    return html`<div class="stcell bxc"><bx-chart compact data-st-chart=${m.label} group=${GROUPS.resources}
+      .t0=${grid.t0} .step=${grid.step} .series=${this._stSeries(t, m, grid)}></bx-chart></div>`;
+  }
+
+  // a chart of the opened row or of the totals: the metric's name, then
+  // its values at the cursor; axes and the tooltip
+  _stChart(m, series, grid, cls, id) {
+    return html`<div class="stchart bxc ${cls}"><bx-chart data-st-chart=${id} group=${GROUPS.resources} heading=${m.label}
+      .t0=${grid.t0} .step=${grid.step} .series=${series}></bx-chart></div>`;
+  }
+
+  // One metric cell: current value over its sparkline (FALLBACK).
   _stCell(t, keys, colors, fmt) {
     return html`<div class="stcell">
       <span class="stval">${fmt(t.cur)}</span>
@@ -166,11 +208,12 @@ export const ResourcesView = (Base) => class extends Base {
   // are syscall-level (all file activity incl. FUSE-backed resources).
   // Series colours are classes: the chart colours, the six normal ANSI tokens
   // in the order blue, magenta, cyan, green, yellow, red (D184).
+  // `unit` is the chart's (bx-chart formatValue): cpu is a percent of a core.
   static stMetrics = [
-    { label: 'cpu', keys: ['cpu'], colors: ['s0'], fmt: (c) => `${(c.cpu || 0).toFixed(1)}%` },
-    { label: 'mem', keys: ['mem'], colors: ['s3'], fmt: (c) => fmtBytes(c.mem || 0) },
-    { label: 'i/o r+w', keys: ['rbps', 'wbps'], colors: ['s0', 's1'], fmt: (c) => rw(`${fmtBytes(c.rbps || 0)}/s`, `${fmtBytes(c.wbps || 0)}/s`) },
-    { label: 'iops r+w', keys: ['riops', 'wiops'], colors: ['s0', 's1'], fmt: (c) => rw(Math.round(c.riops || 0), Math.round(c.wiops || 0)) },
+    { label: 'cpu', keys: ['cpu'], colors: ['s0'], unit: 'percent', fmt: (c) => `${(c.cpu || 0).toFixed(1)}%` },
+    { label: 'mem', keys: ['mem'], colors: ['s3'], unit: 'bytes', fmt: (c) => fmtBytes(c.mem || 0) },
+    { label: 'i/o r+w', keys: ['rbps', 'wbps'], colors: ['s0', 's1'], unit: 'bytes-per-s', fmt: (c) => rw(`${fmtBytes(c.rbps || 0)}/s`, `${fmtBytes(c.wbps || 0)}/s`) },
+    { label: 'iops r+w', keys: ['riops', 'wiops'], colors: ['s0', 's1'], unit: 'per-s', fmt: (c) => rw(Math.round(c.riops || 0), Math.round(c.wiops || 0)) },
   ];
 
   // N-line sparkline over precomputed numeric arrays (shared max). Used by
@@ -217,6 +260,7 @@ export const ResourcesView = (Base) => class extends Base {
       }
       orgs = [...buckets.entries()];
     }
+    if (hasChart) return this._stTotalsChart(stats, orgs);
     const chart = (m) => {
       const totalNow = tiles.reduce((s, t) => s + val(t.cur || {}, m.keys), 0);
       const lines = orgs
@@ -229,6 +273,33 @@ export const ResourcesView = (Base) => class extends Base {
             : `${fmtBytes(totalNow)}${m.label === 'mem' ? '' : '/s'}`}</b></div>
         ${this._stSparkN(lines)}
       </div>`;
+    };
+    return html`
+      <h4 style="display:flex;align-items:center;gap:12px">workspace totals
+        <label class="muted" style="font:var(--bx-font-ui);letter-spacing:var(--bx-tracking-ui);text-transform:none;display:inline-flex;gap:6px;align-items:center">
+          <input type="checkbox" .checked=${this._stTotOrg}
+            @change=${(e) => { this._stTotOrg = e.target.checked; }}>
+          by org</label></h4>
+      <div class="stbig" style="padding:4px 0 2px">${M.map(chart)}</div>
+      ${orgs && orgs.length > 1 ? html`<div class="strip" style="gap:12px;flex-wrap:wrap">
+        ${orgs.map(([org], i) => html`<span class="muted mono">
+          <span class="key-sq k${this.constructor.orgSeries(i)}"></span>${org}</span>`)}
+      </div>` : nothing}`;
+  }
+
+  // the totals as charts (D389): a line, or a line an org, each summed a
+  // bucket over the tab's grid
+  _stTotalsChart(stats, orgs) {
+    const tiles = stats.tiles;
+    const M = this.constructor.stMetrics;
+    const grid = this._stGridOf(stats);
+    const val = (p, keys) => keys.reduce((s, k) => s + (p[k] || 0), 0);
+    const sum = (list, keys) => sumBuckets(list.map((t) => bucketsOf(t.series, grid, (p) => val(p, keys))), grid.n);
+    const chart = (m) => {
+      const series = orgs
+        ? orgs.map(([org, list], i) => ({ id: org, label: org, unit: m.unit, kind: 'line', tone: this.constructor.orgSeries(i), values: sum(list, m.keys) }))
+        : [{ id: 'total', label: '', unit: m.unit, kind: 'line', tone: Number(m.colors[0].slice(1)), values: sum(tiles, m.keys) }];
+      return this._stChart(m, series, grid, 'tot', `total ${m.label}`);
     };
     return html`
       <h4 style="display:flex;align-items:center;gap:12px">workspace totals
@@ -265,20 +336,21 @@ export const ResourcesView = (Base) => class extends Base {
       ${this._stTh('pids', 'pids')}
     </tr>`;
 
+    const grid = hasChart ? this._stGridOf(stats) : null;
     const row = (t) => {
       const open = this._stOpen === t.path;
-      return html`<tr class="strow ${open ? 'on' : ''}" @click=${() => { this._stOpen = open ? null : t.path; }}>
+      return html`<tr class="strow ${open ? 'on' : ''}" data-st-row=${t.path} @click=${() => { this._stOpen = open ? null : t.path; }}>
         <td class="mono">${t.path}</td>
         ${this._stGroup ? nothing : html`<td class="muted mono">${t.owner || '—'}</td>`}
-        ${M.map((m) => html`<td>${this._stCell(t, m.keys, m.colors, (c) => m.fmt(c))}</td>`)}
+        ${M.map((m) => html`<td>${grid ? this._stChartCell(t, m, grid) : this._stCell(t, m.keys, m.colors, (c) => m.fmt(c))}</td>`)}
         <td>${t.cur?.pids || 0}</td>
       </tr>
       ${open ? html`<tr><td colspan=${this._stGroup ? 6 : 7} class="stbig">
-        ${M.map((m) => html`<div class="stchart">
+        ${M.map((m) => (grid ? this._stChart(m, this._stSeries(t, m, grid), grid, 'big', `${t.path} ${m.label}`) : html`<div class="stchart">
           <div class="lbl">${m.label}
             <b> ${m.fmt(t.cur || {})}</b></div>
           ${this._stSpark(t.series, m.keys, m.colors, 300, 56)}
-        </div>`)}
+        </div>`))}
       </td></tr>` : nothing}`;
     };
 
@@ -364,7 +436,7 @@ export const ResourcesView = (Base) => class extends Base {
       ${guardLines(h.protections, h.isolate)}
       ${rebootLines(h.hostKernel)}
       <h4>active sandboxes</h4>
-      ${rt.stats?.active ? html`<bx-admin-active .active=${activeOf(rt.stats.active)} .range=${this._rs.range} pickTitle="Open them in runtime → sandboxes"
+      ${rt.stats?.active ? html`<bx-admin-active group=${GROUPS.resources} .active=${activeOf(rt.stats.active)} .range=${this._rs.range} pickTitle="Open them in runtime → sandboxes"
         @bx-active-range=${(e) => { this._resState({ range: e.detail }); this.load(); }}
         @bx-active-pick=${(e) => this._emit('bx-admin-tab', e.detail ? `sandboxes/cls=${e.detail}` : 'sandboxes')}></bx-admin-active>`
         : html`<p class="muted" data-active-none>this xbind doesn't count them here: <a class="link" @click=${() => this._emit('bx-admin-tab', 'sandboxes')}>runtime → sandboxes</a> lists every one</p>`}

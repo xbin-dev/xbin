@@ -31,6 +31,7 @@ import { CLASSES, GROUP_AT, MODES, OPEN_ROWS, SORTS, LongCache, activeOf, aggreg
 import { nextSort, readState, writeState } from './runtime-model.js';
 import './tilesbx.js';
 import './active-chart.js';
+import { GROUPS } from './charts.js';
 
 // a mode in words with its glyph (D184): a VM, the namespace sandbox, the host
 const MODE_ICON = { vm: 'vm', namespace: 'lock', host: 'warning' };
@@ -177,7 +178,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       ${h.isolation?.isolate ? this._budget(h.vm) : nothing}
       ${this._policy(h)}
       <h4>active sandboxes</h4>
-      <bx-admin-active .active=${activeOf(d.active, d.sandboxes || [])} .on=${this._f.cls} .range=${this._f.range} pickTitle="Filter the listing to them"
+      <bx-admin-active group=${GROUPS.sandboxes} .active=${activeOf(d.active, d.sandboxes || [])} .on=${this._f.cls} .range=${this._f.range} pickTitle="Filter the listing to them"
         @bx-active-range=${(e) => { this._f = { ...this._f, range: e.detail }; this.load(); }}
         @bx-active-pick=${(e) => this._set({ cls: e.detail })}></bx-admin-active>
       ${this._band(d)}
