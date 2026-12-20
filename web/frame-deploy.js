@@ -305,11 +305,17 @@ const labelled = (text, icon) => {
 // words(text, icon): the label's words alone (an aria-label), whichever form it has.
 const words = (text, icon) => (icon ? text : text.replace(/^\S+\s/, ''));
 
+// chipButton: the full bar's chip draws its facts an element each (the
+// state, the count or branch, a failed deploy in red); the degraded bar's its
+// compact words and the failure's glyph.
 function chipButton(f, c, compact) {
-  const base = compact ? c.baseCompact : c.base;
-  return html`<button class=${'lr' + (compact ? ' compact' : '')} title=${c.title} aria-label=${c.title}
-      @click=${(e) => openMenu(f, e)}>${labelled(base, c.icon)}${c.failed ? html`<span class="bad">${compact
-        ? html`<bx-icon name="error" label="deploy failed"></bx-icon>` : ' · deploy failed'}</span>` : nothing}</button>`;
+  const open = (e) => openMenu(f, e);
+  if (compact) {
+    return html`<button class="lr compact" title=${c.title} aria-label=${c.title} @click=${open}>${labelled(c.baseCompact, c.icon)}${c.failed
+      ? html`<span class="bad"><bx-icon name="error" label="deploy failed"></bx-icon></span>` : nothing}</button>`;
+  }
+  return html`<button class="lr" title=${c.title} aria-label=${c.title} @click=${open}>${c.icon ? html`<bx-icon name=${c.icon}></bx-icon>` : nothing}<span class="w bx-facts">${(c.parts || [c.base]).map((p) => html`<span>${p}</span>`)}${c.failed
+    ? html`<span class="bad">deploy failed</span>` : nothing}</span></button>`;
 }
 
 // barDeploy(f): the window's live reload controls among the settings — the
@@ -489,6 +495,7 @@ export const deployCss = css`
   .titlebar button.lr.compact { max-width: 12ch; overflow: hidden; text-overflow: ellipsis; }
   button.lr .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   button.lr .bad { display: inline-flex; align-items: center; color: var(--bx-danger, #FF7A7A); font-weight: 600; }
+  button.lr .bx-facts > .bad { display: block; } /* a fact of the full chip: one line that ellipsizes */
   /* Reload now: the window's one offer to act — a primary button */
   .titlebar button.offer, .toolsrow button.offer {
     height: 22px; margin: 0 2px; padding: 0 8px; border-radius: var(--bx-radius, 2px); font-weight: 600;

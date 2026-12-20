@@ -9,9 +9,11 @@
  * shadows, the active window, the part tab, the phone's sheet). Split from
  * bx-frame.js (its size budget).
  */
-import { css } from 'lit';
+import { css, unsafeCSS } from 'lit';
+import { factsCssText } from '/vendor/bx-facts.js';
 
 export const frameBaseCss = css`
+  ${unsafeCSS(factsCssText)}
   /* controls in the UI font, the focus ring, placeholders from the tokens
      (a shadow root's own: document rules don't reach in here) */
   button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }

@@ -336,8 +336,8 @@ async function stepAdd(X) {
   // the launcher (an empty pane: the Deployments tab closed) says what a new session calls
   await fr(P, TILE, (f) => { f.ide.close('deploy'); f.open('term'); }); // its last tab closed shuts the window: open it again
   await settle(P);
-  const launcher = (await P.locator(`${sel} .launcher`).innerText().catch(() => '')).replace(/\s+/g, ' ');
-  check(launcher.includes('· target: main'), `the launcher's line reads · target: main (${launcher.slice(0, 160)})`);
+  const launcher = await P.locator(`${sel} .launcher .lcard .lsub.bx-facts`).first().locator(':scope > span').allInnerTexts().catch(() => []);
+  check(launcher.includes('target: main'), `the launcher's card line has target: main, a fact of its own (${JSON.stringify(launcher)})`);
   // a new tab: the tile API select's entries, D127p's default
   const i = await newShell(P);
   const opts = await fr(P, TILE, (f, t, idx) => f.deploy.apiOptions(idx).map((o) => [o.value, o.label]), i);
@@ -655,7 +655,7 @@ async function stepRouted(X) {
       `dev's cron job and subscription active, its ingress host dormant (${JSON.stringify(regs.map((r) => [r.kind, r.pill]))})`);
     const note = await pn(P, (p) => p.text());
     check(/cron jobs and bus subscriptions fire for dev, with its own data\. Its interface instances and ingress hosts stay dormant/.test(note || ''), 'the registrations tab says what fires and what stays dormant');
-    check(wn.length === 1 && /^would notify sales1 · "Daily digest"/.test(wn[0]), `"would notify" (${JSON.stringify(wn)})`);
+    check(wn.length === 1 && /^would notify sales1: "Daily digest" \(/.test(wn[0]), `"would notify" (${JSON.stringify(wn)})`);
     check(!!regs.find((r) => r.kind === 'cron')?.runNow?.enabled, 'Run now is offered on the cron job');
     await pn(P, (p) => { p.runNow('nightly'); return true; });
     await waitDialog(P, 'the Run now confirmation');

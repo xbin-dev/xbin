@@ -90,7 +90,7 @@ export function logChoices(listing, defaultHeader = '', { globalOK = true } = {}
 // With a switcher beside it (two choices or more) the switcher names the
 // log; a lone choice is named in the badge.
 export function badgeText(choices, dep = '') {
-  if (dep) return `read-only logs · ${dep}`;
+  if (dep) return `read-only logs (${dep})`;
   if (choices.length !== 1) return 'read-only logs';
-  return choices[0].label === 'yours' ? 'read-only logs · your partition' : 'read-only logs · global';
+  return choices[0].label === 'yours' ? 'read-only logs (your partition)' : 'read-only logs (global)';
 }

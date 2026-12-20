@@ -45,14 +45,14 @@ const ids = (list) => list.map((a) => `${a.id}${a.enabled ? '' : '✗'}`);
 test('the panel: rows, header and overview', () => {
   const s = m2();
   assert.deepEqual(panelRows(s, { ...opts, target: 'dev' }).map((r) => [r.name, r.primary, r.code, r.icon, r.status, r.data, r.deliveries, r.target]), [
-    ['main', true, 'c:3f2a1c9', 'pin', 'static', 'original', 'deliveries: active', false], ['dev', false, 'work tree', 'live', 'healthy', 'seeded from main · 2d ago', 'deliveries: on', true]]);
+    ['main', true, 'c:3f2a1c9', 'pin', 'static', 'original', 'deliveries: active', false], ['dev', false, 'work tree', 'live', 'healthy', 'seeded from main, 2d ago', 'deliveries: on', true]]);
   const h = panelHeader(s, opts);
   assert.equal(h.text, 'Live reload: dev — saves reach apps/crm+dev. The primary, main, is pinned to c:3f2a1c9.');
   assert.deepEqual([h.actions.map((a) => a.id), h.actions[1].items.map((i) => i.id)], [['pause', 'attach'], ['attach/main']]);
-  assert.deepEqual(overview(s, 'dev', opts).lines, [['code', 'work tree', 'live'], ['status', 'healthy'], ['data', 'seeded from main · 2d ago'],
-    ['limits', 'memory: 256 MiB (set by a tile manager) · disk: the tile\'s default (50 GiB)'], ['vault', '4 secrets · 1 is a placeholder'], ['deliveries', 'deliveries: on'], ['alwaysOn', 'alwaysOn: off']]);
+  assert.deepEqual(overview(s, 'dev', opts).lines, [['code', 'work tree', 'live'], ['status', 'healthy'], ['data', 'seeded from main, 2d ago'],
+    ['limits', 'memory: 256 MiB (set by a tile manager); disk: the tile\'s default (50 GiB)'], ['vault', '4 secrets (1 is a placeholder)'], ['deliveries', 'deliveries: on'], ['alwaysOn', 'alwaysOn: off']]);
   const mo = overview(s, 'main', { ...opts, entry: { deployment: 'main', how: 'promote', from: 'dev', by: 'user:ana', finishedAt: at(120), result: 'ok' } });
-  assert.deepEqual(mo.lines.slice(0, 2), [['primary', 'primary — everything from outside reaches it'], ['code', 'c:3f2a1c9 · promoted from dev by ana, 2h ago', 'pin']]);
+  assert.deepEqual(mo.lines.slice(0, 2), [['primary', 'primary — everything from outside reaches it'], ['code', 'c:3f2a1c9 (promoted from dev by ana, 2h ago)', 'pin']]);
   assert.deepEqual([mo.gitLine, mo.url, overview(s, 'dev', opts).gitLine], ['git: deploy/main — git fetch xbin-deploy', '/c/apps/crm/', null]);
   const rb = paused({ deployments: [mainPinned({ checkpoint: { id: 'c:1e9d0aa', hash: '1e9d0aa0' }, lastDeploy: { id: 5, how: 'rollback', at: at(5), by: 'user:ana', result: 'ok' } })] });
   const hu = panelHeader(rb, { ...opts, undo: { id: 5, deployment: 'main', how: 'rollback', previous: 'c:3f2a1c9', result: 'ok' } });
@@ -102,7 +102,7 @@ test('the panel: actions follow the server\'s can, a protected primary included'
   const pa = panelActions(prot, 'dev', opts);
   assert.deepEqual([pa[1].why, pa[0].enabled], [PROTECTED, true], 'promote onto main refused; deploy to dev stays');
   assert.deepEqual([panelActions(prot, '', opts)[1].label, panelRows(prot)[0].protected, overview(prot, 'main', opts).lines[0], panelActions(zero(), 'main', opts)],
-    ['Unprotect the primary', true, ['primary', 'primary — everything from outside reaches it · protected', 'shield'], []]);
+    ['Unprotect the primary', true, ['primary', 'primary, protected — everything from outside reaches it', 'shield'], []]);
 });
 
 // covers D119c D127b D64 — a reader's filtered view names and counts no other
@@ -128,10 +128,10 @@ test('the panel: a reader sees the primary only; write and view-as operate nothi
 test('the panel: the outbound-edges table', () => {
   const s = m2({ caller: mgr() });
   assert.deepEqual(edgeRows(s).map((r) => [r.label, r.primary, r.values.map((v) => v.label), r.text, r.refused, r.enabled]), [
-    ['llm → apps/llm-gw', 'writer', ['read — its primary, as reader (clamped from writer)', 'block'], 'read — its primary, as reader (clamped from writer)', 'refused 0 · clamped 12', true],
-    ['apps/leads', 'reader', ['read — its primary, as reader', 'block', 'default (read)'], 'block', 'refused 14 · clamped 3', true],
-    ['sandboxes → apps/agent', 'consumer', [], 'blocked — the custom role consumer on apps/agent implies no reader', 'refused 2 · clamped 0', false],
-    ['net', 'as today', [], 'blocked — this tile\'s network shares the host\'s: non-primary deployments get no egress', 'refused 3 · clamped 0', false]]);
+    ['llm → apps/llm-gw', 'writer', ['read — its primary, as reader (clamped from writer)', 'block'], 'read — its primary, as reader (clamped from writer)', 'refused 0, clamped 12', true],
+    ['apps/leads', 'reader', ['read — its primary, as reader', 'block', 'default (read)'], 'block', 'refused 14, clamped 3', true],
+    ['sandboxes → apps/agent', 'consumer', [], 'blocked — the custom role consumer on apps/agent implies no reader', 'refused 2, clamped 0', false],
+    ['net', 'as today', [], 'blocked — this tile\'s network shares the host\'s: non-primary deployments get no egress', 'refused 3, clamped 0', false]]);
   assert.deepEqual([edgeRows(m2()).slice(0, 2).map((r) => [r.enabled, r.why]), edgeRows(m2({ caller: terminalCaller({ can: {} }) }))[0].why], [[[false, MANAGER], [false, MANAGER]], REASON.manager]);
   assert.deepEqual([widens(s, 'grant:apps/leads', 'read'), widens(s, 'grant:apps/leads', 'default'), widens(s, 'slot:llm', 'block')], [true, true, false]);
 });
@@ -142,8 +142,8 @@ test('the panel: the outbound-edges table', () => {
 // "would notify", the deploy log with its running entry and Roll back.
 test('the panel: registrations, Run now, would notify and the deploy log', () => {
   const s = m2();
-  assert.deepEqual(registrationRows(s, 'dev').map((r) => [r.label, r.pill, !!r.runNow?.enabled]), [['nightly · 0 3 * * *', 'active', true],
-    ['trig-12 · res:apps/crm/events orders/', 'active', false], ['crm.example.com', 'dormant — routes reach the primary only', false]]);
+  assert.deepEqual(registrationRows(s, 'dev').map((r) => [r.label, r.pill, !!r.runNow?.enabled]), [['nightly (0 3 * * *)', 'active', true],
+    ['trig-12 (res:apps/crm/events orders/)', 'active', false], ['crm.example.com', 'dormant — routes reach the primary only', false]]);
   const off = m2({ deployments: [mainM2(), devM2({ deliveries: false, registrations: devM2().registrations.map((r) => ({ ...r, dormant: true })) })] });
   assert.deepEqual(registrationRows(off, 'dev').map((r) => r.pill), ['dormant — deliveries off', 'dormant — deliveries off', 'dormant — routes reach the primary only']);
   assert.deepEqual([panelRows(off, opts)[1].deliveries, panelActions(off, 'dev', opts).find((a) => a.id === 'deliveries').on, panelActions(s, 'dev', opts).find((a) => a.id === 'deliveries').on],
@@ -152,16 +152,16 @@ test('the panel: registrations, Run now, would notify and the deploy log', () =>
     'dev\'s cron jobs and bus subscriptions fire for dev, with its own data. Its interface instances and ingress hosts stay dormant: routes reach the primary, main, only.',
     'dev\'s cron jobs and bus subscriptions are silenced: a tile manager switched its deliveries off. Its interface instances and ingress hosts stay dormant: routes reach the primary, main, only.', '']);
   assert.deepEqual([asksToRun(s, 'dev'), asksToRun(m2({ deployments: [mainM2(), devM2({ data: { state: 'empty' } })] }), 'dev'), wouldNotifyRows(s, 'dev', opts)],
-    [true, false, ['would notify ana · "Deploy v2.3?" · 3m ago']]);
+    [true, false, ['would notify ana: "Deploy v2.3?" (3m ago)']]);
   const log = logRows(s, 'main', [
     { id: 9, how: 'deploy', checkpoint: 'c:9d1e3b4', by: 'user:ana', requestedAt: at(1), result: 'failed', error: 'exit status 1' },
     { id: 8, how: 'promote', from: 'dev', checkpoint: 'c:3f2a1c9', by: 'user:ana', agent: true, finishedAt: at(120), result: 'ok' },
     { id: 7, how: 'rollback', checkpoint: 'c:1e9d0aa', by: 'user:bob', finishedAt: at(60 * 48), result: 'ok' },
     { id: 6, how: 'resume', followsWorkTree: true, by: 'user:ana', finishedAt: at(60 * 72), result: 'ok' }], opts);
   assert.deepEqual(log.map((r) => [r.code, r.icon, r.how, r.result, r.who, r.state, r.rollback?.label ?? null]), [
-    ['c:9d1e3b4', 'pin', 'deploy', 'failed — exit status 1', 'ana · 1m ago', '', null], ['c:3f2a1c9', 'pin', 'promote (from dev)', 'ok', 'ana (agent) · 2h ago', 'running', null],
-    ['c:1e9d0aa', 'pin', 'roll back', 'ok', 'bob · 2d ago', '', 'Roll back to c:1e9d0aa'], ['work tree', 'live', 'resume live reload', 'ok', 'ana · 3d ago', '', null]]);
-  assert.equal(diffLine('c:3f2a1c9', 'c:7b19e02', { files: 3, add: 40, del: 12 }), 'c:3f2a1c9 → c:7b19e02 · 3 files, +40 −12');
+    ['c:9d1e3b4', 'pin', 'deploy', 'failed — exit status 1', 'ana, 1m ago', '', null], ['c:3f2a1c9', 'pin', 'promote (from dev)', 'ok', 'ana (agent), 2h ago', 'running', null],
+    ['c:1e9d0aa', 'pin', 'roll back', 'ok', 'bob, 2d ago', '', 'Roll back to c:1e9d0aa'], ['work tree', 'live', 'resume live reload', 'ok', 'ana, 3d ago', '', null]]);
+  assert.equal(diffLine('c:3f2a1c9', 'c:7b19e02', { files: 3, add: 40, del: 12 }), 'c:3f2a1c9 → c:7b19e02 (3 files, +40 −12)');
 });
 
 // covers D119c D119h — the zero state's one entry point, and the add form.
@@ -231,7 +231,7 @@ test('the panel\'s confirmations render the dry run and send what it showed', ()
 test('the panel\'s results, M2 terminal lines, and its words', () => {
   const s = m2(), R = (op, a = {}, d = 'dev') => result(op, { state: s, ...a }, { deployment: d }), rec = (what) => ({ op: 'record', by: 'user:ana', what });
   assert.deepEqual([R('add', { deploy: { result: 'queued' } }), R('remove'), R('seed'), R('reset'), R('deliveries'), R('limits'), R('vaultCopy', { copied: ['A', 'B'] }), R('runNow', { delivery: { status: 200, ms: 812 } })],
-    ['Added dev at /c/apps/crm+dev/.', 'Removed dev.', 'dev seeded from main.', 'dev\'s data was reset.', 'Deliveries on for dev.', 'dev\'s limits set: 256 MiB, 50 GiB.', 'Copied 2 secrets to dev.', 'delivered · 200 · 812 ms']);
+    ['Added dev at /c/apps/crm+dev/.', 'Removed dev.', 'dev seeded from main.', 'dev\'s data was reset.', 'Deliveries on for dev.', 'dev\'s limits set: 256 MiB, 50 GiB.', 'Copied 2 secrets to dev.', 'delivered (200, 812 ms)']);
   assert.deepEqual([result('primary', { state: m2({ primary: 'dev' }) }), R('protect'), R('deploy', { unchanged: true })], ['dev is now the primary — it serves dev\'s data.', 'main is protected.', 'dev already runs this code.']);
   assert.deepEqual([notice(s, m2({ primary: 'dev' }), rec(['primary'])), notice(s, m2({ protectedPrimary: true }), rec(['protectedPrimary', 'liveReload'])),
     notice(s, attachedMain(), rec(['deployments']), { target: 'dev' }), notice(s, attachedMain(), rec(['deployments']), { target: 'primary' })],

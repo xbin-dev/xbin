@@ -76,7 +76,7 @@ export function statusBar(f) {
     ${live ? homeChip(f, cur) : nothing}${live ? encChip(f, cur) : nothing}
     ${fold
       ? html`${importHidesLive(f) ? nothing : titleChip(f)}<span class="grow"></span>${live ? html`<button class="fold" title="this session's network, tile API, VM and GPU"
-          aria-label="session settings" @click=${(e) => openFolded(f, e)}><bx-icon name="settings"></bx-icon><span class="lbl">${summary(f, cur)}</span><bx-icon name="chevron-down"></bx-icon></button>` : nothing}${layerButtons(f, true)}`
+          aria-label="session settings" @click=${(e) => openFolded(f, e)}><bx-icon name="settings"></bx-icon><span class="lbl bx-facts">${summary(f, cur).map((p) => html`<span>${p}</span>`)}</span><bx-icon name="chevron-down"></bx-icon></button>` : nothing}${layerButtons(f, true)}`
       : html`${live ? pickers(f, cur) : nothing}<span class="grow"></span>${layerButtons(f, false)}`}
   </div>`;
 }
@@ -169,11 +169,13 @@ function layerButtons(f, narrow) {
 
 // ---- the folded pickers (a narrow window) ----
 
+// summary(f, cur) → the folded pickers' facts, a span each: the network, the
+// tile API, the VM.
 function summary(f, cur) {
   const net = scopesOf(cur).find((s) => s.id === (cur.net || scopesOf(cur)[0].id));
   const parts = [net?.label || cur.net || 'internet', cur.api === false ? 'no API' : cur.deployment ? `API: ${cur.deployment}` : 'API'];
   if (cur.vm) parts.push('VM');
-  return parts.join(' · ');
+  return parts;
 }
 
 // sandboxItems(f): the same choices as <bx-menu> items, for the session in view.

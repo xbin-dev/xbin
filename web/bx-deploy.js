@@ -51,7 +51,8 @@
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
-import { unsafeHTML } from 'lit';
+import { unsafeHTML, unsafeCSS } from 'lit';
+import { factsCssText } from '/vendor/bx-facts.js';
 import { diffHTML, diffStats, codeCss } from '/vendor/bx-code.js';
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
 import '/vendor/bx-icons.js';
@@ -143,7 +144,7 @@ export class BxDeployments extends LitElement {
     _detached: { state: true },  // the version main kept when this panel stopped following its repository
   };
 
-  static styles = [scrollCss, codeCss, standingCss, css`
+  static styles = [scrollCss, codeCss, standingCss, unsafeCSS(factsCssText), css`
     /* UI text in the UI face; checkpoints, names and code in the code face (D184) */
     :host { display: flex; flex-direction: column; height: 100%; min-height: 0; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
@@ -716,9 +717,9 @@ export class BxDeployments extends LitElement {
         <span class="t"><span class="nm">${r.name}</span>${r.primary ? html`<span class="pill primary">primary</span>` : nothing}${r.protected ? html`<bx-icon name="shield" label="protected"></bx-icon>` : nothing}
           ${r.target ? html`<span class="pill target" title=${ds.TAG.devApiTitle(s, r.name)}>${ds.TAG.devApi}</span>` : nothing}
           ${r.liveReload ? html`<span class="pill lr" title=${ds.TAG.liveReloadTitle(s, r.name)}>${glyphed(ds.TAG.liveReload, ds.TAG.liveReloadIcon)}</span>` : nothing}</span>
-        <span class="m"><span class=${r.code === DI.WORDS.runsImport ? '' : 'mono'}>${glyphed(r.code, r.icon)}</span> · ${this._status(r.status)}${r.lastDeployFailed ? html` · <span class="bad">last deploy failed</span>` : nothing}</span>
+        <span class="m"><span class="bx-facts wrap"><span class=${r.code === DI.WORDS.runsImport ? '' : 'mono'}>${glyphed(r.code, r.icon)}</span>${this._status(r.status)}${r.lastDeployFailed ? html`<span class="bad">last deploy failed</span>` : nothing}</span></span>
         ${standingLine(this._standing(s, r.name))}
-        ${r.data || r.deliveries || r.branch ? html`<span class="m">${r.branch ? html`<bx-icon name="branch"></bx-icon> <span class="mono">${r.branch}</span>${r.data || r.deliveries ? ' · ' : ''}` : nothing}${[r.data, r.deliveries].filter(Boolean).join(' · ')}</span>` : nothing}
+        ${r.data || r.deliveries || r.branch ? html`<span class="m"><span class="bx-facts wrap">${r.branch ? html`<span><bx-icon name="branch"></bx-icon> <span class="mono">${r.branch}</span></span>` : nothing}${[r.data, r.deliveries].filter(Boolean).map((t) => html`<span>${t}</span>`)}</span></span>` : nothing}
       </button>`)}
       ${this._imported && !DI.editables(s).length ? this._editableRow(s, add) : html`<button class="row add" ?disabled=${!add.enabled || this._busy} title=${add.why || nothing}
         @click=${() => this._act('add')}><bx-icon name="plus"></bx-icon> Add deployment…</button>`}
@@ -736,7 +737,7 @@ export class BxDeployments extends LitElement {
 
   _tileWide(s, o) {
     const acts = this._acts(s, '', o), rows = ds.edgeRows(s, o), P = s.primary || 'main', c = s.caps;
-    return html`<div class="title">Primary: <span class="mono">${P}</span>${s.protectedPrimary ? html` · <bx-icon name="shield"></bx-icon> protected` : nothing}</div>
+    return html`<div class="title">Primary: <span class="mono">${P}</span>${s.protectedPrimary ? html`<span><bx-icon name="shield"></bx-icon> protected</span>` : nothing}</div>
       <div class="pane">
         ${c ? html`<div class="muted">${ds.REASON.caps(c, s.tile)}</div>` : nothing}
         <h4>Non-primary access</h4>

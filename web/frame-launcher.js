@@ -198,7 +198,7 @@ export function handoff(f) {
   const provs = f._providers || [];
   const { shown, hidden } = splitHidden(provs);
   const pick = (p) => { f._handoff = null; f._startKind('agent', p.id, { draft: h.draft }); };
-  const cardOf = (p) => html`<button class="lcard" data-provider=${p.id} @click=${() => pick(p)}><span class="lname"><bx-icon name="agent"></bx-icon>${p.name}</span><span class="lsub">coding agent${llmHint(p) ? ` · ${llmHint(p)}` : ''}</span></button>`;
+  const cardOf = (p) => html`<button class="lcard" data-provider=${p.id} @click=${() => pick(p)}><span class="lname"><bx-icon name="agent"></bx-icon>${p.name}</span>${subFacts(['coding agent', llmHint(p)])}</button>`;
   return html`<div class="launcher lhandoff" role="dialog" aria-label=${`A new session of ${f.src}'s own agent`} data-handoff>
     <div class="lhead">A new session of ${f.src}’s own agent</div>
     ${h.draft ? html`<div class="ldraft"><div class="lsub" data-draft-from><b>${DRAFT_FROM.label}.</b> ${DRAFT_FROM.text}</div>
@@ -319,7 +319,7 @@ export function launcherItems(f) {
   const { shown, hidden } = splitHidden(provs);
   const last = lastKind();
   if (last && (last.kind === 'shell' || shown.some((p) => p.id === last.provider))) {
-    items.push({ label: `${label(last)}  ·  last`, icon: 'refresh', action: () => start(last) });
+    items.push({ label: label(last), hint: 'last', icon: 'refresh', action: () => start(last) });
     items.push({ kind: 'sep' });
   }
   items.push({ label: 'Bash', icon: 'terminal', action: () => f._startKind('shell') });
@@ -331,7 +331,7 @@ export function launcherItems(f) {
   const recent = (f._history || []).filter((r) => !r.job).slice(0, 8); // a scheduled job's runs are under its job (D346)
   if (recent.length) {
     items.push({ kind: 'sep' });
-    items.push({ label: 'Recent sessions', items: recent.map((r) => ({ label: rowTitle(r), hint: `${provName(f, r.provider)} · ${ago(r.ended)}`, action: () => openHistory(f, r) })) });
+    items.push({ label: 'Recent sessions', items: recent.map((r) => ({ label: rowTitle(r), hint: `${provName(f, r.provider)}, ${ago(r.ended)}`, action: () => openHistory(f, r) })) });
   }
   return items;
 }
@@ -344,10 +344,10 @@ export function launcher(f) {
   const { shown, hidden } = splitHidden(provs);
   const vm = wantVM(f);
   const card = (label, sub, onClick, icon, id) => html`<button class="lcard" data-provider=${id || nothing} @click=${onClick}>
-    <span class="lname">${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}${label}</span>${sub ? html`<span class="lsub">${sub}</span>` : nothing}</button>`;
+    <span class="lname">${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}${label}</span>${subFacts(sub)}</button>`;
   const recent = (f._history || []).filter((r) => !r.job).slice(0, 8); // a scheduled job's runs are under its job (D346)
-  const target = launchTarget(f) ? ` ${launchTarget(f)}` : ''; // what a new session calls (10-ux §2.7); '' in the zero state
-  const agentCard = (p) => card(p.name, (vm ? 'coding agent, in a VM' : 'coding agent') + target + (llmHint(p) ? ` · ${llmHint(p)}` : ''), () => f._startKind('agent', p.id), 'agent', p.id);
+  const target = launchTarget(f); // what a new session calls (10-ux §2.7); '' in the zero state
+  const agentCard = (p) => card(p.name, [vm ? 'coding agent, in a VM' : 'coding agent', target, llmHint(p)], () => f._startKind('agent', p.id), 'agent', p.id);
   return html`<div class="launcher">
     <div class="lhead">Start a session in ${f.src}</div>
     ${f._envOld && f._envAuto ? html`<div class="lbase auto">
@@ -361,7 +361,7 @@ export function launcher(f) {
     ${launchBanner(f)}
     ${vmSwitch(f, vm)}
     <div class="lcards">
-      ${card('Bash', (vm ? 'a shell in a VM sandbox' : 'a shell in the sandbox') + target, () => f._startKind('shell'), 'terminal')}
+      ${card('Bash', [vm ? 'a shell in a VM sandbox' : 'a shell in the sandbox', target], () => f._startKind('shell'), 'terminal')}
       ${provs.length
         ? shown.map((p) => agentCard(p))
         : html`<span class="lsub">loading agents…</span>`}
@@ -376,7 +376,7 @@ export function launcher(f) {
       ${recent.map((r) => html`<div class="lrow" @contextmenu=${(e) => recentMenu(f, e, r, { open: (x) => openHistory(f, x), resume: (x) => resumeHistory(f, x) })}>
         <button class="lopen" title="open the transcript (read-only)" @click=${() => openHistory(f, r)}>
           <span class="lname">${rowTitle(r)}</span>
-          <span class="lsub">${provName(f, r.provider)} · ${r.turns} turn${r.turns === 1 ? '' : 's'} · ${ago(r.ended)}${r.origin === 'agent' ? ' · started by your agent' : ''}</span></button>
+          ${subFacts([provName(f, r.provider), `${r.turns} turn${r.turns === 1 ? '' : 's'}`, ago(r.ended), r.origin === 'agent' ? 'started by your agent' : ''])}</button>
         ${r.loadable && !r.resumeGone
           ? html`<button class="lresume" title="continue this conversation: the agent reopens it and replays the turns" @click=${() => resumeHistory(f, r)}>Resume</button>`
           : r.resumeGone // xbind says why its coding agent's own copy isn't where a session would run now (D271): no Resume that could only be refused
@@ -387,6 +387,14 @@ export function launcher(f) {
       </div>`)}
     </div>` : nothing}
   </div>`;
+}
+
+// subFacts(facts): a card's or a row's sub line, its facts an element each
+// (a fact that doesn't fit goes to the next line whole); empty ones are left
+// out, and none at all draws nothing.
+function subFacts(facts) {
+  const list = (facts || []).filter(Boolean);
+  return list.length ? html`<span class="lsub bx-facts wrap">${list.map((t) => html`<span>${t}</span>`)}</span>` : nothing;
 }
 
 // hiddenFold(hidden, cardOf): the coding agents the person hid (D340), folded under "Hidden by you": each
@@ -403,12 +411,12 @@ function hiddenFold(hidden, cardOf) {
 function vmSwitch(f, on) {
   const st = f._vmStatus;
   if (!st?.available) return nothing;
-  const size = st.memMiB ? ` · ${st.memMiB} MiB, ${st.vcpus} vCPU` : '';
+  const size = st.memMiB ? `${st.memMiB} MiB, ${st.vcpus} vCPU` : '';
   return html`<button class=${'lvm' + (on ? ' on' : '')} role="switch" aria-checked=${on ? 'true' : 'false'}
       title="start this tile's new sessions — shells and agents — in a VM sandbox; remembered for this tile"
       @click=${() => rememberVM(f, !on)}>
     <span class="lname"><bx-icon name="vm"></bx-icon>VM sandbox: ${on ? 'on' : 'off'}</span>
-    <span class="lsub">root in its own kernel${size}${st.emulated ? ' · emulated — several times slower' : ''}</span></button>`;
+    ${subFacts(['root in its own kernel', size, st.emulated ? 'emulated — several times slower' : ''])}</button>`;
 }
 
 export const launcherCss = css`

@@ -43,7 +43,8 @@ test('the feature and the facts', () => {
 test('a branch switch on the chip, the menu and the launcher', () => {
   const s = switched('hotfix');
   const c = ds.chip(s, opts);
-  assert.equal(c.text, 'Live reload paused · branch hotfix');
+  assert.equal(c.text, 'Live reload paused (branch hotfix)');
+  assert.deepEqual(c.parts, ['Live reload paused', 'branch hotfix'], 'the full bar draws the state and the branch an element each');
   assert.equal(c.compact, 'branch');
   assert.equal(c.title, 'Live reload paused — the work tree is on hotfix, and dev requires feature: dev keeps running c:5e5e5e5.');
   const items = ds.chipItems(s, opts);
@@ -57,7 +58,7 @@ test('a branch switch on the chip, the menu and the launcher', () => {
   assert.deepEqual(r.map((it) => [it.label, it.op, it.deployment]), [['Resume live reload on qa (release)', 'resume', 'qa']]);
   // back on dev's branch: resume it
   const back = switched('feature');
-  assert.equal(ds.chip(back, opts).text, 'Live reload paused · 2');
+  assert.equal(ds.chip(back, opts).text, 'Live reload paused (2)');
   assert.equal(ds.chip(back, opts).title, 'Live reload paused when the work tree left feature; it is on feature again — resume live reload on dev to follow saves.');
   assert.deepEqual(ds.chipItems(back, opts).filter((it) => it.offer).map((it) => [it.label, it.op, it.deployment]), [['Resume live reload on dev', 'resume', 'dev']]);
   // attached: a checkout that changed no file yet — follow qa, and the tooltip says what the next save does
@@ -87,7 +88,7 @@ test('the panel: header offers, the Branch row, its actions, the side list and t
   assert.deepEqual(ds.panelHeader(switched('release'), opts).offers.map((o) => o.id), ['follow/qa']);
   const s = attached('feature', { deployments: [mainPinned(), devLive({ branch: 'feature', branchOverride: 'hotfix', can: depCan({ remove: yes, branch: yes }) })] });
   const ov = ds.overview(s, 'dev', opts).lines;
-  assert.deepEqual(ov.find(([k]) => k === 'branch'), ['branch', 'feature · takes hotfix this time']);
+  assert.deepEqual(ov.find(([k]) => k === 'branch'), ['branch', 'feature (takes hotfix this time)']);
   assert.equal(ds.overview(s, 'main', opts).lines.some(([k]) => k === 'branch'), false);
   assert.deepEqual(ds.overview(attached('x', { deployments: [mainPinned(), devLive()] }), 'dev', opts).lines.find(([k]) => k === 'branch'),
     ['branch', 'none — the work tree feeds it on any branch']);

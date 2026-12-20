@@ -91,7 +91,7 @@ async function agentPolicy(browser) {
       if (prefs?.lastKind) break;
     }
     check(prefs?.lastKind === 'agent' && prefs?.harness === 'fake', `this browser's last choice moved to the server (${JSON.stringify({ lastKind: prefs?.lastKind, harness: prefs?.harness })})`);
-    await waitFor(A.page, (t, a) => (t.frameFor(a.tile)?.testApi().launcherItems() || [])[0] === `${a.name}  ·  last`, { tile: TILE, name: FAKE }, { timeout: 10000, label: 'the launcher leads with the last choice' });
+    await waitFor(A.page, (t, a) => { const api = t.frameFor(a.tile)?.testApi(); return (api?.launcherItems() || [])[0] === a.name && (api?.launcherHints() || [])[0] === 'last'; }, { tile: TILE, name: FAKE }, { timeout: 10000, label: 'the launcher leads with the last choice, its row\'s hint saying so' });
     check(true, 'the launcher leads with the last choice');
 
     const s1 = await startFake(A.page);
@@ -332,7 +332,7 @@ async function agentPolicy(browser) {
     const card = E.page.locator(`bx-org-agents[org="${ORG}"]`);
     await until(async () => (await card.locator('[data-pin]').count()) === 1, 'the organisations tile\'s agents card');
     const pinLine = await card.locator('[data-pin]').innerText();
-    check(/pinned by a workspace admin: coding agents: claude, codex · private models only/.test(pinLine.replace(/\s+/g, ' ')), `the org's admin sees what is pinned (${pinLine.replace(/\s+/g, ' ')})`);
+    check(/pinned by a workspace admin: coding agents: claude, codex; private models only/.test(pinLine.replace(/\s+/g, ' ')), `the org's admin sees what is pinned (${pinLine.replace(/\s+/g, ' ')})`);
     await card.locator('select[data-rule=harnesses]').selectOption('list');
     await card.locator('input[data-harness=claude]').check();
     await card.locator('[data-save]').click();
