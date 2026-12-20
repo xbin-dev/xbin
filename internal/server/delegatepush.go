@@ -30,6 +30,14 @@ import (
 // delegatePushRefill) single notifications stop and one summary goes out
 // when the budget allows. In memory: after a restart the app's own sweep
 // (on foreground and background refresh) takes back what is stale.
+//
+// What the agent filed in the middle of its turn, to be announced (D383;
+// delegation/announce.go), gets its inbox row as any other, but its push
+// waits — owed — until the agent announces it at its turn's end (POST
+// /delegate/announce), the agent stops (paused, held, switched off: it can
+// no longer say so), or the bound passes and xbind announces it itself.
+// Then the push goes as it would have at filing: after the grace, if the
+// thing still waits. Withdrawn, replaced or decided meanwhile: nothing.
 
 // AgentPush is one notification about a person's workspace agent. Agent is
 // the sealed payload's `agent` member (native/spec/push.md §2): the
@@ -66,22 +74,66 @@ const (
 
 type delegatePushes struct {
 	mu      sync.Mutex
-	grace   time.Duration          // tests: < 0 sends at once
-	pushed  map[string]bool        // user\x00collapse → its notification went out and stands
-	held    map[string]*time.Timer // user\x00collapse → waiting out the grace
-	expire  map[string]*time.Timer // user\x00collapse → read again when it expires
-	budget  map[string]*actBucket  // user → notifications left
-	summary map[string]*time.Timer // user → a summary waits for the budget
+	grace   time.Duration         // tests: < 0 sends at once
+	pushed  map[string]bool       // user\x00collapse → its notification went out and stands
+	held    map[string]dpushTimer // user\x00collapse → waiting out the grace
+	expire  map[string]dpushTimer // user\x00collapse → read again when it expires
+	budget  map[string]*actBucket // user → notifications left
+	summary map[string]dpushTimer // user → a summary waits for the budget
+	// later: user\x00collapse → filed to be announced (D383), its bound's
+	// timer: while it is armed the thing's push is held. owed: the push
+	// that waits for the announcement, its row written.
+	later   map[string]dpushTimer
+	owed    map[string]owedPush
+	sending map[string]bool // user\x00collapse → its push is being sent now
+	// tests: a clock they drive — now, and timers that fire when it
+	// passes them (nil: the wall clock, time.AfterFunc)
+	clock   func() time.Time
+	afterFn func(time.Duration, func()) dpushTimer
+}
+
+// dpushTimer is a timer the push plane armed: time.AfterFunc's, or the
+// clock a test drives.
+type dpushTimer interface{ Stop() bool }
+
+// owedPush is a push held for its announcement (D383): the thing's inbox
+// row as it was written, and whether the person's settings let it push.
+type owedPush struct {
+	row  *inbox.Result
+	push bool
 }
 
 func (d *delegatePushes) init() {
 	if d.pushed == nil {
-		d.pushed, d.held, d.expire = map[string]bool{}, map[string]*time.Timer{}, map[string]*time.Timer{}
-		d.budget, d.summary = map[string]*actBucket{}, map[string]*time.Timer{}
+		d.pushed, d.held, d.expire = map[string]bool{}, map[string]dpushTimer{}, map[string]dpushTimer{}
+		d.budget, d.summary = map[string]*actBucket{}, map[string]dpushTimer{}
+		d.later, d.owed, d.sending = map[string]dpushTimer{}, map[string]owedPush{}, map[string]bool{}
 	}
 }
 
+func (d *delegatePushes) now() time.Time {
+	if d.clock != nil {
+		return d.clock()
+	}
+	return time.Now()
+}
+
+func (d *delegatePushes) after(dur time.Duration, f func()) dpushTimer {
+	if d.afterFn != nil {
+		return d.afterFn(dur, f)
+	}
+	return time.AfterFunc(dur, f)
+}
+
 func pushKey(user, collapse string) string { return user + "\x00" + collapse }
+
+// collapseOf is the collapse id of what op ("request" | "changeset") id is.
+func collapseOf(op, id string) string {
+	if op == "changeset" {
+		return collapseSet + id
+	}
+	return collapseRequest + id
+}
 
 // delegatePushFollow reads again what op names for user and brings their
 // notifications in line: one that waits is pushed (after the grace), one
@@ -100,6 +152,7 @@ func (s *Server) delegatePushFollow(user, op, id string) {
 	case op == "request" && id != "":
 		key := collapseRequest + id
 		if r, found := s.Delegation.Request(user, id); found && r.State == delegation.Pending {
+			s.dpushLater(user, op, id, r.AnnounceBy)
 			s.dpushArm(user, key, func() { s.dpushSendRequest(user, id) })
 			return
 		}
@@ -107,12 +160,128 @@ func (s *Server) delegatePushFollow(user, op, id string) {
 	case op == "changeset" && id != "":
 		key := collapseSet + id
 		if cs, found := s.Delegation.ChangeSet(user, id); found && cs.Open() {
+			s.dpushLater(user, op, id, cs.AnnounceBy)
 			s.dpushArm(user, key, func() { s.dpushSendSet(user, id) })
 			return
 		}
 		s.dpushClear(user, []string{key})
 	case op == "request", op == "changeset", op == "state":
+		if op == "state" {
+			s.dpushStopped(user) // paused, held, switched off: what waited to be announced is, now
+		}
 		s.dpushSweep(user) // many at once (a switch withdrew everything)
+	}
+}
+
+// dpushLater holds the push of what op id names while it waits to be
+// announced (D383): by is when xbind announces it itself (zero: it isn't
+// marked — nothing is held). It arms the bound once; a mark whose time
+// already passed (xbind was down) is announced now.
+func (s *Server) dpushLater(user, op, id string, by time.Time) {
+	if by.IsZero() {
+		return
+	}
+	d := &s.dpush
+	k := pushKey(user, collapseOf(op, id))
+	d.mu.Lock()
+	d.init()
+	if d.later[k] != nil {
+		d.mu.Unlock()
+		return
+	}
+	left := by.Sub(d.now())
+	if left <= 0 {
+		d.mu.Unlock()
+		s.dpushUnmark(user, op, id) // nothing held: the caller's arm sends it after the grace
+		return
+	}
+	var t dpushTimer
+	t = d.after(left, func() { // the bound: nobody announced it, so xbind does
+		d.mu.Lock()
+		if d.later[k] == t {
+			delete(d.later, k)
+		}
+		d.mu.Unlock()
+		s.dpushUnmark(user, op, id)
+		s.delegatePushFollow(user, op, id)
+	})
+	d.later[k] = t
+	d.mu.Unlock()
+}
+
+// dpushUnmark clears op id's announce mark in the store, as xbind's own
+// announcement (the bound passed, or the agent stopped).
+func (s *Server) dpushUnmark(user, op, id string) {
+	reqs, sets := []string{id}, []string(nil)
+	if op == "changeset" {
+		reqs, sets = nil, reqs
+	}
+	if _, _, _, err := s.Delegation.Announce(user, reqs, sets, delegation.Anyone); err != nil {
+		slog.Warn("delegation: what waited to be announced can't be marked announced", "user", user, "id", id, "err", err)
+	}
+}
+
+// dpushAnnounced: op id was announced (its mark cleared in the store) —
+// what held its push goes, and its notification follows as it would have
+// at filing.
+func (s *Server) dpushAnnounced(user, op, id string) {
+	d := &s.dpush
+	k := pushKey(user, collapseOf(op, id))
+	d.mu.Lock()
+	d.init()
+	if t := d.later[k]; t != nil {
+		t.Stop()
+		delete(d.later, k)
+	}
+	d.mu.Unlock()
+	s.delegatePushFollow(user, op, id)
+}
+
+// dpushStopped: when the person's agent may not act now — paused, held,
+// workspace agents off — its turn has ended, and the gate refuses it the
+// announcement: xbind announces what it filed to be announced, now.
+func (s *Server) dpushStopped(user string) {
+	if refusal, _ := s.decideRefusal(user, ""); refusal == "" {
+		return
+	}
+	d := &s.dpush
+	d.mu.Lock()
+	d.init()
+	var keys []string
+	prefix := user + "\x00"
+	for k := range d.later {
+		if strings.HasPrefix(k, prefix) {
+			keys = append(keys, strings.TrimPrefix(k, prefix))
+		}
+	}
+	d.mu.Unlock()
+	slices.Sort(keys)
+	for _, key := range keys {
+		op, id := "request", strings.TrimPrefix(key, collapseRequest)
+		if strings.HasPrefix(key, collapseSet) {
+			op, id = "changeset", strings.TrimPrefix(key, collapseSet)
+		}
+		s.dpushUnmark(user, op, id)
+		s.dpushAnnounced(user, op, id)
+	}
+}
+
+// dpushRecall brings back the hold of a thing marked to be announced that
+// this xbind keeps no timer for — filed before it restarted (D383): a read
+// of the person's list, or of the request by its agent, re-arms its bound
+// (or announces it, when that passed). Nothing is walked: only what the
+// read holds.
+func (s *Server) dpushRecall(user, op, id string, by time.Time, waits bool) {
+	if by.IsZero() || !waits || s.AgentPush == nil && s.Inbox == nil {
+		return
+	}
+	d := &s.dpush
+	d.mu.Lock()
+	d.init()
+	armed := d.later[pushKey(user, collapseOf(op, id))] != nil
+	d.mu.Unlock()
+	if !armed {
+		s.delegatePushFollow(user, op, id)
 	}
 }
 
@@ -136,7 +305,7 @@ func (s *Server) dpushArm(user, key string, send func()) {
 		send()
 		return
 	}
-	d.held[k] = time.AfterFunc(grace, func() {
+	d.held[k] = d.after(grace, func() {
 		d.mu.Lock()
 		delete(d.held, k)
 		d.mu.Unlock()
@@ -150,11 +319,7 @@ func (s *Server) dpushSendRequest(user, id string) {
 	if !found || r.State != delegation.Pending {
 		return
 	}
-	n := s.requestPush(r)
-	if !s.dpushRow(user, &n, r.Expires) {
-		return
-	}
-	s.dpushSend(user, n, r.Expires, func() { s.delegatePushFollow(user, "request", id) })
+	s.dpushDeliver(user, s.requestPush(r), r.Expires, func() { s.delegatePushFollow(user, "request", id) })
 }
 
 func (s *Server) dpushSendSet(user, id string) {
@@ -162,11 +327,51 @@ func (s *Server) dpushSendSet(user, id string) {
 	if !found || !cs.Open() {
 		return
 	}
-	n := s.setPush(cs)
-	if !s.dpushRow(user, &n, cs.Expires) {
+	s.dpushDeliver(user, s.setPush(cs), cs.Expires, func() { s.delegatePushFollow(user, "changeset", id) })
+}
+
+// dpushDeliver writes n's inbox row and sends n — or, while the thing waits
+// to be announced (D383), keeps the push owed: the row is there at once
+// (the person's lists and counts don't wait for the agent's turn), the
+// notification on their device does. An owed push goes on the next
+// delivery after the announcement, with the row's counts as they are then.
+func (s *Server) dpushDeliver(user string, n AgentPush, expires time.Time, onExpire func()) {
+	d := &s.dpush
+	k := pushKey(user, n.Collapse)
+	d.mu.Lock()
+	d.init()
+	o, owed := d.owed[k]
+	delete(d.owed, k)
+	d.mu.Unlock()
+	push := o.push
+	if owed {
+		n.Row = o.row
+		if n.Row != nil && s.Inbox != nil {
+			row := *n.Row
+			if c, err := s.Inbox.Counts(user); err == nil {
+				row.Counts = c // the badge as it is now, not when the row was written
+			}
+			n.Row = &row
+		}
+	} else {
+		push = s.dpushRow(user, &n, expires)
+	}
+	d.mu.Lock()
+	if d.later[k] != nil { // its agent's turn still runs: the push waits for its end
+		d.owed[k] = owedPush{row: n.Row, push: push}
+		d.mu.Unlock()
 		return
 	}
-	s.dpushSend(user, n, cs.Expires, func() { s.delegatePushFollow(user, "changeset", id) })
+	if !push || d.pushed[k] || d.sending[k] { // (a delivery that raced another — an announcement in the filing's grace: one notification)
+		d.mu.Unlock()
+		return
+	}
+	d.sending[k] = true
+	d.mu.Unlock()
+	s.dpushSend(user, n, expires, onExpire)
+	d.mu.Lock()
+	delete(d.sending, k)
+	d.mu.Unlock()
 }
 
 // dpushRow writes the thing's inbox row (D347) — every thing that waits
@@ -214,8 +419,8 @@ func (s *Server) dpushSend(user string, n AgentPush, expires time.Time, onExpire
 	if t := d.expire[k]; t != nil {
 		t.Stop()
 	}
-	if left := time.Until(expires) + time.Second; left > 0 && left < 8*24*time.Hour {
-		d.expire[k] = time.AfterFunc(left, onExpire)
+	if left := expires.Sub(d.now()) + time.Second; left > 0 && left < 8*24*time.Hour {
+		d.expire[k] = d.after(left, onExpire)
 	}
 	d.mu.Unlock()
 }
@@ -254,7 +459,7 @@ func (s *Server) dpushSummaryLater(user string) {
 	if d.summary[user] != nil {
 		return
 	}
-	d.summary[user] = time.AfterFunc(delegatePushRefill, func() {
+	d.summary[user] = d.after(delegatePushRefill, func() {
 		d.mu.Lock()
 		delete(d.summary, user)
 		d.mu.Unlock()
@@ -305,6 +510,11 @@ func (s *Server) dpushClear(user string, keys []string) {
 			t.Stop()
 			delete(d.expire, k)
 		}
+		if t := d.later[k]; t != nil { // (D383) it no longer waits: nothing to announce
+			t.Stop()
+			delete(d.later, k)
+		}
+		delete(d.owed, k)
 		if d.pushed[k] {
 			delete(d.pushed, k)
 			gone = append(gone, key)
@@ -330,6 +540,11 @@ func (s *Server) dpushSweep(user string) {
 	}
 	for k := range d.held {
 		if strings.HasPrefix(k, prefix) {
+			keys = append(keys, strings.TrimPrefix(k, prefix))
+		}
+	}
+	for k := range d.later { // waiting to be announced (D383)
+		if strings.HasPrefix(k, prefix) && !slices.Contains(keys, strings.TrimPrefix(k, prefix)) {
 			keys = append(keys, strings.TrimPrefix(k, prefix))
 		}
 	}

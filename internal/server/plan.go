@@ -499,6 +499,10 @@ func (s *Server) apiPlanNew(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	announce, ok := s.announceBy(w, r, a) // proposed in the middle of a turn: its notification waits for the turn's end (D383; a dry run files nothing)
+	if !ok {
+		return
+	}
 	if len(in.Items) > delegation.MaxItems {
 		WriteError(w, http.StatusBadRequest, delegation.ErrTooManyItems.Error(), delegationDocs)
 		return
@@ -555,7 +559,8 @@ func (s *Server) apiPlanNew(w http.ResponseWriter, r *http.Request) {
 		WriteJSON(w, http.StatusOK, out)
 		return
 	}
-	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Plan: true, Session: a.p.AgentSession, Replaces: replaces})
+	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Plan: true, Session: a.p.AgentSession, Replaces: replaces,
+		AnnounceBy: announce})
 	if !s.proposed(w, a, cs, err) { // (a plan's change is a new plan, replacing the old one whole: D265)
 		return
 	}

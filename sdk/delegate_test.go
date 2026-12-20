@@ -226,3 +226,65 @@ func TestDelegateClient(t *testing.T) {
 		t.Errorf("ticket %v, ask %v, dry run %v", sawTicket, sawAsk, sawDry)
 	}
 }
+
+// What a turn files under AtTurnEnd carries ?announce=turn, and its
+// AnnounceBy is read; what is filed without it carries none; Announce is
+// one POST of both lists (D383).
+func TestDelegateAtTurnEnd(t *testing.T) {
+	sock := sockPath(t, "gw.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var seen []string
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.RequestURI()+" "+string(b))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/api/xbin/delegate/announce":
+			_, _ = w.Write([]byte(`{"requests":["t1"],"changesets":["c1"],"unknown":["x"]}`))
+		case r.URL.Query().Get("announce") == "turn":
+			_, _ = w.Write([]byte(`{"id":"t1","state":"pending","expires":"2026-12-21T10:00:00Z","announceBy":"2026-12-20T10:10:00Z"}`))
+		default:
+			_, _ = w.Write([]byte(`{"id":"t2","state":"pending","expires":"2026-12-21T10:00:00Z"}`))
+		}
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	t.Setenv("XBIN_GATEWAY", sock)
+	t.Setenv("XBIN_TOKEN", "tok")
+	clientOnce, personOnce = sync.Once{}, sync.Once{}
+	defer func() { clientOnce, personOnce = sync.Once{}, sync.Once{} }()
+	turn := AtTurnEnd(context.Background())
+	a, err := RequestApproval(turn, "POST", "/api/apps/mail/send", nil, "")
+	if err != nil || a.AnnounceBy.IsZero() {
+		t.Fatalf("a turn's filing: %+v %v", a, err)
+	}
+	b, err := RequestApproval(context.Background(), "POST", "/api/apps/mail/send", nil, "")
+	if err != nil || !b.AnnounceBy.IsZero() {
+		t.Fatalf("a filing without the mark: %+v %v", b, err)
+	}
+	if cs, err := ProposePlan(turn, "p", nil); err != nil || cs.AnnounceBy.IsZero() {
+		t.Fatalf("a turn's plan: %+v %v", cs, err)
+	}
+	got, err := Announce(context.Background(), []string{"t1"}, []string{"c1"})
+	if err != nil || len(got.Requests) != 1 || len(got.Changesets) != 1 || len(got.Unknown) != 1 {
+		t.Fatalf("Announce: %+v %v", got, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	want := []string{"POST /api/xbin/delegate/requests?announce=turn ", "POST /api/xbin/delegate/requests {", "POST /api/xbin/delegate/plans?announce=turn ",
+		`POST /api/xbin/delegate/announce {"changesets":["c1"],"requests":["t1"]}`}
+	if len(seen) != len(want) {
+		t.Fatalf("calls: %q", seen)
+	}
+	for i, w := range want {
+		if !strings.HasPrefix(seen[i], w) {
+			t.Errorf("call %d: %q, want %q…", i, seen[i], w)
+		}
+	}
+}

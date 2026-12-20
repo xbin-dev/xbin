@@ -67,6 +67,7 @@ func (s *Server) registerDelegationAPI() {
 	s.RegisterAPI("POST /delegate/requests/{id}/deny", s.apiDelegateRequestDecide)
 	s.RegisterAPI("POST /delegate/requests/{id}/retry", s.apiDelegateRequestRetry)
 	s.RegisterAPI("DELETE /delegate/requests/{id}", s.apiDelegateRequestWithdraw)
+	s.RegisterAPI("POST /delegate/announce", s.apiDelegateAnnounce) // what the turn filed, announced at its end (delegateannounce.go, D383)
 	s.RegisterAPI("GET /delegate/approvals", s.apiDelegateApprovals)
 	s.RegisterAPI("POST /delegate/approvals", s.apiDelegateApprovalAdd)
 	s.RegisterAPI("DELETE /delegate/approvals/{id}", s.apiDelegateApprovalRevoke)
@@ -499,6 +500,10 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	announce, ok := s.announceBy(w, r, a) // filed in the middle of a turn: its notification waits for the turn's end (D383)
+	if !ok {
+		return
+	}
 	body := []byte(in.Body)
 	if in.BodyBase64 != "" {
 		b, err := base64.StdEncoding.DecodeString(in.BodyBase64)
@@ -641,7 +646,7 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 		// many bytes with this hash, unread, or doesn't
 		preview["body"] = map[string]any{"binary": true, "size": len(body), "sha256": delegation.BodyHash(body)}
 	}
-	req.Preview, req.Replaces = preview, replaces
+	req.Preview, req.Replaces, req.AnnounceBy = preview, replaces, announce
 	if slices.Contains(in.Knows, "retry") {
 		req.Knows = []string{"retry"}
 	}
@@ -701,6 +706,7 @@ func (s *Server) apiDelegateRequests(w http.ResponseWriter, r *http.Request) {
 		return !all && q.State != delegation.Pending && !(failed && q.State == delegation.Failed && q.Failure != nil && q.Failure.Retry)
 	})
 	for i := range rows {
+		s.dpushRecall(a.user, "request", rows[i].ID, rows[i].AnnounceBy, rows[i].State == delegation.Pending) // held since before a restart (D383)
 		rows[i] = a.shown(rows[i])
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"requests": rows})
@@ -719,6 +725,7 @@ func (s *Server) apiDelegateRequest(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "no such request", delegationDocs)
 		return
 	}
+	s.dpushRecall(a.user, "request", req.ID, req.AnnounceBy, req.State == delegation.Pending) // held since before a restart: the agent polls it (D383)
 	WriteJSON(w, http.StatusOK, a.shown(req))
 }
 

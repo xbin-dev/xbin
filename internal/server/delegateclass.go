@@ -309,6 +309,10 @@ var delegateClasses = map[string]delegateRow{
 	"GET /delegate/requests/{id}":    dRead(),
 	"DELETE /delegate/requests/{id}": dAct(),
 	"GET /delegate/state":            dRead(),
+	// what its turn filed, announced at the turn's end: the notifications
+	// go now instead of at the bound — only of what this agent session
+	// filed (the handler; D383, delegateannounce.go)
+	"POST /delegate/announce": dAct(),
 	// agent sessions (handles): the conversation's scope and model, in
 	// xbind's record; its connection view (blocked tiles as counts); the
 	// workspace map; the docs (delegatesessions.go, docsapi.go)

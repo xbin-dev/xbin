@@ -34,6 +34,7 @@ func (r delegateRow) judged(f dryJudge) delegateRow { r.judge = f; return r }
 var delegateDryWhole = map[string]string{
 	"POST /delegate/requests":             "it files a request; the call it asks for is judged when it is filed (apiDelegateRequestNew) and again when it is made",
 	"DELETE /delegate/requests/{id}":      "the agent's own request",
+	"POST /delegate/announce":             "the agent session's own filings, held to it by the handler: it only brings their notifications forward (D383)",
 	"POST /delegate/sessions":             "the agent's own handle",
 	"PATCH /delegate/sessions/{id}":       "the agent's own handle",
 	"DELETE /delegate/sessions/{id}":      "the agent's own handle",

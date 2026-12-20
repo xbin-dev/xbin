@@ -339,6 +339,9 @@ type ApprovalRequest struct {
 	Grant       string         `json:"grant,omitempty"` // once | hour | always
 	Preview     map[string]any `json:"preview,omitempty"`
 	Expires     time.Time      `json:"expires"`
+	// AnnounceBy: filed under AtTurnEnd, xbind holds its notification until
+	// Announce names it or this time passes; zero — notified at filing.
+	AnnounceBy time.Time `json:"announceBy,omitzero"`
 }
 
 // Approved reports a request the person approved and that isn't spent: its
@@ -376,7 +379,45 @@ func RequestApprovalAs(ctx context.Context, method, path, contentType string, bo
 	if contentType != "" {
 		in["contentType"] = contentType
 	}
-	return out, delegateCall(ctx, http.MethodPost, "/api/xbin/delegate/requests", in, &out)
+	return out, delegateCall(ctx, http.MethodPost, filingPath(ctx, "/api/xbin/delegate/requests"), in, &out)
+}
+
+type atTurnEndKey struct{}
+
+// AtTurnEnd is ctx for what a running turn of the agent files: a request
+// (RequestApproval), admin changes (ProposeChanges) or a plan (ProposePlan)
+// filed under it is listed for the person at once, and its notification on
+// their phone waits until the agent says the turn ended (Announce) — or 10
+// minutes, when xbind sends it anyway (D383). Until then the agent may
+// still withdraw or replace it. The answer's AnnounceBy says xbind holds
+// it; an xbind before it reads no mark and notifies at filing (zero).
+func AtTurnEnd(ctx context.Context) context.Context {
+	return context.WithValue(ctx, atTurnEndKey{}, true)
+}
+
+func filingPath(ctx context.Context, path string) string {
+	if on, _ := ctx.Value(atTurnEndKey{}).(bool); on {
+		return path + "?announce=turn"
+	}
+	return path
+}
+
+// Announced is what xbind answered Announce: the ids that were this agent
+// session's own, and every other id (never filed, another person's,
+// agent's or conversation's — one answer).
+type Announced struct {
+	Requests   []string `json:"requests"`
+	Changesets []string `json:"changesets"`
+	Unknown    []string `json:"unknown"`
+}
+
+// Announce tells xbind that the turn which filed these requests and change
+// sets under AtTurnEnd ended: their notifications go now, as at filing —
+// after a short grace, and only for what still waits. Only the agent
+// session that filed each (InAgentSession) announces it; 1 to 64 ids.
+func Announce(ctx context.Context, requests, changesets []string) (Announced, error) {
+	var out Announced
+	return out, delegateCall(ctx, http.MethodPost, "/api/xbin/delegate/announce", map[string][]string{"requests": requests, "changesets": changesets}, &out)
 }
 
 // ApprovalOf reads one of this person's requests.
@@ -445,6 +486,8 @@ type ChangeSet struct {
 	// Plan: proposed with ProposePlan — its lines may create tiles and
 	// start tile agents, and are the person's own to apply or an admin's.
 	Plan bool `json:"plan,omitempty"`
+	// AnnounceBy: proposed under AtTurnEnd — as ApprovalRequest's.
+	AnnounceBy time.Time `json:"announceBy,omitzero"`
 }
 
 // ChangeSetItem is one operation as xbind described it — Line, Effects,
@@ -524,7 +567,7 @@ type ChangeSetWait struct {
 // otherwise); an unknown kind or bad arguments is 400.
 func ProposeChanges(ctx context.Context, title string, changes []Change) (ChangeSet, error) {
 	var out ChangeSet
-	return out, delegateCall(ctx, http.MethodPost, "/api/xbin/delegate/changesets", map[string]any{"title": title, "items": changes}, &out)
+	return out, delegateCall(ctx, http.MethodPost, filingPath(ctx, "/api/xbin/delegate/changesets"), map[string]any{"title": title, "items": changes}, &out)
 }
 
 // ProposePlan submits multi-step work as one change set for the person to
@@ -534,7 +577,7 @@ func ProposeChanges(ctx context.Context, title string, changes []Change) (Change
 // person's agent may propose one (docs/protocol/delegation.md §Plans).
 func ProposePlan(ctx context.Context, title string, lines []Change) (ChangeSet, error) {
 	var out ChangeSet
-	return out, delegateCall(ctx, http.MethodPost, "/api/xbin/delegate/plans", map[string]any{"title": title, "items": lines}, &out)
+	return out, delegateCall(ctx, http.MethodPost, filingPath(ctx, "/api/xbin/delegate/plans"), map[string]any{"title": title, "items": lines}, &out)
 }
 
 // ChangeSetOf reads one of this person's change sets.

@@ -608,6 +608,7 @@ var routeClasses = map[string]RouteClass{
 	"POST /delegate/requests/{id}/deny":       PrimaryOnly,
 	"POST /delegate/requests/{id}/retry":      PrimaryOnly,
 	"DELETE /delegate/requests/{id}":          PrimaryOnly,
+	"POST /delegate/announce":                 PrimaryOnly, // what the agent's turn filed, announced at its end (D383)
 	"GET /delegate/approvals":                 PrimaryOnly,
 	"POST /delegate/approvals":                PrimaryOnly,
 	"DELETE /delegate/approvals/{id}":         PrimaryOnly,
