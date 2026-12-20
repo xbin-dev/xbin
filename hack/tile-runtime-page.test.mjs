@@ -394,12 +394,20 @@ test('a failed part says which and offers Retry; the others stay', { skip }, asy
 test('loading: the grey shape of the parts, never a spinner', { skip }, async () => {
   const { ctx, page, problems } = await open(1600);
   try {
-    await page.evaluate(() => { window.release = null; const held = new Promise((r) => { window.release = r; }); window.mount({ hold: { '/api/xbin/tiles/runtime': held } }); });
+    // every part's answer is held back, so each grey shape is what is there when it is counted (holding only the
+    // history let the processes and the peers answer first on a busy machine: their grey rows were gone, 0 and 0)
+    await page.evaluate(() => {
+      window.release = null;
+      const held = new Promise((r) => { window.release = r; });
+      window.mount({ hold: { '/api/xbin/tiles/runtime': held, '/api/xbin/tiles/runtime/procs': held, '/api/xbin/tiles/runtime/peers': held } });
+    });
     await page.waitForFunction(() => window.rt?.shadowRoot?.querySelector('.charts'));
     const g = await R(page, (r) => ({ charts: r.querySelectorAll('.charts .gchart').length, procs: r.querySelectorAll('section.procs .grow').length, peers: r.querySelectorAll('section.peers-s .grow').length, spinner: !!r.querySelector('[role="progressbar"], .spinner') }));
     assert.deepEqual(g, { charts: 7, procs: 5, peers: 8, spinner: false });
     await page.evaluate(() => window.release());
     await page.waitForFunction(() => window.rt.shadowRoot.querySelectorAll('bx-chart').length === 7);
+    // …and each part's grey shape gives way to what it loaded
+    await page.waitForFunction(() => { const r = window.rt.shadowRoot; return !r.querySelector('section.procs .grow') && !r.querySelector('section.peers-s .grow') && !r.querySelector('.charts .gchart'); });
     assert.deepEqual(problems, []);
   } finally { await ctx.close(); }
 });
