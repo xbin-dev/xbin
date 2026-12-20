@@ -147,6 +147,7 @@ func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(c
 			return "", err
 		}
 		req.Ref, req.Expires = xr.ID, xr.Expires*1000
+		req.Announce = xr.AnnounceBy != 0 // xbind holds its notification until this turn ends (D383)
 	}
 	req.Run, req.State = s.Run, "pending"
 	if req.CallID == "" {
@@ -555,7 +556,8 @@ func wsProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 	if err := ag.wsWith(pctx, s, func(sid string) (err error) { cs, err = wsX.Propose(pctx, sid, a.Title, items); return }); err != nil {
 		return "", err
 	}
-	row := &wsReq{Run: s.Run, Kind: wsReqChangeSet, Ref: cs.ID, CallID: toolCallOf(ctx), Title: fmt.Sprintf("%d admin change(s): %s", len(cs.Items), a.Title), State: "proposed"}
+	row := &wsReq{Run: s.Run, Kind: wsReqChangeSet, Ref: cs.ID, CallID: toolCallOf(ctx), Title: fmt.Sprintf("%d admin change(s): %s", len(cs.Items), a.Title), State: "proposed",
+		Announce: cs.AnnounceBy != ""} // xbind holds its notification until this turn ends (D383)
 	if rp != nil {
 		row.Replaces = rp.old.ID
 	}

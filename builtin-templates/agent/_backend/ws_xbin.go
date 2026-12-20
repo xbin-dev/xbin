@@ -91,6 +91,11 @@ type wsXbin interface {
 	// proposal in the same step.
 	Withdraw(ctx context.Context, sid, id string) error
 	WithdrawSet(ctx context.Context, sid, id string) error
+	// Announce says the turn that filed these requests and proposals ended
+	// (xbin D383; POST /delegate/announce): their notifications go now. A
+	// filing made by a turn's tool call carries the mark (wsFilingPath), and
+	// xbind's answer says it took it (announceBy).
+	Announce(ctx context.Context, sid string, requests, changesets []string) (wsAnnounced, error)
 	// Standing are the person's standing approvals for this agent.
 	Standing(ctx context.Context, sid string) ([]wsStanding, error)
 
@@ -572,6 +577,10 @@ type wsRequest struct {
 	// Note: what the person wrote denying it — "Deny and tell my agent"
 	// (D269): their own words about this request (wsDeniedWords).
 	Note string `json:"note,omitempty"`
+	// AnnounceBy (unix seconds): xbind holds its notification until this
+	// conversation announces it, at its turn's end, or this time (xbin
+	// D383); 0 — notified at filing (no mark, or an xbind before it).
+	AnnounceBy int64 `json:"announceBy,omitempty"`
 }
 
 // wsChosen is a start's approval as the person picked it.
@@ -858,6 +867,9 @@ type wsChangeSet struct {
 	Plan  bool                 `json:"plan,omitempty"`
 	Items []xbin.ChangeSetItem `json:"items"`
 	Note  string               `json:"note,omitempty"` // the person's words rejecting it (D269)
+	// AnnounceBy: xbind holds its notification until this conversation
+	// announces it (xbin D383) — RFC 3339 as xbind writes it; "" none
+	AnnounceBy string `json:"announceBy,omitempty"`
 }
 
 func (c wsChangeSet) decided() bool { return c.State != "proposed" && c.State != "applying" }
