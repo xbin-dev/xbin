@@ -479,6 +479,11 @@ func TestBuildAfterSaveDuringFlight(t *testing.T) {
 func TestLetGoDuringBuild(t *testing.T) {
 	r := newRig()
 	tr := r.t
+	// the release is held back here, so the moment after the build's end is one the test stands in: BuildNow has
+	// answered, and what was saved during the build is decided to be released, counted, and not driven yet
+	rel := make(chan struct{})
+	record := tr.Release
+	tr.Release = func(tile string, w Withheld) { <-rel; record(tile, w) }
 	tr.Hold("apps/x", "s1", "r1", true)
 	tr.Withhold("apps/x", true, t0, paths("a.go"))
 	gate := make(chan struct{})
@@ -494,7 +499,18 @@ func TestLetGoDuringBuild(t *testing.T) {
 		t.Fatalf("released while a build runs: %+v", got)
 	}
 	close(gate)
-	<-done
+	select {
+	case <-done: // BuildNow answers at the build's end: it doesn't wait for the release of what was saved meanwhile
+	case <-time.After(5 * time.Second):
+		t.Fatal("BuildNow waits for the release of what was saved during its build")
+	}
+	// (this is where the test once read the releases: fly lets the build's waiters go, then drives the release —
+	// on a busy machine the read came first and found none)
+	if busy, _ := tr.Activity(); !busy || len(r.releases("apps/x")) != 0 {
+		t.Fatalf("at the build's end, its release held back: busy %v, released %+v — want it counted as activity until it is driven", busy, r.releases("apps/x"))
+	}
+	close(rel)
+	waitFor(t, func() bool { busy, _ := tr.Activity(); return !busy })
 	got := r.releases("apps/x")
 	if len(got) != 1 || !reflect.DeepEqual(got[0].Paths, []string{"b.go"}) {
 		t.Fatalf("release at the build's end: %+v", got)
