@@ -47,6 +47,8 @@ final class NativeTileRuntime: NSObject {
     /// The card's box (`xbin.native.card`).
     private(set) var cardBox: NativeCardBox
     var title: String?
+    /// The tree's root is a `split` (an iPad's or an open Duo's columns, each with a bar of its own).
+    var splitRoot = false
     var shareItems: [Any]?
     var tileDialog: TileDialog?
     /// Its terminal, canvas and attach hatches (TileHatches.swift).
@@ -309,6 +311,8 @@ final class NativeTileRuntime: NSObject {
         switch event {
         case .tree:
             lifecycle.mounted()
+            let split = store.tree.rootEntry?.type == "split" // the root alone: O(1), not the tree materialized
+            if splitRoot != split { splitRoot = split }
             hatches.prune(store.tree)
             probeWidget()
             keepScreen()
@@ -691,9 +695,10 @@ struct NativeTileScreen: View {
         return NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route)
     }
 
-    /// On a regular width a live tree's split columns draw their own titles and bars: the tile's name in the
-    /// panel's bar would overlap them.
-    private var ownsBar: Bool { sizeClass == .regular && runtime?.lifecycle.phase == .live }
+    /// On a regular width a live tree whose root is a split draws its columns' own titles and bars: the tile's name in
+    /// the panel's bar would sit over them a second time. Any other tree (a screen, a stack) keeps the tile's name and
+    /// plate in the bar (D369), as on a phone.
+    private var ownsBar: Bool { sizeClass == .regular && runtime?.lifecycle.phase == .live && runtime?.splitRoot == true }
 
     /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
     private var hostMenu: XbinHostMenu {

@@ -465,6 +465,9 @@ final class XbinAgentNativeTests: XCTestCase {
         let child = e.containing("one, two, three")
         e.expect(child, 30, "the subagent, pushed over its parent")
         XCTAssertFalse(counted.exists && counted.isHittable, "…covering it")
+        // one set of bars: the split's columns name what they show, the tile's panel bar doesn't name the tile again
+        XCTAssertFalse(e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").firstMatch.exists,
+                       "no tile name over the columns' own bars")
         e.edgeSwipe(fromLeft: true, fraction: 0.4)
         XCTAssertTrue(e.until(10) { counted.exists && counted.isHittable }, "the swipe goes back to the parent (the panel stays)")
         XCTAssertFalse(child.exists && child.isHittable, "…the subagent popped")

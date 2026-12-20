@@ -235,6 +235,7 @@ struct TileBarTitle: View {
             row(scale: 0.8)
             TilePlate(workspace: workspace, path: path, points: 20, relativeTo: .headline, place: "bar", label: title)
         }
+        .accessibilityIdentifier("tile-bar-title")
     }
 
     private func row(scale: CGFloat) -> some View {
