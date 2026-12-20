@@ -306,9 +306,9 @@ async function planWordsCheck(f, check) {
     const cs = { plan: true, agent: 'xbin/wsagent', items }, w = PW.planWords(cs, items.map((x) => x.n));
     const done = { plan: true, items: items.map((x) => ({ ...x, result: x.kind === 'binding.set' ? 'waiting' : 'applied' })) };
     eq(`${id} plan`, d.id, id);
-    eq(`${id} bar`, d.bar.join(' · '), w.bar); eq(`${id} heading`, d.heading, w.heading); eq(`${id} intro`, d.intro, w.intro);
+    eq(`${id} bar`, JSON.stringify(d.bar), JSON.stringify([w.bar])); eq(`${id} heading`, d.heading, w.heading); eq(`${id} intro`, d.intro, w.intro);
     eq(`${id} title label`, d.title, "The agent's title — not checked by xbin");
-    eq(`${id} footer`, d.foot, w.footer.split(' · ')[0]); eq(`${id} buttons`, d.buttons.join('|'), [w.reject, DW.NOTE.ask, w.apply].join('|'));
+    eq(`${id} footer`, d.foot, w.footer.slice(0, w.footer.indexOf(', applied'))); // (the stage says the count, the review's first words) eq(`${id} buttons`, d.buttons.join('|'), [w.reject, DW.NOTE.ask, w.apply].join('|'));
     eq(`${id} lines`, d.items.length, items.length); eq(`${id} results' lines`, d.rItems.length, items.length);
     eq(`${id} results' heading`, d.rHeading, CW.resultsWords(done).title); eq(`${id} closing`, d.closing, PW.closingWords);
     items.forEach((x, i) => {

@@ -392,7 +392,7 @@ function planItemHTML(items, it, n, res) {
 function planHTML(id) {
   const p = PLANS[id], n = p.items.length, res = RESULTS(id), waits = res.filter((r) => r === 'waiting').length;
   return `<div class="pl-scrim"></div><div class="pl-dlg" data-k="plan-dlg">
-    <div class="pl-bar">${I('shield')}<span>xbin</span><span>plan</span><span class="sp"></span><span class="x" data-k="plan-x">${I('xmark')}</span></div>
+    <div class="pl-bar">${I('shield')}<span>xbin: plan</span><span class="sp"></span><span class="x" data-k="plan-x">${I('xmark')}</span></div>
     <div class="pl-views">
       <div class="pl-in pl-rev"><h4>Your agent proposes ${n} changes</h4>
         <div class="quote" data-m="1"><span class="ql">The agent's title — not checked by xbin</span><span class="qt">${p.title}</span></div>

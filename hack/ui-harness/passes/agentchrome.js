@@ -691,14 +691,12 @@ async function realHolderRun(browser, check, skip) {
   check(/Allowed once by you/.test(await f.textContent(`.wsc-req[data-ref="${id1}"]`)), '[real] …and the page\'s card says what came of it');
   await dock((d) => d.show('activity'));
   await page.waitForSelector(`${DOCK} bx-agent-activity li`);
-  // a row: its sentence (s), the facts under it, each its own element (facts), and both for a message (line)
-  const did = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => { const tx = e.querySelector('.tx').cloneNode(true); tx.querySelector('[data-detail]')?.remove(); const r = { s: tx.textContent.replace(/\s+/g, ' ').trim(), facts: [...e.querySelectorAll('[data-detail] .bx-facts > span')].map((x) => x.textContent.trim()) }; return { ...r, line: [r.s, ...r.facts].join(' | ') }; }));
-  log(`agentChrome: What my agent did: ${JSON.stringify(did.slice(0, 6).map((x) => x.line))}`);
-  check(did.length >= 2 && /^Changed Wsnote/.test(did[0].s) && did[0].facts.some((f) => f.includes(`PUT /api/${R.NOTE}/note`)) && did[0].facts.includes('you allowed it once')
-    && did[1].s === 'You allowed a request' && did[1].facts[0] === 'Wsnote' && did[1].facts[1] === 'once',
+  const logRows = () => page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => { const tx = e.querySelector('.tx').cloneNode(true); tx.querySelector('[data-detail]')?.remove(); const r = { s: tx.textContent.replace(/\s+/g, ' ').trim(), facts: [...e.querySelectorAll('[data-detail] .bx-facts > span')].map((x) => x.textContent.trim()) }; return { ...r, line: [r.s, ...r.facts].join(' | ') }; })); // a row's sentence (s), its facts each an element, both for a message
+  const did = await logRows(); log(`agentChrome: What my agent did: ${JSON.stringify(did.slice(0, 6).map((x) => x.line))}`);
+  check(did.length >= 2 && /^Changed Wsnote/.test(did[0].s) && did[0].facts.some((f) => f.includes(`PUT /api/${R.NOTE}/note`)) && did[0].facts.includes('you allowed it once') && did[1].s === 'You allowed a request' && did[1].facts[0] === 'Wsnote' && did[1].facts[1] === 'once',
     `[real] What my agent did says the change and the person's decision in sentences, the facts under each its own element — and not its asking (${did.map((x) => x.line).join(' / ')})`);
   await page.click(`${DOCK} bx-agent-activity [data-filter="all"]`);
-  const every = await R.until(async () => { const all = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => { const tx = e.querySelector('.tx').cloneNode(true); tx.querySelector('[data-detail]')?.remove(); const r = { s: tx.textContent.replace(/\s+/g, ' ').trim(), facts: [...e.querySelectorAll('[data-detail] .bx-facts > span')].map((x) => x.textContent.trim()) }; return { ...r, line: [r.s, ...r.facts].join(' | ') }; })); return all.length > did.length ? all : null; }, 'Everything lists more');
+  const every = await R.until(async () => { const all = await logRows(); return all.length > did.length ? all : null; }, 'Everything lists more');
   check(every.some((x) => /^Asked for your approval/.test(x.s)) && every.some((x) => /^Checked what a change would do in Wsnote/.test(x.s)) && !every.some((x) => /true|undefined|\[object|Changed (POST|DELETE) /.test(x.line)),
     `[real] …Everything adds what it asked and checked (${every.slice(0, 5).map((x) => x.line).join(' / ')})`);
   await shot(page, 'agent-chrome-real-activity', { fullPage: false });
@@ -753,7 +751,7 @@ async function realHolderRun(browser, check, skip) {
   await waitCount(0);
   await dock((d) => d.show('activity'));
   await page.waitForSelector(`${DOCK} bx-agent-activity li`);
-  const did2 = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => { const tx = e.querySelector('.tx').cloneNode(true); tx.querySelector('[data-detail]')?.remove(); const r = { s: tx.textContent.replace(/\s+/g, ' ').trim(), facts: [...e.querySelectorAll('[data-detail] .bx-facts > span')].map((x) => x.textContent.trim()) }; return { ...r, line: [r.s, ...r.facts].join(' | ') }; }));
+  const did2 = await logRows();
   check(did2.some((x) => x.s === 'You denied a request' && x.facts[0] === 'Wsnote') && did2.some((x) => /^Changed Wsnote/.test(x.s) && x.facts.includes('under a standing approval of yours'))
     && did2.some((x) => x.s === 'You allowed a request' && x.facts[0] === 'Wsnote' && /^(until you take it back|for one hour), this action/.test(x.facts[1] || '')) && !did2.some((x) => /Changed (POST|PATCH|DELETE) |true|undefined/.test(x.line)),
   `[real] What my agent did tells a denial from an allowance, and a change under a standing approval (${did2.slice(0, 5).map((x) => x.line).join(' / ')})`);

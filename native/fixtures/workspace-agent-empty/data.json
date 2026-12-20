@@ -8,7 +8,7 @@
       "json": {
         "session": "Month end",
         "connection": {
-          "connected": "18 tiles · 4 orgs",
+          "connected": "18 tiles in 4 orgs",
           "model": "local-llama",
           "private": true,
           "label": "Scope: 18 tiles in 4 orgs connected. Model local-llama, private."
