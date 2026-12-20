@@ -491,14 +491,20 @@ func (ag *Agent) wsSessionOfRun(run *Run) (*wsSession, error) {
 	return s, nil
 }
 
-// wsConnLine is a connection in one sentence (xbind's when it gave one).
+// wsConnLine is a connection in one sentence (xbind's when it gave one,
+// else the same words from its numbers: "14 tiles in 3 orgs connected, 6
+// not connected", as internal/agentpolicy writes them).
 func wsConnLine(c wsConnection) string {
 	if c.Counts.Summary != "" {
 		return c.Counts.Summary
 	}
-	out := fmt.Sprintf("%d tiles · %d orgs connected", c.Counts.Tiles, c.Counts.Orgs)
+	out := fmt.Sprintf("%d tile%s", c.Counts.Tiles, plural(c.Counts.Tiles))
+	if c.Counts.Orgs > 0 {
+		out += fmt.Sprintf(" in %d org%s", c.Counts.Orgs, plural(c.Counts.Orgs))
+	}
+	out += " connected"
 	if c.Counts.NotConnected > 0 {
-		out += fmt.Sprintf(" · %d not connected", c.Counts.NotConnected)
+		out += fmt.Sprintf(", %d not connected", c.Counts.NotConnected)
 	}
 	return out
 }

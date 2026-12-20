@@ -1000,7 +1000,7 @@ every tile they can read, as one workspace agent session would see them:
             "credentialsReason": "Finance allows private models only (pinned by a workspace admin)",
             "unavailable": {"gemini": "… and gemini can't: its CLI speaks Google's wire only"}}],   // listed, but can't start
  "counts": {"tiles": 14, "orgs": 3, "notConnected": 6, "hidden": 2, "blocked": 4, "noAccess": 0,
-            "summary": "14 tiles · 3 orgs connected · 6 not connected"},
+            "summary": "14 tiles in 3 orgs connected, 6 not connected"},
  "whatIf": {"model": {…}, "connect": [/* tile rows */], "disconnect": [/* tile rows, with the reason */], "counts": {…}}}
 ```
 

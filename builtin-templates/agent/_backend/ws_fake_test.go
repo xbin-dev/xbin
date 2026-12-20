@@ -280,9 +280,15 @@ func (f *fakeXbin) connection(scope *wsScope, model string) wsConnection {
 		c.Orgs = append(c.Orgs, *orgs[id])
 	}
 	c.Counts.NotConnected = c.Counts.Hidden + c.Counts.Blocked
-	c.Counts.Summary = fmt.Sprintf("%d tiles · %d orgs connected", c.Counts.Tiles, c.Counts.Orgs)
+	// xbind's sentence (internal/agentpolicy summary): "2 tiles in 1 org
+	// connected, 3 not connected"
+	c.Counts.Summary = fmt.Sprintf("%d tile%s", c.Counts.Tiles, plural(c.Counts.Tiles))
+	if c.Counts.Orgs > 0 {
+		c.Counts.Summary += fmt.Sprintf(" in %d org%s", c.Counts.Orgs, plural(c.Counts.Orgs))
+	}
+	c.Counts.Summary += " connected"
 	if c.Counts.NotConnected > 0 {
-		c.Counts.Summary += fmt.Sprintf(" · %d not connected", c.Counts.NotConnected)
+		c.Counts.Summary += fmt.Sprintf(", %d not connected", c.Counts.NotConnected)
 	}
 	return c
 }

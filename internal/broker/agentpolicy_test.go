@@ -372,7 +372,7 @@ func TestAgentConnectionRoute(t *testing.T) {
 	if len(v.Orgs) != 2 || v.Orgs[0].ID != "finance" || v.Orgs[0].State != agentpolicy.Blocked || v.Orgs[1].ID != agentpolicy.WorkspaceID {
 		t.Errorf("dave's orgs (never sales): %+v", v.Orgs)
 	}
-	if v.Counts.Summary != "1 tile connected · 2 not connected" || v.Model == nil || v.Model.Private {
+	if v.Counts.Summary != "1 tile connected, 2 not connected" || v.Model == nil || v.Model.Private {
 		t.Errorf("counts: %+v, model %+v", v.Counts, v.Model)
 	}
 	// the caller can't make a model private by saying so
@@ -381,7 +381,7 @@ func TestAgentConnectionRoute(t *testing.T) {
 	}
 	// what a change to a private model would do
 	v = fx.connection(ps["dave"], "?model=hosted/big&whatIf=local/llama")
-	if v.WhatIf == nil || len(v.WhatIf.Connect) != 2 || len(v.WhatIf.Disconnect) != 0 || v.WhatIf.Counts.Summary != "3 tiles · 1 org connected" || !v.WhatIf.Model.Private {
+	if v.WhatIf == nil || len(v.WhatIf.Connect) != 2 || len(v.WhatIf.Disconnect) != 0 || v.WhatIf.Counts.Summary != "3 tiles in 1 org connected" || !v.WhatIf.Model.Private {
 		t.Errorf("whatIf: %+v", v.WhatIf)
 	}
 	// the scope: finance only; the rest is hidden, what dave can't see is no-access

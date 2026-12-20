@@ -38,11 +38,11 @@ const seed = () => ({
   sessions: fresh(SESSIONS), full: fresh(FULL), empty: EMPTY, views: { 1: fresh(CONVERSATION) }, cards: { 1: fresh(CARDS) },
   conn: { 1: { connection: { counts: FULL.counts }, summary: FULL.counts.summary, model: 'hosted/big', handle: 'h1', budget: { tokens: 198144, window: 262144, windowFrom: 'listed', setting: 1000000, inUse: 31234, overheadTokens: 30100, from: 'the workspace\'s setting (1000000), under big\'s 262144-token window less 64000' } } },
   whatIf: {
-    'local/llama': { backend: { model: 'local/llama', connects: 2, disconnects: 0, allowed: true, counts: {}, summary: '5 tiles · 3 orgs connected · 1 not connected' },
+    'local/llama': { backend: { model: 'local/llama', connects: 2, disconnects: 0, allowed: true, counts: {}, summary: '5 tiles in 3 orgs connected, 1 not connected' },
       full: { model: { upstream: 'local', model: 'llama', private: true }, connect: [{ tile: 'finance/ledger', name: 'Ledger' }, { tile: 'apps/supplier', name: 'Supplier portal' }], disconnect: [] } },
     'hosted/small': { backend: { model: 'hosted/small', connects: 0, disconnects: 1, allowed: false, taintedOrgs: ['Finance'], counts: {}, summary: '' },
       full: { model: { upstream: 'hosted', model: 'small', private: false }, connect: [], disconnect: [{ tile: 'sales/orders', name: 'Orders', reason: 'Sales allows private models only' }] } },
-    'hosted/fast': { backend: { model: 'hosted/fast', connects: 0, disconnects: 1, allowed: true, counts: {}, summary: '2 tiles · 1 org connected · 4 not connected' },
+    'hosted/fast': { backend: { model: 'hosted/fast', connects: 0, disconnects: 1, allowed: true, counts: {}, summary: '2 tiles in 1 org connected, 4 not connected' },
       full: { model: { upstream: 'hosted', model: 'fast', private: false }, connect: [], disconnect: [{ tile: 'people/calendar', name: 'Team calendar', reason: 'People allows private models only' }] } },
   },
   taint: ['hosted/fast'],
@@ -137,7 +137,7 @@ const seed = () => ({
   await until(async () => (await text(page, '.wsp-whatif')).includes('Connects 2 tiles'));
   const w = await text(page, '.wsp-whatif');
   ok('the what-if before anything changes: connects, by name; disconnects none; the line after', w.includes('If you switch to llama') && w.includes('private') && w.includes('Ledger') && w.includes('Supplier portal')
-    && w.includes('Disconnects none') && w.includes('5 tiles · 3 orgs connected · 1 not connected'), w);
+    && w.includes('Disconnects none') && w.includes('5 tiles in 3 orgs connected, 1 not connected'), w);
   ok('…nothing changed yet', (await calls(page, 'PATCH', /\/ws\/sessions\/1$/)).length === 0);
   await page.click('.wsp-model[data-model="hosted/fast"] input');
   await until(async () => (await text(page, '.wsp-whatif')).includes('Disconnects 1'));

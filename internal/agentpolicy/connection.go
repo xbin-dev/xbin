@@ -324,15 +324,16 @@ func plural(n int, one string) string {
 	return fmt.Sprintf("%d %ss", n, one)
 }
 
-// summary: "14 tiles · 3 orgs connected · 6 not connected".
+// summary: "14 tiles in 3 orgs connected, 6 not connected" — one
+// sentence, the one the scope chip reads to a screen reader.
 func summary(c Counts) string {
 	s := plural(c.Tiles, "tile")
 	if c.Orgs > 0 {
-		s += " · " + plural(c.Orgs, "org")
+		s += " in " + plural(c.Orgs, "org")
 	}
 	s += " connected"
 	if c.NotConnected > 0 {
-		s += fmt.Sprintf(" · %d not connected", c.NotConnected)
+		s += fmt.Sprintf(", %d not connected", c.NotConnected)
 	}
 	return s
 }

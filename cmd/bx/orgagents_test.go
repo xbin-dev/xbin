@@ -31,8 +31,8 @@ func TestBxOrgAgents(t *testing.T) {
 				{"id":"workspace","name":"Not in an org","kind":"workspace","state":"connected","tiles":1,"connected":1}],
 				"tiles":[{"tile":"apps/ledger","org":"finance","state":"blocked","reason":"Finance allows private models only"},{"tile":"apps/notes","org":"workspace","state":"connected"},
 				{"tile":"apps/secret","org":"","state":"no-access"}],
-				"counts":{"summary":"1 tile connected · 2 not connected"},
-				"whatIf":{"connect":[{"tile":"apps/ledger"}],"disconnect":[],"counts":{"summary":"2 tiles · 1 org connected · 1 not connected"}}}`)
+				"counts":{"summary":"1 tile connected, 2 not connected"},
+				"whatIf":{"connect":[{"tile":"apps/ledger"}],"disconnect":[],"counts":{"summary":"2 tiles in 1 org connected, 1 not connected"}}}`)
 		case strings.HasSuffix(r.URL.Path, "/agents/pin"):
 			_, _ = io.WriteString(w, `{"agents":{"workspaceAgent":"on","harnesses":"any","models":"any"},"pin":{"workspaceAgent":"on","harnesses":"any","models":"private"},"bounds":{"workspaceAgent":"on","harnesses":"any","models":"any"}}`)
 		default:
@@ -86,10 +86,10 @@ func TestBxOrgAgents(t *testing.T) {
 		"  harnesses        none\n",
 		"within the workspace's bounds: workspace agent on · harnesses any · models any",
 		"  models           local\n  credentials      connector\n",
-		"1 tile connected · 2 not connected\n",
+		"1 tile connected, 2 not connected\n",
 		"finance        blocked    0/1 tiles  — Finance allows private models only\n  apps/ledger                  blocked\n",
 		"apps/secret                    no-access\n",
-		"with local/llama: 2 tiles · 1 org connected · 1 not connected\n  + apps/ledger\n",
+		"with local/llama: 2 tiles in 1 org connected, 1 not connected\n  + apps/ledger\n",
 	} {
 		if !strings.Contains(out.String(), line) {
 			t.Errorf("output lacks %q:\n%s", line, out.String())

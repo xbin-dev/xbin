@@ -320,7 +320,7 @@ type wsCounts struct {
 	Hidden       int    `json:"hidden"`
 	Blocked      int    `json:"blocked"`
 	NoAccess     int    `json:"noAccess"`
-	Summary      string `json:"summary,omitempty"` // xbind's sentence: "14 tiles · 3 orgs connected · 6 not connected"
+	Summary      string `json:"summary,omitempty"` // xbind's sentence: "14 tiles in 3 orgs connected, 6 not connected"
 }
 
 // wsOrgConn is one org's row: its own answer for this session — its rules

@@ -237,7 +237,7 @@ export const FULL = {
     { tile: 'apps/supplier', name: 'Supplier portal', org: 'finance', state: 'blocked', reason: 'Finance allows private models only', by: 'finance', via: 'apps/*' },
     { tile: 'people/calendar', name: 'Team calendar', org: 'workspace', state: 'connected' },
   ],
-  counts: { tiles: 3, orgs: 2, notConnected: 3, hidden: 1, blocked: 2, noAccess: 0, summary: '3 tiles · 2 orgs connected · 3 not connected' },
+  counts: { tiles: 3, orgs: 2, notConnected: 3, hidden: 1, blocked: 2, noAccess: 0, summary: '3 tiles in 2 orgs connected, 3 not connected' },
 };
 
 export const SESSIONS = [

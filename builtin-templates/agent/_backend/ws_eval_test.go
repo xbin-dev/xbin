@@ -667,7 +667,7 @@ func TestWsEvalModelChangeRefusedByTaint(t *testing.T) {
 	}
 	fx.json(t, fx.call(t, wsAlice, "GET", fmt.Sprintf("/ws/sessions/%d/connection?whatIf=big", s.Run), nil), 200, &what)
 	if what.WhatIf.Allowed || len(what.WhatIf.TaintedOrgs) != 1 || what.WhatIf.Disconnects != 1 || what.Offer.NewSession.Model != "big" ||
-		what.WhatIf.Summary != "4 tiles · 1 orgs connected · 1 not connected" {
+		what.WhatIf.Summary != "4 tiles in 1 org connected, 1 not connected" {
 		t.Fatalf("the what-if: %+v", what)
 	}
 	var refusal struct {

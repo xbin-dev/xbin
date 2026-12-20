@@ -222,7 +222,7 @@ test('the scope panel: totals, orgs unfolding to tiles in their four states, tic
 test('a model change: the what-if first, then the switch; one the conversation\'s data refuses offers a new session', async () => {
   const state = { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: false }, models: { default: 'hosted/big',
     models: [{ id: 'hosted/big', name: 'big', where: 'hosted' }, { id: 'local/llama', name: 'local-llama', private: true, where: 'your organisation’s own server' }] } };
-  const whatIf = { 'local/llama': { backend: { model: 'local/llama', connects: 2, disconnects: 0, allowed: true, counts: { summary: '5 tiles · 3 orgs connected · 1 not connected' } },
+  const whatIf = { 'local/llama': { backend: { model: 'local/llama', connects: 2, disconnects: 0, allowed: true, counts: { summary: '5 tiles in 3 orgs connected, 1 not connected' } },
     full: { model: { upstream: 'local', model: 'llama', private: true }, connect: [{ tile: 'finance/ledger', name: 'Ledger' }, { tile: 'apps/supplier', name: 'Supplier portal' }], disconnect: [] } } };
   const steps = [{ event: { k: { t: 'connection' }, type: 'model' } }, { tap: { t: 'row', p: { title: 'local-llama' } } }, { wait: 100 }, { snapshot: 'whatif' },
     { tap: { t: 'button', p: { label: 'Switch model' } } }, { wait: 200 }];
@@ -230,7 +230,7 @@ test('a model change: the what-if first, then the switch; one the conversation\'
   const w = find(r.snapshots.whatif, { t: 'sheet' });
   assert.ok(find(w, { t: 'section', p: { title: 'If you switch to llama (private)' } }));
   assert.deepEqual([find(w, { t: 'row', p: { title: 'Connects 2 tiles' } }).p.subtitle, !!find(w, { t: 'row', p: { title: 'Disconnects none' } })], ['Ledger, Supplier portal', true]);
-  assert.ok(find(w, { t: 'text', p: { text: '5 tiles · 3 orgs connected · 1 not connected' } }));
+  assert.ok(find(w, { t: 'text', p: { text: '5 tiles in 3 orgs connected, 1 not connected' } }));
   assert.equal(sent(r, 'PATCH', /\/ws\/sessions\/1$/).filter((c) => JSON.parse(c.body).model === 'local/llama').length, 1);
   // refused: the conversation holds data the model may not see
   const no = await run(talking({ state, whatIf, taint: ['local/llama'] }), [...steps, { snapshot: 'refused' }, { tap: { t: 'button', p: { label: 'Start a new session on llama' } } }, { wait: 200 }]);
@@ -395,7 +395,7 @@ test('an app from before these nodes still gets a native view: every addition ha
   assert.deepEqual([find(t, { t: 'question' }).p.style, find(t, { t: 'question' }).p.schema.properties.answer.title], [undefined, 'Choose']);
   assert.ok(find(t, { t: 'markdown', has: 'Ledger is blocked by a rule' }));
   // the connection line is a badge in the bar; replies and the cards' buttons are the composer's chips
-  assert.equal(find(t, { t: 'badge', in: { t: 'toolbar' } }).p.text, '3 tiles · 2 orgs connected · 3 not connected, web');
+  assert.equal(find(t, { t: 'badge', in: { t: 'toolbar' } }).p.text, '3 tiles in 2 orgs connected, 3 not connected, web');
   const c = find(t, { t: 'composer' });
   assert.deepEqual([c.p.replies, c.p.context, c.p.hint], [undefined, undefined, undefined]);
   const chips = all(c, { t: 'button' }).map((b) => b.p.label);
@@ -560,7 +560,7 @@ test('a brief whose mode xbin hasn\'t named: it says so, and nothing says "asks 
 });
 
 test('a tool call no card replaces is the kit\'s tool card — its arguments and result folded, never raw JSON in the conversation', async () => {
-  const MAP = 'This session: 3 tiles · 2 orgs connected · 3 not connected (model hosted/big).\nTiles (3):\n- sales/orders — Orders';
+  const MAP = 'This session: 3 tiles in 2 orgs connected, 3 not connected (model hosted/big).\nTiles (3):\n- sales/orders — Orders';
   const view = { messages: [msg(1, 'user', 'What tiles do I have?'), msg(2, 'assistant', '', { toolCalls: [call('m1', 'workspace_map', { filter: 'sales' })] }),
     msg(3, 'tool', MAP, { toolCallId: 'm1', name: 'workspace_map' }), msg(4, 'assistant', 'You have 3 tiles connected in this session: Orders, Invoices and Team calendar.')] };
   const r = await run(seedOf({ cards: { 1: { requests: [], agents: [], briefs: [], plan: [], refusals: [] } }, views: { 1: view } }));

@@ -242,7 +242,7 @@ func TestConnection(t *testing.T) {
 		t.Errorf("listed under the org it is shared into: %+v", s)
 	}
 	if v.Counts.Tiles != 3 || v.Counts.Orgs != 1 || v.Counts.Blocked != 4 || v.Counts.NotConnected != 4 ||
-		v.Counts.Summary != "3 tiles · 1 org connected · 4 not connected" {
+		v.Counts.Summary != "3 tiles in 1 org connected, 4 not connected" {
 		t.Errorf("counts: %+v", v.Counts)
 	}
 	if o := orgOf(v, "finance"); o.State != Blocked || o.Reason != "Finance allows private models only" || o.Tiles != 2 || o.Connected != 0 || o.Rules == nil {
@@ -264,7 +264,7 @@ func TestConnection(t *testing.T) {
 	// a private model connects finance's tiles; legal stays off
 	in.Model = private
 	v = Connection(in)
-	if v.Counts.Tiles != 6 || v.Counts.Orgs != 2 || v.Counts.Blocked != 1 || v.Counts.Summary != "6 tiles · 2 orgs connected · 1 not connected" {
+	if v.Counts.Tiles != 6 || v.Counts.Orgs != 2 || v.Counts.Blocked != 1 || v.Counts.Summary != "6 tiles in 2 orgs connected, 1 not connected" {
 		t.Errorf("private model: %+v", v.Counts)
 	}
 
@@ -303,12 +303,12 @@ func TestConnection(t *testing.T) {
 	// the tiles in no org are picked as the workspace group
 	in.Scope = Scope{Orgs: []string{WorkspaceID}}
 	if v = Connection(in); stateOf(v, "apps/notes").State != Connected || stateOf(v, "apps/wiki").State != Hidden || v.Counts.Orgs != 0 ||
-		v.Counts.Summary != "1 tile connected · 6 not connected" {
+		v.Counts.Summary != "1 tile connected, 6 not connected" {
 		t.Errorf("the workspace group: %+v", v.Counts)
 	}
 
 	// nothing set anywhere: everything connects, with no model at all
-	if v = Connection(Input{Orgs: []Org{{ID: "eng", Name: "Engineering"}}, Tiles: []Tile{{Path: "a", Owner: "eng", Orgs: []string{"eng"}}, {Path: "b"}}}); v.Counts.Summary != "2 tiles · 1 org connected" {
+	if v = Connection(Input{Orgs: []Org{{ID: "eng", Name: "Engineering"}}, Tiles: []Tile{{Path: "a", Owner: "eng", Orgs: []string{"eng"}}, {Path: "b"}}}); v.Counts.Summary != "2 tiles in 1 org connected" {
 		t.Errorf("no rules: %+v", v.Counts)
 	}
 	// the workspace's bounds reach every tile

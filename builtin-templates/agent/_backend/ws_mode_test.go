@@ -216,7 +216,7 @@ func TestWsSessions(t *testing.T) {
 		} `json:"session"`
 	}
 	fx.json(t, fx.call(t, wsAlice, "PATCH", base, map[string]any{"scope": map[string]any{"orgs": []string{"sales"}, "tiles": []string{}}}), 200, &out)
-	if out.Session.Summary != "2 tiles · 1 orgs connected · 3 not connected" {
+	if out.Session.Summary != "2 tiles in 1 org connected, 3 not connected" {
 		t.Fatalf("the scoped connection: %q", out.Session.Summary)
 	}
 	// "New session…": the scope and model of the one in view

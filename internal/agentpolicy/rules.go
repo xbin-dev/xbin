@@ -4,8 +4,8 @@
 // data. It is pure — no store, no HTTP, no clock: the users store keeps
 // the rules (users.Org.Agents, the workspace's outer bounds), the broker
 // gathers the layers a tile falls under and asks Check, and Connection
-// turns the same answers into the list a person reads ("14 tiles · 3 orgs
-// connected · 6 not connected").
+// turns the same answers into the list a person reads ("14 tiles in 3
+// orgs connected, 6 not connected").
 //
 // The rule of evaluation: a call is filtered by the TILE's orgs — the org
 // that owns it and every org it is shared into — plus the workspace's

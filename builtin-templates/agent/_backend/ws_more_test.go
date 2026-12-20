@@ -313,7 +313,7 @@ func TestWsLookingAndCreating(t *testing.T) {
 		return out
 	}
 	m := tool("workspace_map", map[string]any{})
-	for _, want := range []string{"This session: 4 tiles · 1 orgs connected · 1 not connected (model big).", "Not connected — Finance (1 tile): Finance allows private models only.",
+	for _, want := range []string{"This session: 4 tiles in 1 org connected, 1 not connected (model big).", "Not connected — Finance (1 tile): Finance allows private models only.",
 		"- apps/calendar — Team calendar (go; running) — it reports: error: last sync failed", "- tiles/admin — Admin (running; agents may not use its API)", "- “Sales desk”: apps/invoices, apps/orders"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("the map lacks %q:\n%s", want, m)
@@ -750,7 +750,7 @@ func TestWsHTTPShapes(t *testing.T) {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(v)
 	}
-	counts := map[string]any{"tiles": 2, "orgs": 1, "notConnected": 1, "hidden": 0, "blocked": 1, "noAccess": 0, "summary": "2 tiles · 1 orgs connected · 1 not connected"}
+	counts := map[string]any{"tiles": 2, "orgs": 1, "notConnected": 1, "hidden": 0, "blocked": 1, "noAccess": 0, "summary": "2 tiles in 1 org connected, 1 not connected"}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		got = append(got, seen{r.Method, r.URL.RequestURI(), r.Header.Get("Authorization"), r.Header.Get(xbin.AgentSessionHeader), r.Header.Get("X-XBin-Ticket"), r.Header.Get("X-XBin-Dry-Run"), string(b)})
@@ -880,7 +880,7 @@ func TestWsHTTPShapes(t *testing.T) {
 	ctx := context.Background()
 	var h wsHTTP
 	hd, err := h.OpenSession(ctx, nil, "house/big")
-	if err != nil || hd.ID != "h1" || hd.Model != "house/big" || hd.Connection.Counts.Tiles != 2 || wsConnLine(hd.Connection) != "2 tiles · 1 orgs connected · 1 not connected" ||
+	if err != nil || hd.ID != "h1" || hd.Model != "house/big" || hd.Connection.Counts.Tiles != 2 || wsConnLine(hd.Connection) != "2 tiles in 1 org connected, 1 not connected" ||
 		got[0].body != `{"model":"house/big","scope":null}` || got[0].session != "" || !hd.Connection.connects("sales") || hd.Connection.connects("finance") {
 		t.Fatalf("OpenSession: %+v %v / %+v", hd, err, got[0])
 	}

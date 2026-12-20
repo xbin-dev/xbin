@@ -328,7 +328,7 @@ export const FEATURES = {
 
   // Workspace agent (workspace mode: another page over the same run view; D233, D235)
   'ws.sessions': 'the session in view and its switcher: Main first and never archived, the others with scope, model and status; New session… (copies the scope and model in view), Rename, Archive, Older folded',
-  'ws.scope.chip': 'the connection line, always in view: xbin\'s numbers ("14 tiles · 3 orgs", "6 not connected") and the model, private said; it opens the scope panel',
+  'ws.scope.chip': 'the connection line, always in view: xbin\'s numbers ("14 tiles in 3 orgs", "6 not connected") and the model, private said; it opens the scope panel',
   'ws.scope.panel': 'the scope panel: four totals, orgs unfolding to tiles — connected, hidden by you, blocked (the org\'s sentence once) or no access —, ticks staged and applied with one button, Select all allowed; scope is focus, not permission, and the panel says so',
   'ws.scope.model': 'a model change: xbin\'s what-if first (connects, disconnects, the resulting line), then Switch; one the conversation\'s data refuses is "This session can\'t move to …" with a new session as the way forward',
   'ws.cards.plan': 'the plan in place of its call: numbered steps, each tagged reads only / asks you / where it stands, and the line that says what go ahead does not approve',
