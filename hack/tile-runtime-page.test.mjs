@@ -416,7 +416,7 @@ for (const scheme of ['dark', 'light']) {
           const wide = [...r.querySelectorAll('table.procs .wide')].filter((e) => e.getBoundingClientRect().width > 0).length;
           const lists = [...r.querySelectorAll('.plist')].map((l) => l.getBoundingClientRect());
           return { tops: cs.slice(0, 2).map((b) => Math.round(b.top)), plotH: Math.round(plot.height), wide, sideBySide: lists.length === 2 && Math.round(lists[0].top) === Math.round(lists[1].top),
-            bg: getComputedStyle(window.rt).backgroundColor, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+            bg: getComputedStyle(window.rt).backgroundColor, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, hostOver: window.rt.scrollWidth - window.rt.clientWidth };
         });
         if (width === 1600) {
           assert.equal(st.tops[0], st.tops[1], 'CPU and Memory side by side');
@@ -430,6 +430,12 @@ for (const scheme of ['dark', 'light']) {
           assert.ok(!st.sideBySide, 'the peers lists stacked');
         }
         assert.equal(st.overflow, 0, 'no horizontal scroll of the page');
+        assert.equal(st.hostOver, 0, 'nor of the tab: a wide process table scrolls in its own box');
+        if (width < 500) { // the tab in the window's phone sheet: 350 px beside the tool strip
+          const over = await page.evaluate(async () => { document.getElementById('box').style.paddingLeft = '40px'; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return [window.rt.clientWidth, window.rt.scrollWidth - window.rt.clientWidth]; });
+          assert.deepEqual(over, [350, 0], 'at 350 px the tab scrolls no sideways either');
+          await page.evaluate(() => { document.getElementById('box').style.paddingLeft = ''; });
+        }
         if (scheme === 'dark') assert.equal(st.bg, 'rgb(31, 32, 40)', 'Night');
         else assert.notEqual(st.bg, 'rgb(31, 32, 40)', 'Day, not Night');
         await shot(page, `runtime-${width}-${scheme}`);

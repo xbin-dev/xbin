@@ -345,6 +345,8 @@ class BxTileRuntime extends LitElement {
       range: this.range, unit: this.unit,
       parts: Object.fromEntries(PARTS.map((p) => [p, { loaded: !!this._parts[p].data, failed: root.querySelector(`.fail[data-part="${p}"]`)?.textContent.replace(/\s+/g, ' ').trim() || '' }])),
       charts: [...root.querySelectorAll('bx-chart')].map((c) => c.dataset.chart),
+      // the answers drawn now, as the routes gave them (null before the first)
+      answers: Object.fromEntries(PARTS.map((p) => [p, this._parts[p].data])),
       retry: (p) => root.querySelector(`.fail[data-part="${p}"] button.retry`)?.click(),
       refresh: (p) => this._load(p), // a part read again now, as its timer would
     };

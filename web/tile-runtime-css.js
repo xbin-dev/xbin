@@ -60,7 +60,7 @@ export const runtimeCss = css`
   .gchart .gp { height: calc(var(--bx-chart-height, 120px) + 21px); }
 
   /* the processes: a table, sandboxes and their processes under them */
-  .wrapx { overflow-x: auto; }
+  .wrapx { position: relative; overflow-x: auto; } /* positioned: what is absolute inside it (the hidden "Actions" heading) scrolls with it, never past the tab */
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th { padding: 3px 8px; text-align: right; white-space: nowrap; color: var(--bx-muted, #A3A6B6); border-bottom: 1px solid var(--bx-border, #33353F);
     font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
