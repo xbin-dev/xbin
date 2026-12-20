@@ -673,6 +673,18 @@ func TestSealedRouteAnswers(t *testing.T) {
 		}
 	})
 
+	t.Run("no Runtime view", func(t *testing.T) {
+		// a tile's processes, ending one, a backend's stop (D387): a system
+		// component has none of it, for an admin too
+		on("GET /tiles/runtime/procs", "POST /tiles/runtime/kill", "POST /tiles/runtime/backend")
+		code, body := api("GET", "/tiles/runtime/procs?tile="+probePath, nil)
+		expect(t, "its processes", code, body, 400, "no Runtime view")
+		code, body = api("POST", "/tiles/runtime/kill", map[string]any{"tile": probePath, "sandbox": "x", "pid": 2, "start": 1, "signal": "TERM"})
+		expect(t, "ending a process of it", code, body, 400, "no Runtime view")
+		code, body = api("POST", "/tiles/runtime/backend", map[string]any{"tile": probePath, "action": "stop"})
+		expect(t, "its backend's stop", code, body, 400, "no Runtime view")
+	})
+
 	// every handled row has a case above
 	for _, pat := range patterns {
 		if rules[pat].Class == server.SealedHandled && !covered[pat] {
