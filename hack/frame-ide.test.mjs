@@ -6,11 +6,12 @@
 // trips — sessions by server id, never a Deployments tab or a session still
 // starting — read from an older frame's fields and written for them; the
 // Assistant opens beside the pane in focus, and tabs open beside it rather
-// than over it.
+// than over it; the Runtime tab (D388) opens once a window, is never saved
+// in the pref's tabs, and its picks round trip beside `ide`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyIde, leaves, paneOf, allTabs, openTab, activate, focusPane, closeTab, split, drop, closePane, setRatio,
-  setSide, setDock, sync, rects, toPref, fromPref, fromLegacy, legacyOf, isSession, openBeside, openAway } from '../web/frame-ide.js';
+  setSide, setDock, sync, rects, toPref, fromPref, fromLegacy, legacyOf, isSession, openBeside, openAway, runtimePref } from '../web/frame-ide.js';
 
 const shape = (ide) => leaves(ide.tree).map((id) => `${id}${ide.focus === id ? '*' : ''}[${ide.panes[id].tabs.map((t) => (t === ide.panes[id].active ? `(${t})` : t)).join(' ')}]`).join(' ');
 const two = () => sync(emptyIde(), ['s:a', 's:b']);
@@ -200,4 +201,26 @@ test('sync puts a sub-agent after its parent', () => {
   ide = sync(ide, ['s:a', 's:b', 's:c1', 's:c2', 's:d'], undefined, after);
   assert.deepEqual(ide.panes[pa].tabs, [...was.slice(0, at + 1), 's:c1', 's:c2', ...was.slice(at + 1)]);
   assert.ok(ide.panes[other].tabs.includes('s:d') && !ide.panes[other].tabs.includes('s:c2'), 'a session without a parent: the focused pane');
+});
+
+// D388: the Runtime tab — one a window (opened again, it is shown where it
+// is), never written into the pref's tabs (as Deployments and Scheduled),
+// never read back from one; its picks are the pref's `runtime`.
+test('the Runtime tab: once a window, not saved in the tabs; its picks kept beside them', () => {
+  let ide = openTab(two(), 'runtime');
+  assert.equal(shape(ide), 'p1*[s:a (runtime) s:b]', 'after the active tab');
+  ide = split(ide, 'p1', 'row');
+  assert.equal(shape(ide), 'p1[s:a (s:b)] p2*[(runtime)]', 'the split moves it');
+  const again = openTab(focusPane(ide, 'p1'), 'runtime');
+  assert.equal(shape(again), 'p1[s:a (s:b)] p2*[(runtime)]', 'opened again: shown where it is, no second tab');
+  const p = toPref(ide, (r) => ({ 's:a': 'S1', 's:b': 'S2' }[r] ?? null));
+  assert.deepEqual(p.panes, { p1: { tabs: ['s#S1', 's#S2'], active: 's#S2' }, p2: { tabs: [], active: null } }, 'never in the tabs');
+  const back = fromPref({ ...p, panes: { ...p.panes, p2: { tabs: ['runtime', 'f:a.go'], active: 'runtime' } } }, (id) => ({ S1: 'a', S2: 'b' }[id] ?? null));
+  assert.equal(shape(back), 'p1[s:a (s:b)] p2*[(f:a.go)]', 'a pref that names it anyway: not read back');
+  // the picks: only what this frame knows; nothing left is null
+  assert.deepEqual(runtimePref({ range: '24h', unit: 'per-min' }), { range: '24h', unit: 'per-min' });
+  assert.deepEqual(runtimePref({ range: '30d' }), { range: '30d' });
+  assert.deepEqual(runtimePref({ unit: 'per-h', extra: 1 }), { unit: 'per-h' });
+  assert.deepEqual(runtimePref({ range: '7d', unit: 'per-h' }), { unit: 'per-h' }, 'a range a newer frame has is dropped');
+  for (const bad of [null, undefined, 'per-s', 7, {}, { range: 1 }, { unit: 'per-day' }]) assert.equal(runtimePref(bad), null, JSON.stringify(bad));
 });

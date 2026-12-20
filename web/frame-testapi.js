@@ -23,7 +23,8 @@ import { holdTestApi } from '/vendor/frame-hold.js';
 
 // The layouts open(layout) takes (the shell's tile menu): 'deployments'
 // once the tile's deployments state has loaded (frame-deploy.js hasLayout);
-// 'split', the old code + terminal layout, last.
+// 'runtime' the Runtime tab (D388); 'split', the old code + terminal
+// layout, last.
 const LAYOUTS = ['term', 'code', 'logs', 'prs'];
 
 // a session tab's element (the stage holds them keyed, in no tab order)
@@ -102,7 +103,7 @@ function codeTestApi(f) {
 
 export function testApi(f) {
   return {
-    get layouts() { return [...LAYOUTS, ...(hasLayout(f) ? ['deployments'] : []), 'split']; },
+    get layouts() { return [...LAYOUTS, ...(hasLayout(f) ? ['deployments'] : []), 'runtime', 'split']; },
     get beside() { return legacyOf(f._ide).beside; }, // a side list or the logs dock shows beside the sessions
     get paneW() { return legacyOf(f._ide).paneW; }, // what older frames read (the side panel has its own width)
     get iframe() { return f._iframe; },
@@ -178,5 +179,7 @@ export function testApi(f) {
     get ide() { return ideTestApi(f); },
     // the editor and the window's open files (D286)
     get code() { return codeTestApi(f); },
+    // the Runtime tab's <bx-tile-runtime> testApi (D388): {denied, range, unit, parts, charts, retry(part)}, or null while it isn't drawn
+    get runtime() { return f.renderRoot.querySelector('bx-tile-runtime')?.testApi?.() ?? null; },
   };
 }
