@@ -100,7 +100,7 @@ func TestPlanStartsATileAgent(t *testing.T) {
 		t.Fatalf("a start the agent suggested its asking mode for: %+v", it)
 	}
 	// a model the line names is the line's, over the person's preference, where it can be picked (D380) — the same
-	// chain as a single start's; one named with another coding agent than the one that runs is said, not taken
+	// chain as a single start's; the coding agent it names leads too, over the person's choice for the tile
 	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"claude":{"model":"opus"}}}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -120,11 +120,11 @@ func TestPlanStartsATileAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, cs, _ = plan(`[{"kind":"agent.start","args":{"tile":"apps/x","brief":"go","harness":"claude","model":"sonnet"}}]`)
-	if it := cs.Items[0]; !strings.Contains(it.Line, "Codex") || !strings.Contains(strings.Join(it.Effects, " "), "Your agent suggested sonnet with Claude Code, not Codex.") {
-		t.Fatalf("a line whose model was named with another coding agent than the one that runs: %+v", it)
+	if it := cs.Items[0]; !strings.Contains(it.Line, "Claude Code") || strings.Contains(strings.Join(it.Effects, " "), "Your agent suggested") {
+		t.Fatalf("a line naming its coding agent and model over the person's choice for the tile: %+v", it)
 	}
-	if m, from := modelOf(cs.Items[0]); m != "" || from != "default" {
-		t.Fatalf("…runs Codex's own model: %s from %s", m, from)
+	if m, from := modelOf(cs.Items[0]); m != "sonnet" || from != "agent" {
+		t.Fatalf("…runs the model it names: %s from %s", m, from)
 	}
 	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"claude":null},"agentSessions":{"tiles":{"apps/x":null}}}`)); err != nil {
 		t.Fatal(err)

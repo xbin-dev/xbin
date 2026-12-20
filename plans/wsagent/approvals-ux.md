@@ -349,11 +349,15 @@ choice per tile.
   per field; under each select a few words say where it came from
   ("remembered for this tile", "your preference", "suggested by your
   agent", "the default"). Only an allowed coding agent and an existing
-  mode count at each step. **[D380]** For the model the agent's suggestion
-  comes first, where it can be picked for the coding agent selected (in a
-  known list; named with that coding agent or none); one it can't take
-  leaves the rest of the chain and is said (`modelNotTaken`) —
-  `internal/server: TestModelPrecedence`.
+  mode count at each step. **[D380]** For the coding agent and the model
+  the agent's suggestion comes first — the model where it can be picked
+  for the coding agent selected (in a known list; named with that coding
+  agent or none); one it can't take leaves the rest of the chain and is
+  said (`modelNotTaken`) — `internal/server: TestModelPrecedence`. A
+  suggested coding agent never opens in a mode that asks less than the
+  person's own chain (`modeHeld`, `TestSuggestedCodingAgentAsksNoLess`),
+  and a start that names anything never starts unasked
+  (`TestUnaskedStartTakesNoSuggestion`).
 - (c) **No admin default or lock.** The workspace agent's layering (the
   host's file, then an admin's setting, then the person's) covers the web,
   MCP and the context budget only; the orgs' coding-agent lists constrain

@@ -165,8 +165,15 @@ func TestDelegateSessionStart(t *testing.T) {
 	if c, b := create("", plain, alice); c != 503 || !strings.Contains(b, "bx binary") {
 		t.Fatalf("on a preference: %d %s", c, b)
 	}
+	// a model the agent names that isn't the person's own asks (D380): the sheet preselects it
+	if c, b := create("", `{"cwd":"apps/x","kind":"agent","provider":"claude","model":"sonnet","name":"n"}`, alice); c != 403 || !strings.Contains(b, `"refusal":"needs-approval"`) {
+		t.Fatalf("on a preference, a model not theirs: %d %s", c, b)
+	}
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"claude":{"model":"sonnet"}}}`)); err != nil {
+		t.Fatal(err)
+	}
 	if c, b := create("", `{"cwd":"apps/x","kind":"agent","provider":"claude","model":"sonnet","name":"n"}`, alice); c != 503 {
-		t.Fatalf("on a preference, a model and a name: %d %s", c, b)
+		t.Fatalf("on a preference, their own model and a name: %d %s", c, b)
 	}
 	for _, body := range []string{
 		`{"cwd":"apps/x","kind":"agent","provider":"claude","mode":"bypassPermissions"}`,

@@ -487,13 +487,16 @@ type startDefaultsView struct {
 	Chosen *startChosen `json:"chosen,omitempty"`
 }
 
-// startChosen is startDefaultsView.Chosen.
+// startChosen is startDefaultsView.Chosen — and a start's dry run's
+// `chosen`: what its approval would preselect (D380), with ModeHeld, xbind's
+// line when the coding agent it names is held to a mode that asks.
 type startChosen struct {
-	Harness string            `json:"harness"`
-	Model   string            `json:"model"`
-	Mode    string            `json:"mode"`
-	Asks    bool              `json:"asks"`
-	From    map[string]string `json:"from"`
+	Harness  string            `json:"harness"`
+	Model    string            `json:"model"`
+	Mode     string            `json:"mode"`
+	Asks     bool              `json:"asks"`
+	From     map[string]string `json:"from"`
+	ModeHeld string            `json:"modeHeld,omitempty"`
 }
 
 func (d startDefaultsView) of(id string) (startHarness, bool) {

@@ -8,12 +8,14 @@ package server
 // without its rule (the run log is in the commit).
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,6 +45,20 @@ func startBody(tile, brief string, kv ...string) string {
 func sessOf(r delegation.Request) map[string]any {
 	s, _ := r.Preview["session"].(map[string]any)
 	return s
+}
+
+// choiceOf is coding agent id among a start preview's choices, as a client
+// reads it (nil: not offered).
+func choiceOf(s map[string]any, id string) map[string]any {
+	b, _ := json.Marshal(s["choices"])
+	var ch struct{ Harnesses []map[string]any }
+	_ = json.Unmarshal(b, &ch)
+	for _, h := range ch.Harnesses {
+		if h["id"] == id {
+			return h
+		}
+	}
+	return nil
 }
 
 // The retro's root cause: a coding agent whose catalog names no default
@@ -168,7 +184,8 @@ func TestApproveChoicesAreByHandChoices(t *testing.T) {
 
 // The agent's suggestion of a mode is a preselection the person sees —
 // any mode but a bypass one, which only the person names (D251) — never a
-// sign-in; the person's preference for the tile outranks the suggestion.
+// sign-in; the person's mode for the tile outranks the suggested mode, and
+// the coding agent the agent names leads (D380), in its own chain's mode.
 func TestSuggestionNeverPicksABypassModeOrSignin(t *testing.T) {
 	w := delegateWorld(t)
 	alice := delegateCred("d-alice")
@@ -192,8 +209,11 @@ func TestSuggestionNeverPicksABypassModeOrSignin(t *testing.T) {
 	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "codex", Mode: "read-only"}, 1); err != nil {
 		t.Fatal(err)
 	}
-	if s := sessOf(w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "claude", "mode", "plan"))); s["provider"] != "codex" || s["mode"] != "read-only" || fmt.Sprint(s["from"]) != "map[harness:tile mode:tile model:default]" {
-		t.Errorf("the person's choice for the tile outranks the suggestion: %v", s)
+	if s := sessOf(w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "claude", "mode", "plan"))); s["provider"] != "claude" || s["mode"] != "plan" || fmt.Sprint(s["from"]) != "map[harness:agent mode:agent model:default]" {
+		t.Errorf("the coding agent the agent names leads, its suggested mode with it (D380): %v", s)
+	}
+	if s := sessOf(w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "mode", "auto"))); s["provider"] != "codex" || s["mode"] != "read-only" || fmt.Sprint(s["from"]) != "map[harness:tile mode:tile model:default]" {
+		t.Errorf("the person's choice for the tile outranks a suggested mode: %v", s)
 	}
 	// a sign-in is never the agent's to name: whatever its person approved, the start is refused before its ticket
 	// is spent (D250 review: this used to be asserted only where the filing happened to succeed)
@@ -208,18 +228,24 @@ func TestSuggestionNeverPicksABypassModeOrSignin(t *testing.T) {
 	}
 }
 
-// The model a start opens with, the whole table (D380):
+// The coding agent and the model a start opens with, the whole table
+// (D380), each by its own chain:
 //
-//	the person's pick on the approval
-//	> the model the agent's start names, where it can be picked
-//	> this tile's remembered model > the person's preference > the default
+//	coding agent: the person's pick on the approval > the one the agent's
+//	              start names > this tile's remembered one > the person's
+//	              preference > the default
+//	model:        the person's pick on the approval > the model the agent's
+//	              start names, where it can be picked > this tile's
+//	              remembered model > the person's preference > the default
 //
-// "Can be picked": for the coding agent that ends up selected — named with
-// it, or with none — and in its list where xbind knows the list (the
-// connector's: OpenCode here), anything where it doesn't (Claude Code,
-// Codex). One that can't be taken leaves the rest of the chain's result,
-// and the sheet says why (modelNotTaken). The coding agent itself is the
-// person's preference in every row: its own order is unchanged.
+// A suggestion that is the person's own too is said as theirs. "Can be
+// picked": for the coding agent selected — named with it, or with none —
+// and in its list where xbind knows the list (the connector's: OpenCode
+// here), anything where it doesn't (Claude Code, Codex). A model that can't
+// be taken leaves the rest of the chain's result, and the sheet says why
+// (modelNotTaken). Since the coding agent named leads too, a model named
+// with another coding agent than the one selected is only ever the person's
+// own pick of another, which says nothing.
 func TestModelPrecedence(t *testing.T) {
 	w := delegateWorld(t)
 	minuteApart(w)
@@ -228,53 +254,61 @@ func TestModelPrecedence(t *testing.T) {
 		return term.CredentialRule{Use: "connector"}
 	}
 	alice, person := delegateCred("d-alice"), w.cookie("alice")
-	const (
-		notOffered = "Your agent suggested zz, which isn't offered for OpenCode here."
-		toCodex    = "Your agent suggested sonnet with Claude Code, not Codex."
-		toOpenCode = "Your agent suggested sonnet with Claude Code, not OpenCode."
-	)
+	const notOffered = "Your agent suggested zz, which isn't offered for OpenCode here."
 	type row struct {
-		name        string
-		harness     string // selected: the person's preference for these sessions
-		tile, pref  string // their model remembered for the tile, their preference's for that coding agent
-		sugH, sugM  string // what the agent's start names
-		pick        string // the person's pick of a model on the approval ("" none)
-		model, from string // what it opens with, and where that came from
-		notTaken    string // xbind's line beside the model ("" none)
+		name         string
+		pref, prefM  string // their preferred coding agent, and their preferred model for it
+		tileH, tileM string // their choice remembered for the tile
+		sugH, sugM   string // what the agent's start names
+		pickH, pickM string // the person's pick on the approval ("" none)
+		harness, hf  string // what it opens on, and where that came from
+		model, mf    string
+		notTaken     string // xbind's line beside the model ("" none)
 	}
 	for _, c := range []row{
-		// a list xbind doesn't know (Claude Code): whatever is named is offered
-		{"nothing named", "claude", "", "", "", "", "", "", "default", ""},
-		{"their preference", "claude", "", "opus", "", "", "", "opus", "preference", ""},
-		{"the tile's over their preference", "claude", "haiku", "opus", "", "", "", "haiku", "tile", ""},
-		{"the suggestion over their preference (the owner's case)", "claude", "", "opus", "claude", "sonnet", "", "sonnet", "agent", ""},
-		{"the suggestion over the tile's", "claude", "haiku", "opus", "claude", "sonnet", "", "sonnet", "agent", ""},
-		{"a suggestion that names no coding agent", "claude", "", "opus", "", "sonnet", "", "sonnet", "agent", ""},
-		{"a suggestion of their own model, said as theirs", "claude", "", "opus", "claude", "opus", "", "opus", "preference", ""},
-		{"the person's pick over the suggestion", "claude", "", "opus", "claude", "sonnet", "opus", "opus", "you", ""},
-		// named with another coding agent than the one selected: today's result, and said
-		{"another coding agent's, nothing of theirs", "codex", "", "", "claude", "sonnet", "", "", "default", toCodex},
-		{"another coding agent's, their preference", "codex", "", "gpt-5", "claude", "sonnet", "", "gpt-5", "preference", toCodex},
-		// the connector's list (OpenCode): only a model in it
-		{"in the list, over their preference", "opencode", "", "xbin/m1", "opencode", "xbin/m2", "", "xbin/m2", "agent", ""},
-		{"in the list, over the tile's", "opencode", "xbin/m1", "", "", "xbin/m2", "", "xbin/m2", "agent", ""},
-		{"not in the list: their preference, said", "opencode", "", "xbin/m1", "opencode", "zz", "", "xbin/m1", "preference", notOffered},
-		{"not in the list, nothing of theirs: the default, said", "opencode", "", "", "", "zz", "", "", "default", notOffered},
-		{"another coding agent's, in the list's coding agent", "opencode", "", "xbin/m1", "claude", "sonnet", "", "xbin/m1", "preference", toOpenCode},
-		{"the person's pick over a suggestion in the list", "opencode", "", "xbin/m1", "opencode", "xbin/m2", "xbin/m1", "xbin/m1", "you", ""},
-		{"the person's pick over one not taken: nothing said", "opencode", "", "xbin/m1", "opencode", "zz", "xbin/m2", "xbin/m2", "you", ""},
+		// --- the coding agent
+		{name: "nothing named: their preference", pref: "claude", harness: "claude", hf: "preference", mf: "default"},
+		{name: "nothing named: the tile's over their preference", pref: "claude", tileH: "codex", harness: "codex", hf: "tile", mf: "default"},
+		{name: "named: over their preference (the owner's case)", pref: "claude", sugH: "codex", harness: "codex", hf: "agent", mf: "default"},
+		{name: "named: over the tile's", pref: "claude", tileH: "gemini", sugH: "codex", harness: "codex", hf: "agent", mf: "default"},
+		{name: "named their own: said as theirs", pref: "claude", sugH: "claude", harness: "claude", hf: "preference", mf: "default"},
+		{name: "named the tile's: said as theirs", pref: "claude", tileH: "codex", sugH: "codex", harness: "codex", hf: "tile", mf: "default"},
+		{name: "the person's pick over the one named", pref: "claude", sugH: "codex", pickH: "claude", harness: "claude", hf: "you", mf: "you"},
+		// --- the model, a list xbind doesn't know (Claude Code): whatever is named is offered
+		{name: "their preferred model", pref: "claude", prefM: "opus", harness: "claude", hf: "preference", model: "opus", mf: "preference"},
+		{name: "the tile's model over their preference", pref: "claude", prefM: "opus", tileH: "claude", tileM: "haiku", harness: "claude", hf: "tile", model: "haiku", mf: "tile"},
+		{name: "the model named over their preference", pref: "claude", prefM: "opus", sugH: "claude", sugM: "sonnet", harness: "claude", hf: "preference", model: "sonnet", mf: "agent"},
+		{name: "the model named over the tile's", pref: "claude", prefM: "opus", tileH: "claude", tileM: "haiku", sugH: "claude", sugM: "sonnet", harness: "claude", hf: "tile", model: "sonnet", mf: "agent"},
+		{name: "a model named with no coding agent", pref: "claude", prefM: "opus", sugM: "sonnet", harness: "claude", hf: "preference", model: "sonnet", mf: "agent"},
+		{name: "a model named that is their own: said as theirs", pref: "claude", prefM: "opus", sugH: "claude", sugM: "opus", harness: "claude", hf: "preference", model: "opus", mf: "preference"},
+		{name: "the person's pick of a model over the one named", pref: "claude", prefM: "opus", sugH: "claude", sugM: "sonnet", pickM: "opus", harness: "claude", hf: "you", model: "opus", mf: "you"},
+		// --- both named, with another coding agent than theirs: both lead; the person picks theirs back, nothing said
+		{name: "both named, nothing of theirs", pref: "codex", sugH: "claude", sugM: "sonnet", harness: "claude", hf: "agent", model: "sonnet", mf: "agent"},
+		{name: "both named, over their coding agent and model", pref: "codex", prefM: "gpt-5", sugH: "claude", sugM: "sonnet", harness: "claude", hf: "agent", model: "sonnet", mf: "agent"},
+		{name: "both named, the person picks their own back", pref: "codex", prefM: "gpt-5", sugH: "claude", sugM: "sonnet", pickH: "codex", pickM: "gpt-5", harness: "codex", hf: "you", model: "gpt-5", mf: "you"},
+		// --- the connector's list (OpenCode): only a model in it
+		{name: "in the list, over their preference", pref: "opencode", prefM: "xbin/m1", sugH: "opencode", sugM: "xbin/m2", harness: "opencode", hf: "preference", model: "xbin/m2", mf: "agent"},
+		{name: "in the list, over the tile's", pref: "opencode", tileH: "opencode", tileM: "xbin/m1", sugM: "xbin/m2", harness: "opencode", hf: "tile", model: "xbin/m2", mf: "agent"},
+		{name: "not in the list: their preference, said", pref: "opencode", prefM: "xbin/m1", sugH: "opencode", sugM: "zz", harness: "opencode", hf: "preference", model: "xbin/m1", mf: "preference", notTaken: notOffered},
+		{name: "not in the list, nothing of theirs: the default, said", pref: "opencode", sugM: "zz", harness: "opencode", hf: "preference", mf: "default", notTaken: notOffered},
+		{name: "OpenCode and a model in its list named over their Claude Code", pref: "claude", prefM: "opus", sugH: "opencode", sugM: "xbin/m2", harness: "opencode", hf: "agent", model: "xbin/m2", mf: "agent"},
+		{name: "the person's pick over a model in the list", pref: "opencode", prefM: "xbin/m1", sugH: "opencode", sugM: "xbin/m2", pickM: "xbin/m1", harness: "opencode", hf: "you", model: "xbin/m1", mf: "you"},
+		{name: "the person's pick over one not taken: nothing said", pref: "opencode", prefM: "xbin/m1", sugH: "opencode", sugM: "zz", pickM: "xbin/m2", harness: "opencode", hf: "you", model: "xbin/m2", mf: "you"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"`+c.harness+`","tiles":{"apps/x":null}},"harnesses":{"claude":null,"codex":null,"opencode":null}}`)); err != nil {
+			for _, r := range func() []delegation.Request { rs, _ := w.store.Requests("alice", true); return rs }() { // (at most 20 wait)
+				w.do(w.full, "DELETE", "/api/xbin/delegate/requests/"+r.ID, "", alice)
+			}
+			if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"`+c.pref+`","tiles":{"apps/x":null}},"harnesses":{"claude":null,"codex":null,"opencode":null}}`)); err != nil {
 				t.Fatal(err)
 			}
-			if c.pref != "" {
-				if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"`+c.harness+`":{"model":"`+c.pref+`"}}}`)); err != nil {
+			if c.prefM != "" {
+				if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"`+c.pref+`":{"model":"`+c.prefM+`"}}}`)); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if c.tile != "" {
-				if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: c.harness, Model: c.tile}, 1); err != nil {
+			if c.tileH != "" {
+				if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: c.tileH, Model: c.tileM}, 1); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -287,20 +321,22 @@ func TestModelPrecedence(t *testing.T) {
 			}
 			r := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", kv...))
 			s := sessOf(r)
-			if c.pick != "" { // the person's pick, on the approval: the request redrawn for it
-				body := fmt.Sprintf(`{"harness":%q,"model":%q,"mode":%q,"knows":["continue"]}`, c.harness, c.pick, s["mode"])
+			if c.pickH != "" || c.pickM != "" { // the person's pick, on the approval: the request redrawn for it
+				h := cmp.Or(c.pickH, s["provider"].(string))
+				body := fmt.Sprintf(`{"harness":%q,"model":%q,"mode":%q,"knows":["continue"]}`, h, c.pickM, choiceOf(s, h)["mode"])
 				if rec := w.do(w.full, "POST", "/api/xbin/delegate/requests/"+r.ID+"/approve", w.seen("alice", r.ID, body), person); rec.Code != 200 {
 					t.Fatalf("the person's pick: %d %s", rec.Code, rec.Body.String())
 				}
 				got, _ := w.store.Request("alice", r.ID)
 				s = sessOf(got)
 			}
-			var from struct{ Model string }
+			var from struct{ Harness, Model string }
 			fb, _ := json.Marshal(s["from"]) // (as a client reads it: the request kept in memory holds xbind's own map)
 			_ = json.Unmarshal(fb, &from)
 			nt, _ := s["modelNotTaken"].(string)
-			if s["provider"] != c.harness || s["model"] != c.model || from.Model != c.from || nt != c.notTaken {
-				t.Fatalf("on %s: model %q from %q, modelNotTaken %q — want %q from %s, %q (the card: %v)", s["provider"], s["model"], from.Model, nt, c.model, c.from, c.notTaken, s)
+			if s["provider"] != c.harness || from.Harness != c.hf || s["model"] != c.model || from.Model != c.mf || nt != c.notTaken {
+				t.Fatalf("%s from %q, model %q from %q, modelNotTaken %q — want %s from %s, %q from %s, %q (the card: %v)",
+					s["provider"], from.Harness, s["model"], from.Model, nt, c.harness, c.hf, c.model, c.mf, c.notTaken, s)
 			}
 		})
 	}
@@ -343,14 +379,15 @@ func TestModelPrecedence(t *testing.T) {
 	}
 	// what the chain preselects for EACH coding agent, where it came from: what the sheet selects when the person
 	// switches to one — the suggestion for the coding agent it was named with (every one, named with none) where it
-	// can be picked, else theirs, else its default
+	// can be picked, else theirs, else its default — and whose each coding agent is, said beside it (their own one
+	// pick from the agent's: D380)
 	perAgent := func(s map[string]any) string {
 		ch, _ := s["choices"].(map[string]any)
 		hs, _ := ch["harnesses"].([]any)
 		var out []string
 		for _, x := range hs {
 			h, _ := x.(map[string]any)
-			out = append(out, fmt.Sprintf("%v=%v/%v", h["id"], h["model"], h["modelFrom"]))
+			out = append(out, fmt.Sprintf("%v(%v)=%v/%v", h["id"], cmp.Or(h["from"], any("")), h["model"], h["modelFrom"]))
 		}
 		return strings.Join(out, " ")
 	}
@@ -358,10 +395,10 @@ func TestModelPrecedence(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ name, sugH, sugM, want string }{
-		{"named with Claude Code", "claude", "sonnet", "claude=sonnet/agent codex=/default gemini=/default opencode=xbin/m1/preference"},
-		{"named with none", "", "xbin/m2", "claude=xbin/m2/agent codex=xbin/m2/agent gemini=xbin/m2/agent opencode=xbin/m2/agent"},
-		{"named with none, not in the connector's list", "", "zz", "claude=zz/agent codex=zz/agent gemini=zz/agent opencode=xbin/m1/preference"},
-		{"none named", "", "", "claude=opus/preference codex=/default gemini=/default opencode=xbin/m1/preference"},
+		{"named with Claude Code", "claude", "sonnet", "claude(agent)=sonnet/agent codex(preference)=/default gemini()=/default opencode()=xbin/m1/preference"},
+		{"named with none", "", "xbin/m2", "claude()=xbin/m2/agent codex(preference)=xbin/m2/agent gemini()=xbin/m2/agent opencode()=xbin/m2/agent"},
+		{"named with none, not in the connector's list", "", "zz", "claude()=zz/agent codex(preference)=zz/agent gemini()=zz/agent opencode()=xbin/m1/preference"},
+		{"none named", "", "", "claude()=opus/preference codex(preference)=/default gemini()=/default opencode()=xbin/m1/preference"},
 	} {
 		var kv []string
 		if c.sugH != "" {
@@ -374,21 +411,129 @@ func TestModelPrecedence(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
-	// the person switches to the coding agent the suggestion was named with, the model as it came with it, Remember
-	// ticked: the coding agent is theirs, the agent's model isn't; their own model picked there instead is
+	// Remember (D250 review M1): a coding agent the agent suggested, left as preselected, is never kept — not as the
+	// tile's choice, not as the person's preference — nor a model or mode of it, kept only with its coding agent (the
+	// sheet doesn't offer Remember there); their own coding agent picked back, or another picked by hand, is theirs
 	remembered := func() *agentprefs.TileStart { r, _ := w.s.AgentPrefs.TileChoice("alice", "apps/x"); return r }
-	for _, pick := range []struct{ model, kept string }{{"sonnet", ""}, {"opus", "opus"}, {"", ""}} {
+	for _, pick := range []struct {
+		name, harness, model string
+		kept                 *agentprefs.TileStart
+	}{
+		{"as preselected", "claude", "sonnet", nil},
+		{"its model changed", "claude", "opus", nil},
+		{"its model set to the default", "claude", "", nil},
+		{"their own picked back", "codex", "", &agentprefs.TileStart{Harness: "codex"}},
+		{"another picked by hand", "gemini", "", &agentprefs.TileStart{Harness: "gemini"}},
+	} {
 		r := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "claude", "model", "sonnet"))
-		body := fmt.Sprintf(`{"harness":"claude","model":%q,"mode":"auto","remember":true,"knows":["continue"]}`, pick.model)
+		body := fmt.Sprintf(`{"harness":%q,"model":%q,"mode":%q,"remember":true,"knows":["continue"]}`, pick.harness, pick.model, choiceOf(sessOf(r), pick.harness)["mode"])
 		if rec := w.do(w.full, "POST", "/api/xbin/delegate/requests/"+r.ID+"/approve", w.seen("alice", r.ID, body), person); rec.Code != 200 {
-			t.Fatalf("the switch to Claude Code on %q: %d %s", pick.model, rec.Code, rec.Body.String())
+			t.Fatalf("%s: %d %s", pick.name, rec.Code, rec.Body.String())
 		}
-		if ts := remembered(); ts == nil || ts.Harness != "claude" || ts.Model != pick.kept {
-			t.Fatalf("switched to Claude Code on %q, Remember ticked: kept %+v, want the model %q", pick.model, ts, pick.kept)
+		ts := remembered()
+		if ts != nil {
+			ts.At = 0
+		}
+		if fmt.Sprint(ts) != fmt.Sprint(pick.kept) || w.s.AgentPrefs.Get("alice").AgentSessions.Harness != "codex" {
+			t.Fatalf("%s, Remember ticked: kept %+v, want %+v (their preference: %q)", pick.name, ts, pick.kept, w.s.AgentPrefs.Get("alice").AgentSessions.Harness)
 		}
 		if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"tiles":{"apps/x":null}}}`)); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A coding agent the agent suggests never opens in a mode that asks less
+// than the person's own chain would have given them (D380). Their own
+// chain is what the start would open with had the agent named nothing:
+// their coding agent (the tile's, their preference, the default) in its
+// mode (the tile's, their preference for it, its work mode). Where that
+// mode asks (Provider.Asks: an ask or plan mode) and the mode the chain
+// gives the suggested coding agent — the person's preference for it, the
+// suggested mode, its work mode — doesn't, its asking mode
+// (Provider.AskingMode) is preselected instead, from "held"; one with none
+// (Codex, OpenCode) keeps its mode. Either way xbind's line says it
+// (modeHeld). A bypass mode is never preselected, a suggested mode that
+// asks is taken as it is, and the person's own pick on the sheet wins.
+func TestSuggestedCodingAgentAsksNoLess(t *testing.T) {
+	w := delegateWorld(t)
+	minuteApart(w)
+	alice, person := delegateCred("d-alice"), w.cookie("alice")
+	const (
+		geminiHeld = "Your own choice asks before acting, so Gemini CLI opens in Ask before acting, not Auto edit, which acts without asking."
+		codexNone  = "Your own choice asks before acting; Codex has no mode that does, so it opens in Approve for me, which acts without asking."
+	)
+	for _, c := range []struct {
+		name, prefs     string   // the person's agent preferences
+		kv              []string // what the start names
+		harness, mode   string   // what is preselected
+		modeFrom, held  string
+		claudeModeShown string // Claude Code's mode in choices: what a switch back to their own selects
+	}{
+		{"their own asks, the suggested one's work mode doesn't: held to its asking mode", `{"agentSessions":{"harness":"claude","modes":{"claude":"default"}}}`,
+			[]string{"provider", "gemini"}, "gemini", "default", "held", geminiHeld, "default/preference"},
+		{"…and one with no mode that asks keeps its own, said", `{"agentSessions":{"harness":"claude","modes":{"claude":"default"}}}`,
+			[]string{"provider", "codex"}, "codex", "agent", "default", codexNone, "default/preference"},
+		{"a suggested mode that doesn't ask: held all the same", `{"agentSessions":{"harness":"claude","modes":{"claude":"plan"}}}`,
+			[]string{"provider", "gemini", "mode", "autoEdit"}, "gemini", "default", "held", geminiHeld, "plan/preference"},
+		{"a suggested mode that asks: taken", `{"agentSessions":{"harness":"claude","modes":{"claude":"default"}}}`,
+			[]string{"provider", "gemini", "mode", "plan"}, "gemini", "plan", "agent", "", "default/preference"},
+		{"their own preference for it that doesn't ask: held, their own chain asks", `{"agentSessions":{"harness":"claude","modes":{"claude":"default","gemini":"autoEdit"}}}`,
+			[]string{"provider", "gemini"}, "gemini", "default", "held", geminiHeld, "default/preference"},
+		{"their own doesn't ask: its work mode, nothing said", `{"agentSessions":{"harness":"claude"}}`,
+			[]string{"provider", "gemini"}, "gemini", "autoEdit", "default", "", "auto/default"},
+		{"their own coding agent named: their mode, nothing said", `{"agentSessions":{"harness":"claude","modes":{"claude":"default"}}}`,
+			[]string{"provider", "claude"}, "claude", "default", "preference", "", "default/preference"},
+		{"a bypass mode suggested: never, held to asking", `{"agentSessions":{"harness":"claude","modes":{"claude":"default"}}}`,
+			[]string{"provider", "gemini", "mode", "yolo"}, "gemini", "default", "held", geminiHeld, "default/preference"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":null,"modes":null,"tiles":{"apps/x":null}}}`)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.s.AgentPrefs.Update("alice", []byte(c.prefs)); err != nil {
+				t.Fatal(err)
+			}
+			r := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", c.kv...))
+			s := sessOf(r)
+			var from struct{ Mode string }
+			fb, _ := json.Marshal(s["from"])
+			_ = json.Unmarshal(fb, &from)
+			held, _ := s["modeHeld"].(string)
+			g := choiceOf(s, c.harness)
+			cl := choiceOf(s, "claude")
+			if s["provider"] != c.harness || s["mode"] != c.mode || from.Mode != c.modeFrom || held != c.held ||
+				g["mode"] != c.mode || g["modeFrom"] != c.modeFrom || fmt.Sprintf("%v/%v", cl["mode"], cl["modeFrom"]) != c.claudeModeShown {
+				t.Fatalf("%s in %q from %q, modeHeld %q (its choice %v/%v, Claude Code's %v/%v) — want %s in %q from %q, %q, Claude Code's %s",
+					s["provider"], s["mode"], from.Mode, held, g["mode"], g["modeFrom"], cl["mode"], cl["modeFrom"], c.harness, c.mode, c.modeFrom, c.held, c.claudeModeShown)
+			}
+			// approved as shown (an older client: no pick), it opens as preselected — the held mode
+			w.approve(person, r.ID, "")
+			got, _ := w.store.Request("alice", r.ID)
+			if d, _ := ticketStart(got); d == nil || d.Provider != c.harness || d.Mode != c.mode {
+				t.Fatalf("the ticket's start: %+v", d)
+			}
+		})
+	}
+	// the person's own pick on the sheet wins: Gemini CLI in Auto edit, picked
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"claude","modes":{"claude":"default","gemini":null}}}`)); err != nil {
+		t.Fatal(err)
+	}
+	r := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "gemini"))
+	body := `{"harness":"gemini","model":"","mode":"autoEdit","knows":["continue"]}`
+	if rec := w.do(w.full, "POST", "/api/xbin/delegate/requests/"+r.ID+"/approve", w.seen("alice", r.ID, body), person); rec.Code != 200 {
+		t.Fatalf("the person's pick: %d %s", rec.Code, rec.Body.String())
+	}
+	got, _ := w.store.Request("alice", r.ID)
+	if d, _ := ticketStart(got); d == nil || d.Provider != "gemini" || d.Mode != "autoEdit" || sessOf(got)["modeHeld"] != nil {
+		t.Fatalf("the person's own pick over the held mode: %+v, card %v", d, sessOf(got))
+	}
+	// the dry run says what the approval would preselect, the held line with it (what the agent tells its person)
+	rec := w.do(w.full, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "gemini"), alice, header(HeaderDryRun, "1"))
+	var dry struct{ Chosen startChosen }
+	_ = json.Unmarshal(rec.Body.Bytes(), &dry)
+	if dry.Chosen.Harness != "gemini" || dry.Chosen.Mode != "default" || !dry.Chosen.Asks || dry.Chosen.From["harness"] != "agent" || dry.Chosen.ModeHeld != geminiHeld {
+		t.Fatalf("the dry run's chosen: %s", rec.Body.String())
 	}
 }
 
@@ -471,38 +616,71 @@ func TestModelIsAModelID(t *testing.T) {
 	}
 }
 
-// Starting without asking is unchanged: the person's preference — and now
-// their choice for the tile — picks the coding agent; a start that names
-// another needs their approval; the mode is only ever the preference's,
-// one that asks; never a sign-in.
-func TestUnaskedStartIgnoresSuggestion(t *testing.T) {
+// Starting without asking runs only on the person's own chain (D380): the
+// coding agent and model of their choice for the tile, their preference,
+// else the workspace's default. A start that names another coding agent, a
+// model or a mode — the agent's suggestion — asks: it is filed, and the
+// sheet preselects the suggestion. Before, one named where the person had
+// nothing of their own (the default) started unasked on what was named: a
+// coding agent, and since D380's first part a model too. Never a sign-in.
+func TestUnaskedStartTakesNoSuggestion(t *testing.T) {
 	w := delegateWorld(t)
 	alice := delegateCred("d-alice")
 	w.policy.set(func(d *dPolicy) { d.prefs["alice"] = delegation.StartPrefs{Mode: "default", API: true} })
-	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "claude", Mode: "auto"}, 1); err != nil { // a mode that doesn't ask: the sheet's preselection only
-		t.Fatal(err)
-	}
 	create := func(body string) (int, string) {
 		rec := w.do(w.full, "POST", "/api/xbin/term/sessions", body, alice)
 		return rec.Code, rec.Body.String()
 	}
-	if c, b := create(startBody("apps/x", "go", "provider", "codex")); c != 403 || !strings.Contains(b, "your person's choice for apps/x is claude") {
-		t.Fatalf("an unasked start naming another coding agent than the person's: %d %s", c, b)
+	dry := func(body string) string {
+		return w.do(w.full, "POST", "/api/xbin/term/sessions", body, alice, header(HeaderDryRun, "1")).Body.String()
 	}
-	if c, b := create(startBody("apps/x", "go")); c != http.StatusServiceUnavailable {
-		t.Fatalf("an unasked start naming none (the person's claude): %d %s", c, b)
+	asks := func(what, body, says string) {
+		t.Helper()
+		if c, b := create(body); c != 403 || !strings.Contains(b, `"refusal":"needs-approval"`) || !strings.Contains(b, says) {
+			t.Errorf("%s, unasked: %d %s", what, c, b)
+		}
+		if d := dry(body); !strings.Contains(d, `"needsApproval":true`) {
+			t.Errorf("%s, its dry run: %s", what, d)
+		}
 	}
-	if c, b := create(startBody("apps/x", "go", "mode", "auto")); c != 403 {
-		t.Fatalf("an unasked start naming a mode: %d %s", c, b)
+	runs := func(what, body string) {
+		t.Helper()
+		if c, b := create(body); c != http.StatusServiceUnavailable { // (every gate passed: no bx binary here)
+			t.Errorf("%s, unasked: %d %s", what, c, b)
+		}
+		if d := dry(body); !strings.Contains(d, `"needsApproval":false`) || !strings.Contains(d, `"under":"preference"`) {
+			t.Errorf("%s, its dry run: %s", what, d)
+		}
 	}
+	// nothing of theirs: the workspace's default runs; a coding agent or a model named asks (it started unasked before)
+	var sd struct{ Harness string }
+	_ = json.Unmarshal(w.do(w.full, "GET", "/api/xbin/delegate/start-defaults?tile=apps/x", "", alice).Body.Bytes(), &sd)
+	def := sd.Harness
+	other := map[bool]string{true: "codex", false: "claude"}[def == "claude"]
+	runs("none named, the default", startBody("apps/x", "go"))
+	runs("the default named", startBody("apps/x", "go", "provider", def))
+	asks("another coding agent than the default", startBody("apps/x", "go", "provider", other), "the workspace's default for apps/x is "+def+", not "+other)
+	asks("a model where they have none", startBody("apps/x", "go", "provider", def, "model", "sonnet"), "the model for "+def+" here is its own default, not sonnet")
+	asks("a model with no coding agent", startBody("apps/x", "go", "model", "sonnet"), "not sonnet")
+	asks("a mode", startBody("apps/x", "go", "mode", "auto"), "a mode a workspace agent names")
+	// their own: their choice for the tile, its model; naming exactly those runs unasked, anything else asks
+	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "claude", Model: "opus", Mode: "auto"}, 1); err != nil { // a mode that doesn't ask: the sheet's preselection only
+		t.Fatal(err)
+	}
+	runs("none named, their claude", startBody("apps/x", "go"))
+	runs("their claude and opus named", startBody("apps/x", "go", "provider", "claude", "model", "opus"))
+	asks("another coding agent", startBody("apps/x", "go", "provider", "codex"), "your person's choice for apps/x is claude, not codex")
+	asks("another model", startBody("apps/x", "go", "provider", "claude", "model", "sonnet"), "your person's model for claude on apps/x is opus, not sonnet")
 	rows, _ := w.store.Audit.Read("alice", time.Time{}, 0)
-	if len(rows) == 0 || rows[0].Under != "preference" {
-		t.Fatalf("audit: %+v", rows[0])
+	if !slices.ContainsFunc(rows, func(r delegation.Call) bool {
+		return r.Under == "preference" && r.Status == http.StatusServiceUnavailable
+	}) {
+		t.Fatalf("audit: no start ran under the preference: %+v", rows)
 	}
-	// the dry run agrees with the start
-	rec := w.do(w.full, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "codex"), alice, header(HeaderDryRun, "1"))
-	if !strings.Contains(rec.Body.String(), `"needsApproval":true`) {
-		t.Fatalf("the dry run of a start naming another coding agent: %s", rec.Body.String())
+	// what asks is filed, and its sheet preselects the suggestion — never remembered, nothing started
+	r := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go", "provider", "codex"))
+	if s := sessOf(r); s["provider"] != "codex" || fmt.Sprint(s["from"]) != "map[harness:agent mode:default model:default]" {
+		t.Fatalf("the start that asked, on its sheet: %v", s)
 	}
 	// Codex has no mode that asks before every edit and command (D312): the person's codex never starts unasked
 	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "codex", Mode: "read-only"}, 2); err != nil {

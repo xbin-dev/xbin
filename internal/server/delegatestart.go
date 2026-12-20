@@ -108,30 +108,34 @@ func (s *Server) startStill(p auth.Principal, r delegation.Request, st *term.Del
 }
 
 // unaskedStart is what a start the person lets their agent make without
-// asking opens with (D250: the preference chain, without the agent's
-// step): the coding agent and model their choice for the tile or their
-// preference names, else what the start names, else the workspace's
-// default. differs: the start names a coding agent or a model other than
-// the person's own choice for it — asking for something else, which needs
-// their approval, as naming a mode always did.
+// asking opens with (D250: the chain without the agent's step): the coding
+// agent and model of their own choice for the tile, their preference, else
+// the workspace's default. differs: the start names a coding agent, a model
+// or a mode other than that — the agent's suggestion, which leads only on
+// the approval (D380), so it needs their approval: the sheet, with the
+// suggestion preselected. (Before D380's second part a coding agent or a
+// model named where the person had none of their own — the workspace's
+// default — started unasked on what was named.)
 func (s *Server) unaskedStart(p auth.Principal, asked sessionAsk) (provider, model, differs string) {
 	pick, why := s.startPick(p, asked.Cwd, startSuggestion{}, nil)
 	if why != "" {
 		return cmp.Or(asked.Provider, s.startDefaults(p, asked.Cwd).Harness), cmp.Or(asked.Model, asked.Options["model"]), ""
 	}
-	theirs := func(field string) bool { return pick.From[field] == fromTile || pick.From[field] == fromPreference }
-	provider = cmp.Or(asked.Provider, pick.Harness)
-	if asked.Provider != "" && theirs("harness") && asked.Provider != pick.Harness {
-		return "", "", "your person's choice for " + asked.Cwd + " is " + pick.Harness + ", not " + asked.Provider + ": a start on another coding agent needs their approval"
+	whose := map[string]string{fromTile: "your person's choice for " + asked.Cwd, fromPreference: "your person's preference"}
+	if asked.Provider != "" && asked.Provider != pick.Harness {
+		return "", "", cmp.Or(whose[pick.From["harness"]], "the workspace's default for "+asked.Cwd) + " is " + pick.Harness + ", not " + asked.Provider +
+			": a coding agent you name starts only on their approval, which preselects it"
 	}
 	model = cmp.Or(asked.Model, asked.Options["model"])
-	if provider == pick.Harness {
-		if model != "" && theirs("model") && model != pick.Model {
-			return "", "", "your person's choice of model for " + provider + " is " + pick.Model + ", not " + model + ": another model needs their approval"
-		}
-		model = cmp.Or(model, pick.Model)
+	if model != "" && model != pick.Model {
+		whose := map[string]string{fromTile: "your person's model for " + pick.Harness + " on " + asked.Cwd, fromPreference: "your person's preferred model for " + pick.Harness}
+		return "", "", cmp.Or(whose[pick.From["model"]], "the model for "+pick.Harness+" here") + " is " + cmp.Or(pick.Model, "its own default") + ", not " + model +
+			": a model you name starts only on their approval, which preselects it"
 	}
-	return provider, model, ""
+	if asked.Mode != "" {
+		return "", "", "a mode a workspace agent names starts only on its person's approval: a start without asking takes the mode of their preferences"
+	}
+	return pick.Harness, pick.Model, ""
 }
 
 // startOutcome sends an approved start's answer on (dw held it): as it
@@ -186,10 +190,11 @@ func reasoned(reason, msg string) string {
 // sessionPreviewFor is sessionPreview with the person's pick on the
 // approval (nil: none yet): the coding agent, model and mode the start
 // opens with. A body's provider, model and mode are the agent's
-// SUGGESTION: its provider and mode preselected below the person's own
-// choices for the tile and their preference, its model above them where it
-// can be picked (D380; startPick) — and a suggested mode that doesn't ask
-// is never preselected.
+// SUGGESTION: its provider preselected above the person's own choices for
+// the tile and their preference, its model above them where it can be
+// picked (D380; startPick), its mode below them — a suggested bypass mode
+// never, and a suggested coding agent never in a mode that asks less than
+// their own chain's (modeHeld).
 func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delegation.StartChoice) (map[string]any, string) {
 	var b struct {
 		Cwd, Kind, Provider, Mode, Net, GPU, Name, Model, Resume, Continue string
@@ -304,6 +309,9 @@ func (s *Server) sessionPreviewFor(p auth.Principal, body []byte, person *delega
 		}
 		if pick.ModelNotTaken != "" { // xbind's line: the suggested model, and why it isn't preselected (D380)
 			out["modelNotTaken"] = pick.ModelNotTaken
+		}
+		if pick.ModeHeld != "" { // xbind's line: the suggested coding agent's mode held to asking, as theirs asks (D380)
+			out["modeHeld"] = pick.ModeHeld
 		}
 		if b.Continue != "" { // the agent's own idle session there: continued unless the person starts a new one
 			if c, why := s.continuable(p, b.Continue, eff.Tile); why == "" {

@@ -301,6 +301,9 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 		if pick.ModelNotTaken != "" {
 			shown["modelNotTaken"] = pick.ModelNotTaken
 		}
+		if pick.ModeHeld != "" {
+			shown["modeHeld"] = pick.ModeHeld
+		}
 		if pick.Model != "" {
 			shown["options"] = map[string]string{"model": pick.Model}
 		}
@@ -361,6 +364,9 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 	}
 	if nt, _ := shown["modelNotTaken"].(string); nt != "" { // a suggested model that can't be taken here (D380): said, as on the sheet
 		pv.Effects = append(pv.Effects, nt)
+	}
+	if h, _ := shown["modeHeld"].(string); h != "" { // the suggested coding agent's mode, held to asking as theirs asks (D380)
+		pv.Effects = append(pv.Effects, h)
 	}
 	if asks {
 		pv.Effects = append(pv.Effects, "It asks you before it edits a file or runs a command: its questions and permission requests come to you, never to your workspace agent.")
