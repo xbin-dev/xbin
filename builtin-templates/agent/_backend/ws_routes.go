@@ -635,8 +635,8 @@ func handleWsBriefDefaults(w http.ResponseWriter, r *http.Request) {
 	if c := d.Chosen; c != nil && b.Harness == "" { // what xbin's approval preselects now, and where from (D250)
 		id, mode, asks, model, from = c.Harness, c.Mode, c.Asks, c.Model, c.From
 	}
-	if m, f, ok := agent.wsAskedModel(r.Context(), s, b.ID, id); ok { // a start filed naming a model: its approval's (D380)
-		model, from = m, wsWithFrom(from, "model", f)
+	if a, ok := agent.wsAskedStart(r.Context(), s, b.ID); ok { // a start filed naming a coding agent or a model: its approval's (D380)
+		id, mode, asks, model, from = a.Harness, a.Mode, a.Asks, a.Model, a.From
 	}
 	h, _ := d.of(id)
 	if mode == "" {

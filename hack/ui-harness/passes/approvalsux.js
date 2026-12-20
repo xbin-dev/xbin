@@ -29,9 +29,13 @@
 // in the batch — chips, the first lines, Show all, Send; a plan's start
 // line is an ordinary line, ticked. D380: a model the agent names is
 // preselected over the person's preferred one, said so under the picker,
-// theirs labelled in the list; Start sends it, nothing remembered.
-// Screenshots: out/approvals-*.png, out/auto-*.png and
-// out/suggested-model-sheet.png. Needs HARNESS_ISOLATE=1, make sealed.
+// theirs labelled in the list; Start sends it, nothing remembered. And a
+// coding agent it names the same: over their preferred one, theirs
+// labelled in the list, its mode held to asking as theirs asks (xbind's
+// line), no Remember; Start sends it, nothing kept — and with "start
+// without asking" on, such a start still asks. Screenshots:
+// out/approvals-*.png, out/auto-*.png, out/suggested-model-sheet.png and
+// out/suggested-agent-sheet.png. Needs HARNESS_ISOLATE=1, make sealed.
 'use strict';
 const path = require('path');
 const { fs, checker, log, shot, OUT, sleep } = require('../lib');
@@ -679,6 +683,92 @@ async function approvalsUx(browser) {
       check(!kept.model && (((after.harnesses || {})[FAKE]) || {}).model === PREF, `nothing of the agent's model kept: the tile's choice ${JSON.stringify(kept)}, the preference still ${PREF}`);
       if (await page.$(`${SHEET} [role="dialog"]`)) await page.keyboard.press('Escape');
     }
+
+    // ---- a coding agent the agent names is preselected over the person's own (D380) ----
+    // the person prefers another coding agent, in a mode of it that asks; their agent, asked for the scripted one, names
+    // it: the sheet preselects it, "suggested by your agent", their own one pick away labelled theirs; its work mode would
+    // act without asking, so its asking mode is preselected and xbind's line says so; Remember isn't offered; Start
+    // sends it and nothing is kept
+    for (const r of (((await call('GET', '/delegate/requests')).data || {}).requests || []).filter((x) => x.state === 'pending')) await call('POST', `/delegate/requests/${r.id}/deny`, {});
+    const allHs = ((start.preview.session.choices || {}).harnesses) || [];
+    const mineH = allHs.find((h) => h.id !== FAKE && (h.modes || []).some((m) => m.asks)) || {};
+    const MINE = mineH.id, MINE_ASK = ((mineH.modes || []).find((m) => m.asks) || {}).id;
+    const fakeAsk = ((allHs.find((h) => h.id === FAKE) || {}).modes || []).find((m) => m.asks) || {};
+    check(!!MINE && !!MINE_ASK && !!fakeAsk.id, `a coding agent of the person's own with a mode that asks (${MINE} ${MINE_ASK}), and ${FAKE}'s that asks (${fakeAsk.id})`);
+    const prefs4 = await call('PUT', '/agent/prefs', { agentSessions: { harness: MINE, modes: { [MINE]: MINE_ASK }, tiles: { [TILE]: null } } });
+    check(prefs4.status === 200, `the person prefers ${MINE} in ${MINE_ASK} for these sessions, nothing remembered for ${TILE} (${prefs4.status} ${prefs4.text.slice(0, 120)})`);
+    const BRIEF4 = { tile: TILE, goal: 'Add a scoreboard to the game.', done_when: 'The page shows how many games each player won.', leave_alone: 'Other tiles.', check_by: 'Win two games.' };
+    const pf7 = await R.agentFrame(page); // (the page's frame since the last load)
+    await R.say(pf7, ws('brief a scoreboard', [j('tile_agent_brief', BRIEF4)]), 120000);
+    const brief4 = ((await cards()).briefs || []).find((b) => b.tile === TILE && b.goal === BRIEF4.goal);
+    check(!!brief4, `a brief for the scoreboard (${brief4 && brief4.id})`);
+    await R.say(pf7, ws(`start it with ${FAKE}`, [j('tile_agent_start', { brief: brief4 && brief4.id, harness: FAKE, new: true, reason: 'a separate piece of work' })]), 120000);
+    const fourth = await until(async () => (((await call('GET', '/delegate/requests')).data || {}).requests || []).find((r) => r.state === 'pending' && r.kind === 'session'), 60000);
+    const fs4 = (fourth && fourth.preview && fourth.preview.session) || {};
+    const mineChoice = (((fs4.choices || {}).harnesses) || []).find((h) => h.id === MINE) || {};
+    check(fs4.provider === FAKE && (fs4.from || {}).harness === 'agent' && fs4.mode === fakeAsk.id && (fs4.from || {}).mode === 'held' && !!fs4.modeHeld && mineChoice.from === 'preference' && mineChoice.mode === MINE_ASK,
+      `xbind preselects the coding agent the agent named, held to its mode that asks (${JSON.stringify({ provider: fs4.provider, mode: fs4.mode, from: fs4.from, modeHeld: fs4.modeHeld, mine: [mineChoice.from, mineChoice.mode] })})`);
+    if (fourth) {
+      await page.goto(`${X.url}/xbin/agent`);
+      const pf5 = await R.agentFrame(page);
+      await until(async () => (await pf5.$$('.wsc-brief [data-marker="approval"]')).length >= 1, 60000);
+      await pf5.locator('.wsc-brief [data-marker="approval"]').last().click();
+      await page.waitForSelector(`${SHEET} [data-select="harness"]`, { timeout: 20000 });
+      const harness = await page.$eval(`${SHEET} [data-select="harness"]`, (e) => ({ value: e.value, options: [...e.options].map((o) => o.textContent.trim()) }));
+      const from = await page.$$eval(`${SHEET} [data-from]`, (els) => Object.fromEntries(els.map((e) => [e.dataset.from, e.textContent.trim()])));
+      check(harness.value === FAKE && from.harness === 'suggested by your agent', `the sheet: ${FAKE} selected, "suggested by your agent" under it (${JSON.stringify(harness.value)}, ${JSON.stringify(from)})`);
+      check(harness.options.includes(`${mineH.name} (your preference)`), `their own coding agent one pick away, labelled theirs (${JSON.stringify(harness.options)})`);
+      const modeNow = await page.$eval(`${SHEET} [data-select="mode"]`, (e) => e.value);
+      // xbin did the safe thing: xbind's line once, as the mode row's neutral note — not the red warning, no second label
+      const heldEl = await page.$eval(`${SHEET} [data-pick="mode"] [data-mode-held]`, (e) => ({ text: e.textContent.trim(), cls: e.className })).catch(() => ({ text: '', cls: '' }));
+      const red = await page.$(`${SHEET} [data-pick="mode"] [data-not-taken]`);
+      check(modeNow === fakeAsk.id && heldEl.text === fs4.modeHeld && !/\berr\b/.test(heldEl.cls) && /\bmuted\b/.test(heldEl.cls) && !red && from.mode === undefined,
+        `its mode held to asking, said once in a neutral note (${modeNow}, ${JSON.stringify(heldEl)}, red: ${!!red}, from: ${JSON.stringify(from.mode)})`);
+      check(await page.$eval(`${SHEET} [data-mode-chip]`, (e) => e.textContent.trim()).catch(() => '') === 'asks before acting', 'the mode\'s chip: asks before acting');
+      check(!(await page.$(`${SHEET} [data-remember]`)), 'no Remember for this tile: the agent\'s coding agent isn\'t the person\'s to keep');
+      check(!(await textOf(await page.$(SHEET))).includes('·'), 'no "·" in the sheet');
+      await page.$eval(`${SHEET} [data-select="harness"]`, (e) => e.scrollIntoView({ block: 'center' }));
+      await shot(page, 'suggested-agent-sheet', { fullPage: false });
+      // their own, one pick: their mode for it comes with it, Remember offered; back to the agent's: held again
+      await page.selectOption(`${SHEET} [data-select="harness"]`, MINE);
+      await sleep(300);
+      const onMine = { mode: await page.$eval(`${SHEET} [data-select="mode"]`, (e) => e.value), from: await page.$eval(`${SHEET} [data-from="mode"]`, (e) => e.textContent.trim()).catch(() => ''), remember: !!(await page.$(`${SHEET} [data-remember]`)) };
+      check(onMine.mode === MINE_ASK && onMine.from === 'your preference' && onMine.remember, `${MINE} picked: its mode their own, Remember offered (${JSON.stringify(onMine)})`);
+      await page.selectOption(`${SHEET} [data-select="harness"]`, FAKE);
+      await sleep(300);
+      const backMode = await page.$eval(`${SHEET} [data-select="mode"]`, (e) => e.value);
+      const backHeld = await page.$eval(`${SHEET} [data-pick="mode"] [data-mode-held]`, (e) => e.textContent.trim()).catch(() => '');
+      check(backMode === fakeAsk.id && backHeld === fs4.modeHeld && !(await page.$(`${SHEET} [data-remember]`)), `back to ${FAKE}: held again, said again, no Remember (${backMode}, ${JSON.stringify(backHeld)})`);
+      await sleep(800); // armed
+      await page.click(`${SHEET} button[data-allow]`);
+      const used4 = await until(async () => { const r = (await call('GET', `/delegate/requests/${fourth.id}`)).data; return r && ['used', 'failed'].includes(r.state) ? r : null; }, 120000);
+      check(used4 && used4.state === 'used' && used4.chosen && used4.chosen.provider === FAKE && used4.chosen.mode === fakeAsk.id && !used4.chosen.remember,
+        `Start sent ${FAKE} in ${fakeAsk.id}, nothing to remember (${JSON.stringify(used4 && { state: used4.state, chosen: used4.chosen })})`);
+      const after4 = ((await call('GET', '/agent/prefs')).data || {});
+      const kept4 = ((after4.agentSessions || {}).tiles || {})[TILE];
+      check(!kept4 && (after4.agentSessions || {}).harness === MINE, `nothing of the agent's coding agent kept: the tile's choice ${JSON.stringify(kept4)}, the preference still ${(after4.agentSessions || {}).harness}`);
+      if (await page.$(`${SHEET} [role="dialog"]`)) await page.keyboard.press('Escape');
+    }
+
+    // ---- "start without asking" on: a start that names a coding agent still asks (D380) ----
+    // both coding agents may start unasked in a mode that asks, and the person has none of their own (the default is
+    // theirs to start unasked): the agent names the other — before D380 it started unasked on it; now it asks
+    const pf6 = await R.agentFrame(page);
+    const prefs5 = await call('PUT', '/agent/prefs', { agentSessions: { start: 'allow', harness: null, modes: { [MINE]: MINE_ASK, [FAKE]: fakeAsk.id }, tiles: { [TILE]: null } } });
+    check(prefs5.status === 200, `"start without asking" on, ${MINE} and ${FAKE} each in a mode that asks (${prefs5.status} ${prefs5.text.slice(0, 120)})`);
+    const BRIEF5 = { tile: TILE, goal: 'Add an undo button to the game.', done_when: 'Undo takes back the last move.', leave_alone: 'Other tiles.', check_by: 'Play two moves, undo one.' };
+    await R.say(pf6, ws('brief an undo button', [j('tile_agent_brief', BRIEF5)]), 120000);
+    const brief5 = ((await cards()).briefs || []).find((b) => b.tile === TILE && b.goal === BRIEF5.goal);
+    const defs5 = brief5 ? ((await wsCall('GET', `/ws/sessions/${sid}/briefs/${brief5.id}/start-defaults`)).data || {}).defaults || {} : {};
+    const fakeDef = (defs5.harnesses || []).find((h) => h.id === FAKE) || {};
+    check(!!defs5.harness && defs5.harness !== FAKE && fakeDef.needsTicket === false, `the preference is on: ${FAKE} may start unasked, the default is ${defs5.harness} (${JSON.stringify({ harness: defs5.harness, fake: fakeDef.needsTicket })})`);
+    await R.say(pf6, ws(`start it with ${FAKE}`, [j('tile_agent_start', { brief: brief5 && brief5.id, harness: FAKE, new: true, reason: 'a separate piece of work' })]), 120000);
+    const fifth = await until(async () => (((await call('GET', '/delegate/requests')).data || {}).requests || []).find((r) => r.state === 'pending' && r.kind === 'session'), 60000);
+    const local5 = ((await cards()).requests || []).find((r) => r.brief === (brief5 && brief5.id)) || {};
+    check(!!fifth && ((fifth.preview || {}).session || {}).provider === FAKE && (((fifth.preview || {}).session || {}).from || {}).harness === 'agent' && !String(local5.ref || '').startsWith('brief:'),
+      `it asks: a request waits at xbin, ${FAKE} preselected — not the brief card's unasked Start (${JSON.stringify({ id: fifth && fifth.id, provider: fifth && fifth.preview.session.provider, ref: local5.ref })})`);
+    if (fifth) await call('POST', `/delegate/requests/${fifth.id}/deny`, {});
+    await call('PUT', '/agent/prefs', { agentSessions: { start: 'ask' } });
   } finally {
     for (const c of contexts) await c.close().catch(() => {});
     await X.stop();

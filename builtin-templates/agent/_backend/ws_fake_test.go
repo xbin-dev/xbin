@@ -59,8 +59,9 @@ type fakeXbin struct {
 	logsErr   map[string]error                           // per tile: xbind's refusal of its log
 	api       map[string]func(body []byte) (int, string) // "METHOD /api/<tile>/path": a tile's API
 	state     wsState
-	startAsk  bool  // starting a tile agent asks (false: the person's preference lets it through)
-	startDry  *bool // what a start's dry run answers for needsApproval, when it isn't startAsk (the preference changed in between)
+	startAsk  bool   // starting a tile agent asks (false: the person's preference lets it through)
+	startDry  *bool  // what a start's dry run answers for needsApproval, when it isn't startAsk (the preference changed in between)
+	startHeld string // xbind's modeHeld on a start's dry run's chosen: the coding agent named held to asking (D380)
 	paused    bool
 	off       string // an off switch other than the pause, as xbind refuses it: workspace-off | no-agent | held
 	mapDown   bool   // the map can't be read (xbind unreachable for it)
@@ -603,12 +604,24 @@ func (f *fakeXbin) call(sid string, c wsCall) (wsAnswer, error) {
 		return wsAnswer{}, err
 	}
 	needs := !read && !f.standing[fakeKey(c)]
+	var chosen *wsChosenNow // a start's dry run: what its approval would preselect (D380)
 	if strings.HasPrefix(c.Path, "/api/xbin/term/sessions") {
 		// as xbind's startsUnasked: the person's preference, and only for a
-		// start that names no mode, picker or resume of its own
-		var ask struct{ Resume, Mode string }
+		// start that names no mode, picker or resume of its own — nor a coding
+		// agent or model other than the person's own (D380)
+		var ask struct{ Tile, Resume, Mode, Harness, Model string } // (a wsAgentStart: the fake's call body)
 		_ = json.Unmarshal(c.Body, &ask)
-		needs = f.startAsk || ask.Resume != "" || ask.Mode != ""
+		chosen = f.apx.chosenFor(ask.Tile, f.harnesses[0].ID)
+		needs = f.startAsk || ask.Resume != "" || ask.Mode != "" || ask.Harness != "" && ask.Harness != chosen.Harness || ask.Model != "" && ask.Model != chosen.Model
+		if ask.Harness != "" && (ask.Harness != chosen.Harness || chosen.From["harness"] == "default") {
+			chosen.Harness, chosen.From = ask.Harness, map[string]string{"harness": "agent", "mode": "default", "model": chosen.From["model"]}
+		}
+		if ask.Model != "" && ask.Model != chosen.Model {
+			chosen.Model, chosen.From["model"] = ask.Model, "agent"
+		}
+		if f.startHeld != "" {
+			chosen.Mode, chosen.Asks, chosen.ModeHeld, chosen.From["mode"] = "default", true, f.startHeld, "held"
+		}
 	}
 	if t != nil && !read && t.Agent != "full" {
 		msg := t.name() + " doesn't let agents change it"
@@ -631,6 +644,7 @@ func (f *fakeXbin) call(sid string, c wsCall) (wsAnswer, error) {
 		if !needs && strings.HasPrefix(c.Path, "/api/xbin/term/sessions") {
 			d.Class, d.Under = "act", "preference" // as xbind answers a start its person's preference lets through
 		}
+		d.Chosen = chosen
 		return wsAnswer{Status: 200, Dry: d}, nil
 	}
 	under := ""

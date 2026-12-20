@@ -5,24 +5,35 @@ package server
 // the AGENT chose — the tile, the brief, the kind of act — and the coding
 // agent, its model and its mode are the PERSON's: picked on xbin's sheet
 // when they approve, among exactly what they could pick by hand there.
-// Until they pick, the sheet preselects by one chain, per field:
+// Until they pick, the sheet preselects by one chain, per field (D380):
 //
-//	coding agent, mode: this tile's remembered choice > the person's
-//	                    preference > the agent's suggestion > the default
-//	model (D380):       the agent's suggestion, where it can be picked for
-//	                    the coding agent selected > this tile's remembered
-//	                    choice > the person's preference > the default
+//	coding agent: the agent's suggestion (it exists and may run on the
+//	              tile, or the start is refused when filed) > this tile's
+//	              remembered choice > the person's preference > the default
+//	model:        the agent's suggestion, where it can be picked for the
+//	              coding agent selected > this tile's remembered choice >
+//	              the person's preference > the default
+//	mode:         this tile's remembered choice (of that coding agent) >
+//	              the person's preference for that coding agent > the
+//	              agent's suggestion > that coding agent's work mode
 //
 // and says which step each came from (a suggestion that is the person's
-// own model too is said as theirs). A suggested model that can't be taken —
-// not in the connector's list, or named with another coding agent than the
-// one selected — leaves the chain's result and is said (ModelNotTaken).
-// Two rules hold whatever the chain says: a mode the agent suggests that
-// doesn't ask before acting is never
-// preselected (the asking default is, and the suggestion is shown beside
-// it), and nothing here ever names a saved sign-in (D230: what the start's
-// sheet names, which approving the start accepts — D268). A start nobody approves — the person's "start without
-// asking" — takes the chain without the agent's step (startsUnasked).
+// own coding agent or model too is said as theirs). The agent normally
+// names none of them: then the chain is the person's own. A suggested model
+// that can't be taken — not in the connector's list, or named with another
+// coding agent than the one selected (only after the person picks another)
+// — leaves the chain's result and is said (ModelNotTaken). Three rules hold
+// whatever the chain says: a bypass mode the agent suggests is never
+// preselected (the chain's next step is, and the suggestion is shown
+// beside it); a coding agent the agent suggests never opens in a mode that
+// asks less than the person's own chain would have given them — where
+// theirs asks and its mode doesn't, its asking mode is preselected, where it
+// has one, and the sheet says so either way (ModeHeld); and nothing here
+// ever names a saved sign-in (D230: what the start's sheet names, which
+// approving the start accepts — D268). A start nobody approves — the
+// person's "start without asking" — runs only on the chain without the
+// agent's step: one that names another coding agent, model or a mode asks
+// (unaskedStart).
 
 import (
 	"cmp"
@@ -50,6 +61,10 @@ const (
 	fromAgent      = "agent"      // suggested by the agent
 	fromDefault    = "default"    // the workspace's default
 	fromPerson     = "you"        // picked on the approval
+	// fromHeld: a mode held to its coding agent's asking one, as the
+	// person's own chain asks (D380: a suggested coding agent never opens in
+	// a mode that asks less than theirs) — the mode's only
+	fromHeld = "held"
 )
 
 // startSuggestion is what a start's body names of its session: the agent's
@@ -93,7 +108,19 @@ type harnessChoice struct {
 	// Absent from an xbind before them: such a sheet resets to "".
 	Model     string `json:"model"`
 	ModelFrom string `json:"modelFrom"`
-	NoSignIn  bool   `json:"noSignIn,omitempty"`
+	// Mode, ModeFrom: the mode the chain preselects for it and where that
+	// came from (D380) — what the sheet selects when the person switches to
+	// it: their own for it (this tile's, their preference), else the
+	// agent's suggestion, else its work mode; held to its asking mode for
+	// the coding agent the agent suggested where theirs asks (fromHeld).
+	// Absent from an xbind before them: such a sheet takes DefaultMode.
+	Mode     string `json:"mode"`
+	ModeFrom string `json:"modeFrom"`
+	// From: whose coding agent it is — "tile" (remembered for this tile),
+	// "preference" (the person's), "agent" (the one the agent suggested);
+	// "" none of these. The sheet says it beside each one not selected.
+	From     string `json:"from,omitempty"`
+	NoSignIn bool   `json:"noSignIn,omitempty"`
 	// Net is the network a session of it starts on here (start-defaults): what the sheet shows for it
 	Net    string `json:"net"`
 	SignIn string `json:"signIn,omitempty"`
@@ -115,7 +142,11 @@ type startPick struct {
 	// start isn't preselected on, and why ("" none): not offered for the
 	// coding agent selected, or named with another one (D380).
 	ModelNotTaken string
-	Harnesses     []harnessChoice
+	// ModeHeld: xbind's line when the coding agent the agent suggested would
+	// have opened in a mode that asks less than the person's own chain —
+	// held to its asking mode, or, one with none, said so ("" none; D380).
+	ModeHeld  string
+	Harnesses []harnessChoice
 }
 
 // workMode is the mode prov opens in when nothing says otherwise: the one
@@ -239,6 +270,15 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 			add(sug.Model, fromAgent)
 		}
 		c.Model, c.ModelFrom = modelFor(c, sug, tileChoice, prefs)
+		c.Mode, c.ModeFrom = modeFor(c, sug, tileChoice, prefs)
+		switch { // whose it is, said beside it: the person's own first, then the agent's
+		case tileChoice != nil && tileChoice.Harness == h.ID:
+			c.From = fromTile
+		case prefs.AgentSessions.Harness == h.ID:
+			c.From = fromPreference
+		case sug.Harness == h.ID:
+			c.From = fromAgent
+		}
 		if s.Term != nil {
 			signIn, offer, trust := s.approvalSignIn(p, tile, prov)
 			c.SignIn, c.SignInID = signIn, offer
@@ -248,40 +288,58 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 		}
 		out.Harnesses = append(out.Harnesses, c)
 	}
-	// the coding agent
+	at := func(id string) int {
+		return slices.IndexFunc(out.Harnesses, func(c harnessChoice) bool { return c.ID == id })
+	}
+	// the person's own coding agent: this tile's remembered one, their preference, the workspace's default
+	own, ownFrom := def.Harness, fromDefault
+	switch {
+	case tileChoice != nil && allowed(tileChoice.Harness):
+		own, ownFrom = tileChoice.Harness, fromTile
+	case allowed(prefs.AgentSessions.Harness):
+		own, ownFrom = prefs.AgentSessions.Harness, fromPreference
+	}
+	// the one the agent suggests never opens asking less than the person's own chain would have (D380): where their
+	// mode asks and its doesn't, its asking mode is preselected — and said, as is one that has none
+	held, heldLine := "", ""
+	if si, oi := at(sug.Harness), at(own); sug.Harness != own && si >= 0 && oi >= 0 {
+		ownProv, _ := agent.Lookup(own)
+		sugProv, _ := agent.Lookup(sug.Harness)
+		if c := &out.Harnesses[si]; ownProv.Asks(out.Harnesses[oi].Mode) && !sugProv.Asks(c.Mode) {
+			was := c.Mode
+			if m := sugProv.AskingMode(); m != "" && hasMode(c.Modes, m) && !explicitMode(c.Modes, m) {
+				c.Mode, c.ModeFrom = m, fromHeld
+				heldLine = "Your own choice asks before acting, so " + c.Name + " opens in " + modeName(c.Modes, m) + ", not " + modeName(c.Modes, was) + ", which acts without asking."
+			} else {
+				heldLine = "Your own choice asks before acting; " + c.Name + " has no mode that does, so it opens in " + modeName(c.Modes, was) + ", which acts without asking."
+			}
+			held = c.ID
+		}
+	}
+	// the coding agent: the person's pick on the approval; else the one the agent names (D380), said as theirs where
+	// it is their own choice too (the workspace's default isn't theirs); else their own
 	switch {
 	case person != nil && allowed(person.Provider):
 		out.Harness, out.From["harness"] = person.Provider, fromPerson
-	case tileChoice != nil && allowed(tileChoice.Harness):
-		out.Harness, out.From["harness"] = tileChoice.Harness, fromTile
-	case allowed(prefs.AgentSessions.Harness):
-		out.Harness, out.From["harness"] = prefs.AgentSessions.Harness, fromPreference
-	case allowed(sug.Harness):
+	case allowed(sug.Harness) && (sug.Harness != own || ownFrom == fromDefault):
 		out.Harness, out.From["harness"] = sug.Harness, fromAgent
 	default:
-		out.Harness, out.From["harness"] = def.Harness, fromDefault
+		out.Harness, out.From["harness"] = own, ownFrom
 	}
-	hc := out.Harnesses[slices.IndexFunc(out.Harnesses, func(c harnessChoice) bool { return c.ID == out.Harness })]
-	prov, _ := agent.Lookup(out.Harness)
-	sameSug := sug.Harness == "" || sug.Harness == out.Harness
-	// its mode: any of its modes is a choice (D251) — a bypass one only by the person's own pick on the sheet
-	choice := func(m string) bool { return m != "" && hasMode(hc.Modes, m) && !explicitMode(hc.Modes, m) }
-	switch {
-	case person != nil && person.Provider == out.Harness && hasMode(hc.Modes, person.Mode):
+	hc := out.Harnesses[at(out.Harness)]
+	// its mode: any of its modes is a choice (D251) — a bypass one only by the person's own pick on the sheet; else
+	// what the chain preselects for this coding agent (modeFor, held above)
+	if person != nil && person.Provider == out.Harness && hasMode(hc.Modes, person.Mode) {
 		out.Mode, out.From["mode"] = person.Mode, fromPerson
-	case tileChoice != nil && tileChoice.Harness == out.Harness && choice(tileChoice.Mode):
-		out.Mode, out.From["mode"] = tileChoice.Mode, fromTile
-	case choice(prefs.AgentSessions.Modes[out.Harness]):
-		out.Mode, out.From["mode"] = prefs.AgentSessions.Modes[out.Harness], fromPreference
-	case sameSug && choice(sug.Mode):
-		out.Mode, out.From["mode"] = sug.Mode, fromAgent
-	default:
-		out.Mode, out.From["mode"] = hc.DefaultMode, fromDefault
+	} else {
+		out.Mode, out.From["mode"] = hc.Mode, hc.ModeFrom
+		if hc.ID == held {
+			out.ModeHeld = heldLine
+		}
 	}
-	if sameSug && sug.Mode != "" && explicitMode(hc.Modes, sug.Mode) && out.From["mode"] != fromPerson {
+	if (sug.Harness == "" || sug.Harness == out.Harness) && sug.Mode != "" && explicitMode(hc.Modes, sug.Mode) && out.From["mode"] != fromPerson {
 		out.ModeNotTaken = sug.Mode
 	}
-	_ = prov
 	// its model (D380): the person's pick on the approval; else what the chain preselects for this coding agent
 	// (modelFor). Their own stays in the list, said as theirs
 	if person != nil && person.Provider == out.Harness && hasModel(hc.Models, person.Model) {
@@ -291,6 +349,32 @@ func (s *Server) startPick(p auth.Principal, tile string, sug startSuggestion, p
 	}
 	out.ModelNotTaken = modelNotTaken(sug, out, hc)
 	return out, ""
+}
+
+// modeFor is the mode the chain preselects for coding agent c and where it
+// came from (D250, D251): this tile's remembered mode when the tile's choice
+// is c, the person's preference for c, the mode the start names — named with
+// c or with none — else c's work mode (DefaultMode). Never a bypass mode:
+// only the person's own pick on the sheet is one.
+func modeFor(c harnessChoice, sug startSuggestion, tileChoice *agentprefs.TileStart, prefs agentprefs.Prefs) (string, string) {
+	choice := func(m string) bool { return m != "" && hasMode(c.Modes, m) && !explicitMode(c.Modes, m) }
+	switch {
+	case tileChoice != nil && tileChoice.Harness == c.ID && choice(tileChoice.Mode):
+		return tileChoice.Mode, fromTile
+	case choice(prefs.AgentSessions.Modes[c.ID]):
+		return prefs.AgentSessions.Modes[c.ID], fromPreference
+	case (sug.Harness == "" || sug.Harness == c.ID) && choice(sug.Mode):
+		return sug.Mode, fromAgent
+	}
+	return c.DefaultMode, fromDefault
+}
+
+// modeName is mode id's name among modes, as the sheet lists it.
+func modeName(modes []modeChoice, id string) string {
+	if i := slices.IndexFunc(modes, func(m modeChoice) bool { return m.ID == id }); i >= 0 {
+		return modes[i].Name
+	}
+	return cmp.Or(id, "its own default")
 }
 
 // modelFor is the model the chain preselects for coding agent c and where it
@@ -317,8 +401,9 @@ func modelFor(c harnessChoice, sug startSuggestion, tileChoice *agentprefs.TileS
 // modelNotTaken is xbind's line for the model sug names when pick isn't
 // preselected on it ("" when it is, or the person picked): it isn't offered
 // for the coding agent selected (hc: a list xbind knows that lacks it), or
-// it was named with another coding agent (D380). The sheet shows it beside
-// the model; a plan's line says it.
+// it was named with another coding agent (D380) — since the coding agent it
+// names leads too, only on a sheet redrawn for another the person picked.
+// The sheet shows it beside the model; a plan's line says it.
 func modelNotTaken(sug startSuggestion, pick startPick, hc harnessChoice) string {
 	switch {
 	case sug.Model == "" || pick.Model == sug.Model || pick.From["model"] == fromPerson:
@@ -368,32 +453,52 @@ func bodyOfPreview(shown map[string]any) []byte {
 // ownFields is what of pick c the person changed on the sheet that showed
 // them shown: a coding agent other than the one shown, and a model or mode
 // other than what came with it — the one shown, or for a coding agent they
-// switched to, the model the chain preselects for it (D380; its default
-// counts as come with it too) and its default mode (D250 review M1: a
-// field left at its preselection — the agent's suggestion included — is
-// not theirs to have remembered).
+// switched to, the model and the mode the chain preselects for it (D380;
+// its default model and its work mode count as come with it too: what a
+// sheet before them reset to) (D250 review M1: a field left at its
+// preselection — the agent's suggestion included, its coding agent too —
+// is not theirs to have remembered).
 func ownFields(shown map[string]any, harnesses []harnessChoice, c delegation.StartChoice) []string {
 	sp, _ := shown["provider"].(string)
 	baseMode, _ := shown["mode"].(string)
 	baseModel, _ := shown["model"].(string)
 	var own []string
 	switched := c.Provider != sp
+	if !switched && fromOf(shown, "harness") == fromAgent {
+		// the coding agent the agent suggested, left as preselected: never theirs to keep, nor a model or a mode of
+		// it, which is kept only with its coding agent (D380) — the sheet doesn't offer Remember there
+		return nil
+	}
+	workMode := baseMode
 	if switched {
 		own = append(own, "harness")
-		baseModel, baseMode = "", ""
+		baseModel, baseMode, workMode = "", "", ""
 		if i := slices.IndexFunc(harnesses, func(h harnessChoice) bool { return h.ID == c.Provider }); i >= 0 {
-			// what came with it: its default mode, and the model the chain preselects for it (D380) — the agent's
-			// suggestion left as it came isn't theirs; its default, the model a sheet before D380 reset to, isn't either
-			baseModel, baseMode = harnesses[i].Model, harnesses[i].DefaultMode
+			// what came with it: the model and mode the chain preselects for it (D380) — the agent's suggestion left
+			// as it came isn't theirs; its default model and work mode, what a sheet before D380 reset to, aren't either
+			baseModel, baseMode, workMode = harnesses[i].Model, harnesses[i].Mode, harnesses[i].DefaultMode
 		}
 	}
 	if c.Model != baseModel && !(switched && c.Model == "") {
 		own = append(own, "model")
 	}
-	if c.Mode != baseMode {
+	if c.Mode != baseMode && c.Mode != workMode {
 		own = append(own, "mode")
 	}
 	return own
+}
+
+// fromOf is where the preview shown says its field came from (from.<field>:
+// xbind's own map in a request kept in memory, JSON's read back).
+func fromOf(shown map[string]any, field string) string {
+	switch f := shown["from"].(type) {
+	case map[string]string:
+		return f[field]
+	case map[string]any:
+		v, _ := f[field].(string)
+		return v
+	}
+	return ""
 }
 
 // rememberedOf is what "Remember for this tile" keeps of c on top of prev

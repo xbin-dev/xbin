@@ -909,16 +909,20 @@ stop keeping at once, and the settings offer to delete what was kept
 → "The person's pick"): per field, this tile's remembered choice
 (`agentSessions.tiles`), then the person's preference (`agentSessions.
 harness`; the model of `harnesses.<id>.model`; `agentSessions.modes`), then
-the agent's suggestion, then the workspace's default — preselected on the
-approval, which says where each came from. The default mode is the coding
+the workspace's default — preselected on the approval, which says where
+each came from. A coding agent or a model the agent's start names comes
+first (D380; the model where it is offered; a mode it names after the
+person's), a coding agent it names never in a mode that asks less than
+theirs would. The default mode is the coding
 agent's work mode — its ordinary mode for a task, which acts without asking
 (D251): Claude Code `auto`, Codex `agent`, Gemini CLI `autoEdit`, OpenCode
 its own. Both stores keep any of a harness's modes, asking or not, but an
 explicit (bypass) one: a write of one is 400, and a read ignores one found
 there; what v0.3.83 and v0.3.84 wrote loads as it is and never blocks a
 later write. A start without asking (`"start": "allow"`) starts unasked
-only in a mode that asks the person named in `modes`; otherwise each start
-goes to the approval. The agent reads the result, never these routes:
+only in a mode that asks the person named in `modes`, and only on their own
+coding agent and model — one that names another, or a mode, goes to the
+approval (D380); otherwise each start goes to the approval. The agent reads the result, never these routes:
 `GET /delegate/start-defaults` → `chosen`.
 
 `PUT` merges: `{"harnesses": {"claude": {"options": {"effort": null}}}}`

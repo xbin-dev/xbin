@@ -89,8 +89,20 @@ func dryStart(s *Server, p auth.Principal, _ *http.Request, body []byte, row *de
 	if code, why := s.startRefusal(p, ask); why != "" {
 		return code, why
 	}
-	if _, why := s.sessionPreview(p, body); why != "" {
+	shown, why := s.sessionPreview(p, body)
+	if why != "" {
 		return "start", why // no terminal level, an unknown harness or mode, an org's rule
+	}
+	if from, ok := shown["from"].(map[string]string); ok {
+		// what its approval would preselect, and from where — the coding agent and model it names first (D380): what
+		// the agent says the start would run on. (Started unasked it runs in the mode start-defaults gives that coding agent.)
+		ch := &startChosen{From: from}
+		ch.Harness, _ = shown["provider"].(string)
+		ch.Model, _ = shown["model"].(string)
+		ch.Mode, _ = shown["mode"].(string)
+		ch.Asks, _ = shown["asks"].(bool)
+		ch.ModeHeld, _ = shown["modeHeld"].(string)
+		preview["chosen"] = ch
 	}
 	if why := s.startLimitRefusal(p, ask); why != "" {
 		return "limit", why // a new session can't open now: said before anything is put in front of the person (D321)

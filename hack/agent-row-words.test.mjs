@@ -121,6 +121,7 @@ test('a start whose sheet asks a choice the row can\'t: Deny and Review… only'
     ['a Home question', { home: { mode: 'fresh', trust: { basis: 'b' } } }],
     ['a bypass mode the agent suggested', { modeNotTaken: 'bypassPermissions' }],
     ['a model the agent suggested that xbin couldn\'t take (D380)', { modelNotTaken: "Your agent suggested sonnet, which isn't offered for Codex here." }],
+    ['a coding agent the agent named, its mode held to asking (D380)', { modeHeld: 'Your own choice asks before acting; Codex has no mode that does, so it opens in Approve for me, which acts without asking.' }],
     ['a bypass mode preselected', { mode: 'bypassPermissions' }],
     ['a mode the picker has not', { mode: 'plan' }],
     ['a resume', { resume: true }],

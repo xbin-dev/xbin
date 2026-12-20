@@ -94,6 +94,10 @@ func TestTaintBindsAStart(t *testing.T) {
 	w.s.Term.Credentials = func(user, tile, harness, choice string) term.CredentialRule {
 		return term.CredentialRule{Use: "connector", Forced: true}
 	}
+	// (the person's own model: one the agent names otherwise starts only on their approval, D380)
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"harnesses":{"claude":{"model":"local/llama"}}}`)); err != nil {
+		t.Fatal(err)
+	}
 	if c, b := start(`{"cwd":"apps/x","kind":"agent","provider":"claude","model":"local/llama","prompt":"fix the bug"}`); c != 503 {
 		t.Fatalf("held to the connector, on a model Finance allows: %d %s", c, b)
 	}
@@ -211,6 +215,10 @@ func TestDelegateSendsLive(t *testing.T) {
 	}
 	alice, person := delegateCred("d-alice"), w.cookie("alice")
 	w.policy.set(func(d *dPolicy) { d.prefs["alice"] = delegation.StartPrefs{} })
+	// (their own coding agent: one the agent names otherwise starts only on their approval, D380)
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"fake"}}`)); err != nil {
+		t.Fatal(err)
+	}
 
 	rec := w.do(w.full, "POST", "/api/xbin/term/sessions", `{"cwd":"apps/x","kind":"agent","provider":"fake"}`, alice)
 	if rec.Code != 200 {

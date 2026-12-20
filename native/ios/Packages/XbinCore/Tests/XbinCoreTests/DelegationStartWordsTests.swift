@@ -26,7 +26,7 @@ import Testing
         #expect(got.count == w.count, "\(id): pickers \(got.map(\.id))")
         for (a, b) in zip(got, w) {
             #expect(a.id == s(b, "id") && a.label == s(b, "label") && a.value == s(b, "value"), "\(id): \(a.id)")
-            #expect(a.from == s(b, "from") && a.note == s(b, "note") && a.warn == s(b, "warn"), "\(id): \(a.id) \(a.from) | \(a.note) | \(a.warn)")
+            #expect(a.from == s(b, "from") && a.note == s(b, "note") && a.warn == s(b, "warn") && a.held == (b["held"]?.boolValue ?? false), "\(id): \(a.id) \(a.from) | \(a.note) | \(a.warn) | \(a.held)")
             let opts = (b["options"]?.arrayValue ?? []).map { StartPicker.Option(value: s($0, "value"), label: s($0, "label")) }
             #expect(a.options == opts, "\(id): \(a.id) options \(a.options)")
         }
@@ -325,14 +325,45 @@ import Testing
         #expect(StartWords.startView(not, onClaude, zone: utc).pickers.first { $0.id == "model" }?.warn == "", "said of Codex only")
         #expect(RowWords.rowAllow(not) == nil && RowWords.rowAllow(r) != nil, "a suggestion not taken is the sheet's to show")
 
-        // switching to the coding agent the agent named its model with: xbind's model for it selected, said whose
+        // the coding agent the agent named its model with, both preselected (D380): to their own Codex and back — xbind's
+        // model for each selected, said whose
         let sw = try req("rq_st_model_switch")
-        let onIt = StartWords.choose(StartWords.pickOf(sw), sw, field: "harness", value: "claude")
+        let toOwn = StartWords.choose(StartWords.pickOf(sw), sw, field: "harness", value: "codex")
+        #expect(toOwn.model == "" && StartWords.startView(sw, toOwn, zone: utc).pickers.first { $0.id == "model" }?.warn == "")
+        let onIt = StartWords.choose(toOwn, sw, field: "harness", value: "claude")
         let picked = try #require(StartWords.startView(sw, onIt, zone: utc).pickers.first { $0.id == "model" })
         #expect(onIt.model == "sonnet" && onIt.defaulted == ["mode"] && picked.from == "suggested by your agent" && picked.warn.isEmpty)
         #expect(picked.options.map(\.label) == ["its default", "opus (your preference)", "sonnet"])
         let old = StartWords.choose(StartWords.pickOf(r), r, field: "harness", value: "codex")
         #expect(old.model == "" && old.modelFrom.isEmpty, "an xbind that says no model for it: its default, as before")
+    }
+
+    /// A coding agent the agent named, preselected over the person's own
+    /// (D380): said so under the picker, their own in the list labelled
+    /// theirs — one pick selects their model and mode for it — the named
+    /// one's mode held to asking as theirs asks, with xbind's line beside it,
+    /// its sign-in said plainly, Remember not offered and Start sending it
+    /// with nothing to keep; and the Needs you row leaves it to the sheet.
+    @Test func suggestedCodingAgent() throws {
+        let starts = try #require(v["starts"]?.arrayValue)
+        let r = try #require(DelegateRequest(json: starts.first { $0["json"]?["id"]?.stringValue == "rq_st_harness" }?["json"]))
+        let held = "Your own choice asks before acting, so Gemini CLI opens in Ask before acting, not Auto edit, which acts without asking."
+        let pick = StartWords.pickOf(r)
+        let view = StartWords.startView(r, pick, zone: utc)
+        let harness = try #require(view.pickers.first { $0.id == "harness" })
+        let mode = try #require(view.pickers.first { $0.id == "mode" })
+        #expect(pick.harness == "gemini" && harness.from == "suggested by your agent")
+        #expect(harness.options.map(\.label) == ["Claude Code (your preference)", "Codex", "Gemini CLI"])
+        #expect(mode.value == "default" && mode.from.isEmpty && mode.note == held && mode.held && mode.warn.isEmpty, "held to asking: the neutral note, once")
+        #expect(!view.remember.shown && StartWords.sheetBody(r, pick: pick, onScreen: StartWords.briefOf(r))["remember"] == nil)
+        let mine = StartWords.choose(pick, r, field: "harness", value: "claude")
+        let mv = StartWords.startView(r, mine, zone: utc)
+        #expect(mine.model == "opus" && mine.mode == "default" && mv.remember.shown && mv.pickers.first { $0.id == "mode" }?.from == "your preference")
+        #expect(mv.pickers.first { $0.id == "harness" }?.options.map(\.label) == ["Claude Code", "Codex", "Gemini CLI (suggested by your agent)"])
+        let back = StartWords.choose(mine, r, field: "harness", value: "gemini")
+        let backMode = StartWords.startView(r, back, zone: utc).pickers.first { $0.id == "mode" }
+        #expect(back.mode == "default" && backMode?.note == held && backMode?.held == true && backMode?.warn == "")
+        #expect(RowWords.rowAllow(r) == nil, "a start that would begin signed out, its mode held: the sheet's to show")
     }
 
     /// The person's own names for their saved sign-ins, by id.

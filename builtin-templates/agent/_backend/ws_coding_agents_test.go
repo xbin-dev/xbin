@@ -122,6 +122,14 @@ func TestWsRunsOnSaysXbinsPick(t *testing.T) {
 			"Codex (your person's preference), model gpt-5, acts without asking, on your person's own sign-in"},
 		{wsStartDefaults{Harness: "codex", Harnesses: hs, Chosen: &wsChosenNow{Harness: "codex", Model: "gpt-5", From: map[string]string{"harness": "preference", "model": "preference"}}}, "", "o3",
 			"Codex (your person's preference), model o3 as named, where offered, acts without asking, on your person's own sign-in"},
+		// what the approval would preselect, from xbind's dry run (D380): the coding agent and model the start names
+		// first; its mode held to asking where the person's own asks, and said where it has none that asks
+		{wsStartDefaults{Harness: "codex", Harnesses: hs, Chosen: &wsChosenNow{Harness: "gemini", Model: "flash", Mode: "default", Asks: true, ModeHeld: "…",
+			From: map[string]string{"harness": "agent", "model": "agent", "mode": "held"}}}, "", "",
+			"Gemini CLI (as you named it: the approval preselects it), model flash as named, asks before acting (held so: your person's own choice asks), on your person's saved sign-in if they approve the start with it (xbin's approval names it)"},
+		{wsStartDefaults{Harness: "claude", Harnesses: hs, Chosen: &wsChosenNow{Harness: "codex", Mode: "agent", ModeHeld: "…",
+			From: map[string]string{"harness": "agent", "model": "default", "mode": "default"}}}, "", "",
+			"Codex (as you named it: the approval preselects it), acts without asking (it has no mode that asks, though your person's own choice does: say so when you ask), on your person's own sign-in"},
 	} {
 		if got := wsRunsOnOf(c.d, c.picked, c.named); got != c.want {
 			t.Errorf("%s picked %q:\n got %s\nwant %s", c.d.Chosen.Harness, c.picked, got, c.want)

@@ -80,14 +80,16 @@ const (
 type AgentSessions struct {
 	Start string `json:"start"`
 	// Harness is the coding agent such a session starts on, where the tile
-	// allows it ("" the workspace's default) — the person's preference,
-	// which outranks the agent's suggestion on the approval (D250).
+	// allows it ("" the workspace's default) — the person's preference; on
+	// the approval a coding agent the agent's request names comes first
+	// (D380), and a start without asking runs only on this chain.
 	Harness string `json:"harness,omitempty"`
 	// Tiles: per tile, the choice the person last approved there with
 	// "Remember for this tile" — the coding agent, its model and its mode
 	// (never a bypass mode). It outranks Harness, the models of Harnesses
-	// and Modes on that tile's approvals (D250; a model the agent's request
-	// names outranks both models where it can be picked, D380) — preselected there, with a
+	// and Modes on that tile's approvals (D250; a coding agent the agent's
+	// request names outranks it, and a model it names outranks both models
+	// where it can be picked, D380) — preselected there, with a
 	// mode that doesn't ask warned as ever; a start without asking takes
 	// its coding agent and model, and its mode only from Modes. At most
 	// MaxTiles.

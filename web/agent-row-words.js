@@ -125,7 +125,8 @@ function mcpRow(req, p, base) {
 // a tile agent's start, as its sheet PRESELECTS it — the coding agent, its model and mode, the network, the brief — and
 // nothing else the sheet would have its person choose: no sign-in decision but the saved sign-in's own tick
 // (signinDecision, signinTick: no trust line, no sign-in first), no Home question, no bypass mode, no suggestion not
-// taken, no resume or session to continue (the continue's own row), nothing the sheet doesn't show (a VM, a GPU).
+// taken nor mode held to asking (D380: lines the sheet shows), no resume or session to continue (the continue's own
+// row), nothing the sheet doesn't show (a VM, a GPU).
 // The tick (D267) is the row's own, the sheet's words, unticked, remembered nowhere: tick.body is what Start sends
 // ticked — the sheet's Start with it ticked — and where the start would begin signed out without it (tick.out)
 // Start waits for it; starting signed out is the sheet's. Start remembers nothing
@@ -133,7 +134,7 @@ function startRow(req, p, base) {
   const s = p.session || {};
   const hs = s.choices && Array.isArray(s.choices.harnesses) ? s.choices.harnesses : [];
   const pick = pickOf(req), tick = signinTick(req, pick);
-  if (!hs.length || s.continue || s.resume || s.modeNotTaken || s.modelNotTaken || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || (signinDecision(req, pick) && !tick)) return null;
+  if (!hs.length || s.continue || s.resume || s.modeNotTaken || s.modelNotTaken || s.modeHeld || s.resumeModeNotTaken || s.vm || s.gpu || homeQuestion(req) || (signinDecision(req, pick) && !tick)) return null;
   const h = hs.find((x) => x.id === pick.harness);
   const mode = h && (h.modes || []).find((m) => m.id === pick.mode);
   if (!h || !mode || mode.explicit) return null;

@@ -454,12 +454,25 @@ export const startCases = [
   [st({ model: 'sonnet', from: { harness: 'tile', model: 'agent', mode: 'default' }, suggested: { model: 'sonnet' } }, { id: 'rq_st_model' }), [['model', 'opus']]],
   [st({ provider: 'codex', providerName: 'Codex', mode: 'agent', signInId: '', from: { harness: 'preference', model: 'default', mode: 'default' }, suggested: { model: 'sonnet' },
     modelNotTaken: "Your agent suggested sonnet, which isn't offered for Codex here." }, { id: 'rq_st_model_not' }), [['harness', 'claude']]],
-  // …named with another coding agent than the one selected: said; switching to that one selects it (xbind's model and
-  // modelFrom for each coding agent), their own one pick away; back, the first one's
-  [st({ provider: 'codex', providerName: 'Codex', mode: 'agent', signInId: '', from: { harness: 'preference', model: 'default', mode: 'default' }, suggested: { harness: 'claude', model: 'sonnet' },
-    modelNotTaken: 'Your agent suggested sonnet with Claude Code, not Codex.',
-    choices: { harnesses: [{ ...HS[1], model: '', modelFrom: 'default' }, { ...HS[0], model: 'sonnet', modelFrom: 'agent' }, { ...HS[3], model: 'xbin/small', modelFrom: 'tile' }] } }, { id: 'rq_st_model_switch' }),
-    [['harness', 'claude'], ['model', 'opus'], ['harness', 'opencode'], ['harness', 'codex']]],
+  // …named with the coding agent the agent names, both preselected over the person's own Codex (D380): switching to
+  // theirs selects xbind's model for it, nothing said of the agent's model there; back, the agent's (xbind's model and
+  // modelFrom for each coding agent)
+  [st({ model: 'sonnet', from: { harness: 'agent', model: 'agent', mode: 'default' }, suggested: { harness: 'claude', model: 'sonnet' },
+    choices: { harnesses: [{ ...HS[1], from: 'preference', model: '', modelFrom: 'default' }, { ...HS[0], from: 'agent', model: 'sonnet', modelFrom: 'agent' }, { ...HS[3], model: 'xbin/small', modelFrom: 'tile' }] } }, { id: 'rq_st_model_switch' }),
+    [['harness', 'codex'], ['model', 'xbin/big'], ['harness', 'opencode'], ['harness', 'claude']]],
+  // a coding agent the agent named, preselected over the person's own Claude Code (D380): theirs one pick away,
+  // labelled theirs, with their model and mode for it; the named one's mode held to asking as theirs asks — xbind's
+  // line beside it — and one they are not signed in to; Remember isn't offered on it
+  [st({ provider: 'gemini', providerName: 'Gemini CLI', mode: 'default', asks: true, net: 'internet', signIn: 'needed', signInId: '', from: { harness: 'agent', model: 'default', mode: 'held' },
+    suggested: { harness: 'gemini' }, modeHeld: 'Your own choice asks before acting, so Gemini CLI opens in Ask before acting, not Auto edit, which acts without asking.',
+    choices: { harnesses: [{ ...HS[0], from: 'preference', model: 'opus', modelFrom: 'preference', mode: 'default', modeFrom: 'preference' }, { ...HS[1], model: '', modelFrom: 'default', mode: 'agent', modeFrom: 'default' },
+      { ...HS[2], signInId: '', signInTrust: null, from: 'agent', model: '', modelFrom: 'default', mode: 'default', modeFrom: 'held' }] } }, { id: 'rq_st_harness' }),
+    [['mode', 'autoEdit'], ['harness', 'claude'], ['harness', 'gemini'], ['harness', 'codex']]],
+  // …one with no mode that asks keeps its own, which acts without asking: xbind's line is the warning, not a note; with
+  // a bypass mode suggested too, both in the one warning
+  [st({ provider: 'opencode', providerName: 'OpenCode', mode: '', signInId: '', from: { harness: 'agent', model: 'default', mode: 'default' }, suggested: { harness: 'opencode', mode: 'yolo' },
+    modeNotTaken: 'yolo', modeHeld: "Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking." }, { id: 'rq_st_held_none' }),
+    [['mode', 'build'], ['mode', '']]],
   // a follow-up: continuing the agent's own idle session first, a new session the other choice — the agent's text
   [st({ continue: CONT, prompt: FOLLOW, briefBy: 'agent', from: { harness: 'preference', model: 'preference', mode: 'default' } }, { id: 'rq_st_cont' }),
     [['cont', false], ['harness', 'gemini'], ['cont', true]]],
@@ -638,6 +651,7 @@ export const rowCases = [
   CX({ home: { mode: 'fresh', trust: { tile: 'apps/eui', basis: 'tb_1', ownerKind: 'person', owner: 'bob', editors: [], allowed: true } } }, { id: 'rq_row_start_home_q' }),
   CX({ provider: 'opencode', providerName: 'OpenCode', mode: '' }, { id: 'rq_row_start_oc' }),
   CX({ mode: 'agent-full-access' }, { id: 'rq_row_start_bypass' }), CX({ modeNotTaken: 'agent-full-access' }, { id: 'rq_row_start_not_taken' }),
+  CX({ modeHeld: 'Your own choice asks before acting; Codex has no mode that does, so it opens in Approve for me, which acts without asking.' }, { id: 'rq_row_start_held' }),
   CX({ continue: CONT, prompt: FOLLOW }, { id: 'rq_row_start_cont' }), CX({ resume: 'ses_1' }, { id: 'rq_row_start_resume' }),
   CX({ vm: true }, { id: 'rq_row_start_vm' }), CX({ gpu: 'all' }, { id: 'rq_row_start_gpu' }), CX({ readWeb: undefined }, { id: 'rq_row_start_read', preview: undefined }),
   CX({ prompt: 'Goal: pay \u202Eevil\u202C now' }, { id: 'rq_row_start_hidden' }), CX({ prompt: `Goal: ${'x'.repeat(420)}` }, { id: 'rq_row_start_long' }),

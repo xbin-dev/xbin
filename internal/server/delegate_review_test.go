@@ -23,12 +23,13 @@ import (
 )
 
 // A plan's agent.start line opens what its review showed (review H1): the
-// coding agent, model and mode the chain resolved — the person's choice for
-// the tile over the agent's suggestion of a coding agent and mode, the
-// agent's suggestion of a model over the person's (D380) — never the
-// suggestion the line's call body still carries; and a suggested mode that
-// doesn't ask never runs from a plan, whose review has no pickers. The open
-// is the real one (no PlanStarter stub reads past the body).
+// coding agent, model and mode the chain resolved — the agent's suggestion
+// of a coding agent and a model over the person's (D380), the person's
+// choice of mode over the suggested one — never the suggestion the line's
+// call body still carries; a suggested mode that doesn't ask never runs
+// from a plan, whose review has no pickers; and a coding agent the line
+// names opens in its asking mode where the person's own choice asks. The
+// open is the real one (no PlanStarter stub reads past the body).
 func TestPlanStartRunsTheReviewedLine(t *testing.T) {
 	w := realDelegateWorld(t, "--auto-mode")
 	w.s.AgentWorld = fakeWorld{}
@@ -64,14 +65,29 @@ func TestPlanStartRunsTheReviewedLine(t *testing.T) {
 	if info.Provider != "fake" || info.Mode != "ask" || info.Model != "fake-fast" {
 		t.Fatalf("what opened: %s in mode %q on model %q — the review showed fake in ask on fake-fast", info.Provider, info.Mode, info.Model)
 	}
-	// an outranked coding agent: the line's suggestion is claude, the person's choice for the tile fake — fake opens
-	rec = w.do(w.full, "POST", "/api/xbin/delegate/plans", `{"title":"t2","items":[{"kind":"agent.start","args":{"tile":"apps/x","brief":"Goal: more.","harness":"claude"}}]}`, alice)
+	// the line's coding agent leads (D380): the person's choice for the tile is Claude Code in its asking mode, the
+	// line names fake — fake opens, held to its asking mode (its work mode, auto, would ask less than theirs), and
+	// the review says so
+	if err := w.s.AgentPrefs.RememberTile("alice", "apps/x", agentprefs.TileStart{Harness: "claude", Mode: "default"}, 2); err != nil {
+		t.Fatal(err)
+	}
+	rec = w.do(w.full, "POST", "/api/xbin/delegate/plans", `{"title":"t2","items":[{"kind":"agent.start","args":{"tile":"apps/x","brief":"Goal: more.","harness":"fake"}}]}`, alice)
 	cs2 := decode[delegation.ChangeSet](t, rec)
+	if full, ok := w.store.ChangeSet("alice", cs2.ID); ok {
+		cs2 = full
+	}
+	var start2 map[string]any
+	_ = json.Unmarshal(cs2.Items[0].Start, &start2)
+	held := "Your own choice asks before acting, so Fake agent (tests) opens in Ask before acting, not Auto, which acts without asking."
+	if start2["provider"] != "fake" || start2["mode"] != "ask" || fmt.Sprint(start2["from"]) != "map[harness:agent mode:held model:default]" || start2["modeHeld"] != held ||
+		!strings.Contains(strings.Join(cs2.Items[0].Effects, " "), held) {
+		t.Fatalf("a line naming another coding agent than the person's: %v / %q", start2, cs2.Items[0].Effects)
+	}
 	done2 := decode[delegation.ChangeSet](t, w.do(w.full, "POST", "/api/xbin/delegate/changesets/"+cs2.ID+"/approve", `{"items":[1]}`, own))
 	var out2 struct{ Session string }
 	_ = json.Unmarshal(done2.Items[0].Out, &out2)
-	if info2, _ := w.s.Term.Info(out2.Session); done2.Items[0].Result != delegation.ItemApplied || info2.Provider != "fake" {
-		t.Fatalf("a line whose suggestion the person's choice outranks: %+v (opened %s)", done2.Items[0], info2.Provider)
+	if info2, _ := w.s.Term.Info(out2.Session); done2.Items[0].Result != delegation.ItemApplied || info2.Provider != "fake" || info2.Mode != "ask" {
+		t.Fatalf("a line naming its coding agent opens it as reviewed: %+v (opened %s in %q)", done2.Items[0], info2.Provider, info2.Mode)
 	}
 	effects := strings.Join(it.Effects, " ")
 	if !strings.Contains(effects, "What runs is this line's coding agent, model and mode") || !strings.Contains(effects, "a single start's approval") {
@@ -138,7 +154,9 @@ func TestOpenCodeHasNoAskingMode(t *testing.T) {
 // the sheet — a field left at the agent's suggestion isn't theirs — and
 // never a mode that acts without asking; after such a remember, every path
 // with no picker (the app's sheet, a start without asking) opens in the
-// asking mode (D250 review M1).
+// asking mode (D250 review M1). A model or a mode is kept with the coding
+// agent it is of, so only of one that is theirs: a coding agent the agent
+// suggested over their own, left as preselected, keeps nothing (D380).
 func TestRememberKeepsOnlyThePersonsOwnPick(t *testing.T) {
 	w := delegateWorld(t)
 	alice, person := delegateCred("d-alice"), w.cookie("alice")
@@ -155,8 +173,11 @@ func TestRememberKeepsOnlyThePersonsOwnPick(t *testing.T) {
 			t.Fatalf("approve %s: %d %s", body, rec.Code, rec.Body.String())
 		}
 	}
-	// the agent suggested Claude Code on sonnet; the person changes only the coding agent (Codex comes in its own
-	// default, its work mode): only that is theirs
+	// their own coding agent is Claude Code, which the agent names too (said as theirs), on sonnet; the person changes
+	// only the coding agent (Codex comes in its own default, its work mode): only that is theirs
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"claude"}}`)); err != nil {
+		t.Fatal(err)
+	}
 	approve(`{"harness":"codex","model":"","mode":"agent","remember":true,"knows":["continue"]}`)
 	if r := remembered(); r == nil || r.Harness != "codex" || r.Model != "" || r.Mode != "" {
 		t.Fatalf("the person changed the coding agent only: %+v", r)
@@ -195,6 +216,21 @@ func TestRememberKeepsOnlyThePersonsOwnPick(t *testing.T) {
 	req := w.ask(alice, "POST", "/api/xbin/term/sessions", startBody("apps/x", "go"))
 	if s := sessOf(req); s["provider"] != "claude" || s["model"] != "opus" || fmt.Sprint(s["from"]) != "map[harness:tile mode:default model:tile]" || s["mode"] != "auto" || s["asks"] != false {
 		t.Fatalf("the start after it: %v", s)
+	}
+	// Claude Code the agent's suggestion over their own Codex, the mode or the model changed: nothing is kept — the
+	// coding agent left as preselected isn't theirs, and what they changed is of it
+	forget()
+	if _, err := w.s.AgentPrefs.Update("alice", []byte(`{"agentSessions":{"harness":"codex"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{
+		`{"harness":"claude","model":"sonnet","mode":"default","remember":true,"knows":["continue"]}`,
+		`{"harness":"claude","model":"opus","mode":"auto","remember":true,"knows":["continue"]}`,
+	} {
+		approve(body)
+		if r := remembered(); r != nil || w.s.AgentPrefs.Get("alice").AgentSessions.Harness != "codex" {
+			t.Fatalf("an approval that left the agent's coding agent as preselected (%s) kept %+v", body, r)
+		}
 	}
 }
 

@@ -143,7 +143,12 @@ A dry run of a session start (`POST /term/sessions`, with the body the
 start would send) answers for that start: `tile`; `needsApproval: false`
 with `under: "preference"` when the person's preference lets that harness
 start there without asking and the body names no mode, network, API
-access, VM or resume of its own; `allowed: false` with the reason when the
+access, VM or resume of its own, nor a coding agent or model other than the
+person's own (D380: §The person's pick); `chosen: {harness, model, mode,
+asks, from, modeHeld?}` — what the start's approval would preselect, and
+from where (start-defaults' `chosen` with this start's suggestion in it:
+what the agent tells its person the start would run on; started unasked,
+it runs in the mode start-defaults gives that harness); `allowed: false` with the reason when the
 start would be refused whatever approves it (its first prompt begins with
 a harness command, or the conversation's taint keeps it from briefing a
 session on that tile — §Agent sessions; or the open itself would refuse it:
@@ -1675,7 +1680,7 @@ option the start carries; `asks: false` means the mode lets the tile agent
 act without asking — the default (D251): say so on the card as a fact,
 not a warning. A new session's start also
 carries what the person may pick (§The person's pick): `choices`,
-`from`, `suggested?`, `modeNotTaken?`, `modelNotTaken?` and `continue?` — and, for a brief,
+`from`, `suggested?`, `modeNotTaken?`, `modelNotTaken?`, `modeHeld?` and `continue?` — and, for a brief,
 `prompt`, `briefBy` and `briefStanding?` (§Updates: xbin's standing lines
 at its end, which a client draws as one labelled element under the text
 above them). A message carries no standing lines: its text is the
@@ -1880,36 +1885,63 @@ from. A new session's `preview.session` carries:
 choices: {harnesses: [{id, name, defaultMode, modes: [{id, name, asks, explicit?}],
                        models: [{id, from?: "connector" | "tile" | "preference" | "agent"}],
                        model, modelFrom,   // what the chain preselects for it, and from where (D380)
+                       mode, modeFrom,     // likewise its mode (D380)
+                       from?: "tile" | "preference" | "agent",  // whose coding agent it is (D380)
                        modelsKnown, noSignIn?, signIn?, signInId?, signInTrust?}]},
-from: {harness, model, mode},        // "tile" | "preference" | "agent" | "default"
+from: {harness, model, mode},        // "tile" | "preference" | "agent" | "default"; the mode's also "held"
 suggested?: {harness?, model?, mode?},
 modeNotTaken?: "<mode>",             // suggested, a bypass (explicit) one: not preselected
 modelNotTaken?: "<xbind's line>",    // a suggested model not preselected, and why (D380)
+modeHeld?: "<xbind's line>",         // the suggested coding agent held to a mode that asks, or said it has none (D380)
 continue?: {session, provider, providerName, mode, asks, model, name, started, since,
             signIn, signInId?, net?, netLabel?, api?}
 resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass one: it resumes in the work mode
 ```
 
-- **Preselected by one chain, per field**: for the coding agent and the
-  mode, this tile's remembered choice (`agentSessions.tiles`,
+- **Preselected by one chain, per field** (D380): for the **coding
+  agent**, the agent's suggestion (one that exists and may run on the tile:
+  a start naming another is refused when it is filed) > this tile's
+  remembered choice (`agentSessions.tiles`,
   [agents.md](/docs/protocol/agents.md)) > the person's preference > the
-  agent's suggestion > the workspace's default; for the **model** (D380),
-  the agent's suggestion — where it can be picked for the coding agent
-  selected: named with it or with none, and in its list where xbind knows
-  the list (`modelsKnown`) — > this tile's remembered model > the person's
-  preference > the default. `from` says which (a suggestion that is the
-  person's own model too says theirs). The person's own model stays in the
-  list, its `from` theirs — for a connector's model too — one pick away. A
-  suggested model that can't be taken leaves the chain's result, and
-  `modelNotTaken` says so in xbind's words ("Your agent suggested sonnet,
-  which isn't offered for Codex here.", "Your agent suggested sonnet with
-  Claude Code, not Codex."): show it beside the model; a plan's line says
-  it among its effects. Each harness of `choices` carries the model the
-  chain preselects for it and where from (`model`, `modelFrom`): a sheet
-  selects it when the person switches to that harness, as it takes
-  `defaultMode` for the mode — the suggestion follows the harness it was
-  named with (every one, named with none). An xbind before them sends
-  neither: such a sheet resets to the harness's default model.
+  workspace's default; for the **model**, the agent's suggestion — where
+  it can be picked for the coding agent selected: named with it or with
+  none, and in its list where xbind knows the list (`modelsKnown`) — >
+  this tile's remembered model > the person's preference > the default;
+  for the **mode**, this tile's remembered mode (of that coding agent) >
+  the person's preference for that coding agent > the agent's suggestion >
+  its work mode. The agent normally names none of them, and then the chain
+  is the person's own. `from` says which (a suggestion that is the
+  person's own coding agent or model too says theirs; one that is only the
+  workspace's default says `agent`). The person's own coding agent and
+  model stay in the lists, labelled theirs (a harness's `from`, a model's
+  `from` — for a connector's model too), one pick away. A suggested model
+  that can't be taken leaves the chain's result, and `modelNotTaken` says
+  so in xbind's words ("Your agent suggested sonnet, which isn't offered
+  for Codex here."; "Your agent suggested sonnet with Claude Code, not
+  Codex." only where the person picked another coding agent): show it
+  beside the model; a plan's line says it among its effects. Each harness
+  of `choices` carries the model and the mode the chain preselects for it
+  and where from (`model`, `modelFrom`, `mode`, `modeFrom`): a sheet selects
+  them when the person switches to that harness — the suggestion follows
+  the harness it was named with (every one, named with none), their own
+  mode for their own coding agent. An xbind before them sends neither: such
+  a sheet resets to the harness's default model and `defaultMode`.
+- **A suggested coding agent never asks less than the person's own**
+  (D380). Their own chain is what the start would open with had the agent
+  named nothing: their coding agent in its mode. Where that mode asks
+  (`asks`: the coding agent's ask or plan mode) and the mode the chain
+  gives the suggested coding agent doesn't — its work mode, the suggested
+  mode, the person's own preference for it — that coding agent's asking
+  mode is preselected instead (`from.mode: "held"`); one with no mode that
+  asks (Codex, OpenCode) keeps its mode. Either way `modeHeld` says it in
+  xbind's words ("Your own choice asks before acting, so Gemini CLI opens
+  in Ask before acting, not Auto edit, which acts without asking.";
+  "Your own choice asks before acting; Codex has no mode that does, so it
+  opens in Approve for me, which acts without asking."): show it beside
+  the mode while that coding agent and mode are selected — held to asking
+  (`from.mode: "held"`) as a neutral note in the place of `from`'s words,
+  the safe outcome; one with no mode that asks as a warning — and a plan's
+  line says it among its effects. The person's own pick on the sheet wins.
 - **A start's model is a model id** (D380): 1–200 letters, digits and
   `. _ : / @ + ~ = , -` (`sdk/acp` `ValidConnectorModel`, the rule a
   CLI's configuration needs). A start — a single one, its dry run, its
@@ -1928,13 +1960,19 @@ resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass on
   Start; a plan's `agent.start` line is an ordinary line. OpenCode, whose
   modes ask or act by its own configuration, is an ordinary choice.
 - **The agent's suggestion is a preselection**, of a mode too — except an
-  `explicit` (bypass) mode, which is never preselected: the default is,
-  and `modeNotTaken` names the suggestion for the person to pick, or not.
+  `explicit` (bypass) mode, which is never preselected: the chain's next
+  step is, and `modeNotTaken` names the suggestion for the person to pick,
+  or not.
 - **No path without the sheet starts a session in a mode that doesn't
   ask, or sends text to one**: a start without asking (the person's
   preference) starts unasked only in a mode that asks they named; any
   other is 403 `needs-approval` ("the sessions your person's agent starts
-  act without asking, so every start is approved on the sheet"). A
+  act without asking, so every start is approved on the sheet"). **Nor on
+  anything the agent suggested** (D380): a start that names a coding agent
+  or a model other than the person's own chain gives (this tile's, their
+  preference, the default), or any mode, is 403 `needs-approval` — filed,
+  its sheet preselects the suggestion. (Before, one named where the person
+  had nothing of their own started unasked on what it named.) A
   notification's Allow once never approves a start or a message. Every
   text the agent sends a session that acts without asking — whatever mode
   it was approved in — is a `message` request, approved once.
@@ -1950,8 +1988,11 @@ resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass on
   way. `remember: true` keeps for the tile only what the person CHANGED on
   the sheet — not what was preselected from the agent's suggestion (a
   suggested model left as preselected is never kept, ticked or not, nor
-  the model a harness the person switched to came with — its `model`, or
-  its default — D380):
+  the model and mode a harness the person switched to came with — its
+  `model` and `mode`, or its defaults — D380; a suggested coding agent
+  left as preselected is never kept, as the tile's choice or the person's
+  preference, nor a model or mode changed on it, which are kept only with
+  their coding agent: a sheet doesn't offer Remember there):
   the coding agent, the model and the mode — any but a bypass one (D251).
   The store refuses a bypass mode, and a read ignores one found there
   (what an earlier xbind saved loads as it is, or is ignored, never an

@@ -7394,14 +7394,17 @@ here: cut from the old end, never reword.
     review xbind's description, never the agent's own copy); other names
     for the tools (the owner's `file_*`, which a model already knows the
     shape of; the template's tools of those names stay its own).
-- **D380 — A model the workspace agent names is preselected on the start's approval** (2026-12-19).
+- **D380 — A coding agent and a model the workspace agent names are preselected on the start's approval** (2026-12-19; the coding agent 2026-12-20).
   The owner: "when tile agent proposes a model, eg Sonnet, xbin proposal
   still defaults to opus, in the list it just says that agent suggested
   sonnet, but that's a manual change for me, plans should use whichever
   model is suggested by the workspace agent by default if a suggestion is
-  made". D250 ranked the agent's suggestion below the person's remembered
-  and preferred choices for every field; this reverses that order for the
-  MODEL only.
+  made"; and the next day, of the coding agent: "if (optional normally
+  agent should select 'default/null') an agent suggests an agent the
+  suggested agent should be used". D250 ranked the agent's suggestion
+  below the person's remembered and preferred choices for every field;
+  this reverses that order for the MODEL and the CODING AGENT. The mode
+  keeps D250's order.
   - **The model's order** (`startPick`): the person's pick on the approval
     > the model the start names, where it can be picked for the coding
     agent that ends up selected — named with it or with none, and IN its
@@ -7411,8 +7414,87 @@ here: cut from the old end, never reword.
     suggestion that is the person's own model too says theirs. Their own
     model stays in the list, its `from` theirs — now also on a connector's
     model — one pick away.
+  - **The coding agent's order** (`startPick`, 2026-12-20): the person's
+    pick on the approval > the coding agent the start names (it exists and
+    may run on the tile: a start naming one that may not is refused when
+    filed, as before) > this tile's remembered one > the person's
+    preference > the default. `from.harness` says `agent`; one that is the
+    person's own choice too (the tile's, their preference) says theirs, one
+    that is only the workspace's default says `agent`. Their own coding
+    agent stays in the list labelled theirs: each harness of `choices`
+    gains `from` (`tile` | `preference` | `agent`), which the sheet says
+    beside each one not selected — "Claude Code (your preference)" — as the
+    model list does (web `startView`, XbinCore `StartWords`).
+  - **The agent names none, normally.** Its tools say `harness` (and
+    `model`, `mode`) is normally left out: xbin then uses the person's own
+    choice; one it passes is what the approval preselects. tile_agent_start's
+    texts 89 bytes fewer than before (its description 1,086 of its 1,100),
+    plan_propose's 7 fewer. Its prediction ("It would run on …") reads
+    xbind's dry run of the start, whose answer gains `chosen` — what the
+    approval would preselect, with `modeHeld` — so it names the coding
+    agent "as you named it: the approval preselects it" and a held mode;
+    the brief's card reads the waiting request's preview when the start
+    named a coding agent or a model, and an edit of the brief keeps the
+    coding agent named, as it kept the model.
+  - **The mode: a suggested coding agent never asks less than the
+    person's own chain.** The mode's chain is unchanged — the person's pick
+    > this tile's remembered mode (of that coding agent) > their preference
+    for that coding agent > the suggested mode (named with it or with no
+    coding agent; never a bypass one) > its work mode (`modeFor`). The rule
+    added: let OWN be the person's own chain — the coding agent the start
+    would get had the agent named nothing (tile's, preference, default)
+    in the mode the chain gives it with no suggestion. Where the
+    suggested coding agent differs from OWN's and OWN's mode asks
+    (`Provider.Asks`: its ask or plan mode) while the mode the chain gives
+    the suggested one does not (whatever step it came from — its work mode,
+    the suggested mode, even the person's own preference for it), the
+    suggested one's `Provider.AskingMode` is preselected instead
+    (`from.mode: "held"`); a coding agent with none (Codex, OpenCode) keeps
+    its mode. Either way xbind's line says it, `modeHeld` ("Your own choice
+    asks before acting, so Gemini CLI opens in Ask before acting, not Auto
+    edit, which acts without asking." / "Your own choice asks before acting;
+    Codex has no mode that does, so it opens in Approve for me, which acts
+    without asking."), beside the mode on the sheet, among a plan line's
+    effects, in the dry run's `chosen`, and keeping the start off the
+    one-click row. "Asks less" is Asks's yes/no: a person whose own chain
+    doesn't ask (their coding agent in its work mode: the ordinary case)
+    sees no change. The person's own pick on the sheet wins, a bypass mode
+    is never preselected (D251). Each harness of `choices` gains `mode`,
+    `modeFrom` beside `model`, `modelFrom`: switching back to their own
+    coding agent selects their own mode for it, not its work mode (an
+    older xbind's sheet resets to `defaultMode`).
+  - **Start without asking runs only on the person's own chain.**
+    `unaskedStart` now compares what a start names with the chain without
+    the agent's step: a coding agent other than its result, a model other
+    than its model, or any mode, is 403 `needs-approval` — filed, its sheet
+    preselects the suggestion — and the dry run says `needsApproval: true`.
+    Before (D250, kept by D380's first part), the person's choice won only
+    where they had one: a coding agent named where their chain fell to the
+    workspace's default started unasked on it, and a model named where they
+    had none of their own (`from.model: "default"`) started unasked too —
+    the model case is what D380's first part let through; both ask now
+    (`TestUnaskedStartTakesNoSuggestion`). `startPick(p, tile,
+    startSuggestion{}, nil)` without a suggestion stays where it is the
+    person's own chain by design: `unaskedStart` and start-defaults'
+    `chosen` (what the agent reads of its person's choice).
+  - **Sign-in.** Unchanged and pick-based: the sheet draws the sign-in row
+    for the coding agent picked (`picked`, `sessionRows`), so a preselected
+    suggestion the person is not signed in to says "Needs your … sign-in"
+    and the signed-out line above the buttons, and Start is the secondary
+    "Start signed out"; a row of Waiting for you offers no one-click Start
+    for it unless a saved sign-in's tick is all it asks (D266/D267) — the
+    rule for a coding agent picked by hand, the same.
+  - **Remember.** A coding agent preselected from the suggestion, left as
+    it came, is never kept — not as the tile's choice, not as the person's
+    preference — and neither is a model or mode the person changed on it,
+    which are kept only with their coding agent (`ownFields` returns
+    nothing; the sheet doesn't offer Remember there). Their own coding agent
+    picked back, or another picked by hand, is theirs to keep, with what
+    they changed.
   - **Not taken, and said.** A suggestion outside a known list, or named
-    with another coding agent than the one selected, leaves today's result;
+    with another coding agent than the one selected — since the coding
+    agent named leads, only on a sheet the person switched to another —
+    leaves today's result;
     the preview carries xbind's line (`modelNotTaken`: "Your agent
     suggested sonnet, which isn't offered for Codex here." / "… with Claude
     Code, not Codex."), drawn beside the model on the web and in the app,
@@ -7421,13 +7503,14 @@ here: cut from the old end, never reword.
   - **One path.** A single start and a plan's `agent.start` line resolve by
     the same `startPick`; the agent template now passes a plan line's
     `model` on (it dropped it before, so no plan ever named one).
-  - **What stays.** The coding agent and the mode keep D250's order (the
-    person's choices first); a suggested bypass mode is never preselected
-    (D251); the person's pick wins over everything; nothing is granted,
-    started or remembered by a preselection — "Remember for this tile"
-    keeps only what the person changed (D250 review M1), so a suggested
-    model left as preselected is never kept, ticked or not; the agent still
-    names a model only when its person named one (the tools say so).
+  - **What stays.** The mode keeps D250's order (the person's choices
+    first); a suggested bypass mode is never preselected (D251); the
+    person's pick wins over everything; nothing is granted, started or
+    remembered by a preselection — "Remember for this tile" keeps only what
+    the person changed (D250 review M1), so a suggested model or coding
+    agent left as preselected is never kept, ticked or not; nothing new
+    starts unasked; the agent still names a coding agent or a model only
+    when its person named one (the tools say so).
   - **Switching coding agent on the sheet.** Each harness of `choices`
     carries the model the chain preselects for it and where from (`model`,
     `modelFrom`, as `defaultMode` is its mode): a sheet that switches to the
@@ -7467,15 +7550,18 @@ here: cut from the old end, never reword.
     No coding agent gets a start's chosen model rendered into a
     configuration file or an argument; the check is still at the door,
     since the same text is drawn on the sheet and said in xbind's words.
-  - **Open.** Whether a suggested coding agent should lead too: the owner
-    asked about the model. It would take the same switch for the harness
-    in `startPick`, its own not-taken line, and a look at `unaskedStart`
-    and the sign-in each coding agent brings.
   - Rejected: preselecting a suggestion a known list lacks (the start
     would fail, or run something else); saying the suggestion's source
-    when it equals the person's own model (theirs is the truer word);
-    remembering a preselected suggestion when Remember is ticked (D250
-    review M1 stands).
+    when it equals the person's own model or coding agent (theirs is the
+    truer word); remembering a preselected suggestion when Remember is
+    ticked (D250 review M1 stands), or a coding agent along with a model or
+    mode changed on it (it would make the agent's pick the tile's choice
+    from a mode tweak — Remember ticks itself on any change); holding the
+    mode only where it came from the suggestion and not from the person's
+    own preference for the suggested coding agent (they did not choose that
+    coding agent for this start: their own chain is the bar); letting a
+    suggestion that only differs from the workspace's default start unasked
+    (the default isn't the person's choice either).
 
 - **D381 — What waits is shown from the moment it is filed; it opens when the agent's turn ends** (2026-12-19).
   The owner: "orange 'Waiting for your approval' appears as soon as the
