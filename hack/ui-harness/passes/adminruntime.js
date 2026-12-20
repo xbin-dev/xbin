@@ -97,10 +97,27 @@ async function adminRuntime(browser) {
     const chart = p.locator('bx-admin-active [data-active-chart="series"]');
     await chart.focus();
     await p.keyboard.press('End');
-    await settle(p);
-    const read = (await p.locator('bx-admin-active [data-active-read]').textContent()).replace(/\s+/g, ' ');
-    check(/apps \d+/.test(read) && /terminals \d+/.test(read) && /sub-sandboxes \d+/.test(read) && /total \d+/.test(read),
-      `${where}: focused, the chart reads out the three numbers at a time (${read.trim()})`);
+    check(await until(async () => (await chart.evaluate((el) => el.cursor)) !== null, 5000), `${where}: End puts the chart's cursor on its latest bucket`);
+    // the chart's heading is the readout (D389): the three numbers of the sample at the cursor, exactly — the
+    // sample the element holds (testApi().points) nearest the middle of the bucket under the cursor
+    const atCursor = await p.locator('bx-admin-active').first().evaluate((el) => {
+      const ch = el.shadowRoot.querySelector('[data-active-chart="series"]');
+      const mid = (ch.cursor + ch.step / 2) * 1000;
+      const pt = el.testApi().points.reduce((b, q) => (!b || Math.abs(q.t - mid) < Math.abs(b.t - mid) ? q : b), null);
+      const fig = (id) => Number(el.shadowRoot.querySelector(`[data-active-fig="${id}"] .n`).textContent);
+      return {
+        want: pt && [['apps', String(pt.apps)], ['terminals', String(pt.terminals)], ['sub-sandboxes', String(pt.sub)]],
+        heads: [...ch.shadowRoot.querySelectorAll('.head .sv')].map((e) => [e.querySelector('.l')?.textContent, e.querySelector('.v').textContent]),
+        tip: ch.shadowRoot.querySelector('.tip').hidden ? '' : ch.shadowRoot.querySelector('.tip .tt').textContent,
+        lines: el.shadowRoot.querySelectorAll('[data-active-read]').length,
+        figs: [fig('apps'), fig('terminals'), fig('sub'), fig('total')],
+      };
+    });
+    check(!!atCursor.want && JSON.stringify(atCursor.heads) === JSON.stringify(atCursor.want),
+      `${where}: focused, the chart's heading says the three numbers of the sample at the cursor (${JSON.stringify(atCursor.heads)}, the sample ${JSON.stringify(atCursor.want)})`);
+    check(/^\d\d:\d\d/.test(atCursor.tip) && atCursor.lines === 0, `${where}: its tooltip says the time on the chart's clock (${atCursor.tip}); no readout line under it`);
+    const [fa, ft, fs, fT] = atCursor.figs;
+    check(fT === fa + ft + fs, `${where}: the total figure, now, is the three summed (${atCursor.figs.join(' ')})`);
     if ((await registry()).classes) check(true, `${where}: every row of GET /sandboxes names its class`);
     else check(false, `${where}: a row of GET /sandboxes names no class`);
   }

@@ -7827,7 +7827,8 @@ here: cut from the old end, never reword.
     `ceiling`, `group`, `heading`, as `plans/tile-runtime.md` §The chart
     has them, plus `compact` (an attribute: a sparkline for a table cell,
     the heading line and the plot only) and a read-only `cursor`. Exports
-    `formatValue(unit, v)` and `UNITS`, and the Runtime view's two helpers,
+    `formatValue(unit, v)`, `UNITS`, `formatTime(t, step, withDay)` (the
+    charts' clock, for the words a page prints beside one), and the Runtime view's two helpers,
     `nearestTenUnit(avgPerSecond)` (the rate unit whose average is nearest
     10 on a log scale, a tie to the finer) and `rescale(values, step,
     unit)`. Its arithmetic is `web/bx-chart-model.js` (pure, node-tested;
@@ -7884,9 +7885,14 @@ here: cut from the old end, never reword.
     one time on every row; a sampler's jitter that puts two samples in one
     bucket moves the earlier back a bucket, never leaving a false gap. The
     cells are `compact` charts whose value line replaces the number above
-    the old sparkline; the active chart keeps its readout line (the time,
-    the three numbers and the total), which follows the tab's cursor from
-    whichever chart moved it. The tile imports the module guarded
+    the old sparkline. The active chart's heading line is its readout (the
+    three numbers at the cursor, the latest at rest) and its tooltip the
+    time: the old readout line under it would have said the numbers a third
+    time, beside the figures and the heading, and the clock a second time
+    in another format, so it is gone; the total stays with the figures,
+    which say "now" (a total series would draw a line over the stack's
+    top). One clock: the times printed beside a chart (the peak's, "since
+    …") are the module's `formatTime`, its axis' and tooltip's. The tile imports the module guarded
     (`tabs/charts.js`): on an xbind without it every view keeps the drawing
     from before, kept verbatim and marked FALLBACK.
   - Rejected: a vendored chart library (every one worth having is built,

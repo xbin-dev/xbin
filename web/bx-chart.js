@@ -24,12 +24,12 @@
  * known" (a gap, never drawn as zero).
  */
 import {
-  UNITS, formatValue, nearestTenUnit, rescale,
+  UNITS, formatValue, formatTime, nearestTenUnit, rescale,
   areaPath, bandPath, barPath, bucketAt, bucketWords, crossesDay, domainOf, geometry,
   dm, hm, latestOf, linePath, placeTip, spanWords, stackValues, timeTicks, yTicks,
 } from './bx-chart-model.js';
 
-export { UNITS, formatValue, nearestTenUnit, rescale };
+export { UNITS, formatValue, formatTime, nearestTenUnit, rescale };
 
 const AX = 5;        // the strip under the plot: the time ticks and the marks, px
 const LIVE_MS = 800; // the screen reader hears the cursor's values at most this often

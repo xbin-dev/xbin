@@ -8,9 +8,15 @@
 export const GROUPS = { resources: 'admin-resources', sandboxes: 'admin-sandboxes' };
 
 export let hasChart = null;
+let mod = null;
 export const chartReady = import('/vendor/bx-chart.js')
-  .then(() => { hasChart = true; return true; })
+  .then((m) => { mod = m; hasChart = true; return true; })
   .catch(() => { hasChart = false; return false; });
+
+// chartTime(ms, stepSec, withDay): a time on the charts' clock (the module's
+// formatTime: the one of their axis and tooltip), for words beside a chart;
+// null where the module isn't there — the caller keeps its own clock
+export const chartTime = (ms, stepSec, withDay) => (mod?.formatTime ? mod.formatTime(ms / 1000, stepSec, withDay) : null);
 
 export const WithChart = (Base) => class extends Base {
   connectedCallback() {

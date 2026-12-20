@@ -196,6 +196,19 @@ export const hms = (t) => `${hm(t)}:${p2(dateOf(t).getSeconds())}`;
 export const dm = (t) => { const d = dateOf(t); return `${d.getDate()} ${MON[d.getMonth()]}`; };
 const offsetOf = (t) => -dateOf(t).getTimezoneOffset() * 60; // seconds east of UTC, at t
 
+/**
+ * formatTime(t, step, withDay) — a time (unix seconds) on the charts' clock,
+ * the one of their axis and tooltip: "14:05:10" where a chart's buckets are
+ * under a minute, "14:05" from a minute up; `withDay` puts the day first,
+ * "3 Dec, 14:05". No time is "—". For words beside a chart that name a time
+ * of it (a peak, "since …"), so a page has one clock.
+ */
+export function formatTime(t, step = 1, withDay = false) {
+  if (!finite(t)) return '—';
+  const c = step < 60 ? hms(t) : hm(t);
+  return withDay ? `${dm(t)}, ${c}` : c;
+}
+
 // crossesDay(t0, span) — the range holds a local midnight
 export const crossesDay = (t0, span) => {
   const a = dateOf(t0), b = dateOf(t0 + span);

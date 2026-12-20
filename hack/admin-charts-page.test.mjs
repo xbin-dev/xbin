@@ -12,12 +12,16 @@
 // Needs Playwright with Chromium (PLAYWRIGHT_DIR, default ~/lcad-wasm);
 // without it the tests skip. ADMIN_CHARTS_PORT (else PORT) picks the port it serves on
 // (default: any); its own name lets two such files run at once in `make js-test`.
+process.env.TZ = 'UTC'; // the page's clock (its context's timezoneId) and this one agree
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { playwright } from '../native/tools/shots.mjs';
+import { formatTime } from '../web/bx-chart-model.js';
+import { pointAt } from '../workspace-template/tiles/admin/tabs/chart-model.js';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const WEB = join(ROOT, 'web');
@@ -160,9 +164,21 @@ test('with /vendor/bx-chart.js: every chart of the tab is a <bx-chart> of one gr
   // each says its own value at that time: a mem cell differs from the total
   const memCells = moved.filter((c) => c.id === 'mem').map((c) => c.values[0]);
   assert.equal(new Set(memCells).size, TILES.length, `each tile its own value (${memCells})`);
-  // the active sandboxes' line reads the numbers and the total at that time
-  const read = (await page.locator('bx-admin-active [data-active-read]').textContent()).replace(/\s+/g, ' ');
-  for (const re of [/apps \d+/, /terminals \d+/, /sub-sandboxes \d+/, /total \d+/]) assert.match(read, re);
+  // the active sandboxes' heading is the readout: the three numbers of the
+  // sample at that time, exactly; no readout line under it
+  const act = await page.locator('bx-admin-active [data-active-chart="series"]').evaluate((el) => ({ t0: el.t0, step: el.step,
+    series: el.series.map((x) => ({ label: x.label, values: x.values })),
+    heads: [...el.shadowRoot.querySelectorAll('.head .sv')].map((e) => [e.querySelector('.l')?.textContent, e.querySelector('.v').textContent]) }));
+  const i = Math.floor((t + 1 - act.t0) / act.step); // the bucket holding the middle of the CPU total's (2 s)
+  const sample = ACTIVE.series[pointAt(ACTIVE.series, t, 2)];
+  assert.ok(sample, 'a sample at the cursor');
+  assert.deepEqual(act.series.map((x) => x.values[i]), [sample.apps, sample.terminals, sample.sub], 'the bucket under the cursor holds that sample');
+  assert.deepEqual(act.heads, [['apps', String(sample.apps)], ['terminals', String(sample.terminals)], ['sub-sandboxes', String(sample.sub)]]);
+  assert.equal(await page.locator('bx-admin-active [data-active-read]').count(), 0, 'no readout line: the heading is it');
+  // one clock: the peak's time is the chart's (its axis and tooltip)
+  const peakT = Number(await page.locator('bx-admin-active [data-active-peak]').getAttribute('data-active-peak-t'));
+  assert.equal((await page.locator('bx-admin-active [data-active-peak] .w').last().textContent()).trim(), `at ${formatTime(peakT / 1000, 2)}`);
+  assert.match(formatTime(peakT / 1000, 2), /^\d\d:\d\d:\d\d$/);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, 'admin-charts-module-cursor.png'), fullPage: true });
   // leaving clears it on every chart
   await page.mouse.move(2, 1090);
@@ -187,6 +203,9 @@ test('without it (an older xbind): the charts are drawn as before', { skip }, as
   await page.keyboard.press('End');
   const read = (await page.locator('bx-admin-active [data-active-read]').textContent()).replace(/\s+/g, ' ');
   for (const re of [/apps 3/, /terminals 1/, /sub-sandboxes 0/, /total 4/]) assert.match(read, re);
+  // and the locale's clock, as before (en-US here)
+  assert.match(read, /^\s*\d{1,2}:\d{2}:\d{2}\s[AP]M /, read);
+  assert.match((await page.locator('bx-admin-active [data-active-peak] .w').last().textContent()).trim(), /^at \d{1,2}:\d{2}:\d{2}\s[AP]M$/);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, 'admin-charts-fallback.png'), fullPage: true });
   assert.deepEqual(problems, []);
   await ctx.close();

@@ -18,11 +18,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the charts of one `group` in the document share a cursor (pointer,
   touch, ← →), each saying its own values at that time, the one moved over
   with a tooltip; `bx-chart-cursor` follows it. Exports `formatValue`,
-  `UNITS`, `nearestTenUnit`, `rescale` ([frontend-kit.md](/docs/frontend-kit.md)
+  `UNITS`, `formatTime` (the charts' clock), `nearestTenUnit`, `rescale` ([frontend-kit.md](/docs/frontend-kit.md)
   §Charts). The admin tile's charts are drawn with it, one cursor a tab:
   on runtime → resources the active sandboxes, the workspace totals, every
   tile's cells and its opened row show their values at the time under the
-  pointer; on runtime → sandboxes the active sandboxes (`bx builtin update`
+  pointer, the active sandboxes' heading the counts at that time, and every
+  time beside them on the charts' 24-hour clock; on runtime → sandboxes the
+  active sandboxes (`bx builtin update`
   brings the admin tile to an existing workspace; on an xbind without the
   module it draws as before) (after v0.3.101).
 - shell: the UI no longer separates facts with a middle dot; two facts are two

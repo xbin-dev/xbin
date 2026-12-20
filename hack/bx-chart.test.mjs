@@ -9,7 +9,7 @@ process.env.TZ = 'UTC'; // the axis' labels are local time: these are UTC's
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  UNITS, formatValue, nearestTenUnit, rescale, niceTop, yTicks, domainOf, stackValues, bucketAt,
+  UNITS, formatValue, formatTime, nearestTenUnit, rescale, niceTop, yTicks, domainOf, stackValues, bucketAt,
   bucketWords, timeTicks, crossesDay, spanWords, geometry, runsOf, linePath, areaPath, barPath, bandPath, latestOf, placeTip,
 } from '../web/bx-chart-model.js';
 import * as chart from '../web/bx-chart.js';
@@ -17,8 +17,9 @@ import * as chart from '../web/bx-chart.js';
 const KB = 1024, MB = KB * 1024, GB = MB * 1024;
 
 test('bx-chart.js exports what tiles may import, the same functions as the model', () => {
-  assert.deepEqual(Object.keys(chart).sort(), ['BxChart', 'UNITS', 'formatValue', 'nearestTenUnit', 'rescale']);
+  assert.deepEqual(Object.keys(chart).sort(), ['BxChart', 'UNITS', 'formatTime', 'formatValue', 'nearestTenUnit', 'rescale']);
   assert.equal(chart.formatValue, formatValue);
+  assert.equal(chart.formatTime, formatTime);
   assert.equal(chart.nearestTenUnit, nearestTenUnit);
   assert.equal(chart.rescale, rescale);
   assert.deepEqual(UNITS, ['bytes', 'percent', 'cores', 'count', 'ms', 'per-s', 'per-min', 'per-h', 'bytes-per-s']);
@@ -284,6 +285,17 @@ test('timeTicks: seconds where labels come closer than a minute; nothing for not
   for (const k of ticks) assert.match(k.text, /^\d\d:\d\d:\d\d$/, k.text);
   assert.deepEqual(timeTicks(T, 10, 0, 1000), []);
   assert.deepEqual(timeTicks(T, 10, 360, 0), []);
+});
+
+test('formatTime: the charts\' clock, the same as their tooltip\'s', () => {
+  assert.equal(formatTime(T + 10, 2), '18:00:10');
+  assert.equal(formatTime(T + 10, 10), '18:00:10');
+  assert.equal(formatTime(T + 70, 60), '18:01');
+  assert.equal(formatTime(T + 70, 300, true), '20 Dec, 18:01');
+  assert.equal(formatTime(T, 2, true), '20 Dec, 18:00:00');
+  assert.equal(formatTime(T + 10), '18:00:10', 'a second by default');
+  assert.equal(formatTime(T + 10, 10), bucketWords(T + 10, 10, false), 'what the tooltip says of a bucket under a minute');
+  for (const v of [null, undefined, NaN]) assert.equal(formatTime(v, 2), '—');
 });
 
 test('bucketWords, crossesDay, spanWords', () => {
