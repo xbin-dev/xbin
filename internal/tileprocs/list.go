@@ -71,8 +71,8 @@ type Sandbox struct {
 }
 
 // Usage is a sandbox's latest sample (the 2 s sampler's, as GET /sandboxes
-// reads it): CPU in percent of one core, memory in bytes, processes; null
-// before the first sample. I/O in bytes a second, only where xbind can read
+// reads it): CPU in cores (1.0 = one core, as the tile's history has it),
+// memory in bytes, processes; null before the first sample. I/O in bytes a second, only where xbind can read
 // every process's counters (a sandbox without isolation).
 type Usage struct {
 	CPU     *float64 `json:"cpu"`
@@ -82,8 +82,8 @@ type Usage struct {
 	IOWrite *float64 `json:"ioWrite,omitempty"`
 }
 
-// Limit is a sandbox's cgroup caps: memory in bytes, CPU in percent of one
-// core, processes; a field is absent where nothing caps it.
+// Limit is a sandbox's cgroup caps: memory in bytes, CPU in cores,
+// processes; a field is absent where nothing caps it.
 type Limit struct {
 	Mem  *int64   `json:"mem,omitempty"`
 	CPU  *float64 `json:"cpu,omitempty"`
@@ -94,13 +94,15 @@ type Limit struct {
 // HostPID the host's when that differs (what a kill names); PPid is the
 // parent's in the same numbering, 0 for a parent outside the sandbox. Start
 // is /proc/<pid>/stat's field 22 (clock ticks after boot), the kill's guard.
-// CPU is percent of one core since the caller's previous listing of the
-// tile (null on a first), FDs null where xbind can't count them.
+// CPU is in cores (1.0 = one core) since the caller's previous listing of
+// the tile (null on a first), FDs null where xbind can't count them. First
+// marks the sandbox's first process: ending it is the sandbox's stop.
 type Process struct {
 	PID     int      `json:"pid"`
 	HostPID int      `json:"hostPid,omitempty"`
 	PPid    int      `json:"ppid"`
 	Start   int64    `json:"start"`
+	First   bool     `json:"first,omitempty"`
 	Name    string   `json:"name"`
 	Cmd     *string  `json:"cmd,omitempty"`
 	State   string   `json:"state"`
@@ -375,7 +377,7 @@ func (l *Lister) procs(e sbx.Entry, pids []int, withCmd bool, uptime float64, pr
 	out := make([]Process, 0, len(order))
 	for _, r := range order {
 		p := Process{PID: pidOf(r), Start: r.st.Start, Name: r.st.Name, State: r.st.State,
-			RSS: r.rss, Threads: r.st.Threads}
+			RSS: r.rss, Threads: r.st.Threads, First: e.PID > 0 && r.host == e.PID}
 		if p.PID != r.host {
 			p.HostPID = r.host
 		}
@@ -398,8 +400,8 @@ func (l *Lister) procs(e sbx.Entry, pids []int, withCmd bool, uptime float64, pr
 		if prev != nil {
 			if was, ok := prev.cpu[k]; ok && r.st.CPU >= was {
 				if dt := cur.at.Sub(prev.at).Seconds(); dt > 0 {
-					pct := math.Round(float64(r.st.CPU-was)/ClockTicks/dt*1000) / 10 // ticks → percent of one core
-					p.CPU = &pct
+					cores := math.Round(float64(r.st.CPU-was)/ClockTicks/dt*1000) / 1000 // ticks → cores
+					p.CPU = &cores
 				}
 			}
 		}
@@ -447,7 +449,7 @@ func (l *Lister) keep(reader, tile string, now time.Time, prev, cur *reading) {
 }
 
 // LimitOf is a leaf's caps on the wire: memory.max, pids.max, and cpu.max
-// as percent of one core.
+// in cores.
 func LimitOf(c cgroup.Caps) Limit {
 	var l Limit
 	if c.MemMax > 0 {
@@ -459,7 +461,7 @@ func LimitOf(c cgroup.Caps) Limit {
 		l.Pids = &v
 	}
 	if c.CPUQuota > 0 && c.CPUPeriod > 0 {
-		v := math.Round(float64(c.CPUQuota)/float64(c.CPUPeriod)*1000) / 10
+		v := math.Round(float64(c.CPUQuota)/float64(c.CPUPeriod)*1000) / 1000
 		l.CPU = &v
 	}
 	return l

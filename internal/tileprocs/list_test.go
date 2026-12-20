@@ -136,6 +136,9 @@ func TestListShapes(t *testing.T) {
 		p0.FDs == nil || *p0.FDs != 7 || p0.Uptime != 950 || p0.CPU != nil || p0.Cmd == nil || *p0.Cmd != "/app/backend -listen sock" {
 		t.Fatalf("main's first process: %+v", p0)
 	}
+	if !p0.First || main.Procs[1].First || main.Procs[2].First {
+		t.Errorf("first: %v %v %v, want it on the sandbox's first process alone", p0.First, main.Procs[1].First, main.Procs[2].First)
+	}
 	if main.Procs[1].FDs != nil {
 		t.Errorf("an fd count xbind can't read: %v, want null", *main.Procs[1].FDs)
 	}
@@ -279,21 +282,21 @@ func TestListCPU(t *testing.T) {
 	}
 	fx.now = t0.Add(10 * time.Second)
 	fx.fake.setCPU(worker, 600) // 5 s of CPU in 10 s
-	if c := cpuOf(fx.l.List("apps/x", ada, fx.src)); c == nil || *c != 50 {
-		t.Fatalf("the second reading: %v, want 50", c)
+	if c := cpuOf(fx.l.List("apps/x", ada, fx.src)); c == nil || *c != 0.5 {
+		t.Fatalf("the second reading: %v, want 0.5 cores", c)
 	}
 	if c := cpuOf(fx.l.List("apps/x", bob, fx.src)); c != nil {
 		t.Errorf("another reader's first: %v, want null", *c)
 	}
 	fx.now = t0.Add(10*time.Second + 500*time.Millisecond) // a second tab, half a second later
 	fx.fake.setCPU(worker, 650)                            // half a second of CPU in half a second
-	if c := cpuOf(fx.l.List("apps/x", ada, fx.src)); c == nil || *c != 100 {
-		t.Errorf("a reading half a second later: %v, want 100", c)
+	if c := cpuOf(fx.l.List("apps/x", ada, fx.src)); c == nil || *c != 1 {
+		t.Errorf("a reading half a second later: %v, want 1 core", c)
 	}
 	fx.now = t0.Add(12 * time.Second) // …which didn't replace the reading of 10 s: 150 ticks in 2 s
 	fx.fake.setCPU(worker, 900)
-	if c := cpuOf(fx.l.List("apps/x", ada, fx.src)); c == nil || *c != 150 {
-		t.Errorf("against the kept reading: %v, want 150", c)
+	if c := cpuOf(fx.l.List("apps/x", ada, fx.src)); c == nil || *c != 1.5 {
+		t.Errorf("against the kept reading: %v, want 1.5 cores", c)
 	}
 	fx.now = t0.Add(43 * time.Second) // the reading of 12 s is 31 s old: gone
 	if c := cpuOf(fx.l.List("apps/x", ada, fx.src)); c != nil {

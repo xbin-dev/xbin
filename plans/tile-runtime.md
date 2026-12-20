@@ -1,7 +1,8 @@
 # The tile window's Runtime view: a process manager for one tile
 
 > Status: **live** — the contract of a build that started 2026-12-20
-> (D384–D389). Sections marked *contract* bind the workers; the rest explains.
+> (D384–D389) and what it became: the four parts are built and merged
+> locally (2026-12-20); "As built" at the end says where they differ.
 
 ## The request
 
@@ -171,7 +172,7 @@ GET /tiles/runtime/procs?tile=<path>
 → { tile, at, canKill,
     sandboxes: [ { id, kind, name?, deployment?, partition?, owner?, mine, mode, parent?, started, status,
                    usage: { cpu, mem, pids, ioRead?, ioWrite? }, limit: { mem?, cpu?, pids? },
-                   procs: [ { pid, hostPid?, ppid, start, name, cmd?, state, cpu, rss, threads, fds, uptime } ],
+                   procs: [ { pid, hostPid?, ppid, start, first?, name, cmd?, state, cpu, rss, threads, fds, uptime } ],
                    procsNote? } ],
     others: { sandboxes } }
 
@@ -235,8 +236,10 @@ chart.heading = 'Memory';                             // the line above: heading
 A tool in the tile window's strip, **Runtime** (glyph `gauge`), above Logs;
 it opens an editor tab (`runtime`, like `deploy`: one a window, not saved in
 the pref's tabs) drawn by `<bx-tile-runtime tile=…>` (`web/bx-tile-runtime.js`
-and siblings; lazily loaded). Shown to whoever may see it (the GET's 403
-hides the tool). Top to bottom, dense, no cards-in-cards:
+and siblings; lazily loaded). The tool is in every tile window's strip (the
+window doesn't know the person's level on the tile); whoever may not see a
+tile's Runtime gets one line saying so in the tab. Top to bottom, dense, no
+cards-in-cards:
 
 1. **A bar**: the range (`1h`, `24h`, `30d`), the tile's state now (running
    since, restarts, last request), the requests unit (`per second`, `per
@@ -275,3 +278,26 @@ Retry. No '·' anywhere.
 Shared files (`plans/DECISIONS.md`, `docs/changelog.md`,
 `internal/server/openapi*.go`, the route-class tables, the apicheck goldens):
 each worker adds its own lines only; the merge keeps all.
+
+## As built (2026-12-20)
+
+- **CPU is in cores** on every Runtime route (the history's series, a
+  sandbox's usage and limit, a process's cpu); `GET /sandboxes` keeps its
+  percent.
+- **A VM's guest processes are not listed.** The guest agent is delivered by
+  xbind (no base image is needed for a new message), but xbind has no
+  channel to a backend's or a terminal's guest: the shim owns it. The row
+  lists the VM's host processes and says so (`procsNote`); a kill there is
+  refused with the stop offered. Open.
+- **`terminal` is never a start's cause**: nothing starts a backend when a
+  terminal opens.
+- **A blue/green swap is one `start` mark** (the replaced generation gets no
+  stop mark, or every save would be two marks).
+- **Request bytes** are the declared lengths only; a streamed body is not
+  counted. **Egress rows** carry connections, denied and bytes, not requests.
+- **A tile sandbox is nobody's "mine"**: a non-admin sees it only counted.
+- **Kill** takes the host's pid (the listing's `hostPid`, its `pid` where it
+  gave none); a sandbox's first process (`first`) is the sandbox's stop;
+  Kill is offered once End was sent, or at once with Shift or Alt.
+- **Spans xbind was observing** are kept with the edge table; a run in which
+  nothing changed writes nothing, so its span reads as not observed.

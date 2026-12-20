@@ -89,7 +89,7 @@ func (st *State) procSources(tile string) tileprocs.Sources {
 		Usage: func(e sbx.Entry) tileprocs.Usage {
 			var u tileprocs.Usage
 			if s := statsOf(e, bySandbox, byTile, split, byGen); s != nil {
-				cpu, mem, pids := s.CPU, s.Mem, s.Pids
+				cpu, mem, pids := s.CPU/100, s.Mem, s.Pids // the sampler's percent of one core → cores, as the history has it
 				u.CPU, u.Mem, u.Pids = &cpu, &mem, &pids
 			}
 			if pt, ok := ioPoint(e, bySandbox, byTile, split); ok && e.Mode == sbx.Host { // only there are every process's counters readable

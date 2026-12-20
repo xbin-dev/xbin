@@ -666,8 +666,8 @@ GET    /tiles/runtime/procs?tile=<path>
                                    mode, parent?, started, status, usage:
                                    {cpu, mem, pids, ioRead?, ioWrite?},
                                    limit: {mem?, cpu?, pids?}, procs: [{pid,
-                                   hostPid?, ppid, start, name, cmd?, state,
-                                   cpu, rss, threads, fds, uptime}],
+                                   hostPid?, ppid, start, first?, name, cmd?,
+                                   state, cpu, rss, threads, fds, uptime}],
                                    procsNote?}], others: {sandboxes}}
 POST   /tiles/runtime/kill         a workspace admin in their own session.
                                    {tile, sandbox, pid, start, signal: TERM |
@@ -683,12 +683,12 @@ POST   /tiles/runtime/backend      a workspace admin in their own session.
 **The listing.** Every sandbox the registry has for the tile: each
 deployment's and each person's partition's backend generations, terminals,
 agent sessions and tile sandboxes, oldest first. A sandbox's `usage` is the
-2 s sampler's latest point, as `GET /sandboxes` gives it — `cpu` in percent
-of one core (100 is one core), `mem` bytes, `pids` — and `null` before its
-first sample; `ioRead`/`ioWrite` (bytes a second) only for a sandbox
+2 s sampler's latest point — `cpu` in cores (1.0 is one core, as the
+tile's history has it; `GET /sandboxes` says the same in percent), `mem`
+bytes, `pids` — and `null` before its first sample; `ioRead`/`ioWrite` (bytes a second) only for a sandbox
 without isolation, where xbind can read every process's counters. `limit`
-is its cgroup leaf's caps (memory bytes, CPU in percent of one core,
-processes), each absent where nothing caps it. `started` and `at` are unix
+is its cgroup leaf's caps (memory bytes, CPU in cores, processes), each
+absent where nothing caps it. `started` and `at` are unix
 seconds. `status` is `running`, `draining` (an older generation of a
 backend finishing its requests), or an agent session's own status.
 
@@ -699,8 +699,9 @@ it was cut). `pid` is as the sandbox sees it, `hostPid` the host's where
 that differs; `ppid` is the parent's in the same numbering, 0 for a parent
 outside the sandbox. `start` is the process's start time from
 `/proc/<pid>/stat` (clock ticks after boot) and `uptime` its age in
-seconds. `cpu` is percent of one core since the caller's previous listing
-of the tile — kept 30 s — and `null` on a first listing; `rss` bytes;
+seconds. `first: true` marks the sandbox's first process: ending it is
+the sandbox's stop (below). `cpu` is in cores since the caller's previous
+listing of the tile — kept 30 s — and `null` on a first listing; `rss` bytes;
 `fds` the open descriptors, `null` where xbind can't count them (on Linux
 6.2 and later it can for every process). What xbind can't read of a
 process is `null`, never guessed: xbind reads `/proc` and the cgroup files
