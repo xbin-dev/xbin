@@ -163,6 +163,11 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             // asks again every half second while it stays so (the host
             // ignores a request while one runs; a short page asks for the next)
             .task(id: Near(top: loadTop, bottom: loadBottom)) {
+                // …once it has held for a moment: while a long first page lays out against the bottom anchor, the
+                // lazy stack's estimates read the content as short and the top as near for a frame or two; a page
+                // asked for then landed above mid-layout and left the list blank at its bottom (a phone, a first
+                // page of ~470 rows with more above, 2026-12-20). A list that really is short still asks.
+                try? await Task.sleep(for: .milliseconds(400))
                 while !Task.isCancelled, loadTop || loadBottom {
                     if loadTop { more?() }
                     if loadBottom { newerRows?() }
