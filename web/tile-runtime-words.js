@@ -52,7 +52,6 @@ export function causeWords(m, nameOf) {
     if (c === 'request') return `woke by a request from ${whoWords(by, nameOf)}`;
     if (c === 'cron') return 'woke by cron';
     if (c === 'bus') return 'woke by a bus message';
-    if (c === 'terminal') return 'woke by a terminal';
     return c ? `woke: ${c}` : 'woke';
   }
   if (kind === 'stop') {
@@ -71,7 +70,6 @@ export function causeWords(m, nameOf) {
   if (c === 'deploy') return 'restarted by a deploy';
   if (c === 'reload') return 'restarted by a reload';
   if (c === 'retry') return 'restarted after it stopped';
-  if (c === 'terminal') return 'started from a terminal';
   if (c === 'manual') return by ? `started by ${by}` : 'started by hand';
   return c ? `started: ${c}` : 'started';
 }
@@ -183,6 +181,16 @@ export function endAsk(p) { return `End ${procName(p)} (pid ${p.pid})? It gets T
 export function killAsk(p) { return `Kill ${procName(p)} (pid ${p.pid})? It gets KILL and stops at once, saving nothing.`; }
 export function restartAsk(sb) { return `Restart ${backendOf(sb)}? It stops, then starts again; requests wait for it meanwhile.`; }
 export function stopAsk(sb) { return `Stop ${backendOf(sb)}? It stays stopped until a request, cron or a deploy starts it again.`; }
+// stopInsteadAsk(sb) → a refused kill's offer (a sandbox without a cgroup
+// of its own, a VM): the sandbox's own stop, its first process named
+export function stopInsteadAsk(sb) {
+  const name = sandboxName(sb);
+  if (sb?.kind === 'backend') return `Stop ${backendOf(sb)} instead? It stays stopped until a request, cron or a deploy starts it again.`;
+  if (sb?.kind === 'terminal') return `End ${name} instead? The terminal's session ends, and every process in it.`;
+  if (sb?.kind === 'agent') return `End ${name} instead? The agent session ends, and every process in it.`;
+  return `Stop ${name} instead? The sandbox stops, and every process in it.`;
+}
+export const stopInsteadButton = (sb) => (sb?.kind === 'terminal' || sb?.kind === 'agent' ? 'End it' : 'Stop it');
 const backendOf = (sb) => (sb?.deployment ? `the ${sb.deployment} backend` : sb?.partition ? `the backend of ${sb.partition}` : 'the backend');
 export const ACT = {
   end: { button: 'End', title: 'End: send it TERM (Shift: Kill, KILL)', sent: 'TERM sent' },

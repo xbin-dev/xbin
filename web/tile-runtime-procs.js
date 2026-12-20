@@ -5,14 +5,16 @@
 // one it is for (no modal), then posted. `el` is the <bx-tile-runtime>;
 // this reads and sets its state: el._procs (the part), el._folded (the
 // sandboxes folded, by id), el._ask (the open question: {key, act, sb, p},
-// with `err` once the answer refused it, `busy` while it goes) and
+// with `err` once the answer refused it — and `offer`, the stop a refusal
+// offers in its place (a sandbox without a cgroup of its own, a VM), asked
+// in the same row — `busy` while it goes) and
 // el._sent (the processes that got a TERM from here, by key).
 // Without `canKill` no action is drawn at all.
 import { html, nothing } from '/vendor/lit-all.min.js';
-import { tree, procKey, uptimeOf, memShare, killBody, backendBody, num } from './tile-runtime-model.js';
+import { tree, procKey, uptimeOf, memShare, killBody, backendBody, stopBody, canRestart, num } from './tile-runtime-model.js';
 import {
   KIND, sandboxName, sandboxFacts, othersWords, OTHERS_TITLE, procName, STATE_WORDS, cores, bytes, span, dash,
-  endAsk, killAsk, restartAsk, stopAsk, ACT, FIRST_TITLE, actFail, EMPTY,
+  endAsk, killAsk, restartAsk, stopAsk, stopInsteadAsk, stopInsteadButton, ACT, FIRST_TITLE, actFail, EMPTY,
 } from './tile-runtime-words.js';
 
 const COLS = 8; // name, pid, cores, memory, threads, fds, uptime, actions
@@ -38,20 +40,28 @@ function cancel(el) {
 
 // go(el) — the answer: post it; a refusal stays in the row with the
 // server's words; anything else closes the question and reads the list again
-async function go(el) {
+async function go(el, instead = false) {
   const a = el._ask;
   if (!a || a.busy) return;
-  a.busy = true; a.err = '';
+  const offer = instead ? a.offer : null;
+  a.busy = true; a.err = ''; a.offer = null;
   el.requestUpdate();
   const tile = el.tile;
-  const [path, body] = a.p
-    ? ['tiles/runtime/kill', killBody(tile, a.sb, a.p, a.act === 'kill' ? 'KILL' : 'TERM')]
-    : ['tiles/runtime/backend', backendBody(tile, a.sb, a.act)];
+  const [path, body] = offer ? ['tiles/runtime/kill', stopBody(tile, offer)]
+    : a.p ? ['tiles/runtime/kill', killBody(tile, a.sb, a.p, a.act === 'kill' ? 'KILL' : 'TERM')]
+      : ['tiles/runtime/backend', backendBody(tile, a.sb, a.act)];
   const r = await el._post(path, body);
   if (el._ask !== a) return; // closed meanwhile
   a.busy = false;
-  if (!r.ok) { a.err = actFail(r.err); el.requestUpdate(); return; }
-  if (a.p) el._sent.set(a.key, a.act);
+  if (!r.ok) {
+    a.err = actFail(r.err);
+    a.offer = !offer && r.stop && r.stop.sandbox ? r.stop : null;
+    el.requestUpdate();
+    el.updateComplete.then(() => el.renderRoot.querySelector('tr.ask button.go, tr.ask button.close')?.focus());
+    return;
+  }
+  // a signal sent marks the row; a stop (the sandbox's own) ends the sandbox
+  if (a.p && !offer && r.data?.action !== 'stop') el._sent.set(a.key, a.act);
   el._ask = null;
   el.requestUpdate();
   el._load('procs');
@@ -62,7 +72,11 @@ function askRow(el, a) {
   const label = ACT[a.act].button;
   const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); cancel(el); } };
   return html`<tr class="ask bx-needs-you" data-ask=${a.key} @keydown=${key}><td colspan=${COLS}><div class="askw" role="group" aria-label=${words}>
-    ${a.err ? html`<span class="bad" role="alert"><bx-icon name="error"></bx-icon> ${a.err}</span>
+    ${a.err && a.offer ? html`<span class="bad" role="alert"><bx-icon name="error"></bx-icon> ${a.err}</span>
+        <span>${stopInsteadAsk(a.sb)}</span>
+        <button class="go instead" ?disabled=${!!a.busy} @click=${() => go(el, true)}>${stopInsteadButton(a.sb)}</button>
+        <button class="cancel" ?disabled=${!!a.busy} @click=${() => cancel(el)}>Cancel</button>`
+      : a.err ? html`<span class="bad" role="alert"><bx-icon name="error"></bx-icon> ${a.err}</span>
         <button class="close" @click=${() => cancel(el)}>Close</button>`
       : html`<span>${words}</span>
         <button class="go" ?disabled=${!!a.busy} @click=${() => go(el)}>${label}</button>
@@ -85,15 +99,17 @@ function sandboxRow(el, node, at, can) {
   const key = `sb:${sb.id}`;
   // a narrow tab shows their glyphs alone (tile-runtime-css.js)
   const acts = can && sb.kind === 'backend' ? html`
-      <button class="act" aria-label=${ACT.restart.button} title=${ACT.restart.title} @click=${(e) => ask(el, key, 'restart', sb, null, e)}><bx-icon name="refresh"></bx-icon><span class="al">${ACT.restart.button}</span></button>
+      ${canRestart(sb) ? html`<button class="act" aria-label=${ACT.restart.button} title=${ACT.restart.title} @click=${(e) => ask(el, key, 'restart', sb, null, e)}><bx-icon name="refresh"></bx-icon><span class="al">${ACT.restart.button}</span></button>` : nothing}
       <button class="act danger" aria-label=${ACT.stop.button} title=${ACT.stop.title} @click=${(e) => ask(el, key, 'stop', sb, null, e)}><bx-icon name="live"></bx-icon><span class="al">${ACT.stop.button}</span></button>` : nothing;
-  return html`<tr class="sb" data-sb=${sb.id} data-key=${key}>
-    <td class="nm l" title=${`${k.word}: ${name}`}><div class="nmw" style=${`--d:${depth}`}>
-      ${rows.length || sb.procsNote ? html`<button class="fold" aria-expanded=${folded ? 'false' : 'true'} aria-label=${`${folded ? 'show' : 'hide'} the processes of ${name}`}
+  const head = html`${rows.length || sb.procsNote ? html`<button class="fold" aria-expanded=${folded ? 'false' : 'true'} aria-label=${`${folded ? 'show' : 'hide'} the processes of ${name}`}
           @click=${() => { if (folded) el._folded.delete(sb.id); else el._folded.add(sb.id); el.requestUpdate(); }}><bx-icon name=${folded ? 'caret-right' : 'caret-down'}></bx-icon></button>`
         : html`<span class="lead"></span>`}
-      <bx-icon name=${k.icon} label=${k.word}></bx-icon><span class="nt">${name}</span>${facts(sandboxFacts(sb))}
-    </div></td>
+      <bx-icon name=${k.icon} label=${k.word}></bx-icon><span class="nt">${name}</span>${facts(sandboxFacts(sb))}`;
+  // a narrow tab gives the name its own line, the whole width (tr.sbh), and
+  // the numbers and acts the line under it; a wide one has them on one line
+  return html`<tr class="sbh" data-sb=${sb.id}><td class="l" colspan=${COLS} title=${`${k.word}: ${name}`}><div class="nmw" style=${`--d:${depth}`}>${head}</div></td></tr>
+  <tr class="sb" data-sb=${sb.id} data-key=${key}>
+    <td class="nm l" title=${`${k.word}: ${name}`}><div class="nmw" style=${`--d:${depth}`}>${head}</div></td>
     <td></td>
     <td title="CPU, in cores (1 is one core)">${cores(num(sb.usage?.cpu))}</td>
     <td>${memCell(num(sb.usage?.mem), share, memTitle)}</td>

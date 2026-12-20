@@ -120,9 +120,10 @@ export function sumOf(hist, k) {
 // tree(procs) → the sandboxes in tree order — a sandbox whose `parent` is
 // listed goes under it — each {sb, depth, rows, first}, rows its processes
 // in tree order by ppid, each {p, depth}; a process whose parent isn't
-// listed is a root. `first` is the sandbox's first process (the one root,
-// when there is exactly one): it isn't ended from here — that is the
-// sandbox's stop (plans/tile-runtime.md §Processes, step 4).
+// listed is a root. `first` is the sandbox's first process — the one the
+// listing marks `first: true`, else (a listing without the mark) the one
+// root when there is exactly one: it isn't ended from here — that is the
+// sandbox's stop (docs/protocol/runtime.md §Ending a process).
 export function tree(procs) {
   const sbs = (Array.isArray(procs?.sandboxes) ? procs.sandboxes : []).filter((x) => x && x.id != null);
   const ids = new Set(sbs.map((x) => x.id));
@@ -148,7 +149,7 @@ export function tree(procs) {
 }
 
 // procTree(list) → {rows: [{p, depth}], first}: the processes by parentage,
-// siblings by pid; a process seen twice is drawn once.
+// siblings by pid; a process seen twice is drawn once; first as tree()'s.
 export function procTree(list) {
   const ps = (Array.isArray(list) ? list : []).filter((p) => p && finite(p.pid));
   const pids = new Set(ps.map((p) => p.pid));
@@ -171,7 +172,9 @@ export function procTree(list) {
   };
   for (const p of roots) walk(p, 0);
   for (const p of ps) walk(p, 0);
-  return { rows, first: roots.length === 1 ? roots[0].pid : null };
+  const marked = ps.find((p) => p.first === true);
+  const first = marked ? marked.pid : roots.length === 1 ? roots[0].pid : null;
+  return { rows, first };
 }
 
 // procKey(sb, p) → a process's identity across refreshes: its sandbox, its
@@ -187,8 +190,14 @@ export function memShare(sb) {
   return m !== null && l !== null && l > 0 ? Math.min(1, m / l) : null;
 }
 
-// killBody / backendBody — exactly what the routes take
-export const killBody = (tile, sb, p, signal) => ({ tile, sandbox: sb.id, pid: p.pid, start: p.start, signal });
+// killBody / backendBody — exactly what the routes take: a kill names the
+// host's pid (the listing's hostPid, its pid where it gave none) and the
+// listing's start; stopBody is the request a refusal offers instead
+// ({sandbox, pid, start}: the sandbox's first process, which stops it)
+export const killBody = (tile, sb, p, signal) => ({ tile, sandbox: sb.id, pid: finite(p.hostPid) ? p.hostPid : p.pid, start: p.start, signal });
+export const stopBody = (tile, offer) => ({ tile, sandbox: offer.sandbox, pid: offer.pid, start: offer.start, signal: 'TERM' });
+// canRestart(sb) — a person's partition of a backend takes stop only
+export const canRestart = (sb) => sb?.kind === 'backend' && !sb.partition;
 export function backendBody(tile, sb, action) {
   const b = { tile };
   if (sb.deployment) b.deployment = sb.deployment;

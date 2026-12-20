@@ -58,8 +58,13 @@ async function fetcher(url, init = {}) {
       return failed('hist') || json(200, FX['hist-' + call.q.range]);
     case '/api/xbin/tiles/runtime/peers': return failed('peers') || json(200, FX['peers-' + call.q.range]);
     case '/api/xbin/tiles/runtime/procs': return failed('procs') || json(200, FX['procs-' + S.procs]);
-    case '/api/xbin/tiles/runtime/kill': return S.kill ? json(S.kill.status, { error: S.kill.error }) : json(200, { ok: true });
-    case '/api/xbin/tiles/runtime/backend': return json(200, { ok: true });
+    case '/api/xbin/tiles/runtime/kill': { // a refusal by pid (or '*'): {error, refusal, docs, stop?}; else done — a sandbox's first process is its stop
+      const k = S.kill && (S.kill[call.body.pid] || S.kill['*']);
+      if (k) return json(k.status, { error: k.error, refusal: k.refusal || 'moved', docs: '/docs/protocol/runtime.md#a-tiles-runtime', ...(k.stop ? { stop: k.stop } : {}) });
+      const stop = (S.stops || []).includes(call.body.pid);
+      return json(200, { action: stop ? 'stop' : 'signal', tile: call.body.tile, sandbox: call.body.sandbox, pid: call.body.pid, name: 'x', ...(stop ? {} : { signal: call.body.signal }) });
+    }
+    case '/api/xbin/tiles/runtime/backend': return json(200, { tile: call.body.tile, deployment: call.body.deployment || 'main', action: call.body.action, ...(call.body.action === 'restart' ? { gen: 4 } : { stopped: true }) });
     case '/api/xbin/limits': return json(200, FX.limits);
   }
   return json(404, { error: 'no such route' });
@@ -168,9 +173,9 @@ test('the five parts, drawn from the fixtures, top to bottom', { skip }, async (
       ['dur', 'Duration', 'runtime:apps/shop', 'avg'], ['io', 'I/O', 'runtime:apps/shop', 'read,write'], ['net', 'Network', 'runtime:apps/shop', 'sent,received'], ['procs', 'Processes', 'runtime:apps/shop', 'max']]);
     assert.deepEqual(st.bands, ['active']);
     assert.deepEqual(st.marks, [['stop', 'stopped for a deploy'], ['start', 'restarted by a deploy'], ['wake', 'woke by a request from CRM']], 'the peers\' name for apps/crm');
-    assert.deepEqual(st.sandboxes, ['backend', 'backend', 'shell', 'Fix the cart total', "another person's terminal", "another person's agent session", 'build-cache']);
+    assert.deepEqual(st.sandboxes, ['backend', 'backend', 'backend', 'shell', 'Fix the cart total', "another person's terminal", "another person's agent session", 'build-cache']);
     assert.equal(st.procs, FX['procs-admin'].sandboxes.reduce((n, s) => n + s.procs.length, 0));
-    assert.match(st.note, /^A VM's processes are its own kernel's/);
+    assert.equal(st.note, 'its processes run inside a VM and are not listed', "the server's note, as given");
     assert.deepEqual(st.heads, ['Name', 'PID', 'Cores', 'Memory', 'Threads', 'FDs', 'Uptime', 'Actions']);
     assert.deepEqual(st.lists, [
       ['Calls this tile', ['People', 'CRM', 'Agents', 'Mail', "a tile you can't see", 'Cron', 'Bus', 'Reports', 'xbind']],
@@ -301,20 +306,20 @@ test('an admin\'s End asks in place, posts exactly, then offers Kill; a refused 
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.calls.some((c) => c.path === '/api/xbin/tiles/runtime/kill'));
     const posted = await page.evaluate(() => window.calls.filter((c) => c.path === '/api/xbin/tiles/runtime/kill').map((c) => [c.method, c.body]));
-    assert.deepEqual(posted, [['POST', { tile: 'apps/shop', sandbox: 'sb-b1', pid: 2, start: node.start, signal: 'TERM' }]]);
+    assert.deepEqual(posted, [['POST', { tile: 'apps/shop', sandbox: 'sb-b1', pid: node.hostPid, start: node.start, signal: 'TERM' }]], "the host's pid, the listing's start");
     await page.waitForFunction((s) => window.rt.shadowRoot.querySelector(s)?.querySelector('.sent'), row(2));
     const after = await R(page, (r, s) => ({ sent: r.querySelector(s).querySelector('.sent').textContent.trim(), acts: [...r.querySelector(s).querySelectorAll('.act')].map((b) => b.textContent.trim()), ask: !!r.querySelector('tr.ask') }), row(2));
     assert.deepEqual(after, { sent: 'TERM sent', acts: ['Kill'], ask: false });
     assert.ok(await page.evaluate(() => { const i = window.calls.findIndex((c) => c.path === '/api/xbin/tiles/runtime/kill'); return window.calls.slice(i + 1).some((c) => c.path === '/api/xbin/tiles/runtime/procs'); }), 'the list read again after');
     // Kill, refused: the server's words in the row
-    await page.evaluate(() => { window.S.kill = { status: 409, error: 'pid 2 is no longer in this sandbox' }; });
+    await page.evaluate(() => { window.S.kill = { '*': { status: 409, refusal: 'moved', error: 'that process is not in this sandbox any more' } }; });
     await page.evaluate((s) => window.rt.shadowRoot.querySelector(s).querySelector('.act').click(), row(2));
     await page.waitForFunction(() => window.rt.shadowRoot.querySelector('tr.ask button.go'));
     assert.equal(await R(page, (r) => r.querySelector('tr.ask .askw > span').textContent), 'Kill node (pid 2)? It gets KILL and stops at once, saving nothing.');
     await page.evaluate(() => window.rt.shadowRoot.querySelector('tr.ask button.go').click());
     await page.waitForFunction(() => window.rt.shadowRoot.querySelector('tr.ask [role="alert"]'));
     const refused = await R(page, (r) => ({ words: r.querySelector('tr.ask [role="alert"]').textContent.trim(), at: r.querySelector('tr.ask').previousElementSibling.dataset.pid }));
-    assert.deepEqual(refused, { words: 'Not done: pid 2 is no longer in this sandbox.', at: '2' });
+    assert.deepEqual(refused, { words: 'Not done: that process is not in this sandbox any more.', at: '2' });
     const kills = await page.evaluate(() => window.calls.filter((c) => c.path === '/api/xbin/tiles/runtime/kill').map((c) => c.body.signal));
     assert.deepEqual(kills, ['TERM', 'KILL']);
     await shotEl(page, 'section.procs', 'runtime-tree-refused-dark');
@@ -326,6 +331,24 @@ test('an admin\'s End asks in place, posts exactly, then offers Kill; a refused 
     assert.match(await R(page, (r) => r.querySelector('tr.ask .askw > span').textContent), /^Kill node \(pid 9\)\? It gets KILL/);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !window.rt.shadowRoot.querySelector('tr.ask'));
+    // a sandbox without a cgroup of its own: the refusal's words, and the stop it offers, asked in place
+    const npm = FX['procs-admin'].sandboxes.find((x) => x.id === 'sb-t1').procs.find((x) => x.name === 'npm');
+    const offer = { sandbox: 'sb-t1', pid: 40007, start: 881213 };
+    await page.evaluate((a) => { window.S.kill = { [a.pid]: { status: 409, refusal: 'no-leaf', error: "this sandbox has no cgroup of its own, so xbind can't be sure a process is its: end the sandbox instead (its first process)", stop: a.offer } }; window.S.stops = [a.offer.pid]; }, { pid: npm.hostPid, offer });
+    await page.evaluate(() => window.rt.shadowRoot.querySelector('tr.pr[data-key^="sb-t1:31:"] .act').click());
+    await page.waitForFunction(() => window.rt.shadowRoot.querySelector('tr.ask button.go'));
+    await page.evaluate(() => window.rt.shadowRoot.querySelector('tr.ask button.go').click());
+    await page.waitForFunction(() => window.rt.shadowRoot.querySelector('tr.ask button.go.instead'));
+    const off = await R(page, (r) => { const a = r.querySelector('tr.ask'); return { at: a.previousElementSibling.dataset.pid, words: [...a.querySelectorAll('.askw > span')].map((x) => x.textContent.trim()), buttons: [...a.querySelectorAll('button')].map((b) => b.textContent.trim()), focus: r.activeElement?.textContent.trim() }; });
+    assert.deepEqual(off, { at: '31', words: ["Not done: this sandbox has no cgroup of its own, so xbind can't be sure a process is its: end the sandbox instead (its first process).", "End shell instead? The terminal's session ends, and every process in it."], buttons: ['End it', 'Cancel'], focus: 'End it' });
+    await shotEl(page, 'section.procs', 'runtime-tree-offer-dark');
+    await page.evaluate(() => window.rt.shadowRoot.querySelector('tr.ask button.go.instead').click());
+    await page.waitForFunction(() => !window.rt.shadowRoot.querySelector('tr.ask'));
+    const ends = await page.evaluate(() => window.calls.filter((c) => c.path === '/api/xbin/tiles/runtime/kill').slice(-2).map((c) => c.body));
+    assert.deepEqual(ends, [{ tile: 'apps/shop', sandbox: 'sb-t1', pid: npm.hostPid, start: npm.start, signal: 'TERM' }, { tile: 'apps/shop', ...offer, signal: 'TERM' }], 'the End, then the stop it offered');
+    assert.equal(await R(page, (r) => r.querySelector('tr.pr[data-key^="sb-t1:31:"] .sent')), null, 'a stop marks no process as signalled');
+    // a person's partition of the backend takes stop only
+    assert.deepEqual(await R(page, (r) => [...r.querySelector('tr.sb[data-sb="sb-b3"]').querySelectorAll('.act')].map((b) => b.textContent.trim())), ['Stop']);
     // a backend: Restart, asked, posted with its deployment
     await page.evaluate(() => [...window.rt.shadowRoot.querySelector('tr.sb[data-sb="sb-b2"]').querySelectorAll('.act')].find((b) => b.textContent.trim() === 'Restart').click());
     await page.waitForFunction(() => window.rt.shadowRoot.querySelector('tr.ask'));

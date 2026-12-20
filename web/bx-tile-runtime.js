@@ -157,10 +157,12 @@ class BxTileRuntime extends LitElement {
   async _post(path, body) {
     try {
       const r = await this._fetch(`/api/xbin/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      if (r.ok) return { ok: true };
-      let said = '';
-      try { said = (await r.json())?.error || ''; } catch { /* not JSON */ }
-      return { ok: false, err: { status: r.status, said } };
+      let data = null;
+      try { data = await r.json(); } catch { /* not JSON */ }
+      if (r.ok) return { ok: true, data };
+      // a refusal: {error, refusal, docs, stop?} — its words, and the stop it offers instead
+      const stop = data?.stop && typeof data.stop === 'object' ? data.stop : null;
+      return { ok: false, err: { status: r.status, said: data?.error || '', refusal: data?.refusal || '' }, stop };
     } catch (e) {
       return { ok: false, err: { message: e?.message || 'no answer' } };
     }

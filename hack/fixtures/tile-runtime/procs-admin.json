@@ -14,9 +14,7 @@
    "usage": {
     "cpu": 0.62,
     "mem": 244318208,
-    "pids": 7,
-    "ioRead": 18000,
-    "ioWrite": 61000
+    "pids": 7
    },
    "limit": {
     "mem": 536870912,
@@ -29,6 +27,7 @@
      "hostPid": 40007,
      "ppid": 0,
      "start": 881213,
+     "first": true,
      "name": "xbin-init",
      "cmd": "/xbin/init",
      "state": "S",
@@ -135,6 +134,7 @@
      "hostPid": 40007,
      "ppid": 0,
      "start": 881213,
+     "first": true,
      "name": "xbin-init",
      "cmd": "/xbin/init",
      "state": "S",
@@ -157,6 +157,55 @@
      "threads": 7,
      "fds": 20,
      "uptime": 1258
+    }
+   ]
+  },
+  {
+   "id": "sb-b3",
+   "kind": "backend",
+   "partition": "user:carol",
+   "owner": "carol",
+   "mine": false,
+   "mode": "namespace",
+   "started": 1797784200,
+   "status": "running",
+   "usage": {
+    "cpu": 0.01,
+    "mem": 92274688,
+    "pids": 2
+   },
+   "limit": {
+    "mem": 536870912,
+    "cpu": 2,
+    "pids": 256
+   },
+   "procs": [
+    {
+     "pid": 1,
+     "hostPid": 40007,
+     "ppid": 0,
+     "start": 881213,
+     "first": true,
+     "name": "xbin-init",
+     "state": "S",
+     "cpu": 0,
+     "rss": 1153434,
+     "threads": 1,
+     "fds": 6,
+     "uptime": 5400
+    },
+    {
+     "pid": 2,
+     "hostPid": 40014,
+     "ppid": 1,
+     "start": 881226,
+     "name": "node",
+     "state": "S",
+     "cpu": 0.01,
+     "rss": 90177536,
+     "threads": 8,
+     "fds": 23,
+     "uptime": 5398
     }
    ]
   },
@@ -184,13 +233,14 @@
      "hostPid": 40007,
      "ppid": 0,
      "start": 881213,
+     "first": true,
      "name": "bash",
      "cmd": "-bash",
      "state": "S",
      "cpu": 0,
      "rss": 4194304,
-     "threads": 1,
-     "fds": 32,
+     "threads": 3,
+     "fds": 36,
      "uptime": 2400
     },
     {
@@ -201,10 +251,10 @@
      "name": "npm",
      "cmd": "npm run watch -- --poll",
      "state": "S",
-     "cpu": 0.136,
+     "cpu": 0.199,
      "rss": 54525952,
-     "threads": 8,
-     "fds": 23,
+     "threads": 1,
+     "fds": 11,
      "uptime": 900
     },
     {
@@ -215,10 +265,10 @@
      "name": "node",
      "cmd": "node node_modules/.bin/esbuild --watch=forever src/index.js --outdir=dist --sourcemap",
      "state": "S",
-     "cpu": 0.034,
+     "cpu": 0.131,
      "rss": 37748736,
-     "threads": 3,
-     "fds": 36,
+     "threads": 7,
+     "fds": 37,
      "uptime": 899
     },
     {
@@ -231,8 +281,8 @@
      "state": "S",
      "cpu": 0,
      "rss": 1258291,
-     "threads": 1,
-     "fds": 11,
+     "threads": 3,
+     "fds": 31,
      "uptime": 300
     }
    ]
@@ -256,8 +306,23 @@
     "mem": 4294967296,
     "cpu": 4
    },
-   "procs": [],
-   "procsNote": "A VM's processes are its own kernel's: xbind can't list them without the guest agent of a newer base image."
+   "procs": [
+    {
+     "pid": 52311,
+     "ppid": 0,
+     "start": 881213,
+     "first": true,
+     "name": "firecracker",
+     "cmd": "/xbin/vm/firecracker --api-sock /run/xbin/vm/sb-a1.sock --config-file /run/xbin/vm/sb-a1.json",
+     "state": "S",
+     "cpu": 0.4,
+     "rss": 1181116006,
+     "threads": 5,
+     "fds": 41,
+     "uptime": 700
+    }
+   ],
+   "procsNote": "its processes run inside a VM and are not listed"
   },
   {
    "id": "sb-t2",
@@ -282,12 +347,13 @@
      "hostPid": 40007,
      "ppid": 0,
      "start": 881213,
+     "first": true,
      "name": "bash",
      "state": "S",
      "cpu": 0,
      "rss": 4194304,
-     "threads": 7,
-     "fds": 37,
+     "threads": 4,
+     "fds": 6,
      "uptime": 173400
     },
     {
@@ -299,8 +365,8 @@
      "state": "S",
      "cpu": 0,
      "rss": 14680064,
-     "threads": 3,
-     "fds": 31,
+     "threads": 5,
+     "fds": 9,
      "uptime": 7300
     },
     {
@@ -312,8 +378,8 @@
      "state": "S",
      "cpu": null,
      "rss": 9437184,
-     "threads": 7,
-     "fds": 31,
+     "threads": 2,
+     "fds": 15,
      "uptime": 3000
     }
    ]
@@ -341,12 +407,13 @@
      "hostPid": 40007,
      "ppid": 0,
      "start": 881213,
+     "first": true,
      "name": "xbin-init",
      "state": "S",
      "cpu": 0,
      "rss": 1153434,
-     "threads": 4,
-     "fds": 6,
+     "threads": 6,
+     "fds": 21,
      "uptime": 17997
     },
     {
@@ -359,7 +426,7 @@
      "cpu": 0.2,
      "rss": 293601280,
      "threads": 18,
-     "fds": 9,
+     "fds": 33,
      "uptime": 17991
     },
     {
@@ -371,7 +438,7 @@
      "state": "D",
      "cpu": 0.01,
      "rss": 6291456,
-     "threads": 2,
+     "threads": 5,
      "fds": 15,
      "uptime": 17979
     }
@@ -389,7 +456,9 @@
    "usage": {
     "cpu": 0,
     "mem": 8388608,
-    "pids": 1
+    "pids": 1,
+    "ioRead": 0,
+    "ioWrite": 512
    },
    "limit": {},
    "procs": [
@@ -398,6 +467,7 @@
      "hostPid": 40007,
      "ppid": 0,
      "start": 881213,
+     "first": true,
      "name": "sleep",
      "state": "S",
      "cpu": 0,

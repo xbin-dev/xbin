@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   RANGES, UNITS, HIST_MS, PROCS_MS, PEERS_MS, avgPerSecond, unitFor, activeBand, marksOf, durAvg, okOf, chartsOf, sumOf,
-  tree, procTree, procKey, uptimeOf, memShare, killBody, backendBody, weightOf, peerBars,
+  tree, procTree, procKey, uptimeOf, memShare, killBody, backendBody, stopBody, canRestart, weightOf, peerBars,
 } from '../web/tile-runtime-model.js';
 
 const fx = (name) => JSON.parse(readFileSync(new URL(`./fixtures/tile-runtime/${name}.json`, import.meta.url), 'utf8'));
@@ -122,12 +122,17 @@ test('a missing series: its chart keeps the others; a chart with none is left ou
 
 test('the tree: sandboxes under their parent, processes by parentage, the first process', () => {
   const t = tree(ADMIN);
-  assert.deepEqual(t.map((n) => [n.sb.id, n.depth]), [['sb-b1', 0], ['sb-b2', 0], ['sb-t1', 0], ['sb-a1', 1], ['sb-t2', 0], ['sb-a2', 0], ['sb-x1', 0]]);
+  assert.deepEqual(t.map((n) => [n.sb.id, n.depth]), [['sb-b1', 0], ['sb-b2', 0], ['sb-b3', 0], ['sb-t1', 0], ['sb-a1', 1], ['sb-t2', 0], ['sb-a2', 0], ['sb-x1', 0]]);
   const b1 = t[0];
   assert.deepEqual(b1.rows.map((r) => [r.p.pid, r.depth]), [[1, 0], [2, 1], [9, 2], [12, 2], [13, 3], [15, 1]]);
   assert.equal(b1.first, 1);
-  assert.deepEqual(t[3].rows, [], 'a VM: no processes');
-  assert.equal(t[3].first, null);
+  assert.deepEqual(t[4].rows.map((r) => [r.p.pid, r.p.name]), [[52311, 'firecracker']], 'a VM: the host\'s side of it, the VM itself');
+  assert.equal(t[4].first, 52311, 'marked first: true');
+  // the mark wins over the shape: a first process that isn't the tree's one root
+  const q = (pid, ppid, first) => ({ pid, ppid, start: pid, ...(first ? { first: true } : {}) });
+  assert.equal(procTree([q(1, 0), q(5, 1, true), q(6, 5)]).first, 5);
+  assert.equal(procTree([q(1, 0), q(2, 1)]).first, 1, 'no mark (an older listing): the one root');
+  assert.equal(procTree([q(3, 0), q(4, 0)]).first, null, 'no mark and two roots: none');
   // from flat lists: orphans are roots, a pid seen twice once, a cycle each once
   const p = (pid, ppid) => ({ pid, ppid, start: pid });
   const f = procTree([p(7, 3), p(3, 1), p(5, 99), p(3, 1), p(8, 7), p(1, 0)]);
@@ -157,7 +162,11 @@ test('a process\'s identity, a sandbox\'s uptime and memory share, null as null'
 
 test('the bodies the routes take, exactly', () => {
   const sb = ADMIN.sandboxes[0], pr = sb.procs[1];
-  assert.deepEqual(killBody('apps/shop', sb, pr, 'TERM'), { tile: 'apps/shop', sandbox: 'sb-b1', pid: 2, start: pr.start, signal: 'TERM' });
+  assert.deepEqual(killBody('apps/shop', sb, pr, 'TERM'), { tile: 'apps/shop', sandbox: 'sb-b1', pid: pr.hostPid, start: pr.start, signal: 'TERM' }, 'the host\'s pid');
+  assert.equal(pr.hostPid, 40014);
+  assert.deepEqual(killBody('apps/shop', sb, { pid: 7, start: 9 }, 'KILL'), { tile: 'apps/shop', sandbox: 'sb-b1', pid: 7, start: 9, signal: 'KILL' }, 'no hostPid: its pid');
+  assert.deepEqual(stopBody('apps/shop', { sandbox: 'sb-t1', pid: 40007, start: 881213 }), { tile: 'apps/shop', sandbox: 'sb-t1', pid: 40007, start: 881213, signal: 'TERM' }, 'the stop a refusal offers');
+  assert.ok(canRestart(sb) && !canRestart({ kind: 'backend', partition: 'user:ana' }) && !canRestart({ kind: 'terminal' }), 'a partition takes stop only');
   assert.deepEqual(backendBody('apps/shop', sb, 'restart'), { tile: 'apps/shop', action: 'restart' });
   assert.deepEqual(backendBody('apps/shop', ADMIN.sandboxes[1], 'stop'), { tile: 'apps/shop', deployment: 'dev', action: 'stop' });
   assert.deepEqual(backendBody('apps/shop', { partition: 'user:ana' }, 'stop'), { tile: 'apps/shop', partition: 'user:ana', action: 'stop' });
