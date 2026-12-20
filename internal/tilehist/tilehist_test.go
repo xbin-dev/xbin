@@ -229,6 +229,25 @@ func TestActiveTimeAndWakes(t *testing.T) {
 	if v.RunSince != 0 {
 		t.Fatalf("stopped, yet running since %d", v.RunSince)
 	}
+	if want := t0.Unix() + 27; v.StopSince != want {
+		t.Fatalf("stopped since %d, want its stop mark's %d", v.StopSince, want)
+	}
+	// it ran in those buckets and no sample was taken: its use there is unknown (null), not zero — and zero where
+	// it didn't run
+	for k, s := range map[string]Nums{"cpuAvg": v.Series.CPUAvg, "cpuMax": v.Series.CPUMax, "memAvg": v.Series.MemAvg,
+		"memMax": v.Series.MemMax, "procsMax": v.Series.ProcsMax} {
+		if !isNull(s[i]) || !isNull(s[i+1]) || !isNull(s[i+2]) || s[i+3] != 0 {
+			t.Errorf("%s where it ran unsampled, then idle: %v, want null null null 0", k, s[i:i+4])
+		}
+	}
+	if v.Series.Req[i] != 0 || v.Series.IORead[i] != 0 {
+		t.Errorf("the counts of an unsampled bucket: req %v io %v, want 0", v.Series.Req[i], v.Series.IORead[i])
+	}
+	// running again: no stop to speak of
+	r.Mark("apps/x", KindWake, CauseRequest, "people")
+	if v := r.View("apps/x", 0); v.RunSince == 0 || v.StopSince != 0 {
+		t.Errorf("running again: running since %d, stopped since %d", v.RunSince, v.StopSince)
+	}
 }
 
 func TestMarksBound(t *testing.T) {

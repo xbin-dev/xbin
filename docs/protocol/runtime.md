@@ -617,8 +617,12 @@ by?}`: `kind` is `start`, `stop` or `wake`; a start's `cause` is
 one `start`. The last 200 marks a tile are kept. `limits` are today's caps
 for the charts' ceilings, `{memBytes?, cpu?, pids?}` (absent: none).
 `state` is the tile now: `{running, since?, restarts?, lastRequest?}` —
-`since` and `lastRequest` unix seconds, `restarts` the backend's exits by
-itself (a crash, an OOM kill) in the range.
+`since` (since when it runs, or, stopped, since its last stop; absent when
+xbind has no mark of either) and `lastRequest` unix seconds, `restarts` the
+backend's exits by itself (a crash, an OOM kill) in the range. In a bucket
+where a backend ran and no sample was taken yet — the seconds after a
+wake-up — `cpuAvg`, `cpuMax`, `memAvg`, `memMax` and `procsMax` are `null`
+(unknown), not 0; the counts are numbers there.
 
 **Peers.** `in` is who called the tile, `out` whom it called and where its
 network went; each is the ten largest, then one `{peer: "other", …}` for

@@ -138,7 +138,7 @@ func (rd tileRuntimeReads) history(w http.ResponseWriter, r *http.Request) {
 	}
 	v := rd.hist.View(tile, ri)
 	a := histAnswer{View: v, State: histState{Running: rd.running(tile), Restarts: v.Restarts, LastRequest: v.LastRequest}}
-	if a.State.Running {
+	if a.State.Since = v.StopSince; a.State.Running { // since when it runs — or, stopped, since its last stop
 		a.State.Since = v.RunSince
 	}
 	a.Limits.MemBytes, a.Limits.CPU, a.Limits.Pids = rd.limits(tile)

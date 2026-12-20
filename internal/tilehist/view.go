@@ -3,7 +3,9 @@ package tilehist
 // view.go — a tile's history as GET /tiles/runtime reads it (D384), and its
 // peers as GET /tiles/runtime/peers does (D385). A bucket xbind wasn't
 // observing in is absent (null); one it was, in which nothing happened, is
-// zeros. The 1h ring is memory only, so before this xbind's start it is
+// zeros. A bucket in which a backend ran and no sample was taken yet (the
+// first seconds after a wake-up) has its use — CPU, memory, processes —
+// absent too: unknown, not zero. The 1h ring is memory only, so before this xbind's start it is
 // absent whatever the files say.
 
 import (
@@ -65,6 +67,7 @@ type View struct {
 	// what the route's state is made of
 	LastRequest int64 `json:"-"` // unix; 0 none
 	RunSince    int64 `json:"-"` // unix: since when its marks say a backend runs; 0 none
+	StopSince   int64 `json:"-"` // unix: its last stop mark, when none runs; 0 unknown
 	Restarts    int   `json:"-"` // exits by itself (crash, OOM) in the range
 }
 
@@ -100,13 +103,18 @@ func (s *Store) View(tilePath string, ri int) View {
 			}
 			continue // zeros
 		}
-		if b.n > 0 {
+		switch {
+		case b.n > 0:
 			v.Series.CPUAvg[i] = round(float64(b.cpuSum)/float64(b.n), 1000)
 			v.Series.MemAvg[i] = math.Round(float64(b.memSum) / float64(b.n))
+			v.Series.CPUMax[i] = round(float64(b.cpuMax), 1000)
+			v.Series.MemMax[i] = float64(b.memMax)
+			v.Series.ProcsMax[i] = float64(b.procsMax)
+		case b.activeMs > 0: // it ran, and no sample was taken in this bucket yet: its use is unknown, not zero
+			for _, c := range cols[:5] {
+				(*c)[i] = math.NaN()
+			}
 		}
-		v.Series.CPUMax[i] = round(float64(b.cpuMax), 1000)
-		v.Series.MemMax[i] = float64(b.memMax)
-		v.Series.ProcsMax[i] = float64(b.procsMax)
 		v.Series.IORead[i], v.Series.IOWrite[i] = float64(b.ioR), float64(b.ioW)
 		v.Series.NetTx[i], v.Series.NetRx[i] = float64(b.netTx), float64(b.netRx)
 		v.Series.Req[i], v.Series.Err[i] = float64(b.req), float64(b.err)
@@ -116,6 +124,9 @@ func (s *Store) View(tilePath string, ri int) View {
 	}
 	v.Marks = []MarkRec{}
 	for _, m := range t.marks {
+		if m.Kind == KindStop {
+			v.StopSince = m.T
+		}
 		if m.T >= v.T0 {
 			v.Marks = append(v.Marks, m)
 			if m.Kind == KindStop && (m.Cause == CauseCrash || m.Cause == CauseOOM) {
@@ -125,7 +136,7 @@ func (s *Store) View(tilePath string, ri int) View {
 	}
 	v.LastRequest = t.lastReq
 	if t.runN > 0 {
-		v.RunSince = t.runSince.Unix()
+		v.RunSince, v.StopSince = t.runSince.Unix(), 0
 	}
 	t.mu.Unlock()
 	return v
