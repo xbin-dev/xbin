@@ -902,7 +902,8 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   a glyph and one word: **Files** (`folder`), **Changes** (`diff`),
   **PRs** (`branch`, with the open count), **Assist** (`chat`, the
   Assistant: below), **Deploy** (`deploy`, on an xbind with tile
-  deployments) and, at the bottom, **Logs** (`list`). The
+  deployments), **Scheduled** (`clock`) and, at the bottom, **Runtime**
+  (`gauge`: below) and **Logs** (`list`). The
   rest is **panes**, each with its own tab strip: sessions (shells and
   coding agents), files, changes, change proposals and the Deployments
   page are all tabs. Files, Changes and PRs open their list in a side panel
@@ -920,7 +921,40 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   window pref (`ide`, beside the fields older frames read); `open(layout)`
   keeps its values — `term` the session in view, `code` (and `split`) the
   Files list, `logs` the dock, `prs` the proposals and the newest open one,
-  `deployments` the Deployments tab.
+  `deployments` the Deployments tab, `runtime` the Runtime tab.
+- **Runtime** (D388): the tool opens the tile's Runtime as a tab (one a
+  window, never saved in the pref's tabs), `<bx-tile-runtime tile>`, a
+  process manager for the tile. Top to bottom: a bar — the range (`1h`,
+  `24h`, `30d`), the tile's state now (running or stopped since, restarts,
+  last request, the wake-ups in range), the requests unit (per second,
+  minute or hour; preselected as the one whose average over the range is
+  nearest 10); the charts, one cursor for all of them (pointer, touch,
+  ← →: each heading says its values at that time) — CPU and Memory against
+  their limits, Requests (errors stacked) and their average Duration, I/O,
+  Network, Processes, each with the tile's active time shaded and its
+  starts, stops and wake-ups marked with their cause ("woke by a request
+  from CRM", "stopped: idle"); the processes — the tile's sandboxes
+  (backends of every deployment and partition, terminals, agent sessions,
+  tile sandboxes: kind, name, owner, isolation, uptime, CPU, memory against
+  its limit, processes) and under each its processes by parentage (pid,
+  command, CPU, memory, threads, open file descriptors, uptime; a value
+  xbind can't read is "—"), read every 3 s while in view; the peers — the
+  tiles and callers that call this tile and those it calls, egress through
+  a tile and to the internet included, with requests, errors, bytes and
+  when last seen; and the tile's limits (`<bx-limits view="section">`, as
+  its ⚙ has them). **Who sees it**: a workspace admin, or a person whose
+  level on the tile is terminal (who may open its terminal); anyone else
+  who opens the tab reads "Only people who can open this tile's terminal
+  see its runtime." and nothing more (the tool is in every window's strip:
+  the window doesn't know the person's level). A non-admin sees the shared
+  backends and their own sandboxes; others' are counted, not described.
+  **What an admin can do**: End a process (TERM), then Kill it (KILL; Shift
+  with End asks Kill at once), and Restart or Stop a backend — each asked
+  in a row under the one it is for, saying what it will do, never a modal;
+  a refusal shows xbind's words in that row. The range and the unit picked
+  are kept in the window pref (`runtime: {range, unit}`, beside `ide`). It
+  refreshes only while it is on screen and the page is visible. The routes
+  are [protocol/runtime.md](/docs/protocol/runtime.md)'s.
 - **The editor** (D286): a file's tab is `<bx-code-view component path>`
   (with `assist`, which the window sets, its head has an **Assistant**
   button that sends `bx-assist-open {component, path}`), CodeMirror 6 on

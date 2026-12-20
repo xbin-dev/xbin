@@ -7814,6 +7814,111 @@ here: cut from the old end, never reword.
     announcing at the handoff (the turn goes on in the successor, which
     may still change what it filed); keying "who" on the holder alone (the
     owner's "only the session that filed it").
+- **D388 — The tile window's Runtime tool: a process manager for one tile** (2026-12-20).
+  The owner: "Tile Terminal/ide should have a section on tile resources,
+  runtime, with charts of tile resource use (over time, 1h/24h/30d),
+  including when tile is active, wakeups, chart of requests per
+  second/minute/hour (togglable, default to whichever is closest to ~10
+  per X on avg), allow setting resource limits like in admin UI when the
+  user is permitted to do so, additionally should have a tree of active
+  sandboxes/processes (incl terminals) and if user is workspace admin,
+  have the ability to kill processes, view of current resources used by
+  each process (incl open FDs), list of top tiles that are making requests
+  to the tile (incl egress binds) and top tiles this tile is making
+  requests to - just a mega-sophisticated process manager for the tile."
+  `plans/tile-runtime.md` §The Runtime tool is the contract.
+  - **What.** A tool in the tile window's strip, **Runtime** (a new glyph,
+    `gauge`, drawn on the icon set's grid: an octagon's top half and a
+    needle at 45°), right above Logs — both are about the running backend.
+    It opens an editor tab, `runtime`, as Deployments and Scheduled do: one
+    a window (the tool again shows it where it is), never saved in the
+    pref's tabs, `open('runtime')` too. The tab is
+    `<bx-tile-runtime tile>` (`web/bx-tile-runtime.js`, loaded with the
+    tab's first render; its arithmetic `tile-runtime-model.js` and words
+    `tile-runtime-words.js` pure and node-tested, its process table
+    `tile-runtime-procs.js`, its styles `tile-runtime-css.js`). Top to
+    bottom, no cards in cards: a bar (the range as a three-way control;
+    the state now as separate facts — running or stopped since, restarts,
+    last request, the wake-ups in range, since when xbind kept it; the
+    requests unit), the charts in one `<bx-chart>` group
+    (`runtime:<tile>`: one cursor, each heading its values at that time),
+    the processes, the peers, `<bx-limits view="section">` unchanged.
+  - **The charts.** CPU (avg area, max line, the limit as the ceiling),
+    Memory (the same), Requests (ok = req − err and errors stacked, in the
+    unit), Duration (durMs / req — `null` where a bucket had no request,
+    never a zero that reads as fast), I/O and Network (bytes a bucket as
+    bytes a second), Processes (max, the pids limit). One unit a chart:
+    the duration is its own chart, never a second axis. Every chart gets
+    the active band (active seconds / step) and the marks, each worded by
+    its cause — "woke by a request from CRM" (the peers' name for a tile
+    where they know it), "stopped: idle", "restarted by a deploy". A
+    series missing from the answer leaves its chart out; a chart is never
+    drawn empty. Two columns from 900 px of the tab's own width (a
+    container query: a pane is as wide as it is), one at 96 px under
+    640 px.
+  - **The unit.** The person's pick, else `nearestTenUnit` of the average
+    requests a second over the buckets xbind saw (a `null` bucket is in
+    neither sum). Preselected again when the range changes, until picked.
+    The range and the unit picked are the window pref's `runtime:
+    {range?, unit?}` beside its `ide` (no new pref key, no new request; an
+    older shell ignores the field; each value read back only when this
+    frame knows it). The pref goes with the window's: a window closed with
+    no tab left forgets it.
+  - **The processes.** One table (Name, PID, Cores, Memory, Threads, FDs,
+    Uptime): a sandbox row (kind glyph, its name or — withheld — whose it
+    is, "another person's terminal"; its deployment, partition, owner,
+    isolation and process count as facts; cores, memory with a 2 px bar
+    against its limit, uptime), its processes under it by `ppid`, a
+    sandbox under its `parent`. A command line in mono, cut with the whole
+    in its title; a name alone where the command is withheld; `null` an
+    em dash. Sandboxes fold, the fold kept across refreshes. Narrow:
+    threads and uptime go, a backend's acts are their glyphs.
+  - **Acts.** Only with `canKill` (an admin) is any act in the DOM. End
+    sends TERM; once sent the row says so and offers Kill (KILL); Shift
+    (or Alt) with End asks Kill at once. Restart and Stop on a backend
+    row. Each asks in a row under the one it is for, the confirm button
+    focused (Enter confirms, Escape cancels, the keyboard back on the
+    row's button), says what it will do ("End node (pid 412)? It gets TERM
+    and may save its work."), posts exactly the route's body, shows a
+    refusal's own words in that row and reads the list again. A
+    sandbox's first process (the one root of its tree) offers no act: the
+    contract's step 4 makes its end the sandbox's stop, which a backend's
+    Stop is.
+  - **The peers.** "Calls this tile" and "This tile calls" side by side
+    from 760 px, stacked below: the tile's icon and name, or People,
+    Agents, Cron, Bus, Internet, xbind, All others, "a tile you can't
+    see"; `egress` as a tag, its connections and denied counted where an
+    API edge has requests and errors; errors only when there are some, in
+    the danger tone; bytes; last seen (on xbind's clock: the history's
+    `now`, never the browser's); a bar over the list's largest.
+  - **Refreshing.** Only while the element is on screen (an
+    IntersectionObserver) and the document visible: the history every
+    10 s, 1 min or 5 min by range, the processes every 3 s while their
+    table is in view, the peers every 30 s; no timer otherwise, and
+    what fell due meanwhile is read when it is seen again. A part keeps
+    what it had until the answer comes; an answer for a range no longer
+    shown is dropped; the charts are the same elements throughout (their
+    properties change), so the cursor, the scroll and an open question
+    stay.
+  - **Failures.** A 403 on the history is one line — "Only people who can
+    open this tile's terminal see its runtime." — and nothing else is
+    asked or drawn. Any other failure is a line in its part ("The peers
+    didn't load: <xbind's words>.") with Retry; the other parts stay.
+    Before a part's first answer, its grey shape.
+  - **Who sees the tool.** The window doesn't know the person's level on
+    the tile (no listing it reads carries it), so the tool is in every
+    window's strip and the tab's 403 line explains — rather than the
+    contract's "the GET's 403 hides the tool", which would make a tool
+    vanish after a click. The routes judge every read and act.
+  - Rejected: **a separate window** (a second window per tile to place
+    and keep, apart from the terminal and code it is read beside — the
+    IDE's panes already split it beside a shell or the logs); **a tab per
+    part** (charts, processes, peers each a tab: the cursor's point is
+    seeing a wake-up beside the CPU, the requests and the peer that caused
+    it at once; three tabs to open, three to lay out); **putting it in the
+    admin tile only** (the owner asked for it in the tile's own window, and
+    for the people who can open its terminal, not only admins; the admin
+    tile keeps the workspace-wide view).
 - **D389 — One chart component for time series; its cursor is shared by the charts of a view** (2026-12-20).
   The owner: "would be nice if charts in both the tile resource monitor
   and in admin panel had on-hover tooltip + synced cursor showing usage at
