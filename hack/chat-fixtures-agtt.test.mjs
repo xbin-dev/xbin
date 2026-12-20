@@ -172,7 +172,7 @@ test('the template\'s own tools, subagents and parks say themselves in the model
   // …and a tool of the template's own carries the fold's words for its card: its family's glyph, the command under the
   // summary, what it came to, its arguments a row each, its result as plain text
   const own = tr.blocks[4];
-  assert.deepEqual([own.icon, own.sub, own.outcome, own.args, own.result], ['box', '$ ls', { text: 'exit 0 · 1s', tone: 'ok' }, { command: 'ls' }, 'a.txt\n[exit 0 · 1s]']);
+  assert.deepEqual([own.icon, own.sub, own.outcome, own.args, own.result], ['box', '$ ls', { text: 'exit 0, 1s', tone: 'ok' }, { command: 'ls' }, 'a.txt\n[exit 0 · 1s]']);
   assert.equal(own.$src.k, 'tool', 'the fold\'s block it says');
   assert.deepEqual({ ...agent, blocks: agent.blocks.map((b) => b.kind) },
     { k: 'cc2', kind: 'agent', title: 'Bug hunt', ref: 7, state: 'running', phase: 'reading', steps: 2, task: 'find the bug', blocks: ['assistant'] });

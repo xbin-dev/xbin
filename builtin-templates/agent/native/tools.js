@@ -65,11 +65,11 @@ export function toolScreen(s, opts = {}) {
 // context). The web unfolds the same list under its top bar.
 function taskTpl(s) {
   load(s, async () => { s.asks = await actions.asks(s.run); });
-  const head = (a, i) => `${i ? 'Then' : 'The request'} · #${a.seq} · ${ctx.app.rules.askFrom(a)}`;
+  const head = (a, i) => `${i ? 'Then' : 'The request'} #${a.seq} (${ctx.app.rules.askFrom(a)})`;
   return html`<screen title="Task" subtitle=${`run ${s.run}`} style="form" refreshable @refresh=${reload(s)}>
     ${errTpl(s)}
     ${!s.asks ? html`<section><progress label="loading…"/></section>` : s.asks.length ? repeat(s.asks, (a) => a.id, (a, i) => html`
-      <section title=${head(a, i)} footer=${new Date(a.at * 1000).toLocaleString() + (a.live ? '' : ' · compacted — the agent sees it pinned')}>
+      <section title=${head(a, i)} footer=${new Date(a.at * 1000).toLocaleString() + (a.live ? '' : ', compacted — the agent sees it pinned')}>
         <text selectable>${a.text}</text>
       </section>`) : html`<section><empty title="no requests recorded"/></section>`}
     ${ctx.ext.task(s) || nothing}
@@ -142,9 +142,9 @@ function filesTpl(s) {
     <section title="Session files" footer="Text lives in this run's database; attachments in the tile's blob store. Deleting the run deletes both.">
       ${!s.files ? html`<progress label="loading…"/>` : files.length ? repeat(files, (f) => f.path, (f) => pick ? html`
         <row title=${f.path} mono="title" icon=${pick.has(f.path) ? 'check' : fileIcon(f)} ?selected=${pick.has(f.path)}
-          subtitle=${`${f.binary ? f.mime : f.mime || 'text'} · ${fmtN(f.bytes)} B · v${f.version || 0}`} @tap=${toggle(f.path)}/>` : html`
+          subtitle=${`${f.binary ? f.mime : f.mime || 'text'}, ${fmtN(f.bytes)} B`} detail=${`v${f.version || 0}`} @tap=${toggle(f.path)}/>` : html`
         <row title=${f.path} mono="title" icon=${fileIcon(f)}
-          subtitle=${`${f.binary ? f.mime : f.mime || 'text'} · ${fmtN(f.bytes)} B · v${f.version || 0}`} nav
+          subtitle=${`${f.binary ? f.mime : f.mime || 'text'}, ${fmtN(f.bytes)} B`} detail=${`v${f.version || 0}`} nav
           @tap=${() => push({ kind: 'file', run: s.run, path: f.path })}>
           <actions>
             ${isHtml(f.path) ? html`<button icon="eye" @tap=${() => openRender(s.run, f.path, f.version, false)}>Render</button>` : nothing}
@@ -185,7 +185,7 @@ function fileTpl(s) {
     return html`<screen title=${base(s.path)} subtitle="attachment" style="scroll">
       ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}
       ${img ? html`<image src=${/webp$/.test(m.mime) ? raw(s.run, s.path) : thumb(s.run, s.path, 1024)} alt=${base(s.path)} height="xl" preview/>` : nothing}
-      <text tone="muted">${`${m.mime || 'binary'} · ${fmtN(m.bytes)} B — the agent ${whoReads(s.path, m.mime, img)}.`}</text>
+      <text tone="muted">${`${m.mime || 'binary'}, ${fmtN(m.bytes)} B — the agent ${whoReads(s.path, m.mime, img)}.`}</text>
       <button icon="share" role="primary" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share / export</button>
     </screen>`;
   }
@@ -198,7 +198,7 @@ function fileTpl(s) {
     for (const x of ui.stack) if (x.kind === 'render' && x.run === s.run && x.path === path) { x.ver = r.version; x.loaded = false; }
     refreshView();
   });
-  return html`<screen title=${s.path ? base(s.path) : 'New file'} subtitle=${s.path ? `v${s.version || 0}${s.saved ? ' · saved' : ''}` : nothing} style="form">
+  return html`<screen title=${s.path ? base(s.path) : 'New file'} subtitle=${s.path ? `v${s.version || 0}${s.saved ? ', saved' : ''}` : nothing} style="form">
     <toolbar><button role="primary" @tap=${save}>Save</button></toolbar>
     ${errTpl(s)}
     <section>
@@ -259,6 +259,8 @@ function skillTpl(s) {
 // --- the workflow tree ---------------------------------------------------------------------
 
 const WF_WORDS = { dep: 'waiting on', slot: 'queued — at the concurrency limit', human: 'waiting on you', sleeping: 'sleeping', cancelling: 'cancelling…' };
+// a run below another is indented by its depth: em spaces, never a glyph
+const INDENT = '\u2003';
 const DOT = { running: 'accent', queued: 'muted', blocked: 'warn', done: 'ok', error: 'danger', cancelled: 'muted' };
 const costOf = (n) => (Number(n.promptTokens) || 0) + (Number(n.completionTokens) || 0);
 
@@ -280,7 +282,7 @@ function treeTpl(s) {
   const nodes = t.nodes || [];
   const tot = t.totals || {};
   const by = tot.byStatus || {};
-  const counts = ['running', 'queued', 'blocked', 'done', 'error', 'cancelled'].filter((k) => by[k]).map((k) => `${by[k]} ${k}`).join(' · ') || 'idle';
+  const counts = ['running', 'queued', 'blocked', 'done', 'error', 'cancelled'].filter((k) => by[k]).map((k) => `${by[k]} ${k}`).join(', ') || 'idle';
   const root = nodes.find((n) => n.id === t.root);
   const maxCost = Math.max(1, ...nodes.map(costOf));
   const byParent = new Map();
@@ -299,15 +301,15 @@ function treeTpl(s) {
     return n.lastStep || '';
   };
   const app = ctx.app;
-  return html`<screen title=${root ? root.title || 'run ' + t.root : 'Workflow'} subtitle=${`${tot.nodes || 0} nodes · ${counts}`} style="list" refreshable @refresh=${reload(s)}>
+  return html`<screen title=${root ? root.title || 'run ' + t.root : 'Workflow'} subtitle=${`${tot.nodes || 0} nodes: ${counts}`} style="list" refreshable @refresh=${reload(s)}>
     <toolbar><button icon="stop" role="destructive" confirm=${{ title: 'Cancel this workflow and every run below it?', label: 'Stop all', destructive: true }}
       @tap=${act(s, async () => { await app.actions.cancelTree(s.root); s.loaded = false; })}>Stop</button></toolbar>
     ${errTpl(s)}
     <section title="Cost">
-      <row title=${`Σ ${fmtN(tot.promptTokens)}↑ ${fmtN(tot.completionTokens)}↓`} subtitle=${`${fmtN(tot.llmCalls)} calls · ${tot.active || 0}/${tot.limit || 0} running`}/>
+      <row title=${`Σ ${fmtN(tot.promptTokens)}↑ ${fmtN(tot.completionTokens)}↓`} subtitle=${`${fmtN(tot.llmCalls)} calls, ${tot.active || 0}/${tot.limit || 0} running`}/>
     </section>
     <section title="Runs">${rows.length ? repeat(rows, (n) => n.id, (n) => html`
-      <row title=${'· '.repeat(Math.min(Number(n.depth) || 0, 4)) + (n.title || 'run ' + n.id)} subtitle=${clip(sub(n), 160) || nothing}
+      <row title=${INDENT.repeat(Math.min(Number(n.depth) || 0, 4)) + (n.title || 'run ' + n.id)} subtitle=${clip(sub(n), 160) || nothing}
         tone=${DOT[n.status] || 'muted'} detail=${costOf(n) ? fmtN(costOf(n)) : nothing} nav
         @tap=${() => app.select(n.id)}>
         ${costOf(n) ? html`<progress value=${costOf(n) / maxCost}/>` : nothing}
@@ -333,7 +335,7 @@ function callTpl(s) {
   return html`<screen title=${b.headline} subtitle=${b.name} style="scroll">
     <text style="caption" tone="muted">arguments</text>
     <code text=${b.args || '{}'} copy wrap/>
-    <text style="caption" tone="muted">${`result · ${fmtN((b.result || '').length)} characters`}</text>
+    <text style="caption" tone="muted">${`result, ${fmtN((b.result || '').length)} characters`}</text>
     <code text=${b.result || ''} copy wrap/>
   </screen>`;
 }
@@ -524,7 +526,7 @@ function renderTpl(s, opts = {}) {
     </toolbar>
     ${bottom ? html`<toolbar place="bottom">${zoomBtns}</toolbar>` : nothing}
     ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}
-    ${warns.length ? html`<notice tone="warn" text=${warns.join(' · ')}/>` : nothing}
+    ${warns.length ? html`<notice tone="warn" text=${warns.join(', ')}/>` : nothing}
     ${s.doc == null ? html`<progress label="loading…"/>`
       : reader ? html`<canvas html=${s.doc} fill zoom=${zoom} @link=${onLink}/>`
       : html`<canvas html=${s.doc} height="xl"/>`}

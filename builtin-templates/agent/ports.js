@@ -8,6 +8,7 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import * as actions from './model/actions.js';
 import { probeWords } from './model/live.js';
+import { facts } from './facts.js';
 
 const sbxId = (ref) => String(ref || '').slice(String(ref || '').lastIndexOf('|') + 1);
 
@@ -28,7 +29,7 @@ export function makePorts(app, { openLive, repaint }) {
   };
   const line = (p) => {
     const w = probeWords(p);
-    return html`<div class="pres ${w.tone}" title=${w.text}>${w.text}${w.hint ? html`<div class="hint">${w.hint}</div>` : nothing}</div>`;
+    return html`<div class="pres ${w.tone}" title=${w.text}>${facts(w.parts)}${w.tail}${w.hint ? html`<div class="hint">${w.hint}</div>` : nothing}</div>`;
   };
   // tpl(b): the section for the badge b (model/sandboxes.js sandboxBadge); close closes the popover.
   function tpl(b, close) {

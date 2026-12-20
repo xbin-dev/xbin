@@ -282,7 +282,7 @@ export function editorRows(state) {
     const lane = laneOf(c) === 'web' ? 'Web' : 'Internal';
     return {
       id: c.id, label: label(c), name: c.name || c.id, icon: c.icon || '', glyph: glyph(c), description: c.description || '', mixed: !!c.mixed,
-      nativeIcon: nativeIcon(c), toolsets: (c.toolsets || []).join(' · ') || 'the core tools only',
+      nativeIcon: nativeIcon(c), toolsets: (c.toolsets || []).join(', ') || 'the core tools only',
       tags: [c.id === state.default && 'default', c.builtin && 'built-in', c.who === 'managers' && 'managers only', c.mixed && MIXED].filter(Boolean),
       del: c.builtin
         ? (c.stored !== false ? { label: 'Reset to default', confirm: `Reset the ${c.name || c.id} class to its default?` } : null)

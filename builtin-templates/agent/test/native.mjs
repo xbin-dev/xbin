@@ -210,19 +210,19 @@ const subtitle = () => page.evaluate(() => window.stackOf().at(-1).p.subtitle ||
 await back();
 await view.locator('xb-row:visible:has-text("fix the build") .row-main').first().click();
 ok('a coding conversation opens', await titled('fix the build'));
-ok('its sandbox in the subtitle, in words', await page.waitForFunction(() => /sandbox api · \/work/.test(window.topTitle() && window.stackOf().at(-1).p.subtitle)).then(() => true, () => false), await subtitle());
-ok('the bash card says what it came to', await shown('xb-toolcard:has-text("exit 1 · 14s · job 3")'));
+ok('its sandbox in the subtitle, in words', await page.waitForFunction(() => /sandbox api at \/work/.test(window.topTitle() && window.stackOf().at(-1).p.subtitle)).then(() => true, () => false), await subtitle());
+ok('the bash card says what it came to', await shown('xb-toolcard:has-text("exit 1, 14s, job 3")'));
 await view.locator('select[aria-label="Sandbox"]').selectOption({ label: 'web (stopped)' });
 ok('the picker binds from the next turn', await page.waitForFunction(() => window.__calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/runs/5')
   && JSON.parse(c.body).sandbox?.ref === 'apps/coding-sandbox|web')).then(() => true, () => false));
-ok('…and the subtitle follows', await page.waitForFunction(() => /sandbox web · \/work/.test(window.stackOf().at(-1).p.subtitle)).then(() => true, () => false), await subtitle());
+ok('…and the subtitle follows', await page.waitForFunction(() => /sandbox web at \/work/.test(window.stackOf().at(-1).p.subtitle)).then(() => true, () => false), await subtitle());
 await view.locator('xb-menu button[aria-label="More"]:visible').first().click();
 await view.locator('.pop button:has-text("Sandbox: web")').click();
 ok('⋯ → Sandbox is pushed', await titled('web'));
 ok('its working directory', await shown('xb-field:has-text("Working directory")'));
 await view.locator('xb-row:has-text("Manage sandboxes") .row-main').click();
 ok('Manage pushes the Sandboxes', await titled('Sandboxes'));
-ok('…listing them', await shown('xb-row:has-text("stopped · active here")') && await shown('xb-row:has-text("running · attached here")'));
+ok('…listing them', await shown('xb-row:has-text("stopped, active here")') && await shown('xb-row:has-text("running, attached here")'));
 await view.locator('.back:visible').click();
 await view.locator('.back:visible').click();
 ok('back to the conversation', await titled('fix the build'));
@@ -249,7 +249,7 @@ const effort = view.locator('select[aria-label="Effort"]');
 ok('Effort beside Model', await effort.first().waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false)
   && await view.locator('select[aria-label="Model"]').count().then((n) => n > 0));
 const levels = await effort.first().locator('option').allTextContents();
-ok('its choices: Default · High, Off, then the model\'s levels', JSON.stringify(levels.map((t) => t.trim())) === JSON.stringify(['Default · High', 'Off', 'Low', 'High', 'Max']), JSON.stringify(levels));
+ok('its choices: Default (High), Off, then the model\'s levels', JSON.stringify(levels.map((t) => t.trim())) === JSON.stringify(['Default (High)', 'Off', 'Low', 'High', 'Max']), JSON.stringify(levels));
 await effort.first().selectOption({ label: 'Max' });
 ok('a pick is the conversation\'s from its next turn', await page.waitForFunction(() => window.__calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/runs/1')
   && JSON.parse(c.body).effort === 'max')).then(() => true, () => false));

@@ -211,10 +211,10 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
         if (NOTICE.test(text)) return { k: 'notice', id: 'm' + m.id, text, created: m.created, ...sum };
         if (m.origin && ORIGIN_LABEL[m.origin]) {
           // what an automation delivered, not a person typing (D83)
-          return { k: 'notice', id: 'm' + m.id, text: `[${ORIGIN_LABEL[m.origin]}${m.label ? ' · ' + m.label : ''}]\n${text}`, created: m.created, ...sum };
+          return { k: 'notice', id: 'm' + m.id, text: `[${ORIGIN_LABEL[m.origin]}${m.label ? ': ' + m.label : ''}]\n${text}`, created: m.created, ...sum };
         }
         // a copy brought it from elsewhere (API.md "Shared conversations"): who wrote it there, never a sender here
-        const sender = m.origin === 'copy' ? `copied${m.label ? ' · ' + m.label : ''}` : m.sender || '';
+        const sender = m.origin === 'copy' ? `copied${m.label ? ' from ' + m.label : ''}` : m.sender || '';
         return { k: 'user', id: 'm' + m.id, text, files, msgId: m.id, sender, created: m.created, ...sum };
       }));
       continue;

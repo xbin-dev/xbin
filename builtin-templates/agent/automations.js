@@ -8,6 +8,7 @@ import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind
 import { AutoPage as Model, KINDS, kinds, CADENCES, MODES, ago, cadence, scheduleCan, summaryCount } from './model/auto.js';
 import { choices, ofAutomation } from './model/classes.js';
 import { classFieldTpl, clsBadgeTpl } from './classes.js';
+import { facts } from './facts.js'; // facts side by side, each its own element
 
 // The page's state, kinds and schedule actions are model/auto.js (shared with
 // the native view); what is drawn here, and the "are you sure?" before a delete.
@@ -53,9 +54,9 @@ function cardTpl(p, it) {
       ${it.access === 'oversee' ? html`<span class="muted small">${it.owner}'s</span>` : !mine && it.owner ? html`<span class="muted small">by ${it.owner}</span>` : nothing}
       ${mine ? html`<button class="btn ghost btnsm" @click=${(e) => { e.stopPropagation(); p.runNow(it); }}>Run now</button>` : nothing}
     </div>
-    <div class="as muted small">${it.config ? cadence(it.config.cron) : it.summary}${it.config ? ' · ' + (it.config.goal || '').slice(0, 140) : ''}</div>
-    <div class="as muted small">${it.config ? html`${clsBadgeTpl(ofAutomation(p.classes(), it.config))} ` : nothing}${it.kind === 'schedule' ? MODES[it.mode] || '' : 'keeps only the rounds where something changed'}
-      ${it.lastRunAt ? ` · last ${ago(it.lastRunAt)}` : ''}${it.runs ? ` · ${it.runs} run${it.runs === 1 ? '' : 's'}` : ''}</div>
+    <div class="as muted small">${it.config ? facts([cadence(it.config.cron), (it.config.goal || '').slice(0, 140)]) : it.summary}</div>
+    <div class="as muted small">${facts([it.config ? clsBadgeTpl(ofAutomation(p.classes(), it.config)) : '', it.kind === 'schedule' ? MODES[it.mode] || '' : 'keeps only the rounds where something changed',
+      it.lastRunAt ? `last ${ago(it.lastRunAt)}` : '', it.runs ? `${it.runs} run${it.runs === 1 ? '' : 's'}` : ''])}</div>
   </div>`;
 }
 
@@ -86,10 +87,9 @@ function scheduleHead(it, p) {
 }
 
 function scheduleDetail(it, p) {
-  return html`<div class="muted small">${it.config ? html`${cadence(it.config.cron)} · ${it.kind === 'schedule' ? MODES[it.mode] : 'a watcher'}
-      ${it.mode === 'conversation' && it.targetRun ? html` · <a @click=${() => p.on.select(it.targetRun)}>reports to its conversation</a>` : nothing}`
-      : it.summary}${it.lastStatus ? ` · last run: ${it.lastStatus}` : ''}
-      ${it.config ? html` · ${clsBadgeTpl(ofAutomation(p.classes(), it.config))}` : nothing}</div>
+  return html`<div class="muted small">${facts([...(it.config ? [cadence(it.config.cron), it.kind === 'schedule' ? MODES[it.mode] : 'a watcher',
+      it.mode === 'conversation' && it.targetRun ? html`<a @click=${() => p.on.select(it.targetRun)}>reports to its conversation</a>` : '']
+      : [it.summary]), it.lastStatus ? `last run: ${it.lastStatus}` : '', it.config ? clsBadgeTpl(ofAutomation(p.classes(), it.config)) : ''])}</div>
     ${it.config && it.config.goal ? html`<div class="agoal">${it.config.goal}</div>${prettyBtn(() => it.config.goal, 'The goal each run gets')}` : nothing}`;
 }
 

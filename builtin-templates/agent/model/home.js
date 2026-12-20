@@ -4,7 +4,7 @@
 // both views (agent.js on the web, a native view) read it from here.
 export const HOME = {
   title: 'Agent',
-  tagline: 'conversations · cron-agents',
+  tagline: 'conversations and cron-agents',
   hi: 'What do you need?',
   sub: 'Ask below — every question starts a conversation of its own (yours, until you share it); recurring work becomes a cron-agent.',
   examples: [

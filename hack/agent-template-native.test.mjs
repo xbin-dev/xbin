@@ -145,7 +145,7 @@ test('a conversation: the transcript from the model\'s blocks, a subagent inside
   const t = r.snapshots.open;
   const scr = topScreen(t);
   assert.equal(scr.p.title, 'plan the quarter');
-  assert.match(scr.p.subtitle, /running · internal/);
+  assert.match(scr.p.subtitle, /running, internal/);
   const tr = find(scr, { t: 'transcript', p: { follow: true } });
   assert.ok(tr, 'the transcript follows its end');
   const kinds = tr.c.map((c) => c.t + (c.t === 'message' ? ':' + c.p.role : ''));
@@ -463,7 +463,7 @@ test('a grant: the owner allows it once or for an hour, others may deny; it show
     { tap: { t: 'button', has: 'Revoke: reads your threads', in: { t: 'menu' } } },
   ], { state: { hash: 'c=9' } });
   const screen = find(g.snapshots.granted, { t: 'screen', p: { title: 'catch me up' } });
-  assert.equal((screen.p.subtitle.match(/reads your threads · until \d\d:\d\d/g) || []).length, 1, 'the live one, not the expired one');
+  assert.equal((screen.p.subtitle.match(/reads your threads until \d\d:\d\d/g) || []).length, 1, 'the live one, not the expired one');
   assert.equal(called(g, 'DELETE', /\/runs\/9\/grants\/threads$/).length, 1);
 });
 
@@ -506,7 +506,7 @@ test('a shared conversation says who wrote each message; attachments show as thu
   const users = all(r.snapshots.shared.root, { t: 'message', p: { role: 'user' } });
   assert.deepEqual(users.map((m) => m.p.sender ?? null), [null, 'bob']);
   assert.deepEqual(users[1].p.files, [
-    { name: 'shot.png · 12 KB', mime: 'image/png', src: '/api/apps/agent/runs/9/thumb?path=shot.png&w=480' },
+    { name: 'shot.png (12 KB)', mime: 'image/png', src: '/api/apps/agent/runs/9/thumb?path=shot.png&w=480' },
     { name: 'old.txt — deleted', mime: 'text/plain' }]);
   assert.ok(find(users[1], { t: 'button', p: { label: 'Open shot.png' } }), 'an attachment opens in Files');
 });
@@ -556,7 +556,7 @@ test('the list: groups, row actions, search with snippets, scope, a pasted invit
   assert.equal(row('old one').p.badge, 'failed');
   assert.equal(row('old one').p.tone, 'danger');
   assert.equal(row('their one').p.badge, 'waiting for you');
-  assert.equal(row('their one').p.subtitle, 'from bob · team · can read', 'a shared row says how, and whose');
+  assert.equal(row('their one').p.subtitle, 'from bob, team can read', 'a shared row says how, and whose');
   assert.deepEqual(row('today one').c.map((a) => [(a.p || {}).edge || 'trailing', all(a, { t: 'button' }).map((b) => b.p.label)]),
     [['leading', ['Pin']], ['trailing', ['Rename', 'Share…', 'Archive', 'Diagnose context', 'Delete']]], 'rev 2: Pin swipes in from the leading edge; Diagnose context with a kit that draws it (/vendor/trace/rev.js TRACE ≥ 2)');
   assert.deepEqual(all(row('their one'), { t: 'button' }).map((b) => b.p.label), ['Pin', 'Archive', 'Diagnose context', 'Leave'], 'a reader of a shared conversation may diagnose it too');
@@ -759,7 +759,7 @@ test('run tools: memory, files and the editor, skills, the workflow tree, settin
   assert.ok(find(files, { t: 'button', p: { label: 'Render' } }), 'an HTML file renders');
   const put = JSON.parse(called(r, 'PUT', /\/runs\/1\/file$/)[0].body);
   assert.deepEqual(put, { path: 'report.html', content: '<h1>Q3!</h1>', version: 2 }, 'the version you loaded goes back (a conflict is a visible 409)');
-  assert.equal(topScreen(r.snapshots.saved).p.subtitle, 'v3 · saved');
+  assert.equal(topScreen(r.snapshots.saved).p.subtitle, 'v3, saved');
   const prev = topScreen(r.snapshots.render);
   const canvas = find(prev, { t: 'canvas' });
   assert.ok(canvas.p.html.startsWith('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\';'),
@@ -767,9 +767,9 @@ test('run tools: memory, files and the editor, skills, the workflow tree, settin
   assert.equal(find(prev, { t: 'notice', p: { tone: 'warn' } }).p.text, '1 external resource blocked');
   const tree = topScreen(r.snapshots.tree);
   assert.equal(tree.p.title, 'plan the quarter');
-  assert.equal(tree.p.subtitle, '2 nodes · 1 running · 1 blocked');
-  assert.deepEqual(all(tree, { t: 'row' }).map((x) => x.p.title), ['Σ 1 200↑ 500↓', 'plan the quarter', '· research']);
-  assert.equal(find(tree, { t: 'row', p: { title: '· research' } }).p.subtitle, 'waiting on #3');
+  assert.equal(tree.p.subtitle, '2 nodes: 1 running, 1 blocked');
+  assert.deepEqual(all(tree, { t: 'row' }).map((x) => x.p.title), ['Σ 1 200↑ 500↓', 'plan the quarter', '\u2003research']);
+  assert.equal(find(tree, { t: 'row', p: { title: '\u2003research' } }).p.subtitle, 'waiting on #3');
   assert.equal(find(tree, { t: 'button', p: { label: 'Stop' } }).p.confirm.title, 'Cancel this workflow and every run below it?');
   assert.deepEqual(titles(r.snapshots.tree), ['Agent', 'plan the quarter', 'plan the quarter'], 'the tree over its conversation');
   assert.deepEqual(titles(r.snapshots.chat), ['Agent', 'plan the quarter'], 'back to the conversation');
@@ -874,7 +874,7 @@ test('classes (D116): the picker remembers your pick, the badge warns, managers 
     { snapshot: 'deleted' },
   ], { state: { hash: 'c=9' } });
   // the badge: the conversation's class, and the warning of a mixed one
-  assert.match(topScreen(r.snapshots.chat).p.subtitle, /idle · 🌉 Bridge · can move internal data out/);
+  assert.match(topScreen(r.snapshots.chat).p.subtitle, /idle, 🌉 Bridge, can move internal data out/);
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Class' } }), null, 'an open conversation\'s class is fixed: no picker');
   // the picker: the tile's default first (a manager may use a managers' class), a pick is remembered
   assert.equal(find(r.snapshots.home, { t: 'picker', p: { label: 'Class' } }).p.value, 'ops');
@@ -882,7 +882,7 @@ test('classes (D116): the picker remembers your pick, the badge warns, managers 
   // the list: tags, and Delete only where it means something
   const list = topScreen(r.snapshots.list);
   assert.deepEqual(all(list, { t: 'row' }).map((x) => [x.p.title, x.p.detail || '']),
-    [['🔒 Internal', 'built-in'], ['🌐 Web', 'built-in'], ['▣ Coding', 'built-in'], ['🛡 Ops', 'default · managers only']]);
+    [['🔒 Internal', 'built-in'], ['🌐 Web', 'built-in'], ['▣ Coding', 'built-in'], ['🛡 Ops', 'default, managers only']]);
   assert.equal(all(list, { t: 'button', p: { role: 'destructive' } }).length, 1, 'a built-in at its default has nothing to reset');
   // the form: a mixed class warns and its Save asks first
   const form = topScreen(r.snapshots.form);
@@ -923,7 +923,7 @@ test('a phone\'s narrow bar (xbin.native.width compact): two items and the title
   const root = screens(list)[0];
   assert.equal(root.p.title, 'Agent');
   assert.equal(root.p.subtitle, undefined, 'no subtitle beside the app\'s own buttons');
-  assert.ok(find(root, { t: 'section', p: { title: 'conversations · cron-agents' } }), 'the tagline heads the list');
+  assert.ok(find(root, { t: 'section', p: { title: 'conversations and cron-agents' } }), 'the tagline heads the list');
   assert.deepEqual(bar(root), ['button:New chat', 'menu:More']);
 
   const chat = screens(await go('compact', [], { hash: 'c=1' })).find((s) => s.p.title === 'plan the quarter');
@@ -944,7 +944,7 @@ test('a phone\'s narrow bar (xbin.native.width compact): two items and the title
   const wide = screens(await go('regular', [], { hash: 'c=1' })).find((s) => s.p.title === 'plan the quarter');
   assert.ok(all(wide, { t: 'picker', in: { t: 'toolbar' } }).length > 0, 'pickers in the bar on a wide screen');
   assert.equal(metas.pop().title, 'Agent', 'beside the split the app\'s bar names the tile; the detail names the conversation');
-  assert.equal(screens(await go('regular', []))[0].p.subtitle, 'conversations · cron-agents');
+  assert.equal(screens(await go('regular', []))[0].p.subtitle, 'conversations and cron-agents');
 });
 
 test('an iPad\'s hidden list (the split\'s columns = detail) stays hidden: saved, restored, through links', async () => {

@@ -29,7 +29,7 @@ export async function load(page) {
 export async function loadSessions(page) {
   const mine = page.items.filter((i) => i.kind === 'channel' && i.access === 'owner');
   const lists = await Promise.all(mine.map((c) => api(`/channels/${c.id}/sessions`).then((r) => (r.sessions || [])
-    .map((s) => ({ key: s.key, label: `${c.name} · ${s.key.split(':').slice(2).join(':')}` }))).catch(() => [])));
+    .map((s) => ({ key: s.key, label: `${c.name} (${s.key.split(':').slice(2).join(':')})` }))).catch(() => [])));
   st.sessions = lists.flat();
 }
 

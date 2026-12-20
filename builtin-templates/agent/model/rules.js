@@ -176,7 +176,7 @@ export function grantChips(v, me, now = Date.now()) {
     const w = grantWords(g.cap, g);
     return {
       cap: g.cap,
-      label: `${w.chip} · until ${clock(g.expiresMs)}`,
+      label: `${w.chip} until ${clock(g.expiresMs)}`,
       icon: 'unlock', // a glyph name (D184): the web draws it before the words
       title: `${g.grantedBy || 'The owner'} let the agent ${w.ask} in this conversation until ${clock(g.expiresMs)}`,
       revoke: own,
@@ -236,7 +236,7 @@ export function rowShared(r) {
   const byMe = r.access === 'owner' || r.access === 'system';
   const chips = [];
   if (!byMe) chips.push({ kind: 'from', label: `from ${r.owner || 'the team'}` });
-  if (team) chips.push({ kind: 'team', label: r.teamRole === 'participant' ? 'team · can write' : 'team · can read' });
+  if (team) chips.push({ kind: 'team', label: r.teamRole === 'participant' ? 'team can write' : 'team can read' });
   if (n) chips.push({ kind: 'people', label: n === 1 ? '1 person' : `${n} people` });
   return { byMe, chips, title: byMe ? `you shared it: ${chips.map((c) => c.label).join(', ')}` : `shared with you by ${r.owner || 'the team'}` };
 }
@@ -254,7 +254,7 @@ export function shareStatus(v, row) {
   const people = n === 1 ? '1 person' : `${n} people`;
   if (!own) return { icon: 'people', label: `from ${r.owner || 'the team'}`, tone: 'in', title: 'Shared with you — see who else can see it' };
   if (vis === 'team') {
-    return { icon: 'people', label: `team can ${role === 'participant' ? 'write' : 'read'}${n ? ` · ${people}` : ''}`, tone: 'on',
+    return { icon: 'people', label: `team can ${role === 'participant' ? 'write' : 'read'}${n ? `, ${people}` : ''}`, tone: 'on',
       title: 'Everyone who can open this agent can see it — change who can see it' };
   }
   if (n) return { icon: 'people', label: `shared with ${people}`, tone: 'on', title: 'Shared with people — change who can see it' };
@@ -315,7 +315,7 @@ export function modelPicker(v, homePick, catalog) {
   const provs = [...new Set(data.map((m) => m.provider))];
   const value = v ? ((v.config && v.config.pick) || '') : (homePick || '');
   const options = [{ value: '', label: 'default model', group: '' }, // the agent's own (its config): a short label, it shows in a narrow picker
-    ...data.map((m) => ({ value: m.ref || m.id, label: provs.length > 1 ? `${m.id} · ${providerName(m.provider)}` : m.id, group: m.provider || '' }))];
+    ...data.map((m) => ({ value: m.ref || m.id, label: provs.length > 1 ? `${m.id} (${providerName(m.provider)})` : m.id, group: m.provider || '' }))];
   if (value && !options.some((o) => o.value === value)) options.push({ value, label: `${modelName(value)} (not listed now)`, group: '' });
   return {
     value, options,

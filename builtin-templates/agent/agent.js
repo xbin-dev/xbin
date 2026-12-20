@@ -58,6 +58,7 @@ import { typed } from './page-commands.js'; // the slash menu and xbin's own com
 import { LADDER as EFFORT_LADDER, word as effortWord, configOptions as effortOptions } from './model/effort.js'; // the ⚙ Config tab's default effort
 import { steerWords } from './model/harness-ask.js'; // a coding harness's queued chips
 import { clsIcon } from './classes.js'; // a class's glyph (or its admin's emoji) before its name
+import { facts } from './facts.js'; // facts side by side, each its own element
 import { mountDirectMcp } from './mcp-direct.js'; // Settings → MCP: servers connected by URL
 import { traceReady, onTraceReady, openDebug, debugKey, debugMenu, followTrace, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js'; // Diagnose context (D355)
 import { prettyOf, onPrettyReady } from './pretty-open.js'; // Show Pretty (D364): Settings' prompts, on an xbind that serves it
@@ -271,7 +272,7 @@ function taskTpl(v) {
       : 'the task, pinned: every request this conversation was given, verbatim — the agent always sees them'}><bx-icon name="pin"></bx-icon>Task${p.more ? ` (+${p.more})` : ''}<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></button>
     ${open ? html`<div class="asks">${taskAsks.err ? html`<span class="err">${taskAsks.err}</span>`
       : !taskAsks.list ? html`<span class="muted">loading…</span>`
-      : taskAsks.list.map((a) => html`<div class="taskreq"><div class="askhead">#${a.seq} · ${rules.askFrom(a)} · ${new Date(a.at * 1000).toLocaleString()}${a.live ? '' : ' · compacted (the agent sees it pinned)'}</div>
+      : taskAsks.list.map((a) => html`<div class="taskreq"><div class="askhead">${facts([`#${a.seq}`, rules.askFrom(a), new Date(a.at * 1000).toLocaleString(), a.live ? '' : 'compacted (the agent sees it pinned)'])}</div>
         <div class="asktext">${a.text}</div></div>`)}${ext.task(v) || nothing}</div>`
     : html`<span class="taskline" title=${p.text}>${p.line}</span>`}
   </div>`;
@@ -533,7 +534,7 @@ async function paintPreview() {
   if (stale) warns.push(`showing v${f.version} (chip was v${p.ver})`);
   if (fl.note || p.away) warns.push(p.away ? 'that file didn\'t download — try again' : fl.note);
   $('prev-warn').hidden = !warns.length;
-  $('prev-warn-t').textContent = warns.join(' · ');
+  $('prev-warn-t').textContent = warns.join(', ');
 }
 
 // syncPreview follows the run's newest render step. Called from paint on
@@ -789,9 +790,9 @@ async function tabConfig(bd) {
   const m = c.models || {};
   const opt = (v) => `<option value="">— the provider's default —</option>` +
     models.map((id) => `<option ${id === v ? 'selected' : ''}>${esc(id)}</option>`).join('');
-  const provs = ((app.catalog && app.catalog.providers) || []).map((p) =>
-    `<span class="mono">${esc(p.path)}</span> ${p.ok ? '<span class="okmark"><bx-icon name="ok" label="reachable"></bx-icon></span>'
-      : `<span class="err"><bx-icon name="error"></bx-icon> ${esc(p.error || 'unreachable')}</span>`}${p.legacy ? ' (by name — bind the llm interface)' : ''}`).join(' · ');
+  const provs = ((app.catalog && app.catalog.providers) || []).map((p) => // each provider its own element (index.html's .fact)
+    `<span class="fact"><span class="mono">${esc(p.path)}</span> ${p.ok ? '<span class="okmark"><bx-icon name="ok" label="reachable"></bx-icon></span>'
+      : `<span class="err"><bx-icon name="error"></bx-icon> ${esc(p.error || 'unreachable')}</span>`}${p.legacy ? ' (by name — bind the llm interface)' : ''}</span>`).join(' ');
   bd.innerHTML = `
     <div class="sec"><h4>Model tiers</h4>
       <div class="grid4">
@@ -872,7 +873,7 @@ async function tabMemory(bd) {
   if (app.sel == null) { bd.innerHTML = '<div class="empty">select a run to edit its memory blocks</div>'; return; }
   const entries = Object.entries(await actions.memory(app.sel));
   const keys = entries.map((e) => e[0]);
-  bd.innerHTML = `<div class="sec"><h4>Memory · run ${app.sel}</h4>
+  bd.innerHTML = `<div class="sec"><h4>Memory of run ${app.sel}</h4>
     ${entries.length ? entries.map(([k, v], i) => `
       <div class="kv"><span class="mono" title="${esc(k)}">${esc(k)}</span>
         <input value="${esc(v)}" data-v="${i}">

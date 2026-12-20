@@ -48,7 +48,9 @@ export function mountLive(pane, frame, src) {
     btn.disabled = false;
     const w = probeWords(p);
     strip.dataset.tone = w.tone;
-    out.textContent = out.title = w.text;
+    // each fact its own element (index.html's .fact), a space between, as facts.js draws them
+    out.title = w.text;
+    out.replaceChildren(...w.parts.flatMap((t, i) => [...(i ? [' '] : []), Object.assign(document.createElement('span'), { className: 'fact', textContent: t })]), ...(w.tail ? [w.tail] : []));
     msg.textContent = w.hint ? `This page didn't load: ${w.hint}.` : '';
     msg.hidden = p.ok;
     if (frame.hidden && p.ok) frame.src = src; // it came back: load it again

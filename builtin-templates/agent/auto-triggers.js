@@ -12,6 +12,7 @@ import { st, self, startForm as openForm, closeForm, firewall, save, toggle, tes
   wiring as needs, REASONS, MODES } from './model/auto-triggers.js';
 import { choices, ofAutomation } from './model/classes.js';
 import { classFieldTpl, clsBadgeTpl } from './classes.js';
+import { facts } from './facts.js'; // facts side by side, each its own element
 
 // The trigger's state and actions are model/auto-triggers.js (shared with the
 // native view); what is drawn here, and the "are you sure?" before a delete.
@@ -39,7 +40,7 @@ function card(p, it) {
       <span style="flex:1"></span>
       ${it.access === 'oversee' ? html`<span class="muted small">${it.owner}'s</span>` : it.access !== 'owner' && it.owner ? html`<span class="muted small">by ${it.owner}</span>` : nothing}
     </div>
-    <div class="as muted small">${it.config ? html`${clsBadgeTpl(ofAutomation(p.classes(), it.config))} ` : nothing}when ${it.summary}${it.lastRunAt ? ` · last ${ago(it.lastRunAt)}` : ''}${it.runs ? ` · ${it.runs} run${it.runs === 1 ? '' : 's'}` : ''}</div>
+    <div class="as muted small">${facts([it.config ? clsBadgeTpl(ofAutomation(p.classes(), it.config)) : '', `when ${it.summary}`, it.lastRunAt ? `last ${ago(it.lastRunAt)}` : '', it.runs ? `${it.runs} run${it.runs === 1 ? '' : 's'}` : ''])}</div>
   </div>`;
 }
 
@@ -71,9 +72,9 @@ function wiring(it) {
 function detail(it, p) {
   const c = it.config || {};
   if (triggerCan(it).oversee) return html`<div class="muted small">${it.summary}</div>`;
-  return html`<div class="muted small">when ${it.summary} · ${clsBadgeTpl(ofAutomation(p.classes(), c))} · takes ${c.dataClass} data
-      ${c.deliver ? html` · announces to <code>${c.deliver}</code>` : nothing}
-      ${c.mode === 'conversation' && c.targetRun ? html` · <a @click=${() => p.on.select(c.targetRun)}>its conversation</a>` : nothing}</div>
+  return html`<div class="muted small">${facts([`when ${it.summary}`, clsBadgeTpl(ofAutomation(p.classes(), c)), `takes ${c.dataClass} data`,
+      c.deliver ? html`announces to <code>${c.deliver}</code>` : '',
+      c.mode === 'conversation' && c.targetRun ? html`<a @click=${() => p.on.select(c.targetRun)}>its conversation</a>` : ''])}</div>
     ${st.note ? html`<div class="note small said">${st.note}</div>` : nothing}
     ${wiring(it)}
     <div class="agoal">${c.goal}</div>${c.goal ? prettyBtn(() => c.goal, 'The goal each run gets') : nothing}

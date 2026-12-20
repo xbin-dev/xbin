@@ -80,7 +80,7 @@ export function shareSheet() {
           <actions><button icon="copy" copy=${st.link}>Copy</button>
             <button icon="share" @tap=${() => native.share({ url: st.link, text: st.run.title || '' })}>Share…</button></actions></row>` : nothing}
         ${repeat(d.links || [], (l) => l.id, (l) => html`<row title=${`link #${l.id}`}
-          subtitle=${`${roleWord(l.role)} · used ${l.uses}${l.maxUses ? '/' + l.maxUses : ''}${l.expires ? ' · until ' + when(l.expires * 1000) : ''}`}>
+          subtitle=${`${roleWord(l.role)}, used ${l.uses}${l.maxUses ? '/' + l.maxUses : ''}`} detail=${l.expires ? 'until ' + when(l.expires * 1000) : nothing}>
           <actions><button role="destructive" @tap=${() => act(st, () => A.revokeLink(st.run.id, l.id))}>Revoke</button></actions></row>`)}
       </section>` : leave ? html`<section>
         <button role="destructive" confirm=${{ title: 'Leave this conversation?', label: 'Leave', destructive: true }}

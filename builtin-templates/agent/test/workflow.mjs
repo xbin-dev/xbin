@@ -51,8 +51,10 @@ ok('a dependency wait names what it waits on', r[3].sub === 'waiting on #2' && r
 ok('a slot wait says so', r[2].sub === 'queued — at the concurrency limit' && r[2].ic === 'wait', r[2].sub);
 ok('spend with a share of the largest', r[0].bar === '100%' && r[1].bar === '41%' && r[2].cost === '', JSON.stringify(r.map((x) => [x.cost, x.bar])));
 const head = await page.evaluate(() => ['wf-title', 'wf-counts', 'wf-cost'].map((id) => document.getElementById(id).textContent));
-ok('the header: the root, counts', head[0] === 'root task' && head[1] === '4 nodes · 1 running · 2 queued · 1 error', head.join(' | '));
-ok('…and spend as a rate', /^Σ 1.500↑ 234↓ · 7 calls · 1\/4 running$/.test(head[2]), head[2]);
+ok('the header: the root, counts', head[0] === 'root task' && head[1] === '4 nodes: 1 running, 2 queued, 1 error', head.join(' | '));
+const costFacts = await page.$$eval('#wf-cost .fact', (els) => els.map((e) => e.textContent));
+ok('…and spend as a rate, each fact its own element', /^Σ 1.500↑ 234↓ 7 calls 1\/4 running$/.test(head[2]) && costFacts.length === 3
+  && /^Σ 1.500↑ 234↓$/.test(costFacts[0]) && costFacts[1] === '7 calls' && costFacts[2] === '1/4 running', JSON.stringify(costFacts));
 
 // a value change patches the row in place; a new node rebuilds
 await page.evaluate(() => { document.querySelector('#wf-body [data-n="3"]').__kept = 1; });

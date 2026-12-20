@@ -64,7 +64,7 @@ export const draftTpl = (b) => html`<message role="assistant" markdown streaming
 export function noticeTpl(b, o) {
   const lines = b.text.split('\n');
   const head = lines[0].replace(/^\[|\]$/g, '').replace(/ — .*$/, '');
-  const label = head.split(' · ')[0];
+  const label = head.split(': ')[0]; // an automation's notice is "[Scheduled: its name]" (model/fold.js)
   return html`<toolcard title=${'↵ ' + head} icon=${NOTICE_ICON[label] || 'mail'} family="notice"
       open=${isOpen(b.id, false)} @toggle=${setOpen(b.id)} muted=${m(o)}>
     <text selectable>${lines.slice(1).join('\n')}</text>

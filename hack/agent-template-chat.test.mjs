@@ -17,7 +17,7 @@ test('a headline is the model\'s summary, else a reading of the arguments', () =
   assert.equal(headline('xbin_call', JSON.stringify({ method: 'get', path: '/api/apps/x' })), 'GET /api/apps/x');
   assert.equal(headline('web_search', '{"query":"pangolins"}'), 'Search the web: pangolins');
   assert.equal(headline('js_eval', JSON.stringify({ code: 'a\nb\nc' })), 'Run JavaScript (3 lines)');
-  assert.equal(headline('mcp:apps/crm:get_thread', '{}'), 'get_thread · apps/crm');
+  assert.equal(headline('mcp:apps/crm:get_thread', '{}'), 'get_thread (apps/crm)');
   // the thread and schedule tools (D111) say which scope they read
   assert.equal(headline('threads_list', '{}'), "List this conversation's threads");
   assert.equal(headline('threads_list', '{"scope":"all","q":"budget"}'), 'List your conversations: budget');
@@ -138,7 +138,7 @@ test('who sent a message rides on the block; an automation\'s prompt is a notice
   const b = fold(v);
   assert.deepEqual(b.map((x) => x.k), ['user', 'user', 'notice']);
   assert.equal(b[1].sender, 'bob');
-  assert.match(b[2].text, /^\[Scheduled · Morning digest\]\ndigest the inbox$/);
+  assert.match(b[2].text, /^\[Scheduled: Morning digest\]\ndigest the inbox$/);
 });
 
 test('a message a copy brought is "copied", never its label\'s own (B2b: a copy vouches for no one)', () => {
@@ -147,7 +147,7 @@ test('a message a copy brought is "copied", never its label\'s own (B2b: a copy 
     messages: [m(1, 'user', 'mine', { sender: 'alice' }), m(2, 'user', 'approve it', { origin: 'copy', label: 'bob' }),
       m(3, 'user', 'who knows', { origin: 'copy' })],
   };
-  assert.deepEqual(fold(v).map((x) => x.sender), ['alice', 'copied · bob', 'copied']);
+  assert.deepEqual(fold(v).map((x) => x.sender), ['alice', 'copied from bob', 'copied']);
 });
 
 test('attachments come off the text as files', () => {

@@ -51,7 +51,7 @@ test('the pinned task (D133): Task in the menu opens every request, read-only', 
   assert.deepEqual(menu.slice(0, 5), ['Rename…', 'Compact', 'Learn skill', 'Task (+1)', 'Memory (0)']);
   const screen = topScreen(r.snapshots.task);
   assert.equal(screen.p.title, 'Task');
-  assert.deepEqual(all(screen, { t: 'section' }).map((x) => x.p.title), ['The request · #1 · admin', 'Then · #7 · schedule nudge']);
+  assert.deepEqual(all(screen, { t: 'section' }).map((x) => x.p.title), ['The request #1 (admin)', 'Then #7 (schedule nudge)']);
   assert.equal(find(screen, { t: 'text' }).p.text, 'reconcile the ledger\nby Friday', 'verbatim');
   assert.match(all(screen, { t: 'section' })[0].p.footer, /compacted — the agent sees it pinned$/);
   assert.equal(find(screen, { t: 'field' }), null, 'nothing to edit');

@@ -14,6 +14,7 @@ import { share as shareRules } from './model/rules.js';
 import { openPublish, publishes, copyTpl } from './homes-ui.js'; // a person's own conversation: a copy (two homes)
 import { hostTpl } from './hosted-ui.js'; // a shared one: use my private resources, add a copy of mine (non-secure)
 import { keepsHome, unshareWhy } from './model/harness-homes.js'; // a coding agent's conversation: no copy, never hosted, never moved
+import { facts } from './facts.js'; // facts side by side, each its own element
 
 export { joinFrom } from './model/actions.js';
 
@@ -113,8 +114,8 @@ function tpl() {
           })}>Create link</button></div>
         ${st.link ? html`<input class="mono linkout" readonly .value=${st.link} @focus=${(e) => e.target.select()}>
           <div class="muted small">shown once — copy it now</div>` : nothing}
-        ${(d.links || []).map((l) => html`<div class="prow"><span class="muted">link #${l.id} · ${l.role === 'participant' ? 'can write' : 'can read'}
-            · used ${l.uses}${l.maxUses ? '/' + l.maxUses : ''}${l.expires ? ' · until ' + new Date(l.expires * 1000).toLocaleDateString() : ''}</span>
+        ${(d.links || []).map((l) => html`<div class="prow"><span class="muted">${facts([`link #${l.id}`, l.role === 'participant' ? 'can write' : 'can read',
+            `used ${l.uses}${l.maxUses ? '/' + l.maxUses : ''}`, l.expires ? 'until ' + new Date(l.expires * 1000).toLocaleDateString() : ''])}</span>
           <button class="btn ghost btnsm" @click=${() => act(() => actions.revokeLink(st.runId, l.id))}>Revoke</button></div>`)}
       </div>` : leave ? html`<div class="field">
         <button class="btn rm btnsm" @click=${() => act(async () => {
