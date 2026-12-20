@@ -60,7 +60,12 @@ jobs:
           # a distribution's gocryptfs for the "a stock binary is refused"
           # cases. Where the runner gives no delegated cgroup, the target
           # says in the job's summary that the no-swap check did not run.
-          - { name: homes, run: "sudo apt-get update && sudo apt-get install -y --no-install-recommends gocryptfs && make gocryptfs-patch-test homes-check XBIN_GOCRYPTFS_STOCK=/usr/bin/gocryptfs", cache: integration, helpers: true, integration: true }
+          # The package lists: a source of the runner image that is not the
+          # distribution's (packages.microsoft.com answered 403 on
+          # 2026-12-20) fails `apt-get update` as a whole though every other
+          # list refreshed — warned, not fatal: the install after it fails
+          # by itself if the list it needs is missing.
+          - { name: homes, run: "(sudo apt-get update || echo '::warning::apt-get update: a source failed; installing from the lists that refreshed') && sudo apt-get install -y --no-install-recommends gocryptfs && make gocryptfs-patch-test homes-check XBIN_GOCRYPTFS_STOCK=/usr/bin/gocryptfs", cache: integration, helpers: true, integration: true }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
