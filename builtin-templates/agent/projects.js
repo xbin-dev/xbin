@@ -60,6 +60,7 @@ import { projectFeed } from './model/project-feed.js';
 import { projectHome } from './model/project-api.js';
 import { wikiTpl } from './project-wiki.js';
 import { WIKI_TIP } from './model/project-wiki.js';
+import { facts } from './facts.js';
 
 // keys(fn): Enter and Space on the element itself (not a control inside it) do what a click does —
 // a clickable card, entry or crumb, reached by Tab
@@ -101,7 +102,7 @@ function listTopTpl() {
       const w = pinWords(x);
       const go = () => app.openProjects(x.id);
       return html`<div class="prow projrow ${at && p.opened === x.id ? 'on' : ''}" data-pid=${x.id} role="button" tabindex="0"
-          title=${[w.repos, w.detail, x.kind === 'membership' ? 'a team project — your half' : x.kind === 'team' ? 'a team project' : ''].filter(Boolean).join(' · ') || w.name}
+          title=${[w.repos, w.detail, x.kind === 'membership' ? 'a team project — your half' : x.kind === 'team' ? 'a team project' : ''].filter(Boolean).join('\n') || w.name}
           @click=${go} @keydown=${keys(go)} @contextmenu=${(e) => projDebug(e, x.id, w.name)}>
         <span class="pic"><bx-icon name=${w.team ? 'people' : 'folder'}></bx-icon></span>
         <div class="t">${w.name}</div>
@@ -189,12 +190,13 @@ function projCardTpl(p, x) {
     ...COUNTS.filter(([k]) => (x.counts || {})[k]).map(([k, w]) => html`<span class="pcnt" data-col=${k}>${x.counts[k]} ${w}</span>`)];
   return html`<div class="acard2 pcard" data-pid=${x.id} role="button" tabindex="0" @click=${() => p.open(x.id)} @keydown=${keys(() => p.open(x.id))} @contextmenu=${(e) => projDebug(e, x.id, x.name)}>
     <div class="ah"><span class="nm">${x.name}</span>
-      ${x.kind !== 'personal' ? html`<span class="badge">${x.kind === 'team' ? 'team' : 'team · yours'}</span>` : nothing}
+      ${x.kind !== 'personal' ? html`<span class="badge">team</span>` : nothing}
+      ${x.kind !== 'personal' && x.kind !== 'team' ? html`<span class="badge" title="your half of a team project">yours</span>` : nothing}
       ${x.state !== 'active' ? html`<span class="badge">${x.state}</span>` : nothing}
       ${x.visibility === 'team' ? html`<span class="badge" title="everyone who can open this agent sees it">shared</span>` : nothing}
       <span style="flex:1"></span>
       ${x.owner && x.level !== 'owner' ? html`<span class="muted small">${x.owner}'s</span>` : nothing}</div>
-    <div class="as muted small">${(x.repos || []).map((r) => r.repo).join(', ') || 'no repos yet'}${x.slots ? ` · ${x.slots.used}/${x.slots.max} at work` : ''}</div>
+    <div class="as muted small">${facts([(x.repos || []).map((r) => r.repo).join(', ') || 'no repos yet', x.slots && `${x.slots.used}/${x.slots.max} at work`])}</div>
     ${counts.length ? html`<div class="as small pcounts">${counts}</div>` : nothing}
   </div>`;
 }

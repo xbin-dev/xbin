@@ -66,9 +66,9 @@ ok('the dock opens on CI, its tabs Coding agents · CI', JSON.stringify(await pa
   === '["agents:false","ci:true"]');
 ok('…a fresh read when the dock shows it', await page.waitForFunction(() => window.__ci.reads.some((r) => r.fresh), null, { timeout: 5000 }).then(() => true, () => false));
 const watch = await page.textContent('.ciwatch[data-watch="4"] .ciwh');
-ok('the watch: repo · branch, its PR, its state', watch.includes('acme/web · feature') && watch.includes('PR #42') && watch.includes('failure'), watch);
+ok('the watch: repo (branch), its PR, its state', watch.includes('acme/web (feature)') && watch.includes('PR #42') && watch.includes('failure'), watch);
 ok('…the branch and PR are links to the platform', JSON.stringify(await page.$$eval('.ciwatch[data-watch="4"] .ciwh a', (els) => els.map((a) => [a.textContent, a.href, a.target, a.rel])))
-  === JSON.stringify([['acme/web · feature', 'https://github.com/acme/web/tree/feature', '_blank', 'noopener noreferrer'], ['PR #42', 'https://github.com/acme/web/pull/42', '_blank', 'noopener noreferrer']]));
+  === JSON.stringify([['acme/web (feature)', 'https://github.com/acme/web/tree/feature', '_blank', 'noopener noreferrer'], ['PR #42', 'https://github.com/acme/web/pull/42', '_blank', 'noopener noreferrer']]));
 const run = await page.textContent('.cirun[data-run="7001"] .cirunh');
 ok('a run: name, event, state', run.includes('ci') && run.includes('push') && run.includes('in_progress'), run);
 ok('jobs with progress bars', JSON.stringify(await page.$$eval('.cijob', (els) => els.map((e) => [e.dataset.job, e.querySelector('.cibar > span')?.style.width || ''])))
@@ -242,9 +242,9 @@ ok('no errors', errors.length === 0, errors.join(' | '));
     host.id = 'cardhost';
     document.body.append(host);
     render(ext.card({ n: 1, run: 25, ci: { state: 'pending', jobs: { total: 5, done: 3 }, startedAt: Date.now() - 134000 } }), host);
-    return host.textContent.trim();
+    return JSON.stringify([...host.querySelectorAll('.fact')].map((e) => e.textContent));
   });
-  ok('a task card\'s CI chip', /^CI running 3\/5 jobs · 2:1\d$/.test(chip), chip);
+  ok('a task card\'s CI chip: its progress and its time, each its own element', /^\["CI running 3\/5 jobs","2:1\d"\]$/.test(chip), chip);
   await p5.click('#cardhost .cicard');
   ok('…opens the task with the dock on CI', await p5.waitForSelector('#hboard .hbsec[data-sec="ci"]', { timeout: 5000 }).then(() => true, () => false)
     && await p5.evaluate(() => location.hash === '#c=25'));

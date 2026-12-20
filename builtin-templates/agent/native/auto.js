@@ -43,17 +43,19 @@ function listTpl(p) {
   </screen>`;
 }
 
+// a row's facts as the one line of text a subtitle is: whose first (a colon), the rest with commas
+const said = (whose, xs) => (whose ? whose + ': ' : '') + xs.filter(Boolean).join(', ');
 function rowTpl(p, it) {
   if (it.kind === 'channel') return channelRow(p, it);
   if (it.kind === 'trigger') return triggerRow(p, it);
   const can = scheduleCan(it);
   const failed = (it.lastStatus || '').startsWith('error');
   const badge = failed ? ['failed', 'danger'] : it.unread ? [`${it.unread} new`, 'accent'] : !it.enabled ? ['off', 'muted'] : null;
-  const whose = it.access === 'oversee' ? `${it.owner}'s · ` : !can.mine && it.owner ? `by ${it.owner} · ` : '';
-  const what = it.config ? `${cadence(it.config.cron)} · ${(it.config.goal || '').slice(0, 140)}` : it.summary;
-  const cls = it.config ? `${ofAutomation(p.classes(), it.config).label} · ` : '';
-  const how = `${cls}${it.kind === 'schedule' ? MODES[it.mode] || '' : 'keeps only the rounds where something changed'}${it.lastRunAt ? ` · last ${ago(it.lastRunAt)}` : ''}${it.runs ? ` · ${it.runs} run${it.runs === 1 ? '' : 's'}` : ''}`;
-  return html`<row title=${it.name} subtitle=${`${whose}${what} · ${how}`} icon=${it.kind === 'watcher' ? 'eye' : 'clock'}
+  const whose = it.access === 'oversee' ? `${it.owner}'s` : !can.mine && it.owner ? `by ${it.owner}` : '';
+  const what = it.config ? [cadence(it.config.cron), (it.config.goal || '').slice(0, 140)] : [it.summary];
+  const how = [it.config ? ofAutomation(p.classes(), it.config).label : '', it.kind === 'schedule' ? MODES[it.mode] || '' : 'keeps only the rounds where something changed',
+    it.lastRunAt ? `last ${ago(it.lastRunAt)}` : '', it.runs ? `${it.runs} run${it.runs === 1 ? '' : 's'}` : ''];
+  return html`<row title=${it.name} subtitle=${said(whose, [...what, ...how])} icon=${it.kind === 'watcher' ? 'eye' : 'clock'}
       badge=${badge ? badge[0] : nothing} tone=${badge ? badge[1] : nothing} nav @tap=${() => p.show(it.kind, it.id)}>
     ${can.runNow ? html`<actions><button icon="play" @tap=${() => p.runNow(it)}>Run now</button></actions>` : nothing}
   </row>`;

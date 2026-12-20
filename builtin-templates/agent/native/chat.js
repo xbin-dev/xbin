@@ -74,7 +74,7 @@ function userTpl(b) {
   const files = (b.files || []).map((f) => ({ f, linked: linked(v, b.msgId, f) }));
   return html`<message role="user" text=${b.text} sender=${other ? b.sender : nothing}
       files=${files.length ? files.map(({ f, linked: ok }) => ({
-        name: ok ? `${base(f.path)} · ${f.size}` : `${base(f.path)} — deleted`, mime: f.mime,
+        name: ok ? `${base(f.path)} (${f.size})` : `${base(f.path)} — deleted`, mime: f.mime,
         src: ok && IMAGE.test(f.mime) ? (/webp$/.test(f.mime) ? raw(v.run.id, f.path) : thumb(v.run.id, f.path)) : undefined,
       })) : nothing}>
     <actions>
@@ -190,7 +190,7 @@ export function chatScreen(v) {
   const chain = (v.chain || []).map((c) => c.title || '#' + c.id);
   // a shared conversation says so in its header, as the web's top bar does
   const subtitle = [chain.length ? 'in ' + chain.join(' › ') : '', ...(ctx.ext.subtitle(v) || []), r.status, t.cls.label, t.cls.warn, badgeWords(v), t.viewOnly ? 'view only' : '',
-    t.share.tone ? t.share.label : '', t.model || '', ...t.grants.map((g) => g.label)].filter(Boolean).join(' · ');
+    t.share.tone ? t.share.label : '', t.model || '', ...t.grants.map((g) => g.label)].filter(Boolean).join(', '); // one line of text: its facts with commas
   return html`<screen title=${t.title} subtitle=${subtitle} style="scroll">
     ${compact() ? html`<toolbar>
       <button icon="pencil" @tap=${newChat}>New chat</button>

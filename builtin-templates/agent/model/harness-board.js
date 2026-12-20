@@ -54,20 +54,21 @@ const firstLine = (s, n = 140) => {
 };
 
 /**
- * chipWords: the top bar's chip — {text: "⌨ 3 coding agents · 1 needs you",
- * n, needs, running, done, tone: warn | run | '', title} — or null (no rows).
+ * chipWords: the top bar's chip — {parts: ["⌨ 3 coding agents", "1 needs you"]
+ * (a view draws each its own element), n, needs, running, done, tone: warn |
+ * run | '', title} — or null (no rows).
  */
 export function chipWords(rows) {
   if (!rows || !rows.length) return null;
   const by = { needs: 0, running: 0, done: 0 };
   for (const r of rows) by[r.section]++;
   const n = rows.length;
-  const need = by.needs ? ` · ${by.needs} need${by.needs === 1 ? 's' : ''} you` : '';
+  const need = by.needs ? `${by.needs} need${by.needs === 1 ? 's' : ''} you` : '';
   const parts = [by.needs ? `${by.needs} waiting for you` : '', by.running ? `${by.running} running` : '', by.done ? `${by.done} done` : ''].filter(Boolean);
   return {
-    text: `⌨ ${n} coding agent${n === 1 ? '' : 's'}${need}`, n, ...by,
+    parts: [`⌨ ${n} coding agent${n === 1 ? '' : 's'}`, need].filter(Boolean), n, ...by,
     tone: by.needs ? 'warn' : by.running ? 'run' : '',
-    title: `${parts.join(' · ')} — open the Coding agents board`,
+    title: `${parts.join(', ')} — open the Coding agents board`,
   };
 }
 

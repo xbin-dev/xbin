@@ -6,6 +6,7 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { sessionRow, day, pageTag, pageClosed, W, agentsSaid, needsWords } from './words.js';
 import { tileIcon } from './tile-icon.js'; // the plate in place of the grid glyph (D369)
+import { facts } from '../facts.js'; // facts side by side, each its own element
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 
@@ -32,7 +33,7 @@ export function sessionsView(s, act) {
           @blur=${(e) => act.rename(x.id, e.target.value)}>`
         : html`<button class="wsp-sbtn" @click=${() => act.pick(x.id)}>
           <span class="wsp-sname"><b>${w.name}</b>${w.status.word ? html`<span class="wsp-sst ${w.status.tone}">${icon(w.status.glyph)}${w.status.word}</span>` : nothing}</span>
-          <span class="wsc-muted">${w.scope}${w.main ? ' · always here' : ''}</span></button>`}
+          <span class="wsc-muted">${facts([...w.scope, w.main ? 'always here' : ''])}</span></button>`}
     </li>`;
   };
   return html`<div class="wsp-pop wsp-sessions" role="dialog" aria-label="Sessions" @keydown=${(e) => act.key(e)}>
@@ -136,12 +137,12 @@ export function notebookView(n, act) {
   const pages = n.pages || [];
   return html`<section class="wsp-nb" aria-labelledby="wsp-nb-h">
     <div class="wsp-nb-h"><button class="quiet" aria-label="back to the conversation" @click=${() => act.close()}>${icon('chevron-left')}</button>
-      <h2 id="wsp-nb-h">Notebook</h2><span class="wsc-muted">what the agent remembers · ${pages.length} page${pages.length === 1 ? '' : 's'}</span>
+      <h2 id="wsp-nb-h">Notebook</h2><span class="wsc-muted">${facts(['what the agent remembers', `${pages.length} page${pages.length === 1 ? '' : 's'}`])}</span>
       <span class="grow"></span><button @click=${() => act.add()}>${icon('plus')}Add a note</button></div>
     ${n.err ? html`<div class="wsc-err" role="alert">${n.err}</div>` : nothing}
     <ul class="wsp-pages">${pages.map((p) => {
       const c = pageClosed(p);
-      const meta = [p.summary, [p.updatedBy ? `by ${p.updatedBy}` : '', day(p.updatedMs)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+      const meta = facts([p.summary, [p.updatedBy ? `by ${p.updatedBy}` : '', day(p.updatedMs)].filter(Boolean).join(' ')]);
       return html`<li class="wsp-pg ${c.closed ? 'closed' : ''}" data-slug=${p.slug}>
         <button ?disabled=${c.closed} aria-disabled=${c.closed ? 'true' : 'false'} @click=${() => act.read(p.slug)}>
           ${icon('doc')}<span class="wsp-pgt"><b>${p.title || p.slug}</b><span class="wsc-muted">${c.closed ? c.why : meta}</span></span>
@@ -172,7 +173,7 @@ function pageView(n, act) {
         <label>Text<textarea rows="12" .value=${d.body ?? (p ? p.body || '' : '')} @input=${(e) => { d.body = e.target.value; }}></textarea></label>
         <div class="wsc-btns"><button class="primary" ?disabled=${n.busy} @click=${() => act.save()}>Save</button><button ?disabled=${n.busy} @click=${() => act.cancel()}>Cancel</button></div>
       </div>`
-      : p ? html`<div class="wsp-pmeta wsc-muted">${[p.updatedBy ? `edited by ${p.updatedBy}` : '', day(p.updatedMs), p.tile ? `about ${p.tile}${p.rev ? ' at ' + p.rev : ''}` : '', pageTag(p)].filter(Boolean).join(' · ')}
+      : p ? html`<div class="wsp-pmeta wsc-muted">${facts([p.updatedBy ? `edited by ${p.updatedBy}` : '', day(p.updatedMs), p.tile ? `about ${p.tile}${p.rev ? ' at ' + p.rev : ''}` : '', pageTag(p)])}
 </div>
         ${(p.orgs || []).length ? html`<p class="wsp-marks wsc-muted" data-marks>${W.marksNote(p.orgs)}</p>` : nothing}
         <div class="wsp-pbody bxc-md" .innerHTML=${act.md(p.body || '')}></div>` : html`<div class="wsc-muted" role="status">Loading…</div>`}

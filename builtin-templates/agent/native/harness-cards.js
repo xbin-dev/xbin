@@ -76,7 +76,7 @@ function buildCard(b, depth, open) {
 
 function bodyTpl(b, acp, depth) {
   const a = parseArgs(b.args);
-  const meta = html`<text style="caption" tone="muted" mono>${b.name + (acp.tool ? ' · ' + acp.tool : '') + (acp.title && ![b.headline, acp.tool, commandOf(a)].includes(acp.title) ? ' · ' + acp.title : '')}</text>`;
+  const meta = html`<text style="caption" tone="muted" mono>${b.name + (acp.tool ? ` (${acp.tool})` : '') + (acp.title && ![b.headline, acp.tool, commandOf(a)].includes(acp.title) ? ` — ${acp.title}` : '')}</text>`;
   if (isSubagentCall(b)) {
     const task = taskOf(a), answer = resultText(b);
     return html`${meta}${task ? html`<text style="footnote" tone="muted" lines=${3}>${'task: ' + task}</text>` : nothing}
@@ -130,7 +130,7 @@ function diffTpl(acp, max) {
   const { patch, files, left } = joinPatches(acp, max);
   if (!files.length) return null;
   const cut = files.filter((d) => d.truncated).length;
-  const note = [left ? `${left} patch${left === 1 ? '' : 'es'} left out here — ↗ shows all` : '', cut ? 'a patch past 64 KiB stops at a hunk' : ''].filter(Boolean).join(' · ');
+  const note = [left ? `${left} patch${left === 1 ? '' : 'es'} left out here — ↗ shows all` : '', cut ? 'a patch past 64 KiB stops at a hunk' : ''].filter(Boolean).join('; ');
   return html`<diff files=${files.map(({ path, status, add, del }) => ({ path, status, add, del }))} patch=${patch}/>
     ${note ? html`<text style="footnote" tone="muted">${note}</text>` : nothing}`;
 }
@@ -154,13 +154,13 @@ function callScreen(s) {
   const a = parseArgs(b.args);
   const kind = acpKind(b.name);
   const result = resultText(b);
-  return html`<screen title=${b.headline} subtitle=${b.name + (acp.tool ? ' · ' + acp.tool : '')} style="scroll">
+  return html`<screen title=${b.headline} subtitle=${b.name + (acp.tool ? ` (${acp.tool})` : '')} style="scroll">
     ${kind === 'execute' ? execTpl(b, acp, a, Infinity) : nothing}
     ${kind === 'edit' || kind === 'delete' ? diffTpl(acp, Infinity) || nothing : nothing}
     ${placesOf(acp).length ? html`<text mono selectable>${placesOf(acp).join('\n')}</text>` : nothing}
     <text style="caption" tone="muted">arguments</text>
     <code text=${b.args || '{}'} copy wrap/>
-    ${result ? html`<text style="caption" tone="muted">${`result · ${fmtN(result.length)} characters`}</text><code text=${result} copy wrap/>` : nothing}
+    ${result ? html`<text style="caption" tone="muted">${`result (${fmtN(result.length)} characters)`}</text><code text=${result} copy wrap/>` : nothing}
   </screen>`;
 }
 
@@ -183,11 +183,11 @@ function progressScreen(s) {
   const h = harnessOf(r);
   if (!h) return html`<screen title="Progress" style="scroll"><empty title="gone"/></screen>`;
   const p = planOf(h), u = usageBadge(h.usage), c = countsWords(h.counts);
-  return html`<screen title="Progress" subtitle=${nameOf(h) + (p ? ` · ${p.text}` : '')} style="scroll">
+  return html`<screen title="Progress" subtitle=${nameOf(h) + (p ? ` (${p.text})` : '')} style="scroll">
     <transcript>
       ${p ? html`<plan entries=${planEntries(p)}/>` : html`<step glyph="–" tone="muted" text="no plan this session"/>`}
-      <step glyph=${CALLS_GLYPH} tone="muted" text=${c || 'no tool calls yet'}/>
-      ${u ? html`<step glyph="◔" tone=${u.tone === 'bad' ? 'danger' : u.tone === 'warn' ? 'warn' : 'muted'} text=${u.title || u.text}/>` : nothing}
+      <step glyph=${CALLS_GLYPH} tone="muted" text=${c.length ? c.join(', ') : 'no tool calls yet'}/>
+      ${u ? html`<step glyph="◔" tone=${u.tone === 'bad' ? 'danger' : u.tone === 'warn' ? 'warn' : 'muted'} text=${u.title || u.head}/>` : nothing}
     </transcript>
   </screen>`;
 }

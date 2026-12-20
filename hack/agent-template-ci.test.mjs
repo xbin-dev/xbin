@@ -76,7 +76,7 @@ test('words: tones, elapsed, ANSI stripped, a job\'s progress', () => {
 test('the chip: running, passed, failed, nothing yet', () => {
   const now = 1789990134000;
   const run = C.chipWords({ state: 'pending', jobs: { total: 5, done: 3 }, startedAt: 1789990000000, current: 'test › go test' }, now);
-  assert.deepEqual(run, { text: 'CI running 3/5 jobs · 2:14', tone: 'run', title: 'running: test › go test' });
+  assert.deepEqual(run, { parts: ['CI running 3/5 jobs', '2:14'], text: 'CI running 3/5 jobs, 2:14', tone: 'run', title: 'running: test › go test' });
   assert.equal(C.chipWords({ state: 'success', jobs: { total: 2 } }, now).text, 'CI passed');
   assert.equal(C.chipWords({ state: 'success', jobs: {} }, now).tone, 'ok');
   const bad = C.chipWords({ state: 'failure', jobs: { total: 5, failed: 1 } }, now, 'test (ubuntu)');
@@ -89,7 +89,7 @@ test('the chip: running, passed, failed, nothing yet', () => {
 test('rows: watches → runs → jobs (steps, progress, annotations), other checks, statuses; untouched text', () => {
   const v = F.ciView(9);
   const [w] = C.watchRows(v, 1789990100000);
-  assert.equal(w.title, 'acme/web · feature');
+  assert.equal(w.title, 'acme/web (feature)');
   assert.equal(w.pr, 42);
   assert.equal(w.urls.pr, 'https://github.com/acme/web/pull/42');
   assert.equal(w.runs.length, 1);

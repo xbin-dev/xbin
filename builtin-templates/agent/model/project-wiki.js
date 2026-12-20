@@ -62,16 +62,16 @@ export const kb = (n) => (n >= 10240 ? `${Math.round(n / 1024)} KB` : n >= 1024 
 /** tokens(n): a token count in words. */
 const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n | 0));
 
-/** statsWords(stats): the tab's footer — size, cost and reads (the article's measures). */
+/** statsWords(stats): the tab's footer — size, cost and reads (the article's measures): its facts, each its own element ([] none). */
 export function statsWords(s) {
-  if (!s) return '';
+  if (!s) return [];
   const parts = [`${s.pages | 0} page${s.pages === 1 ? '' : 's'}`, kb(s.bytes | 0)];
   const per = s.pages ? (s.reads / s.pages) : 0;
   parts.push(`${s.reads | 0} read${s.reads === 1 ? '' : 's'}${s.pages ? ` (${per >= 10 ? Math.round(per) : per.toFixed(1)} a page)` : ''}`);
   if (s.readers) parts.push(`by ${s.readers} run${s.readers === 1 ? '' : 's'}`);
   if (s.revisions) parts.push(`${s.revisions} version${s.revisions === 1 ? '' : 's'}`);
-  if (s.dreams) parts.push(`${s.dreams} dream round${s.dreams === 1 ? '' : 's'}${s.dreamTokens ? `, ${tokens(s.dreamTokens)} tokens` : ''}`);
-  return parts.join(' · ');
+  if (s.dreams) parts.push(`${s.dreams} dream round${s.dreams === 1 ? '' : 's'}${s.dreamTokens ? ` (${tokens(s.dreamTokens)} tokens)` : ''}`);
+  return parts;
 }
 
 /** ago(ms, now): how long ago, in words. */
@@ -84,11 +84,11 @@ export function ago(ms, now = Date.now()) {
   return `${Math.floor(d / 86400)}d ago`;
 }
 
-/** pageWords(page, now): a page's row — {slug, title, meta}. */
+/** pageWords(page, now): a page's row — {slug, title, meta (its facts, each its own element)}. */
 export const pageWords = (p, now = Date.now()) => ({
   slug: p.slug, title: p.title || p.slug,
   meta: [`v${p.version}`, kb(p.size | 0), p.updatedBy ? `by ${p.updatedBy}` : '', ago(p.updatedMs, now), p.reads ? `${p.reads} read${p.reads === 1 ? '' : 's'}` : '']
-    .filter(Boolean).join(' · '),
+    .filter(Boolean),
 });
 
 /**

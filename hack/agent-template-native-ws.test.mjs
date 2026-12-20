@@ -145,7 +145,7 @@ test('the empty state: what it can and can\'t do in three lines, starters that f
   const e2 = find(pad.tree, { t: 'transcript' }).p.empty;
   assert.equal(e2.suggestions.length, 4, 'four beside the work');
   assert.equal(e2.lists[0].items.length, 5, 'its four, and the web its person approves page by page (D239)');
-  assert.equal(find(pad.tree, { t: 'connection' }).p.connected, '3 tiles · 2 orgs · web', 'the whole line where there is room, the web on it (D239)');
+  assert.equal(find(pad.tree, { t: 'connection' }).p.connected, '3 tiles in 2 orgs, web', 'the whole line where there is room, the web on it (D239)');
 });
 
 test('paused: no banner of its own (the app\'s bar says it, with Resume), the draft kept in a read-only composer', async () => {
@@ -228,7 +228,7 @@ test('a model change: the what-if first, then the switch; one the conversation\'
     { tap: { t: 'button', p: { label: 'Switch model' } } }, { wait: 200 }];
   const r = await run(talking({ state, whatIf }), steps);
   const w = find(r.snapshots.whatif, { t: 'sheet' });
-  assert.ok(find(w, { t: 'section', p: { title: 'If you switch to llama · private' } }));
+  assert.ok(find(w, { t: 'section', p: { title: 'If you switch to llama (private)' } }));
   assert.deepEqual([find(w, { t: 'row', p: { title: 'Connects 2 tiles' } }).p.subtitle, !!find(w, { t: 'row', p: { title: 'Disconnects none' } })], ['Ledger, Supplier portal', true]);
   assert.ok(find(w, { t: 'text', p: { text: '5 tiles · 3 orgs connected · 1 not connected' } }));
   assert.equal(sent(r, 'PATCH', /\/ws\/sessions\/1$/).filter((c) => JSON.parse(c.body).model === 'local/llama').length, 1);
@@ -342,7 +342,7 @@ test('sessions: Main first, the others with their scope and status; New session�
   const rows = all(find(sheet, { t: 'section' }), { t: 'row' });
   assert.deepEqual(rows.map((x) => x.p.title), ['Main', 'Month-end']);
   assert.deepEqual(all(find(sheet, { t: 'section', p: { title: 'Older (1)' } }), { t: 'row' }).map((x) => x.p.title), ['Leave tracker idea']);
-  assert.deepEqual([rows[0].p.subtitle, rows[0].p.selected, rows[0].p.badge], ['waiting for you · 3 tiles · 2 orgs · big', true, 'always here']);
+  assert.deepEqual([rows[0].p.subtitle, rows[0].p.selected, rows[0].p.badge], ['waiting for you, 3 tiles, 2 orgs, big', true, 'always here']);
   assert.deepEqual(all(rows[0], { t: 'button', in: { t: 'actions' } }).map((b) => b.p.label), ['Rename'], 'Main is renamed, never archived');
   assert.deepEqual(all(rows[1], { t: 'button', in: { t: 'actions' } }).map((b) => b.p.label), ['Rename', 'Archive']);
   assert.deepEqual([find(sheet, { t: 'section', p: { title: 'Older (1)' } }).p.collapsed, find(sheet, { t: 'text', has: 'starts empty' }).p.text], [true, W.sessionsFoot]);
@@ -387,15 +387,15 @@ test('an app from before these nodes still gets a native view: every addition ha
   // a request it can't review says so; a decided one is words; a tile agent is named
   assert.deepEqual(find(t, { t: 'notice', p: { title: W.updateToReview } }).p.text, 'Rebuild the order links on the 38 open invoices');
   assert.ok(find(t, { t: 'markdown', has: 'Its start: allowed once by you' }), 'what came of the brief\'s start, on its card');
-  assert.ok(find(t, { t: 'notice', has: 'Orders · Claude Code — working' }));
-  assert.ok(find(t, { t: 'notice', has: 'Invoices · Claude Code — waiting for you' }));
+  assert.ok(find(t, { t: 'notice', has: 'Orders (Claude Code) — working' }));
+  assert.ok(find(t, { t: 'notice', has: 'Invoices (Claude Code) — waiting for you' }));
   // the plan's tags ride in its lines; the question is the rev-1 form; cards are words
   assert.equal(find(t, { t: 'plan' }).p.entries[3].text, '4. Check both and report back — reads only');
   assert.equal(find(t, { t: 'plan' }).p.tags, undefined);
   assert.deepEqual([find(t, { t: 'question' }).p.style, find(t, { t: 'question' }).p.schema.properties.answer.title], [undefined, 'Choose']);
   assert.ok(find(t, { t: 'markdown', has: 'Ledger is blocked by a rule' }));
   // the connection line is a badge in the bar; replies and the cards' buttons are the composer's chips
-  assert.equal(find(t, { t: 'badge', in: { t: 'toolbar' } }).p.text, '3 tiles · 2 orgs connected · 3 not connected · web');
+  assert.equal(find(t, { t: 'badge', in: { t: 'toolbar' } }).p.text, '3 tiles · 2 orgs connected · 3 not connected, web');
   const c = find(t, { t: 'composer' });
   assert.deepEqual([c.p.replies, c.p.context, c.p.hint], [undefined, undefined, undefined]);
   const chips = all(c, { t: 'button' }).map((b) => b.p.label);
@@ -497,7 +497,7 @@ test('a held session: why, its two ways forward, and the list marks it', async (
   // the sessions list marks it
   const list = await run(talking({ sessions: held() }), [{ tap: { t: 'button', p: { label: 'Sessions' } } }]);
   const main = find(find(list.tree, { t: 'sheet' }), { t: 'row', p: { title: 'Main' } });
-  assert.deepEqual([main.p.subtitle.split(' · ')[0], main.p.icon, main.p.tone], ['held: can’t go on on big', 'lock', 'danger']);
+  assert.deepEqual([main.p.subtitle.split(', ')[0], main.p.icon, main.p.tone], ['held: can’t go on on big', 'lock', 'danger']);
 });
 
 test('the notebook: a marked page says what its marks mean; nothing clears them', async () => {

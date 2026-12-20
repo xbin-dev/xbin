@@ -116,7 +116,7 @@ function requestView(q, act, k = 'ws:req:' + q.id) {
     @click=${dismiss}>${W.dismiss}</button>` : nothing;
   return html`<div class="wsc wsc-req ${w.waits ? 'wsc-waits' : ''} ${w.todo ? 'wsc-open-fail' : ''}" data-req=${q.id} data-ref=${q.ref || ''} data-state=${q.state || ''} data-kind=${w.kind}
     data-dismissed=${w.dismissed ? 'true' : nothing}>
-    <div class="wsc-row"><span class="wsc-name">${icon(w.waits ? 'shield' : w.glyph)}<b>${head}</b></span>${w.line ? html`<span class="wsc-muted">${w.line}</span>` : nothing}</div>
+    <div class="wsc-row"><span class="wsc-name">${icon(w.waits ? 'shield' : w.glyph)}<b>${head}</b></span>${w.parts.length ? parts(w.parts) : w.line ? html`<span class="wsc-muted">${w.line}</span>` : nothing}</div>
     <div class="wsc-what"><span class="wsc-quote" title="the agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` — <b>${w.tile}</b>` : nothing}</div>
     ${w.result ? html`<div class="wsc-line">${w.result}</div>` : nothing}
     ${w.lines && w.lines.length ? planTable(q) : nothing}

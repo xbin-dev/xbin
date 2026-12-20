@@ -63,7 +63,7 @@ export function directSectionTpl() {
       ${!l ? html`<progress label="loading…"/>` : servers.length ? repeat(servers, (s) => s.id, (s) => {
         const sd = stateOf(s);
         const oauth = s.auth === 'oauth';
-        return html`<row title=${s.name} subtitle=${[scopeWords(s), sd.text, s.url].join(' · ')} icon="server" tone=${TONE[sd.tone]}
+        return html`<row title=${s.name} subtitle=${[scopeWords(s), sd.text, s.url].join(', ')} icon="server" tone=${TONE[sd.tone]}
           detail=${(s.tools || []).length ? String(s.tools.length) : nothing}>
           <actions>
             ${s.canEdit && oauth ? html`<button icon="key" @tap=${signin(s)}>${s.signedIn ? 'Sign in again' : 'Sign in'}</button>` : nothing}

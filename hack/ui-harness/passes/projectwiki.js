@@ -106,10 +106,14 @@ async function oneTheme(browser, theme, check) {
   await page.waitForSelector('#pwiki-page[data-slug="index"]', { timeout: 15000 });
   const rows = await page.$$eval('#pwiki-list .pwrow', (els) => els.map((e) => e.dataset.slug));
   check(rows.join(',') === 'index,build,layout', `${theme}: the pages, the index first (${rows})`);
-  check(/3 pages · .* reads .* · 2 dream rounds, 18k tokens/.test(await page.textContent('#pwiki-stats')), `${theme}: the footer says the wiki's measures`);
+  const facts = (sel) => page.$$eval(`${sel} .fact`, (els) => els.map((e) => e.textContent));
+  const stats = await facts('#pwiki-stats');
+  check(stats[0] === '3 pages' && stats.some((f) => /^\d+ reads /.test(f)) && stats[stats.length - 1] === '2 dream rounds (18k tokens)',
+    `${theme}: the footer says the wiki's measures, each its own element (${JSON.stringify(stats)})`);
   await page.click('#pwiki-page a.wlink[data-slug="build"]');
   await page.waitForSelector('#pwiki-page[data-slug="build"]');
-  check((await page.textContent('#pwiki-page .pwmeta')).includes('version 2 · by task #3 (dream)'), `${theme}: a [[slug]] link opens its page, with who changed it`);
+  const meta = await facts('#pwiki-page .pwmeta');
+  check(meta[meta.indexOf('version 2') + 1] === 'by task #3 (dream)', `${theme}: a [[slug]] link opens its page, with who changed it (${JSON.stringify(meta)})`);
   check(!!(await page.$('#pwiki-page .pwbody pre code')), `${theme}: the page is markdown (its code fence a code block)`);
   await shot(page, `projectwiki-page-${theme}`);
 

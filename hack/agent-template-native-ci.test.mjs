@@ -60,23 +60,23 @@ test('native CI: the toolbar badge, the Coding agents screen\'s CI section, the 
   ]);
   const chat = r.snapshots.chat.root;
   const bar = find(chat, barBtn);
-  assert.equal(bar.p.label, '2 coding agents need you · CI failed: codecov/patch', 'CI\'s badge on the Coding agents button');
+  assert.equal(bar.p.label, '2 coding agents need you, CI failed: codecov/patch', 'CI\'s badge on the Coding agents button');
   assert.equal(called(r, 'GET', /\/runs\/25\/ci$/).length >= 1, true, 'read once when the conversation opens');
   const kid = find(chat, { t: 'toolcard', p: { title: 'Split the router' } });
   assert.ok(find(kid, { t: 'text', has: 'CI failed — CI failed on feature' }), 'the coding agent that pushed: its CI words');
   assert.equal(find(find(chat, { t: 'toolcard', p: { title: 'Write the changelog' } }), { t: 'text', has: 'CI failed' }), null, 'the others: none');
   const b = find(r.snapshots.board.root, BOARD);
   const titles = all(b, { t: 'section' }).map((s) => s.p.title);
-  assert.deepEqual(titles.slice(-2), ['CI · acme/web · feature', ''], 'after the coding agents: CI, and Watch CI for…');
-  const sec = find(b, { t: 'section', p: { title: 'CI · acme/web · feature' } });
+  assert.deepEqual(titles.slice(-2), ['CI: acme/web (feature)', ''], 'after the coding agents: CI, and Watch CI for…');
+  const sec = find(b, { t: 'section', p: { title: 'CI: acme/web (feature)' } });
   assert.equal(sec.p.badge, 'failure');
   const rows = all(sec, { t: 'row' }).map((x) => [x.p.title, x.p.detail || '', x.p.icon || '', x.p.tone || '']);
-  assert.deepEqual(rows, [['acme/web · feature', '', 'branch', 'danger'], ['ci', '', 'clock', 'accent'], ['lint', '1/1', 'check', 'ok'], ['test (ubuntu)', '1/3', 'clock', 'accent'],
+  assert.deepEqual(rows, [['acme/web (feature)', '', 'branch', 'danger'], ['ci', '', 'clock', 'accent'], ['lint', '1/1', 'check', 'ok'], ['test (ubuntu)', '1/3', 'clock', 'accent'],
     ['build', '', '', 'muted'], ['codecov/patch', '2 annotations', 'error', 'danger'], ['ci/jenkins', '', 'check', 'ok']], 'a status: the row\'s icon and tone (D184)');
   const job = find(sec, { t: 'row', p: { title: 'test (ubuntu)' } });
   assert.equal(job.p.subtitle.startsWith('go test ./...'), true, job.p.subtitle);
   assert.equal(find(job, { t: 'progress' }).p.value, 0.33);
-  const w = find(sec, { t: 'row', p: { title: 'acme/web · feature' } });
+  const w = find(sec, { t: 'row', p: { title: 'acme/web (feature)' } });
   assert.deepEqual(all(w, { t: 'button' }).map((x) => x.p.label), ['Open the branch', 'Open PR #42', 'Stop watching']);
   assert.equal(all(find(sec, { t: 'row', p: { title: 'ci' } }), { t: 'button' }).map((x) => x.p.label).includes('Re-run failed'), false, 'a run still going: no Re-run');
   assert.ok(find(b, { t: 'row', p: { title: 'Watch CI for…' } }));

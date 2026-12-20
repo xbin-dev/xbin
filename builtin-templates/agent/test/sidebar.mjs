@@ -97,7 +97,7 @@ await page.waitForFunction(() => document.getElementById('runs').textContent.inc
 ok('Shared lists what you shared and what was shared with you, in two sections',
   JSON.stringify(await groups()) === JSON.stringify(['Shared by you', 'Shared with you']), (await groups()).join(' | '));
 const chips = (id) => page.$$eval(`#runs .run[data-id="${id}"] .chip`, (els) => els.map((e) => e.textContent));
-ok('a team-shared row says so', JSON.stringify(await chips(21)) === JSON.stringify(['team · can write']), (await chips(21)).join(','));
+ok('a team-shared row says so', JSON.stringify(await chips(21)) === JSON.stringify(['team can write']), (await chips(21)).join(','));
 ok('a people-shared row says how many', JSON.stringify(await chips(22)) === JSON.stringify(['2 people']), (await chips(22)).join(','));
 ok('someone else\'s says whose', (await chips(23)).includes('from bob'), (await chips(23)).join(','));
 ok('private conversations stay out of Shared', !(await rows()).includes('unrelated task'));

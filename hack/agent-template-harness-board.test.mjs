@@ -59,10 +59,10 @@ test('sectionOf, chipWords, filterWords, sectioned, emptyWords', () => {
   const r = (id, section) => ({ id, section });
   assert.equal(B.chipWords([]), null);
   const c = B.chipWords([r(1, 'running'), r(2, 'needs'), r(3, 'done')]);
-  assert.deepEqual([c.text, c.n, c.needs, c.running, c.done, c.tone], ['⌨ 3 coding agents · 1 needs you', 3, 1, 1, 1, 'warn']);
-  assert.equal(c.title, '1 waiting for you · 1 running · 1 done — open the Coding agents board');
-  assert.equal(B.chipWords([r(1, 'needs'), r(2, 'needs')]).text, '⌨ 2 coding agents · 2 need you');
-  assert.deepEqual([B.chipWords([r(1, 'running')]).text, B.chipWords([r(1, 'running')]).tone], ['⌨ 1 coding agent', 'run']);
+  assert.deepEqual([c.parts, c.n, c.needs, c.running, c.done, c.tone], [['⌨ 3 coding agents', '1 needs you'], 3, 1, 1, 1, 'warn']);
+  assert.equal(c.title, '1 waiting for you, 1 running, 1 done — open the Coding agents board');
+  assert.deepEqual(B.chipWords([r(1, 'needs'), r(2, 'needs')]).parts, ['⌨ 2 coding agents', '2 need you']);
+  assert.deepEqual([B.chipWords([r(1, 'running')]).parts, B.chipWords([r(1, 'running')]).tone], [['⌨ 1 coding agent'], 'run']);
   assert.equal(B.chipWords([r(1, 'done')]).tone, '');
   assert.equal(B.filterWords([r(1, 'running')], false), null, 'nothing needs you: no filter');
   assert.deepEqual(B.filterWords([r(1, 'needs'), r(2, 'needs')], false), { n: 2, on: false, text: '2 need you', title: 'show only the ones waiting for you' });
@@ -102,7 +102,7 @@ test('rows: the coding agents below the conversation, from the links held, then 
   assert.equal(rows[0].b.id, 'hb26', 'its own card id: the chat\'s card opens apart');
   assert.equal(rows[1].card.park.harness.callId, 'h1:k21', 'the link\'s child carries the park in full: answered in place');
   assert.equal(rows[0].view, app.session.current(), 'the open view says who may answer');
-  assert.deepEqual(app.board.chip(25).text, '⌨ 3 coding agents · 2 need you');
+  assert.deepEqual(app.board.chip(25).parts, ['⌨ 3 coding agents', '2 need you']);
   app.board.rows(25);
   assert.deepEqual(reads, [25], 'not again');
 });
@@ -170,7 +170,7 @@ test('home: your coding-agent conversations that run or wait, and the ones at wo
   assert.equal(rows[3].card.park, null);
   assert.equal(rows[4].card.park.harness, null, 'a child at home: only the compact park (the view reads it)');
   assert.equal(rows[4].view.access, 'owner', 'who answers: its conversation\'s row');
-  assert.equal(app.board.chip(null).text, '⌨ 6 coding agents · 5 need you');
+  assert.deepEqual(app.board.chip(null).parts, ['⌨ 6 coding agents', '5 need you']);
   app.board.take({ type: 'run', run: 25, root: 25, data: { id: 25, status: 'running' } });
   assert.deepEqual(reads, [25, 25], 'at home a root\'s change reads its tree again');
   const other = fakeApp(s, { sel: null, held: [] });
@@ -233,8 +233,8 @@ test('native: the toolbar button and ⋯ item open the board — its sections, r
   const secs = all(b, { t: 'section' }).map((s) => [s.p.title, all(s, { t: 'row' }).map((x) => x.p.title)]);
   assert.deepEqual(secs, [['Needs you (2)', ['Plan the users migration', 'Write the changelog']], ['Running (1)', ['Split the router']]]);
   const r26 = find(b, ROW('Split the router'));
-  assert.equal(r26.p.subtitle, 'Running: Run go vet ./... · 7 tool calls · 2 files +31 −4 · 19m');
-  assert.equal(r26.p.detail, 'CC · working');
+  assert.equal(r26.p.subtitle, 'Running: Run go vet ./... (7 tool calls, 2 files +31 −4, 19m)');
+  assert.deepEqual([r26.p.detail, r26.p.badge], ['CC', 'working']);
   assert.deepEqual(all(r26, { t: 'button' }).map((x) => x.p.label), ['Stop', 'Message', 'Cancel task'], 'its swipe actions');
   const ap = find(b, { t: 'approval', in: ROW('Plan the users migration') });
   assert.deepEqual(ap.p.options.map((o) => o.id), ['approved', 'approved-for-session', 'abort'], 'its park in place');
@@ -281,9 +281,9 @@ test('native: the Task screen\'s Delegated section; at home, yours at work and N
   ], 'c=25');
   const d = find(r.snapshots.task.root, { t: 'section', p: { title: 'Delegated' } });
   assert.deepEqual(all(d, { t: 'row' }).map((x) => [x.p.title, x.p.subtitle, x.p.detail]), [
-    ['#26 Split the router', 'working · Split the router into one file per resource', 'CC'],
-    ['#27 Plan the users migration', 'needs approval · Plan the users table migration', 'CX'],
-    ['#28 Write the changelog', 'needs sign-in · Add the changelog entry', 'CC']]);
+    ['#26 Split the router', 'working: Split the router into one file per resource', 'CC'],
+    ['#27 Plan the users migration', 'needs approval: Plan the users table migration', 'CX'],
+    ['#28 Write the changelog', 'needs sign-in: Add the changelog entry', 'CC']]);
   const h = await runSeed([
     { snapshot: 'home' },
     { tap: btn('Coding agents (5 waiting)') }, { wait: 50 },
@@ -297,7 +297,7 @@ test('native: the Task screen\'s Delegated section; at home, yours at work and N
   const secs = all(b, { t: 'section' }).map((s) => [s.p.title, all(s, { t: 'row' }).map((x) => x.p.title)]);
   assert.deepEqual(secs, [['Needs you (5)', ['Add retries to the client', 'Pick a JSON library', 'Port the CLI', 'Plan the users migration', 'Write the changelog']],
     ['Running (1)', ['Split the router']]]);
-  assert.match(find(b, ROW('Split the router')).p.subtitle, /^in Refactor the API · /, 'a child says which conversation');
+  assert.match(find(b, ROW('Split the router')).p.subtitle, /^in Refactor the API, /, 'a child says which conversation');
 });
 
 test('native: a board row\'s chat is pushed over the board; back returns to it (D190)', async () => {

@@ -28,17 +28,19 @@ export const liveLabel = (det) => `live from the sandbox — ${det.name || det.s
 
 // probeWords says what a check of a live page found — the web pane's fetch
 // of its own URL (live-status.js) or the backend's probe (actions.ports,
-// actions.probePort): {tone: ok | bad, text, hint}. The refusals it knows:
+// actions.probePort): {tone: ok | bad, parts, tail, text, hint} — parts the
+// facts each its own element ("HTTP 200", "text/html", "12 ms"; a view that
+// has elements draws them so), tail what went wrong (" — …", or ''), text
+// all of it as one plain line for a view that draws text. The refusals it knows:
 // the manager's (not-listening, state, unsupported — a sandbox agent from
 // before ports), the live route's (not-attached, not-allowed; viewers get a
 // bare 403) and xbind's path-ticket answers (401: an expired link or one
 // used away from where you signed in; 403: the tile-origin check).
 export function probeWords(p) {
   const type = String(p.contentType || '').split(';')[0];
-  const head = p.status ? `HTTP ${p.status}${type ? ' · ' + type : ''}` : p.refusal || 'no answer';
-  const ms = p.ms != null ? ` · ${p.ms} ms` : '';
-  if (p.ok) return { tone: 'ok', text: head + ms, hint: '' };
-  return { tone: 'bad', text: `${head}${ms}${p.error ? ' — ' + p.error : ''}`, hint: probeHint(p) };
+  const parts = [p.status ? `HTTP ${p.status}` : p.refusal || 'no answer', p.status ? type : '', p.ms != null ? `${p.ms} ms` : ''].filter(Boolean);
+  const tail = !p.ok && p.error ? ' — ' + p.error : '';
+  return { tone: p.ok ? 'ok' : 'bad', parts, tail, text: parts.join(', ') + tail, hint: p.ok ? '' : probeHint(p) };
 }
 
 function probeHint(p) {

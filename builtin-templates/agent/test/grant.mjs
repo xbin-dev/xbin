@@ -50,7 +50,7 @@ await push({ type: 'run', run: 1, root: 1, data: { ...asking, status: 'running',
   grants: [{ cap: 'threads', grantedBy: 'alice', expiresMs: until }] } });
 await page.waitForSelector('#top .grantchip');
 const chip = await page.textContent('#top .grantchip');
-ok('the top bar shows the grant and until when', /reads your threads · until \d\d:\d\d/.test(chip), chip);
+ok('the top bar shows the grant and until when', /reads your threads until \d\d:\d\d/.test(chip), chip);
 ok('the owner can revoke it', chip.includes('revoke'));
 await page.click('#top .grantchip .linkbtn');
 await page.waitForFunction(() => window.__calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/runs/1/grants/threads')));

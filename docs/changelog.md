@@ -12,6 +12,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- agent template: its pages, native view and workspace agent page no
+  longer separate facts with a middle dot: facts are elements of their
+  own with a gap between, or one sentence (after v0.3.101).
 - scaffold, builtin tiles: their UI no longer separates facts with a middle
   dot: each fact is its own element, or the words make one sentence; the
   workspace's tab title reads "<title> — xbin" (after v0.3.101).

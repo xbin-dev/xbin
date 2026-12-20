@@ -48,7 +48,12 @@ export function mountLive(pane, frame, src) {
     btn.disabled = false;
     const w = probeWords(p);
     strip.dataset.tone = w.tone;
-    out.textContent = out.title = w.text;
+    // each fact its own element, as facts.js's factsLine draws them (the strip is one line that ellipsizes)
+    out.title = w.text;
+    const el = (className, textContent) => Object.assign(document.createElement('span'), { className, textContent });
+    const row = el('facts line', '');
+    row.append(...w.parts.flatMap((t, i) => [...(i ? [el('fsep', ' ')] : []), el('fact', t)]));
+    out.replaceChildren(row, ...(w.tail ? [w.tail] : []));
     msg.textContent = w.hint ? `This page didn't load: ${w.hint}.` : '';
     msg.hidden = p.ok;
     if (frame.hidden && p.ok) frame.src = src; // it came back: load it again

@@ -555,7 +555,7 @@ test('rules: a grant asked for, and the grants in force', () => {
   const g = [{ cap: 'threads', grantedBy: 'alice', expiresMs: now + 60e3 }, { cap: 'threads', grantedBy: 'alice', expiresMs: now - 1 }];
   const chips = rules.grantChips(v('owner', g), alice, now);
   assert.equal(chips.length, 1, 'expired ones are gone');
-  assert.match(chips[0].label, /^reads your threads · until \d\d:\d\d$/);
+  assert.match(chips[0].label, /^reads your threads until \d\d:\d\d$/);
   assert.equal(chips[0].icon, 'unlock', 'the web draws the unlock glyph before it (D184)');
   assert.deepEqual([chips[0].revoke, chips[0].run, chips[0].cap], [true, 4, 'threads']);
   assert.equal(rules.grantChips(v('participant', g), alice, now)[0].revoke, false, 'only the owner revokes');
@@ -565,7 +565,7 @@ test('rules: a grant asked for, and the grants in force', () => {
   const sent = rules.grantAsk(run({ pendingState: { kind: 'approval', grant: 'widgets', grantAsk: 'turn the widgets', toolCalls: [] } }), alice);
   assert.equal(sent.lead, 'The agent asks to turn the widgets');
   const sc = rules.grantChips(v('owner', [{ cap: 'widgets', ask: 'turn the widgets', chip: 'turns widgets', expiresMs: now + 60e3 }]), alice, now);
-  assert.match(sc[0].label, /^turns widgets · until/);
+  assert.match(sc[0].label, /^turns widgets until/);
   assert.match(sc[0].title, /let the agent turn the widgets in this conversation/);
 });
 
@@ -579,12 +579,12 @@ test('rules: who may do what', () => {
   const mine = (run, row) => rules.topBar(v('owner', run), row).share.label;
   assert.equal(mine({ visibility: 'private' }), 'private');
   assert.equal(mine({ visibility: 'team', teamRole: 'viewer' }), 'team can read');
-  assert.equal(mine({ visibility: 'team', teamRole: 'participant' }, { members: 2 }), 'team can write · 2 people');
+  assert.equal(mine({ visibility: 'team', teamRole: 'participant' }, { members: 2 }), 'team can write, 2 people');
   assert.equal(mine({ visibility: 'private' }, { members: 1 }), 'shared with 1 person');
   assert.equal(rules.topBar(v('viewer', { owner: 'bob' })).share.label, 'from bob');
   // a shared row's chips
   assert.equal(rules.rowShared({ visibility: 'private', members: 0 }), null);
-  assert.deepEqual(rules.rowShared({ access: 'owner', visibility: 'team', teamRole: 'viewer', members: 3 }).chips.map((c) => c.label), ['team · can read', '3 people']);
+  assert.deepEqual(rules.rowShared({ access: 'owner', visibility: 'team', teamRole: 'viewer', members: 3 }).chips.map((c) => c.label), ['team can read', '3 people']);
   assert.deepEqual(rules.rowShared({ access: 'viewer', owner: 'bob', visibility: 'private', members: 2 }).chips.map((c) => c.label), ['from bob', '2 people']);
   assert.equal(viewer.del, false);
   const owner = rules.topBar(v('owner', { status: 'error', origin: 'schedule', originId: 3, parentId: 1, rootId: 1 }));

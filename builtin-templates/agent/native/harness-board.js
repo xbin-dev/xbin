@@ -47,7 +47,7 @@ ext.register({
     const dock = ext.dock(v) || []; // other sections of this screen (CI's): the button carries their badge
     // in a conversation only while one waits for you: a phone's bar has little room
     if ((!c || !c.needs) && !dock.length) return null;
-    return html`<button icon=${c && c.needs ? 'bell' : 'terminal'} @tap=${() => push({ kind: 'hboard', root })}>${[c && c.needs ? needLabel(c) : 'Coding agents', ...dock.map((d) => d.badge)].filter(Boolean).join(' · ')}</button>`;
+    return html`<button icon=${c && c.needs ? 'bell' : 'terminal'} @tap=${() => push({ kind: 'hboard', root })}>${[c && c.needs ? needLabel(c) : 'Coding agents', ...dock.map((d) => d.badge)].filter(Boolean).join(', ')}</button>`;
   },
   main(before) {
     const c = ctx.app.board.chip(null);
@@ -68,7 +68,7 @@ ext.register({
     return html`<section title="Delegated" footer="The coding agents it started, each with its task — tap one for its chat">
       ${repeat(rows, (r) => r.id, (r) => {
         const d = delegatedWords(r);
-        return html`<row title=${`#${d.id} ${d.title}`} subtitle=${[d.state.word, d.task !== d.title ? d.task : ''].filter(Boolean).join(' · ')}
+        return html`<row title=${`#${d.id} ${d.title}`} subtitle=${d.task !== d.title && d.task ? `${d.state.word}: ${d.task}` : d.state.word}
           detail=${d.mono} tone=${TONE[d.state.tone] || nothing} nav @tap=${() => openRow(r)}/>`;
       })}
     </section>`;
@@ -109,9 +109,11 @@ function rowTpl(s, r, home) {
   const c = r.card;
   const w = { owner: ownerOf(r.view, app.me), talk: app.rules.access(r.view).talk, name: c.name, access: r.view && r.view.access };
   const park = r.section === 'needs' ? parkTpl(r.b, r.run, c, w) : nothing;
-  const sub = [home && r.root !== r.id ? 'in ' + title(r.root) : '', c.status, c.meta].filter(Boolean).join(' · ');
+  // the status, then its counters and time as an aside (one line of words: a row's subtitle is one text)
+  const head = [home && r.root !== r.id ? 'in ' + title(r.root) : '', c.status].filter(Boolean).join(', ');
+  const sub = c.meta.length ? (head ? `${head} (${c.meta.join(', ')})` : c.meta.join(', ')) : head;
   const acts = w.talk && (c.can.stop || c.can.message || c.can.cancel);
-  return html`<row title=${c.title} subtitle=${sub} detail=${`${c.mono} · ${c.state.word}`} icon=${(HARNESSES[c.provider] || {}).icon || 'agent'}
+  return html`<row title=${c.title} subtitle=${sub} detail=${c.mono} badge=${c.state.word} icon=${(HARNESSES[c.provider] || {}).icon || 'agent'}
       tone=${TONE[c.state.tone] || nothing} nav @tap=${() => openRow(r)}>
     ${acts ? html`<actions>
       ${c.can.stop ? html`<button icon="stop" @tap=${act(s, () => app.harness.stop(c.id), `Stopped ${c.name}'s turn (#${c.id}).`)}>Stop</button>` : nothing}

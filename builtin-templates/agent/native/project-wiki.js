@@ -40,10 +40,10 @@ function listTpl(s) {
     <section><field kind="search" placeholder="Search the wiki" submit="search" value=${st.q}
       @submit=${(e) => w.search(s.pid, e.value || '')} @change=${(e) => { if ((e.value || '') !== st.q) w.search(s.pid, e.value || ''); }}/></section>
     ${st.err ? html`<section><notice tone="danger" text=${st.err}/></section>` : nothing}
-    <section footer=${st.stats ? statsWords(st.stats) : 'The project\'s shared notes — kept by its coordinator, its research and its tasks.'}>
+    <section footer=${st.stats ? statsWords(st.stats).join(', ') : 'The project\'s shared notes — kept by its coordinator, its research and its tasks.'}>
       ${list.length ? repeat(list, (x) => x.slug, (x) => {
         const pw = st.hits ? { title: x.title, meta: x.snippet || `v${x.version}` } : pageWords(x);
-        return html`<row title=${pw.title} subtitle=${st.hits ? pw.meta : `${x.slug} · ${pw.meta}`} icon="doc" nav
+        return html`<row title=${pw.title} subtitle=${st.hits ? pw.meta : [x.slug, ...pw.meta].join(', ')} icon="doc" nav
           @tap=${() => push({ kind: 'project-wiki-page', pid: s.pid, slug: x.slug })}/>`;
       }) : html`<empty title=${st.loading ? 'loading…' : st.q ? 'No page matches' : 'No pages yet'}/>`}
     </section>
@@ -58,7 +58,7 @@ function pageTpl(s) {
       <section>${c.err ? html`<notice tone="danger" text=${c.err}/>` : html`<empty title="loading…"/>`}</section></screen>`;
   }
   const links = linkedSlugs(pg.body);
-  const meta = [`version ${pg.version}`, pg.updatedBy ? `by ${pg.updatedBy}` : '', ago(pg.updatedMs), pg.at ? `checked at ${pg.at}` : '', pg.archived ? 'archived' : ''].filter(Boolean).join(' · ');
+  const meta = [`version ${pg.version}`, pg.updatedBy ? `by ${pg.updatedBy}` : '', ago(pg.updatedMs), pg.at ? `checked at ${pg.at}` : '', pg.archived ? 'archived' : ''].filter(Boolean).join(', ');
   return html`<screen title=${pg.title} subtitle=${pg.slug} style="list">
     <section footer=${meta}><markdown source=${plainLinks(pg.body)}/></section>
     ${(pg.sources || []).length ? html`<section title="Sources">${repeat(pg.sources, (x) => x, (x) => html`<row title=${x}/>`)}</section>` : nothing}

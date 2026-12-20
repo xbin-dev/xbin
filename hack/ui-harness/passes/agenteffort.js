@@ -122,14 +122,14 @@ async function agentEffort(browser) {
 
     // 1. the chip
     await until(page, () => !!document.querySelector('#echip:not([hidden])'), null, 60000);
-    check((await chipText(page)) === 'Default · High', `the chip beside the model: "${await chipText(page)}"`);
+    check((await chipText(page)) === 'Default (High)', `the chip beside the model: "${await chipText(page)}"`);
     await shot(page, `agent-effort-chip-${THEME}`, { fullPage: false });
 
     // 2. a level for the new chat; a tool call's turn finishes; the fold's tokens
     await page.click('#echip button');
     await until(page, () => !!document.querySelector('#epop:not([hidden]) .enotch'));
     const notches = await page.$$eval('#epop .enotch', (els) => els.map((e) => e.textContent.trim()));
-    check(JSON.stringify(notches) === JSON.stringify(['Low', 'High', 'Max']) && (await page.textContent('#epop .edef')).trim() === 'Default · High',
+    check(JSON.stringify(notches) === JSON.stringify(['Low', 'High', 'Max']) && (await page.textContent('#epop .edef')).trim() === 'Default (High)',
       `the track: the model's own levels, Default named after its own (${JSON.stringify(notches)})`);
     await shot(page, `agent-effort-popover-${THEME}`, { fullPage: false });
     await page.click('#epop .enotch[data-notch="max"]');
@@ -145,8 +145,8 @@ async function agentEffort(browser) {
     check(fold.some((t) => /^Thought for \d+s · \d+ tokens$/.test(t)), `the thinking fold says its tokens (${JSON.stringify(fold)})`);
     check((await chipText(page)) === 'Max', `the conversation's chip: "${await chipText(page)}"`);
     await page.click('#home');
-    await until(page, () => document.querySelector('#echip .echipt')?.textContent.trim() === 'Default · High').then(() => true, () => false);
-    check((await chipText(page)) === 'Default · High', `a new chat starts at Default again (${await chipText(page)})`);
+    await until(page, () => document.querySelector('#echip .echipt')?.textContent.trim() === 'Default (High)').then(() => true, () => false);
+    check((await chipText(page)) === 'Default (High)', `a new chat starts at Default again (${await chipText(page)})`);
     await page.click('#runs .run');
     await until(page, () => document.querySelector('#echip .echipt')?.textContent.trim() === 'Max');
 
@@ -157,7 +157,7 @@ async function agentEffort(browser) {
     await until(page, () => document.querySelector('#echip .echipt')?.textContent.trim() === 'High');
     check(true, '← moved a notch down (High)');
     await page.keyboard.press('0');
-    await until(page, () => document.querySelector('#echip .echipt')?.textContent.trim() === 'Default · High');
+    await until(page, () => document.querySelector('#echip .echipt')?.textContent.trim() === 'Default (High)');
     check(true, '0 is Default');
     await page.keyboard.press('ArrowRight'); // from Default: the model's default notch
     await until(page, () => document.querySelector('#echip .echipt')?.textContent.trim() === 'High');

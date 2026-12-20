@@ -38,14 +38,15 @@ export function upgradeOffer(v) {
   return { shown: true, title: 'turn this conversation into a project — it becomes the project\'s first task, its sandbox the project\'s' };
 }
 
-/** candidateWords(c): a repo found in the sandbox, as a row — {path, repo, title, detail, usable, why, https}. */
+/** candidateWords(c): a repo found in the sandbox, as a row — {path, repo, title, detail (its facts, each its own
+ * element: [path, branch, uncommitted changes, …]), usable, why, https}. */
 export function candidateWords(c) {
   const branch = c.branch ? `on ${plain(c.branch, 120)}` : 'no branch checked out';
   const dirty = c.dirty ? `${c.dirty} uncommitted change${c.dirty === 1 ? '' : 's'}` : '';
   const why = !c.repo ? 'its remote names no repo' : !c.scm ? `no scm provider serves ${plain(c.host || 'its host', 80)}` : '';
   return {
     path: c.path, repo: plain(c.repo, 200), title: c.repo ? plain(c.repo, 200) : plain(c.path, 200),
-    detail: [plain(c.path, 200), branch, dirty, c.ssh ? 'ssh remote' : '', c.hasCredentials ? 'its remote held credentials' : ''].filter(Boolean).join(' · '),
+    detail: [plain(c.path, 200), branch, dirty, c.ssh ? 'ssh remote' : '', c.hasCredentials ? 'its remote held credentials' : ''].filter(Boolean),
     usable: !why, why, scm: c.scm || '',
     https: !!(c.ssh || c.hasCredentials), // offer switching its remote to https (the project's credential helper)
   };

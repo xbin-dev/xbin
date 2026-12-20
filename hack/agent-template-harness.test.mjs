@@ -120,13 +120,13 @@ test('a harness run\'s summary in words', () => {
   assert.equal(H.pendingWords(H.pendingOf(row), 'Codex'), 'needs you to sign in to Codex');
   assert.equal(H.pendingWords(H.pendingOf(seed.views[27].run)), 'waiting for you to approve its plan');
   assert.equal(H.pendingOf(r21), null);
-  assert.equal(H.countsWords(r21.harness.counts), '13 tool calls · 4 files +5 −15');
-  assert.equal(H.countsWords({ tools: 1 }), '1 tool call');
-  assert.equal(H.countsWords({}), '');
-  assert.deepEqual(H.usageWords(r21.harness.usage), { text: 'ctx 26%', pct: 26, title: '52 000 of 200 000 tokens of context · $0.41' });
+  assert.deepEqual(H.countsWords(r21.harness.counts), ['13 tool calls', '4 files +5 −15']);
+  assert.deepEqual(H.countsWords({ tools: 1 }), ['1 tool call']);
+  assert.deepEqual(H.countsWords({}), []);
+  assert.deepEqual(H.usageWords(r21.harness.usage), { text: 'ctx 26%', pct: 26, title: '52 000 of 200 000 tokens of context, $0.41 so far' });
   assert.equal(H.usageWords(null), null);
   const plan = H.planOf(seed.views[26].run.harness);
-  assert.equal(plan.text, '1/3 · now: Split the router');
+  assert.equal(plan.text, '1/3, now: Split the router');
   assert.equal(H.planOf({}), null);
   const mode = H.modeOf(r21.harness);
   assert.equal(mode.name, 'Accept edits');
@@ -521,7 +521,7 @@ test('native: a harness conversation — its cards, a seam\'s block, end, toolba
   assert.match(texts(t), /probe end: ready/);
   assert.ok(all(t, { t: 'button', has: 'probe toolbar' }).length, 'the toolbar hook');
   assert.ok(all(t, { t: 'button', has: 'probe menu #21' }).length, 'the menu hook');
-  assert.match(all(t, { t: 'screen' })[1].p.subtitle, /^probe subtitle · CC ready · shared · plan 3\/3 · ctx 26% · idle · /, 'the subtitle hooks (in the order they registered), after the chain, before the status');
+  assert.match(all(t, { t: 'screen' })[1].p.subtitle, /^probe subtitle, CC ready, shared, plan 3\/3, ctx 26%, idle, /, 'the subtitle hooks (in the order they registered), after the chain, before the status');
   const composer = all(t, { t: 'composer' })[0];
   assert.equal(composer.p.placeholder, 'message Claude Code…', 'the last placeholder given (U4\'s, registered after the probe)');
   assert.deepEqual(composer.p.slash.find((x) => x.name === 'probe'), { name: 'probe', description: 'a probe command' }, 'slash commands add up (beside xbin\'s own, D316)');

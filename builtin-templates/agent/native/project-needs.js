@@ -22,7 +22,7 @@ export function needsSectionTpl(pv) {
   if (!rows.length) return nothing;
   return html`<section title="Waiting for you" badge=${String(rows.length)}>
     ${repeat(rows, (r) => r.key, (r) => html`<row title=${[r.who, r.title].filter(Boolean).join(' ')}
-      subtitle=${[r.text ? `${r.words}: ${r.text}` : r.words, r.age].filter(Boolean).join(' · ')}
+      subtitle=${r.text ? `${r.words}: ${r.text}` : r.words} detail=${r.age || nothing}
       icon=${ICON[r.reason] || 'question'} badge="Open" tone=${TONE[r.tone]} nav @tap=${() => app.select(r.run)}/>`)}
   </section>`;
 }

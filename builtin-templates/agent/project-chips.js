@@ -26,6 +26,7 @@ import * as rules from './model/rules.js';
 import { taskOf, taskChips, settleBar, prepCard, prButton, crumb, taskSection } from './model/project-task.js';
 import { ICON } from './model/ci.js';
 import { homeOf } from './model/homes.js';
+import { facts } from './facts.js';
 
 const pj = () => ctx.app.projects;
 const polled = new Set(); // sign-in polls started, by pollId
@@ -170,7 +171,7 @@ function sectionTpl(v) {
   if (!s || !ctx.app) return null;
   return html`<div class="ptasksec" id="ptasksec">
     <div class="askhead">Project — <a class="lnk" @click=${() => ctx.app.openProjects(s.pid)}>${s.project}</a>, task #${s.n}</div>
-    <div class="small">${s.size} · repos: ${s.repos}${s.ports ? ` · ports ${s.ports}` : ''}</div>
+    <div class="small">${facts([s.size, `repos: ${s.repos}`, s.ports && `ports ${s.ports}`])}</div>
     ${s.issue ? html`<div class="small">from ${s.issueUrl ? html`<a href=${s.issueUrl} target="_blank" rel="noopener noreferrer">${s.issue} ↗</a>` : s.issue}</div>` : nothing}
     ${s.checkouts.map((c) => html`<div class="small mono" data-repo=${c.repo}>${c.repo}: ${c.path} (${c.mode}, ${c.state})</div>`)}
   </div>`;

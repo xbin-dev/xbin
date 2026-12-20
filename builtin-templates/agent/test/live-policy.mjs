@@ -210,11 +210,12 @@ const strip = async (src) => {
   await tile.evaluate((s) => window.__mount(s), src);
   await tile.waitForFunction(() => document.getElementById('live-strip')?.dataset.tone);
   return tile.evaluate(() => ({ tone: document.getElementById('live-strip').dataset.tone, text: document.querySelector('#live-strip .lsout').textContent,
+    facts: [...document.querySelectorAll('#live-strip .lsout .fact')].map((e) => e.textContent),
     msg: document.querySelector('.lsmsg').hidden ? '' : document.querySelector('.lsmsg').textContent, hidden: document.getElementById('livefr').hidden }));
 };
 if (tile) {
   let st = await strip(TICKET + 'index.html');
-  ok('the strip: a page that answers is ok, with its status and type', st.tone === 'ok' && st.text.startsWith('HTTP 200 · text/html') && !st.hidden && !st.msg, JSON.stringify(st));
+  ok('the strip: a page that answers is ok, with its status and type', st.tone === 'ok' && st.text.startsWith('HTTP 200 text/html') && st.facts[0] === 'HTTP 200' && st.facts[1] === 'text/html' && /^\d+ ms$/.test(st.facts[2]) && st.facts.length === 3 && !st.hidden && !st.msg, JSON.stringify(st));
   st = await strip(TICKET + 'down/');
   ok('the strip: nothing listening is said, with what to do, and the frame hidden', st.tone === 'bad' && st.text.includes('HTTP 502')
     && st.text.includes('nothing accepts connections') && st.msg.includes('its server isn\'t running') && st.hidden, JSON.stringify(st));

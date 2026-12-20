@@ -70,7 +70,7 @@ function statusTpl(s, p, pv, c) {
   const failed = !!(st.workspace && st.workspace.failed && !sb.ref);
   return html`<section title="Status" footer=${st.slots ? `${st.slots.used} of ${st.slots.max} at work` : ''}>
     ${(st.warnings || []).map((w) => html`<notice tone="warn" title=${w.repo || nothing} text=${w.text}/>`)}
-    <row title="Sandbox" subtitle=${sb.ref ? [sb.name || sb.ref, sb.state, pv.dir || sb.workdir, sb.shared ? 'shared — no credentials go in' : ''].filter(Boolean).join(' · ') : 'none yet'} icon="box" tone=${sb.gone ? 'danger' : nothing}/>
+    <row title="Sandbox" subtitle=${sb.ref ? [sb.name || sb.ref, pv.dir || sb.workdir, sb.shared ? 'shared — no credentials go in' : ''].filter(Boolean).join(', ') : 'none yet'} detail=${(sb.ref && sb.state) || nothing} icon="box" tone=${sb.gone ? 'danger' : nothing}/>
     ${failed ? html`<notice tone="danger" title="Workspace" text=${st.workspace.text}/>
       ${c.settings ? html`<button icon="refresh" role="primary" @tap=${() => p.recreateSandbox(pv.id, false)}>Retry</button>
         <button icon="box" @tap=${() => openResandbox(pv.id)}>Change settings…</button>` : html`<text tone="muted">Its owner can retry.</text>`}
@@ -78,13 +78,13 @@ function statusTpl(s, p, pv, c) {
     ${set.length ? html`<disclosure title="Its settings" ?open=${!!s.setOpen} @toggle=${(e) => { s.setOpen = !!e.open; ctx.paint(); }}>
       ${set.map((x) => html`<row title=${x.label} subtitle=${x.text}/>`)}</disclosure>` : nothing}
     ${sb.gone ? html`<notice tone="warn" text=${c.settings ? 'The project\'s sandbox is gone at its manager. Recreate it to carry on: the repos are cloned again and open tasks prepared again from their pushed branches.' : 'The project\'s sandbox is gone at its manager. Its owner can recreate it.'}/>` : nothing}
-    ${repeat(st.repos || [], (r) => r.slug, (r) => html`<row title=${r.slug} subtitle=${[r.state, r.fetchedMs ? `fetched ${when(r.fetchedMs)}` : 'never fetched', (r.head || '').slice(0, 9), prot(r.protected), r.error].filter(Boolean).join(' · ')}
+    ${repeat(st.repos || [], (r) => r.slug, (r) => html`<row title=${r.slug} subtitle=${[r.fetchedMs ? `fetched ${when(r.fetchedMs)}` : 'never fetched', (r.head || '').slice(0, 9), prot(r.protected), r.error].filter(Boolean).join(', ')} detail=${r.state || nothing}
       icon="folder" tone=${r.error ? 'danger' : r.protected === false ? 'warn' : nothing}/>`)}
     ${(st.creds || []).length ? st.creds.map((k) => html`<row title=${`${k.host} in ${k.sandbox}`}
-      subtitle=${[k.identity === 'bot' ? `the bot${k.login ? ` (${k.login})` : ''}` : k.login || 'you', k.state, k.why, until(k.expiresMs)].filter(Boolean).join(' · ')} icon="key"/>`)
+      subtitle=${[k.identity === 'bot' ? `the bot${k.login ? ` (${k.login})` : ''}` : k.login || 'you', k.why, until(k.expiresMs)].filter(Boolean).join(', ')} detail=${k.state || nothing} icon="key"/>`)
       : html`<row title="Credentials" subtitle="none written yet" icon="key"/>`}
-    ${repeat(st.jobs || [], (j) => j.id, (j) => html`<row title=${`${j.kind}${j.repo ? ` · ${j.repo}` : ''}${j.task ? ' · task' : ''}`}
-      subtitle=${[j.state + (j.attempts > 1 ? ` (try ${j.attempts})` : ''), j.step, j.error, when(j.updated)].filter(Boolean).join(' · ')} icon="clock" tone=${j.state === 'failed' ? 'danger' : nothing}/>`)}
+    ${repeat(st.jobs || [], (j) => j.id, (j) => html`<row title=${`${j.kind}${j.repo ? ` ${j.repo}` : ''}${j.task ? ' (task)' : ''}`}
+      subtitle=${[j.state + (j.attempts > 1 ? ` (try ${j.attempts})` : ''), j.step, j.error].filter(Boolean).join(', ')} detail=${when(j.updated) || nothing} icon="clock" tone=${j.state === 'failed' ? 'danger' : nothing}/>`)}
     ${c.act ? html`<button icon="bolt" @tap=${() => p.warm(pv.id)}>Warm</button>` : nothing}
     ${c.settings && !failed ? html`<button icon="box" @tap=${() => openResandbox(pv.id)}>Recreate sandbox…</button>` : nothing}
     ${canSignin(prov) ? signinTpl(p, prov) : nothing}
@@ -163,7 +163,7 @@ function reposTpl(s, p, pv, c) {
   return html`<section title="Repos" footer=${c.settings ? 'A setup script runs in each task\'s checkout.' : 'Only the project\'s owner changes its repos.'}>
     ${repeat(pv.repos || [], (r) => r.slug, (r) => {
       const edit = r.slug in s.setup ? s.setup[r.slug] : r.setup || '';
-      return html`<row title=${r.repo} subtitle=${[r.slug, r.state, r.defaultBranch, r.mode === 'adopted' ? 'adopted' : '', r.error].filter(Boolean).join(' · ')} icon="folder" tone=${r.error ? 'danger' : nothing}>
+      return html`<row title=${r.repo} subtitle=${[r.slug, r.defaultBranch, r.mode === 'adopted' ? 'adopted' : '', r.error].filter(Boolean).join(', ')} detail=${r.state || nothing} icon="folder" tone=${r.error ? 'danger' : nothing}>
         ${c.settings ? html`<actions><button icon="trash" role="destructive" confirm=${{ title: `Remove ${r.repo} from the project?`, message: 'Its base clone goes; tasks\' branches stay on the remote.', label: 'Remove', destructive: true }}
           @tap=${remove(r, false)}>Remove</button></actions>` : nothing}</row>
         ${s.busy && s.busy.slug === r.slug ? html`<notice tone="warn" text=${s.busy.text}/>

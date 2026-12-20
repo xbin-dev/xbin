@@ -7,7 +7,7 @@
 // off, as a notched track; a model that is on or off only is Off | On; a
 // model with no record, or no reasoning, gets no chip. "Default" sends
 // nothing and is named after the model's own default when the record knows
-// it ("Default · High"). On a model switch the level (the intent) is kept,
+// it ("Default (High)"). On a model switch the level (the intent) is kept,
 // and the chip shows what it becomes there — the connector's rule (mapLevel)
 // — and why.
 //
@@ -80,12 +80,12 @@ export function notches(rec) {
   return [...(rec.can_disable === true ? [{ value: 'none', label: 'Off' }] : []), ...ls.map((l) => ({ value: l, label: word(l) }))];
 }
 
-/** defaultLabel(rec) → "Default · High", "Default · Off", or "Default". */
+/** defaultLabel(rec) → "Default (High)", "Default (Off)", or "Default" (a picker's option, plain text). */
 export function defaultLabel(rec) {
   const d = rec && rec.default_level;
-  if (d === 'none') return 'Default · Off';
-  if (d && rank(d) > 0) return kindOf(rec) === 'toggle' ? 'Default · On' : `Default · ${word(d)}`;
-  if (kindOf(rec) === 'toggle' && rec.thinks_by_default === true) return 'Default · On';
+  if (d === 'none') return 'Default (Off)';
+  if (d && rank(d) > 0) return kindOf(rec) === 'toggle' ? 'Default (On)' : `Default (${word(d)})`;
+  if (kindOf(rec) === 'toggle' && rec.thinks_by_default === true) return 'Default (On)';
   return 'Default';
 }
 

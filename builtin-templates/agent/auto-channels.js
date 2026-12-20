@@ -11,6 +11,7 @@ import { st, draftOf, channelCan, pendingPeers, knownPeers, codeMinutes, claim, 
   del as remove } from './model/auto-channels.js';
 import { channelClasses } from './model/classes.js';
 import { classFieldTpl } from './classes.js';
+import { facts } from './facts.js'; // facts side by side, each its own element
 
 // The channel's state and actions are model/auto-channels.js (shared with the
 // native view); what is drawn here, and the "are you sure?" before a removal.
@@ -35,7 +36,7 @@ function card(p, it) {
       ${it.access === 'oversee' ? html`<span class="muted small">${it.owner || 'managers'}'s</span>`
         : it.access !== 'owner' && it.owner ? html`<span class="muted small">by ${it.owner}</span>` : nothing}
     </div>
-    <div class="as muted small">${it.summary}${c.lastSeen ? ` · heard from ${ago(c.lastSeen)}` : ''}${it.runs ? ` · ${it.runs} conversation${it.runs === 1 ? '' : 's'}` : ''}</div>
+    <div class="as muted small">${facts([it.summary, c.lastSeen ? `heard from ${ago(c.lastSeen)}` : '', it.runs ? `${it.runs} conversation${it.runs === 1 ? '' : 's'}` : ''])}</div>
   </div>`;
 }
 
@@ -49,8 +50,7 @@ function detail(it, p) {
   const c = it.config || {};
   const { owner, claim: claiming } = channelCan(it);
   if (!st.draft || st.id !== it.id) st.draft = draftOf(it);
-  const info = html`<div class="muted small">${it.summary}${c.botName ? ` · as ${c.botName}` : ''}
-    ${c.lastSeen ? ` · last heard from ${ago(c.lastSeen)}` : ''}</div>
+  const info = html`<div class="muted small">${facts([it.summary, c.botName ? `as ${c.botName}` : '', c.lastSeen ? `last heard from ${ago(c.lastSeen)}` : ''])}</div>
     ${st.note ? html`<div class="note small">${st.note}</div>` : nothing}`;
   if (claiming) {
     return html`${info}
@@ -108,7 +108,7 @@ function sessionsTpl(it, p, owner) {
     ${st.sessions.length ? st.sessions.map((s) => html`<div class="chrow">
       <a class="mono small" @click=${() => s.runId && p.on.select(s.runId)} title="open its conversation">${s.key}</a>
       <span style="flex:1"></span>
-      <span class="muted small">${s.lastIn ? ago(s.lastIn) : ''}${s.resets ? ` · started afresh ${s.resets}×` : ''}</span>
+      <span class="muted small">${facts([s.lastIn ? ago(s.lastIn) : '', s.resets ? `started afresh ${s.resets}×` : ''])}</span>
       ${owner && s.runId ? html`<button class="btn ghost btnsm" @click=${() => resetSession(it, p, s.key)}>Start afresh</button>` : nothing}
     </div>`) : html`<div class="muted small empty-line">none yet — each DM and thread gets its own</div>`}`;
 }

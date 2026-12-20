@@ -148,8 +148,9 @@ async function transcript(a, check, box) {
   check(ex && ex.hl.includes('go test') && ex.oc === 'exit 0', `the execute card: its command and exit 0 (${ex && `${ex.hl} · ${ex.oc}`})`);
   check(ed && ed.hl === 'Edit hello.txt' && ed.oc === '+1 −1', `the edit card: its file and +1 −1 (${ed && `${ed.hl} · ${ed.oc}`})`);
   check(rd && rd.hl === 'Read hello.txt', `the read card: its file (${rd && rd.hl})`);
-  const chip = await a.$eval('#hchip', (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
-  check(/^FA\s*Fake agent \(tests\) · ready/.test(chip), `the top bar's chip: who answers and its state (${chip})`);
+  // its monogram, then who answers and its state, each its own element (facts.js)
+  const chip = await a.$eval('#hchip', (e) => JSON.stringify([e.querySelector('.kind')?.textContent.trim(), ...[...e.querySelectorAll('.fact')].map((f) => f.textContent.trim())])).catch(() => '');
+  check(chip === JSON.stringify(['FA', 'Fake agent (tests)', 'ready']), `the top bar's chip: who answers and its state (${chip})`);
   // open the edit's patch and the command's output
   await a.click('#timeline .tcard[data-tool="acp:edit"] summary');
   await a.click('#timeline .tcard[data-tool="acp:execute"] summary');
@@ -167,17 +168,18 @@ async function transcript(a, check, box) {
   await say(a, 'todo');
   await until(a, () => !!document.querySelector('.planpin'), null, 15000);
   const live = await a.textContent('.planpin .tasktoggle');
+  const liveFacts = await a.$$eval('.planpin .tasktoggle .fact', (els) => els.map((e) => e.textContent));
   await answered(a, 'todo done');
   await resting(a);
   await until(a, () => /3\/3/.test(document.querySelector('.planpin .tasktoggle')?.textContent || ''), null, 10000);
-  check(/Plan · [0-3]\/3/.test(live), `"todo": the plan pin shows while the turn runs (${live.trim()})`);
+  check(liveFacts.length === 2 && liveFacts[0] === 'Plan' && /^[0-3]\/3$/.test(liveFacts[1]), `"todo": the plan pin shows while the turn runs, its word and its count each an element (${live.trim()})`);
   await a.click('.planpin .tasktoggle');
   const entries = await text(a, '.planpin .pe');
   check(entries.length === 3 && (await a.$$('.planpin .pe.completed')).length === 3, `…and unfolds to its 3 entries, all done (${entries.join(' | ')})`);
   const usage = await a.$eval('.husage', (e) => e.textContent.trim()).catch(() => '');
   check(/^ctx \d+%/.test(usage), `the usage badge: the context in use (${usage})`);
-  const counts = await a.$eval('.hcounts', (e) => e.textContent.trim()).catch(() => '');
-  check(/9 tool calls · 1 file \+1 −1/.test(counts), `what the conversation did (${counts})`);
+  const counts = await a.$eval('.hcounts', (e) => JSON.stringify([...e.querySelectorAll('.fact')].map((f) => f.textContent.trim()))).catch(() => '');
+  check(counts === JSON.stringify(['9 tool calls', '1 file +1 −1']), `what the conversation did, each its own element (${counts})`);
   await shots(a, 'plan-pin');
   await a.click('.planpin .tasktoggle');
   // no "steered" note for messages sent while no turn ran

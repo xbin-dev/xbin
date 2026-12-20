@@ -445,7 +445,7 @@ What a partitioned instance does differently:
     instance has none of these four routes. A bundle is its caller's word:
     at `POST /import` a message keeps its writer only when that is the
     caller — anyone else's comes as a copy (`origin: "copy"`, `label`: the
-    id it named; the page says "copied · <id>", the model reads it as no
+    id it named; the page says "copied from <id>", the model reads it as no
     one's), and a request in the ledger that isn't the caller's becomes a
     `copy` one. `POST /copy` reads the global instance's own export, whose
     writers stand.
@@ -1495,7 +1495,7 @@ transcript gets one line — `model → kimi-k3 · effort Max → High (its
 highest at or below)`. Compaction, titles and the judge send none. The
 workspace agent's conversations send none (no control of their own yet).
 The chip offers only the model's levels — Off first where it can be turned
-off, Off | On for a model that is only on or off, "Default · High" naming
+off, Off | On for a model that is only on or off, "Default (High)" naming
 the model's own — and is hidden for a model with no record or no
 reasoning; the app shows the same as an Effort picker beside Model. The ⚙
 Config tab keeps a `reasoningEffort` that is no ladder word as "Custom (…)"
@@ -1653,7 +1653,7 @@ goes:
   listed under the automation.
 - `persistent`: one ongoing run (session `sched:<id>`) that builds on the
   previous firings; reset starts it afresh.
-- `conversation`: into `targetRun`, as a message there ("⏱ Scheduled ·
+- `conversation`: into `targetRun`, as a message there ("⏱ Scheduled:
   name") that the agent answers in that chat. The agent's `schedule` tool
   does this by default (`deliver: "here"`; `"new"` and `"thread"` pick the
   other two). If that chat is gone, or its owner can no longer write there,
@@ -4228,7 +4228,7 @@ conversations — in one place (`harness-board.js`, `native/harness-board.js`;
 the rows are `app.board`'s, `model/harness-board.js`). The top bar's chip
 (the app: a toolbar button while one needs you, ⋯ → Coding agents in a
 conversation and in the main menu at home)
-says "⌨ 3 coding agents · 1 needs you" and opens it: on the web a dock at
+says "⌨ 3 coding agents" and "1 needs you" and opens it: on the web a dock at
 the right (over the chat in a narrow window), rows in the order they
 started — never re-sorted as they change — each a child card as above (its
 park answered in place, on its own run; Open ↗, Stop, Cancel, Message),

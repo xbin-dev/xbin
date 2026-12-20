@@ -126,7 +126,7 @@ function reading(name, a) {
   if (isAcp(name)) return acpReading(name, a);
   if (String(name).startsWith('mcp:')) {
     const [, srv, tool] = String(name).split(':');
-    return `${tool || name} · ${srv || 'mcp'}`;
+    return `${tool || name} (${srv || 'mcp'})`;
   }
   return name || 'tool';
 }
@@ -196,18 +196,19 @@ export function outcome(name, content, acp = null) {
       if (started) return { text: `job ${started[1]} started`, tone: 'run' };
       const m = /^\[(.*)\]$/.exec(last);
       if (!m) return null;
-      const f = m[1].split(' — ')[0].replace(/ · read to byte \d+$/, '').replace(/^still running after /, 'still running · ');
+      // the backend's footer says its facts with a middle dot (text the model reads too): parsed here, said with commas
+      const f = m[1].split(' — ')[0].replace(/ · read to byte \d+$/, '').replace(/^still running after /, 'still running, ').split(' · ').join(', '); // theme-ok: matches the backend's tool text (_backend/sandbox_jobs.go)
       const tone = /^exit 0\b/.test(f) ? 'ok' : /^(still )?running\b/.test(f) ? 'run' : 'bad';
       return { text: f, tone };
     }
     case 'bash_kill': {
       // D134: the job's last output, then [job 3 stopped · killed by TERM]
       const m = /^\[(job \d+ stopped[^\]]*)\]$/.exec(last);
-      if (m) return { text: m[1], tone: '' };
+      if (m) return { text: m[1].split(' · ').join(', '), tone: '' }; // theme-ok: splits the backend's footer (_backend/sandbox_jobs.go), said with commas
       return { text: one(first, 48), tone: /still running/.test(first) ? 'run' : '' };
     }
     case 'jobs': {
-      const n = lines.filter((l) => /^job \d+ · running/.test(l)).length;
+      const n = lines.filter((l) => /^job \d+ · running/.test(l)).length; // theme-ok: matches the backend's tool text (_backend/sandbox_jobs.go)
       return /^no jobs/.test(first) ? { text: 'none', tone: '' } : { text: `${n} running`, tone: n ? 'run' : '' };
     }
     case 'grep': {
@@ -272,7 +273,7 @@ function browserOutcome(first) {
   if (pe) parts.push(`${pe} page error${pe === 1 ? '' : 's'}`);
   if (rf) parts.push(`${rf} failed request${rf === 1 ? '' : 's'}`);
   if (!/^browser_check /.test(first)) return null;
-  return parts.length ? { text: parts.join(' · '), tone: ce || pe ? 'bad' : '' } : { text: 'no errors', tone: 'ok' };
+  return parts.length ? { text: parts.join(', '), tone: ce || pe ? 'bad' : '' } : { text: 'no errors', tone: 'ok' };
 }
 
 // headline is a call's one-line description. A harness call with its tool
@@ -308,6 +309,6 @@ export function resultState(content) {
   if (MOVED.test(c)) return 'done';
   if (/^\((interrupted|cancelled|not executed|denied|no result:)/.test(c)) return 'stopped';
   // an interrupted bash keeps its output, then [interrupted by the owner · job 3 …] (D134)
-  if (/\n\[(interrupted by the owner|cancelled|stopped) · job \d+ [^\n]*\]$/.test(c)) return 'stopped';
+  if (/\n\[(interrupted by the owner|cancelled|stopped) · job \d+ [^\n]*\]$/.test(c)) return 'stopped'; // theme-ok: matches the backend's tool text (_backend/sandbox_jobs.go)
   return 'done';
 }

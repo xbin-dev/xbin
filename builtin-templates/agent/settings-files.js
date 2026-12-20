@@ -45,13 +45,13 @@ export async function tabFiles(bd, ctx) {
   // preview when it is an image, and a download either way.
   const isImg = (f) => f && f.binary && /^image\/(png|jpeg|gif|webp)$/.test(f.mime || '');
   const editor = cur && cur.binary ? `
-    <div class="sec"><h4>Attachment · ${esc(cur.path)}
+    <div class="sec"><h4>Attachment: ${esc(cur.path)}
       <button class="btn ghost btnsm" id="fl-new">+ new</button></h4>
       ${isImg(cur) ? '<img id="fl-img" class="fprev" alt="">' : ''}
-      <div class="hint">${esc(cur.mime || 'binary')} · ${fmtBytes(num(cur.bytes))} — the agent ${whoReads(cur.path, cur.mime, isImg(cur))}.</div>
+      <div class="hint">${esc(cur.mime || 'binary')}, ${fmtBytes(num(cur.bytes))} — the agent ${whoReads(cur.path, cur.mime, isImg(cur))}.</div>
       <div style="margin-top:6px"><button class="btn ghost" id="fl-dl">Download</button> <span class="err" id="fl-err"></span></div>
     </div>` : `
-    <div class="sec"><h4>${cur ? 'Edit · ' + esc(cur.path) : 'New file'}
+    <div class="sec"><h4>${cur ? 'Edit ' + esc(cur.path) : 'New file'}
       ${cur ? '<button class="btn ghost btnsm" id="fl-new">+ new</button>' : ''}</h4>
       <div class="field"><label>Path</label>
         <input id="fl-path" class="mono" value="${esc(cur ? cur.path : '')}" ${cur ? 'readonly' : ''} placeholder="report.html"></div>
@@ -62,7 +62,7 @@ export async function tabFiles(bd, ctx) {
         <span class="err" id="fl-err"></span></div>
     </div>`;
   bd.innerHTML = `
-    <div class="sec"><h4>Session files · run ${app.sel}</h4>
+    <div class="sec"><h4>Session files of run ${app.sel}</h4>
       ${filesCache.length ? `<div class="fbulk"><span class="muted" id="fl-n"></span>
         <button class="btn ghost btnsm" id="fl-zip" title="Download the selected files as one zip"><bx-icon name="download"></bx-icon>Download (zip)</button>
         <button class="btn rm btnsm" id="fl-bdel" title="Delete the selected files">Delete</button>

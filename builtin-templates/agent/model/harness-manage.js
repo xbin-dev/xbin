@@ -27,14 +27,14 @@ export function catalogRows(cat, list, state, now = Date.now()) {
     id: h.id, name: nameOf(h), mono: monogram(h.id), available: !!h.available, why: h.available ? '' : whyNot(h),
     images: (h.images || []).map((i) => ({
       advertised: i.advertised !== false,
-      label: `${i.manager || i.provider} · ${i.image}${i.advertised === false ? ' (its manager doesn\'t say — a check decides)' : ''} — ${
+      label: `${i.manager || i.provider}: ${i.image}${i.advertised === false ? ' (its manager doesn\'t say — a check decides)' : ''} — ${
         (i.egress || []).length ? i.egress.map((e) => EGRESS[e] || e).join(', ') : 'no network (egress none only)'}`,
     })),
     sandboxes: Object.entries(h.sandboxes || {}).map(([ref, seen]) => {
       const s = boxes.find((x) => x.ref === ref);
       const name = (s && s.name) || splitRef(ref).id;
       const words = [yesNo(seen.installed, 'installed', 'missing', 'not checked'), yesNo(seen.signedIn, 'signed in', 'not signed in', '')].filter(Boolean);
-      return { ref, name, label: `${words.join(' · ')}${seen.at ? ` · ${ago(seen.at, now)}` : ''}`,
+      return { ref, name, label: [...words, seen.at ? ago(seen.at, now) : ''].filter(Boolean).join(', '),
         tone: seen.installed === false ? 'bad' : seen.signedIn === true ? 'ok' : seen.signedIn === false ? 'warn' : '' };
     }),
     classes: (h.classes || []).map((id) => { const c = classes.find(state, id); return c ? classes.label(c) : id; }),
@@ -53,9 +53,10 @@ export function catalogRows(cat, list, state, now = Date.now()) {
 export const probeTargets = (list) => ((list && list.sandboxes) || [])
   .filter((s) => s.state === 'running' && s.canUse !== false).map((s) => ({ ref: s.ref, name: s.name || splitRef(s.ref).id }));
 
-// modesWords: a row's modes in a line — "Ask before acting · Auto: Accept edits · Plan: Plan · explicit only: Bypass permissions".
+// modesWords: a row's modes, a part each — ["default Ask before acting", "Auto: Accept edits", "plan: Plan",
+// "the owner only: Bypass permissions"]; a view draws each its own element.
 export function modesWords(r) {
   const m = r.modes;
   return [m.default ? `default ${m.default}` : '', m.auto ? `Auto: ${m.auto}` : 'no auto mode', m.plan && m.plan !== m.default ? `plan: ${m.plan}` : '',
-    m.explicit.length ? `the owner only: ${m.explicit.join(', ')}` : ''].filter(Boolean).join(' · ');
+    m.explicit.length ? `the owner only: ${m.explicit.join(', ')}` : ''].filter(Boolean);
 }

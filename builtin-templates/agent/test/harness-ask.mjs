@@ -119,7 +119,8 @@ ok('url mode: Done accepts', b.park === 'Xq3url' && b.action === 'accept' && JSO
 
 // --- #hctl: mode, options, your setting ------------------------------------------------------
 await go(21, '#hctl:not([hidden]) .hctlb');
-ok('#hctl says the mode and options', (await page.textContent('#hctl .hctlb')).includes('Accept edits · Default (Opus) · Medium'), await page.textContent('#hctl .hctlb'));
+ok('#hctl says the mode and options, each its own element', JSON.stringify(await page.$$eval('#hctl .hctlb .hctlt .fact', (els) => els.map((e) => e.textContent)))
+  === JSON.stringify(['Accept edits', 'Default (Opus)', 'Medium']), await page.textContent('#hctl .hctlb'));
 ok('the built-in model picker hides (the model is an option here)', await page.$eval('#msel', (e) => e.hidden));
 await page.click('#hctl .hctlb');
 await page.waitForSelector('#hctl-pop:not([hidden]) [data-mode="plan"]');

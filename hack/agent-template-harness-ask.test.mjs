@@ -149,7 +149,7 @@ test('controls: the modes (bypass marked, the owner\'s only), the options, the l
   const h = seed.views[21].run.harness;
   const entry = seed.harnesses.find((x) => x.id === 'claude');
   const c = A.controls(h, entry, { owner: true });
-  assert.equal(c.label, 'Accept edits · Default (Opus) · Medium');
+  assert.deepEqual(c.label, ['Accept edits', 'Default (Opus)', 'Medium']);
   assert.deepEqual(c.modes.map((m) => [m.id, m.current, m.explicit, m.allowed]),
     [['default', false, false, true], ['acceptEdits', true, false, true], ['plan', false, false, true], ['bypassPermissions', false, true, true]]);
   assert.deepEqual(c.options.map((o) => [o.id, o.valueName, o.choices.length]), [['model', 'Default (Opus)', 3], ['effort', 'Medium', 3]]);
@@ -158,7 +158,7 @@ test('controls: the modes (bypass marked, the owner\'s only), the options, the l
   const viewer = A.controls(h, entry, { owner: false, talk: false });
   assert.ok(viewer.modes.every((m) => !m.allowed));
   const bypass = A.controls({ ...h, mode: { ...h.mode, current: 'bypassPermissions' } }, entry, {});
-  assert.match(bypass.label, /^Bypass permissions/);
+  assert.equal(bypass.label[0], 'Bypass permissions', 'the mode first');
   assert.equal(bypass.mode.explicit, true, 'the views mark it with the warning glyph (D184)');
   const noMode = A.controls({ ...h, options: [...h.options, { id: 'mode', category: 'mode', options: [] }] }, entry, {});
   assert.equal(noMode.options.length, 2, 'a category-mode option is the mode picker\'s');

@@ -151,7 +151,7 @@ function pinRow(pv) {
   const w = pinWords(pv);
   const ready = w.asks && w.ready ? `${w.ready} ready for review` : '';
   const n = w.asks || w.ready;
-  return html`<row title=${w.name} subtitle=${[ready, w.detail].filter(Boolean).join(' · ') || nothing} icon=${w.team ? 'people' : 'folder'}
+  return html`<row title=${w.name} subtitle=${[ready, w.detail].filter(Boolean).join(', ') || nothing} icon=${w.team ? 'people' : 'folder'}
     badge=${n ? String(n) : nothing} tone=${w.asks && w.split ? 'danger' : n ? 'warn' : nothing} nav @tap=${() => openProject(pv.id)}/>`;
 }
 
@@ -159,10 +159,10 @@ function projRow(pv) {
   const s = needSplit(pv); // what really waits on you first (#56)
   const counts = [...(s.split && s.asks ? [`${s.asks} waiting for you`] : []), ...COUNTS.filter(([k]) => (pv.counts || {})[k]).map(([k, w]) => `${pv.counts[k]} ${w}`)];
   const need = s.asks || s.ready;
-  const kind = pv.kind === 'team' ? 'team' : pv.kind === 'membership' ? 'team · yours' : '';
+  const kind = pv.kind === 'team' ? 'team' : pv.kind === 'membership' ? 'team (yours)' : '';
   const sub = [(pv.repos || []).map((r) => r.repo).join(', ') || 'no repos yet', pv.slots ? `${pv.slots.used}/${pv.slots.max} at work` : '', ...counts,
-    pv.owner && pv.level !== 'owner' ? `${pv.owner}'s` : ''].filter(Boolean).join(' · ');
-  return html`<row title=${pv.name} subtitle=${sub} detail=${[kind, pv.state !== 'active' ? pv.state : ''].filter(Boolean).join(' · ') || nothing}
+    pv.owner && pv.level !== 'owner' ? `${pv.owner}'s` : ''].filter(Boolean).join(', ');
+  return html`<row title=${pv.name} subtitle=${sub} detail=${[kind, pv.state !== 'active' ? pv.state : ''].filter(Boolean).join(', ') || nothing}
     icon="folder" badge=${need ? String(need) : nothing} tone=${s.asks && s.split ? 'danger' : need ? 'warn' : nothing} nav @tap=${() => openProject(pv.id)}/>`;
 }
 
@@ -184,7 +184,7 @@ function projectTpl(s) {
   const f = projectFeed(app);
   const recent = f.items(pv.id, 4); // the latest activity once its screen has read it (the read walks oldest first)
   const ov = overviewOf(pv, s); // null: a backend without the overview — the screen as before (D214)
-  return html`<screen title=${pv.name} subtitle=${[(pv.repos || []).map((r) => r.repo).join(', '), pv.state !== 'active' ? pv.state : ''].filter(Boolean).join(' · ')}
+  return html`<screen title=${pv.name} subtitle=${[(pv.repos || []).map((r) => r.repo).join(', '), pv.state !== 'active' ? pv.state : ''].filter(Boolean).join(', ')}
       style="list" refreshable @refresh=${() => { p.refresh(pv.id); if (ov) projectOverview(app).load(pv.id); if ((f.feeds.get(+pv.id) || {}).loaded) f.load(pv.id); }}>
     <toolbar>
       ${c.act ? html`<menu icon="plus" label="New">
@@ -239,7 +239,7 @@ function workspaceRow(pv) {
 function taskRow(pv, t, c, ov) {
   const w = cardWords(t);
   const lead = w.settle.result ? `done: ${w.settle.result}` : w.settle.needs ? `needs you: ${w.settle.needs}` : w.state.text;
-  const sub = [lead, w.branch ? `branch ${w.branch}` : '', ...w.prs.map(prWords), agentWords(ov, t.n) || w.agent, w.size ? 'big' : '', ...(ext.card(t) || [])].filter(Boolean).join(' · ');
+  const sub = [lead, w.branch ? `branch ${w.branch}` : '', ...w.prs.map(prWords), agentWords(ov, t.n) || w.agent, w.size ? 'big' : '', ...(ext.card(t) || [])].filter(Boolean).join(', ');
   const open = !t.placeholder && !['merged', 'closed', 'done', 'deleted'].includes(t.phase) && !['cancelled', 'failed'].includes(t.state);
   const acts = settleActions(t, c.act);
   const badge = w.settle.marker || (w.blocked && w.blocked.words) || '';
@@ -284,7 +284,7 @@ function coordTpl(pv, c, s, ov) {
   const open = async () => { const run = await f.openCoordinator(pv.id); if (run && run.id) ctx.app.select(run.id); };
   const d = ov && ov.data && ov.data.coordinator ? coordWords(ov.data) : null;
   const row = html`<row title="Open the coordinator" icon="agent" nav ?disabled=${!!k.busy} @tap=${open}
-    subtitle=${[pr.shown && pr.line, d && d.model, d && d.tokensToday && `${fmtTokens(d.tokensToday)} tokens today`].filter(Boolean).join(' · ') || nothing}
+    subtitle=${[pr.shown && pr.line, d && d.model, d && d.tokensToday && `${fmtTokens(d.tokensToday)} tokens today`].filter(Boolean).join(', ') || nothing}
     tone=${st && st.tone === 'warn' ? 'warn' : st && st.tone === 'bad' ? 'danger' : nothing}/>`;
   const badge = ov ? coordBadge(pr, ov) : st && st.word;
   return html`<section title="Coordinator" badge=${badge || nothing} footer=${k.err || k.note || ABOUT}>
@@ -325,7 +325,7 @@ function coordPreviewTpl(pv, pr, f) {
 function eventRow(pv, ev) {
   const w = feedWords(ev);
   const t = w.n ? (pj().taskList(pv.id).items || []).find((x) => x.n === w.n) : null;
-  return html`<row title=${`${w.n ? `#${w.n} ` : ''}${w.label}`} subtitle=${[w.text, w.by, when(w.when)].filter(Boolean).join(' · ')}
+  return html`<row title=${`${w.n ? `#${w.n} ` : ''}${w.label}`} subtitle=${[w.text, w.by].filter(Boolean).join(', ') || nothing} detail=${when(w.when) || nothing}
     tone=${TONE[w.tone] || nothing} badge=${w.wake ? 'coordinator' : nothing} ?nav=${!!(t && t.run)}
     @tap=${() => { if (t && t.run) ctx.app.select(t.run); else if (w.url) openUrl(w.url); }}>
     ${w.url ? html`<actions><button icon="external" @tap=${() => openUrl(w.url)}>Open on the platform</button></actions>` : nothing}
@@ -398,7 +398,7 @@ function pickerTpl(s) {
       ${repeat(k.items, (i) => `${i.repo}#${i.number}`, (i) => {
         const w = issueWords(i);
         const on = k.picked.has(w.key);
-        return html`<row title=${`#${w.number} ${w.title}`} subtitle=${[w.labels.join(', '), w.body].filter(Boolean).join(' · ') || nothing}
+        return html`<row title=${`#${w.number} ${w.title}`} subtitle=${[w.labels.join(', '), w.body].filter(Boolean).join(' — ') || nothing}
           icon=${on ? 'check' : 'minus'} ?selected=${on} ?disabled=${!on && k.picked.size >= 20} @tap=${() => p.togglePick(i)}>
           ${w.url ? html`<actions><button icon="external" @tap=${() => openUrl(w.url)}>Open the issue</button></actions>` : nothing}
         </row>`;

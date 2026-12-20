@@ -96,11 +96,11 @@ test('coding sandboxes (D115): a re-pick keeps its cwd; a private one into a tea
   assert.equal(find(r.snapshots.cancelled, sheet), null, 'Cancel closes it');
   assert.deepEqual(patches.slice(1), [{ sandbox: { ref: `${MGR}|private-box` } }], 'only Use it here bound it');
   assert.equal(find(r.snapshots.used, sheet), null);
-  assert.match(topScreen(r.snapshots.used).p.subtitle, /sandbox private-box · \/work/);
+  assert.match(topScreen(r.snapshots.used).p.subtitle, /sandbox private-box at \/work/);
   // the Sandboxes screen: Start moves nothing under the finger (review: the rows re-sorted by activity)
   const titles = (tree) => all(topScreen(tree), { t: 'row' }).map((x) => x.p.title);
   assert.deepEqual(titles(r.snapshots.list), ['api', 'private-box', 'wide', 'web', 'bobs', 'team-box']);
-  assert.match(find(r.snapshots.started, row('web')).p.subtitle, /^running · /);
+  assert.match(find(r.snapshots.started, row('web')).p.subtitle, /^running, /);
   assert.deepEqual(titles(r.snapshots.started), titles(r.snapshots.list), 'the order holds while it is open');
   // one bound here that you may not use: Start through the conversation (review: never offered)
   assert.deepEqual(all(find(r.snapshots.list, row('bobs')), { t: 'button' }).map((b) => b.p.label), ['Start']);
@@ -232,8 +232,8 @@ test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the
   assert.equal(p.p.value, `${MGR}|api`);
   assert.deepEqual(p.p.options.map((o) => [o.label, o.icon]), [
     ['No sandbox', 'minus'], ['api', 'box'], ['web (stopped)', 'box'], ['wide — unavailable', 'lock'],
-    ['team-box · team', 'box'], ['New sandbox…', 'plus'], ['Manage sandboxes…', 'list']], 'short: the bar shows the current one beside the model');
-  assert.match(topScreen(r.snapshots.chat).p.subtitle, /idle · ▣ Coding · sandbox api · \/work/, 'the sandbox in the header, in words');
+    ['team-box (team)', 'box'], ['New sandbox…', 'plus'], ['Manage sandboxes…', 'list']], 'short: the bar shows the current one beside the model');
+  assert.match(topScreen(r.snapshots.chat).p.subtitle, /idle, ▣ Coding, sandbox api at \/work/, 'the sandbox in the header, in words');
   assert.equal(called(r, 'GET', /\/sandboxes$/).length, 1, 'the list is read once');
   const note = texts(r.snapshots.refused, 'notice', 'text').find((t) => /wide/.test(t || ''));
   assert.match(note, /^wide: the Coding class doesn't allow a sandbox with open network/);
@@ -241,13 +241,13 @@ test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the
   const bash = find(r.snapshots.chat, { t: 'toolcard', p: { title: 'Run the tests' } });
   assert.equal(bash.p.family, 'box');
   assert.equal(bash.p.icon, 'terminal');
-  assert.deepEqual(bash.p.chips, [{ text: 'exit 1 · 14s · job 3', tone: 'danger' }]);
+  assert.deepEqual(bash.p.chips, [{ text: 'exit 1, 14s, job 3', tone: 'danger' }]);
   assert.ok(find(bash, { t: 'text', p: { text: '$ go test ./...' } }), 'the command under the summary');
   assert.deepEqual(find(r.snapshots.chat, { t: 'toolcard', has: 'Search /TODO/' }).p.chips, [{ text: '2 matches' }]);
   // a pick binds it from the next turn, and the header follows
   const patches = bodies(r, 'PATCH', /\/runs\/9$/);
   assert.deepEqual(patches[0], { sandbox: { ref: `${MGR}|web`, cwd: '/work' } }, 'the refused pick sent nothing; an attached one keeps its cwd');
-  assert.match(topScreen(r.snapshots.bound).p.subtitle, /sandbox web · \/work/);
+  assert.match(topScreen(r.snapshots.bound).p.subtitle, /sandbox web at \/work/);
   // ⋯ → Sandbox: its working directory, the attached ones, Detach
   const box = topScreen(r.snapshots.box);
   assert.equal(box.p.title, 'web');
@@ -304,10 +304,10 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
   const del = find(find(r.snapshots.list, row('web')), { t: 'button', p: { label: 'Delete' } });
   assert.match(del.p.confirm.title, /^Delete the sandbox “web”\?/);
   assert.equal(del.p.role, 'destructive');
-  assert.match(find(r.snapshots.list, row('web')).p.subtitle, /^stopped · private · Debian · no network · owner: you · active 1 h ago$/);
-  assert.equal(find(r.snapshots.list, row('api')).p.subtitle.split(' · ')[0], 'running');
+  assert.match(find(r.snapshots.list, row('web')).p.subtitle, /^stopped, private, Debian, no network, owner: you, active 1 h ago$/);
+  assert.equal(find(r.snapshots.list, row('api')).p.subtitle.split(', ')[0], 'running');
   assert.equal(called(r, 'POST', /\/sandboxes\/apps\/coding-sandbox%7Cweb\/start\?wait=20$/).length, 1);
-  assert.match(find(r.snapshots.started, row('web')).p.subtitle, /^running · /);
+  assert.match(find(r.snapshots.started, row('web')).p.subtitle, /^running, /);
   assert.equal(called(r, 'DELETE', /\/sandboxes\/apps\/coding-sandbox%7Cweb$/).length, 1);
   assert.equal(find(r.snapshots.deleted, row('web')), null);
   assert.ok(texts(r.snapshots.deleted, 'notice', 'text').includes('deleted web'));
@@ -336,7 +336,7 @@ test('coding sandboxes (D115): a binding that no longer resolves is marked; a vi
     { tap: { t: 'button', p: { label: 'Sandbox: vanished (broken)' } } },
     { snapshot: 'box' },
   ], { state: { hash: 'c=9' } });
-  assert.match(topScreen(r.snapshots.chat).p.subtitle, /sandbox vanished · \/srv · broken/);
+  assert.match(topScreen(r.snapshots.chat).p.subtitle, /sandbox vanished at \/srv \(broken\)/);
   const warn = find(r.snapshots.chat, { t: 'notice', p: { tone: 'warn', title: 'Sandbox vanished' } });
   assert.match(warn.p.text, /^gone — its manager no longer has it — pick another sandbox, or detach it/);
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Sandbox' } }), null, 'a viewer gets no picker');

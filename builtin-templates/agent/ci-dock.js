@@ -3,7 +3,7 @@
 // it. The words and the data are app.ci's (model/ci.js).
 //
 //   top          the CI chip after the coding agents chip: "CI running 3/5
-//                jobs · 2:14", "CI passed", "CI failed: test (ubuntu)", each
+//                jobs" and its time, "CI passed", "CI failed: test (ubuntu)", each
 //                after its status glyph (D184), "CI —" (nothing
 //                reported yet, or nothing watched but you may) — opens the
 //                right dock on its CI tab; absent at home
@@ -35,6 +35,7 @@ import { ext, ctx } from './web-ext.js';
 import { openDock, dockTab } from './harness-board.js';
 import { signinTpl } from './project-new.js';
 import { chipWords, elapsed, ICON } from './model/ci.js';
+import { facts, factsLine } from './facts.js';
 
 const rootOf = (v) => (v ? v.run.rootId || v.run.id : null);
 const safe = (u) => (/^https?:\/\//i.test(String(u || '')) ? u : '');
@@ -81,7 +82,7 @@ function chipTpl(v) {
   const on = dockTab() === 'ci';
   const go = () => openCI(root);
   return html`<span class="badge cichip" id="cichip" role="button" tabindex="0" data-tone=${c.tone} aria-pressed=${on ? 'true' : 'false'} title=${c.title}
-    @click=${go} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>${ICON[c.tone] ? glyph(c.tone) : nothing}${c.text}</span>`;
+    @click=${go} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>${ICON[c.tone] ? glyph(c.tone) : nothing}${factsLine(c.parts)}</span>`;
 }
 
 function childTpl(r) {
@@ -103,7 +104,7 @@ function cardTpl(task) {
     await ctx.app.select(task.run);
     openCI(task.run);
   };
-  return html`<button class="badge cicard" data-tone=${c.tone} title=${c.title} @click=${open}>${ICON[c.tone] ? glyph(c.tone) : nothing}${c.text}</button>`;
+  return html`<button class="badge cicard" data-tone=${c.tone} title=${c.title} @click=${open}>${ICON[c.tone] ? glyph(c.tone) : nothing}${factsLine(c.parts)}</button>`;
 }
 
 // --- live, read once ----------------------------------------------------------------------
@@ -161,7 +162,8 @@ function watchTpl(app, root, view, w) {
       <span class="cistate" data-tone=${w.tone}>${w.state === 'gone' ? 'branch gone' : w.state}</span>
       ${w.source !== 'task' ? html`<button class="lnk ciun" title="stop watching" @click=${() => act(() => app.ci.unwatch(root, w.watch), 'Stopped watching.')}><bx-icon name="xmark" label="stop watching"></bx-icon></button>` : nothing}
     </div>
-    <div class="muted small ciwsub">${w.source === 'task' ? 'the task\'s branch' : w.source === 'pushed' ? 'pushed from this conversation' : 'watched by hand'}${since ? ` · since ${since}` : ''}${w.sha ? ` · ${w.sha.slice(0, 7)}` : ''}
+    <div class="muted small ciwsub">${facts([w.source === 'task' ? 'the task\'s branch' : w.source === 'pushed' ? 'pushed from this conversation' : 'watched by hand',
+      since ? `since ${since}` : '', w.sha ? w.sha.slice(0, 7) : ''])}
       ${out(w.urls.checks, '↗ checks', 'its checks on the platform')}</div>
     ${w.refusal === 'signin' ? html`<div class="cisign">${signinTpl(app.projects, w.scm, 'the provider')}
         <button class="lnk" @click=${() => app.ci.load(root, { fresh: true }).catch(() => {})}>Retry</button></div>`
@@ -184,7 +186,7 @@ function runTpl(app, root, view, w, r) {
   return html`<div class="cirun" data-run=${r.id}>
     <div class="cirow cirunh">
       ${mark(r.tone)}<b class="ciname">${r.name}</b>
-      <span class="muted small">${r.event}${r.attempt > 1 ? ` · attempt ${r.attempt}` : ''} · ${r.state}${elapsed(r.elapsedMs) ? ` · ${elapsed(r.elapsedMs)}` : ''}</span>
+      <span class="muted small">${facts([r.event, r.attempt > 1 ? `attempt ${r.attempt}` : '', r.state, elapsed(r.elapsedMs)])}</span>
       ${out(r.url, '↗', 'the run on the platform')}
       ${view.canRerun && r.failed ? html`<button class="btn ghost btnsm cirerun" @click=${rerun}>Re-run failed</button>` : nothing}
     </div>
@@ -202,7 +204,7 @@ function jobTpl(app, root, w, j) {
       <span class="tw"><bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></span>${mark(j.tone)}
       <span class="ciname">${j.name}</span>
       ${p.total ? html`<span class="cibar" title=${`${p.done} of ${p.total} steps`}><span style=${`width:${p.pct}%`}></span></span>` : nothing}
-      <span class="muted small cicur">${p.current || (j.status === 'completed' ? j.conclusion : j.status)}${elapsed(j.elapsedMs) ? ` · ${elapsed(j.elapsedMs)}` : ''}</span>
+      <span class="muted small cicur">${factsLine([p.current || (j.status === 'completed' ? j.conclusion : j.status), elapsed(j.elapsedMs)])}</span>
       ${out(j.url, '↗', 'the job on the platform')}
     </div>
     ${open ? html`<div class="cisteps">

@@ -224,11 +224,11 @@ export function compose(blocks, cards, run, opts = {}) {
   const planCalls = tools.filter((b) => b.name === 'plan');
   let planAt = null; // the plan call the plan is drawn in place of
   if (steps.length) {
-    // "you said go ahead · 10:02": the person's first go-ahead after the plan was shown
+    // "you said go ahead at 10:02" ("…earlier" where its time isn't known): the person's first go-ahead after the plan was shown
     const from = planCalls.length ? list.indexOf(planCalls[0]) : 0;
     const go = list.slice(from).find((x) => x.k === 'user' && /^\s*go ahead\b/i.test(x.text || ''));
     const goAt = opts.goAheadAt || (go && times.get(go.id) ? clock(times.get(go.id)) : go ? 'earlier' : '');
-    plan = planBlock(steps, 'ws:plan', goAt ? `you said go ahead · ${goAt}` : '');
+    plan = planBlock(steps, 'ws:plan', goAt ? `you said go ahead ${goAt === 'earlier' ? goAt : `at ${goAt}`}` : '');
     const busy = ['running', 'awaiting', 'sleeping'].includes(r.status);
     const blks = [plan.block, ...(plan.waitsForGo && !busy ? [host('replies', 'ws:go', { choices: [{ label: words.goAhead || 'Go ahead', send: words.goAhead || 'Go ahead', primary: true }, { label: words.changePlan || 'Change the plan', fill: (words.changePlan || 'Change the plan') + ': ' }] })] : [])];
     const atWork = plan.waitsForGo || steps.some((s) => s.state !== 'done' && s.state !== 'dropped');

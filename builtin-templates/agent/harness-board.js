@@ -2,7 +2,7 @@
 // §8 U7): the coding agents in the open conversation's tree — at home, every
 // one of yours that runs or needs you — in one place.
 //
-//   top   the chip "⌨ 3 coding agents · 1 needs you" (a conversation with
+//   top   the chip "⌨ 3 coding agents", "1 needs you" (a conversation with
 //         coding agents below it; at home yours at work) — opens the board
 //   dock  #hboard, a right dock (.wrap's third column from 1100 px; over the
 //         chat below that): a row per coding agent in the order they started —
@@ -14,7 +14,7 @@
 //   task  the unfolded pinned task's Delegated section: each coding agent
 //         below the run — its state, its task, a link to its chat
 //   host  the dock hosts other modules' sections (ext.dock(v): {key, title,
-//         badge?, tpl()}, CI's): a tab strip "Coding agents · CI" when any
+//         badge?, tpl()}, CI's): a tab strip of Coding agents and CI when any
 //         answers; openDock(key) opens it on one — even with no coding agents
 //
 // The rows are app.board's (model/harness-board.js): the tree, the links held
@@ -26,6 +26,7 @@ import { ext, ctx } from './web-ext.js';
 import { cardTpl } from './harness-child.js';
 import { loadTail } from './model/harness-child.js';
 import { filterWords, emptyWords, delegatedWords } from './model/harness-board.js';
+import { factsLine } from './facts.js';
 
 const st = { open: false, needs: false, tab: 'agents' }; // the dock is open; only the ones that need you; its tab ('agents' or a section's key)
 let dock = null;
@@ -51,7 +52,7 @@ function chipTpl(v) {
   const c = app.board.chip(rootOf(v));
   if (!c) return null;
   return html`<span class="badge hbchip" id="hbchip" role="button" tabindex="0" data-tone=${c.tone} aria-pressed=${st.open && st.tab === 'agents' ? 'true' : 'false'}
-    title=${c.title} @click=${toggle} @keydown=${onKey}>${c.text}</span>`;
+    title=${c.title} @click=${toggle} @keydown=${onKey}>${factsLine(c.parts)}</span>`;
 }
 
 // --- the dock -------------------------------------------------------------------------

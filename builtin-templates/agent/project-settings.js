@@ -30,6 +30,7 @@ import { ago } from './model/auto.js';
 import { signinTpl, sandboxFieldsTpl } from './project-new.js';
 import { resandboxForm, sandboxSettingsWords } from './model/project-resandbox.js';
 import { sentence } from './model/sandboxes.js';
+import { facts } from './facts.js';
 
 const seen = new Set(); // projects whose provider and sign-in were read for the tab
 
@@ -65,8 +66,8 @@ function statusTpl(p, pv, c) {
   return html`<section class="pset" id="pset-status"><h5>Status</h5>
     ${!s ? html`<div class="muted small">loading…</div>` : html`
       ${(s.warnings || []).map((w) => html`<div class="note pwarn" data-kind=${w.kind}><bx-icon name="warning"></bx-icon> ${w.repo ? html`<b class="mono">${w.repo}</b>: ` : nothing}${w.text}</div>`)}
-      <div class="pkv"><span>Sandbox</span><span>${s.sandbox && s.sandbox.ref ? html`<b>${s.sandbox.name || s.sandbox.ref}</b> · ${s.sandbox.state}
-        ${s.sandbox.workdir ? html` · <span class="mono">${pv.dir || s.sandbox.workdir}</span>` : nothing}${s.sandbox.shared ? html` · <span class="err">shared — no credentials go in</span>` : nothing}` : 'none yet'}</span></div>
+      <div class="pkv"><span>Sandbox</span><span>${s.sandbox && s.sandbox.ref ? facts([html`<b>${s.sandbox.name || s.sandbox.ref}</b>`, s.sandbox.state,
+        s.sandbox.workdir && html`<span class="mono">${pv.dir || s.sandbox.workdir}</span>`, s.sandbox.shared && html`<span class="err">shared — no credentials go in</span>`]) : 'none yet'}</span></div>
       ${set.length ? html`<div class="pkv" id="pset-sbx-settings"><span>Its settings</span><span class="psbxset">${set.map((x) => html`<span class="psbxs" data-key=${x.key}><span class="muted">${x.label}</span> ${x.text}</span>`)}</span></div>` : nothing}
       ${failed ? html`<div class="note pwarn" id="pset-ws-failed"><bx-icon name="warning"></bx-icon> ${sentence(s.workspace.text)}
         ${s.workspace.detail ? html`<details class="pevd"><summary class="muted small">Details</summary><pre class="small">${s.workspace.detail}</pre></details>` : nothing}</div>
@@ -83,7 +84,7 @@ function statusTpl(p, pv, c) {
           <td>${k.state}${k.why ? html` <span class="muted">— ${k.why}</span>` : nothing}</td><td>${until(k.expiresMs)}</td></tr>`)
           : html`<tr><td colspan="4" class="muted">none written yet</td></tr>`}</table>
       <table class="ptable" id="pstatus-jobs"><tr><th>Job</th><th>State</th><th>Doing</th><th>When</th></tr>
-        ${(s.jobs || []).length ? s.jobs.map((j) => html`<tr data-job=${j.id}><td>${j.kind}${j.repo ? ` · ${j.repo}` : ''}${j.task ? ` · task` : ''}</td>
+        ${(s.jobs || []).length ? s.jobs.map((j) => html`<tr data-job=${j.id}><td>${facts([j.kind, j.repo, j.task && 'task'])}</td>
           <td>${j.state}${j.attempts > 1 ? ` (try ${j.attempts})` : ''}</td><td>${j.step || ''}${j.error ? html` <span class="err">${j.error}</span>` : nothing}</td><td>${when(j.updated)}</td></tr>`)
           : html`<tr><td colspan="4" class="muted">none</td></tr>`}</table>`}
     <div class="pbtns">
@@ -130,7 +131,7 @@ function reposTpl(p, pv, c) {
     ${(pv.repos || []).map((r) => {
       const edit = repoEdits.has(key(r)) ? repoEdits.get(key(r)) : r.setup || '';
       return html`<div class="prepo" data-repo=${r.slug}>
-        <div class="pnrh"><b class="mono">${r.repo}</b><span class="muted small">${r.slug} · ${r.state}${r.defaultBranch ? ` · ${r.defaultBranch}` : ''}${r.mode === 'adopted' ? ' · adopted' : ''}</span>
+        <div class="pnrh"><b class="mono">${r.repo}</b><span class="muted small">${facts([r.slug, r.state, r.defaultBranch, r.mode === 'adopted' && 'adopted'])}</span>
           <span style="flex:1"></span>
           ${c.settings ? html`<select title="how a task checks it out" @change=${(e) => p.setCheckout(pv.id, r.slug, e.target.value)}>
             <option value="worktree" ?selected=${r.checkout !== 'clone'}>worktree</option><option value="clone" ?selected=${r.checkout === 'clone'}>clone</option></select>

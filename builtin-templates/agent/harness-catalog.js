@@ -16,6 +16,7 @@
 import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { catalogRows, probeTargets, modesWords } from './model/harness-manage.js';
 import { signinGroups, keyFor } from './model/harness-signins.js';
+import { facts } from './facts.js';
 
 /** tabHarnesses draws the tab into the settings body: the catalog read afresh. */
 export async function tabHarnesses(bd, app) {
@@ -42,7 +43,7 @@ function tabTpl(st, app, draw) {
   const rows = catalogRows(app.harness.catalog, app.sbx.list, app.classes);
   const targets = probeTargets(app.sbx.list);
   if (!st.ref && targets.length) st.ref = targets[0].ref;
-  const facts = (label, v) => (v ? html`<div class="hfact"><span class="muted">${label}</span> ${v}</div>` : nothing);
+  const fact = (label, v) => (v ? html`<div class="hfact"><span class="muted">${label}</span> ${v}</div>` : nothing);
   return html`${signinsTpl(st, app, draw)}<div class="sec hcat"><h4>Coding agents</h4>
     <div class="hint">Claude Code, Codex, Gemini CLI and opencode run in a coding sandbox and answer a conversation instead of this agent's own loop.
       One can be started when a bound sandbox manager's image has it, a class people may use allows it (Settings → Classes: the Coding agents toolset),
@@ -56,12 +57,12 @@ function tabTpl(st, app, draw) {
       <div class="hhd"><span class="kind">${r.mono}</span><b>${r.name}</b>
         <span class="badge ${r.available ? 'ok' : 'warn'}">${r.available ? 'available' : 'not available'}</span>
         ${r.why ? html`<span class="muted hwhy">${r.why}</span>` : nothing}</div>
-      ${facts('Images', r.images.length ? r.images.map((i) => i.label).join(' · ') : 'none has it')}
-      ${facts('Sandboxes', r.sandboxes.length ? html`${r.sandboxes.map((s, i) => html`${i ? ' · ' : ''}<span class="hsb ${s.tone}" data-ref=${s.ref}>${s.name}: ${s.label}</span>`)}` : 'not looked for in any yet')}
-      ${facts('Classes', r.classes.length ? r.classes.join(', ') : 'none you may use allows it')}
-      ${facts('Modes', modesWords(r))}
-      ${facts('Sign-in', r.login ? html`<span class="mono">${r.login}</span>` : '')}
-      ${facts('Options', r.options.join(', '))}
+      ${fact('Images', r.images.length ? facts(r.images.map((i) => i.label)) : 'none has it')}
+      ${fact('Sandboxes', r.sandboxes.length ? facts(r.sandboxes.map((s) => html`<span class="hsb ${s.tone}" data-ref=${s.ref}>${s.name}: ${s.label}</span>`)) : 'not looked for in any yet')}
+      ${fact('Classes', r.classes.length ? r.classes.join(', ') : 'none you may use allows it')}
+      ${fact('Modes', facts(modesWords(r)))}
+      ${fact('Sign-in', r.login ? html`<span class="mono">${r.login}</span>` : '')}
+      ${fact('Options', r.options.join(', '))}
     </div>`)}
   </div>`;
 }

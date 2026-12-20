@@ -449,7 +449,7 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   const conn = (await wsCall('GET', `/ws/sessions/${sid}/connection`)).data || {};
   const counts = (conn.connection || {}).counts || {};
   const chip = [await f.getAttribute('.wsp-chip', 'aria-label'), await text(f, '.wsp-chip')];
-  check(chip[0].startsWith(`Scope: ${counts.tiles} tiles in ${counts.orgs} orgs connected`) && chip[0].includes('Model fake-chat.') && chip[1].includes(`${counts.tiles} tiles · ${counts.orgs} orgs`) && chip[1].includes('fake-chat'),
+  check(chip[0].startsWith(`Scope: ${counts.tiles} tiles in ${counts.orgs} orgs connected`) && chip[0].includes('Model fake-chat.') && chip[1].includes(`${counts.tiles} tiles in ${counts.orgs} orgs`) && chip[1].includes('fake-chat'),
     `the scope chip: xbind's connection line and the model (${chip[0]})`);
   // D332: beside the model, the context — in use of the budget — from the backend's numbers; the window and its source in the title
   const b = conn.budget || {};
@@ -623,7 +623,7 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
     const look = await vf.evaluate(() => ({ scheme: getComputedStyle(document.documentElement).getPropertyValue('--bx-scheme').trim(), wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       chip: document.querySelector('.wsp-chip').textContent.replace(/\s+/g, ' ').trim(), name: document.querySelector('.wsp-sess .nm').textContent, w: innerWidth }));
     check(look.scheme === scheme && look.wide <= 1 && (await vf.evaluate(() => globalThis.wsAgentPage.testApi().sel)) === sid, `[${scheme} ${width}] the page follows the person's theme and fits its frame (--bx-scheme ${look.scheme}, ${look.w} px, overflow ${look.wide})`);
-    check(/fake-chat/.test(look.chip) && (width >= 640 ? /tiles · \d+ orgs/.test(look.chip) : /\d+/.test(look.chip)), `[${scheme} ${width}] the scope chip stays in view (${look.chip})`);
+    check(/fake-chat/.test(look.chip) && (width >= 640 ? /tiles in \d+ orgs/.test(look.chip) : /\d+/.test(look.chip)), `[${scheme} ${width}] the scope chip stays in view (${look.chip})`);
     const cut = await vf.$$eval('.wsp-chip .seg', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim()));
     if (cut.length) log(`wsAgentPage: [${scheme} ${width}] the scope chip's words are cut short at this width (${cut.join(' | ')}): it shortens below ws/words.js CHOICES.narrow only`);
     await shot(V.page, `wsagent-page-turn${tag}`, { fullPage: false });

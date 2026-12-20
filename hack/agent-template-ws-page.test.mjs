@@ -164,7 +164,8 @@ test('a request\'s card from its fields: waiting with Review… and its expiry; 
   assert.equal(r({ state: 'proposed', kind: 'changeset', title: '5 admin changes proposed' }).button, 'Review…');
   const used = r({ state: 'used', by: 'person', grant: 'once', via: 'app', resultStatus: 200, result: 'POST /x → 200', outcome: 'never drawn' });
   assert.deepEqual([used.head, used.result], ['Allowed once by you', 'POST /x → 200']);
-  assert.match(used.line, / · in the app · POST \/x · 200$/);
+  assert.deepEqual(used.parts, [W.clock(t0), 'in the app', 'POST /x', '200'], 'each fact of the settled line its own element');
+  assert.equal(used.line, `${W.clock(t0)}, in the app, POST /x, 200`);
   assert.equal(r({ state: 'used', grant: 'call' }).head, 'Allowed always, this exact action, by you');
   assert.equal(r({ state: 'used', grant: 'tile', grantUntilMs: 0 }).head, 'Allowed every change to Invoices, by you');
   assert.match(r({ state: 'used', grant: 'tile', grantUntilMs: t0 + 3_600_000 }).head, /^Allowed every change to Invoices until \d\d:\d\d, by you$/);
@@ -323,10 +324,11 @@ test('the context chip: sent as a field, drawn from the one the backend answers 
 
 test('sessions, the chip, the notebook, the states', () => {
   assert.deepEqual(W.sessionRow({ main: true, name: 'Main', model: 'hosted/big', status: 'running', agents: 2, connection: { counts: { tiles: 14, orgs: 3 } } }),
-    { name: 'Main', scope: '14 tiles · 3 orgs · big', status: { glyph: 'clock', word: 'working · 2 tile agents', tone: '' }, main: true, archived: false });
+    { name: 'Main', scope: ['14 tiles', '3 orgs', 'big'], status: { glyph: 'clock', word: 'working with 2 tile agents', tone: '' }, main: true, archived: false });
   assert.equal(W.sessionRow({ status: 'idle', requests: 1 }).status.word, 'waiting for you');
+  assert.equal(W.sessionRow({ status: 'idle', activityMs: Date.UTC(2026, 11, 12, 12) }).status.word, 'idle since 12 Dec', 'one sentence, not two facts');
   const c = W.chipWords({ tiles: 14, orgs: 3, notConnected: 6 }, 'hosted/big');
-  assert.deepEqual([c.conn, c.not, c.model], ['14 tiles · 3 orgs', '6 not connected', 'big']);
+  assert.deepEqual([c.conn, c.not, c.model], ['14 tiles in 3 orgs', '6 not connected', 'big']);
   assert.equal(c.label, 'Scope: 14 tiles in 3 orgs connected, 6 not connected. Model big.');
   assert.deepEqual([W.chipWords({ tiles: 14, orgs: 3, notConnected: 6 }, 'x/big', true).conn, W.chipWords({ tiles: 14, orgs: 3, notConnected: 6 }, 'x/big', true).not], ['14 connected', '6 not']);
   assert.equal(W.chipWords({ tiles: 2, orgs: 1, notConnected: 0 }, 'm').not, '');
@@ -818,7 +820,7 @@ test('the page is its own tree: the normal app never imports ws/, ws/ never impo
   for (const f of ws) {
     const s = src('ws/' + f);
     for (const m of s.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)) {
-      assert.ok(m[1].startsWith('/vendor/') || m[1].startsWith('./') || /^\.\.\/(model\/|chat-window\.js|chat-copy\.js|chat-md\.js|pretty-open\.js)/.test(m[1]), `ws/${f} imports ${m[1]}`);
+      assert.ok(m[1].startsWith('/vendor/') || m[1].startsWith('./') || /^\.\.\/(model\/|chat-window\.js|chat-copy\.js|chat-md\.js|pretty-open\.js|facts\.js)/.test(m[1]), `ws/${f} imports ${m[1]}`);
     }
     assert.ok(s.split('\n').length <= 1000, `ws/${f} is under the 1000-line cap`);
   }
@@ -906,11 +908,12 @@ test('the strip\'s context and the window\'s words', () => {
 // D239: the web and MCP tools in the connection line, and the cards of what xbin didn't read or run
 test('the chip says when the web and MCP tools are on; a web refusal has its card', () => {
   const on = W.chipWords({ tiles: 3, orgs: 1 }, 'h/big', false, false, { web: { state: 'asks' }, mcp: { state: 'off', why: 'off' } });
-  assert.equal(on.net, 'web');
+  assert.deepEqual(on.net, ['web']);
   assert.match(on.label, /Reads web pages you approve\.$/);
-  assert.equal(W.chipWords({ tiles: 3, orgs: 1 }, 'h/big', false, false, { web: { state: 'on' }, mcp: { state: 'asks' } }).net, 'web · MCP');
-  assert.equal(W.chipWords({ tiles: 3, orgs: 1 }, 'h/big').net, '', 'an xbind before D239 says nothing: nothing in the line');
-  assert.equal(W.chipWords({ tiles: 3, orgs: 1 }, 'h/big', false, false, { web: { state: 'off' } }).net, '');
+  assert.deepEqual(W.chipWords({ tiles: 3, orgs: 1 }, 'h/big', false, false, { web: { state: 'on' }, mcp: { state: 'asks' } }).net, ['web', 'MCP']);
+  assert.deepEqual(W.netWords({ mcp: { state: 'on', listed: 2 } }).seg, ['MCP (2 outside)'], 'the outside servers said with MCP, not as a fact of their own');
+  assert.deepEqual(W.chipWords({ tiles: 3, orgs: 1 }, 'h/big').net, [], 'an xbind before D239 says nothing: nothing in the line');
+  assert.deepEqual(W.chipWords({ tiles: 3, orgs: 1 }, 'h/big', false, false, { web: { state: 'off' } }).net, []);
   const c = W.refusalCard({ kind: 'web', reason: 'Sales keeps its data off the web.' });
   assert.equal(c.title, 'xbin didn’t read that web page');
   assert.equal(c.text, 'Sales keeps its data off the web.');

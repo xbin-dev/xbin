@@ -102,11 +102,13 @@ export function makeWorkflow({ selectRun }) {
     for (const k of ['running', 'queued', 'blocked', 'done', 'error', 'cancelled']) {
       if (by[k]) parts.push(`${by[k]} ${k}`);
     }
-    $('wf-counts').textContent = `${(t.totals || {}).nodes || 0} nodes · ${parts.join(' · ') || 'idle'}`;
+    $('wf-counts').textContent = `${(t.totals || {}).nodes || 0} nodes: ${parts.join(', ') || 'idle'}`;
     const tot = t.totals || {};
-    // A rate, not just a total: a total is alarming, a rate is actionable.
-    $('wf-cost').textContent =
-      `Σ ${fmtN(tot.promptTokens)}↑ ${fmtN(tot.completionTokens)}↓ · ${fmtN(tot.llmCalls)} calls · ${tot.active}/${tot.limit} running`;
+    // A rate, not just a total: a total is alarming, a rate is actionable. Each fact its own element, as facts.js's
+    // factsLine draws them (#wf-cost is a .facts.line: one line)
+    const el = (className, textContent) => Object.assign(document.createElement('span'), { className, textContent });
+    $('wf-cost').replaceChildren(...[`Σ ${fmtN(tot.promptTokens)}↑ ${fmtN(tot.completionTokens)}↓`, `${fmtN(tot.llmCalls)} calls`, `${tot.active}/${tot.limit} running`]
+      .flatMap((x, i) => [...(i ? [el('fsep', ' ')] : []), el('fact', x)]));
   }
 
   function buildWorkflow(t) {

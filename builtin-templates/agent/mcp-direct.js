@@ -44,20 +44,23 @@ async function paint(sec) {
 
 const host = (u) => { try { return new URL(u).host; } catch { return u; } };
 
+// factsHtml: facts side by side as markup (this view builds HTML text), each its own element as facts.js draws them
+const factsHtml = (list) => { const xs = list.filter(Boolean); return xs.length ? `<span class="facts">${xs.map((x) => `<span class="fact">${esc(x)}</span>`).join('<span class="fsep"> </span>')}</span>` : ''; };
+
 function rowHtml(s) {
   const st = stateOf(s);
   const link = links.get(s.id);
   const oauth = s.auth === 'oauth';
   return `<div class="mcpd-row" data-id="${esc(s.id)}" data-state="${esc(s.state)}">
     <div class="mcpd-hd"><b class="mono">${esc(s.name)}</b>
-      <span class="muted small">${esc(scopeWords(s))}${s.title ? ` · ${esc(s.title)}` : ''}</span>
+      <span class="muted small">${factsHtml([scopeWords(s), s.title])}</span>
       <span style="flex:1"></span>
       ${s.canEdit && oauth ? `<button class="btn btnsm${s.state === 'signin' ? '' : ' ghost'}" data-act="signin">${s.signedIn ? 'Sign in again' : 'Sign in'}</button>` : ''}
       ${s.canEdit && oauth && s.signedIn ? '<button class="btn ghost btnsm" data-act="signout">Sign out</button>' : ''}
       ${s.state !== 'signin' ? '<button class="btn ghost btnsm" data-act="refresh" title="list its tools again">Refresh</button>' : ''}
       ${s.canEdit ? '<button class="btn rm btnsm" data-act="remove">Remove</button>' : ''}</div>
     <div class="mono muted small mcpd-url">${esc(s.url)}</div>
-    <div class="small ${st.tone === 'warn' ? 'warnt' : ''}" data-role="state">${esc(st.text)}${(s.tools || []).length ? ` <span class="muted">— ${esc(s.tools.join(', '))}</span>` : ''}</div>
+    <div class="small ${st.tone === 'warn' ? 'warnt' : ''}" data-role="state">${factsHtml(st.parts)}${(s.tools || []).length ? ` <span class="muted">— ${esc(s.tools.join(', '))}</span>` : ''}</div>
     ${link && s.state === 'signin' ? `<div class="mcpd-link"><a class="btn btnsm" id="mcpd-open-${esc(s.id)}" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open ${esc(host(link))} to sign in ↗</a>
       <span class="muted small">then come back here — it finishes in that tab</span></div>` : ''}
   </div>`;

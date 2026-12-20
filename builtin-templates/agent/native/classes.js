@@ -80,7 +80,7 @@ function classesTpl(s) {
         @change=${(e) => save(C.defaultPlan(st, e.value).body)()}/>
     </section>
     <section footer=${`A conversation's class says which tools it gets, fixed when it starts. A class holding internal systems together with the web or a networked sandbox ${C.MIXED} — saving one asks first.`}>
-      ${repeat(C.editorRows(st), (r) => r.id, (r) => html`<row title=${r.label} subtitle=${r.description || r.toolsets} detail=${r.tags.join(' · ') || nothing}
+      ${repeat(C.editorRows(st), (r) => r.id, (r) => html`<row title=${r.label} subtitle=${r.description || r.toolsets} detail=${r.tags.join(', ') || nothing}
           icon=${r.nativeIcon} tone=${r.mixed ? 'warn' : nothing} nav
           @tap=${() => push({ kind: 'classForm', form: C.formOf(st.classes.find((c) => c.id === r.id)) })}>
         ${r.del ? html`<actions><button icon=${r.del.label === 'Delete' ? 'trash' : 'refresh'} role="destructive"

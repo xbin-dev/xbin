@@ -45,7 +45,7 @@ export function sessionsSheet() {
     }
     // (the status leads the second line — a row's trailing `detail` is squeezed to a letter a line beside a long scope
     // on a phone; Main's "always here" is its badge)
-    return html`<row title=${w.name} subtitle=${[w.status.word, w.scope].filter(Boolean).join(' · ')} badge=${w.main ? 'always here' : nothing}
+    return html`<row title=${w.name} subtitle=${[w.status.word, ...w.scope].filter(Boolean).join(', ')} badge=${w.main ? 'always here' : nothing}
         icon=${w.status.glyph ? ico(w.status.glyph) : nothing} tone=${tone(w.status.tone)} ?selected=${x.id === S.sel} @tap=${() => act.pick(x.id)}>
       <actions>
         <button icon="pencil" @tap=${() => { bag.name = undefined; act.renaming(x.id); }}>Rename</button>
@@ -202,11 +202,11 @@ function modelsScreen() {
     ${barTpl(html`<button role="plain" @tap=${() => act.back()}>Back</button>`,
       html`<button role="primary" ?disabled=${!w || !picked || sc.busy} ?busy=${sc.busy} @tap=${() => act.switchModel()}>${w && w.allowed ? w.button : 'Switch model'}</button>`)}
     <section title="Models">
-      ${repeat(list, (m) => m.id, (m) => html`<row title=${m.name || short(m.id)} subtitle=${[m.where || m.upstream, m.private ? 'private' : ''].filter(Boolean).join(' · ') || nothing}
+      ${repeat(list, (m) => m.id, (m) => html`<row title=${m.name || short(m.id)} subtitle=${[m.where || m.upstream, m.private ? 'private' : ''].filter(Boolean).join(', ') || nothing}
         detail=${[m.id === model ? 'current' : '', winShort(m)].filter(Boolean).join(', ') || nothing} icon=${sc.pick === m.id ? 'check' : m.private ? 'lock' : nothing} ?selected=${sc.pick === m.id} @tap=${() => act.pick(m.id)}/>`)}
       ${list.length ? nothing : html`<text tone="muted">No other model is open to you.</text>`}
     </section>
-    ${picked ? (w ? html`<section title=${`If you switch to ${short(w.model || sc.pick)}${w.private ? ' · private' : ''}`}>
+    ${picked ? (w ? html`<section title=${`If you switch to ${short(w.model || sc.pick)}${w.private ? ' (private)' : ''}`}>
         <row icon="plus" tone="ok" title=${w.connectsWords} subtitle=${w.connects.length ? w.connects.join(', ') : nothing}/>
         <row icon="xmark" tone=${w.disconnects.length ? 'warn' : nothing} title=${w.disconnectsWords}/>
         ${w.disconnects.map((d) => html`<row title=${d.name} subtitle=${d.reason || nothing}/>`)}
@@ -261,12 +261,12 @@ export function notebookScreens() {
 function listTpl() {
   const n = st.S.nb, act = st.notebook;
   const pages = n.pages || [];
-  return html`<screen title="Notebook" subtitle=${`what the agent remembers · ${pages.length} page${pages.length === 1 ? '' : 's'}`} style="list">
+  return html`<screen title="Notebook" subtitle=${`What the agent remembers: ${pages.length} page${pages.length === 1 ? '' : 's'}`} style="list">
     <toolbar><button icon="plus" @tap=${() => act.add()}>Add a note</button></toolbar>
     ${n.err ? html`<notice tone="danger" text=${n.err}/>` : nothing}
     ${pages.length ? html`<section>${repeat(pages, (p) => p.slug, (p) => {
       const c = pageClosed(p);
-      const meta = [p.summary, [p.updatedBy ? `by ${p.updatedBy}` : '', day(p.updatedMs)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+      const meta = [p.summary, [p.updatedBy ? `by ${p.updatedBy}` : '', day(p.updatedMs)].filter(Boolean).join(' ')].filter(Boolean).join(' — ');
       return html`<row icon=${c.closed ? 'lock' : 'doc'} title=${p.title || p.slug} subtitle=${(c.closed ? c.why : meta) || nothing} badge=${pageTag(p)}
         tone=${c.closed ? 'warn' : nothing} ?disabled=${c.closed} ?nav=${!c.closed} @tap=${() => act.read(p.slug)}/>`;
     })}</section>` : html`<empty icon="doc" title="Nothing yet" text="The agent writes here what should outlast a session; so can you."/>`}
@@ -292,7 +292,7 @@ function pageTpl() {
   }
   if (!p) return html`<screen title=${title} style="scroll">${n.err ? html`<notice tone="danger" text=${n.err}/>` : html`<progress label="Loading…"/>`}</screen>`;
   const orgs = p.orgs || [];
-  const meta = [p.updatedBy ? `edited by ${p.updatedBy}` : '', day(p.updatedMs), p.tile ? `about ${p.tile}${p.rev ? ' at ' + p.rev : ''}` : '', pageTag(p)].filter(Boolean).join(' · ');
+  const meta = [p.updatedBy ? `edited by ${p.updatedBy}` : '', day(p.updatedMs), p.tile ? `about ${p.tile}${p.rev ? ' at ' + p.rev : ''}` : '', pageTag(p)].filter(Boolean).join(', ');
   return html`<screen title=${title} style="scroll">
     <toolbar>
       <button icon="pencil" @tap=${() => act.edit()}>Edit</button>
@@ -331,7 +331,7 @@ export function callScreens() {
       return html`<screen title=${b.headline} subtitle=${b.name} style="scroll">
         <text style="caption" tone="muted">arguments</text>
         <code text=${b.args || '{}'} copy wrap/>
-        <text style="caption" tone="muted">${`result · ${fmtN((b.result || '').length)} characters`}</text>
+        <text style="caption" tone="muted">${`result (${fmtN((b.result || '').length)} characters)`}</text>
         <code text=${b.result || ''} copy wrap/>
       </screen>`;
     },

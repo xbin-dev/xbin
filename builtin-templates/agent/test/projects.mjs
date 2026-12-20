@@ -170,8 +170,10 @@ ok('a coding agent\'s sign-in: the card says whom to sign in to', await waitText
 await page.click('[data-tab="settings"]');
 await page.waitForSelector('#pstatus-repos tr[data-repo="api"]');
 const st = await page.textContent('#pset-status');
-ok('status: sandbox, repos, credentials, jobs, a warning', st.includes('running') && st.includes('not protected') && st.includes('alice-gh') && st.includes('fetch · web')
-  && st.includes('no protection'), st.replace(/\s+/g, ' ').slice(0, 300));
+// a job's kind and its repo: each its own element
+const jobFacts = await page.$$eval('#pstatus-jobs tr[data-job] td:first-child', (tds) => tds.map((td) => [...td.querySelectorAll('.fact')].map((f) => f.textContent)));
+ok('status: sandbox, repos, credentials, jobs, a warning', st.includes('running') && st.includes('not protected') && st.includes('alice-gh') && jobFacts.some((f) => f[0] === 'fetch' && f[1] === 'web')
+  && st.includes('no protection'), st.replace(/\s+/g, ' ').slice(0, 300) + JSON.stringify(jobFacts));
 ok('…never a token', !/ghs_|gho_|ghu_/.test(st));
 await page.waitForTimeout(300);
 ok('your sign-in: not offered at an unpartitioned agent (its routes answer 409 there)', !(await page.$('#pset-status #psignin-start'))

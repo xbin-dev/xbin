@@ -35,8 +35,8 @@ test('who answers: the built-in agent, then each coding agent — monogram, clas
   assert.equal(p.harness, null);
   assert.deepEqual(p.rows.map((r) => [r.value, r.mono, r.disabled]), [['agent', '✦', false], ['claude', 'CC', false], ['codex', 'CX', false], ['gemini', 'GM', true], ['opencode', 'OC', true]]);
   assert.equal(p.rows[0].name, 'Agent (built in)');
-  assert.equal(p.rows[1].detail, 'in ▣ Coding · signed in on api-dev', 'the class it resolves to, and its sign-in where you last used it');
-  assert.equal(p.rows[2].detail, 'in ▣ Coding · not signed in on api-dev');
+  assert.equal(p.rows[1].detail, 'in ▣ Coding, signed in on api-dev', 'the class it resolves to, and its sign-in where you last used it');
+  assert.equal(p.rows[2].detail, 'in ▣ Coding, not signed in on api-dev');
   assert.match(p.rows[3].why, /^needs internet access/);
   assert.equal(p.rows[4].why, "no bound sandbox manager's image has it");
   assert.equal(p.empty, '');
@@ -56,7 +56,7 @@ test('its sandbox: the ones it fits first; the one last used with it; the create
   const claude = cat.harnesses[0];
   const opts = HS.sandboxOptions(claude, list);
   assert.deepEqual(opts.map((o) => [o.name, o.disabled]), [['api-dev', false], ['scratch', true], ['go-dev', true]]);
-  assert.equal(opts[0].label, 'api-dev · running · signed in');
+  assert.equal(opts[0].label, 'api-dev (running, signed in)');
   assert.match(opts[1].why, /egress is none/);
   assert.match(opts[2].why, /image doesn't have Claude Code/);
   assert.equal(HS.preferredSandbox(claude, list, '', '').value, API_DEV);
@@ -118,7 +118,7 @@ test('a row\'s kind, the top bar\'s chip', () => {
   assert.equal(HS.kindOf(rows[24]).mono, 'CX');
   assert.equal(HS.kindOf(rows[25]), null, 'the built-in agent\'s: none');
   const t = HS.topChip(seed.views[21]);
-  assert.deepEqual([t.mono, t.label, t.tone], ['CC', 'Claude Code · ready', 'ok']);
+  assert.deepEqual([t.mono, t.label, t.tone], ['CC', ['Claude Code', 'ready'], 'ok']);
   assert.match(t.title, /^Claude Code answers this conversation in api-dev at \/work\/api — fixed for its life/);
   assert.equal(t.shared, 'api-dev is shared — the people who may use it can read what Claude Code does here');
   assert.equal(HS.topChip(seed.views[25]), null);
@@ -175,7 +175,7 @@ test('native: "Who answers" at the top of the home page; picking a coding agent 
   assert.deepEqual(find(home, { t: 'toolbar' }).c.map((x) => x.t), ['picker', 'menu'], 'the bar: Class, More');
   assert.ok(find(topScreen(r.snapshots.list), { t: 'button', p: { label: 'Coding agent settings' }, in: { t: 'menu', p: { label: 'More' } } }), 'Coding agent settings (your setting) in the list\'s ⋯');
   assert.equal(who.p.value, 'agent');
-  assert.deepEqual(who.p.options.map((o) => o.label), ['Agent (built in)', 'CC · Claude Code', 'CX · Codex', 'GM · Gemini CLI — unavailable', 'OC · opencode — unavailable']);
+  assert.deepEqual(who.p.options.map((o) => o.label), ['Agent (built in)', 'Claude Code (CC)', 'Codex (CX)', 'Gemini CLI (GM) — unavailable', 'opencode (OC) — unavailable']);
   assert.ok(find(home, { t: 'picker', p: { label: 'Class' } }), 'the class picker, while the built-in agent answers');
   assert.match(JSON.stringify(r.snapshots.refused), /Gemini CLI: needs internet access/, 'an unavailable one says why');
   const c = r.snapshots.claude;
@@ -188,7 +188,7 @@ test('native: "Who answers" at the top of the home page; picking a coding agent 
   const [ask] = asks(r);
   assert.deepEqual([ask.harness, ask.class, ask.sandbox, 'model' in ask], [{ provider: 'claude' }, 'coding', { ref: API_DEV }, false], JSON.stringify(ask));
   assert.equal(find(r.snapshots.chat, { t: 'badge', in: { t: 'toolbar' } }), null, 'no toolbar badge, so More stays on the bar');
-  assert.match(topScreen(r.snapshots.chat).p.subtitle, /^CC starting · shared · /, 'what answers: first in the subtitle');
+  assert.match(topScreen(r.snapshots.chat).p.subtitle, /^CC starting, shared, /, 'what answers: first in the subtitle');
   assert.ok(r.calls.some((c) => c.method === 'PUT' && /prefs\/agent$/.test(c.url) && c.body === '"claude"'), 'remembered (prefs/agent)');
   assert.ok(r.calls.some((c) => c.method === 'PUT' && /prefs\/harness-sandbox$/.test(c.url)), '…and its sandbox (prefs/harness-sandbox)');
 });
@@ -217,7 +217,7 @@ test('native: the new-chat sheet — who answers, a coding agent\'s sandbox, no 
   assert.equal(find(s1, { t: 'section', p: { title: 'Class' } }), null, 'a coding agent: its class resolves');
   assert.equal(find(s1, { t: 'field', p: { label: 'Instructions' } }), null, '…and it keeps its own instructions (none typed there to be dropped)');
   assert.equal(find(s1, { t: 'picker', p: { label: 'Sandbox' } }).p.value, API_DEV);
-  assert.match(find(s1, { t: 'section', p: { title: 'Who answers' } }).p.footer, /^In ▣ Coding · not signed in on api-dev\. A coding agent keeps its own instructions/);
+  assert.match(find(s1, { t: 'section', p: { title: 'Who answers' } }).p.footer, /^In ▣ Coding, not signed in on api-dev\. A coding agent keeps its own instructions/);
   const [ask] = asks(r);
   assert.deepEqual([ask.harness, ask.class, ask.sandbox, ask.text], [{ provider: 'codex' }, 'coding', { ref: API_DEV }, 'port the CLI'], JSON.stringify(ask));
 });
@@ -237,5 +237,5 @@ test('native: no sandbox fits — the setup notice, Create filled in; a harness 
   assert.match(form, /"value":"claude-dev"/, 'the create form, its name filled in');
   assert.match(form, /"value":"internet"/, '…internet');
   const c = await run([{ wait: 50 }, { snapshot: 'chat' }], { hash: 'c=24' });
-  assert.match(topScreen(c.snapshots.chat).p.subtitle, /^CX sign-in · shared · waiting_input · /);
+  assert.match(topScreen(c.snapshots.chat).p.subtitle, /^CX sign-in, shared, waiting_input, /);
 });

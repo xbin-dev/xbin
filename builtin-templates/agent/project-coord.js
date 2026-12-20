@@ -47,6 +47,7 @@ import { blocksTpl } from './chat-cards.js';
 import { coordComposer, diagnoseBtn } from './project-feed.js';
 import { draftOf, setDraft } from './page-composer.js';
 import { syncTips } from './tooltips.js';
+import { facts } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 const feed = () => projectFeed(ctx.app);
@@ -136,12 +137,12 @@ export function coordSecTpl(p, pv, it) {
   const st = stateOf(pr, cw);
   const job = coordComposer(p);
   const open = async () => { const run = await f.openCoordinator(pv.id); if (run && run.id) ctx.app.select(run.id); };
-  const meta = [cw.model, cw.tokensToday ? `${fmtTokens(cw.tokensToday)} tokens today` : ''].filter(Boolean).join(' · ');
+  const meta = [cw.model, cw.tokensToday ? `${fmtTokens(cw.tokensToday)} tokens today` : ''].filter(Boolean);
   const short = isShort();
   return html`<section class="povco" id="pcoord" data-state=${st.key} aria-label="Coordinator">
     <div class="pch"><h3 data-tip=${TIPS.coordinator}>Coordinator</h3>
       <span class="chip pcst" id="pcoord-state" data-tone=${st.tone} data-tip=${TIPS.coordinator}><span class="pdot" data-tone=${st.tone}></span>${st.word}</span>
-      ${meta ? html`<span class="pcmeta">${meta}</span>` : nothing}
+      ${meta.length ? html`<span class="pcmeta">${facts(meta)}</span>` : nothing}
       ${c.busy === 'send' ? html`<span class="pcnote" id="pcoord-note">Sending…</span>`
         : c.err ? html`<span class="err small" id="pcoord-err">${c.err}</span>` : c.note ? html`<span class="pcnote" id="pcoord-note">${c.note}</span>` : nothing}
       <span class="sp"></span>
@@ -196,7 +197,7 @@ function stepTpl(b) {
   const name = b.k === 'agent' ? 'subagent' : b.name;
   const what = b.k === 'agent' ? b.task || b.headline : b.headline;
   return html`<div class="pcstep" data-k=${b.id} data-kind=${b.k} data-state=${b.state || ''}><b>${name}</b>${what && what !== name ? html`<span>${what}</span>` : nothing}
-    ${RUNNING.has(b.state) ? html`<span class="run">· running</span>` : b.state === 'error' ? html`<span class="bad">· failed</span>` : nothing}</div>`;
+    ${RUNNING.has(b.state) ? html`<span class="run">running</span>` : b.state === 'error' ? html`<span class="bad">failed</span>` : nothing}</div>`;
 }
 
 // the window's height: the person's (dragged), else the default — a short tile's never taller than it allows
@@ -386,8 +387,8 @@ style.textContent = `
   .pov .pcchat .msg .acts { display: none; }
   .pov .pcstep { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); border-left: 2px solid var(--bx-border); padding: 0 8px; margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pov .pcstep b { color: var(--bx-text); font-weight: 600; margin-right: 6px; }
-  .pov .pcstep .run { color: var(--bx-accent); margin-left: 4px; }
-  .pov .pcstep .bad { color: var(--bx-danger); margin-left: 4px; }
+  .pov .pcstep .run { color: var(--bx-accent); margin-left: calc(var(--bx-grid) * 2); }
+  .pov .pcstep .bad { color: var(--bx-danger); margin-left: calc(var(--bx-grid) * 2); }
   .pov .pcempty { padding: 8px 0; }
   .pov .pcin { display: flex; gap: 6px; align-items: flex-end; padding: 5px 8px; border-top: 1px solid var(--bx-border); }
   .bx .pov .pcin textarea { flex: 1; min-width: 0; resize: none; min-height: var(--bx-control-h); max-height: 160px; box-sizing: border-box; }

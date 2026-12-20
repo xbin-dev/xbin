@@ -306,7 +306,7 @@ test('Ports: the conversation\'s live previews, probed, with Open; a probe of an
   const scr = topScreen(r.snapshots.ports);
   assert.equal(scr.p.title, 'Ports');
   const row = find(scr, { t: 'row', has: 'api-dev:8080/' });
-  assert.deepEqual([row.p.title, row.p.subtitle, row.p.tone], ['api-dev:8080/', 'HTTP 200 · text/html · 12 ms', 'ok']);
+  assert.deepEqual([row.p.title, row.p.subtitle, row.p.tone], ['api-dev:8080/', 'HTTP 200, text/html, 12 ms', 'ok']);
   assert.ok(find(row, { t: 'button', p: { label: 'Open' } }), 'Open beside it');
   const probed = topScreen(r.snapshots.probed);
   const said = all(find(probed, { t: 'section', p: { title: 'Probe a port' } }), { t: 'text' }).map((x) => x.p.text);

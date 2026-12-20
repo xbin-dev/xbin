@@ -107,7 +107,7 @@ export function termsOf(app) {
 }
 
 // tabLabel: a tab's name in the strip — the sandbox, or what it signs in.
-export const tabLabel = (t) => (t.purpose === 'login' ? `Sign in · ${t.harness || 'coding agent'}` : t.name);
+export const tabLabel = (t) => (t.purpose === 'login' ? `Sign in to ${t.harness || 'a coding agent'}` : t.name);
 // tabIcon: the glyph a shell's tab is drawn with ('' for a sign-in's: its
 // words say what it is).
 export const tabIcon = (t) => (t.purpose === 'login' ? '' : GLYPH);
@@ -117,7 +117,7 @@ export function tabHead(t) {
   if (!t) return null;
   const login = t.purpose === 'login';
   return {
-    title: login ? `Sign in · ${t.harness || 'coding agent'} · ${t.name}` : t.name,
+    title: login ? `Sign in to ${t.harness || 'a coding agent'} in ${t.name}` : t.name,
     icon: tabIcon(t),
     where: t.cwd || 'its workdir',
     manager: t.manager || '',

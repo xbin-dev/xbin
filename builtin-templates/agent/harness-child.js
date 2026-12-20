@@ -29,6 +29,7 @@ import { html, nothing, unsafeHTML, classMap, directive, Directive, noChange } f
 import { prettyBtn } from './pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import { ext, ctx } from './web-ext.js';
 import { md } from './chat-md.js';
+import { factsLine } from './facts.js';
 import { blocksTpl } from './chat-cards.js';
 import { permissionTpl, questionTpl } from './harness-ask.js';
 import { signInTpl } from './signin.js';
@@ -179,7 +180,7 @@ function cardTpl(b, ui, depth, opts = {}) {
       <span class="tw"><bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></span>
     </div>
     <div class="hkline"><span class="hks" data-tone=${c.state.tone}>${c.status}</span>${ext.childStatus(run) || nothing}</div>
-    ${c.where || c.meta ? html`<div class="hkmeta" title=${[c.where, c.meta].filter(Boolean).join(' · ')}>${c.where ? html`<span class="mono">${c.whereIcon ? html`<bx-icon name=${c.whereIcon}></bx-icon>` : nothing}${c.where}</span>` : nothing}${c.where && c.meta ? ' · ' : ''}${c.meta}</div>` : nothing}
+    ${c.where || c.meta.length ? html`<div class="hkmeta" title=${[c.where, ...c.meta].filter(Boolean).join(', ')}>${factsLine([c.where ? html`<span class="mono">${c.whereIcon ? html`<bx-icon name=${c.whereIcon}></bx-icon>` : nothing}${c.where}</span>` : '', ...c.meta])}</div>` : nothing}
     ${c.park ? html`<div class="hkpark">${parkTpl(app, b, run, c, who)}</div>` : nothing}
     ${note ? html`<div class="anote muted small" role="status"><bx-icon name="warning"></bx-icon><span>${note}</span></div>` : nothing}
     ${open ? bodyTpl(b, ui, depth, c) : nothing}

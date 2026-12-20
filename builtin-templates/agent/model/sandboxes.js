@@ -235,7 +235,7 @@ export function brokenWhy(b, cls, list) {
   return '';
 }
 
-const detailOf = (s) => [s.manager, STATES[s.state] || s.state, egressWords(s)].filter(Boolean).join(' · ');
+const detailOf = (s) => [s.manager, STATES[s.state] || s.state, egressWords(s)].filter(Boolean).join(', ');
 
 // sandboxPicker: the composer's sandbox — the open conversation's (a pick
 // binds it from its next turn) or, at home, the next new chat's
@@ -262,7 +262,7 @@ export function sandboxPicker(list, conv, me, opts = {}) {
   const row = (s) => {
     const why = !s.canUse && s.ref !== value ? 'someone else bound it — you may not use it yourself'
       : classAllows(cls, s.provider || splitRef(s.ref).provider, firewallEgress(s), s.manager) || taintWhy(cls, s) || notHomed(s) || (opts.fits ? opts.fits(s) : '');
-    return { value: s.ref, name: nameOf(s), label: `${nameOf(s)} · ${STATES[s.state] || s.state || '?'}`, detail: detailOf(s),
+    return { value: s.ref, name: nameOf(s), label: `${nameOf(s)} (${STATES[s.state] || s.state || '?'})`, detail: detailOf(s),
       state: s.state || '', egress: s.egress || '', on: s.ref === value, disabled: !!why, why };
   };
   const all = [...((list && list.sandboxes) || [])].sort(recent);
@@ -273,8 +273,8 @@ export function sandboxPicker(list, conv, me, opts = {}) {
     if (s) return row(s);
     const b = attachedOf(conv).find((x) => x.ref === ref) || { ref };
     const why = list && list.loaded ? brokenWhy(b, cls, list) || 'unavailable' : '';
-    return { value: ref, name: b.name || splitRef(ref).id, label: `${b.name || splitRef(ref).id}${why ? ' · unavailable' : ''}`,
-      detail: [b.manager, EGRESS[b.egress] || b.egress].filter(Boolean).join(' · '), state: '', egress: b.egress || '',
+    return { value: ref, name: b.name || splitRef(ref).id, label: `${b.name || splitRef(ref).id}${why ? ' (unavailable)' : ''}`,
+      detail: [b.manager, EGRESS[b.egress] || b.egress].filter(Boolean).join(', '), state: '', egress: b.egress || '',
       on: ref === value, disabled: !!why && ref !== value, why };
   });
   const rest = all.filter((s) => !hereRefs.has(s.ref) && s.canUse);
@@ -293,7 +293,7 @@ export function sandboxPicker(list, conv, me, opts = {}) {
     const name = b.name || splitRef(value).id;
     stale = list && list.loaded ? brokenWhy(b, cls, list) || (find(list, value) ? 'you may no longer use it' : 'gone — its manager no longer has it') : '';
     groups.unshift({ id: 'picked', label: conv ? 'This conversation' : 'Picked', rows: [{ value, name,
-      label: `${name}${stale ? ' · unavailable' : ''}`, detail: '', state: '', egress: b.egress || '', on: true, disabled: false, why: stale }] });
+      label: `${name}${stale ? ' (unavailable)' : ''}`, detail: '', state: '', egress: b.egress || '', on: true, disabled: false, why: stale }] });
   }
   const managers = ((list && list.managers) || []).filter((m) => m.ok !== false && !classAllows(cls, m.provider, '', m.title));
   const talk = talks(conv);
@@ -338,10 +338,10 @@ export function sandboxBadge(conv, list, now = Date.now(), { fixed = '' } = {}) 
   const manager = (s && s.manager) || b.manager || splitRef(b.ref).provider;
   return {
     ref: b.ref, name, cwd: b.cwd || '', manager, egress, state,
-    label: `${name}${b.cwd ? ' · ' + b.cwd : ''}`,
+    label: [name, b.cwd || ''].filter(Boolean), // its name and working directory, a part each (a view draws each its own element)
     icon: GLYPH, // drawn before the label (the web's badge)
     broken,
-    detail: [manager, EGRESS[egress] || egress, STATES[state] || state].filter(Boolean).join(' · '),
+    detail: [manager, EGRESS[egress] || egress, STATES[state] || state].filter(Boolean).join(', '),
     title: broken ? `${name}: ${broken}` : `works in ${name}${b.cwd ? ' at ' + b.cwd : ''} (${[manager, EGRESS[egress] || egress].filter(Boolean).join(', ')}) — ${fixed ? 'fixed for this conversation' : 'change it here'}`,
     canChange: !fixed && talks(conv),
     talk: talks(conv), // a participant (not a viewer): the popover's Ports (D135) — a coding agent's too
@@ -374,8 +374,12 @@ export function ago(ms, now = Date.now()) {
   return `${Math.floor(s / 86400)} d ago`;
 }
 
-const sizeWords = (z) => (!z ? '' : [z.id, z.memMiB && `${+(z.memMiB / 1024).toFixed(1)} GiB`, z.vcpus && `${z.vcpus} vCPU`, z.diskGiB && `${z.diskGiB} GiB disk`]
-  .filter(Boolean).join(' · '));
+// sizeWords: a size by its id, then what it gives in parentheses — "small (2 GiB, 1 vCPU, 10 GiB disk)"
+const sizeWords = (z) => {
+  if (!z) return '';
+  const gives = [z.memMiB && `${+(z.memMiB / 1024).toFixed(1)} GiB`, z.vcpus && `${z.vcpus} vCPU`, z.diskGiB && `${z.diskGiB} GiB disk`].filter(Boolean).join(', ');
+  return z.id ? `${z.id}${gives ? ` (${gives})` : ''}` : gives;
+};
 const capsOf = (s, list) => s.caps || ((list.managers.find((m) => m.provider === s.provider) || {}).caps) || [];
 
 // viaConv: the conversation start/stop/thaw goes through for s (its root;

@@ -140,7 +140,7 @@ function requestTpl(q, o = {}) {
   if (REQUEST()) return html`<request id=${q.ref} kind=${KINDS.includes(q.kind) ? q.kind : 'call'} docked=${(q.ref && q.ref === dockedRef()) || nothing} muted=${mutedReq(o.muted)}/>${again}`;
   // an app from before the node can't review it: say so; what came of a decided one is words
   return w.waits ? html`<notice tone="warn" title=${W.updateToReview} text=${w.what}/>`
-    : html`<notice tone=${w.tone === 'bad' ? 'danger' : w.tone === 'ok' ? 'ok' : 'muted'} title=${w.head} text=${[w.what, w.line, w.result].filter(Boolean).join(' · ')}/>`;
+    : html`<notice tone=${w.tone === 'bad' ? 'danger' : w.tone === 'ok' ? 'ok' : 'muted'} title=${w.head} text=${[w.what, w.line, w.result].filter(Boolean).join(' — ')}/>`;
 }
 
 // sessionTpl: a tile agent the agent started. Its session is the app's to
@@ -160,7 +160,7 @@ function sessionTpl(a, o = {}) {
   // (before it has a session: its tile, and its coding agent apart — no "·" in new UI)
   if (!a.session) return cardTpl({ key: 'agent-' + a.id, icon: w.glyph, tone: tone(w.tone), title: w.tile, subtitle: w.harness, badge: w.word, parts: [w.line ? { text: w.line } : null], note: w.note, ...o });
   const fails = failureLines(a).map((l) => `${l.when} ${l.error}: ${[l.mark.word, l.mark.at, l.mark.how].filter(Boolean).join(', ')}.`); // (D334)
-  return html`<notice tone=${w.waits ? 'warn' : 'muted'} title=${`${w.tile} · ${w.harness} — ${w.word}`} text=${[w.line, w.note, ...fails, 'Open it from the tile.'].filter(Boolean).join(' ')}/>`;
+  return html`<notice tone=${w.waits ? 'warn' : 'muted'} title=${`${w.tile} (${w.harness}) — ${w.word}`} text=${[w.line, w.note, ...fails, 'Open it from the tile.'].filter(Boolean).join(' ')}/>`;
 }
 
 // ---- the brief ("scope, then hand off") ----------------------------------------------------------
@@ -213,7 +213,7 @@ const WAYS = {
 };
 function refusalTpl(f, o = {}) {
   const r = refusalCard(f, st.tileName);
-  if (r.quiet) return html`<step glyph="·" tone="muted" text=${r.text}/>`;
+  if (r.quiet) return html`<step glyph="–" tone="muted" text=${r.text}/>`; // (a quiet line's mark, as a quiet step's elsewhere)
   return cardTpl({ icon: r.icon, tone: r.kind === 'policy' || r.kind === 'taint' ? 'warn' : nothing, title: r.title,
     parts: [r.text ? { text: r.text } : null], note: r.note || '',
     buttons: r.ways.map((x, i) => ({ ...WAYS[x](), ...(i === 0 ? { role: 'primary' } : {}) })), ...o });
@@ -432,7 +432,7 @@ export function transcriptTpl() {
   const atEnd = w.end >= s.blocks.length && !s.hasNewer;
   const empty = !s.blocks.length && !s.hasOlder;
   const agents = st.working();
-  const line = [s.activity, agents ? `${agents} tile agent${agents === 1 ? '' : 's'} working` : ''].filter(Boolean).join(' · ');
+  const line = [s.activity, agents ? `${agents} tile agent${agents === 1 ? '' : 's'} working` : ''].filter(Boolean).join(' — ');
   const slot = empty && S.empty && T3();
   // drawn now, not when the tree is built: a card's buttons may be the composer's chips (cardTpl, `late`)
   const drawn = rows.map((b) => ({ id: b.id, tpl: rowTpl(b, layout) }));

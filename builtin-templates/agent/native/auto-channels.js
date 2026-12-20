@@ -12,13 +12,15 @@ import { st, draftOf, channelCan, pendingPeers, knownPeers, codeMinutes, claim, 
 import { channelClasses } from '../model/classes.js';
 import { classPicker } from './classes.js';
 
+// a row's facts as the one line of text a subtitle is: whose first (a colon), the rest with commas
+const said = (whose, xs) => (whose ? whose + ': ' : '') + xs.filter(Boolean).join(', ');
 export function channelRow(p, it) {
   const c = it.config || {};
   const { live } = channelCan(it);
   const badge = it.access === 'claim' ? ['new — claim it', 'accent'] : c.failedDeliveries ? [`${c.failedDeliveries} not delivered`, 'danger']
     : c.pendingPeers ? [`${c.pendingPeers} waiting to pair`, 'accent'] : it.unread ? [`${it.unread} new`, 'accent'] : !live ? ['off', 'muted'] : null;
-  const whose = it.access === 'oversee' ? `${it.owner || 'managers'}'s · ` : it.access !== 'owner' && it.owner ? `by ${it.owner} · ` : '';
-  return html`<row title=${it.name} subtitle=${`${whose}${it.summary || ''}${c.lastSeen ? ` · heard from ${ago(c.lastSeen)}` : ''}${it.runs ? ` · ${it.runs} conversation${it.runs === 1 ? '' : 's'}` : ''}`}
+  const whose = it.access === 'oversee' ? `${it.owner || 'managers'}'s` : it.access !== 'owner' && it.owner ? `by ${it.owner}` : '';
+  return html`<row title=${it.name} subtitle=${said(whose, [it.summary, c.lastSeen ? `heard from ${ago(c.lastSeen)}` : '', it.runs ? `${it.runs} conversation${it.runs === 1 ? '' : 's'}` : ''])}
     icon="chat" badge=${badge ? badge[0] : nothing} tone=${badge ? badge[1] : nothing} nav @tap=${() => p.show('channel', it.id)}/>`;
 }
 
@@ -27,7 +29,7 @@ export function channelDetail(p, it) {
   const { owner, manage, claim: claiming } = channelCan(it);
   if (!st.draft || st.id !== it.id) st.draft = draftOf(it);
   const info = html`<section>
-    <row title=${it.summary || it.name} subtitle=${`${c.botName ? `as ${c.botName}` : ''}${c.lastSeen ? `${c.botName ? ' · ' : ''}last heard from ${ago(c.lastSeen)}` : ''}` || nothing}/>
+    <row title=${it.summary || it.name} subtitle=${said('', [c.botName ? `as ${c.botName}` : '', c.lastSeen ? `last heard from ${ago(c.lastSeen)}` : '']) || nothing}/>
     ${st.note ? html`<notice tone="ok" text=${st.note}/>` : nothing}
     ${manage && !claiming ? html`<toggle label="On" value=${!!it.enabled} @change=${() => toggle(it, p)}/>
       <button icon="trash" role="destructive" confirm=${{ title: `Remove "${it.name}"?`, destructive: true, label: 'Remove',
@@ -62,7 +64,7 @@ function peopleTpl(it, p) {
   const known = knownPeers();
   return html`<section title="People">
     ${known.length ? repeat(known, (x) => x.peerId, (x) => html`<row title=${x.name || x.peerId}
-        subtitle=${`${x.peerId}${x.xbinUser ? ` · @${x.xbinUser}, linked ${ago(x.linkedAt)}` : ''}${x.trusted ? ' · trusted' : ''}`}
+        subtitle=${said('', [x.peerId, x.xbinUser ? `linked to @${x.xbinUser} ${ago(x.linkedAt)}` : '', x.trusted ? 'trusted' : ''])}
         badge=${x.state} tone=${x.state === 'blocked' ? 'danger' : nothing}>
       <actions>
         <button @tap=${() => peer(it, p, x.peerId, { state: x.state === 'blocked' ? 'allowed' : 'blocked' })}>${x.state === 'blocked' ? 'Allow' : 'Block'}</button>
@@ -78,7 +80,7 @@ function peopleTpl(it, p) {
 function sessionsTpl(it, p, owner) {
   return html`<section title="Sessions">
     ${st.sessions.length ? repeat(st.sessions, (s) => s.key, (s) => html`<row title=${s.key} mono="title"
-        subtitle=${`${s.lastIn ? ago(s.lastIn) : ''}${s.resets ? ` · started afresh ${s.resets}×` : ''}` || nothing}
+        subtitle=${s.resets ? `started afresh ${s.resets}×` : nothing} detail=${s.lastIn ? ago(s.lastIn) : nothing}
         nav=${!!s.runId} @tap=${s.runId ? () => p.on.select(s.runId) : nothing}>
       ${owner && s.runId ? html`<actions><button icon="refresh" @tap=${() => resetSession(it, p, s.key)}>Start afresh</button></actions>` : nothing}
     </row>`) : html`<empty text="none yet — each DM and thread gets its own"/>`}

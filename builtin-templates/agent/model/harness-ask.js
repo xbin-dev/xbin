@@ -134,9 +134,10 @@ export function controls(h, entry = null, { owner = false, talk = true } = {}) {
     const cur = choices.find((c) => c.value === o.currentValue);
     return { id: o.id, name: o.name || o.id, category: o.category || '', description: o.description || '', value: o.currentValue ?? '', valueName: cur ? cur.name : String(o.currentValue ?? ''), choices };
   });
-  // the words alone (D184): a view marks an explicit (bypass) mode with its warning glyph (mode.explicit)
-  const label = [m.name, ...options.map((o) => o.valueName)].filter(Boolean).join(' · ') || 'Mode';
-  return { name: nameOf(h), mode: { current: m.current, name: m.name, explicit: m.explicit }, modes, options, label: clip(label, 48), talk, owner };
+  // the words alone (D184): a view marks an explicit (bypass) mode with its warning glyph (mode.explicit); the
+  // label is the mode and each option's value, a part each (a view draws each its own element)
+  const label = [m.name, ...options.map((o) => o.valueName)].filter(Boolean).map((x) => clip(x, 48));
+  return { name: nameOf(h), mode: { current: m.current, name: m.name, explicit: m.explicit }, modes, options, label: label.length ? label : ['Mode'], talk, owner };
 }
 
 // --- Auto / Always approve (§4.3.12) ------------------------------------------------------

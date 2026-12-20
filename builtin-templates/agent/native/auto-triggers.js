@@ -17,12 +17,14 @@ import { classRow, classPicker } from './classes.js';
 export const TRIGGER_FORM = () => null;
 export const startTrigger = (p, it, preset = {}) => startForm(p, it, preset, TRIGGER_FORM);
 
+// a row's facts as the one line of text a subtitle is: whose first (a colon), the rest with commas
+const said = (whose, xs) => (whose ? whose + ': ' : '') + xs.filter(Boolean).join(', ');
 export function triggerRow(p, it) {
   const k = status(it);
   const badge = k === 'grant' ? ['needs a grant', 'danger'] : k === 'error' ? ['error', 'danger'] : it.unread ? [`${it.unread} new`, 'accent'] : !it.enabled ? ['off', 'muted'] : null;
-  const whose = it.access === 'oversee' ? `${it.owner}'s · ` : it.access !== 'owner' && it.owner ? `by ${it.owner} · ` : '';
-  const cls = it.config ? `${ofAutomation(p.classes(), it.config).label} · ` : '';
-  return html`<row title=${it.name} subtitle=${`${whose}${cls}when ${it.summary}${it.lastRunAt ? ` · last ${ago(it.lastRunAt)}` : ''}${it.runs ? ` · ${it.runs} run${it.runs === 1 ? '' : 's'}` : ''}`}
+  const whose = it.access === 'oversee' ? `${it.owner}'s` : it.access !== 'owner' && it.owner ? `by ${it.owner}` : '';
+  const cls = it.config ? ofAutomation(p.classes(), it.config).label : '';
+  return html`<row title=${it.name} subtitle=${said(whose, [cls, `when ${it.summary}`, it.lastRunAt ? `last ${ago(it.lastRunAt)}` : '', it.runs ? `${it.runs} run${it.runs === 1 ? '' : 's'}` : ''])}
     icon="bolt" badge=${badge ? badge[0] : nothing} tone=${badge ? badge[1] : nothing} nav @tap=${() => p.show('trigger', it.id)}/>`;
 }
 
@@ -50,7 +52,7 @@ export function triggerDetail(p, it) {
   if (can.oversee) return html`<section><text tone="muted">${it.summary}</text></section>${head}`;
   const w = wiring(it);
   return html`<section>
-      <row title=${`when ${it.summary}`} subtitle=${`takes ${c.dataClass} data${c.deliver ? ` · announces to ${c.deliver}` : ''}`}/>
+      <row title=${`when ${it.summary}`} subtitle=${`takes ${c.dataClass} data${c.deliver ? ` and announces to ${c.deliver}` : ''}`}/>
       ${classRow(ofAutomation(p.classes(), c))}
       ${c.mode === 'conversation' && c.targetRun ? html`<row title="Its conversation" icon="chat" nav @tap=${() => p.on.select(c.targetRun)}/>` : nothing}
       ${st.note ? html`<notice tone="ok" text=${st.note}/>` : nothing}

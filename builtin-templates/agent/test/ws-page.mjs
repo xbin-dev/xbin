@@ -70,7 +70,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const { ctx, page, errors } = await openWs(browser, seed);
   const plan = await page.$eval('.bxc-plan', (e) => ({ title: e.querySelector('.bxc-h span').textContent, tags: [...e.querySelectorAll('.bxc-ptag')].map((t) => t.textContent.trim()), meta: e.querySelector('.bxc-pmeta')?.textContent || '', numbered: !!e.querySelector('ol') })).catch(() => null);
   ok('the plan: numbered, each step with what it does or where it stands', plan && plan.numbered && plan.tags.join('|') === 'done|working|needs your OK|reads only', JSON.stringify(plan));
-  ok('…and when the person said go ahead', plan && /^you said go ahead · /.test(plan.meta), JSON.stringify(plan));
+  ok('…and when the person said go ahead', plan && /^you said go ahead at \d\d:\d\d$/.test(plan.meta), JSON.stringify(plan));
   ok('…drawn once, in place of the plan call', (await page.$$('.bxc-plan')).length === 1);
   const brief = await text(page, '.wsc-brief');
   ok('the brief: the four fields in its card', ['GOAL', 'DONE WHEN', 'LEAVE ALONE', 'CHECK BY'].every((w) => brief.toUpperCase().includes(w)) && brief.includes('Export open orders'), brief);
@@ -708,7 +708,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
     const bg = (e) => { for (let x = e; x; x = x.parentElement) { const c = rgb(getComputedStyle(x).backgroundColor); if (c.a > 0.5) return c; } return { r: 255, g: 255, b: 255 }; };
     const ratio = (e) => { const a = lum(rgb(getComputedStyle(e).color)), b = lum(bg(e)); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
     const pick = { user: '.bxc-row.wsp-sum[data-k="m1"] .bxc-text', answer: '.bxc-row.wsp-sum[data-k="m12"] .bxc-md p', thought: '.bxc-row.wsp-sum[data-k="r9"] .bxc-thought summary',
-      plan: '.bxc-row.wsp-sum .bxc-plan .bxc-pt', tool: '.bxc-row.wsp-sum .bxc-tool .bxc-title', agent: '.bxc-row.wsp-sum .wsc-agent .wsc-last', meta: '.bxc-row.wsp-sum .wsc-req[data-req="1"] .wsc-muted',
+      plan: '.bxc-row.wsp-sum .bxc-plan .bxc-pt', tool: '.bxc-row.wsp-sum .bxc-tool .bxc-title', agent: '.bxc-row.wsp-sum .wsc-agent .wsc-last', meta: '.bxc-row.wsp-sum .wsc-req[data-req="1"] .wsc-row > .wsc-parts',
       normal: '.bxc-row[data-k="m79"] .bxc-md p' };
     return Object.fromEntries(Object.entries(pick).map(([k, sel]) => { const e = document.querySelector(sel); return [k, e ? { ratio: Math.round(ratio(e) * 100) / 100, color: getComputedStyle(e).color } : null]; }));
   });
@@ -784,8 +784,10 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('the strip names the session in view', (await text(page, '.wsp-sess')).trim() === 'Main');
   await page.click('.wsp-sess');
   const rows = await page.$$eval('.wsp-sessions > .wsp-slist > .wsp-srow', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
-  ok('the switcher: Main first and always here, then the others with scope, model and status', rows.length === 2 && /^Main/.test(rows[0]) && rows[0].includes('always here') && rows[0].includes('3 tiles · 2 orgs · big') && rows[0].includes('waiting for you')
-    && rows[1].includes('Month-end') && rows[1].includes('waiting for you') && rows[1].includes('5 tiles · 3 orgs · llama'), JSON.stringify(rows));
+  const facts = await page.$$eval('.wsp-sessions > .wsp-slist > .wsp-srow', (r) => r.map((x) => [...x.querySelectorAll('.wsc-muted > .facts:not(.line) > .fact')].map((f) => f.textContent)));
+  ok('the switcher: Main first and always here, then the others with scope, model and status', rows.length === 2 && /^Main/.test(rows[0]) && rows[0].includes('waiting for you')
+    && rows[1].includes('Month-end') && rows[1].includes('waiting for you'), JSON.stringify(rows));
+  ok('…the scope, the model and Main\'s "always here" each an element of its own', JSON.stringify(facts) === JSON.stringify([['3 tiles', '2 orgs', 'big', 'always here'], ['5 tiles', '3 orgs', 'llama']]), JSON.stringify(facts));
   ok('…archived ones fold under Older', (await text(page, '.wsp-older summary')).includes('Older (1)'));
   ok('…Main can\'t be archived', await page.$eval('.wsp-sacts button:nth-child(3)', (b) => b.disabled));
   ok('…the foot says what a new session is', (await text(page, '.wsp-sessions .wsp-foot')).includes('starts empty, with its own scope and model'));

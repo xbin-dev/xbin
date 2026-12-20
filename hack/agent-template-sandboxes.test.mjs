@@ -108,7 +108,7 @@ test('the picker: only where the class has the sandbox toolset; grouped; the rea
   // a pick the loaded list no longer has says why (review: a stale new-chat pick)
   const gone = S.sandboxPicker(L, null, {}, { cls: coding, pick: { ref: `${MGR}|x`, name: 'x' } });
   assert.match(gone.stale, /^gone/);
-  assert.deepEqual(gone.groups[0].rows.map((r) => [r.value, r.on, r.label]), [[`${MGR}|x`, true, 'x · unavailable']]);
+  assert.deepEqual(gone.groups[0].rows.map((r) => [r.value, r.on, r.label]), [[`${MGR}|x`, true, 'x (unavailable)']]);
   assert.match(gone.groups[0].rows[0].why, /^gone/);
   assert.match(gone.notes[0], /^x: gone .* — pick another$/);
   // listed, but no longer yours to use (made private, you removed): not "gone"
@@ -182,11 +182,11 @@ test('the firewall\'s egress: the less restrictive of now and the next start; wh
   assert.match(S.sandboxBadge(v, list([sb('vault', { egressNext: 'open' })])).broken, /^not allowed: .*open network/);
 });
 
-test('the badge: name · cwd, the attached ones, and why a binding no longer resolves', () => {
+test('the badge: name and cwd, the attached ones, and why a binding no longer resolves', () => {
   assert.equal(S.sandboxBadge(conv({}), list([])), null);
   const v = conv({ sandbox: bind('api', { cwd: '/work/api' }), attached: [bind('api', { cwd: '/old' }), bind('web')] });
   let b = S.sandboxBadge(v, list([sb('api'), sb('web')]));
-  assert.equal(b.label, 'api · /work/api');
+  assert.deepEqual(b.label, ['api', '/work/api']);
   assert.equal(b.icon, 'box');
   assert.equal(b.broken, '');
   assert.deepEqual(b.attached.map((a) => [a.name, a.cwd, a.on]), [['api', '/work/api', true], ['web', '/work', false]], 'the active one with its newest cwd');
@@ -310,19 +310,19 @@ test('the tool cards: the box family, its sublines and what a call came to', () 
   assert.equal(T.headline('bash_output', a({ job: 3, wait_s: 30 })), 'Output of job 3 (waits 30s)');
   assert.equal(T.headline('sandbox_create', a({ name: 'api' })), 'Create sandbox api');
   // bash's footer
-  assert.deepEqual(T.outcome('bash', 'ok\n[exit 0 · 14s · job 3]'), { text: 'exit 0 · 14s · job 3', tone: 'ok' });
-  assert.deepEqual(T.outcome('bash', 'FAIL\n[exit 1 · 2s · job 4]'), { text: 'exit 1 · 2s · job 4', tone: 'bad' });
+  assert.deepEqual(T.outcome('bash', 'ok\n[exit 0 · 14s · job 3]'), { text: 'exit 0, 14s, job 3', tone: 'ok' });
+  assert.deepEqual(T.outcome('bash', 'FAIL\n[exit 1 · 2s · job 4]'), { text: 'exit 1, 2s, job 4', tone: 'bad' });
   assert.deepEqual(T.outcome('bash', 'x\n[still running after 2m00s · job 3 — bash_output {"job": 3} follows it, bash_kill {"job": 3} stops it]'),
-    { text: 'still running · 2m00s · job 3', tone: 'run' });
-  assert.deepEqual(T.outcome('bash_output', 'x\n[running · 14s so far · job 3 · read to byte 1234]'), { text: 'running · 14s so far · job 3', tone: 'run' });
+    { text: 'still running, 2m00s, job 3', tone: 'run' });
+  assert.deepEqual(T.outcome('bash_output', 'x\n[running · 14s so far · job 3 · read to byte 1234]'), { text: 'running, 14s so far, job 3', tone: 'run' });
   assert.deepEqual(T.outcome('bash', 'started job 4 in "api": make\n[bash_output {"job": 4} reads its output · bash_kill {"job": 4} stops it]'),
     { text: 'job 4 started', tone: 'run' });
-  assert.deepEqual(T.outcome('bash', 'x\n[killed by TERM · 3s · job 5]'), { text: 'killed by TERM · 3s · job 5', tone: 'bad' });
+  assert.deepEqual(T.outcome('bash', 'x\n[killed by TERM · 3s · job 5]'), { text: 'killed by TERM, 3s, job 5', tone: 'bad' });
   // D134: a kill-by-name command isn't run; bash_kill ends on its footer; an
   // interrupted bash keeps its output (stopped, not done); jobs counts
   assert.deepEqual(T.outcome('bash', 'not run: stop jobs with bash_kill {"job": N}; pkill -f/killall match …\nThis conversation has no jobs.'),
     { text: 'not run: kills by name', tone: 'bad' });
-  assert.deepEqual(T.outcome('bash_kill', 'line 1999\nline 2000\n[job 1 stopped · killed by TERM]'), { text: 'job 1 stopped · killed by TERM', tone: '' });
+  assert.deepEqual(T.outcome('bash_kill', 'line 1999\nline 2000\n[job 1 stopped · killed by TERM]'), { text: 'job 1 stopped, killed by TERM', tone: '' });
   assert.deepEqual(T.outcome('bash_kill', 'sent TERM to job 2; it is still running — bash_kill {"job": 2, "signal": "KILL"} forces it').tone, 'run');
   const cut = 'partial-out\n[interrupted by the owner · job 1 got TERM (then KILL, if it outlives a few seconds) — bash_output {"job": 1} shows the rest and how it ended]';
   assert.equal(T.resultState(cut), 'stopped', 'an interrupted command with its output is still stopped');
@@ -350,7 +350,7 @@ test('the tool cards: the box family, its sublines and what a call came to', () 
   assert.equal(T.outcome('web_fetch', 'x (y)'), null);
   // D136: browser_check's headline, sandbox_download in place
   const bc = 'browser_check file:///w/index.html — loaded in 12 ms · status 200 · 3 console message(s), 1 error(s) · 0 page error(s) · 2 failed request(s)\n{}';
-  assert.deepEqual(T.outcome('browser_check', bc), { text: '1 console error · 2 failed requests', tone: 'bad' });
+  assert.deepEqual(T.outcome('browser_check', bc), { text: '1 console error, 2 failed requests', tone: 'bad' });
   assert.deepEqual(T.outcome('browser_check', 'browser_check http://localhost:8080/ — loaded in 9 ms · status 200 · 0 console message(s), 0 error(s) · 0 page error(s) · 0 failed request(s)\n{}'),
     { text: 'no errors', tone: 'ok' });
   assert.deepEqual(T.outcome('browser_check', 'browser_check http://localhost:1/ — did not load: net::ERR_CONNECTION_REFUSED · 0 console message(s), 0 error(s) · 0 page error(s) · 1 failed request(s)'),
@@ -442,11 +442,11 @@ test('the store: pick at home, bind, cwd, detach, create, lifecycle, run events'
 
   // in a conversation: a pick binds it (PATCH its root), then its config is read again
   await app.select(5);
-  assert.equal(app.sbx.badge().label, 'api · /work');
+  assert.deepEqual(app.sbx.badge().label, ['api', '/work']);
   assert.deepEqual([app.sbx.badge().canChange, app.sbx.badge().fixed], [true, false]);
   const cv = app.session.current();
   const hb = app.sbx.badge({ ...cv, run: { ...cv.run, engine: 'harness', harness: { provider: 'claude', name: 'Claude Code' } } });
-  assert.deepEqual([hb.label, hb.canChange, hb.fixed, hb.advice], ['api · /work', false, true, 'start a new chat with Claude Code in another sandbox'],
+  assert.deepEqual([hb.label, hb.canChange, hb.fixed, hb.advice], [['api', '/work'], false, true, 'start a new chat with Claude Code in another sandbox'],
     'a coding agent\'s conversation: its sandbox is fixed');
   assert.equal(app.sbx.picker().groups[0].id, 'here');
   await app.sbx.choose(`${MGR}|web`);
@@ -462,13 +462,13 @@ test('the store: pick at home, bind, cwd, detach, create, lifecycle, run events'
   await app.sbx.setCwd(' /work/web ');
   const lastPatch = () => JSON.parse(calls.filter((c) => c.method === 'PATCH').pop().body);
   assert.deepEqual(lastPatch(), { sandbox: { ref: `${MGR}|web`, cwd: '/work/web' } });
-  assert.equal(app.sbx.badge().label, 'web · /work/web');
+  assert.deepEqual(app.sbx.badge().label, ['web', '/work/web']);
   // re-picking an attached one keeps its working directory — from the picker
   // and from "Use here" (review: both reset it to the workdir)
   await app.sbx.choose(`${MGR}|api`);
   await app.sbx.choose(`${MGR}|web`);
   assert.deepEqual(lastPatch(), { sandbox: { ref: `${MGR}|web`, cwd: '/work/web' } }, 'the picker sends its stored cwd');
-  assert.equal(app.sbx.badge().label, 'web · /work/web');
+  assert.deepEqual(app.sbx.badge().label, ['web', '/work/web']);
   await app.sbx.perform(`${MGR}|api`, 'use');
   await app.sbx.perform(`${MGR}|web`, 'use');
   assert.deepEqual(lastPatch(), { sandbox: { ref: `${MGR}|web`, cwd: '/work/web' } }, '"Use here" too');
@@ -512,7 +512,7 @@ test('the store: pick at home, bind, cwd, detach, create, lifecycle, run events'
   const reads = () => calls.filter((c) => c.url.endsWith('/runs/5/view?limit=1')).length;
   const before = reads();
   app.event({ type: 'run', run: 5, root: 5, data: { id: 5, sandbox: { ref: `${MGR}|fresh`, name: 'fresh', cwd: '/srv' }, attached: 2 } });
-  assert.equal(app.sbx.badge().label, 'fresh · /srv', 'at once');
+  assert.deepEqual(app.sbx.badge().label, ['fresh', '/srv'], 'at once');
   assert.equal(reads(), before, 'the same attached count: nothing to read');
   app.event({ type: 'run', run: 5, root: 5, data: { id: 5, sandbox: null, attached: 1 } });
   assert.equal(app.sbx.badge(), null);

@@ -59,8 +59,8 @@ test('childCard: working through its plan — identity, the status line, where, 
   assert.equal(c.status, 'Running: Run go vet ./...');
   assert.equal(c.where, 'api-dev:/work/api');
   assert.equal(c.whereIcon, 'box', 'the web draws the sandbox glyph before it');
-  assert.equal(c.meta, '7 tool calls · 2 files +31 −4 · 19m', 'counters, then the time since it started');
-  assert.equal(c.plan.text, '1/3 · now: Split the router');
+  assert.deepEqual(c.meta, ['7 tool calls', '2 files +31 −4', '19m'], 'counters, then the time since it started');
+  assert.equal(c.plan.text, '1/3, now: Split the router');
   assert.equal(c.park, null);
   assert.deepEqual(c.can, { stop: true, cancel: true, message: true });
   const thinking = cardOf(kidsSeed(), 26, { harness: { ...kidsSeed().runs.find((r) => r.id === 26).harness, activity: { kind: 'thinking' } } });
@@ -233,8 +233,8 @@ test('a list row: ? for a run waiting below it; the agents glyph and N coding ag
   assert.equal(K.kidsWords({}), null);
   assert.equal(K.kidsWords({ kids: { harness: 0, waiting: 2 } }), null, 'only waiting: the ? says it');
   assert.deepEqual(K.kidsWords({ kids: { harness: 3, waiting: 2 } }),
-    { text: '3', icon: 'agent', label: '3 coding agents', title: '3 coding agents at work in this conversation · 2 runs below wait for you' });
-  assert.equal(K.kidsWords({ kids: { harness: 1, waiting: 1 } }).title, '1 coding agent at work in this conversation · one run below waits for you');
+    { text: '3', icon: 'agent', label: '3 coding agents', title: '3 coding agents at work in this conversation — 2 runs below wait for you' });
+  assert.equal(K.kidsWords({ kids: { harness: 1, waiting: 1 } }).title, '1 coding agent at work in this conversation — one run below waits for you');
 });
 
 // --- the native view over kidsSeed() -----------------------------------------------------------
@@ -275,7 +275,7 @@ test('native: three cards — identity as chips, the status line, where; a park 
   assert.deepEqual(cards[0].p.chips, [{ text: 'CC' }, { text: '#26' }, { text: 'working', tone: 'accent' }]);
   assert.deepEqual(cards[1].p.chips[2], { text: 'needs approval', tone: 'warn' });
   assert.ok(find(cards[0], { t: 'text', has: 'Running: Run go vet ./...' }) || JSON.stringify(cards[0]).includes('Running: Run go vet ./...'), 'the status line');
-  assert.ok(JSON.stringify(cards[0]).includes('Claude Code · in api-dev:/work/api · 7 tool calls · 2 files +31 −4'), 'who, where, counters');
+  assert.ok(JSON.stringify(cards[0]).includes('Claude Code in api-dev:/work/api (7 tool calls, 2 files +31 −4'), 'who, where, counters');
   assert.ok(find(cards[0], { t: 'plan' }), 'its plan');
   const ap = find(cards[1], { t: 'approval' });
   assert.deepEqual(ap.p.options.map((o) => o.id), ['approved', 'approved-for-session', 'abort']);

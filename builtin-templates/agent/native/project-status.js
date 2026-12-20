@@ -36,7 +36,8 @@ const RANGES = [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }
 
 const has = (name) => { try { return !!native.supports?.(name); } catch { return false; } };
 const count = (x, one, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
-const join = (...xs) => xs.filter(Boolean).join(' · '); // (counts come as words: "0 turns")
+const join = (...xs) => xs.filter(Boolean).join(', '); // one text: a list (counts come as words: "0 turns")
+const paren = (a, b) => (a && b ? `${a} (${b})` : a || ''); // a fact and what it says more
 const agoWords = (a) => (!a ? '' : a === 'now' ? 'just now' : `${a} ago`);
 const turnWords = (c) => (c.since === 'turn now' ? 'turn just started' : c.since); // (ago() under a minute: 'now')
 const wakeList = (ws) => ws.map((w) => w.label).filter(Boolean).join(', ') || 'your message';
@@ -68,13 +69,13 @@ export function statusTpl(pv, s, it) {
   const [c, w, sa, t, scm, sb] = stripWords(d);
   const rows = html`
     <row title="Coordinator" icon="agent" detail=${c.word} tone=${TONE[c.tone] || nothing} @tap=${about(s, 'coordinator')}
-      subtitle=${join(turnWords(c), c.line, c.last && `last: ${join(c.last.label, agoWords(c.last.ago))}`, `${count(c.turnsToday, 'turn')} today`, `${count(c.tasksMade7d, 'task')} / 7 d`)}/>
+      subtitle=${join(turnWords(c), c.line, c.last && `last: ${paren(c.last.label, agoWords(c.last.ago))}`, `${count(c.turnsToday, 'turn')} today`, `${count(c.tasksMade7d, 'task')} / 7 d`)}/>
     <row title="Worker agents" icon="people" detail=${w.slots ? `${w.slots.used}/${w.slots.max} slots` : String(w.total)}
       badge=${w.needsYou ? String(w.needsYou) : nothing} tone=${w.needsYou ? 'warn' : nothing} @tap=${about(s, 'workers')}
-      subtitle=${join(count(w.total, 'task'), w.working && `${w.working} working`, w.needsYou && `${w.needsYou} need you`, w.idle && `${w.idle} idle`,
-        w.queued && `${w.queued} queued`, w.engines.map((e) => `${e.count} ${e.title}`).join(', '))}/>
+      subtitle=${join(paren(count(w.total, 'task'), w.engines.map((e) => `${e.count} ${e.title}`).join(', ')), w.working && `${w.working} working`, w.needsYou && `${w.needsYou} need you`,
+        w.idle && `${w.idle} idle`, w.queued && `${w.queued} queued`)}/>
     <row title="Subagents" icon="branch" detail=${`${sa.running} running`} @tap=${about(s, 'subagents')}
-      subtitle=${join(sa.waiting && `${sa.waiting} waiting`, `${sa.finished24h} finished in 24 h`, sa.failed24h && `${sa.failed24h} failed`,
+      subtitle=${paren(join(sa.waiting && `${sa.waiting} waiting`, `${sa.finished24h} finished in 24 h`, sa.failed24h && `${sa.failed24h} failed`),
         sa.by.length && `under ${sa.by.map((x) => (x.count > 1 ? `${x.label} ×${x.count}` : x.label)).join(', ')}`)}/>
     <row title="Tokens" icon="chart" detail=${t.big} @tap=${about(s, 'tokens')}
       subtitle=${t.total ? join(t.span, `workers ${fmtTokens(t.parts.workers)}`, `coordinator ${fmtTokens(t.parts.coordinator)}`, `subagents ${fmtTokens(t.parts.subagents)}`,
@@ -132,10 +133,10 @@ function sandboxRow(sb, d, tap) {
 
 // --- the board's rows and the coordinator's section --------------------------------------------
 
-/** agentWords(it, n): task n's agent in words — "Claude Code: working · 2 subagents" ('' unknown). */
+/** agentWords(it, n): task n's agent in words — "Claude Code: working (2 subagents)" ('' unknown). */
 export function agentWords(it, n) {
   const a = it && it.data ? cardAgent(it.data, n) : null;
-  return a ? join(`${a.title}: ${a.state}`, a.subagents && count(a.subagents, 'subagent'), a.tokens && `${a.tokens} tokens`) : '';
+  return a ? paren(`${a.title}: ${a.state}`, join(a.subagents && count(a.subagents, 'subagent'), a.tokens && `${a.tokens} tokens`)) : '';
 }
 
 /** coordBadge(pr, it): what the coordinator does — its run's state as it moves (the preview's),
@@ -166,7 +167,7 @@ export function goalTpl(s, it) {
 const FACTS = {
   coordinator: (d) => {
     const c = coordWords(d);
-    return [['State', join(c.word, turnWords(c))], ['Now', c.line], ['Last event', c.last && join(c.last.label, agoWords(c.last.ago))], ['Turns today', c.turnsToday],
+    return [['State', join(c.word, turnWords(c))], ['Now', c.line], ['Last event', c.last && paren(c.last.label, agoWords(c.last.ago))], ['Turns today', c.turnsToday],
       ['Tasks made in 7 days', c.tasksMade7d], ['Model', c.model], ['Tokens today', c.tokensToday ? fmtTokens(c.tokensToday) : '']];
   },
   workers: (d) => {

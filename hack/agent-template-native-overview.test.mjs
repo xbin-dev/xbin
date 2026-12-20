@@ -72,15 +72,15 @@ test('the overview (D214): the status first — its rows and charts — the boar
     'the parts in the web strip\'s order; source control under its provider\'s title');
   const row = (t) => find(status, { t: 'row', p: { title: t } }).p;
   assert.deepEqual([row('Coordinator').detail, row('Coordinator').tone, row('Coordinator').subtitle],
-    ['Working', 'accent', 'turn just started · making a task for the flaky upload test · last: CI failed on #1 · 3 m ago · 6 turns today · 11 tasks / 7 d']);
+    ['Working', 'accent', 'turn just started, making a task for the flaky upload test, last: CI failed on #1 (3 m ago), 6 turns today, 11 tasks / 7 d']);
   assert.deepEqual([row('Worker agents').detail, row('Worker agents').badge, row('Worker agents').tone, row('Worker agents').subtitle],
-    ['2/3 slots', '3', 'warn', '7 tasks · 2 working · 3 need you · 2 idle · 1 queued · 4 Claude Code, 3 agent']);
-  assert.deepEqual([row('Subagents').detail, row('Subagents').subtitle], ['4 running', '1 waiting · 17 finished in 24 h · 2 failed · under #2 ×2, #1, coordinator']);
-  assert.deepEqual([row('Tokens').detail, row('Tokens').subtitle], ['1.84 M', 'last 24 h · workers 1.21 M · coordinator 380 k · subagents 250 k · + $6.40 coding agents reported']);
-  assert.deepEqual([row('GitHub').tone, row('GitHub').subtitle], ['danger', '3 PRs of its tasks open · 1 failing · 1 awaiting review · 14 open issues · 5 merged in 7 d']);
-  assert.deepEqual([row('acme/web').tone, row('acme/web').nav, row('acme/web').mono, row('acme/web').subtitle], ['ok', true, 'title', 'main · checks passed · 2 open PRs · 9 open issues · 4 merged in 7 d']);
-  assert.deepEqual([row('acme/api').tone, row('acme/api').subtitle], ['danger', 'main · checks failed · 1 open PR · 5 open issues · 1 merged in 7 d']);
-  assert.deepEqual([row('Sandbox').detail, row('Sandbox').tone, row('Sandbox').subtitle], ['running', 'ok', 'sb-web · 2 vCPU · 4 GiB · disk 3.1 GiB of 20 GiB · 2 commands running']);
+    ['2/3 slots', '3', 'warn', '7 tasks (4 Claude Code, 3 agent), 2 working, 3 need you, 2 idle, 1 queued']);
+  assert.deepEqual([row('Subagents').detail, row('Subagents').subtitle], ['4 running', '1 waiting, 17 finished in 24 h, 2 failed (under #2 ×2, #1, coordinator)']);
+  assert.deepEqual([row('Tokens').detail, row('Tokens').subtitle], ['1.84 M', 'last 24 h, workers 1.21 M, coordinator 380 k, subagents 250 k, + $6.40 coding agents reported']);
+  assert.deepEqual([row('GitHub').tone, row('GitHub').subtitle], ['danger', '3 PRs of its tasks open, 1 failing, 1 awaiting review, 14 open issues, 5 merged in 7 d']);
+  assert.deepEqual([row('acme/web').tone, row('acme/web').nav, row('acme/web').mono, row('acme/web').subtitle], ['ok', true, 'title', 'main, checks passed, 2 open PRs, 9 open issues, 4 merged in 7 d']);
+  assert.deepEqual([row('acme/api').tone, row('acme/api').subtitle], ['danger', 'main, checks failed, 1 open PR, 5 open issues, 1 merged in 7 d']);
+  assert.deepEqual([row('Sandbox').detail, row('Sandbox').tone, row('Sandbox').subtitle], ['running', 'ok', 'sb-web, 2 vCPU, 4 GiB, disk 3.1 GiB of 20 GiB, 2 commands running']);
   assert.deepEqual(r.messages.filter((m) => m.op === 'call' && m.what === 'open').map((m) => m.args.url), ['https://github.com/acme/web'], 'a repo opens its page');
 
   // the token chart: stacked (each line the top of its band), 24 hours
@@ -97,9 +97,9 @@ test('the overview (D214): the status first — its rows and charts — the boar
   assert.ok(find(status, { t: 'text', p: { text: 'CPU 63%' } }) && find(status, { t: 'text', p: { text: 'Memory 2.6 GiB' } }));
 
   // the board: each task's agent, what it does, its subagents
-  assert.equal(sub(s, '#2 Add dark mode'), 'working · branch xbin/k3x9qa/2-task-2 · agent: working · 2 subagents · 120 k tokens');
-  assert.match(sub(s, '#1 Fix the login loop'), / · Claude Code: working · 1 subagent · 210 k tokens$/);
-  assert.match(sub(s, '#4 Prepare me'), / · agent: idle$/, 'no count where there is none');
+  assert.equal(sub(s, '#2 Add dark mode'), 'working, branch xbin/k3x9qa/2-task-2, agent: working (2 subagents, 120 k tokens)');
+  assert.match(sub(s, '#1 Fix the login loop'), /, Claude Code: working \(1 subagent, 210 k tokens\)$/);
+  assert.match(sub(s, '#4 Prepare me'), /, agent: idle$/, 'no count where there is none');
 
   // the coordinator: its goal, then Open; the composer at the bottom writes to it
   const coord = find(s, COORD);
@@ -132,7 +132,7 @@ test('the overview: Day | Week reads the week; an app without area charts draws 
   delete noChart.prims.chart;
   const t = await run(seedOf(), [{ snapshot: 'board' }], noChart);
   assert.equal(find(t.snapshots.board, { t: 'chart' }), null, 'no chart where the app draws none');
-  assert.match(find(t.snapshots.board, { t: 'row', p: { title: 'Sandbox' } }).p.subtitle, / · CPU 63% · memory 2\.6 GiB$/, 'the sandbox\'s numbers in words');
+  assert.match(find(t.snapshots.board, { t: 'row', p: { title: 'Sandbox' } }).p.subtitle, /, CPU 63%, memory 2\.6 GiB$/, 'the sandbox\'s numbers in words');
 
   const old = await run(seedOf(), [{ snapshot: 'board' }], OLD);
   assert.ok(find(old.snapshots.board, STATUS), 'an app of vocabulary rev 1 draws it all');
@@ -151,8 +151,8 @@ test('the status folds to one row, kept in your prefs; a tap on the row unfolds 
   assert.equal(find(s, STATUS).p.collapsed, true);
   const i = s.c.indexOf(find(s, STATUS));
   const line = find(s.c[i + 1], { t: 'row' });
-  assert.deepEqual([line.p.title, line.p.subtitle, line.p.tone], ['coordinator working · workers 2 working · 3 need you',
-    'subagents 4 · tokens 1.84 M/24 h · PRs 3 · 1 failing · sandbox running · CPU 63%', 'danger'], 'the strip as one row');
+  assert.deepEqual([line.p.title, line.p.subtitle, line.p.tone], ['coordinator working, workers 2 working (3 need you)',
+    'subagents 4, tokens 1.84 M/24 h, PRs 3 (1 failing), sandbox running (CPU 63%)', 'danger'], 'the strip as one row');
   assert.deepEqual(bodies(r, 'PUT', /\/api\/xbin\/prefs\/project-status-folded$/), [true, false]);
   assert.equal(find(topScreen(r.snapshots.open), STATUS).p.collapsed, false);
   assert.equal(find(topScreen(r.snapshots.open), { t: 'row', has: 'coordinator working' }), null);
@@ -182,7 +182,7 @@ test('a part\'s tip: a tap on it opens what it counts, its numbers in full and (
   assert.equal(find(sheet, { t: 'text' }).p.text, TIPS.sandbox.slice('Sandbox. '.length), 'the web\'s tooltip');
   const fact = (sh, title) => { const x = find(sh, { t: 'row', p: { title } }); return x && (x.p.detail || x.p.subtitle); };
   assert.deepEqual(['Name', 'State', 'Size', 'Disk', 'Commands running', 'CPU now', 'Memory now'].map((k) => fact(sheet, k)),
-    ['sb-web', 'running', '2 vCPU · 4 GiB', '3.1 GiB of 20 GiB', '2', '63%', '2.6 GiB of 4 GiB']);
+    ['sb-web', 'running', '2 vCPU, 4 GiB', '3.1 GiB of 20 GiB', '2', '63%', '2.6 GiB of 4 GiB']);
   const charts = all(sheet, { t: 'chart', p: { kind: 'line' } });
   assert.deepEqual(charts.map((c) => c.p.y), ['percent', 'bytes']);
   assert.ok(charts[0].p.series[0].points.every(([, y]) => y >= 0 && y <= 1), 'CPU as a fraction of one core');
@@ -206,7 +206,7 @@ test('the coordinator idle: the goal row says what wakes it, then the goal (your
   assert.deepEqual([coord.c[0].p.title, coord.c[0].p.subtitle, coord.c[0].p.icon], ['Wakes for CI on #1, review on #42, new issues, your message', 'Goal: fix the flaky test', 'clock']);
   const st = find(s, inStatus('Coordinator')).p;
   assert.equal(st.detail, 'Idle');
-  assert.match(st.subtitle, /^waiting for: CI on #1, review on #42, new issues, your message · last: /);
+  assert.match(st.subtitle, /^waiting for: CI on #1, review on #42, new issues, your message, last: /);
 });
 
 test('the overview is read again every minute while its screen is on top and on its project\'s events — not while covered or gone; back on top, at once', async () => {
@@ -227,7 +227,7 @@ test('a backend without the overview (404): the screen as before — the coordin
   const r = await run(seedOf({ noOverview: true }), [{ snapshot: 'board' }, { wait: 61000 }]);
   const s = topScreen(r.snapshots.board);
   assert.deepEqual(sections(s), ['Coordinator', 'Queued (1)', 'Working (1)', 'Needs you (3)', 'PR (1)', 'Done (1)', 'Activity']);
-  assert.equal(sub(s, '#2 Add dark mode'), 'working · branch xbin/k3x9qa/2-task-2');
+  assert.equal(sub(s, '#2 Add dark mode'), 'working, branch xbin/k3x9qa/2-task-2');
   assert.equal(find(s, { t: 'composer' }).p.placeholder, 'Message the coordinator — this starts it…', 'as before (D212)');
   assert.equal(called(r, 'GET', /\/projects\/7\/overview/).length, 1, 'asked once');
 });
