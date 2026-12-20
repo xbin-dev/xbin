@@ -4440,7 +4440,8 @@ orgs, reason, offer: {newSession: {model}}}`.
 `GET /delegate/tile`, D246 — on an xbind before it, the map and the
 status read as before), `tile_logs`, `docs_search`, `docs_read`,
 `tile_api_doc` (`file`: `API.md` or a part it names, `API-<part>.md`);
-`tile_call`; `tile_agent_brief`, `tile_agent_start`,
+`tile_call` (`body_from`: a session file's text as the body, D379);
+`tile_agent_brief`, `tile_agent_start`,
 `tile_agent_message`, `tile_agent_nudge` (xbin's own preset words to a
 tile agent it started — `resume` after a turn that stopped with an error,
 `report` — with no approval, through xbind's `POST
