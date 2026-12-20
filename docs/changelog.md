@@ -12,6 +12,30 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- app, agents, terminals: the middle dot is gone from the iOS app and from
+  the text xbind and the agent tile write for people — two facts are two
+  elements side by side (the app's `FactsRow`, wrapping a fact whole), or
+  one sentence. The workspace agent's `counts.summary`
+  ([protocol/agents.md](/docs/protocol/agents.md)) reads "14 tiles in 3 orgs
+  connected, 6 not connected" (its facts were joined by a middle dot); it
+  was always a display string — read the counts, never the sentence. A
+  partitioned terminal's `partitionNote` reads "partition: yours (user:ana).
+  The tile directory is shared code — …"; a bus's usage detail "ephemeral, 2
+  push subscriptions". The agent chrome's shared words
+  (`/vendor/agent-chrome-words.js`, `agent-plan-words.js`) give facts as
+  parts: `asked()`, `needChangeTitle().parts`, `planNeed().parts`, a
+  Needs-you row's `parts`, `did().detail` and `homeStatus()` are lists, and
+  the sentences read "34 bytes, shown in full", "Allowed once by you at
+  10:14", "Always, for every change", "xbin: plan". In the app: the
+  Deployments tool and the launcher ("Live reload paused (3)", "Reload now
+  (3)"), the screen titles ("Terminal — Notes"), the tunnel status ("Tunnel:
+  direct, 18 ms"), the Agent tab, the inbox, devices and the switcher follow
+  the web's words. In the agent tile: automation summaries, channel and
+  coordinator conversation titles, project push titles, the effort-switch
+  note, the start-defaults line, chat /help and /status, sandbox exec
+  labels; text a model reads is unchanged. `make theme-check` now fails on a
+  middle dot in the app's Swift string literals and in the Go that writes UI
+  text (after v0.3.101).
 - agents: a scheduled job's run is one notification again, as
   [agent-jobs.md](/docs/agent-jobs.md) §When you are told says: on a loaded
   xbind its session's turn end could also raise the ordinary "Agent
