@@ -1,0 +1,10 @@
+{
+ "tile": {
+  "tile": "apps/shop",
+  "limits": {
+   "memMiB": { "effective": 512, "default": 512, "max": 65536, "enforced": true, "canDecide": true, "canRevert": false, "usage": 233 },
+   "diskGiB": { "effective": 10, "default": 10, "max": 500, "enforced": true, "canDecide": true, "canRevert": false, "usage": 2 }
+  }
+ },
+ "capacity": null
+}

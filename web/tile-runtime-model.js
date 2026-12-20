@@ -176,7 +176,7 @@ export function procTree(list) {
 
 // procKey(sb, p) → a process's identity across refreshes: its sandbox, its
 // pid and its start (a recycled pid is another process).
-export const procKey = (sb, p) => `${sb.id}\u0000${p.pid}\u0000${p.start}`;
+export const procKey = (sb, p) => `${sb.id}:${p.pid}:${p.start}`;
 
 // uptimeOf(sb, at) → the seconds a sandbox has run, or null
 export const uptimeOf = (sb, at) => (finite(sb?.started) && finite(at) ? Math.max(0, at - sb.started) : null);

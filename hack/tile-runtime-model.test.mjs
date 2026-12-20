@@ -144,7 +144,7 @@ test('the tree: sandboxes under their parent, processes by parentage, the first 
 
 test('a process\'s identity, a sandbox\'s uptime and memory share, null as null', () => {
   const sb = ADMIN.sandboxes[0], pr = sb.procs[1];
-  assert.equal(procKey(sb, pr), `sb-b1\u00002\u0000${pr.start}`);
+  assert.equal(procKey(sb, pr), `sb-b1:2:${pr.start}`);
   assert.notEqual(procKey(sb, { ...pr, start: pr.start + 1 }), procKey(sb, pr), 'a recycled pid is another process');
   assert.equal(uptimeOf(sb, ADMIN.at), ADMIN.at - sb.started);
   assert.equal(uptimeOf({}, 5), null);
