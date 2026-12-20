@@ -6,7 +6,7 @@
         {"k":"r.0.0.1.1","t":"row","p":{"title":"Public at","detail":"hooks.example.com","mono":"detail"}}
       ]},
       {"k":"r.0.0.2","t":"section","p":{"title":"Hooks"},"c":[
-        {"k":"r.0.0.2.0:3f9c2a71be04","t":"row","p":{"title":"deploy","nav":true,"icon":"link","badge":"","subtitle":"signed (HMAC) · topic deploy/‹header:X-GitHub-Event›"},"e":["tap"]}
+        {"k":"r.0.0.2.0:3f9c2a71be04","t":"row","p":{"title":"deploy","nav":true,"icon":"link","badge":"","subtitle":"signed (HMAC), topic deploy/‹header:X-GitHub-Event›"},"e":["tap"]}
       ]},
       {"k":"r.0.0.3","t":"section","p":{"title":"New hook"},"c":[
         {"k":"r.0.0.3.0","t":"field","p":{"label":"Name (its events' topic)","placeholder":"deploy","value":""},"e":["input"]},

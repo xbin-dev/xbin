@@ -153,8 +153,8 @@ test('chat-core: a turn with an MCP tool call, then the answer', async () => {
   const h = chat.history;
   assert.deepEqual(h.map((t) => t.role), ['user', 'assistant', 'tool', 'tool', 'assistant']);
   assert.equal(h[0].text, 'how many bugs?');
-  assert.deepEqual([h[2].label, h[2].args, h[2].state, h[2].result], ['apps/gh · search', '{"q":"bug"}', 'ok', '7 found\n[image]']);
-  assert.deepEqual([h[3].label, h[3].args, h[3].state, h[3].result], ['nope', '{}', 'error', 'unknown tool: nope']);
+  assert.deepEqual([h[2].label, h[2].via, h[2].args, h[2].state, h[2].result], ['search', 'apps/gh', '{"q":"bug"}', 'ok', '7 found\n[image]']);
+  assert.deepEqual([h[3].label, h[3].via, h[3].args, h[3].state, h[3].result], ['nope', '', '{}', 'error', 'unknown tool: nope']);
   assert.deepEqual([h[4].think, h[4].text, h[4].streaming, h[4].thinking], ['Seven.', '<b>7</b> bugs', false, false]);
   const mcpCalls = calls.filter((c) => c.url === '/api/gh/mcp');
   assert.deepEqual(mcpCalls.map((c) => c.body.method), ['initialize', 'notifications/initialized', 'tools/list', 'tools/call']);
@@ -257,11 +257,11 @@ test('sandbox-terminal: the managers\' routes, running terminals, the list, SSH,
   assert.deepEqual(gs.map((g) => [g.provider, g.title, g.error, g.rows.length]),
     [['apps/cs', 'Coding sandboxes', '', 3], ['apps/down', 'apps/down', 'apps/down: status 502', 0]]);
   const [api, old, plain] = gs[0].rows;
-  assert.equal(api.facts, 'private · owner: you · from apps/agent · Debian · no network');
+  assert.deepEqual(api.facts, ['private', 'owner: you', 'from apps/agent', 'Debian', 'no network']);
   assert.deepEqual([api.open, api.ssh, api.stateLabel, api.tone], [{ ok: true, why: '' }, 'ssh api-dev@sbx.example.com -p 2200', 'running', 'ok']);
-  assert.deepEqual(api.running.map((r) => [r.id, r.n, r.here, r.label]), [['a', 1, false, 'started 2 min ago'], ['b', 2, true, 'started 2 min ago · /work']]);
+  assert.deepEqual(api.running.map((r) => [r.id, r.n, r.here, r.label]), [['a', 1, false, 'started 2 min ago'], ['b', 2, true, 'started 2 min ago in /work']]);
   assert.deepEqual(old.open, { ok: false, why: 'it is archived — thaw it in its manager' });
-  assert.equal(old.facts, 'team · owner: bob');
+  assert.deepEqual(old.facts, ['team', 'owner: bob']);
   assert.equal(plain.open.why, 'its manager offers no terminals');
   const noEp = SBT.groups(list, { eps: [], me: { user: 'alice' } })[0].rows[0];
   assert.equal(noEp.open.why, 'this page is not bound to its manager — reload it');

@@ -6,7 +6,7 @@
   ]},
   {"k":"r.1","t":"transcript","p":{"follow":true},"c":[
     {"k":"r.1.0:1","t":"message","p":{"role":"user","text":"How many open issues are labelled bug?"}},
-    {"k":"r.1.0:3","t":"toolcard","p":{"title":"apps/github-mcp · search_issues","icon":"wrench","family":"tool","state":"ok"},"c":[
+    {"k":"r.1.0:3","t":"toolcard","p":{"title":"search_issues","icon":"wrench","family":"tool","state":"ok","chips":[{"text":"apps/github-mcp"}]},"c":[
       {"k":"r.1.0:3.0","t":"code","p":{"text":"{\"query\":\"repo:acme/shop is:issue is:open label:bug\"}"}},
       {"k":"r.1.0:3.1","t":"code","p":{"text":"{\"total_count\":7,\"incomplete_results\":false}"}}
     ]},

@@ -16,6 +16,8 @@
   .err, .ok { display: inline-flex; align-items: center; gap: 4px; }
   .err { color: var(--bx-danger); }
   .ok  { color: var(--bx-ok); }
+  /* facts side by side: each its own span, a gap between them, no separator */
+  .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   td, th { text-align: left; padding: 2px 12px 2px 0; }
   td { height: 32px; box-sizing: border-box; border-top: 1px solid var(--bx-border); }
@@ -60,10 +62,10 @@
   async function refresh() {
     try {
       const s = await api('/state');
-      $('status').innerHTML =
-        `${s.running ? '<span class="ok"><bx-icon name="ok"></bx-icon>traefik running</span>' : '<span class="err"><bx-icon name="error"></bx-icon>traefik not running</span>'}`
-        + ` · ${s.routes?.length ?? 0} route(s) · ${s.settings?.noTls ? 'plain HTTP mode' : (s.acmeReady ? 'ACME TLS on' : 'TLS pending setup')}`
-        + (s.error ? ` · <span class="err"><bx-icon name="error"></bx-icon>${s.error}</span>` : '');
+      $('status').innerHTML = '<span class="facts">'
+        + `${s.running ? '<span class="ok"><bx-icon name="ok"></bx-icon>traefik running</span>' : '<span class="err"><bx-icon name="error"></bx-icon>traefik not running</span>'}`
+        + `<span>${s.routes?.length ?? 0} route(s)</span><span>${s.settings?.noTls ? 'plain HTTP mode' : (s.acmeReady ? 'ACME TLS on' : 'TLS pending setup')}</span>`
+        + (s.error ? `<span class="err"><bx-icon name="error"></bx-icon>${s.error}</span>` : '') + '</span>';
       $('email').value = s.settings?.email ?? '';
       $('staging').checked = !!s.settings?.staging;
       $('notls').checked = !!s.settings?.noTls;

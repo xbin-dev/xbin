@@ -27,7 +27,7 @@ test('format: states, networks, sizes, bytes, times, paths', () => {
   assert.equal(F.stateTone('running'), 'ok');
   assert.equal(F.stateTone('creating'), 'warn');
   assert.equal(F.egressText({ egress: 'internet', egressNext: 'none' }), 'internet → no network at the next start');
-  assert.equal(F.sizeText({ memMiB: 3072, vcpus: 2, diskGiB: 20 }), '3 GiB · 2 vCPU · 20 GiB disk');
+  assert.equal(F.sizeText({ memMiB: 3072, vcpus: 2, diskGiB: 20 }), '3 GiB RAM, 2 vCPU, 20 GiB disk');
   assert.equal(F.bytes(734003200), '700 MiB');
   assert.equal(F.ago(NOW - 3 * 3600e3, NOW), '3 h ago');
   assert.equal(F.ownerText({ user: 'alice', asserted: true }), 'alice (asserted)');
@@ -37,11 +37,11 @@ test('format: states, networks, sizes, bytes, times, paths', () => {
   assert.equal(F.parentPath('/work/src/'), '/work');
   assert.deepEqual(F.crumbs('/a/b').map((c) => c.path), ['/', '/a', '/a/b']);
   assert.ok(F.looksBinary('PNG\u0000x') && !F.looksBinary('hello\n'));
-  assert.equal(F.whoText({ visibility: 'private', members: ['bob'], shares: [{ consumer: 'apps/term', users: ['carol'] }] }), 'its owner and bob · apps/term (carol)');
-  assert.equal(F.whoText({ visibility: 'team', shares: [] }), 'everyone its consumer serves');
+  assert.deepEqual(F.whoParts({ visibility: 'private', members: ['bob'], shares: [{ consumer: 'apps/term', users: ['carol'] }] }), ['its owner and bob', 'apps/term (carol)']);
+  assert.deepEqual(F.whoParts({ visibility: 'team', shares: [] }), ['everyone its consumer serves']);
   // a partitioned consumer's user partition (its opaque id, shortened)
-  assert.equal(F.whoText({ visibility: 'team', shares: [{ consumer: 'apps/agent', partitionId: 'u-0123456789abcdef', users: '*' }] }),
-    'everyone its consumer serves · apps/agent/u-012345 (everyone it serves)');
+  assert.deepEqual(F.whoParts({ visibility: 'team', shares: [{ consumer: 'apps/agent', partitionId: 'u-0123456789abcdef', users: '*' }] }),
+    ['everyone its consumer serves', 'apps/agent/u-012345 (everyone it serves)']);
   assert.equal(F.consumerText('apps/agent', ''), 'apps/agent');
 });
 
@@ -52,7 +52,7 @@ test('ops: rows, usage, the substrate, the mode, images', () => {
   assert.deepEqual(act('sb-api'), ['stop', 'snapshots', 'delete'], 'operators never change who may use a sandbox');
   assert.deepEqual(act('sb-web'), ['start', 'snapshots', 'delete']);
   assert.deepEqual(act('sb-node'), ['delete'], 'a creating sandbox: no lifecycle, no snapshots');
-  assert.equal(rows.find((r) => r.id === 'sb-term').who, 'everyone its consumer serves · apps/agent (everyone it serves)', 'who may use it, shown');
+  assert.deepEqual(rows.find((r) => r.id === 'sb-term').who, ['everyone its consumer serves', 'apps/agent (everyone it serves)'], 'who may use it, shown');
   const u = O.usageRows(SEED.ops).find((x) => x.who === 'apps/agent');
   assert.ok(u.override && u.cells[0].text === '4 / 6' && !u.full);
   const b = O.backendInfo(SEED.ops);

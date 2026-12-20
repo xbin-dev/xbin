@@ -30,7 +30,7 @@ const ago = (s) => { const d = Math.max(0, Date.now() / 1000 - s); return d < 90
 const tone = (status) => ({ 2: 'ok', 4: 'warn', 5: 'danger' })[String(status)[0]] || 'muted';
 const set = (k) => (e) => { draft[k] = e.value; paint(); };
 const hookOf = (id) => st?.hooks?.find((x) => x.id === id);
-const about = (h) => `${h.auth === 'hmac' ? 'signed (HMAC)' : 'token'}${h.agent ? ` · to ${h.agent}` : ''}${h.topicFrom ? ` · topic ${h.name}/‹${h.topicFrom}›` : ''}`;
+const about = (h) => `${h.auth === 'hmac' ? 'signed (HMAC)' : 'token'}${h.agent ? `, to ${h.agent}` : ''}${h.topicFrom ? `, topic ${h.name}/‹${h.topicFrom}›` : ''}`;
 
 const main = () => html`
   <screen title="Webhooks" style="list">

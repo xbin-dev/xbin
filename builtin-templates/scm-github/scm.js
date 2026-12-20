@@ -168,7 +168,7 @@ function setupFormsTpl() {
 function appTpl() {
   const a = st.setup.app;
   return html`<div class="card">
-      <div class="row"><b>${a.slug}</b> <span class="muted">· App ${a.appId} · ${a.owner}</span>
+      <div class="row"><b>${a.slug}</b><span class="muted">App ${a.appId}</span><span class="muted">${a.owner}</span>
         <a href=${a.settingsUrl} target="_blank" rel="noopener">settings</a>
         <a href=${a.installUrl} target="_blank" rel="noopener">install</a></div>
       <div class="small muted mono">${a.keyFingerprint}</div>
@@ -187,7 +187,7 @@ function instTpl() {
   return html`<h4>Installations ${i.foreign ? html`<span class="chip warn">${i.foreign} foreign</span>` : nothing}</h4>
     ${i.items.length ? html`<table>${i.items.map((x) => html`<tr>
         <td><b>${x.account}</b> <span class="muted">${x.type}</span></td>
-        <td class="small">${x.repositorySelection === 'all' ? 'all repos' : 'selected repos'}${x.suspended ? ' · suspended' : ''}</td>
+        <td class="small"><span class="facts"><span>${x.repositorySelection === 'all' ? 'all repos' : 'selected repos'}</span>${x.suspended ? html`<span>suspended</span>` : nothing}</span></td>
         <td class="small">${x.foreign ? html`<span class="warn">foreign: served nothing</span>` : html`<span class="ok">allowed</span>`}</td>
         <td class="small"><a href=${x.url} target="_blank" rel="noopener">${x.foreign ? 'remove…' : 'configure'}</a></td></tr>`)}</table>`
       : html`<p class="muted small">Not installed anywhere yet: use the install link above.</p>`}`;
@@ -224,7 +224,7 @@ function policyTpl() {
 function eventsTpl(ev) {
   if (!ev) return nothing;
   const tone = ev.webhooks === 'active' && ev.healthy ? 'ok' : ev.webhooks === 'inactive' ? 'err' : 'muted';
-  return html`<div class="small">Webhooks: <b class=${tone}>${ev.webhooks}</b>${ev.lastDeliveryAt ? html` · last delivery ${new Date(ev.lastDeliveryAt).toLocaleString()}` : nothing}</div>`;
+  return html`<div class="small"><span class="facts"><span>Webhooks: <b class=${tone}>${ev.webhooks}</b></span>${ev.lastDeliveryAt ? html`<span>last delivery ${new Date(ev.lastDeliveryAt).toLocaleString()}</span>` : nothing}</span></div>`;
 }
 
 function appHalfTpl() {

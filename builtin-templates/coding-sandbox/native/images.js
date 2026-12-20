@@ -12,7 +12,7 @@ export function imagesSections() {
   if (!app.ops) return html`<section><progress label="loading…"/></section>`;
   const rows = app.images();
   return html`<section title="Images" footer="An image is the substrate's base plus an optional setup script, run once as root and snapshotted; every later sandbox of it is a clone.">
-      ${repeat(rows, (im) => im.id, (im) => html`<row title=${im.title} subtitle=${[im.id, im.sudo ? 'sudo' : '', im.tools.join(', ')].filter(Boolean).join(' · ')}
+      ${repeat(rows, (im) => im.id, (im) => html`<row title=${im.title} subtitle=${[im.id + (im.tools.length ? ` (${im.tools.join(', ')})` : ''), im.sudo ? 'sudo' : ''].filter(Boolean).join(', ')}
         detail=${im.buildText} tone=${im.tone === 'muted' ? undefined : im.tone} badge=${im.default ? 'default' : undefined} icon="box" nav
         @tap=${() => push({ kind: 'image', id: im.id })}/>`)}
     </section>
@@ -43,7 +43,7 @@ export function imageScreen(s) {
       ${im.built && im.built.detail ? html`<notice tone="danger" text=${im.built.detail}/>` : nothing}
       ${im.kept ? html`<notice tone="info" text=${im.kept}/>` : nothing}
     </section>
-    ${im.setup ? html`<section title=${`Setup script${im.buildEgress ? ` · network while it builds: ${im.buildEgress}` : ''}`}><code copy wrap text=${im.setup}/></section>` : nothing}
+    ${im.setup ? html`<section title=${`Setup script${im.buildEgress ? ` (network while it builds: ${im.buildEgress})` : ''}`}><code copy wrap text=${im.setup}/></section>` : nothing}
     ${im.built && im.built.log ? html`<section title="The last build's output"><code wrap text=${im.built.log}/></section>` : nothing}
     <section>
       ${im.setup ? html`<button icon="wrench" role="primary" ?disabled=${!im.canBuild} ?busy=${ui.busy === 'build'}

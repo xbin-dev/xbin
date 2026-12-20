@@ -59,6 +59,8 @@
     .line.in { background: var(--bx-panel-2); }
     .line .who { font-weight: 600; }
     .line .where { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+    /* facts side by side: each its own span, a gap between them, no separator */
+    .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
     .line .txt { white-space: pre-wrap; }
     .line img { max-width: 240px; max-height: 160px; display: block; margin-top: 4px; border-radius: var(--bx-radius); }
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -196,7 +198,7 @@ function linkTpl() {
       <button class="go" @click=${doLink}>Link</button></div>
     ${linkErr ? html`<div class="err"><bx-icon name="error"></bx-icon><span>${linkErr}</span></div>` : nothing}${linkNote ? html`<div class="note small" data-linked>${linkNote}</div>` : nothing}
     ${links && links.length ? html`<div class="small">${links.map((l) => html`<div class="row">
-        <span>${l.name || l.peerId}</span><span class="muted mono">${l.platform} · ${l.account} · ${l.peerId}</span><span style="flex:1"></span>
+        <span>${l.name || l.peerId}</span><span class="muted mono">${l.platform}</span><span class="muted mono">${l.account}</span><span class="muted mono">${l.peerId}</span><span style="flex:1"></span>
         <button @click=${() => unlink(l)}>Unlink</button></div>`)}</div>` : nothing}`;
 }
 async function doLink() {
@@ -233,14 +235,14 @@ function consoleTpl() {
   const set = (k) => (e) => { draft[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; paint(); };
   const names = {}; // replies carry only the conversation's id: name it from what was said there
   for (const l of transcript) if (l.conversation.name) names[l.conversation.id] = l.conversation.name;
-  const where = (l) => (l.conversation.type === 'dm' ? 'DM' : '#' + (l.conversation.name || names[l.conversation.id] || l.conversation.id)) + (l.thread ? ` · thread ${l.thread}` : '');
+  const where = (l) => (l.conversation.type === 'dm' ? 'DM' : '#' + (l.conversation.name || names[l.conversation.id] || l.conversation.id));
   const lines = transcript.filter((l, i) => l.dir !== 'typing' || i === transcript.length - 1);
   return html`<h4>Console</h4>
     <div class="small muted">You are the chat platform: send as a pretend person; the agent's replies appear here. Click a message to reply in its thread.</div>
     <div class="transcript" data-transcript>${lines.length ? lines.map((l) => html`<div class="line ${l.dir}" data-dir=${l.dir}
         @click=${() => { if (l.conversation.type !== 'dm') { draft.thread = l.thread || l.messageId; paint(); } }}>
         <span class="who">${l.dir === 'in' ? l.from : l.dir === 'out' ? 'agent' : 'agent is working'}</span>
-        <span class="where">${where(l)}${l.kind && l.kind !== 'answer' ? ` · ${l.kind}` : ''}</span>
+        <span class="where facts"><span>${where(l)}</span>${l.thread ? html`<span>thread ${l.thread}</span>` : nothing}${l.kind && l.kind !== 'answer' ? html`<span>${l.kind}</span>` : nothing}</span>
         <div class="txt">${l.text}</div>${(l.files || []).map((f) => fileTpl(f, l.dir === 'out'))}</div>`)
       : html`<div class="muted small">nothing yet</div>`}</div>
     <div class="row">

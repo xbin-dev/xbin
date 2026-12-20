@@ -16,7 +16,7 @@ const failTone = { stopped: 'muted', truncated: 'warn', error: 'danger' };
 const turn = (m) => {
   if (m.role === 'user') return html`<message role="user" text=${m.text}/>`;
   if (m.role === 'tool') return html`
-    <toolcard title=${m.label} icon="wrench" family="tool" state=${m.state}>
+    <toolcard title=${m.label} icon="wrench" family="tool" state=${m.state} chips=${m.via ? [{ text: m.via }] : nothing}>
       <code text=${m.args}/>
       ${m.result != null ? html`<code text=${m.result}/>` : nothing}
     </toolcard>`;
@@ -28,7 +28,7 @@ const turn = (m) => {
 const toolsBadge = () => {
   if (!chat.mcpEndpoints.length) return nothing;
   const n = chat.tools.length, label = `${n} tool${n === 1 ? '' : 's'}`;
-  return chat.toolErrors.length ? html`<badge tone="warn">${`${label} · MCP errors`}</badge>` : html`<badge tone="muted">${label}</badge>`;
+  return chat.toolErrors.length ? html`<badge tone="warn">${`${label} (MCP errors)`}</badge>` : html`<badge tone="muted">${label}</badge>`;
 };
 const paint = () => render(html`
   <screen title="Chat" style="scroll">

@@ -18,6 +18,8 @@
     .top h3 { margin: 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
               text-transform: uppercase; color: var(--bx-muted); }
     .meta { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
+    /* facts side by side: each its own span, a gap between them, no separator */
+    .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
     h4 { margin: 16px 0 4px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro);
          text-transform: uppercase; color: var(--bx-muted); }
     h4 .count { color: var(--bx-text); font-variant-numeric: tabular-nums; }
@@ -42,7 +44,7 @@
 <body class="bx">
   <div class="top">
     <h3>Egress Approver</h3>
-    <span class="meta" id="meta"></span>
+    <span class="meta facts" id="meta"></span>
   </div>
   <section id="pending"></section>
   <section id="approved"></section>
@@ -103,7 +105,7 @@
       return `<div class="row pending">
         <span class="ip">${v.ip}</span>
         <span class="rdns">${esc(v.rdns) || '<i>resolving…</i>'}</span>
-        <span class="stat">↑${fmtBytes(v.bytesOut)} · ${ago(v.lastSeen)}</span>
+        <span class="stat">↑${fmtBytes(v.bytesOut)}</span><span class="stat">${ago(v.lastSeen)}</span>
         <button class="info" onclick="_detail('${v.ip}')">whois</button>
         <button class="primary approve" onclick="_act('${v.ip}','approve')">approve</button>
         <button class="danger deny" onclick="_act('${v.ip}','deny')">deny</button>
@@ -113,7 +115,7 @@
       return `<div class="row approved">
         <span class="ip">${v.ip}</span>
         <span class="rdns">${esc(v.rdns)}</span>
-        <span class="stat"><b>↑${fmtBytes(v.bytesOut)}</b> <b>↓${fmtBytes(v.bytesIn)}</b> · ${ago(v.lastSeen)}</span>
+        <span class="stat"><b>↑${fmtBytes(v.bytesOut)}</b> <b>↓${fmtBytes(v.bytesIn)}</b></span><span class="stat">${ago(v.lastSeen)}</span>
         <button class="rm" onclick="_act('${v.ip}','forget')">revoke</button>
       </div>`;
     }
@@ -133,8 +135,8 @@
       if (!force && s === lastSig) return;
       lastSig = s;
       const st = latest;
-      document.getElementById('meta').textContent =
-        `${st.clients ?? 0} client${st.clients === 1 ? '' : 's'} · egress ${st.egressReady ? 'ready' : 'unbound'}`;
+      document.getElementById('meta').replaceChildren(...[`${st.clients ?? 0} client${st.clients === 1 ? '' : 's'}`,
+        `egress ${st.egressReady ? 'ready' : 'unbound'}`].map((t) => Object.assign(document.createElement('span'), { textContent: t })));
       document.getElementById('pending').innerHTML =
         `<h4>pending <span class="count">${st.pending.length}</span></h4>` +
         (st.pending.length ? st.pending.map(pendingRow).join('')

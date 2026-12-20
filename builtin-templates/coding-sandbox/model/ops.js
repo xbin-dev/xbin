@@ -34,7 +34,7 @@ export function sandboxRows(st, now = Date.now()) {
       size: (s.size && s.size.id) || '', sizeText: F.sizeText(s.size), egress: s.egress || 'none', egressText: F.egressText(s),
       isolation: F.ISOLATION[s.isolation] || s.isolation || '', sudo: !!s.sudo, disk: s.diskBytes ? F.bytes(s.diskBytes) : '',
       lastActive: s.lastActive || 0, lastText: F.ago(s.lastActive, now), shares: s.shares || [], visibility: s.visibility,
-      members: s.members || [], who: F.whoText(s), outdated: !!(s.base && s.base.outdated), runtime: s.runtime || '', actions,
+      members: s.members || [], who: F.whoParts(s), outdated: !!(s.base && s.base.outdated), runtime: s.runtime || '', actions,
     };
   }).sort((a, b) => b.lastActive - a.lastActive || a.id.localeCompare(b.id));
 }

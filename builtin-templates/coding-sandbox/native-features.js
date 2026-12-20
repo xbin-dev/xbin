@@ -9,7 +9,7 @@ export const IMPLEMENTS = {
   'ops.delete': 'native/ops.js — row actions and opScreen, confirmed',
   'ops.snapshots': 'native/ops.js — opScreen Snapshots (take; delete confirmed)',
   'ops.snapshots.restore': 'native/ops.js — opScreen Snapshots Restore, confirmed',
-  'ops.shares': 'native/ops.js — opScreen Who may use it (model/format.js whoText); no control',
+  'ops.shares': 'native/ops.js — opScreen Who may use it (model/format.js whoParts); no control',
   'ops.usage': 'native/ops.js — opsSections Usage (model/ops.js usageRows)',
   'ops.orphans': 'native/ops.js — opsSections Orphans, confirmed',
   'ops.backend': 'native/ops.js — opsSections Substrate (model/ops.js backendInfo)',

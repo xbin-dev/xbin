@@ -25,7 +25,7 @@ export function settingsSections() {
     </section>
     <section title="Networks" footer="A sandbox-net class of this tile's, bound by an approver (the binding panel, or bx bind); unbound, sandboxes get no network.">
       ${repeat(b.classes, (c) => c.slot, (c) => html`<row title=${c.slot} subtitle=${c.ref ? `bound to ${c.ref}` : c.bind} mono="subtitle"
-        detail=${c.offered ? `offered · ${F.EGRESS[c.reach] || c.reach}` : 'not offered'} tone=${c.offered ? 'ok' : 'muted'} icon="network"/>`)}
+        detail=${c.offered ? `offered (${F.EGRESS[c.reach] || c.reach})` : 'not offered'} tone=${c.offered ? 'ok' : 'muted'} icon="network"/>`)}
     </section>
     <section title="Sizes">
       ${repeat(cfg.sizes || [], (s) => s.id, (s) => html`<row title=${s.title || s.id} subtitle=${F.sizeText(s)} badge=${s.default ? 'default' : undefined} nav
@@ -34,12 +34,12 @@ export function settingsSections() {
     </section>
     <section title="Quotas" footer="0 is no limit. The substrate's own limits for this tile bind too.">
       ${repeat(app.quotas(), (r) => r.kind + ':' + r.key, (r) => html`<row title=${r.label} nav
-        subtitle=${Object.entries(O.QUOTA_LABELS).map(([k, l]) => `${r.values[k] || '∞'} ${l}`).join(' · ')}
+        subtitle=${Object.entries(O.QUOTA_LABELS).map(([k, l]) => `${r.values[k] || '∞'} ${l}`).join(', ')}
         @tap=${() => { ui.forms.quota = { kind: r.kind, key: r.key, ...r.values }; push({ kind: 'quota', label: r.label, removable: r.removable }); }}/>`)}
       <button icon="plus" @tap=${() => { ui.forms.quota = { kind: 'consumer', key: '', fresh: true, ...defaultQuota(cfg, 'consumer') }; push({ kind: 'quota', label: 'Its own quota', removable: false }); }}>A consumer's or a person's own quota</button>
     </section>
     <section title="Where people work">
-      <row title="Layout, idle stop, mounts" subtitle=${`${cfg.layout.user} in ${cfg.layout.workdir} · ${(cfg.mounts || []).length} mount(s)`} nav
+      <row title="Layout, idle stop, mounts" subtitle=${`${cfg.layout.user} in ${cfg.layout.workdir}, ${(cfg.mounts || []).length} mount(s)`} nav
         @tap=${() => { ui.forms.adv = { ...cfg.layout, autoStopMin: String(cfg.autoStopMin || 0), mounts: [...(cfg.mounts || [])], mount: '' }; push({ kind: 'advanced' }); }}/>
       <row title="Backend" detail=${b.name} subtitle=${`registered: ${((app.ops.backend && app.ops.backend.registered) || []).join(', ')}`}/>
     </section>`;

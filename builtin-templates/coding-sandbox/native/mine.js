@@ -25,7 +25,7 @@ export function mineSections() {
     ${app.readOnly ? html`<section><notice tone="info" text=${M.READ_ONLY}/></section>` : nothing}
     <section title=${app.operator ? 'Yours' : 'Your sandboxes'}
       footer=${app.operator || app.readOnly ? '' : 'Sandboxes you make here are yours; the tile\'s operators see every consumer\'s.'}>
-      ${rows.length ? repeat(rows, (r) => r.id, (r) => html`<row title=${r.name} subtitle=${[r.image, r.egressText, r.lastText].filter(Boolean).join(' · ')}
+      ${rows.length ? repeat(rows, (r) => r.id, (r) => html`<row title=${r.name} subtitle=${[r.image, r.egressText, r.lastText].filter(Boolean).join(', ')}
           detail=${r.stateLabel} tone=${r.tone} nav @tap=${() => push({ kind: 'mine', id: r.id })}>
           <actions>${r.actions.map((a) => html`<button icon=${ACT_ICON[a.id]} role=${a.danger ? 'destructive' : 'secondary'} confirm=${confirmOf(r, a)}
             @tap=${() => act(`${r.id}:${a.id}`, () => app.act(r.id, a.id))}>${a.label}</button>`)}</actions></row>`)
@@ -192,7 +192,7 @@ function openTerminal(r) {
 // route, the frame token — the manager sees you).
 export function termScreen(s) {
   const app = ctx.app;
-  return html`<screen title=${`Terminal · ${s.name}`} style="scroll">
+  return html`<screen title="Terminal" subtitle=${s.name} style="scroll">
     <toolbar><button icon="stop" role="destructive" @tap=${() => { app.endShell(s.id, s.eid).catch(() => {}); s.ended = true; back(); }}>End</button></toolbar>
     <terminal src=${s.src} title=${s.name}/>
   </screen>`;

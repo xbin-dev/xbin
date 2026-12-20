@@ -186,7 +186,7 @@ export function groups(list, { eps = null, me = null, execs = {}, tabs = [], now
       const why = openWhy(s, ep, me);
       const owner = s.owner ? (s.owner === user ? 'you' : s.owner) : '';
       const facts = [s.visibility === 'team' ? 'team' : 'private', owner && `owner: ${owner}`, s.via && `from ${s.via}`,
-        s.image, EGRESS[s.egress] || s.egress].filter(Boolean).join(' · ');
+        s.image, EGRESS[s.egress] || s.egress].filter(Boolean);
       return {
         key, provider: s.provider, id: s.id, name: s.name || s.id, login: s.login || s.id, state: s.state || '',
         stateLabel: STATES[s.state] || s.state || '?', busy: /…$/.test(STATES[s.state] || ''),
@@ -196,7 +196,7 @@ export function groups(list, { eps = null, me = null, execs = {}, tabs = [], now
         open: { ok: !why, why },
         running: runningTerminals(execs[key]).map((e, i) => ({
           id: e.id, n: i + 1, cwd: e.cwd || '', started: e.started || 0, here: openHere.has(`${key}|${e.id}`),
-          label: [`started ${ago(e.started, now) || 'a while ago'}`, shortPath(e.cwd)].filter(Boolean).join(' · '),
+          label: `started ${ago(e.started, now) || 'a while ago'}${e.cwd ? ` in ${shortPath(e.cwd)}` : ''}`,
         })),
       };
     }),

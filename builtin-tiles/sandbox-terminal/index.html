@@ -78,6 +78,8 @@
     .mgr { display: flex; gap: 8px; align-items: baseline; margin: 12px 0 4px; }
     .sbx { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; background: var(--bx-panel); margin: 4px 0; }
     .sbx .l1 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    /* facts side by side: each its own span, a gap between them, no separator */
+    .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
     .sbx .facts { color: var(--bx-muted); }
     .sbx .l2 { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
     .run { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; padding-left: 12px;
@@ -205,7 +207,7 @@ function termsTpl() {
   const cur = tabs.find((t) => t.k === active) || tabs[0];
   return html`<section id="terms" aria-label="Terminals" @keydown=${(e) => { if (e.key === 'Escape') e.stopPropagation(); }}>
     <div class="tabs" role="tablist">${repeat(tabs, (t) => t.k, (t) => html`<div class="tab ${t === cur ? 'on' : ''} ${t.ended ? 'ended' : ''}"
-        role="tab" data-tab=${t.k} data-key=${t.key} title=${`${t.name} · ${t.cwd || 'its workdir'}${t.ended ? ` · ${t.ended}` : ''}`}
+        role="tab" data-tab=${t.k} data-key=${t.key} title=${`${t.name} in ${t.cwd || 'its workdir'}${t.ended ? ` (${t.ended})` : ''}`}
         @click=${() => { active = t.k; paint(); }}>
       <span class="dot" aria-hidden="true"></span>${T.tabTitle(tabs, t)}
       <button class="quiet icon" data-act="close" aria-label="Close the tab" title="Close the tab — the shell keeps running (attach it again from its sandbox below)"
@@ -237,7 +239,7 @@ function rowTpl(r) {
   const ro = !!me?.viewedBy;
   return html`<div class="sbx" data-key=${r.key} data-login=${r.login}>
     <div class="l1"><b class="nm">${r.name}</b><span class="badge ${r.state}">${stateIcon(r.state)}${r.stateLabel}</span>
-      <span class="facts">${r.facts}</span><span class="grow"></span>
+      <span class="facts">${r.facts.map((f) => html`<span>${f}</span>`)}</span><span class="grow"></span>
       <button class="primary" data-act="open" ?disabled=${!r.open.ok} title=${r.open.why || `A login shell in ${r.name}, as you`}
         @click=${() => openTab(r)}>Open terminal</button></div>
     ${r.open.why ? html`<div class="l2 muted" data-why>No terminal here: ${r.open.why}.</div>` : nothing}
@@ -257,7 +259,7 @@ function listTpl() {
   const gs = T.withSSH(T.groups(list, { eps, me, execs, tabs }), me && me.ssh);
   const why = T.emptyWhy(list, self);
   return html`${repeat(gs, (g) => g.provider, (g) => html`<div class="mgr" data-provider=${g.provider}><b>${g.title}</b>
-      <span class="muted small">${g.provider}${g.tty ? '' : ' · no terminals'}</span></div>
+      <span class="muted small">${g.provider}</span>${g.tty ? nothing : html`<span class="muted small">no terminals</span>`}</div>
     ${g.error ? html`<div class="err small"><bx-icon name="error"></bx-icon><span>${g.error}</span></div>` : nothing}
     ${repeat(g.rows, (r) => r.key, rowTpl)}`)}
     ${why ? html`<div class="note empty" id="empty"><b>${why.title}</b><div class="small">${why.text}</div>
@@ -311,7 +313,7 @@ function sshTpl() {
 
     <h5>Your keys</h5>
     <div class="card" id="keys">${keys && keys.length ? repeat(T.keyRows(keys), (k) => k.id, (k) => html`<div class="key" data-key-id=${k.id}>
-        <b>${k.name}</b><code>${k.fingerprint}</code><span class="muted">${k.type} · added ${k.added} · ${k.lastUsed === 'never used' ? k.lastUsed : `used ${k.lastUsed}`}</span>
+        <b>${k.name}</b><code>${k.fingerprint}</code><span class="muted">${k.type}</span><span class="muted">added ${k.added}</span><span class="muted">${k.lastUsed === 'never used' ? k.lastUsed : `used ${k.lastUsed}`}</span>
         ${k.inactive ? html`<span class="err small" data-inactive>${k.inactive}</span>` : nothing}
         <span class="grow"></span><button class="danger" data-act="rm-key" ?disabled=${ro} @click=${() => removeKey(k)}>Remove</button></div>`)
       : html`<div class="muted small" id="keys-empty">No keys yet — add your public key to log in over SSH.</div>`}</div>
@@ -324,12 +326,12 @@ function sshTpl() {
       ${draft.keyErr ? html`<div class="err small" id="key-err"><bx-icon name="error"></bx-icon><span>${draft.keyErr}</span></div>` : nothing}</div>`}
 
     ${sessions.length ? html`<h5>Your SSH sessions</h5><div class="card" id="sessions">${sessions.map((s) => html`<div class="key">
-      <b>${s.name || s.login}</b><span class="muted">${s.kind} · from ${s.remote} · since ${T.ago(s.started)}</span></div>`)}</div>` : nothing}
+      <b>${s.name || s.login}</b><span class="muted">${s.kind}</span><span class="muted">from ${s.remote}</span><span class="muted">since ${T.ago(s.started)}</span></div>`)}</div>` : nothing}
 
     ${me.manager && !ro ? html`<details id="all-keys" @toggle=${(e) => { if (e.target.open && !everyone) act(async () => { everyone = (await selfApi('/keys?all=1')).keys || []; }); }}>
       <summary>Everyone's keys — you manage this tile</summary>
       <div class="card">${everyone === null ? html`<div class="muted small">loading…</div>` : everyone.length ? repeat(T.keyRows(everyone), (k) => k.id, (k) => html`<div class="key" data-key-id=${k.id}>
-        <b>${k.user}</b><span>${k.name}</span><code>${k.fingerprint}</code><span class="muted">added ${k.added} · ${k.lastUsed}</span>
+        <b>${k.user}</b><span>${k.name}</span><code>${k.fingerprint}</code><span class="muted">added ${k.added}</span><span class="muted">${k.lastUsed}</span>
         ${k.inactive ? html`<span class="err small" data-inactive>${k.inactive}</span>` : nothing}
         <span class="grow"></span><button class="danger" @click=${() => removeKey(k, true)}>Revoke</button></div>`)
         : html`<div class="muted small">nobody has registered a key</div>`}</div></details>` : nothing}`;

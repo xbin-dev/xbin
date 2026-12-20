@@ -112,15 +112,15 @@ const main = () => {
   const why = T.emptyWhy(list, self);
   const st = T.sshState(me && me.ssh, { self, manager: !!(me && me.manager) });
   return html`
-  <screen title="Sandbox terminals" subtitle=${me ? `as ${me.user}${me.viewedBy ? ' · read only' : ''}` : nothing} style="list" refreshable @refresh=${load}>
+  <screen title="Sandbox terminals" subtitle=${me ? `as ${me.user}${me.viewedBy ? ' (read only)' : ''}` : nothing} style="list" refreshable @refresh=${load}>
     ${err ? html`<section><notice tone="danger" text=${err}/></section>` : nothing}
     ${note ? html`<section><notice tone="ok" text=${note}/></section>` : nothing}
     <section>${browserTpl()}</section>
     ${repeat(gs, (g) => g.provider, (g) => html`
-      <section title=${g.title} footer=${g.provider + (g.tty ? '' : ' · no terminals')}>
+      <section title=${g.title} footer=${g.provider + (g.tty ? '' : ' (no terminals)')}>
         ${g.error ? html`<notice tone="warn" text=${g.error}/>` : nothing}
         ${g.rows.length ? repeat(g.rows, (r) => r.key, (r) => html`
-          <row title=${r.name} subtitle=${r.facts} detail=${r.stateLabel} tone=${r.tone} icon="box" nav
+          <row title=${r.name} subtitle=${r.facts.join(', ')} detail=${r.stateLabel} tone=${r.tone} icon="box" nav
                badge=${r.running.length ? `${r.running.length} running` : nothing} @tap=${() => { open = r.key; paint(); }}/>`)
           : g.error ? nothing : html`<empty text="nothing shared with this tile here"/>`}
       </section>`)}
@@ -139,7 +139,7 @@ const detail = (r) => html`
     ${note ? html`<section><notice tone="ok" text=${note}/></section>` : nothing}
     <section>
       <row title="State" detail=${r.stateLabel} tone=${r.tone}/>
-      <row title="Who" detail=${r.facts}/>
+      <row title="Who" detail=${r.facts.join(', ')}/>
       <row title="Working directory" detail=${r.workdir || '—'} mono="detail"/>
       <row title="Manager" detail=${r.provider} mono="detail"/>
     </section>
@@ -167,7 +167,7 @@ const keysTpl = () => {
     ${note ? html`<section><notice tone="ok" text=${note}/></section>` : nothing}
     <section footer="Swipe a key to remove it; its SSH connections end at once.">
       ${keys && keys.length ? repeat(T.keyRows(keys), (k) => k.id, (k) => html`
-        <row title=${k.name} subtitle=${k.inactive ? `${k.fingerprint} · ${k.inactive}` : k.fingerprint} mono="subtitle" detail=${k.inactive ? 'inactive' : k.type} icon="key">
+        <row title=${k.name} subtitle=${k.inactive ? `${k.fingerprint} (${k.inactive})` : k.fingerprint} mono="subtitle" detail=${k.inactive ? 'inactive' : k.type} icon="key">
           <actions><button role="destructive" icon="trash" ?disabled=${ro}
             confirm=${{ title: `Remove the key “${k.name}”?`, message: 'Its SSH connections end now.', label: 'Remove', destructive: true }}
             @tap=${() => removeKey(k)}>Remove</button></actions>
@@ -183,14 +183,14 @@ const keysTpl = () => {
       <row title=${hk.type} detail=${hk.fingerprint} mono="detail"/>${kh ? html`<code copy text=${kh}/>` : nothing}
     </section>` : nothing}
     ${sessions.length ? html`<section title="Your SSH sessions">${sessions.map((x) => html`
-      <row title=${x.name || x.login} subtitle=${`${x.kind} · from ${x.remote} · since ${T.ago(x.started)}`} icon="terminal"/>`)}</section>` : nothing}
+      <row title=${x.name || x.login} subtitle=${`${x.kind} from ${x.remote}, since ${T.ago(x.started)}`} icon="terminal"/>`)}</section>` : nothing}
     ${me && me.manager && !ro ? html`<section title="Address people use" footer="host or host:port — where the SSH port is published; the ssh commands show it.">
       <field label="Address" placeholder="sbx.example.com:2222" value=${draft.addr ?? ''} @input=${(e) => { draft.addr = e.value; paint(); }}/>
       <button @tap=${saveAddr}>Save</button>
     </section>` : nothing}
     ${me && me.manager && !ro && everyone ? html`<section title="Everyone's keys" footer="You manage this tile: revoking a key ends its SSH connections at once.">
       ${everyone.length ? repeat(T.keyRows(everyone), (k) => k.id, (k) => html`
-        <row title=${k.user} subtitle=${`${k.name} · ${k.fingerprint}${k.inactive ? ` · ${k.inactive}` : ''}`} detail=${k.inactive ? 'inactive' : k.lastUsed} icon="person">
+        <row title=${k.user} subtitle=${`${k.name}, ${k.fingerprint}${k.inactive ? ` (${k.inactive})` : ''}`} detail=${k.inactive ? 'inactive' : k.lastUsed} icon="person">
           <actions><button role="destructive" icon="trash"
             confirm=${{ title: `Revoke ${k.user}'s key “${k.name}”?`, message: 'Its SSH connections end now.', label: 'Revoke', destructive: true }}
             @tap=${() => removeKey(k)}>Revoke</button></actions>

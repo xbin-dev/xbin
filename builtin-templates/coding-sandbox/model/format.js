@@ -47,10 +47,10 @@ const gib = (mib) => {
   return `${Number.isInteger(g) ? g : g.toFixed(1)} GiB`;
 };
 
-// sizeText: {memMiB, vcpus, diskGiB} in words ("2 GiB · 2 vCPU · 20 GiB disk").
+// sizeText: {memMiB, vcpus, diskGiB} in words ("2 GiB RAM, 2 vCPU, 20 GiB disk").
 export function sizeText(s) {
   if (!s || !s.memMiB) return '';
-  return `${gib(s.memMiB)} · ${s.vcpus} vCPU · ${s.diskGiB} GiB disk`;
+  return `${gib(s.memMiB)} RAM, ${s.vcpus} vCPU, ${s.diskGiB} GiB disk`;
 }
 
 // bytes: a byte count ("734 MiB", "1.2 GiB", "12 KiB", "80 B").
@@ -82,14 +82,15 @@ export function ownerText(o) {
 // usersText: a share's people: "*" is everyone the consumer serves.
 export const usersText = (u) => (u === '*' ? 'everyone it serves' : (Array.isArray(u) && u.length ? u.join(', ') : 'nobody'));
 
-// whoText: who may use a sandbox, in words: here (its home consumer's people:
-// the owner alone — private — or with members, or everyone it serves), then
-// each consumer it is shared with and whom there.
-export function whoText(s) {
+// whoParts: who may use a sandbox, in words, one part each (the page draws
+// each as its own element): here (its home consumer's people: the owner
+// alone — private — or with members, or everyone it serves), then each
+// consumer it is shared with and whom there.
+export function whoParts(s) {
   const members = (s && s.members) || [];
   const here = s && s.visibility === 'team' ? 'everyone its consumer serves'
     : members.length ? `its owner and ${members.join(', ')}` : 'private';
-  return [here, ...((s && s.shares) || []).map((x) => `${consumerText(x.consumer, x.partitionId)} (${usersText(x.users)})`)].join(' · ');
+  return [here, ...((s && s.shares) || []).map((x) => `${consumerText(x.consumer, x.partitionId)} (${usersText(x.users)})`)];
 }
 
 // consumerText: a consumer tile, or one user partition of a partitioned

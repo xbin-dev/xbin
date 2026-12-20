@@ -75,7 +75,7 @@ function rowTpl(app, ui, r) {
       ${r.actions.map((a) => html`<button class="small ${a.danger ? 'rm' : ''}" data-act=${a.id} ?disabled=${!!ui.busy} @click=${() => act(a)}>${a.label}</button>`)}
       <button class="small" data-act="open" @click=${open}>Open</button></div>
     ${r.stateDetail ? html`<div class="muted small detail">${r.stateDetail}</div>` : nothing}
-    <div class="muted small">${[r.image, r.sizeText, r.egressText, r.isolation, `owner ${r.owner}`, r.lastText && `active ${r.lastText}`].filter(Boolean).join(' · ')}</div>
+    <div class="muted small"><span class="facts">${[r.image, r.sizeText, r.egressText, r.isolation, `owner ${r.owner}`, r.lastText && `active ${r.lastText}`].filter(Boolean).map((x) => html`<span>${x}</span>`)}</span></div>
   </div>`;
 }
 

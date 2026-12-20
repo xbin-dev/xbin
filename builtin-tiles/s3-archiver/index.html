@@ -79,7 +79,7 @@
         $('region').value = c.region || '';
         $('bucket').value = c.bucket || '';
         $('prefix').value = c.prefix || '';
-        $('credState').textContent = d.hasCreds ? '· set' : '· not set';
+        $('credState').textContent = d.hasCreds ? '(set)' : '(not set)';
       } catch { /* first load / not admin */ }
     }
 
