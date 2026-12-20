@@ -575,6 +575,18 @@ public struct ChatReply: Sendable, Hashable, Identifiable {
 }
 
 public enum ChatFormat {
+    /// An agent's name as the meta line shows it: an npm-style package name
+    /// loses its `@scope/` (`@agentclientprotocol/claude-agent-acp` →
+    /// `claude-agent-acp`); the full name stays in the accessibility label.
+    public static func shortAgentName(_ name: String) -> String {
+        var n = Substring(name.trimmingCharacters(in: .whitespaces))
+        if n.hasPrefix("@"), let slash = n.firstIndex(of: "/") {
+            let rest = n[n.index(after: slash)...]
+            if !rest.isEmpty { n = rest }
+        }
+        return String(n)
+    }
+
     /// `4` → "4s", `65` → "1m 5s".
     public static func seconds(_ s: Double) -> String {
         let t = max(0, Int(s.rounded()))

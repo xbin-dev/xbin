@@ -281,6 +281,11 @@ public struct MessageView<Actions: View>: View {
     public let message: ChatMessage
     public var onLink: (@MainActor (URL) -> Void)?
     public var onTap: (@MainActor () -> Void)?
+    /// An assistant message's reasoning, folded into its meta line: the
+    /// "Thought for Ns" toggle sits beside sender and time, its text under
+    /// the line when open.
+    public var thinking: ChatThinking?
+    public var thinkingOpen: Binding<Bool> = .constant(false)
     let actions: Actions
 
     public init(message: ChatMessage, onLink: (@MainActor (URL) -> Void)? = nil, onTap: (@MainActor () -> Void)? = nil,
@@ -326,13 +331,46 @@ public struct MessageView<Actions: View>: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
             .modifier(TapIf(action: onTap))
         case .assistant:
-            VStack(alignment: .leading, spacing: 6) {
-                meta
+            VStack(alignment: .leading, spacing: 4) {
+                assistantMeta
+                if let thinking, thinkingOpen.wrappedValue { ThinkingText(thinking: thinking) }
                 bubble
-                actions
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(TapIf(action: onTap))
+        }
+    }
+
+    /// The one line above an assistant's bubble: the thought toggle, sender,
+    /// time and the actions (copy, Why?) at the trailing edge.
+    /// This message with a thought folded onto its meta line.
+    public func folding(thought: ChatThinking?, isOpen: Binding<Bool>) -> MessageView {
+        var v = self
+        v.thinking = thought
+        v.thinkingOpen = isOpen
+        return v
+    }
+
+    @ViewBuilder
+    private var assistantMeta: some View {
+        HStack(spacing: 8) {
+            if let thinking { ThinkingToggle(thinking: thinking, isOpen: thinkingOpen) }
+            if message.sender != nil || message.time != nil {
+                HStack(spacing: 6) {
+                    if let s = message.sender {
+                        let short = ChatFormat.shortAgentName(s)
+                        Text(verbatim: short).fontWeight(.semibold)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .accessibilityLabel(s)
+                    }
+                    if let t = message.time { Text(verbatim: t).lineLimit(1).layoutPriority(1) }
+                }
+                .font(.caption)
+                .foregroundStyle(Quiet.secondary(message.muted))
+            }
+            Spacer(minLength: 0)
+            actions
         }
     }
 
@@ -422,31 +460,51 @@ public struct ThinkingView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Button {
-                withAnimation(.snappy) { isOpen.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Text(verbatim: thinking.label)
-                    Image(systemName: XbinIcons.UI.chevronForward)
-                        .font(.caption2.weight(.semibold))
-                        .rotationEffect(.degrees(isOpen ? 90 : 0))
-                }
+            ThinkingToggle(thinking: thinking, isOpen: $isOpen)
+            if isOpen { ThinkingText(thinking: thinking) }
+        }
+    }
+}
+
+/// The "Thought for Ns" label and chevron, as one button.
+struct ThinkingToggle: View {
+    let thinking: ChatThinking
+    @Binding var isOpen: Bool
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy) { isOpen.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: thinking.label).lineLimit(1)
+                Image(systemName: XbinIcons.UI.chevronForward)
+                    .font(.caption2.weight(.semibold))
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+            .font(.subheadline)
+            .foregroundStyle(Quiet.secondary(thinking.muted))
+            .fixedSize()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isOpen ? "expanded" : "collapsed")
+    }
+}
+
+/// A thought's text, in the quote rule.
+struct ThinkingText: View {
+    let thinking: ChatThinking
+
+    var body: some View {
+        if !thinking.text.isEmpty {
+            Text(verbatim: thinking.text)
                 .font(.subheadline)
                 .foregroundStyle(Quiet.secondary(thinking.muted))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(isOpen ? "expanded" : "collapsed")
-            if isOpen && !thinking.text.isEmpty {
-                Text(verbatim: thinking.text)
-                    .font(.subheadline)
-                    .foregroundStyle(Quiet.secondary(thinking.muted))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 10)
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(XbinColor.border).frame(width: 2)
-                    }
-            }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 10)
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(XbinColor.border).frame(width: 2)
+                }
         }
     }
 }

@@ -121,6 +121,20 @@ public final class AgentRows {
     /// A row's place (nil: not loaded).
     public func index(of id: String) -> Int? { indexByID[id] ?? rows.firstIndex { $0.id == id } }
 
+    /// The agent message this thought leads (the next row, with text): the
+    /// transcript draws the thought on that message's meta line.
+    public func message(foldingThought id: String) -> Message? {
+        guard let i = index(of: id), i + 1 < rows.count, case .message(let m) = rows[i + 1].item,
+              m.role == .agent, !m.text.isEmpty else { return nil }
+        return m
+    }
+
+    /// The thought row right before this agent message, which it carries.
+    public func thought(foldedInto id: String) -> AgentRow? {
+        guard let i = index(of: id), i > 0, case .thought = rows[i - 1].item else { return nil }
+        return rows[i - 1]
+    }
+
     /// The first and last of these rows in order (the rows the reader sees).
     public func span(_ ids: some Sequence<String>) -> (first: String, last: String)? {
         var lo: (Int, String)?, hi: (Int, String)?

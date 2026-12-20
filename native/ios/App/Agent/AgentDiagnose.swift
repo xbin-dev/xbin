@@ -65,9 +65,13 @@ struct AgentWhyButton: View {
     var body: some View {
         if let why {
             Button { why(ref, about?()) } label: {
-                Text(verbatim: TraceWords.why).font(.caption.weight(.semibold))
+                Image(systemName: "questionmark.circle").font(.footnote.weight(.semibold))
+                    .foregroundStyle(XbinColor.muted)
+                    .frame(minWidth: 30, minHeight: 30)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel(Text(verbatim: TraceWords.why))
             .accessibilityHint(Text(verbatim: TraceWords.whyTitle))
             .accessibilityIdentifier("agent-why")
         }

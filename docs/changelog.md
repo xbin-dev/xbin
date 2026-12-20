@@ -10,6 +10,13 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-20
+
+- iOS app: the Agent transcript is more compact — a tool card's chips
+  (`+2 −9`, `exit 2`) sit on its title's line when they fit; an agent
+  message's sender (an npm-style `@scope/` dropped), time, "Thought for Ns",
+  Copy and Why? (now an icon) share one line above the bubble.
+
 ## 2026-12-19
 
 - shell: a new terminal's status bar always says which home it has (D255);

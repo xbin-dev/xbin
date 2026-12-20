@@ -27,6 +27,14 @@ import XbinCore
         #expect(ChatFormat.time("") == nil && ChatFormat.time(nil) == nil)
     }
 
+    @Test func shortAgentName() {
+        #expect(ChatFormat.shortAgentName("@agentclientprotocol/claude-agent-acp") == "claude-agent-acp")
+        #expect(ChatFormat.shortAgentName("claude-code") == "claude-code")
+        #expect(ChatFormat.shortAgentName("Gemini CLI") == "Gemini CLI")
+        #expect(ChatFormat.shortAgentName("@scope/") == "@scope/")
+        #expect(ChatFormat.shortAgentName("") == "")
+    }
+
     @Test func thinking() throws {
         let t = ChatThinking(id: "t", props: try props("chat-transcript", "r.0.1:m2.0"))
         #expect(t.label == "Thought for 4s" && !t.live)
