@@ -272,7 +272,7 @@ async function journeyAgent(browser) {
     if (await pop.count()) await J.click('the popover: fold it (it covers the chat)', () => pop.locator('.pqx').click());
     const said = await J0.askAssistant(J, page, ASSISTANT);
     const body = await (await J0.tileFrame(page, ASSISTANT)).locator('body').innerText();
-    check(J0.ROLLED.test(said) && /roll_dice · apps\/dice/.test(body), `the journey's end: the assistant called roll_dice on ${J0.DICE} — a tool its coding agent wrote — and the answer shows the roll (${said})`);
+    check(J0.ROLLED.test(said) && /roll_dice \(apps\/dice\)/.test(body), `the journey's end: the assistant called roll_dice on ${J0.DICE} — a tool its coding agent wrote — and the answer shows the roll (${said})`);
 
     const t = J.write();
     check(t.interactions > 0 && t.deadEnds === 0, `the workspace agent's journey: ${t.interactions} interactions (${t.nav} navigation, ${t.click} clicks, ${t.field} fields, ${t.key} keys), +${t.hand} by hand, ${t.know} things to know, ${t.deadEnds} dead ends, 1 prompt, 1 review — ${done1.interactions} to the agent's "done"`);

@@ -85,14 +85,16 @@ async function livePreview(browser) {
 
     // closed, the 📡 line shows it again; its status strip says what the URL answers, and Check asks again
     const strip = () => a.evaluate(() => ({ tone: document.getElementById('live-strip')?.dataset.tone || '',
-      text: document.querySelector('#live-strip .lsout')?.textContent || '', hidden: !!document.getElementById('livefr')?.hidden }));
+      text: document.querySelector('#live-strip .lsout')?.textContent || '', hidden: !!document.getElementById('livefr')?.hidden,
+      facts: [...document.querySelectorAll('#live-strip .lsout .facts > .fact')].map((e) => e.textContent) })); // (each fact its own element)
     await a.click('#prev-close');
     await until(a, () => document.getElementById('preview').hidden && !document.getElementById('live-strip'));
     await a.click('#timeline .step.live button');
     await until(a, () => !!document.getElementById('livefr') && !document.getElementById('preview').hidden, null, 15000);
     await until(a, () => document.getElementById('live-strip')?.dataset.tone, null, 25000);
     let st = await strip();
-    check(st.tone === 'ok' && /^HTTP 200 · text\/html/.test(st.text) && !st.hidden, `the 📡 line reopens the live pane, and its strip checked the URL (${st.text})`);
+    check(st.tone === 'ok' && st.facts.length === 3 && st.facts[0] === 'HTTP 200' && st.facts[1] === 'text/html' && /^\d+ ms$/.test(st.facts[2]) && !st.hidden,
+      `the 📡 line reopens the live pane, and its strip checked the URL, each fact an element of its own (${st.facts.join(' | ')})`);
     await a.click('#live-check');
     await until(a, () => !document.getElementById('live-check').disabled && /^HTTP/.test(document.querySelector('#live-strip .lsout').textContent), null, 25000);
     st = await strip();
