@@ -155,22 +155,8 @@ func runLocal(root string, p *plan, tm timings, f shardFlags) error {
 	}
 
 	if f.only != "" {
-		re, err := regexp.Compile(f.only)
-		if err != nil {
-			return fmt.Errorf("-only: %w", err)
-		}
-		for s, names := range lists {
-			var keep []string
-			for _, n := range names {
-				if re.MatchString(s + "/" + n) {
-					keep = append(keep, n)
-				}
-			}
-			if len(keep) == 0 {
-				delete(lists, s)
-			} else {
-				lists[s] = keep
-			}
+		if err := selectOnly(lists, f.only); err != nil {
+			return err
 		}
 	}
 	slots := len(m.allowed)

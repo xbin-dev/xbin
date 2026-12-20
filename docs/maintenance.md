@@ -320,7 +320,7 @@ profile.
 |---|---|
 | `make integration` | every suite on this machine as above (`LOGS=dir`: every process's log kept there, green or not; `JOBS=n`: at most n tokens; `SCRATCH=dir`: the scratch) |
 | `make integration CHANGED=origin/master` | only the suites the changes since that rev can affect: a changed file in one of their packages' directories (Go dependencies, `go list -deps -test`), its testdata or embedded files, or under their `inputs` (what they build and run, fixtures); every suite when a file no suite claims changed (outside the plans, the site, the app, CI's workflows), or the plan, the runner, a go.mod/go.sum/go.work, the Makefile. For iterating — the full run is the definition of done |
-| `make integration ONLY='^test/TestLatency'` | the tests whose `<suite>/<Test>` the regexp matches, for iterating |
+| `make integration ONLY='^test/TestLatency'` | the tests whose `<suite>/<Test>` the regexp matches, for iterating; a pattern that matches none fails the run (in an alternation across suites write `$$|`: make reads `$|` as its own variable) |
 | `make integration SHARD=2/4` | one shard in the foreground, as CI's job does; `SHARD=vm` the vm job's suites |
 | `make test SHARD=1/2` | one unit shard, plain `go test` (a bare `make test` runs every package through hack/check, above) |
 | `go run ./hack/testshard list [-shard 2/4] [-unit] [-changed rev]` | a local run's processes, or the go test commands a shard runs, without running them |
