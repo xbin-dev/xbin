@@ -341,6 +341,9 @@
     .badge.error { color: var(--bx-danger); border-color: var(--bx-danger); }
     .badge.idle { color: var(--bx-muted); }
     .muted { color: var(--bx-muted); }
+    /* facts side by side on one line (facts.js): each fact its own element with a gap before the next, never a
+       separator glyph between them; they stay inline, so a line that ellipsizes or wraps does as it did */
+    .fact + .fact { margin-inline-start: calc(var(--bx-grid) * 2); }
     /* an image in model text is its source text, never loaded (chat-md.js) */
     .md-img { color: var(--bx-muted); }
     /* an xbind older than the page needs (boot.js): this, in place of the app */
