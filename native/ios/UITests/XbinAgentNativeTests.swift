@@ -27,6 +27,12 @@ import XCTest
 /// - test08: a `confirm` on a pushed screen (the conversation's Delete)
 ///   asks over that screen.
 /// - test09: a sheet's dismissal over a pushed conversation keeps it.
+/// - test12: on an iPad a left-edge swipe on the detail column's pushed
+///   screen (a subagent over its parent) goes back to the parent — not the
+///   split's own swipe revealing the list, not the panel closing (#74).
+/// - test13: on an iPad's column root (nothing to pop) with the list hidden
+///   the same swipe is the split's own again: it shows the list, the tile's
+///   panel stays (#74 made it close the panel).
 /// - test06Gallery: the screens above in light and dark,
 ///   `agent-<light|dark>-NN-<screen>.png`.
 ///
@@ -435,6 +441,69 @@ final class XbinAgentNativeTests: XCTestCase {
         e.shot("agent-16-after-sheet")
         XCTAssertTrue(answer.exists && answer.isHittable, "the conversation is still in front")
         XCTAssertFalse(e.agentRow("E2E sheet").isHittable, "…not the list")
+    }
+
+    /// #74: a split column's nav is the renderer's, no UINavigationController — its pushed screen had no edge
+    /// swipe back: the split's own swipe revealed the list with the subagent still open. The list hidden, the
+    /// column reaches the screen's left edge.
+    @MainActor
+    func test12EdgeSwipePopsAColumnScreen() async throws {
+        let e = try E2E(self)
+        try await e.server.prepareAgent()
+        let parent = try await e.server.ask("delegate", title: "E2E delegate")
+        try await e.server.waitForAnswer(parent, "The helper counted.")
+        e.launch()
+        e.ensureWorkspace()
+        try XCTSkipUnless(e.isPad, "a split's column (a phone's stack pops with the system's own swipe)")
+        e.goHome()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(parent)")!)
+        let counted = e.containing("The helper counted.")
+        e.expect(counted, 60, "the parent conversation")
+        let row = e.agentRow("E2E delegate")
+        XCTAssertTrue(e.until(10) { row.isHittable }, "the list beside it")
+        e.toggleSidebar(hides: row)
+        let open = e.app.buttons["Open"]
+        e.expect(open, 20, "the subagent's card opens it")
+        open.tap()
+        let child = e.containing("one, two, three")
+        e.expect(child, 30, "the subagent, pushed over its parent")
+        XCTAssertFalse(counted.exists && counted.isHittable, "…covering it")
+        // one set of bars: the split's columns name what they show, the tile's panel bar doesn't name the tile again
+        XCTAssertFalse(e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").firstMatch.exists,
+                       "no tile name over the columns' own bars")
+        e.edgeSwipe(fromLeft: true, fraction: 0.4)
+        XCTAssertTrue(e.until(10) { counted.exists && counted.isHittable }, "the swipe goes back to the parent (the panel stays)")
+        XCTAssertFalse(child.exists && child.isHittable, "…the subagent popped")
+        XCTAssertFalse(row.isHittable, "…without revealing the list")
+        e.shot("agent-17-edge-swipe-back")
+    }
+
+    /// #74 follow-up: on the column's root screen nothing pops, so a left-edge swipe with the list hidden stays the
+    /// split's own and shows the list — #74 had the split's swipe wait for the app's, which closed the tile's panel.
+    @MainActor
+    func test13EdgeSwipeOnAColumnRootShowsTheList() async throws {
+        let e = try E2E(self)
+        try await e.server.prepareAgent()
+        let id = try await e.server.ask("hello", title: "E2E root")
+        try await e.server.waitForAnswer(id, "Hello from the fake model.")
+        e.launch()
+        e.ensureWorkspace()
+        try XCTSkipUnless(e.isPad, "a split's column (a phone has no list beside the conversation)")
+        e.goHome()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
+        let answer = e.containing("Hello from the fake model.")
+        e.expect(answer, 60, "the conversation, the column's root")
+        let row = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "E2E root", "BackButton")).firstMatch
+        if !(row.exists && row.isHittable) {
+            let show = e.app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ToggleSidebar", "Show Sidebar")).firstMatch
+            if show.exists { show.tap() }
+        }
+        XCTAssertTrue(e.until(10) { row.isHittable }, "the list beside it")
+        e.toggleSidebar(hides: row)
+        e.edgeSwipe(fromLeft: true, fraction: 0.4)
+        XCTAssertTrue(e.until(10) { row.exists && row.isHittable }, "the swipe shows the list")
+        XCTAssertTrue(answer.exists, "…and the tile's panel stays open")
+        e.shot("agent-18-edge-swipe-root")
     }
 
     /// The screens of the tests above, light and dark.

@@ -24,6 +24,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- ios: inside the agent template's native view on a regular width (an open
+  Duo, an iPad) the top bar is one set: the tile's name and ⋯ no longer sit
+  over the rendered screens' own titles and buttons (the tile's ⋯ joins the
+  first screen's ⋯, as on a phone). The left-edge swipe on a split column's
+  pushed screen (a project) goes back instead of revealing the list.
 - workspace agent: the phone's notification for what the agent files in
   the middle of its turn now waits until that turn ends. It offered Deny,
   Review… and Allow once three seconds after filing, while the agent could

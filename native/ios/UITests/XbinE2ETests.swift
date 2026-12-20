@@ -75,6 +75,10 @@ final class XbinE2ETests: XCTestCase {
         // a +1 of its own, which XCUITest's snapshot still lists (first).
         let plus = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "+1")), timeout: 60)
         XCTAssertNotNil(plus, "the native counter's +1 button")
+        // the tile's plate and name in its bar at every width: a tree without a split has no bar of its own (#74
+        // took them away on an iPad for every live native tile)
+        let barTitle = e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").firstMatch
+        XCTAssertTrue(barTitle.waitForExistence(timeout: 10), "the tile's name and plate in its bar")
         e.shot("03-native-counter")
         plus?.tap()
         await e.eventually("the counter's backend at \(before + 1)", timeout: 30) {
