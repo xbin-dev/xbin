@@ -28,7 +28,7 @@ export function headerSection(host, m) {
   return html`
     <header>
       <h1>${mark} Your partitions</h1>
-      <span class="who">signed in as <b>${who}</b>${me.admin ? ' · workspace admin' : ''}</span>
+      <span class="who">signed in as <b>${who}</b>${me.admin ? ', a workspace admin' : ''}</span>
       <span class="grow"></span>
       <a class="small" href="/"><bx-icon name="arrow-left"></bx-icon> workspace</a>
     </header>
@@ -172,7 +172,7 @@ function ownPartition(host, m, t, row) {
   const share = row.logShare, mail = mailText(row.mail);
   const inst = row.instance;
   return html`<dl class="facts">
-      <dt>your partition</dt><dd>${rowState(row)}${row.lastStarted ? html` <span class="muted">· last started ${timeText(row.lastStarted)}</span>` : nothing}</dd>
+      <dt>your partition</dt><dd>${rowState(row)}${row.lastStarted ? html` <span class="muted">(last started ${timeText(row.lastStarted)})</span>` : nothing}</dd>
       <dt>holds</dt><dd data-usage>${usageText(row)}</dd>
       ${mail ? html`<dt>inbox</dt><dd>${mail}</dd>` : nothing}
       ${inst?.error ? html`<dt>last error</dt><dd class="err">${inst.error}</dd>` : nothing}
@@ -225,7 +225,7 @@ function restoreBox(host, t) {
   return html`<div class="confirm" data-confirm="restore">
     <p>Restoring replaces your partition of <code>${t.tile}</code> — its data, vault and registrations — with a backup's.</p>
     <div class="acts"><label>Version <select @change=${(e) => host.set(key, { version: e.target.value, dry: null })}>
-      ${st.versions.map((v) => html`<option value=${v.version} ?selected=${v.version === st.version}>${timeText(v.time) || v.version}${v.size ? ` · ${v.size} bytes` : ''}</option>`)}
+      ${st.versions.map((v) => html`<option value=${v.version} ?selected=${v.version === st.version}>${timeText(v.time) || v.version}${v.size ? ` (${v.size} bytes)` : ''}</option>`)}
     </select></label>
     ${dry ? nothing : html`<button data-act="restore-check" ?disabled=${!!st.busy} @click=${() => host.restoreCheck(t)}>${st.busy === 'check' ? 'Checking…' : 'Check it'}</button>`}${close}</div>
     ${dry ? html`<p class="small">It restores ${plural((dry.resources ?? []).length, 'resource')}${dry.resources?.length ? html`: <code>${dry.resources.join(', ')}</code>` : ''}, your vault and your registrations.</p>
@@ -248,7 +248,7 @@ function trustPanel(m, t) {
     ${warn.map((w) => html`<p class="warn small"><bx-icon name="warning"></bx-icon>${w}</p>`)}
     <dl class="facts">
       <dt>its code</dt><dd>${writers(tr.writers)} (writers), and ${tr.admins || 'every workspace admin'}</dd>
-      <dt>saves</dt><dd>${tr.liveReload ? html`<span class="warn">reach it live</span>` : 'don\'t reach it live'}${tr.protected ? ' · primary protected' : ''}${tr.reviewedOnly ? ' · reviewed code only' : ''}</dd>
+      <dt>saves</dt><dd>${tr.liveReload ? html`<span class="warn">reach it live</span>` : 'don\'t reach it live'}${tr.protected ? '; the primary is protected' : ''}${tr.reviewedOnly ? '; reviewed code only' : ''}</dd>
       ${tr.lastCodeChange ? html`<dt>last code change</dt><dd>${codeChange(tr.lastCodeChange)}</dd>` : nothing}
       <dt>global binds</dt><dd>${provs.length ? html`every person's partition of ${t.tile} calls ${provs.map((p, i) => html`${i ? ', ' : ''}<code>${p.tile}</code>
           <span class="muted">(${writers(p.writers)}${p.liveReload ? '; live' : ''}${p.protected ? '; protected' : ''}${p.lastCodeChange ? `; changed ${codeChange(p.lastCodeChange)}` : ''})</span>`)} — their code sees your calls`

@@ -228,9 +228,9 @@ test('a quota\'s form goes round; an empty one removes the quota', () => {
   assert.deepEqual(quotaBody(quotaDraft(null)), { quota: null });
   assert.deepEqual(quotaBody({ action: 'warn' }), { quota: null }, 'an action alone is no quota');
   assert.match(quotaBody({ tokensPerDay: 'many' }).error, /tokens per day/);
-  assert.equal(quotaSummary(q), '2M tokens/day · $50.00/month · warns');
-  assert.equal(quotaSummary({ tokensPerDay: -1, tokensPerMonth: 5000 }), 'unlimited tokens/day · 5k tokens/month · stops');
-  assert.equal(quotaSummary(null), 'no limits');
+  assert.deepEqual(quotaSummary(q), ['2M tokens/day', '$50.00/month', 'warns']);
+  assert.deepEqual(quotaSummary({ tokensPerDay: -1, tokensPerMonth: 5000 }), ['unlimited tokens/day', '5k tokens/month', 'stops']);
+  assert.deepEqual(quotaSummary(null), ['no limits']);
   assert.equal(sourceWords('org:interns'), 'org interns');
   assert.equal(sourceWords('default'), 'the default');
   assert.equal(sourceWords('user'), 'your own quota');
@@ -296,7 +296,7 @@ test('usage: rows summed per person and per component, today and this month, sor
   assert.deepEqual(USAGE_COLS.map((c) => c[0]), ['label', 'todayTokens', 'todayCost', 'monthTokens', 'monthCost', 'requests']);
   assert.equal(costWords(people.find((g) => g.key === '').month), '$0 + 3 unpriced');
   assert.equal(costWords(bob.month), '$0.75');
-  assert.equal(tokensTitle(bob.month), '300 in · 60 out · 3 requests (1 failed)');
+  assert.equal(tokensTitle(bob.month), '300 in, 60 out, 3 requests (1 failed)');
   assert.deepEqual(aggregate(null), []);
 });
 
@@ -309,9 +309,9 @@ test('usage: estimated requests are marked, and unknown models are one row per p
   assert.equal(bob.month.estimated, 2);
   assert.equal(tokensWords(bob.month), '~1k', 'a sum with an estimate in it says so');
   assert.equal(tokensWords({ tokens: 1000 }), '1k');
-  assert.equal(requestMarks(bob.month), '4 failed · 2 estimated');
+  assert.equal(requestMarks(bob.month), '4 failed, 2 estimated');
   assert.equal(requestMarks({ requests: 3 }), '');
-  assert.equal(tokensTitle(bob.month), '900 in · 100 out · 7 requests (4 failed · 2 estimated: their provider reported no usage)');
+  assert.equal(tokensTitle(bob.month), '900 in, 100 out, 7 requests (4 failed, 2 estimated: their provider reported no usage)');
   const models = aggregate(rows, 'model', '2026-11-14');
   assert.deepEqual(models.map((g) => [g.key, g.label]), [['main/gpt-5', 'main/gpt-5'], ['main/(unknown)', 'main: unknown models']]);
   assert.equal(modelLabel('a/b/(unknown)'), 'a/b: unknown models');
@@ -413,10 +413,10 @@ test('one subject\'s quota: its body, its place in the rules, its lock', () => {
 test('reasoning effort: the line a model is described by, the presets, an upstream\'s models (D249)', async () => {
   const { effortLine, effortWord, presetOf, upstreamModels, REASONING_PRESETS } = await import('../web/llm-kit.js');
   assert.equal(effortLine({ supported_levels: ['low', 'high', 'max'], default_level: 'high', can_disable: true, source: 'upstream' }),
-    'Reasoning: Low · High · Max (default High; can be off) · from the upstream');
+    'Reasoning: Low, High, Max (default High; can be off; from the upstream)');
   assert.equal(effortLine({ supported_levels: ['low', 'medium', 'high'], default_level: 'medium', can_disable: false, source: 'admin' }),
-    'Reasoning: Low · Medium · High (default Medium; always thinks) · from the admin');
-  assert.equal(effortLine({ supported_levels: [], source: 'xbin' }), 'Reasoning: none (an effort sent is dropped) · from xbin');
+    'Reasoning: Low, Medium, High (default Medium; always thinks; from the admin)');
+  assert.equal(effortLine({ supported_levels: [], source: 'xbin' }), 'Reasoning: none (an effort sent is dropped; from xbin)');
   assert.equal(effortLine(null), 'Reasoning: not described — no control is offered');
   assert.equal(effortLine('junk'), 'Reasoning: not described — no control is offered');
   assert.equal(effortWord('xhigh'), 'Extra high');
@@ -433,14 +433,14 @@ test('reasoning effort: xbin\'s suggestion off the maker\'s API, "Use these", re
   const { upstreamModels, suggestLine, suggestRecord, replayLine, effortLine } = await import('../web/llm-kit.js');
   const kimi = { supported_levels: ['low', 'high', 'max', 'turbo'], default_level: 'max', can_disable: false, aliases: { medium: 'high', xhigh: 'ultra' }, source: 'xbin' };
   assert.deepEqual(upstreamModels({ data: [{ id: 'gw/kimi-k3', xbin_effort_suggestion: kimi }] }, 'gw'), [{ id: 'kimi-k3', effort: null, suggest: kimi }]);
-  assert.equal(suggestLine(kimi), 'Reasoning: not described — xbin knows the maker\'s levels: Low · High · Max (default Max)');
+  assert.equal(suggestLine(kimi), 'Reasoning: not described — xbin knows the maker\'s levels: Low, High, Max (default Max)');
   assert.equal(suggestLine({ supported_levels: [] }), '');
   assert.equal(suggestLine(null), '');
   assert.deepEqual(suggestRecord(kimi), { supported_levels: ['low', 'high', 'max'], can_disable: false, default_level: 'max', aliases: { medium: 'high' } });
   assert.deepEqual(suggestRecord({ supported_levels: ['low', 'high'], default_level: 'none', can_disable: true }), { supported_levels: ['low', 'high'], can_disable: true, default_level: 'none' });
   assert.match(replayLine({ since: '2026-11-20T10:00:00Z', field: 'reasoning_content', callers: 3 }), /^replay off for 3 callers since 2026-11-2\d \d\d:\d\d: the upstream refused reasoning_content$/);
   assert.equal(replayLine({ callers: 1 }), 'replay off for 1 caller: the upstream refused the reasoning sent back');
-  assert.equal(effortLine({ replay: 'never', source: 'admin' }), 'Reasoning: not described — no control is offered · its reasoning is not sent back');
+  assert.equal(effortLine({ replay: 'never', source: 'admin' }), 'Reasoning: not described — no control is offered; its reasoning is not sent back');
 });
 
 test('reasoning effort: the Describe form ↔ the record it saves (D249)', async () => {
@@ -449,12 +449,12 @@ test('reasoning effort: the Describe form ↔ the record it saves (D249)', async
   const d = effortDraft(null);
   d.levels.medium = d.levels.high = d.levels.xhigh = true; d.off = true; d.def = 'high';
   assert.deepEqual(effortRecord(d), { supported_levels: ['medium', 'high', 'xhigh'], can_disable: true, default_level: 'high' });
-  assert.equal(effortDraftWords(d), 'Reasoning: Medium · High · Extra high (default High; can be off) · from the admin');
+  assert.equal(effortDraftWords(d), 'Reasoning: Medium, High, Extra high (default High; can be off; from the admin)');
   assert.deepEqual(effortRecord(effortDraft(effortRecord(d))), effortRecord(d), 'a record round-trips');
   // a default it doesn't tick is dropped; nothing ticked is "no reasoning"; off with no level is no reasoning
   assert.deepEqual(effortRecord({ levels: { low: true }, off: false, def: 'max' }), { supported_levels: ['low'], can_disable: false });
   assert.deepEqual(effortRecord({ levels: {}, off: true, def: '' }), { supported_levels: [], can_disable: false });
-  assert.equal(effortLine({ reasons: true, source: 'upstream' }), 'Reasoning: yes, its levels not described — no control is offered · from the upstream');
+  assert.equal(effortLine({ reasons: true, source: 'upstream' }), 'Reasoning: yes, its levels not described — no control is offered (from the upstream)');
 });
 
 test('context windows: the editor\'s rows ↔ the PUT body by model, and a model\'s window in words', async () => {

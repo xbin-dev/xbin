@@ -39,9 +39,12 @@ export function limitsTpl(limits, now = Date.now(), whose = 'your') {
     <span>${LIMIT_META[l.name]?.label ?? l.name}</span>
     <span class="track ${l.state === 'ok' ? '' : l.state}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${limitPct(l)}
       aria-label=${`${LIMIT_META[l.name]?.label ?? l.name}: ${usedWords(l)}`}><i style=${`width:${limitPct(l)}%`}></i></span>
-    <span class="meta">${usedWords(l)} · from ${sourceWords(l.source, whose)}${l.action === 'warn' ? ' · warns only' : ''}${l.resets ? ` · resets ${resetWords(l.resets, now)}` : ''}</span>
+    <span class="meta"><span class="bx-facts wrap"><span>${usedWords(l)}</span><span>from ${sourceWords(l.source, whose)}</span>${l.action === 'warn' ? html`<span>warns only</span>` : nothing}${l.resets ? html`<span>resets ${resetWords(l.resets, now)}</span>` : nothing}</span></span>
   </div>`)}</div>`;
 }
+
+// factsTpl(parts) → a quota's facts side by side, a span each (.bx-facts)
+const factsTpl = (parts) => html`<span class="bx-facts wrap">${parts.map((p) => html`<span>${p}</span>`)}</span>`;
 
 const PLACE = { tokensPerDay: '2M', tokensPerMonth: '40M', costPerDay: '5', costPerMonth: '50' };
 
@@ -118,7 +121,7 @@ export class BxLlmQuota extends LitElement {
           ${dirty ? html`<button class="quiet small" @click=${() => { this._d = null; this._err = ''; }}>Cancel</button>` : nothing}
           ${cur && !dirty ? html`<button class="quiet small" data-clear ?disabled=${this._busy} title="remove this quota" @click=${() => this._save(null)}>remove</button>` : nothing}`}
         ${this._saved ? html`<span class="ok" data-saved><bx-icon name="ok"></bx-icon> saved</span>` : nothing}
-        <span class="meta" data-summary>${quotaSummary(cur)}</span>
+        <span class="meta" data-summary>${factsTpl(quotaSummary(cur))}</span>
       </div>
       ${this.effective && this._own?.effective ? html`<div class="meta" style="margin-top:8px">in force now${(this._own.effective.orgs ?? []).length
         ? ` (orgs: ${this._own.effective.orgs.join(', ')})` : ''}:${(this._own.effective.limits ?? []).length ? '' : ' no limit of their own; the workspace total still holds'}</div>
@@ -159,7 +162,7 @@ export class BxLlmQuotas extends LitElement {
     const open = (id) => { const v = String(id ?? '').trim(); if (v) this._add = { ...this._add, [part]: v }; };
     return html`
       ${ids.map((id) => html`<details class="sub" data-override=${prefix + id} ?open=${id === adding}>
-        <summary><span class="mono">${id}</span><span class="meta">${map[id] ? quotaSummary(map[id]) : 'new override'}</span></summary>${this._one(prefix + id)}</details>`)}
+        <summary><span class="mono">${id}</span><span class="meta">${map[id] ? factsTpl(quotaSummary(map[id])) : 'new override'}</span></summary>${this._one(prefix + id)}</details>`)}
       ${!ids.length ? html`<div class="empty">${lock.locked ? `No ${noun} has an override, and none can be added.` : `No ${noun} has an override.`}</div>` : nothing}
       ${lock.locked ? nothing : html`<form class="line" data-add=${part} @submit=${(e) => { e.preventDefault(); open(e.target.id_.value); e.target.reset(); }}>
         <input name="id_" list=${listId} placeholder=${`${noun} id`} aria-label=${`${noun} id`} autocomplete="off" spellcheck="false" required>

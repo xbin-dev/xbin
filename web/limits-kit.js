@@ -103,7 +103,8 @@ export function step(k, current, pct) {
 
 // ---- choices (limits.Choice: {pct, value, fits, why?, approvable, default?}) ----
 
-export const choiceLabel = (c, k) => `+${c?.pct ?? 0}% · ${fmt(k, c?.value)}`;
+// choiceLabel(c, k) → "+50% (3 GiB)": a choice's button, the step and the value it raises to
+export const choiceLabel = (c, k) => `+${c?.pct ?? 0}% (${fmt(k, c?.value)})`;
 
 // choiceState(c) → {live, why}: a choice is live when it fits and this
 // viewer may approve it; otherwise its reason (the server's words first).

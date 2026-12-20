@@ -225,7 +225,8 @@ export function durationText(sec) {
   return plural(Math.round(s / 86400), 'day');
 }
 
-// usageText(row) → what a partition holds and keeps, in words (counts only).
+// usageText(row) → what a partition holds and keeps, in words (counts only):
+// "2 MB, 1 vault key, 2 cron jobs".
 export function usageText(r) {
   if (!r) return '';
   const g = obj(r.registrations);
@@ -237,7 +238,7 @@ export function usageText(r) {
   if (g.ingressHosts) parts.push(plural(g.ingressHosts, 'ingress host'));
   if (g.missedTicks) parts.push(`${plural(g.missedTicks, 'missed tick')}`);
   if (g.dormantDrops) parts.push(`${plural(g.dormantDrops, 'dropped delivery', 'dropped deliveries')}`);
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 // mailText(mail) → an inbox's counts in words ('' for none).

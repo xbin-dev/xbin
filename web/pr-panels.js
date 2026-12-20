@@ -21,9 +21,10 @@
  * Both read the read-gated /api/xbin/code/pr* endpoints with a raw fetch
  * (the signed-in user) and refresh on the tile's `pr` events.
  */
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import { unsafeHTML } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
+import { factsCssText } from '/vendor/bx-facts.js';
 import { diffHTML, diffStats, codeCss } from '/vendor/bx-code.js';
 import { panelCss, listKeys, openTab } from '/vendor/code-tree.js';
 import { onEvent } from '/vendor/events-socket.js';
@@ -148,7 +149,7 @@ export class BxPrView extends LitElement {
     _busy: { state: true },
     _err: { state: true },
   };
-  static styles = [scrollCss, codeCss, badgeCss, css`
+  static styles = [scrollCss, unsafeCSS(factsCssText), codeCss, badgeCss, css`
     /* UI text in the UI face; patches, commands and ids in the code face (D184) */
     :host { display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box;
       font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
@@ -295,7 +296,7 @@ export class BxPrView extends LitElement {
             <span>from ${prFrom(m.from)}</span>
             <span>opened ${relTimeISO(m.created)}</span>
             ${m.base ? html`<span title="the target HEAD the series was formatted against">base <span class="mono">${m.base.slice(0, 8)}</span></span>` : nothing}
-            ${s ? html`<span class="stat"><span class="pl">+${s.add}</span> <span class="mi">−${s.del}</span> · ${s.files} file${s.files === 1 ? '' : 's'}</span>` : nothing}
+            ${s ? html`<span class="stat bx-facts"><span><span class="pl">+${s.add}</span> <span class="mi">−${s.del}</span></span><span>${s.files} file${s.files === 1 ? '' : 's'}</span></span>` : nothing}
           </div>
         </div>
         ${m.message ? html`<div class="msg">${m.message}</div>` : nothing}
@@ -312,7 +313,7 @@ export class BxPrView extends LitElement {
           <div class="thread">
             ${m.events.map((e) => html`
               <div class="ev ${e.type}">
-                <div class="who">${e.who} · ${relTimeISO(e.ts)}</div>
+                <div class="who"><span class="bx-facts wrap"><span>${e.who}</span><span>${relTimeISO(e.ts)}</span></span></div>
                 <div class="body">${e.type === 'state' ? `→ ${e.state}${e.body ? ': ' + e.body : ''}` : e.body}</div>
               </div>`)}
           </div>` : nothing}

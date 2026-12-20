@@ -32,7 +32,8 @@
  * typed editor), choicesTpl and limitsCss. Imports Lit by its /vendor URL
  * (no import map on xbind's own page). testApi() is the harness's surface.
  */
-import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
+import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import { factsCssText } from '/vendor/bx-facts.js';
 import '/vendor/bx-icons.js';
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
 import { dismiss } from '/vendor/bx-dismiss.js';
@@ -53,8 +54,10 @@ export function followEvents(cb) {
   return () => offs.forEach((f) => f());
 }
 
-// ---- shared styles: plates, rows, buttons (bx-grants' look, D184) ----
+// ---- shared styles: plates, rows, buttons (bx-grants' look, D184), a row
+// of facts (.bx-facts) ----
 export const limitsCss = css`
+  ${unsafeCSS(factsCssText)}
   :host { display: block; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); font-variant-numeric: tabular-nums; }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   [hidden] { display: none !important; }
@@ -350,7 +353,7 @@ export class BxLimits extends LitElement {
       <div class="ph"><bx-icon name=${p.cap ? 'warning' : 'chart'}></bx-icon>${p.head}<span class="dir">${p.label}</span></div>
       ${this.tile ? nothing : html`<div class="pr"><span class="k">tile</span><span class="mono">${p.tile}</span></div>`}
       <div class="pr"><span class="k">${p.cap ? 'hit' : 'asks'}</span><span>${p.what}</span></div>
-      <div class="pr"><span class="k">now</span><span>${p.current}${l?.usage != null ? html` <span class="meta">· uses ${fmt(p.kind, l.usage)}</span>` : nothing}</span></div>
+      <div class="pr"><span class="k">now</span><span class="bx-facts wrap"><span>${p.current}</span>${l?.usage != null ? html`<span class="meta">uses ${fmt(p.kind, l.usage)}</span>` : nothing}</span></div>
       <div class="pacts">${acts}
         <button class="quiet end" data-dismiss ?disabled=${busy} title=${dismissTitle} @click=${() => this._dismiss(p)}>Dismiss</button></div>
       ${p.cap && p.approvable && l ? whysTpl(choicesOf(p.kind, l), p.kind) : nothing}
@@ -388,7 +391,7 @@ export class BxLimits extends LitElement {
             title=${`back to the default (${fmt(k, l.default)})`} @click=${() => { this._revert = k; this._edit = null; }}>revert</button>` : nothing}
         </span>
       </div>
-      <div class="meta">default ${fmt(k, l.default)}${l.max ? ` · at most ${fmt(k, l.max)}` : ''}${l.usage != null ? ` · uses ${fmt(k, l.usage)}` : ''}</div>
+      <div class="meta"><span class="bx-facts wrap"><span>default ${fmt(k, l.default)}</span>${l.max ? html`<span>at most ${fmt(k, l.max)}</span>` : nothing}${l.usage != null ? html`<span>uses ${fmt(k, l.usage)}</span>` : nothing}</span></div>
       ${l.set ? html`<div class="kd" data-decision="set">${decisionText(l.set, k)}</div>` : nothing}
       ${l.approved ? html`<div class="kd ${l.dormant ? 'dormant' : ''}" data-decision="ask"
         title=${l.dormant ? 'the manifest no longer asks: kept, and it applies again if the manifest asks up to it' : ''}>${decisionText(l.approved, k)}</div>

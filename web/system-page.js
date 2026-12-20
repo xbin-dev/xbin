@@ -14,11 +14,13 @@
  * written (the routes a tile has: /access, /lifecycle, /bindings) with the
  * person's own session; xbind judges every act.
  */
-import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
+import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import { factsCssText } from '/vendor/bx-facts.js';
 import '/vendor/bx-icons.js';
 import '/vendor/wsagent-policy.js';
 
 const pageCss = css`
+  ${unsafeCSS(factsCssText)}
   :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; box-sizing: border-box; }
@@ -193,7 +195,7 @@ export class BxSystemPage extends LitElement {
               ? html`, or with <span class="mono">PUT /api/xbin/delegate/workspace {who}</span> (<a href="/docs/workspace-agent.md#setting-it-up">how</a>)` : nothing}.</span></div>` : nothing}
       ${entries.length ? html`<ul>${entries.map((e) => html`<li>
           <span class="grow">${e.kind === 'org' ? 'Organisation' : 'Person'} <b>${e.id}</b>
-            <span class="small muted">${e.source === 'exact' ? '' : `· from the pattern ${String(e.source).replace(/^pattern:/, '')}`}</span></span>
+            <span class="small muted">${e.source === 'exact' ? '' : `(from the pattern ${String(e.source).replace(/^pattern:/, '')})`}</span></span>
           ${e.source === 'exact' && e.level !== 'none'
             ? html`<button class="rm" @click=${() => this._setAccess(c, e.kind, e.id, '')}>Remove</button>` : nothing}
         </li>`)}</ul>` : everyone ? nothing : html`<div class="empty">Nobody but workspace admins.</div>`}
@@ -230,7 +232,7 @@ export class BxSystemPage extends LitElement {
       <div class="top">
         <div class="grow">
           <h2>${c.title || c.name}</h2>
-          <div class="small muted">System component · managed by xbin · <span class="mono">${c.path}</span></div>
+          <div class="small muted"><span class="bx-facts wrap"><span>System component, managed by xbin</span><span class="mono">${c.path}</span></span></div>
         </div>
         <span class="badge ${st.cls}">${st.label}</span>
         ${on ? html`<button @click=${() => this._setState(c, 'disabled')}>Turn off</button>`

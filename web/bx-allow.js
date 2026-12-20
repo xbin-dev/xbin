@@ -73,7 +73,7 @@ export const ALLOW_KINDS = [
     placeholder: '8443 or 8000-8099' },
   { id: 'net', icon: '', glyph: 'network', label: 'Network reach',
     help: 'prefer a NETWORK SET: it is the ceiling, the allowance and the default at once; a plain net: entry wider than the org\'s sets is refused by the ceiling anyway',
-    placeholder: 'internet · lan:10.0.0.0/8 · provider:apps/vpn' },
+    placeholder: 'internet, lan:10.0.0.0/8, provider:apps/vpn' },
   { id: 'raw', icon: '', glyph: 'code', label: 'Raw entry',
     help: 'typed as-is; the server validates it',
     placeholder: 'class:value' },

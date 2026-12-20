@@ -492,15 +492,16 @@ export function ceilingProblem(quota, ceiling) {
   return '';
 }
 
-// quotaSummary(q) → "2M tokens/day · $50/month · warns" or "no limits".
+// quotaSummary(q) → ["2M tokens/day", "$50.00/month", "warns"], or
+// ["no limits"]: a quota's facts, a span each where it is shown.
 export function quotaSummary(q) {
   const parts = LIMITS.filter((k) => q?.[k]).map((k) => {
     const m = LIMIT_META[k], per = m.month ? 'month' : 'day';
     if (q[k] === UNLIMITED) return `unlimited ${m.short}`;
     return m.cost ? `${fmtCost(q[k])}/${per}` : `${limitText(k, q[k])} tokens/${per}`;
   });
-  if (!parts.length) return 'no limits';
-  return `${parts.join(' · ')} · ${q.action === 'warn' ? 'warns' : 'stops'}`;
+  if (!parts.length) return ['no limits'];
+  return [...parts, q.action === 'warn' ? 'warns' : 'stops'];
 }
 
 // sourceWords(source, whose) → where a limit in force comes from; whose
@@ -626,20 +627,20 @@ export function sortGroups(groups, col = 'monthTokens', dir = col === 'label' ? 
 // a model without a price.
 export const costWords = (sum) => `${fmtCost(sum?.cost ?? 0)}${sum?.unpriced ? ` + ${sum.unpriced} unpriced` : ''}`;
 
-// requestMarks(sum) → "1 failed · 2 estimated", or '': what a count of
+// requestMarks(sum) → "1 failed, 2 estimated", or '': what a count of
 // requests hides. estimated: answers that ended without the provider's
 // usage and were charged an estimate.
-export const requestMarks = (sum) => [sum?.failed ? `${sum.failed} failed` : '', sum?.estimated ? `${sum.estimated} estimated` : ''].filter(Boolean).join(' · ');
+export const requestMarks = (sum) => [sum?.failed ? `${sum.failed} failed` : '', sum?.estimated ? `${sum.estimated} estimated` : ''].filter(Boolean).join(', ');
 
 // tokensWords(sum) → "12.3k", or "~12.3k" when some of it is an estimate.
 export const tokensWords = (sum) => `${sum?.estimated ? '~' : ''}${fmtTokens(sum?.tokens ?? 0)}`;
 
-// tokensTitle(sum) → "12,000 in · 3,400 out · 14 requests (1 failed · 2
-// estimated: their provider reported no usage)".
+// tokensTitle(sum) → "12,000 in, 3,400 out, 14 requests (1 failed, 2
+// estimated: their provider reported no usage)": a tooltip.
 export function tokensTitle(sum) {
   const n = (v) => Number(v ?? 0).toLocaleString('en-US');
   const marks = requestMarks(sum);
-  return `${n(sum?.inputTokens)} in · ${n(sum?.outputTokens)} out · ${plural(sum?.requests ?? 0, 'request')}${marks
+  return `${n(sum?.inputTokens)} in, ${n(sum?.outputTokens)} out, ${plural(sum?.requests ?? 0, 'request')}${marks
     ? ` (${marks}${sum.estimated ? ': their provider reported no usage' : ''})` : ''}`;
 }
 
@@ -659,9 +660,9 @@ export const isLLMAlert = (a) => a?.kind === 'llm-setup' || a?.kind === 'llm-quo
 // effortPresets) — '' forgets the admin's description.
 export const REASONING_PRESETS = Object.freeze([
   { id: '', label: 'not described here (the upstream\'s or xbin\'s, if any)' },
-  { id: 'openai', label: 'OpenAI-style levels (low · medium · high)' },
+  { id: 'openai', label: 'OpenAI-style levels (low, medium, high)' },
   { id: 'toggle', label: 'on / off' },
-  { id: 'deepseek', label: 'DeepSeek-style low · high · max' },
+  { id: 'deepseek', label: 'DeepSeek-style levels (low, high, max)' },
   { id: 'none', label: 'no reasoning' },
 ]);
 
@@ -671,17 +672,17 @@ export const effortWord = (w) => EFFORT_WORDS[w] ?? String(w ?? '');
 
 const EFFORT_FROM = { upstream: 'from the upstream', xbin: 'from xbin', admin: 'from the admin', host: 'set by your host' };
 
-// effortLine(e) → "Reasoning: Low · High · Max (default High; can be off) ·
-// from the upstream": a model's effort record (GET /v1/models effort) as
-// /xbin/llm and bx llm say it.
+// effortLine(e) → "Reasoning: Low, High, Max (default High; can be off;
+// from the upstream)": a model's effort record (GET /v1/models effort) as
+// /xbin/llm says it, one sentence (where it comes from in its parentheses).
 export function effortLine(e) {
   const from = EFFORT_FROM[e?.source] ?? (e?.source ? `from ${e.source}` : '');
-  const tail = e?.replay === 'never' ? ' · its reasoning is not sent back' : '';
-  if (e && !Array.isArray(e.supported_levels) && e.reasons === true) return `Reasoning: yes, its levels not described — no control is offered${from ? ` · ${from}` : ''}${tail}`;
+  const tail = e?.replay === 'never' ? '; its reasoning is not sent back' : '';
+  if (e && !Array.isArray(e.supported_levels) && e.reasons === true) return `Reasoning: yes, its levels not described — no control is offered${from ? ` (${from})` : ''}${tail}`;
   if (!e || !Array.isArray(e.supported_levels)) return `Reasoning: not described — no control is offered${tail}`;
-  if (!e.supported_levels.length) return `Reasoning: none (an effort sent is dropped)${from ? ` · ${from}` : ''}${tail}`;
-  const notes = [e.default_level ? `default ${effortWord(e.default_level)}` : '', e.can_disable === true ? 'can be off' : e.can_disable === false ? 'always thinks' : ''].filter(Boolean);
-  return `Reasoning: ${e.supported_levels.map(effortWord).join(' · ')}${notes.length ? ` (${notes.join('; ')})` : ''}${from ? ` · ${from}` : ''}${tail}`;
+  if (!e.supported_levels.length) return `Reasoning: none (an effort sent is dropped${from ? `; ${from}` : ''})${tail}`;
+  const notes = [e.default_level ? `default ${effortWord(e.default_level)}` : '', e.can_disable === true ? 'can be off' : e.can_disable === false ? 'always thinks' : '', from].filter(Boolean);
+  return `Reasoning: ${e.supported_levels.map(effortWord).join(', ')}${notes.length ? ` (${notes.join('; ')})` : ''}${tail}`;
 }
 
 // presetOf(e) → the preset an admin's entry is ('' when it is none of them,
@@ -704,12 +705,12 @@ export function upstreamModels(list, name) {
 }
 
 // suggestLine(s) → "Reasoning: not described — xbin knows the maker's
-// levels: Low · High · Max (default High)"; '' when s holds no levels.
+// levels: Low, High, Max (default High)"; '' when s holds no levels.
 export function suggestLine(s) {
   const ls = (Array.isArray(s?.supported_levels) ? s.supported_levels : []).filter((w) => EFFORT_LEVELS.includes(w));
   if (!ls.length) return '';
   const def = EFFORT_LEVELS.includes(s.default_level) ? ` (default ${effortWord(s.default_level)})` : '';
-  return `Reasoning: not described — xbin knows the maker's levels: ${ls.map(effortWord).join(' · ')}${def}`;
+  return `Reasoning: not described — xbin knows the maker's levels: ${ls.map(effortWord).join(', ')}${def}`;
 }
 
 // suggestRecord(s) → the admin's entry "Use these" stores: the maker's

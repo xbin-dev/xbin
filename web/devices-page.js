@@ -16,12 +16,14 @@
  * replaced). Everything is read and written with the person's own session;
  * xbind judges every act.
  */
-import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
+import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import { factsCssText } from '/vendor/bx-facts.js';
 import '/vendor/bx-icons.js';
 import '/vendor/bx-pair.js';
 import { limitInfo, ago, platformName } from '/vendor/pair-kit.js';
 
 const pageCss = css`
+  ${unsafeCSS(factsCssText)}
   :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   main { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; box-sizing: border-box; }
@@ -161,8 +163,8 @@ export class BxDevicesPage extends LitElement {
       <bx-icon class="ico" name="phone" size="20"></bx-icon>
       <span class="who">
         <div class="name" title=${d.name}>${d.name}</div>
-        <div class="sub">${platformName(d.platform) || 'device'}${d.tunnel ? html` · <span data-tunnel>iroh tunnel</span>` : ''} · added ${ago(d.created)} ·
-          ${d.lastUsed ? `last sign-in ${ago(d.lastUsed)}${d.lastIP ? ` from ${d.lastIP}` : ''}` : 'not signed in yet'}</div>
+        <div class="sub"><span class="bx-facts wrap"><span>${platformName(d.platform) || 'device'}</span>${d.tunnel ? html`<span data-tunnel>iroh tunnel</span>` : nothing}<span>added ${ago(d.created)}</span>
+          <span>${d.lastUsed ? `last sign-in ${ago(d.lastUsed)}${d.lastIP ? ` from ${d.lastIP}` : ''}` : 'not signed in yet'}</span></span></div>
       </span>
       <span class="acts">${this._confirm === d.id ? html`
         <button class="rm" @click=${() => this._remove(d)}>remove</button>
