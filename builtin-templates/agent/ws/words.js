@@ -14,7 +14,7 @@ import { idleCompacted, idleSpan } from '../model/idle.js';
  *   typeWhilePaused  the composer takes no message while the agent is paused (Q10)
  *   sessionCap       no cap on sessions; archived ones fold under Older (Q17)
  *   offlineAfterMs   how long a dropped connection is "reconnecting" before the page says it can't reach the workspace
- *   narrow           below this width (px) the scope chip shortens to "14 connected · 6 not"
+ *   narrow           below this width (px) the scope chip shortens to "14 connected" and "6 not"
  *   tick             how often running times move (ms) — a running time is the only progress shown (no animation)
  */
 export const CHOICES = Object.freeze({ starterSends: false, typeWhilePaused: false, sessionCap: 0, offlineAfterMs: 3000, narrow: 420, tight: 560, tick: 1000 });
@@ -375,7 +375,8 @@ const VIA = { app: 'in the app', device: 'on a device', page: 'on the brief' };
 
 /**
  * requestCard(r, now, tileName): what a request's card says — {head, what,
- * glyph, tone, waits, settled, line, result, button, kind}, from the
+ * glyph, tone, waits, settled, parts (the facts of its line, each its own
+ * element), line (the same in words), result, button, kind}, from the
  * request's fields (API.md §Workspace mode, "In fields"): while it waits,
  * what, for which tile, when it expires (`expiresMs`), and Review… (the
  * chrome opens it; the page never draws an Allow); settled, who decided
@@ -393,7 +394,10 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
   const what = r.title || (kind === 'template' ? 'Create a tile' : `${KIND_WORD[kind] || 'a request'}${tile ? ' ' + tile : ''}`);
   const call = r.method && r.path ? `${r.method} ${r.path}` : '';
   const out = { kind, tile, what, call, local, ref: r.ref || '', waits: false, settled: true, button: '', glyph: 'shield', tone: '', head: '', line: '', result: '', parts: [] };
-  const when = (ms) => [ms ? clock(ms) : '', VIA[r.via] || ''].filter(Boolean).join(' · ');
+  // when it was decided and where: facts of the settled line, each its own element (`parts`; `line` the same in words, for
+  // a view that draws text)
+  const when = (ms) => [ms ? clock(ms) : '', VIA[r.via] || ''].filter(Boolean);
+  const said = (parts) => ({ parts, line: parts.join(', ') });
   switch (r.state) {
     case 'pending': {
       const left = r.expiresMs ? r.expiresMs - now : 0;
@@ -411,10 +415,10 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
     case 'approved': case 'running': case 'applying':
       return { ...out, head: grantWords(r, tile), glyph: 'clock', line: 'running now…' };
     case 'used':
-      return { ...out, head: grantWords(r, tile), glyph: 'check', tone: 'ok', line: [when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean).join(' · '), result: r.result || '' };
+      return { ...out, head: grantWords(r, tile), glyph: 'check', tone: 'ok', ...said([...when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean)), result: r.result || '' };
     case 'failed':
-      return { ...out, head: `${grantWords(r, tile)} — it failed`, glyph: 'error', tone: 'bad', line: [when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean).join(' · '), result: r.result || '' };
-    case 'denied': return { ...out, head: r.by === 'agent' ? 'Withdrawn by the agent' : 'Denied by you', glyph: 'xmark', line: when(r.decidedMs) };
+      return { ...out, head: `${grantWords(r, tile)} — it failed`, glyph: 'error', tone: 'bad', ...said([...when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean)), result: r.result || '' };
+    case 'denied': return { ...out, head: r.by === 'agent' ? 'Withdrawn by the agent' : 'Denied by you', glyph: 'xmark', ...said(when(r.decidedMs)) };
     case 'expired': return { ...out, head: 'Expired — not approved within 24 hours.', glyph: 'clock', button: 'Ask again' };
     // (D265; withdrawn because its person wrote instead of deciding it: D335)
     case 'withdrawn': return { ...out, head: r.by === 'person' ? W.insteadWithdrawn : r.replacedBy ? 'Replaced by the agent with a newer request' : 'Withdrawn by the agent', glyph: 'xmark' };
@@ -426,7 +430,7 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
   const lines = planLines(r);
   const open = lines.some((l) => l.open);
   const dismissed = open && r.dismissedMs ? { dismissed: W.dismissed, dismissedAt: clock(r.dismissedMs) } : null;
-  return { ...out, head: r.result || (r.state ? `Decided — ${r.state}` : 'Decided'), line: when(r.decidedMs), lines,
+  return { ...out, head: r.result || (r.state ? `Decided — ${r.state}` : 'Decided'), ...said(when(r.decidedMs)), lines,
     ...(lines.length && r.ref ? { button: W.open } : {}),
     ...(open && !dismissed ? { settled: false, tone: 'bad', glyph: 'error', dismiss: true, todo: 'A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.' } : {}),
     ...(dismissed || {}) };
@@ -635,17 +639,21 @@ export function blankAt(text) {
 
 // ---- sessions -------------------------------------------------------------------------------
 
-/** sessionRow(s, now): the switcher's line for a session — {name, scope, status: {glyph, word, tone}}. */
+/**
+ * sessionRow(s, now): the switcher's line for a session — {name, scope,
+ * status: {glyph, word, tone}}; scope its facts, each its own element:
+ * ["14 tiles", "3 orgs", "big"].
+ */
 export function sessionRow(s, now = Date.now()) {
   const c = (s.connection && s.connection.counts) || {};
-  const scope = [c.tiles != null ? `${c.tiles} tiles` : '', c.orgs != null ? `${c.orgs} orgs` : '', short(s.model)].filter(Boolean).join(' · ');
+  const scope = [c.tiles != null ? `${c.tiles} tiles` : '', c.orgs != null ? `${c.orgs} orgs` : '', short(s.model)].filter(Boolean);
   let status;
   // held (GET /ws/sessions → held): nothing runs in it until it moves — its banner says why and the ways forward
   if (s.held) status = { glyph: 'lock', word: `held: can’t go on on ${short(s.held.model || s.model)}`, tone: 'bad' };
   else if (s.status === 'waiting_input' || s.requests > 0) status = { glyph: 'bell', word: 'waiting for you', tone: 'warn' };
-  else if (['running', 'awaiting', 'sleeping'].includes(s.status)) status = { glyph: 'clock', word: `working${s.agents ? ` · ${s.agents} tile agent${s.agents === 1 ? '' : 's'}` : ''}`, tone: '' };
+  else if (['running', 'awaiting', 'sleeping'].includes(s.status)) status = { glyph: 'clock', word: `working${s.agents ? ` with ${s.agents} tile agent${s.agents === 1 ? '' : 's'}` : ''}`, tone: '' };
   else if (s.agents) status = { glyph: 'clock', word: `${s.agents} tile agent${s.agents === 1 ? '' : 's'} working`, tone: '' };
-  else status = { glyph: '', word: `idle${s.activityMs ? ' · ' + day(s.activityMs) : ''}`, tone: '' };
+  else status = { glyph: '', word: `idle${s.activityMs ? ' since ' + day(s.activityMs) : ''}`, tone: '' };
   return { name: s.name || (s.main ? 'Main' : 'New session'), scope, status, main: !!s.main, archived: !!s.archivedAt };
 }
 
@@ -653,15 +661,16 @@ export function sessionRow(s, now = Date.now()) {
 
 /**
  * chipWords(counts, model, narrow): the chip's segments — connected ("14
- * tiles · 3 orgs"), not connected ("6 not connected", absent at zero), the
- * model — xbin's own sentence where it gave one, shortened when narrow
- * ("14 connected · 6 not"); and the screen reader's one sentence.
+ * tiles in 3 orgs"), not connected ("6 not connected", absent at zero), the
+ * model ("big", "big (private)") — xbin's own sentence where it gave one,
+ * shortened when narrow ("14 connected", "6 not"); net, the web and MCP
+ * tools (netWords' parts); and the screen reader's one sentence.
  */
 export function chipWords(counts, model, narrow = false, priv = false, reach = null) {
   const c = counts || {};
   const t = c.tiles || 0, o = c.orgs || 0, n = c.notConnected || 0;
-  const m = short(model) + (priv ? ' · private' : '');
-  const conn = narrow ? `${t} connected` : `${t} tile${t === 1 ? '' : 's'} · ${o} org${o === 1 ? '' : 's'}`;
+  const m = short(model) + (priv && model ? ' (private)' : priv ? 'private' : '');
+  const conn = narrow ? `${t} connected` : `${t} tile${t === 1 ? '' : 's'} in ${o} org${o === 1 ? '' : 's'}`;
   const not = n ? (narrow ? `${n} not` : `${n} not connected`) : '';
   const nw = netWords(reach);
   const label = `Scope: ${t} tile${t === 1 ? '' : 's'} in ${o} org${o === 1 ? '' : 's'} connected${n ? `, ${n} not connected` : ''}. Model ${m || 'not set'}.${nw.said ? ` ${nw.said}` : ''}`;
@@ -671,15 +680,16 @@ export function chipWords(counts, model, narrow = false, priv = false, reach = n
 /**
  * netWords(reach): the web and MCP tools in the connection line (the
  * session's `reach`, xbind's: {web, mcp: {state: on | asks | off, why}}) —
- * {seg: "web · MCP" | "web" | "MCP" | "MCP · 2 outside" | '', said: the sentence a screen
- * reader and the title say}. Off says nothing in the line: the empty state
- * and "What can it do?" say why.
+ * {seg: its parts, each its own element — ["web", "MCP"], ["web"],
+ * ["MCP (2 outside)"], [] —, said: the sentence a screen reader and the
+ * title say}. Off says nothing in the line: the empty state and "What can
+ * it do?" say why.
  */
 export function netWords(reach) {
   const on = (x) => !!x && (x.state === 'on' || x.state === 'asks');
   const web = on(reach && reach.web), mcp = on(reach && reach.mcp);
   const out = mcp ? Number(reach.mcp.listed) || 0 : 0; // the outside servers it may use (D240)
-  const seg = [web ? 'web' : '', mcp ? `MCP${out ? ` · ${out} outside` : ''}` : ''].filter(Boolean).join(' · ');
+  const seg = [web ? 'web' : '', mcp ? `MCP${out ? ` (${out} outside)` : ''}` : ''].filter(Boolean);
   const said = [web ? (reach.web.state === 'asks' ? 'Reads web pages you approve.' : 'Reads the web.') : '',
     mcp ? `Uses MCP tools you approve${out ? `, ${out === 1 ? 'one server' : `${out} servers`} of them outside this workspace` : ''}.` : ''].filter(Boolean).join(' ');
   return { seg, said };
