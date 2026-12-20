@@ -949,9 +949,14 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   the window doesn't know the person's level). A non-admin sees the shared
   backends and their own sandboxes; others' are counted, not described.
   **What an admin can do**: End a process (TERM), then Kill it (KILL; Shift
-  with End asks Kill at once), and Restart or Stop a backend — each asked
-  in a row under the one it is for, saying what it will do, never a modal;
-  a refusal shows xbind's words in that row. The range and the unit picked
+  with End asks Kill at once), and Restart or Stop a backend (a person's
+  partition of it: Stop only) — each asked in a row under the one it is
+  for, saying what it will do, never a modal; a refusal shows xbind's words
+  in that row, and where xbind offers the sandbox's own stop instead (a
+  sandbox without a cgroup of its own, a VM) the row asks that ("End shell
+  instead? The terminal's session ends, and every process in it."). A
+  sandbox's first process offers no End: ending it is the sandbox's stop.
+  The range and the unit picked
   are kept in the window pref (`runtime: {range, unit}`, beside `ide`). It
   refreshes only while it is on screen and the page is visible. The routes
   are [protocol/runtime.md](/docs/protocol/runtime.md)'s.
