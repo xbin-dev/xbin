@@ -7,6 +7,7 @@
 //   node native/tools/delegation-words.mjs --start-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/start-words.json
 //   node native/tools/delegation-words.mjs --end-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/end-words.json
 //   node native/tools/delegation-words.mjs --danger-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/danger-words.json
+//   node native/tools/delegation-words.mjs --audit-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/audit-words.json
 //
 // (the second: web/agent-start-words.js — the start the person picks, a
 // follow-up, a message, a Try again, the rows — for StartWords, D253; the
@@ -14,7 +15,9 @@
 // agent's page's plan card and Dismiss, ws/words.js — EndWords, PageWords,
 // D325 — in a file of its own: the first is at the repository's 1 MiB cap;
 // the fourth: a plan's lines that disable or delete a tile, D353 — the
-// review's rule and words, web/agent-danger-words.js, DelegationDangerWords)
+// review's rule and words, web/agent-danger-words.js, DelegationDangerWords;
+// the fifth: the person's log, `did` over the audit rows — moved out of the
+// first when a row for D383's announce took it past the cap)
 //
 // hack/delegation-words.test.mjs fails while the checked-in file differs.
 // Times are said in UTC here and in the Swift test.
@@ -276,6 +279,8 @@ export const audit = [
   { ts: t('09:55:30'), method: 'DELETE', path: '/api/xbin/delegate/requests/rq_2', class: 'act', status: 200, under: 'replaced' },
   { ts: t('09:55:20'), method: 'DELETE', path: '/api/xbin/delegate/changesets/cs_2', class: 'act', status: 200, under: 'replaced' },
   { ts: t('09:55:00'), method: 'POST', path: '/api/xbin/delegate/changesets', class: 'act', status: 200 },
+  // what a turn filed, announced at its end (D383): record-keeping, never a "Changed POST …"
+  { ts: t('09:54:30'), method: 'POST', path: '/api/xbin/delegate/announce', class: 'act', status: 200 },
   { ts: t('09:54:00'), method: 'POST', path: '/api/xbin/delegate/sessions', class: 'act', status: 200 },
   { ts: t('09:53:00'), method: 'PATCH', path: '/api/xbin/delegate/sessions/h1', class: 'act', status: 200 },
   { ts: t('09:52:00'), method: 'DELETE', path: '/api/xbin/delegate/sessions/h1', class: 'act', status: 204 },
@@ -573,7 +578,9 @@ function sessionVector(r) {
   return { ...rows, runs: rows.signin?.offer ? offerWords(rows.signin).runs : '', trustWhose: r.preview?.session?.signInTrust ? trustWords(r.preview.session.signInTrust, '', '', true).whose : '' };
 }
 
-const out = { now: new Date(NOW).toISOString(), requests: [], changesets: [], approvals: [], audit: [], states: [], small: {}, plans: [] };
+const out = { now: new Date(NOW).toISOString(), requests: [], changesets: [], approvals: [], states: [], small: {}, plans: [] };
+// (in a file of its own, audit-words.json: `--audit-words`)
+export const auditWords = { now: new Date(NOW).toISOString(), audit: [] };
 // (in a file of their own, start-words.json: `--start-words`)
 export const startWords = { now: new Date(NOW).toISOString() };
 const out2 = startWords;
@@ -838,7 +845,7 @@ for (const c of changesets) {
     items: c.items.map((it) => ({ tag: W.kindTag(it.kind), tickable: W.tickable(it), warnings: (it.warnings || []).map(W.warning), ...(it.notes ? { notes: it.notes.map(W.warning) } : {}), result: W.resultOf(it) })) });
 }
 for (const a of approvals) { const r = W.standingRow(a, NOW); out.approvals.push({ json: a, tile: r.tile, text: r.text, wider: r.wider, until: r.until }); }
-for (const row of audit) { const d = W.did(row); out.audit.push({ json: row, text: d.text, strong: d.strong, detail: d.detail, icon: d.icon, group: d.group }); }
+for (const row of audit) { const d = W.did(row); auditWords.audit.push({ json: row, text: d.text, strong: d.strong, detail: d.detail, icon: d.icon, group: d.group }); }
 for (const s of states) {
   const x = { state: s.state, llm: s.llm, me: { admin: s.admin } };
   const dock = W.dockState(x);
@@ -1137,7 +1144,7 @@ export function demoSwift() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const which = process.argv.includes('--start-words') ? startWords : process.argv.includes('--end-words') ? endWords : process.argv.includes('--danger-words') ? dangerWords : out;
+  const which = process.argv.includes('--start-words') ? startWords : process.argv.includes('--end-words') ? endWords : process.argv.includes('--danger-words') ? dangerWords : process.argv.includes('--audit-words') ? auditWords : out;
   process.stdout.write(process.argv.includes('--demo-swift') ? demoSwift() : `${JSON.stringify(which, null, 1)}\n`);
 }
 export default out;

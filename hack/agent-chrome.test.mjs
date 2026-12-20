@@ -372,6 +372,10 @@ test('the web and MCP tools: a page is read once, a tool once or always; the log
   assert.equal(W.did({ class: 'web', path: 'https://status.example.com/x?…', bytes: 2048, status: 200, method: 'POST', ts: '2026-11-16T10:00:00Z' }).strong, 'status.example.com');
   assert.equal(W.did({ class: 'web', path: 'http://10.0.0.1/', refused: '10.0.0.1 isn’t a public address', method: 'POST' }).group, 'refused');
   assert.equal(W.did({ class: 'mcp', tile: 'apps/dice', under: 'preference', method: 'POST' }).text, 'Ran a tool of ');
+  // what a turn filed, announced at its end (D383): the agent's own record-keeping, listed under Everything — never a change
+  const ann = W.did({ ts: '2026-12-20T10:00:00Z', method: 'POST', path: '/api/xbin/delegate/announce', class: 'act', status: 200 });
+  assert.deepEqual([ann.text, ann.strong, ann.detail, ann.group], ["Announced what it asked at its turn's end", '', '', 'read']);
+  assert.equal(W.did({ method: 'POST', path: '/api/xbin/delegate/announce', class: 'act', refused: 'only the agent session that filed it' }).group, 'refused', 'a refused one is still said as refused');
   // Preferences: off by policy says why and can't be turned on; the read-only one waits for MCP
   const off = W.netPrefs({ web: false, mcp: false, net: { web: { policy: 'off', why: 'Reading the web is off for this workspace — an admin can change it' }, mcp: { policy: 'off' } } });
   assert.deepEqual(off.map((x) => [x.id, x.on, x.allowed]), [['web', false, false], ['mcp', false, false], ['mcpReadOnly', false, false]]);

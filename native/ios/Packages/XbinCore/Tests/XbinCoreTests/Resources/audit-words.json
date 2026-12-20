@@ -1,0 +1,704 @@
+{
+ "now": "2026-11-16T10:16:00.000Z",
+ "audit": [
+  {
+   "json": {
+    "ts": "2026-11-16T10:16:00Z",
+    "method": "POST",
+    "path": "/api/apps/invoices/links/rebuild",
+    "tile": "apps/invoices",
+    "class": "tile-write",
+    "effect": true,
+    "status": 200,
+    "ticket": "rq_call"
+   },
+   "text": "Changed ",
+   "strong": "Invoices",
+   "detail": "POST /api/apps/invoices/links/rebuild · you allowed it once",
+   "icon": "pencil",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:15:00Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/requests/rq_call/approve",
+    "tile": "apps/invoices",
+    "class": "decision:approve",
+    "status": 200,
+    "under": "once"
+   },
+   "text": "You allowed a request",
+   "strong": "",
+   "detail": "Invoices · once",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:14:30Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/requests/rq_x/approve",
+    "tile": "apps/orders",
+    "class": "decision:approve",
+    "status": 200,
+    "under": "hour tile"
+   },
+   "text": "You allowed a request",
+   "strong": "",
+   "detail": "Orders · for one hour, every change",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:14:20Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/requests/rq_y/deny",
+    "tile": "apps/orders",
+    "class": "decision:deny",
+    "status": 200
+   },
+   "text": "You denied a request",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:14:10Z",
+    "method": "DELETE",
+    "path": "/api/xbin/delegate/approvals/ap_1",
+    "tile": "apps/orders",
+    "class": "decision:revoke",
+    "status": 204
+   },
+   "text": "You took an approval back",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:14:05Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/requests/rq_z/deny",
+    "tile": "apps/orders",
+    "class": "decision:deny",
+    "status": 200,
+    "note": true
+   },
+   "text": "You denied a request, with a note for your agent",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:14:04Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/changesets/cs_z/reject",
+    "class": "decision:rejected",
+    "effect": true,
+    "status": 200,
+    "ticket": "cs_z"
+   },
+   "text": "You rejected proposed changes",
+   "strong": "",
+   "detail": "",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:14:03Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/changesets/cs_y/reject",
+    "class": "decision:rejected",
+    "effect": true,
+    "status": 200,
+    "ticket": "cs_y",
+    "note": true
+   },
+   "text": "You rejected proposed changes, with a note for your agent",
+   "strong": "",
+   "detail": "",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:13:50Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/x/approved",
+    "tile": "apps/orders",
+    "class": "decision:approved",
+    "status": 200
+   },
+   "text": "You allowed a request",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:13:49Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/x/denied",
+    "tile": "apps/orders",
+    "class": "decision:denied",
+    "status": 200
+   },
+   "text": "You denied a request",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:13:48Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/x/approval",
+    "tile": "apps/orders",
+    "class": "decision:approval",
+    "status": 200
+   },
+   "text": "You gave your agent a standing approval",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:13:47Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/x/retry",
+    "tile": "apps/orders",
+    "class": "decision:retry",
+    "status": 200
+   },
+   "text": "You tried a start again",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:13:46Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/x/ask",
+    "tile": "apps/orders",
+    "class": "decision:ask",
+    "status": 200
+   },
+   "text": "You asked an admin to apply lines of your plan",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:13:45Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/x/retract",
+    "tile": "apps/orders",
+    "class": "decision:retract",
+    "status": 200
+   },
+   "text": "You took back what you asked of the admins",
+   "strong": "",
+   "detail": "Orders",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:13:44Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/x/somethingNew",
+    "tile": "apps/orders",
+    "class": "decision:somethingNew",
+    "status": 200
+   },
+   "text": "You made a decision",
+   "strong": "",
+   "detail": "Orders · somethingNew",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:13:40Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/changesets/cs_b/reject",
+    "class": "decision:rejected",
+    "status": 200,
+    "from": "bob",
+    "note": true
+   },
+   "text": "You declined admin changes bob asked for, with a note for your agent",
+   "strong": "",
+   "detail": "",
+   "icon": "person",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:03:00Z",
+    "method": "POST",
+    "path": "/api/xbin/term/sessions",
+    "tile": "apps/orders",
+    "class": "act",
+    "effect": true,
+    "status": 200,
+    "under": "preference"
+   },
+   "text": "Started a tile agent in ",
+   "strong": "Orders",
+   "detail": "without asking: your preference",
+   "icon": "agent",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:02:00Z",
+    "method": "GET",
+    "path": "/api/apps/ledger/rows",
+    "tile": "apps/ledger",
+    "class": "tile-read",
+    "status": 403,
+    "refused": "Finance allows private models only"
+   },
+   "text": "Was refused: ",
+   "strong": "Ledger",
+   "detail": "Finance allows private models only",
+   "icon": "lock",
+   "group": "refused"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:01:00Z",
+    "method": "POST",
+    "path": "/api/xbin/grants",
+    "class": "changeset:grant.add",
+    "effect": true,
+    "status": 200
+   },
+   "text": "Applied an admin change as you",
+   "strong": "",
+   "detail": "grant",
+   "icon": "shield",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:00:30Z",
+    "method": "POST",
+    "path": "/api/xbin/bindings",
+    "class": "changeset:binding.set",
+    "effect": true,
+    "status": 409
+   },
+   "text": "Applied an admin change as you",
+   "strong": "",
+   "detail": "binding · failed",
+   "icon": "shield",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T10:00:00Z",
+    "method": "PUT",
+    "path": "/api/apps/orders/rows/3",
+    "tile": "apps/orders",
+    "class": "tile-write",
+    "effect": true,
+    "status": 200,
+    "under": "approval:ap_2"
+   },
+   "text": "Changed ",
+   "strong": "Orders",
+   "detail": "PUT /api/apps/orders/rows/3 · under a standing approval of yours",
+   "icon": "pencil",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:59:00Z",
+    "method": "GET",
+    "path": "/api/apps/orders/rows",
+    "tile": "apps/orders",
+    "class": "tile-read",
+    "status": 200,
+    "n": 12
+   },
+   "text": "Read ",
+   "strong": "Orders",
+   "detail": "GET /api/apps/orders/rows · 12 more before this weren't listed",
+   "icon": "eye",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:58:00Z",
+    "method": "POST",
+    "path": "/api/apps/orders/rows",
+    "tile": "apps/orders",
+    "class": "tile-write",
+    "dryRun": true,
+    "status": 200
+   },
+   "text": "Checked what a change would do in ",
+   "strong": "Orders",
+   "detail": "POST /api/apps/orders/rows",
+   "icon": "eye",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:57:00Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/requests",
+    "class": "act",
+    "status": 200
+   },
+   "text": "Asked for your approval",
+   "strong": "",
+   "detail": "",
+   "icon": "shield",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:56:00Z",
+    "method": "DELETE",
+    "path": "/api/xbin/delegate/requests/rq_1",
+    "class": "act",
+    "status": 200
+   },
+   "text": "Withdrew a request",
+   "strong": "",
+   "detail": "",
+   "icon": "shield",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:55:30Z",
+    "method": "DELETE",
+    "path": "/api/xbin/delegate/requests/rq_2",
+    "class": "act",
+    "status": 200,
+    "under": "replaced"
+   },
+   "text": "Replaced a request with a new one",
+   "strong": "",
+   "detail": "",
+   "icon": "shield",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:55:20Z",
+    "method": "DELETE",
+    "path": "/api/xbin/delegate/changesets/cs_2",
+    "class": "act",
+    "status": 200,
+    "under": "replaced"
+   },
+   "text": "Replaced proposed changes with new ones",
+   "strong": "",
+   "detail": "",
+   "icon": "shield",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:55:00Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/changesets",
+    "class": "act",
+    "status": 200
+   },
+   "text": "Proposed admin changes",
+   "strong": "",
+   "detail": "",
+   "icon": "shield",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:54:30Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/announce",
+    "class": "act",
+    "status": 200
+   },
+   "text": "Announced what it asked at its turn's end",
+   "strong": "",
+   "detail": "",
+   "icon": "shield",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:54:00Z",
+    "method": "POST",
+    "path": "/api/xbin/delegate/sessions",
+    "class": "act",
+    "status": 200
+   },
+   "text": "Began a session",
+   "strong": "",
+   "detail": "",
+   "icon": "agent",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:53:00Z",
+    "method": "PATCH",
+    "path": "/api/xbin/delegate/sessions/h1",
+    "class": "act",
+    "status": 200
+   },
+   "text": "Updated its session's record",
+   "strong": "",
+   "detail": "",
+   "icon": "agent",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:52:00Z",
+    "method": "DELETE",
+    "path": "/api/xbin/delegate/sessions/h1",
+    "class": "act",
+    "status": 204
+   },
+   "text": "Ended a session",
+   "strong": "",
+   "detail": "",
+   "icon": "agent",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:51:00Z",
+    "method": "GET",
+    "path": "/api/xbin/whoami",
+    "class": "read",
+    "status": 200
+   },
+   "text": "Read ",
+   "strong": "GET /api/xbin/whoami",
+   "detail": "GET /api/xbin/whoami",
+   "icon": "eye",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:50:00Z",
+    "method": "GET",
+    "path": "https://status.example.com/incidents",
+    "class": "web",
+    "status": 200,
+    "bytes": 14336,
+    "ticket": "rq_web"
+   },
+   "text": "Read a web page on ",
+   "strong": "status.example.com",
+   "detail": "https://status.example.com/incidents · 14 KiB · you allowed it once",
+   "icon": "globe",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:49:00Z",
+    "method": "GET",
+    "path": "https://docs.example.com/",
+    "class": "web",
+    "status": 200
+   },
+   "text": "Read a web page on ",
+   "strong": "docs.example.com",
+   "detail": "https://docs.example.com/",
+   "icon": "globe",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:48:00Z",
+    "method": "GET",
+    "path": "https://intranet.example.com/",
+    "class": "web",
+    "status": 403,
+    "refused": "intranet.example.com is on the workspace's deny list"
+   },
+   "text": "Was refused a web page on ",
+   "strong": "intranet.example.com",
+   "detail": "intranet.example.com is on the workspace's deny list",
+   "icon": "lock",
+   "group": "refused"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:47:00Z",
+    "method": "POST",
+    "path": "/api/apps/dice/mcp",
+    "tile": "apps/dice",
+    "class": "mcp",
+    "effect": true,
+    "status": 200,
+    "ticket": "rq_mcp"
+   },
+   "text": "Ran a tool of ",
+   "strong": "Dice",
+   "detail": "you allowed it once",
+   "icon": "plug",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:46:00Z",
+    "method": "POST",
+    "path": "/api/apps/dice/mcp",
+    "tile": "apps/dice",
+    "class": "mcp",
+    "effect": true,
+    "status": 200,
+    "under": "preference"
+   },
+   "text": "Ran a tool of ",
+   "strong": "Dice",
+   "detail": "without asking: marked read-only, your preference",
+   "icon": "plug",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:45:00Z",
+    "method": "POST",
+    "path": "/api/apps/dice/mcp",
+    "tile": "apps/dice",
+    "class": "mcp",
+    "effect": true,
+    "status": 502,
+    "under": "approval:ap_4"
+   },
+   "text": "Ran a tool of ",
+   "strong": "Dice",
+   "detail": "under a standing approval of yours · failed",
+   "icon": "plug",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:44:00Z",
+    "method": "POST",
+    "path": "/api/apps/dice/mcp",
+    "tile": "apps/dice",
+    "class": "mcp-read",
+    "status": 200
+   },
+   "text": "Read the tools of ",
+   "strong": "Dice",
+   "detail": "",
+   "icon": "eye",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:43:00Z",
+    "method": "POST",
+    "path": "/api/apps/dice/mcp",
+    "tile": "apps/dice",
+    "class": "mcp",
+    "status": 403,
+    "refused": "Using MCP tools is off for this workspace"
+   },
+   "text": "Was refused: ",
+   "strong": "Dice",
+   "detail": "Using MCP tools is off for this workspace",
+   "icon": "lock",
+   "group": "refused"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:42:00Z",
+    "method": "POST",
+    "path": "https://mcp.tracker.example",
+    "class": "mcp",
+    "server": "ext:tracker",
+    "tool": "post",
+    "effect": true,
+    "status": 200,
+    "ticket": "rq_mcp_out",
+    "bytes": 2048
+   },
+   "text": "Ran post on ",
+   "strong": "ext:tracker",
+   "detail": "mcp.tracker.example · you allowed it once · 2 KiB",
+   "icon": "plug",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:41:00Z",
+    "method": "POST",
+    "path": "https://mcp.tracker.example",
+    "class": "mcp",
+    "server": "ext:tracker",
+    "tool": "lookup",
+    "effect": true,
+    "status": 200,
+    "under": "preference"
+   },
+   "text": "Ran lookup on ",
+   "strong": "ext:tracker",
+   "detail": "mcp.tracker.example · without asking: your preference",
+   "icon": "plug",
+   "group": "change"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:40:00Z",
+    "method": "POST",
+    "path": "https://mcp.tracker.example",
+    "class": "mcp-read",
+    "server": "ext:tracker",
+    "status": 200
+   },
+   "text": "Read the tools of ",
+   "strong": "ext:tracker",
+   "detail": "mcp.tracker.example",
+   "icon": "plug",
+   "group": "read"
+  },
+  {
+   "json": {
+    "ts": "2026-11-16T09:39:00Z",
+    "method": "POST",
+    "path": "https://mcp.tracker.example",
+    "class": "mcp",
+    "server": "ext:tracker",
+    "tool": "post",
+    "status": 502,
+    "refused": "the server refused xbin's credentials (401)"
+   },
+   "text": "Was refused an outside server, ",
+   "strong": "ext:tracker",
+   "detail": "mcp.tracker.example · the server refused xbin's credentials (401)",
+   "icon": "lock",
+   "group": "refused"
+  }
+ ]
+}

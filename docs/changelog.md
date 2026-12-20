@@ -39,8 +39,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   their agent. The agent template marks what its turns file and announces
   it at every turn's end, and the Go SDK has `xbin.AtTurnEnd(ctx)` and
   `xbin.Announce`; a filing without the mark, and every backend before
-  this, is pushed at filing as before (protocol/delegation.md §To be
-  announced, D383) (after v0.3.101).
+  this, is pushed at filing as before. The person's log lists the call
+  under Everything as "Announced what it asked at its turn's end", in the
+  shell and the app (protocol/delegation.md §To be announced, D383)
+  (after v0.3.101).
 - vault: sealing the vault ends every encrypted resource's decrypted view,
   one still in use too. A view something had open as the seal came — a
   file a backup or a blob download was reading — refused the seal's

@@ -1037,6 +1037,8 @@ public enum DelegationWords {
     private static func asking(_ row: AuditRow) -> String {
         let prefix = "/api/xbin/delegate/"
         guard row.path.hasPrefix(prefix), !row.dryRun, !row.method.isEmpty, row.method != "GET" else { return "" }
+        // what a turn filed, announced at its end (D383): the notifications it held go; nothing is decided or changed
+        if row.path == prefix + "announce", row.method == "POST" { return "Announced what it asked at its turn's end" }
         let tail = row.path.dropFirst(prefix.count)
         let what = tail.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
         guard ["requests", "changesets", "sessions"].contains(what) else { return "" }

@@ -206,7 +206,8 @@ import Testing
             let row = DelegationWords.standingRow(a, now: now)
             #expect(row.tile == s(c, "tile") && row.text == s(c, "text") && row.wider == c["wider"]?.boolValue && row.until == s(c, "until"), "\(a.id)")
         }
-        for c in try #require(v["audit"]?.arrayValue) {
+        let log: JSONValue = try Resources.json("audit-words.json") // (the log's rows, in a file of their own)
+        for c in try #require(log["audit"]?.arrayValue) {
             let d = DelegationWords.did(AuditRow(json: c["json"] ?? .null))
             #expect(d.text == s(c, "text"), "\(s(c["json"], "path"))")
             #expect(d.strong == s(c, "strong"), "\(s(c["json"], "path"))")

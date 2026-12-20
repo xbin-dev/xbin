@@ -36,6 +36,13 @@ test('the danger words vectors are what agent-danger-words.js says now (D353)', 
     'run: node native/tools/delegation-words.mjs --danger-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/danger-words.json');
 });
 
+test("the log's vectors are what agent-chrome-words.js says of each audit row now", async () => {
+  const { auditWords } = await import('../native/tools/delegation-words.mjs');
+  const file = new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/audit-words.json', import.meta.url);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), JSON.parse(JSON.stringify(auditWords)),
+    'run: node native/tools/delegation-words.mjs --audit-words > native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/audit-words.json');
+});
+
 test('the screen words vectors are what the web says of screen lines now (D362)', async () => {
   const { screenWords } = await import('../native/tools/screen-words.mjs');
   const file = new URL('../native/ios/Packages/XbinCore/Tests/XbinCoreTests/Resources/screen-words.json', import.meta.url);

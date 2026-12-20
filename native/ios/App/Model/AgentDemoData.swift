@@ -600,6 +600,13 @@ enum AgentDemoData {
    "status": 200
   },
   {
+   "ts": "2026-11-16T09:54:30Z",
+   "method": "POST",
+   "path": "/api/xbin/delegate/announce",
+   "class": "act",
+   "status": 200
+  },
+  {
    "ts": "2026-11-16T09:54:00Z",
    "method": "POST",
    "path": "/api/xbin/delegate/sessions",

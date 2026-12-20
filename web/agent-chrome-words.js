@@ -678,8 +678,10 @@ const grantWords = (u) => { const [g, sc] = String(u || '').split(' '); return G
 const underWords = (row) => { const u = String(row.under || '');
   return u === 'preference' ? 'without asking: your preference' : u.startsWith('approval:') ? 'under a standing approval of yours' : u ? `under “always, ${u === 'tile' ? 'every change' : 'this action'}”` : row.ticket ? 'you allowed it once' : ''; };
 // the agent's own asking and record-keeping at xbind — a request filed or withdrawn, a change set proposed, its session's
-// handle opened, kept and closed: nothing of the person's was changed ('' for a row that is none of these)
+// handle opened, kept and closed, what a turn filed announced at its end (D383: the notifications it held go; it
+// decides and changes nothing): nothing of the person's was changed ('' for a row that is none of these)
 function asking(row) {
+  if (row.path === '/api/xbin/delegate/announce' && row.method === 'POST' && !row.dryRun) return "Announced what it asked at its turn's end";
   const m = /^\/api\/xbin\/delegate\/(requests|changesets|sessions)(\/.*)?$/.exec(row.path || '');
   if (!m || row.dryRun || !row.method || row.method === 'GET') return '';
   const [, what, rest] = m;
