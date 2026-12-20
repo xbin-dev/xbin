@@ -98,26 +98,26 @@ import Testing
                              vmStatus: nil, vmPref: true, now: Self.now)
         #expect(l.heading == "Start a session in apps/crm")
         #expect(l.boxes.map(\.title) == ["Bash", "Claude Code", "Codex"])
-        #expect(l.boxes.map(\.subtitle) == ["a shell in the sandbox", "coding agent", "coding agent"], "no VM here: the pref doesn't count")
+        #expect(l.boxes.map(\.facts) == [["a shell in the sandbox"], ["coding agent"], ["coding agent"]], "no VM here: the pref doesn't count")
         #expect(l.boxes.map(\.id) == ["shell", "agent:claude", "agent:codex"])
         #expect(!l.loadingAgents && l.vm == nil)
         #expect(l.recent.map(\.title) == ["fix the chart", "why is it slow", "codex session"])
-        #expect(l.recent.map(\.subtitle) == ["Claude Code · 3 turns · 3m ago", "gemini · 1 turn · 1d ago", "Codex · 0 turns · now"])
+        #expect(l.recent.map(\.facts) == [["Claude Code", "3 turns", "3m ago"], ["gemini", "1 turn", "1d ago"], ["Codex", "0 turns", "now"]])
         #expect(l.recent.map(\.resumable) == [true, false, false])
     }
 
     @Test func theVMSwitchAndTheTarget() {
         let vm = TermVMStatus(available: true, emulated: true, memMiB: 2048, vcpus: 2)
         let on = TileLauncher(tile: "apps/crm", providers: [], history: [], vmStatus: vm, vmPref: true,
-                              target: "· target: dev", now: Self.now)
+                              target: "target: dev", now: Self.now)
         #expect(on.loadingAgents)
-        #expect(on.boxes.map(\.subtitle) == ["a shell in a VM sandbox · target: dev"])
+        #expect(on.boxes.map(\.facts) == [["a shell in a VM sandbox", "target: dev"]])
         #expect(on.vm == TileLauncher.VMSwitch(on: true, title: "VM sandbox: on",
-                                                subtitle: "root in its own kernel · 2048 MiB, 2 vCPU · emulated — several times slower"))
+                                                facts: ["root in its own kernel", "2048 MiB, 2 vCPU", "emulated — several times slower"]))
         let off = TileLauncher(tile: "apps/crm", providers: [("fake", "Fake agent")], history: [],
                                vmStatus: TermVMStatus(available: true), vmPref: false, now: Self.now)
-        #expect(off.vm?.title == "VM sandbox: off" && off.vm?.subtitle == "root in its own kernel")
-        #expect(off.boxes[1].subtitle == "coding agent")
+        #expect(off.vm?.title == "VM sandbox: off" && off.vm?.facts == ["root in its own kernel"])
+        #expect(off.boxes[1].facts == ["coding agent"])
         #expect(TileLauncher.wantVM(pref: true, status: TermVMStatus(available: false)) == false)
         #expect(TileLauncher.vmPrefKey("apps/crm/sub") == "termvm:apps:crm:sub")
         #expect(TileLauncher.ago("nonsense", now: Self.now) == "")

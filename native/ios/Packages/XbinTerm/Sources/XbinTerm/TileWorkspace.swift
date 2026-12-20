@@ -181,7 +181,9 @@ public struct TileLauncher: Equatable, Sendable {
         /// The provider's id (agents).
         public var provider: String
         public var title: String
-        public var subtitle: String
+        /// Its line's facts, an element each (frame-launcher.js `subFacts`):
+        /// what it is, then what a new session calls.
+        public var facts: [String]
         public var id: String { kind == .shell ? "shell" : "agent:" + provider }
     }
 
@@ -210,7 +212,8 @@ public struct TileLauncher: Equatable, Sendable {
         public var id: String
         public var provider: String
         public var title: String
-        public var subtitle: String
+        /// Its line's facts, an element each: the agent, its turns, when.
+        public var facts: [String]
         public var resumable: Bool
         /// A sub-agent's (D345), listed right after the session that started it.
         public var sub: Bool = false
@@ -220,7 +223,8 @@ public struct TileLauncher: Equatable, Sendable {
     public struct VMSwitch: Equatable, Sendable {
         public var on: Bool
         public var title: String
-        public var subtitle: String
+        /// Its line's facts, an element each: the kernel, the size, emulated.
+        public var facts: [String]
     }
 
     public var heading: String
@@ -233,27 +237,27 @@ public struct TileLauncher: Equatable, Sendable {
     /// reason (`?all=1`, D229, D342): said, never offered.
     public var notOffered: [String]
 
-    /// `target`: what a new session calls, appended to each box's line
-    /// (deploy-state.js `launcher().subtitle`, "· target: dev"; "" when
+    /// `target`: what a new session calls, the last fact of each box's
+    /// line (deploy-state.js `launcher().subtitle`, "target: dev"; "" when
     /// the tile has no deployments).
     public init(tile: String, providers: [(id: String, name: String)], history: [Past], vmStatus: TermVMStatus?,
                 vmPref: Bool, target: String = "", notOffered: [String] = [], names: [String: String] = [:], now: Date = Date()) {
         self.notOffered = notOffered
         let vm = Self.wantVM(pref: vmPref, status: vmStatus)
-        let tail = target.isEmpty ? "" : " " + target
+        let tail = target.isEmpty ? [] : [target]
         heading = "Start a session in \(tile)"
         var boxes = [Box(kind: .shell, provider: "", title: "Bash",
-                         subtitle: (vm ? "a shell in a VM sandbox" : "a shell in the sandbox") + tail)]
+                         facts: [vm ? "a shell in a VM sandbox" : "a shell in the sandbox"] + tail)]
         for p in providers {
             boxes.append(Box(kind: .agent, provider: p.id, title: p.name,
-                             subtitle: (vm ? "coding agent, in a VM" : "coding agent") + tail))
+                             facts: [vm ? "coding agent, in a VM" : "coding agent"] + tail))
         }
         self.boxes = boxes
         loadingAgents = providers.isEmpty
         if let st = vmStatus, st.available {
-            let size = st.memMiB > 0 ? " · \(st.memMiB) MiB, \(st.vcpus) vCPU" : ""
             self.vm = VMSwitch(on: vm, title: "VM sandbox: \(vm ? "on" : "off")",
-                               subtitle: "root in its own kernel\(size)\(st.emulated ? " · emulated — several times slower" : "")")
+                               facts: ["root in its own kernel", st.memMiB > 0 ? "\(st.memMiB) MiB, \(st.vcpus) vCPU" : "",
+                                       st.emulated ? "emulated — several times slower" : ""].filter { !$0.isEmpty })
         } else {
             self.vm = nil
         }
@@ -263,7 +267,7 @@ public struct TileLauncher: Equatable, Sendable {
             let title = !r.name.isEmpty ? r.name : !r.preview.isEmpty ? r.preview : "\(r.provider) session"
             let when = Self.ago(r.ended, now: now)
             return Recent(id: r.id, provider: r.provider, title: title,
-                          subtitle: "\(name(r.provider)) · \(r.turns) turn\(r.turns == 1 ? "" : "s")\(when.isEmpty ? "" : " · " + when)",
+                          facts: [name(r.provider), "\(r.turns) turn\(r.turns == 1 ? "" : "s")", when].filter { !$0.isEmpty },
                           resumable: r.loadable, sub: !r.parent.isEmpty && history.contains { $0.id == r.parent })
         }
     }

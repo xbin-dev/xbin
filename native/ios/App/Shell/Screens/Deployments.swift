@@ -409,7 +409,9 @@ struct DeploymentsToolView: View {
             Text("Deployments")
         } footer: {
             if let l = model.launcherInfo, sessions.devAPITarget == nil {
-                Text(verbatim: "New sessions \(l.subtitle.replacingOccurrences(of: "· target: ", with: "call "))")
+                // the launcher's "target: dev (main is protected)" as a sentence: "New sessions call dev (main is protected)"
+                Text(verbatim: l.subtitle.hasPrefix("target: ") ? "New sessions call \(l.subtitle.dropFirst("target: ".count))"
+                    : "New sessions: \(l.subtitle)")
             }
         }
     }

@@ -81,11 +81,12 @@ import Testing
         #expect(by["kept"]?.homeIsFresh == true)
         #expect(by["copy"]?.home == "fresh" && by["copy"]?.homeIsFresh == true)
         #expect(by["old"]?.home == "" && by["odd"]?.home == "" && by["bad"]?.home == "")
-        // the second line: the status, and the fresh home where it is one — never for the person's own home
-        #expect(by["own"]?.statusLine == by["own"]?.statusText)
-        #expect(by["fresh"]?.statusLine == "idle · home: fresh here")
-        #expect(by["kept"]?.statusLine == "working · home: fresh here")
-        #expect(by["old"]?.statusLine == by["old"]?.statusText)
+        // the second line: the status, and the fresh home where it is one — never for the person's own home;
+        // an element each, or a sentence where only plain text fits
+        #expect(by["own"]?.statusFacts == ["running"] && by["own"]?.statusLine == by["own"]?.statusText)
+        #expect(by["fresh"]?.statusFacts == ["idle", "home: fresh here"] && by["fresh"]?.statusLine == "idle, home: fresh here")
+        #expect(by["kept"]?.statusFacts == ["working", "home: fresh here"] && by["kept"]?.statusLine == "working, home: fresh here")
+        #expect(by["old"]?.statusFacts == [by["old"]!.statusText] && by["old"]?.statusLine == by["old"]?.statusText)
 
         // the words, as every client says them
         #expect(SessionHomeWords.own == "home: yours")

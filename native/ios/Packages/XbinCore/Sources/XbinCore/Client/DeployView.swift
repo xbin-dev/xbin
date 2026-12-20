@@ -207,45 +207,51 @@ public enum DeployView {
     }
 
     /// The chip (deploy-state.js `chip`): nil in the zero state; its
-    /// `text` (the full bar's), `title`, the sentence, and `icon`: "pin"
-    /// while saves don't reach the target, "live" while they do.
+    /// `text` (the full bar's, as plain text: "Live reload paused (3)",
+    /// ", deploy failed" after it when `failed`), `title`, the sentence,
+    /// `icon`: "pin" while saves don't reach the target, "live" while they
+    /// do, and `parts`: the text without the failure as its facts, an
+    /// element each where it is drawn (the state, then the count or the
+    /// branch).
     public struct Chip: Equatable, Sendable {
         public var text: String
         public var title: String
         public var failed: Bool
         public var icon: String = Glyph.pinned
+        public var parts: [String] = []
     }
 
     public static func chip(_ s: DeploymentsState, now: Date = Date()) -> Chip? {
         let f = facts(s)
         if f.zero { return nil }
         let P = f.primary
-        var base: String, title: String, icon = Glyph.pinned
+        var parts: [String], title: String, icon = Glyph.pinned
         if f.reader, s.liveReload != P {
             let pin = cp(s, P)
-            base = "\(P) pinned to \(pin)"
+            parts = ["\(P) pinned to \(pin)"]
             title = "\(P) is pinned to \(pin): saves in the work tree don't reach it."
         } else if f.paused, f.cause == "branch", f.branch.off {
             let wtb = f.branch.workTreeBranch ?? ""
-            base = "Live reload paused · \(wtb.isEmpty ? "no branch" : "branch \(wtb)")"
+            parts = ["Live reload paused", wtb.isEmpty ? "no branch" : "branch \(wtb)"]
             title = pausedSentence(s, f, header: false, now: now)
         } else if f.paused {
             let count = f.cause == "protect" ? nil : f.changed
-            base = (count ?? 0) > 0 ? "Live reload paused · \(count!)" : "Live reload paused"
+            parts = (count ?? 0) > 0 ? ["Live reload paused", "\(count!)"] : ["Live reload paused"]
             title = pausedSentence(s, f, header: false, now: now)
         } else if f.attached == P {
             icon = Glyph.attached
-            base = "Live reload: \(P)"
+            parts = ["Live reload: \(P)"]
             title = "Live reload: \(P) — every save reaches everyone using \(s.tile)."
         } else {
             let A = f.attached
             icon = Glyph.attached
-            base = "Live reload: \(A)"
+            parts = ["Live reload: \(A)"]
             title = "Live reload: \(A) — saves reach \(s.tile)+\(A). The primary, \(P), is pinned to \(cp(s, P)).\(Branch.offSentence(f.branch, A))"
         }
         let failed = !f.failed.isEmpty
-        return Chip(text: failed ? "\(base) · deploy failed" : base, title: failed ? "\(title) \(failedSentence(s, f))" : title, failed: failed,
-                    icon: icon)
+        let base = parts.count > 1 ? "\(parts[0]) (\(parts[1]))" : parts[0]
+        return Chip(text: failed ? "\(base), deploy failed" : base, title: failed ? "\(title) \(failedSentence(s, f))" : title, failed: failed,
+                    icon: icon, parts: parts)
     }
 
     // MARK: Actions (the chip's menu, the panel's header)
@@ -313,7 +319,7 @@ public enum DeployView {
         var out: [Action] = []
         if f.paused {
             let rc = reloadNowControl(s, f)
-            out.append(Action(id: "reloadNow", op: "reloadNow", label: (f.changed ?? 0) > 0 ? "\(labelReloadNow) · \(f.changed!)" : labelReloadNow,
+            out.append(Action(id: "reloadNow", op: "reloadNow", label: (f.changed ?? 0) > 0 ? "\(labelReloadNow) (\(f.changed!))" : labelReloadNow,
                               enabled: rc.enabled, why: rc.why, title: reloadNowTip(f)))
             let rs = control(s, "resume")
             let sub = resumeCandidates(s, f).map { y -> Action in
@@ -379,7 +385,8 @@ public enum DeployView {
     /// state and for readers.
     public struct Launcher: Equatable, Sendable {
         public var banner: Banner?
-        /// Ends each session box's line: what a new session calls.
+        /// The last fact of each session box's line, an element of its
+        /// own: what a new session calls ("target: main").
         public var subtitle: String
         /// Saves and new sessions go to different places.
         public var note: String?
@@ -412,9 +419,9 @@ public enum DeployView {
             banner = b
         }
         let def = defaultTarget(s)
-        let subtitle = def == "primary" ? "· target: \(P)"
-            : def == "off" ? "· tile API off (\(P) is protected and live reload is paused)"
-            : "· target: \(def) (\(P) is protected)"
+        let subtitle = def == "primary" ? "target: \(P)"
+            : def == "off" ? "tile API off (\(P) is protected and live reload is paused)"
+            : "target: \(def) (\(P) is protected)"
         let calls = def == "primary" ? P : def
         let note = !f.attached.isEmpty && def != "off" && calls != f.attached
             ? "Saves reach \(f.attached); new sessions call \(calls). Switch in the tile API select after starting." : nil
@@ -487,7 +494,9 @@ public enum DeployView {
     static func statusText(_ d: DeploymentInfo?) -> String {
         guard let st = d?.status else { return "" }
         let moving = st.deploying ? "deploying\(st.deployingCheckpoint.isEmpty ? "" : " \(st.deployingCheckpoint)")…" : st.queued > 0 ? "queued" : ""
-        return [st.state == "crash-looping" ? "failed" : st.state, moving].filter { !$0.isEmpty }.joined(separator: " · ")
+        let state = st.state == "crash-looping" ? "failed" : st.state
+        // the state's word first: "failed (deploying…)"
+        return !state.isEmpty && !moving.isEmpty ? "\(state) (\(moving))" : state.isEmpty ? moving : state
     }
 
     /// The deployments, primary first; `target`: the session's target
@@ -532,12 +541,16 @@ public enum DeployView {
         var how = ""
         if let e, !e.how.isEmpty { how = codeMoves.contains(e.how) ? howPhrase(e) : (howWords[e.how] ?? e.how) }
         let at = [e?.finishedAt, e?.at, e?.requestedAt].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        if d.primary { lines.append(("primary", "primary — everything from outside reaches it\(s.protectedPrimary ? " · protected" : "")")) }
+        if d.primary {
+            lines.append(("primary", s.protectedPrimary ? "primary, protected — everything from outside reaches it" : "primary — everything from outside reaches it"))
+        }
         var code = pointer(d)
         if !how.isEmpty {
-            code += " · \(how)"
+            // "c:3f2a1c9 (promoted from dev by ana, 2h ago)"
+            code += " (\(how)"
             if let by = e?.by, !by.isEmpty { code += " by \(who(by))" }
             if !at.isEmpty { code += ", \(ago(at, now: now))" }
+            code += ")"
         }
         lines.append(("code", code))
         lines.append(("status", statusText(d) + (d.status.error.isEmpty ? "" : " — \(d.status.error)")))
@@ -579,12 +592,12 @@ public enum DeployView {
             found = found || running
             let how = (howWords[e.how] ?? e.how) + (e.how == "promote" && !e.from.isEmpty ? " (from \(e.from))" : "")
             let result = e.result == "failed" ? "failed\(e.error.isEmpty ? "" : " — \(e.error)")"
-                : e.result == "running" ? "running\(e.phase.isEmpty ? "" : " · \(e.phase)")" : e.result
+                : e.result == "running" ? "running\(e.phase.isEmpty ? "" : " (\(e.phase))")" : e.result
             let when = ago(e.finishedAt.isEmpty ? e.requestedAt : e.finishedAt, now: now)
             let tree = e.followsWorkTree || e.checkpoint.isEmpty
             return LogRow(id: e.id, checkpoint: e.checkpoint, code: tree ? "work tree" : e.checkpoint,
                           codeIcon: tree ? Glyph.attached : Glyph.pinned,
-                          how: how, result: result, who: "\(who(e.by))\(e.agent ? " (agent)" : "") · \(when)",
+                          how: how, result: result, who: "\(who(e.by))\(e.agent ? " (agent)" : ""), \(when)",
                           feed: e.feed.isEmpty || e.feed == "work-tree" ? "work tree" : e.feed, branch: e.branch,
                           state: running ? "running" : "", rollback: back ? control(s, "rollback", name) : nil,
                           rollbackLabel: back ? "Roll back to \(e.checkpoint)" : "", failed: e.result == "failed")

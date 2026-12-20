@@ -88,11 +88,16 @@ public struct TermDirectoryEntry: Equatable, Sendable, Identifiable {
     /// The session's home is the tile's fresh home (``SessionHomeWords``).
     public var homeIsFresh: Bool { home == "fresh" }
 
-    /// The row's second line: the status and, on a tile's fresh home,
-    /// that — a session with the person's own home says nothing more.
-    public var statusLine: String {
-        homeIsFresh ? "\(statusText) · \(SessionHomeWords.freshShort)" : statusText
+    /// The row's second line as its facts, an element each: the status
+    /// and, on a tile's fresh home, that — a session with the person's own
+    /// home says nothing more.
+    public var statusFacts: [String] {
+        homeIsFresh ? [statusText, SessionHomeWords.freshShort] : [statusText]
     }
+
+    /// The same line where only plain text fits (a menu's row), as a
+    /// sentence: "idle, home: fresh here".
+    public var statusLine: String { statusFacts.filter { !$0.isEmpty }.joined(separator: ", ") }
 
     /// Started by the person's workspace agent.
     public var startedByAgent: Bool { kind == .agent && origin == "agent" }

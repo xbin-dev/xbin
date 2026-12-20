@@ -134,7 +134,7 @@ extension DeployView {
         public static func overviewLine(_ s: DeploymentsState, _ name: String) -> String? {
             guard let d = s.deployment(name), !d.primary, name != "main", speaks(s) else { return nil }
             if d.branch.isEmpty { return "none — the work tree feeds it on any branch" }
-            return d.branch + (d.branchOverride.isEmpty ? "" : " · takes \(d.branchOverride) this time")
+            return d.branch + (d.branchOverride.isEmpty ? "" : " (takes \(d.branchOverride) this time)")
         }
 
         /// The Branch row's actions: Set branch… (or Branch: x…) and Clear branch.

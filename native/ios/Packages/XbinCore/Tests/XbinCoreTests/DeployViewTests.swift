@@ -147,16 +147,17 @@ import Testing
     @Test func pausedWithChanges() {
         let s = Self.paused()
         let c = DeployView.chip(s, now: Self.now)
-        #expect(c?.text == "Live reload paused · 3" && c?.icon == "pin")
+        #expect(c?.text == "Live reload paused (3)" && c?.icon == "pin")
+        #expect(c?.parts == ["Live reload paused", "3"], "the state and the count, an element each where it is drawn")
         #expect(c?.title == "Live reload paused by ana 12m ago — 3 files changed since c:3f2a1c9, which main runs. Reload now ships them to main once.")
         #expect(DeployView.header(s, now: Self.now) == "Live reload paused by ana 12m ago — 3 files changed since c:3f2a1c9, the checkpoint main runs.")
         let a = DeployView.actions(s)
-        #expect(a.map(\.label) == ["Reload now · 3", "Resume live reload on"])
+        #expect(a.map(\.label) == ["Reload now (3)", "Resume live reload on"])
         #expect(a[0].title == "Ship the work tree to main once (3 files); main stays pinned.")
         #expect(a[1].items.map(\.label) == ["main"] && a[1].items[0].title == "main follows the work tree again; the 3 changed files ship now.")
         let l = DeployView.launcher(s)
         #expect(l?.banner == DeployView.Banner(text: "Live reload is paused: 3 files changed since c:3f2a1c9, the checkpoint main runs.", tone: "paused", reloadNow: true))
-        #expect(l?.subtitle == "· target: main" && l?.note == nil)
+        #expect(l?.subtitle == "target: main" && l?.note == nil)
         // Nothing changed: Reload now says why it can't.
         var none = s
         none.workTree = .init(changed: 0, since: "c:3f2a1c9")
@@ -179,6 +180,33 @@ import Testing
         #expect(DeployView.rows(s, target: "dev").map(\.target) == [false, true])
         #expect(DeployView.devAPITitle(s, "dev").hasPrefix("Dev API: this tab's API calls and bx commands reach apps/crm+dev (XBIN_DEPLOYMENT=dev)."))
         #expect(DeployView.sessionTarget(api: true, deployment: "") == "primary" && DeployView.sessionTarget(api: false, deployment: "dev") == "off")
+    }
+
+    /// No dot between facts (deploy-state.test.mjs, deploy-panel.test.mjs):
+    /// a failed deploy follows the chip's text as a phrase, the overview's
+    /// code and status read as sentences, the log's result and who too.
+    @Test func theFactsReadWithoutADot() {
+        let failed = Self.paused(workTree: .init(changed: 0, since: "c:3f2a1c9"),
+                                 deployments: [DeploymentInfo(name: "main", primary: true, checkpoint: "c:3f2a1c9", status: .init(state: "static", serving: "c:3f2a1c9"),
+                                                              url: "/c/\(Self.T)/", lastDeploy: DeployEntry(id: "3", how: "reload-now", by: "user:ana", at: Self.at(2), result: "failed"),
+                                                              can: Self.depCan())])
+        let c = DeployView.chip(failed, now: Self.now)
+        #expect(c?.failed == true && c?.text == "Live reload paused, deploy failed" && c?.parts == ["Live reload paused"])
+        var s = Self.onDev()
+        let promoted = DeployEntry(deployment: "main", how: "promote", by: "user:ana", finishedAt: Self.at(120), result: "ok", from: "dev")
+        let main = DeployView.overview(s, "main", entry: promoted, now: Self.now)
+        #expect(main.prefix(2).map { [$0.0, $0.1] } == [["primary", "primary — everything from outside reaches it"],
+                                                         ["code", "c:3f2a1c9 (promoted from dev by ana, 2h ago)"]])
+        s.protectedPrimary = true
+        #expect(DeployView.overview(s, "main", now: Self.now).first?.1 == "primary, protected — everything from outside reaches it")
+        s.deployments[1].status = .init(state: "crash-looping", deploying: true, deployingCheckpoint: "c:1")
+        #expect(DeployView.overview(s, "dev", now: Self.now).first { $0.0 == "status" }?.1 == "failed (deploying c:1…)")
+        #expect(DeployView.rows(s).map(\.status) == ["static", "failed (deploying c:1…)"])
+        s.deployments[1].status = .init(state: "", queued: 1)
+        #expect(DeployView.rows(s)[1].status == "queued")
+        let running = DeployView.logRows(s, "dev", [DeployEntry(id: "4", deployment: "dev", how: "deploy", by: "user:bo", agent: true,
+                                                                requestedAt: Self.at(1), result: "running", phase: "building")], now: Self.now)
+        #expect(running[0].result == "running (building)" && running[0].who == "bo (agent), 1m ago")
     }
 
     @Test func confirmationsFromTheDryRun() {
@@ -243,7 +271,8 @@ import Testing
 
     @Test func aBranchSwitchOnTheHeaderAndTheOffers() {
         let s = Self.switched("hotfix")
-        #expect(DeployView.chip(s)?.text == "Live reload paused · branch hotfix")
+        #expect(DeployView.chip(s)?.text == "Live reload paused (branch hotfix)")
+        #expect(DeployView.chip(s)?.parts == ["Live reload paused", "branch hotfix"])
         #expect(DeployView.chip(s)?.title == "Live reload paused — the work tree is on hotfix, and dev requires feature: dev keeps running c:5e5e5e5.")
         let o = DeployView.offers(s)
         #expect(o.map(\.label) == ["Keep dev on hotfix this time", "Add a deployment for hotfix…"])
@@ -253,7 +282,7 @@ import Testing
         #expect(DeployView.launcher(s)?.banner?.text == "Live reload is paused: the work tree is on hotfix, and dev requires feature.")
         #expect(DeployView.offers(Self.switched("release")).map { [$0.label, $0.op, $0.deployment] } == [["Resume live reload on qa (release)", "resume", "qa"]])
         let back = Self.switched("feature")
-        #expect(DeployView.chip(back)?.text == "Live reload paused · 2")
+        #expect(DeployView.chip(back)?.text == "Live reload paused (2)")
         #expect(DeployView.chip(back)?.title == "Live reload paused when the work tree left feature; it is on feature again — resume live reload on dev to follow saves.")
         #expect(DeployView.offers(back).map { [$0.label, $0.op, $0.deployment] } == [["Resume live reload on dev", "resume", "dev"]])
         let a = Self.attached("release")
@@ -272,7 +301,7 @@ import Testing
     @Test func theBranchRowItsActionsAndTheLog() {
         var s = Self.attached("feature")
         s.deployments = [Self.mainPinned(), Self.devLive(branch: "feature", branchOverride: "hotfix", can: Self.depCan(["remove": Self.yes, "branch": Self.yes]))]
-        #expect(DeployView.overview(s, "dev").first { $0.0 == "branch" }?.1 == "feature · takes hotfix this time")
+        #expect(DeployView.overview(s, "dev").first { $0.0 == "branch" }?.1 == "feature (takes hotfix this time)")
         #expect(DeployView.overview(s, "main").contains { $0.0 == "branch" } == false)
         var none = Self.attached("x")
         none.deployments = [Self.mainPinned(), Self.devLive()]
@@ -282,7 +311,7 @@ import Testing
         #expect(DeployView.rows(s).first { $0.name == "dev" }?.branch == "feature")
         let log = DeployView.logRows(s, "dev", [DeployEntry(id: "3", how: "attach", by: "user:ana", requestedAt: Self.at(3), result: "ok",
                                                            checkpoint: "c:5e5e5e5", followsWorkTree: true, branch: "feature")], now: Self.now)
-        #expect(log[0].branch == "feature" && log[0].state == "running" && log[0].rollback == nil && log[0].who == "ana · 3m ago")
+        #expect(log[0].branch == "feature" && log[0].state == "running" && log[0].rollback == nil && log[0].who == "ana, 3m ago")
         #expect(Branch.dialog(s, "dev").value == "feature")
         // The deploy log: the running entry, Roll back on the older ones.
         let p = Self.onDev(deployments: [Self.mainPinned(), Self.pinned("dev", "c:2222222")])
@@ -293,7 +322,7 @@ import Testing
         ], now: Self.now)
         #expect(rows.map(\.state) == ["running", "", ""])
         #expect(rows.map(\.rollbackLabel) == ["", "Roll back to c:1111111", ""])
-        #expect(rows[1].rollback?.enabled == true && rows[1].who == "bo (agent) · 1h ago" && rows[1].how == "deploy")
+        #expect(rows[1].rollback?.enabled == true && rows[1].who == "bo (agent), 1h ago" && rows[1].how == "deploy")
         #expect(rows[2].result == "failed — build failed" && rows[2].failed)
     }
 

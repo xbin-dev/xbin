@@ -684,7 +684,7 @@ private struct SessionLauncherView: View {
                     Toggle(isOn: Binding(get: { vm.on }, set: { model.setVM($0) })) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: vm.title).font(.subheadline.weight(.semibold))
-                            Text(verbatim: vm.subtitle).font(.caption).foregroundStyle(.secondary)
+                            FactsRow(vm.facts).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     .padding(12)
@@ -703,8 +703,7 @@ private struct SessionLauncherView: View {
                                 Text(verbatim: box.title)
                                     .font(box.kind == .shell ? XbinFont.mono(.headline, bold: true) : .headline)
                                     .foregroundStyle(XbinColor.text).lineLimit(1)
-                                Text(verbatim: box.subtitle).font(.caption).foregroundStyle(XbinColor.muted)
-                                    .lineLimit(2).multilineTextAlignment(.leading)
+                                FactsRow(box.facts).font(.caption).foregroundStyle(XbinColor.muted)
                             }
                             .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
                             .padding(12)
@@ -743,7 +742,7 @@ private struct SessionLauncherView: View {
                     section("Running here") {
                         ForEach(model.running) { e in
                             Button { model.reopen(e) } label: {
-                                row(title: e.title, subtitle: e.statusLine, symbol: XbinGlyphs.symbol(e.kind == .shell ? "terminal" : "agent"))
+                                row(title: e.title, facts: e.statusFacts, symbol: XbinGlyphs.symbol(e.kind == .shell ? "terminal" : "agent"))
                             }
                             .buttonStyle(.plain)
                         }
@@ -755,7 +754,7 @@ private struct SessionLauncherView: View {
                             HStack(spacing: 10) {
                                 // a sub-agent's past session under the one that started it (D345)
                                 if r.sub { Text(verbatim: "↳").foregroundStyle(XbinColor.muted).accessibilityHidden(true) }
-                                row(title: r.title, subtitle: r.subtitle, symbol: "clock.arrow.circlepath")
+                                row(title: r.title, facts: r.facts, symbol: "clock.arrow.circlepath")
                                 if r.resumable {
                                     Button("Resume") { Task { await model.startAgent(provider: r.provider, resume: r.id) } }
                                         .buttonStyle(.bordered).tint(XbinColor.accent).controlSize(.small)
@@ -793,12 +792,13 @@ private struct SessionLauncherView: View {
         }
     }
 
-    private func row(title: String, subtitle: String, symbol: String) -> some View {
+    /// A row: its title, and its facts under it, an element each.
+    private func row(title: String, facts: [String], symbol: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 20)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: title).font(.subheadline).lineLimit(1)
-                Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                FactsRow(facts).font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
