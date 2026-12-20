@@ -149,6 +149,7 @@ type Registry struct {
 	ring    []Failure // newest first
 	counts  map[Stage]int
 	now     func() time.Time
+	onAdd   func() // told after each Add (SetOnAdd)
 }
 
 // New returns an empty registry.
@@ -169,7 +170,11 @@ func (r *Registry) Add(e Entry) (remove func()) {
 	p := &e
 	r.mu.Lock()
 	r.entries[e.ID] = p
+	onAdd := r.onAdd
 	r.mu.Unlock()
+	if onAdd != nil {
+		onAdd()
+	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -180,6 +185,18 @@ func (r *Registry) Add(e Entry) (remove func()) {
 			r.mu.Unlock()
 		})
 	}
+}
+
+// SetOnAdd installs f, told after every Add, outside the registry's lock:
+// something started (the tile history's slow tick wakes on it, D384). It
+// must not block.
+func (r *Registry) SetOnAdd(f func()) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.onAdd = f
+	r.mu.Unlock()
 }
 
 // Set updates a live entry in place (a pid learnt after the add).

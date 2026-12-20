@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 )
 
 const (
@@ -152,7 +153,7 @@ func (r *Runner) aoStart(c *registry.Component, dep string) {
 	r.ao.mu.Unlock()
 	sem <- struct{}{}
 	defer func() { <-sem }()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseAlwaysOn), 10*time.Minute)
 	defer cancel()
 	var err error
 	if dep == r.primary(c.Path) {

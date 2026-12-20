@@ -34,6 +34,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/httpgz"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/runner"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -157,6 +158,8 @@ type Proxy struct {
 	// response over anything the backend sent; nil: nothing was built. nil
 	// hook: never.
 	BuildFirst func(ctx context.Context, p auth.Principal, tile, dep string) http.Header
+
+	Hist *tilehist.Store // counts each call sent on to a backend (meter.go, D385); nil: none
 
 	trMu       sync.Mutex
 	transports map[generation]*http.Transport // backend generation → pooled transport
@@ -320,6 +323,7 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
+	start := time.Now() // meter.go: the call's duration, a backend's start included (D385)
 	// Route's answer, and never another (09-fabric §4.1): the primary for a
 	// bare URL from anyone but the tile itself, the caller's own on a
 	// self-call, the named one on a qualified URL; and, on a partitioned
@@ -332,7 +336,7 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	tr, hold, err := px.ensureTarget(ctx, comp, target, d)
 	if err != nil {
 		maps.Copy(w.Header(), built)
-		ensureFailed(w, r, d, err)
+		px.meter(comp.Path, p, start, r.ContentLength, forwarded{status: ensureFailed(w, r, d, err)})
 		return
 	}
 	onResponse := hold.onResponse
@@ -357,14 +361,14 @@ func (px *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A request the generation's retirement cut off goes to the generation
 	// the same instance has now — the same deployment, and on a partitioned
 	// tile the same partition, never another (rerouting, ensureTarget).
-	px.forward(w, r, tr, endpoint, answering, onResponse)
+	px.meter(comp.Path, p, start, r.ContentLength, px.forward(w, r, tr, endpoint, answering, onResponse))
 }
 
 // ensureFailed answers call r whose instance under decision d has no
 // generation for it: the first ensure's error, or the ensure a rerouted
 // request asked again (rerouting) — answered alike, so a request a swap cut
-// off answers as one sent just after the swap would.
-func ensureFailed(w http.ResponseWriter, r *http.Request, d Decision, err error) {
+// off answers as one sent just after the swap would. It returns the status.
+func ensureFailed(w http.ResponseWriter, r *http.Request, d Decision, err error) int {
 	var be *runner.BuildError
 	code, partErr := ensureStatus(d, err)
 	switch {
@@ -375,12 +379,13 @@ func ensureFailed(w http.ResponseWriter, r *http.Request, d Decision, err error)
 		jsonErr(w, code, "backend build failed", be.Output)
 	case errors.Is(err, util.ErrNoDeployment):
 		jsonErr(w, http.StatusNotFound, err.Error(), "") // removed since Route answered
-		return
+		return http.StatusNotFound
 	default:
 		code = http.StatusBadGateway
 		jsonErr(w, code, err.Error(), "")
 	}
 	logAnswered(r, code, err)
+	return code
 }
 
 // logAnswered puts a call xbind answered for its backend with a 5xx of its
@@ -401,8 +406,9 @@ func logAnswered(r *http.Request, code int, err error) {
 // primary: the response then carries X-XBin-Deployment, set over any value
 // the backend set (NP-11-12). A primary's responses pass as they always
 // have. onResponse, when set, sees the backend's response before it is
-// copied back (a user partition's hold, partitionroute.go).
-func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, endpoint, answering string, onResponse func(*http.Response)) {
+// copied back (a user partition's hold, partitionroute.go). It returns what
+// the caller got, for the meter (a caller that left got nothing).
+func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, endpoint, answering string, onResponse func(*http.Response)) forwarded {
 	// The ?frame= auth credential (browser WS attribution) is consumed
 	// here; never forward it — the callee could replay it as the caller.
 	outQuery := r.URL.Query()
@@ -427,6 +433,7 @@ func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, 
 		// Domain=<parent> Set-Cookie would reach the workspace and sibling
 		// tiles (auth.WithNoSetCookie). Runs before a 101's hijack too.
 		ModifyResponse: func(res *http.Response) error {
+			tr.got = forwarded{status: res.StatusCode, respLen: res.ContentLength}
 			if auth.NoSetCookie(res.Request.Context()) {
 				res.Header.Del("Set-Cookie")
 			}
@@ -442,8 +449,11 @@ func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, 
 		FlushInterval: -1, // stream (SSE etc.)
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			if ee := (*ensureError)(nil); errors.As(err, &ee) {
-				ensureFailed(w, r, tr.d, ee.err) // the reroute's ensure: as the first one's
+				tr.got = forwarded{status: ensureFailed(w, r, tr.d, ee.err)} // the reroute's ensure: as the first one's
 				return
+			}
+			if tr.got = (forwarded{status: http.StatusBadGateway}); r.Context().Err() != nil {
+				tr.got.status = 0 // the caller left: not the backend's failure
 			}
 			jsonErr(w, http.StatusBadGateway, "backend error: "+err.Error(), "")
 			logAnswered(r, http.StatusBadGateway, fmt.Errorf("backend error (retired: %v): %w", tr.gen.Retired(), err))
@@ -451,6 +461,7 @@ func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, 
 	}
 	httpgz.Pass(w) // a backend's answer goes on as it comes: the copy below flushes every piece (D303)
 	rp.ServeHTTP(w, r)
+	return tr.got
 }
 
 // decide is the routing decision for a call by p to comp, the URL naming

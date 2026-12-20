@@ -60,6 +60,9 @@ type TileDeleteHooks struct {
 	ForgetDeployments  func(tile string) bool
 	ReadmitDeployments func(tile string)
 	DeploymentPaths    func(tile string) []string
+	// The tile history (D384): a deleted tile's history file is removed and
+	// its edges dropped, once it stopped; a restore brings none back.
+	ForgetHistory func(tile string)
 }
 
 // tileDeleteWiring is a broker's delete state (the Broker struct stays as

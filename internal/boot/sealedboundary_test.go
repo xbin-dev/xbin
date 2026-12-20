@@ -141,6 +141,8 @@ func boundaryReqs() map[string][]boundaryReq {
 		"POST /agent/jobs":                {{body: map[string]any{"tile": P, "name": "n", "cadence": "@daily", "prompt": "p"}, person: true}},
 		"GET /checkpoints/{rest...}":      {{path: "/checkpoints/" + P + ".git/info/refs?service=git-upload-pack"}},
 		"DELETE /sandboxes/{name}":        {{path: "/sandboxes/x?tile=" + P}},
+		"GET /tiles/runtime":              q,
+		"GET /tiles/runtime/peers":        q,
 		"POST /sandboxes/{name}/stop":     {{path: "/sandboxes/x/stop?tile=" + P}},
 		// a manager names only its own sandboxes: the body's tile is not
 		// read, and nobody but a manager tile's backend creates one

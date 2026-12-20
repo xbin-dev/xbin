@@ -202,6 +202,7 @@ func (st *State) serve(ctx context.Context) error {
 	run.GoVersions.Stop()   // the D166 check's lists end with xbind; a first pass resumes on the next boot
 	run.StopActiveHistory() // before the backends stop: no point counts the shutdown
 	run.StopAll()
+	st.closeTileHistory() // after the backends' stop marks: what changed is written (D384)
 	if st.TileSbx != nil {
 		st.TileSbx.StopAll("xbind shut down") // synced, 15 s in all; its exit would end them unsynced
 	}

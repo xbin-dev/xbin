@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 )
 
 // Changed marks a component dirty and kicks a background rebuild so build
@@ -59,7 +60,7 @@ func (r *Runner) changedAt(c *registry.Component, saved time.Time) {
 	if restart {
 		r.background(func() { // counted: activity.go
 			defer done()
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseReload), 10*time.Minute)
 			defer cancel()
 			_, _ = r.Ensure(ctx, c)
 		})

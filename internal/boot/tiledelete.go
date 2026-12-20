@@ -17,7 +17,8 @@ func (st *State) stepTileDeletes() error {
 	if brk == nil {
 		return nil
 	}
-	h := broker.TileDeleteHooks{DeploymentPaths: deployments.Paths}
+	h := broker.TileDeleteHooks{DeploymentPaths: deployments.Paths,
+		ForgetHistory: func(tile string) { st.tileHistory().Forget(tile) }} // its history file and edges (D384)
 	if dp := st.Deployments; dp != nil {
 		h.ForgetDeployments, h.ReadmitDeployments = dp.ForgetForDelete, dp.ReadmitAfterDelete
 	}

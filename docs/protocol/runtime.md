@@ -567,6 +567,89 @@ GET    /logs?component=<p>         admin, the tile itself, or a user with
 
 ## A tile's runtime
 
+D384–D386. What the tile window's Runtime tool reads: a tile's use over
+time, its starts, stops and wake-ups with their causes, and who calls it.
+Every route here is read by a **workspace admin** (a person) or a **person
+whose level on the tile is terminal** — the people who can open its
+terminal; never by a tile's credentials (its backend, page or terminal:
+403), never by a person's workspace agent (refused by the delegation cap)
+and never about a system component (400). `tile` that names no tile is
+404; a `range` other than `1h`, `24h` or `30d` is 400 (none: `1h`). A
+partitioned tile's numbers are the tile's totals, never one person's.
+
+```
+GET    /tiles/runtime?tile=<path>&range=1h   a tile's use over time (D384, D386) →
+                                   {tile, range, step, t0, n, now, since,
+                                    series, marks, limits, state}
+GET    /tiles/runtime/peers?tile=<path>&range=1h   who calls a tile and whom it
+                                   calls (D385) → {tile, range, in, out}
+```
+
+**History.** Buckets aligned to the wall clock (bucket index = unix /
+`step`): `1h` is 360 buckets of 10 s, `24h` 288 of 5 min, `30d` 360 of 2 h.
+`t0` is the unix second the first bucket begins, `n` how many there are,
+the last one the bucket `now` falls in; `since` is when xbind began keeping
+history. `series` holds `n` numbers each:
+
+| series | what a bucket holds |
+|---|---|
+| `cpuAvg`, `cpuMax` | CPU, cores (1.0 = one core): the average and the highest of the 10 s samples |
+| `memAvg`, `memMax` | memory, bytes |
+| `procsMax` | processes |
+| `ioRead`, `ioWrite` | bytes read and written (system calls) |
+| `netTx`, `netRx` | bytes out and in through the tile's relay, or through the provider tile its network goes through |
+| `req`, `err` | calls the proxy sent on to its backend; `err` those answered 5xx |
+| `durMs` | those calls' durations, summed, ms (`durMs / req` is the average) |
+| `active` | seconds a backend of the tile ran |
+| `wakes` | starts that demand caused on a stopped backend |
+
+A number is `null` where xbind wasn't observing (it was down; for `1h`,
+anything before this xbind's start) and `0` where it was and nothing
+happened. Samples are taken every 10 s while anything of the tile runs —
+its backends of every deployment and partition, and its sandboxes,
+together — and nothing is sampled while nothing runs.
+
+`marks` are the range's lifecycle marks, oldest first, `{t, kind, cause,
+by?}`: `kind` is `start`, `stop` or `wake`; a start's `cause` is
+`request` (with `by`, the caller's peer key, below), `cron`, `bus`,
+`always-on`, `deploy`, `reload`, `retry`, `terminal` or `manual`, a stop's
+`idle`, `crash`, `oom`, `stop`, `reload` or `deploy`. A blue/green swap is
+one `start`. The last 200 marks a tile are kept. `limits` are today's caps
+for the charts' ceilings, `{memBytes?, cpu?, pids?}` (absent: none).
+`state` is the tile now: `{running, since?, restarts?, lastRequest?}` —
+`since` and `lastRequest` unix seconds, `restarts` the backend's exits by
+itself (a crash, an OOM kill) in the range.
+
+**Peers.** `in` is who called the tile, `out` whom it called and where its
+network went; each is the ten largest, then one `{peer: "other", …}` for
+the rest. A row is `{peer, name?, hidden?, kind, req, err, bytes?, conns?,
+denied?, last}`:
+
+| peer | who |
+|---|---|
+| a tile's path | another tile — its backend, or its page or terminal through a binding (`name`: its title) |
+| `people` | a person's browser, app or terminal (a tile's own page and terminal on it), a public visitor; never which person |
+| `agents` | a person's workspace agent |
+| `cron`, `bus` | xbind's deliveries |
+| `xbind` | xbind's own calls |
+| `internet` | the tile's own relay (`out`) |
+
+`kind: "api"` rows count calls the proxy sent on: `req`, `err`, and
+`bytes` (the bodies whose length was declared) when there are any.
+`kind: "egress"` rows count network: to a provider tile, through the
+splice, `conns` (TCP connections opened) and `bytes`; to `internet`,
+`conns` (connections allowed), `denied` and `bytes`; their `req` and `err`
+are 0. `last` is when the edge was last seen (unix). A peer tile the
+caller can't read is `{peer: "", hidden: true}` with its numbers. The
+table keeps 4,096 edges, the least recently seen giving way.
+
+**Kept.** The `24h` and `30d` rings, the marks and the edge table are
+kept in `.xbin/hist/` (one file a tile, and `edges.bin`), written at most
+every 10 minutes and only when they changed, and at shutdown; the `1h`
+ring is memory only. A file is read the first time it is needed; one an
+xbind can't read is an empty history. Deleting a tile removes its history
+and its edges; restoring it brings none back.
+
 The tile window's Runtime view (D387 and its siblings): a tile's
 sandboxes and their processes, and an admin's verbs on them. Who may see
 it: a workspace admin, or a person with terminal level on the tile, in

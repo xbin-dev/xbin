@@ -10,8 +10,40 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
 )
+
+// An asked-for stop is a stop mark in the tile's history (D386), and the
+// request after it wakes the backend again.
+func TestStopAskedIsMarked(t *testing.T) {
+	c := &registry.Component{Path: "apps/x", Manifest: registry.Manifest{Runtime: "go"}}
+	r, f, _ := newSeamRunner(t, c)
+	h := tilehist.New("", histClock{f})
+	r.SetHistory(h)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	ensure := func() {
+		t.Helper()
+		if _, err := r.EnsureGen(WithStartCause(ctx, tilehist.CauseRequest, "people"), c); err != nil {
+			t.Fatal(err)
+		}
+		settle(t, r, f)
+	}
+	ensure()
+	if !r.StopAsked("apps/x", util.MainDeployment) {
+		t.Fatal("nothing was running")
+	}
+	settle(t, r, f)
+	ensure()
+	var got []string
+	for _, m := range h.View(c.Path, 1).Marks {
+		got = append(got, m.Kind+" "+m.Cause+" "+m.By)
+	}
+	if want := []string{"wake request people", "stop stop ", "wake request people"}; !slices.Equal(got, want) {
+		t.Errorf("marks: %q, want %q", got, want)
+	}
+}
 
 // An asked-for stop (D387) is no crash: the generation ends, the crash
 // watch counts nothing, and the next request starts the backend again, as

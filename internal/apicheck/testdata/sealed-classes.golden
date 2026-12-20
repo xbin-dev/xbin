@@ -229,6 +229,8 @@ GET /tiles/delete-preview	handled
 GET /tiles/deleted	no-tile
 GET /tiles/deleted/{id}	no-tile
 GET /tiles/deleted/{id}/archive/{ticket}	no-tile
+GET /tiles/runtime	refused	?tile
+GET /tiles/runtime/peers	refused	?tile
 GET /tiles/runtime/procs	handled
 GET /users	no-tile
 GET /users-directory	no-tile

@@ -230,6 +230,8 @@ GET /tiles/delete-preview	never
 GET /tiles/deleted	never
 GET /tiles/deleted/{id}	never
 GET /tiles/deleted/{id}/archive/{ticket}	never
+GET /tiles/runtime	refused
+GET /tiles/runtime/peers	refused
 GET /tiles/runtime/procs	refused
 GET /users	never
 GET /users-directory	never

@@ -7814,6 +7814,119 @@ here: cut from the old end, never reword.
     announcing at the handoff (the turn goes on in the successor, which
     may still change what it filed); keying "who" on the holder alone (the
     owner's "only the session that filed it").
+- **D384 — xbind keeps a tile's use over time, in rollup rings aligned to the clock** (2026-12-20; plans/tile-runtime.md §History).
+  internal/tilehist (ring.go, tilehist.go, sample.go, persist.go,
+  view.go), internal/runner/hist.go (histSnapshot), the sandbox registry's
+  `SetOnAdd`, internal/boot/tileruntime_hist.go, `GET /tiles/runtime`. The
+  owner asked for a tile's resource use over 1h, 24h and 30d in the tile
+  window, with when it was active and woke up.
+  - **What.** Three rings a tile: 10 s × 360 (memory only), 5 min × 288,
+    2 h × 360, bucket index = unix / step; a slot holding another index is
+    stale. A sample or a count goes to the current bucket of all three at
+    once (no cascade: three adds are cheaper than a roll-up timer, and the
+    rings agree by construction). A bucket holds cpu (sum, n, max), memory
+    (sum, max), processes (max), io and network bytes, requests, errors,
+    durations, active milliseconds and wakes. The spans xbind was observing
+    are kept (edges.bin), so a bucket it wasn't is null and an observed idle
+    one zeros; before this xbind's start the 1h range is null.
+  - **Sampling.** One slow tick every 10 s on the wall clock's grid, an
+    AfterFunc chain that re-arms only while its source (the runner) says
+    something runs, armed again by a backend's start mark or a registry Add.
+    The source reads in-memory tables only: each running tile's backends'
+    cgroup totals (TileUsage: every deployment's and partition's leaf), its
+    other sandboxes' own leaves (a /proc tree without delegation), the
+    relays' and splices' counters. Cumulative counters become each
+    interval's numbers per source; a counter that went back counts nothing
+    that interval rather than a spike. The 2 s demand-driven sampler and
+    `GET /runtime` are untouched.
+  - **Kept.** `.xbin/hist/<CompKey>.bin` (24h and 30d rings, marks, last
+    request) and `.xbin/hist/edges.bin` (the edge table and the observed
+    spans): varints with a field mask (only non-zero fields), a CRC-32, a
+    version byte; written with `WriteFileAtomicIn` by one timer at most
+    every 10 minutes and only for what changed, and at shutdown after the
+    backends' stop marks. A file is read the first time it is needed (a
+    read of the tile, or its next write, which merges memory's buckets onto
+    the file's): never at boot, never by listing the directory — workspaces
+    on ceph. Damaged, truncated or of another version: empty, logged once.
+    A tile busy in every kept bucket with 200 marks is 36.9 KB. Deleting a
+    tile removes its file and edges (TileDeleteHooks.ForgetHistory, after
+    its stop); a restore brings none back — the history is xbind's
+    observation, not the tile's data.
+  - **Supersedes** D215's "nothing is persisted: an hour's chart isn't
+    worth a write a minute" for tiles (not for tile sandboxes, whose usage
+    stays as D215 has it): a tile's day and month are worth one small write
+    in ten minutes. And D323's "in memory, nothing on disk" for the
+    runtime's long series: the sandbox counts keep D323's way, a tile's
+    history is kept.
+  - Rejected: a ticker (ticks while nothing runs); a goroutine per tile; a
+    cascade from the fine ring to the coarse (a timer per ring, and a crash
+    between loses a bucket); JSON files (three times the size); one file
+    for every tile (every write rewrites everyone's); reading the files at
+    boot (a walk of `.xbin/hist` on every start); a tile's 1h ring on disk
+    (360 writes' worth of churn for a range that matters while one watches).
+
+- **D385 — The proxy counts each call it sends on to a tile's backend, and who made it; egress through another tile is counted too** (2026-12-20; plans/tile-runtime.md §Requests and peers).
+  internal/proxy/meter.go (`PeerKey`, `StartCause`, `meter`), proxy.go and
+  ingress.go (a line each), internal/tilehist/edges.go, the splicer's
+  counters (internal/sandbox/relay/splice_linux.go), `GET
+  /tiles/runtime/peers`. The owner asked for requests per second, minute
+  or hour, and the top tiles calling a tile and called by it, egress
+  binds included.
+  - **What.** One request, its status class (5xx = error), its duration
+    and the body bytes whose length was declared, into the callee's
+    history, after the call (no lock across it, a WebSocket or a stream
+    once at its end); one edge from the caller's peer key — the verified
+    principal identify writes into X-XBin-From, never a client's header: a
+    tile's path (its backend; its page or terminal calling another tile),
+    `people` (a person, never which one; a tile's own page and terminal on
+    it; a public visitor through ingress), `agents`, `cron`, `bus`,
+    `xbind`. A call xbind answers for the backend counts with the status
+    it answered; a caller that left is no error. The status rides the
+    per-call transport the proxy already allocates: 130 ns and no
+    allocation a call (BenchmarkMeter; Store.Request 105 ns).
+  - **Edges.** One table of 4,096, the least recently seen dropped for a
+    new one; coarse rings per edge (12 × 5 min, 24 × 1 h, 30 × 1 d); a
+    list is the ten largest, then "other". Egress: a tile's relay is the
+    edge to `internet` (allowed, denied, tx, rx: cumulative per
+    generation, deltas a tick); a splice to a provider tile counts bytes
+    each way and the client's TCP SYNs on atomics, before each write and
+    taken back if it fails, so what is pumped and when is unchanged (UDP
+    has no connection at L3: bytes only). A peer the caller can't read is
+    `{peer: "", hidden: true}` with its numbers.
+  - Rejected: wrapping the ResponseWriter for exact bytes (an allocation a
+    call, and the hijack and flush interfaces to keep — `bytes` counts
+    declared lengths instead); a per-person breakdown (never recorded);
+    the URL path (never recorded: it can hold anything); counting in the
+    backend's SDK (a tile could forge it).
+
+- **D386 — A backend's start, stop and wake-up are recorded with their cause** (2026-12-20; plans/tile-runtime.md §History).
+  internal/runner/hist.go (`WithStartCause`, `SetStartCauseOf`,
+  `histCause`, `histStarted`, `histStopped`, `histCrashed`), hooks of a
+  line in runner.go, deployments.go (install, stopState), states.go (the
+  reaper, the deploy crash watch, StopAll), deployworker.go,
+  partstop.go, partadmit.go; the contexts of changed.go, deploy.go,
+  alwayson.go, retry.go, netmux.go.
+  - **What.** A start's cause rides the context of the call that takes
+    the build: the proxy's request (read from the call's principal only
+    when it starts something), cron, bus; the runner's own reload,
+    always-on, retry; a provider started for its consumer's network is a
+    request by xbind. It is kept beside the state until install makes the
+    generation current — a deploy's is deploy, or the context's (an
+    admin's restart says manual). A demand start on a deployment with
+    nothing running is a wake. A blue/green swap is one start. Stops are
+    marked where they are decided: idle (both reapers), crash or oom (both
+    crash watches; oom when the leaf's OOM mark is recent), stop (Stop,
+    StopAll, a partition's stop), reload and deploy (a generation stopped
+    before its successor). The last 200 marks a tile; active time accrues
+    from the marks, split at the 10 s grid, and the slow tick reconciles a
+    missed mark against the runner's states.
+  - **terminal is never set today**: nothing starts a backend when a
+    terminal opens (checked: no Ensure caller in internal/term or the
+    partition terminals); the cause is in the vocabulary for when one does.
+  - Rejected: marking at the process's exit (one place, but it can't tell
+    an idle stop from a deploy, and the fake engine's generations have no
+    process); a stop mark for each generation a swap replaces (two marks a
+    save, and the 200 fill in a morning's work).
 - **D387 — A tile's sandboxes and their processes are listed; a workspace admin can end one** (2026-12-20).
   The owner asked the tile window's Runtime view for "a tree of active
   sandboxes/processes (incl terminals) and if user is workspace admin, have

@@ -14,6 +14,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/fsutil"
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sbx"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -175,7 +176,8 @@ func (r *Runner) deploy(ctx context.Context, c *registry.Component, dep string, 
 	r.moved() // activity.go
 	defer r.moved()
 	defer releaseTurn(s)
-	r.resetRetry(s) // retry.go: a deploy or restart is the start now
+	r.resetRetry(s)         // retry.go: a deploy or restart is the start now
+	r.histDeploying(ctx, s) // hist.go: its start's cause (D386)
 	if !backend {
 		return r.deployStatic(c, s, p, commit, rep)
 	}
@@ -281,6 +283,7 @@ func (r *Runner) deployStatic(c *registry.Component, s *state, p *deployPlan, co
 		s.mu.Unlock()
 	}
 	if old != nil {
+		r.histStopped(s, tilehist.CauseDeploy) // hist.go: static code now (D386)
 		go r.stopGen(old, drainDeadline)
 	}
 	rep.ok()
@@ -343,6 +346,7 @@ func (r *Runner) deploySwap(c *registry.Component, s *state, p *deployPlan, comm
 	}
 	s.mu.Unlock()
 	if first {
+		r.histStopped(s, tilehist.CauseDeploy) // hist.go (D386)
 		r.stopGen(old, drainDeadline)
 	}
 

@@ -22,6 +22,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/sbx"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/term"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/tileprocs"
 	"github.com/xbin-dev/xbin/internal/tilesbx"
 	"github.com/xbin-dev/xbin/internal/util"
@@ -307,7 +308,8 @@ func (st *State) serveTileBackend(w http.ResponseWriter, r *http.Request) {
 	case req.Action == "stop":
 		out["stopped"] = st.Run.StopAsked(req.Tile, dep)
 	default:
-		if err := st.Run.Restart(context.WithoutCancel(r.Context()), c, dep, nil); err != nil {
+		// (its start is marked "manual" in the tile's history: D386)
+		if err := st.Run.Restart(runner.WithStartCause(context.WithoutCancel(r.Context()), tilehist.CauseManual, ""), c, dep, nil); err != nil {
 			slog.Warn("tile runtime: an admin's restart failed", "admin", who, "tile", req.Tile, "deployment", dep, "err", err)
 			st.Run.NoteLog(req.Tile, dep, "", line+": it failed: "+err.Error())
 			server.WriteError(w, http.StatusConflict, "the restart failed: "+err.Error(), runtimeDocs)

@@ -484,6 +484,8 @@ var partitionClasses = map[string]PartitionClass{
 	"GET /sealed":                            GlobalOnlyRefused, // admins' alone (D227)
 	"GET /backends":                          GlobalOnlyRefused,
 	"GET /runtime":                           GlobalOnlyRefused,
+	"GET /tiles/runtime":                     GlobalOnlyRefused, // read by people only (D384)
+	"GET /tiles/runtime/peers":               GlobalOnlyRefused, // read by people only (D385)
 	"GET /tiles/runtime/procs":               GlobalOnlyRefused, // a person's alone (D387)
 	"POST /tiles/runtime/kill":               GlobalOnlyRefused,
 	"POST /tiles/runtime/backend":            GlobalOnlyRefused,

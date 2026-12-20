@@ -12,6 +12,8 @@ import (
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/ingress"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/runner"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -69,10 +71,16 @@ func (px *Proxy) ForwardIngress(w http.ResponseWriter, r *http.Request, rt ingre
 
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
+	start, tr := time.Now(), &rerouting{px: px} // meter.go: a public visitor is people (D385)
+	if px.Hist != nil {
+		ctx = runner.WithStartCause(ctx, tilehist.CauseRequest, tilehist.PeerPeople)
+	}
+	defer func() { px.meterIngress(comp.Path, start, r.ContentLength, tr.got) }()
 	gen, err := px.Runner.EnsureGen(ctx, comp)
 	if err != nil {
 		// Build/spawn detail stays inside the workspace — anonymous clients
 		// get a plain 502.
+		tr.got.status = http.StatusBadGateway
 		http.Error(w, "this site is not available right now", http.StatusBadGateway)
 		return
 	}
@@ -97,16 +105,22 @@ func (px *Proxy) ForwardIngress(w http.ResponseWriter, r *http.Request, rt ingre
 				pr.Out.Header.Set("Upgrade", u)
 			}
 		},
-		// A request the generation's retirement cut off goes to the
-		// primary's generation now (rerouting).
-		Transport: &rerouting{px: px, gen: gen, again: func() (generation, error) {
-			return px.Runner.EnsureGen(ctx, comp)
-		}},
+		ModifyResponse: func(res *http.Response) error {
+			tr.got = forwarded{status: res.StatusCode, respLen: res.ContentLength}
+			return nil
+		},
+		Transport:     tr,
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if tr.got = (forwarded{status: http.StatusBadGateway}); r.Context().Err() != nil {
+				tr.got.status = 0 // the visitor left
+			}
 			http.Error(w, "this site hit an internal error", http.StatusBadGateway)
 		},
 	}
+	// A request the generation's retirement cut off goes to the primary's
+	// generation now (rerouting).
+	tr.gen, tr.again = gen, func() (generation, error) { return px.Runner.EnsureGen(ctx, comp) }
 	rp.ServeHTTP(w, r)
 }
 

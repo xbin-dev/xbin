@@ -185,7 +185,7 @@ func snapshot(t *testing.T, ws string) map[string]string {
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
 			switch rel {
-			case ".xbin/log", ".xbin/run", ".xbin/term", ".xbin/build", ".xbin/cache", ".xbin/env", ".git":
+			case ".xbin/log", ".xbin/run", ".xbin/term", ".xbin/build", ".xbin/cache", ".xbin/env", ".xbin/hist", ".git": // .xbin/hist: what xbind observed (D384), like the logs
 				return fs.SkipDir
 			}
 			return nil

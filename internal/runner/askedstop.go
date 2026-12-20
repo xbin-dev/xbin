@@ -19,7 +19,8 @@ import (
 // does: the state forgets its current generation before the generation
 // ends (stopState), so the crash watch sees a stop and the breaker counts
 // nothing, a pending start retry is dropped, and the state is left dirty —
-// the next request starts the backend again. false when none was running.
+// the next request starts the backend again. stopState marks the stop in
+// the tile's history (D386). false when none was running.
 func (r *Runner) StopAsked(tile, dep string) bool {
 	s := r.existingStateOf(tile, dep)
 	if s == nil {

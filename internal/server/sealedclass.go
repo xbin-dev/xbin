@@ -337,6 +337,8 @@ var sealedRules = map[string]SealedRule{
 	"DELETE /grants":                       {Class: SealedRefused, Body: []string{"from", "target"}, What: "its grants are fixed by the xbin release, and nothing is granted a call into it or its resources"},
 	"DELETE /partitions/consents":          {Class: SealedRefused, Query: []string{"from", "to"}, Body: []string{"from", "to"}, What: "no tile reaches people's partitions of it"},
 	"DELETE /sandboxes/{name}":             {Class: SealedRefused, Query: []string{"tile"}, What: "it runs no tile sandboxes"},
+	"GET /tiles/runtime":                   {Class: SealedRefused, Query: []string{"tile"}, What: "it has no tile window: its runtime is the admin console's (GET /runtime?sealed=1)"},
+	"GET /tiles/runtime/peers":             {Class: SealedRefused, Query: []string{"tile"}, What: "it has no tile window: its runtime is the admin console's (GET /runtime?sealed=1)"},
 	"GET /checkpoints/{rest...}":           {Class: SealedRefused, Rest: true, What: "it has no checkpoints: its code is the xbin release's"},
 	"GET /code/file":                       {Class: SealedRefused, Query: []string{"component"}, What: "it has no source to read: its code is the xbin release's"},
 	"PUT /code/file":                       {Class: SealedRefused, Query: []string{"component"}, What: "it has no source to edit: its code is the xbin release's"},
