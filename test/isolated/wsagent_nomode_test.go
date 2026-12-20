@@ -135,12 +135,18 @@ func (e *wsEnv) runsPlanStart(t *testing.T, cs wsPlanSet) (wsTileSession, int) {
 	return mine, answers
 }
 
-// unasked is the same start with no ticket — refused with no preference —
-// then under ada's "start without asking" preference (with modes, the
-// modes she named for agent-started sessions): its answer then.
+// noModeStart is the start the agent's credential makes with no ticket: it
+// names the scripted coding agent.
+const noModeStart = `POST /api/xbin/term/sessions {"kind":"agent","cwd":"` + wsNoteTile + `","provider":"fake","prompt":"ls"}`
+
+// unasked is that start with no ticket — refused with no preference — then
+// under ada's "start without asking" preference with this coding agent her
+// own for agent-started sessions (D380: one the agent names that isn't
+// hers starts only on the approval; with modes, the modes she named for
+// them): its answer then.
 func (e *wsEnv) unasked(t *testing.T, ada *wsConv, sessAPI string, modes map[string]any) wsDelegateCall {
 	t.Helper()
-	start := `POST /api/xbin/term/sessions {"kind":"agent","cwd":"` + wsNoteTile + `","provider":"fake","prompt":"ls"}`
+	const start = noModeStart
 	got := e.asDelegate(wsAdmin, ada.handle, "GET "+sessAPI, start)
 	if got[0].Status != 200 {
 		t.Fatalf("the agent's credential reads the session it started: %d %s", got[0].Status, got[0].Body)
@@ -148,7 +154,7 @@ func (e *wsEnv) unasked(t *testing.T, ada *wsConv, sessAPI string, modes map[str
 	if got[1].Status != 403 || !strings.Contains(got[1].Body, "needs-approval") {
 		t.Fatalf("a start with no ticket and no preference: %d %s, want 403 needs-approval", got[1].Status, got[1].Body)
 	}
-	pref := map[string]any{"start": "allow"}
+	pref := map[string]any{"start": "allow", "harness": "fake"}
 	if modes != nil {
 		pref["modes"] = modes
 	}
@@ -172,7 +178,15 @@ func TestWorkspaceAgentStartsAHarnessWithNoDefaultMode(t *testing.T) {
 	if mine.Mode != "auto" || answers != 0 {
 		t.Fatalf("the session the plan opened: mode %q, %d questions to its person — want it in its work mode, asking nothing", mine.Mode, answers)
 	}
-	// "start without asking" with no mode named: a start that would act without asking goes to the sheet (D251)
+	// "start without asking" alone: the start names a coding agent that isn't ada's own (she chose none: the workspace's
+	// default is another), so it asks all the same — one the agent names starts only on the approval, which preselects it (D380)
+	e.d.Must(t, "PUT", "/api/xbin/agent/prefs", map[string]any{"agentSessions": map[string]any{"start": "allow"}}, 200, e.as(wsAdmin)...)
+	if named := e.asDelegate(wsAdmin, ada.handle, "GET /api/xbin/term/sessions/"+mine.ID, noModeStart)[1]; named.Status != 403 || !strings.Contains(named.Body, "needs-approval") ||
+		!strings.Contains(named.Body, "a coding agent you name starts only on their approval") {
+		t.Fatalf("a start naming a coding agent that isn't ada's own, under \"start without asking\": %d %s — want it to ask, saying why", named.Status, named.Body)
+	}
+	e.d.Must(t, "PUT", "/api/xbin/agent/prefs", map[string]any{"agentSessions": map[string]any{"start": "ask"}}, 200, e.as(wsAdmin)...)
+	// with it her own, and no mode named: a start that would act without asking goes to the sheet (D251)
 	if got := e.unasked(t, ada, "/api/xbin/term/sessions/"+mine.ID, nil); got.Status != 403 || !strings.Contains(got.Body, "every start is approved on the sheet") {
 		t.Fatalf("a start under ada's preference, no mode named: %d %s — want it refused to the sheet", got.Status, got.Body)
 	}
