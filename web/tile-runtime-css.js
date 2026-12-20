@@ -60,7 +60,7 @@ export const runtimeCss = css`
   .gchart .gp { height: calc(var(--bx-chart-height, 120px) + 21px); }
 
   /* the processes: a table, sandboxes and their processes under them */
-  .wrapx { overflow-x: auto; }
+  .wrapx { position: relative; overflow-x: auto; } /* positioned: what is absolute inside it (the hidden "Actions" heading) scrolls with it, never past the tab */
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th { padding: 3px 8px; text-align: right; white-space: nowrap; color: var(--bx-muted, #A3A6B6); border-bottom: 1px solid var(--bx-border, #33353F);
     font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
@@ -72,7 +72,8 @@ export const runtimeCss = css`
   .nmw > * { flex: none; }
   .nmw .nt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nmw .bx-facts { flex: 0 1 auto; min-width: 0; }
-  tr.sb > td { background: var(--bx-panel-2, #262730); }
+  tr.sb > td, tr.sbh > td { background: var(--bx-panel-2, #262730); }
+  tr.sbh { display: none; }
   tr.sb .nt { font-weight: 600; }
   .fold { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--bx-muted, #A3A6B6); cursor: pointer; }
   .fold:hover { color: var(--bx-text, #E9EAF0); }
@@ -95,16 +96,24 @@ export const runtimeCss = css`
   .grow .ghost { height: 12px; width: 60%; }
   @container rt (max-width: 640px) {
     .wide { display: none; }
-    td, th { padding-left: 5px; padding-right: 5px; }
+    td, th { padding-left: 3px; padding-right: 3px; }
     /* the name keeps room: a sandbox's facts under its name, the glyph for a backend's acts */
-    td.nm { min-width: 132px; }
+    td.nm { min-width: 88px; }
+    .mem { min-width: 48px; }
     .nmw { padding-left: calc(var(--d, 0) * 8px); }
-    tr.sb .nmw { display: grid; grid-template-columns: auto auto minmax(0, 1fr); column-gap: 6px; align-items: center; }
-    tr.sb .nmw .bx-facts { grid-column: 1 / -1; padding-left: 26px; }
+    /* a sandbox: its name, then its facts wrapping whole, on a line of its own; its numbers on the next */
+    tr.sbh { display: table-row; }
+    tr.sbh > td { height: auto; padding: 4px 5px 0; border-bottom: 0; white-space: normal; }
+    tr.sbh .nmw { flex-wrap: wrap; row-gap: 0; }
+    tr.sbh .nt { flex: 0 1 auto; white-space: normal; overflow-wrap: anywhere; }
+    tr.sbh .bx-facts { flex: 0 1 auto; }
+    tr.sb > td.nm > .nmw { display: none; }
+    tr.sb > td.nm { min-width: 0; }
     .nmw.in > .meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     tr.sb > td.nm { padding-top: 3px; padding-bottom: 3px; }
     .in { padding-left: calc(14px + var(--d, 0) * 8px); }
-    .act { padding: 0 4px; }
+    .act { padding: 0 3px; }
+    .act + .act { margin-left: 2px; }
     .act bx-icon { display: inline-block; }
     .act .al { display: none; }
     .peers td.nm { min-width: 116px; }

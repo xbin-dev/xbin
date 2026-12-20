@@ -157,10 +157,12 @@ class BxTileRuntime extends LitElement {
   async _post(path, body) {
     try {
       const r = await this._fetch(`/api/xbin/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      if (r.ok) return { ok: true };
-      let said = '';
-      try { said = (await r.json())?.error || ''; } catch { /* not JSON */ }
-      return { ok: false, err: { status: r.status, said } };
+      let data = null;
+      try { data = await r.json(); } catch { /* not JSON */ }
+      if (r.ok) return { ok: true, data };
+      // a refusal: {error, refusal, docs, stop?} — its words, and the stop it offers instead
+      const stop = data?.stop && typeof data.stop === 'object' ? data.stop : null;
+      return { ok: false, err: { status: r.status, said: data?.error || '', refusal: data?.refusal || '' }, stop };
     } catch (e) {
       return { ok: false, err: { message: e?.message || 'no answer' } };
     }
@@ -343,6 +345,8 @@ class BxTileRuntime extends LitElement {
       range: this.range, unit: this.unit,
       parts: Object.fromEntries(PARTS.map((p) => [p, { loaded: !!this._parts[p].data, failed: root.querySelector(`.fail[data-part="${p}"]`)?.textContent.replace(/\s+/g, ' ').trim() || '' }])),
       charts: [...root.querySelectorAll('bx-chart')].map((c) => c.dataset.chart),
+      // the answers drawn now, as the routes gave them (null before the first)
+      answers: Object.fromEntries(PARTS.map((p) => [p, this._parts[p].data])),
       retry: (p) => root.querySelector(`.fail[data-part="${p}"] button.retry`)?.click(),
       refresh: (p) => this._load(p), // a part read again now, as its timer would
     };

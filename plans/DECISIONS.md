@@ -8090,9 +8090,17 @@ here: cut from the old end, never reword.
     row's button), says what it will do ("End node (pid 412)? It gets TERM
     and may save its work."), posts exactly the route's body, shows a
     refusal's own words in that row and reads the list again. A
-    sandbox's first process (the one root of its tree) offers no act: the
-    contract's step 4 makes its end the sandbox's stop, which a backend's
-    Stop is.
+    sandbox's first process (the listing's `first: true`; the tree's one
+    root for a listing without the mark) offers no act: the contract's
+    step 4 makes its end the sandbox's stop, which a backend's Stop is.
+    As built (the integration round): a kill names the listing's
+    `hostPid` (its `pid` where it gave none); a refusal that offers
+    `stop: {sandbox, pid, start}` (no cgroup leaf of its own, a VM) is
+    asked in the same row — "End shell instead? The terminal's session
+    ends, and every process in it." — and posts exactly that; an answer
+    of `action: "stop"` marks no process as signalled; a person's
+    partition of a backend offers Stop alone; a VM's `procsNote` is the
+    server's sentence, as given.
   - **The peers.** "Calls this tile" and "This tile calls" side by side
     from 760 px, stacked below: the tile's icon and name, or People,
     Agents, Cron, Bus, Internet, xbind, All others, "a tile you can't

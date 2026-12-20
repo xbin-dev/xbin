@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   causeWords, peerWords, HIDDEN_PEER, stateFacts, sandboxName, sandboxFacts, othersWords, endAsk, killAsk, restartAsk, stopAsk,
-  failWords, actFail, DENIED, span, ago, count, cores, bytes, dash, clock, UNIT_WORDS, RANGE_WORDS, ACT, EMPTY,
+  failWords, actFail, DENIED, stopInsteadAsk, stopInsteadButton, span, ago, count, cores, bytes, dash, clock, UNIT_WORDS, RANGE_WORDS, ACT, EMPTY,
 } from '../web/tile-runtime-words.js';
 
 process.env.TZ = 'UTC';
@@ -25,7 +25,6 @@ test('every cause: a wake-up, a start, a stop', () => {
   assert.equal(w('wake', 'request'), 'woke by a request from a caller');
   assert.equal(w('wake', 'cron'), 'woke by cron');
   assert.equal(w('wake', 'bus'), 'woke by a bus message');
-  assert.equal(w('wake', 'terminal'), 'woke by a terminal');
   assert.equal(w('start', 'request', 'cron'), 'started by a request from cron');
   assert.equal(w('start', 'request', 'xbind'), 'started by a request from xbind');
   assert.equal(w('start', 'cron'), 'started by cron');
@@ -34,7 +33,7 @@ test('every cause: a wake-up, a start, a stop', () => {
   assert.equal(w('start', 'deploy'), 'restarted by a deploy');
   assert.equal(w('start', 'reload'), 'restarted by a reload');
   assert.equal(w('start', 'retry'), 'restarted after it stopped');
-  assert.equal(w('start', 'terminal'), 'started from a terminal');
+  assert.equal(w('start', 'terminal'), 'started: terminal', 'no start is a terminal\'s (as built): said as it is, were one sent');
   assert.equal(w('start', 'manual'), 'started by hand');
   assert.equal(w('start', 'manual', 'ana'), 'started by ana');
   assert.equal(w('stop', 'idle'), 'stopped: idle');
@@ -108,6 +107,13 @@ test('the confirmations say what the button will do', () => {
   assert.equal(stopAsk({ kind: 'backend' }), 'Stop the backend? It stays stopped until a request, cron or a deploy starts it again.');
   assert.equal(stopAsk({ kind: 'backend', partition: 'user:ana' }), 'Stop the backend of user:ana? It stays stopped until a request, cron or a deploy starts it again.');
   assert.deepEqual(Object.values(ACT).map((a) => a.button), ['End', 'Kill', 'Restart', 'Stop']);
+  // a refused kill's offer: the sandbox's own stop
+  assert.equal(stopInsteadAsk({ kind: 'terminal', name: 'shell', mine: true }), "End shell instead? The terminal's session ends, and every process in it.");
+  assert.equal(stopInsteadAsk({ kind: 'terminal', mine: false }), "End another person's terminal instead? The terminal's session ends, and every process in it.");
+  assert.equal(stopInsteadAsk({ kind: 'agent', name: 'Fix the cart total' }), 'End Fix the cart total instead? The agent session ends, and every process in it.');
+  assert.equal(stopInsteadAsk({ kind: 'tile', name: 'build-cache' }), 'Stop build-cache instead? The sandbox stops, and every process in it.');
+  assert.equal(stopInsteadAsk({ kind: 'backend', deployment: 'dev' }), 'Stop the dev backend instead? It stays stopped until a request, cron or a deploy starts it again.');
+  assert.deepEqual([stopInsteadButton({ kind: 'terminal' }), stopInsteadButton({ kind: 'agent' }), stopInsteadButton({ kind: 'tile' }), stopInsteadButton({ kind: 'backend' })], ['End it', 'End it', 'Stop it', 'Stop it']);
 });
 
 test('what went wrong: which part, and why', () => {
@@ -120,6 +126,9 @@ test('what went wrong: which part, and why', () => {
   assert.equal(failWords('x', null), "This part didn't load: no answer from xbind.");
   assert.equal(actFail({ status: 409, said: 'pid 412 is no longer in this sandbox' }), 'Not done: pid 412 is no longer in this sandbox.');
   assert.equal(actFail({ status: 403 }), 'Not done: xbind answered 403 (not allowed).');
+  // the server's refusal: its error, as written (docs/protocol/runtime.md §Ending a process)
+  assert.equal(actFail({ status: 409, said: 'this sandbox has no cgroup of its own, so xbind can\'t be sure a process is its: end the sandbox instead (its first process)' }),
+    "Not done: this sandbox has no cgroup of its own, so xbind can't be sure a process is its: end the sandbox instead (its first process).");
   assert.ok(EMPTY.procs && EMPTY.in && EMPTY.out);
 });
 
