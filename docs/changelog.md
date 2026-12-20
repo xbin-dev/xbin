@@ -12,6 +12,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- api: a tile's runtime over time, `GET /tiles/runtime?tile=&range=1h|24h|30d`
+  — CPU, memory, processes, I/O, network, requests, errors, durations,
+  active time and wake-ups in buckets aligned to the clock (null where xbind
+  wasn't running), with each start, stop and wake-up and its cause — and
+  `GET /tiles/runtime/peers`, who calls a tile and whom it calls (tiles,
+  people, agents, cron, bus, the internet), for a workspace admin or a
+  person with terminal access to the tile; kept in `.xbin/hist/`
+  ([protocol/runtime.md](/docs/protocol/runtime.md) §A tile's runtime,
+  D384–D386) (after v0.3.101).
 - shell: the UI no longer separates facts with a middle dot; two facts are two
   elements (`.bx-facts`, `/vendor/bx-facts.js`) or one sentence, the frontend
   kit's new rule, which `make theme-check` enforces (after v0.3.101).

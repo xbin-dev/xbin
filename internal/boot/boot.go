@@ -921,6 +921,7 @@ func (st *State) stepServer() error {
 	st.registerSealedAPI(srv) // the admins' read of sealed components (sealedapi.go, D227)
 	st.registerVMAPI(srv)
 	st.registerSandboxAPI(srv)
+	st.registerTileRuntimeHist(srv)                        // a tile's history and peers (tileruntime_hist.go, D384–D386)
 	registerDeploymentsAPI(srv, st.Deployments, st.Broker) // the broker answers the state's vault, registrations, edges, disk
 	st.registerTileSandboxAPI(srv)
 	st.registerGoVersionsAPI(srv)     // the D166 upgrade check's routes and admin alert

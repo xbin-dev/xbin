@@ -416,6 +416,9 @@ func (b *Broker) stopForDelete(t *delTarget) error {
 			return fmt.Errorf("its terminal and agent sessions: %w", err)
 		}
 	}
+	if f := b.tdelHooks().ForgetHistory; f != nil {
+		f(t.Tile) // stopped: its history file and edges go (D384)
+	}
 	return nil
 }
 

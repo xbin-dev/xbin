@@ -347,6 +347,8 @@ var routeClasses = map[string]RouteClass{
 	"GET /sealed":                              PrimaryOnly, // the admins' read of sealed components (D227)
 	"GET /backends":                            PrimaryOnly,
 	"GET /runtime":                             PrimaryOnly,
+	"GET /tiles/runtime":                       PrimaryOnly, // read by people only (D384)
+	"GET /tiles/runtime/peers":                 PrimaryOnly, // read by people only (D385)
 	"GET /ingress":                             PrimaryOnly,
 	"GET /gpus":                                PrimaryOnly,
 	"GET /go-build-versions":                   PrimaryOnly,
