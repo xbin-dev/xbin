@@ -275,6 +275,20 @@ func lastIs(role, s string) func(LLMRequest) bool {
 	}
 }
 
+// toolSaid: the request holds call id's result, saying s — wherever it is
+// (what a step boundary delivered after it, a subagent's notice, comes
+// later).
+func toolSaid(id, s string) func(LLMRequest) bool {
+	return func(r LLMRequest) bool {
+		for _, m := range r.Msgs {
+			if m.Role == "tool" && m.ToolCallID == id && strings.Contains(stripReminder(asText(m.Content)), s) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 func forRun(id int64, m func(LLMRequest) bool) func(LLMRequest) bool {
 	return func(r LLMRequest) bool { return r.Run == id && (m == nil || m(r)) }
 }

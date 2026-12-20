@@ -250,6 +250,11 @@ func (e *Engine) pass(a *actor) {
 	}
 }
 
+// stepBoundary is a test's seam: a turn of run is at a step boundary,
+// about to move what waits into its transcript (deliverBoundary) and call
+// the model.
+var stepBoundary = func(run *Run) {}
+
 // verdict is the approve row a pass applies to the park in force, and every
 // approve row it read: all of them are consumed with it, so no verdict is
 // left over to be spent on a later park.
@@ -579,6 +584,7 @@ func (e *Engine) turn(a *actor, run *Run, v *verdict) {
 			}
 			e.consumeIdle(run.ID)
 		}
+		stepBoundary(run)
 		if !e.deliverBoundary(ts) {
 			return
 		}
