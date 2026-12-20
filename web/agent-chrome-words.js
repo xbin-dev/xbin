@@ -20,6 +20,7 @@
 import { clipText, clipNote, briefParts } from './agent-brief-words.js';
 import { KNOWS_END, endRows, endTitle, endLabel } from './agent-end-words.js';
 import { waitWhat } from './agent-result-words.js';
+import { grantWords, underWords, asking } from './agent-log-words.js'; // (the log's small words, split for the size budget)
 
 /** The design's recommendations, where the owner has not decided otherwise. */
 export const CHOICES = Object.freeze({
@@ -673,24 +674,6 @@ export function needs({ requests = [], changesets = [], sessions = [] } = {}, no
 // xbind's rows (delegation.Call): `effect` is a boolean — a side effect — and `under` is the standing approval a call ran under
 // ("approval:<id>"), "preference" (a tile agent started unasked) or, on a decision, the grant and its scope ("once", "hour call",
 // "always tile"). A word in `effect`, a scope in `under`, are read too.
-const GRANT = { once: 'once', hour: 'for one hour', always: 'until you take it back' };
-const grantWords = (u) => { const [g, sc] = String(u || '').split(' '); return GRANT[g] ? `${GRANT[g]}${sc === 'tile' ? ', every change' : sc === 'call' ? ', this action' : ''}` : ''; };
-const underWords = (row) => { const u = String(row.under || '');
-  return u === 'preference' ? 'without asking: your preference' : u.startsWith('approval:') ? 'under a standing approval of yours' : u ? `under “always, ${u === 'tile' ? 'every change' : 'this action'}”` : row.ticket ? 'you allowed it once' : ''; };
-// the agent's own asking and record-keeping at xbind — a request filed or withdrawn, a change set proposed, its session's
-// handle opened, kept and closed, what a turn filed announced at its end (D383: the notifications it held go; it
-// decides and changes nothing): nothing of the person's was changed ('' for a row that is none of these)
-function asking(row) {
-  if (row.path === '/api/xbin/delegate/announce' && row.method === 'POST' && !row.dryRun) return "Announced what it asked at its turn's end";
-  const m = /^\/api\/xbin\/delegate\/(requests|changesets|sessions)(\/.*)?$/.exec(row.path || '');
-  if (!m || row.dryRun || !row.method || row.method === 'GET') return '';
-  const [, what, rest] = m;
-  if (what === 'sessions') return row.method === 'POST' && !rest ? 'Began a session' : row.method === 'DELETE' ? 'Ended a session' : "Updated its session's record";
-  if (row.method === 'POST' && !rest) return what === 'requests' ? 'Asked for your approval' : 'Proposed admin changes';
-  if (row.method === 'DELETE' && row.under === 'replaced') return what === 'requests' ? 'Replaced a request with a new one' : 'Replaced proposed changes with new ones'; // (D265)
-  return row.method === 'DELETE' ? (what === 'requests' ? 'Withdrew a request' : 'Withdrew proposed admin changes') : '';
-}
-
 /**
  * DECISION_WORDS: the person's log's sentence for each decision class
  * xbind writes ("decision:<what>", internal/server): an approve and a deny
