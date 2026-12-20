@@ -281,9 +281,15 @@ struct EdgePans: UIViewRepresentable {
             /// Pans of scroll views and pages wait for an edge pan to fail
             /// (at once, away from the edge).
             func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-                // …and so does a split view's sidebar swipe (the agent template's list): back goes first
+                // …and so does a split view's sidebar swipe (the agent template's list) while a column screen under the
+                // touch can pop: back goes first. On a column's root it stays the split's own and shows the list.
                 (other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && other.view?.window === g.view)
-                    || (g === installer?.leftPan && XbinInnerBack.isSplitEdge(other))
+                    || (g === installer?.leftPan && XbinInnerBack.isSplitEdge(other) && columnCanPop(g))
+            }
+
+            private func columnCanPop(_ g: UIGestureRecognizer) -> Bool {
+                guard let window = installer?.window else { return false }
+                return XbinInnerBack.canPop(in: window, at: g.location(in: window))
             }
         }
     }

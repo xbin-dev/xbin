@@ -30,6 +30,9 @@ import XCTest
 /// - test12: on an iPad a left-edge swipe on the detail column's pushed
 ///   screen (a subagent over its parent) goes back to the parent — not the
 ///   split's own swipe revealing the list, not the panel closing (#74).
+/// - test13: on an iPad's column root (nothing to pop) with the list hidden
+///   the same swipe is the split's own again: it shows the list, the tile's
+///   panel stays (#74 made it close the panel).
 /// - test06Gallery: the screens above in light and dark,
 ///   `agent-<light|dark>-NN-<screen>.png`.
 ///
@@ -473,6 +476,34 @@ final class XbinAgentNativeTests: XCTestCase {
         XCTAssertFalse(child.exists && child.isHittable, "…the subagent popped")
         XCTAssertFalse(row.isHittable, "…without revealing the list")
         e.shot("agent-17-edge-swipe-back")
+    }
+
+    /// #74 follow-up: on the column's root screen nothing pops, so a left-edge swipe with the list hidden stays the
+    /// split's own and shows the list — #74 had the split's swipe wait for the app's, which closed the tile's panel.
+    @MainActor
+    func test13EdgeSwipeOnAColumnRootShowsTheList() async throws {
+        let e = try E2E(self)
+        try await e.server.prepareAgent()
+        let id = try await e.server.ask("hello", title: "E2E root")
+        try await e.server.waitForAnswer(id, "Hello from the fake model.")
+        e.launch()
+        e.ensureWorkspace()
+        try XCTSkipUnless(e.isPad, "a split's column (a phone has no list beside the conversation)")
+        e.goHome()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
+        let answer = e.containing("Hello from the fake model.")
+        e.expect(answer, 60, "the conversation, the column's root")
+        let row = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "E2E root", "BackButton")).firstMatch
+        if !(row.exists && row.isHittable) {
+            let show = e.app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ToggleSidebar", "Show Sidebar")).firstMatch
+            if show.exists { show.tap() }
+        }
+        XCTAssertTrue(e.until(10) { row.isHittable }, "the list beside it")
+        e.toggleSidebar(hides: row)
+        e.edgeSwipe(fromLeft: true, fraction: 0.4)
+        XCTAssertTrue(e.until(10) { row.exists && row.isHittable }, "the swipe shows the list")
+        XCTAssertTrue(answer.exists, "…and the tile's panel stays open")
+        e.shot("agent-18-edge-swipe-root")
     }
 
     /// The screens of the tests above, light and dark.
