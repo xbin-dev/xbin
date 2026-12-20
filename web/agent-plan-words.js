@@ -150,12 +150,12 @@ export function planWords(cs, ticks) {
   const blockedBy = waits.flatMap((it) => (it.needs || []).filter((d) => (all[d - 1] || {}).result !== 'applied'));
   const undo = !!(cs && cs.undoOf);
   return {
-    bar: asked ? `xbin · request from ${cs.from}` : 'xbin · plan',
+    bar: asked ? `xbin · request from ${cs.from}` : 'xbin · plan', // theme-ok: mirrored in the app, swept with it
     heading: asked ? `${cs.from} asks for ${plural(total, 'admin change')}` : undo ? `Undo: ${plural(total, 'change')}` : `Your agent proposes ${plural(total, 'change')}`,
     intro: asked
       ? `${cs.from}'s workspace agent proposed ${total === 1 ? 'this' : 'these'}, and ${cs.from} asked the workspace's admins to apply ${total === 1 ? 'it' : 'them'}. Each line, its before and after and its warnings are written by xbin from the change itself, as you would apply it. Nothing has been applied.`
       : 'Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.',
-    footer: `${n} of ${total} ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.`,
+    footer: `${n} of ${total} ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.`, // theme-ok: mirrored in the app, swept with it
     apply: n ? `Apply ${plural(n, 'change')}…` : 'Apply none',
     reject: asked ? 'Decline' : 'Reject all',
     ask: waits.length ? {
@@ -262,7 +262,7 @@ export function planNeed(cs) {
   return {
     danger: danger.length ? (danger[0].kind === 'tile.delete' ? 'delete' : 'disable') : '',
     title: cs.from ? `${cs.from} asks for ${plural(all.length, 'admin change')}` : danger.length ? DANGER.need(cs) : `A plan of ${plural(all.length, 'change')}`,
-    note: [w ? `${w} ${w === 1 ? 'has' : 'have'} a warning` : '', !cs.from && a ? `${a} ${a === 1 ? 'is' : 'are'} an admin's` : '', na ? `${na} ${na === 1 ? 'needs' : 'need'} an admin` : ''].filter(Boolean).join(' · '),
+    note: [w ? `${w} ${w === 1 ? 'has' : 'have'} a warning` : '', !cs.from && a ? `${a} ${a === 1 ? 'is' : 'are'} an admin's` : '', na ? `${na} ${na === 1 ? 'needs' : 'need'} an admin` : ''].filter(Boolean).join(' · '), // theme-ok: mirrored in the app, swept with it
   };
 }
 

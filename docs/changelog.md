@@ -10,6 +10,12 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-20
+
+- shell: the UI no longer separates facts with a middle dot; two facts are two
+  elements (`.bx-facts`, `/vendor/bx-facts.js`) or one sentence, the frontend
+  kit's new rule, which `make theme-check` enforces (after v0.3.101).
+
 ## 2026-12-19
 
 - workspace agent: the phone's notification for what the agent files in

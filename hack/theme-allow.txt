@@ -21,8 +21,6 @@ builtin-templates/agent/native-features.js  emoji  the native view's half of the
 # The middle-dot sweep (2026-12-20; the owner: no '·' in UI — two facts are
 # two elements, or one sentence). The areas not swept yet: a line goes when
 # its area is clean, and none is to stay.
-web/**  middot  not swept yet (the middle-dot sweep)
-internal/server/*  middot  not swept yet (the middle-dot sweep)
 builtin-templates/agent/**  middot  not swept yet (the middle-dot sweep)
 builtin-templates/coding-sandbox/**  middot  not swept yet (the middle-dot sweep)
 builtin-templates/scm-github/**  middot  not swept yet (the middle-dot sweep)
