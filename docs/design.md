@@ -226,7 +226,9 @@ and layout alike", not "The font size setting"), on the left; its control
 on the right, every row's control starting at the same edge; hairlines
 between rows. A list of things of one shape (devices, sign-ins) is a table,
 not a stack of cards; never join facts with "·" — give each its own column
-or chip. On a narrow page a row stacks, the name over its control.
+or chip, or its own element in a `.bx-facts` row
+([frontend-kit.md](/docs/frontend-kit.md) §Controls). On a narrow page a
+row stacks, the name over its control.
 
 ```html
 <div class="bxs-rows">

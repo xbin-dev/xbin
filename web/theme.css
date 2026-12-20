@@ -749,6 +749,22 @@ body.bx {
 }
 /* bx-live:end */
 
+/* ---- a row of facts (the middle-dot sweep): two facts side by side are
+   two elements, a gap apart, never one string with a separator glyph.
+   .bx-facts is an inline flex row on the line it sits on, one baseline,
+   each child one line that ellipsizes when the row is short of room (the
+   last ones first, as the end of one joined string did);
+   .bx-facts.wrap lets a fact that doesn't fit go to the next line whole.
+   A shadow root can't see these: /vendor/bx-facts.js has the same rules as
+   a string (hack/facts-css.test.mjs keeps the two identical). ---- */
+/* bx-facts:start */
+.bx-facts { display: inline-flex; align-items: baseline; gap: 0 calc(3 * var(--bx-grid, 4px)); min-width: 0; max-width: 100%; white-space: nowrap; }
+.bx-facts > * { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bx-facts > * + * { flex-shrink: 1000; }
+.bx-facts.wrap { flex-wrap: wrap; white-space: normal; }
+.bx-facts.wrap > * { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+/* bx-facts:end */
+
 /* Thin themed scrollbars + the focused-scroll tint (D123), the tint in the
    focus colour (D184). Kept identical to scrollCssText in /vendor/bx-scroll.js
    (hack/scroll-css.test.mjs checks); xbin-client.js loads that module's
