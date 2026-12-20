@@ -1,6 +1,6 @@
 /**
  * <bx-tile-runtime tile="apps/x"> — one tile's runtime, the tile window's
- * Runtime tool (D388, plans/tile-runtime.md §The Runtime tool): a process
+ * Runtime tool (D388; docs/elements.md, "The window is an IDE"): a process
  * manager for the tile. Top to bottom:
  *
  *   1. the bar — the range (1h, 24h, 30d), the tile's state now (running or

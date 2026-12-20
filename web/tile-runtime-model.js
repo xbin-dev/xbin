@@ -1,5 +1,5 @@
 // web/tile-runtime-model.js — the Runtime tool's arithmetic (D388): the
-// routes' JSON (plans/tile-runtime.md) turned into what <bx-tile-runtime>
+// routes' JSON (docs/protocol/runtime.md §A tile's runtime) turned into what <bx-tile-runtime>
 // draws — the charts' series, the active bands, the marks, the requests
 // unit, the process tree, the peers' bars. Pure: no DOM, no fetch, so
 // hack/tile-runtime-model.test.mjs runs it under node. Its words are
