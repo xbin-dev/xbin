@@ -840,7 +840,7 @@ struct AgentTranscriptList: View {
                        onMore: { model.loadOlder() }, onNewer: { model.loadNewer() },
                        onScrolled: { model.atBottom($0) }, onVisible: { model.visible($0) },
                        onJump: { model.jumpToLatest() }) {
-            ForEach(rows.rows) { row in AgentRowView(model: model, row: row) }
+            ForEach(rows.shown) { row in AgentRowView(model: model, row: row) }
             AgentActivityLine(rows: rows)
         }
         #if DEBUG
@@ -893,18 +893,27 @@ struct AgentItemView: View {
             // text — every part of one ACP message joined (the web's messageText); a message still being written
             // copies what has arrived (read at the tap)
             let copy: @MainActor () -> String = { model.rows.window.markdown(ofMessage: msg.id) }
+            // the thought just before an agent's message rides on its meta line
+            let lead = rows.thought(foldedInto: msg.id)
+            let folded: ChatThinking? = {
+                guard let lead, case .thought(let t) = lead.item else { return nil }
+                return AgentChat.thinking(t, status: t.done ? .idle : rows.status, ended: !t.done && rows.ended)
+            }()
             MessageView(message: AgentChat.message(msg, status: msg.open ? rows.status : .idle, ended: msg.open && rows.ended,
-                                                   agentName: rows.agentName ?? model.provider?.name ?? "Agent",
-                                                   blocks: { model.memo.blocks(id: msg.id, text: $0) }),
-                        onLink: { url in UIApplication.shared.open(url) }) {
+                                                              agentName: rows.agentName ?? model.provider?.name ?? "Agent",
+                                                              blocks: { model.memo.blocks(id: msg.id, text: $0) }),
+                                   onLink: { url in UIApplication.shared.open(url) }) {
                 if !msg.text.isEmpty { CopyMarkdownButton(text: copy) }
                 // the agent's message: Why? (D355) — the compact sheet asks about it
                 if msg.role == .agent, !msg.text.isEmpty {
                     AgentWhyButton(ref: AgentWhy.ref(msg)) { TraceAbout(label: "the agent's message", text: copy()) }
                 }
             }
+            .folding(thought: folded, isOpen: Binding(get: { lead?.isOpen ?? false },
+                                                      set: { if let lead { rows.setOpen(lead, $0) } }))
             .accessibilityAction(named: Text(CopyWords.label)) { let t = copy(); if !t.isEmpty { XbinPasteboard.copyMarkdown(t) } }
         case .thought(let t):
+            // one folded into the next agent message's meta line is not in `rows.shown`
             ThinkingView(thinking: AgentChat.thinking(t, status: t.done ? .idle : rows.status, ended: !t.done && rows.ended),
                          isOpen: isOpen)
         case .tool(let t) where t.sub != nil:

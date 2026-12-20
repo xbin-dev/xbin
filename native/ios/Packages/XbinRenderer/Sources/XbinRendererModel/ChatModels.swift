@@ -574,7 +574,35 @@ public struct ChatReply: Sendable, Hashable, Identifiable {
     }
 }
 
+/// Which `thinking` children of a transcript ride on the assistant message
+/// right after them (its meta line draws the thought's toggle).
+public enum ChatFold {
+    /// `kinds[i]`: the child's `type` and, for a message, its `role` prop.
+    /// The result: index of a thought → index of the message it folds into.
+    public static func thoughts(_ kinds: [(type: String, role: String?)]) -> [Int: Int] {
+        var out: [Int: Int] = [:]
+        for i in kinds.indices.dropLast() where kinds[i].type == "thinking" {
+            let next = kinds[i + 1]
+            let role = ChatRole(rawValue: next.role ?? "") ?? .assistant
+            if next.type == "message", role == .assistant { out[i] = i + 1 }
+        }
+        return out
+    }
+}
+
 public enum ChatFormat {
+    /// An agent's name as the meta line shows it: an npm-style package name
+    /// loses its `@scope/` (`@agentclientprotocol/claude-agent-acp` →
+    /// `claude-agent-acp`); the full name stays in the accessibility label.
+    public static func shortAgentName(_ name: String) -> String {
+        var n = Substring(name.trimmingCharacters(in: .whitespaces))
+        if n.hasPrefix("@"), let slash = n.firstIndex(of: "/") {
+            let rest = n[n.index(after: slash)...]
+            if !rest.isEmpty { n = rest }
+        }
+        return String(n)
+    }
+
     /// `4` → "4s", `65` → "1m 5s".
     public static func seconds(_ s: Double) -> String {
         let t = max(0, Int(s.rounded()))
