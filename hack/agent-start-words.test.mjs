@@ -126,6 +126,51 @@ test('switching to the coding agent the agent named its model with: xbind\'s mod
   noDot(v, 'the switched pickers');
 });
 
+test('a coding agent the agent named, preselected over the person\'s own (D380): said so, theirs one pick away and labelled theirs with their model and mode; Start sends it, nothing to keep', () => {
+  const claude = { id: 'claude', name: 'Claude Code', defaultMode: 'auto', modelsKnown: false, from: 'preference', model: 'opus', modelFrom: 'preference', mode: 'default', modeFrom: 'preference',
+    modes: [{ id: 'default', name: 'Ask before acting', asks: true }, { id: 'auto', name: 'Auto', asks: false }], models: [{ id: '' }, { id: 'opus', from: 'preference' }] };
+  const gemini = { ...harnesses[1], signInId: '', from: 'agent', model: '', modelFrom: 'default', mode: 'default', modeFrom: 'held' }; // (no saved sign-in: it would start signed out)
+  const held = 'Your own choice asks before acting, so Gemini CLI opens in Ask before acting, not Auto edit, which acts without asking.';
+  const req = start({ provider: 'gemini', providerName: 'Gemini CLI', mode: 'default', asks: true, signIn: 'needed', signInId: '', choices: { harnesses: [claude, harnesses[0], gemini] },
+    from: { harness: 'agent', model: 'default', mode: 'held' }, suggested: { harness: 'gemini' }, modeHeld: held });
+  const pick = S.pickOf(req);
+  assert.deepEqual([pick.harness, pick.mode, pick.remember], ['gemini', 'default', false], 'xbind\'s preselection, Remember unticked');
+  let v = S.startView(req, pick);
+  const [h, , m] = v.pickers;
+  assert.deepEqual([h.value, h.from], ['gemini', 'suggested by your agent']);
+  assert.deepEqual(h.options.map((o) => o.label), ['Claude Code (your preference)', 'Codex', 'Gemini CLI'], 'their own, labelled theirs; the picked one\'s source is under the picker');
+  assert.deepEqual([m.value, m.from, m.warn], ['default', 'asks, as your own choice does', held], 'the mode held to asking, and xbind\'s line');
+  assert.equal(v.remember.shown, false, 'nothing of the agent\'s coding agent is kept: Remember isn\'t offered');
+  assert.equal(S.signedOutStart(req, pick, null), 'Gemini CLI', 'one they are not signed in to: said plainly, as for one picked by hand');
+  assert.deepEqual(S.sheetBody(req, pick, 'Goal: tic tac toe'), { grant: 'once', knows: ['continue', 'seen-text'], seen: { signInId: '', net: '', textLen: 17 }, harness: 'gemini', model: '', mode: 'default' },
+    'Start sends the agent\'s coding agent, and nothing to remember');
+  // a mode changed on it: still nothing to keep, and the held line goes with the mode it was of
+  const own = S.choose(pick, req, 'mode', 'autoEdit');
+  v = S.startView(req, own);
+  assert.deepEqual([v.pickers[2].warn, v.pickers[2].from, v.remember.shown, S.pickBody(req, own).remember], ['', 'your pick', false, undefined]);
+  // one pick back to their own: their model and mode for it, theirs to keep; the agent's is labelled the agent's
+  const mine = S.choose(pick, req, 'harness', 'claude');
+  v = S.startView(req, mine);
+  assert.deepEqual([mine.model, mine.mode, v.pickers[1].from, v.pickers[2].from, v.pickers[2].warn, mine.remember, v.remember.shown], ['opus', 'default', 'your preference', 'your preference', '', true, true]);
+  assert.deepEqual(v.pickers[0].options.map((o) => o.label), ['Claude Code', 'Codex', 'Gemini CLI (suggested by your agent)']);
+  assert.deepEqual([S.pickBody(req, mine).harness, S.pickBody(req, mine).model, S.pickBody(req, mine).mode, S.pickBody(req, mine).remember], ['claude', 'opus', 'default', true]);
+  // …and back to the agent's: its held mode again, said again; still nothing to keep
+  const back = S.choose(mine, req, 'harness', 'gemini');
+  v = S.startView(req, back);
+  assert.deepEqual([back.mode, v.pickers[2].from, v.pickers[2].warn, v.remember.shown], ['default', 'asks, as your own choice does', held, false]);
+  noDot([h, m, v], 'the coding agent picker');
+});
+
+test('a coding agent the agent named with no mode that asks: its own mode, xbind\'s line under it; an xbind without per-agent modes resets to the default mode', () => {
+  const line = 'Your own choice asks before acting; Codex has no mode that does, so it opens in Approve for me, which acts without asking.';
+  const req = start({ mode: 'agent', from: { harness: 'agent', model: 'default', mode: 'default' }, suggested: { harness: 'codex' }, modeHeld: line });
+  const v = S.startView(req, S.pickOf(req));
+  assert.deepEqual([v.pickers[2].value, v.pickers[2].from, v.pickers[2].warn, v.asks], ['agent', 'the default', line, false]);
+  // (the fixture's harnesses carry no mode/modeFrom: an older xbind's — switching resets to defaultMode, said the default)
+  const p = S.choose(S.pickOf(req), req, 'harness', 'gemini');
+  assert.deepEqual([p.mode, S.startView(req, p).pickers[2].from], ['default', 'the default']);
+});
+
 test('picking another coding agent: its own default mode, its models, ITS sign-in offer; models xbin knows said so', () => {
   const req = start();
   const pick = S.choose(S.pickOf(req), req, 'harness', 'gemini');

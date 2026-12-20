@@ -14,8 +14,9 @@
  * Everything is read from xbind's answers (docs/protocol/delegation.md):
  * a start's preview.session — what it opens with, `choices` (what may be
  * picked, each model's `from` whose it is), `from` (where each part came
- * from), `suggested`, `modeNotTaken` and `modelNotTaken` (the agent's
- * suggestion, and xbind's line for a model it couldn't take: D380),
+ * from), `suggested`, `modeNotTaken`, `modelNotTaken` and `modeHeld` (the
+ * agent's suggestion, and xbind's lines for a model it couldn't take and a
+ * mode it held to asking: D380),
  * `continue` (the agent's own idle session the start would continue) — and
  * a message's preview.message.
  */
@@ -25,8 +26,10 @@ import { DANGER, dangerOf } from './agent-danger-words.js';
 /** FROM: where a start's choice came from, as the sheet says it under each picker. */
 export const FROM = Object.freeze({
   tile: 'remembered for this tile', preference: 'your preference', agent: 'suggested by your agent', default: 'the default', you: 'your pick',
+  // a mode held to asking: the coding agent the agent named would have acted without asking where the person's own asks (D380)
+  held: 'asks, as your own choice does',
 });
-// a model's `from` the list says beside it: the person's own, and the agent's (a connector's says nothing)
+// a model's and a coding agent's `from` the list says beside it: the person's own, and the agent's (a connector's says nothing)
 const MODEL_FROM = Object.freeze(['tile', 'preference', 'agent']);
 
 /** askedParts(x, now): when it was asked and when it expires — two facts, never one joined line ([] for none) — and that it replaces an earlier request of the agent's (xbind's replaces, D265). */
@@ -60,7 +63,7 @@ export function pickOf(req) {
 export function contChoice(pick, req, cont) {
   const s = sess(req);
   if (cont && s.continue && s.continue.session) return { ...pick, cont: true, harness: s.continue.provider, changed: pick.changed.filter((f) => f !== 'harness') };
-  return { ...pick, cont: false, harness: String(s.provider || ''), model: String(s.model || ''), mode: String(s.mode ?? ''), changed: [], defaulted: [], modelFrom: '' };
+  return { ...pick, cont: false, harness: String(s.provider || ''), model: String(s.model || ''), mode: String(s.mode ?? ''), changed: [], defaulted: [], modelFrom: '', modeFrom: '' };
 }
 
 const harnessesOf = (s) => (s.choices && Array.isArray(s.choices.harnesses) ? s.choices.harnesses : []);
@@ -106,12 +109,16 @@ export function picked(req, pick) {
  * review M1) — it keeps only what the person changed here: the coding
  * agent, the model, the mode, asking or not (D251) — never a bypass one.
  */
-function rememberWords(continuing, hs, h, pick) {
+function rememberWords(continuing, hs, h, pick, agents) {
   const mode = h && (h.modes || []).find((m) => m.id === pick.mode);
   const note = mode && mode.explicit ? 'Your next start here preselects the coding agent and model you changed. A mode that skips every check isn\'t remembered: you pick it each time.'
     : 'Your next start here preselects what you changed.';
-  return { shown: !continuing && hs.length > 0 && !!h, label: 'Remember for this tile', note, keepsMode: !!(mode && !mode.explicit) };
+  // (agents: the coding agent is the one the agent named, left as it came — never theirs to keep, nor what they changed on it: D380)
+  return { shown: !continuing && !agents && hs.length > 0 && !!h, label: 'Remember for this tile', note, keepsMode: !!(mode && !mode.explicit) };
 }
+
+/** agentsHarness(req, pick): the coding agent picked is the one the agent named, left as xbind preselected it (D380). */
+const agentsHarness = (req, pick) => { const s = sess(req); return !!s.from && s.from.harness === 'agent' && pick.harness === s.provider; };
 const NO_REMEMBER = Object.freeze({ shown: false, label: '', note: '', keepsMode: false });
 
 /** modeChip(asks): a mode as the one fact the sheet, the batch and the app show of it (D251). */
@@ -156,7 +163,8 @@ export function startView(req, pick) {
   // a field the person changed is theirs; one a coding agent they switched to reset is its default — not theirs (so
   // not what Remember keeps: the server's rule, D250 review M1) and no longer what the first chain said; the model
   // the chain preselects for the coding agent they switched to says where xbind's came from (D380: modelFrom)
-  const fromWords = (f) => FROM[changed(f) ? 'you' : (pick.defaulted || []).includes(f) ? 'default' : f === 'model' && pick.modelFrom ? pick.modelFrom : from[f]] || '';
+  const fromWords = (f) => FROM[changed(f) ? 'you' : (pick.defaulted || []).includes(f) ? 'default' : f === 'model' && pick.modelFrom ? pick.modelFrom
+    : f === 'mode' && pick.modeFrom ? pick.modeFrom : from[f]] || '';
   const pickers = [];
   if (s.resume && h) {
     // a resume keeps its coding agent and model; its mode is picked again — a bypass one it ran in last is never
@@ -167,8 +175,10 @@ export function startView(req, pick) {
       note: m && m.explicit ? `${m.name || m.id} skips every check ${h.name} has of its own, even the ones it keeps in its other modes.` : '',
       warn: s.resumeModeNotTaken ? `It was in ${s.resumeModeNotTaken}, which skips every check; it resumes in ${s.mode || 'its own default mode'}. Pick it yourself if you want it.` : '' });
   } else if (!continuing && hs.length) {
+    // whose each coding agent is beside each one not picked — the person's own (remembered, preferred) one pick from the
+    // agent's preselected one (D380: xbind's `from` on it; an older xbind's, the suggestion only)
     pickers.push({ id: 'harness', label: 'Coding agent', value: pick.harness, from: fromWords('harness'),
-      options: hs.map((x) => ({ value: x.id, label: x.id === sug.harness && x.id !== pick.harness ? `${x.name} (suggested by your agent)` : x.name })), warn: '' });
+      options: hs.map((x) => { const whose = x.from || (x.id === sug.harness ? 'agent' : ''); return { value: x.id, label: MODEL_FROM.includes(whose) && x.id !== pick.harness ? `${x.name} (${FROM[whose]})` : x.name }; }), warn: '' });
     if (h) {
       // whose a model is beside each one not picked — the person's own (remembered, preferred) one pick from the
       // agent's preselected suggestion (D380); the picked one's says it under the picker
@@ -178,13 +188,16 @@ export function startView(req, pick) {
       pickers.push({ id: 'model', label: 'Model', value: pick.model, from: fromWords('model'), options: models,
         note: h.modelsKnown ? '' : `${h.name}'s own list shows in its session once it runs: these are the models xbin knows of it.`, warn: modelNotTaken });
       const notTaken = s.modeNotTaken && h.id === s.provider && pick.mode !== s.modeNotTaken ? s.modeNotTaken : '';
+      // xbind's line for the agent's coding agent held to a mode that asks, as theirs asks (D380): while it and that mode are picked
+      const held = s.modeHeld && h.id === s.provider && pick.mode === String(s.mode ?? '') ? String(s.modeHeld) : '';
       const m = (h.modes || []).find((x) => x.id === pick.mode);
+      const notTakenWords = notTaken ? `Your agent suggested ${notTaken}, which skips every check. It isn't picked for you: pick it yourself if you want it.` : '';
       pickers.push({ id: 'mode', label: 'Mode', value: pick.mode, from: fromWords('mode'),
         options: (h.modes || []).map((x) => ({ value: x.id, label: `${x.name || x.id || 'its own default'}, ${x.explicit ? 'skips every check' : modeChip(x.asks)}` })),
         // a bypass mode is the one still said as more than a fact: it skips the coding agent's own checks too
-        note: m && m.explicit ? `${m.name || m.id} skips every check ${h.name} has of its own, even the ones it keeps in its other modes.` : '',
-        // the agent's suggestion of a bypass mode, never preselected (only the person names one)
-        warn: notTaken ? `Your agent suggested ${notTaken}, which skips every check. It isn't picked for you: pick it yourself if you want it.` : '' });
+        note: m && m.explicit ? `${m.name || m.id} skips every check ${h.name} has of its own, even the ones it keeps in its other modes.` : notTakenWords && held ? held : '',
+        // the agent's suggestion of a bypass mode, never preselected (only the person names one); else the held line
+        warn: notTakenWords || held });
     }
   }
   const p = picked(req, pick);
@@ -197,7 +210,7 @@ export function startView(req, pick) {
       sub: 'Start a new session instead', chips: contChips(c), signInId: String(c.signInId || '') } : null,
     continuing,
     // a resume picks its mode only; a Try again remembers nothing (a retry takes no remember: D253)
-    remember: s.resume || req.state === 'failed' ? NO_REMEMBER : rememberWords(continuing, hs, h, pick),
+    remember: s.resume || req.state === 'failed' ? NO_REMEMBER : rememberWords(continuing, hs, h, pick, agentsHarness(req, pick)),
     asks,
     modeChip: modeChip(asks),
     fact: asks ? '' : MODE_FACT,
@@ -208,10 +221,11 @@ export function startView(req, pick) {
 
 /**
  * choose(pick, req, field, value): the pick after the person changed one
- * picker — a coding agent changed brings its default mode and the model the
- * chain preselects for it, xbind's `model` and `modelFrom` on it (D380: the
- * agent's suggestion where it can be picked there, else the person's own),
- * or — from an xbind that doesn't say them — its default model.
+ * picker — a coding agent changed brings the model and the mode the chain
+ * preselects for it, xbind's `model`, `modelFrom`, `mode` and `modeFrom` on
+ * it (D380: the agent's suggestion where it can be picked there, else the
+ * person's own), or — from an xbind that doesn't say them — its default
+ * model and default mode.
  */
 export function choose(pick, req, field, value) {
   const next = { ...pick, changed: [...new Set([...pick.changed, field])], defaulted: (pick.defaulted || []).filter((f) => f !== field) };
@@ -220,9 +234,11 @@ export function choose(pick, req, field, value) {
     next.harness = value;
     if (h) {
       const chain = typeof h.model === 'string' && h.model !== '' ? h.model : '';
-      next.model = chain; next.mode = h.defaultMode ?? ''; next.changed = next.changed.filter((f) => f !== 'model' && f !== 'mode');
-      next.defaulted = chain ? ['mode'] : ['model', 'mode'];
+      const chainMode = typeof h.modeFrom === 'string' && h.modeFrom !== '' && typeof h.mode === 'string' && (h.modes || []).some((x) => x.id === h.mode) ? h.mode : null;
+      next.model = chain; next.mode = chainMode ?? (h.defaultMode ?? ''); next.changed = next.changed.filter((f) => f !== 'model' && f !== 'mode');
+      next.defaulted = [...(chain ? [] : ['model']), ...(chainMode === null ? ['mode'] : [])];
       next.modelFrom = chain ? String(h.modelFrom || '') : '';
+      next.modeFrom = chainMode === null ? '' : String(h.modeFrom);
     }
   } else if (field === 'model') next.model = value;
   else if (field === 'mode') next.mode = value;
@@ -265,7 +281,7 @@ export function pickBody(req, pick) {
   }
   if (c) out.continue = false;
   Object.assign(out, { harness: pick.harness, model: pick.model, mode: pick.mode });
-  if (pick.remember) out.remember = true;
+  if (pick.remember && !agentsHarness(req, pick)) out.remember = true; // (nothing of the agent's coding agent is kept: D380)
   return out;
 }
 

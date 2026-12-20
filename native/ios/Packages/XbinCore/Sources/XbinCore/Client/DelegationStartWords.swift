@@ -11,9 +11,9 @@ import Foundation
 //
 // Everything is read from xbind's answers (docs/protocol/delegation.md): a
 // start's preview.session — what it opens with, `choices` (what may be
-// picked), `from` (where each part came from), `suggested`, `modeNotTaken`
-// and `modelNotTaken` (the agent's suggestion, and xbind's line for a model it
-// couldn't take: D380), `continue` (the agent's own idle
+// picked), `from` (where each part came from), `suggested`, `modeNotTaken`,
+// `modelNotTaken` and `modeHeld` (the agent's suggestion, and xbind's lines for
+// a model it couldn't take and a mode it held to asking: D380), `continue` (the agent's own idle
 // session the start would continue) — and a message's preview.message.
 // A fact is never joined to another with "·": lists of facts, each drawn as
 // an element of its own.
@@ -37,8 +37,11 @@ public struct StartPick: Sendable, Equatable {
     /// from — xbind's `modelFrom` on it (D380: "agent", "tile",
     /// "preference"); "" none.
     public var modelFrom: String = ""
+    /// Likewise its mode — xbind's `modeFrom` on it (D380: "preference",
+    /// "tile", "agent", "held"); "" none.
+    public var modeFrom: String = ""
 
-    public init(harness: String, model: String, mode: String, remember: Bool = false, cont: Bool = false, changed: [String] = [], defaulted: [String] = [], modelFrom: String = "") {
+    public init(harness: String, model: String, mode: String, remember: Bool = false, cont: Bool = false, changed: [String] = [], defaulted: [String] = [], modelFrom: String = "", modeFrom: String = "") {
         self.harness = harness
         self.model = model
         self.mode = mode
@@ -47,6 +50,7 @@ public struct StartPick: Sendable, Equatable {
         self.changed = changed
         self.defaulted = defaulted
         self.modelFrom = modelFrom
+        self.modeFrom = modeFrom
     }
 }
 
@@ -174,8 +178,10 @@ public enum StartWords {
     /// Where a start's choice came from, as the sheet says it under each picker.
     public static let from: [String: String] = [
         "tile": "remembered for this tile", "preference": "your preference", "agent": "suggested by your agent", "default": "the default", "you": "your pick",
+        // a mode held to asking: the coding agent the agent named would have acted without asking where the person's own asks (D380)
+        "held": "asks, as your own choice does",
     ]
-    /// A model's `from` the list says beside it: the person's own, and the agent's (a connector's says nothing).
+    /// A model's and a coding agent's `from` the list says beside it: the person's own, and the agent's (a connector's says nothing).
     static let modelFrom: Set<String> = ["tile", "preference", "agent"]
 
     /// The words the sheet says around a text it sends (the web's SHEET).
@@ -308,13 +314,14 @@ public enum StartWords {
         next.changed = []
         next.defaulted = []
         next.modelFrom = ""
+        next.modeFrom = ""
         return next
     }
 
     /// The pick after the person changed one picker — a coding agent changed
-    /// brings its default mode and the model the chain preselects for it,
-    /// xbind's `model` and `modelFrom` on it (D380), or — from an xbind that
-    /// doesn't say them — its default model.
+    /// brings the model and mode the chain preselects for it, xbind's `model`,
+    /// `modelFrom`, `mode` and `modeFrom` on it (D380), or — from an xbind
+    /// that doesn't say them — its default model and default mode.
     public static func choose(_ pick: StartPick, _ r: DelegateRequest, field: String, value: String) -> StartPick {
         var next = pick
         if !next.changed.contains(field) { next.changed.append(field) }
@@ -324,11 +331,14 @@ public enum StartWords {
             next.harness = value
             if let h = harnesses(session(r)).first(where: { str($0["id"]) == value }) {
                 let chain = h["model"]?.stringValue ?? ""
+                let modeFrom = str(h["modeFrom"]), chainMode = h["mode"]?.stringValue
+                let mode = !modeFrom.isEmpty && modes(h).contains(where: { str($0["id"]) == chainMode }) ? chainMode : nil
                 next.model = chain
-                next.mode = str(h["defaultMode"])
+                next.mode = mode ?? str(h["defaultMode"])
                 next.changed = next.changed.filter { $0 != "model" && $0 != "mode" }
-                next.defaulted = chain.isEmpty ? ["model", "mode"] : ["mode"]
+                next.defaulted = (chain.isEmpty ? ["model"] : []) + (mode == nil ? ["mode"] : [])
                 next.modelFrom = chain.isEmpty ? "" : str(h["modelFrom"])
+                next.modeFrom = mode == nil ? "" : modeFrom
             }
         case "model": next.model = value
         case "mode": next.mode = value
@@ -422,13 +432,20 @@ public enum StartWords {
 
     /// "Remember for this tile" as the sheet offers it: it keeps only what
     /// the person changed — any mode but a bypass one (D251).
-    private static func rememberWords(_ continuing: Bool, _ hs: [JSONValue], _ h: JSONValue?, _ pick: StartPick) -> StartView.Remember {
+    /// The coding agent picked is the one the agent named, left as xbind
+    /// preselected it: nothing of it is the person's to keep (D380).
+    static func agentsHarness(_ r: DelegateRequest, _ pick: StartPick) -> Bool {
+        let s = session(r)
+        return str(s["from"]?["harness"]) == "agent" && pick.harness == str(s["provider"])
+    }
+
+    private static func rememberWords(_ continuing: Bool, _ hs: [JSONValue], _ h: JSONValue?, _ pick: StartPick, agents: Bool = false) -> StartView.Remember {
         let mode = modes(h).first { str($0["id"]) == pick.mode }
         let explicit = mode?["explicit"]?.boolValue == true
         let note = mode != nil && explicit
             ? "Your next start here preselects the coding agent and model you changed. A mode that skips every check isn't remembered: you pick it each time."
             : "Your next start here preselects what you changed."
-        return .init(shown: !continuing && !hs.isEmpty && h != nil, label: "Remember for this tile", note: note, keepsMode: mode != nil && !explicit)
+        return .init(shown: !continuing && !agents && !hs.isEmpty && h != nil, label: "Remember for this tile", note: note, keepsMode: mode != nil && !explicit)
     }
 
     /// The sheet's choosing part for a start.
@@ -440,7 +457,8 @@ public enum StartWords {
         let c = contOf(s)
         let isContinuing = continuing(s, pick) != nil
         func fromWords(_ f: String) -> String {
-            let key = pick.changed.contains(f) ? "you" : pick.defaulted.contains(f) ? "default" : f == "model" && !pick.modelFrom.isEmpty ? pick.modelFrom : str(fromOf?[f])
+            let key = pick.changed.contains(f) ? "you" : pick.defaulted.contains(f) ? "default" : f == "model" && !pick.modelFrom.isEmpty ? pick.modelFrom
+                : f == "mode" && !pick.modeFrom.isEmpty ? pick.modeFrom : str(fromOf?[f])
             return from[key] ?? ""
         }
         var pickers: [StartPicker] = []
@@ -453,10 +471,13 @@ public enum StartWords {
                                        warn: was.isEmpty ? "" : "It was in \(was), which skips every check; it resumes in \(nonEmpty(str(s["mode"])) ?? "its own default mode"). Pick it yourself if you want it."))
         } else if !isContinuing, !hs.isEmpty {
             let suggested = str(sug?["harness"])
+            // whose each coding agent is beside each one not picked — the person's own (remembered, preferred) one pick from the
+            // agent's preselected one (D380: xbind's `from` on it; an older xbind's, the suggestion only)
             pickers.append(StartPicker(id: "harness", label: "Coding agent", value: pick.harness,
                                        options: hs.map { x in
                                            let id = str(x["id"])
-                                           return .init(value: id, label: id == suggested && id != pick.harness ? "\(str(x["name"])) (suggested by your agent)" : str(x["name"]))
+                                           let whose = nonEmpty(str(x["from"])) ?? (id == suggested ? "agent" : "")
+                                           return .init(value: id, label: modelFrom.contains(whose) && id != pick.harness ? "\(str(x["name"])) (\(from[whose] ?? whose))" : str(x["name"]))
                                        },
                                        from: fromWords("harness"), note: "", warn: ""))
             if let h {
@@ -474,11 +495,16 @@ public enum StartWords {
                                            warn: modelNotTaken))
                 let notTakenOf = str(s["modeNotTaken"])
                 let notTaken = !notTakenOf.isEmpty && str(h["id"]) == str(s["provider"]) && pick.mode != notTakenOf ? notTakenOf : ""
+                // xbind's line for the agent's coding agent held to a mode that asks, as theirs asks (D380): while it and that mode are picked
+                let heldLine = str(s["modeHeld"])
+                let held = !heldLine.isEmpty && str(h["id"]) == str(s["provider"]) && pick.mode == str(s["mode"]) ? heldLine : ""
                 let m = modes(h).first { str($0["id"]) == pick.mode }
+                let notTakenWords = notTaken.isEmpty ? "" : "Your agent suggested \(notTaken), which skips every check. It isn't picked for you: pick it yourself if you want it."
+                let explicit = explicitNote(m, h)
                 pickers.append(StartPicker(id: "mode", label: "Mode", value: pick.mode, options: modeOptions(h), from: fromWords("mode"),
-                                           note: explicitNote(m, h),
-                                           // the agent's suggestion of a bypass mode, never preselected (only the person names one)
-                                           warn: notTaken.isEmpty ? "" : "Your agent suggested \(notTaken), which skips every check. It isn't picked for you: pick it yourself if you want it."))
+                                           note: !explicit.isEmpty ? explicit : !notTakenWords.isEmpty && !held.isEmpty ? held : "",
+                                           // the agent's suggestion of a bypass mode, never preselected (only the person names one); else the held line
+                                           warn: notTakenWords.isEmpty ? held : notTakenWords))
             }
         }
         let ps = session(picked(r, pick))
@@ -494,7 +520,7 @@ public enum StartWords {
         return StartView(pickers: pickers, cont: cont, continuing: isContinuing,
                          // a resume picks its mode only; a Try again remembers nothing (a retry takes no remember: D253)
                          remember: DelegateRequest.resumes(s) || r.state == .failed ? .init(shown: false, label: "", note: "", keepsMode: false)
-                             : rememberWords(isContinuing, hs, h, pick),
+                             : rememberWords(isContinuing, hs, h, pick, agents: agentsHarness(r, pick)),
                          asks: asks, modeChip: modeChip(asks), fact: asks ? "" : DelegationWords.modeFact, label: isContinuing ? "Send" : "Start",
                          details: "\(nonEmpty(r.method) ?? "POST") \(nonEmpty(r.target) ?? "/api/xbin/term/sessions")")
     }
@@ -534,7 +560,7 @@ public enum StartWords {
         out["harness"] = .string(pick.harness)
         out["model"] = .string(pick.model)
         out["mode"] = .string(pick.mode)
-        if pick.remember { out["remember"] = true }
+        if pick.remember && !agentsHarness(r, pick) { out["remember"] = true } // (nothing of the agent's coding agent is kept: D380)
         return out
     }
 
