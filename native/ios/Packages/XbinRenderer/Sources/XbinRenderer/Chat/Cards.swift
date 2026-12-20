@@ -75,22 +75,38 @@ public struct ToolCardView<Content: View>: View {
         .liveMark(LiveMark(prop: card.live))
     }
 
+    private var title: some View {
+        Text(verbatim: card.title)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Quiet.text(quiet))
+    }
+
+    @ViewBuilder
+    private var chips: some View {
+        if !card.chips.isEmpty {
+            HStack(spacing: 4) {
+                ForEach(Array(card.chips.enumerated()), id: \.offset) { _, chip in
+                    Pill(text: chip.text, tone: chip.tone, small: true)
+                }
+            }
+            .fixedSize()
+        }
+    }
+
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
             Image(systemName: XbinIcons.symbol(card.icon) ?? "wrench.and.screwdriver")
                 .foregroundStyle(Quiet.secondary(quiet))
                 .frame(width: 22)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: card.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Quiet.text(quiet))
-                    .lineLimit(2)
-                if !card.chips.isEmpty {
-                    FlowLayout(spacing: 4) {
-                        ForEach(Array(card.chips.enumerated()), id: \.offset) { _, chip in
-                            Pill(text: chip.text, tone: chip.tone, small: true)
-                        }
-                    }
+            // title and chips on one line when they fit, else the chips under it
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 6) {
+                    title.lineLimit(1)
+                    chips
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    title.lineLimit(2)
+                    chips
                 }
             }
             Spacer(minLength: 4)

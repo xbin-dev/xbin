@@ -34,6 +34,10 @@ public final class AgentRow: Identifiable {
 public final class AgentRows {
     /// The loaded items, in order (the list's ForEach reads only this).
     public private(set) var rows: [AgentRow] = []
+    /// `rows` without the thoughts folded into the agent message after them
+    /// (drawn on that message's meta line): what the list draws, so a folded
+    /// thought leaves no empty row (and no spacing) behind.
+    public private(set) var shown: [AgentRow] = []
     public private(set) var status: SessionStatus = .starting
     /// The session is over (its final status, or the feed says so).
     public private(set) var ended = false
@@ -96,6 +100,8 @@ public final class AgentRows {
             indexByID = index
             rows = next
         }
+        let visible = rows.indices.filter { !folds(at: $0) }.map { rows[$0] }
+        if visible.map(\.id) != shown.map(\.id) { shown = visible }
         let end = feedEnded || w.state.isEnded
         if status != w.state.status { status = w.state.status }
         if ended != end { ended = end }
@@ -120,6 +126,20 @@ public final class AgentRows {
 
     /// A row's place (nil: not loaded).
     public func index(of id: String) -> Int? { indexByID[id] ?? rows.firstIndex { $0.id == id } }
+
+    /// Row `i` is a thought right before an agent message with text: that
+    /// message's meta line carries it.
+    private func folds(at i: Int) -> Bool {
+        guard i + 1 < rows.count, case .thought = rows[i].item,
+              case .message(let m) = rows[i + 1].item, m.role == .agent, !m.text.isEmpty else { return false }
+        return true
+    }
+
+    /// The thought row this agent message carries on its meta line, if any.
+    public func thought(foldedInto id: String) -> AgentRow? {
+        guard let i = index(of: id), i > 0, folds(at: i - 1) else { return nil }
+        return rows[i - 1]
+    }
 
     /// The first and last of these rows in order (the rows the reader sees).
     public func span(_ ids: some Sequence<String>) -> (first: String, last: String)? {

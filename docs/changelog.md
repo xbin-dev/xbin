@@ -108,6 +108,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - scaffold, builtin tiles: their UI no longer separates facts with a middle
   dot: each fact is its own element, or the words make one sentence; the
   workspace's tab title reads "<title> — xbin" (after v0.3.101).
+- iOS app: the Agent transcript is more compact — a tool card's chips
+  (`+2 −9`, `exit 2`) sit on its title's line when they fit; an agent
+  message's sender (an npm-style `@scope/` dropped), time, "Thought for Ns",
+  Copy and Why? (now an icon) share one line above the bubble.
 
 ## 2026-12-19
 

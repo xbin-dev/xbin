@@ -84,6 +84,37 @@ final class XbinAgentLongTests: XCTestCase {
 }
 
 extension XbinAgentLongTests {
+    /// A long first page with more above it, then the older page landing
+    /// at once: the shape that drew nothing on a phone (#73's second commit
+    /// read on a 2026-12-20 run, xbind's tail page then oversized). Made
+    /// directly: the turn written and the server's tail page back to its
+    /// size (a `limit=30` page of at most 40 events — no snapshot mark held
+    /// open), then a first page of 700 events (Debug's
+    /// -XbinAgentFirstPageLimit; about 470 rows, older true) and older pages
+    /// of 30 — the first lands at once, with more above. The tail must be
+    /// drawn.
+    @MainActor
+    func test03BigFirstPageThenAnOlderPage() async throws {
+        let e = try E2E(self)
+        let id = try await e.server.startAgent(cwd: "apps/welcome")
+        try await e.server.prompt(id, "long 300")
+        let done = try await e.server.waitForTurnEnd(id, timeout: 120)
+        XCTAssertTrue(done, "the fake agent wrote its 300 units")
+        let small = try await e.server.waitForSmallTail(id, limit: 30, atMost: 40, timeout: 90)
+        XCTAssertTrue(small, "the server's tail page back to its size")
+
+        e.app.launchArguments += ["-XbinAgentFirstPageLimit", "700", "-XbinAgentPageLimit", "30", "-XbinAgentKeepMargin", "30"]
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/agent/\(id)")!)
+        let last = e.containing("done: 300 units")
+        let drawn = last.waitForExistence(timeout: 40)
+        print("xbin-e2e: big first page: drawn \(drawn); \(e.windowState)")
+        e.shot("agent-long-big-first-page")
+        XCTAssertTrue(drawn, "the tail drawn under a long first page and an older one (\(e.windowState))")
+        await e.server.end(id)
+    }
+
     /// D371: on an xbind whose ring holds a few dozen events (the e2e xbind
     /// started with XBIN_TEST_AGENT_RING=80; skipped where the ring holds the
     /// whole session), a long session's start is past the ring: flings up
@@ -173,6 +204,19 @@ extension E2EServer {
     }
 
     /// Waits until the session's log holds a turn.end (the tail page's last events).
+    /// Waits until the session's tail page of `limit` events answers at most `atMost` (xbind lengthens a page to its
+    /// first safe cut; a held cut makes it long for a while).
+    func waitForSmallTail(_ id: String, limit: Int, atMost: Int, timeout: TimeInterval) async throws -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let d = try await send("GET", "/api/xbin/term/sessions/\(id)/events?limit=\(limit)")
+            let evs = (try JSONSerialization.jsonObject(with: d) as? [String: Any])?["events"] as? [[String: Any]] ?? []
+            if evs.count <= atMost { return true }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        return false
+    }
+
     func waitForTurnEnd(_ id: String, timeout: TimeInterval) async throws -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {

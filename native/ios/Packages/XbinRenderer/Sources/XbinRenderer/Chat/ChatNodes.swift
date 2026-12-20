@@ -33,7 +33,13 @@ struct TranscriptNodeView: View {
                 TranscriptEmptyView(empty: empty,
                                     onSuggestion: cx?.action(node, "suggestion") { (id: String) in ["id": .string(id)] })
             } else {
-                ForEach(node.children) { NodeView(node: $0) }
+                // a thought right before an assistant message rides on that message's meta line
+                let kids = node.children
+                let folds = ChatFold.thoughts(kids.map { ($0.type, $0.props.string("role")) })
+                let leads = Dictionary(uniqueKeysWithValues: folds.map { (kids[$0.value].id, kids[$0.key]) })
+                ForEach(kids.indices.filter { folds[$0] == nil }.map { kids[$0] }) { kid in
+                    if let lead = leads[kid.id] { MessageNodeView(node: kid, lead: lead) } else { NodeView(node: kid) }
+                }
             }
         }
         .environment(\.xbinPlacement, .chat)
@@ -67,6 +73,8 @@ struct TranscriptNodeView: View {
 /// message.
 struct MessageNodeView: View {
     let node: XbinNode
+    /// The `thinking` node folded onto this message's meta line.
+    var lead: XbinNode?
     @Environment(\.xbin) private var cx
     @Environment(\.xbinConfirm) private var confirm
 
@@ -82,7 +90,9 @@ struct MessageNodeView: View {
         }
         let rest = buttons.enumerated().filter { $0.offset != copyAt }.map(\.element)
         MessageView(message: ChatMessage(id: node.key, props: node.props),
-                    onLink: { url in context?.link(url, in: n) }, onTap: cx?.action(node, "tap")) {
+                    onLink: { url in context?.link(url, in: n) }, onTap: cx?.action(node, "tap"),
+                    thinking: lead.map { ChatThinking(id: $0.key, props: $0.props) },
+                    thinkingOpen: lead.map { openBinding($0, context) } ?? .constant(false)) {
             if copyNode != nil || !rest.isEmpty {
                 HStack(spacing: 2) {
                     if let c = copyNode {
