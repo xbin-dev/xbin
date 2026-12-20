@@ -234,6 +234,8 @@ final class AgentScreenModel {
     /// pages and unloads within a few screens.
     static var pageLimit: Int { debugOverride("XbinAgentPageLimit") ?? AgentWindow.pageLimit }
     static var keepMargin: Int { debugOverride("XbinAgentKeepMargin") ?? AgentWindow.keepMargin }
+    /// -XbinAgentFirstPageLimit: a first page larger than the older ones (a UI test's long first page).
+    static var firstPageLimit: Int? { debugOverride("XbinAgentFirstPageLimit") }
 
     private static func debugOverride(_ key: String) -> Int? {
         #if DEBUG
@@ -246,7 +248,7 @@ final class AgentScreenModel {
 
     func attach(_ id: String) {
         stop()
-        let f = AgentSessionFeed(client: client, sessionID: id, pageLimit: Self.pageLimit)
+        let f = AgentSessionFeed(client: client, sessionID: id, pageLimit: Self.pageLimit, tailLimit: Self.firstPageLimit)
         feed = f
         feedEnded = false
         bottomTask = nil

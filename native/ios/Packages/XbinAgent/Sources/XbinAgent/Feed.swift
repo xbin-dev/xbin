@@ -24,6 +24,9 @@ public actor AgentSessionFeed {
     public nonisolated let sessionID: String
     /// Events per page asked for.
     public nonisolated let pageLimit: Int
+    /// Events the tail page (the first read, a re-read of the tail) asks for: `pageLimit` but where a test makes the
+    /// first page larger than the older ones — the shape an xbind that lengthens its tail page gives.
+    public nonisolated let tailLimit: Int
     /// What is loaded of the log, and the session's digest.
     public private(set) var window = AgentWindow()
     /// The session is gone server-side (404) or reported exited/error: no
@@ -72,11 +75,13 @@ public actor AgentSessionFeed {
     /// `sleep` is injectable for tests (reconnect backoff); `stallAfter` is
     /// how long an attempt to open the stream may go unanswered before it
     /// counts as failing (it keeps waiting).
-    public init(client: AgentClient, sessionID: String, pageLimit: Int = AgentWindow.pageLimit, stallAfter: Duration = .seconds(10),
+    public init(client: AgentClient, sessionID: String, pageLimit: Int = AgentWindow.pageLimit, tailLimit: Int? = nil,
+                stallAfter: Duration = .seconds(10),
                 sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.client = client
         self.sessionID = sessionID
         self.pageLimit = pageLimit
+        self.tailLimit = tailLimit ?? pageLimit
         self.stallAfter = stallAfter
         self.sleep = sleep
     }
@@ -140,7 +145,7 @@ public actor AgentSessionFeed {
     }
 
     private func readTailOnce() async throws {
-        let p = try await client.page(sessionID, limit: pageLimit)
+        let p = try await client.page(sessionID, limit: tailLimit)
         window.open(tail: p)
         lastError = nil
         afterApply(changed: true)
