@@ -361,6 +361,35 @@ func waitForOr(t *testing.T, what string, cond func() bool, dump func() string) 
 	}
 }
 
+// runDump is what the engine and the database say of run id at a wait's
+// give-up: its row, every inbox row (taken or not), its journal, whether
+// an actor is on it (dirty: another pass due) or a timer armed, the halt.
+func runDump(e *Engine, d *DB, id int64) string {
+	var b strings.Builder
+	r, err := d.getRun(id)
+	if err != nil {
+		return fmt.Sprintf("run #%d: %v", id, err)
+	}
+	fmt.Fprintf(&b, "run #%d: status %s, pending %s, result %q, wake %d, cancel_req %d, updated %d; halted %v",
+		id, r.Status, r.Pending, clip(r.Result, 100), r.WakeAt, r.CancelReq, r.Updated, e.halted())
+	e.mu.Lock()
+	a, timer := e.actors[id], e.timers[id] != nil
+	fmt.Fprintf(&b, "; actor %v", a != nil)
+	if a != nil {
+		fmt.Fprintf(&b, " (dirty %v)", a.dirty)
+	}
+	fmt.Fprintf(&b, ", timer %v", timer)
+	e.mu.Unlock()
+	for _, row := range d.inboxRows(`WHERE run_id=? ORDER BY id`, id) {
+		fmt.Fprintf(&b, "\n  inbox %d %s %q client=%q reason=%q delivered=%d", row.ID, row.Kind, clip(row.Body.Text, 60), row.ClientID, row.Body.Reason, row.DeliveredAt)
+	}
+	steps, _ := d.steps(id)
+	for _, st := range steps {
+		fmt.Fprintf(&b, "\n  step %s %s", st.Kind, clip(st.Detail, 120))
+	}
+	return b.String()
+}
+
 // workerDump is the project worker's view of project pid: its jobs (state,
 // next look, last update against since), what it runs and locks, and the
 // stacks of the goroutines in its code.

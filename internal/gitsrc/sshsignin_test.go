@@ -113,7 +113,7 @@ func TestSSHKeySignInRSA(t *testing.T) {
 	}
 	res, err := r.Resolve(ctx(t), addr, "")
 	if err != nil || res.Version.Commit != commit {
-		t.Fatalf("resolve with the key: %+v %v", res, err)
+		t.Fatalf("resolve with the key: %+v %s", res, said(err))
 	}
 	if _, err := r.Fetch(ctx(t), stage(t, r, key1), res.Source, commit); err != nil {
 		t.Fatalf("fetch with the key: %v", err)
@@ -233,7 +233,7 @@ func TestSSHHostKeyChanged(t *testing.T) {
 	}
 	r.SignIns = keyStore(host, k, now.KnownHosts)
 	if res, err := r.Resolve(ctx(t), addr, ""); err != nil || res.Version.Commit != commit {
-		t.Fatalf("after trusting the new keys: %+v %v", res, err)
+		t.Fatalf("after trusting the new keys: %+v %s", res, said(err))
 	}
 }
 

@@ -71,7 +71,7 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 	}
 
 	// ExtraFiles land at fd 3, 4, … in the init, in append order: ctrl,
-	// sync, agent, lock, exe. Launch closes only what it made itself (h.own)
+	// sync, agent, lock, exe, hold, key, entry, mounts. Launch closes only what it made itself (h.own)
 	// on failure; the caller's Agent, Lock and Exe stay the caller's.
 	var extra []*os.File
 	nextFD := 3
@@ -84,6 +84,11 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 		}
 		if h.hold != nil {
 			h.hold.Close()
+		}
+		for _, f := range []*os.File{h.entryR, h.entryW} {
+			if f != nil {
+				f.Close()
+			}
 		}
 		return nil, nil, err
 	}
@@ -154,6 +159,19 @@ func Launch(s *Spec) (*exec.Cmd, *Handle, error) {
 			s.Hold.Volume.KeyFD = nextFD
 			nextFD++
 		}
+	}
+	// The pipe whose end tells xbind the init has exec'd the entry
+	// (WatchEntry, Handle.Entered).
+	s.EntryFD = 0
+	if s.WatchEntry {
+		r, w, err := os.Pipe()
+		if err != nil {
+			return fail(err)
+		}
+		h.entryR, h.entryW = r, w
+		extra = append(extra, w)
+		s.EntryFD = nextFD
+		nextFD++
 	}
 	// Detached mounts the init attaches (Bind.Mount): the caller's files.
 	for i := range s.Binds {

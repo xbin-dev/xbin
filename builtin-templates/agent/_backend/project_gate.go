@@ -33,7 +33,8 @@ var passInboxRead = func(run *Run, rows []*InboxRow) {}
 // pendingState {kind: "project", project}, its inbox left unconsumed. A
 // park ends here once the workspace is ready (run is updated in place).
 // A cancel always passes — a cancel of a parked turn with the input it was
-// parked with (cancelParked); so does a turn already in flight, with the
+// parked with, a task's of a resting run with its input already dropped
+// (cancelParked); so does a turn already in flight, with the
 // interrupt or the adapter's stop that ends it. Where the gate holds the
 // input back, no turn runs for those to end: they are taken here
 // (takeStops) and the input still waits.
@@ -253,7 +254,28 @@ func briefedAlready(p *Project, k *ProjectTask, text string) bool {
 // and the turn ran once the workspace was ready. Only what came before the
 // cancel goes: a message sent after it is the run's next turn. A run that
 // isn't parked here keeps its queued messages, as every cancel leaves them.
+//
+// A task's cancel that found its run resting, the input it hadn't taken
+// dropped (inboxBody.Rest), rests it cancelled here when it still rests: no
+// pass moved it since, its turn never began. (One a pass parked or began a
+// turn on meanwhile is active, and is stopped as any cancel stops it.) The
+// pass goes on with run as it is now: the engine's stop finds it resting,
+// and takes the cancel.
 func (e *Engine) cancelParked(run *Run, cancel *InboxRow) {
+	if cancel.Body.Rest && resting(run.Status) {
+		why := orStr(cancel.Body.Reason, "cancelled")
+		err := e.fenced(func(t *DB) error {
+			if err := t.setStatus(run.ID, statusCanceled, 0, why, ""); err != nil {
+				return err
+			}
+			e.emitRun(t, run.ID)
+			return nil
+		})
+		if err == nil {
+			run.Status, run.Result, run.Pending, run.WakeAt = statusCanceled, why, "", 0
+		}
+		return
+	}
 	if parsePending(run.Pending).Kind != pendKindProject {
 		return
 	}

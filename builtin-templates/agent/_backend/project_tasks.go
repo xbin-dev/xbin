@@ -601,15 +601,21 @@ func (ag *Agent) cancelTask(p *Project, k *ProjectTask, by who, reason string) e
 		if k.RunID != 0 {
 			stopped := ag.cancelRuns(t, k.RunID, true, why)
 			// its start (or a message) delivered but not yet taken — the
-			// run's pass not come yet, as on a loaded machine — is dropped
-			// below: the run is cancelled with it, as the turn it would
-			// have started is, never left idle as if nothing was asked
+			// run's pass not come yet, as on a loaded machine — is dropped:
+			// the run is cancelled with it, as the turn it would have
+			// started is, never left idle as if nothing was asked. Its own
+			// pass rests it cancelled (a cancel marked Rest), never this
+			// transaction: a pass that read the start before this commit
+			// goes on to park the run at the workspace gate, or to begin
+			// the turn, and wrote over a status written here — the run
+			// slept on, holding its slot (TestCancelWhileAPassParksTheStart)
 			if !slices.Contains(stopped, k.RunID) && t.dropUntaken(k.RunID, 0) > 0 {
-				if err := t.setStatus(k.RunID, statusCanceled, 0, why, ""); err != nil {
+				if _, _, err := t.enqueue(k.RunID, inboxCancel, inboxBody{Reason: why, Rest: true}, ""); err != nil {
 					return err
 				}
-				if e := projEng(); e != nil {
-					e.emitRun(t, k.RunID)
+				if ag.eng != nil {
+					id := k.RunID
+					t.AfterCommit(func() { ag.eng.Signal(id, errCancel) })
 				}
 			}
 		}

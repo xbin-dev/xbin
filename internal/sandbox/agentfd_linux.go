@@ -28,9 +28,11 @@ import (
 // is the point. A number the spec names that isn't open fails the start.
 // Then the hostname.
 func initFDs(s *Spec) error {
-	// a hold's socket and the detached mounts to attach (Bind.Mount) are the
-	// init's alone: nothing it starts inherits them, nor does the entry
-	mine := []int{s.HoldFD}
+	// a hold's socket, the entry pipe's end (WatchEntry: its close at the
+	// entry's exec is what it says) and the detached mounts to attach
+	// (Bind.Mount) are the init's alone: nothing it starts inherits them,
+	// nor does the entry
+	mine := []int{s.HoldFD, s.EntryFD}
 	if s.Hold != nil && s.Hold.Volume != nil {
 		// the volume's key: gocryptfs gets it by name (holdGocryptfs),
 		// nothing else the init starts does

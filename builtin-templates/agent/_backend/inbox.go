@@ -65,6 +65,13 @@ type inboxBody struct {
 	// Grant is how a grant was allowed (grants.go): "once" | "hour".
 	Grant  string `json:"grant,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// Rest, on a cancel a task's cancel queued (cancelTask): the run was
+	// resting with input it hadn't taken up, which went with the cancel —
+	// its turn never began. The run's pass rests it cancelled, as that
+	// turn would have been (project_gate.go cancelParked); one a pass
+	// moved meanwhile (parked it, or began the turn) is stopped as every
+	// cancel stops a run.
+	Rest bool `json:"rest,omitempty"`
 	// Watcher rounds: the transcript mark before the round, whether it is the
 	// open round, and whether state_changed was called in it.
 	Mark    int  `json:"mark,omitempty"`

@@ -2,7 +2,10 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -50,7 +53,8 @@ func TestQueueFIFOAndSlots(t *testing.T) {
 	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/tasks/1/cancel", p.ID), map[string]any{}); w.Code != 200 {
 		t.Fatalf("cancel: %d %s", w.Code, w.Body)
 	}
-	waitStatus(t, fx.ag.db, runs[0], statusCanceled)
+	waitForOr(t, "run #1 to be canceled", func() bool { return statusOf(fx.ag.db, runs[0]) == statusCanceled },
+		func() string { return runDump(fx.ag.eng, fx.ag.db, runs[0]) })
 	time.Sleep(50 * time.Millisecond)
 	if startDelivered(fx, p.ID, 3) {
 		t.Fatal("the pump started a task while the agent is halted")
@@ -209,7 +213,11 @@ func TestPumpsBackToBack(t *testing.T) {
 // took it — its pass not come yet, as on a loaded machine — has its run
 // cancelled, as when the turn had begun (the gate's park). Before, the
 // start was dropped and the run left idle as if nothing had been asked.
-// The engine is stopped first, so no pass of the run can come between.
+// No pass of the run comes between the test's write and the cancel — the
+// engine owns nothing until then (a pass that read the start before the
+// cancel: TestCancelWhileAPassParksTheStart) — and the cancel writes no
+// status of the run's: its pass, once the engine takes over again, rests
+// it cancelled.
 func TestCancelBeforeTheStartIsTaken(t *testing.T) {
 	fx := newProjFix(t)
 	p := heldProject(t, fx, 1)
@@ -219,7 +227,7 @@ func TestCancelBeforeTheStartIsTaken(t *testing.T) {
 	if startDelivered(fx, p.ID, 2) {
 		t.Fatal("task 2 started with task 1 holding the one slot")
 	}
-	drainEngine(t, fx.ag.eng)
+	pauseEngine(t, fx.ag.eng)
 	if _, err := fx.ag.db.q.Exec(`UPDATE runs SET status=?, pending='', wake_at=0 WHERE id=?`, statusIdle, runID); err != nil {
 		t.Fatal(err) // as before its pass took the start
 	}
@@ -231,9 +239,91 @@ func TestCancelBeforeTheStartIsTaken(t *testing.T) {
 	if err := fx.ag.cancelTask(pr, k, who{kind: whoUser, user: "alice"}, ""); err != nil {
 		t.Fatal(err)
 	}
+	rows := fx.ag.db.undelivered(runID)
+	if st := statusOf(fx.ag.db, runID); st != statusIdle || len(rows) != 1 || rows[0].Kind != inboxCancel || !rows[0].Body.Rest {
+		t.Fatalf("the run after the cancel, before its pass: %s; %s", st, runDump(fx.ag.eng, fx.ag.db, runID))
+	}
+	resumeEngine(fx.ag.eng)
+	waitForOr(t, "task 1's run cancelled by its pass", func() bool { return statusOf(fx.ag.db, runID) == statusCanceled },
+		func() string { return runDump(fx.ag.eng, fx.ag.db, runID) })
+	waitQuiet(t, fx.ag)
 	if st, n := statusOf(fx.ag.db, runID), len(fx.ag.db.undelivered(runID)); st != statusCanceled || n != 0 {
-		t.Fatalf("the run after the cancel: %s, %d rows waiting", st, n)
+		t.Fatalf("the run after its pass: %s, %d rows waiting", st, n)
 	}
 	// its turn's end as a stop's: the slot it held goes to the next task
+	waitFor(t, "task 2's start, in the freed slot", func() bool { return startDelivered(fx, p.ID, 2) })
+}
+
+// pauseEngine has e own nothing — no pass starts (Engine.Poke) — once its
+// actors have ended, until resumeEngine.
+func pauseEngine(t *testing.T, e *Engine) {
+	t.Helper()
+	e.mu.Lock()
+	e.owned = false
+	e.mu.Unlock()
+	waitFor(t, "the engine's actors to end", func() bool { e.mu.Lock(); defer e.mu.Unlock(); return len(e.actors) == 0 })
+}
+
+// resumeEngine gives e its ownership back, and it looks at every run with
+// something to do, as a takeover does (Engine.recover).
+func resumeEngine(e *Engine) {
+	e.mu.Lock()
+	e.owned = true
+	e.mu.Unlock()
+	e.recover()
+}
+
+// A task cancelled while its run's first pass is between reading the start
+// from the inbox and the workspace gate's park — the seam holds it there,
+// the order a loaded machine gave TestQueueFIFOAndSlots — ends cancelled,
+// its slot freed. The cancel found the run resting with its start not yet
+// taken; the pass, going on from what it had read, parked the run over the
+// cancel: it slept on, its inbox empty, holding the slot.
+func TestCancelWhileAPassParksTheStart(t *testing.T) {
+	var target atomic.Int64 // the project whose task 1's start the seam holds
+	held, release := make(chan int64, 1), make(chan struct{})
+	var holdOnce, freeOnce sync.Once
+	free := func() { freeOnce.Do(func() { close(release) }) }
+	old := passInboxRead
+	passInboxRead = func(run *Run, rows []*InboxRow) {
+		pid := target.Load()
+		if pid == 0 || !slices.ContainsFunc(rows, func(r *InboxRow) bool { return r.ClientID == startClientID(pid, 1) }) {
+			return
+		}
+		holdOnce.Do(func() { held <- run.ID; <-release })
+	}
+	t.Cleanup(func() { passInboxRead = old }) // registered first: runs after the engine stops
+	fx := newProjFix(t)
+	t.Cleanup(free) // before the fixture's own end: a held pass never outlives the test
+	p := heldProject(t, fx, 1)
+	target.Store(p.ID)
+	_, runID := fx.newTask(t, asAlice, p.ID, map[string]any{"text": "task 1"})
+	select {
+	case id := <-held:
+		if id != runID {
+			t.Fatalf("the seam held run #%d, not task 1's #%d", id, runID)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("no pass of task 1's run read its start")
+	}
+	if st := statusOf(fx.ag.db, runID); st != statusIdle {
+		t.Fatalf("task 1's run before its pass parks it: %s", st)
+	}
+	fx.newTask(t, asAlice, p.ID, map[string]any{"text": "task 2"}) // queued behind it: one slot
+	if startDelivered(fx, p.ID, 2) {
+		t.Fatal("task 2 started with task 1 holding the one slot")
+	}
+	_ = fx.ag.db.putSetting("halt", "1") // as in TestQueueFIFOAndSlots
+	if w := callAs(t, fx.mux, asAlice, "POST", fmt.Sprintf("/projects/%d/tasks/1/cancel", p.ID), map[string]any{}); w.Code != 200 {
+		t.Fatalf("cancel: %d %s", w.Code, w.Body)
+	}
+	free() // the pass goes on with the start it read
+	waitQuiet(t, fx.ag)
+	if st, n := statusOf(fx.ag.db, runID), len(fx.ag.db.undelivered(runID)); st != statusCanceled || n != 0 {
+		t.Fatalf("task 1's run after the cancel and the pass: %s, %d rows waiting; %s", st, n, runDump(fx.ag.eng, fx.ag.db, runID))
+	}
+	if !fx.ag.resumeIfHalted(0) {
+		t.Fatal("the halt stayed")
+	}
 	waitFor(t, "task 2's start, in the freed slot", func() bool { return startDelivered(fx, p.ID, 2) })
 }
