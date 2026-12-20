@@ -103,6 +103,9 @@ func TestKillWho(t *testing.T) {
 		"a tile token holding xbin:admin":    {Component: "tiles/admin", Via: "instance"},
 		"the admin tile's frame of an admin": {Component: "tiles/admin", Via: "frame", UserID: "ada", User: adminUser, Gen: "s.x"},
 		"an admin's terminal on the tile":    {Component: "apps/x", Via: "terminal", UserID: "ada", User: adminUser},
+		// (a terminal's token carries no User today; were it ever given its person's, it still isn't a person's own session)
+		"an admin's shell with no tile":      {Via: "terminal", UserID: "ada", User: adminUser, TermRef: "ref"},
+		"a token that only names a terminal": {UserID: "ada", User: adminUser, Via: "session", TermRef: "ref"},
 		"an admin's workspace agent":         {UserID: "ada", User: adminUser, Via: "delegate", Agent: "system/agent"},
 		"an admin viewing as bob":            {UserID: "bob", User: adminUser, Via: "session", Impersonator: "ada"},
 		"nobody":                             {},

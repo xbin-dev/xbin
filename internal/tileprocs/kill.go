@@ -107,9 +107,11 @@ var signals = map[string]syscall.Signal{"TERM": syscall.SIGTERM, "KILL": syscall
 
 // AdminPerson is a workspace admin in their own session: the root token or
 // an admin's login (Principal.IsAdmin), never a component's credential, a
-// delegate or a view-as session.
+// delegate or a view-as session — and never a terminal's token, whatever
+// tile it is of or none (today such a principal carries no User and so is
+// no admin; the test here doesn't lean on that).
 func AdminPerson(p auth.Principal) bool {
-	return p.IsAdmin() && p.Component == "" && p.Agent == "" && !p.ReadOnly()
+	return p.IsAdmin() && p.Component == "" && p.Agent == "" && !p.ReadOnly() && p.Via != "terminal" && p.TermRef == ""
 }
 
 func refuse(status int, code, format string, a ...any) *Refusal {
