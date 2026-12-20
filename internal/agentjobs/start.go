@@ -110,6 +110,11 @@ func (s *Service) openRun(ctx context.Context, p auth.Principal, j *Job) (sessio
 	if err != nil {
 		return "", "its session couldn't start: " + err.Error()
 	}
+	// a run's before its prompt goes (IsRun): an agent that answers at once
+	// ends its turn, and term publishes that end, before this returns
+	s.mu.Lock()
+	s.runSes[info.ID] = true
+	s.mu.Unlock()
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Minute) // the handshake: a sandbox, the agent's start
 	defer cancel()
 	if _, err := s.env.Sessions.AgentPromptWith(pctx, info.ID, agent.Prompt{Text: promptOf(j), From: FromSchedule}); err != nil {

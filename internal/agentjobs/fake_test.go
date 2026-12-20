@@ -105,6 +105,12 @@ type fakeSessions struct {
 	promptErr error
 	// onCancel: what a cancel does (nil: the turn ends cancelled)
 	onCancel func(id string)
+	// asyncKill: a kill only asks the session to end, as term's does (its
+	// pump ends later, publishing what it logged first); gone ends it
+	asyncKill bool
+	// onPrompt: what the agent does as its prompt is taken, before
+	// AgentPromptWith returns (a turn that ends at once)
+	onPrompt func(id string)
 }
 
 func newSessions() *fakeSessions { return &fakeSessions{sessions: map[string]*fakeSession{}} }
@@ -124,17 +130,23 @@ func (f *fakeSessions) OpenAgentWith(p auth.Principal, a term.AgentOpen) (term.S
 
 func (f *fakeSessions) AgentPromptWith(ctx context.Context, id string, p agent.Prompt) (uint64, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	s := f.sessions[id]
 	if s == nil {
+		f.mu.Unlock()
 		return 0, term.ErrNoSession
 	}
 	if f.promptErr != nil {
+		f.mu.Unlock()
 		return 0, f.promptErr
 	}
 	s.prompt = p
 	close(s.prompted)
 	f.appendLocked(s, agent.EvMessageDelta, map[string]any{"role": "user", "text": p.Text, "from": p.From})
+	on := f.onPrompt
+	f.mu.Unlock()
+	if on != nil {
+		on(id)
+	}
 	return 1, nil
 }
 
@@ -205,9 +217,23 @@ func (f *fakeSessions) Kill(id string) bool {
 	if s == nil || s.ended {
 		return false
 	}
-	s.ended, s.killed = true, true
+	s.killed = true
+	if f.asyncKill {
+		return true
+	}
+	s.ended = true
 	close(s.done)
 	return true
+}
+
+// gone ends a killed session (asyncKill): its pump is over.
+func (f *fakeSessions) gone(id string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s := f.sessions[id]; !s.ended {
+		s.ended = true
+		close(s.done)
+	}
 }
 
 // say, ask, answer, end: what the session's agent does.

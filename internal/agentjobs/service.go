@@ -140,6 +140,7 @@ type Service struct {
 	jobs     map[string]*Job
 	queue    []queued           // due runs waiting for a slot, by due time
 	active   map[string]*active // job id → its run under way in this process
+	runSes   map[string]bool    // the sessions of runs, until each is gone (IsRun, releaseWhenGone)
 	starting map[string]bool    // job ids taken from the queue whose run isn't written down yet (runOne)
 	started  time.Time          // the loop's start: due times before it were missed while xbind was down
 	launches int                // runs between their slot and their session's watch (Settle)
@@ -176,7 +177,7 @@ func New(cfg Config) (*Service, error) {
 	}
 	s := &Service{cfg: cfg, env: cfg.Env, clock: cfg.Clock, log: cfg.Log, loc: cfg.Location, min: cfg.MinEvery,
 		st: store{dir: filepath.Join(cfg.Root, "data", "agent-jobs")}, kick: make(chan struct{}, 1), done: make(chan struct{}),
-		active: map[string]*active{}, starting: map[string]bool{}}
+		active: map[string]*active{}, runSes: map[string]bool{}, starting: map[string]bool{}}
 	if s.clock == nil {
 		s.clock = RealClock{}
 	}
@@ -525,20 +526,52 @@ func (s *Service) emit(evs ...Event) {
 	}
 }
 
-// IsRun reports whether session is a run of a job under way in this
-// process (its own events push nothing of their own: the run sends one).
+// IsRun reports whether session is the session of a job's run in this
+// process (its own events push nothing of their own: the run sends one) —
+// from its open until the session is gone, not only while its run is under
+// way: the run is over when its watch reads the turn's end from the
+// session's log, and the session's pump hands that end to the push hook
+// only after the log's readers can see it (term's logOne). Asked while the
+// run was over, that end pushed "Agent finished" beside the run's own.
 func (s *Service) IsRun(session string) bool {
 	if session == "" {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, a := range s.active {
-		if a.session == session {
-			return true
-		}
+	return s.runSes[session]
+}
+
+// releaseWhenGone forgets sid as a run's session once the session is gone:
+// its pump has ended, and with it everything it publishes (term closes a
+// session's done after its last event, and drops the session after that).
+// Never waits: a session still ending is waited for on its own.
+func (s *Service) releaseWhenGone(sid string) {
+	if sid == "" {
+		return
 	}
-	return false
+	release := func() {
+		s.mu.Lock()
+		delete(s.runSes, sid)
+		s.mu.Unlock()
+	}
+	_, done, err := s.env.Sessions.AgentWait(sid)
+	if err != nil { // gone already
+		release()
+		return
+	}
+	select {
+	case <-done:
+		release()
+	default:
+		go func() {
+			select {
+			case <-done:
+			case <-s.ctx.Done(): // xbind stops: its sessions end with it
+			}
+			release()
+		}()
+	}
 }
 
 func newID() string { return util.RandomToken(8) }

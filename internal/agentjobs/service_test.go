@@ -83,6 +83,66 @@ func TestRunAtItsTime(t *testing.T) {
 	}
 }
 
+// covers D346 — a run's session is a run's (IsRun: its events push nothing
+// of their own) until the session is gone, not only until its run is over.
+// The run ends when this service reads the turn's end from the session's
+// log, and term's pump hands that end to the push hook only after the log's
+// readers can see it (logOne: the log, then the hook): read and finished
+// first, the run's turn end met IsRun false and pushed "Agent finished"
+// beside the run's own "Scheduled job finished" (isolated
+// TestAgentJobsEndToEnd, once under load). Here the session's kill only
+// asks it to end, as term's does: its turn end is read and its run finished
+// while the session still runs.
+func TestRunSessionIsARunUntilGone(t *testing.T) {
+	r := newRig(t)
+	r.ses.asyncKill = true
+	v := r.create("alice", "apps/cal", "Nightly deps", "0 9 * * *", "check the deps", StateOn)
+	r.advance(time.Hour)
+	ids := r.ses.opened()
+	if len(ids) != 1 {
+		t.Fatalf("opened %v", ids)
+	}
+	<-r.ses.get(ids[0]).prompted
+	sid := ids[0]
+	r.ses.say(sid, "All deps are current.")
+	r.ses.end(sid, "end_turn", "")
+	r.finished("alice", v.ID, OutcomeFinished)
+	if !r.ses.get(sid).killed {
+		t.Fatal("the session wasn't asked to end")
+	}
+	if !r.s.IsRun(sid) {
+		t.Fatal("the run is over and its session still publishes (its turn's end among it): IsRun false, so that end pushes \"Agent finished\" too")
+	}
+	if ps := r.w.pushList(); len(ps) != 1 || ps[0].title != "Scheduled job finished — cal" {
+		t.Fatalf("pushes %+v", ps)
+	}
+	r.ses.gone(sid)
+	r.eventually("the gone session no longer a run's", func() bool { return !r.s.IsRun(sid) })
+}
+
+// covers D346 — …and a run's from its open: the run's prompt is taken
+// before openRun returns, so an agent that answers at once ends its turn —
+// and term hands that end to the push hook — before the run's goroutine
+// writes its session down. Its session is a run's before its prompt goes.
+func TestRunSessionIsARunFromItsOpen(t *testing.T) {
+	r := newRig(t)
+	var atEnd []bool // IsRun as the push hook asks it, when the turn's end is published
+	r.ses.onPrompt = func(id string) {
+		r.ses.say(id, "Done at once.")
+		r.ses.end(id, "end_turn", "")
+		atEnd = append(atEnd, r.s.IsRun(id))
+	}
+	v := r.create("alice", "apps/cal", "Quick", "0 9 * * *", "answer at once", StateOn)
+	r.advance(time.Hour)
+	r.finished("alice", v.ID, OutcomeFinished)
+	if len(atEnd) != 1 || !atEnd[0] {
+		t.Fatalf("IsRun as the run's turn end was published, before openRun returned: %v; want true (else \"Agent finished\" too)", atEnd)
+	}
+	if ps := r.w.pushList(); len(ps) != 1 || ps[0].title != "Scheduled job finished — cal" {
+		t.Fatalf("pushes %+v", ps)
+	}
+}
+
 // covers D346 — due times missed while xbind was down are ONE run at start
 // (not one per missed tick), within the spread of xbind's start; the next
 // due time stays on the cadence.

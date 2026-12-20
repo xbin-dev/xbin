@@ -79,7 +79,7 @@ func (s *Service) runOne(q queued) {
 	limitT := s.clock.NewTimer(limit) // set before the run counts as launched: a test's clock moves only after (Settle)
 
 	s.mu.Lock()
-	a.session = sid
+	a.session = sid // (a run's session since its open: openRun, IsRun)
 	if j := s.jobs[q.id]; j != nil && j.Running != nil && j.Running.ID == run.ID && sid != "" {
 		j.Running.Session = sid
 		s.save(j)
@@ -89,6 +89,7 @@ func (s *Service) runOne(q queued) {
 	s.mu.Unlock()
 	if why != "" {
 		limitT.Stop()
+		s.releaseWhenGone(sid)
 		s.finish(q.id, run.ID, OutcomeFailed, why, "")
 		return
 	}
@@ -118,6 +119,7 @@ func (s *Service) watch(id, runID, sid string, limitT Timer, limit time.Duration
 	}()
 	end := func(outcome, why string) {
 		ses.Kill(sid) // the session ends; its transcript goes to history (term.Manager's teardown)
+		s.releaseWhenGone(sid)
 		s.finish(id, runID, outcome, why, summaryOf(answer.String()))
 	}
 	limitWords := func() string {
@@ -195,6 +197,7 @@ func (s *Service) watch(id, runID, sid string, limitT Timer, limit time.Duration
 			return // xbind stops: its session ended with it, which the next start says (New)
 		}
 		if ended {
+			s.releaseWhenGone(sid)
 			why := "its session ended before its turn did"
 			switch {
 			case byLimit:
