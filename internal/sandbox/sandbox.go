@@ -40,6 +40,34 @@ type Handle struct {
 	own     []*os.File   // Launch's own child-side files (ctrl's child end, the sync pipe's read end)
 	hold    *os.File     // a hold's socket, xbind's end (Spec.Hold; StartHold takes it)
 	given   []*os.File   // the caller's child-side files (Spec.Agent, Spec.Lock, Spec.Exe)
+	// entryR, entryW: WatchEntry's pipe, xbind's end and its copy of the
+	// init's (Entered closes that copy: the read then ends with the init's)
+	entryR, entryW *os.File
+}
+
+// Entered (Spec.WatchEntry), called once after cmd.Start: a channel closed
+// when the init has exec'd the entry, or ended before it — the end of the
+// sandbox's own start. nil without WatchEntry (a nil channel never fires).
+func (h *Handle) Entered() <-chan struct{} {
+	if h == nil || h.entryR == nil {
+		return nil
+	}
+	if h.entryW != nil {
+		h.entryW.Close()
+		h.entryW = nil
+	}
+	ch := make(chan struct{})
+	r := h.entryR
+	go func() {
+		defer close(ch)
+		var b [1]byte
+		for {
+			if _, err := r.Read(b[:]); err != nil {
+				return // EOF: the init's end closed at its exec (or its end); or Cleanup closed ours
+			}
+		}
+	}()
+	return ch
 }
 
 // NeedsRelay reports whether the init will hand back a TUN fd for an egress relay.
@@ -96,6 +124,12 @@ func (h *Handle) Cleanup() {
 		f.Close()
 	}
 	h.own = nil
+	for _, f := range []*os.File{h.entryR, h.entryW} {
+		if f != nil {
+			f.Close()
+		}
+	}
+	h.entryR, h.entryW = nil, nil
 }
 
 // HostResolver is the upstream DNS a relay forwards :53 queries to: the host's
@@ -317,6 +351,12 @@ type Spec struct {
 	// until Handle.Started, like Agent.
 	Exe *os.File `json:"-"`
 
+	// WatchEntry asks Launch for Handle.Entered: a channel closed once the
+	// init has exec'd the entry — the sandbox is set up and its program
+	// starts — or has ended before it. (confine times a tool from there:
+	// the sandbox's own start is not the tool's time.)
+	WatchEntry bool `json:"-"`
+
 	// Bare makes the root an empty tmpfs instead of an overlay of a rootfs
 	// (no Lower): a static program from Exe needs nothing but its binds,
 	// /proc, /dev's few nodes and /tmp. The root is remounted read-only
@@ -533,6 +573,10 @@ type Spec struct {
 	ExeFD int `json:"exeFd,omitempty"`
 	// HoldFD is the hold's socket in the init (Hold).
 	HoldFD int `json:"holdFd,omitempty"`
+	// EntryFD is the write end of WatchEntry's pipe in the init (0 = none):
+	// close-on-exec from the init's start (initFDs), so it closes when the
+	// init execs the entry or ends, and nothing the init starts holds it.
+	EntryFD int `json:"entryFd,omitempty"`
 	// BaseDir is where the init makes the mount point of its private tmpfs
 	// (privateBase): a directory only xbind writes (SetBaseDir), "" = the
 	// temp directory.

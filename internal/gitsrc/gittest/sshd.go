@@ -15,6 +15,7 @@ package gittest
 
 import (
 	"bytes"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -24,6 +25,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // SSHD is one sshd a test started; stopped when the test ends.
@@ -36,6 +38,8 @@ type SSHD struct {
 	ln    net.Listener // the port, the test's for its whole life
 
 	mu     sync.Mutex
+	made   time.Time          // when NewSSHD began: the connections' times count from it
+	conns  []string           // each connection, in order: when it was accepted, its sshd started and ended
 	conf   string             // "" while stopped: connections are closed unanswered
 	procs  map[*exec.Cmd]bool // the sshd -i of each connection being served
 	errs   bytes.Buffer       // what they said on stderr, for a failing test
@@ -68,7 +72,7 @@ func NewSSHD(t testing.TB, extra ...string) *SSHD {
 	if err != nil {
 		t.Skip(err)
 	}
-	s := &SSHD{Dir: t.TempDir(), User: u.Username, extra: extra, procs: map[*exec.Cmd]bool{}}
+	s := &SSHD{Dir: t.TempDir(), User: u.Username, extra: extra, procs: map[*exec.Cmd]bool{}, made: time.Now()}
 	s.NewHostKey(t)
 	if err := os.WriteFile(filepath.Join(s.Dir, "authorized_keys"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -80,6 +84,7 @@ func NewSSHD(t testing.TB, extra ...string) *SSHD {
 		if t.Failed() {
 			s.mu.Lock()
 			t.Logf("gittest: sshd said: %s", s.errs.String())
+			t.Logf("gittest: sshd's connections (seconds since it was made): %s", strings.Join(s.conns, "; "))
 			s.mu.Unlock()
 		}
 	})
@@ -158,8 +163,11 @@ func (s *SSHD) serve(sshd string) {
 		if err != nil {
 			return
 		}
+		accepted := time.Since(s.made)
 		s.mu.Lock()
 		conf, closed := s.conf, s.closed
+		n := len(s.conns)
+		s.conns = append(s.conns, fmt.Sprintf("#%d accepted %.2f", n+1, accepted.Seconds()))
 		s.mu.Unlock()
 		var f *os.File
 		if tc, ok := c.(*net.TCPConn); ok && conf != "" && !closed {
@@ -167,6 +175,9 @@ func (s *SSHD) serve(sshd string) {
 		}
 		_ = c.Close()
 		if f == nil || err != nil {
+			s.mu.Lock()
+			s.conns[n] += ", closed unanswered"
+			s.mu.Unlock()
 			continue
 		}
 		// exec-ok: test helper: an sshd for one connection, as the test's own user
@@ -183,6 +194,9 @@ func (s *SSHD) serve(sshd string) {
 		if err == nil {
 			s.procs[cmd] = true
 			s.served.Add(1)
+			s.conns[n] += fmt.Sprintf(", sshd started %.2f", time.Since(s.made).Seconds())
+		} else {
+			s.conns[n] += ", sshd didn't start: " + err.Error()
 		}
 		s.mu.Unlock()
 		_ = f.Close()
@@ -191,9 +205,10 @@ func (s *SSHD) serve(sshd string) {
 		}
 		go func() {
 			defer s.served.Done()
-			_ = cmd.Wait()
+			werr := cmd.Wait()
 			s.mu.Lock()
 			delete(s.procs, cmd)
+			s.conns[n] += fmt.Sprintf(", ended %.2f (%v)", time.Since(s.made).Seconds(), werr)
 			s.mu.Unlock()
 		}()
 	}

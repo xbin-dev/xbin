@@ -280,6 +280,7 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	tr := newTrail() // how far it got, for a run that runs out of time (trail.go)
 	limit := c.MaxOutput
 	if limit <= 0 {
 		limit = DefaultMaxOutput
@@ -359,18 +360,20 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 			spec.Net = "relay"
 		}
 		c.withMounts(spec)
+		spec.WatchEntry = true // when its init execs the tool (the trail's "tool")
 		var err error
 		cmd, h, err = sandbox.Launch(spec)
 		if err != nil {
 			return Result{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 		}
 		defer h.Cleanup()
+		tr.note(stepLaunched)
 		if c.Cgroup != nil {
 			startInCgroup(cmd, c.Cgroup)
 		}
 	}
 	cmd.Stdin = c.Stdin
-	cmd.Stdout, cmd.Stderr = out, errb
+	cmd.Stdout, cmd.Stderr = &firstWrite{out, tr, stepOutput}, &firstWrite{errb, tr, stepOutput}
 	if c.Stdout != nil {
 		cmd.Stdout = c.Stdout // streamed, kept nowhere
 	}
@@ -380,6 +383,14 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		}
 		return Result{}, err
 	}
+	if h == nil {
+		tr.note(stepDirect)
+	} else {
+		tr.note(stepStarted)
+		if entered := h.Entered(); entered != nil {
+			go func() { <-entered; tr.note(stepTool) }() // (closed by the exec, the init's end or Cleanup: it never outlives the run)
+		}
+	}
 	if h != nil {
 		// the sandbox's init is PID 1 of its namespace: killing it on the
 		// deadline takes everything inside with it
@@ -387,6 +398,9 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 		defer stop()
 	}
 	waited, err := reapAfter(cmd, h.SetupUserns)
+	if h != nil && err == nil {
+		tr.note(stepMapped)
+	}
 	if err != nil {
 		// (an init that ended by itself first has said why on stderr)
 		if said := strings.TrimSpace(string(errb.Bytes())); said != "" {
@@ -432,18 +446,20 @@ func Run(ctx context.Context, c Cmd) (Result, error) {
 					return Result{}, fmt.Errorf("%w: relay: %v", ErrUnavailable, rerr)
 				}
 				defer rl.Close()
+				tr.note(stepRelay)
 			}
 		}
 	}
 	if !exited {
 		err = <-waited
 	}
+	tr.note(stepEnded)
 	res := Result{Stdout: out.Bytes(), Stderr: errb.Bytes()}
 	if out.total || out.hit && !out.drop { // (before the deadline's and the kill's own words)
 		return res, &OutputCapError{Tool: filepath.Base(c.Argv[0]), Stream: "stdout", Max: limit, Total: out.total}
 	}
 	if ctx.Err() != nil {
-		return res, fmt.Errorf("%s: timed out after %s", c.Argv[0], timeout)
+		return res, fmt.Errorf("%s: timed out after %s (%s)", c.Argv[0], timeout, tr.words())
 	}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {

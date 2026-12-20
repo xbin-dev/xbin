@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- isolation: a tool xbind runs in a throwaway sandbox (git, go, … on
+  workspace data) that runs out of time now says how far its run got, with
+  when: `git: timed out after 25s (the sandbox launched 0.00s, its init
+  started 0.00s, its namespaces set up 0.01s, the tool started in it
+  0.03s, the tool ended 25.00s; nothing more in 0.00s)`. A run whose time
+  went into starting the sandbox on a busy server reads differently from
+  one whose tool waited on a host that didn't answer (after v0.3.101).
 - agents: a turn's `files.changed` summary is always there, however many
   calls the turn made. The snapshots' queue held 128 jobs and dropped what
   came past it, so a turn of more than about 128 quick calls on a sandboxed

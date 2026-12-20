@@ -3,6 +3,8 @@ package gitsrc
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -32,6 +34,17 @@ func newRemote(t *testing.T, opt gittest.Options) (*Remote, *gittest.Server) {
 
 // isolatedTest: the integration file turned confinement on.
 var isolatedTest bool
+
+// said is err as a failing test shows it: gitsrc's sentence, then what it
+// wraps — a confined run's own error, which says where a run that ran out
+// of time had got to (confine's trail).
+func said(err error) string {
+	var e *Error
+	if errors.As(err, &e) && e.err != nil {
+		return e.Msg + " [" + e.err.Error() + "]"
+	}
+	return fmt.Sprint(err)
+}
 
 func ctx(t *testing.T) context.Context {
 	t.Helper()
