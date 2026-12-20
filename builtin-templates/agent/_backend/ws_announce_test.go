@@ -26,6 +26,13 @@ func (fx *wsFix) marked(t *testing.T, run int64) []int64 {
 	return scanIDs(fx.ag.db.q.Query(`SELECT id FROM ws_requests WHERE run_id=? AND announce=1 ORDER BY id`, run))
 }
 
+// filed is run's request rows, marked or not: once a filing is there it
+// stays (its mark goes with the announcement).
+func (fx *wsFix) filed(t *testing.T, run int64) []int64 {
+	t.Helper()
+	return scanIDs(fx.ag.db.q.Query(`SELECT id FROM ws_requests WHERE run_id=? ORDER BY id`, run))
+}
+
 // A turn that files and then answers: held while it runs — xbind holds it,
 // the row is marked, nothing is announced — and announced at its end.
 func TestWsAnnounceAtTheTurnsEnd(t *testing.T) {
@@ -58,6 +65,11 @@ func TestWsAnnounceAtTheTurnsEnd(t *testing.T) {
 
 // Every way a turn ends announces what it filed: an error, an interrupt and
 // a cancel mid-turn (a halt cancels the run), and a park on its person.
+// The test waits for the filing's row, not its mark: a turn that errs
+// right after filing announces and unmarks it at once, and on a loaded
+// machine that was over before the test first looked (it waited for a
+// mark already gone: TestWsAnnounceAnErrorEndingBeforeTheLook). Where the
+// turn is held mid-call, the mark is there to see until its end.
 func TestWsAnnounceEveryEnding(t *testing.T) {
 	for _, end := range []string{"error", "interrupt", "cancel", "park"} {
 		t.Run(end, func(t *testing.T) {
@@ -73,8 +85,14 @@ func TestWsAnnounceEveryEnding(t *testing.T) {
 				f.on(forRun(s.Run, lastTool("tile_call")), say("never")).block(gate)
 			}
 			fx.say(t, s, "go")
-			waitFor(t, "the filing", func() bool { return len(fx.marked(t, s.Run)) == 1 })
+			waitFor(t, "the filing", func() bool { return len(fx.filed(t, s.Run)) == 1 })
 			req := fx.x.pending(t)
+			if end != "error" {
+				waitFor(t, "the call in flight", func() bool { return f.inFlight() > 0 })
+				if n := len(fx.marked(t, s.Run)); n != 1 {
+					t.Fatalf("mid-turn, the filing's row: %d marked", n)
+				}
+			}
 			switch end {
 			case "interrupt":
 				waitFor(t, "the call in flight", func() bool { return f.inFlight() > 0 })
@@ -94,6 +112,7 @@ func TestWsAnnounceEveryEnding(t *testing.T) {
 				}
 			}
 			waitFor(t, "the announcement", func() bool { return slices.Equal(fx.x.announcedIDs(), []string{req.ID}) })
+			waitFor(t, "the row unmarked", func() bool { return len(fx.marked(t, s.Run)) == 0 })
 			if end != "error" {
 				f.release(gate)
 			}
@@ -102,6 +121,36 @@ func TestWsAnnounceEveryEnding(t *testing.T) {
 				t.Fatalf("announced %v", got)
 			}
 		})
+	}
+}
+
+// A turn that errs right after it files: the test looks only once the
+// announcement is made — the order a loaded machine gave
+// TestWsAnnounceEveryEnding/error, whose wait for the row's mark then
+// never saw one. The filing is there, unmarked: its mark was read inside
+// the turn's end and went with the announcement, which names it. (The
+// mark can't come late: the row is written, marked, inside the tool call,
+// and the batch waits for its calls before the turn calls the model
+// again or ends.)
+func TestWsAnnounceAnErrorEndingBeforeTheLook(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	f := fakeOf(fx.ag)
+	f.on(forRun(s.Run, lastUser("go")), callTools(tc("a1", "tile_call", wsAnnounceCall))).once()
+	f.on(forRun(s.Run, lastTool("tile_call")), fail("the model broke")).once()
+	fx.say(t, s, "go")
+	waitFor(t, "an announcement", func() bool { return len(fx.x.announcedIDs()) > 0 })
+	fx.idle(t, s)
+	req := fx.x.pending(t)
+	if got := fx.x.announcedIDs(); !slices.Equal(got, []string{req.ID}) {
+		t.Fatalf("announced %v, filed %s", got, req.ID)
+	}
+	if rows := fx.filed(t, s.Run); len(rows) != 1 {
+		t.Fatalf("the filing's rows: %v", rows)
+	}
+	waitFor(t, "the row unmarked", func() bool { return len(fx.marked(t, s.Run)) == 0 })
+	if r, _ := fx.ag.db.getRun(s.Run); r.Status != statusError {
+		t.Fatalf("the turn ended %s, not in an error", r.Status)
 	}
 }
 
