@@ -36,12 +36,12 @@ const describe = (v) => (v === null ? 'null' : Array.isArray(v) ? 'an array' : t
 export function checkValue(v, schema, warn = () => {}) {
   const types = [].concat(schema.type);
   const scalar = (s) => {
-    if (schema.enum && !schema.enum.includes(s)) return { bad: `${JSON.stringify(s)} is not one of ${schema.enum.join(' · ')}` };
+    if (schema.enum && !schema.enum.includes(s)) return { bad: `${JSON.stringify(s)} is not one of ${schema.enum.join(', ')}` };
     if (schema.token) {
       const set = TOKENS[schema.token] || [];
       if (!set.includes(s)) {
         if (schema.token === 'icon') { warn(`unknown icon ${JSON.stringify(s)} (a placeholder is drawn)`); return { v: s }; }
-        return { bad: `${JSON.stringify(s)} is not a ${schema.token} token (${set.join(' · ')})` };
+        return { bad: `${JSON.stringify(s)} is not a ${schema.token} token (${set.join(', ')})` };
       }
     }
     return { v: s };

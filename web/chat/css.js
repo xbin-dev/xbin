@@ -24,9 +24,16 @@
  * /vendor/bx-live.js liveCssText, the rules theme.css carries): the kit puts
  * `bx-working` and `bx-needs-you` on a host block's frame and on a subagent's
  * card while it works, and a shadow root sees no document's sheet.
+ *
+ * `.bxc-facts` (and `.bxc-facts.bxc-wrap`) is the workspace's row of facts
+ * (/vendor/bx-facts.js factsCssText, `.bx-facts`) under the kit's prefix,
+ * the same declarations:
+ * two facts side by side, a usage badge's or a card's line, are two elements
+ * a gap apart, never one string with a separator glyph.
  */
 import { mdCssText } from './md.js';
 import { liveCssText } from '../bx-live.js';
+import { factsCssText } from '../bx-facts.js';
 
 const F = {
   body: 'var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
@@ -196,6 +203,8 @@ export const chatCssText = `
   .bxc-metarow { display: flex; align-items: baseline; gap: 8px; }
   .bxc-metarow > .bxc-meta, .bxc-metarow > span { flex: 1; min-width: 0; }
   .bxc-metarow > .bxc-pretty { flex: none; }
+  /* the workspace's row of facts, under the kit's prefix (/vendor/bx-facts.js) */
+  ${factsCssText.replaceAll('.bx-facts', '.bxc-facts').replaceAll('.wrap', '.bxc-wrap')}
   .bxc-args { display: grid; gap: 2px; }
   .bxc-arg { display: grid; grid-template-columns: minmax(60px, auto) 1fr; gap: 8px; min-width: 0; }
   .bxc-ak { font: ${F.code}; color: var(--bx-muted, #A3A6B6); }
@@ -270,7 +279,7 @@ export const chatCssText = `
   /* ---- a request: attention, in the warn tint, its glyph and word ---- */
   .bxc-perm { border: 1px solid var(--bx-warn, #F2994A); border-radius: var(--bx-radius, 2px); padding: 8px 12px; margin: 0 0 12px;
     background: var(--bx-warn-bg, #382F2C); display: flex; flex-direction: column; gap: 8px; }
-  .bxc-perm .bxc-q > b bx-icon { color: var(--bx-warn, #F2994A); margin-right: 6px; }
+  .bxc-perm .bxc-q > b bx-icon, .bxc-perm .bxc-q > .bxc-facts > b bx-icon { color: var(--bx-warn, #F2994A); margin-right: 6px; }
   .bxc-perm .bxc-desc { color: var(--bx-muted, #A3A6B6); margin-top: 2px; }
   .bxc-perm .bxc-ptitle { font: ${F.code}; }
   .bxc-perm .bxc-qmsg { font: ${F.body}; }

@@ -192,7 +192,7 @@ function metaView(b, title, sub, cmd) {
   const rec = b.rec;
   const t = rec.title && ![title, rec.name, cmd].includes(rec.title) && !(sub && sub.endsWith(rec.title)) ? rec.title : '';
   const name = b.name ?? rec.name;
-  return html`<div class="bxc-metarow">${name || t ? html`<div class="bxc-meta">${[name, t].filter(Boolean).join(' · ')}</div>` : html`<span></span>`}${prettyView(() => callValue(b), `Tool call: ${name || title}`)}</div>`;
+  return html`<div class="bxc-metarow">${name || t ? html`<div class="bxc-meta bxc-facts bxc-wrap">${[name, t].filter(Boolean).map((x) => html`<span>${x}</span>`)}</div>` : html`<span></span>`}${prettyView(() => callValue(b), `Tool call: ${name || title}`)}</div>`;
 }
 
 /**

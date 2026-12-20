@@ -62,20 +62,20 @@ async function agentEffort(browser) {
     await page.click(`${row} button[data-reasoning]`);
     await page.waitForSelector(`bx-llm-upstreams [data-reason="${UP}"] [data-reason-line="fake-think"]`, { timeout: 20000 });
     const lineOf = (m) => page.textContent(`bx-llm-upstreams [data-reason-line="${m}"]`).then((t) => t.trim());
-    check(await lineOf('fake-think') === 'Reasoning: Low · High · Max (default High) · from the upstream'
+    check(await lineOf('fake-think') === 'Reasoning: Low, High, Max (default High; from the upstream)'
       && await lineOf('gpt-5-fake') === 'Reasoning: not described — no control is offered'
-      && /^Reasoning: Low · Medium · High \(default Medium; always thinks\) · from the admin$/.test(await lineOf('fake-chat')),
+      && /^Reasoning: Low, Medium, High \(default Medium; always thinks; from the admin\)$/.test(await lineOf('fake-chat')),
     `the lines per model (${await lineOf('fake-think')} | ${await lineOf('gpt-5-fake')} | ${await lineOf('fake-chat')})`);
     await page.click('bx-llm-upstreams button[data-describe-open="gpt-5-fake"]');
     for (const w of ['medium', 'high', 'xhigh']) await page.check(`bx-llm-upstreams [data-describe="gpt-5-fake"] input[data-level="${w}"]`);
     await page.check('bx-llm-upstreams [data-describe="gpt-5-fake"] input[data-off]');
-    check((await page.textContent('bx-llm-upstreams [data-describe-words]')).trim() === 'Reasoning: Medium · High · Extra high (can be off) · from the admin',
+    check((await page.textContent('bx-llm-upstreams [data-describe-words]')).trim() === 'Reasoning: Medium, High, Extra high (can be off; from the admin)',
       'the form says what it will save');
     await shot(page, `agent-effort-describe-${THEME}`, { fullPage: false });
     await page.click('bx-llm-upstreams button[data-describe-save]');
     // (the element is inside the page's own shadow root: Playwright's selectors pierce it, document.querySelector doesn't)
     const lineIs = async (m, re) => { for (const t0 = Date.now(); Date.now() - t0 < 15000; await sleep(100)) if (re.test(await lineOf(m).catch(() => ''))) return true; return false; };
-    check(await lineIs('gpt-5-fake', /Medium · High · Extra high \(can be off\) · from the admin/), `saved: the line follows (${await lineOf('gpt-5-fake')})`);
+    check(await lineIs('gpt-5-fake', /Medium, High, Extra high \(can be off; from the admin\)/), `saved: the line follows (${await lineOf('gpt-5-fake')})`);
     const described = (await (await api('GET', '/llm/v1/models')).json()).data.find((m) => m.id === UNDESCRIBED)?.effort;
     check(JSON.stringify(described?.supported_levels) === '["medium","high","xhigh"]' && described?.can_disable === true && described?.source === 'admin',
       `described: on the model list (${JSON.stringify(described)})`);
@@ -94,11 +94,11 @@ async function agentEffort(browser) {
     await page.waitForSelector(`${row2} button[data-reasoning]`, { timeout: 30000 });
     await page.click(`${row2} button[data-reasoning]`);
     await page.waitForSelector('bx-llm-upstreams [data-reason="elsewhere"] [data-reason-line="deepseek-v4-flash"]', { timeout: 20000 });
-    check(await lineOf('deepseek-v4-flash') === 'Reasoning: not described — xbin knows the maker\'s levels: Low · High · Max (default High)',
+    check(await lineOf('deepseek-v4-flash') === 'Reasoning: not described — xbin knows the maker\'s levels: Low, High, Max (default High)',
       `the suggestion's line (${await lineOf('deepseek-v4-flash')})`);
     await shot(page, `agent-effort-suggest-${THEME}`, { fullPage: false });
     await page.click('bx-llm-upstreams button[data-use="deepseek-v4-flash"]');
-    check(await lineIs('deepseek-v4-flash', /^Reasoning: Low · High · Max \(default High; can be off\) · from the admin$/), `Use these: the admin's entry (${await lineOf('deepseek-v4-flash')})`);
+    check(await lineIs('deepseek-v4-flash', /^Reasoning: Low, High, Max \(default High; can be off; from the admin\)$/), `Use these: the admin's entry (${await lineOf('deepseek-v4-flash')})`);
     r = await api('DELETE', '/llm/upstreams/elsewhere');
     check(r.ok(), `the second upstream removed (${r.status()})`);
 
@@ -141,8 +141,9 @@ async function agentEffort(browser) {
     const said = await page.$$eval('#timeline .msg.assistant:not(.live)', (els) => els.map((e) => e.textContent.trim()));
     check(said.some((t) => t.includes('[effort max] Noted it.')),
       `the tool call's turn finished — its reasoning went back (the fake refuses a follow-up without it) — at Max (${JSON.stringify(said).slice(0, 200)})`);
-    const fold = await page.$$eval('.think summary', (els) => els.map((e) => e.textContent.trim()));
-    check(fold.some((t) => /^Thought for \d+s · \d+ tokens$/.test(t)), `the thinking fold says its tokens (${JSON.stringify(fold)})`);
+    // its time and its tokens: an element each, a gap apart (the chat kit's row of facts)
+    const fold = await page.$$eval('.think summary', (els) => els.map((e) => { const r = e.querySelector('.bxc-facts'); return r ? `${[...r.children].map((c) => c.textContent.trim()).join('|')}@${getComputedStyle(r).columnGap}` : e.textContent.trim(); }));
+    check(fold.some((t) => /^Thought for \d+s\|\d+ tokens@12px$/.test(t)), `the thinking fold says its tokens (${JSON.stringify(fold)})`);
     check((await chipText(page)) === 'Max', `the conversation's chip: "${await chipText(page)}"`);
     await page.click('#home');
     await until(page, () => document.querySelector('#echip .echipt')?.textContent.trim() === 'Default · High').then(() => true, () => false);

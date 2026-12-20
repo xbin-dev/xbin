@@ -192,7 +192,7 @@ export class BxChatComposer extends LitElement {
     if (!incoming.length) return;
     const { files, refused } = stageFiles(this._files, incoming, this.limits || ATTACH_LIMITS);
     this._files = files;
-    this._note = refused.join(' · ');
+    this._note = refused.join('; ');
   }
 
   /** removeFile(i): take a staged file out. */
@@ -343,7 +343,7 @@ export class BxChatComposer extends LitElement {
   _staged() {
     if (!this._files.length && !this._note) return nothing;
     return html`<div class="bxc-staged" role="list" aria-label="files that go with the message">
-      ${this._files.map((f, i) => html`<span class="bxc-qchip" role="listitem" title=${`${f.mime || 'file'} · ${fmtSize(f.size)}`}>
+      ${this._files.map((f, i) => html`<span class="bxc-qchip" role="listitem" title=${`${f.mime || 'file'}, ${fmtSize(f.size)}`}>
         <span class="bxc-qt">${f.name}</span><span class="bxc-qf">${fmtSize(f.size)}</span>
         <button class="bxc-qx" type="button" title="leave this file out" aria-label="leave it out" @click=${() => this.removeFile(i)}><bx-icon name="xmark"></bx-icon></button>
       </span>`)}

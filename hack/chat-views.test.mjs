@@ -77,7 +77,8 @@ test('the stylesheet styles nothing outside its prefix: every rule starts at a b
     }
   }
   assert.ok(n > 200, `${n} selectors`);
-  assert.ok(!/:host|(?:^|[\s,}])(?:body|html)\b|\*\s*\{/.test(css), 'no :host, body or universal rule: it sits in a shadow root and in a document alike');
+  // (the row of facts' children, `.bxc-facts > *`, `.bxc-facts > * + *` and `.bxc-facts.bxc-wrap > *`, are the kit's class's own: scoped, no universal rule)
+  assert.ok(!/:host|(?:^|[\s,}])(?:body|html)\b|\*\s*\{/.test(css.replace(/(\.bxc-facts(?:\.bxc-wrap)?) > \*(?: \+ \*)?/g, '$1 > .bxc-fact')), 'no :host, body or universal rule: it sits in a shadow root and in a document alike');
   // every colour comes from the theme, with Night's value beside it (make theme-check holds the values)
   assert.equal(css.replace(/var\(--bx-[a-z0-9-]+,[^()]*(?:\([^()]*\)[^()]*)*\)/g, '').match(/#[0-9a-fA-F]{3,8}\b/g), null, 'a colour outside a var(--bx-…, fallback)');
 });
@@ -100,7 +101,8 @@ test('a view imports by /vendor/ URL only, and reaches no host', () => {
 test('every kind of the model has a view, and the kit says its revision', () => {
   const views = code('chat/views.js');
   for (const kind of model.KINDS) assert.match(views, new RegExp(`case '${kind}':`), `blockView draws ${kind}`);
-  assert.equal(KIT, 10);
+  assert.equal(KIT, 11);
+  assert.match(src('chat/rev.js'), /\n \* {2}11 {2}facts side by side are elements/);
   assert.match(src('chat/rev.js'), /\n \* {3}3 {2}the views/);
   assert.match(src('chat/rev.js'), /\n \* {3}5 {2}a plan in the host's words/);
   assert.match(src('chat/rev.js'), /\n \* {3}6 {2}xbin's own slash commands/);
@@ -184,7 +186,7 @@ test('transcriptOf: blocks, the sign-in that waits, the newest plan, the usage',
   assert.equal(tr.plan, tr.blocks[0]);
   assert.deepEqual(model.plain(tr.tail), [{ k: 'signin', v: 0, kind: 'signin', provider: 'Codex', command: 'codex login', methods: [], device: null }]);
   assert.deepEqual(tr.usage, { used: 42, size: 1000 });
-  assert.deepEqual(model.usageBadge(tr.usage), { text: 'ctx 4%', head: 'ctx 4%', pct: 4, tone: '', title: '42 of 1 000 tokens of context' });
+  assert.deepEqual(model.usageBadge(tr.usage), { text: 'ctx 4%', parts: ['ctx 4%'], head: 'ctx 4%', pct: 4, tone: '', title: '42 of 1 000 tokens of context', tip: '42 of 1 000 tokens of context' });
 });
 
 // ---- the window's bookkeeping -------------------------------------------------------------
@@ -284,6 +286,11 @@ test('usageBadge, cached, stageFiles', () => {
   assert.deepEqual(model.usageBadge({ used: 160000, size: 200000 }).tone, 'warn');
   assert.deepEqual(model.usageBadge({ used: 190000, size: 200000 }).tone, 'bad');
   assert.equal(model.usageBadge({ cost: { amount: 1.5, currency: 'EUR' } }).text, 'EUR 1.50');
+  // the badge's facts, an element each where the kit draws them, and its tooltip as plain words; text and title as they were
+  assert.deepEqual(model.usageBadge({ used: 52000, size: 200000, cost: { amount: 0.41, currency: 'USD' } }),
+    { text: 'ctx 26% \u00b7 $0.41', parts: ['ctx 26%', '$0.41'], head: 'ctx 26%', pct: 26, tone: '', title: '52 000 of 200 000 tokens of context \u00b7 $0.41', tip: '52 000 of 200 000 tokens of context, $0.41' });
+  assert.deepEqual(model.usageBadge({ used: 12400, cost: { amount: 1, currency: 'USD' } }),
+    { text: '12k tokens \u00b7 $1.00', parts: ['12k tokens', '$1.00'], head: '12k tokens', pct: null, tone: '', title: '12 400 tokens of context \u00b7 $1.00 so far', tip: '12 400 tokens of context, $1.00 so far' });
   const b = { k: 'x', v: 1 };
   let n = 0;
   assert.deepEqual([model.cached(b, 's', () => ++n), model.cached(b, 's', () => ++n)], [1, 1]);

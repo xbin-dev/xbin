@@ -101,7 +101,7 @@ const attrsOf = (ctx, b, depth) => hostAttrs(ctx.rowAttrs ? ctx.rowAttrs(b, dept
 function fileChip(b, f, ctx) {
   const st = ctx.fileState ? ctx.fileState(b, f) : null;
   const size = f.size != null ? `${fmtN(f.size)} bytes` : f.sizeText || '';
-  const title = [f.path && f.path !== f.name ? f.path : '', f.mime || '', size].filter(Boolean).join(' · ');
+  const title = [f.path && f.path !== f.name ? f.path : '', f.mime || '', size].filter(Boolean).join(', ');
   const gone = st && st.linked === false;
   const pic = st && st.thumb ? html`<img src=${st.thumb} alt="">` : html`<bx-icon name=${/^image\//.test(f.mime || '') ? 'photo' : /^text(\/|$)/.test(f.mime || '') ? 'file' : 'box'}></bx-icon>`;
   const inside = html`${pic}<span class="bxc-mono">${f.path || f.name}</span>${f.sizeText ? html`<span class="bxc-sz">${f.sizeText}</span>` : nothing}`;
@@ -195,8 +195,12 @@ function copied(btn, ok) {
 }
 
 const took = (ms) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
-// thoughtTokens(n) → " · 4.3k tokens": a thought's reasoning tokens after its time ('' for none; D249)
+// thoughtTokens(n) → a thought's reasoning tokens as a tail for its time, a separator before them ('' for none; D249):
+// kept as it was for a tile that imports it; the fold draws thoughtTokenWords beside its time, an element each
+// theme-ok: an export a tile may import keeps its words (compat); the kit draws thoughtTokenWords instead
 export const thoughtTokens = (n) => !(n > 0) ? '' : n < 1000 ? ` · ${n} tokens` : ` · ${(n / 1000).toFixed(n < 10000 ? 1 : 0).replace(/\.0$/, '')}k tokens`;
+// thoughtTokenWords(n) → "4.3k tokens": a thought's reasoning tokens ('' for none)
+export const thoughtTokenWords = (n) => !(n > 0) ? '' : n < 1000 ? `${n} tokens` : `${(n / 1000).toFixed(n < 10000 ? 1 : 0).replace(/\.0$/, '')}k tokens`;
 
 /**
  * thoughtView(b, ctx): the agent thinking — open while it streams (the block
@@ -210,7 +214,7 @@ export function thoughtView(b, ctx) {
   const open = ctx.isOpen(b, 'body', live);
   const toggle = (e) => { if (e.target.open !== ctx.isOpen(b, 'body', live)) ctx.setOpen(b, 'body', e.target.open, live); };
   return html`<div class="bxc-msg"><details class="bxc-thought" ?open=${open} @toggle=${toggle}>
-    <summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon>${live ? html`<span class="bxc-live">Thinking…</span>` : `${timed ? `Thought for ${took(b.ms || 0)}` : 'Thought'}${thoughtTokens(b.tokens)}`}</summary>
+    <summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon>${live ? html`<span class="bxc-live">Thinking…</span>` : html`<span class="bxc-facts"><span>${timed ? `Thought for ${took(b.ms || 0)}` : 'Thought'}</span>${b.tokens > 0 ? html`<span>${thoughtTokenWords(b.tokens)}</span>` : nothing}</span>`}</summary>
     ${open ? html`<div class="bxc-md" @wheel=${awayByWheel} @scroll=${awayByScroll} ${mdLive(b.text, b, live)}></div>` : nothing}</details></div>`;
 }
 
@@ -268,7 +272,7 @@ function noticeX(off) {
 
 /** turnView(b): a turn's end — its number, why it stopped, what went wrong. */
 export function turnView(b) {
-  return html`<div class="bxc-turn">turn ${b.turn ?? ''} · ${b.stopReason || 'done'}${b.error ? html` — <span class="bxc-err">${b.error}</span>` : nothing}</div>`;
+  return html`<div class="bxc-turn"><span class="bxc-facts"><span>turn ${b.turn ?? ''}</span><span>${b.stopReason || 'done'}</span></span>${b.error ? html` — <span class="bxc-err">${b.error}</span>` : nothing}</div>`;
 }
 
 /** gapView(): part of the transcript is not here. */
@@ -378,5 +382,5 @@ export function activityView(blocks, ctx) {
 export function usageView(usage, opts = {}) {
   const u = usageBadge(usage);
   if (!u) return nothing;
-  return html`<span class="bxc-usage ${u.tone ? 'bxc-' + u.tone : ''}" title=${u.title} data-pct=${u.pct ?? ''}>${opts.short ? u.head : u.text}</span>`;
+  return html`<span class="bxc-usage bxc-facts ${u.tone ? 'bxc-' + u.tone : ''}" title=${u.tip} data-pct=${u.pct ?? ''}>${(opts.short ? [u.head] : u.parts).map((p) => html`<span>${p}</span>`)}</span>`;
 }

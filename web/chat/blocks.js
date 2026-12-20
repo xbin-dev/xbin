@@ -186,7 +186,7 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *             tag?: {text: string, icon?: string, tone?: string}}[],     // a word at the line's end (revision 5): what kind of
  *                                                                        // step it is, where it stands; tone ok | warn | bad
  *   title?: string,      // its heading (default "plan"; revision 5)
- *   meta?: string,       // a line beside the heading ("you said go ahead · 10:02")
+ *   meta?: string,       // a line beside the heading ("you said go ahead at 10:02")
  *   note?: string,       // a line under the entries
  *   numbered?: boolean,  // the entries are numbered
  * }} PlanBlock
@@ -397,12 +397,14 @@ export const fromWords = (b) => (b.from === 'subagent' ? 'from a sub-agent of th
       : b.preset ? `xbin’s ${b.preset} words, sent by your workspace agent` : 'sent by your workspace agent');
 
 /**
- * usageBadge(usage): a Transcript's usage as a badge's words — {text: "ctx
- * 26% · $0.41", head: "ctx 26%" (without the cost, for a narrow bar), pct,
- * tone: 'warn' (from 75 %) | 'bad' (from 90 %) | '', title: "52 000 of
- * 200 000 tokens of context · $0.41"} — the share of the context in use
- * when its size is known, else the tokens; the cost when the host has it.
- * null when it says nothing.
+ * usageBadge(usage): a Transcript's usage as a badge's words — {text: one
+ * string of the share and the cost (a tile may draw it: kept as it was),
+ * parts: ["ctx 26%", "$0.41"] (the badge's facts, an element each: what the
+ * kit draws), head: "ctx 26%" (without the cost, for a narrow bar), pct,
+ * tone: 'warn' (from 75 %) | 'bad' (from 90 %) | '', title (kept as it
+ * was, as text), tip: "52 000 of 200 000 tokens of context, $0.41" (the
+ * kit's tooltip)} — the share of the context in use when its size is known,
+ * else the tokens; the cost when the host has it. null when it says nothing.
  */
 export function usageBadge(u) {
   if (!u) return null;
@@ -411,10 +413,14 @@ export function usageBadge(u) {
   if (!(size > 0) && !used && !cost) return null;
   const pct = size > 0 ? Math.min(100, Math.round(used * 100 / size)) : null;
   const head = pct != null ? `ctx ${pct}%` : used ? `${used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
+  const parts = [head, cost].filter(Boolean);
+  const said = [pct != null ? `${fmtN(used)} of ${fmtN(size)} tokens of context` : used ? `${fmtN(used)} tokens of context` : '', cost ? (pct != null ? cost : `${cost} so far`) : ''].filter(Boolean);
   return {
-    text: [head, cost].filter(Boolean).join(' · '), head: head || cost, pct,
+    // theme-ok: text and title are this documented export's words (frontend-kit), which a tile may draw; the kit draws parts and tip
+    text: parts.join(' · '), parts, head: head || cost, pct,
     tone: pct != null && pct >= 90 ? 'bad' : pct != null && pct >= 75 ? 'warn' : '',
-    title: pct != null ? `${fmtN(used)} of ${fmtN(size)} tokens of context${cost ? ` · ${cost}` : ''}` : [used ? `${fmtN(used)} tokens of context` : '', cost ? `${cost} so far` : ''].filter(Boolean).join(' · '),
+    // theme-ok: text and title are this documented export's words (frontend-kit), which a tile may draw; the kit draws parts and tip
+    title: said.join(' · '), tip: said.join(', '),
   };
 }
 

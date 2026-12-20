@@ -621,7 +621,7 @@ export class BxAgentApprove extends LitElement {
           ${m.changedLine ? html`<div class="small err" data-row="changed">${m.changedLine}</div>` : nothing}</dd>
         ${m.description ? html`<dt>It says</dt><dd>${this._quote(m.description, 'The server’s own words — not checked by xbin')}</dd>` : nothing}
         <dt>Arguments</dt><dd data-row="arguments">${hiddenLine(m.arguments)}<pre class="body" tabindex="-1">${shown(args.text)}${args.clipped ? '…' : ''}</pre>
-          <div class="small muted">${args.clipped ? html`${clipNote(args)} — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button> · ` : nothing}sent exactly like this ${prettyLink(() => ({ tool: m.tool, ...(m.description ? { description: m.description } : {}), arguments: m.arguments }), `MCP call: ${m.tool}`)}</div></dd>
+          <div class="small muted"><span class="bx-facts wrap">${args.clipped ? html`<span>${clipNote(args)}</span><button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}<span>sent exactly like this</span>${prettyLink(() => ({ tool: m.tool, ...(m.description ? { description: m.description } : {}), arguments: m.arguments }), `MCP call: ${m.tool}`)}</span></div></dd>
         <dt>Undo</dt><dd>${shown(m.undo)}</dd>
       </dl>
       ${this._quote(req.summary)}

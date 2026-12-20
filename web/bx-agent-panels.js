@@ -457,7 +457,7 @@ export class BxAgentApprovals extends StoreView {
     return html`<div class="panel">${this.head('Approvals', html`<span class="small muted">${list.length} standing</span>`)}
       <div class="pb">${list.length ? html`<ul class="list">${list.map((a) => { const r = standingRow(a); return html`<li data-id=${a.id} data-scope=${a.scope}>
           <span class="tx"><b>${a.tile && !a.server ? html`<bx-tile-icon tile=${a.tile} size="16"></bx-tile-icon>` : nothing}${r.tile}</b> <span class="mono small muted">${r.path}</span>
-            <div>${r.wider ? html`<bx-icon name="warning" label="wider"></bx-icon> ` : nothing}${r.text}</div><div class="small muted">${[r.since, r.until].filter(Boolean).join(' · ')}</div></span>
+            <div>${r.wider ? html`<bx-icon name="warning" label="wider"></bx-icon> ` : nothing}${r.text}</div><div class="small muted"><span class="bx-facts">${[r.since, r.until].filter(Boolean).map((x) => html`<span>${x}</span>`)}</span></div></span>
           <button ?disabled=${this._busy === a.id} @click=${(e) => this._take(e, a.id)}>Take back</button></li>`; })}</ul>`
         : html`<div class="empty" data-empty>No standing approvals. Your agent asks each time.</div>`}
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}</div>

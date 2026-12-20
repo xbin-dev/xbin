@@ -83,5 +83,11 @@
  *      host sets ChatCtx.permGroup (and where, mayAllow, settledAt); a perm
  *      block's byRule (the session rule that answered it), said on its
  *      settled card. A host that doesn't set permGroup draws as before
+ *  11  facts side by side are elements, never joined by a dot: css.js
+ *      .bxc-facts (and .bxc-facts.bxc-wrap), /vendor/bx-facts.js's row
+ *      under the kit's prefix; blocks.js usageBadge's parts (its facts)
+ *      and tip (its tooltip, a sentence), beside text and title as they
+ *      were; views.js thoughtTokenWords(n) ("4.3k tokens"), beside
+ *      thoughtTokens as it was
  */
-export const KIT = 10;
+export const KIT = 11;

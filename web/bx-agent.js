@@ -897,9 +897,9 @@ export class BxAgent extends LitElement {
           .xbinCommands=${xbinOffer(this)} noun="session" agentName=${this._provName()} @bx-chat-command=${(e) => runXbin(this, e.detail)}
           .pickers=${this._pickers()} .unavailable=${this.session || this.provider || this.restarting ? [] : this._notOffered.map((p) => ({ id: p.id, name: p.name, reason: p.unavailable }))}
           ?disabled=${this.ended} ?busy=${busy} ?sending=${this.restarting} ?attach=${!this.ended && !this.history}
-          placeholder=${this.ended ? 'the session has ended' : busy ? 'Add to the running turn (Enter) · Ctrl+Enter stops it, then sends' : 'Message the agent (Enter to send, Shift+Enter for a newline)'}
+          placeholder=${this.ended ? 'the session has ended' : busy ? 'Add to the running turn (Enter); Ctrl+Enter stops it, then sends' : 'Message the agent (Enter to send, Shift+Enter for a newline)'}
           sendLabel=${this.session ? 'Send' : 'Start'}
-          sendTitle=${!this.session ? 'start the agent — with a message it sends it too; without one you can pick the model first' : busy ? 'add it to the running turn (Enter): the agent takes it at its next step, or it waits for the turn to end · Ctrl+Enter: stop the turn, then send it' : 'send (Enter)'}
+          sendTitle=${!this.session ? 'start the agent — with a message it sends it too; without one you can pick the model first' : busy ? 'add it to the running turn (Enter): the agent takes it at its next step, or it waits for the turn to end. Ctrl+Enter: stop the turn, then send it' : 'send (Enter)'}
           stopTitle="interrupt the running turn — messages waiting for it come back here first"
           @bx-chat-draft=${(e) => { this._draft = e.detail.text; this._syncDraft(); }}
           @bx-chat-send=${(e) => this._submit(e.detail.interrupt, e.detail.files, e.detail.sent)}
