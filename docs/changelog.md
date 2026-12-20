@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- agent template: cancelling a project task in the moment its run is put
+  to rest for its workspace cancels it. The cancel wrote `canceled` itself
+  while the run's own pass, working from what it had read, parked the run on
+  top: the run stayed `sleeping` with an empty inbox and nothing to wake it,
+  still holding its project's slot, so the next queued task did not start.
+  Only the run's pass writes its status now — a cancel that finds the run
+  resting is applied by that pass (after v0.3.101).
 - agents: a scheduled job's run is one notification again, as
   [agent-jobs.md](/docs/agent-jobs.md) §When you are told says: on a loaded
   xbind its session's turn end could also raise the ordinary "Agent
