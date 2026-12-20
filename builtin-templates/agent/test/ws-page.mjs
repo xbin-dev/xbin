@@ -784,7 +784,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('the strip names the session in view', (await text(page, '.wsp-sess')).trim() === 'Main');
   await page.click('.wsp-sess');
   const rows = await page.$$eval('.wsp-sessions > .wsp-slist > .wsp-srow', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
-  const facts = await page.$$eval('.wsp-sessions > .wsp-slist > .wsp-srow', (r) => r.map((x) => [...x.querySelectorAll('.wsc-muted > .fact')].map((f) => f.textContent)));
+  const facts = await page.$$eval('.wsp-sessions > .wsp-slist > .wsp-srow', (r) => r.map((x) => [...x.querySelectorAll('.wsc-muted > .facts:not(.line) > .fact')].map((f) => f.textContent)));
   ok('the switcher: Main first and always here, then the others with scope, model and status', rows.length === 2 && /^Main/.test(rows[0]) && rows[0].includes('waiting for you')
     && rows[1].includes('Month-end') && rows[1].includes('waiting for you'), JSON.stringify(rows));
   ok('…the scope, the model and Main\'s "always here" each an element of its own', JSON.stringify(facts) === JSON.stringify([['3 tiles', '2 orgs', 'big', 'always here'], ['5 tiles', '3 orgs', 'llama']]), JSON.stringify(facts));

@@ -792,7 +792,7 @@ async function tabConfig(bd) {
     models.map((id) => `<option ${id === v ? 'selected' : ''}>${esc(id)}</option>`).join('');
   const provs = ((app.catalog && app.catalog.providers) || []).map((p) => // each provider its own element (index.html's .fact)
     `<span class="fact"><span class="mono">${esc(p.path)}</span> ${p.ok ? '<span class="okmark"><bx-icon name="ok" label="reachable"></bx-icon></span>'
-      : `<span class="err"><bx-icon name="error"></bx-icon> ${esc(p.error || 'unreachable')}</span>`}${p.legacy ? ' (by name — bind the llm interface)' : ''}</span>`).join(' ');
+      : `<span class="err"><bx-icon name="error"></bx-icon> ${esc(p.error || 'unreachable')}</span>`}${p.legacy ? ' (by name — bind the llm interface)' : ''}</span>`).join('<span class="fsep"> </span>');
   bd.innerHTML = `
     <div class="sec"><h4>Model tiers</h4>
       <div class="grid4">
@@ -805,7 +805,7 @@ async function tabConfig(bd) {
       <div class="grid4"><div class="field"><label for="cf-effort" title="what a new conversation asks of a model that reasons; a conversation's own pick (the composer's chip) and a class's come first">Reasoning effort</label>
         <select id="cf-effort">${effortOptions(c.reasoningEffort).map((w) => `<option value="${esc(w)}" ${w === (c.reasoningEffort || '') ? 'selected' : ''}>${!w ? 'the model\'s own default' : EFFORT_LADDER.includes(w) ? esc(effortWord(w)) : `Custom (${esc(w)})`}</option>`).join('')}</select></div></div>
       <div class="hint">Sent only to a model that reasons, mapped onto its own levels by the LLM connector; new conversations start with it, and each can change it from the composer.</div>
-      ${provs ? `<div class="hint">Models from: ${provs}</div>` : ''}
+      ${provs ? `<div class="hint">Models from: <span class="facts">${provs}</span></div>` : ''}
     </div>
     <div class="sec"><h4>Base system prompt ${prettyOf('cf-system', 'Base system prompt')}</h4><textarea id="cf-system" rows="5">${esc(c.system || '')}</textarea></div>
     <div class="sec"><h4>Limits</h4><div class="grid4">

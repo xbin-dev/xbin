@@ -20,7 +20,7 @@
 // https (the model's words already are).
 import { html, svg, nothing } from '/vendor/lit-all.min.js';
 import { stripWords, foldLine, tokenChart, sparkline, fmtTokens, TIPS } from './model/project-overview.js';
-import { facts } from './facts.js';
+import { factsLine } from './facts.js';
 import './tooltips.js';
 
 const caret = (open) => html`<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon>`;
@@ -73,20 +73,20 @@ function coordCell(c) {
   return html`<div class="big">${dot(c.tone)}<span>${c.word}</span>${c.since ? html`<small>${c.since}</small>` : nothing}</div>
     <div class="ln">${c.line || nothing}</div>
     ${c.last ? html`<div class="kv muted" data-tip=${TIPS.last}><span>last:</span>${num(c.last.label)}${c.last.ago ? html`<span>${c.last.ago}</span>` : nothing}</div>` : nothing}
-    ${kv(facts([pair(c.turnsToday, 'turns today'), pair(c.tasksMade7d, 'tasks / 7 d')]))}`;
+    ${kv(factsLine([pair(c.turnsToday, 'turns today'), pair(c.tasksMade7d, 'tasks / 7 d')]))}`;
 }
 
 function workersCell(w) {
-  return html`<div class="big">${facts([html`<span>${w.total}</span> <small>tasks</small>`, w.slots && html`<span>${w.slots.used}/${w.slots.max}</span> <small data-tip=${TIPS.slots}>slots</small>`])}</div>
+  return html`<div class="big">${factsLine([html`<span>${w.total}</span> <small>tasks</small>`, w.slots && html`<span>${w.slots.used}/${w.slots.max}</span> <small data-tip=${TIPS.slots}>slots</small>`])}</div>
     ${stack([[w.working, 'run'], [w.needsYou, 'warn'], [w.idle, 'idle'], [w.queued, 'none']])}
     ${legend([[`${w.working} working`, 'run'], [`${w.needsYou} need you`, 'warn'], [`${w.idle} idle`, 'idle'], ...(w.queued ? [[`${w.queued} queued`, 'none']] : [])])}
     <div class="kv chips">${w.engines.map((e) => html`<span class="chip" data-engine=${e.engine} data-tip=${TIPS.engines}>${e.count} ${e.title}</span>`)}</div>`;
 }
 
 function subsCell(s) {
-  return html`<div class="big">${facts([html`<span>${s.running}</span> <small>running</small>`, html`<span>${s.waiting}</span> <small>waiting</small>`])}</div>
+  return html`<div class="big">${factsLine([html`<span>${s.running}</span> <small>running</small>`, html`<span>${s.waiting}</span> <small>waiting</small>`])}</div>
     ${stack([[s.running, 'sub'], [s.waiting, 'warn'], [s.finished24h, 'none']])}
-    ${kv(facts([pair(s.finished24h, 'finished (24 h)'), pair(s.failed24h, 'failed')]))}
+    ${kv(factsLine([pair(s.finished24h, 'finished (24 h)'), pair(s.failed24h, 'failed')]))}
     ${s.by.length ? html`<div class="kv muted"><span>on</span>${s.by.map((x, i) => html`${num(x.label)}${x.count > 1 ? html`<span>×${x.count}</span>` : nothing}${i < s.by.length - 1 ? html`<span>,</span>` : nothing}`)}</div>` : nothing}`;
 }
 
@@ -122,7 +122,7 @@ function scmCell(x) {
     <div class="kv">${num(pulls.open || 0)}<span class="muted">PRs</span>
       ${pulls.failing ? html`<span class="chip" data-tone="bad" data-tip=${TIPS.prFailing}>${pulls.failing}<bx-icon name="error"></bx-icon></span>` : nothing}
       ${pulls.review ? html`<span class="chip" data-tone="warn" data-tip=${TIPS.prReview}>${pulls.review} review</span>` : nothing}</div>
-    ${x.stats ? kv(facts([pair(x.openIssues, 'issues'), pair(x.merged7d, 'merged / 7 d')])) : nothing}`;
+    ${x.stats ? kv(factsLine([pair(x.openIssues, 'issues'), pair(x.merged7d, 'merged / 7 d')])) : nothing}`;
 }
 
 const SB_TONE = { running: 'ok', starting: 'run', creating: 'run', stopping: 'run', error: 'bad', failed: 'bad' };
@@ -132,7 +132,7 @@ function sandboxCell(sb) {
   if (sb.none) return html`<div class="ln muted">No sandbox yet: the first task's workspace makes it.</div>`;
   const cpu = sparkline(sb.series, 'cpu'), mem = sparkline(sb.series, 'mem');
   return html`<div class="big">${dot(SB_TONE[sb.state] || 'idle')}<span>${cap(sb.state)}</span><small>${sb.commands} cmd${sb.commands === 1 ? '' : 's'}</small></div>
-    <div class="kv muted" data-tip=${sb.disk ? `Disk: ${sb.disk} used${sb.diskMax ? ` of ${sb.diskMax}` : ''}.` : nothing}>${facts([sb.vcpus ? `${sb.vcpus} vCPU` : '', sb.mem, sb.disk && num(sb.diskShort || sb.disk)])}</div>
+    <div class="kv muted" data-tip=${sb.disk ? `Disk: ${sb.disk} used${sb.diskMax ? ` of ${sb.diskMax}` : ''}.` : nothing}>${factsLine([sb.vcpus ? `${sb.vcpus} vCPU` : '', sb.mem, sb.disk && num(sb.diskShort || sb.disk)])}</div>
     ${cpu.length > 1 ? html`<div class="spark2">
       <div data-tip=${TIPS.cpu}><div class="lbl"><span>CPU</span><b>${sb.cpu}</b></div>${lineTpl(cpu, 100, 'run', 'CPU, the last hour')}</div>
       <div data-tip=${TIPS.mem}><div class="lbl"><span>Mem</span><b>${sb.memUsed}</b></div>${lineTpl(mem, sb.memMax || 0, 'coord', 'Memory, the last hour')}</div>
@@ -165,7 +165,7 @@ const subs = (n) => `${n} subagent${n === 1 ? '' : 's'}`;
 /** agentLineTpl(a): a board card's agent line (a: model/project-overview.js cardAgent). */
 export function agentLineTpl(a) {
   const line = [a.title, a.state, a.subagents ? subs(a.subagents) : '', a.tokens ? `${a.tokens} tokens` : ''].filter(Boolean);
-  return html`<div class="ptagent">${dot(a.tone)}<span title=${line.join(', ')}>${facts(line)}</span></div>`;
+  return html`<div class="ptagent">${dot(a.tone)}<span title=${line.join(', ')}>${factsLine(line)}</span></div>`;
 }
 
 /** cardTip(t, a): a card's tooltip (its title is the card's number and title). */

@@ -12,7 +12,7 @@ import { budgetWords, chipWords, contextChip, short, tok, windowWords, W } from 
 export { budgetWords }; // (its words are words.js's, shared with the app's view: D332)
 import { STATES, tree, staged } from './scope-model.js';
 import { tileIcon } from './tile-icon.js'; // a tile row named with its icon (D369)
-import { facts } from '../facts.js'; // facts side by side, each its own element
+import { factsLine } from '../facts.js'; // facts side by side, each its own element
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 
@@ -30,7 +30,7 @@ export function chipView(c, act) {
   return html`<button class="wsp-chip ${c.open ? 'on' : ''}" aria-label=${ctx ? `${w.label} ${ctx.title}` : w.label} aria-haspopup="dialog" aria-expanded=${c.open ? 'true' : 'false'}
       title=${[w.summary || w.label, w.netTitle].filter(Boolean).join(' ')} @click=${() => act.toggle()}>
     <span class="seg">${icon('plug')}${w.conn}</span>${w.not ? html`<span class="seg">${icon('lock')}${w.not}</span>` : nothing}
-    ${w.net.length ? html`<span class="seg net" data-net>${icon('globe')}${facts(w.net)}</span>` : nothing}
+    ${w.net.length ? html`<span class="seg net" data-net>${icon('globe')}${factsLine(w.net)}</span>` : nothing}
     <span class="seg model">${w.model || 'no model'}${ctx ? nothing : icon('chevron-down')}</span>
     ${ctx ? html`<span class="seg ctx ${ctx.tone}" data-context title=${ctx.title}>${ctx.text}${icon('chevron-down')}</span>` : nothing}</button>`;
 }

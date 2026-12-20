@@ -341,9 +341,14 @@
     .badge.error { color: var(--bx-danger); border-color: var(--bx-danger); }
     .badge.idle { color: var(--bx-muted); }
     .muted { color: var(--bx-muted); }
-    /* facts side by side on one line (facts.js): each fact its own element with a gap before the next, never a
-       separator glyph between them; they stay inline, so a line that ellipsizes or wraps does as it did */
-    .fact + .fact { margin-inline-start: calc(var(--bx-grid) * 2); }
+    /* facts side by side (facts.js): each fact its own element with the gap after it, never a separator glyph.
+       .facts wraps a fact whole (an inline block: one longer than the line wraps inside itself) and a wrapped line
+       starts flush, the gap being at a fact's end; .facts.line, a row held to one line, keeps them inline so the
+       line's own ellipsis ends it. The space between two facts is for reading (copy, a screen reader): no room. */
+    .facts > .fact { display: inline-block; max-width: 100%; vertical-align: baseline; }
+    .facts.line > .fact { display: inline; }
+    .facts > .fact:not(:last-child) { margin-inline-end: calc(var(--bx-grid, 4px) * 3); }
+    .facts > .fsep { font-size: 0; }
     /* an image in model text is its source text, never loaded (chat-md.js) */
     .md-img { color: var(--bx-muted); }
     /* an xbind older than the page needs (boot.js): this, in place of the app */
@@ -673,7 +678,7 @@
           <span class="wft" id="wf-title"></span>
           <span class="badge" id="wf-counts"></span>
           <span style="flex:1"></span>
-          <span class="wfcost mono" id="wf-cost"></span>
+          <span class="wfcost mono facts line" id="wf-cost"></span>
           <button class="btn rm btnsm" id="wf-stop" title="Cancel this workflow and everything below it">Stop</button>
           <button class="btn ghost btnsm icon" id="wf-close" title="Back to the timeline (Esc)" aria-label="Back to the timeline"><bx-icon name="xmark"></bx-icon></button>
         </div>

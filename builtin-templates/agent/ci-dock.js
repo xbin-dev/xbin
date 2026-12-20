@@ -35,7 +35,7 @@ import { ext, ctx } from './web-ext.js';
 import { openDock, dockTab } from './harness-board.js';
 import { signinTpl } from './project-new.js';
 import { chipWords, elapsed, ICON } from './model/ci.js';
-import { facts } from './facts.js';
+import { facts, factsLine } from './facts.js';
 
 const rootOf = (v) => (v ? v.run.rootId || v.run.id : null);
 const safe = (u) => (/^https?:\/\//i.test(String(u || '')) ? u : '');
@@ -82,7 +82,7 @@ function chipTpl(v) {
   const on = dockTab() === 'ci';
   const go = () => openCI(root);
   return html`<span class="badge cichip" id="cichip" role="button" tabindex="0" data-tone=${c.tone} aria-pressed=${on ? 'true' : 'false'} title=${c.title}
-    @click=${go} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>${ICON[c.tone] ? glyph(c.tone) : nothing}${facts(c.parts)}</span>`;
+    @click=${go} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>${ICON[c.tone] ? glyph(c.tone) : nothing}${factsLine(c.parts)}</span>`;
 }
 
 function childTpl(r) {
@@ -104,7 +104,7 @@ function cardTpl(task) {
     await ctx.app.select(task.run);
     openCI(task.run);
   };
-  return html`<button class="badge cicard" data-tone=${c.tone} title=${c.title} @click=${open}>${ICON[c.tone] ? glyph(c.tone) : nothing}${facts(c.parts)}</button>`;
+  return html`<button class="badge cicard" data-tone=${c.tone} title=${c.title} @click=${open}>${ICON[c.tone] ? glyph(c.tone) : nothing}${factsLine(c.parts)}</button>`;
 }
 
 // --- live, read once ----------------------------------------------------------------------
@@ -204,7 +204,7 @@ function jobTpl(app, root, w, j) {
       <span class="tw"><bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></span>${mark(j.tone)}
       <span class="ciname">${j.name}</span>
       ${p.total ? html`<span class="cibar" title=${`${p.done} of ${p.total} steps`}><span style=${`width:${p.pct}%`}></span></span>` : nothing}
-      <span class="muted small cicur">${facts([p.current || (j.status === 'completed' ? j.conclusion : j.status), elapsed(j.elapsedMs)])}</span>
+      <span class="muted small cicur">${factsLine([p.current || (j.status === 'completed' ? j.conclusion : j.status), elapsed(j.elapsedMs)])}</span>
       ${out(j.url, '↗', 'the job on the platform')}
     </div>
     ${open ? html`<div class="cisteps">

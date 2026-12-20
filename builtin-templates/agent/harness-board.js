@@ -26,7 +26,7 @@ import { ext, ctx } from './web-ext.js';
 import { cardTpl } from './harness-child.js';
 import { loadTail } from './model/harness-child.js';
 import { filterWords, emptyWords, delegatedWords } from './model/harness-board.js';
-import { facts } from './facts.js';
+import { factsLine } from './facts.js';
 
 const st = { open: false, needs: false, tab: 'agents' }; // the dock is open; only the ones that need you; its tab ('agents' or a section's key)
 let dock = null;
@@ -52,7 +52,7 @@ function chipTpl(v) {
   const c = app.board.chip(rootOf(v));
   if (!c) return null;
   return html`<span class="badge hbchip" id="hbchip" role="button" tabindex="0" data-tone=${c.tone} aria-pressed=${st.open && st.tab === 'agents' ? 'true' : 'false'}
-    title=${c.title} @click=${toggle} @keydown=${onKey}>${facts(c.parts)}</span>`;
+    title=${c.title} @click=${toggle} @keydown=${onKey}>${factsLine(c.parts)}</span>`;
 }
 
 // --- the dock -------------------------------------------------------------------------

@@ -45,7 +45,7 @@ async function paint(sec) {
 const host = (u) => { try { return new URL(u).host; } catch { return u; } };
 
 // factsHtml: facts side by side as markup (this view builds HTML text), each its own element as facts.js draws them
-const factsHtml = (list) => list.filter(Boolean).map((x, i) => `${i ? ' ' : ''}<span class="fact">${esc(x)}</span>`).join('');
+const factsHtml = (list) => { const xs = list.filter(Boolean); return xs.length ? `<span class="facts">${xs.map((x) => `<span class="fact">${esc(x)}</span>`).join('<span class="fsep"> </span>')}</span>` : ''; };
 
 function rowHtml(s) {
   const st = stateOf(s);

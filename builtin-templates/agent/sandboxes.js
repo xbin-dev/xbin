@@ -17,7 +17,7 @@ import { html, render, nothing } from '/vendor/lit-all.min.js';
 import * as S from './model/sandboxes.js';
 import { termDock } from './terminals.js';
 import { ext } from './web-ext.js';
-import { facts } from './facts.js';
+import { facts, factsLine } from './facts.js';
 
 const NEW = '+new';
 const MANAGE = '+manage';
@@ -78,7 +78,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
     if (pop.open && pop.ref !== b.ref) { pop.ref = b.ref; pop.cwd = b.cwd; }
     return html`<span class="sbxwrap"><span class="badge sbxbadge ${b.broken ? 'broken' : ''}" id="sbxbadge" role="button" tabindex="0"
         aria-expanded=${pop.open ? 'true' : 'false'} title=${b.title} @click=${() => toggle(b)}
-        @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(b); } }}><bx-icon name=${b.icon}></bx-icon>${facts(b.label)}${b.broken ? html`<bx-icon name="warning" label="broken"></bx-icon>` : nothing}</span>${pop.open ? popTpl(b) : nothing}</span>`;
+        @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(b); } }}><bx-icon name=${b.icon}></bx-icon>${factsLine(b.label)}${b.broken ? html`<bx-icon name="warning" label="broken"></bx-icon>` : nothing}</span>${pop.open ? popTpl(b) : nothing}</span>`;
   }
   function toggle(b) {
     pop.open = !pop.open;

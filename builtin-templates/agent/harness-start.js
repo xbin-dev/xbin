@@ -19,7 +19,7 @@ import { ext, ctx } from './web-ext.js';
 import * as HS from './model/harness-start.js';
 import { AGENT } from './model/harness-start.js';
 import { sharedNewChat } from './model/harness-homes.js';
-import { facts } from './facts.js';
+import { factsLine } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -102,7 +102,7 @@ ext.register({
     if (!app) return null;
     if (!v) return app.page ? null : setupTpl(app, HS.startOf(app));
     const t = HS.topChip(v);
-    return t ? html`<span class="badge hchip ${t.tone}" id="hchip" title=${t.title}><span class="kind">${t.mono}</span>${facts(t.label)}${t.shared ? html`<bx-icon name="people" label="shared"></bx-icon>` : nothing}</span>` : null;
+    return t ? html`<span class="badge hchip ${t.tone}" id="hchip" title=${t.title}><span class="kind">${t.mono}</span>${factsLine(t.label)}${t.shared ? html`<bx-icon name="people" label="shared"></bx-icon>` : nothing}</span>` : null;
   },
   // paint: the composer at home — "Who answers", and what a coding agent hides
   paint: (v) => {
