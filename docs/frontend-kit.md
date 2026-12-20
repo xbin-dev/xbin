@@ -621,6 +621,13 @@ the close), `/vendor/frame-ide.js` (the pop-up's layout as data — its panes,
 their tabs, the tools, the dock — and the window pref's `ide`, D202),
 `/vendor/frame-ide-view.js` (the pop-up as an IDE: the tool strip, the side
 panel, the panes and their tabs, the sessions' stage, the logs dock),
+`/vendor/bx-tile-runtime.js` (`<bx-tile-runtime tile>`, the window's
+Runtime tab, D388: a tile's use over time, its processes, its peers and its
+limits; `.fetcher`, `.pref`, `bx-runtime-pref`) with
+`/vendor/tile-runtime-model.js` (its arithmetic, pure),
+`/vendor/tile-runtime-words.js` (its words, pure),
+`/vendor/tile-runtime-procs.js` (its process table) and
+`/vendor/tile-runtime-css.js`,
 `/vendor/frame-assist.js` (what the pop-up hands its Assistant and the
 editor's Ctrl/Cmd+K, D287),
 `/vendor/frame-status.js` (its status bar: the session in view's pickers and
@@ -1026,7 +1033,7 @@ same:
 `check` `chevron-down` `chevron-left` `chevron-right` `chevron-up`
 `clipboard` `clock` `code` `columns` `compact` `copy` `cpu` `database` `deploy`
 `device` `diff` `doc` `download` `ellipsis` `error` `eye` `eye-slash`
-`file` `filter` `folder` `globe` `grid` `grip` `home` `host` `info` `key`
+`file` `filter` `folder` `gauge` `globe` `grid` `grip` `home` `host` `info` `key`
 `link` `list` `live` `lock` `mail` `maximize` `menu` `minimize` `minus`
 `network` `ok` `org` `paperclip` `pause` `pencil` `people` `person`
 `photo` `pin` `play` `plug` `plus` `popout` `power` `question` `refresh`

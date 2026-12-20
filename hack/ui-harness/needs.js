@@ -144,6 +144,7 @@ const PASSES = {
   tilePrompts: {}, grantDismiss: {}, deviceTheme: {}, focusAnchor: {}, blocks: {},
   termHome: { on: ['plain', 'iso'] },
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
+  tileRuntime: { on: ['plain', 'light'] }, // D388: the tile window's Runtime tool and tab, in both themes (the routes' data is asserted once they are merged)
   copyMarkdown: { on: ['plain', 'light'] }, // a message's Copy as Markdown, in both themes
   noticeDismiss: { on: ['plain', 'light'] }, // "Don't show this again" on xbin's informational lines in the Agent tab, in both themes
   codeEdit: { on: ['plain', 'light'] },

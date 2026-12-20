@@ -12,6 +12,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- shell: the tile window has a **Runtime** tool (the `gauge` glyph, above
+  Logs): a tab with the tile's use over time (CPU, memory, requests in the
+  unit nearest 10 on average, their duration, I/O, network, processes; 1h,
+  24h or 30d; its active time and its starts, stops and wake-ups with their
+  cause; one cursor across the charts), its sandboxes and their processes
+  (open file descriptors included), who calls it and whom it calls (egress
+  included) and its limits. Shown to workspace admins and people with
+  terminal level on the tile; an admin can end or kill a process and
+  restart or stop a backend, each confirmed in place. The range and unit
+  picked are kept in the window pref as `runtime`; the window's `open()`
+  takes `'runtime'` ([elements.md](/docs/elements.md) §The window is an
+  IDE); `bx-icon` gains `gauge` (after v0.3.101).
 - api: a tile's runtime over time, `GET /tiles/runtime?tile=&range=1h|24h|30d`
   — CPU, memory, processes, I/O, network, requests, errors, durations,
   active time and wake-ups in buckets aligned to the clock (null where xbind

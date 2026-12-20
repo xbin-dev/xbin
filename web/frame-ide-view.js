@@ -10,7 +10,9 @@
  * the editor, which adds the selection to the next message), and a tab a
  * list or the assistant opens goes beside it, never over it (openAway);
  * Deploy opens the tile's Deployments as a tab (on an xbind with tile
- * deployments); Logs, at the bottom, opens the logs dock along the bottom.
+ * deployments); Runtime, at the bottom, opens the tile's Runtime as a tab
+ * (D388: <bx-tile-runtime>, its picks kept in the window pref as
+ * `runtime`); Logs, under it, opens the logs dock along the bottom.
  * Each tool is its glyph and one word under it (the glyph alone in a narrow
  * window, where the side panel opens over the panes).
  *
@@ -35,7 +37,8 @@
  * tools open are their own modules, loaded when first wanted:
  * code-tree.js (<bx-code-tree>, <bx-code-changes>), code-view.js
  * (<bx-code-view>, <bx-code-diff>), pr-panels.js (<bx-pr-list>,
- * <bx-pr-view>), assist/panel.js (<bx-assist>); a list asks for a tab with
+ * <bx-pr-view>), assist/panel.js (<bx-assist>), bx-tile-runtime.js
+ * (<bx-tile-runtime>); a list asks for a tab with
  * `bx-open-tab` {ref}. The code tools read the tile's files (codeTileOf):
  * a deployment's frame (src "apps/x+dev") reads its tile's work tree, as a
  * window showing a deployment does.
@@ -61,7 +64,7 @@ const SHEET = typeof matchMedia === 'function' ? matchMedia('(max-width: 820px)'
 const TAB_H = 29; // a pane's tab strip: 28 px and its edge
 
 // ---- the panels' modules, loaded when first wanted ----
-const MODS = { tree: '/vendor/code-tree.js', view: '/vendor/code-view.js', prs: '/vendor/pr-panels.js', assist: '/vendor/assist/panel.js', jobs: '/vendor/bx-agent-jobs.js' };
+const MODS = { tree: '/vendor/code-tree.js', view: '/vendor/code-view.js', prs: '/vendor/pr-panels.js', assist: '/vendor/assist/panel.js', jobs: '/vendor/bx-agent-jobs.js', runtime: '/vendor/bx-tile-runtime.js' };
 const loaded = new Set();
 function need(f, m) {
   if (m === 'view') registerInline(); // the editor's Ctrl/Cmd+K, once a page (frame-assist.js)
@@ -69,7 +72,7 @@ function need(f, m) {
   loaded.add(m);
   import(MODS[m]).then(() => f.requestUpdate(), () => setTimeout(() => loaded.delete(m), 30000)); // failed: asked again later, not on every render
 }
-const modOf = (ref) => (ref === 'assist' ? 'assist' : ref === 'jobs' ? 'jobs' : ref.startsWith('pr:') ? 'prs' : /^[fwc]:/.test(ref) ? 'view' : null);
+const modOf = (ref) => (ref === 'assist' ? 'assist' : ref === 'jobs' ? 'jobs' : ref === 'runtime' ? 'runtime' : ref.startsWith('pr:') ? 'prs' : /^[fwc]:/.test(ref) ? 'view' : null);
 const ASSIST = 'assist';
 
 // codeTileOf(f): the tile the window's code tools read — f.src, or for a
@@ -121,13 +124,15 @@ export function ideRestore(f, w) {
   const ide = M.fromPref(w?.ide, (id) => f._sessions.find((t) => t.id === id)?.ref ?? null) ?? M.fromLegacy(w);
   f._ide = M.sync(ide, f._sessions.filter((t) => t.ref).map(refOf));
   f._ideShown = f._sessions[f._active]?.key;
+  f._rtPref = M.runtimePref(w?.runtime); // the Runtime tab's picks (D388)
 }
 
 // idePref(f): the layout part of the window pref — the fields older frames
 // read, and `ide` (sessions by server id; one without an id isn't saved).
 export function idePref(f) {
   const idOf = (r) => f._sessions.find((t) => refOf(t) === r)?.id || null;
-  return { ...layoutToPref(M.legacyOf(f._ide)), ide: M.toPref(f._ide, idOf) };
+  const rt = M.runtimePref(f._rtPref);
+  return { ...layoutToPref(M.legacyOf(f._ide)), ide: M.toPref(f._ide, idOf), ...(rt ? { runtime: rt } : {}) };
 }
 
 // ---- what the frame and its menus do ----
@@ -208,6 +213,7 @@ function tool(f, id) {
   if (id === ASSIST) openAssist(f);
   else if (id === 'deploy') openRef(f, 'deploy');
   else if (id === 'jobs') openRef(f, 'jobs');
+  else if (id === 'runtime') openRef(f, 'runtime');
   else if (id === 'logs') dock(f, !f._ide.dock.open);
   else sideTool(f, id);
 }
@@ -215,13 +221,14 @@ function tool(f, id) {
 // openLayout(f, layout): what open(layout) shows — the values the shell's
 // tile menu has always passed: 'term' the session in view, 'code' (and
 // 'split') the Files list, 'logs' the dock, 'prs' the proposals and the
-// newest open one, 'deployments' the Deployments tab.
+// newest open one, 'deployments' the Deployments tab, 'runtime' the Runtime tab.
 export function openLayout(f, layout) {
   const l = layout === 'split' ? 'code' : layout;
   if (l === 'code') sideTool(f, 'files', true);
   else if (l === 'logs') dock(f, true);
   else if (l === 'deployments') openRef(f, 'deploy');
   else if (l === 'jobs') openRef(f, 'jobs'); // the person's scheduled jobs (D346)
+  else if (l === 'runtime') openRef(f, 'runtime'); // the tile's Runtime (D388)
   else if (l === 'prs') {
     sideTool(f, 'prs', true);
     fetch(`/api/xbin/code/prs?target=${encodeURIComponent(codeTileOf(f) || f.src)}&state=open`).then((r) => (r.ok ? r.json() : {}))
@@ -239,6 +246,7 @@ export function ideLayout(f) {
   const ide = f._ide, a = ide.panes[ide.focus]?.active;
   if (a === 'deploy') return 'deployments';
   if (a === 'jobs') return 'jobs';
+  if (a === 'runtime') return 'runtime';
   if (ide.side === 'files' || ide.side === 'changes') return 'code';
   if (ide.side === 'prs') return 'prs';
   return ide.dock.open ? 'logs' : 'term';
@@ -278,6 +286,7 @@ function tabInfo(f, ref) {
   if (ref.startsWith('c:')) return { label: ref.slice(2, 9), icon: 'diff', title: `commit ${ref.slice(2)}` };
   if (ref.startsWith('pr:')) return { label: `#${ref.slice(3)}`, icon: 'branch', title: `change proposal #${ref.slice(3)}` };
   if (ref === 'jobs') return { label: 'Scheduled', icon: 'clock', title: 'your scheduled jobs on this tile: prompts xbin Agent runs here on a schedule' };
+  if (ref === 'runtime') return { label: 'Runtime', icon: 'gauge', title: "this tile's runtime: its use over time, its processes, who calls it and its limits" };
   return { label: 'Deployments', icon: 'deploy', title: "this tile's deployments" };
 }
 
@@ -293,6 +302,14 @@ function view(f, ref) {
     }}></bx-agent-jobs>`;
   }
   if (!src) return nothing; // a deployment's frame, its tile not known yet
+  // the tile's Runtime (D388): a pick of its range or unit is kept in the window pref
+  if (ref === 'runtime') {
+    return html`<bx-tile-runtime tile=${src} .pref=${f._rtPref || null} @bx-runtime-pref=${(e) => {
+      e.stopPropagation();
+      f._rtPref = M.runtimePref(e.detail);
+      f._saveTerm();
+    }}></bx-tile-runtime>`;
+  }
   if (ref.startsWith('f:')) return html`<bx-code-view component=${src} path=${ref.slice(2)} assist></bx-code-view>`;
   if (ref.startsWith('w:')) return html`<bx-code-diff component=${src} rev="" path=${ref.slice(2)}></bx-code-diff>`;
   if (ref.startsWith('c:')) return html`<bx-code-diff component=${src} rev=${ref.slice(2)}></bx-code-diff>`;
@@ -502,6 +519,7 @@ function toolsTpl(f) {
     ${hasLayout(f) ? t('deploy', 'Deploy', 'deploy', "Deployments — this tile's", focusA === 'deploy') : nothing}
     ${t('jobs', 'Scheduled', 'clock', 'Scheduled — your prompts xbin Agent runs here on a schedule', focusA === 'jobs')}
     <span class="grow"></span>
+    ${t('runtime', 'Runtime', 'gauge', "Runtime — this tile's use over time, its processes, who calls it and its limits", focusA === 'runtime')}
     ${t('logs', 'Logs', 'list', "Logs — the backend's output, along the bottom", ide.dock.open)}
   </nav>`;
 }
@@ -613,6 +631,7 @@ export function ideTestApi(f) {
     get side() { return f._ide.side; },
     get dock() { return { ...f._ide.dock }; },
     get tree() { return JSON.parse(JSON.stringify(f._ide.tree)); },
+    get runtimePref() { return M.runtimePref(f._rtPref); }, // the Runtime tab's picks, as the window pref keeps them (D388)
     openTool: (id) => tool(f, id),
     openFile: (path) => openRef(f, `f:${path}`),
     openAssist: (detail) => openAssist(f, detail || {}),

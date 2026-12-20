@@ -18,6 +18,8 @@
 //   pr:<n>    a change proposal
 //   deploy    the tile's Deployments
 //   jobs      the person's scheduled jobs on the tile (D346)
+//   runtime   the tile's Runtime (D388): its use over time, its processes,
+//             its peers and its limits (<bx-tile-runtime>)
 //   assist    the tile's Assistant (D287): opened beside the pane in focus
 //             (openBeside), and the tabs it or a list opens go beside it
 //             rather than over it (openAway)
@@ -26,7 +28,9 @@
 //
 // The window pref (term-sessions.js) keeps the layout as `ide` beside the
 // fields older frames read: sessions by their server id (`s#<id>`), never a
-// Deployments tab, a read-only past session's or a session still starting.
+// Deployments, Scheduled or Runtime tab, a read-only past session's or a
+// session still starting. Runtime's picks (its range, its requests unit)
+// are kept beside `ide` as `runtime` (runtimePref).
 
 export const SIDE_TOOLS = ['files', 'changes', 'prs'];
 export const DOCK_H = 200;
@@ -39,7 +43,7 @@ const isPane = (n) => !!n && typeof n.pane === 'string';
 
 export const isSession = (ref) => typeof ref === 'string' && ref.startsWith('s:');
 export const sessionRef = (t) => (t?.ref ? `s:${t.ref}` : null);
-const REF_RE = /^(s:[\w-]{1,64}|f:.{1,1024}|w:.{1,1024}|c:[0-9a-fA-F]{4,64}|pr:\d{1,9}|deploy|jobs|assist)$/;
+const REF_RE = /^(s:[\w-]{1,64}|f:.{1,1024}|w:.{1,1024}|c:[0-9a-fA-F]{4,64}|pr:\d{1,9}|deploy|jobs|runtime|assist)$/;
 
 export function emptyIde() {
   return { tree: { pane: 'p1' }, panes: { p1: { tabs: [], active: null } }, focus: 'p1', side: null, dock: { open: false, h: DOCK_H }, n: 2 };
@@ -303,7 +307,9 @@ export function rects(tree) {
 
 // ---- the window pref ----
 
-const saveable = (ref) => !isSession(ref) && ref !== 'deploy' && ref !== 'jobs';
+// one a window, never saved in the pref's tabs: Deployments, Scheduled, Runtime
+const ONCE = new Set(['deploy', 'jobs', 'runtime']);
+const saveable = (ref) => !isSession(ref) && !ONCE.has(ref);
 // toPref(ide, idOf) → the pref's `ide`: sessions by server id (idOf(ref) →
 // id, or null: a past session's, one still starting — not saved).
 export function toPref(ide, idOf) {
@@ -375,4 +381,17 @@ export function legacyOf(ide) {
   if (ide.side === 'prs') return { layout: 'prs', beside: true, paneW: 55 };
   if (ide.dock.open) return { layout: 'logs', beside: true, paneW: 55 };
   return { layout: 'term', beside: false, paneW: 55 };
+}
+
+// runtimePref(v) → the Runtime tab's picks as the window pref keeps them
+// (`runtime`, beside `ide`): {range?, unit?}, each only when it is one this
+// frame knows — or null when nothing is left. What came over the wire is
+// checked; an older frame ignores the field.
+const RT_RANGES = ['1h', '24h', '30d'], RT_UNITS = ['per-s', 'per-min', 'per-h'];
+export function runtimePref(v) {
+  if (!v || typeof v !== 'object') return null;
+  const out = {};
+  if (RT_RANGES.includes(v.range)) out.range = v.range;
+  if (RT_UNITS.includes(v.unit)) out.unit = v.unit;
+  return out.range || out.unit ? out : null;
 }

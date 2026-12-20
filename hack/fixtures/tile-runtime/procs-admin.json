@@ -1,0 +1,415 @@
+{
+ "tile": "apps/shop",
+ "at": 1797789598,
+ "canKill": true,
+ "sandboxes": [
+  {
+   "id": "sb-b1",
+   "kind": "backend",
+   "name": "backend",
+   "mine": false,
+   "mode": "namespace",
+   "started": 1797771600,
+   "status": "running",
+   "usage": {
+    "cpu": 0.62,
+    "mem": 244318208,
+    "pids": 7,
+    "ioRead": 18000,
+    "ioWrite": 61000
+   },
+   "limit": {
+    "mem": 536870912,
+    "cpu": 2,
+    "pids": 256
+   },
+   "procs": [
+    {
+     "pid": 1,
+     "hostPid": 40007,
+     "ppid": 0,
+     "start": 881213,
+     "name": "xbin-init",
+     "cmd": "/xbin/init",
+     "state": "S",
+     "cpu": 0,
+     "rss": 1153434,
+     "threads": 1,
+     "fds": 6,
+     "uptime": 17997
+    },
+    {
+     "pid": 2,
+     "hostPid": 40014,
+     "ppid": 1,
+     "start": 881226,
+     "name": "node",
+     "cmd": "node server.js --port 8080 --log-level info --cache-dir /tile/.cache/server-side-render",
+     "state": "R",
+     "cpu": 0.48,
+     "rss": 197132288,
+     "threads": 11,
+     "fds": 61,
+     "uptime": 17994
+    },
+    {
+     "pid": 9,
+     "hostPid": 40063,
+     "ppid": 2,
+     "start": 881317,
+     "name": "node",
+     "cmd": "node /tile/workers/thumbnailer.js --queue thumbs --concurrency 4",
+     "state": "S",
+     "cpu": 0.098,
+     "rss": 32505856,
+     "threads": 7,
+     "fds": 42,
+     "uptime": 17973
+    },
+    {
+     "pid": 12,
+     "hostPid": 40084,
+     "ppid": 2,
+     "start": 881356,
+     "name": "sh",
+     "cmd": "sh -c convert in.png -resize 640x out.webp",
+     "state": "S",
+     "cpu": 0.021,
+     "rss": 943718,
+     "threads": 1,
+     "fds": 5,
+     "uptime": 17964
+    },
+    {
+     "pid": 13,
+     "hostPid": 40091,
+     "ppid": 12,
+     "start": 881369,
+     "name": "convert",
+     "cmd": "convert in.png -resize 640x out.webp",
+     "state": "R",
+     "cpu": 0.09,
+     "rss": 12582912,
+     "threads": 3,
+     "fds": null,
+     "uptime": 2
+    },
+    {
+     "pid": 15,
+     "hostPid": 40105,
+     "ppid": 1,
+     "start": 881395,
+     "name": "sqlite-backup",
+     "cmd": "sqlite3 data/shop.db .backup data/backup.db",
+     "state": "S",
+     "cpu": null,
+     "rss": 3145728,
+     "threads": 1,
+     "fds": 7,
+     "uptime": 17955
+    }
+   ]
+  },
+  {
+   "id": "sb-b2",
+   "kind": "backend",
+   "name": "backend",
+   "deployment": "dev",
+   "mine": false,
+   "mode": "namespace",
+   "started": 1797788340,
+   "status": "running",
+   "usage": {
+    "cpu": 0.03,
+    "mem": 100663296,
+    "pids": 2
+   },
+   "limit": {
+    "mem": 536870912,
+    "cpu": 2,
+    "pids": 256
+   },
+   "procs": [
+    {
+     "pid": 1,
+     "hostPid": 40007,
+     "ppid": 0,
+     "start": 881213,
+     "name": "xbin-init",
+     "cmd": "/xbin/init",
+     "state": "S",
+     "cpu": 0,
+     "rss": 1153434,
+     "threads": 1,
+     "fds": 6,
+     "uptime": 1260
+    },
+    {
+     "pid": 2,
+     "hostPid": 40014,
+     "ppid": 1,
+     "start": 881226,
+     "name": "node",
+     "cmd": "node server.js --port 8080 --dev",
+     "state": "S",
+     "cpu": 0.03,
+     "rss": 98566144,
+     "threads": 7,
+     "fds": 20,
+     "uptime": 1258
+    }
+   ]
+  },
+  {
+   "id": "sb-t1",
+   "kind": "terminal",
+   "name": "shell",
+   "owner": "ana",
+   "mine": true,
+   "mode": "namespace",
+   "started": 1797787200,
+   "status": "running",
+   "usage": {
+    "cpu": 0.11,
+    "mem": 42991616,
+    "pids": 4
+   },
+   "limit": {
+    "mem": 2147483648,
+    "pids": 512
+   },
+   "procs": [
+    {
+     "pid": 1,
+     "hostPid": 40007,
+     "ppid": 0,
+     "start": 881213,
+     "name": "bash",
+     "cmd": "-bash",
+     "state": "S",
+     "cpu": 0,
+     "rss": 4194304,
+     "threads": 1,
+     "fds": 32,
+     "uptime": 2400
+    },
+    {
+     "pid": 31,
+     "hostPid": 40217,
+     "ppid": 1,
+     "start": 881603,
+     "name": "npm",
+     "cmd": "npm run watch -- --poll",
+     "state": "S",
+     "cpu": 0.136,
+     "rss": 54525952,
+     "threads": 8,
+     "fds": 23,
+     "uptime": 900
+    },
+    {
+     "pid": 33,
+     "hostPid": 40231,
+     "ppid": 31,
+     "start": 881629,
+     "name": "node",
+     "cmd": "node node_modules/.bin/esbuild --watch=forever src/index.js --outdir=dist --sourcemap",
+     "state": "S",
+     "cpu": 0.034,
+     "rss": 37748736,
+     "threads": 3,
+     "fds": 36,
+     "uptime": 899
+    },
+    {
+     "pid": 40,
+     "hostPid": 40280,
+     "ppid": 1,
+     "start": 881720,
+     "name": "tail",
+     "cmd": "tail -f /tile/logs/server.log",
+     "state": "S",
+     "cpu": 0,
+     "rss": 1258291,
+     "threads": 1,
+     "fds": 11,
+     "uptime": 300
+    }
+   ]
+  },
+  {
+   "id": "sb-a1",
+   "kind": "agent",
+   "name": "Fix the cart total",
+   "owner": "ana",
+   "mine": true,
+   "mode": "vm",
+   "parent": "sb-t1",
+   "started": 1797788900,
+   "status": "running",
+   "usage": {
+    "cpu": 0.4,
+    "mem": 1181116006.4,
+    "pids": 31
+   },
+   "limit": {
+    "mem": 4294967296,
+    "cpu": 4
+   },
+   "procs": [],
+   "procsNote": "A VM's processes are its own kernel's: xbind can't list them without the guest agent of a newer base image."
+  },
+  {
+   "id": "sb-t2",
+   "kind": "terminal",
+   "owner": "ben",
+   "mine": false,
+   "mode": "namespace",
+   "started": 1797616200,
+   "status": "running",
+   "usage": {
+    "cpu": 0,
+    "mem": 23068672,
+    "pids": 3
+   },
+   "limit": {
+    "mem": 2147483648,
+    "pids": 512
+   },
+   "procs": [
+    {
+     "pid": 1,
+     "hostPid": 40007,
+     "ppid": 0,
+     "start": 881213,
+     "name": "bash",
+     "state": "S",
+     "cpu": 0,
+     "rss": 4194304,
+     "threads": 7,
+     "fds": 37,
+     "uptime": 173400
+    },
+    {
+     "pid": 18,
+     "hostPid": 40126,
+     "ppid": 1,
+     "start": 881434,
+     "name": "vim",
+     "state": "S",
+     "cpu": 0,
+     "rss": 14680064,
+     "threads": 3,
+     "fds": 31,
+     "uptime": 7300
+    },
+    {
+     "pid": 24,
+     "hostPid": 40168,
+     "ppid": 1,
+     "start": 881512,
+     "name": "psql",
+     "state": "S",
+     "cpu": null,
+     "rss": 9437184,
+     "threads": 7,
+     "fds": 31,
+     "uptime": 3000
+    }
+   ]
+  },
+  {
+   "id": "sb-a2",
+   "kind": "agent",
+   "owner": "carol",
+   "mine": false,
+   "mode": "namespace",
+   "partition": "user:carol",
+   "started": 1797787800,
+   "status": "running",
+   "usage": {
+    "cpu": 0.21,
+    "mem": 325058560,
+    "pids": 9
+   },
+   "limit": {
+    "mem": 4294967296
+   },
+   "procs": [
+    {
+     "pid": 1,
+     "hostPid": 40007,
+     "ppid": 0,
+     "start": 881213,
+     "name": "xbin-init",
+     "state": "S",
+     "cpu": 0,
+     "rss": 1153434,
+     "threads": 4,
+     "fds": 6,
+     "uptime": 17997
+    },
+    {
+     "pid": 3,
+     "hostPid": 40021,
+     "ppid": 1,
+     "start": 881239,
+     "name": "claude",
+     "state": "S",
+     "cpu": 0.2,
+     "rss": 293601280,
+     "threads": 18,
+     "fds": 9,
+     "uptime": 17991
+    },
+    {
+     "pid": 7,
+     "hostPid": 40049,
+     "ppid": 3,
+     "start": 881291,
+     "name": "git",
+     "state": "D",
+     "cpu": 0.01,
+     "rss": 6291456,
+     "threads": 2,
+     "fds": 15,
+     "uptime": 17979
+    }
+   ]
+  },
+  {
+   "id": "sb-x1",
+   "kind": "tile",
+   "name": "build-cache",
+   "owner": "apps/ci",
+   "mine": false,
+   "mode": "host",
+   "started": 1797780600,
+   "status": "running",
+   "usage": {
+    "cpu": 0,
+    "mem": 8388608,
+    "pids": 1
+   },
+   "limit": {},
+   "procs": [
+    {
+     "pid": 1,
+     "hostPid": 40007,
+     "ppid": 0,
+     "start": 881213,
+     "name": "sleep",
+     "state": "S",
+     "cpu": 0,
+     "rss": 524288,
+     "threads": 1,
+     "fds": 3,
+     "uptime": 17997
+    }
+   ]
+  }
+ ],
+ "others": {
+  "sandboxes": 0
+ }
+}

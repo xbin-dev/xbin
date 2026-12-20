@@ -1,0 +1,137 @@
+{
+ "tile": "apps/shop",
+ "range": "24h",
+ "in": [
+  {
+   "peer": "people",
+   "kind": "api",
+   "req": 119600,
+   "err": 202,
+   "bytes": 2808086528,
+   "last": 1797789599
+  },
+  {
+   "peer": "apps/crm",
+   "name": "CRM",
+   "kind": "api",
+   "req": 83850,
+   "err": 910,
+   "bytes": 599785472,
+   "last": 1797789596
+  },
+  {
+   "peer": "agents",
+   "kind": "api",
+   "req": 14365,
+   "err": 0,
+   "bytes": 61341696,
+   "last": 1797789505
+  },
+  {
+   "peer": "apps/mail",
+   "name": "Mail",
+   "kind": "api",
+   "req": 9750,
+   "err": 13,
+   "bytes": 20447232,
+   "last": 1797789300
+  },
+  {
+   "peer": "",
+   "hidden": true,
+   "kind": "api",
+   "req": 5330,
+   "err": 0,
+   "bytes": 8178893,
+   "last": 1797788400
+  },
+  {
+   "peer": "cron",
+   "kind": "api",
+   "req": 390,
+   "err": 0,
+   "last": 1797789000
+  },
+  {
+   "peer": "bus",
+   "kind": "api",
+   "req": 312,
+   "err": 7,
+   "last": 1797787200
+  },
+  {
+   "peer": "apps/reports",
+   "name": "Reports",
+   "kind": "egress",
+   "req": 0,
+   "err": 0,
+   "conns": 2210,
+   "bytes": 415760384,
+   "last": 1797789570
+  },
+  {
+   "peer": "xbind",
+   "kind": "api",
+   "req": 2340,
+   "err": 0,
+   "last": 1797789590
+  }
+ ],
+ "out": [
+  {
+   "peer": "apps/db",
+   "name": "Orders DB",
+   "kind": "api",
+   "req": 332800,
+   "err": 78,
+   "bytes": 4702863360,
+   "last": 1797789599
+  },
+  {
+   "peer": "internet",
+   "kind": "egress",
+   "req": 0,
+   "err": 0,
+   "conns": 11895,
+   "denied": 91,
+   "bytes": 1635778560,
+   "last": 1797789598
+  },
+  {
+   "peer": "apps/mail",
+   "name": "Mail",
+   "kind": "api",
+   "req": 5915,
+   "err": 286,
+   "bytes": 13631488,
+   "last": 1797789530
+  },
+  {
+   "peer": "",
+   "hidden": true,
+   "kind": "api",
+   "req": 1950,
+   "err": 0,
+   "bytes": 2726298,
+   "last": 1797788700
+  },
+  {
+   "peer": "apps/vault-proxy",
+   "name": "Vault proxy",
+   "kind": "egress",
+   "req": 0,
+   "err": 0,
+   "conns": 780,
+   "bytes": 34078720,
+   "last": 1797789200
+  },
+  {
+   "peer": "other",
+   "kind": "api",
+   "req": 267,
+   "err": 0,
+   "bytes": 681574,
+   "last": 1797784600
+  }
+ ]
+}
