@@ -35,8 +35,8 @@
           "counts": {"connected": 14, "blocked": 4},
           "modelNote": "Finance allows private models only. big is not private.",
           "models": [
-            {"id": "big", "name": "big", "where": "hosted · not private", "private": false},
-            {"id": "local-llama", "name": "local-llama", "where": "runs in your organisation", "private": true}
+            {"id": "big", "name": "big", "where": "hosted", "private": false},
+            {"id": "local-llama", "name": "local-llama", "where": "your organisation's own server", "private": true}
           ],
           "orgs": [
             {
@@ -124,7 +124,7 @@
             "type": "report",
             "title": "The export is fixed",
             "count": "2 of 3 steps",
-            "took": "Worked for 12 min · 6 steps",
+            "took": "Worked for 12 min, 6 steps",
             "body": "**Monday’s totals match again.** Orders’ agent rounds once, on the invoice total.",
             "lines": [
               {"glyph": "✓", "tone": "ok", "text": "Checked: the export tests pass, and three invoices match by hand."},

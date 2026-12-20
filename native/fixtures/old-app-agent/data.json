@@ -10,7 +10,7 @@
         "request": "rq_80aa13d4",
         "session": "ts_41b0",
         "hint": "Say what you want and how you’ll know it’s done.",
-        "meta": "you said go ahead · 10:02",
+        "meta": "you said go ahead at 10:02",
         "note": "Each step that changes something asks when it is reached.",
         "plan": [
           {"text": "Look at Orders’ export", "status": "completed"},

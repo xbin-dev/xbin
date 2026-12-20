@@ -47,7 +47,7 @@ const clock = (ms) => new Date(ms).toISOString().slice(11, 16);
 
 function reply(e) {
   if (e.id !== 'go') return;
-  meta = `you said go ahead · ${clock(Date.now())}`;
+  meta = `you said go ahead at ${clock(Date.now())}`;
   replies = v.next;
   paint();
 }

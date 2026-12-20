@@ -185,13 +185,13 @@ import XbinCore
 
     @Test func planTagsNumbersAndNote() throws {
         let plan = ChatPlan(props: try props("workspace-agent", "r.0.1.0:p1"))
-        #expect(plan.heading == "Plan" && plan.numbered && plan.trailing == "you said go ahead · 10:02")
+        #expect(plan.heading == "Plan" && plan.numbered && plan.trailing == "you said go ahead at 10:02")
         #expect(plan.entries.count >= 3 && plan.line(1) == "2. Have Orders’ own agent fix the rounding")
         #expect(plan.tags.count == plan.entries.count)
         let old = ChatPlan(props: try props("old-app-agent", "r.1.0"))
         #expect(old.tag(0) == ChatPlan.Tag(text: "done", icon: "check", tone: .ok) && old.tag(1)?.text == "asks you" && old.tag(1)?.tone == .warn)
         #expect(old.accessibilityLine(1) == "2. Rebuild the customer links in Invoices, not started, asks you")
-        #expect(old.trailing == "you said go ahead · 10:02" && old.summary == "1 of 2 done" && old.tag(7) == nil && old.line(7) == "")
+        #expect(old.trailing == "you said go ahead at 10:02" && old.summary == "1 of 2 done" && old.tag(7) == nil && old.line(7) == "")
         #expect(old.note == "Each step that changes something asks when it is reached.")
         // tags are by position: an item without text is no tag for that entry
         let gaps = ChatPlan(props: try props(#"{"entries":[{"text":"a","status":"completed"},{"text":"b"},{"text":"c"}],"tags":[{"text":""},null,{"text":"asks you"}],"note":"n"}"#))
