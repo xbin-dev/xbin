@@ -56,6 +56,40 @@ public enum FlowLayoutMath {
     }
 }
 
+/// A row of facts side by side (the app's `FactsRow`; the web kit's
+/// `.bx-facts`, docs/frontend-kit.md "No middle dot between facts"): two
+/// facts are two elements with a gap between them, never one string with a
+/// separator glyph. A fact that doesn't fit the line moves to the next one
+/// whole; one wider than a line has the line to itself and ends in an
+/// ellipsis. To VoiceOver the row is one sentence, its facts joined by
+/// commas.
+public enum FactsWords {
+    /// The gap between two facts on a line, in points: the kit's spacing
+    /// token the web's row uses (3 × its 4 px grid).
+    public static let gap = XbinGap.m.points
+    /// The space between two lines when facts wrap.
+    public static let lineSpacing = 2.0
+
+    /// The facts shown: an empty one is left out.
+    public static func shown(_ facts: [String]) -> [String] {
+        facts.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    /// The row as one sentence for a screen reader (and any place only
+    /// plain text fits): "ana, 3 min ago".
+    public static func sentence(_ facts: [String]) -> String {
+        shown(facts).joined(separator: ", ")
+    }
+
+    /// Where each fact goes: `ideal` are the facts' own sizes on one line;
+    /// a fact wider than `maxWidth` is held to it (it truncates). Returns
+    /// the sizes each fact is given and the placement.
+    public static func place(_ ideal: [(w: Double, h: Double)], maxWidth: Double?) -> (sizes: [(w: Double, h: Double)], placement: FlowLayoutMath.Placement) {
+        let sizes = ideal.map { s in (w: maxWidth.map { min(s.w, max(0, $0)) } ?? s.w, h: s.h) }
+        return (sizes, FlowLayoutMath.place(sizes, maxWidth: maxWidth, spacing: gap, lineSpacing: lineSpacing))
+    }
+}
+
 /// A `nav`'s stack as SwiftUI's `NavigationStack(path:)` sees it: the
 /// screens after the root that are still shown. The user popping hides
 /// screens at once (renderer state) and reports `pop {depth}` — the number

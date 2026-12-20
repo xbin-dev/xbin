@@ -169,6 +169,29 @@ import XbinCore
     }
 }
 
+@Suite struct FactsRowTests {
+    @Test func aRowOfFactsWrapsWholeAndTruncatesOnlyWhatCannotFit() {
+        // fits: one line, a gap of 12 between the facts, as tall as one fact
+        let one = FactsWords.place([(40, 16), (60, 16)], maxWidth: 200)
+        #expect(one.placement.origins.map(\.x) == [0, 52] && one.placement.height == 16 && one.placement.width == 112)
+        // too narrow for both: the second moves to the next line whole, flush left
+        let two = FactsWords.place([(40, 16), (60, 16)], maxWidth: 90)
+        #expect(two.placement.origins.map(\.x) == [0, 0] && two.placement.origins.map(\.y) == [0, 18])
+        #expect(two.sizes.map(\.w) == [40, 60])
+        // wider than the line: held to it (its text ends in an ellipsis), on a line of its own
+        let long = FactsWords.place([(30, 16), (300, 16)], maxWidth: 120)
+        #expect(long.sizes.map(\.w) == [30, 120] && long.placement.origins.map(\.y) == [0, 18] && long.placement.width == 120)
+        // no width offered (an ideal size): one line
+        #expect(FactsWords.place([(40, 16), (60, 16)], maxWidth: nil).placement.height == 16)
+    }
+
+    @Test func aScreenReaderHearsOneSentence() {
+        #expect(FactsWords.sentence(["ana", "", "3 min ago"]) == "ana, 3 min ago")
+        #expect(FactsWords.shown([" ", "a"]) == ["a"])
+        #expect(FactsWords.gap == 12)
+    }
+}
+
 @Suite struct NavAndFieldTests {
     @Test func navPath() {
         let s = ["a", "b", "c"]
