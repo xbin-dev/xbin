@@ -230,6 +230,7 @@ GET /tiles/delete-preview	never
 GET /tiles/deleted	never
 GET /tiles/deleted/{id}	never
 GET /tiles/deleted/{id}/archive/{ticket}	never
+GET /tiles/runtime/procs	refused
 GET /users	never
 GET /users-directory	never
 GET /users/{id}/devices	never
@@ -431,6 +432,8 @@ POST /tiles/deleted/{id}/archive	never
 POST /tiles/deleted/{id}/postpone	never
 POST /tiles/deleted/{id}/restore	never
 POST /tiles/deleted/{id}/wipe	never
+POST /tiles/runtime/backend	refused
+POST /tiles/runtime/kill	refused
 POST /users	never
 POST /users/{id}/invite	never
 POST /vault-rekey	never

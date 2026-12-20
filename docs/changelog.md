@@ -12,6 +12,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- runtime: a tile's processes — `GET /api/xbin/tiles/runtime/procs?tile=`
+  lists every sandbox of the tile (each deployment's and partition's
+  backend, terminals, agent sessions, tile sandboxes) with its usage, its
+  cgroup caps and its processes (pid as the sandbox sees it and the host's,
+  parent, name, state, CPU, resident memory, threads, open descriptors,
+  uptime; the command line only for the shared backends and the caller's
+  own sandboxes), for a workspace admin or a person with terminal level on
+  the tile; a workspace admin can end one with `POST
+  /api/xbin/tiles/runtime/kill` (TERM or KILL, through a pidfd, only a
+  process in that sandbox's cgroup now; its first process stops the
+  sandbox its own way) and stop or restart a backend with `POST
+  /api/xbin/tiles/runtime/backend` — a stopped backend starts again on its
+  next request, as an idle-stopped one does. The reference:
+  [protocol/runtime.md](/docs/protocol/runtime.md) §A tile's runtime
+  (after v0.3.101).
 - shell: the UI no longer separates facts with a middle dot; two facts are two
   elements (`.bx-facts`, `/vendor/bx-facts.js`) or one sentence, the frontend
   kit's new rule, which `make theme-check` enforces (after v0.3.101).

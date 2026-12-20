@@ -188,6 +188,9 @@ const (
 	noDialsOut    = "looking a repository up dials out from xbind's own network with its SSH key: an agent looks at a repository through the web read (POST /delegate/web/fetch)"
 
 	noImportSignIns = "sign-ins for imports hold secrets xbind sends to git hosts: a person makes, reads and removes them in their own session, never their agent"
+
+	noRuntimeProcs = "a tile's processes and their command lines are read by the person in the tile's Runtime view, not by their workspace agent (D387)"
+	noRuntimeKill  = "ending a process, or stopping or restarting a backend, is a workspace admin's act in their own session, never an agent's (D387)"
 )
 
 // DelegateClassOf is the class of the route RegisterAPI mounted as pattern.
@@ -709,6 +712,9 @@ var delegateClasses = map[string]delegateRow{
 	"GET /auth-overview":                     dNever(neverAdmin),
 	"GET /backends":                          dNever(neverAdmin),
 	"GET /runtime":                           dNever(neverAdmin),
+	"GET /tiles/runtime/procs":               dNo(noRuntimeProcs), // D387
+	"POST /tiles/runtime/kill":               dNo(noRuntimeKill),
+	"POST /tiles/runtime/backend":            dNo(noRuntimeKill),
 	"GET /ingress":                           dNever(neverAdmin),
 	"GET /gpus":                              dNever(neverAdmin),
 	"GET /go-build-versions":                 dNever(neverAdmin),
