@@ -36,16 +36,18 @@ enum XbinInnerBack {
         return false
     }
 
-    final class EdgeView: UIView, UIGestureRecognizerDelegate {
+    final class EdgeView: UIView {
         var pop: @MainActor () -> Void = {}
         var armed = false
         private let pan = UIScreenEdgePanGestureRecognizer(target: nil, action: nil)
+        // (UIView has a gestureRecognizerShouldBegin of its own: the recognizer's delegate is a separate object.)
+        private lazy var rules = Rules(self)
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             pan.edges = .left
-            pan.delegate = self
+            pan.delegate = rules
             pan.addTarget(self, action: #selector(panned(_:)))
             Registry.shared.add(self)
         }
@@ -63,14 +65,21 @@ enum XbinInnerBack {
             if r.translation(in: window).x > 60 || r.velocity(in: window).x > 500 { pop() }
         }
 
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        fileprivate func shouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard armed, let window else { return false }
             return bounds.contains(convert(g.location(in: window), from: window))
         }
 
-        /// The split's sidebar swipe waits for this one to fail.
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            XbinInnerBack.isSplitEdge(other)
+        final class Rules: NSObject, UIGestureRecognizerDelegate {
+            weak var view: EdgeView?
+            init(_ view: EdgeView) { self.view = view }
+
+            func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { view?.shouldBegin(g) ?? false }
+
+            /// The split's sidebar swipe waits for this one to fail.
+            func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+                XbinInnerBack.isSplitEdge(other)
+            }
         }
     }
 
