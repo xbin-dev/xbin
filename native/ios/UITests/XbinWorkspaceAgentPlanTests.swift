@@ -49,7 +49,7 @@ final class XbinWorkspaceAgentPlanTests: XCTestCase {
             let heading = e.element("changeset-heading")
             e.expect(heading, 30, "the plan's review")
             XCTAssertEqual(heading.label, "Your agent proposes 5 changes")
-            XCTAssertTrue(e.containing("xbin plan, asking").exists || e.containing("XBIN · PLAN").exists, "the bar says it is xbin's sheet for a plan")
+            XCTAssertTrue(e.containing("xbin: plan, asking").exists || e.containing("XBIN: PLAN").exists, "the bar says it is xbin's sheet for a plan")
             XCTAssertTrue(tick(e, 1).label.hasPrefix("Change 1 of 5, selected. Create the tile apps/dice"), tick(e, 1).label)
             XCTAssertTrue(tick(e, 1).label.contains("Needed by line 4 and 5") && tick(e, 1).label.contains("Before: nothing at apps/dice"), tick(e, 1).label)
             // an admin's line: unticked, the admin's own to tick, "applied as you" — the review asks for no switch

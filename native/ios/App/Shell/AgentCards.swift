@@ -127,6 +127,8 @@ struct AgentRequestCard: View {
                         }
                         if !card.line.isEmpty {
                             Text(verbatim: card.line).font(.caption.monospacedDigit()).foregroundStyle(Quiet.secondary(quiet))
+                        } else if !card.facts.isEmpty {
+                            FactsRow(card.facts).font(.caption.monospacedDigit()).foregroundStyle(Quiet.secondary(quiet))
                         }
                         if let outcome = outcome(agent) {
                             // what came of an end (D321), in the agent's backend's words: which ended, which were kept, gone or working

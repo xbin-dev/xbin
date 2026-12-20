@@ -160,20 +160,20 @@ extension DelegationWords {
             let call = row.cls == "mcp"
             let text = !row.refused.isEmpty ? "Was refused an outside server, " : call ? "Ran \(nonEmpty(row.tool, "a tool")) on " : "Read the tools of "
             let detail = [webHost(row.path), !row.refused.isEmpty ? row.refused : call ? underWords(row) : "", row.bytes > 0 ? bytes(row.bytes) : ""].filter { !$0.isEmpty }
-            return Did(text: text, strong: row.server, detail: detail.joined(separator: " · "), icon: row.refused.isEmpty ? "plug" : "lock",
+            return Did(text: text, strong: row.server, detail: detail, icon: row.refused.isEmpty ? "plug" : "lock",
                        group: !row.refused.isEmpty ? "refused" : call ? "change" : "read", at: row.ts)
         }
         switch row.cls {
         case "web":
             let host = webHost(row.path)
-            if !row.refused.isEmpty { return Did(text: "Was refused a web page on ", strong: host, detail: row.refused, icon: "lock", group: "refused", at: row.ts) }
+            if !row.refused.isEmpty { return Did(text: "Was refused a web page on ", strong: host, detail: [row.refused], icon: "lock", group: "refused", at: row.ts) }
             let detail = [row.path, row.bytes > 0 ? bytes(row.bytes) : "", row.ticket.isEmpty ? "" : "you allowed it once"].filter { !$0.isEmpty }
-            return Did(text: "Read a web page on ", strong: host, detail: detail.joined(separator: " · "), icon: "globe", group: "change", at: row.ts)
+            return Did(text: "Read a web page on ", strong: host, detail: detail, icon: "globe", group: "change", at: row.ts)
         case "mcp" where row.refused.isEmpty:
             let detail = [row.under == "preference" ? "without asking: marked read-only, your preference" : underWords(row), row.status >= 400 ? "failed" : ""]
-            return Did(text: "Ran a tool of ", strong: t, detail: detail.filter { !$0.isEmpty }.joined(separator: " · "), icon: "plug", group: "change", at: row.ts)
+            return Did(text: "Ran a tool of ", strong: t, detail: detail.filter { !$0.isEmpty }, icon: "plug", group: "change", at: row.ts)
         case "mcp-read" where row.refused.isEmpty:
-            return Did(text: "Read the tools of ", strong: t, detail: "", icon: "eye", group: "read", at: row.ts)
+            return Did(text: "Read the tools of ", strong: t, detail: [], icon: "eye", group: "read", at: row.ts)
         default:
             return nil
         }

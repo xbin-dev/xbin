@@ -380,7 +380,7 @@ const P = {
       note: { ...S, doc: 'a quiet sentence above the buttons' }, muted: MUTED, live: LIVE },
     events: {}, children: only('text', 'markdown', 'field', 'picker', 'toggle', 'button', 'notice', 'row', 'step', 'badge') },
   connection: { rev: 1, group: 'chat', doc: 'the line that says what a conversation is connected to, above its transcript; a tap is the tile\'s to answer (its scope panel)',
-    props: { connected: { ...S, doc: 'what is connected ("14 tiles · 3 orgs")' }, // theme-ok: mirrored in the app, swept with it
+    props: { connected: { ...S, doc: 'what is connected ("14 tiles in 3 orgs")' },
       not: { ...S, doc: 'what is not ("6 not connected"); absent: nothing is left out' },
       model: S, private: { ...B, doc: 'the model is marked private' },
       label: { ...S, doc: 'the whole line as one sentence, for VoiceOver' }, disabled: B },

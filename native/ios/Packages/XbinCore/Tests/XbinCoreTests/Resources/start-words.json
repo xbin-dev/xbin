@@ -592,7 +592,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Claude Code · model opus, through the workspace's connector",
+      "agent": "Claude Code (model opus), through the workspace's connector",
       "signin": {
        "offer": true,
        "id": "si_9",
@@ -833,7 +833,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Claude Code · model opus, through the workspace's connector",
+      "agent": "Claude Code (model opus), through the workspace's connector",
       "signin": {
        "offer": true,
        "id": "si_9",
@@ -1073,7 +1073,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Claude Code · model opus, through the workspace's connector",
+      "agent": "Claude Code (model opus), through the workspace's connector",
       "signin": {
        "offer": true,
        "id": "si_9",
@@ -2684,7 +2684,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Codex · model xbin/big, through the workspace's connector",
+      "agent": "Codex (model xbin/big), through the workspace's connector",
       "signin": null,
       "mode": {
        "tag": "acts without asking",
@@ -2904,7 +2904,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Codex · model xbin/big, through the workspace's connector",
+      "agent": "Codex (model xbin/big), through the workspace's connector",
       "signin": null,
       "mode": {
        "tag": "acts without asking",
@@ -3595,7 +3595,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Claude Code · model sonnet, through the workspace's connector",
+      "agent": "Claude Code (model sonnet), through the workspace's connector",
       "signin": {
        "offer": true,
        "id": "si_9",
@@ -3831,7 +3831,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Claude Code · model opus, through the workspace's connector",
+      "agent": "Claude Code (model opus), through the workspace's connector",
       "signin": {
        "offer": true,
        "id": "si_9",
@@ -4911,7 +4911,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Claude Code · model sonnet, through the workspace's connector",
+      "agent": "Claude Code (model sonnet), through the workspace's connector",
       "signin": {
        "offer": true,
        "id": "si_9",
@@ -5358,7 +5358,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Codex · model xbin/big, through the workspace's connector",
+      "agent": "Codex (model xbin/big), through the workspace's connector",
       "signin": null,
       "mode": {
        "tag": "acts without asking",
@@ -5577,7 +5577,7 @@
       "trust": false
      },
      "session": {
-      "agent": "OpenCode · model xbin/small, through the workspace's connector",
+      "agent": "OpenCode (model xbin/small), through the workspace's connector",
       "signin": null,
       "mode": {
        "tag": "acts without asking",
@@ -5799,7 +5799,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Claude Code · model sonnet, through the workspace's connector",
+      "agent": "Claude Code (model sonnet), through the workspace's connector",
       "signin": {
        "offer": true,
        "id": "si_9",
@@ -6619,7 +6619,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Claude Code · model opus, through the workspace's connector",
+      "agent": "Claude Code (model opus), through the workspace's connector",
       "signin": {
        "offer": true,
        "id": "si_9",
@@ -11964,7 +11964,7 @@
       "trust": false
      },
      "session": {
-      "agent": "Codex · model xbin/big, through the workspace's connector",
+      "agent": "Codex (model xbin/big), through the workspace's connector",
       "signin": null,
       "mode": {
        "tag": "asks before acting",

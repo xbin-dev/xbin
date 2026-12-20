@@ -62,7 +62,7 @@ import Testing
         let want = v["needs"]?.arrayValue ?? []
         #expect(rows.count == want.count && !rows.isEmpty)
         for (a, b) in zip(rows, want) {
-            #expect(a.kind.rawValue == s(b, "kind") && a.id == s(b, "id") && a.title == s(b, "title") && a.note == s(b, "note"), "\(a)")
+            #expect(a.kind.rawValue == s(b, "kind") && a.id == s(b, "id") && a.title == s(b, "title") && a.parts == (b["parts"]?.arrayValue ?? []).compactMap(\.stringValue), "\(a)")
             #expect(a.deny == "Deny" && a.allow == nil && a.inline == nil && a.decides.isEmpty, "a row denies an end and opens its sheet: \(a)")
         }
     }

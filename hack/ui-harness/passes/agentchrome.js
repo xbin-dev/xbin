@@ -222,7 +222,7 @@ async function agentChrome(browser) {
     await page.waitForSelector(`${SHEET} [role="dialog"]`);
     const sheet = await text(`${SHEET} [role="dialog"]`);
     // (the bar's words are elements of their own since D250: "xbin" "approval")
-    check(/xbin\s*approval/i.test(sheet) && /Your agent wants to change something in Crawler/.test(sheet) && /POST \/api\/apps\/crawler\/links\/rebuild\?all=1/.test(sheet) && /35 bytes · shown in full/.test(sheet)
+    check(/xbin\s*approval/i.test(sheet) && /Your agent wants to change something in Crawler/.test(sheet) && /POST \/api\/apps\/crawler\/links\/rebuild\?all=1/.test(sheet) && /35 bytes, shown in full/.test(sheet)
       && /you can write here/.test(sheet) && /xbin can't undo this/.test(sheet) && /1 of 3/.test(sheet), `[${width}] the sheet: xbin's reading of the call (${sheet.slice(0, 160)})`);
     const onlyIcons = await page.$$eval(`${SHEET} img`, (els) => els.every((e) => e.getRootNode().host?.localName === 'bx-tile-icon' && (!e.getAttribute('src') || new URL(e.src, location.href).pathname === '/api/xbin/tile-icon'))); // the one picture a sheet may hold: its Tile row's icon element's own (D369)
     check(/The agent's own words — not checked by xbin/i.test(sheet) && onlyIcons && !(await page.$(`${SHEET} .quote img`)) && !(await page.$(`${SHEET} a`)) && /<img src=x/.test(sheet),
@@ -272,7 +272,7 @@ async function agentChrome(browser) {
 
     // ---- a session start that asks: denied; one that never asks: the mode a fact, the ordinary Start (D251) ----
     const st = await text(`${SHEET} [role="dialog"]`);
-    check(/Start a tile agent in Crawler\?/.test(st) && /asks before acting/i.test(st) && /Claude Code · model sonnet/.test(st) && /Fix the export test\./.test(st) && /sent exactly like this/.test(st) && !(await page.$(`${SHEET} [data-choice]`)),
+    check(/Start a tile agent in Crawler\?/.test(st) && /asks before acting/i.test(st) && /Claude Code \(model sonnet\)/.test(st) && /Fix the export test\./.test(st) && /sent exactly like this/.test(st) && !(await page.$(`${SHEET} [data-choice]`)),
       `[${width}] a tile agent start: the mode, the coding agent, the brief; no standing choice`);
     await page.click(`${SHEET} button[data-deny]`);
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
@@ -357,7 +357,7 @@ async function agentChrome(browser) {
     await page.click(`${DOCK} [data-menu]`);
     await page.click(`${DOCK} .menu [data-view="approvals"]`);
     await page.waitForSelector(`${DOCK} bx-agent-approvals li`);
-    check((await page.$$(`${DOCK} bx-agent-approvals li`)).length === 1 && /every change/.test(await text(`${DOCK} bx-agent-approvals li`)) && /ends in/.test(await text(`${DOCK} bx-agent-approvals li`)), `[${width}] Approvals lists the standing one (${await text(`${DOCK} bx-agent-approvals li`)})`);
+    check((await page.$$(`${DOCK} bx-agent-approvals li`)).length === 1 && /Always, for every change/.test(await text(`${DOCK} bx-agent-approvals li`)) && /ends in/.test(await text(`${DOCK} bx-agent-approvals li`)), `[${width}] Approvals lists the standing one (${await text(`${DOCK} bx-agent-approvals li`)})`);
     await shot(page, `agent-chrome-approvals${tag}`, { fullPage: false });
     await page.click(`${DOCK} bx-agent-approvals li button`);
     await page.waitForSelector(`${DOCK} bx-agent-approvals [data-empty]`);
@@ -659,7 +659,7 @@ async function realHolderRun(browser, check, skip) {
   const sheet = await text(`${SHEET} [role="dialog"]`);
   check((await sheetId()) === id1 && await inFoot() && /xbin\s*approval/i.test(sheet) && /Your agent wants to change something in Wsnote/.test(sheet) && sheet.includes(`PUT /api/${R.NOTE}/note`) && sheet.includes(`"${body1}"`),
     `[real] the turn ended: xbind's reading of it in the dock's foot, where the input is — and the page's Show it (xbin:agent-open-request {id}) shows it there (D302) (${sheet.slice(0, 150)})`);
-  check(sheet.includes(`${p1[0] ? p1[0].bodySize : '?'} bytes · shown in full`) && /you can write here/.test(sheet) && /xbin can't undo this/.test(sheet), `[real] …the body in full, the person's level in words (${(/Sends.*?Undo/.exec(sheet) || [''])[0].slice(0, 90)})`);
+  check(sheet.includes(`${p1[0] ? p1[0].bodySize : '?'} bytes, shown in full`) && /you can write here/.test(sheet) && /xbin can't undo this/.test(sheet), `[real] …the body in full, the person's level in words (${(/Sends.*?Undo/.exec(sheet) || [''])[0].slice(0, 90)})`);
   check(/The agent's own words — not checked by xbin/i.test(sheet) && sheet.includes(`set the note ${stamp}`) && /Always, this exact action/.test(sheet) && /EVERY write to apps\/wsnote's API/.test(sheet),
     '[real] …the agent\'s sentence quoted as the agent\'s; the standing choices in xbind\'s own words');
   await shot(page, 'agent-chrome-real-approve', { fullPage: false });
@@ -691,14 +691,16 @@ async function realHolderRun(browser, check, skip) {
   check(/Allowed once by you/.test(await f.textContent(`.wsc-req[data-ref="${id1}"]`)), '[real] …and the page\'s card says what came of it');
   await dock((d) => d.show('activity'));
   await page.waitForSelector(`${DOCK} bx-agent-activity li`);
-  const did = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-  log(`agentChrome: What my agent did: ${JSON.stringify(did.slice(0, 6))}`);
-  check(did.length >= 2 && /^Changed Wsnote/.test(did[0]) && did[0].includes(`PUT /api/${R.NOTE}/note`) && /you allowed it once/.test(did[0]) && /^You allowed a request\s*Wsnote · once/.test(did[1]),
-    `[real] What my agent did says the change and the person's decision in sentences — and not its asking (${did.join(' | ')})`);
+  // a row: its sentence (s), the facts under it, each its own element (facts), and both for a message (line)
+  const did = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => { const tx = e.querySelector('.tx').cloneNode(true); tx.querySelector('[data-detail]')?.remove(); const r = { s: tx.textContent.replace(/\s+/g, ' ').trim(), facts: [...e.querySelectorAll('[data-detail] .bx-facts > span')].map((x) => x.textContent.trim()) }; return { ...r, line: [r.s, ...r.facts].join(' | ') }; }));
+  log(`agentChrome: What my agent did: ${JSON.stringify(did.slice(0, 6).map((x) => x.line))}`);
+  check(did.length >= 2 && /^Changed Wsnote/.test(did[0].s) && did[0].facts.some((f) => f.includes(`PUT /api/${R.NOTE}/note`)) && did[0].facts.includes('you allowed it once')
+    && did[1].s === 'You allowed a request' && did[1].facts[0] === 'Wsnote' && did[1].facts[1] === 'once',
+    `[real] What my agent did says the change and the person's decision in sentences, the facts under each its own element — and not its asking (${did.map((x) => x.line).join(' / ')})`);
   await page.click(`${DOCK} bx-agent-activity [data-filter="all"]`);
-  const every = await R.until(async () => { const all = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim())); return all.length > did.length ? all : null; }, 'Everything lists more');
-  check(every.some((x) => /^Asked for your approval/.test(x)) && every.some((x) => /^Checked what a change would do in Wsnote/.test(x)) && !every.some((x) => /true|undefined|\[object|Changed (POST|DELETE) /.test(x)),
-    `[real] …Everything adds what it asked and checked (${every.slice(0, 5).join(' | ')})`);
+  const every = await R.until(async () => { const all = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => { const tx = e.querySelector('.tx').cloneNode(true); tx.querySelector('[data-detail]')?.remove(); const r = { s: tx.textContent.replace(/\s+/g, ' ').trim(), facts: [...e.querySelectorAll('[data-detail] .bx-facts > span')].map((x) => x.textContent.trim()) }; return { ...r, line: [r.s, ...r.facts].join(' | ') }; })); return all.length > did.length ? all : null; }, 'Everything lists more');
+  check(every.some((x) => /^Asked for your approval/.test(x.s)) && every.some((x) => /^Checked what a change would do in Wsnote/.test(x.s)) && !every.some((x) => /true|undefined|\[object|Changed (POST|DELETE) /.test(x.line)),
+    `[real] …Everything adds what it asked and checked (${every.slice(0, 5).map((x) => x.line).join(' / ')})`);
   await shot(page, 'agent-chrome-real-activity', { fullPage: false });
   await page.click(`${DOCK} bx-agent-activity [data-back]`);
   f = await R.agentFrame(page);
@@ -736,7 +738,7 @@ async function realHolderRun(browser, check, skip) {
   await dock((d) => d.show('approvals'));
   await page.waitForSelector(`${DOCK} bx-agent-approvals li`);
   const standing = await text(`${DOCK} bx-agent-approvals li`), lasts = await page.$$eval(`${DOCK} bx-agent-approvals li .bx-facts > span`, (els) => els.map((e) => e.textContent)); // since, until: an element each
-  check((await page.$$(`${DOCK} bx-agent-approvals li`)).length === 1 && /Wsnote/.test(standing) && standing.includes(`this action: PUT /api/${R.NOTE}/note`) && /Take back/.test(standing)
+  check((await page.$$(`${DOCK} bx-agent-approvals li`)).length === 1 && /Wsnote/.test(standing) && standing.includes(`Always, for this action: PUT /api/${R.NOTE}/note`) && /Take back/.test(standing)
     && lasts.length === 2 && (forever ? lasts[1] === 'until you take it back' : /^ends in \d+ min/.test(lasts[1])), `[real] Approvals lists it, and how long it lasts (${standing}; ${lasts.join(' | ')})`);
   await shot(page, 'agent-chrome-real-approvals', { fullPage: false });
   await page.click(`${DOCK} bx-agent-approvals li button`);
@@ -751,10 +753,10 @@ async function realHolderRun(browser, check, skip) {
   await waitCount(0);
   await dock((d) => d.show('activity'));
   await page.waitForSelector(`${DOCK} bx-agent-activity li`);
-  const did2 = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
-  check(did2.some((x) => /^You denied a request\s*Wsnote/.test(x)) && did2.some((x) => /^Changed Wsnote.* · under a standing approval of yours/.test(x))
-    && did2.some((x) => /^You allowed a request\s*Wsnote · (until you take it back|for one hour), this action/.test(x)) && !did2.some((x) => /Changed (POST|PATCH|DELETE) |true|undefined/.test(x)),
-  `[real] What my agent did tells a denial from an allowance, and a change under a standing approval (${did2.slice(0, 5).join(' | ')})`);
+  const did2 = await page.$$eval(`${DOCK} bx-agent-activity li`, (els) => els.map((e) => { const tx = e.querySelector('.tx').cloneNode(true); tx.querySelector('[data-detail]')?.remove(); const r = { s: tx.textContent.replace(/\s+/g, ' ').trim(), facts: [...e.querySelectorAll('[data-detail] .bx-facts > span')].map((x) => x.textContent.trim()) }; return { ...r, line: [r.s, ...r.facts].join(' | ') }; }));
+  check(did2.some((x) => x.s === 'You denied a request' && x.facts[0] === 'Wsnote') && did2.some((x) => /^Changed Wsnote/.test(x.s) && x.facts.includes('under a standing approval of yours'))
+    && did2.some((x) => x.s === 'You allowed a request' && x.facts[0] === 'Wsnote' && /^(until you take it back|for one hour), this action/.test(x.facts[1] || '')) && !did2.some((x) => /Changed (POST|PATCH|DELETE) |true|undefined/.test(x.line)),
+  `[real] What my agent did tells a denial from an allowance, and a change under a standing approval (${did2.slice(0, 5).map((x) => x.line).join(' / ')})`);
   await page.click(`${DOCK} bx-agent-activity [data-back]`);
   f = await R.agentFrame(page);
 

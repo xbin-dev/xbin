@@ -287,7 +287,7 @@ test('caps: rev-2 props, events, enum values and children against a rev-1 app', 
 // addition, so a view that doesn't ask supports() falls back to its web page.
 const AGENT_TREE = () => html`
   <screen title="Workspace agent">
-    <connection connected="14 tiles · 3 orgs" not="6 not connected" model="big" private label="Scope" @tap=${() => {}} @model=${() => {}}/>
+    <connection connected="14 tiles in 3 orgs" not="6 not connected" model="big" private label="Scope" @tap=${() => {}} @model=${() => {}}/>
     <transcript empty=${{ title: 'Ask for an outcome', text: 't', lists: [{ title: 'It can', items: ['a', 'b'] }], suggestionsTitle: 'Try one', suggestions: [{ id: 's1', kind: 'Ask', text: 'x' }] }}
                 @suggestion=${() => {}}>
       <plan title="Plan" numbered entries=${[{ text: 'one', status: 'pending' }]} tags=${[{ text: 'asks you', icon: 'shield', tone: 'warn' }]} note="n" meta="m"/>
@@ -354,7 +354,7 @@ test('D233: the workspace agent\'s additions validate; an app from before report
   assert.equal(old.rt.native.supports('transcript', 3), false);
   assert.equal(old.rt.native.supports('question', 2), false);
   const plain = mk({ caps: shipped });
-  plain.r(html`<screen title="Workspace agent"><toolbar><badge>14 tiles · 3 orgs</badge></toolbar>
+  plain.r(html`<screen title="Workspace agent"><toolbar><badge>14 tiles in 3 orgs</badge></toolbar>
     <transcript><notice tone="warn" text="Something waits for your approval. Update the app to review it."/>
       <plan entries=${[{ text: 'one', status: 'pending' }]}/><question title="q" schema=${{ type: 'object', properties: {} }}/></transcript>
     <composer value=""><button>Go ahead</button></composer></screen>`);

@@ -1,6 +1,6 @@
 {"v":1,"root":{"k":"r","t":"fragment","c":[
   {"k":"r.0","t":"screen","p":{"title":"Workspace agent","subtitle":"Main","style":"scroll"},"c":[
-    {"k":"r.0.0","t":"connection","p":{"connected":"14 tiles · 3 orgs","not":"6 not connected","model":"big","label":"Scope: 14 tiles in 3 orgs connected, 6 not connected. Model big."},"e":["tap","model"]},
+    {"k":"r.0.0","t":"connection","p":{"connected":"14 tiles in 3 orgs","not":"6 not connected","model":"big","label":"Scope: 14 tiles in 3 orgs connected, 6 not connected. Model big."},"e":["tap","model"]},
     {"k":"r.0.1","t":"transcript","p":{"follow":true},"c":[
       {"k":"r.0.1.0:m1","t":"message","p":{"role":"user","sender":"About Orders","time":"10:01","text":"The export in Orders is wrong since Monday. Fix it, and check that Invoices still adds up."}},
       {"k":"r.0.1.0:p1","t":"plan","p":{"title":"Plan","numbered":true,"meta":"you said go ahead · 10:02","entries":[{"text":"Look at Orders’ export and Monday’s change","status":"completed"},{"text":"Have Orders’ own agent fix the rounding","status":"in_progress"},{"text":"Rebuild the customer links in Invoices","status":"in_progress"},{"text":"Compare Monday’s totals in both tiles","status":"pending"},{"text":"Post the correction to Ledger","status":"pending"}],"tags":[{"text":"done","icon":"check","tone":"ok"},{"text":"working","icon":"clock","tone":"accent"},{"text":"waiting for you","icon":"hand","tone":"warn"},{"text":"reads only","tone":"muted"},{"text":"blocked","icon":"lock","tone":"danger"}]}},

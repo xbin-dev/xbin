@@ -15,11 +15,11 @@ test('a tile call: its heading, what it sends, the three choices and what each a
   const r = call();
   assert.deepEqual(W.heading(r), { before: 'Your agent wants to change something in ', strong: 'Invoices', after: '' });
   assert.equal(W.needTitle(r), 'Approve a change to Invoices');
-  assert.deepEqual(W.sends(r), { text: '{"all":true}', binary: false, clipped: false, note: '12 bytes · shown in full' });
+  assert.deepEqual(W.sends(r), { text: '{"all":true}', binary: false, clipped: false, note: '12 bytes, shown in full' });
   assert.equal(W.sends(call({ bodySize: 14336, bodyShown: 2048 })).note, 'showing the first 2 KiB of 14 KiB');
   assert.equal(W.levelWords('write'), 'you can write here');
   assert.equal(W.undoWords(r), "xbin can't undo this. Whether Invoices can is up to Invoices.");
-  assert.equal(W.asked(r, NOW), `asked ${W.clock(Date.parse(r.created))} · expires in 23 h 58 min`);
+  assert.deepEqual(W.asked(r, NOW), [`asked ${W.clock(Date.parse(r.created))}`, 'expires in 23 h 58 min']);
   const ch = W.grantChoices(r);
   assert.deepEqual(ch.map((c) => [c.id, c.wider]), [['once', false], ['call', false], ['tile', true]]);
   assert.equal(ch[1].text, r.preview.standing.call, "xbind's own sentence for the scope");
@@ -45,7 +45,7 @@ test('a tile agent start: the mode is a chip and a plain line — acting without
     preview: { session: { tile: 'apps/invoices', providerName: 'Claude Code', model: 'sonnet', mode: 'default', asks: true, net: 'none', prompt: 'Fix the export', ...session } } });
   const asks = W.sessionRows(s({}));
   assert.deepEqual([asks.mode.tag, asks.mode.tone, asks.danger], ['asks before acting', '', undefined]);
-  assert.equal(asks.agent, "Claude Code · model sonnet, through the workspace's connector");
+  assert.equal(asks.agent, "Claude Code (model sonnet), through the workspace's connector");
   assert.equal(asks.network, 'Its model only. No internet.');
   // what it signs in with, by xbind's word (D230): a saved sign-in named; none at all said, with the harness to sign in to
   assert.equal(asks.signin, null);
@@ -103,8 +103,8 @@ test('a change set: a warned item starts unticked, a blocked one cannot be ticke
   assert.equal(w.heading, 'Your agent proposes 3 admin changes');
   assert.equal(w.apply, 'Apply 1 change…');
   assert.equal(W.reviewWords(cs, []).apply, 'Apply none');
-  assert.match(w.footer, /^1 of 3 ticked · applied in order as you/);
-  assert.deepEqual(W.needChangeTitle(cs), { title: '3 admin changes proposed', note: "1 has a warning · 1 can't be applied" });
+  assert.match(w.footer, /^1 of 3 ticked, applied in order as you\. /);
+  assert.deepEqual(W.needChangeTitle(cs), { title: '3 admin changes proposed', parts: ['1 has a warning', "1 can't be applied"] });
 });
 
 test('results: all, some, none — and what can be undone', () => {
@@ -127,8 +127,8 @@ test('needs you: oldest first, only what waits', () => {
     sessions: [{ id: 't1', cwd: 'apps/orders', providerName: 'Claude Code', pending: 1, origin: 'agent', created: '2026-11-16T10:10:00Z' }, { id: 't2', cwd: 'apps/x', pending: 0, questions: 0, status: 'idle' }],
   }, NOW);
   assert.deepEqual(rows.map((r) => `${r.kind}:${r.id}`), ['session:t1', 'request:r1', 'changeset:c1', 'request:r2']);
-  assert.equal(rows[0].title, 'Orders · Claude Code asks permission');
-  assert.equal(rows[0].note, 'started by your agent');
+  assert.equal(rows[0].title, 'Orders: Claude Code asks permission');
+  assert.deepEqual(rows[0].parts, ['started by your agent']);
   assert.equal(rows[2].title, '1 admin change proposed');
   assert.equal(W.needCount({ pendingRequests: 2, openChangeSets: 1 }), 3);
 });
@@ -144,8 +144,8 @@ test('what my agent did: a sentence a row, three filters', () => {
   ];
   const all = rows.map(W.did);
   assert.deepEqual(all.map((d) => d.text + d.strong), ['Changed Invoices', 'You allowed a request', 'Was refused: Ledger', 'Read Orders', 'Changed Orders', 'Applied an admin change as you']);
-  assert.equal(all[0].detail, 'POST /api/apps/invoices/links/rebuild · you allowed it once');
-  assert.equal(all[4].detail.endsWith('under “always, this action”'), true);
+  assert.deepEqual(all[0].detail, ['POST /api/apps/invoices/links/rebuild', 'you allowed it once']);
+  assert.deepEqual(all[4].detail, ['POST /api/apps/orders/x', 'under “always, this action”']);
   const count = (f) => W.didByDay(rows, f).reduce((n, d) => n + d.rows.length, 0);
   assert.deepEqual([count('change'), count('refused'), count('all')], [4, 1, 6]);
 });
@@ -302,10 +302,10 @@ test('a long body: the note says how much is shown — "shown in full" only when
   const s = W.sends(req);
   assert.equal(s.clipped, true);
   assert.equal([...s.text].length, 4000, 'the first 4000 characters, never half an emoji');
-  assert.match(s.note, /· first 4000 of 4400 characters$/);
+  assert.match(s.note, /^8\.6 KiB, first 4000 of 4400 characters$/);
   const all = W.sends(req, true);
   assert.equal(all.text, body);
-  assert.match(all.note, /· shown in full$/);
+  assert.match(all.note, /^8\.6 KiB, shown in full$/);
   assert.match(W.sends({ kind: 'call', body: 'x'.repeat(4000), bodySize: 4000, bodyShown: true }).note, /shown in full$/, 'exactly CLIP is whole');
   assert.equal(W.clipNote(W.clipText('x'.repeat(4001))), 'first 4000 of 4001 characters');
 });
@@ -368,13 +368,13 @@ test('the web and MCP tools: a page is read once, a tool once or always; the log
   assert.deepEqual(W.approveBody(mcp, 'tool', 'hour'), { grant: 'hour', scope: 'tool' });
   assert.deepEqual(W.approveBody(mcp, 'once'), { grant: 'once' });
   assert.match(W.mcpRows(mcp).marked, /doesn’t mark it read-only/);
-  assert.equal(W.standingRow({ tile: 'apps/dice', scope: 'tool', method: 'MCP', path: 'wipe' }).text, 'Always · this tool: wipe');
+  assert.equal(W.standingRow({ tile: 'apps/dice', scope: 'tool', method: 'MCP', path: 'wipe' }).text, 'Always, for this tool: wipe');
   assert.equal(W.did({ class: 'web', path: 'https://status.example.com/x?…', bytes: 2048, status: 200, method: 'POST', ts: '2026-11-16T10:00:00Z' }).strong, 'status.example.com');
   assert.equal(W.did({ class: 'web', path: 'http://10.0.0.1/', refused: '10.0.0.1 isn’t a public address', method: 'POST' }).group, 'refused');
   assert.equal(W.did({ class: 'mcp', tile: 'apps/dice', under: 'preference', method: 'POST' }).text, 'Ran a tool of ');
   // what a turn filed, announced at its end (D383): the agent's own record-keeping, listed under Everything — never a change
   const ann = W.did({ ts: '2026-12-20T10:00:00Z', method: 'POST', path: '/api/xbin/delegate/announce', class: 'act', status: 200 });
-  assert.deepEqual([ann.text, ann.strong, ann.detail, ann.group], ["Announced what it asked at its turn's end", '', '', 'read']);
+  assert.deepEqual([ann.text, ann.strong, ann.detail, ann.group], ["Announced what it asked at its turn's end", '', [], 'read']);
   assert.equal(W.did({ method: 'POST', path: '/api/xbin/delegate/announce', class: 'act', refused: 'only the agent session that filed it' }).group, 'refused', 'a refused one is still said as refused');
   // Preferences: off by policy says why and can't be turned on; the read-only one waits for MCP
   const off = W.netPrefs({ web: false, mcp: false, net: { web: { policy: 'off', why: 'Reading the web is off for this workspace — an admin can change it' }, mcp: { policy: 'off' } } });
@@ -411,7 +411,7 @@ test('an outside MCP server (D240): the sheet says outside and the host; from a 
   const row = W.did({ ts: '2026-11-16T10:00:00Z', method: 'POST', path: 'https://mcp.tracker.example:443', class: 'mcp', server: 'ext:tracker', tool: 'post', status: 200, effect: true, ticket: 'r1' });
   assert.equal(row.text, 'Ran post on ');
   assert.equal(row.strong, 'ext:tracker');
-  assert.match(row.detail, /mcp\.tracker\.example/);
+  assert.deepEqual(row.detail, ['mcp.tracker.example', 'you allowed it once']);
 });
 
 // D248 review, finding 7: the start's sheet says who wrote the brief — xbin only on xbind's word (briefBy), never by the text

@@ -91,7 +91,7 @@ import Testing
             let d = DelegationWords.did(AuditRow(json: try #require(c["row"]))), w = c["did"]
             #expect(d.text == w?["text"]?.stringValue, "\(c["row"]?.jsonString ?? "")")
             #expect(d.strong == w?["strong"]?.stringValue)
-            #expect(d.detail == w?["detail"]?.stringValue)
+            #expect(d.detail == (w?["detail"]?.arrayValue ?? []).compactMap(\.stringValue))
             #expect(d.icon == w?["icon"]?.stringValue)
             #expect(d.group == w?["group"]?.stringValue)
         }

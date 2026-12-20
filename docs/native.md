@@ -1468,7 +1468,7 @@ given.)
 - `card` `note`: a quiet sentence above the buttons.
 - `card` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
 - `card` `live`: the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person).
-- `connection` `connected`: what is connected ("14 tiles · 3 orgs").
+- `connection` `connected`: what is connected ("14 tiles in 3 orgs").
 - `connection` `not`: what is not ("6 not connected"); absent: nothing is left out.
 - `connection` `private`: the model is marked private.
 - `connection` `label`: the whole line as one sentence, for VoiceOver.
@@ -1497,7 +1497,7 @@ by the app**.
   the person). An editable brief, a redirect with two ways forward, a
   report with its next steps are all cards.
 - **`connection`** is the line above a transcript that says what the
-  conversation is connected to: `connected` ("14 tiles · 3 orgs"), `not`
+  conversation is connected to: `connected` ("14 tiles in 3 orgs"), `not`
   ("6 not connected" — leave it out when nothing is), the `model`, with
   `private` when it is one; `label` is the whole line as one sentence for
   VoiceOver. `@tap` is yours to answer — a sheet of your own that says why

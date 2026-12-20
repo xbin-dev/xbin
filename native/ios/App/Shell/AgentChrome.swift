@@ -106,7 +106,7 @@ struct AgentHomeRow: View {
                     Label {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(chip.setup ? "Set up the workspace agent" : "Workspace agent")
-                            Text(verbatim: workspace.agent.homeStatus).font(.caption).foregroundStyle(.secondary)
+                            FactsRow(workspace.agent.homeStatus).font(.caption).foregroundStyle(.secondary)
                         }
                     } icon: {
                         AgentGlyph(size: 20).foregroundStyle(XbinColor.partAgent)
@@ -123,7 +123,7 @@ struct AgentHomeRow: View {
             .compactRow()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: chip.spoken))
-            .accessibilityValue(Text(verbatim: workspace.agent.homeStatus))
+            .accessibilityValue(Text(verbatim: FactsWords.sentence(workspace.agent.homeStatus)))
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("home-agent")
         }

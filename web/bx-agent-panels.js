@@ -485,7 +485,7 @@ export class BxAgentActivity extends StoreView {
         @click=${() => { this._filter = f.id; }}>${f.label}</button>`)}</div></div>
       <div class="pb">${this._rows == null ? html`<div class="empty">Reading…</div>` : !days.length ? html`<div class="empty" data-empty>Nothing here yet.</div>`
         : days.map((d) => html`<h3 class="day">${d.day}</h3><ul class="list">${d.rows.map((r) => html`<li data-group=${r.group}><bx-icon name=${r.icon}></bx-icon>
-            <span class="tx">${r.text}<b>${r.strong}</b>${r.detail ? html`<div class="small muted mono">${r.detail}</div>` : nothing}</span><span class="when small muted">${r.at ? clock(r.at) : ''}</span></li>`)}</ul>`)}
+            <span class="tx">${r.text}<b>${r.strong}</b>${(r.detail || []).length ? html`<div class="small muted mono" data-detail><span class="bx-facts wrap">${r.detail.map((x) => html`<span>${x}</span>`)}</span></div>` : nothing}</span><span class="when small muted">${r.at ? clock(r.at) : ''}</span></li>`)}</ul>`)}
         ${this._more ? html`<div class="empty"><button @click=${() => this._load(this._rows[this._rows.length - 1].ts)}>Earlier</button></div>` : nothing}
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}</div>
       <div class="pf small muted">${DID_NOTE}</div></div>`;

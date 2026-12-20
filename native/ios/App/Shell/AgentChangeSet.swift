@@ -114,7 +114,7 @@ struct AgentChangeSetSheet: View {
     var body: some View {
         let framed = !DangerWords.of(set).isEmpty // (a danger line waits: the frame, D353)
         VStack(spacing: 0) {
-            AgentTrustedBar(title: set?.plan == true ? PlanWords.planWords(set!, ticks: []).bar.uppercased() : "XBIN · ADMIN CHANGES",
+            AgentTrustedBar(title: set?.plan == true ? PlanWords.planWords(set!, ticks: []).bar.uppercased() : "XBIN: ADMIN CHANGES",
                             asking: workspace.userLabel) { scene.agentReview = nil }
             if framed { AgentHazardBand(edge: "top") }
             if let s = set {
@@ -394,7 +394,7 @@ struct AgentChangeSetSheet: View {
                     .font(.callout).foregroundStyle(XbinColor.warn)
             }
             let needs = [notes.needs, notes.neededBy].filter { !$0.isEmpty }
-            if !needs.isEmpty { Text(verbatim: needs.joined(separator: " · ")).font(.caption).foregroundStyle(XbinColor.muted) }
+            if !needs.isEmpty { FactsRow(needs).font(.caption).foregroundStyle(XbinColor.muted) }
             if !item.why.isEmpty {
                 AgentHiddenNote(text: item.why)
                 Text(AgentReveal.attributed("Agent's reason: “\(item.why)”", font: .caption.italic())).foregroundStyle(XbinColor.muted)

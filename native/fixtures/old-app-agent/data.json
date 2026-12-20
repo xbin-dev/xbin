@@ -5,7 +5,7 @@
   "routes": {
     "GET /api/xbin/wsagent/ws/view": {
       "json": {
-        "connected": "14 tiles · 3 orgs",
+        "connected": "14 tiles in 3 orgs",
         "model": "big",
         "request": "rq_80aa13d4",
         "session": "ts_41b0",

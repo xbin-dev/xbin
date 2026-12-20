@@ -65,7 +65,7 @@ test('unticking a line unticks the lines that need it, and says so', () => {
 test('anyone who is no admin is offered to ask one', () => {
   const cs = dice();
   const w = W.planWords(cs, [1, 2, 4, 5]);
-  assert.equal(w.bar, 'xbin · plan');
+  assert.equal(w.bar, 'xbin: plan');
   assert.equal(w.heading, 'Your agent proposes 5 changes');
   assert.equal(w.apply, 'Apply 4 changes…');
   assert.equal(w.ask, null);
@@ -93,7 +93,7 @@ test('anyone who is no admin is offered to ask one', () => {
 test('a request from another person says who asks; its lines start as any line does', () => {
   const cs = { id: 'a', plan: true, from: 'bob', state: 'proposed', items: [{ n: 1, of: 3, kind: 'binding.set', line: "Bind apps/helper's llm to xbin:llm", admin: true, warnings: ['SPEND: x'] }] };
   const w = W.planWords(cs, []);
-  assert.equal(w.bar, 'xbin · request from bob');
+  assert.equal(w.bar, 'xbin: request from bob');
   assert.equal(w.heading, 'bob asks for 1 admin change');
   assert.equal(w.reject, 'Decline');
   assert.equal(W.lineState(cs.items[0]), 'ok');
@@ -164,11 +164,15 @@ test('a line that waits: approved, xbin\'s to apply — the review closes itself
   const row = C.needs({ changesets: [cs] }, now)[0];
   assert.deepEqual([row.kind, row.waits, row.action], ['changeset', true, 'Open']);
   assert.match(row.title, /^Waiting: Bind apps\/assistant's mcp to apps\/dice$/);
-  assert.match(row.note, /xbin applies it once apps\/dice provides mcp · lapses in /);
+  assert.equal(row.parts.length, 2);
+  assert.equal(row.parts[0], 'xbin applies it once apps/dice provides mcp');
+  assert.match(row.parts[1], /^lapses in /);
   // held: the tile declared something else than was approved
   cs.items[3].wait.held = 'apps/dice declares mcp for the role "writer": what you approved is the role reader';
   assert.match(C.resultOf(cs.items[3]).text, /^Not bound — apps\/dice declares mcp for the role "writer"/);
-  assert.match(C.needs({ changesets: [cs] }, now)[0].note, /^not bound — apps\/dice declares mcp for the role "writer": what you approved is the role reader · lapses in /, 'the person reads the whole mismatch in Needs you');
+  const held = C.needs({ changesets: [cs] }, now)[0].parts;
+  assert.equal(held[0], 'not bound — apps/dice declares mcp for the role "writer": what you approved is the role reader', 'the person reads the whole mismatch in Needs you');
+  assert.match(held[1], /^lapses in /);
   // ended
   Object.assign(cs.items[3], { result: 'lapsed', error: 'apps/dice did not provide mcp within 24 hours of the plan being applied: nothing was bound' });
   assert.deepEqual([C.resultOf(cs.items[3]).word, C.resultOf(cs.items[3]).text], ['lapsed — never applied', cs.items[3].error]);
@@ -207,9 +211,9 @@ test('what a waiting line waits for: a provide, or a slot its tile is still to d
   assert.equal(W.waitingWords({ items: [decided.items[1]] }), '1 line waits: xbin applies it by itself once the tile declares what you approved. Rejecting the plan from here cancels it.');
   const now = Date.parse('2026-12-05T11:00:00Z');
   const rows = R.needs({ changesets: [decided] }, now);
-  assert.deepEqual(rows.map((r) => [r.title, r.note]), [
-    ["Waiting: Bind apps/assistant's mcp to apps/dice", 'xbin applies it once apps/dice provides mcp · lapses in 23 h'],
-    ["Waiting: Bind apps/bot's crm to apps/crm", 'xbin applies it once apps/bot declares the slot crm · lapses in 23 h']]);
+  assert.deepEqual(rows.map((r) => [r.title, r.parts]), [
+    ["Waiting: Bind apps/assistant's mcp to apps/dice", ['xbin applies it once apps/dice provides mcp', 'lapses in 23 h']],
+    ["Waiting: Bind apps/bot's crm to apps/crm", ['xbin applies it once apps/bot declares the slot crm', 'lapses in 23 h']]]);
 });
 
 test('the person\'s pick of a binding\'s provider (D280): where it is offered, how a picked line is judged, what Apply sends, what is said', () => {
@@ -255,8 +259,9 @@ test('the person\'s pick of a binding\'s provider (D280): where it is offered, h
   assert.equal(W.PICK.change, 'Change…');
   assert.equal(W.PICK.use, 'Use the proposed one');
   // the log's row (What my agent did)
-  assert.equal(C.did({ class: 'changeset:binding.set', status: 200, picked: true, proposed: 'apps/dice' }).detail, 'binding — you changed it (your agent proposed apps/dice)');
-  assert.equal(C.did({ class: 'changeset:binding.set', status: 200 }).detail, 'binding');
+  assert.deepEqual(C.did({ class: 'changeset:binding.set', status: 200, picked: true, proposed: 'apps/dice' }).detail, ['binding', 'you changed it (your agent proposed apps/dice)']);
+  assert.deepEqual(C.did({ class: 'changeset:binding.set', status: 200 }).detail, ['binding']);
+  assert.deepEqual(C.did({ class: 'changeset:binding.set', status: 500 }).detail, ['binding', 'failed']);
 });
 
 test('the tiles an Apply created: its applied tile.create lines among those chosen (D281)', () => {
@@ -340,7 +345,7 @@ test('screens (D362): the three kinds are drawn and ticked like any line — a s
   assert.equal(C.stateText(cs.items[3], 'after'), 'mode: "tiled", name: "Start"');
   assert.deepEqual(['screen.new', 'screen.layout', 'screen.set'].map(C.kindTag), ['new screen', 'screen layout', 'screen']);
   const row = C.did({ ts: '2026-12-18T10:00:00Z', method: 'PUT', path: '/api/xbin/prefs/layout', class: 'changeset:screen.new', status: 200 });
-  assert.deepEqual([row.text, row.detail], ['Changed a screen as you', 'new screen']);
+  assert.deepEqual([row.text, row.detail], ['Changed a screen as you', ['new screen']]);
   assert.equal(C.did({ ts: '2026-12-18T10:00:00Z', class: 'changeset:grant.add', status: 200 }).text, 'Applied an admin change as you');
   // a page from before these kinds shows the line and can't tick it — and says why
   const old = { ...cs.items[1], kind: 'screen.move' };

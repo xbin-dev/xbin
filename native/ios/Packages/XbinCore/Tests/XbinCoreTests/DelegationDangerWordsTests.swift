@@ -42,7 +42,7 @@ import Testing
             #expect(DangerWords.heading(cs) == s(c, "heading"), "\(id): heading")
             #expect(DangerWords.need(cs) == s(c, "need"), "\(id): need")
             let pn = PlanWords.planNeed(cs)
-            #expect(pn.danger == s(c["planNeed"], "danger") && pn.title == s(c["planNeed"], "title") && pn.note == s(c["planNeed"], "note"), "\(id): planNeed \(pn)")
+            #expect(pn.danger == s(c["planNeed"], "danger") && pn.title == s(c["planNeed"], "title") && pn.parts == (c["planNeed"]?["parts"]?.arrayValue ?? []).compactMap(\.stringValue), "\(id): planNeed \(pn)")
             let ticks = PlanWords.planTicks(cs)
             #expect(ticks == ints(c["ticks"]), "\(id): ticks \(ticks)")
             let lines = c["lines"]?.arrayValue ?? []

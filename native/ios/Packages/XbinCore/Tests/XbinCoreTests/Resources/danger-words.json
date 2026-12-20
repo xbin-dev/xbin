@@ -62,7 +62,7 @@
    "planNeed": {
     "danger": "delete",
     "title": "Your agent wants to delete the tile apps/old",
-    "note": ""
+    "parts": []
    },
    "ticks": [
     2
@@ -284,7 +284,9 @@
    "planNeed": {
     "danger": "disable",
     "title": "Your agent wants to disable the tile apps/a (and 1 more tile)",
-    "note": "1 has a warning"
+    "parts": [
+     "1 has a warning"
+    ]
    },
    "ticks": [],
    "lines": [
@@ -494,7 +496,7 @@
    "planNeed": {
     "danger": "delete",
     "title": "Your agent wants to delete the tile apps/held (and 1 more tile)",
-    "note": ""
+    "parts": []
    },
    "ticks": [],
    "lines": [
@@ -701,7 +703,7 @@
    "planNeed": {
     "danger": "",
     "title": "A plan of 2 changes",
-    "note": ""
+    "parts": []
    },
    "ticks": [],
    "lines": [
@@ -874,7 +876,7 @@
    "planNeed": {
     "danger": "",
     "title": "bob asks for 1 admin change",
-    "note": ""
+    "parts": []
    },
    "ticks": [],
    "lines": [

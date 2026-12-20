@@ -663,8 +663,8 @@ export function batch({ requests = [], failed = [], changesets = [], sessions = 
     const danger = dangerOf(c); // a plan that disables or deletes a tile says what it asks, in the danger tone (D353)
     rows.push({ kind: 'changeset', id: c.id, title: danger.length ? DANGER.need(c) : w.title, chips: [], review: true, action: 'Review…', at: toMs(c.created),
       ...(danger.length ? { danger: danger[0].kind === 'tile.delete' ? 'delete' : 'disable' } : {}),
-      // (the shared words join a proposal's notes with "·": the batch, new, shows each as its own element)
-      parts: [...String(w.note || '').split(' · ').filter(Boolean), e > now ? `expires in ${left(e - now)}` : ''].filter(Boolean) }); // theme-ok: mirrored in the app, swept with it
+      // (a proposal's notes, each its own element, as the shared words give them)
+      parts: [...(w.parts || []), e > now ? `expires in ${left(e - now)}` : ''].filter(Boolean) });
   }
   for (const s of sessions) {
     if (s.needsSignin && s.origin === 'agent') { // signed out: only its person can sign it in (D267) — Sign in… opens its card in the tile's Agent tab

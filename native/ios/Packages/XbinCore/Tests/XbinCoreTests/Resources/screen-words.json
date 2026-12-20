@@ -1197,7 +1197,9 @@
    },
    "text": "Changed a screen as you",
    "strong": "",
-   "detail": "new screen",
+   "detail": [
+    "new screen"
+   ],
    "icon": "shield",
    "group": "change"
   },
@@ -1212,7 +1214,10 @@
    },
    "text": "Changed a screen as you",
    "strong": "",
-   "detail": "screen layout · failed",
+   "detail": [
+    "screen layout",
+    "failed"
+   ],
    "icon": "shield",
    "group": "change"
   },
@@ -1227,7 +1232,9 @@
    },
    "text": "Changed a screen as you",
    "strong": "",
-   "detail": "screen",
+   "detail": [
+    "screen"
+   ],
    "icon": "shield",
    "group": "change"
   },
@@ -1242,7 +1249,9 @@
    },
    "text": "Applied an admin change as you",
    "strong": "",
-   "detail": "grant",
+   "detail": [
+    "grant"
+   ],
    "icon": "shield",
    "group": "change"
   }

@@ -66,13 +66,13 @@
     "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
     "binary": false,
     "clipped": false,
-    "note": "31 bytes · shown in full"
+    "note": "31 bytes, shown in full"
    },
    "sendsAll": {
     "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
     "binary": false,
     "clipped": false,
-    "note": "31 bytes · shown in full"
+    "note": "31 bytes, shown in full"
    },
    "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
    "choices": [],
@@ -150,11 +150,18 @@
    },
    "session": null,
    "settled": "Waiting for your approval",
-   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "asked": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ],
    "card": {
     "head": "Waiting for your approval",
     "what": "End 2 of your sessions",
-    "line": "asked 10:11 · expires in 23 h 55 min",
+    "line": "",
+    "facts": [
+     "asked 10:11",
+     "expires in 23 h 55 min"
+    ],
     "glyph": "shield",
     "tone": "warn",
     "waits": true,
@@ -216,13 +223,13 @@
     "text": "{\"ids\":[\"ts_term1\"]}",
     "binary": false,
     "clipped": false,
-    "note": "20 bytes · shown in full"
+    "note": "20 bytes, shown in full"
    },
    "sendsAll": {
     "text": "{\"ids\":[\"ts_term1\"]}",
     "binary": false,
     "clipped": false,
-    "note": "20 bytes · shown in full"
+    "note": "20 bytes, shown in full"
    },
    "undo": "xbin can't undo this. Whether Note can is up to Note.",
    "choices": [],
@@ -300,11 +307,18 @@
    },
    "session": null,
    "settled": "Waiting for your approval",
-   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "asked": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ],
    "card": {
     "head": "Waiting for your approval",
     "what": "End your terminal in Note",
-    "line": "asked 10:11 · expires in 23 h 55 min",
+    "line": "",
+    "facts": [
+     "asked 10:11",
+     "expires in 23 h 55 min"
+    ],
     "glyph": "shield",
     "tone": "warn",
     "waits": true,
@@ -370,13 +384,13 @@
     "text": "{\"ids\":[\"ts_cc1\"]}",
     "binary": false,
     "clipped": false,
-    "note": "18 bytes · shown in full"
+    "note": "18 bytes, shown in full"
    },
    "sendsAll": {
     "text": "{\"ids\":[\"ts_cc1\"]}",
     "binary": false,
     "clipped": false,
-    "note": "18 bytes · shown in full"
+    "note": "18 bytes, shown in full"
    },
    "undo": "xbin can't undo this. Whether Orders can is up to Orders.",
    "choices": [],
@@ -454,11 +468,18 @@
    },
    "session": null,
    "settled": "Waiting for your approval",
-   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "asked": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ],
    "card": {
     "head": "Waiting for your approval",
     "what": "End your Claude Code session in Orders",
-    "line": "asked 10:11 · expires in 23 h 55 min",
+    "line": "",
+    "facts": [
+     "asked 10:11",
+     "expires in 23 h 55 min"
+    ],
     "glyph": "shield",
     "tone": "warn",
     "waits": true,
@@ -576,13 +597,13 @@
     "text": "{\"ids\":[\"ts_term2\",\"ts_cc1\",\"ts_cx2\",\"ts_oc3\",\"ts_x4\",\"ts_term5\"],\"evenIfWorking\":true}",
     "binary": false,
     "clipped": false,
-    "note": "87 bytes · shown in full"
+    "note": "87 bytes, shown in full"
    },
    "sendsAll": {
     "text": "{\"ids\":[\"ts_term2\",\"ts_cc1\",\"ts_cx2\",\"ts_oc3\",\"ts_x4\",\"ts_term5\"],\"evenIfWorking\":true}",
     "binary": false,
     "clipped": false,
-    "note": "87 bytes · shown in full"
+    "note": "87 bytes, shown in full"
    },
    "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
    "choices": [],
@@ -660,11 +681,18 @@
    },
    "session": null,
    "settled": "Waiting for your approval",
-   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "asked": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ],
    "card": {
     "head": "Waiting for your approval",
     "what": "End 6 of your sessions",
-    "line": "asked 10:11 · expires in 23 h 55 min",
+    "line": "",
+    "facts": [
+     "asked 10:11",
+     "expires in 23 h 55 min"
+    ],
     "glyph": "shield",
     "tone": "warn",
     "waits": true,
@@ -741,13 +769,13 @@
     "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
     "binary": false,
     "clipped": false,
-    "note": "31 bytes · shown in full"
+    "note": "31 bytes, shown in full"
    },
    "sendsAll": {
     "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
     "binary": false,
     "clipped": false,
-    "note": "31 bytes · shown in full"
+    "note": "31 bytes, shown in full"
    },
    "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
    "choices": [],
@@ -824,12 +852,16 @@
     "allow": "Allow every change"
    },
    "session": null,
-   "settled": "Allowed once by you · 10:14",
-   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "settled": "Allowed once by you at 10:14",
+   "asked": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ],
    "card": {
-    "head": "Allowed once by you · 10:14",
+    "head": "Allowed once by you at 10:14",
     "what": "End 2 of your sessions",
     "line": "running now…",
+    "facts": [],
     "glyph": "clock",
     "tone": "",
     "waits": false,
@@ -906,13 +938,13 @@
     "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
     "binary": false,
     "clipped": false,
-    "note": "31 bytes · shown in full"
+    "note": "31 bytes, shown in full"
    },
    "sendsAll": {
     "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
     "binary": false,
     "clipped": false,
-    "note": "31 bytes · shown in full"
+    "note": "31 bytes, shown in full"
    },
    "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
    "choices": [],
@@ -989,12 +1021,16 @@
     "allow": "Allow every change"
    },
    "session": null,
-   "settled": "Allowed by you, and used · 10:14",
-   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "settled": "Allowed by you, and used at 10:14",
+   "asked": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ],
    "card": {
-    "head": "Allowed by you, and used · 10:14",
+    "head": "Allowed by you, and used at 10:14",
     "what": "End 2 of your sessions",
     "line": "",
+    "facts": [],
     "glyph": "check",
     "tone": "ok",
     "waits": false,
@@ -1067,13 +1103,13 @@
     "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
     "binary": false,
     "clipped": false,
-    "note": "31 bytes · shown in full"
+    "note": "31 bytes, shown in full"
    },
    "sendsAll": {
     "text": "{\"ids\":[\"ts_term1\",\"ts_term2\"]}",
     "binary": false,
     "clipped": false,
-    "note": "31 bytes · shown in full"
+    "note": "31 bytes, shown in full"
    },
    "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
    "choices": [],
@@ -1150,12 +1186,16 @@
     "allow": "Allow every change"
    },
    "session": null,
-   "settled": "Denied by you · 10:15",
-   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "settled": "Denied by you at 10:15",
+   "asked": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ],
    "card": {
-    "head": "Denied by you · 10:15",
+    "head": "Denied by you at 10:15",
     "what": "End 2 of your sessions",
     "line": "",
+    "facts": [],
     "glyph": "xmark",
     "tone": "",
     "waits": false,
@@ -1201,13 +1241,13 @@
     "text": "{\"ids\":[\"ts_term1\"]}",
     "binary": false,
     "clipped": false,
-    "note": "20 bytes · shown in full"
+    "note": "20 bytes, shown in full"
    },
    "sendsAll": {
     "text": "{\"ids\":[\"ts_term1\"]}",
     "binary": false,
     "clipped": false,
-    "note": "20 bytes · shown in full"
+    "note": "20 bytes, shown in full"
    },
    "undo": "xbin can't undo this. Whether Note can is up to Note.",
    "choices": [],
@@ -1285,11 +1325,18 @@
    },
    "session": null,
    "settled": "Waiting for your approval",
-   "asked": "asked 10:11 · expires in 23 h 55 min",
+   "asked": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ],
    "card": {
     "head": "Waiting for your approval",
     "what": "End 0 of your sessions",
-    "line": "asked 10:11 · expires in 23 h 55 min",
+    "line": "",
+    "facts": [
+     "asked 10:11",
+     "expires in 23 h 55 min"
+    ],
     "glyph": "shield",
     "tone": "warn",
     "waits": true,
@@ -1302,31 +1349,46 @@
    "kind": "request",
    "id": "rq_end",
    "title": "End 2 of your sessions",
-   "note": "asked 10:11 · expires in 23 h 55 min"
+   "parts": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ]
   },
   {
    "kind": "request",
    "id": "rq_end_one",
    "title": "End your terminal in Note",
-   "note": "asked 10:11 · expires in 23 h 55 min"
+   "parts": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ]
   },
   {
    "kind": "request",
    "id": "rq_end_one_agent",
    "title": "End your Claude Code session in Orders",
-   "note": "asked 10:11 · expires in 23 h 55 min"
+   "parts": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ]
   },
   {
    "kind": "request",
    "id": "rq_end_mixed",
    "title": "End 6 of your sessions",
-   "note": "asked 10:11 · expires in 23 h 55 min"
+   "parts": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ]
   },
   {
    "kind": "request",
    "id": "rq_end_bare",
    "title": "End 0 of your sessions",
-   "note": "asked 10:11 · expires in 23 h 55 min"
+   "parts": [
+    "asked 10:11",
+    "expires in 23 h 55 min"
+   ]
   }
  ],
  "end": {

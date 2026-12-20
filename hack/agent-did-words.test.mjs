@@ -33,8 +33,8 @@ test('every decision class xbind writes has its own sentence in the person\'s lo
 });
 
 test('the decisions\' details: the tile, and what was given', () => {
-  assert.equal(W.did(row('approved', { under: 'once' })).detail, 'Invoices · once');
-  assert.equal(W.did(row('approval', { under: 'hour tile' })).detail, 'Invoices · for one hour, every change');
+  assert.deepEqual(W.did(row('approved', { under: 'once' })).detail, ['Invoices', 'once']);
+  assert.deepEqual(W.did(row('approval', { under: 'hour tile' })).detail, ['Invoices', 'for one hour, every change']);
   assert.equal(W.did(row('covered', { under: 'approval:ab12' })).text, 'Your standing approval allowed a request that was waiting'); // (delegation/sweep.go)
   assert.equal(W.did(row('denied', { note: true })).text, 'You denied a request, with a note for your agent');
   assert.equal(W.did(row('rejected', { tile: '', note: true })).text, 'You rejected proposed changes, with a note for your agent');

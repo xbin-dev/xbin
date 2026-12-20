@@ -150,12 +150,12 @@ export function planWords(cs, ticks) {
   const blockedBy = waits.flatMap((it) => (it.needs || []).filter((d) => (all[d - 1] || {}).result !== 'applied'));
   const undo = !!(cs && cs.undoOf);
   return {
-    bar: asked ? `xbin · request from ${cs.from}` : 'xbin · plan', // theme-ok: mirrored in the app, swept with it
+    bar: asked ? `xbin: request from ${cs.from}` : 'xbin: plan',
     heading: asked ? `${cs.from} asks for ${plural(total, 'admin change')}` : undo ? `Undo: ${plural(total, 'change')}` : `Your agent proposes ${plural(total, 'change')}`,
     intro: asked
       ? `${cs.from}'s workspace agent proposed ${total === 1 ? 'this' : 'these'}, and ${cs.from} asked the workspace's admins to apply ${total === 1 ? 'it' : 'them'}. Each line, its before and after and its warnings are written by xbin from the change itself, as you would apply it. Nothing has been applied.`
       : 'Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.',
-    footer: `${n} of ${total} ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.`, // theme-ok: mirrored in the app, swept with it
+    footer: `${n} of ${total} ticked, applied in order as you. If one fails, later ones are skipped and earlier ones stay.`,
     apply: n ? `Apply ${plural(n, 'change')}…` : 'Apply none',
     reject: asked ? 'Decline' : 'Reject all',
     ask: waits.length ? {
@@ -254,7 +254,7 @@ export function startRows(item) {
   return sessionRows({ kind: 'session', tile: s.tile, preview: { tile: s.tile, session: s } });
 }
 
-/** planNeed(cs): a plan (or a request from another person) as a row of Needs you — danger: 'delete' | 'disable' | '' (D353: the row says what is asked, in the danger tone). */
+/** planNeed(cs): a plan (or a request from another person) as a row of Needs you — {danger, title, parts}: its notes each their own fact; danger: 'delete' | 'disable' | '' (D353: the row says what is asked, in the danger tone). */
 export function planNeed(cs) {
   const all = items(cs);
   const w = all.filter((it) => it.warnings && it.warnings.length).length, a = all.filter((it) => it.admin && !it.needsAdmin).length, na = all.filter((it) => it.needsAdmin && !it.result).length;
@@ -262,7 +262,7 @@ export function planNeed(cs) {
   return {
     danger: danger.length ? (danger[0].kind === 'tile.delete' ? 'delete' : 'disable') : '',
     title: cs.from ? `${cs.from} asks for ${plural(all.length, 'admin change')}` : danger.length ? DANGER.need(cs) : `A plan of ${plural(all.length, 'change')}`,
-    note: [w ? `${w} ${w === 1 ? 'has' : 'have'} a warning` : '', !cs.from && a ? `${a} ${a === 1 ? 'is' : 'are'} an admin's` : '', na ? `${na} ${na === 1 ? 'needs' : 'need'} an admin` : ''].filter(Boolean).join(' · '), // theme-ok: mirrored in the app, swept with it
+    parts: [w ? `${w} ${w === 1 ? 'has' : 'have'} a warning` : '', !cs.from && a ? `${a} ${a === 1 ? 'is' : 'are'} an admin's` : '', na ? `${na} ${na === 1 ? 'needs' : 'need'} an admin` : ''].filter(Boolean),
   };
 }
 

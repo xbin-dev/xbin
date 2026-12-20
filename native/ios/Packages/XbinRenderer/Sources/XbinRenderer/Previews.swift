@@ -156,7 +156,7 @@ public struct XbinFixturePreview: View {
 // build them from plain models.
 #Preview("workspace agent components") {
     VStack(spacing: 0) {
-        ConnectionView(connection: ConnectionModel(connected: "14 tiles · 3 orgs", not: "6 not connected", model: "big"),
+        ConnectionView(connection: ConnectionModel(connected: "14 tiles in 3 orgs", not: "6 not connected", model: "big"),
                        onTap: {}, onModel: {})
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {

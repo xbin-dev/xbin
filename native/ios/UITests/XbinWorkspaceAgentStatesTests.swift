@@ -148,7 +148,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         let heading = e.element("changeset-heading")
         e.expect(heading, 30, "the batch's review")
         XCTAssertEqual(heading.label, "Your agent proposes 5 admin changes")
-        XCTAssertTrue(e.containing("xbin admin changes, asking").exists, "the bar says whose sheet it is")
+        XCTAssertTrue(e.containing("xbin: admin changes, asking").exists, "the bar says whose sheet it is")
         XCTAssertTrue(e.containing("The agent's title, not checked by xbin: Wire up the export").exists, "the agent's title, quoted as unchecked")
         XCTAssertTrue(e.containing("Nothing has been applied").exists)
 
@@ -370,7 +370,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
     @MainActor
     func test07DemoSpokenLabelsAndOrder() async throws {
         let e = try E2E(self)
-        // Home's row counts xbind's live tile agents in a demo state too ("idle · 1 tile agent · 5 need you"):
+        // Home's row counts xbind's live tile agents in a demo state too ("idle, 1 tile agent, 5 need you"):
         // none of an earlier test's is left for the words read here
         try await e.server.wsEndTileAgents()
         // the inbox rows other tests left are things of their own (the demo's requests have no rows): gone, Needs you counts the five
@@ -383,7 +383,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         // the entry: the bar's item and Home's row say what waits — the row with no badge of its own
         XCTAssertTrue(e.until(60) { e.wsButton.exists && e.wsButton.label == "Workspace agent, 5 need you" }, "the bar's item: \(e.wsButton.label)")
         XCTAssertEqual(e.wsHomeRow.label, "Workspace agent, 5 need you")
-        XCTAssertEqual(e.wsHomeRow.value as? String, "idle · 5 need you", "the row keeps its status in words")
+        XCTAssertEqual(e.wsHomeRow.value as? String, "idle, 5 need you", "the row keeps its status in words")
         XCTAssertFalse(e.wsHomeRow.staticTexts["5"].exists, "…and has no count badge of its own")
         // Needs you counts what the app's badge counts (D347/D348): the inbox and Needs you, each thing once — here the 5 requests
         try await e.server.inboxDismissLeftovers() // (a row an earlier test's turn sent after the first pass)
@@ -395,7 +395,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         e.expect(heading, 30, "the approval")
         XCTAssertEqual(heading.label, "Your agent wants to change something in Invoices")
         let bar = e.element("approval-bar")
-        XCTAssertEqual(bar.label, "xbin approval, asking \(e.server.userName)", "the bar, as it is read")
+        XCTAssertEqual(bar.label, "xbin: approval, asking \(e.server.userName)", "the bar, as it is read")
         let later = e.app.buttons.matching(identifier: "approval-later").firstMatch
         XCTAssertEqual(later.label, "Close — decide later", "Not now, as it is read (D266)")
         let deny = e.app.buttons.matching(identifier: "approval-deny").firstMatch
@@ -468,7 +468,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         e.app.buttons["Approvals"].tap()
         e.expect(e.app.buttons.matching(identifier: "approval-takeback:ap_1").firstMatch, 20, "the standing approvals")
         XCTAssertEqual(e.app.buttons.matching(identifier: "approval-takeback:ap_1").firstMatch.label, "Take back")
-        XCTAssertTrue(e.containing("Always · this action: POST apps/invoices/links/rebuild").exists)
+        XCTAssertTrue(e.containing("Always, for this action: POST apps/invoices/links/rebuild").exists)
         e.app.buttons["Done"].tap()
         e.wsChromeMenu("What my agent did")
         e.expect(e.containing("You allowed a request"), 20, "the log in sentences")

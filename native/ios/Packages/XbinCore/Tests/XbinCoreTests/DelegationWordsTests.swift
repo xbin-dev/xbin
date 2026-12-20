@@ -140,7 +140,7 @@ import Testing
             } else {
                 #expect(DelegationWords.settled(r, zone: utc) == c["settled"]?.stringValue, "\(id)")
             }
-            #expect(DelegationWords.asked(created: r.created, expires: r.expires, now: now, zone: utc) == c["asked"]?.stringValue, "\(id)")
+            #expect(DelegationWords.asked(created: r.created, expires: r.expires, now: now, zone: utc) == (c["asked"]?.arrayValue ?? []).compactMap(\.stringValue), "\(id)")
         }
     }
 
@@ -155,7 +155,7 @@ import Testing
                 && review.footer == s(c["review"], "footer") && review.apply == s(c["review"], "apply"), "\(cs.id)")
             #expect(DelegationWords.reviewWords(cs, ticked: 0).apply == "Apply none")
             let need = DelegationWords.needChangeTitle(cs)
-            #expect(need.title == s(c["need"], "title") && need.note == s(c["need"], "note"), "\(cs.id)")
+            #expect(need.title == s(c["need"], "title") && need.parts == (c["need"]?["parts"]?.arrayValue ?? []).compactMap(\.stringValue), "\(cs.id)")
             if cs.state == .unknown {
                 #expect(s(c, "ended") == v["small"]?["unknown"]?["page"]?.stringValue && !cs.isProposed, "\(cs.id)")
                 #expect(DelegationWords.endedWords(cs) == v["small"]?["unknown"]?["app"]?.stringValue, "\(cs.id)")
@@ -211,7 +211,7 @@ import Testing
             let d = DelegationWords.did(AuditRow(json: c["json"] ?? .null))
             #expect(d.text == s(c, "text"), "\(s(c["json"], "path"))")
             #expect(d.strong == s(c, "strong"), "\(s(c["json"], "path"))")
-            #expect(d.detail == s(c, "detail"), "\(s(c["json"], "path"))")
+            #expect(d.detail == (c["detail"]?.arrayValue ?? []).compactMap(\.stringValue), "\(s(c["json"], "path"))")
             #expect(d.icon == s(c, "icon") && d.group == s(c, "group"), "\(s(c["json"], "path"))")
         }
         #expect(DelegationWords.standingNote == v["small"]?["standingNote"]?.stringValue)
@@ -347,8 +347,11 @@ import Testing
         let rows = AgentNeed.rows(requests: reqs, changesets: sets, now: now, zone: utc)
         let want = small["needs"]?.arrayValue ?? []
         #expect(rows.count == want.count)
+        // (the app's row also says that a request replaces an earlier one, as the web's batch does: D265)
+        let replacing = Set(reqs.filter { $0.replaces != nil }.map(\.id))
         for (a, b) in zip(rows, want) {
-            #expect(a.kind.rawValue == s(b, "kind") && a.id == s(b, "id") && a.title == s(b, "title") && a.note == s(b, "note"))
+            let parts = (b["parts"]?.arrayValue ?? []).compactMap(\.stringValue) + (a.kind == .request && replacing.contains(a.id) ? ["replaces an earlier request"] : [])
+            #expect(a.kind.rawValue == s(b, "kind") && a.id == s(b, "id") && a.title == s(b, "title") && a.parts == parts, "\(a.id): \(a.parts)")
         }
     }
 
@@ -360,15 +363,17 @@ import Testing
         let r = try #require(DelegateRequest(json: c["json"]))
         let card = DelegationWords.requestCard(r, now: now, zone: utc), w = c["card"], id = r.id
         #expect(card.head == s(w, "head") && card.what == s(w, "what") && card.line == s(w, "line"), "\(id): \(card)")
-        if card.button == "Review…" { #expect(!card.facts.isEmpty && card.facts.joined(separator: " · ") == card.line, "\(id): \(card.facts)") }
+        #expect(card.facts == (w?["facts"]?.arrayValue ?? []).compactMap(\.stringValue), "\(id): \(card.facts)")
+        if card.button == "Review…" { #expect(!card.facts.isEmpty && card.line.isEmpty, "\(id): \(card.facts)") }
         #expect(card.glyph == s(w, "glyph") && card.tone == s(w, "tone") && card.waits == w?["waits"]?.boolValue && card.button == s(w, "button"), "\(id): \(card)")
     }
 
     @Test func cards() throws {
         func same(_ card: DelegationWords.RequestCard, _ w: JSONValue?, _ id: String) {
             #expect(card.head == s(w, "head") && card.what == s(w, "what") && card.line == s(w, "line"), "\(id): \(card)")
-            // the docked card's facts (D302): what waits says them apart; joined, they are the line
-            if card.button == "Review…" { #expect(!card.facts.isEmpty && card.facts.joined(separator: " · ") == card.line, "\(id): \(card.facts)") }
+            // the docked card's facts (D302): what waits says them apart, each its own element
+            #expect(card.facts == (w?["facts"]?.arrayValue ?? []).compactMap(\.stringValue), "\(id): \(card.facts)")
+            if card.button == "Review…" { #expect(!card.facts.isEmpty && card.line.isEmpty, "\(id): \(card.facts)") }
             #expect(card.glyph == s(w, "glyph") && card.tone == s(w, "tone") && card.waits == w?["waits"]?.boolValue && card.button == s(w, "button"), "\(id): \(card)")
         }
         let requests = try #require(v["requests"]?.arrayValue)
@@ -390,7 +395,7 @@ import Testing
         for c in homes {
             let dock = try #require(DelegationWords.Dock(rawValue: s(c, "dock")))
             #expect(DelegationWords.homeStatus(dock, tileAgents: Int(c["tileAgents"]?.intValue ?? 0), working: Int(c["working"]?.intValue ?? 0),
-                                               count: Int(c["count"]?.intValue ?? 0)) == s(c, "out"), "\(s(c, "dock"))")
+                                               count: Int(c["count"]?.intValue ?? 0)) == (c["out"]?.arrayValue ?? []).compactMap(\.stringValue), "\(s(c, "dock"))")
         }
     }
 }

@@ -59,6 +59,19 @@ struct GrantSheetSizing: ViewModifier {
 }
 
 /// The bar that says whose sheet this is: xbin's, asking this person.
+/// Where a tile is: its path and its org, each its own element in the code
+/// font, the agent's text with its hidden characters shown.
+struct AgentTilePlace: View {
+    let path: String
+    let org: String
+
+    var body: some View {
+        let parts = [path, org].filter { !$0.isEmpty }
+        FactsRow(texts: parts.map { Text(AgentReveal.attributed($0, font: XbinFont.code)) }, spoken: parts.map { DelegationWords.revealed($0) })
+            .foregroundStyle(XbinColor.muted)
+    }
+}
+
 struct AgentTrustedBar: View {
     let title: String
     let asking: String
@@ -76,7 +89,7 @@ struct AgentTrustedBar: View {
                 Image(systemName: "shield.lefthalf.filled").accessibilityHidden(true)
                 Text(verbatim: "\(title) — asking \(asking)").font(.caption.weight(.bold)).lineLimit(big ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(Text(verbatim: "xbin \(title.split(separator: "·").last.map { $0.trimmingCharacters(in: .whitespaces).lowercased() } ?? "approval"), asking \(asking)"))
+                    .accessibilityLabel(Text(verbatim: "\(title.lowercased()), asking \(asking)"))
                     .accessibilityIdentifier("approval-bar")
             }
             if !big { Spacer(minLength: 4) }
@@ -510,7 +523,7 @@ struct AgentApprovalSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AgentTrustedBar(title: "XBIN · APPROVAL", asking: workspace.userLabel, position: position) { scene.agentReview = nil }
+            AgentTrustedBar(title: "XBIN: APPROVAL", asking: workspace.userLabel, position: position) { scene.agentReview = nil }
             if let r = request {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) { content(r) }
@@ -628,13 +641,15 @@ struct AgentApprovalSheet: View {
             Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
                 .font(.callout).foregroundStyle(XbinColor.danger)
         }
-        Text(verbatim: footer(r)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
+        FactsRow(footer(r)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
     }
 
-    private func footer(_ r: DelegateRequest) -> String {
+    /// When it was asked and when it expires, and whether such a request is
+    /// asked every time: each fact its own element (the web sheet's foot).
+    private func footer(_ r: DelegateRequest) -> [String] {
         let asked = DelegationWords.asked(created: r.created, expires: r.isPending ? r.expires : nil)
         if r.kind == .call || r.kind == .mcp { return asked }
-        return [asked, r.kind == .web || r.kind == .message || r.kind == .end ? "asked every time" : "asked every time · change in Preferences"].filter { !$0.isEmpty }.joined(separator: " · ")
+        return asked + ["asked every time"] + (r.kind == .web || r.kind == .message || r.kind == .end ? [] : ["change in Preferences"])
     }
 
     // MARK: A tile call, a tile's creation
@@ -646,7 +661,7 @@ struct AgentApprovalSheet: View {
             if r.kind == .call {
                 ApprovalRow(label: "Tile") {
                     Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
-                    Text(AgentReveal.attributed([t.path, t.org].filter { !$0.isEmpty }.joined(separator: " · "), font: XbinFont.code)).foregroundStyle(XbinColor.muted)
+                    AgentTilePlace(path: t.path, org: t.org)
                     let level = DelegationWords.levelWords(r.preview["level"]?.stringValue ?? "")
                     if !level.isEmpty { Text(verbatim: level).font(.caption).foregroundStyle(XbinColor.muted) }
                 }
@@ -764,7 +779,7 @@ struct AgentApprovalSheet: View {
             }
             ApprovalRow(label: "Tile") {
                 Text(AgentReveal.attributed(t.name, font: .body.weight(.semibold)))
-                Text(AgentReveal.attributed([t.path, t.org].filter { !$0.isEmpty }.joined(separator: " · "), font: XbinFont.code)).foregroundStyle(XbinColor.muted)
+                AgentTilePlace(path: t.path, org: t.org)
             }
             if v.pickers.isEmpty, !v.continuing {
                 ApprovalRow(label: "Coding agent") { Text(verbatim: s.agent).font(.callout) }
@@ -1198,7 +1213,7 @@ struct AgentWiderSheet: View {
     var body: some View {
         let w = DelegationWords.widerWords(request)
         VStack(spacing: 0) {
-            AgentTrustedBar(title: "XBIN · APPROVAL", asking: workspace.userLabel)
+            AgentTrustedBar(title: "XBIN: APPROVAL", asking: workspace.userLabel)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(spacing: 8) {

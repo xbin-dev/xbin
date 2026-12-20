@@ -2552,7 +2552,7 @@
    "props": {
     "connected": {
      "type": "string",
-     "doc": "what is connected (\"14 tiles · 3 orgs\")"
+     "doc": "what is connected (\"14 tiles in 3 orgs\")"
     },
     "not": {
      "type": "string",

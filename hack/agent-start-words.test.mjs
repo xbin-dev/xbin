@@ -392,7 +392,7 @@ test('the sheet\'s heading, a message\'s title and the failed state, from one ta
   const failed = { ...start(), state: 'failed', failure: { why: 'the tile\'s sandbox didn\'t start', retry: true }, chosen: { provider: 'codex', model: '', mode: 'agent' } };
   assert.equal(S.sheetHeading(failed, S.startView(failed, S.pickOf(failed))).before, 'Try again to start a tile agent in ');
   assert.equal(W.settled(failed), 'Approved, but the tile agent didn’t start: the tile\'s sandbox didn\'t start', 'never "a state this page doesn\'t know"');
-  assert.deepEqual(W.requestCard(failed), { head: 'Approved, but the tile agent didn’t start', what: 'Start a tile agent in Eui', line: 'the tile\'s sandbox didn\'t start', glyph: 'error', tone: 'warn', waits: true, button: 'Try again' });
+  assert.deepEqual(W.requestCard(failed), { head: 'Approved, but the tile agent didn’t start', what: 'Start a tile agent in Eui', line: 'the tile\'s sandbox didn\'t start', facts: [], glyph: 'error', tone: 'warn', waits: true, button: 'Try again' });
   assert.deepEqual([W.requestCard({ ...failed, failure: { why: 'refused', retry: false } }).waits, W.knownState(failed)], [false, true]);
   noDot([S.SHEET, S.sheetHeading(msg)], 'the sheet\'s words');
 });

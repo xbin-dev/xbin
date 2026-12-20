@@ -135,13 +135,13 @@ public enum DelegationWords {
         return "\(h / 24) days"
     }
 
-    /// "asked 10:14 · expires in 23 h 58 min" (what of it is known).
-    public static func asked(created: Date?, expires: Date?, now: Date = Date(), zone: TimeZone = .current) -> String {
-        askedParts(created: created, expires: expires, now: now, zone: zone).joined(separator: " · ")
+    /// What of it is known, each fact its own: "asked 10:14", "expires in
+    /// 23 h 58 min" (the web's asked; drawn as separate elements).
+    public static func asked(created: Date?, expires: Date?, now: Date = Date(), zone: TimeZone = .current) -> [String] {
+        askedParts(created: created, expires: expires, now: now, zone: zone)
     }
 
-    /// The same facts, each its own: "asked 09:12", "expires in 23 h 59 min"
-    /// (new UI draws them as separate elements, never joined with "·").
+    /// The same facts: "asked 09:12", "expires in 23 h 59 min".
     public static func askedParts(created: Date?, expires: Date?, now: Date = Date(), zone: TimeZone = .current) -> [String] {
         var parts: [String] = []
         if let created { parts.append("asked \(clock(created, zone: zone))") }
@@ -266,7 +266,7 @@ public enum DelegationWords {
         if r.bodySize == 0, r.body.isEmpty { return ("", "nothing: the call has no body", false, false) }
         // (xbind's bodyShown is a boolean: `body` is the whole body, as text)
         let c = clipText(r.body, all: all)
-        return (c.text, "\(bytes(r.bodySize)) · \(c.clipped ? clipNote(c) : "shown in full")", false, c.clipped)
+        return (c.text, "\(bytes(r.bodySize)), \(c.clipped ? clipNote(c) : "shown in full")", false, c.clipped)
     }
 
     // MARK: The agent's text, as a sheet shows it
@@ -549,7 +549,7 @@ public enum DelegationWords {
         let asks = s["asks"]?.boolValue == true
         let who = nonEmpty(s["providerName"]?.stringValue) ?? nonEmpty(s["provider"]?.stringValue) ?? "A coding agent"
         let modelName = s["model"]?.stringValue ?? ""
-        let model = modelName.isEmpty ? "" : " · model \(modelName)"
+        let model = modelName.isEmpty ? "" : " (model \(modelName))"
         let credentials = s["credentials"]?.stringValue ?? ""
         let signIn = s["signIn"]?.stringValue ?? ""
         let offered = !(s["signInId"]?.stringValue ?? "").isEmpty
@@ -665,7 +665,7 @@ public enum DelegationWords {
 
     /// A decided request in a few words.
     public static func settled(_ r: DelegateRequest, zone: TimeZone = .current) -> String {
-        let at = r.decided.map { " · \(clock($0, zone: zone))" } ?? ""
+        let at = r.decided.map { " at \(clock($0, zone: zone))" } ?? ""
         switch r.state {
         case .approved where r.under.hasPrefix("approval:"):
             // swept by a standing approval while it waited (D372), the words the web and the docs say
@@ -742,6 +742,7 @@ public enum DelegationWords {
     public struct RequestCard: Sendable, Equatable {
         public var head: String
         public var what: String
+        /// The quiet line as one sentence ("" where it is ``facts``).
         public var line: String
         /// An icon of the vocabulary: shield, clock, check, xmark.
         public var glyph: String
@@ -751,8 +752,8 @@ public enum DelegationWords {
         /// "Review…" while it waits, "" after.
         public var button: String
         /// While it waits: the quiet line's facts, each its own ("asked
-        /// 09:12", "expires in …") — `line` is them joined; new UI (the
-        /// approval docked at the composer, D302) draws them apart.
+        /// 09:12", "expires in …"), drawn as separate elements (`line` is
+        /// then "").
         public var facts: [String] = []
     }
 
@@ -761,7 +762,7 @@ public enum DelegationWords {
         switch r.kind == .unknown ? .unknown : r.state { // a kind this app doesn't know is never one to decide
         case .pending:
             let facts = askedParts(created: r.created, expires: r.expires, now: now, zone: zone)
-            return RequestCard(head: "Waiting for your approval", what: what, line: facts.joined(separator: " · "),
+            return RequestCard(head: "Waiting for your approval", what: what, line: "",
                                glyph: "shield", tone: "warn", waits: true, button: "Review…", facts: facts)
         case .approved:
             return RequestCard(head: settled(r, zone: zone), what: what, line: "running now…", glyph: "clock", tone: "", waits: false, button: "")
@@ -787,8 +788,8 @@ public enum DelegationWords {
         switch c.state {
         case .proposed:
             let exp = c.expires.map { $0 > now ? "expires in \(left($0.timeIntervalSince(now)))" : "expired" } ?? ""
-            let facts = [w.note, exp].filter { !$0.isEmpty }
-            return RequestCard(head: w.title, what: "", line: facts.joined(separator: " · "),
+            let facts = (w.parts + [exp]).filter { !$0.isEmpty }
+            return RequestCard(head: w.title, what: "", line: "",
                                glyph: "shield", tone: "warn", waits: true, button: "Review…", facts: facts)
         case .applying: return RequestCard(head: w.title, what: "", line: "applying now…", glyph: "clock", tone: "", waits: false, button: "")
         case .applied, .partial:
@@ -817,8 +818,8 @@ public enum DelegationWords {
         let name = a.serverName.isEmpty ? lastOf(a.tile) : a.serverName, outside = a.serverName.isEmpty ? "" : " — outside this workspace (\(a.serverHost))"
         return StandingRow(
             tile: name.isEmpty ? a.tile : name,
-            text: a.scope == "tile" ? "Always · every change" : a.scope == "tool" ? "Always · this tool: \(a.path)\(outside)"
-                : "Always · this action: \(a.method) \(a.path)".trimmingCharacters(in: .whitespaces),
+            text: a.scope == "tile" ? "Always, for every change" : a.scope == "tool" ? "Always, for this tool: \(a.path)\(outside)"
+                : "Always, for this action: \(a.method) \(a.path)".trimmingCharacters(in: .whitespaces),
             wider: a.scope == "tile",
             until: a.until.map { $0 > now ? "ends in \(left($0.timeIntervalSince(now)))" : "ended" } ?? "until you take it back")
     }
@@ -827,7 +828,7 @@ public enum DelegationWords {
 
     // MARK: Change sets
 
-    /// "grant" · "binding" · "org share" · "limit".
+    /// "grant", "binding", "org share", "limit".
     public static func kindTag(_ kind: String) -> String {
         switch kind {
         case "grant.add", "grant.revoke": return "grant"
@@ -881,11 +882,13 @@ public enum DelegationWords {
         let total = c.items.count
         return ("Your agent proposes \(plural(total, "admin change"))",
                 "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
-                "\(ticked) of \(total) ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+                "\(ticked) of \(total) ticked, applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
                 ticked > 0 ? "Apply \(plural(ticked, "change"))…" : "Apply none")
     }
 
-    public static func needChangeTitle(_ c: AdminChangeSet) -> (title: String, note: String) {
+    /// A proposal as a row of Needs you: its title, and what is special about
+    /// it, each its own fact (`parts`).
+    public static func needChangeTitle(_ c: AdminChangeSet) -> (title: String, parts: [String]) {
         let w = c.items.filter { !$0.warnings.isEmpty }.count
         let b = c.items.filter { !$0.blocked.isEmpty }.count
         let na = c.items.filter { $0.needsAdmin && $0.result.isEmpty }.count
@@ -894,7 +897,7 @@ public enum DelegationWords {
         // a plan, or another person's request to an admin, says which it is
         let title = !c.from.isEmpty ? "\(c.from) asks for \(plural(c.items.count, "admin change"))"
             : c.plan ? "A plan of \(plural(c.items.count, "change"))" : "\(plural(c.items.count, "admin change")) proposed"
-        return (title, note.joined(separator: " · "))
+        return (title, note)
     }
 
     /// An item's result: a word, an icon, a tone, and a sentence where one
@@ -1011,7 +1014,8 @@ public enum DelegationWords {
         public var text: String
         /// The tile's name inside the sentence, said after `text`.
         public var strong: String
-        public var detail: String
+        /// The facts under the sentence, each its own element ([] none).
+        public var detail: [String]
         public var icon: String
         /// change | refused | read.
         public var group: String
@@ -1082,37 +1086,37 @@ public enum DelegationWords {
             // (with words for the agent, the log says so and never what they were: D269; a class this app doesn't know is
             // said as a decision, never as an Allow, and named)
             return Did(text: (verb.isEmpty ? "You made a decision" : verb) + (row.note ? ", with a note for your agent" : ""), strong: "",
-                       detail: [t, verb.isEmpty ? d : "", grantWords(row.under)].filter { !$0.isEmpty }.joined(separator: " · "),
+                       detail: [t, verb.isEmpty ? d : "", grantWords(row.under)].filter { !$0.isEmpty },
                        icon: "person", group: "change", at: row.ts)
         }
         if let d = netDid(row) { return d }
         if row.cls.hasPrefix("changeset:") {
             // (a screen line: D362)
             return Did(text: row.cls.hasPrefix("changeset:screen.") ? "Changed a screen as you" : "Applied an admin change as you", strong: "",
-                       detail: kindTag(String(row.cls.dropFirst(10))) + (row.status >= 400 ? " · failed" : ""),
+                       detail: [kindTag(String(row.cls.dropFirst(10))), row.status >= 400 ? "failed" : ""].filter { !$0.isEmpty },
                        icon: "shield", group: "change", at: row.ts)
         }
         if !row.refused.isEmpty {
-            return Did(text: "Was refused: ", strong: t.isEmpty ? call : t, detail: row.refused, icon: "lock", group: "refused", at: row.ts)
+            return Did(text: "Was refused: ", strong: t.isEmpty ? call : t, detail: [row.refused], icon: "lock", group: "refused", at: row.ts)
         }
         let under = underWords(row)
         if row.cls == "session" || row.path.hasSuffix("/term/sessions") {
-            return Did(text: "Started a tile agent in ", strong: t, detail: under, icon: "agent", group: "change", at: row.ts)
+            return Did(text: "Started a tile agent in ", strong: t, detail: [under].filter { !$0.isEmpty }, icon: "agent", group: "change", at: row.ts)
         }
         // xbind's own preset words to a tile agent it started (D334): named by the preset, never the words
         if AgentNudgeWords.isNudge(row.path), !row.dryRun {
-            return Did(text: AgentNudgeWords.did(row.preset), strong: t, detail: AgentNudgeWords.didDetail, icon: "agent", group: "change", at: row.ts)
+            return Did(text: AgentNudgeWords.did(row.preset), strong: t, detail: [AgentNudgeWords.didDetail], icon: "agent", group: "change", at: row.ts)
         }
         let own = asking(row)
         if !own.isEmpty {
-            return Did(text: own, strong: "", detail: "", icon: own.contains("session") ? "agent" : "shield", group: "read", at: row.ts)
+            return Did(text: own, strong: "", detail: [], icon: own.contains("session") ? "agent" : "shield", group: "read", at: row.ts)
         }
         if !row.method.isEmpty, row.method != "GET", !row.dryRun {
-            return Did(text: "Changed ", strong: t.isEmpty ? call : t, detail: [call, under].filter { !$0.isEmpty }.joined(separator: " · "),
+            return Did(text: "Changed ", strong: t.isEmpty ? call : t, detail: [call, under].filter { !$0.isEmpty },
                        icon: "pencil", group: "change", at: row.ts)
         }
         return Did(text: row.dryRun ? "Checked what a change would do in " : "Read ", strong: t.isEmpty ? call : t,
-                   detail: call + (row.n > 0 ? " · \(row.n) more before this weren't listed" : ""), icon: "eye", group: "read", at: row.ts)
+                   detail: [call, row.n > 0 ? "\(row.n) more before this weren't listed" : ""].filter { !$0.isEmpty }, icon: "eye", group: "read", at: row.ts)
     }
 
     public static let didFilters: [(id: String, label: String)] = [("change", "Changes"), ("refused", "Refused"), ("all", "Everything")]
@@ -1161,21 +1165,21 @@ public enum DelegationWords {
         }
     }
 
-    /// Home's row under the agent's name: "working · 2 tile agents · 2 need
-    /// you", "idle", "paused".
-    public static func homeStatus(_ dock: Dock, tileAgents: Int, working: Int, count: Int) -> String {
+    /// Home's row under the agent's name, its facts each their own:
+    /// "working", "2 tile agents", "2 need you"; "idle"; "paused".
+    public static func homeStatus(_ dock: Dock, tileAgents: Int, working: Int, count: Int) -> [String] {
         switch dock {
-        case .paused: return "paused"
-        case .setup: return "not set up yet"
-        case .off: return "turned off for this workspace"
-        case .unavailable, .held, .soon: return "not available right now"
-        case .offline: return "can't reach xbin"
-        case .hidden: return ""
+        case .paused: return ["paused"]
+        case .setup: return ["not set up yet"]
+        case .off: return ["turned off for this workspace"]
+        case .unavailable, .held, .soon: return ["not available right now"]
+        case .offline: return ["can't reach xbin"]
+        case .hidden: return []
         case .page:
             var parts = [working > 0 ? "working" : "idle"]
             if tileAgents > 0 { parts.append(plural(tileAgents, "tile agent")) }
             if count > 0 { parts.append("\(count) need\(count == 1 ? "s" : "") you") }
-            return parts.joined(separator: " · ")
+            return parts
         }
     }
 
@@ -1338,9 +1342,6 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
     public var kind: Kind
     public var id: String
     public var title: String
-    /// The facts joined in one line (the web tray's `note`) — what an older
-    /// row drew; the rows now draw ``parts``, each an element of its own.
-    public var note: String
     public var at: Date?
     /// A follow-up the app's row allows (D253; ``StartWords/appInPlace(_:)``):
     /// its text whole on the row, Send beside Deny and Review…. nil: the
@@ -1367,12 +1368,11 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
     /// "disable" — the row says what is asked, in the danger tone; "" none.
     public var danger: String = ""
 
-    public init(kind: Kind, id: String, title: String, note: String, at: Date?, inline: InPlace? = nil, chips: [String] = [], parts: [String] = [], signInId: String = "",
+    public init(kind: Kind, id: String, title: String, at: Date?, inline: InPlace? = nil, chips: [String] = [], parts: [String] = [], signInId: String = "",
                 allow: RowAllow? = nil, deny: String = "", conversation: String = "") {
         self.kind = kind
         self.id = id
         self.title = title
-        self.note = note
         self.at = at
         self.inline = inline
         self.chips = chips
@@ -1395,22 +1395,22 @@ public struct AgentNeed: Sendable, Equatable, Identifiable {
             let inline = StartWords.appInPlace(r, takes: takes)
             let allow = inline == nil ? RowWords.appRowAllow(r, takes: takes) : nil
             rows.append(AgentNeed(kind: .request, id: r.id, title: inline?.title ?? DelegationWords.needTitle(r),
-                                  note: DelegationWords.asked(created: r.created, expires: r.expires, now: now, zone: zone), at: r.created,
+                                  at: r.created,
                                   inline: inline, chips: inline?.chips ?? allow?.chips ?? StartWords.startChips(r),
                                   parts: StartWords.askedParts(created: r.created, expires: r.expires, replaces: r.replaces != nil, now: now, zone: zone),
                                   signInId: inline == nil ? "" : StartWords.signInIdOf(r), allow: allow,
                                   deny: RowWords.rowDeny(kind: "request", review: true, request: r), conversation: r.conversation))
         }
         for b in StartWords.batch(requests: [], failed: failed, now: now, zone: zone) {
-            rows.append(AgentNeed(kind: .retry, id: b.id, title: b.title, note: "", at: b.at, parts: b.parts))
+            rows.append(AgentNeed(kind: .retry, id: b.id, title: b.title, at: b.at, parts: b.parts))
         }
         for c in changesets where c.isProposed {
             let w = DelegationWords.needChangeTitle(c)
             let exp = c.expires.flatMap { $0 > now ? "expires in \(DelegationWords.left($0.timeIntervalSince(now)))" : nil } ?? ""
             let danger = DangerWords.act(c) // a plan that disables or deletes a tile says what it asks (D353)
-            // (the shared words join a proposal's notes with "·": the row shows each as its own element, as the web's batch does)
-            var row = AgentNeed(kind: .changeset, id: c.id, title: danger.isEmpty ? w.title : DangerWords.need(c), note: [w.note, exp].filter { !$0.isEmpty }.joined(separator: " · "),
-                                at: c.created, parts: (w.note.components(separatedBy: " · ") + [exp]).filter { !$0.isEmpty },
+            // (a proposal's notes, each its own element, as the web's batch shows them)
+            var row = AgentNeed(kind: .changeset, id: c.id, title: danger.isEmpty ? w.title : DangerWords.need(c),
+                                at: c.created, parts: (w.parts + [exp]).filter { !$0.isEmpty },
                                 deny: RowWords.rowDeny(kind: "changeset", review: true))
             row.danger = danger
             rows.append(row)

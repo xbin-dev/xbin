@@ -122,7 +122,7 @@ struct AgentActivityView: View {
                                 Image(systemName: XbinIcons.symbol(r.icon) ?? "square").foregroundStyle(XbinColor.muted).frame(width: 20)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("\(Text(verbatim: r.text))\(Text(verbatim: r.strong).bold())")
-                                    if !r.detail.isEmpty { Text(verbatim: r.detail).font(XbinFont.code).foregroundStyle(XbinColor.muted) }
+                                    if !r.detail.isEmpty { FactsRow(r.detail).font(XbinFont.code).foregroundStyle(XbinColor.muted) }
                                 }
                                 Spacer(minLength: 4)
                                 if let at = r.at { Text(verbatim: DelegationWords.clock(at)).font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted) }

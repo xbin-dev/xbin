@@ -175,7 +175,8 @@ final class WorkspaceAgentModel {
 
     var chip: DelegationWords.Chip { DelegationWords.chip(dock, count: count) }
 
-    var homeStatus: String {
+    /// Home's row under the agent's name, its facts each their own.
+    var homeStatus: [String] {
         DelegationWords.homeStatus(dock, tileAgents: tileAgents.count, working: tileAgents.filter(\.isAgentBusy).count, count: count)
     }
 

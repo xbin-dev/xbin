@@ -146,7 +146,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.expect(allow, 10, "its Allow button")
         XCTAssertFalse(allow.isEnabled, "Allow is not armed when the sheet appears (\(Date().timeIntervalSince(appeared)) s in)")
         XCTAssertTrue(heading.label.contains("change something in Note"), "the heading: \(heading.label)")
-        XCTAssertTrue(e.containing("xbin approval, asking").exists, "the bar says whose sheet it is")
+        XCTAssertTrue(e.containing("xbin: approval, asking").exists, "the bar says whose sheet it is")
         XCTAssertTrue(e.containing("PUT /api/apps/note/note").exists, "the exact call")
         XCTAssertTrue(e.containing("\"allowed once\"").exists, "what is sent")
         XCTAssertTrue(e.containing("xbin can't undo this").exists, "what xbin says about undoing it")
@@ -288,7 +288,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.wsChromeMenu("Approvals")
         let takeBack = e.app.buttons.matching(identifier: "approval-takeback:\(approval)").firstMatch
         e.expect(takeBack, 30, "the standing approval with Take back")
-        XCTAssertTrue(e.containing("Always · every change").exists, "what it allows")
+        XCTAssertTrue(e.containing("Always, for every change").exists, "what it allows")
         XCTAssertTrue(e.containing("WIDER").exists, "…marked wider")
         e.shot("wsagent-10-approvals")
         takeBack.tap()
@@ -760,7 +760,7 @@ extension E2EServer {
     /// Ends every live session the workspace agent started. A test that
     /// starts a tile agent registers this as its teardown, so the session is
     /// gone whether the test passed or not; one that reads words counting
-    /// them (Home's row: "idle · 1 tile agent") calls it before it launches —
+    /// them (Home's row: "idle, 1 tile agent") calls it before it launches —
     /// the row counts xbind's live sessions in a demo state too.
     func wsEndTileAgents() async throws {
         let live = (try await wsJSON("GET", "/api/xbin/term/sessions") as? [[String: Any]]) ?? []

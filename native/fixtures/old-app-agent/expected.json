@@ -1,5 +1,5 @@
 {"v":1,"root":{"k":"r","t":"screen","p":{"title":"Workspace agent","subtitle":"an app from before D233","style":"scroll"},"c":[
-  {"k":"r.0","t":"connection","p":{"connected":"14 tiles · 3 orgs","model":"big"},"e":["tap"]},
+  {"k":"r.0","t":"connection","p":{"connected":"14 tiles in 3 orgs","model":"big"},"e":["tap"]},
   {"k":"r.1","t":"transcript","p":{"follow":true,"empty":{"title":"Ask for an outcome","text":"The workspace agent plans the work and asks you before anything changes."}},"e":["suggestion"],"c":[
     {"k":"r.1.0","t":"plan","p":{"title":"Plan","numbered":true,"entries":[{"text":"Look at Orders’ export","status":"completed"},{"text":"Rebuild the customer links in Invoices","status":"pending"}],"tags":[{"text":"done","icon":"check","tone":"ok"},{"text":"asks you","icon":"shield","tone":"warn"}],"note":"Each step that changes something asks when it is reached.","meta":"you said go ahead · 10:02"}},
     {"k":"r.1.1","t":"card","p":{"title":"Ledger is blocked by a rule","note":"This is a rule set by an admin."},"c":[

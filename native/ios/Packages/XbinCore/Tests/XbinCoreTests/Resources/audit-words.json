@@ -14,7 +14,10 @@
    },
    "text": "Changed ",
    "strong": "Invoices",
-   "detail": "POST /api/apps/invoices/links/rebuild · you allowed it once",
+   "detail": [
+    "POST /api/apps/invoices/links/rebuild",
+    "you allowed it once"
+   ],
    "icon": "pencil",
    "group": "change"
   },
@@ -30,7 +33,10 @@
    },
    "text": "You allowed a request",
    "strong": "",
-   "detail": "Invoices · once",
+   "detail": [
+    "Invoices",
+    "once"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -46,7 +52,10 @@
    },
    "text": "You allowed a request",
    "strong": "",
-   "detail": "Orders · for one hour, every change",
+   "detail": [
+    "Orders",
+    "for one hour, every change"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -61,7 +70,9 @@
    },
    "text": "You denied a request",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -76,7 +87,9 @@
    },
    "text": "You took an approval back",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -92,7 +105,9 @@
    },
    "text": "You denied a request, with a note for your agent",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -108,7 +123,7 @@
    },
    "text": "You rejected proposed changes",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "person",
    "group": "change"
   },
@@ -125,7 +140,7 @@
    },
    "text": "You rejected proposed changes, with a note for your agent",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "person",
    "group": "change"
   },
@@ -140,7 +155,9 @@
    },
    "text": "You allowed a request",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -155,7 +172,9 @@
    },
    "text": "You denied a request",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -170,7 +189,9 @@
    },
    "text": "You gave your agent a standing approval",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -185,7 +206,9 @@
    },
    "text": "You tried a start again",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -200,7 +223,9 @@
    },
    "text": "You asked an admin to apply lines of your plan",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -215,7 +240,9 @@
    },
    "text": "You took back what you asked of the admins",
    "strong": "",
-   "detail": "Orders",
+   "detail": [
+    "Orders"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -230,7 +257,10 @@
    },
    "text": "You made a decision",
    "strong": "",
-   "detail": "Orders · somethingNew",
+   "detail": [
+    "Orders",
+    "somethingNew"
+   ],
    "icon": "person",
    "group": "change"
   },
@@ -246,7 +276,7 @@
    },
    "text": "You declined admin changes bob asked for, with a note for your agent",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "person",
    "group": "change"
   },
@@ -263,7 +293,9 @@
    },
    "text": "Started a tile agent in ",
    "strong": "Orders",
-   "detail": "without asking: your preference",
+   "detail": [
+    "without asking: your preference"
+   ],
    "icon": "agent",
    "group": "change"
   },
@@ -279,7 +311,9 @@
    },
    "text": "Was refused: ",
    "strong": "Ledger",
-   "detail": "Finance allows private models only",
+   "detail": [
+    "Finance allows private models only"
+   ],
    "icon": "lock",
    "group": "refused"
   },
@@ -294,7 +328,9 @@
    },
    "text": "Applied an admin change as you",
    "strong": "",
-   "detail": "grant",
+   "detail": [
+    "grant"
+   ],
    "icon": "shield",
    "group": "change"
   },
@@ -309,7 +345,10 @@
    },
    "text": "Applied an admin change as you",
    "strong": "",
-   "detail": "binding · failed",
+   "detail": [
+    "binding",
+    "failed"
+   ],
    "icon": "shield",
    "group": "change"
   },
@@ -326,7 +365,10 @@
    },
    "text": "Changed ",
    "strong": "Orders",
-   "detail": "PUT /api/apps/orders/rows/3 · under a standing approval of yours",
+   "detail": [
+    "PUT /api/apps/orders/rows/3",
+    "under a standing approval of yours"
+   ],
    "icon": "pencil",
    "group": "change"
   },
@@ -342,7 +384,10 @@
    },
    "text": "Read ",
    "strong": "Orders",
-   "detail": "GET /api/apps/orders/rows · 12 more before this weren't listed",
+   "detail": [
+    "GET /api/apps/orders/rows",
+    "12 more before this weren't listed"
+   ],
    "icon": "eye",
    "group": "read"
   },
@@ -358,7 +403,9 @@
    },
    "text": "Checked what a change would do in ",
    "strong": "Orders",
-   "detail": "POST /api/apps/orders/rows",
+   "detail": [
+    "POST /api/apps/orders/rows"
+   ],
    "icon": "eye",
    "group": "read"
   },
@@ -372,7 +419,7 @@
    },
    "text": "Asked for your approval",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "shield",
    "group": "read"
   },
@@ -386,7 +433,7 @@
    },
    "text": "Withdrew a request",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "shield",
    "group": "read"
   },
@@ -401,7 +448,7 @@
    },
    "text": "Replaced a request with a new one",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "shield",
    "group": "read"
   },
@@ -416,7 +463,7 @@
    },
    "text": "Replaced proposed changes with new ones",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "shield",
    "group": "read"
   },
@@ -430,7 +477,7 @@
    },
    "text": "Proposed admin changes",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "shield",
    "group": "read"
   },
@@ -444,7 +491,7 @@
    },
    "text": "Announced what it asked at its turn's end",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "shield",
    "group": "read"
   },
@@ -458,7 +505,7 @@
    },
    "text": "Began a session",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "agent",
    "group": "read"
   },
@@ -472,7 +519,7 @@
    },
    "text": "Updated its session's record",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "agent",
    "group": "read"
   },
@@ -486,7 +533,7 @@
    },
    "text": "Ended a session",
    "strong": "",
-   "detail": "",
+   "detail": [],
    "icon": "agent",
    "group": "read"
   },
@@ -500,7 +547,9 @@
    },
    "text": "Read ",
    "strong": "GET /api/xbin/whoami",
-   "detail": "GET /api/xbin/whoami",
+   "detail": [
+    "GET /api/xbin/whoami"
+   ],
    "icon": "eye",
    "group": "read"
   },
@@ -516,7 +565,11 @@
    },
    "text": "Read a web page on ",
    "strong": "status.example.com",
-   "detail": "https://status.example.com/incidents · 14 KiB · you allowed it once",
+   "detail": [
+    "https://status.example.com/incidents",
+    "14 KiB",
+    "you allowed it once"
+   ],
    "icon": "globe",
    "group": "change"
   },
@@ -530,7 +583,9 @@
    },
    "text": "Read a web page on ",
    "strong": "docs.example.com",
-   "detail": "https://docs.example.com/",
+   "detail": [
+    "https://docs.example.com/"
+   ],
    "icon": "globe",
    "group": "change"
   },
@@ -545,7 +600,9 @@
    },
    "text": "Was refused a web page on ",
    "strong": "intranet.example.com",
-   "detail": "intranet.example.com is on the workspace's deny list",
+   "detail": [
+    "intranet.example.com is on the workspace's deny list"
+   ],
    "icon": "lock",
    "group": "refused"
   },
@@ -562,7 +619,9 @@
    },
    "text": "Ran a tool of ",
    "strong": "Dice",
-   "detail": "you allowed it once",
+   "detail": [
+    "you allowed it once"
+   ],
    "icon": "plug",
    "group": "change"
   },
@@ -579,7 +638,9 @@
    },
    "text": "Ran a tool of ",
    "strong": "Dice",
-   "detail": "without asking: marked read-only, your preference",
+   "detail": [
+    "without asking: marked read-only, your preference"
+   ],
    "icon": "plug",
    "group": "change"
   },
@@ -596,7 +657,10 @@
    },
    "text": "Ran a tool of ",
    "strong": "Dice",
-   "detail": "under a standing approval of yours · failed",
+   "detail": [
+    "under a standing approval of yours",
+    "failed"
+   ],
    "icon": "plug",
    "group": "change"
   },
@@ -611,7 +675,7 @@
    },
    "text": "Read the tools of ",
    "strong": "Dice",
-   "detail": "",
+   "detail": [],
    "icon": "eye",
    "group": "read"
   },
@@ -627,7 +691,9 @@
    },
    "text": "Was refused: ",
    "strong": "Dice",
-   "detail": "Using MCP tools is off for this workspace",
+   "detail": [
+    "Using MCP tools is off for this workspace"
+   ],
    "icon": "lock",
    "group": "refused"
   },
@@ -646,7 +712,11 @@
    },
    "text": "Ran post on ",
    "strong": "ext:tracker",
-   "detail": "mcp.tracker.example · you allowed it once · 2 KiB",
+   "detail": [
+    "mcp.tracker.example",
+    "you allowed it once",
+    "2 KiB"
+   ],
    "icon": "plug",
    "group": "change"
   },
@@ -664,7 +734,10 @@
    },
    "text": "Ran lookup on ",
    "strong": "ext:tracker",
-   "detail": "mcp.tracker.example · without asking: your preference",
+   "detail": [
+    "mcp.tracker.example",
+    "without asking: your preference"
+   ],
    "icon": "plug",
    "group": "change"
   },
@@ -679,7 +752,9 @@
    },
    "text": "Read the tools of ",
    "strong": "ext:tracker",
-   "detail": "mcp.tracker.example",
+   "detail": [
+    "mcp.tracker.example"
+   ],
    "icon": "plug",
    "group": "read"
   },
@@ -696,7 +771,10 @@
    },
    "text": "Was refused an outside server, ",
    "strong": "ext:tracker",
-   "detail": "mcp.tracker.example · the server refused xbin's credentials (401)",
+   "detail": [
+    "mcp.tracker.example",
+    "the server refused xbin's credentials (401)"
+   ],
    "icon": "lock",
    "group": "refused"
   }

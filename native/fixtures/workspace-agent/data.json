@@ -9,7 +9,7 @@
       "json": {
         "session": "Main",
         "connection": {
-          "connected": "14 tiles · 3 orgs",
+          "connected": "14 tiles in 3 orgs",
           "not": "6 not connected",
           "model": "big",
           "label": "Scope: 14 tiles in 3 orgs connected, 6 not connected. Model big."

@@ -215,12 +215,12 @@ public enum PlanWords {
         }
         let these = total == 1 ? "this" : "these", them = total == 1 ? "it" : "them"
         return Words(
-            bar: asked ? "xbin · request from \(c.from)" : "xbin · plan",
+            bar: asked ? "xbin: request from \(c.from)" : "xbin: plan",
             heading: asked ? "\(c.from) asks for \(plural(total, "admin change"))" : !c.undoOf.isEmpty ? "Undo: \(plural(total, "change"))" : "Your agent proposes \(plural(total, "change"))",
             intro: asked
                 ? "\(c.from)'s workspace agent proposed \(these), and \(c.from) asked the workspace's admins to apply \(them). Each line, its before and after and its warnings are written by xbin from the change itself, as you would apply it. Nothing has been applied."
                 : "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
-            footer: "\(n) of \(total) ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+            footer: "\(n) of \(total) ticked, applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
             apply: n > 0 ? "Apply \(plural(n, "change"))…" : "Apply none",
             reject: asked ? "Decline" : "Reject all",
             ask: ask, byHand: c.byHand)
@@ -301,14 +301,15 @@ public enum PlanWords {
 
     /// A plan (or a request from another person) as a row of Needs you (the
     /// web's planNeed): `danger` "delete" | "disable" | "" — a plan that
-    /// disables or deletes a tile says what it asks, in the danger tone (D353).
-    public static func planNeed(_ c: AdminChangeSet) -> (danger: String, title: String, note: String) {
+    /// disables or deletes a tile says what it asks, in the danger tone (D353);
+    /// `parts` its notes, each its own fact.
+    public static func planNeed(_ c: AdminChangeSet) -> (danger: String, title: String, parts: [String]) {
         let w = c.items.filter { !$0.warnings.isEmpty }.count, a = c.items.filter { $0.admin && !$0.needsAdmin }.count
         let na = c.items.filter { $0.needsAdmin && $0.result.isEmpty }.count
         let act = DangerWords.act(c)
         let title = !c.from.isEmpty ? "\(c.from) asks for \(plural(c.items.count, "admin change"))" : !act.isEmpty ? DangerWords.need(c) : "A plan of \(plural(c.items.count, "change"))"
         let note = [w > 0 ? "\(w) \(w == 1 ? "has" : "have") a warning" : "", c.from.isEmpty && a > 0 ? "\(a) \(a == 1 ? "is" : "are") an admin's" : "",
-                    na > 0 ? "\(na) \(na == 1 ? "needs" : "need") an admin" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+                    na > 0 ? "\(na) \(na == 1 ? "needs" : "need") an admin" : ""].filter { !$0.isEmpty }
         return (act, title, note)
     }
 

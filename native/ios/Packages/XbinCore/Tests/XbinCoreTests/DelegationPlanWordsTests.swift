@@ -26,7 +26,7 @@ import Testing
             let id = cs.id
             #expect(cs.plan)
             let need = DelegationWords.needChangeTitle(cs)
-            #expect(need.title == s(c["need"], "title") && need.note == s(c["need"], "note"), "\(id)")
+            #expect(need.title == s(c["need"], "title") && need.parts == (c["need"]?["parts"]?.arrayValue ?? []).compactMap(\.stringValue), "\(id)")
             #expect(PlanWords.askedWords(cs) == s(c, "askedWords"), "\(id)")
             #expect(PlanWords.waitingWords(cs) == s(c, "waitingWords"), "\(id): what waits for xbin")
             let wantItems = c["items"]?.arrayValue ?? []

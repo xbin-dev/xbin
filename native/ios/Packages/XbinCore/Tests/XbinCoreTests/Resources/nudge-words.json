@@ -730,7 +730,9 @@
    "did": {
     "text": "Sent a tile agent on with xbin’s resume words in ",
     "strong": "Invoices",
-    "detail": "without asking you: none of your agent’s own words went",
+    "detail": [
+     "without asking you: none of your agent’s own words went"
+    ],
     "icon": "agent",
     "group": "change"
    }
@@ -752,7 +754,9 @@
    "did": {
     "text": "Sent a tile agent on with xbin’s report words in ",
     "strong": "Invoices",
-    "detail": "without asking you: none of your agent’s own words went",
+    "detail": [
+     "without asking you: none of your agent’s own words went"
+    ],
     "icon": "agent",
     "group": "change"
    }
@@ -773,7 +777,9 @@
    "did": {
     "text": "Sent a tile agent on with xbin’s preset words in ",
     "strong": "Invoices",
-    "detail": "without asking you: none of your agent’s own words went",
+    "detail": [
+     "without asking you: none of your agent’s own words went"
+    ],
     "icon": "agent",
     "group": "change"
    }
@@ -796,7 +802,9 @@
    "did": {
     "text": "Was refused: ",
     "strong": "Invoices",
-    "detail": "nothing was sent: a turn is running",
+    "detail": [
+     "nothing was sent: a turn is running"
+    ],
     "icon": "lock",
     "group": "refused"
    }
@@ -819,7 +827,9 @@
    "did": {
     "text": "Checked what a change would do in ",
     "strong": "Invoices",
-    "detail": "POST /api/xbin/delegate/term-sessions/3a27ea79ef90a827/nudge",
+    "detail": [
+     "POST /api/xbin/delegate/term-sessions/3a27ea79ef90a827/nudge"
+    ],
     "icon": "eye",
     "group": "read"
    }

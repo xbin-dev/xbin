@@ -72,7 +72,7 @@ import Testing
     @Test func log() throws {
         for c in try #require(v["audit"]?.arrayValue) {
             let d = DelegationWords.did(AuditRow(json: c["json"] ?? .null))
-            #expect(d.text == s(c, "text") && d.strong == s(c, "strong") && d.detail == s(c, "detail"), "\(s(c["json"], "class"))")
+            #expect(d.text == s(c, "text") && d.strong == s(c, "strong") && d.detail == (c["detail"]?.arrayValue ?? []).compactMap(\.stringValue), "\(s(c["json"], "class"))")
             #expect(d.icon == s(c, "icon") && d.group == s(c, "group"), "\(s(c["json"], "class"))")
         }
     }
