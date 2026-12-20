@@ -7,7 +7,8 @@
 //   BX_CHART_SHOTS=<dir> node --test hack/bx-chart-page.test.mjs   also keep screenshots
 //
 // Needs Playwright with Chromium (PLAYWRIGHT_DIR, default ~/lcad-wasm);
-// without it the tests skip. PORT picks the port it serves on (default: any).
+// without it the tests skip. BX_CHART_PORT (else PORT) picks the port it serves on
+// (default: any); its own name lets two such files run at once in `make js-test`.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -102,7 +103,7 @@ before(async () => {
     }
     res.writeHead(404); res.end('not found');
   });
-  await new Promise((r) => srv.listen(Number(process.env.PORT) || 0, '127.0.0.1', r));
+  await new Promise((r) => srv.listen(Number(process.env.BX_CHART_PORT || process.env.PORT) || 0, '127.0.0.1', r));
   base = `http://127.0.0.1:${srv.address().port}`;
   browser = await pw.chromium.launch();
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });

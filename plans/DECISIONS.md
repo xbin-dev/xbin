@@ -7874,6 +7874,21 @@ here: cut from the old end, never reword.
     (cyan↔green, yellow↔red), which is why a series is always its label
     beside a key in its tone, in the heading and the tooltip, never colour
     alone. Text never wears a tone.
+  - **The admin tile's charts.** Runtime → resources (the active
+    sandboxes, the four workspace totals, every tile's four cells and its
+    opened row) is one group, runtime → sandboxes (the active sandboxes)
+    another. xbind's samples are points with a time, not buckets: every
+    tile's series is bucketed onto one grid of 2-second buckets from the
+    oldest sample of the snapshot (`tabs/chart-model.js`), so a tile that
+    started later is empty (null) before its first sample and a cursor is
+    one time on every row; a sampler's jitter that puts two samples in one
+    bucket moves the earlier back a bucket, never leaving a false gap. The
+    cells are `compact` charts whose value line replaces the number above
+    the old sparkline; the active chart keeps its readout line (the time,
+    the three numbers and the total), which follows the tab's cursor from
+    whichever chart moved it. The tile imports the module guarded
+    (`tabs/charts.js`): on an xbind without it every view keeps the drawing
+    from before, kept verbatim and marked FALLBACK.
   - Rejected: a vendored chart library (every one worth having is built,
     and would be a frozen dependency a tile inherits forever, for
     features none of these charts use); canvas (the axis text, the

@@ -4,7 +4,10 @@
 //   A. active sandboxes, on resources and on sandboxes: three named series
 //      (words and marks), the figures equal to GET /sandboxes' rows counted
 //      by class (a backend spawned, a shell opened), the numbers at a time on
-//      focus; on resources a figure opens the sandboxes tab filtered.
+//      focus; on resources a figure opens the sandboxes tab filtered; one
+//      cursor across the resources tab's charts (D389): hovering the CPU
+//      total puts it on every chart of the tab, a tile's cells included, and
+//      leaving clears it on all.
 //   B. sandboxes: a figure filters the listing (said, one click clears, in
 //      the hash), the isolation figure, the order, the listing folded past
 //      100 rows (routed: 150 rows) with a group opened by keyboard.
@@ -48,6 +51,11 @@ const DEEP = `(() => {
   return out.join(' ');
 })()`;
 
+// the active sandboxes' chart is a <bx-chart> (D389): its three stacked
+// series are three area paths in it, each drawn
+const drawnAreas = (p) => p.locator('bx-admin-active [data-active-chart="series"] .s path.area')
+  .evaluateAll((els) => els.filter((e) => (e.getAttribute('d') || '').length > 0).length);
+
 async function until(fn, ms = 15000, step = 200) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(step)) {
     try { if (await fn()) return true; } catch { /* the page is between renders */ }
@@ -84,7 +92,7 @@ async function adminRuntime(browser) {
     const words = await p.locator('bx-admin-active [data-active-fig]').evaluateAll((els) => els.map((e) => `${e.dataset.activeFig}:${e.querySelector('.w')?.textContent}:${e.querySelector('.key-sq')?.className || ''}`));
     check(JSON.stringify(words) === JSON.stringify(['apps:apps:key-sq k0', 'terminals:terminals:key-sq k1', 'sub:sub-sandboxes:key-sq k2', 'total:total:']),
       `${where}: three series named in words beside their marks, and the total (${words.join(' | ')})`);
-    check(await until(async () => await p.locator('bx-admin-active [data-active-chart="series"] svg polygon').count() === 3, 10000),
+    check(await until(async () => await drawnAreas(p) === 3, 10000),
       `${where}: the chart draws three stacked series from xbind's history`);
     const chart = p.locator('bx-admin-active [data-active-chart="series"]');
     await chart.focus();
@@ -96,8 +104,32 @@ async function adminRuntime(browser) {
     if ((await registry()).classes) check(true, `${where}: every row of GET /sandboxes names its class`);
     else check(false, `${where}: a row of GET /sandboxes names no class`);
   }
-  // resources: a figure opens the sandboxes tab filtered by its class
+  // resources: one cursor for the tab's charts (D389) — the CPU total
+  // hovered, every chart of the tab says that time: the memory total, a
+  // tile's cells, the active sandboxes
   await gotoTab(p, 'resources', 'active sandboxes');
+  const total = (m) => p.locator(`[data-st-chart="total ${m}"]`);
+  const tabCharts = () => p.locator('bx-chart').evaluateAll((els) => els.map((e) => ({ id: e.dataset.stChart || e.dataset.activeChart, group: e.group, cursor: e.cursor, on: e.hasAttribute('data-cursor') })));
+  check(await until(async () => await total('cpu').count() === 1 &&
+    await total('cpu').evaluate((el) => el.series[0].values.filter((v) => v !== null).length >= 3), 20000),
+  'resources: the CPU total is a <bx-chart> with the samples of the tiles running');
+  const atRest = await tabCharts();
+  check(atRest.length >= 1 + 4 + 4 && atRest.every((c) => c.group === 'admin-resources' && c.cursor === null),
+    `resources: every chart of the tab is of its group, no cursor yet (${atRest.length} charts)`);
+  const plot = await total('cpu').evaluate((el) => { const r = el.shadowRoot.querySelector('.plot').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+  await p.mouse.move(plot.x + plot.w - 4, plot.y + plot.h / 2); // the latest samples: every tile running has them
+  check(await until(async () => await total('mem').evaluate((el) => el.hasAttribute('data-cursor')), 5000), 'resources: hovering the CPU total puts the cursor on the memory total');
+  const moved = await tabCharts();
+  const t = moved.find((c) => c.id === 'total cpu').cursor;
+  check(t > 0 && moved.every((c) => c.cursor === t), `resources: one cursor time on every chart of the tab (${t}: ${[...new Set(moved.map((c) => c.cursor))].join(', ')})`);
+  check(['total mem', 'total i/o r+w', 'total iops r+w', 'cpu', 'mem'].every((id) => moved.some((c) => c.id === id && c.on)),
+    `resources: the totals and the tiles' cells draw it (${moved.filter((c) => c.on).map((c) => c.id).join(', ')})`);
+  const tipShown = await total('cpu').evaluate((el) => !el.shadowRoot.querySelector('.tip').hidden);
+  const tipsElsewhere = await total('mem').evaluate((el) => !el.shadowRoot.querySelector('.tip').hidden);
+  check(tipShown && !tipsElsewhere, 'resources: the tooltip on the chart under the pointer only');
+  await p.mouse.move(2, 2);
+  check(await until(async () => (await tabCharts()).every((c) => c.cursor === null && !c.on), 5000), 'resources: leaving clears the cursor on every chart');
+  // resources: a figure opens the sandboxes tab filtered by its class
   await p.locator('bx-admin-active [data-active-fig="terminals"]').click();
   check(await until(async () => /^#sandboxes\/cls=terminals$/.test(await p.evaluate(() => location.hash))), 'resources: a class figure opens runtime → sandboxes filtered by it');
 
@@ -338,7 +370,7 @@ async function ranges(browser, check) {
     `${tab}: the range control, 1 h by default where xbind keeps the long series`);
     // the real long series: drawn once it holds two points (a minute after xbind started)
     const drawn = await until(async () => (await api()).points.length >= 2 && await shown() === '1h' &&
-      await p.locator(`${chart} [data-active-chart="series"] svg polygon`).count() === 3, 90000, 1000);
+      await drawnAreas(p) === 3, 90000, 1000);
     const a = await api();
     check(drawn, `${tab}: the hour drawn from xbind's minute series (${a.points.length} points)`);
     const cap = (await p.locator(`${chart} [data-active-caption]`).textContent().catch(() => '')).trim();
