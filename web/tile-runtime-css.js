@@ -96,9 +96,9 @@ export const runtimeCss = css`
   .grow .ghost { height: 12px; width: 60%; }
   @container rt (max-width: 640px) {
     .wide { display: none; }
-    td, th { padding-left: 5px; padding-right: 5px; }
+    td, th { padding-left: 3px; padding-right: 3px; }
     /* the name keeps room: a sandbox's facts under its name, the glyph for a backend's acts */
-    td.nm { min-width: 104px; }
+    td.nm { min-width: 88px; }
     .mem { min-width: 48px; }
     .nmw { padding-left: calc(var(--d, 0) * 8px); }
     /* a sandbox: its name, then its facts wrapping whole, on a line of its own; its numbers on the next */
@@ -112,7 +112,8 @@ export const runtimeCss = css`
     .nmw.in > .meta { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     tr.sb > td.nm { padding-top: 3px; padding-bottom: 3px; }
     .in { padding-left: calc(14px + var(--d, 0) * 8px); }
-    .act { padding: 0 4px; }
+    .act { padding: 0 3px; }
+    .act + .act { margin-left: 2px; }
     .act bx-icon { display: inline-block; }
     .act .al { display: none; }
     .peers td.nm { min-width: 116px; }

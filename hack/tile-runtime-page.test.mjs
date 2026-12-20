@@ -432,8 +432,8 @@ for (const scheme of ['dark', 'light']) {
         assert.equal(st.overflow, 0, 'no horizontal scroll of the page');
         assert.equal(st.hostOver, 0, 'nor of the tab: a wide process table scrolls in its own box');
         if (width < 500) { // the tab in the window's phone sheet: 350 px beside the tool strip
-          const over = await page.evaluate(async () => { document.getElementById('box').style.paddingLeft = '40px'; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return [window.rt.clientWidth, window.rt.scrollWidth - window.rt.clientWidth]; });
-          assert.deepEqual(over, [350, 0], 'at 350 px the tab scrolls no sideways either');
+          const over = await page.evaluate(async () => { document.getElementById('box').style.paddingLeft = '40px'; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const t = window.rt.shadowRoot.querySelector('table.procs'); return [window.rt.clientWidth, window.rt.scrollWidth - window.rt.clientWidth, t.parentElement.scrollWidth - t.parentElement.clientWidth]; });
+          assert.deepEqual(over, [350, 0, 0], 'at 350 px the tab scrolls no sideways either, and the table fits: a host backend\'s seven-digit pids, its Restart and Stop');
           await page.evaluate(() => { document.getElementById('box').style.paddingLeft = ''; });
         }
         if (scheme === 'dark') assert.equal(st.bg, 'rgb(31, 32, 40)', 'Night');

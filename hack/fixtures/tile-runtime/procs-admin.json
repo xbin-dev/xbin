@@ -115,13 +115,15 @@
    "name": "backend",
    "deployment": "dev",
    "mine": false,
-   "mode": "namespace",
+   "mode": "host",
    "started": 1797788340,
    "status": "running",
    "usage": {
     "cpu": 0.03,
     "mem": 100663296,
-    "pids": 2
+    "pids": 2,
+    "ioRead": 0,
+    "ioWrite": 2048
    },
    "limit": {
     "mem": 536870912,
@@ -130,33 +132,31 @@
    },
    "procs": [
     {
-     "pid": 1,
-     "hostPid": 40007,
+     "pid": 2685509,
      "ppid": 0,
      "start": 881213,
      "first": true,
-     "name": "xbin-init",
-     "cmd": "/xbin/init",
-     "state": "S",
-     "cpu": 0,
-     "rss": 1153434,
-     "threads": 1,
-     "fds": 6,
-     "uptime": 1260
-    },
-    {
-     "pid": 2,
-     "hostPid": 40014,
-     "ppid": 1,
-     "start": 881226,
      "name": "node",
      "cmd": "node server.js --port 8080 --dev",
      "state": "S",
      "cpu": 0.03,
      "rss": 98566144,
+     "threads": 2,
+     "fds": 19,
+     "uptime": 1258
+    },
+    {
+     "pid": 2685533,
+     "ppid": 2685509,
+     "start": 881226,
+     "name": "esbuild",
+     "cmd": "esbuild --watch",
+     "state": "S",
+     "cpu": 0.01,
+     "rss": 23068672,
      "threads": 7,
      "fds": 20,
-     "uptime": 1258
+     "uptime": 1250
     }
    ]
   },
