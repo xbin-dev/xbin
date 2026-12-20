@@ -207,7 +207,10 @@ async function shoot(browser, theme) {
     }, rev);
     await place(page, 'apps/onboarding', { x: 330, y: 96, w: 1090, h: 784 });
     const win = page.locator('bx-frame[src="apps/onboarding"]');
-    await win.locator('bx-code-view pre.code').waitFor({ timeout: 20000 });
+    // the file drawn in its code view, whichever mode drew it: the editor's
+    // content (.code .cm-content, a file the admin may write, since D285) or
+    // the read-only view's pre.code; the editor passes wait on the same
+    await win.locator('bx-code-view').locator('pre.code, .code .cm-content').first().waitFor({ timeout: 20000 });
     await win.locator('bx-code-diff .diff:has-text("was due")').waitFor({ timeout: 20000 });
     await win.locator('bx-code-changes .commit').first().waitFor({ timeout: 20000 });
     await sleep(800);
