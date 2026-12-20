@@ -6123,7 +6123,7 @@
         "id": "mode",
         "label": "Mode",
         "value": "default",
-        "from": "asks, as your own choice does",
+        "from": "",
         "options": [
          {
           "value": "default",
@@ -6138,8 +6138,9 @@
           "label": "YOLO, skips every check"
          }
         ],
-        "note": "",
-        "warn": "Your own choice asks before acting, so Gemini CLI opens in Ask before acting, not Auto edit, which acts without asking."
+        "note": "Your own choice asks before acting, so Gemini CLI opens in Ask before acting, not Auto edit, which acts without asking.",
+        "held": true,
+        "warn": ""
        }
       ],
       "cont": null,
@@ -6781,7 +6782,7 @@
         "id": "mode",
         "label": "Mode",
         "value": "default",
-        "from": "asks, as your own choice does",
+        "from": "",
         "options": [
          {
           "value": "default",
@@ -6796,8 +6797,9 @@
           "label": "YOLO, skips every check"
          }
         ],
-        "note": "",
-        "warn": "Your own choice asks before acting, so Gemini CLI opens in Ask before acting, not Auto edit, which acts without asking."
+        "note": "Your own choice asks before acting, so Gemini CLI opens in Ask before acting, not Auto edit, which acts without asking.",
+        "held": true,
+        "warn": ""
        }
       ],
       "cont": null,
@@ -7152,6 +7154,893 @@
       "model": "",
       "mode": "agent",
       "remember": true
+     }
+    }
+   ]
+  },
+  {
+   "json": {
+    "id": "rq_st_held_none",
+    "user": "ana",
+    "agent": "xbin/wsagent",
+    "kind": "session",
+    "method": "POST",
+    "target": "/api/xbin/term/sessions",
+    "tile": "apps/eui",
+    "body": "{\"cwd\":\"apps/eui\",\"kind\":\"agent\",\"prompt\":\"Goal: turn the eui page into a tic tac toe game.\\nDone when: two people can play it.\"}",
+    "bodyShown": true,
+    "bodySize": 120,
+    "bodySha256": "aa11",
+    "summary": "Start a tile agent on the game.",
+    "state": "pending",
+    "created": "2026-11-16T10:02:00Z",
+    "expires": "2026-11-17T10:02:00Z",
+    "preview": {
+     "class": "act",
+     "session": {
+      "tile": "apps/eui",
+      "provider": "opencode",
+      "providerName": "OpenCode",
+      "mode": "",
+      "asks": false,
+      "net": "none",
+      "api": true,
+      "model": "",
+      "prompt": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
+      "signIn": "connector",
+      "signInId": "",
+      "choices": {
+       "harnesses": [
+        {
+         "id": "claude",
+         "name": "Claude Code",
+         "defaultMode": "auto",
+         "modelsKnown": false,
+         "signIn": "connector",
+         "signInId": "si_9",
+         "modes": [
+          {
+           "id": "default",
+           "name": "Manual",
+           "asks": true
+          },
+          {
+           "id": "auto",
+           "name": "Auto",
+           "asks": false
+          },
+          {
+           "id": "bypassPermissions",
+           "name": "Bypass permissions",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "opus",
+           "from": "preference"
+          },
+          {
+           "id": "sonnet",
+           "from": "agent"
+          }
+         ]
+        },
+        {
+         "id": "codex",
+         "name": "Codex",
+         "defaultMode": "agent",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "net": "none",
+         "modes": [
+          {
+           "id": "read-only",
+           "name": "Ask for approval",
+           "asks": true
+          },
+          {
+           "id": "agent",
+           "name": "Approve for me",
+           "asks": false
+          },
+          {
+           "id": "agent-full-access",
+           "name": "Full access",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        },
+        {
+         "id": "gemini",
+         "name": "Gemini CLI",
+         "defaultMode": "autoEdit",
+         "modelsKnown": false,
+         "signIn": "needed",
+         "signInId": "si_1",
+         "net": "internet",
+         "signInTrust": {
+          "tile": "apps/eui",
+          "basis": "tb_1",
+          "ownerKind": "person",
+          "owner": "bob",
+          "ownerName": "Bob B.",
+          "editors": [
+           "carol"
+          ],
+          "allowed": true
+         },
+         "modes": [
+          {
+           "id": "default",
+           "name": "Ask before acting",
+           "asks": true
+          },
+          {
+           "id": "autoEdit",
+           "name": "Auto edit",
+           "asks": false
+          },
+          {
+           "id": "yolo",
+           "name": "YOLO",
+           "asks": false,
+           "explicit": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          }
+         ]
+        },
+        {
+         "id": "opencode",
+         "name": "OpenCode",
+         "defaultMode": "",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "modes": [
+          {
+           "id": "",
+           "name": "its own default",
+           "asks": false
+          },
+          {
+           "id": "build",
+           "name": "build",
+           "asks": false
+          },
+          {
+           "id": "plan",
+           "name": "plan",
+           "asks": false
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/small",
+           "from": "tile"
+          }
+         ]
+        },
+        {
+         "id": "xbin",
+         "name": "xbin Agent",
+         "defaultMode": "auto",
+         "modelsKnown": true,
+         "noSignIn": true,
+         "signIn": "connector",
+         "modes": [
+          {
+           "id": "auto",
+           "name": "Work without asking",
+           "asks": false
+          },
+          {
+           "id": "ask",
+           "name": "Ask before changes",
+           "asks": true
+          }
+         ],
+         "models": [
+          {
+           "id": ""
+          },
+          {
+           "id": "xbin/big",
+           "from": "connector"
+          }
+         ]
+        }
+       ]
+      },
+      "from": {
+       "harness": "agent",
+       "model": "default",
+       "mode": "default"
+      },
+      "suggested": {
+       "harness": "opencode",
+       "mode": "yolo"
+      },
+      "modeNotTaken": "yolo",
+      "modeHeld": "Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking."
+     }
+    }
+   },
+   "states": [
+    {
+     "step": null,
+     "pick": {
+      "harness": "opencode",
+      "model": "",
+      "mode": "",
+      "remember": false,
+      "cont": false,
+      "changed": [],
+      "defaulted": [],
+      "modelFrom": ""
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "opencode",
+        "from": "suggested by your agent",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "xbin/small",
+          "label": "xbin/small (remembered for this tile)"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its own default, acts without asking"
+         },
+         {
+          "value": "build",
+          "label": "build, acts without asking"
+         },
+         {
+          "value": "plan",
+          "label": "plan, acts without asking"
+         }
+        ],
+        "note": "",
+        "warn": "Your agent suggested yolo, which skips every check. It isn't picked for you: pick it yourself if you want it. Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking."
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": false,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none"
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": ""
+     },
+     "picked": {
+      "provider": "opencode",
+      "providerName": "OpenCode",
+      "mode": "",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "",
+      "trust": false
+     },
+     "session": {
+      "agent": "OpenCode",
+      "signin": null,
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": ""
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "opencode",
+       "model": "",
+       "mode": ""
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "opencode",
+       "model": "",
+       "mode": ""
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": ""
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": ""
+     }
+    },
+    {
+     "step": [
+      "mode",
+      "build"
+     ],
+     "pick": {
+      "harness": "opencode",
+      "model": "",
+      "mode": "build",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "mode"
+      ],
+      "defaulted": [],
+      "modelFrom": ""
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "opencode",
+        "from": "suggested by your agent",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "xbin/small",
+          "label": "xbin/small (remembered for this tile)"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "build",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "",
+          "label": "its own default, acts without asking"
+         },
+         {
+          "value": "build",
+          "label": "build, acts without asking"
+         },
+         {
+          "value": "plan",
+          "label": "plan, acts without asking"
+         }
+        ],
+        "note": "",
+        "warn": "Your agent suggested yolo, which skips every check. It isn't picked for you: pick it yourself if you want it."
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": false,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none"
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": "build"
+     },
+     "picked": {
+      "provider": "opencode",
+      "providerName": "OpenCode",
+      "mode": "build",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "",
+      "trust": false
+     },
+     "session": {
+      "agent": "OpenCode",
+      "signin": null,
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": "build"
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "opencode",
+       "model": "",
+       "mode": "build"
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "opencode",
+       "model": "",
+       "mode": "build"
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": "build"
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": "build"
+     }
+    },
+    {
+     "step": [
+      "mode",
+      ""
+     ],
+     "pick": {
+      "harness": "opencode",
+      "model": "",
+      "mode": "",
+      "remember": true,
+      "cont": false,
+      "changed": [
+       "mode"
+      ],
+      "defaulted": [],
+      "modelFrom": ""
+     },
+     "view": {
+      "pickers": [
+       {
+        "id": "harness",
+        "label": "Coding agent",
+        "value": "opencode",
+        "from": "suggested by your agent",
+        "options": [
+         {
+          "value": "claude",
+          "label": "Claude Code"
+         },
+         {
+          "value": "codex",
+          "label": "Codex"
+         },
+         {
+          "value": "gemini",
+          "label": "Gemini CLI"
+         },
+         {
+          "value": "opencode",
+          "label": "OpenCode"
+         },
+         {
+          "value": "xbin",
+          "label": "xbin Agent"
+         }
+        ],
+        "warn": ""
+       },
+       {
+        "id": "model",
+        "label": "Model",
+        "value": "",
+        "from": "the default",
+        "options": [
+         {
+          "value": "",
+          "label": "its default"
+         },
+         {
+          "value": "xbin/small",
+          "label": "xbin/small (remembered for this tile)"
+         }
+        ],
+        "note": "",
+        "warn": ""
+       },
+       {
+        "id": "mode",
+        "label": "Mode",
+        "value": "",
+        "from": "your pick",
+        "options": [
+         {
+          "value": "",
+          "label": "its own default, acts without asking"
+         },
+         {
+          "value": "build",
+          "label": "build, acts without asking"
+         },
+         {
+          "value": "plan",
+          "label": "plan, acts without asking"
+         }
+        ],
+        "note": "",
+        "warn": "Your agent suggested yolo, which skips every check. It isn't picked for you: pick it yourself if you want it. Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking."
+       }
+      ],
+      "cont": null,
+      "continuing": false,
+      "remember": {
+       "shown": false,
+       "label": "Remember for this tile",
+       "note": "Your next start here preselects what you changed.",
+       "keepsMode": true
+      },
+      "asks": false,
+      "modeChip": "acts without asking",
+      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "label": "Start",
+      "details": "POST /api/xbin/term/sessions"
+     },
+     "heading": {
+      "before": "Start a tile agent in ",
+      "strong": "Eui",
+      "after": "?"
+     },
+     "body": {
+      "knows": [
+       "continue"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none"
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": ""
+     },
+     "picked": {
+      "provider": "opencode",
+      "providerName": "OpenCode",
+      "mode": "",
+      "asks": false,
+      "model": "",
+      "net": "none",
+      "signIn": "connector",
+      "signInId": "",
+      "trust": false
+     },
+     "session": {
+      "agent": "OpenCode",
+      "signin": null,
+      "mode": {
+       "tag": "acts without asking",
+       "tone": "",
+       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "name": ""
+      },
+      "network": "Its model only. No internet.",
+      "others": "It can call the tile APIs this tile is granted.",
+      "briefBy": "Written by your agent",
+      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "resumed": "",
+      "home": "",
+      "runs": "",
+      "trustWhose": ""
+     },
+     "allow": [
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "opencode",
+       "model": "",
+       "mode": ""
+      },
+      {
+       "grant": "once",
+       "knows": [
+        "continue",
+        "seen-text"
+       ],
+       "seen": {
+        "signInId": "",
+        "net": "none",
+        "textLen": 83
+       },
+       "harness": "opencode",
+       "model": "",
+       "mode": ""
+      }
+     ],
+     "signinDecision": false,
+     "signedOut": [
+      "",
+      ""
+     ],
+     "allowTicked": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": ""
+     },
+     "signinWith": null,
+     "signinTick": null,
+     "signedOutWithout": "",
+     "allowWithout": {
+      "grant": "once",
+      "knows": [
+       "continue",
+       "seen-text"
+      ],
+      "seen": {
+       "signInId": "",
+       "net": "none",
+       "textLen": 83
+      },
+      "harness": "opencode",
+      "model": "",
+      "mode": ""
      }
     }
    ]
@@ -20353,6 +21242,7 @@
    "rq_st_model_not",
    "rq_st_model_switch",
    "rq_st_harness",
+   "rq_st_held_none",
    "rq_st_cont",
    "rq_st_cont_xbin",
    "rq_st_cont_oc",
@@ -21193,6 +22083,24 @@
     "chips": [
      "Gemini CLI",
      "asks before acting"
+    ],
+    "signInId": "",
+    "parts": [
+     "asked 10:02",
+     "expires in 23 h 46 min"
+    ],
+    "action": "Review…",
+    "review": true,
+    "inline": "",
+    "app": false
+   },
+   {
+    "kind": "request",
+    "id": "rq_st_held_none",
+    "title": "Start a tile agent in Eui",
+    "chips": [
+     "OpenCode",
+     "acts without asking"
     ],
     "signInId": "",
     "parts": [
@@ -30995,6 +31903,11 @@
   },
   {
    "id": "rq_st_harness",
+   "inPlace": null,
+   "seen": null
+  },
+  {
+   "id": "rq_st_held_none",
    "inPlace": null,
    "seen": null
   },

@@ -72,6 +72,9 @@ public struct StartPicker: Sendable, Equatable, Identifiable {
     public var note: String
     /// What the agent suggested and isn't picked for the person ("" none).
     public var warn: String
+    /// The note is xbind's line for a mode held to asking (D380): neutral,
+    /// never drawn as a warning.
+    public var held: Bool = false
 
     /// The option that is picked ("" — a value no option has).
     public var valueLabel: String { options.first { $0.value == value }?.label ?? "" }
@@ -498,13 +501,18 @@ public enum StartWords {
                 // xbind's line for the agent's coding agent held to a mode that asks, as theirs asks (D380): while it and that mode are picked
                 let heldLine = str(s["modeHeld"])
                 let held = !heldLine.isEmpty && str(h["id"]) == str(s["provider"]) && pick.mode == str(s["mode"]) ? heldLine : ""
+                // held TO its asking mode (from.mode "held"): xbin did the safe thing — a neutral note, said once (in the from
+                // words' place); one with no mode that asks keeps a mode that acts without asking — a warning
+                let asking = !held.isEmpty && str(fromOf?["mode"]) == "held"
                 let m = modes(h).first { str($0["id"]) == pick.mode }
                 let notTakenWords = notTaken.isEmpty ? "" : "Your agent suggested \(notTaken), which skips every check. It isn't picked for you: pick it yourself if you want it."
                 let explicit = explicitNote(m, h)
-                pickers.append(StartPicker(id: "mode", label: "Mode", value: pick.mode, options: modeOptions(h), from: fromWords("mode"),
-                                           note: !explicit.isEmpty ? explicit : !notTakenWords.isEmpty && !held.isEmpty ? held : "",
-                                           // the agent's suggestion of a bypass mode, never preselected (only the person names one); else the held line
-                                           warn: notTakenWords.isEmpty ? held : notTakenWords))
+                pickers.append(StartPicker(id: "mode", label: "Mode", value: pick.mode, options: modeOptions(h), from: asking ? "" : fromWords("mode"),
+                                           note: !explicit.isEmpty ? explicit : asking ? held : "",
+                                           // the agent's suggestion of a bypass mode, never preselected (only the person names one); the
+                                           // line for one with no mode that asks
+                                           warn: [notTakenWords, asking ? "" : held].filter { !$0.isEmpty }.joined(separator: " "),
+                                           held: asking && explicit.isEmpty))
             }
         }
         let ps = session(picked(r, pick))

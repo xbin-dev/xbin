@@ -468,6 +468,11 @@ export const startCases = [
     choices: { harnesses: [{ ...HS[0], from: 'preference', model: 'opus', modelFrom: 'preference', mode: 'default', modeFrom: 'preference' }, { ...HS[1], model: '', modelFrom: 'default', mode: 'agent', modeFrom: 'default' },
       { ...HS[2], signInId: '', signInTrust: null, from: 'agent', model: '', modelFrom: 'default', mode: 'default', modeFrom: 'held' }] } }, { id: 'rq_st_harness' }),
     [['mode', 'autoEdit'], ['harness', 'claude'], ['harness', 'gemini'], ['harness', 'codex']]],
+  // …one with no mode that asks keeps its own, which acts without asking: xbind's line is the warning, not a note; with
+  // a bypass mode suggested too, both in the one warning
+  [st({ provider: 'opencode', providerName: 'OpenCode', mode: '', signInId: '', from: { harness: 'agent', model: 'default', mode: 'default' }, suggested: { harness: 'opencode', mode: 'yolo' },
+    modeNotTaken: 'yolo', modeHeld: "Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking." }, { id: 'rq_st_held_none' }),
+    [['mode', 'build'], ['mode', '']]],
   // a follow-up: continuing the agent's own idle session first, a new session the other choice — the agent's text
   [st({ continue: CONT, prompt: FOLLOW, briefBy: 'agent', from: { harness: 'preference', model: 'preference', mode: 'default' } }, { id: 'rq_st_cont' }),
     [['cont', false], ['harness', 'gemini'], ['cont', true]]],

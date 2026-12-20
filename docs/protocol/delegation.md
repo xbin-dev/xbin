@@ -1928,8 +1928,10 @@ resumeModeNotTaken?: "<mode>",       // a resume whose last mode was a bypass on
   in Ask before acting, not Auto edit, which acts without asking.";
   "Your own choice asks before acting; Codex has no mode that does, so it
   opens in Approve for me, which acts without asking."): show it beside
-  the mode while that coding agent and mode are selected; a plan's line
-  says it among its effects. The person's own pick on the sheet wins.
+  the mode while that coding agent and mode are selected — held to asking
+  (`from.mode: "held"`) as a neutral note in the place of `from`'s words,
+  the safe outcome; one with no mode that asks as a warning — and a plan's
+  line says it among its effects. The person's own pick on the sheet wins.
 - **A start's model is a model id** (D380): 1–200 letters, digits and
   `. _ : / @ + ~ = , -` (`sdk/acp` `ValidConnectorModel`, the rule a
   CLI's configuration needs). A start — a single one, its dry run, its

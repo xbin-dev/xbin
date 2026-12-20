@@ -719,8 +719,11 @@ async function approvalsUx(browser) {
       check(harness.value === FAKE && from.harness === 'suggested by your agent', `the sheet: ${FAKE} selected, "suggested by your agent" under it (${JSON.stringify(harness.value)}, ${JSON.stringify(from)})`);
       check(harness.options.includes(`${mineH.name} (your preference)`), `their own coding agent one pick away, labelled theirs (${JSON.stringify(harness.options)})`);
       const modeNow = await page.$eval(`${SHEET} [data-select="mode"]`, (e) => e.value);
-      const heldLine = await page.$eval(`${SHEET} [data-pick="mode"] [data-not-taken]`, (e) => e.textContent.trim()).catch(() => '');
-      check(modeNow === fakeAsk.id && from.mode === 'asks, as your own choice does' && heldLine === fs4.modeHeld, `its mode held to asking, said so (${modeNow}, ${JSON.stringify(from.mode)}, ${JSON.stringify(heldLine)})`);
+      // xbin did the safe thing: xbind's line once, as the mode row's neutral note — not the red warning, no second label
+      const heldEl = await page.$eval(`${SHEET} [data-pick="mode"] [data-mode-held]`, (e) => ({ text: e.textContent.trim(), cls: e.className })).catch(() => ({ text: '', cls: '' }));
+      const red = await page.$(`${SHEET} [data-pick="mode"] [data-not-taken]`);
+      check(modeNow === fakeAsk.id && heldEl.text === fs4.modeHeld && !/\berr\b/.test(heldEl.cls) && /\bmuted\b/.test(heldEl.cls) && !red && from.mode === undefined,
+        `its mode held to asking, said once in a neutral note (${modeNow}, ${JSON.stringify(heldEl)}, red: ${!!red}, from: ${JSON.stringify(from.mode)})`);
       check(await page.$eval(`${SHEET} [data-mode-chip]`, (e) => e.textContent.trim()).catch(() => '') === 'asks before acting', 'the mode\'s chip: asks before acting');
       check(!(await page.$(`${SHEET} [data-remember]`)), 'no Remember for this tile: the agent\'s coding agent isn\'t the person\'s to keep');
       check(!(await textOf(await page.$(SHEET))).includes('·'), 'no "·" in the sheet');
@@ -734,7 +737,8 @@ async function approvalsUx(browser) {
       await page.selectOption(`${SHEET} [data-select="harness"]`, FAKE);
       await sleep(300);
       const backMode = await page.$eval(`${SHEET} [data-select="mode"]`, (e) => e.value);
-      check(backMode === fakeAsk.id && !(await page.$(`${SHEET} [data-remember]`)), `back to ${FAKE}: held again, no Remember (${backMode})`);
+      const backHeld = await page.$eval(`${SHEET} [data-pick="mode"] [data-mode-held]`, (e) => e.textContent.trim()).catch(() => '');
+      check(backMode === fakeAsk.id && backHeld === fs4.modeHeld && !(await page.$(`${SHEET} [data-remember]`)), `back to ${FAKE}: held again, said again, no Remember (${backMode}, ${JSON.stringify(backHeld)})`);
       await sleep(800); // armed
       await page.click(`${SHEET} button[data-allow]`);
       const used4 = await until(async () => { const r = (await call('GET', `/delegate/requests/${fourth.id}`)).data; return r && ['used', 'failed'].includes(r.state) ? r : null; }, 120000);

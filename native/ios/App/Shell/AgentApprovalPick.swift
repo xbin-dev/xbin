@@ -169,7 +169,10 @@ struct AgentPickerRow: View {
                     Text(verbatim: fact).font(.callout).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("approval-mode-fact")
                 }
                 if !picker.note.isEmpty {
-                    if picker.id == "mode" { // a bypass mode the person picked: it skips the coding agent's own checks too
+                    if picker.id == "mode" && picker.held { // xbind's line for a mode held to asking (D380): neutral, never a warning
+                        Text(verbatim: picker.note).font(.caption).foregroundStyle(XbinColor.muted).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("approval-mode-held")
+                    } else if picker.id == "mode" { // a bypass mode the person picked: it skips the coding agent's own checks too
                         Label { Text(verbatim: picker.note).font(.callout) } icon: { Image(systemName: "exclamationmark.triangle") }
                             .foregroundStyle(XbinColor.warn)
                             .accessibilityElement(children: .ignore) // (the words, not the glyph's name)

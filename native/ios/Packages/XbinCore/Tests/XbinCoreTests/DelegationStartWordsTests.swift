@@ -26,7 +26,7 @@ import Testing
         #expect(got.count == w.count, "\(id): pickers \(got.map(\.id))")
         for (a, b) in zip(got, w) {
             #expect(a.id == s(b, "id") && a.label == s(b, "label") && a.value == s(b, "value"), "\(id): \(a.id)")
-            #expect(a.from == s(b, "from") && a.note == s(b, "note") && a.warn == s(b, "warn"), "\(id): \(a.id) \(a.from) | \(a.note) | \(a.warn)")
+            #expect(a.from == s(b, "from") && a.note == s(b, "note") && a.warn == s(b, "warn") && a.held == (b["held"]?.boolValue ?? false), "\(id): \(a.id) \(a.from) | \(a.note) | \(a.warn) | \(a.held)")
             let opts = (b["options"]?.arrayValue ?? []).map { StartPicker.Option(value: s($0, "value"), label: s($0, "label")) }
             #expect(a.options == opts, "\(id): \(a.id) options \(a.options)")
         }
@@ -354,14 +354,15 @@ import Testing
         let mode = try #require(view.pickers.first { $0.id == "mode" })
         #expect(pick.harness == "gemini" && harness.from == "suggested by your agent")
         #expect(harness.options.map(\.label) == ["Claude Code (your preference)", "Codex", "Gemini CLI"])
-        #expect(mode.value == "default" && mode.from == "asks, as your own choice does" && mode.warn == held)
+        #expect(mode.value == "default" && mode.from.isEmpty && mode.note == held && mode.held && mode.warn.isEmpty, "held to asking: the neutral note, once")
         #expect(!view.remember.shown && StartWords.sheetBody(r, pick: pick, onScreen: StartWords.briefOf(r))["remember"] == nil)
         let mine = StartWords.choose(pick, r, field: "harness", value: "claude")
         let mv = StartWords.startView(r, mine, zone: utc)
         #expect(mine.model == "opus" && mine.mode == "default" && mv.remember.shown && mv.pickers.first { $0.id == "mode" }?.from == "your preference")
         #expect(mv.pickers.first { $0.id == "harness" }?.options.map(\.label) == ["Claude Code", "Codex", "Gemini CLI (suggested by your agent)"])
         let back = StartWords.choose(mine, r, field: "harness", value: "gemini")
-        #expect(back.mode == "default" && StartWords.startView(r, back, zone: utc).pickers.first { $0.id == "mode" }?.warn == held)
+        let backMode = StartWords.startView(r, back, zone: utc).pickers.first { $0.id == "mode" }
+        #expect(back.mode == "default" && backMode?.note == held && backMode?.held == true && backMode?.warn == "")
         #expect(RowWords.rowAllow(r) == nil, "a start that would begin signed out, its mode held: the sheet's to show")
     }
 

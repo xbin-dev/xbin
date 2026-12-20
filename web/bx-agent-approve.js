@@ -550,7 +550,7 @@ export class BxAgentApprove extends LitElement {
               ${pickOptions(pk)}</select>`)}
             ${pk.from ? html`<span class="small from" data-from=${pk.id}>${pk.from}</span>` : nothing}
             ${pk.id === 'mode' ? html`<span class="chips"><span class="chip" data-mode-chip>${v.modeChip}</span></span>${v.fact ? html`<span class="small" data-mode-fact>${v.fact}</span>` : nothing}` : nothing}
-            ${pk.note ? html`<span class="small muted">${pk.note}</span>` : nothing}
+            ${pk.note ? html`<span class="small muted" ?data-mode-held=${!!pk.held}>${pk.note}</span>` : nothing}
             ${pk.warn ? html`<span class="small err" data-not-taken>${pk.warn}</span>` : nothing}</dd>`)
           : v && v.continuing ? nothing : html`<dt>Coding agent</dt><dd>${r.agent}</dd>`}
         ${v && v.remember.shown ? html`<dt></dt><dd><label class="small"><input type="checkbox" data-remember .checked=${!!this._pick.remember}

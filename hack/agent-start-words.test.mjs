@@ -139,7 +139,7 @@ test('a coding agent the agent named, preselected over the person\'s own (D380):
   const [h, , m] = v.pickers;
   assert.deepEqual([h.value, h.from], ['gemini', 'suggested by your agent']);
   assert.deepEqual(h.options.map((o) => o.label), ['Claude Code (your preference)', 'Codex', 'Gemini CLI'], 'their own, labelled theirs; the picked one\'s source is under the picker');
-  assert.deepEqual([m.value, m.from, m.warn], ['default', 'asks, as your own choice does', held], 'the mode held to asking, and xbind\'s line');
+  assert.deepEqual([m.value, m.from, m.note, m.held, m.warn], ['default', '', held, true, ''], 'held to asking: xbind\'s line, once, as the neutral note — never the red warning');
   assert.equal(v.remember.shown, false, 'nothing of the agent\'s coding agent is kept: Remember isn\'t offered');
   assert.equal(S.signedOutStart(req, pick, null), 'Gemini CLI', 'one they are not signed in to: said plainly, as for one picked by hand');
   assert.deepEqual(S.sheetBody(req, pick, 'Goal: tic tac toe'), { grant: 'once', knows: ['continue', 'seen-text'], seen: { signInId: '', net: '', textLen: 17 }, harness: 'gemini', model: '', mode: 'default' },
@@ -157,15 +157,27 @@ test('a coding agent the agent named, preselected over the person\'s own (D380):
   // …and back to the agent's: its held mode again, said again; still nothing to keep
   const back = S.choose(mine, req, 'harness', 'gemini');
   v = S.startView(req, back);
-  assert.deepEqual([back.mode, v.pickers[2].from, v.pickers[2].warn, v.remember.shown], ['default', 'asks, as your own choice does', held, false]);
-  noDot([h, m, v], 'the coding agent picker');
+  assert.deepEqual([back.mode, v.pickers[2].from, v.pickers[2].note, v.pickers[2].warn, v.remember.shown], ['default', '', held, '', false]);
+  // a mode of it picked other than the held one: the line goes, its from is theirs
+  const other = S.startView(req, S.choose(back, req, 'mode', 'autoEdit')).pickers[2];
+  assert.deepEqual([other.note, other.held, other.warn, other.from], ['', undefined, '', 'your pick']);
+  // a bypass mode the agent suggested with it: that is the red warning, the held line stays the note
+  const by = { ...req, preview: { session: { ...req.preview.session, suggested: { harness: 'gemini', mode: 'yolo' }, modeNotTaken: 'yolo' } } };
+  const bm = S.startView(by, S.pickOf(by)).pickers[2];
+  assert.deepEqual([bm.note, bm.held, bm.warn.startsWith('Your agent suggested yolo, which skips every check.'), bm.warn.includes(held)], [held, true, true, false]);
+  noDot([h, m, v, bm], 'the coding agent picker');
 });
 
 test('a coding agent the agent named with no mode that asks: its own mode, xbind\'s line under it; an xbind without per-agent modes resets to the default mode', () => {
   const line = 'Your own choice asks before acting; Codex has no mode that does, so it opens in Approve for me, which acts without asking.';
   const req = start({ mode: 'agent', from: { harness: 'agent', model: 'default', mode: 'default' }, suggested: { harness: 'codex' }, modeHeld: line });
   const v = S.startView(req, S.pickOf(req));
-  assert.deepEqual([v.pickers[2].value, v.pickers[2].from, v.pickers[2].warn, v.asks], ['agent', 'the default', line, false]);
+  assert.deepEqual([v.pickers[2].value, v.pickers[2].from, v.pickers[2].warn, v.pickers[2].note, v.pickers[2].held, v.asks], ['agent', 'the default', line, '', undefined, false],
+    'not held — it acts without asking: the warning, red');
+  // with a bypass mode the agent suggested too: both are warnings, in the one red slot
+  const both = start({ mode: 'agent', from: { harness: 'agent', model: 'default', mode: 'default' }, suggested: { harness: 'codex', mode: 'agent-full-access' }, modeNotTaken: 'agent-full-access', modeHeld: line });
+  const bw = S.startView(both, S.pickOf(both)).pickers[2];
+  assert.ok(bw.warn.startsWith('Your agent suggested agent-full-access, which skips every check.') && bw.warn.endsWith(line) && bw.note === '', bw.warn);
   // (the fixture's harnesses carry no mode/modeFrom: an older xbind's — switching resets to defaultMode, said the default)
   const p = S.choose(S.pickOf(req), req, 'harness', 'gemini');
   assert.deepEqual([p.mode, S.startView(req, p).pickers[2].from], ['default', 'the default']);

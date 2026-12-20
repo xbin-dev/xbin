@@ -93,7 +93,8 @@ export function picked(req, pick) {
 
 /**
  * startView(req, pick): the sheet's choosing part for a start —
- *   pickers   [{id: 'harness' | 'model' | 'mode', label, value, options: [{value, label}], from, note, warn}]
+ *   pickers   [{id: 'harness' | 'model' | 'mode', label, value, options: [{value, label}], from, note, warn, held?}]
+ *             (held: the note is xbind's line for a mode held to asking — neutral, never a warning: D380)
  *             (none while it continues a session there: that session keeps its own)
  *   cont      {session, label, sub, chips} — the session the start would continue, or null
  *   continuing  the person continues it
@@ -190,14 +191,19 @@ export function startView(req, pick) {
       const notTaken = s.modeNotTaken && h.id === s.provider && pick.mode !== s.modeNotTaken ? s.modeNotTaken : '';
       // xbind's line for the agent's coding agent held to a mode that asks, as theirs asks (D380): while it and that mode are picked
       const held = s.modeHeld && h.id === s.provider && pick.mode === String(s.mode ?? '') ? String(s.modeHeld) : '';
+      // held TO its asking mode (from.mode "held"): xbin did the safe thing — a neutral note, said once (it takes the place of
+      // the from words); one with no mode that asks keeps a mode that acts without asking — a warning
+      const asking = !!held && (s.from || {}).mode === 'held';
       const m = (h.modes || []).find((x) => x.id === pick.mode);
       const notTakenWords = notTaken ? `Your agent suggested ${notTaken}, which skips every check. It isn't picked for you: pick it yourself if you want it.` : '';
-      pickers.push({ id: 'mode', label: 'Mode', value: pick.mode, from: fromWords('mode'),
+      pickers.push({ id: 'mode', label: 'Mode', value: pick.mode, from: asking ? '' : fromWords('mode'),
         options: (h.modes || []).map((x) => ({ value: x.id, label: `${x.name || x.id || 'its own default'}, ${x.explicit ? 'skips every check' : modeChip(x.asks)}` })),
         // a bypass mode is the one still said as more than a fact: it skips the coding agent's own checks too
-        note: m && m.explicit ? `${m.name || m.id} skips every check ${h.name} has of its own, even the ones it keeps in its other modes.` : notTakenWords && held ? held : '',
-        // the agent's suggestion of a bypass mode, never preselected (only the person names one); else the held line
-        warn: notTakenWords || held });
+        note: m && m.explicit ? `${m.name || m.id} skips every check ${h.name} has of its own, even the ones it keeps in its other modes.` : asking ? held : '',
+        ...(asking && !(m && m.explicit) ? { held: true } : {}),
+        // the agent's suggestion of a bypass mode, never preselected (only the person names one); the line for one with no
+        // mode that asks
+        warn: [notTakenWords, asking ? '' : held].filter(Boolean).join(' ') });
     }
   }
   const p = picked(req, pick);
