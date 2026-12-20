@@ -347,6 +347,9 @@ var routeClasses = map[string]RouteClass{
 	"GET /sealed":                              PrimaryOnly, // the admins' read of sealed components (D227)
 	"GET /backends":                            PrimaryOnly,
 	"GET /runtime":                             PrimaryOnly,
+	"GET /tiles/runtime/procs":                 PrimaryOnly, // a person's alone (D387): no tile credential reads or acts on it
+	"POST /tiles/runtime/kill":                 PrimaryOnly,
+	"POST /tiles/runtime/backend":              PrimaryOnly,
 	"GET /ingress":                             PrimaryOnly,
 	"GET /gpus":                                PrimaryOnly,
 	"GET /go-build-versions":                   PrimaryOnly,

@@ -22,6 +22,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/broker"
 	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/hostkernel"
+	"github.com/xbin-dev/xbin/internal/runner"
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sbx"
 	"github.com/xbin-dev/xbin/internal/server"
@@ -149,28 +150,18 @@ func (st *State) sandboxesView(sc sandboxScope) map[string]any {
 		if e.Disk != "" {
 			disksInUse[e.Disk] = true
 		}
+		row.Stats = statsOf(e, bySandbox, byTile, split, byGen)
 		switch e.Kind {
 		case sbx.Tile: // a tile sandbox (D120): its name, its own leaf's sample
 			row.Name = e.Name
-			if p, ok := bySandbox[e.ID]; ok {
-				row.Stats = &sandboxStats{CPU: p.CPU, Mem: p.Mem, Pids: p.Pids, Scope: "sandbox"}
-			}
 		case sbx.Backend:
 			row.Net = st.Broker.NetLabel(e.Tile).Effective
-			if split[e.Tile] {
-				row.Stats = byGen[genStatsKey(e)]
-			} else if p, ok := byTile[e.Tile]; ok {
-				row.Stats = &sandboxStats{CPU: p.CPU, Mem: p.Mem, Pids: p.Pids, Scope: "tile"}
-			}
 		default:
 			if info, ok := st.Term.Info(e.ID); ok {
 				row.Name, row.Status = info.Name, info.Status
 				if info.Personal() {
 					row.Name, row.Personal = "", true // a person's session on a partitioned tile: no name in the admin's view (PD-09)
 				}
-			}
-			if p, ok := bySandbox[e.ID]; ok {
-				row.Stats = &sandboxStats{CPU: p.CPU, Mem: p.Mem, Pids: p.Pids, Scope: "sandbox"}
 			}
 		}
 		rows = append(rows, row)
@@ -218,6 +209,27 @@ func (st *State) sandboxesView(sc sandboxScope) map[string]any {
 		}
 	}
 	return out
+}
+
+// statsOf is registry row e's latest sample (GET /sandboxes' stats, and
+// the tile Runtime view's usage, D387): a tile sandbox's and a session's
+// own; a backend's, its tile's — or, on a tile that runs a deployment or a
+// partition beyond main (split), its leaf's (deploymentStats). nil before
+// the sampler has one.
+func statsOf(e sbx.Entry, bySandbox, byTile map[string]runner.StatsPoint, split map[string]bool, byGen map[string]*sandboxStats) *sandboxStats {
+	if e.Kind == sbx.Backend {
+		if split[e.Tile] {
+			return byGen[genStatsKey(e)]
+		}
+		if p, ok := byTile[e.Tile]; ok {
+			return &sandboxStats{CPU: p.CPU, Mem: p.Mem, Pids: p.Pids, Scope: "tile"}
+		}
+		return nil
+	}
+	if p, ok := bySandbox[e.ID]; ok {
+		return &sandboxStats{CPU: p.CPU, Mem: p.Mem, Pids: p.Pids, Scope: "sandbox"}
+	}
+	return nil
 }
 
 // deploymentStats samples the backends of the tiles that run a deployment

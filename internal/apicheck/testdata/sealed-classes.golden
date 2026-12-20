@@ -229,6 +229,7 @@ GET /tiles/delete-preview	handled
 GET /tiles/deleted	no-tile
 GET /tiles/deleted/{id}	no-tile
 GET /tiles/deleted/{id}/archive/{ticket}	no-tile
+GET /tiles/runtime/procs	handled
 GET /users	no-tile
 GET /users-directory	no-tile
 GET /users/{id}/devices	no-tile
@@ -430,6 +431,8 @@ POST /tiles/deleted/{id}/archive	no-tile
 POST /tiles/deleted/{id}/postpone	no-tile
 POST /tiles/deleted/{id}/restore	no-tile
 POST /tiles/deleted/{id}/wipe	no-tile
+POST /tiles/runtime/backend	handled
+POST /tiles/runtime/kill	handled
 POST /users	handled
 POST /users/{id}/invite	no-tile
 POST /vault-rekey	no-tile

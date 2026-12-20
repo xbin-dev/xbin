@@ -565,6 +565,108 @@ GET    /logs?component=<p>         admin, the tile itself, or a user with
                                    a share that ended or was revoked
 ```
 
+## A tile's runtime
+
+The tile window's Runtime view (D387 and its siblings): a tile's
+sandboxes and their processes, and an admin's verbs on them. Who may see
+it: a workspace admin, or a person with terminal level on the tile, in
+their own session — never a tile's credential (its backend, frame,
+terminal or agent session; a tile holding `xbin:admin` included), never a
+person's workspace agent. A system component has no Runtime view (400).
+
+```
+GET    /tiles/runtime/procs?tile=<path>
+                                   a workspace admin, or a person with
+                                   terminal level on the tile. {tile, at,
+                                   canKill, sandboxes: [{id, kind, name?,
+                                   deployment?, partition?, owner?, mine,
+                                   mode, parent?, started, status, usage:
+                                   {cpu, mem, pids, ioRead?, ioWrite?},
+                                   limit: {mem?, cpu?, pids?}, procs: [{pid,
+                                   hostPid?, ppid, start, name, cmd?, state,
+                                   cpu, rss, threads, fds, uptime}],
+                                   procsNote?}], others: {sandboxes}}
+POST   /tiles/runtime/kill         a workspace admin in their own session.
+                                   {tile, sandbox, pid, start, signal: TERM |
+                                   KILL} → {action: signal | stop, tile,
+                                   sandbox, pid, name, signal?}; refused:
+                                   {error, refusal, stop?}
+POST   /tiles/runtime/backend      a workspace admin in their own session.
+                                   {tile, deployment?, partition?, action:
+                                   restart | stop} → {tile, deployment,
+                                   partition?, action, stopped?, gen?}
+```
+
+**The listing.** Every sandbox the registry has for the tile: each
+deployment's and each person's partition's backend generations, terminals,
+agent sessions and tile sandboxes, oldest first. A sandbox's `usage` is the
+2 s sampler's latest point, as `GET /sandboxes` gives it — `cpu` in percent
+of one core (100 is one core), `mem` bytes, `pids` — and `null` before its
+first sample; `ioRead`/`ioWrite` (bytes a second) only for a sandbox
+without isolation, where xbind can read every process's counters. `limit`
+is its cgroup leaf's caps (memory bytes, CPU in percent of one core,
+processes), each absent where nothing caps it. `started` and `at` are unix
+seconds. `status` is `running`, `draining` (an older generation of a
+backend finishing its requests), or an agent session's own status.
+
+A sandbox's `procs` are the processes in its cgroup leaf — or, for one
+without a leaf (an admin's terminal, say), its first process and that
+process's descendants — in tree order, at most 500 (`procsNote` says when
+it was cut). `pid` is as the sandbox sees it, `hostPid` the host's where
+that differs; `ppid` is the parent's in the same numbering, 0 for a parent
+outside the sandbox. `start` is the process's start time from
+`/proc/<pid>/stat` (clock ticks after boot) and `uptime` its age in
+seconds. `cpu` is percent of one core since the caller's previous listing
+of the tile — kept 30 s — and `null` on a first listing; `rss` bytes;
+`fds` the open descriptors, `null` where xbind can't count them (on Linux
+6.2 and later it can for every process). What xbind can't read of a
+process is `null`, never guessed: xbind reads `/proc` and the cgroup files
+and runs nothing inside a sandbox. A VM's processes run inside it: its row
+lists the host's side of it (the VM itself) and carries `procsNote`.
+
+Who sees what: a non-admin gets the tile's shared backends and the
+sandboxes they drive themselves (`mine`: their own terminal and agent
+sessions, their own partition's backend); every other sandbox is only
+counted, in `others.sandboxes`. An admin gets every sandbox; another
+person's session on a partitioned tile keeps its `owner` and has no
+`name` (PD-09). A command line can hold secrets: `cmd` is given for the
+tile's shared backends and the sandboxes the caller drives — for admins
+too — and every other process has its `name` alone. `canKill` says the
+caller may use the two routes below.
+
+**Ending a process.** `pid` is the listing's `hostPid` (its `pid` where
+it gave none) and `start` the listing's `start`. xbind signals only a
+process that is in that sandbox's cgroup leaf now and has that start time:
+it holds the process with a pidfd, checks both again, and sends the signal
+through the pidfd, so a pid the kernel gave to another process is never
+signalled. The sandbox's first process is never signalled: naming it
+stops the sandbox its own way — a session's end, a tile sandbox's stop,
+the backend's stop below — and the answer's `action` is `stop`. Refusals
+(nothing signalled): 400 a `signal` other than `TERM` or `KILL`; 404 a
+sandbox that isn't running on that tile; 409 with `refusal` `no-leaf` (a
+sandbox without a cgroup of its own: xbind can't be sure a process is its)
+or `vm` (what the host sees of a VM is the VM itself), each with `stop:
+{sandbox, pid, start}`, the request that stops the sandbox instead; `first`
+(another sandbox's first process: generations of a backend share a leaf);
+`moved` ("that process is not in this sandbox any more"); `ended` ("that
+process ended already", also when its number belongs to another process
+now).
+
+**A backend's stop and restart.** `deployment` defaults to the tile's
+primary; `partition` (`user:<id>`) names a person's partition of it, which
+takes `stop` only. `stop` is the runner's own stop: the backend's
+generation ends as an idle stop ends it — no crash is counted, no retry is
+kept — and **it starts again on its next request**, as an idle-stopped one
+does (`stopped` says whether one was running). `restart` starts a new
+generation of the deployment's current code and clears its crash breaker
+(`gen` is the new one's number); 409 with the reason when it fails. 400
+for a tile without a backend, 404 for no such tile or deployment.
+
+Every kill, stop and restart is written to xbind's log with the admin's
+id, the tile, the sandbox, the pid, its name and the signal, and as one
+line of the tile's backend log (the deployment's, a partition's own; the
+primary's for a session or a tile sandbox, which names it by its id).
+
 ## Build now and the turn hold
 
 D344. While a coding agent session on a tile is working — from the moment

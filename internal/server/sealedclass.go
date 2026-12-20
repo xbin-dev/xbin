@@ -462,6 +462,9 @@ var sealedRules = map[string]SealedRule{
 	"GET /tile-icon":                           {Class: SealedHandled, What: "as for a tile: its icon file is the release's own bytes"},
 	"GET /tile-icon/check":                     {Class: SealedHandled, What: "as for a tile: its icon file is the release's own bytes"},
 	"GET /tile-status":                         {Class: SealedHandled, What: "as for a tile"},
+	"GET /tiles/runtime/procs":                 {Class: SealedHandled, What: "400: a system component has no Runtime view"}, // D387
+	"POST /tiles/runtime/kill":                 {Class: SealedHandled, What: "400: a system component has no Runtime view"},
+	"POST /tiles/runtime/backend":              {Class: SealedHandled, What: "400: a system component has no Runtime view"},
 	"GET /vaults":                              {Class: SealedHandled, What: "listed only when asked (?sealed=1)"},
 	"PATCH /orgs/{org}":                        {Class: SealedHandled, What: "an entry above read for it is refused; a pattern gives read at most"},
 	"PATCH /users/{id}":                        {Class: SealedHandled, What: "an entry above read for it is refused; a pattern gives read at most"},

@@ -7814,3 +7814,99 @@ here: cut from the old end, never reword.
     announcing at the handoff (the turn goes on in the successor, which
     may still change what it filed); keying "who" on the holder alone (the
     owner's "only the session that filed it").
+- **D387 — A tile's sandboxes and their processes are listed; a workspace admin can end one** (2026-12-20).
+  The owner asked the tile window's Runtime view for "a tree of active
+  sandboxes/processes (incl terminals) and if user is workspace admin, have
+  the ability to kill processes, view of current resources used by each
+  process (incl open FDs)" (plans/tile-runtime.md, the build's contract).
+  Built: `internal/tileprocs` (the listing, the kill), `GET
+  /tiles/runtime/procs`, `POST /tiles/runtime/kill`, `POST
+  /tiles/runtime/backend` (boot `tileruntime_procs.go`;
+  docs/protocol/runtime.md §A tile's runtime).
+  - **What is listed.** Every sandbox registry entry (D112) of the tile:
+    each deployment's and each person's partition's backend generations,
+    terminals, agent sessions, tile sandboxes. A sandbox's usage is the 2 s
+    sampler's, read as `GET /sandboxes` reads it (one helper, `statsOf`, for
+    both), its caps the leaf's own files (`cgroup.ReadCaps`), its processes
+    its cgroup leaf's members (`ProcsTree`) or, without a leaf, its first
+    process's descendants (the scan `stats.go` falls back to), in tree
+    order, at most 500. Per process: the pid in the sandbox's own pid
+    namespace (its first process's level of `NSpid`) and the host's, the
+    parent in the same numbering, comm, state, threads and start time from
+    `stat`, resident memory from `status`'s VmRSS (stat's field 24 is a
+    per-CPU approximation since Linux 6.2 and read 0 for a live process),
+    the command line where allowed, the open descriptors, the uptime, and
+    CPU from two readings of utime+stime kept per (reader, tile) for 30 s
+    (null on a first; a reading less than a second old is not replaced, so
+    a second tab doesn't shorten the span). Nothing samples while nobody
+    asks: the listing reads /proc when called, the usage is the
+    demand-driven sampler's.
+  - **What xbind can read**, by experiment on Linux 7.2.15: a namespace
+    sandbox's root is xbind's own uid on the host, so a backend, a
+    restricted user's terminal and an agent session are read in full; a
+    process under another uid in the sandbox runs under a sub-uid, of
+    which `stat`, `status` and `cmdline` are readable, `io` and the fd
+    listing are not, and the size `stat()` gives for `/proc/<pid>/fd` is
+    the descriptor count (6.2+; xbind trusts it only once its own reads
+    more than 0). What can't be read is null — never a guess, a helper in
+    the sandbox or an exec.
+  - **Who sees what** (the contract's rules). A workspace admin, or a
+    person with terminal level on the tile, in their own session; never a
+    tile's credential, a delegate (`dNo`) or a system component. A
+    non-admin gets the shared backends and what they drive (`mine`: their
+    own sessions, their own partition's backend); the rest is counted.
+    Another person's session on a partitioned tile keeps its owner and
+    loses its name (PD-09). `cmd` only for the shared backends and what the
+    caller drives — for admins too: another person's partition's backend
+    counts as theirs, not as the tile's shared one, and a tile sandbox as
+    its manager tile's.
+  - **The kill's guards**, in `tileprocs/kill.go`, in the order checked:
+    (1) a workspace admin in their own session — `Principal.IsAdmin` with
+    no component, no delegate and no view-as (`AdminPerson`): a tile
+    holding `xbin:admin`, an admin's frame or terminal, an admin's
+    workspace agent are refused; (2) TERM or KILL; a system component's
+    tile refused; xbind's own pid and init refused outright; (3) the
+    sandbox must be that tile's, now; (4) the sandbox's first process is
+    never signalled: naming it is the sandbox's own stop — a session's end
+    (`term.Manager.Kill`, its bookkeeping as the session's close), a tile
+    sandbox's stop (state kept), the runner's asked-for stop of a backend
+    (`StopAsked`: the state forgets the generation before it ends, so the
+    crash watch counts nothing, the retry is dropped, the next request
+    starts it again) — and a stale listing's first process (another start
+    time) stops nothing; another sandbox's first process (blue/green
+    generations share a leaf) is refused; (5) a sandbox without a cgroup
+    leaf takes no kill, nor does a VM (the host's side of a VM is the VM
+    itself): both answer with the stop on offer; (6) the pid is in the
+    sandbox's leaf now and has the listing's start time; (7) a pidfd is
+    opened, the leaf and the start time are checked again, the pidfd must
+    still name that pid (its fdinfo: the process not reaped, so the pid
+    named it throughout the second check), and the signal goes through the
+    pidfd; (8) every kill and stop is logged (`slog`: the admin, the tile,
+    the sandbox, the pid, its name, the signal) and is one line of the
+    tile's backend log (the deployment's, a partition's own, the primary's
+    for a session or a tile sandbox, named by its id, never its person).
+  - **A backend's stop and restart** (`POST /tiles/runtime/backend`,
+    admin): the runner's own `StopAsked` (an idle stop's path: no crash,
+    no retry, started again on its next request) or `Restart` (a new
+    generation of the deployment's current code, the breaker cleared); a
+    person's partition takes the stop only (`StopPartition`), and starts
+    again on its next request.
+  - **VMs: not listed yet.** The guest agent (xbin-vmagent) ships with
+    xbind and boots as the initramfs, so no base image would change — but
+    xbind holds no channel to a backend's or a terminal's guest: the shim
+    (`bx __vm-host`, the sandbox's first process) owns the vsock control
+    connection and talks to xbind by signals and stdio alone. A listing
+    needs an agent op and a new xbind-to-shim channel (a resident tile
+    sandbox's agent xbind does reach); until then a VM's row lists its
+    host side and says `procsNote`.
+  - Rejected: a helper run inside the sandbox to read what xbind can't
+    (code execution in a tile's sandbox for a read, and its answer is the
+    sandbox's word); killing by pid alone (a pid the kernel reused would
+    be signalled — the start time and the pidfd close that); signalling a
+    first process (the sandbox's end would be counted as a crash and trip
+    the breaker); letting tile managers or people with terminal level kill
+    (a terminal-level person reaches only their own sessions, which they
+    can end themselves, and a manager's word over a backend is the
+    deployments plane's); a cgroup-wide kill for a leafless sandbox (an
+    admin's terminal without a leaf shares xbind's cgroup); reading stat's
+    rss (approximate).

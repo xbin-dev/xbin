@@ -923,6 +923,7 @@ func (st *State) stepServer() error {
 	st.registerSandboxAPI(srv)
 	registerDeploymentsAPI(srv, st.Deployments, st.Broker) // the broker answers the state's vault, registrations, edges, disk
 	st.registerTileSandboxAPI(srv)
+	st.registerTileProcsAPI(srv)      // a tile's processes, ending one, a backend's stop and restart (tileruntime_procs.go, D387)
 	st.registerGoVersionsAPI(srv)     // the D166 upgrade check's routes and admin alert
 	st.registerHomesAPI(srv)          // people's homes and their alerts (enchomes.go, D254): after the D166 alert, which sets the first source
 	st.setupDelegation(srv)           // people's workspace agents (delegation.go, D228)
