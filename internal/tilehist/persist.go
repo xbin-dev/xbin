@@ -63,11 +63,12 @@ func (s *Store) armFlush() {
 // Flush writes every tile whose history changed since its last write, and
 // edges.bin when the edge table changed or a tile was written (which keeps
 // its span of observation current). The timer calls it.
-func (s *Store) Flush() { s.flush(false) }
-
-// flush is Flush; final (Close) writes edges.bin in any case: this
-// xbind's span of observation ends now.
-func (s *Store) flush(final bool) {
+//
+// Close flushes too, so this xbind's span of observation ends at its
+// shutdown — but a run that changed nothing writes nothing: a boot and a
+// stop leave the workspace as they found it, and that idle span reads
+// absent.
+func (s *Store) Flush() {
 	if s.root == "" {
 		return
 	}
@@ -104,7 +105,7 @@ func (s *Store) flush(final bool) {
 	s.edges.mu.Lock()
 	edgesDirty := s.edges.dirty
 	s.edges.mu.Unlock()
-	if !final && !wrote && !edgesDirty {
+	if !wrote && !edgesDirty {
 		return
 	}
 	s.loadEdgesLocked()
@@ -137,7 +138,7 @@ func (s *Store) Close() {
 		s.disk.flushStop()
 	}
 	s.disk.stopMu.Unlock()
-	s.flush(true)
+	s.Flush()
 }
 
 // loadTile merges t's file into memory the first time t is needed.

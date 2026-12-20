@@ -24,6 +24,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/server"
 	"github.com/xbin-dev/xbin/internal/tilehist"
+	"github.com/xbin-dev/xbin/internal/util"
 )
 
 const tileRuntimeDocs = "/docs/protocol/runtime.md"
@@ -85,6 +86,9 @@ func (rd tileRuntimeReads) target(w http.ResponseWriter, r *http.Request) (p aut
 		return
 	case tile == "":
 		server.WriteError(w, http.StatusBadRequest, "tile is required: ?tile=<path>", tileRuntimeDocs)
+		return
+	case util.SealedPath(tile): // the gate says so first; this is the boundary (D227)
+		server.WriteError(w, http.StatusBadRequest, util.SealedRefusal(tile, "it has no tile window: its runtime is the admin console's (GET /runtime?sealed=1)"), server.SealedDocs)
 		return
 	case !p.IsAdmin() && !p.CanTerminalTile(tile):
 		server.WriteError(w, http.StatusForbidden, "a tile's runtime is read by a workspace admin, or someone with terminal access to "+tile, tileRuntimeDocs)

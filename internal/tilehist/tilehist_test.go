@@ -397,9 +397,15 @@ func TestWritesOnlyWhenChangedAtMostEveryTenMinutes(t *testing.T) {
 	if _, writes := r.counts(); writes != 4 {
 		t.Fatalf("after the second change: %d writes", writes)
 	}
-	r.Close()
-	if _, writes := r.counts(); writes != 5 || r.writes[4] != "edges.bin" {
+	r.Request("apps/x", PeerPeople, 200, 0, 0)
+	r.Close() // what changed since is written at once
+	if _, writes := r.counts(); writes != 6 || r.writes[5] != "edges.bin" {
 		t.Fatalf("at close: %v", r.writes)
+	}
+	idle := newRig(t, "", t0)
+	idle.Close()
+	if reads, writes := idle.counts(); reads != 0 || writes != 0 {
+		t.Fatalf("a run that changed nothing: %d reads, %d writes", reads, writes)
 	}
 }
 
