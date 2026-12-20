@@ -90,6 +90,8 @@ async function open(seed, { dialogs = [] } = {}) {
 const calls = (page, method, re) => page.evaluate(([m, s]) => window.__calls.filter((c) => c.method === m && new RegExp(s).test(c.url)), [method, re.source]);
 const lastBody = async (page, method, re) => { const c = await calls(page, method, re); return c.length ? JSON.parse(c[c.length - 1].body || 'null') : null; };
 const text = (page, sel) => page.$eval(sel, (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
+// facts: a line's facts, each its own element (.facts > span), in order
+const facts = (page, sel) => page.$$eval(`${sel} .facts > span`, (s) => s.map((e) => e.textContent.replace(/\s+/g, ' ').trim())).catch(() => []);
 const settle = (page) => page.waitForTimeout(120);
 
 // --- an operator: Sandboxes ------------------------------------------------------------
@@ -139,7 +141,7 @@ const settle = (page) => page.waitForTimeout(120);
   await page.fill('#ports-path', '/index.html?x=1');
   await page.click('#ports-probe');
   await page.waitForSelector('#ports-result.ok');
-  ok('a probe that answers: status, type, time', (await text(page, '#ports-result')).includes('HTTP 200 · text/html · 4 ms'), await text(page, '#ports-result'));
+  ok('a probe that answers: status, type, time', (await facts(page, '#ports-result')).join('|') === 'HTTP 200|text/html|4 ms', await facts(page, '#ports-result'));
   ok('…of the port and path asked', (await calls(page, 'GET', /\/ports\/sb-term\/8000\?path=%2Findex\.html%3Fx%3D1$/)).length === 1);
   await page.fill('#ports-port', '5173');
   await page.click('#ports-probe');
@@ -148,8 +150,8 @@ const settle = (page) => page.waitForTimeout(120);
   await shot(page, 'ops-ports');
 
   // who may use it: shown, never changed by operators (its home consumer or its owner does)
-  ok('who may use it', (await text(page, 'tr[data-id="sb-term"] .who')) === 'everyone its consumer serves · apps/agent (everyone it serves)',
-    await text(page, 'tr[data-id="sb-term"] .who'));
+  ok('who may use it', (await facts(page, 'tr[data-id="sb-term"] .who')).join('|') === 'everyone its consumer serves|apps/agent (everyone it serves)',
+    await facts(page, 'tr[data-id="sb-term"] .who'));
   ok('no sharing control for operators', (await page.$$('#ops-table button[data-act="shares"], #ops-table #shares')).length === 0);
   ok('and no PATCH of who may use it', (await calls(page, 'PATCH', /\/ops\/sandboxes\//)).length === 0);
 

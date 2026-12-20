@@ -67,6 +67,7 @@
     details.toolcall summary { cursor: pointer; padding: 4px 8px; user-select: none;
                                list-style-position: inside; }
     details.toolcall summary .tn { font-weight: 700; }
+    details.toolcall summary .tv { margin-left: 8px; color: var(--bx-muted); }
     details.toolcall summary .ts { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px;
                                    font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
     details.toolcall.ok summary .ts { color: var(--bx-ok); }
@@ -156,13 +157,14 @@
       };
     }
 
-    function toolBubble(label, argsText) {
+    function toolBubble(label, argsText, via) {
       const el = document.createElement('details');
       el.className = 'toolcall running';
-      el.innerHTML = `<summary><span class="tn"></span><span class="ts"><bx-icon name="wait"></bx-icon>running…</span></summary>
+      el.innerHTML = `<summary><span class="tn"></span><span class="tv"></span><span class="ts"><bx-icon name="wait"></bx-icon>running…</span></summary>
         <div class="lbl">arguments</div><pre class="args"></pre>
         <div class="lbl">result</div><pre class="res"></pre>`;
       el.querySelector('.tn').textContent = label;
+      if (via) el.querySelector('.tv').textContent = via; else el.querySelector('.tv').remove();
       el.querySelector('.args').textContent = argsText || '{}';
       log.append(el);
       return (text, isError) => {
@@ -198,7 +200,7 @@
         toolsChip.title = 'MCP errors —\n' + errs.join('\n');
       } else {
         toolsChip.className = 'tools-chip';
-        toolsChip.replaceChildren(icon('wrench'), `${TOOLS.length} tool${TOOLS.length === 1 ? '' : 's'} · ${MCP.length} server${MCP.length === 1 ? '' : 's'}`);
+        toolsChip.replaceChildren(icon('wrench'), `${TOOLS.length} tool${TOOLS.length === 1 ? '' : 's'} on ${MCP.length} server${MCP.length === 1 ? '' : 's'}`);
         toolsChip.title = TOOLS.map((t) => t.function.name).join('\n');
       }
     });
@@ -232,7 +234,7 @@
     chat.addEventListener('fail', (e) => views.get(e.detail.turn)?.bubble.fail(e.detail.text));
     chat.addEventListener('tool', (e) => {
       const t = e.detail.turn;
-      views.set(t, toolBubble(t.label, t.args));
+      views.set(t, toolBubble(t.label, t.args, t.via));
       autoscroll();
     });
     chat.addEventListener('tool-result', (e) => {

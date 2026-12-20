@@ -56,7 +56,7 @@ export class BxAdminMap extends WithRouter(LitElement) {
   }
 
   _lvChip(level) {
-    const s = { read: 'r', write: 'w', terminal: 't' }[level] ?? '·';
+    const s = { read: 'r', write: 'w', terminal: 't' }[level] ?? '—';
     return html`<span class="lv lv-${level || 'none'}" title=${level || 'no access'}>${s}</span>`;
   }
 
@@ -68,7 +68,7 @@ export class BxAdminMap extends WithRouter(LitElement) {
       case 'exact': return 'exact entry — authoritative (D31)';
       case 'org-admin': return `admin of owning org ${rest[0]}`;
       case 'org-member': return html`member level in owning org <span class="mono">${rest[0]}</span>`;
-      case 'org-share': return html`shared to org <span class="mono">${rest[0]}</span> · <span class="mono">${rest.slice(1).join(':')}</span>`;
+      case 'org-share': return html`org <span class="mono">${rest[0]}</span>'s share of <span class="mono">${rest.slice(1).join(':')}</span>`;
       case 'direct': return html`own entry <span class="mono">${rest.join(':')}</span>`;
       case 'default': return html`workspace default <span class="mono">${rest.join(':')}</span>`;
       default: return src;
@@ -82,8 +82,8 @@ export class BxAdminMap extends WithRouter(LitElement) {
     const wsAdmins = users.filter((u) => u.role === 'admin').map((u) => u.id);
     const outside = users.filter((u) => u.role !== 'admin' && !inOrg.has(u.id)).map((u) => u.id);
     const person = (m) => html`<span class="pill ${m.admin ? 'crown' : ''}"
-      title="level ${m.level}${m.create ? ' · may create org tiles' : ''}${m.admin ? ' · org admin' : ''}">
-      ${m.admin ? html`<bx-icon name="key" label="org admin"></bx-icon>` : ''}${m.id}·${(m.level || 'read')[0]}${m.create && !m.admin ? '+' : ''}</span>`;
+      title="level ${m.level}${m.create ? ', may create org tiles' : ''}${m.admin ? ', org admin' : ''}">
+      ${m.admin ? html`<bx-icon name="key" label="org admin"></bx-icon>` : ''}<span>${m.id}</span><span class="lv lv-${m.level || 'read'}">${(m.level || 'read')[0]}</span>${m.create && !m.admin ? '+' : ''}</span>`;
     return html`
       <div class="snode ws">
         <div class="shead">workspace</div>
@@ -249,10 +249,10 @@ export class BxAdminMap extends WithRouter(LitElement) {
       <p class="muted hint" style="max-width:64ch; margin-top:2px">
         The resolved model, straight from the server: what each user can do on
         each tile, and who OWNS it (transfer = reassign, with an impact
-        preview). <span class="lv lv-read">r</span> read ·
-        <span class="lv lv-write">w</span> write ·
-        <span class="lv lv-terminal">t</span> terminal (root shell) ·
-        <span class="lv lv-none">·</span> none.
+        preview). <span class="lv lv-read">r</span> read,
+        <span class="lv lv-write">w</span> write,
+        <span class="lv lv-terminal">t</span> terminal (root shell),
+        <span class="lv lv-none">—</span> none.
         ${layout === 'matrix' ? 'Click a cell to see WHY.'
           : 'Expand a tile to see who reaches it; click a row for the full derivation.'}
         Workspace admins (${admins.length ? admins.join(', ') : 'root token only'})
@@ -271,8 +271,8 @@ export class BxAdminMap extends WithRouter(LitElement) {
                ['matrix', 'matrix'], ['list', 'by-tile list']].map(([v, l]) =>
               html`<option value=${v} ?selected=${(this._mapLayout ?? 'auto') === v}>${l}</option>`)}
           </select>
-          <span class="muted hint">${nTiles} tile${nTiles === 1 ? '' : 's'} ·
-            ${cols.length}/${allCols.length} user${allCols.length === 1 ? '' : 's'}</span>
+          <span class="muted hint facts"><span>${nTiles} tile${nTiles === 1 ? '' : 's'}</span>
+            <span>${cols.length}/${allCols.length} user${allCols.length === 1 ? '' : 's'}</span></span>
           ${this._mapHiddenCount(m) ? html`<label class="muted" style="display:inline-flex;gap:6px;align-items:center">
             <input type="checkbox" .checked=${!!this.showHidden}
               @change=${(e) => { this._emit('bx-admin-show-hidden', e.target.checked); }}> show hidden (${this._mapHiddenCount(m)})</label>` : nothing}

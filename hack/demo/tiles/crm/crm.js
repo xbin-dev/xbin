@@ -199,8 +199,8 @@ class LarkspanCrm extends LitElement {
         })}
       </div>
       <div class="closed">
-        ${won.map((d) => html`<button class="ok" @click=${() => this._openAccount(d.account)}><bx-icon name="ok"></bx-icon><b>Won</b> · ${d.accountName} · ${money(d.amount)} · ${dateShort(d.close)}</button>`)}
-        ${lost.map((d) => html`<button class="bad" @click=${() => this._openAccount(d.account)}><bx-icon name="error"></bx-icon><b>Lost</b> · ${d.accountName} · ${money(d.amount)}</button>`)}
+        ${won.map((d) => html`<button class="ok" @click=${() => this._openAccount(d.account)}><bx-icon name="ok"></bx-icon><span class="facts-line"><b>Won</b><span>${d.accountName}</span><span>${money(d.amount)}</span><span>${dateShort(d.close)}</span></span></button>`)}
+        ${lost.map((d) => html`<button class="bad" @click=${() => this._openAccount(d.account)}><bx-icon name="error"></bx-icon><span class="facts-line"><b>Lost</b><span>${d.accountName}</span><span>${money(d.amount)}</span></span></button>`)}
       </div>`;
   }
   _stageName(st) { return { lead: 'Lead', qualified: 'Qualified', demo: 'Demo', proposal: 'Proposal', negotiation: 'Negotiation' }[st]; }
@@ -238,7 +238,7 @@ class LarkspanCrm extends LitElement {
     return html`<table>
       <thead><tr><th>Account</th><th>Plan</th><th class="r">Vans</th><th class="r">ARR</th><th class="r">Open pipeline</th><th>Health</th><th>Owner</th><th>Renewal</th><th>Last touch</th></tr></thead>
       <tbody>${rows.map((a) => html`<tr class="row" @click=${() => this._openAccount(a.id)}>
-        <td><div class="nm">${a.name}</div><div class="sub">${a.industry} · ${a.city}</div></td>
+        <td><div class="nm">${a.name}</div><div class="sub facts-line"><span>${a.industry}</span><span>${a.city}</span></div></td>
         <td>${status(a)}</td>
         <td class="r">${num(a.vans)}</td>
         <td class="r">${a.arr ? money(a.arr) : html`<span class="muted">—</span>`}</td>
@@ -261,7 +261,7 @@ class LarkspanCrm extends LitElement {
       ${avatar(x.whoName || x.who, 'lg')}
       <div>
         <div class="meta">${TYPE_ICON[x.type] ? html`<bx-icon name=${TYPE_ICON[x.type]} label=${x.type}></bx-icon>` : nothing}<b>${x.whoName}</b>
-          ${withAccount ? html` · <span class="acc" @click=${() => this._openAccount(x.account)}>${x.accountName}</span>` : nothing}</div>
+          ${withAccount ? html`<span class="acc" @click=${() => this._openAccount(x.account)}>${x.accountName}</span>` : nothing}</div>
         <div class="t">${x.text}</div>
       </div>
       <span class="ago">${ago(x.at)}</span>
@@ -280,7 +280,7 @@ class LarkspanCrm extends LitElement {
       <div class="line">
         <span class="badge">${a.status === 'customer' ? a.plan : a.status === 'lost' ? 'Lost' : 'Prospect'}</span>
         ${h ? badge(...h) : nothing}
-        <span class="muted">${a.industry} · ${a.city}${a.since ? ` · customer since ${new Date(a.since).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}` : ''}</span>
+        <span class="muted facts-line"><span>${a.industry}</span><span>${a.city}</span>${a.since ? html`<span>customer since ${new Date(a.since).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>` : nothing}</span>
       </div>
       <p class="about">${a.about}</p>
       <div class="facts">
@@ -294,12 +294,12 @@ class LarkspanCrm extends LitElement {
       ${d.deals.length ? html`<section><span class="label">Deals</span>
         ${d.deals.map((x) => html`<div class="deal">
           <div class="top"><b>${x.name}</b><span class="amt">${money(x.amount)}</span></div>
-          <div class="nx">${x.stageName} · ${x.stage === 'won' || x.stage === 'lost' ? dateShort(x.close) : `closes ${inDays(x.close)}`}${x.next ? html` · ${x.next}` : nothing}</div>
+          <div class="nx facts-line"><span>${x.stageName}</span><span>${x.stage === 'won' || x.stage === 'lost' ? dateShort(x.close) : `closes ${inDays(x.close)}`}</span>${x.next ? html`<span>${x.next}</span>` : nothing}</div>
         </div>`)}</section>` : nothing}
       ${d.contacts.length ? html`<section><span class="label">People</span>
         ${d.contacts.map((c) => html`<div class="contact">${avatar(c.name, 'lg')}<div>
           <div class="nm">${c.name}${c.primary ? html`<span class="badge">primary</span>` : nothing}</div>
-          <div class="sub">${c.title} · ${c.phone}</div></div></div>`)}</section>` : nothing}
+          <div class="sub facts-line"><span>${c.title}</span><span>${c.phone}</span></div></div></div>`)}</section>` : nothing}
       ${d.activity.length ? html`<section><span class="label">Activity</span>${d.activity.map((x) => this._event(x, false))}</section>` : nothing}
     </aside>`;
   }

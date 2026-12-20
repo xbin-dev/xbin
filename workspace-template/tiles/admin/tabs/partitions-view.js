@@ -123,9 +123,10 @@ export function zoneName(d) {
   }
 }
 
-// regsText(r) → a row's registrations in words ('' for none).
-export function regsText(r) {
-  if (!r || typeof r !== 'object') return '';
+// regsParts(r) → a row's registrations in words, one fact each, for the
+// view to set side by side ([] for none).
+export function regsParts(r) {
+  if (!r || typeof r !== 'object') return [];
   const parts = [];
   if (r.cronJobs) parts.push(plural(r.cronJobs, 'cron job'));
   if (r.busSubscriptions) parts.push(plural(r.busSubscriptions, 'bus subscription'));
@@ -134,28 +135,30 @@ export function regsText(r) {
   if (r.vaultKeys) parts.push(plural(r.vaultKeys, 'vault key'));
   if (r.missedTicks) parts.push(`${plural(r.missedTicks, 'missed tick')}`);
   if (r.dormantDrops) parts.push(`${plural(r.dormantDrops, 'dropped delivery', 'dropped deliveries')}`);
-  return parts.join(' · ');
+  return parts;
 }
 
-// mailText(m) → an inbox's counts in words ('' for none): never an item.
-export function mailText(m) {
-  if (!m || typeof m !== 'object') return '';
+// mailParts(m) → an inbox's counts in words, one fact each ([] for none):
+// never an item.
+export function mailParts(m) {
+  if (!m || typeof m !== 'object') return [];
   const parts = [`${m.pending || 0} waiting${m.pending ? ` (${bytesText(m.bytes)})` : ''}`];
   if (m.expired) parts.push(`${m.expired} expired`);
   if (m.undeliverable) parts.push(`${m.undeliverable} undeliverable`);
-  return parts.join(' · ');
+  return parts;
 }
 
-// runningText(row) → whether and how a person's instance runs.
-export function runningText(row) {
+// runningParts(row) → whether and how a person's instance runs, one fact
+// each.
+export function runningParts(row) {
   const i = row?.instance;
-  if (!row?.running || !i) return row?.crashLoop ? 'stopped (crash loop)' : 'stopped';
+  if (!row?.running || !i) return [row?.crashLoop ? 'stopped (crash loop)' : 'stopped'];
   const bits = [i.state || 'running'];
   if (i.uptimeSec) bits.push(durText(i.uptimeSec));
   if (i.rssKb) bits.push(bytesText(i.rssKb * 1024));
   if (i.restarts) bits.push(plural(i.restarts, 'restart'));
   if (i.errorClass) bits.push(`error: ${i.errorClass}`);
-  return bits.join(' · ');
+  return bits;
 }
 
 export function durText(s) {
@@ -185,9 +188,10 @@ function historyWhat(h) {
   }
 }
 
-// historyText(h) → one mode history entry in words.
-export function historyText(h) {
-  if (!h || typeof h !== 'object') return '';
+// historyParts(h) → one mode history entry in words, one fact each ([] for
+// none).
+export function historyParts(h) {
+  if (!h || typeof h !== 'object') return [];
   const bits = [historyWhat(h)];
   if (h.by) bits.push(`by ${h.by}`);
   const w = h.wiped && typeof h.wiped === 'object' ? h.wiped : null;
@@ -195,7 +199,7 @@ export function historyText(h) {
   else if (w?.subkeys) bits.push(plural(w.subkeys, 'key'));
   if (h.partition) bits.push(`partition ${shortId(h.partition)}`);
   if (h.reason) bits.push(h.reason);
-  return bits.join(' · ');
+  return bits;
 }
 
 // limitsBody(tile, draft) → POST /partitions/limits' body from the inputs

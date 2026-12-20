@@ -33,6 +33,8 @@
     pre { margin: 8px 0 0; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bx-code-bg); border-radius: var(--bx-radius); font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     pre.err { color: var(--bx-danger); }
     .note { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+    /* facts side by side: each its own element, a gap between them */
+    .facts { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
     .fail { color: var(--bx-danger); }
   </style>
 </head>
@@ -68,7 +70,8 @@
     // a form field per argument the schema names: numbers, strings, booleans
     function field(name, s, required) {
       const t = s.type;
-      const hint = [s.description, s.minimum != null && s.maximum != null ? `${s.minimum}–${s.maximum}` : '', s.default != null ? `default ${s.default}` : ''].filter(Boolean).join(' · ');
+      const extra = [s.minimum != null && s.maximum != null ? `${s.minimum}–${s.maximum}` : '', s.default != null ? `default ${s.default}` : ''].filter(Boolean).join(', ');
+      const hint = s.description && extra ? `${s.description} (${extra})` : s.description || extra;
       if (t === 'boolean') {
         const input = el('input', { type: 'checkbox', name });
         input.dataset.type = t;
@@ -125,7 +128,10 @@
       const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'mcp-server page', version: '1' } });
       const { tools = [] } = await rpc('tools/list');
       box.replaceChildren(
-        el('p', { className: 'note', textContent: `${tools.length} tool${tools.length === 1 ? '' : 's'} · MCP ${init.protocolVersion} · ${init.serverInfo?.name ?? ''} ${init.serverInfo?.version ?? ''}` }),
+        el('p', { className: 'note facts' },
+          el('span', { textContent: `${tools.length} tool${tools.length === 1 ? '' : 's'}` }),
+          el('span', { textContent: `MCP ${init.protocolVersion}` }),
+          el('span', { textContent: `${init.serverInfo?.name ?? ''} ${init.serverInfo?.version ?? ''}`.trim() })),
         ...tools.map(toolCard));
     } catch (err) {
       box.replaceChildren(el('p', { className: 'fail', textContent: `Couldn't list the tools: ${err.message || err}` }));

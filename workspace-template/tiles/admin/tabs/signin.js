@@ -111,7 +111,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
         ${c.enabled ? html`<div style="margin-bottom:6px">
             <bx-icon class=${c.ready ? 'st-healthy' : 'warn-ic'} name=${c.ready ? 'ok' : 'warning'}></bx-icon>
             ${c.ready ? 'active' : 'configured but NOT active — the daemon needs --external-url (XBIN_EXTERNAL_URL) for the redirect URI'}
-            ${c.externalUrl ? html` · callback <span class="mono">${c.externalUrl}/login/sso/callback</span>` : nothing}
+            ${c.externalUrl ? html` (callback <span class="mono">${c.externalUrl}/login/sso/callback</span>)` : nothing}
           </div>`
           : html`<div class="muted" style="margin-bottom:6px">Off — accounts sign in with passwords.
             Configure a provider to put a "Sign in with …" button on the login page.
@@ -198,7 +198,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
           const who = users.filter((u) => (u.ssoGroups ?? []).some((x) => x.toLowerCase() === g.toLowerCase())).map((u) => u.id);
           const org = ruleFor(this.orgs, g);
           const isAdmin = adminGroups.includes(g.toLowerCase());
-          return html`<span class="pill mono" title=${who.join(', ')}>${g} <span class="muted">· ${who.length}</span>${org ? html` → ${org}` : nothing}${isAdmin ? html` → workspace admin` : nothing}${!org && !isAdmin ? html` <span class="muted">unmapped</span>` : nothing}</span>`;
+          return html`<span class="pill mono" title=${who.join(', ')}>${g} <span class="muted">${who.length}</span>${org ? html` → ${org}` : nothing}${isAdmin ? html` → workspace admin` : nothing}${!org && !isAdmin ? html` <span class="muted">unmapped</span>` : nothing}</span>`;
         }) : html`<span class="muted">none yet — groups appear after the first SSO sign-in that carries them (with at least one rule configured).</span>`}
       </div>
     </div>`;
@@ -208,7 +208,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
     if (!t) return nothing;
     if (t.busy) return html`<div class="muted" style="margin-top:6px">testing…</div>`;
     return html`<div style="margin-top:6px">
-      ${t.ok ? html`<span class="st-healthy"><bx-icon name="ok"></bx-icon> reachable</span> — ${t.kind === 'github' ? 'GitHub API answers' : html`issuer <span class="mono">${t.issuer}</span> · ${t.jwksKeys} signing key${t.jwksKeys === 1 ? '' : 's'}`}${t.ready ? '' : ' · not active yet (see above)'}`
+      ${t.ok ? html`<span class="st-healthy"><bx-icon name="ok"></bx-icon> reachable</span> — ${t.kind === 'github' ? 'GitHub API answers' : html`issuer <span class="mono">${t.issuer}</span> with ${t.jwksKeys} signing key${t.jwksKeys === 1 ? '' : 's'}`}${t.ready ? '' : ', not active yet (see above)'}`
         : html`<span class="err-pill"><bx-icon name="error"></bx-icon>${t.error}</span>`}
       ${(t.warnings ?? []).map((w) => html`<div class="warn-line"><bx-icon name="warning"></bx-icon><span>${w}</span></div>`)}
     </div>`;

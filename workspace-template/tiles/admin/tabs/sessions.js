@@ -33,7 +33,8 @@ export class BxAdminSessions extends WithRouter(LitElement) {
       <h4>sessions</h4>
       ${all.length > 1 ? html`<div class="filterbar" style="margin:4px 0 6px">
         <input class="q" type="search" placeholder="filter by user…" .value=${this._sessQ ?? ''} @input=${(e) => { this._sessQ = e.target.value; }}>
-        <span class="count-note">${ss.length}/${all.length} session${all.length === 1 ? '' : 's'} · ${Object.keys(perUser).length} user${Object.keys(perUser).length === 1 ? '' : 's'}</span>
+        <span class="count-note">${ss.length}/${all.length} session${all.length === 1 ? '' : 's'}</span>
+        <span class="count-note">${Object.keys(perUser).length} user${Object.keys(perUser).length === 1 ? '' : 's'}</span>
       </div>` : nothing}
       <table>
         <tr><th>user</th><th>signed in</th><th>last active</th><th>login IP</th><th>last IP</th><th></th></tr>

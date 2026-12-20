@@ -26,7 +26,9 @@
 // history holds the turns the views draw, in order:
 //   {id, role: 'user', text}
 //   {id, role: 'assistant', text, think, thinking, thinkSecs, streaming, error, errorKind}
-//   {id, role: 'tool', label, name, args, state: 'running'|'ok'|'error', result}
+//   {id, role: 'tool', label, via, name, args, state: 'running'|'ok'|'error', result}
+//   (label: the tool's name; via: the MCP server it is on, '' when unknown —
+//   the views draw the two apart)
 // messages is the OpenAI conversation sent to the model (memory only).
 
 // ── interface bindings (docs/overview/11-interfaces.md, both multi:true) ─────
@@ -148,7 +150,7 @@ export class Chat extends EventTarget {
     }
     if (!opts.length) {
       this.setNote(failed.length
-        ? `No models — ${failed.map((l) => `${epLabel(l.ep)}: ${l.err}`).join(' · ')}`
+        ? `No models — ${failed.map((l) => `${epLabel(l.ep)}: ${l.err}`).join('; ')}`
         : 'Bound providers report no models — configure them on their tiles.', true);
       return;
     }
@@ -334,8 +336,8 @@ export class Chat extends EventTarget {
           this.messages.push({ role: 'assistant', content: content || null, tool_calls: toolCalls });
           for (const tc of toolCalls) {
             const r = this.route[tc.function.name];
-            const label = r ? `${epLabel(this.mcpEndpoints[r.i])} · ${r.name}` : tc.function.name;
-            const t = this.turn({ role: 'tool', label, name: tc.function.name, args: tc.function.arguments || '{}', state: 'running', result: null });
+            const label = r ? r.name : tc.function.name, via = r ? epLabel(this.mcpEndpoints[r.i]) : '';
+            const t = this.turn({ role: 'tool', label, via, name: tc.function.name, args: tc.function.arguments || '{}', state: 'running', result: null });
             this.emit('tool', { turn: t });
             const { text: out, isError } = await this.callTool(tc.function.name, tc.function.arguments);
             t.state = isError ? 'error' : 'ok'; t.result = out;

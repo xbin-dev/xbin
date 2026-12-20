@@ -55,6 +55,8 @@
         .agenda { overflow: auto; padding: 4px 16px 16px; }
         .agenda h2 { margin: 12px 2px 8px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
         .agenda h2 b { color: var(--bx-text); }
+        /* facts side by side: each its own element, a gap between them */
+        .facts-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
         .day { border-right: 1px solid var(--bx-border); padding: 8px 8px 16px; min-width: 0; }
         .day:last-child { border-right: 0; }
         .dh { display: flex; align-items: center; gap: 6px; padding: 2px 4px 8px; }
@@ -122,6 +124,7 @@
 
       // one event card (the week's columns and the agenda share it)
       _event(ev, d, today, hm) {
+        // theme-ok: splits the seed's stored "<title><separator><people>" form (hack/demo/data/calendar.json); the separator never reaches the screen
         const [title, people] = ev.title.split(' · ');
         const past = key(d.date) < today || (key(d.date) === today && (ev.time || '') < hm);
         return html`<div class="ev ${past ? 'past' : ''}" style="--c:${category(title)}">
@@ -133,7 +136,7 @@
         if (i < 0) i = Math.max(0, this._days.length - 2);
         const days = this._days.slice(i, i + 2);
         return html`<div class="agenda">${days.map((d) => html`
-          <h2>${key(d.date) === today ? html`<b>Today</b> · ` : ''}${fmt(d.date, { weekday: 'long', month: 'short', day: 'numeric' })}</h2>
+          <h2 class="facts-line">${key(d.date) === today ? html`<b>Today</b>` : ''}<span>${fmt(d.date, { weekday: 'long', month: 'short', day: 'numeric' })}</span></h2>
           ${d.events.length ? d.events.map((ev) => this._event(ev, d, today, hm)) : html`<div class="free">No meetings</div>`}`)}</div>`;
       }
 

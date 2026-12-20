@@ -157,12 +157,14 @@
         const shown = this._threads.filter((t) => this._folder === 'Inbox' || t.labels?.includes(this._folder));
         const t = this._threads.find((x) => x.id === this._sel);
         const unread = (f) => this._threads.filter((x) => x.unread && (f === 'Inbox' || x.labels?.includes(f))).length;
+        // a meeting's title without its people: the calendar stores "<title><separator><people>" (hack/demo/data/calendar.json)
+        const meeting = (title) => title.split(' · ')[0]; // theme-ok: splits the calendar's stored title; the separator never reaches the screen
         return html`
           <nav>
             <div class="box label">Team inbox</div>
             ${folders.map((f) => html`<div class="f ${this._folder === f ? 'on' : ''}" @click=${() => { this._folder = f; }}><span>${f}</span>${unread(f) ? html`<b>${unread(f)}</b>` : nothing}</div>`)}
             <div class="today"><h4 class="label">${this._dayName || 'Today'}</h4>
-              ${this._today == null ? html`<div class="muted">—</div>` : this._today.length ? this._today.map((e) => html`<div><b>${e.time}</b>${e.title.split(' · ')[0]}</div>`) : html`<div>No meetings</div>`}
+              ${this._today == null ? html`<div class="muted">—</div>` : this._today.length ? this._today.map((e) => html`<div><b>${e.time}</b>${meeting(e.title)}</div>`) : html`<div>No meetings</div>`}
               <div class="src">from the team calendar</div></div>
           </nav>
           <div class="list">

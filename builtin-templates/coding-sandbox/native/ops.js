@@ -29,7 +29,7 @@ export function opsSections() {
       ${b.notes.map((n) => html`<notice tone="info" text=${n}/>`)}
     </section>
     <section title="Sandboxes" badge=${String(rows.length)}>
-      ${rows.length ? repeat(rows, (r) => r.id, (r) => html`<row title=${r.name} subtitle=${`${r.consumer} · ${r.owner}`}
+      ${rows.length ? repeat(rows, (r) => r.id, (r) => html`<row title=${r.name} subtitle=${r.owner && r.owner !== '—' ? `${r.consumer}, owner ${r.owner}` : r.consumer}
           detail=${r.stateLabel} tone=${r.tone} nav @tap=${() => push({ kind: 'op', id: r.id })}>
           <actions>${r.actions.filter((a) => a.id !== 'snapshots').map((a) => html`<button icon=${ACT_ICON[a.id]}
             role=${a.danger ? 'destructive' : 'secondary'} confirm=${a.confirm ? { title: `Delete ${r.name}?`, message: a.confirm, label: 'Delete', destructive: true } : undefined}
@@ -37,8 +37,8 @@ export function opsSections() {
         : html`<empty icon="box" title="No sandboxes yet" text=${`Bind a consumer: bx bind apps/agent sandboxes+=${app.self}`}/>`}
     </section>
     ${usage.length ? html`<section title="Usage against the quotas">
-      ${repeat(usage, (u) => u.kind + u.who, (u) => html`<row title=${u.who} subtitle=${u.kind + (u.override ? ' · its own quota' : '')}
-        detail=${`${u.cells[0].text} · ${u.cells[1].text} running`} tone=${u.full ? 'warn' : undefined} mono="title"/>`)}
+      ${repeat(usage, (u) => u.kind + u.who, (u) => html`<row title=${u.who} subtitle=${u.kind + (u.override ? ' (its own quota)' : '')}
+        detail=${`${u.cells[0].text}, ${u.cells[1].text} running`} tone=${u.full ? 'warn' : undefined} mono="title"/>`)}
     </section>` : nothing}
     ${orphans.length ? html`<section title="Orphans" footer="The substrate keeps them for this tile; the manager doesn't know them.">
       ${repeat(orphans, (o) => o.name, (o) => html`<row title=${o.name} detail=${F.STATES[o.state] || o.state} mono="title">

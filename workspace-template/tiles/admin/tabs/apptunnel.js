@@ -225,22 +225,22 @@ export class BxAdminAppTunnel extends WithRouter(LitElement) {
     const t = this._test;
     return html`<h5>Status</h5>
       <div class="state" data-state=${v.state ?? ''}><bx-icon class=${cls} name=${icon}></bx-icon><span class=${cls}>${words}</span>
-        ${v.restarts ? html`<span class="muted" style="font-weight:400">· restarted ${plural(v.restarts, 'time')}</span>` : nothing}</div>
+        ${v.restarts ? html`<span class="muted" style="font-weight:400">restarted ${plural(v.restarts, 'time')}</span>` : nothing}</div>
       ${v.error ? html`<div class="err" data-state-error><bx-icon name="error"></bx-icon><span>${v.error}</span></div>` : nothing}
       <div class="kv">
         <span class="k">sandboxed</span><span class="v" data-confined>${v.confined ? 'yes — the iroh sidecar runs in a sandbox of its own'
           : html`<span class="warn-ic">no</span> <span class="muted">— this host can't sandbox it (<a href="/docs/isolation.md" target="_blank" rel="noopener">why</a>); it still sees only ciphertext</span>`}</span>
         <span class="k">endpoint id</span><span class="v mono" data-endpoint>${v.endpointId || '—'}</span>
         <span class="k">home relay</span><span class="v mono">${v.homeRelay || '—'}</span>
-        <span class="k">devices</span><span class="v" data-devices>${dv.connected ?? 0} connected now · ${dv.tunnelPaired ?? 0} tunnel-paired ·
-          ${dv.classic ?? 0} classic${dv.tunnelPaired ? ` · ${dv.synced ?? 0} of ${dv.tunnelPaired} synced` : ''}</span>
+        <span class="k">devices</span><span class="v facts" data-devices><span>${dv.connected ?? 0} connected now</span><span>${dv.tunnelPaired ?? 0} tunnel-paired</span>
+          <span>${dv.classic ?? 0} classic</span>${dv.tunnelPaired ? html`<span>${dv.synced ?? 0} of ${dv.tunnelPaired} synced</span>` : nothing}</span>
       </div>
       <div class="orow">
         <button class="act" data-test ?disabled=${t?.running || v.state === 'disabled' || v.state === 'unavailable'}
           title="an ephemeral endpoint dials this server through the relay" @click=${() => this._runTest()}>Test</button>
         ${!t ? nothing : t.running ? html`<span class="muted">testing…</span>`
           : t.error || !t.reachable ? html`<span class="err" data-test-result="fail"><bx-icon name="error"></bx-icon>not reachable${t.error ? `: ${t.error}` : ''}</span>`
-          : html`<span class="st-healthy" data-test-result="ok"><bx-icon name="ok"></bx-icon> reachable${t.path ? ` via ${t.path}` : ''}${Number.isFinite(t.rttMs) ? ` · ${t.rttMs} ms` : ''}</span>`}
+          : html`<span class="st-healthy" data-test-result="ok"><bx-icon name="ok"></bx-icon> reachable${t.path ? ` via ${t.path}` : ''}${Number.isFinite(t.rttMs) ? ` in ${t.rttMs} ms` : ''}</span>`}
       </div>`;
   }
 
@@ -282,8 +282,8 @@ export class BxAdminAppTunnel extends WithRouter(LitElement) {
       <form class="inline" @submit=${(e) => { e.preventDefault(); this._saveLimit(e.target.lim.value); }}>
         <label>default <input name="lim" type="number" min="1" max=${l.max ?? 32} step="1" .value=${String(l.default ?? 1)} data-limit-default></label>
         <button class="act go" type="submit" ?disabled=${this._busy}>save</button>
-        <span class="muted" data-at-limit>${plural((l.atLimit ?? []).length, 'person', 'people')} at their limit${overrides.length
-          ? ` · ${plural(overrides.length, 'person', 'people')} with a limit of their own` : ''}</span>
+        <span class="muted facts" data-at-limit><span>${plural((l.atLimit ?? []).length, 'person', 'people')} at their limit</span>${overrides.length
+          ? html`<span>${plural(overrides.length, 'person', 'people')} with a limit of their own</span>` : nothing}</span>
       </form>
     </div>`;
   }

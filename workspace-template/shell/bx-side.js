@@ -204,7 +204,7 @@ export class BxSide extends LitElement {
         <div class="sysrow"><span class="l">components</span><span class="v">${s.components}</span></div>
         <div class="sysrow"><span class="l">vault</span><span class="v ${vaultCls}">${s.vault ?? '—'}</span></div>
         <div class="sysrow"><span class="l">http</span>
-          <span class="v">${s.reqRate.toFixed(s.reqRate < 10 ? 1 : 0)} req/s · ${s.mbRate.toFixed(2)} MB/s</span></div>
+          <span class="v facts"><span>${s.reqRate.toFixed(s.reqRate < 10 ? 1 : 0)} req/s</span> <span>${s.mbRate.toFixed(2)} MB/s</span></span></div>
       </div>`;
   }
   // xbind build commit (bottom of the sidebar; admin-only).
@@ -281,7 +281,7 @@ export class BxSide extends LitElement {
     const newer = set && (set.rev ?? 0) > d.baseRev;
     return html`
       <div class="secbar">
-        <div class="l"><bx-icon name="pencil"></bx-icon>editing shared folders${d.dirty ? ' · unsaved' : ''}</div>
+        <div class="l"><bx-icon name="pencil"></bx-icon>editing shared folders${d.dirty ? ' (unsaved)' : ''}</div>
         ${newer ? html`<div class="newer"><bx-icon name="warning" label="Warning"></bx-icon><span>rev ${set.rev} saved by ${this._whoLabel(set.updatedBy)} ${ago(set.updatedAt)} —
           <a @click=${() => { if (!d.dirty || confirm('Drop your draft and take the newer folders?')) this._a.dropFolderDraft?.(ctx.key); }}>reload theirs</a></span></div>` : nothing}
         <div class="r">
@@ -375,7 +375,7 @@ export class BxSide extends LitElement {
     return html`
       <div class="group folder ${this._dropFolder === f.id ? 'dropping' : ''} ${fst ? 'st-' + fst : ''} ${ro ? 'ro' : ''}" draggable=${ctx.canEdit ? 'true' : 'false'}
            style="padding-left:${8 + depth * 12}px"
-           title=${ro ? 'shared folder (curated by admins) — click to fold' : 'click to fold · double-click to rename/icon · drop a tile' + (ctx.shared ? '' : ', a tab,') + ' or another folder in'}
+           title=${ro ? 'shared folder (curated by admins) — click to fold' : 'click to fold; double-click to rename/icon; drop a tile' + (ctx.shared ? '' : ', a tab,') + ' or another folder in'}
            @click=${() => this._a.toggleFolder?.(f, ctx, open)}
            @dblclick=${() => { if (ctx.canEdit) this._a.folderDialog?.(f, ctx); }}
            @dragstart=${(e) => { if (!ctx.canEdit) { e.preventDefault(); return; }

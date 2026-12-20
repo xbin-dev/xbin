@@ -10,8 +10,8 @@
 //   1. off: the switch and what it does (shot apptunnel-off-<theme>);
 //   2. on: running, sandboxed as xbind says, its endpoint id, the relay
 //      XBIN_IROH_RELAY sets (the choice greyed out); a phone pairs and
-//      connects: "1 connected now · 1 tunnel-paired · 1 classic · 1 of 1
-//      synced"; Test reaches it (shot apptunnel-on-<theme>);
+//      connects: "1 connected now", "1 tunnel-paired", "1 classic", "1 of 1
+//      synced", each its own span; Test reaches it (shot apptunnel-on-<theme>);
 //   3. refuse app connections outside the tunnel: "1 device isn't
 //      tunnel-paired", a confirm (cancel leaves it off, nothing saved), then
 //      on, xbind's tunnelOnly (shot apptunnel-only-<theme>), and off again;
@@ -179,11 +179,11 @@ async function realConsole(browser, check, theme) {
     ph = await connectedPhone(rq, await tunnelEndpoint(rq));
     await gotoTab(page, 'nativeapp', 'Iroh tunneling'); // connections and syncs publish no event: a fresh look
     await waitSel(page, `${S} [data-state="running"]`);
-    const dev = flat(await page.locator(`${S} [data-devices]`).textContent());
-    check(dev === '1 connected now · 1 tunnel-paired · 1 classic · 1 of 1 synced', `${theme}: the phone connected and synced, the classic device counted (${dev})`);
+    const dev = JSON.stringify((await page.locator(`${S} [data-devices] > span`).allTextContents()).map(flat));
+    check(dev === JSON.stringify(['1 connected now', '1 tunnel-paired', '1 classic', '1 of 1 synced']), `${theme}: the phone connected and synced, the classic device counted (${dev})`);
     await page.locator(`${S} [data-test]`).click();
     await waitSel(page, `${S} [data-test-result="ok"]`, { timeout: 30000 });
-    check(/reachable via direct · \d+ ms/.test(await page.locator(`${S} [data-test-result]`).textContent()), `${theme}: Test → reachable via direct (relays off)`);
+    check(/reachable via direct in \d+ ms/.test(await page.locator(`${S} [data-test-result]`).textContent()), `${theme}: Test → reachable via direct (relays off)`);
     await snap(page, `apptunnel-on-${theme}`);
 
     // 3. refuse outside the tunnel
@@ -210,8 +210,8 @@ async function realConsole(browser, check, theme) {
     await page.locator(`${S} [data-device-limit] button[type=submit]`).click();
     await until(async () => (await (await rq.get(`${URL}/api/xbin/devices/limits`)).json()).default === 3, 'the default limit saved');
     check(true, `${theme}: the default device limit → xbind's default is 3`);
-    const atLim = flat(await page.locator(`${S} [data-at-limit]`).textContent());
-    check(/^0 people at their limit · 1 person with a limit of their own$/.test(atLim), `${theme}: how many people are at their limit, in words (${atLim})`);
+    const atLim = JSON.stringify((await page.locator(`${S} [data-at-limit] > span`).allTextContents()).map(flat));
+    check(atLim === JSON.stringify(['0 people at their limit', '1 person with a limit of their own']), `${theme}: how many people are at their limit, in words (${atLim})`);
     await rq.put(`${URL}/api/xbin/devices/limits`, { data: { default: 1 } });
     await gotoTab(page, 'users', 'add user');
     const row = page.locator('tr', { has: page.locator('td.user .mono', { hasText: /^dev1$/ }) }).first();
@@ -266,7 +266,7 @@ async function mockedConsole(browser, check, theme) {
     `${theme}: without XBIN_IROH_RELAY, no override note and the relay choice open`);
   await page.locator(`${S} [data-test]`).click();
   await waitSel(page, `${S} [data-test-result="ok"]`);
-  check(/reachable via relay · 42 ms/.test(await page.locator(`${S} [data-test-result]`).textContent()), `${theme}: Test → reachable via relay · 42 ms`);
+  check(/reachable via relay in 42 ms/.test(await page.locator(`${S} [data-test-result]`).textContent()), `${theme}: Test → reachable via relay in 42 ms`);
   await snap(page, `apptunnel-n0-${theme}`);
 
   // 7. a custom relay and its tokens

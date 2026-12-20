@@ -2156,7 +2156,7 @@ Lifecycle facts that matter when writing backends:
   new generation of the same code, as a request after a save starts — and
   then stays failed with its last reason. Meanwhile the state is still
   `failed`, with the pending retry beside it (`bx status`: *failed ·
-  retrying in 48s (2 of 3)*; the window's title bar: *failed · retrying*),
+  retrying in 48s (2 of 3)*; the window's title bar: *failed, retrying*),
   one line per retry in the log, and a request gets the failure without
   shortening the wait. A save, a deploy, a restart or a healthy start
   resets the count; a stop, a hold or xbind's shutdown cancels a pending

@@ -172,7 +172,11 @@ export class BxDevices extends LitElement {
       border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); }
     .timer { font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); margin-top: 6px; font-variant-numeric: tabular-nums; }
     .ok { display: inline-flex; align-items: center; gap: 6px; color: var(--bx-ok, #A3CF5E); font-weight: 600; }
-    .push { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
+    .push { display: flex; align-items: center; gap: 6px calc(var(--bx-grid, 4px) * 3); flex-wrap: wrap; margin-top: 4px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
+    /* the facts are the row's own items, each wrapping whole, 12px apart and
+       flush left when they wrap; the bell keeps 6px to the first */
+    .push .facts { display: contents; }
+    .push > bx-icon:first-child { margin-inline-end: -6px; }
     .push .warn { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-warn, #F2994A); }
     .push button { min-height: 22px; padding: 0 8px; font-weight: 400; }
     h4 { margin: 12px 0 4px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
@@ -285,10 +289,10 @@ export class BxDevices extends LitElement {
     const kinds = reg.kinds?.length ? reg.kinds.join(', ') : 'all';
     const n = reg.activities?.length ?? 0;
     const live = [reg.pushToStart ? 'xbind may start one' : '', n ? `${n} following` : ''].filter(Boolean).join(', ');
-    return html`<div class="push" data-push=${reg.deviceId}><bx-icon name="bell"></bx-icon>notifications: ${kinds}
-      · ${reg.lastSent ? `last sent ${ago(reg.lastSent)}` : 'none sent yet'}
-      ${live ? html`<span data-live title="agent turns on the lock screen and in the Dynamic Island (removing the registration ends them)">· Live Activities: ${live}</span>` : nothing}
-      ${reg.needsNewHandle ? html`· <span class="warn" title=${reg.relayError ?? ''}><bx-icon name="warning" label="Warning"></bx-icon>needs a new handle — the app renews it when next opened</span>` : nothing}
+    return html`<div class="push" data-push=${reg.deviceId}><bx-icon name="bell"></bx-icon><span class="facts"><span>notifications: ${kinds}</span>
+      <span>${reg.lastSent ? `last sent ${ago(reg.lastSent)}` : 'none sent yet'}</span>
+      ${live ? html`<span data-live title="agent turns on the lock screen and in the Dynamic Island (removing the registration ends them)">Live Activities: ${live}</span>` : nothing}
+      ${reg.needsNewHandle ? html`<span class="warn" title=${reg.relayError ?? ''}><bx-icon name="warning" label="Warning"></bx-icon>needs a new handle — the app renews it when next opened</span>` : nothing}</span>
       <button title="stop notifications to this device until its app is next opened — it registers again then (to stop them for good, turn the app's notifications off in the device's Settings, or remove the device)"
         @click=${() => this._removePush(reg.deviceId)}>remove</button></div>`;
   }
@@ -376,8 +380,10 @@ export class BxDevices extends LitElement {
       <bx-icon class="ico" name="device" size="20"></bx-icon>
       <span class="who">
         <div class="name" title=${d.name}>${d.name}</div>
-        <div class="sub">${platformWords(d.platform) || 'device'}${d.tunnel ? html` · <span data-tunnel title="pairs over an iroh tunnel (D204)">iroh tunnel</span>` : ''} · added ${ago(d.created)} ·
-          ${d.lastUsed ? html`last sign-in ${ago(d.lastUsed)}${d.lastIP ? ` from ${d.lastIP}` : ''}` : 'not signed in yet'}</div>
+        <div class="sub"><span class="facts"><span>${platformWords(d.platform) || 'device'}</span>
+          ${d.tunnel ? html`<span data-tunnel title="pairs over an iroh tunnel (D204)">iroh tunnel</span>` : nothing}
+          <span>added ${ago(d.created)}</span>
+          <span>${d.lastUsed ? `last sign-in ${ago(d.lastUsed)}${d.lastIP ? ` from ${d.lastIP}` : ''}` : 'not signed in yet'}</span></span></div>
         ${this._push ? this._pushLine(this._push.devices?.find((r) => r.deviceId === d.id)) : nothing}
       </span>
       ${this._confirm === d.id ? html`

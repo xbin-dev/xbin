@@ -41,10 +41,10 @@ export function substrateLabel(b, ui) {
 
 function backendTpl(b, ui) {
   return html`<div class="substrate" id="substrate">
-      <span class="muted">substrate</span> <b title=${b.name === 'xbin' ? 'the workspace\'s own sandbox runtime' : ''}>${substrateLabel(b, ui)}</b>
-      ${b.modes.length ? html` · <span class="muted">modes</span> ${b.modes.map((m) => m.mode + (m.accel ? ` (${m.accel})` : '')).join(', ')}` : nothing}
-      ${b.caps.length ? html` · <span class="muted">offers</span> <code>${b.caps.join(' ')}</code>` : nothing}
-      ${b.egress.length ? html` · <span class="muted">networks</span> ${b.egress.map((e) => F.EGRESS[e] || e).join(', ')}` : nothing}
+      <span class="facts"><span><span class="muted">substrate</span> <b title=${b.name === 'xbin' ? 'the workspace\'s own sandbox runtime' : ''}>${substrateLabel(b, ui)}</b></span>
+      ${b.modes.length ? html`<span><span class="muted">modes</span> ${b.modes.map((m) => m.mode + (m.accel ? ` (${m.accel})` : '')).join(', ')}</span>` : nothing}
+      ${b.caps.length ? html`<span><span class="muted">offers</span> <code>${b.caps.join(' ')}</code></span>` : nothing}
+      ${b.egress.length ? html`<span><span class="muted">networks</span> ${b.egress.map((e) => F.EGRESS[e] || e).join(', ')}</span>` : nothing}</span>
     </div>
     ${b.errors.map((e) => html`<div class="err substrate-err">${e}</div>`)}
     ${b.hint ? html`<div class="note small" id="grant-hint">${b.hint}</div>` : nothing}
@@ -65,7 +65,7 @@ function rowTpl(app, ui, r) {
   };
   return html`<tr class="sb" data-id=${r.id}>
       <td><b>${r.name}</b><div class="mono muted small">${r.id}</div>
-        <div class="muted small who" title="who may use it — only its home consumer, or its owner there, changes this">${r.who}</div></td>
+        <div class="muted small who" title="who may use it — only its home consumer, or its owner there, changes this"><span class="facts inline">${r.who.map((w, i) => html`${i ? ' ' : nothing}<span>${w}</span>`)}</span></div></td>
       <td class="mono small">${r.consumer}</td>
       <td>${r.owner}</td>
       <td><span class="pill ${r.tone}" title=${r.stateDetail}>${r.icon ? html`<bx-icon name=${r.icon}></bx-icon>` : nothing}${r.stateLabel}</span>

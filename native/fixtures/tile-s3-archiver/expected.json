@@ -5,7 +5,7 @@
     {"k":"r.0.2","t":"field","p":{"label":"Bucket","placeholder":"my-backups","value":"acme-backups"},"e":["input"]},
     {"k":"r.0.3","t":"field","p":{"label":"Prefix (optional)","placeholder":"xbin/","value":"xbin/"},"e":["input"]}
   ]},
-  {"k":"r.1","t":"section","p":{"title":"Credentials","footer":"Secret access key · set"},"c":[
+  {"k":"r.1","t":"section","p":{"title":"Credentials","footer":"Secret access key: set"},"c":[
     {"k":"r.1.0","t":"field","p":{"label":"Access key ID","value":""},"e":["input"]},
     {"k":"r.1.1","t":"field","p":{"label":"Secret access key","kind":"secure","placeholder":"leave blank to keep","value":""},"e":["input"]}
   ]},

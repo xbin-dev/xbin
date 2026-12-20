@@ -114,13 +114,13 @@ class OpsReport extends LitElement {
       <header>
         <div>
           <h1>Nightly ops report</h1>
-          <div class="sub">${longDate(r.date)} · delivered ${dateShort(r.renderedAt)} at ${timeShort(r.renderedAt)} ${run?.by === 'schedule' || !run ? 'by the 05:30 schedule' : `by ${run.by}`}</div>
+          <div class="sub facts-line"><span>${longDate(r.date)}</span><span>delivered ${dateShort(r.renderedAt)} at ${timeShort(r.renderedAt)} ${run?.by === 'schedule' || !run ? 'by the 05:30 schedule' : `by ${run.by}`}</span></div>
         </div>
         <span class="sp"></span>
         <div class="nav">
           <button class="btn icon" title="Older" aria-label="Older" ?disabled=${i >= this._list.length - 1} @click=${() => this._step(-1)}><bx-icon name="chevron-left"></bx-icon></button>
           <select @change=${(e) => this._load(e.target.value)}>
-            ${this._list.map((x) => html`<option value=${x.date} ?selected=${x.date === this._sel}>${dateShort(new Date(x.date + 'T12:00:00'))}${x.status !== 'ok' ? ' · needs a look' : ''}</option>`)}
+            ${this._list.map((x) => html`<option value=${x.date} ?selected=${x.date === this._sel}>${dateShort(new Date(x.date + 'T12:00:00'))}${x.status !== 'ok' ? ' (needs a look)' : ''}</option>`)}
           </select>
           <button class="btn icon" title="Newer" aria-label="Newer" ?disabled=${i <= 0} @click=${() => this._step(1)}><bx-icon name="chevron-right"></bx-icon></button>
         </div>
@@ -139,10 +139,10 @@ class OpsReport extends LitElement {
         <div class="k"><span class="label">Stops</span><b>${num(r.totals.stops)}</b><small>${num(r.totals.exceptions)} exceptions</small></div>
         <div class="k"><span class="label">On time</span><b>${pct(r.totals.onTime)}</b>${delta(r.totals.onTime, p?.totals.onTime, 1, ' pt')}</div>
         <div class="k"><span class="label">Plan time p95</span><b>${r.platform.planSecondsP95.toFixed(1)} s</b>${delta(r.platform.planSecondsP95, p?.platform.planSecondsP95, 1, ' s', true)}</div>
-        <div class="k"><span class="label">API p95</span><b>${num(r.platform.apiP95ms)} ms</b><small>${r.platform.apiRequestsM.toFixed(1)}M requests · ${r.platform.apiErrorPct.toFixed(2)}% errors</small></div>
+        <div class="k"><span class="label">API p95</span><b>${num(r.platform.apiP95ms)} ms</b><small class="facts-line"><span>${r.platform.apiRequestsM.toFixed(1)}M requests</span><span>${r.platform.apiErrorPct.toFixed(2)}% errors</span></small></div>
         <div class="k"><span class="label">Uptime</span><b>${pct(r.platform.uptimePct, r.platform.uptimePct === 100 ? 0 : 2)}</b><small>routing API and dispatch</small></div>
         <div class="k"><span class="label">Drivers on the road</span><b>${num(r.platform.drivers)}</b><small>${pct(r.platform.crashFreePct, 2)} crash-free</small></div>
-        <div class="k"><span class="label">Support</span><b>${r.support.opened} in · ${r.support.closed} out</b><small>first reply in ${r.support.firstResponseMin} min</small></div>
+        <div class="k"><span class="label">Support</span><b>${r.support.opened} in, ${r.support.closed} out</b><small>first reply in ${r.support.firstResponseMin} min</small></div>
       </div>
 
       <div class="row2">
@@ -152,8 +152,8 @@ class OpsReport extends LitElement {
           ${r.incidents.map((x) => {
             const s = x.sev <= 3 ? 'bad' : 'warn';
             return html`<div class="inc ${s}">
-              <div class="t"><bx-icon name=${STATUS_ICON[s]}></bx-icon>SEV-${x.sev} · ${x.title}</div>
-              <div class="m">${x.window} · ${x.impact} ${avatar(x.owner, 'sm')}</div></div>`;
+              <div class="t"><bx-icon name=${STATUS_ICON[s]}></bx-icon>SEV-${x.sev}: ${x.title}</div>
+              <div class="m"><span class="facts-line"><span>${x.window}</span><span>${x.impact}</span></span> ${avatar(x.owner, 'sm')}</div></div>`;
           })}
           ${r.notes.length ? html`<ul class="notes">${r.notes.map((n) => html`<li>${n}</li>`)}</ul>`
             : r.incidents.length ? nothing : html`<div class="muted">A quiet night: nothing beyond the numbers.</div>`}

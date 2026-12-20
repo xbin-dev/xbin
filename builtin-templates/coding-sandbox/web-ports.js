@@ -5,18 +5,19 @@
 // browser: the page's body never comes back.
 import { html, nothing } from '/vendor/lit-all.min.js';
 
-// probeText says what a probe found, and what to do about a refusal.
+// probeText says what a probe found, and what to do about a refusal: its
+// facts in parts, each drawn as its own element.
 export function probeText(p) {
   const type = String(p.contentType || '').split(';')[0];
-  const ms = p.ms != null ? ` · ${p.ms} ms` : '';
-  if (p.ok) return { tone: 'ok', text: `HTTP ${p.status}${type ? ' · ' + type : ''}${ms}` };
+  const ms = p.ms != null ? `${p.ms} ms` : '';
+  if (p.ok) return { tone: 'ok', parts: [`HTTP ${p.status}`, type, ms].filter(Boolean) };
   const head = p.status ? `HTTP ${p.status}` : p.refusal || 'no answer';
   const hint = {
     'not-listening': 'nothing listens on that port in the sandbox: start its server',
     state: 'the sandbox isn\'t running: start it, then its server',
     unsupported: /predates|restart/.test(p.error || '') ? 'restart the sandbox (stop, then start): its agent predates ports' : '',
   }[p.refusal] || '';
-  return { tone: 'bad', text: `${head}${ms}${p.error ? ' — ' + p.error : ''}${hint ? ' · ' + hint : ''}` };
+  return { tone: 'bad', parts: [head, ms, p.error, hint].filter(Boolean) };
 }
 
 export function portsTpl(app, ui, r) {
@@ -45,6 +46,6 @@ export function portsTpl(app, ui, r) {
         @keydown=${(e) => { if (e.key === 'Enter') go(); }}></label>
       <label>path <input id="ports-path" class="mono" .value=${f.path} @input=${set('path')} @keydown=${(e) => { if (e.key === 'Enter') go(); }}></label>
       <button id="ports-probe" ?disabled=${!!(p.probe && p.probe.busy)} @click=${go}>${p.probe && p.probe.busy ? 'Probing…' : 'Probe'}</button></div>
-    ${res ? html`<div class="small probe ${res.tone}" id="ports-result">${p.probe.path ? html`<span class="mono">${p.probe.path}</span> — ` : nothing}${res.text}</div>` : nothing}
+    ${res ? html`<div class="small probe ${res.tone}" id="ports-result">${p.probe.path ? html`<span class="mono">${p.probe.path}</span> — ` : nothing}<span class="facts">${res.parts.map((x) => html`<span>${x}</span>`)}</span></div>` : nothing}
   </div>`;
 }

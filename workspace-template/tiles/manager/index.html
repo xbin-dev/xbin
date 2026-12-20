@@ -55,6 +55,8 @@
     .tile .spacer { flex: 1; }
     .tile .desc { color: var(--bx-muted); margin: 4px 0 8px; }
     .tile .desc.files { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
+    /* facts side by side: each its own element, a gap between them */
+    .facts { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
     /* tags: square, micro caps, a 1px border */
     .tile .tags span { display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 6px;
       font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
@@ -488,13 +490,13 @@
       el.className = 'tile';
       const ver = u.fromVersion === u.toVersion ? `v${u.toVersion}` : `v${u.fromVersion}→v${u.toVersion}`;
       const counts = [];
-      if (u.clean) counts.push(`${u.clean} clean`);
+      if (u.clean) counts.push(`<span>${u.clean} clean</span>`);
       if (u.conflicts) counts.push(`<span class="warn"><bx-icon name="warning"></bx-icon> ${u.conflicts} conflict</span>`);
       if (u.adopted) counts.push('<span class="warn"><bx-icon name="warning"></bx-icon> adopted — no base</span>');
       el.innerHTML = `
         <div class="h"><span class="title">${esc(u.id)}</span>
-          <span class="name">${esc(u.installPath)} · ${ver}</span><span class="spacer"></span></div>
-        <div class="desc">${counts.join(' · ')}</div>
+          <span class="name">${esc(u.installPath)}</span><span class="name">${ver}</span><span class="spacer"></span></div>
+        <div class="desc facts">${counts.join('')}</div>
         <div class="desc files">${(u.files || []).map((f) =>
           `${esc(f.path)} <span class="muted">(${esc(f.status)})</span>${f.note ? ` <span class="warn">${esc(f.note)}</span>` : ''}`).join('<br>')}</div>
         <div class="row">

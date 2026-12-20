@@ -72,7 +72,7 @@ export class BxAdminBranding extends WithRouter(LitElement) {
     return html`<div class="brand">
       <div class="card">
         <h4>Workspace title</h4>
-        <div class="hint">Replaces the word "workspace" in the shell header and the browser tab ("&lt;title&gt; · xbin"), and names the sign-in page. Up to 64 characters.</div>
+        <div class="hint">Replaces the word "workspace" in the shell header and the browser tab ("&lt;title&gt; — xbin"), and names the sign-in page. Up to 64 characters.</div>
         <div class="row">
           <input type="text" maxlength="64" placeholder="e.g. Acme Ops" .value=${this._title} @input=${(e) => { this._title = e.target.value; }}
             @keydown=${(e) => { if (e.key === 'Enter') this._put({ title: this._title }, 'workspace title saved'); }}>

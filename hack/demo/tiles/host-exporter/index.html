@@ -21,10 +21,10 @@
   </style>
 </head>
 <body class="bx">
-  <header><b>Host exporter</b><span id="st">reading…</span></header>
+  <header><b>Host exporter</b><span id="st">reading…</span><span id="sc"></span></header>
   <pre id="out"></pre>
   <script type="module">
-    const out = document.getElementById('out'), st = document.getElementById('st');
+    const out = document.getElementById('out'), st = document.getElementById('st'), sc = document.getElementById('sc');
     const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     async function tick() {
       try {
@@ -33,8 +33,9 @@
           xbin.fetch(`/api/${xbin.self}/status`).then((r) => r.json())]);
         out.innerHTML = text.split('\n').map((l) => l.startsWith('#') ? `<span class="c">${esc(l)}</span>`
           : esc(l).replace(/^([^\s{]+)(\{[^}]*\})?\s(.+)$/, (_, n, lb, v) => `${n}${lb ? `<span class="l">${lb}</span>` : ''} <span class="v">${v}</span>`)).join('\n');
-        st.textContent = `${s.host} · ${s.scrapes} scrapes served`;
-      } catch (e) { st.textContent = String(e.message || e); }
+        st.textContent = s.host;
+        sc.textContent = `${s.scrapes} scrapes served`;
+      } catch (e) { st.textContent = String(e.message || e); sc.textContent = ''; }
     }
     tick(); setInterval(tick, 3000);
   </script>

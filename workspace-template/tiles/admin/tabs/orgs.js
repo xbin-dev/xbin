@@ -261,7 +261,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
     const pol = (o.policy ?? []).length;
     return html`<tr class="row">
       <td><a class="path org" @click=${() => this._open(o.id)}>${o.id}</a>${o.name && o.name !== o.id ? html` <span class="muted">${o.name}</span>` : nothing}</td>
-      <td class="n">${members.length}${synced ? html` <span class="muted" title="synced from IdP groups">· <bx-icon name="refresh" label="synced"></bx-icon> ${synced}</span>` : nothing}</td>
+      <td class="n">${members.length}${synced ? html` <span class="muted" title="synced from IdP groups"><bx-icon name="refresh" label="synced"></bx-icon> ${synced}</span>` : nothing}</td>
       <td class="n">${admins}</td>
       <td>${sets.map((s) => html`<span class="pill mono">${s}</span>`)}${allow ? html`<span class="pill" title="extra allowances on top of its sets">+${allow} extra</span>` : nothing}${!sets.length && !allow ? html`<span class="empty">none</span>` : nothing}</td>
       <td>${nets.map((s) => html`<span class="pill mono">${s}</span>`)}${o.netHost ? html`<span class="pill hostnet" title="a set grants host networking"><bx-icon name="warning"></bx-icon>host</span>` : nothing}${!nets.length ? html`<span class="empty">none</span>` : nothing}</td>
@@ -274,7 +274,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
   _orgList() {
     const orgs = this.orgs ?? [];
     return html`
-      <h4>organisations <span class="muted" style="font-weight:400; text-transform:none; letter-spacing:0">· ${orgs.length}</span></h4>
+      <h4>organisations <span class="muted" style="font-weight:400; text-transform:none; letter-spacing:0">${orgs.length}</span></h4>
       ${orgs.length ? html`<table class="orglist">
         <tr><th>org</th><th class="n">members</th><th class="n">admins</th><th>delegation</th><th>network</th><th class="n">owned tiles</th><th class="n">policy</th><th></th></tr>
         ${repeat(orgs, (o) => o.id, (o) => this._orgRow(o))}
@@ -309,8 +309,8 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
       ${this._panel('agents', 'the workspace\'s bounds on agents, for EVERY tile — an org can only narrow them (D229)', html`
         <bx-org-agents @org-agents-saved=${() => this._emit('bx-admin-refresh')}></bx-org-agents>`)}
       <p class="muted hint" style="margin-top:12px; max-width:70ch">
-        Effective access is a union: workspace admin · tile OWNER (terminal) · org member level /
-        org-admin terminal on org-owned tiles · org shares · a user's own entries · workspace
+        Effective access is a union: workspace admin, tile OWNER (terminal), org member level /
+        org-admin terminal on org-owned tiles, org shares, a user's own entries and workspace
         defaults. Org admins manage members and org-tile ACLs in the
         <span class="mono">tiles/organisations</span> tile; permission sets, allowances, policy
         and org create/delete stay here.</p>`;
@@ -329,8 +329,9 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
       <div class="orghead">
         <span class="id mono">${o.id}</span>
         ${o.name && o.name !== o.id ? html`<span class="muted">${o.name}</span>` : nothing}
-        <span class="muted hint">${members.length} member${members.length === 1 ? '' : 's'}${synced ? ` · ${synced} synced` : ''}
-          · ${owned.length} owned tile${owned.length === 1 ? '' : 's'}</span>
+        <span class="muted hint">${members.length} member${members.length === 1 ? '' : 's'}</span>
+        ${synced ? html`<span class="muted hint">${synced} synced</span>` : nothing}
+        <span class="muted hint">${owned.length} owned tile${owned.length === 1 ? '' : 's'}</span>
       </div>
 
       ${this._panel('members', 'org-wide roles on the tiles this org owns', html`
@@ -468,7 +469,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
     const d = this._draft(key);
     if (!d) {
       return html`
-        ${Object.entries(this.defaults ?? {}).map(([p, l]) => html`<span class="pill lv-${l}">${p} · ${l}</span>`)}
+        ${Object.entries(this.defaults ?? {}).map(([p, l]) => html`<span class="pill lv-${l}"><span>${p}</span><span class="muted">${l}</span></span>`)}
         ${!Object.keys(this.defaults ?? {}).length ? html`<span class="empty">none</span>` : nothing}
         <button class="act" style="margin-left:4px" @click=${() => this._toggleDraft(key,
           () => Object.entries(this.defaults ?? {}).map(([target, level]) => ({ target, level })))}>edit</button>`;
@@ -523,7 +524,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
     return html`
       <div style="max-width:64ch">
         ${row('tiles', html`
-          ${Object.entries(nu.tiles ?? {}).map(([p, l]) => html`<span class="pill lv-${l}">${p} · ${l}</span>`)}
+          ${Object.entries(nu.tiles ?? {}).map(([p, l]) => html`<span class="pill lv-${l}"><span>${p}</span><span class="muted">${l}</span></span>`)}
           ${!Object.keys(nu.tiles ?? {}).length ? html`<span class="muted">none</span>` : nothing}
           <button class="act" @click=${() => this._toggleDraft(tilesKey,
             () => Object.entries(nu.tiles ?? {}).map(([target, level]) => ({ target, level })))}>edit</button>`)}

@@ -49,8 +49,8 @@ async function personalPlane(browser) {
   check((dev1.personal?.netRules ?? []).includes('internet') && (dev1.personal?.allow ?? []).includes('net:internet'),
     `dev1's resolved plane: personal network + allowance (${JSON.stringify(dev1.personal)})`);
   await page.keyboard.press('Escape');
-  await page.locator(`bx-admin-users tr >> text=net·${SET}`).first().waitFor({ timeout: 10000 });
-  check(true, `dev1's row shows the net·${SET} pill`);
+  await page.locator(`bx-admin-users tr span.pill:has(> span.muted:text-is("net")):has(> span:text-is("${SET}"))`).first().waitFor({ timeout: 10000 });
+  check(true, `dev1's row shows the pill of network set ${SET}`);
   await shot(page, 'personal-plane-users', { fullPage: false });
 
   // 2. the "no personal tiles" switch on sales1, through the same editor

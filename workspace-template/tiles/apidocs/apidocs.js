@@ -134,7 +134,8 @@ export class BxApiDocs extends LitElement {
     return html`
       <div class="top">
         <h2>${spec.info?.title || 'API'}</h2>
-        <span class="muted hint">v${spec.info?.version} · base <span class="mono">${base}</span></span>
+        <span class="muted hint">v${spec.info?.version}</span>
+        <span class="muted hint">base <span class="mono">${base}</span></span>
         <span class="spacer"></span>
         <input placeholder="filter…" .value=${this._q} @input=${(e) => { this._q = e.target.value; }}>
         <a href="/api/xbin/openapi.json" target="_blank" title="raw OpenAPI 3.1 spec — import into Swagger UI / Postman">spec <bx-icon name="popout"></bx-icon></a>

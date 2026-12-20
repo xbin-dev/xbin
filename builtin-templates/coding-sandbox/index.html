@@ -57,6 +57,11 @@
     .card .hd, .detail-pane .hd, .viewer .hd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .detail-pane { border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 8px 12px; margin: 12px 0; background: var(--bx-panel); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+    /* facts side by side: each its own span, a gap between them, no separator */
+    .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
+    /* in a narrow cell (who may use a sandbox) they flow as text, so a wrapped line packs as tightly as before */
+    .facts.inline { display: inline; }
+    .facts.inline > span + span { margin-inline-start: calc(var(--bx-grid, 4px) * 2); }
     label { display: inline-flex; gap: 6px; align-items: center; }
     label.block { display: block; margin: 8px 0; }
     label.block textarea { display: block; margin-top: 4px; }

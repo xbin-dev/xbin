@@ -186,7 +186,7 @@ function tools(c, b, onGrip) {
   if (c._bedit?.id === b.id) return nothing;
   return html`<div class="btools">
     <span class="wc bgrip" title="drag to move" aria-hidden="true" @pointerdown=${onGrip}><bx-icon name="grip"></bx-icon></span>
-    <button class="wc" title="${b.kind} menu (edit · level · delete)" aria-label="${b.kind} menu"
+    <button class="wc" title="${b.kind} menu (edit, level, delete)" aria-label="${b.kind} menu"
       @pointerdown=${(e) => e.stopPropagation()} @click=${(e) => blockMenu(c, e, b.id, e.currentTarget)}><bx-icon name="ellipsis"></bx-icon></button>
   </div>`;
 }

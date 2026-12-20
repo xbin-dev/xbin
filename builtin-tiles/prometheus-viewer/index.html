@@ -142,7 +142,7 @@
               <h3>Prometheus Viewer</h3>
               <span class="sp"></span>
               <span class="live"><span class="dot ${this._live ? 'on' : ''}"></span>
-                live · every ${POLL_MS / 1000}s</span>
+                live, every ${POLL_MS / 1000}s</span>
             </div>
             ${ENDPOINTS.map((ep, i) => this._renderSource(ep, i))}
           </div>`;

@@ -51,7 +51,7 @@ test('a tile that works as it is folds its optional slots into one line (G10)', 
   const a = m.get('apps/assistant');
   assert.equal(a.optional, 3);
   assert.equal(foldsToLine(a), true, 'its required slots are bound: the rest are choices');
-  assert.equal(lineWords(a), '1 grant request · 3 optional interfaces');
+  assert.equal(lineWords(a), '1 grant request and 3 optional interfaces');
   assert.equal(foldsToLine(m.get('apps/fresh')), false, 'a required slot unbound: the popover');
   assert.equal(foldsToLine(m.get('apps/old')), false, 'a tile that marks nothing required: as before');
   assert.equal(foldsToLine({ grants: 1, bindings: 0, consents: 0, n: 1 }), false, 'grant requests alone: as before');

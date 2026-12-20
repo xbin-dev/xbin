@@ -362,7 +362,7 @@ test('window deployments: the head menu', () => {
   assert.deepEqual(labels(items), ['<header>', 'main', 'dev', '<sep>', 'Deployments…']);
   assert.equal(byLabel(items, 'main').checked, true);
   assert.equal(byLabel(items, 'dev').checked, false);
-  assert.equal(byLabel(items, 'main').hint, 'primary · pinned to c:3f2a1c9');
+  assert.equal(byLabel(items, 'main').hint, 'primary (pinned to c:3f2a1c9)');
   assert.equal(byLabel(items, 'dev').hint, 'live reload');
   byLabel(items, 'dev').action();
   byLabel(items, 'Deployments…').action();

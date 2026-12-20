@@ -22,7 +22,7 @@ export { GRID, GAP, DEF_W, DEF_H, MIN_W, MIN_H, snap } from './grid-layout.js';
 // switched off. The runtime, which the square's colour used to say, is in
 // its tooltip. state: 'live' | 'building' | 'failed' (bx-frame buildState)
 // or 'off' (liveState below); runtime: the /components row's; retry: the
-// frame's buildRetry (D242) — a failed start xbind will try again, "failed ·
+// frame's buildRetry (D242) — a failed start xbind will try again, "failed,
 // retrying" with its time in the tooltip (an older xbind's frame has none).
 const RUNTIME_NAME = { go: 'a Go backend', node: 'a Node backend', python: 'a Python backend' };
 const LIVE_WORD = { live: 'live', building: 'building', failed: 'build failed', off: 'switched off' };
@@ -55,10 +55,10 @@ export function buildChip(phase, runtime) {
   return w ? html`<span class="bchip" role="status" data-build=${phase} title=${w[1]}>${w[0]}</span>` : nothing;
 }
 export function liveSquare(state, runtime, retry) {
-  const again = state === 'failed' && retry ? ` · retrying at ${new Date(retry.at).toLocaleTimeString()} (${retry.attempt} of ${retry.of})` : '';
-  const title = `${LIVE_WORD[state] ?? 'live'}${again} · ${runtimeName(runtime)}`;
+  const again = state === 'failed' && retry ? `, retrying at ${new Date(retry.at).toLocaleTimeString()} (${retry.attempt} of ${retry.of})` : '';
+  const title = `${LIVE_WORD[state] ?? 'live'}${again} — ${runtimeName(runtime)}`;
   return html`<span class="lsq ${state}" role="img" aria-label=${title} title=${title}></span>${state === 'failed'
-    ? html`<span class="lfail" title=${title}>${again ? 'failed · retrying' : 'failed'}</span>` : nothing}`;
+    ? html`<span class="lfail" title=${title}>${again ? 'failed, retrying' : 'failed'}</span>` : nothing}`;
 }
 
 // The status levels (tiles → workspace, /alerts): a glyph of its own shape
@@ -265,7 +265,7 @@ export function deployChip(c, st) {
 export function deployIcon(c, st, shown) {
   const chip = deployChip(c, st), others = deployNames(st).length > 1;
   if (!chip && !others && !shown) return null;
-  const title = [chip?.title, others ? 'pick the deployment this window shows' : ''].filter(Boolean).join(' · ');
+  const title = [chip?.title, others ? 'pick the deployment this window shows' : ''].filter(Boolean).join(' — ');
   return { icon: chip?.icon || 'deploy', title, failed: !!chip?.failed };
 }
 // deployBadge(chip, onOpen): the ⇄N badge's manners; with onOpen a button

@@ -207,12 +207,12 @@ export class BxAdminBackup extends WithRouter(LitElement) {
       <p class="muted">Every archive is sealed under a backup key; archivers see only the key's name. Restoring on a
         new machine needs the exported key bundle and the vault passphrase.
         ${k.mode === 'vault-sealed' ? html`<b>The vault is sealed: no backup runs until it is unsealed.</b>` : nothing}</p>
-      <div class="keys-status">
+      <div class="keys-status facts">
         <span class="mono">${k.keys} key${k.keys === 1 ? '' : 's'}</span>
-        · last export: <span class="mono">${when}</span>
-        ${k.unexported ? html` · <b class="warn-ic"><bx-icon name="warning"></bx-icon> ${k.unexported} not in any export yet</b>` : nothing}
-        ${k.lastExport ? html` · erased since your last export: <span class="mono">${k.erasedSinceExport}</span>` : nothing}
-        · <button class="act quiet" @click=${() => this._exportKeys()}>export key bundle</button>
+        <span>last export: <span class="mono">${when}</span></span>
+        ${k.unexported ? html`<b class="warn-ic"><bx-icon name="warning"></bx-icon> ${k.unexported} not in any export yet</b>` : nothing}
+        ${k.lastExport ? html`<span>erased since your last export: <span class="mono">${k.erasedSinceExport}</span></span>` : nothing}
+        <button class="act quiet" @click=${() => this._exportKeys()}>export key bundle</button>
       </div>
       ${k.passphraseChanged && k.keys ? html`<p><b class="warn-ic"><bx-icon name="warning"></bx-icon> The vault passphrase changed
         after the last export</b>: export a fresh bundle and destroy the older ones — they still open with the old
@@ -234,7 +234,7 @@ export class BxAdminBackup extends WithRouter(LitElement) {
           ${archivers.map((a) => html`<option value=${a} ?selected=${override === a}>${a}</option>`)}
         </select></td>
         <td class="mono">${sched
-          ? html`${sched.schedule}${sched.retention ? ' ·keep ' + sched.retention : ''}
+          ? html`<span class="facts"><span>${sched.schedule}</span>${sched.retention ? html`<span>keep ${sched.retention}</span>` : nothing}</span>
               <button class="act quiet rm icon" title="remove schedule" aria-label="remove schedule" @click=${() => this._clearSchedule(c.path)}><bx-icon name="xmark"></bx-icon></button>`
           : this._scheduleForm(c.path)}</td>
         <td style="white-space:nowrap">
@@ -256,19 +256,19 @@ export class BxAdminBackup extends WithRouter(LitElement) {
       class="act quiet ${opts.gated ? 'gated' : ''}" title=${opts.title || ''} aria-disabled=${opts.gated ? 'true' : 'false'}
       @click=${() => !busy && !opts.gated && this._setLifecycle(c.path, state)}>${busy ? '…' : label}</button>`;
 
-    if (st === 'enabled') return html`enabled · ${act('disable', 'disabled')}`;
+    if (st === 'enabled') return html`<span class="facts"><span>enabled</span>${act('disable', 'disabled')}</span>`;
     if (st === 'disabled') {
       const ready = this._hasPostDisableBackup(c);
       const why = ready ? 'Archive + remove local data (source kept).'
         : 'Back up first — offload needs a backup taken while disabled (a consistent snapshot).';
       const whyFull = ready ? 'Archive + remove data AND source.' : why;
-      return html`disabled · ${act('enable', 'enabled')}
-        · ${act('offload', 'offloaded', { gated: !ready, title: why })}
-        · ${act('offload+src', 'offloaded-full', { gated: !ready, title: whyFull })}
-        ${ready ? nothing : html`<span class="muted hint"> (back up to enable offload)</span>`}`;
+      return html`<span class="facts"><span>disabled</span>${act('enable', 'enabled')}
+        ${act('offload', 'offloaded', { gated: !ready, title: why })}
+        ${act('offload+src', 'offloaded-full', { gated: !ready, title: whyFull })}
+        ${ready ? nothing : html`<span class="muted hint">(back up to enable offload)</span>`}</span>`;
     }
     // offloaded / offloaded-full
-    return html`${st} · ${act('restore', 'enabled')}`;
+    return html`<span class="facts"><span>${st}</span>${act('restore', 'enabled')}</span>`;
   }
 
   // Offload is allowed only once a backup exists that was taken AFTER the tile was

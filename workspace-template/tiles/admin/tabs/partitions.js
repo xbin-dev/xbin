@@ -115,7 +115,7 @@ export class BxAdminPartitions extends WithRouter(WithFilter(LitElement)) {
     return html`<table class="pt" data-pt-orphans=${rows.length}>
       <tr><th>tile</th><th>person</th><th>partition</th><th>why</th><th>since</th><th></th></tr>
       ${rows.map((o) => html`<tr data-pt-orphan=${o.partition}>
-        <td class="mono">${o.tile}${o.deployment && o.deployment !== 'main' ? html` <span class="muted">· ${o.deployment}</span>` : nothing}</td>
+        <td class="mono">${o.deployment && o.deployment !== 'main' ? html`<span class="facts"><span>${o.tile}</span><span class="muted">${o.deployment}</span></span>` : o.tile}</td>
         <td class="mono">${o.user}</td><td class="mono" title=${o.partition}>${shortId(o.partition)}</td>
         <td>${orphanWhy(o.reason)}</td>
         <td class="mono">${when(o.since)}</td>
@@ -132,7 +132,7 @@ export class BxAdminPartitions extends WithRouter(WithFilter(LitElement)) {
     return html`<div class="pt-ask" data-pt-purge-confirm>
       Delete ${p.rows.length === 1 ? 'this orphaned partition' : `these ${p.rows.length} orphaned partitions`} now — their data, vault,
       registrations and log — and erase their backup keys, so their archives can't be read any more:
-      <ul>${p.rows.map((o) => html`<li class="mono">${o.tile} · ${o.user} · ${shortId(o.partition)}</li>`)}</ul>
+      <ul>${p.rows.map((o) => html`<li class="mono"><span class="facts"><span>${o.tile}</span><span>${o.user}</span><span>${shortId(o.partition)}</span></span></li>`)}</ul>
       <div class="row"><button class="act rm" data-pt-purge-go ?disabled=${this._busy} @click=${() => this._doPurge()}>Purge</button>
         <button class="act" @click=${() => { this._purge = null; }}>cancel</button></div>
     </div>`;
@@ -149,7 +149,7 @@ export class BxAdminPartitions extends WithRouter(WithFilter(LitElement)) {
       <td class="num">${tot.people ?? '—'}</td>
       <td class="num">${tot.running ?? '—'}</td>
       <td class="num">${tot.bytes === undefined ? '—' : bytesText(tot.bytes)}</td>
-      <td class="num">${tot.cron === undefined ? '—' : `${tot.cron} · ${tot.bus}`}</td>
+      <td class="num">${tot.cron === undefined ? '—' : html`<span class="facts"><span>${tot.cron}</span><span>${tot.bus}</span></span>`}</td>
       <td>${t.error ? html`<span class="pt-note warn">${t.error}</span>` : nothing}
         ${notes.map((n) => html`<span class="pt-note ${n.kind}">${n.text}</span>`)}</td>
     </tr>
@@ -182,7 +182,7 @@ export class BxAdminPartitions extends WithRouter(WithFilter(LitElement)) {
       ${tiles.length ? html`
         ${this._filterBar('filter by tile or mode…', cats, rows.length, tiles.length)}
         <table class="pt">
-          <tr><th>tile</th><th>mode</th><th>state</th><th>people</th><th>running</th><th>data</th><th>cron · bus</th><th></th></tr>
+          <tr><th>tile</th><th>mode</th><th>state</th><th>people</th><th>running</th><th>data</th><th><span class="facts"><span>cron</span><span>bus</span></span></th><th></th></tr>
           ${rows.map((t) => this._row(t))}
         </table>
         ${admin ? html`<div class="pt-bar"><button class="act" data-pt-untracked=${u ? 'checked' : ''} ?disabled=${this._busy}

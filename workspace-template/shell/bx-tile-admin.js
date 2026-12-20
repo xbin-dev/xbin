@@ -240,16 +240,16 @@ export class BxTileAdmin extends LitElement {
     const sbx = { vm: 'VM', namespace: 'namespace sandbox', host: 'none (host)' }[rt.sandbox];
     return html`<div class="sec kv">
       <span class="k">state</span><span class="mono">${rt.state} (gen ${rt.gen ?? '—'}${rt.restarts ? `, ${rt.restarts} restarts` : ''})</span>
-      ${sbx ? html`<span class="k">sandbox</span><span class="mono">${sbx}${rt.vm ? ` · ${rt.vm.memMiB} MiB · ${rt.vm.vcpus} vCPU · ${rt.vm.emulated ? 'emulated' : 'KVM'}` : ''}</span>` : nothing}
-      <span class="k">pid</span><span class="mono">${rt.pid ?? '—'}${rt.sandbox === 'vm' ? " · the VM's jail" : rt.isolated ? ' · sandboxed' : ''}</span>
+      ${sbx ? html`<span class="k">sandbox</span><span class="mono">${sbx}${rt.vm ? ` (${rt.vm.memMiB} MiB, ${rt.vm.vcpus} vCPU, ${rt.vm.emulated ? 'emulated' : 'KVM'})` : ''}</span>` : nothing}
+      <span class="k">pid</span><span class="mono">${rt.pid ?? '—'}${rt.sandbox === 'vm' ? " (the VM's jail)" : rt.isolated ? ' (sandboxed)' : ''}</span>
       <span class="k">uptime</span><span class="mono">${rt.uptimeSec != null ? Math.floor(rt.uptimeSec / 60) + ' min' : '—'}</span>
       <span class="k">memory</span><span class="mono">${rt.rssKb != null ? (rt.rssKb / 1024).toFixed(1) + ' MB' : '—'}</span>
       <span class="k">cpu</span><span class="mono">${rt.cpuSec != null ? rt.cpuSec.toFixed(1) + ' s' : '—'}</span>
       <span class="k">conns</span><span class="mono">${rt.activeConns ?? 0} active</span>
-      ${rt.netRef ? html`<span class="k">net</span><span class="mono" title=${(rt.netRules ?? []).join('\n')}>${rt.netRef === 'org' || rt.netRef === 'personal'
-        ? `${rt.netRef} → ${rt.netSource || rt.netRef + ' network'}` : rt.netRef}${rt.net ? ` · ${rt.net}` : ''}</span>` : nothing}
+      ${rt.netRef ? html`<span class="k">net</span><span class="mono facts" title=${(rt.netRules ?? []).join('\n')}><span>${rt.netRef === 'org' || rt.netRef === 'personal'
+        ? `${rt.netRef} → ${rt.netSource || rt.netRef + ' network'}` : rt.netRef}</span>${rt.net ? html`<span>${rt.net}</span>` : nothing}</span>` : nothing}
       ${rt.netNote ? html`<span class="k"></span><span class="err">${rt.netNote}</span>` : nothing}
-      <span class="k">egress</span><span class="mono">${act.allowed ?? 0} allowed · ${act.denied ?? 0} denied</span>
+      <span class="k">egress</span><span class="mono">${act.allowed ?? 0} allowed, ${act.denied ?? 0} denied</span>
     </div>`;
   }
 
@@ -341,7 +341,7 @@ export class BxTileAdmin extends LitElement {
         <button class="act go" ?disabled=${this._busy}>add</button>
       </form>
       <div class="muted meta" style="margin-top:4px">
-        read = see the tile · write = use/edit it · terminal = a root shell on it.
+        read = see the tile, write = use/edit it, terminal = a root shell on it.
         An exact user entry is authoritative — it overrides org membership,
         patterns and defaults; <i>none</i> excludes outright (D31). Pattern
         rows are edited on the user/org (admin tile or bx).
@@ -467,7 +467,7 @@ export class BxTileAdmin extends LitElement {
                 </select>
                 ${this._netCustom === slot ? html`<form class="row" style="justify-content:flex-end; margin-top:3px"
                     @submit=${(e) => { e.preventDefault(); const v = e.target.ref.value.trim(); if (!v) return; this._netCustom = null; set(slot, [v]); }}>
-                    <input name="ref" size="24" placeholder="lan:10.0.0.0/8 · internet:host:443" .value=${cur && !known ? cur : ''}
+                    <input name="ref" size="24" placeholder="lan:10.0.0.0/8 or internet:host:443" .value=${cur && !known ? cur : ''}
                       title="filtered egress (D35): lan:<ip|cidr>[:port] or internet:<host|ip|cidr>[:port][,…] — no globs in bindings">
                     <button class="act go" type="submit">bind</button>
                     <button class="act" type="button" aria-label="cancel" @click=${() => { this._netCustom = null; }}><bx-icon name="xmark"></bx-icon></button></form>` : nothing}
@@ -556,7 +556,7 @@ export class BxTileAdmin extends LitElement {
       ${this._secErr('deployments')}
       <div>${dp?.panelHeader(st)?.text ?? deployChip(null, st)?.title ?? ''}</div>
       <table class="fx" style="margin-top:4px">${rows.map((r) => html`<tr data-deployment=${r.name}>
-        <td class="mono ref" title=${r.name}>${r.name}${r.primary ? html` <span class="pill">primary${r.protected ? ' · protected' : ''}</span>` : nothing}</td>
+        <td class="mono ref" title=${r.name}>${r.name}${r.primary ? html` <span class="pill">primary</span>${r.protected ? html` <span class="pill">protected</span>` : nothing}` : nothing}</td>
         <td class="mono">${r.code}</td><td class="muted">${r.status}</td></tr>`)}</table>
       ${edges.length ? html`<div class="muted" style="margin:6px 0 2px" title=${this._dw?.REASON?.edgeRule?.(st.tile) ?? ''}>non-primary access</div>
         <table class="fx">${edges.map((e) => html`<tr data-edge=${e.id}>

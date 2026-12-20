@@ -99,8 +99,8 @@ function secretTpl() {
 function hooksTpl() {
   const hooks = st.hooks || [];
   return html`<h4>Hooks</h4>${hooks.length ? hooks.map((h) => html`<div class="card ${h.enabled ? '' : 'off'}" data-hook=${h.id}>
-      <div class="row"><b>${h.name}</b><span class="muted small">${h.auth === 'hmac' ? 'signed (HMAC)' : 'token'}${h.agent ? ` · to ${h.agent}` : ''}
-        ${h.topicFrom ? ` · topic ${h.name}/‹${h.topicFrom}›` : ''}</span><span style="flex:1"></span>
+      <div class="row"><b>${h.name}</b><span class="muted small">${h.auth === 'hmac' ? 'signed (HMAC)' : 'token'}</span>${h.agent ? html`<span class="muted small">to ${h.agent}</span>` : nothing}
+        ${h.topicFrom ? html`<span class="muted small">topic ${h.name}/‹${h.topicFrom}›</span>` : nothing}<span style="flex:1"></span>
         <label style="flex:0 0 auto;flex-direction:row;align-items:center;text-transform:none;font-weight:normal;letter-spacing:normal">
           <input type="checkbox" .checked=${h.enabled} @change=${() => toggle(h)}> on</label>
         <button @click=${() => rotate(h)}>New secret</button><button class="danger" @click=${() => del(h)}>Remove</button></div>

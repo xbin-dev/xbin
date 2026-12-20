@@ -228,8 +228,8 @@ export function tabStrip(s) {
       const mode = screenMode(sc), mi = MODE_INFO[mode], emoji = screenIcon(sc);
       const title = tst ? `${sc.name} — a tile here needs attention (${tst})`
         : kind === 'org'
-          ? `org screen — shared with ${sc.org}${sc.canEdit ? ' (edit layout to change it for everyone)' : ' (read-only for you)'}${orgMeta(s, sc) ? ' · double-click to rename' : ' · managed by org admins'} · drag to reorder · close hides it for you · right-click for its layout`
-          : 'drag to reorder · drag into a sidebar folder to park · double-click to rename · right-click for its layout';
+          ? `org screen — shared with ${sc.org}${sc.canEdit ? ' (edit layout to change it for everyone)' : ' (read-only for you)'}${orgMeta(s, sc) ? '; double-click to rename' : '; managed by org admins'}; drag to reorder; close hides it for you; right-click for its layout`
+          : 'drag to reorder; drag into a sidebar folder to park; double-click to rename; right-click for its layout';
       return html`
       <div class="tab ${sc.id === s._active && !s._mobileOpen ? 'on' : ''} ${tst ? 'st-' + tst : ''} ${kind === 'org' ? 'org' : ''}" draggable="true"
            role="tab" aria-selected=${sc.id === s._active && !s._mobileOpen ? 'true' : 'false'} data-screen=${sc.id}

@@ -19,7 +19,7 @@ const series = (i, m, s) => {
   const points = h.filter((p) => Number.isFinite(p.v)).map((p) => [p.t, p.v]);   // JSON has no Inf/NaN
   return html`
     <row title=${labelStr(s.labels) || m.name} mono="all"
-         detail=${`${fmtN(s.value)}${rate != null ? ` · ${fmtRate(rate)}/s` : ''}`}>
+         detail=${`${fmtN(s.value)}${rate != null ? ` (${fmtRate(rate)}/s)` : ''}`}>
       <chart kind="spark" series=${[{ name: s.key, points }]} x="time"/>
     </row>`;
 };
@@ -46,7 +46,7 @@ const source = (e, i) => {
 };
 const paint = () => render(html`
   <screen title="Prometheus" style="list">
-    <toolbar><badge tone=${live ? 'ok' : 'muted'} ?pulse=${live}>${live ? `live · every ${POLL_MS / 1000}s` : 'idle'}</badge></toolbar>
+    <toolbar><badge tone=${live ? 'ok' : 'muted'} ?pulse=${live}>${live ? `live, every ${POLL_MS / 1000}s` : 'idle'}</badge></toolbar>
     ${ENDPOINTS.length === 0 ? html`<empty icon="chart" title="No Prometheus source bound"
         text="Bind this tile's sources interface to one or more components that export a prometheus metrics service (e.g. apps/llm-gw) in the workspace Interfaces tab."/>`
       : repeat(ENDPOINTS, (e) => e.url, source)}

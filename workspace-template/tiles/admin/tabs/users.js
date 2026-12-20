@@ -211,19 +211,19 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
       const synced = m.via === 'sso';
       pills.push(html`<span class="pill ${m.admin ? 'crown' : ''} ${synced ? 'sync' : ''}" style=${m.suspended ? 'opacity:.55' : ''}
         title=${synced ? `synced from IdP group ${(m.viaGroups ?? []).join(', ')} — follows the group at every sign-in` : 'manual membership'}>
-        ${m.admin ? html`<bx-icon name="key" label="org admin"></bx-icon>` : ''}${synced ? html`<bx-icon name="refresh" label="synced"></bx-icon>` : ''}${o.id} · ${this._presetLabel(m)}${m.suspended ? ' · suspended' : ''}</span>`);
+        ${m.admin ? html`<bx-icon name="key" label="org admin"></bx-icon>` : ''}${synced ? html`<bx-icon name="refresh" label="synced"></bx-icon>` : ''}<span>${o.id}</span><span class="muted">${this._presetLabel(m)}</span>${m.suspended ? html`<span class="muted">suspended</span>` : nothing}</span>`);
     }
     return pills.length ? pills : html`<span class="muted">—</span>`;
   }
   _lastLoginCell(u) {
     if (u.lastLogin === undefined) return html`<span class="muted">—</span>`;
     if (!u.lastLogin) {
-      return html`<span class="never" title="has never signed in">never</span>${u.invitePending ? html` <span class="muted">· invite out</span>` : nothing}`;
+      return html`<span class="never" title="has never signed in">never</span>${u.invitePending ? html` <span class="muted">(invite out)</span>` : nothing}`;
     }
     const stale = (Date.now() / 1000) - u.lastLogin > STALE_SEC;
     const groups = (u.ssoGroups ?? []).length ? `groups at last sign-in: ${u.ssoGroups.join(', ')}` : '';
     return html`<span class=${stale ? 'muted' : ''} title=${new Date(u.lastLogin * 1000).toLocaleString()}>${agoCoarse(u.lastLogin)}</span>
-      <span class="muted" title=${groups}>· ${u.lastLoginVia || ''}</span>`;
+      <span class="muted" title=${groups}>${u.lastLoginVia ? `via ${u.lastLoginVia}` : ''}</span>`;
   }
   // Bulk offboarding: disable every account the current filter shows.
   async _disableShown(rows) {
@@ -279,7 +279,7 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
       <a class="link" href=${v.url} target="_blank" rel="noopener">open</a>
       <input class="mono" size="40" readonly .value=${v.url} @focus=${(e) => e.target.select()}>
       <button class="act" @click=${() => navigator.clipboard?.writeText(v.url)}>copy</button>
-      <span class="muted hint">read-only · works for 2 minutes, in this browser only · every tab is them until you exit</span>
+      <span class="muted hint">read-only, works for 2 minutes in this browser only; every tab is them until you exit</span>
       <button class="act quiet icon" aria-label="dismiss" title="dismiss" @click=${() => { this._viewAs = null; }}><bx-icon name="xmark"></bx-icon></button>
     </div>`;
   }
@@ -295,7 +295,7 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
       <b>invite link for ${inv.id}</b>
       <input class="mono" size="46" readonly .value=${inv.url} @focus=${(e) => e.target.select()}>
       <button class="act" @click=${() => navigator.clipboard?.writeText(inv.url)}>copy</button>
-      <span class="muted hint">single-use · expires in 72h · send it to them yourself</span>
+      <span class="muted hint">single-use, expires in 72h; send it to them yourself</span>
       <button class="act quiet icon" aria-label="dismiss" title="dismiss" @click=${() => { this._invite = null; }}><bx-icon name="xmark"></bx-icon></button>
     </div>`;
   }
@@ -383,8 +383,8 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
     const enabledShown = rows.filter((u) => !u.disabled).length;
     return html`
       ${targetDatalist(this.targets)}
-      <h4>users ${users.length ? html`<span class="muted" style="text-transform:none; letter-spacing:0">— ${users.length} account${users.length === 1 ? '' : 's'}
-        · ${nAdmins} admin${nAdmins === 1 ? '' : 's'}${nDisabled ? ` · ${nDisabled} disabled` : ''}${nInvited ? ` · ${nInvited} invited` : ''}</span>` : nothing}</h4>
+      <h4>users ${users.length ? html`<span class="muted" style="text-transform:none; letter-spacing:0">— <span class="facts"><span>${users.length} account${users.length === 1 ? '' : 's'}</span>
+        <span>${nAdmins} admin${nAdmins === 1 ? '' : 's'}</span>${nDisabled ? html`<span>${nDisabled} disabled</span>` : nothing}${nInvited ? html`<span>${nInvited} invited</span>` : nothing}</span></span>` : nothing}</h4>
       ${users.length > 1 ? html`
       <div class="filterbar" style="margin:4px 0 8px">
         <input class="q" type="search" placeholder="filter by id, name, email or org…" .value=${this._usersQ ?? ''}
@@ -456,8 +456,8 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
         <b>SSO</b>: no password, no link — the bound email's IdP sign-in lands on this account.
         <b>Invite link</b>: a single-use link they open to set a password (there is no self-signup).
         Every new account also gets the <b>new accounts</b> seed (organisations tab); more orgs
-        later via the row's <b>orgs…</b>. Levels: <b>read</b> = see the tile + its source ·
-        <b>write</b> = edit/drive it · <b>terminal</b> = a root shell in its directory. A non-admin's
+        later via the row's <b>orgs…</b>. Levels: <b>read</b> = see the tile + its source,
+        <b>write</b> = edit/drive it, <b>terminal</b> = a root shell in its directory. A non-admin's
         terminals get no live tile-API token without <b>term-api</b> and, on personal/workspace tiles,
         no internet egress without <b>term-net</b> — terminals on org-owned tiles follow the org's
         <b>network sets</b> instead. A row's <b>personal…</b> holds what the user may do with the tiles
@@ -479,13 +479,13 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
           title="workspace admin via an IdP group rule (sign-in › group sync) — demote by removing them from the group"><bx-icon name="refresh"></bx-icon>synced</span>` : nothing}${u.disabled ? html`<span class="pill off" title="account disabled — can't sign in; everything is kept for re-enable (D34)">disabled</span>` : nothing}${u.invitePending ? html`<span class="pill" title="an unredeemed invite link is out">invited</span>` : nothing}</td>
       <td>${this._userOrgsCell(u)}</td>
       <td>${u.role === 'admin' ? html`<span class="muted">all</span>`
-        : html`${Object.entries(u.tiles || {}).map(([p, l]) => html`<span class="pill lv-${l}">${p} · ${l}</span>`)}
+        : html`${Object.entries(u.tiles || {}).map(([p, l]) => html`<span class="pill lv-${l}"><span>${p}</span><span class="muted">${l}</span></span>`)}
           ${u.termApi ? html`<span class="pill">term-api</span>` : nothing}
           ${u.termNet ? html`<span class="pill">term-net</span>` : nothing}
           ${u.noPersonalTiles ? html`<span class="pill off" title="may not own tiles personally (D88)">no personal tiles</span>` : nothing}
           ${u.noTerminal ? html`<span class="pill off" title="capped at write everywhere — no shells, agent sessions or logs (D88)">no terminal</span>` : nothing}
-          ${(u.sets ?? []).map((n) => html`<span class="pill" title="permission set for the tiles they own (D88)">set·${n}</span>`)}
-          ${(u.netSets ?? []).map((n) => html`<span class="pill" title="network set for the tiles they own (D88)">net·${n}</span>`)}
+          ${(u.sets ?? []).map((n) => html`<span class="pill" title="permission set for the tiles they own (D88)"><span class="muted">set</span><span>${n}</span></span>`)}
+          ${(u.netSets ?? []).map((n) => html`<span class="pill" title="network set for the tiles they own (D88)"><span class="muted">net</span><span>${n}</span></span>`)}
           ${!Object.keys(u.tiles || {}).length && !u.noPersonalTiles && !u.noTerminal && !(u.sets ?? []).length && !(u.netSets ?? []).length
             ? html`<span class="muted">—</span>` : nothing}`}</td>
       <td style="white-space:nowrap">${this._lastLoginCell(u)}</td>
@@ -626,7 +626,7 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
         ${groups.length ? groups.map((g) => { const org = ruleFor(this.orgs, g); return html`<span class="pill mono" title=${org ? `rule → ${org}` : 'no rule maps this group'}>${g}${org ? ` → ${org}` : ''}</span>`; })
           : html`<span class="muted">none seen yet</span>`}
         <span style="flex:1"></span>
-        <span class="muted hint">changes save immediately · one request per click</span>
+        <span class="muted hint">changes save immediately, one request per click</span>
         <button class="act" @click=${() => this._dropDraft(key)}>close</button>
       </div>
     </div>`;

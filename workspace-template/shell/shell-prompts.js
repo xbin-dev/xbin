@@ -13,7 +13,7 @@
  * sits in the card's flow above the tile. A tile that works as it is —
  * its required slots bound, only optional ones (and grant requests)
  * waiting — gets one line in the card's flow above the tile instead, "3
- * optional interfaces · show", that opens the popover; nothing is bound
+ * optional interfaces" and a "show" button that opens the popover; nothing is bound
  * or dismissed for the person (prompts.js foldsToLine).
  * A tile that isn't on the screen shows nothing but its sidebar flag
  * (bx-side; prompts.js says which tile each decision belongs to).

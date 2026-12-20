@@ -31,6 +31,8 @@
     .chip.ok { color: var(--bx-ok); border-color: var(--bx-ok); }
     .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; background: var(--bx-panel); margin: 8px 0; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+    /* facts side by side: each its own span, a gap between them, no separator */
+    .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
     /* a device code, to be read and typed */
     .code { font: 600 22px/1.2 var(--bx-mono); letter-spacing: .12em; padding: 4px 12px; border: 1px solid var(--bx-border-strong);
       border-radius: var(--bx-radius); background: var(--bx-panel-2); }

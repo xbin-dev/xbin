@@ -27,6 +27,9 @@ export const baseCss = css`
     ::placeholder { color: var(--bx-subtle, #8E91A2); opacity: 1; }
     ::selection { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
     bx-icon { flex: none; }
+    /* facts side by side (a platform, when it was added, when it was last
+       used): each its own element with a gap, never a separator glyph */
+    .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
 `;
 
 // Window chrome every title bar shares (product-ui 3): the controls — 28 × 28

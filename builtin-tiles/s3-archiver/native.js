@@ -59,7 +59,7 @@ const paint = () => render(html`
       <field label="Bucket" placeholder="my-backups" value=${cfg.bucket} @input=${set('bucket')}/>
       <field label="Prefix (optional)" placeholder="xbin/" value=${cfg.prefix} @input=${set('prefix')}/>
     </section>
-    <section title="Credentials" footer=${hasCreds ? 'Secret access key · set' : 'Secret access key · not set'}>
+    <section title="Credentials" footer=${hasCreds ? 'Secret access key: set' : 'Secret access key: not set'}>
       <field label="Access key ID" value=${accessKey} @input=${(e) => { accessKey = e.value; paint(); }}/>
       <field label="Secret access key" kind="secure" placeholder="leave blank to keep" value=${secretKey} @input=${(e) => { secretKey = e.value; paint(); }}/>
     </section>

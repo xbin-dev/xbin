@@ -40,7 +40,7 @@ async function openWhois(ip) {
 
 const pendingRow = (v) => html`
   <row title=${v.ip} mono="title" tone="warn" nav subtitle=${v.rdns || 'resolving…'}
-       detail=${`↑${fmtBytes(v.bytesOut)} · ${ago(v.lastSeen)}`} @tap=${() => openWhois(v.ip)}>
+       detail=${`↑${fmtBytes(v.bytesOut)}, ${ago(v.lastSeen)}`} @tap=${() => openWhois(v.ip)}>
     <actions>
       <button role="primary" icon="check" @tap=${() => act(v.ip, 'approve')}>approve</button>
       <button role="destructive" icon="xmark" @tap=${() => act(v.ip, 'deny')}>deny</button>
@@ -48,7 +48,7 @@ const pendingRow = (v) => html`
   </row>`;
 const approvedRow = (v) => html`
   <row title=${v.ip} mono="title" tone="ok" subtitle=${v.rdns}
-       detail=${`↑${fmtBytes(v.bytesOut)} ↓${fmtBytes(v.bytesIn)} · ${ago(v.lastSeen)}`}>
+       detail=${`↑${fmtBytes(v.bytesOut)} ↓${fmtBytes(v.bytesIn)}, ${ago(v.lastSeen)}`}>
     <actions><button role="destructive" @tap=${() => act(v.ip, 'forget')}>revoke</button></actions>
   </row>`;
 const deniedRow = (v) => html`
@@ -58,7 +58,7 @@ const deniedRow = (v) => html`
 
 const main = () => html`
   <screen title="Egress Approver" style="list"
-          subtitle=${loaded ? `${st.clients ?? 0} client${st.clients === 1 ? '' : 's'} · egress ${st.egressReady ? 'ready' : 'unbound'}` : 'loading…'}>
+          subtitle=${loaded ? `${st.clients ?? 0} client${st.clients === 1 ? '' : 's'}, egress ${st.egressReady ? 'ready' : 'unbound'}` : 'loading…'}>
     <section title="pending" badge=${String(st.pending.length)}>
       ${!loaded ? html`<progress label="loading…"/>` : st.pending.length ? repeat(st.pending, (v) => v.ip, pendingRow)
         : html`<empty text=${st.clients ? 'no new destinations — all quiet' : 'bind a component’s net to this tile to start gating'}/>`}
