@@ -199,8 +199,13 @@ async function flow(check, A, R, tile) {
   d = await dep(P, tile);
   check(d.reloads === before.a && (!R || (await dep(R.page, tile)).reloads === before.r), `${tile}: no frame reloaded on the save (reloads ${d.reloads})`);
   check(await pageText(P, tile) === old, `${tile}: the frame still shows the pinned page`);
-  check(d.chip?.text === `Live reload paused · ${d.changed}` && d.offer, `${tile}: the chip counts it and the offer shows (${d.chip?.text})`);
-  if (!d.narrow) check(/Reload now · \d+/.test(await P.locator(`${sel(tile)} .status button.offer`).innerText().catch(() => '')), `${tile}: the status bar's Reload now offer`);
+  check(d.chip?.text === `Live reload paused (${d.changed})` && d.offer, `${tile}: the chip counts it and the offer shows (${d.chip?.text})`);
+  if (!d.narrow) {
+    check(/Reload now \(\d+\)/.test(await P.locator(`${sel(tile)} .status button.offer`).innerText().catch(() => '')), `${tile}: the status bar's Reload now offer`);
+    // the full bar's chip: the state and the count an element each, no separator glyph between them
+    const facts = await P.locator(`${sel(tile)} .status button.lr .bx-facts > span`).allInnerTexts().catch(() => []);
+    check(JSON.stringify(facts) === JSON.stringify(['Live reload paused', String(d.changed)]), `${tile}: the chip's facts are elements of their own (${JSON.stringify(facts)})`);
+  }
   await fr(P, tile, (f) => { for (let i = f.tabs.length - 1; i >= 0; i--) f.closeTab(i); });
   await sessionsGone(A.ctx, tile);
   await fr(P, tile, (f) => f.open('term'));

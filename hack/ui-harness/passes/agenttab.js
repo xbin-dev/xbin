@@ -697,7 +697,7 @@ async function agentTab(browser) {
     // the usage badge
     const u = document.createElement('div'); root.append(u);
     render(html`${usageView({ used: 52000, size: 200000, cost: { amount: 0.41, currency: 'USD' } })}${usageView({ used: 184000, size: 200000 })}${usageView({ used: 12400 })}`, u);
-    out.usage = [...u.querySelectorAll('.bxc-usage')].map((x) => `${x.textContent}|${x.className.replace('bxc-usage', '').trim()}|${x.title}`);
+    out.usage = [...u.querySelectorAll('.bxc-usage')].map((x) => `${[...x.children].map((c) => c.textContent).join('+')}|${x.className.replace('bxc-usage', '').replace('bxc-facts', '').trim()}|${x.title}`);
 
     // the composer, on its own: files staged, a limit said, what Send hands the host
     const c = document.createElement('bx-chat-composer');
@@ -741,7 +741,7 @@ async function agentTab(browser) {
   check(kit.kinds.h1.mine === 1 && /session s-42/.test(kit.kinds.h1.text) && /A card of a newer host/.test(kit.kinds.h2.text), `a host's own card is drawn by the host, its title when the host draws none (${JSON.stringify([kit.kinds.h1, kit.kinds.h2])})`);
   check(/Not signed in to Codex/.test(kit.kinds.si.text) && kit.kinds.si.mine === 1, 'the sign-in card says so, and the host fills it');
   check(/^bob/.test(kit.kinds.u1.text) && /plan\.md/.test(kit.kinds.u1.text), `another person's message carries their name (${kit.kinds.u1.text})`);
-  check(kit.usage.length === 3 && kit.usage[0] === 'ctx 26% · $0.41||52 000 of 200 000 tokens of context · $0.41' && /^ctx 92%\|bxc-bad\|/.test(kit.usage[1]) && /^12k tokens\|\|/.test(kit.usage[2]), `the usage badge: share of the context, cost, tint (${JSON.stringify(kit.usage)})`);
+  check(kit.usage.length === 3 && kit.usage[0] === 'ctx 26%+$0.41||52 000 of 200 000 tokens of context, $0.41' && /^ctx 92%\|bxc-bad\|/.test(kit.usage[1]) && /^12k tokens\|\|/.test(kit.usage[2]), `the usage badge: share of the context, cost, tint (${JSON.stringify(kit.usage)})`);
   check(kit.composer.staged.join(' ') === 'a.txt b.txt' && kit.composer.chips === 2 && /big\.bin is 40 B/.test(kit.composer.note) && /c\.txt: at most 2 files/.test(kit.composer.note) && kit.composer.attachButton,
     `the composer stages files and says what is past a limit (${JSON.stringify(kit.composer)})`);
   check(kit.composer.sent.text === 'with files' && kit.composer.sent.files.join(' ') === 'a.txt:text/plain:5:hello b.txt:text/plain:3:wor' && kit.composer.keptUntilSent === 2 && kit.composer.afterSent === 0,

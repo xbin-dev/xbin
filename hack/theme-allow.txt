@@ -19,7 +19,7 @@ builtin-templates/agent/web-features.js  emoji,middot  the web view's half of th
 builtin-templates/agent/native-features.js  emoji,middot  the native view's half of the feature catalogue: data for the parity test, never drawn
 
 # The middle-dot sweep (2026-12-20; the owner: no '·' in UI — two facts are
-# two elements, or one sentence). The areas not swept yet: a line goes when
-# its area is clean, and none is to stay.
-web/**  middot  not swept yet (the middle-dot sweep)
-internal/server/*  middot  not swept yet (the middle-dot sweep)
+# two elements, or one sentence): every area here is swept, and no area is
+# excepted. What still stands is marked on its line: `theme-ok: mirrored in
+# the app, swept with it` (a word table the iOS app mirrors: both sides
+# change together), or a value another program parses.

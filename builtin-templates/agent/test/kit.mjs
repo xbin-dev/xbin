@@ -69,8 +69,9 @@ export const serveKit = async (target) => {
     const f = join(CHAT_DIR, new URL(r.request().url()).pathname.replace(/^.*\/vendor\/chat\//, ''));
     return existsSync(f) ? r.fulfill({ contentType: 'text/javascript', body: readFileSync(f, 'utf8') }) : r.fulfill({ status: 404, body: '' });
   });
-  // the scroll window the kit's ChatWindow stands on (chat-window.js), and the live marks its stylesheet carries (D313)
-  for (const name of ['scroll-window.js', 'bx-live.js']) {
+  // the scroll window the kit's ChatWindow stands on (chat-window.js), the live marks its stylesheet carries (D313),
+  // and the row of facts it carries under its own prefix (css.js: /vendor/bx-facts.js, kit revision 11)
+  for (const name of ['scroll-window.js', 'bx-live.js', 'bx-facts.js']) {
     await target.route(`**/vendor/${name}`, (r) => {
       const f = join(CHAT_DIR, '..', name);
       return existsSync(f) ? r.fulfill({ contentType: 'text/javascript', body: readFileSync(f, 'utf8') }) : r.fulfill({ status: 404, body: '' });

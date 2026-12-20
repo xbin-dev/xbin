@@ -243,7 +243,7 @@ function question(n, cx) {
     ${p.schema?.description ? html`<div class="ap-text">${p.schema.description}</div>` : nothing}
     <div class="q-fields">${shown.map(field)}</div>
     ${u.err ? html`<div class="q-err">${u.err}</div>` : nothing}
-    ${settled ? html`<div class="ap-settled">Answered${pages > 1 ? html` · <button class="q-nav" ?disabled=${page === 0} @click=${() => go(-1)}>Back</button>
+    ${settled ? html`<div class="ap-settled">Answered${pages > 1 ? html`<button class="q-nav" ?disabled=${page === 0} @click=${() => go(-1)}>Back</button>
         <button class="q-nav" ?disabled=${last} @click=${() => go(1)}>Next</button>` : nothing}</div>` : html`<div class="ap-opts row">
       ${cx.on(n, 'skip') ? html`<button class="btn b-opt r-default q-skip" @click=${() => cx.emit(n, 'skip', {})}>${str(p.skipLabel) || 'Skip'}</button>` : nothing}
       ${pages > 1 && page > 0 ? html`<button class="btn b-opt r-default" @click=${() => go(-1)}>Back</button>` : nothing}

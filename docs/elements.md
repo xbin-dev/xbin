@@ -1025,9 +1025,10 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   tile keeps serving its previous code.
 - **Live reload controls**: the terminal window's status bar shows the
   tile's live reload state. In the zero state that is one entry, `deploy`, whose menu
-  offers Pause live reload; while live reload is paused, a chip (`pin` and
-  "Live reload paused · 3", the files changed since; `pin` and "3" in a
-  narrow window) and a Reload now offer (`refresh`, "Reload now · 3"), the
+  offers Pause live reload; while live reload is paused, a chip (`pin`,
+  "Live reload paused" and "3", the files changed since, each its own
+  element; `pin` and "3" in a narrow window) and a Reload now offer
+  (`refresh`, "Reload now (3)"), the
   chip's menu holding Reload now and a Resume live reload on submenu.
   Every operation confirms from a dry run of the exact request.
   The launcher shows a banner while live reload is paused (nothing is drawn
@@ -1035,7 +1036,7 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   terminals print a grey line when live reload pauses or
   resumes, or code moves or fails to. With branch-assigned deployments
   (`branches/1`) the chip names the work tree's branch after a switch
-  ("Live reload paused · branch main") and its menu leads with the offers to
+  ("Live reload paused" beside "branch main") and its menu leads with the offers to
   follow it — resume or attach live reload on the deployment assigned that
   branch, keep the deployment on it this time, or add a deployment for it
   ([tile-deployments.md](/docs/tile-deployments.md) §Assigned branches).

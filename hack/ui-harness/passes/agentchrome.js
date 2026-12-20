@@ -311,7 +311,7 @@ async function agentChrome(browser) {
     const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}${e.querySelector('input').disabled ? 'x' : ''}`));
     check(ticks.join(' ') === '1+ 2- 3-x 4+', `[${width}] a warned item starts unticked, a blocked one can't be ticked (${ticks.join(' ')})`);
     const dl = await text(`${DLG} [role="dialog"]`);
-    check(/xbin · admin changes/i.test(dl) && /Your agent proposes 4 admin changes/.test(dl) && /The agent's title — not checked by xbin/i.test(dl) && /<b>NOW<\/b>/.test(dl) && /PUBLIC/.test(dl) && /Can't be applied\./.test(dl)
+    check(/xbin: admin changes/i.test(dl) && /Your agent proposes 4 admin changes/.test(dl) && /The agent's title — not checked by xbin/i.test(dl) && /<b>NOW<\/b>/.test(dl) && /PUBLIC/.test(dl) && /Can't be applied\./.test(dl)
       && /2 of 4 ticked/.test(dl) && (await text(`${DLG} [data-apply]`)) === 'Apply 2 changes…', `[${width}] the review: xbin's lines, the warning, the blocked item, the count on the button`);
     await shot(page, `agent-chrome-changes${tag}`, { fullPage: false });
     await page.check(`${DLG} .item[data-n="2"] input`);
@@ -735,9 +735,9 @@ async function realHolderRun(browser, check, skip) {
     `[real] the same action again runs without asking, logged as under that standing approval (${turn4.slice(0, 60)}; under ${under.under})`);
   await dock((d) => d.show('approvals'));
   await page.waitForSelector(`${DOCK} bx-agent-approvals li`);
-  const standing = await text(`${DOCK} bx-agent-approvals li`);
+  const standing = await text(`${DOCK} bx-agent-approvals li`), lasts = await page.$$eval(`${DOCK} bx-agent-approvals li .bx-facts > span`, (els) => els.map((e) => e.textContent)); // since, until: an element each
   check((await page.$$(`${DOCK} bx-agent-approvals li`)).length === 1 && /Wsnote/.test(standing) && standing.includes(`this action: PUT /api/${R.NOTE}/note`) && /Take back/.test(standing)
-    && (forever ? /· until you take it back/.test(standing) : /· ends in \d+ min/.test(standing)), `[real] Approvals lists it, and how long it lasts (${standing})`);
+    && lasts.length === 2 && (forever ? lasts[1] === 'until you take it back' : /^ends in \d+ min/.test(lasts[1])), `[real] Approvals lists it, and how long it lasts (${standing}; ${lasts.join(' | ')})`);
   await shot(page, 'agent-chrome-real-approvals', { fullPage: false });
   await page.click(`${DOCK} bx-agent-approvals li button`);
   await page.waitForSelector(`${DOCK} bx-agent-approvals [data-empty]`);
@@ -794,7 +794,7 @@ async function realHolderRun(browser, check, skip) {
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`);
   const dl = await text(`${DLG} [role="dialog"]`);
   const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}${e.querySelector('input').disabled ? 'x' : ''}`));
-  check((await page.evaluate(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-changes')?.set?.id)) === cid && /xbin · admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && dl.includes(sets[0].items[0].line)
+  check((await page.evaluate(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-changes')?.set?.id)) === cid && /xbin: admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && dl.includes(sets[0].items[0].line)
     && /The agent's title — not checked by xbin/i.test(dl) && dl.includes(`Let welcome read the note ${stamp}`) && /Agent's reason — not checked by xbin/i.test(dl) && /welcome shows the note/.test(dl),
   `[real] the change set in the dock's foot (D302) — and the page's Show it (xbin:agent-open-changeset {id}) shows it there: xbind's line, the agent's title and reason quoted (${dl.slice(0, 140)}; ${ticks.join(' ')})`);
   await shot(page, 'agent-chrome-real-changes', { fullPage: false });

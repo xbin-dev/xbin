@@ -78,7 +78,7 @@ test('step() rounds as limits.Step: up to the kind\'s step, at least one step', 
 
 test('choices: live when they fit and this person may approve them; the primary is +50 % when live', () => {
   const cs = [choice(25, 2560), choice(50, 3072), choice(100, 4096, false, true, 'needs +2 GiB; 0.6 GiB free after the 10% reserve')];
-  assert.equal(choiceLabel(cs[1], 'memMiB'), '+50% · 3 GiB');
+  assert.equal(choiceLabel(cs[1], 'memMiB'), '+50% (3 GiB)');
   assert.deepEqual(choiceState(cs[0]), { live: true, why: '' });
   assert.deepEqual(choiceState(cs[2]), { live: false, why: 'needs +2 GiB; 0.6 GiB free after the 10% reserve' });
   assert.deepEqual(choiceState(choice(25, 1, true, false)), { live: false, why: 'you can’t approve this' });

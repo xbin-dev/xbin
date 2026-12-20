@@ -13,7 +13,7 @@
 //      nothing (its headers refuse the frame; with them stripped, the
 //      element does);
 //   2. an admin sees each component with its state, version and the
-//      "System component · managed by xbin" line — never the word
+//      "System component, managed by xbin" line — never the word
 //      "sealed"; nobody but admins has access at first — the pass makes it
 //      so (the component's own access entries removed and, for the
 //      workspace agent, the everyone entry), and puts back what it found
@@ -79,7 +79,7 @@ async function systemPage(browser) {
       const list = await comps(A.page);
       check(JSON.stringify(list.map((c) => c.path).sort()) === JSON.stringify([...paths].sort()), `the page lists ${paths.join(', ')} (${JSON.stringify(list)})`);
       const body = await text(A.page);
-      check(body.includes('System component · managed by xbin') && !/sealed/i.test(body), 'each is called a system component; the page never says "sealed"');
+      check(body.includes('System component, managed by xbin') && !/sealed/i.test(body), 'each is called a system component; the page never says "sealed"');
       check(body.includes(`xbin ${sealed.release}`) && body.includes(sealed.components[0].digest), 'it shows the release and the code digest');
       // one instance: runnable. One per person: only with sandboxes — the
       // harness has users, so without HARNESS_ISOLATE it is held, and the

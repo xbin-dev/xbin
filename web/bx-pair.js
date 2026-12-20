@@ -31,7 +31,8 @@
  * bx-pair-classic (mint a classic code instead). Everything is read and
  * written with the person's own session; xbind judges every act.
  */
-import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
+import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import { factsCssText } from '/vendor/bx-facts.js';
 import qrcode from '/vendor/qrcode.mjs';
 import '/vendor/bx-icons.js';
 import {
@@ -56,6 +57,7 @@ async function req(path, init = {}) {
 }
 
 const pairCss = css`
+  ${unsafeCSS(factsCssText)}
   :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   .pair { padding: 12px; border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); border: 1px solid var(--bx-border, #33353F); }
@@ -317,7 +319,7 @@ export class BxPair extends LitElement {
       <a class="app" data-open-app href=${this._link}><bx-icon name="device"></bx-icon>Open the xbin app on this phone</a>
       ${t ? html`<div class="status ${connecting ? 'on' : ''}" data-status><bx-icon name=${connecting ? 'signal' : 'hourglass'}></bx-icon>${connecting
         ? 'A phone is connecting — its code appears here in a moment.' : 'Waiting for your phone to scan the code…'}</div>` : nothing}
-      <div class="timer">works once, for ${clock(left)} more · for your account only${t ? ' · over an iroh tunnel' : ''}</div>
+      <div class="timer">works once, for ${clock(left)} more, and only for your account${t ? ', over an iroh tunnel' : ''}</div>
       <details class="more" ?open=${this._moreOpen}><summary>No camera, or the phone uses another address?</summary>
         <label class="addr" for="addr">Address your phone uses</label>
         <div class="row"><input id="addr" data-addr .value=${this._addr} spellcheck="false" autocomplete="off" inputmode="url"
@@ -343,8 +345,8 @@ export class BxPair extends LitElement {
       <legend>${lim ? `You have ${lim.words}: the most you may have.` : 'You are at your device limit.'} This phone replaces:</legend>
       ${(d.devices ?? []).map((x) => html`<label data-replace-device=${x.id}>
         <input type="radio" name="replace" .value=${x.id} .checked=${this._replace === x.id} @change=${() => { this._replace = x.id; }}>
-        <span><b>${x.name}</b><div class="sub">${platformName(x.platform) || 'device'} · added ${ago(x.created)} ·
-          ${x.lastUsed ? `last sign-in ${ago(x.lastUsed)}` : 'not signed in yet'}</div></span></label>`)}
+        <span><b>${x.name}</b><div class="sub"><span class="bx-facts wrap"><span>${platformName(x.platform) || 'device'}</span><span>added ${ago(x.created)}</span>
+          <span>${x.lastUsed ? `last sign-in ${ago(x.lastUsed)}` : 'not signed in yet'}</span></span></div></span></label>`)}
       <div class="hint">The one you pick is removed when you confirm: its app is signed out and forgets this workspace.</div>
     </fieldset>`;
   }
@@ -358,7 +360,7 @@ export class BxPair extends LitElement {
       <div class="lbl">Confirmation code</div>
       <div class="sas" data-sas>${sas ?? '— — —'}</div>
       <div class="dev"><bx-icon name="phone"></bx-icon><b title=${st.device?.name ?? ''}>${st.device?.name || 'a phone'}</b>
-        ${st.device?.platform ? html`<span class="muted">· ${platformName(st.device.platform)}</span>` : nothing}</div>
+        ${st.device?.platform ? html`<span class="muted">${platformName(st.device.platform)}</span>` : nothing}</div>
       <div class="only" role="note"><bx-icon name="warning"></bx-icon><span><b>Only confirm if YOUR phone shows this code.</b>
         It says “Confirm on your computer” with these six digits. If it shows other digits, or you didn't just scan this
         QR code, press <b>They don't</b>.</span></div>

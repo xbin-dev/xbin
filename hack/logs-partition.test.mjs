@@ -35,7 +35,7 @@ test('nothing to switch where the tile is not partitioned, or the xbind is older
   assert.deepEqual(logChoices({ state: 'unpartitioned', spec: { user: false, global: false } }, ''), []);
   assert.deepEqual(logChoices({ state: 'unpartitioned', spec: null }, ''), []);
   assert.equal(badgeText([]), 'read-only logs', 'the badge an unpartitioned tile always had');
-  assert.equal(badgeText([], 'dev'), 'read-only logs · dev');
+  assert.equal(badgeText([], 'dev'), 'read-only logs (dev)');
 });
 
 test('a person: their own partition, and the global instance when the tile runs one', () => {
@@ -47,7 +47,7 @@ test('a person: their own partition, and the global instance when the tile runs 
   assert.equal(badgeText(c), 'read-only logs', 'the switcher beside the badge names the log');
   const userOnly = logChoices({ state: 'partitioned', spec: { user: true, global: false }, partitions: [] }, 'user:alice');
   assert.deepEqual(userOnly.map((x) => x.value), [''], 'a tile without a global instance: nothing else to pick');
-  assert.equal(badgeText(userOnly), 'read-only logs · your partition', 'a lone choice is named in the badge');
+  assert.equal(badgeText(userOnly), 'read-only logs (your partition)', 'a lone choice is named in the badge');
   // the default refused (she never had a partition, so no row of her own
   // either): the listing still says partitioned, and global's is offered
   assert.deepEqual(logChoices({ ...listing, partitions: [] }, '').map((x) => x.value), ['', 'global']);
@@ -70,7 +70,7 @@ test('an admin: each person who shares their log now, besides their own and glob
   assert.equal(defaultLabel('global'), 'global');
   assert.deepEqual(root.map((x) => x.value), ['', 'user:alice', 'user:root2']);
   assert.equal(root[0].label, 'global');
-  assert.equal(badgeText(logChoices({ spec: { user: true, global: true }, partitions: [] }, 'global')), 'read-only logs · global',
+  assert.equal(badgeText(logChoices({ spec: { user: true, global: true }, partitions: [] }, 'global')), 'read-only logs (global)',
     'the root token on a tile nobody shares with: global alone, named');
   // an orphan's share (its person deleted, the record not swept yet): never offered
   const orphan = { ...listing, orphans: [], partitions: [...listing.partitions, { user: 'porphan', partition: 'user:porphan', state: 'orphaned', logShare: { until: '2026-10-07T00:00:00Z' } }] };

@@ -131,7 +131,7 @@ export const termShadowHTML = () =>
       `<b class="fsv"></b>` +
       `<button class="step" data-d="1" aria-label="larger" title="larger">${iconSvg('plus')}</button></span></div>` +
     `<div class="row"><span>Predictive echo</span><select class="predict" aria-label="predictive echo">` +
-      `<option value="auto">auto · on when RTT &gt; ${SRTT_SHOW} ms</option>` +
+      `<option value="auto">auto (on when RTT &gt; ${SRTT_SHOW} ms)</option>` +
       `<option value="on">on</option><option value="off">off</option></select></div>` +
     `<div class="pstat"></div>` +
   `</div>`;

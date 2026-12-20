@@ -24,14 +24,14 @@ import '/vendor/bx-tile-icon.js';
 
 // The live square (product-ui 3): the tile's code is live (the accent),
 // building (hollow) or its build failed (a danger outline and the word) —
-// "failed · retrying" while xbind will start it again (D242: retry is the
+// "failed, retrying" while xbind will start it again (D242: retry is the
 // frame's buildRetry, the time and count in the tooltip).
 const LIVE = { live: 'live', building: 'building', failed: 'build failed' };
 const retryWords = (r) => (r ? `retrying at ${new Date(r.at).toLocaleTimeString()} (${r.attempt} of ${r.of})` : '');
 function liveSquare(state, retry) {
   const t = [LIVE[state] || LIVE.live, state === 'failed' ? retryWords(retry) : ''].filter(Boolean).join(' — ');
   return html`<span class="lsq ${state}" role="img" aria-label=${t} title=${t}></span>${state === 'failed'
-    ? html`<span class="lfail" title=${t}>${retry ? 'failed · retrying' : 'failed'}</span>` : nothing}`;
+    ? html`<span class="lfail" title=${t}>${retry ? 'failed, retrying' : 'failed'}</span>` : nothing}`;
 }
 
 export function titlebar(f) {

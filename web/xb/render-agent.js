@@ -47,7 +47,7 @@ function connection(n, cx) {
   const model = cx.on(n, 'model') && !dis;
   const lead = html`<span class="cn-seg">${icon('plug')}<span>${str(p.connected)}</span></span>
     ${p.not ? html`<span class="cn-seg cn-not">${icon('lock')}<span>${p.not}</span></span>` : nothing}`;
-  const mod = p.model ? html`<span class="cn-model-t">${p.model}</span>${p.private ? html`<span class="cn-priv">· private</span>` : nothing}` : nothing;
+  const mod = p.model ? html`<span class="cn-model-t">${p.model}</span>${p.private ? html`<span class="cn-priv">private</span>` : nothing}` : nothing;
   return html`<xb-connection data-k=${n.k} class=${cls('connection', dis && 'disabled')} role="group" aria-label=${str(p.label) || nothing}>
     <button class="cn-main" ?disabled=${!tap} @click=${() => cx.emit(n, 'tap', {})}>${lead}${model ? nothing : html`<span class="cn-seg cn-model">${mod}</span>`}</button>
     ${model ? html`<button class="cn-seg cn-model tap" aria-label=${`Model ${str(p.model)}`} @click=${() => cx.emit(n, 'model', {})}>${mod}${icon('expand', 'cn-chev')}</button>` : nothing}
@@ -82,7 +82,7 @@ function session(n) {
   const p = P(n);
   return html`<xb-session data-k=${n.k} class=${cls('card wstub', p.muted === true && 'muted')}>
     <span class="ws-ic">${icon('agent')}</span>
-    <span class="ws-text"><span class="ws-title">Tile agent${p.tile ? html` · ${p.tile}` : nothing}</span><span class="ws-id">${str(p.id)}</span><span class="ws-note">${APP_DRAWN}</span></span>
+    <span class="ws-text"><span class="ws-title">${p.tile ? `Tile agent in ${p.tile}` : 'Tile agent'}</span><span class="ws-id">${str(p.id)}</span><span class="ws-note">${APP_DRAWN}</span></span>
   </xb-session>`;
 }
 

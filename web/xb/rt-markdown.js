@@ -22,7 +22,7 @@ const lexer = new Marked({ breaks: true, gfm: true });
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', copy: '©', reg: '®',
   trade: '™', hellip: '…', mdash: '—', ndash: '–', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”',
-  bull: '•', middot: '·', deg: '°', times: '×', divide: '÷', euro: '€', pound: '£', yen: '¥', cent: '¢',
+  bull: '•', middot: '·', deg: '°', times: '×', divide: '÷', euro: '€', pound: '£', yen: '¥', cent: '¢', // theme-ok: the HTML entity table (&middot; in markdown decodes to its character), not a separator
   sect: '§', para: '¶', plusmn: '±', laquo: '«', raquo: '»', larr: '←', rarr: '→', uarr: '↑', darr: '↓',
   harr: '↔', check: '✓', hearts: '♥', micro: 'µ', frac12: '½', frac14: '¼', frac34: '¾', shy: '­' }; // theme-ok: HTML entities decode to their characters (content, not icons)
 function entities(s) {

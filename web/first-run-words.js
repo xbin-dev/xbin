@@ -38,7 +38,7 @@ const RESERVED = new Set(['owner', 'root']);
 
 /** The sheet's words. */
 export const WORDS = Object.freeze({
-  bar: 'xbin · first run',
+  bar: 'xbin: first run',
   title: 'Welcome to your workspace',
   lead: 'Make your account: this browser signs in with it now, and you use it from here on.',
   username: 'Username',

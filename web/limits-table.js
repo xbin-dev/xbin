@@ -30,6 +30,12 @@ import {
 
 const plainFetch = (...a) => fetch(...a);
 const q = encodeURIComponent;
+// ceilingsLine(lim) → an org's ceilings in its summary: a fact each ("memory
+// 4 GiB", "disk 10 GiB"), or "no ceilings"
+const ceilingsLine = (lim) => {
+  const set = KINDS.filter((k) => lim[k]);
+  return set.length ? html`<span class="meta bx-facts wrap">${set.map((k) => html`<span>${meta(k).label} ${fmt(k, lim[k])}</span>`)}</span>` : html`<span class="meta">no ceilings</span>`;
+};
 
 // ---- <bx-org-limits> ----
 export class BxOrgLimits extends LitElement {
@@ -71,7 +77,7 @@ export class BxOrgLimits extends LitElement {
     const cur = this.limits ?? {}, d = this._draft, dirty = Object.keys(d).length > 0, defs = !!this.defaults;
     if (this.readonly) {
       const set = KINDS.filter((k) => cur[k]);
-      return html`<div class="meta">${set.length ? set.map((k) => `${meta(k).label} ${fmt(k, cur[k])}`).join(' · ')
+      return html`<div class="meta">${set.length ? html`<span class="bx-facts wrap">${set.map((k) => html`<span>${meta(k).label} ${fmt(k, cur[k])}</span>`)}</span>`
         : 'no ceilings: the org’s admins can’t raise its tiles above the defaults'}</div>`;
     }
     return html`
@@ -274,7 +280,7 @@ export class BxLimitsTable extends LitElement {
       return html`<h3>Org ceilings</h3>
         <div class="meta">The most an org’s admins may approve for each of its tiles; workspace admins are bound only by the workspace.</div>
         ${orgs.length ? orgs.map((o) => { const lim = d.orgCeilings?.[o.id] ?? o.limits ?? {}; return html`<details class="org" data-org=${o.id}>
-          <summary><span class="mono">org ${o.id}</span><span class="meta">${KINDS.filter((k) => lim[k]).map((k) => `${meta(k).label} ${fmt(k, lim[k])}`).join(' · ') || 'no ceilings'}</span></summary>
+          <summary><span class="mono">org ${o.id}</span>${ceilingsLine(lim)}</summary>
           <bx-org-limits org=${o.id} .limits=${lim} .defaults=${d.defaults} .fetcher=${this.fetcher} @org-limits-saved=${() => this._soon()}></bx-org-limits>
         </details>`; }) : html`<div class="empty">no organisations</div>`}`;
     }

@@ -16,14 +16,14 @@ export const RULE_KINDS = [
   { id: 'internet', label: 'all internet', icon: '', glyph: 'globe', prefix: 'internet', hasValue: false,
     help: 'every public address through the metered egress relay (no LAN)' },
   { id: 'internet-to', label: 'internet destination', icon: '', glyph: 'arrow-right', prefix: 'internet:', hasValue: true,
-    placeholder: 'api.stripe.com:443 · *.github.com · 203.0.113.0/24:443',
+    placeholder: 'api.stripe.com:443, *.github.com, 203.0.113.0/24:443',
     help: 'a public host, hostname glob (one *), address or CIDR, optional :port — hostnames are DNS-pinned' },
   { id: 'lan', label: 'LAN range', icon: '', glyph: 'network', prefix: 'lan:', hasValue: true,
     placeholder: '10.0.0.0/8', help: 'a private address or CIDR, optional :port' },
   { id: 'host', label: 'host networking', icon: '', glyph: 'warning', prefix: 'host', hasValue: false,
     help: 'the host’s own network stack — no relay, no filtering, no metering' },
   { id: 'provider', label: 'provider tile', icon: '', glyph: 'plug', prefix: 'provider:', hasValue: true,
-    placeholder: 'apps/vpn · apps/*', help: 'a net-provider tile (path or glob) tiles may be bound through' },
+    placeholder: 'apps/vpn, apps/*', help: 'a net-provider tile (path or glob) tiles may be bound through' },
 ];
 
 /** The glyph of a terminal scope or a binding ref (bx-icons.js names). */

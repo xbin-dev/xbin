@@ -115,7 +115,7 @@ export function overviewLine(s, name) {
   const d = dep(s, name);
   if (!d || d.primary || name === 'main' || !speaks(s)) return null;
   if (!d.branch) return 'none — the work tree feeds it on any branch';
-  return `${d.branch}${d.branchOverride ? ` · takes ${d.branchOverride} this time` : ''}`;
+  return `${d.branch}${d.branchOverride ? ` (takes ${d.branchOverride} this time)` : ''}`;
 }
 
 // actions(state, deployment, ctl) → the overview's Set branch… and Clear branch.

@@ -247,9 +247,10 @@ test('a lost answer to POST /users: the account is looked for before anything is
   assert.match(F.WORDS.errors.nothingMade, /nothing was made/);
 });
 
-test('no "·" in the new words (only the bar of before keeps one)', () => {
+test('no "·" in the words, the bar\'s included', () => {
   const words = (o) => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : typeof v === 'function' ? [[k, String(v('x', 2))]] : v && typeof v === 'object' ? words(v) : []));
-  for (const [k, v] of words(F.WORDS)) if (k !== 'bar') assert.ok(!v.includes('·'), `${k}: ${v}`);
+  for (const [k, v] of words(F.WORDS)) assert.ok(!v.includes('\u00b7'), `${k}: ${v}`);
+  assert.equal(F.WORDS.bar, 'xbin: first run');
 });
 
 test('a temporary demo (XBIN_TEMP_DEMO): the vault is open and the host brought a model, so nothing is left to ask', () => {

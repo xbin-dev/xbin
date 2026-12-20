@@ -201,7 +201,7 @@ func (s *Server) handleWebTicketRedeem(w http.ResponseWriter, r *http.Request, t
 	}
 	who := u.ID
 	if u.Email != "" {
-		who += " · " + u.Email
+		who += " (" + u.Email + ")"
 	}
 	page := themed(s.brandPage(webConfirmPageHTML, " — continue"), r)
 	page = strings.NewReplacer("{{NAME}}", htmlEscape(name), "{{WHO}}", htmlEscape(who),

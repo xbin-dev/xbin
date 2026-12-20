@@ -181,7 +181,7 @@ func TestWebTicketFlow(t *testing.T) {
 		t.Fatalf("redeem: %d %v %s", page.Code, page.Result().Cookies(), page.Body.String())
 	}
 	body := page.Body.String()
-	for _, want := range []string{"Continue as Bob Builder", "bob · bob@example.com", "<code>/c/apps/x/?tab=2</code>", `action="/login/web-ticket"`} {
+	for _, want := range []string{"Continue as Bob Builder", "bob (bob@example.com)", "<code>/c/apps/x/?tab=2</code>", `action="/login/web-ticket"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q:\n%s", want, body)
 		}

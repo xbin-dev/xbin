@@ -6,7 +6,7 @@ running. It has a page and a backend, runs in the tile sandbox under the
 same limits, and keeps its data in the workspace. It is never a directory
 you can open, edit, clone, deploy or delete.
 
-People see them called **system components** ("System component · managed
+People see them called **system components** ("System component, managed
 by xbin"). "Sealed" is the word in code, in these docs and in the API
 (`/api/xbin/sealed`, `sealed: true`).
 

@@ -6,6 +6,7 @@
  */
 import { css, unsafeCSS } from '/vendor/lit-all.min.js';
 import { liveCssText } from '/vendor/bx-live.js';
+import { factsCssText } from '/vendor/bx-facts.js';
 
 export const chromeCss = css`
   :host { color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
@@ -117,4 +118,6 @@ export const chromeCss = css`
   .seg button[aria-pressed="true"] { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); border-color: var(--bx-accent, #8C9BFF); z-index: 1; }
   /* the workspace's live marks (D313: what works in the background, what waits for the person), the rules theme.css carries */
   ${unsafeCSS(liveCssText)}
+  /* the workspace's row of facts: two facts side by side are two elements, never one string with a separator glyph */
+  ${unsafeCSS(factsCssText)}
 `;

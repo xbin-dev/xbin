@@ -179,10 +179,11 @@ export class BxGrants extends LitElement {
   // longer lists are pruned there, after fresh reads (#11).
   _dismiss(p) { return dismissalStore().change((d) => dismiss(d, 'grants', grantKey(p))); }
 
-  // askWho: "org:data admins · workspace admin" from the server's hints.
+  // askWho: "org:data admins or a workspace admin" from the server's hints
+  // (any one of them may approve).
   _askWho(p) {
     return (p.approvers ?? []).map((a) =>
-      a === 'workspace-admin' ? 'workspace admin' : `${a} admins`).join(' · ');
+      a === 'workspace-admin' ? 'a workspace admin' : `${a} admins`).join(' or ');
   }
 
   render() {

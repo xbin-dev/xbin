@@ -63,7 +63,7 @@ export function left(ms) {
 /** asked(req, now): "asked 10:14 · expires in 23 h 58 min" (what of it is known). */
 export function asked(x, now = Date.now()) {
   const c = toMs(x && x.created), e = toMs(x && x.expires);
-  return [c ? `asked ${clock(c)}` : '', e ? (e > now ? `expires in ${left(e - now)}` : 'expired') : ''].filter(Boolean).join(' · ');
+  return [c ? `asked ${clock(c)}` : '', e ? (e > now ? `expires in ${left(e - now)}` : 'expired') : ''].filter(Boolean).join(' · '); // theme-ok: mirrored in the app, swept with it
 }
 
 /** bytes(n): "48 bytes", "14 KiB", "3.2 MiB". */
@@ -153,7 +153,7 @@ export function sends(req, all = false) {
   const partial = shown > 0 && shown < size;
   const c = clipText(req.body, all);
   return { text: c.text, binary: false, clipped: c.clipped,
-    note: partial ? `showing the first ${bytes(shown)} of ${bytes(size)}` : `${bytes(size)} · ${c.clipped ? clipNote(c) : 'shown in full'}` };
+    note: partial ? `showing the first ${bytes(shown)} of ${bytes(size)}` : `${bytes(size)} · ${c.clipped ? clipNote(c) : 'shown in full'}` }; // theme-ok: mirrored in the app, swept with it
 }
 
 // ---- the agent's text, as a sheet shows it -------------------------------------------------
@@ -315,7 +315,7 @@ export function sessionRows(req) {
   // doesn't vouch for, is said to act without asking — a fact, in a neutral chip
   const asks = s.asks === true;
   const who = s.providerName || s.provider || 'A coding agent';
-  const model = s.model ? ` · model ${s.model}` : '';
+  const model = s.model ? ` · model ${s.model}` : ''; // theme-ok: mirrored in the app, swept with it
   // what it signs in with, as xbind read it when the request was filed (D230): a saved sign-in is named; none at all is said, with the harness to sign in to
   const cred = s.signIn === 'needed' ? ''
     : s.credentials === 'own' ? ', on your own sign-in' : s.credentials === 'connector' || s.model ? ", through the workspace's connector" : '';
@@ -354,7 +354,7 @@ export function sessionRows(req) {
 
 /** settled(req): a decided request in a few words. */
 export function settled(req) {
-  const at = toMs(req.decided) ? ` · ${clock(toMs(req.decided))}` : '';
+  const at = toMs(req.decided) ? ` · ${clock(toMs(req.decided))}` : ''; // theme-ok: mirrored in the app, swept with it
   switch (req.state) {
     case 'approved': return `Allowed${req.grant === 'once' || !req.grant ? ' once' : ''} by you${at}`;
     case 'used': return `Allowed by you, and used${at}`;
@@ -439,7 +439,7 @@ export function standingRow(a, now = Date.now()) {
     tile: srv ? String(srv.name || srv.server || '') : lastOf(a.tile) || a.tile || '',
     path: srv ? String(srv.server || '') : a.tile || '',
     wider: a.scope === 'tile',
-    text: a.scope === 'tile' ? 'Always · every change' : a.scope === 'tool' ? `Always · this tool: ${a.path || ''}${srv ? ` — outside this workspace (${srv.host || ''})` : ''}` : `Always · this action: ${a.method || ''} ${a.path || ''}`.trim(),
+    text: a.scope === 'tile' ? 'Always · every change' : a.scope === 'tool' ? `Always · this tool: ${a.path || ''}${srv ? ` — outside this workspace (${srv.host || ''})` : ''}` : `Always · this action: ${a.method || ''} ${a.path || ''}`.trim(), // theme-ok: mirrored in the app, swept with it
     since: toMs(a.created) ? `since ${new Date(toMs(a.created)).toLocaleDateString()} ${clock(toMs(a.created))}` : '',
     until: until ? (until > now ? `ends in ${left(until - now)}` : 'ended') : 'until you take it back',
   };
@@ -508,7 +508,7 @@ export function reviewWords(cs, ticked) {
   return {
     heading: `Your agent proposes ${plural(total, 'admin change')}`,
     intro: 'Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.',
-    footer: `${n} of ${total} ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.`,
+    footer: `${n} of ${total} ticked · applied in order as you. If one fails, later ones are skipped and earlier ones stay.`, // theme-ok: mirrored in the app, swept with it
     apply: n ? `Apply ${plural(n, 'change')}…` : 'Apply none',
     counts: [((cs && cs.items) || []).filter((it) => it.warnings && it.warnings.length).length, ((cs && cs.items) || []).filter((it) => it.blocked).length],
   };
@@ -521,7 +521,7 @@ export function needChangeTitle(cs) {
   const na = items.filter((it) => it.needsAdmin && !it.result).length;
   // a plan (docs/protocol/delegation.md §Plans), or another person's request to an admin, says which it is
   const title = cs && cs.from ? `${cs.from} asks for ${plural(items.length, 'admin change')}` : cs && cs.plan ? `A plan of ${plural(items.length, 'change')}` : `${plural(items.length, 'admin change')} proposed`;
-  return { title, note: [w ? `${w} ${w === 1 ? 'has' : 'have'} a warning` : '', b ? `${b} can't be applied` : '', na ? `${na} ${na === 1 ? 'needs' : 'need'} an admin` : ''].filter(Boolean).join(' · ') };
+  return { title, note: [w ? `${w} ${w === 1 ? 'has' : 'have'} a warning` : '', b ? `${b} can't be applied` : '', na ? `${na} ${na === 1 ? 'needs' : 'need'} an admin` : ''].filter(Boolean).join(' · ') }; // theme-ok: mirrored in the app, swept with it
 }
 
 // an item's outcome in words — RESULT, waitText, builtinText (D248), importText (D291), resultOf — lives in its sibling (the size budget, D219)
@@ -646,16 +646,16 @@ export function needs({ requests = [], changesets = [], sessions = [] } = {}, no
       if (it.result !== 'waiting' || !it.wait) continue;
       const u = toMs(it.wait.until);
       rows.push({ kind: 'changeset', id: c.id, waits: true, title: `Waiting: ${it.line || 'a line of your plan'}`,
-        note: [it.wait.held ? `not bound — ${it.wait.held}` : `xbin applies it once ${waitWhat(it.wait)}`, u > now ? `lapses in ${left(u - now)}` : ''].filter(Boolean).join(' · '), action: 'Open', at: toMs(c.decided || c.created) });
+        note: [it.wait.held ? `not bound — ${it.wait.held}` : `xbin applies it once ${waitWhat(it.wait)}`, u > now ? `lapses in ${left(u - now)}` : ''].filter(Boolean).join(' · '), action: 'Open', at: toMs(c.decided || c.created) }); // theme-ok: mirrored in the app, swept with it
     }
     if (c.state !== 'proposed') continue;
     const w = needChangeTitle(c), e = toMs(c.expires);
-    rows.push({ kind: 'changeset', id: c.id, title: w.title, note: [w.note, e > now ? `expires in ${left(e - now)}` : ''].filter(Boolean).join(' · '), action: 'Review…', at: toMs(c.created) });
+    rows.push({ kind: 'changeset', id: c.id, title: w.title, note: [w.note, e > now ? `expires in ${left(e - now)}` : ''].filter(Boolean).join(' · '), action: 'Review…', at: toMs(c.created) }); // theme-ok: mirrored in the app, swept with it
   }
   for (const s of sessions) {
     if (!(s.pending > 0 || s.questions > 0 || s.status === 'waiting_permission')) continue;
     const t = lastOf(s.cwd || s.tile) || 'A tile';
-    rows.push({ kind: 'session', id: s.id, tile: s.cwd || s.tile || '', title: `${t} · ${s.providerName || s.provider || 'the tile agent'} ${s.questions > 0 ? 'asks a question' : 'asks permission'}`,
+    rows.push({ kind: 'session', id: s.id, tile: s.cwd || s.tile || '', title: `${t} · ${s.providerName || s.provider || 'the tile agent'} ${s.questions > 0 ? 'asks a question' : 'asks permission'}`, // theme-ok: mirrored in the app, swept with it
       note: s.origin === 'agent' ? 'started by your agent' : '', action: 'Open', at: toMs(s.waitingSince || s.updated || s.created),
       // a permission request is answered right here (bx-agent-permits.js); a question still opens the tile's window
       permits: !(s.questions > 0) && (s.pending > 0 || s.status === 'waiting_permission'), agentName: s.providerName || s.provider || '' });
@@ -730,29 +730,29 @@ export function did(row) {
     const d = cls.slice(9), verb = decisionWords(d, row);
     // (with words for the agent, the log says so and never what they were: D269)
     return { text: `${verb || 'You made a decision'}${row.note ? ', with a note for your agent' : ''}`, strong: '',
-      detail: [t, verb ? '' : d, effect || grantWords(row.under)].filter(Boolean).join(' · '), icon: 'person', group: 'change', at };
+      detail: [t, verb ? '' : d, effect || grantWords(row.under)].filter(Boolean).join(' · '), icon: 'person', group: 'change', at }; // theme-ok: mirrored in the app, swept with it
   }
   if (cls === 'web') {
     const host = webHost(row.path);
     return row.refused ? { text: 'Was refused a web page on ', strong: host, detail: String(row.refused), icon: 'lock', group: 'refused', at }
-      : { text: 'Read a web page on ', strong: host, detail: [row.path, row.bytes ? bytes(row.bytes) : '', row.ticket ? 'you allowed it once' : ''].filter(Boolean).join(' · '), icon: 'globe', group: 'change', at };
+      : { text: 'Read a web page on ', strong: host, detail: [row.path, row.bytes ? bytes(row.bytes) : '', row.ticket ? 'you allowed it once' : ''].filter(Boolean).join(' · '), icon: 'globe', group: 'change', at }; // theme-ok: mirrored in the app, swept with it
   }
   if ((cls === 'mcp' || cls === 'mcp-read') && row.server) return { text: row.refused ? 'Was refused an outside server, ' : cls === 'mcp' ? `Ran ${row.tool || 'a tool'} on ` : 'Read the tools of ', strong: String(row.server), // an outside server (D240)
-    detail: [webHost(row.path), row.refused ? String(row.refused) : cls === 'mcp' ? underWords(row) : '', row.bytes ? bytes(row.bytes) : ''].filter(Boolean).join(' · '), icon: row.refused ? 'lock' : 'plug', group: row.refused ? 'refused' : cls === 'mcp' ? 'change' : 'read', at };
-  if (cls === 'mcp' && !row.refused) return { text: 'Ran a tool of ', strong: t, detail: [row.under === 'preference' ? 'without asking: marked read-only, your preference' : underWords(row), row.status >= 400 ? 'failed' : ''].filter(Boolean).join(' · '), icon: 'plug', group: 'change', at };
+    detail: [webHost(row.path), row.refused ? String(row.refused) : cls === 'mcp' ? underWords(row) : '', row.bytes ? bytes(row.bytes) : ''].filter(Boolean).join(' · '), icon: row.refused ? 'lock' : 'plug', group: row.refused ? 'refused' : cls === 'mcp' ? 'change' : 'read', at }; // theme-ok: mirrored in the app, swept with it
+  if (cls === 'mcp' && !row.refused) return { text: 'Ran a tool of ', strong: t, detail: [row.under === 'preference' ? 'without asking: marked read-only, your preference' : underWords(row), row.status >= 400 ? 'failed' : ''].filter(Boolean).join(' · '), icon: 'plug', group: 'change', at }; // theme-ok: mirrored in the app, swept with it
   if (cls === 'mcp-read' && !row.refused) return { text: 'Read the tools of ', strong: t, detail: '', icon: 'eye', group: 'read', at };
   // (a line whose tile the person changed on the review, D280: the row is the binding as applied, and says so)
-  if (cls.startsWith('changeset:')) return { text: cls.startsWith('changeset:screen.') ? 'Changed a screen as you' : 'Applied an admin change as you', strong: '', /* (a screen line: D362) */ detail: `${kindTag(cls.slice(10))}${row.status >= 400 ? ' · failed' : ''}${row.picked ? ` — ${PICKED_ROW(row.proposed)}` : ''}`, icon: 'shield', group: 'change', at };
+  if (cls.startsWith('changeset:')) return { text: cls.startsWith('changeset:screen.') ? 'Changed a screen as you' : 'Applied an admin change as you', strong: '', /* (a screen line: D362) */ detail: `${kindTag(cls.slice(10))}${row.status >= 400 ? ' · failed' : ''}${row.picked ? ` — ${PICKED_ROW(row.proposed)}` : ''}`, icon: 'shield', group: 'change', at }; // theme-ok: mirrored in the app, swept with it
   if (row.refused) return { text: 'Was refused: ', strong: t || call, detail: String(row.refused), icon: 'lock', group: 'refused', at };
   const under = underWords(row);
-  if (cls === 'session' || /\/term\/sessions$/.test(row.path || '')) return { text: 'Started a tile agent in ', strong: t, detail: [effect, under].filter(Boolean).join(' · '), icon: 'agent', group: 'change', at };
+  if (cls === 'session' || /\/term\/sessions$/.test(row.path || '')) return { text: 'Started a tile agent in ', strong: t, detail: [effect, under].filter(Boolean).join(' · '), icon: 'agent', group: 'change', at }; // theme-ok: mirrored in the app, swept with it
   // xbin's own preset words to a tile agent it started (D334): named by the preset, never the words
   if (NUDGE_PATH.test(row.path || '') && !row.dryRun) return { text: nudgeDid(row.preset), strong: t, detail: NUDGE_DETAIL, icon: 'agent', group: 'change', at };
   const own = asking(row);
   if (own) return { text: own, strong: '', detail: '', icon: /session/.test(own) ? 'agent' : 'shield', group: 'read', at };
   const write = row.method && row.method !== 'GET' && !row.dryRun;
-  if (write) return { text: 'Changed ', strong: t || call, detail: [call, under].filter(Boolean).join(' · '), icon: 'pencil', group: 'change', at };
-  return { text: row.dryRun ? 'Checked what a change would do in ' : 'Read ', strong: t || call, detail: call + (row.n ? ` · ${row.n} more before this weren't listed` : ''), icon: 'eye', group: 'read', at };
+  if (write) return { text: 'Changed ', strong: t || call, detail: [call, under].filter(Boolean).join(' · '), icon: 'pencil', group: 'change', at }; // theme-ok: mirrored in the app, swept with it
+  return { text: row.dryRun ? 'Checked what a change would do in ' : 'Read ', strong: t || call, detail: call + (row.n ? ` · ${row.n} more before this weren't listed` : ''), icon: 'eye', group: 'read', at }; // theme-ok: mirrored in the app, swept with it
 }
 
 // a preset to a tile agent (POST /delegate/term-sessions/<id>/nudge, D334): its sentence, by the preset's name
@@ -811,7 +811,7 @@ export function changeSetCard(cs, now = Date.now()) {
   switch (cs.state) {
     case 'proposed': {
       const e = toMs(cs.expires);
-      return card(w.title, [w.note, e ? (e > now ? `expires in ${left(e - now)}` : 'expired') : ''].filter(Boolean).join(' · '), 'shield', 'warn', true, 'Review…');
+      return card(w.title, [w.note, e ? (e > now ? `expires in ${left(e - now)}` : 'expired') : ''].filter(Boolean).join(' · '), 'shield', 'warn', true, 'Review…'); // theme-ok: mirrored in the app, swept with it
     }
     case 'applying': return card(w.title, 'applying now…', 'clock', '');
     case 'applied': case 'partial':
@@ -863,7 +863,7 @@ export function homeStatus(dock, { tileAgents = 0, working = 0, count = 0 } = {}
     case 'off': return 'turned off for this workspace';
     case 'unavailable': case 'held': case 'soon': return 'not available right now';
     case 'offline': return "can't reach xbin";
-    case 'page': return [working > 0 ? 'working' : 'idle', tileAgents > 0 ? plural(tileAgents, 'tile agent') : '', count > 0 ? `${count} need${count === 1 ? 's' : ''} you` : ''].filter(Boolean).join(' · ');
+    case 'page': return [working > 0 ? 'working' : 'idle', tileAgents > 0 ? plural(tileAgents, 'tile agent') : '', count > 0 ? `${count} need${count === 1 ? 's' : ''} you` : ''].filter(Boolean).join(' · '); // theme-ok: mirrored in the app, swept with it
   }
   return '';
 }

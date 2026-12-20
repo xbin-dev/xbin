@@ -13,6 +13,7 @@ const E = await import('../builtin-templates/agent/model/effort.js');
 // the chat kit's own helper (web/chat/views.js imports lit: read as text, run alone)
 const kitSrc = readFileSync(new URL('../web/chat/views.js', import.meta.url), 'utf8');
 const kitTokens = new Function(`${/export const thoughtTokens = ([^;]*);/.exec(kitSrc)[0].replace('export ', '')}; return thoughtTokens;`)();
+const kitTokenWords = new Function(`${/export const thoughtTokenWords = ([^;]*);/.exec(kitSrc)[0].replace('export ', '')}; return thoughtTokenWords;`)();
 
 const deepseek = { supported_levels: ['low', 'high', 'max'], default_level: 'high', can_disable: true, thinks_by_default: true,
   aliases: { minimal: 'low', medium: 'high', xhigh: 'high' }, source: 'xbin' };
@@ -141,6 +142,10 @@ test('the fold\'s reasoning tokens', () => {
   assert.equal(kitTokens(4310), ' · 4.3k tokens');
   assert.equal(kitTokens(0), '');
   assert.equal(kitTokens(undefined), '');
+  // the words the kit's fold draws beside its time, an element of their own: the template's
+  for (const n of [4310, 900, 21000]) assert.equal(kitTokenWords(n), E.thoughtTokens({ reasoning_tokens: n }));
+  assert.equal(kitTokenWords(0), '');
+  assert.equal(kitTokenWords(undefined), '');
 });
 
 test('the fold carries the tokens of an answer\'s usage to its thought', async () => {

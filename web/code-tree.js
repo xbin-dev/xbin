@@ -22,8 +22,9 @@
  * fetch: the signed-in user (read on the tile, or admin), as <bx-code>.
  * Rows are buttons; ↑/↓ move between them.
  */
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
+import { factsCssText } from '/vendor/bx-facts.js';
 import { buildTree } from '/vendor/bx-code.js';
 import { onEvent } from '/vendor/events-socket.js';
 import { savedEvent, fileDiffs, statusMap, relTime, fmtDate, activitySummary } from '/vendor/code-shared.js';
@@ -71,8 +72,10 @@ export function listKeys(e) {
 
 // panelCss: a side panel's look (Base Two, D184): 24 px rows, names and
 // paths in the code face, the open row in the selection colour with the
-// accent rule; section heads in micro caps.
+// accent rule; section heads in micro caps, a count beside the words; a
+// row of facts (.bx-facts) wherever two sit side by side.
 export const panelCss = css`
+  ${unsafeCSS(factsCssText)}
   :host { display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box;
     font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
   button, input { font: inherit; letter-spacing: inherit; }
@@ -97,6 +100,7 @@ export const panelCss = css`
   .sec { display: flex; align-items: center; gap: 6px; box-sizing: border-box; width: 100%; height: 26px; padding: 0 8px; margin: 6px 0 0;
     border: 0; background: none; color: var(--bx-muted, #A3A6B6); text-align: left;
     font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
+  .sec .n { color: var(--bx-text, #E9EAF0); font-variant-numeric: tabular-nums; }
   button.sec { cursor: pointer; }
   button.sec:hover { color: var(--bx-text, #E9EAF0); }
   .filter { flex: none; box-sizing: border-box; height: var(--bx-control-h, 28px); margin: 8px; padding: 0 8px;
@@ -380,7 +384,7 @@ export class BxCodeChanges extends LitElement {
     const commits = this._log?.commits ?? [];
     return html`
       <div class="list" @keydown=${listKeys}>
-        <div class="sec">Not committed · ${this._files.length}</div>
+        <div class="sec"><span>Not committed</span><span class="n" data-count>${this._files.length}</span></div>
         ${this._files.map((f) => html`
           <button class="row ${this.active === 'w:' + f.path ? 'on' : ''}" title=${f.path} @click=${() => openTab(this, 'w:' + f.path)}>
             <span class="ic"><bx-icon name="file"></bx-icon></span><span class="nm">${f.path}</span>
@@ -395,7 +399,7 @@ export class BxCodeChanges extends LitElement {
             <button class="row commit ${this.active === 'c:' + rev ? 'on' : ''}" @click=${() => openTab(this, 'c:' + rev)}>
               <span class="subj">${c.subject ?? c.message ?? rev.slice(0, 8)}</span>
               <span class="meta"><span class="id">${(c.short || rev).slice(0, 8)}</span><span>${c.author ?? ''}</span>
-                <span class="cnt"><span class="pl">+${c.add ?? 0}</span> <span class="mi">−${c.del ?? 0}</span> · ${c.date ? relTime(Date.parse(c.date) / 1000) : ''}</span></span>
+                <span class="cnt bx-facts"><span><span class="pl">+${c.add ?? 0}</span> <span class="mi">−${c.del ?? 0}</span></span><span>${c.date ? relTime(Date.parse(c.date) / 1000) : ''}</span></span></span>
             </button>`;
         })}
         ${commits.length === 0 ? html`<span class="muted">no commits yet</span>` : nothing}

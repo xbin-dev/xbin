@@ -99,15 +99,15 @@ test('paused, 3 files changed: chip, pending count, offer, menu, launcher', () =
   assert.equal(vm.paused, true);
   assert.equal(vm.changed, 3);
   assert.deepEqual(vm.chip, {
-    text: 'Live reload paused · 3', compact: '3', base: 'Live reload paused · 3', baseCompact: '3',
+    text: 'Live reload paused (3)', compact: '3', base: 'Live reload paused (3)', baseCompact: '3',
     title: 'Live reload paused by ana 12m ago — 3 files changed since c:3f2a1c9, which main runs. Reload now ships them to main once.',
-    failed: false, count: 3, icon: 'pin',
+    failed: false, count: 3, icon: 'pin', parts: ['Live reload paused', '3'],
   });
-  assert.deepEqual(vm.offer, { label: 'Reload now · 3', title: 'Ship the work tree to main once (3 files); main stays pinned.', icon: 'refresh' });
-  assert.equal(byLabel(vm.items, 'Reload now · 3').icon, 'refresh', 'the menu item carries its glyph');
-  assert.deepEqual(labels(vm.items), ['<header>', vm.chip.title, 'Reload now · 3', 'Resume live reload on']);
+  assert.deepEqual(vm.offer, { label: 'Reload now (3)', title: 'Ship the work tree to main once (3 files); main stays pinned.', icon: 'refresh' });
+  assert.equal(byLabel(vm.items, 'Reload now (3)').icon, 'refresh', 'the menu item carries its glyph');
+  assert.deepEqual(labels(vm.items), ['<header>', vm.chip.title, 'Reload now (3)', 'Resume live reload on']);
   assert.equal(vm.items[1].enabled, false, 'the sentence is a disabled item');
-  const rn = byLabel(vm.items, 'Reload now · 3');
+  const rn = byLabel(vm.items, 'Reload now (3)');
   assert.equal(rn.enabled, true);
   assert.equal(rn.op, 'reloadNow');
   const rs = byLabel(vm.items, 'Resume live reload on');
@@ -117,7 +117,7 @@ test('paused, 3 files changed: chip, pending count, offer, menu, launcher', () =
   assert.equal(byLabel(vm.items, 'Pause live reload'), undefined, 'no Pause while paused');
   assert.deepEqual(vm.launcher, {
     banner: { text: 'Live reload is paused: 3 files changed since c:3f2a1c9, the checkpoint main runs.', tone: 'paused', reloadNow: true },
-    subtitle: '· target: main', note: null,
+    subtitle: 'target: main', note: null,
   });
   assert.deepEqual(vm.api.options, TODAY, 'main-only: today\'s two options');
   assert.deepEqual(vm.entry, { text: '', title: 'deployments — live reload, deploy, promote, roll back', count: 0, icon: 'deploy' });
@@ -158,7 +158,7 @@ test('a failed deploy: the chip says so, and Reload now retries', () => {
   });
   const c = chip(s, opts);
   assert.equal(c.failed, true);
-  assert.equal(c.text, 'Live reload paused · deploy failed');
+  assert.equal(c.text, 'Live reload paused, deploy failed');
   assert.equal(c.compact, '!');
   assert.equal(c.base, 'Live reload paused');
   assert.equal(c.title, 'Live reload paused by ana 12m ago — no changes since c:3f2a1c9. The last deploy to main failed; main keeps running c:3f2a1c9. Reload now retries.');
@@ -166,7 +166,7 @@ test('a failed deploy: the chip says so, and Reload now retries', () => {
   assert.equal(rn.enabled, true, 'a failed last target retries');
   assert.equal(launcher(s, opts).banner.text, 'Live reload is paused: no changes since c:3f2a1c9, and the last deploy to main failed.');
   assert.equal(launcher(s, opts).banner.reloadNow, true);
-  assert.equal(frameChip(summary(), s).title, 'main pinned to c:3f2a1c9 · deploy failed');
+  assert.equal(frameChip(summary(), s).title, 'main pinned to c:3f2a1c9 — deploy failed');
   assert.equal(viewModel(s, opts).barKey, '|1|0|1|0|1');
 
   // a pause whose build failed: still serving the work tree's last build
@@ -188,7 +188,7 @@ test('paused by protection or by a code move', () => {
   assert.equal(c.compact, '');
   assert.equal(c.title, 'Live reload paused when sales1 protected main — main is pinned to c:3f2a1c9.');
   const items = chipItems(prot, opts);
-  const rn = byLabel(items, 'Reload now · 3');
+  const rn = byLabel(items, 'Reload now (3)');
   assert.equal(rn.enabled, false);
   assert.equal(rn.hint, PROTECTED, 'the server\'s protected reason');
   const rs = byLabel(items, 'Resume live reload on');
@@ -200,7 +200,7 @@ test('paused by protection or by a code move', () => {
 
   const rb = paused({ deployments: [mainPinned({ checkpoint: { id: 'c:1e9d0aa', hash: '1e9d0aa0' }, lastDeploy: { id: 5, how: 'rollback', at: at(5), by: 'user:ana', result: 'ok' } })] });
   assert.equal(chip(rb, opts).title, 'Live reload paused — main was rolled back to c:1e9d0aa. The work tree still holds the code you rolled back from: resuming ships it again.');
-  assert.equal(chip(rb, opts).text, 'Live reload paused · 3', 'the count stays');
+  assert.equal(chip(rb, opts).text, 'Live reload paused (3)', 'the count stays');
 
   const pr = paused({ deployments: [mainPinned({ checkpoint: { id: 'c:7b19e02', hash: '7b19e020' }, lastDeploy: { id: 6, how: 'promote', from: 'dev', at: at(5), by: 'user:ana', result: 'ok' } })] });
   assert.equal(chip(pr, opts).title, 'Live reload paused — main received c:7b19e02 from dev. Resuming ships the work tree to main.');
@@ -222,7 +222,7 @@ test('attached to the primary, with a record', () => {
   assert.equal(vm.chip.title, 'Live reload: main — every save reaches everyone using apps/crm.');
   assert.equal(vm.offer, null);
   assert.deepEqual(labels(vm.items), ['<header>', vm.chip.title, 'Pause live reload']);
-  assert.deepEqual(vm.launcher, { banner: null, subtitle: '· target: main', note: null });
+  assert.deepEqual(vm.launcher, { banner: null, subtitle: 'target: main', note: null });
   assert.equal(frameChip(summary({ pinned: false }), s), null);
   assert.equal(vm.barKey, 'main|0||1|0|0');
 });
@@ -248,7 +248,7 @@ test('attached to a non-primary deployment: chip, launcher, targets', () => {
   assert.equal(byLabel(vm.items, 'Pause live reload').title, 'Keep dev on the code it runs now; saves stop reaching it until Reload now or Resume live reload.');
   assert.deepEqual(vm.launcher, {
     banner: { text: 'Live reload: dev — saves reach apps/crm+dev; main is pinned to c:3f2a1c9.', tone: 'plain', reloadNow: false },
-    subtitle: '· target: main',
+    subtitle: 'target: main',
     note: 'Saves reach dev; new sessions call main. Switch in the tile API select after starting.',
   });
   assert.deepEqual(vm.api.options, [
@@ -260,7 +260,7 @@ test('attached to a non-primary deployment: chip, launcher, targets', () => {
   assert.equal(apiOptions(s, { api: false }).value, 'off');
   assert.deepEqual(vm.entry, { text: '2', title: 'deployments — live reload, deploy, promote, roll back', count: 2, icon: 'deploy' });
   assert.equal(vm.chip.icon, 'live', 'saves reach the target: the live glyph');
-  assert.equal(frameChip(summary(), s).title, 'main pinned to c:3f2a1c9 · saves reach dev');
+  assert.equal(frameChip(summary(), s).title, 'main pinned to c:3f2a1c9 — saves reach dev');
   assert.equal(vm.barKey, 'dev|0||2|0|0');
 
   const long = onDev({ liveReload: 'feature-login-flow', lastLiveReload: 'feature-login-flow', deployments: [mainPinned(), devLive({ name: 'feature-login-flow' })] });
@@ -280,7 +280,7 @@ test('a protected primary is never a target', () => {
   assert.deepEqual(a.options, [{ value: 'dev', label: 'target: dev', icon: 'plug' }, { value: 'off', label: 'no API', icon: 'error' }]);
   assert.equal(a.def, 'dev');
   assert.deepEqual(a.notes, ['main is protected: terminals and agents can\'t call it.']);
-  assert.equal(launcher(s, opts).subtitle, '· target: dev (main is protected)');
+  assert.equal(launcher(s, opts).subtitle, 'target: dev (main is protected)');
   assert.equal(launcher(s, opts).note, null, 'new sessions call where saves go');
   assert.deepEqual(chipItems(s, opts).find((it) => it.label === 'Attach live reload to'), undefined, 'nothing to attach to but the protected primary');
 
@@ -289,7 +289,7 @@ test('a protected primary is never a target', () => {
   assert.deepEqual(b.options, [{ value: 'off', label: 'no API', icon: 'error' }], 'protected and paused: API off only');
   assert.equal(b.def, 'off');
   assert.equal(defaultTarget(both), 'off');
-  assert.equal(launcher(both, opts).subtitle, '· tile API off (main is protected and live reload is paused)');
+  assert.equal(launcher(both, opts).subtitle, 'tile API off (main is protected and live reload is paused)');
   assert.equal(defaultTarget(zero()), 'primary');
   assert.equal(defaultTarget(onDev()), 'primary');
 });
@@ -317,7 +317,7 @@ test('a reader sees the primary only', () => {
   assert.equal(chip(reader({ liveReload: 'main' }), opts).text, 'Live reload: main');
   const bad = reader();
   bad.deployments[0].lastDeploy.result = 'failed';
-  assert.equal(chip(bad, opts).text, 'main pinned to c:3f2a1c9 · deploy failed');
+  assert.equal(chip(bad, opts).text, 'main pinned to c:3f2a1c9, deploy failed');
   assert.equal(chip(bad, opts).title, 'main is pinned to c:3f2a1c9: saves in the work tree don\'t reach it. The last deploy to main failed; main keeps running c:3f2a1c9.');
 });
 
@@ -328,7 +328,7 @@ test('a write-level caller may operate nothing', () => {
   const s = paused({ caller: { level: 'write', manager: false, humanSession: true, readOnly: false,
     can: { pause: no(NEEDS_TERMINAL('Pause live reload')), resume: no(NEEDS_TERMINAL('Resume live reload')), reloadNow: no(NEEDS_TERMINAL('Reload now')), add: no(NEEDS_TERMINAL('Add deployment')) } } });
   const items = chipItems(s, opts);
-  const rn = byLabel(items, 'Reload now · 3');
+  const rn = byLabel(items, 'Reload now (3)');
   assert.equal(rn.enabled, false);
   assert.equal(rn.hint, NEEDS_TERMINAL('Reload now'));
   const rs = byLabel(items, 'Resume live reload on');
@@ -348,7 +348,7 @@ test('a write-level caller may operate nothing', () => {
 test('view-as renders every action disabled', () => {
   const s = paused({ caller: terminalCaller({ readOnly: true, can: { pause: yes, resume: yes, reloadNow: yes } }) });
   const items = chipItems(s, { ...opts, viewing: 'dev1' });
-  const rn = byLabel(items, 'Reload now · 3');
+  const rn = byLabel(items, 'Reload now (3)');
   assert.equal(rn.enabled, false);
   assert.equal(rn.hint, 'dev1 may do this — you are viewing as dev1 (read-only).');
   assert.equal(byLabel(items, 'Resume live reload on').items[0].hint, 'dev1 may do this — you are viewing as dev1 (read-only).');
@@ -364,7 +364,7 @@ test('view-as renders every action disabled', () => {
 // covers D119b — the frame chip: only while the primary is pinned, only for
 // terminal level, "pinned" (after the pin glyph) at rest, the sentence on hover.
 test('the frame chip', () => {
-  assert.deepEqual(frameChip(summary(), paused()), { text: 'pinned', title: 'main pinned to c:3f2a1c9 · live reload paused', icon: 'pin' });
+  assert.deepEqual(frameChip(summary(), paused()), { text: 'pinned', title: 'main pinned to c:3f2a1c9 — live reload paused', icon: 'pin' });
   assert.equal(frameChip(summary({ pinned: false }), paused()), null);
   assert.equal(frameChip(null, paused()), null);
   assert.equal(frameChip(summary(), null), null);
@@ -529,7 +529,7 @@ test('applyEvent', () => {
   assert.equal(r.state.workTree.changed, 5);
   assert.equal(r.state.workTree.since, 'c:3f2a1c9');
   assert.equal(s.workTree.changed, 3, 'the input is not mutated');
-  assert.equal(chip(r.state, opts).text, 'Live reload paused · 5');
+  assert.equal(chip(r.state, opts).text, 'Live reload paused (5)');
   assert.equal(applyEvent(zero(), { op: 'work-tree', changed: 5 }).state.workTree, undefined, 'no count outside a pause');
   assert.equal(applyEvent(attachedMain(), { op: 'work-tree', changed: 5 }).state.workTree, undefined);
   assert.equal(applyEvent(s, { op: 'record', what: ['liveReload'] }).refetch, true);

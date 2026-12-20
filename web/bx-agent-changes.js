@@ -501,7 +501,7 @@ export class BxAgentChanges extends LitElement {
     const danger = this._danger().length > 0;
     return html`<div class="scrim"></div>
       <div class="dlg ${danger ? 'danger' : ''}" role="dialog" aria-modal=${this.docked ? nothing : 'true'} aria-labelledby="h" data-view=${this._step ? 'stepup' : this._view} ?data-danger=${danger} @keydown=${this._key}>
-        <div class="xbar"><bx-icon name="shield"></bx-icon><span data-bar>${cs.plan ? planWords(cs, this._ticks).bar : 'xbin · admin changes'}</span>${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
+        <div class="xbar"><bx-icon name="shield"></bx-icon><span data-bar>${cs.plan ? planWords(cs, this._ticks).bar : 'xbin: admin changes'}</span>${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
           ${this.docked && this._view === 'review' && !this._step && !this._busy ? html`<button class="quiet full" data-full ?disabled=${this.hold} aria-describedby=${described(this.hold)} @click=${() => this.dispatchEvent(new CustomEvent('bx-agent-full', { detail: { id: cs.id }, bubbles: true, composed: true }))}><bx-icon name="expand"></bx-icon>Open full review</button>` : nothing}
           ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${this._view === 'review' ? 'Close — decide later' : 'Close'}
             title=${this._view === 'review' ? 'Close — decide later' : 'Close'} @click=${() => this._done('later')}><bx-icon name="xmark"></bx-icon></button></div>
@@ -539,8 +539,8 @@ export class BxAgentChanges extends LitElement {
         ${ba ? html`<div class="ba mono small"><div class="b" data-before><span class="lb">Before</span>${outlined(stateText(it, 'before')) ?? '—'}</div><div class="a" data-after><span class="lb">After</span>${outlined(stateText(it, 'after')) ?? '—'}${change}</div></div>` : pick ? html`<div class="pickrow-alone">${change}</div>` : nothing}
         ${pick && this._pickOpen && this._pickOpen.n === it.n ? this._pickList(it.n) : nothing}
         ${picked || (!review && it.picked) ? html`<div class="small pickline" data-picked><span>${PICK.changed(proposedOf(review ? orig : it))}</span>${picked ? html`<button class="link" data-pick-undo ?disabled=${this._busy || this.hold} @click=${() => this._unpick(it.n)}>${PICK.use}</button>` : nothing}</div>` : nothing}
-        ${(it.effects || []).length ? html`<div class="small" data-effects>${[].concat(it.effects).join(' · ')}</div>` : nothing}
-        ${review && (notes.needs || notes.neededBy) ? html`<div class="small muted" data-needs>${[notes.needs, notes.neededBy].filter(Boolean).join(' · ')}</div>` : nothing}
+        ${(it.effects || []).length ? html`<div class="small" data-effects><span class="bx-facts wrap">${[].concat(it.effects).map((x) => html`<span>${x}</span>`)}</span></div>` : nothing}
+        ${review && (notes.needs || notes.neededBy) ? html`<div class="small muted" data-needs><span class="bx-facts wrap">${[notes.needs, notes.neededBy].filter(Boolean).map((x) => html`<span>${x}</span>`)}</span></div>` : nothing}
         ${!review && dangerText(it) ? html`<div class="small" data-danger-done>${dangerText(it)}</div>` : !review && it.result === 'applied' && it.undoByHand ? html`<div class="small muted" data-byhand>${it.undoByHand}.</div>` : nothing}
         ${it.why ? html`<div class="quote"><span class="ql">Agent's reason — not checked by xbin</span>${hiddenLine(it.why)}<span class="qt">${shown(it.why)}</span></div>` : nothing}
       </div></li>`;
@@ -559,7 +559,7 @@ export class BxAgentChanges extends LitElement {
     rearm: () => this._arm() } : null)}
         <dt>Network</dt><dd>${r.network}</dd>
         <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="brief mono" tabindex="-1" data-row="brief">${shown(brief.box)}${brief.clipped ? '…' : ''}</pre>
-          ${standingEl(brief.standing)}<div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button> · ` : nothing}sent exactly like this${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div></dd>
+          ${standingEl(brief.standing)}<div class="small muted"><span class="bx-facts wrap">${brief.clipped ? html`<span>${clipNote(brief)}</span><button class="link" data-show-all @click=${() => { this._briefs = [...this._briefs, it.n]; }}>Show all</button>` : nothing}<span>sent exactly like this</span>${r.brief ? prettyLink(() => r.brief, 'What it will be told') : nothing}</span></div></dd>
       </dl>`;
   }
 

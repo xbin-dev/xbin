@@ -37,7 +37,9 @@ const words = (v) => (Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : (v
 const splitIds = (s) => [...new Set(String(s ?? '').split(/[\s,]+/).filter(Boolean))].sort();
 const MODES = ['own-first', 'connector-first', 'connector-only'];
 
-// rulesText(r) → a set of rules in a line, only what narrows; '' for none.
+// rulesText(r) → a set of rules in a line, only what narrows ("workspace
+// agent off; coding agents: claude; web asks": a rule may hold a comma, so
+// a semicolon between two); '' for none.
 export function rulesText(r) {
   if (!r) return '';
   const out = [];
@@ -51,7 +53,7 @@ export function rulesText(r) {
   else if (r.mcp === 'listed') out.push('MCP: listed outside servers trusted');
   else if (r.mcp === 'never') out.push('MCP: none');
   else if (r.mcp === 'any') out.push('MCP: any (outside asks each call)');
-  return out.join(' · ');
+  return out.join('; ');
 }
 
 export class BxOrgAgents extends LitElement {
@@ -235,7 +237,7 @@ export class BxOrgAgents extends LitElement {
         ${this._saved ? html`<span class="ok"><bx-icon name="ok"></bx-icon> saved</span>` : nothing}
         <span class="hint">${ws ? 'every tile falls under these; an org can only narrow them'
           : this.pinned ? 'the org’s admins can narrow these, never loosen them'
-          : 'applies to the tiles this org owns and the tiles shared into it; a tile under several orgs gets the strictest'} · sessions already running are never ended</span>
+          : 'applies to the tiles this org owns and the tiles shared into it; a tile under several orgs gets the strictest'}; sessions already running are never ended</span>
       </div>`;
   }
 }

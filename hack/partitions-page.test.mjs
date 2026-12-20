@@ -171,7 +171,7 @@ test('a person\'s partition: the typed confirmation, its state, what it holds, i
   assert.equal(rowState({ state: 'dormant', why: 'dev1 can\'t read apps/x' }), 'dormant: dev1 can\'t read apps/x');
   assert.equal(rowState({ state: 'active', running: true, instance: { uptimeSec: 7200 } }), 'running for 2 hours');
   assert.match(rowState({ state: 'active', running: false }), /^stopped/);
-  assert.equal(usageText({ bytes: 0, registrations: { vaultKeys: 1, cronJobs: 2, busSubscriptions: 0, missedTicks: 1 } }), '0 bytes · 1 vault key · 2 cron jobs · 1 missed tick');
+  assert.equal(usageText({ bytes: 0, registrations: { vaultKeys: 1, cronJobs: 2, busSubscriptions: 0, missedTicks: 1 } }), '0 bytes, 1 vault key, 2 cron jobs, 1 missed tick');
   assert.equal(mailText(null), '');
   assert.equal(mailText({ pending: 2, bytes: 10, expired: 1 }), '2 items waiting (10 bytes), 1 expired');
   assert.equal(durationText(30), '30 seconds');

@@ -331,7 +331,8 @@ async function llm(browser) {
     const q1 = (await api('GET', '/llm/quotas')).body.quotas;
     check(q1.default?.tokensPerDay === base + 200 && q1.users?.sales1?.tokensPerMonth === 1e6 && q1.users.sales1.costPerMonth === 5
       && q1.orgs?.devs?.tokensPerDay === base + 100 && q1.orgs.devs.action === 'warn', `the default, a person's and an org's quota are saved (${JSON.stringify(q1)})`);
-    check(/1M tokens\/month · \$5\.00\/month · stops/.test(await quotas.locator('details[data-override="user:sales1"] summary').innerText()), 'an override\'s row says it in words');
+    const facts = await quotas.locator('details[data-override="user:sales1"] summary .bx-facts > span').allInnerTexts();
+    check(facts.join('|') === '1M tokens/month|$5.00/month|stops', `an override's row says it in words, a fact each (${facts.join(' | ')})`);
     await shotEl(A.page, 'bx-llm-quotas', `llm-quotas-${THEME}`);
 
     // ---- 5 + 6. usage after a call; the quota alerts ----
@@ -381,7 +382,7 @@ async function llm(browser) {
     const unk = usage.locator(`table[data-usage=model] tr[data-row="${UP}/(unknown)"]`);
     await unk.waitFor({ timeout: 10000 });
     const ucells = (await unk.locator('td').allInnerTexts()).map((s) => s.trim());
-    check(ucells[0] === `${UP}: unknown models` && ucells[1] === '~49' && /\+ 1 unpriced/.test(ucells[2]) && /3\s*\(2 failed · 1 estimated\)/.test(ucells[5]),
+    check(ucells[0] === `${UP}: unknown models` && ucells[1] === '~49' && /\+ 1 unpriced/.test(ucells[2]) && /3\s*\(2 failed, 1 estimated\)/.test(ucells[5]),
       `an estimated request is marked and unknown model names are one row (${ucells.join(' | ')})`);
     await A.page.unroute('**/api/xbin/llm/usage*', more);
 
@@ -486,8 +487,9 @@ async function llm(browser) {
     await uq.locator('[data-save]').click();
     await uq.locator('[data-saved]').waitFor({ timeout: 10000 });
     await uq.locator('[data-limits] [data-limit=tokensPerDay]').waitFor({ timeout: 10000 });
-    check((await api('GET', '/llm/quotas')).body.quotas.users?.dev1?.tokensPerDay === 5e6 && /of 5M tokens · from their own quota/.test(await uq.locator('[data-limits]').innerText()),
-      'users → LLM quota…: a person\'s own quota, saved, with their limit in force and what is used');
+    const said5 = await uq.locator('[data-limits] [data-limit=tokensPerDay] .bx-facts > span').allInnerTexts();
+    check((await api('GET', '/llm/quotas')).body.quotas.users?.dev1?.tokensPerDay === 5e6 && /of 5M tokens$/.test(said5[0] || '') && said5[1] === 'from their own quota',
+      `users → LLM quota…: a person's own quota, saved, with their limit in force and what is used, a fact each (${said5.join(' | ')})`);
     check(!(await alerts()).some((x) => x.kind === 'llm-quota'), 'raising the quota ends the alert');
     await shotEl(A.page, 'bx-admin-users [data-llm-quota-row=dev1]', `llm-user-quota-${THEME}`);
     await gotoTab(A.page, 'orgs/devs', 'LLM quota');

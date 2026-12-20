@@ -89,9 +89,9 @@ async function run(X) {
   save('deployy: a save on wpd-other');
   s = await until(A.ctx, (b) => b.liveReload === '' && b.lastLiveReload === 'feat', 'live reload paused by the switch');
   check(s.body.liveReload === '' && dep(s.body, 'feat')?.lastDeploy?.by === 'xbind', `a save on wpd-other paused live reload on feat, xbind's own pause (${JSON.stringify(dep(s.body, 'feat')?.lastDeploy)})`);
-  await waitFor(P, (t, a) => /· branch /.test(t.frameFor(a)?.testApi().deploy.chip?.text || ''), TILE, { timeout: 10000, label: 'the chip names the branch' }).catch(() => { });
+  await waitFor(P, (t, a) => /\(branch /.test(t.frameFor(a)?.testApi().deploy.chip?.text || ''), TILE, { timeout: 10000, label: 'the chip names the branch' }).catch(() => { });
   const chip = await fr(P, TILE, (f) => f.deploy.chip);
-  check(chip?.text === `Live reload paused · branch ${OTHER}`, `the chip names the work tree's branch (${chip?.text})`);
+  check(chip?.text === `Live reload paused (branch ${OTHER})`, `the chip names the work tree's branch (${chip?.text})`);
   const items = await fr(P, TILE, (f) => f.deploy.chipItems().map((x) => x.label).filter(Boolean));
   check(items.includes(`Keep feat on ${OTHER} this time`) && items.includes(`Add a deployment for ${OTHER}…`), `the chip's menu offers keep and add (${JSON.stringify(items.slice(0, 5))})`);
   await D.pn(P, (p) => { p.refresh(); return true; });

@@ -264,7 +264,7 @@ function tabInfo(f, ref) {
     const sub = !!t?.parent, needs = t?.id && !t.ended ? tabNeeds(f, t.id) : '';
     return { label: name, icon: t?.kind === 'agent' ? 'agent' : 'terminal', ended: !!t?.ended, sub,
       note: needs ? 'needs you' : byAgent ? 'your agent' : undefined, mark: needs ? 'bx-needs-you' : '',
-      title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''}${sub ? ' — a sub-agent of another session here' : ''}${needs === 'child' ? ' — a sub-agent of it needs you' : needs ? ' — it needs you' : ''} — double-click to rename, right-click for its menu · drag to another pane, or to a pane's edge to split` };
+      title: `${name}${t?.ended ? ' (ended)' : ''}${byAgent ? ' — started by your agent' : ''}${sub ? ' — a sub-agent of another session here' : ''}${needs === 'child' ? ' — a sub-agent of it needs you' : needs ? ' — it needs you' : ''} — double-click to rename, right-click for its menu; drag to another pane, or to a pane's edge to split` };
   }
   if (ref.startsWith('f:')) {
     // the editor's word for a file that needs a look: unsaved, saving, conflict, not saved, proposed (D286);
@@ -426,7 +426,7 @@ function divTpl(f, d) {
     : `left:${pct(d.x)}; top:calc(${pct(d.y)} - 3px); width:${pct(d.w)}; height:7px`;
   return html`<div class=${`vd ${d.dir}`} style=${style} role="separator" tabindex="0" aria-orientation=${row ? 'vertical' : 'horizontal'}
     aria-label="resize the panes" aria-valuemin="10" aria-valuemax="90" aria-valuenow=${Math.round(r * 100)}
-    title="drag to resize · double-click: half and half"
+    title="drag to resize; double-click for half and half"
     @pointerdown=${(e) => divStart(f, e, d)} @keydown=${(e) => divKey(f, e, d, r)}
     @dblclick=${() => set(f, M.setRatio(f._ide, d.path, 0.5))}></div>`;
 }

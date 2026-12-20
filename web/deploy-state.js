@@ -194,46 +194,48 @@ function failedSentence(s, f) {
 }
 
 // chip(state, opts) → null in the zero state, else
-// {text, compact, title, failed, count, icon}: the full bar's text, the
-// degraded bar's, and the sentence that is both its tooltip and its
+// {text, compact, title, failed, count, icon, parts}: the full bar's text,
+// the degraded bar's, and the sentence that is both its tooltip and its
 // aria-label; icon is the glyph drawn before them ('pin' while saves don't
 // reach the target, 'live' while they do). `text` and `compact` already end
 // in the failure mark when `failed` (base/baseCompact are without it, for a
-// red span). The degraded bar's words may be empty: the glyph alone.
+// red span). `parts` is base as its facts, an element each on the full bar
+// (the state, then the count or the branch); base is them as plain text.
+// The degraded bar's words may be empty: the glyph alone.
 export function chip(s, opts = {}) {
   const f = facts(s);
   if (f.zero) return null;
   const P = f.primary;
-  let base, baseCompact, title, count = null, icon = GLYPH.pinned;
+  let parts, baseCompact, title, count = null, icon = GLYPH.pinned;
   if (f.reader && s.liveReload !== P) {
     const pin = cp(s, P);
-    base = `${P} pinned to ${pin}`;
+    parts = [`${P} pinned to ${pin}`];
     baseCompact = cut(P);
     title = `${P} is pinned to ${pin}: saves in the work tree don't reach it.`;
   } else if (f.paused && f.cause === 'branch' && f.b.off) { // the work tree left the target's branch (D131)
-    base = `Live reload paused · ${f.b.wtb ? `branch ${f.b.wtb}` : 'no branch'}`;
+    parts = ['Live reload paused', f.b.wtb ? `branch ${f.b.wtb}` : 'no branch'];
     baseCompact = 'branch';
     title = pausedSentence(s, f, opts);
   } else if (f.paused) {
     count = f.cause === 'protect' ? null : f.changed;
-    base = count > 0 ? `Live reload paused · ${count}` : 'Live reload paused';
+    parts = count > 0 ? ['Live reload paused', `${count}`] : ['Live reload paused'];
     baseCompact = count > 0 ? `${count}` : '';
     title = pausedSentence(s, f, opts);
   } else if (f.attached === P) {
     icon = GLYPH.attached;
-    base = `Live reload: ${P}`;
+    parts = [`Live reload: ${P}`];
     baseCompact = cut(P);
     title = `Live reload: ${P} — every save reaches everyone using ${s.tile}.`;
   } else {
     const A = f.attached;
     icon = GLYPH.attached;
-    base = `Live reload: ${A}`;
+    parts = [`Live reload: ${A}`];
     baseCompact = cut(A);
     title = `Live reload: ${A} — saves reach ${s.tile}+${A}. The primary, ${P}, is pinned to ${cp(s, P)}.${branch.offSentence(f.b, A)}`;
   }
-  const failed = !!f.failed;
-  return { text: failed ? `${base} · deploy failed` : base, compact: failed ? `${baseCompact}!` : baseCompact, base, baseCompact,
-    title: failed ? `${title} ${failedSentence(s, f)}` : title, failed, count, icon };
+  const failed = !!f.failed, base = parts.length > 1 ? `${parts[0]} (${parts[1]})` : parts[0];
+  return { text: failed ? `${base}, deploy failed` : base, compact: failed ? `${baseCompact}!` : baseCompact, base, baseCompact,
+    title: failed ? `${title} ${failedSentence(s, f)}` : title, failed, count, icon, parts };
 }
 
 // offer(state, opts) → the full bar's Reload now offer, or null: only while
@@ -242,7 +244,7 @@ export function offer(s, opts = {}) {
   const f = facts(s);
   if (!f.paused || !(f.changed > 0)) return null;
   if (!reloadNowControl(s, f, opts).enabled) return null;
-  return { label: `${LABEL.reloadNow} · ${f.changed}`, title: reloadNowTip(f), icon: GLYPH.reloadNow };
+  return { label: `${LABEL.reloadNow} (${f.changed})`, title: reloadNowTip(f), icon: GLYPH.reloadNow };
 }
 
 const reloadNowTip = (f) => (f.changed > 0
@@ -276,7 +278,7 @@ export function chipItems(s, opts = {}) {
   if (!f.reader) {
     if (f.paused) {
       const rc = reloadNowControl(s, f, opts);
-      items.push({ label: f.changed > 0 ? `${LABEL.reloadNow} · ${f.changed}` : LABEL.reloadNow, enabled: rc.enabled, hint: rc.why, op: 'reloadNow', title: reloadNowTip(f), icon: GLYPH.reloadNow });
+      items.push({ label: f.changed > 0 ? `${LABEL.reloadNow} (${f.changed})` : LABEL.reloadNow, enabled: rc.enabled, hint: rc.why, op: 'reloadNow', title: reloadNowTip(f), icon: GLYPH.reloadNow });
       const rs = control(s, 'resume', null, opts);
       const sub = resumeCandidates(s, f).map((Y) => { const c = resumeControl(s, Y, opts); return { label: Y, enabled: c.enabled, hint: c.why, op: 'resume', deployment: Y, title: resumeTip(f, Y) }; });
       const any = sub.some((it) => it.enabled);
@@ -437,8 +439,9 @@ export function keepTargets(tabs, prev = [], rows = []) {
 
 // launcher(state, opts) → null in the zero state and for readers, else
 // {banner, subtitle, note}: banner is null or {text, tone ('paused' amber |
-// 'plain'), reloadNow (show the Reload now button)}; subtitle ends each
-// session card's line (what a new session calls); note is a line under the
+// 'plain'), reloadNow (show the Reload now button)}; subtitle is the last
+// fact of each session card's line (what a new session calls), an element
+// of its own; note is a line under the
 // cards when saves and new sessions go to different places.
 export function launcher(s, opts = {}) {
   const f = facts(s);
@@ -457,9 +460,9 @@ export function launcher(s, opts = {}) {
   }
   if (banner && f.failed) banner.text = banner.text.replace(/\.$/, `, and the last deploy to ${f.failed} failed.`);
   const def = defaultTarget(s);
-  const subtitle = def === 'primary' ? `· target: ${P}`
-    : def === 'off' ? `· tile API off (${P} is protected and live reload is paused)`
-      : `· target: ${def} (${P} is protected)`;
+  const subtitle = def === 'primary' ? `target: ${P}`
+    : def === 'off' ? `tile API off (${P} is protected and live reload is paused)`
+      : `target: ${def} (${P} is protected)`;
   const calls = def === 'primary' ? P : def;
   const note = f.attached && def !== 'off' && calls !== f.attached
     ? `Saves reach ${f.attached}; new sessions call ${calls}. Switch in the tile API select after starting.` : null;
@@ -479,7 +482,7 @@ export function frameChip(summary, s) {
   if (s.liveReload === P) return null;
   const why = dep(s, P)?.lastDeploy?.result === 'failed' ? 'deploy failed'
     : s.liveReload ? `saves reach ${s.liveReload}` : 'live reload paused';
-  return { text: 'pinned', title: `${P} pinned to ${cp(s, P)} · ${why}`, icon: GLYPH.pinned };
+  return { text: 'pinned', title: `${P} pinned to ${cp(s, P)} — ${why}`, icon: GLYPH.pinned };
 }
 
 // ---- a frame of a deployment (<bx-frame src="<tile>+<name>">) ----
@@ -695,8 +698,8 @@ function dataText(d, opts = {}) {
   const x = d?.data, when = x?.at ? ago(x.at, opts.now) : '';
   if (!x) return '';
   if (x.busy) return `${x.busy}…`;
-  if (x.state === 'empty') return x.reset ? `started empty · reset${when ? ` ${when}` : ''}` : 'started empty';
-  if (x.state === 'seeded' || x.state === 'restored') return `${x.state === 'seeded' ? `seeded from ${x.from || 'main'}` : 'restored'}${when ? ` · ${when}` : ''}`;
+  if (x.state === 'empty') return x.reset ? `started empty, reset${when ? ` ${when}` : ''}` : 'started empty';
+  if (x.state === 'seeded' || x.state === 'restored') return `${x.state === 'seeded' ? `seeded from ${x.from || 'main'}` : 'restored'}${when ? `, ${when}` : ''}`;
   return x.state === 'partial' ? 'partial — the last seed or restore failed' : x.state || '';
 }
 
@@ -860,7 +863,7 @@ const RESULT = {
   vaultCopy: (s, a, X) => `Copied ${plural(a.copied?.length | 0, 'secret', 'secrets')} to ${X}.`,
   deliveries: (s, a, X) => `Deliveries ${dep(s, X)?.deliveries ? 'on' : 'off'} for ${X}.`, alwaysOn: (s, a, X) => `alwaysOn ${dep(s, X)?.alwaysOn ? 'on' : 'off'} for ${X}.`,
   limits: (s, a, X) => { const l = dep(s, X)?.limits; return l ? `${X}'s limits set: ${l.memMiB} MiB, ${l.diskGiB} GiB.` : `${X}'s limits set.`; },
-  runNow: (s, a) => (a.delivery ? `delivered · ${a.delivery.status} · ${a.delivery.ms} ms` : null),
+  runNow: (s, a) => (a.delivery ? `delivered (${a.delivery.status}, ${a.delivery.ms} ms)` : null),
   branch: (s, a, X) => branch.result(s, X),
 };
 

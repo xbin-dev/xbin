@@ -385,11 +385,12 @@ export class BxCodeDiff extends LitElement {
   }
 
   _head(p) {
-    const stat = p.files ? html`<span><span class="pl">+${p.add}</span> <span class="mi">−${p.del}</span>${this.path ? nothing : html` · ${p.files} file${p.files === 1 ? '' : 's'}`}</span>` : nothing;
+    // the counts: +/- and, for every file, how many — each a fact of the head's row (.m)
+    const stat = p.files ? html`<span><span class="pl">+${p.add}</span> <span class="mi">−${p.del}</span></span>${this.path ? nothing : html`<span>${p.files} file${p.files === 1 ? '' : 's'}</span>`}` : nothing;
     if (!this.rev) {
       return html`<div class="dhead">
         <span class="t">${this.path || 'Every file'}</span>
-        <span class="m"><span>not committed · against the last commit</span>${stat}</span></div>`;
+        <span class="m"><span>not committed, compared with the last commit</span>${stat}</span></div>`;
     }
     const c = this._commit;
     return html`<div class="dhead">

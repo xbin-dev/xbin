@@ -29,7 +29,8 @@ const deliveriesText = (d) => (typeof d.deliveries !== 'boolean' ? '' : d.primar
 function statusText(d) {
   const st = d?.status || {};
   const moving = st.deploying ? `deploying${st.deploying.checkpoint ? ` ${st.deploying.checkpoint}` : ''}…` : st.queued?.length ? 'queued' : '';
-  return [st.state === 'crash-looping' ? 'failed' : st.state, moving].filter(Boolean).join(' · ');
+  const state = st.state === 'crash-looping' ? 'failed' : st.state;
+  return state && moving ? `${state} (${moving})` : state || moving; // the state's word first: the glyph is chosen by it
 }
 
 // The side list's two tags (D129): "Dev API" on the deployment the active
@@ -89,8 +90,8 @@ export function overview(s, name, opts = {}) {
   const d = dep(s, name), e = opts.entry?.deployment === name ? opts.entry : d?.lastDeploy, lines = [];
   if (!d) return null;
   const how = e?.how ? (CODE_MOVES.has(e.how) ? howPhrase(e) : HOW[e.how] || e.how) : '', at = e?.finishedAt || e?.at || e?.requestedAt;
-  if (d.primary) lines.push(s.protectedPrimary ? ['primary', 'primary — everything from outside reaches it · protected', 'shield'] : ['primary', 'primary — everything from outside reaches it']);
-  lines.push(['code', `${pointer(d)}${how ? ` · ${how}${e.by ? ` by ${who(e.by)}` : ''}${at ? `, ${ago(at, opts.now)}` : ''}` : ''}`, pointerIcon(d)],
+  if (d.primary) lines.push(s.protectedPrimary ? ['primary', 'primary, protected — everything from outside reaches it', 'shield'] : ['primary', 'primary — everything from outside reaches it']);
+  lines.push(['code', `${pointer(d)}${how ? ` (${how}${e.by ? ` by ${who(e.by)}` : ''}${at ? `, ${ago(at, opts.now)}` : ''})` : ''}`, pointerIcon(d)],
     ['status', `${statusText(d)}${d.status?.error ? ` — ${d.status.error}` : ''}`]);
   const bl = branch.overviewLine(s, name);
   if (bl !== null) lines.push(['branch', bl]);
@@ -98,8 +99,8 @@ export function overview(s, name, opts = {}) {
   const l = d.limits, ov = new Set(l?.overrides || []), v = d.vault;
   const lim = (k, word, unit) => `${word}: ${ov.has(k) ? `${l[k]} ${unit} (set by a tile manager)` : `the tile's default (${l[k]} ${unit})`}`;
   if (dataText(d, opts)) lines.push(['data', dataText(d, opts)]);
-  if (l) lines.push(['limits', `${lim('memMiB', 'memory', 'MiB')} · ${lim('diskGiB', 'disk', 'GiB')}`]);
-  if (v) lines.push(['vault', `${plural(v.keys | 0, 'secret', 'secrets')}${v.placeholders ? ` · ${v.placeholders === 1 ? '1 is a placeholder' : `${v.placeholders} are placeholders`}` : ''}`]);
+  if (l) lines.push(['limits', `${lim('memMiB', 'memory', 'MiB')}; ${lim('diskGiB', 'disk', 'GiB')}`]);
+  if (v) lines.push(['vault', `${plural(v.keys | 0, 'secret', 'secrets')}${v.placeholders ? ` (${v.placeholders === 1 ? '1 is a placeholder' : `${v.placeholders} are placeholders`})` : ''}`]);
   if (deliveriesText(d)) lines.push(['deliveries', deliveriesText(d)]);
   if (!d.primary && d.alwaysOnDeclared) lines.push(['alwaysOn', `alwaysOn: ${d.alwaysOn ? 'on' : 'off'}`]);
   const git = !!d.checkpoint && s.view !== 'reader';
@@ -156,7 +157,7 @@ export function edgeRows(s, opts = {}) {
   return (s?.edges || []).map((e) => {
     const vl = (v) => (v === 'read' ? `read — its primary, as reader${/^(writer|admin)$/.test(e.role || '') ? ` (clamped from ${e.role})` : ''}` : v === 'inherit' ? `inherit — as ${s.tile}` : v);
     const fixed = (e.values || []).length < 2 || (e.effective === 'block' && !!e.why);
-    return { id: e.id, label: edgeLabel(e), primary: e.role || 'as today', value: e.policy, refused: `refused ${e.refused | 0} · clamped ${e.clamped | 0}`,
+    return { id: e.id, label: edgeLabel(e), primary: e.role || 'as today', value: e.policy, refused: `refused ${e.refused | 0}, clamped ${e.clamped | 0}`,
       values: fixed ? [] : [...e.values.map((v) => ({ value: v, label: vl(v) })), ...(e.set ? [{ value: 'default', label: `default (${e.default})` }] : [])],
       text: fixed ? `blocked — ${e.why || 'this edge can\'t be limited to reading'}` : vl(e.effective || e.policy), enabled: m.enabled && !fixed, why: m.enabled ? '' : (m.why || REASON.manager) };
   });
@@ -174,7 +175,7 @@ export function widens(s, id, v) {
 export const registrationRows = (s, name, opts = {}) => (dep(s, name)?.registrations || []).map((r) => {
   const d = dep(s, name), routes = r.kind === 'iface-instance' || r.kind === 'ingress-host';
   return { kind: r.kind, name: r.name, pill: d.primary ? 'active' : routes ? 'dormant — routes reach the primary only' : r.dormant ? 'dormant — deliveries off' : 'active',
-    label: r.kind === 'cron' ? `${r.name} · ${r.schedule || ''}` : r.kind === 'bus' ? `${r.name} · ${r.resource || ''}${r.prefix ? ` ${r.prefix}` : ''}` : r.kind === 'iface-instance' ? `#${r.name}` : r.name,
+    label: r.kind === 'cron' ? `${r.name} (${r.schedule || ''})` : r.kind === 'bus' ? `${r.name} (${r.resource || ''}${r.prefix ? ` ${r.prefix}` : ''})` : r.kind === 'iface-instance' ? `#${r.name}` : r.name,
     runNow: r.kind === 'cron' && !d.primary ? control(s, 'runNow', name, opts) : null };
 });
 
@@ -193,7 +194,7 @@ export function registrationsNote(s, name) {
   return `${fires} Its interface instances and ingress hosts stay dormant: routes reach the primary, ${s.primary || 'main'}, only.`;
 }
 
-export const wouldNotifyRows = (s, name, opts = {}) => (dep(s, name)?.wouldNotify || []).map((w) => `would notify ${who(w.to)} · "${w.title}" · ${ago(w.at, opts.now)}`);
+export const wouldNotifyRows = (s, name, opts = {}) => (dep(s, name)?.wouldNotify || []).map((w) => `would notify ${who(w.to)}: "${w.title}" (${ago(w.at, opts.now)})`);
 
 // logRows(state, name, entries, opts) → the deploy log: the entry that runs now, Roll back on older ok ones;
 // code in words, icon its glyph ('live': the work tree, 'pin': a checkpoint).
@@ -205,14 +206,14 @@ export function logRows(s, name, entries, opts = {}) {
     found ||= running;
     const wt = e.followsWorkTree || !e.checkpoint;
     return { id: e.id, checkpoint: e.checkpoint || '', code: wt ? 'work tree' : e.checkpoint, icon: wt ? GLYPH.attached : GLYPH.pinned, how: `${HOW[e.how] || e.how}${e.how === 'promote' && e.from ? ` (from ${e.from})` : ''}`,
-      result: e.result === 'failed' ? `failed${e.error ? ` — ${e.error}` : ''}` : e.result === 'running' ? `running${e.phase ? ` · ${e.phase}` : ''}` : e.result,
-      who: `${who(e.by)}${e.agent ? ' (agent)' : ''} · ${ago(e.finishedAt || e.requestedAt, opts.now)}`, feed: !e.feed || e.feed === 'work-tree' ? 'work tree' : e.feed, branch: e.branch || '',
+      result: e.result === 'failed' ? `failed${e.error ? ` — ${e.error}` : ''}` : e.result === 'running' ? `running${e.phase ? ` (${e.phase})` : ''}` : e.result,
+      who: `${who(e.by)}${e.agent ? ' (agent)' : ''}, ${ago(e.finishedAt || e.requestedAt, opts.now)}`, feed: !e.feed || e.feed === 'work-tree' ? 'work tree' : e.feed, branch: e.branch || '',
       state: running ? 'running' : '', rollback: back ? { label: `Roll back to ${e.checkpoint}`, ...control(s, 'rollback', name, opts) } : null };
   });
 }
 
-// diffLine(from, to, stats) → "c:3f2a1c9 → c:7b19e02 · 3 files, +40 −12".
-export const diffLine = (from, to, st) => `${from || '?'} → ${to || '?'} · ${files(st?.files | 0)}, +${st?.add | 0} ${MINUS}${st?.del | 0}`;
+// diffLine(from, to, stats) → "c:3f2a1c9 → c:7b19e02 (3 files, +40 −12)".
+export const diffLine = (from, to, st) => `${from || '?'} → ${to || '?'} (${files(st?.files | 0)}, +${st?.add | 0} ${MINUS}${st?.del | 0})`;
 
 // addDialog(state, error, recent, preset) → the Add deployment form; recent: checkpoint ids to offer;
 // preset: {name, attach, branch, newBranch} (the form re-opened, or "Add a deployment for <branch>…").

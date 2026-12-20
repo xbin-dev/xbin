@@ -369,7 +369,7 @@ export class BxTerminal extends HTMLElement {
     const el = this.shadowRoot?.querySelector('.pstat');
     if (!el) return;
     el.textContent = !this.#echoAck ? (this.#ws ? (this.getAttribute('src') ? 'not offered by this terminal' : 'not supported by this xbind') : 'connecting…')
-      : `${this.#rttText()}${this.#pred.shown() ? ' · predicting' : ''}`;
+      : `${this.#rttText()}${this.#pred.shown() ? ', predicting' : ''}`;
   }
 
   // The engine's view of the screen: xterm's active buffer (the alternate one

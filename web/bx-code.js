@@ -11,8 +11,9 @@
  * (docs/protocol.md); uses a raw fetch so the caller is the signed-in user
  * (read on the tile, or admin), matching the admin console's code viewer.
  */
-import { LitElement, html, css, nothing } from 'lit';
+import { LitElement, html, css, nothing, unsafeCSS } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
+import { factsCssText } from '/vendor/bx-facts.js';
 import { unsafeHTML } from 'lit';
 import hljs from '/vendor/highlight.min.js';
 import { onEvent } from '/vendor/events-socket.js';
@@ -149,7 +150,7 @@ export class BxCode extends LitElement {
     _q: { state: true },       // file filter
   };
 
-  static styles = [scrollCss, codeCss, css`
+  static styles = [scrollCss, unsafeCSS(factsCssText), codeCss, css`
     /* UI text in the UI face; code, paths, ids and times in the code face (D184) */
     :host { display: flex; height: 100%; min-height: 0; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); }
@@ -398,7 +399,7 @@ export class BxCode extends LitElement {
               <span class="id">${(c.short || c.hash || c.rev || '').slice(0, 8)}</span>
               <span class="cnt"><span class="pl">+${c.add ?? 0}</span> <span class="mi">−${c.del ?? 0}</span></span>
             </div>
-            <div class="meta">${c.author ?? ''} · ${c.date ? relTime(Date.parse(c.date) / 1000) : ''}</div>
+            <div class="meta"><span class="bx-facts wrap"><span>${c.author ?? ''}</span><span>${c.date ? relTime(Date.parse(c.date) / 1000) : ''}</span></span></div>
           </div>`)}
         ${this._log?.note ? html`<span class="muted" data-note>${this._log.note}</span>`
           : commits.length === 0 ? html`<span class="muted">no commits yet</span>` : nothing}
@@ -412,7 +413,7 @@ export class BxCode extends LitElement {
     const max = Math.max(1, ...a.weeksLocal, ...(a.weeksUp || [0]));
     const n = a.weeksLocal.length;
     return html`
-      <div class="chart-title">commits / week · last 52 weeks</div>
+      <div class="chart-title">commits per week, the last 52 weeks</div>
       <div class="chart">
         ${a.weeksLocal.map((v, i) => {
           const up = a.weeksUp ? a.weeksUp[i] : 0;
@@ -426,7 +427,7 @@ export class BxCode extends LitElement {
       <div class="axis"><span>${fmtDate(a.now - 51 * a.WEEK)}</span><span>${fmtDate(a.now - 26 * a.WEEK)}</span><span>now</span></div>
       <div class="legend">
         <span class="k"><i class="s loc"></i>local</span>
-        ${a.weeksUp ? html`<span class="k"><i class="s up"></i>upstream · ${a.upstreamRef}</span>` : nothing}
+        ${a.weeksUp ? html`<span class="k"><i class="s up"></i>upstream (${a.upstreamRef})</span>` : nothing}
       </div>`;
   }
 
@@ -454,14 +455,14 @@ export class BxCode extends LitElement {
     const a = this._analysis();
     if (!a) return html`<span class="muted">not a git repo</span>`;
     return html`
-      <div class="path"><span>activity${a.remote ? ` · ${a.remote}` : ''}</span></div>
+      <div class="path"><span class="bx-facts wrap"><span>activity</span>${a.remote ? html`<span>${a.remote}</span>` : nothing}</span></div>
       <div class="cards">
         ${card('commits', a.total)}
         ${card('last 30 days', a.last30)}
         ${card('authors', a.topAuthors.length)}
         ${card('first commit', fmtDate(a.first))}
         ${card('latest', relTime(a.last))}
-        ${a.weeksUp != null ? card('upstream', html`${a.upstreamTotal} · ${relTime(a.upstreamLast)}`) : nothing}
+        ${a.weeksUp != null ? card('upstream', html`<span class="bx-facts wrap"><span>${a.upstreamTotal}</span><span>${relTime(a.upstreamLast)}</span></span>`) : nothing}
       </div>
       ${this._chart(a)}`;
   }
@@ -476,8 +477,8 @@ export class BxCode extends LitElement {
       return html`
         <div class="path">
           <span>${this._rev ? `commit ${this._rev.slice(0, 8)}` : 'working tree — uncommitted changes'}</span>
-          ${this._diff.diff ? html`<span class="stat">
-            <span class="pl">+${s.add}</span> <span class="mi">−${s.del}</span> · ${s.files} file${s.files === 1 ? '' : 's'}</span>` : nothing}
+          ${this._diff.diff ? html`<span class="stat bx-facts">
+            <span><span class="pl">+${s.add}</span> <span class="mi">−${s.del}</span></span><span>${s.files} file${s.files === 1 ? '' : 's'}</span></span>` : nothing}
         </div>
         ${this._diff.note ? html`<span class="muted" data-note>${this._diff.note}</span>` : nothing}
         <pre class="diff hljs">${unsafeHTML(diffHTML(this._diff.diff))}</pre>`;

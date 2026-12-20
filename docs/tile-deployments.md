@@ -84,7 +84,7 @@ In the browser the terminal window says the same (its controls draw the
 glyphs of `/vendor/bx-icons.js`, named here in backticks; D184): in the
 zero state its status bar has one quiet entry, `deploy`, whose menu offers **Pause
 live reload**. While live reload is paused the entry becomes a chip, `pin`
-and "Live reload paused · 3", counting the files changed since the
+beside "Live reload paused" and "3", counting the files changed since the
 checkpoint, next to **Reload now** (`refresh`); the chip's menu has Reload
 now and a **Resume live reload on** submenu. The terminal window's launcher
 shows a banner while live reload is paused, the tile's window head in the
