@@ -71,7 +71,7 @@ public struct CardModel: Sendable, Equatable {
 
 /// A `connection`: the line that says what a conversation is connected to.
 public struct ConnectionModel: Sendable, Equatable {
-    /// What is connected ("14 tiles · 3 orgs").
+    /// What is connected ("14 tiles in 3 orgs").
     public var connected: String?
     /// What is not ("6 not connected"); nil: nothing is left out.
     public var not: String?
@@ -108,7 +108,7 @@ public struct ConnectionModel: Sendable, Equatable {
     public static let privateWord = "private"
 
     /// One element for VoiceOver: the tile's own sentence, else the
-    /// segments in order ("Scope: 14 tiles · 3 orgs connected. 6 not
+    /// segments in order ("Scope: 14 tiles in 3 orgs connected. 6 not
     /// connected. Model big, private.").
     public var accessibilityLabel: String {
         if let label { return label }

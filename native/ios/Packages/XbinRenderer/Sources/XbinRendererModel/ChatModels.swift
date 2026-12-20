@@ -242,7 +242,6 @@ public struct ChatApproval: Sendable, Equatable, Identifiable {
         return index == first ? .prominent : .standard
     }
 
-    /// "Allow once · answered by Ana".
     /// The settled line as its parts, each drawn on its own (no "·" between
     /// them): the option picked, then who answered — or the host's own line.
     public var settledParts: [String]? {
