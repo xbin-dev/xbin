@@ -299,7 +299,7 @@ func TestInteractiveCallsAreNotStarved(t *testing.T) {
 	f.on(lastUser("fan out"), callTools(
 		tc("a", "subagent_spawn", `{"task":"1","wait":false}`), tc("b", "subagent_spawn", `{"task":"2","wait":false}`),
 		tc("c", "subagent_spawn", `{"task":"3","wait":false}`), tc("d", "subagent_spawn", `{"task":"4","wait":false}`))).once()
-	f.on(lastIs("tool", "background"), say("started them"))
+	f.on(lastIs("tool", "background"), say("started them")) // last: every child is held (kids) until the test's end
 	busy := newRun(t, ag, Config{Subagents: true}, "fan out")
 	waitFor(t, "a subagent call in flight", func() bool { return f.inFlight() >= 1 })
 	_ = busy

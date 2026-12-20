@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -127,7 +128,7 @@ func TestWaitAnyThenNotice(t *testing.T) {
 	f.on(lastUser("go"), callTools(
 		tc("a", "subagent_spawn", `{"task":"quick","wait":false}`), tc("b", "subagent_spawn", `{"task":"slow","wait":false}`))).once()
 	var ids []int64
-	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) {
+	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) { // last: both children are held (quick, slow) — no result can come between
 		for _, k := range children(db, r.Run) {
 			ids = append(ids, k.ID)
 		}
@@ -159,7 +160,7 @@ func TestMessagingAWorkingAndAFinishedSubagent(t *testing.T) {
 	f.on(lastUser("[message from your parent"), say("REVISED")).once()
 	f.on(lastUser("go"), callTools(tc("s", "subagent_spawn", `{"task":"draft it","wait":false}`))).once()
 	var child int64
-	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) {
+	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) { // last: the child is held (child) until the message is sent
 		child = children(db, r.Run)[0].ID
 		return callTools(tc("m", "subagent_message", fmt.Sprintf(`{"id":%d,"text":"make it shorter"}`, child)))(r)
 	}).once()
@@ -193,7 +194,7 @@ func TestAfterDependencies(t *testing.T) {
 	f.on(taskIs("step one"), say("ONE")).block("one")
 	f.on(taskIs("step two"), say("TWO"))
 	f.on(lastUser("chain"), callTools(tc("a", "subagent_spawn", `{"task":"step one","wait":false,"label":"one"}`))).once()
-	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) {
+	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) { // last: step one is held (one) until both children are there
 		a := children(db, r.Run)[0].ID
 		return callTools(tc("b", "subagent_spawn", fmt.Sprintf(`{"task":"step two","after":[%d]}`, a)))(r)
 	}).once()
@@ -210,19 +211,107 @@ func TestAfterDependencies(t *testing.T) {
 	}
 }
 
+// A dependency that failed is reported to the subagent that waited for
+// it. The parent spawns that one at its step after the first spawn's
+// "background" answer — which may no longer be its transcript's last
+// message: a dependency that fails at once has its result delivered at
+// that boundary, after the tool result (deliverBoundary). The rule matches
+// the spawn's answer wherever it is (toolSaid), so the test doesn't hang
+// on the order (TestFailedDependencyBeforeTheParentsStep).
 func TestFailedDependencyIsReported(t *testing.T) {
+	failedDependencyChain(t, nil)
+}
+
+// The order a loaded machine gave TestFailedDependencyIsReported, forced:
+// the parent's step after the first spawn waits at its boundary (the seam)
+// until the dependency has failed, so its result is delivered there, after
+// the spawn's "background". A rule that wanted the spawn's answer as the
+// last message never fired: no second child, "timed out waiting for two
+// children".
+func TestFailedDependencyBeforeTheParentsStep(t *testing.T) {
+	h := holdParentStep(t)
+	failedDependencyChain(t, h.untilChildSettled(t))
+	h.forced(t)
+}
+
+// parentStepHold holds a parent's second step — the one after its first
+// tool batch — at its boundary (the stepBoundary seam) until its first
+// child's link has settled: the child's result is then delivered there,
+// after the batch's tool results, the order a loaded machine gives when a
+// background child answers at once.
+type parentStepHold struct {
+	parent  atomic.Int64
+	steps   atomic.Int32
+	settled chan struct{}
+	once    sync.Once
+}
+
+// holdParentStep arms the seam for t; untilChildSettled names the parent.
+// Call it before the test's engine starts (its cleanups then run after the
+// engine stops, and a held step is let go first).
+func holdParentStep(t *testing.T) *parentStepHold {
+	h := &parentStepHold{settled: make(chan struct{})}
+	old := stepBoundary
+	stepBoundary = func(run *Run) {
+		if id := h.parent.Load(); id != 0 && run.ID == id && h.steps.Add(1) == 2 { // its step after the first batch
+			<-h.settled
+		}
+	}
+	t.Cleanup(func() { stepBoundary = old }) // registered first: runs after the engine stops
+	t.Cleanup(h.release)                     // before the engine's stop: a held step never outlives the test
+	return h
+}
+
+func (h *parentStepHold) release() { h.once.Do(func() { close(h.settled) }) }
+
+// untilChildSettled is a test's between: parent id's step is held until
+// its first child's link has settled (the child's turn ended), then let go.
+func (h *parentStepHold) untilChildSettled(t *testing.T) func(db *DB, id int64) {
+	return func(db *DB, id int64) {
+		t.Helper()
+		h.parent.Store(id)
+		waitForOr(t, "the first child's link settled", func() bool {
+			ks := children(db, id)
+			if len(ks) == 0 {
+				return false
+			}
+			var n int
+			_ = db.q.QueryRow(`SELECT count(*) FROM links WHERE child_id=? AND state<>'running'`, ks[0].ID).Scan(&n)
+			return n == 1
+		}, func() string { return transcript(db, id) })
+		h.release()
+	}
+}
+
+// forced fails t when the parent's second step never reached the seam:
+// the order was not the one the test is about.
+func (h *parentStepHold) forced(t *testing.T) {
+	t.Helper()
+	if n := h.steps.Load(); n < 2 {
+		t.Fatalf("the parent's steps at the seam: %d — the order wasn't forced", n)
+	}
+}
+
+// failedDependencyChain: the parent spawns "will fail" in the background,
+// then "after it" after it; the second is told the first failed. between,
+// when set, runs once the parent's run exists (newRun has returned).
+func failedDependencyChain(t *testing.T, between func(db *DB, id int64)) {
+	t.Helper()
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
 	f := fakeOf(ag)
 	f.on(taskIs("will fail"), fail("boom"))
 	f.on(taskIs("after it"), say("handled"))
 	f.on(lastUser("chain"), callTools(tc("a", "subagent_spawn", `{"task":"will fail","wait":false}`))).once()
-	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) {
+	f.on(toolSaid("a", "background"), func(r LLMRequest) (LLMReply, error) {
 		a := children(db, r.Run)[0].ID
 		return callTools(tc("b", "subagent_spawn", fmt.Sprintf(`{"task":"after it","after":[%d]}`, a)))(r)
 	}).once()
 	id := newRun(t, ag, Config{Subagents: true}, "chain")
-	waitFor(t, "two children", func() bool { return len(children(db, id)) == 2 })
+	if between != nil {
+		between(db, id)
+	}
+	waitForOr(t, "two children", func() bool { return len(children(db, id)) == 2 }, func() string { return transcript(db, id) })
 	two := childByTask(db, id, "after it")
 	waitStatus(t, db, two.ID, statusIdle)
 	if got := fullText(db, two.ID); !strings.Contains(got, "failed") {
@@ -239,7 +328,7 @@ func TestJoinWaitsOnlyForItsOwnCalls(t *testing.T) {
 	f.on(taskIs("forever"), say("never")).block("never")
 	f.on(taskIs("now"), say("NOW"))
 	f.on(lastUser("go"), callTools(tc("a", "subagent_spawn", `{"task":"forever","wait":false}`))).once()
-	f.on(lastIs("tool", "background"), callTools(tc("b", "subagent_spawn", `{"task":"now"}`))).once()
+	f.on(lastIs("tool", "background"), callTools(tc("b", "subagent_spawn", `{"task":"now"}`))).once() // last: forever is held (never) for the whole test
 	f.on(lastIs("tool", "NOW"), say("joined"))
 	id := newRun(t, ag, Config{Subagents: true}, "go")
 	waitFor(t, "the join", func() bool { return strings.Contains(transcript(db, id), "joined") })
@@ -275,7 +364,7 @@ func TestSubagentTurnEndCancelsGrandchildren(t *testing.T) {
 	f := fakeOf(ag)
 	f.on(taskIs("grand"), say("x")).block("never")
 	f.on(taskIs("mid"), callTools(tc("g", "subagent_spawn", `{"task":"grand","wait":false}`))).once()
-	f.on(func(r LLMRequest) bool { return isSubagent(r) && lastIs("tool", "background")(r) }, say("MID DONE"))
+	f.on(func(r LLMRequest) bool { return isSubagent(r) && lastIs("tool", "background")(r) }, say("MID DONE")) // last: grand is held (never), and mid's parent sends it nothing
 	f.on(lastUser("go"), callTools(tc("s", "subagent_spawn", `{"task":"mid"}`))).once()
 	id := newRun(t, ag, Config{Subagents: true}, "go")
 	waitFor(t, "the mid child", func() bool { return len(children(db, id)) == 1 })
@@ -309,17 +398,39 @@ func TestSpawnCaps(t *testing.T) {
 }
 
 func TestLegacyToolNamesStillWork(t *testing.T) {
+	legacyToolNames(t, nil)
+}
+
+// The order TestLegacyToolNamesStillWork can meet, forced: its child
+// answers at once, before the parent's next step, whose boundary delivers
+// that answer after workflow_spawn's "background" (parentStepHold). The
+// rule takes the spawn's own answer wherever it is (toolSaid); one that
+// wanted it last never fired, and the legacy calls were never made.
+func TestLegacyToolNamesWhenTheChildIsBackFirst(t *testing.T) {
+	h := holdParentStep(t)
+	legacyToolNames(t, h.untilChildSettled(t))
+	h.forced(t)
+}
+
+// legacyToolNames: the workflow_* names still spawn, list and read a
+// subagent. between, when set, runs once the parent's run exists.
+func legacyToolNames(t *testing.T, between func(db *DB, id int64)) {
+	t.Helper()
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
 	f := fakeOf(ag)
 	f.on(isSubagent, say("LEGACY OK"))
 	f.on(lastUser("old style"), callTools(tc("w", "workflow_spawn", `{"task":"x","label":"old"}`))).once()
-	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) {
+	f.on(toolSaid("w", "background"), func(r LLMRequest) (LLMReply, error) { // (the child, answering at once, may be back first)
 		k := children(db, r.Run)[0].ID
 		return callTools(tc("st", "workflow_status", `{}`), tc("rs", "workflow_result", fmt.Sprintf(`{"id":%d}`, k)))(r)
 	}).once()
 	id := newRun(t, ag, Config{Subagents: true}, "old style")
-	waitFor(t, "the legacy calls", func() bool { return strings.Contains(transcript(db, id), "[workflow_status][workflow_result]") })
+	if between != nil {
+		between(db, id)
+	}
+	waitForOr(t, "the legacy calls", func() bool { return strings.Contains(transcript(db, id), "[workflow_status][workflow_result]") },
+		func() string { return transcript(db, id) })
 	waitQuiet(t, ag)
 	assertTranscriptValid(t, db, id)
 }
