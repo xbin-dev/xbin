@@ -12,6 +12,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- workspace agent: the phone's notification for what the agent files in
+  the middle of its turn now waits until that turn ends. It offered Deny,
+  Review… and Allow once three seconds after filing, while the agent could
+  still withdraw or replace what it filed — a person could decide
+  something about to change. A filing may now say so: `POST
+  /delegate/requests`, `/delegate/changesets` and `/delegate/plans` take
+  `?announce=turn` — listed at once as before (the lists, the inbox row,
+  the counts; the request or set carries `announceBy`), its push held — and
+  the new `POST /delegate/announce {requests?, changesets?}` sends the
+  pushes when the turn ended, after the usual grace, only for what still
+  waits and only from the agent session that filed it. xbind announces
+  what nobody did after 10 minutes, and at once when the person pauses
+  their agent. The agent template marks what its turns file and announces
+  it at every turn's end, and the Go SDK has `xbin.AtTurnEnd(ctx)` and
+  `xbin.Announce`; a filing without the mark, and every backend before
+  this, is pushed at filing as before (protocol/delegation.md §To be
+  announced, D383) (after v0.3.101).
 - vault: sealing the vault ends every encrypted resource's decrypted view,
   one still in use too. A view something had open as the seal came — a
   file a backup or a blob download was reading — refused the seal's

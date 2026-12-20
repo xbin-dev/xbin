@@ -1175,7 +1175,15 @@ contentType, body, summary)` asks for another content type.
 `xbin.StandingApprovals(ctx)` lists what the person lets their agent do
 without a ticket — each one call (`Scope "call"`: `Method` on `Path`) or
 every write to a tile (`Scope "tile"`); `a.Covers(method, path)` answers
-for one. `xbin.WithdrawApproval(ctx, id)` takes a request back. Starting a tile agent without a ticket works only when the person
+for one. `xbin.WithdrawApproval(ctx, id)` takes a request back. What a
+running turn of your agent files can wait to reach the person's phone until
+the turn ends (D383): file it under `xbin.AtTurnEnd(ctx)` — it is listed at
+once, `AnnounceBy` says xbind holds its notification — and when the turn
+ends call `xbin.Announce(ctx, requestIDs, changeSetIDs)` under the same
+agent session; xbind sends what nobody announced after 10 minutes, and an
+xbind before this reads no mark (zero `AnnounceBy`: notified at filing).
+`xbin.ProposeChanges` and `xbin.ProposePlan` take the same context.
+Starting a tile agent without a ticket works only when the person
 allowed it in their agent preferences, and then without `mode`, `net` or
 `api` in the body — those are the preference's.
 

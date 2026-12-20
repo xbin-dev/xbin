@@ -421,7 +421,7 @@ func (h wsHTTP) Ask(ctx context.Context, sid string, c wsCall, summary string) (
 	}
 	var raw wsRequestWire
 	err := h.replacing(ctx, sid, in, h.Withdraw, func() error {
-		return h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/requests", in, &raw)
+		return h.json(ctx, sid, http.MethodPost, wsFilingPath(ctx, "/api/xbin/delegate/requests"), in, &raw) // a turn's: announced at its end (D383)
 	})
 	if err != nil {
 		return wsRequest{}, err
@@ -462,22 +462,23 @@ func wsNoReplaces(err error) bool {
 
 // wsRequestWire is a request as xbind writes it (its times are RFC 3339).
 type wsRequestWire struct {
-	ID      string         `json:"id"`
-	Kind    string         `json:"kind"`
-	State   string         `json:"state"`
-	Grant   string         `json:"grant"`
-	Tile    string         `json:"tile"`
-	Preview map[string]any `json:"preview"`
-	Expires json.RawMessage
-	Decided json.RawMessage
-	Via     string     `json:"decidedVia"`
-	Chosen  *wsChosen  `json:"chosen"`
-	Failure *wsFailure `json:"failure"`
+	ID         string         `json:"id"`
+	Kind       string         `json:"kind"`
+	State      string         `json:"state"`
+	Grant      string         `json:"grant"`
+	Tile       string         `json:"tile"`
+	Preview    map[string]any `json:"preview"`
+	Expires    json.RawMessage
+	Decided    json.RawMessage
+	Via        string     `json:"decidedVia"`
+	Chosen     *wsChosen  `json:"chosen"`
+	Failure    *wsFailure `json:"failure"`
+	AnnounceBy json.RawMessage
 }
 
 func (w wsRequestWire) request() wsRequest {
 	return wsRequest{ID: w.ID, Kind: w.Kind, State: w.State, Grant: w.Grant, Tile: w.Tile, Preview: w.Preview, Expires: wireUnix(w.Expires),
-		Decided: wireUnix(w.Decided), Via: w.Via, Chosen: w.Chosen, Failure: w.Failure}
+		Decided: wireUnix(w.Decided), Via: w.Via, Chosen: w.Chosen, Failure: w.Failure, AnnounceBy: wireUnix(w.AnnounceBy)}
 }
 
 // Standing lists the person's standing approvals.
@@ -515,6 +516,13 @@ func (h wsHTTP) Withdraw(ctx context.Context, sid, id string) error {
 // (?open=1: a decided plan's waiting line is never cancelled by it).
 func (h wsHTTP) WithdrawSet(ctx context.Context, sid, id string) error {
 	return h.json(ctx, sid, http.MethodDelete, "/api/xbin/delegate/changesets/"+url.PathEscape(id)+"?open=1", nil, nil)
+}
+
+// Announce: the turn that filed these ended (D383, ws_announce.go).
+func (h wsHTTP) Announce(ctx context.Context, sid string, requests, changesets []string) (wsAnnounced, error) {
+	var out wsAnnounced
+	err := h.json(ctx, sid, http.MethodPost, "/api/xbin/delegate/announce", map[string][]string{"requests": requests, "changesets": changesets}, &out)
+	return out, err
 }
 
 // --- tile agents -------------------------------------------------------------------
@@ -1183,7 +1191,7 @@ func (h wsHTTP) ProposePlan(ctx context.Context, sid, title string, items []xbin
 func (h wsHTTP) propose(ctx context.Context, sid, path, title string, items []xbin.Change) (wsChangeSet, error) {
 	var out wsChangeSet
 	in := map[string]any{"title": title, "items": items}
-	return out, h.replacing(ctx, sid, in, h.WithdrawSet, func() error { return h.json(ctx, sid, http.MethodPost, path, in, &out) })
+	return out, h.replacing(ctx, sid, in, h.WithdrawSet, func() error { return h.json(ctx, sid, http.MethodPost, wsFilingPath(ctx, path), in, &out) }) // a turn's: announced at its end (D383)
 }
 
 // DescribePlan asks xbind to describe a plan and propose nothing (dryRun).

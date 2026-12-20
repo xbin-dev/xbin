@@ -546,7 +546,10 @@ limit allows. Wire formats: native/spec/push.md §7.
 [workspace-agent.md](/docs/workspace-agent.md) §When the app is not open;
 protocol/delegation.md §Events and pushes).
 One notification a thing that waits for the person, after a 3 s grace (one
-decided at once raises nothing): `agent.approval` a request (collapse
+decided at once raises nothing) — for one the agent filed in the middle of
+its turn, after the grace that starts when that turn ended (its inbox row
+at once; withdrawn, replaced or decided meanwhile: none; D383,
+protocol/delegation.md §To be announced): `agent.approval` a request (collapse
 `agent-approval:<id>`, link `xbin/agent#r=<id>`), `agent.changeset` a plan,
 admin changes or another person's ask to an admin (`agent-changeset:<id>`,
 `xbin/agent#cs=<id>`), and from the person's agent itself, through `POST

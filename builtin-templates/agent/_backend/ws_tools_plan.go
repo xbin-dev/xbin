@@ -575,7 +575,7 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	}
 	body, _ := json.Marshal(meta)
 	row := &wsReq{Run: s.Run, Kind: wsReqChangeSet, Ref: cs.ID, CallID: toolCallOf(ctx), Body: body,
-		Title: fmt.Sprintf("a plan of %d change(s): %s", len(cs.Items), a.Title), State: "proposed"}
+		Title: fmt.Sprintf("a plan of %d change(s): %s", len(cs.Items), a.Title), State: "proposed", Announce: cs.AnnounceBy != ""} // held until this turn ends (D383)
 	if rp != nil {
 		row.Replaces = rp.old.ID
 	}

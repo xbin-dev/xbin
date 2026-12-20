@@ -142,6 +142,10 @@ func (s *Server) apiChangeSetNew(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	announce, ok := s.announceBy(w, r, a) // proposed in the middle of a turn: its notification waits for the turn's end (D383)
+	if !ok {
+		return
+	}
 	if len(in.Items) > delegation.MaxItems {
 		WriteError(w, http.StatusBadRequest, delegation.ErrTooManyItems.Error(), delegationDocs)
 		return
@@ -156,7 +160,8 @@ func (s *Server) apiChangeSetNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.holdAccessLines(planAgent{p: a.p}, items, tiles) // a person's access, a builtin's update: held to what the conversation may touch (changeset_access.go)
-	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Session: a.p.AgentSession, Replaces: replaces})
+	cs, err := s.Delegation.NewChangeSet(delegation.ChangeSet{User: a.user, Agent: a.p.Agent, Title: in.Title, Items: items, Session: a.p.AgentSession, Replaces: replaces,
+		AnnounceBy: announce})
 	if !s.proposed(w, a, cs, err) {
 		return
 	}
@@ -198,6 +203,9 @@ func (s *Server) apiChangeSets(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "the change sets can't be read", delegationDocs)
 		return
 	}
+	for _, cs := range sets {
+		s.dpushRecall(a.user, "changeset", cs.ID, cs.AnnounceBy, cs.Open()) // held since before a restart (D383)
+	}
 	if !a.own { // another person's request to an admin is the admin's to read — not their agent's, nor its page's
 		sets = slices.DeleteFunc(slices.Clone(sets), func(cs delegation.ChangeSet) bool { return cs.From != "" })
 		for i := range sets {
@@ -218,6 +226,7 @@ func (s *Server) apiChangeSet(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusNotFound, "no such change set", delegationDocs)
 		return
 	}
+	s.dpushRecall(a.user, "changeset", cs.ID, cs.AnnounceBy, cs.Open()) // held since before a restart (D383)
 	WriteJSON(w, http.StatusOK, s.setFor(a, cs))
 }
 

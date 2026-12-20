@@ -148,6 +148,7 @@ func wsBoot() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	ag.db.wsSweepDrafts() // what went while this backend was down (D379)
+	ag.wsAnnounceLeft()   // what a turn that ended filed and the backend before this didn't announce (D383)
 	for _, s := range ag.wsOpenSessions() {
 		ag.wsReconcileSession(ctx, s, true)
 	}

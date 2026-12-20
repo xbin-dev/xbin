@@ -1422,7 +1422,10 @@ POST   /delegate/requests       the person's agent only. {method, path,
                                  body? | bodyBase64?, contentType?,
                                  summary?, knows?: ["retry"],
                                  replaces?: "<id>"} → the request,
-                                 pending. replaces: a request of this
+                                 pending. ?announce=turn: filed in the
+                                 middle of the agent's turn — its
+                                 notification waits for the turn's end
+                                 (§To be announced). replaces: a request of this
                                  agent's that still waits, withdrawn in
                                  the same step (§Withdrawing and
                                  replacing) — 404 for none of its, 409
@@ -1618,6 +1621,13 @@ DELETE /delegate/requests/<id>  the person, or their agent — only a
                                  failed and may be tried again → the
                                  request; 409 {error, id, state} for one
                                  that doesn't, nothing changed
+POST   /delegate/announce       the person's agent, under the agent
+                                 session that filed them.
+                                 {requests?: [id…], changesets?: [id…]}
+                                 (1 to 64) → {requests, changesets,
+                                 unknown}: the turn that filed these with
+                                 ?announce=turn ended — their
+                                 notifications go now (§To be announced)
 ```
 
 A request:
@@ -1630,7 +1640,7 @@ A request:
  grant?, created, decided?, expires, decidedVia?, decidedFrom?, decidedDevice?,
  withdrawnBy?, chosen?: {provider, model?, mode?, remember?, continue?},
  failure?: {at, why, retry?}, retries?, replaces?: {id, created, line},
- replacedBy?}
+ replacedBy?, announceBy?}
 ```
 
 `chosen` is what the person picked on a start's approval — what opens.
@@ -2057,6 +2067,54 @@ person's list is read under: no read ever shows both waiting.
   backend that meets one withdraws the old one first and then files the
   new — never both waiting, at the cost of one step.
 
+### To be announced
+
+**What the agent files in the middle of its turn is announced when the turn
+ends** (D383). Until then the agent can still withdraw or replace it
+(§Withdrawing and replacing), and xbin's chrome holds it (D381) — so the
+notification on the person's phone, which offers Deny, Review… and Allow
+once, waits too. xbind keeps no record of the agent's turns; its backend
+runs them and says so:
+
+- **The mark.** A filing — `POST /delegate/requests`, `POST
+  /delegate/changesets`, `POST /delegate/plans` (not a dry run) — with
+  `?announce=turn` is listed at once exactly as any other: the person's
+  lists, the dock and its held approval, the counts, its row in the
+  inbox. It carries `announceBy` (RFC 3339): when xbind announces it
+  itself, 10 minutes after filing. Its notification is held. The mark is a
+  delegate session's word about its own filing: it is ignored without an
+  agent session; another value than `turn` is a `400`.
+- **The announcement.** When the turn ends — finished, failed, cancelled,
+  stopped, parked on its person — the backend sends the ids it filed with
+  the mark that turn: `POST /delegate/announce {requests?, changesets?}`.
+  Each notification then goes as it would have at filing: after the 3 s
+  grace, and only if the thing still waits — withdrawn, replaced or
+  decided meanwhile, there is nothing to announce (a replacement's
+  survivor is announced, the replaced one never is). Every other rule of
+  §Events and pushes holds: the person's settings and quiet hours, the
+  budget, the actions.
+- **Only the filing session.** An id is announced only by the holder that
+  filed it, under the agent session (`X-XBin-Agent-Session`) it was filed
+  under — the agent's own, as only it withdraws what it filed. Any other
+  id — never filed, another person's, another agent's, another
+  conversation's — comes back in `unknown`, one answer for all, and
+  nothing is done. The announcement only brings a notification forward:
+  it decides, withdraws and grants nothing, and changes nothing of who
+  may approve.
+- **xbind doesn't wait forever.** At `announceBy` xbind announces what
+  nobody did — a backend that stopped without a word keeps an approval
+  from the phone for 10 minutes at most — and at once when the person's
+  agent is stopped (paused, held, switched off: its turn is over, and the
+  gate refuses it the announcement). After xbind restarts, the first read
+  of a held one — the person's list, the agent's poll of it — holds it
+  again until `announceBy`, or announces it when that passed.
+- **Compat.** A backend that sends no mark (every one before this): its
+  filings are notified at filing, as before. A backend that sends the
+  mark to an xbind before it: the query is not read — notified at filing
+  — and the answer carries no `announceBy`, so the backend has nothing to
+  announce (the route would answer `403` or `404` there). Never is a thing
+  listed that can never be notified.
+
 ### Deny with words
 
 **A person can tell their agent what to change** (D269). "Ask for
@@ -2180,7 +2238,9 @@ handlers as a click (the same checks, restarts, events and audit).
 ```
 POST   /delegate/changesets     the person's agent only. {title, items:
                                  [{kind, args, why?}], replaces?} → the
-                                 change set, proposed. replaces: an open
+                                 change set, proposed. ?announce=turn:
+                                 its notification waits for the agent's
+                                 turn to end (§To be announced). replaces: an open
                                  proposal of this agent's, withdrawn in
                                  the same step (§Withdrawing and
                                  replacing). Nothing is applied. 403 without
@@ -2719,7 +2779,9 @@ POST   /delegate/plans          the person's agent only, under its agent
                                  agent's — a plan's change is a new plan,
                                  replacing the old one whole, in the same
                                  step (§Withdrawing and replacing); never
-                                 with dryRun (400).
+                                 with dryRun (400). ?announce=turn: its
+                                 notification waits for the agent's turn
+                                 to end (§To be announced).
                                  A dry run is an act of the rate limit
                                  like the proposal, has the same cap on
                                  lines, and a conversation may make 10 at
@@ -3461,6 +3523,9 @@ Pushes (D241; the wire: protocol/devices.md §The workspace agent's
 notifications, native/spec/push.md): **one notification a thing that
 waits** — `agent.approval` a request, once it has waited 3 s;
 `agent.changeset` a proposed set (a plan, admin changes, an admin's ask) —
+one the agent filed in the middle of its turn (`?announce=turn`) once
+that turn ended and it was announced (§To be announced), its inbox row at
+once —
 linking `xbin/agent#r=<id>` (`#cs=<id>`), its text xbind's, never the
 agent's, and the request's own fields sealed with it for the app; taken back
 (`agent.clear`, a background push) the moment the thing no longer waits,

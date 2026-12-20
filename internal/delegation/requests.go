@@ -208,6 +208,13 @@ type Request struct {
 	// it (sweep.go) — rather than the person deciding this one: its ticket is
 	// an ordinary one.
 	Under string `json:"under,omitempty"`
+	// AnnounceBy is set on a request its agent filed in the middle of a
+	// turn, to be announced (D383, announce.go): it is listed at once, and
+	// its notification waits until the agent says the turn ended (POST
+	// /delegate/announce) — or until this time, when xbind announces it
+	// itself. Zero once announced, and on every request filed without the
+	// mark.
+	AnnounceBy time.Time `json:"announceBy,omitzero"`
 }
 
 // StartChoice is a person's pick on a tile agent start's approval (D250):
@@ -424,6 +431,9 @@ func (s *Store) NewRequest(r Request, body []byte) (Request, error) {
 				break
 			}
 		}
+	}
+	if r.State != Pending {
+		r.AnnounceBy = time.Time{} // allowed already: nothing waits to be announced (D383)
 	}
 	doc.Requests = append(doc.Requests, r)
 	return r, s.saveRequests(p, r.User, doc)

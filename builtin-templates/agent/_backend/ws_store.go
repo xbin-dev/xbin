@@ -189,6 +189,8 @@ func (d *DB) addWsSchema() error {
 		`ALTER TABLE ws_agents ADD COLUMN resumes INTEGER NOT NULL DEFAULT 0`,
 		// the number of the conversation's last plan draft (D379): p<n> is never given twice in one conversation
 		`ALTER TABLE ws_sessions ADD COLUMN drafts INTEGER NOT NULL DEFAULT 0`,
+		// filed by a turn, to be announced when it ends (xbin D383, ws_announce.go): 1 until xbind took the word
+		`ALTER TABLE ws_requests ADD COLUMN announce INTEGER NOT NULL DEFAULT 0`,
 	} {
 		_, _ = d.q.Exec(q)
 	}
@@ -406,6 +408,9 @@ type wsReq struct {
 	// Dismissed is when the person dismissed its card (POST …/requests/{rid}/dismiss): a decided request
 	// whose card kept a failure mark, quiet from then on. The page's alone: nothing tells the model.
 	Dismissed int64 `json:"dismissedMs,omitempty"`
+	// Announce: a turn filed it, and xbind holds its notification until that turn ends (xbin D383,
+	// ws_announce.go) — set from xbind's answer (announceBy), cleared once xbind took the word.
+	Announce bool `json:"-"`
 }
 
 // wsReqWaiting is a decided plan's state while a line of it waits for
@@ -505,9 +510,9 @@ func (d *DB) wsReq(id int64) (*wsReq, error) {
 
 func (d *DB) wsAddReq(r *wsReq) error {
 	r.Created = nowMs()
-	return d.q.QueryRow(`INSERT INTO ws_requests (run_id, kind, ref, call_id, tile, title, method, path, body, ctype, brief_id, state, created_ms, expires_ms, replaces)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		r.Run, r.Kind, r.Ref, r.CallID, r.Tile, r.Title, r.Method, r.Path, r.Body, r.CType, r.Brief, orStr(r.State, "pending"), r.Created, r.Expires, r.Replaces).Scan(&r.ID)
+	return d.q.QueryRow(`INSERT INTO ws_requests (run_id, kind, ref, call_id, tile, title, method, path, body, ctype, brief_id, state, created_ms, expires_ms, replaces, announce)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		r.Run, r.Kind, r.Ref, r.CallID, r.Tile, r.Title, r.Method, r.Path, r.Body, r.CType, r.Brief, orStr(r.State, "pending"), r.Created, r.Expires, r.Replaces, r.Announce).Scan(&r.ID)
 }
 
 // --- tile agents -------------------------------------------------------------------

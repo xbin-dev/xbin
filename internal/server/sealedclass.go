@@ -758,6 +758,7 @@ var sealedRules = map[string]SealedRule{
 	"POST /delegate/requests/{id}/deny":      {Class: SealedNoTile},
 	"POST /delegate/requests/{id}/retry":     {Class: SealedNoTile},
 	"DELETE /delegate/requests/{id}":         {Class: SealedNoTile},
+	"POST /delegate/announce":                {Class: SealedNoTile},
 	"GET /delegate/changesets":               {Class: SealedNoTile},
 	"POST /delegate/changesets":              {Class: SealedNoTile},
 	"POST /delegate/plans":                   {Class: SealedNoTile},

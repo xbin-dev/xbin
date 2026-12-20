@@ -1609,7 +1609,11 @@ land in `value` through `@input`, as typing does — nothing is sent by voice.
 The notifications, their lock-screen actions and the Live Activity are the
 app's and xbind's alone ([workspace-agent.md](/docs/workspace-agent.md)
 §When the app is not open): no message or node of a tile makes one, and a
-notification's Reply reaches the conversation as the person's message.
+notification's Reply reaches the conversation as the person's message. What
+the agent files in the middle of its turn is notified when that turn ends
+(D383) — the view's `busy` and Needs you hold it from filing on, as before;
+a push that comes for a thing decided or withdrawn meanwhile is not sent at
+all.
 
 **Older apps.** An app released before these shows your web page as soon as
 the tree uses one of them (§Fallback, versions and older apps), so branch

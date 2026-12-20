@@ -25,6 +25,14 @@ type fakeXbin struct {
 
 	noDryRun bool // an xbind from before plans had a dry run: DescribePlan is unavailable
 
+	// D383: noAnnounce, an xbind before it — the mark isn't read, nothing
+	// says announceBy, the announce route is unknown; announced, every id
+	// announced, in order; announceDown, xbind unreachable for it
+	noAnnounce    bool
+	announced     []string
+	announceDown  bool
+	announceTries int
+
 	// a tile's manifest as far as a plan's binding needs it (D279): the
 	// interface slots it declares, and the service of its one http provide
 	// ("" none; a tile listed with "*" provides several)
@@ -661,6 +669,9 @@ func (f *fakeXbin) ask(ctx context.Context, sid string, c wsCall, kind, summary 
 	}
 	r := &fakeRequest{wsRequest: wsRequest{ID: id, Kind: kind, State: "pending", Tile: f.tileOfPath(c.Path), Expires: time.Now().Add(24 * time.Hour).Unix()},
 		call: c, summary: summary, replaces: old}
+	if wsTurnFiling(ctx) && !f.noAnnounce { // ?announce=turn, as wsFilingPath sends it (D383)
+		r.AnnounceBy = time.Now().Add(10 * time.Minute).Unix()
+	}
 	f.requests[r.ID] = r
 	f.note("Ask %s %s %s", r.ID, c.Method, c.Path)
 	return r.wsRequest, nil
@@ -987,6 +998,9 @@ func (f *fakeXbin) Propose(ctx context.Context, sid, title string, items []xbin.
 		return wsChangeSet{}, &xbin.DelegateError{Status: 403, Refusal: "admin-read", Message: "admin changes aren't on"}
 	}
 	cs := &wsChangeSet{ID: f.id("cs"), Title: title, State: "proposed"}
+	if wsTurnFiling(ctx) && !f.noAnnounce {
+		cs.AnnounceBy = time.Now().Add(10 * time.Minute).UTC().Format(time.RFC3339)
+	}
 	if old := wsReplacesOf(ctx); old != "" {
 		if err := f.fakeReplaceSet(old, cs.ID); err != nil {
 			return wsChangeSet{}, err
@@ -1164,9 +1178,56 @@ func (f *fakeXbin) plan(ctx context.Context, sid, title string, items []xbin.Cha
 		f.note("DescribePlan")
 		return *cs, nil
 	}
+	if wsTurnFiling(ctx) && !f.noAnnounce {
+		cs.AnnounceBy = time.Now().Add(10 * time.Minute).UTC().Format(time.RFC3339)
+	}
 	f.sets[cs.ID] = cs
 	f.note("ProposePlan %s", cs.ID)
 	return *cs, nil
+}
+
+// Announce is xbind's POST /delegate/announce (D383): this conversation's
+// own ids are announced, the rest unknown.
+func (f *fakeXbin) Announce(_ context.Context, sid string, requests, changesets []string) (wsAnnounced, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.announceTries++
+	switch {
+	case f.announceDown:
+		return wsAnnounced{}, errors.New("xbind unreachable")
+	case f.noAnnounce:
+		return wsAnnounced{}, errWsUnavailable
+	}
+	if _, err := f.handle(sid); err != nil {
+		return wsAnnounced{}, err
+	}
+	out := wsAnnounced{}
+	for _, id := range requests {
+		if r := f.requests[id]; r != nil && r.agent == "" {
+			r.AnnounceBy = 0
+			out.Requests = append(out.Requests, id)
+		} else {
+			out.Unknown = append(out.Unknown, id)
+		}
+	}
+	for _, id := range changesets {
+		if cs := f.sets[id]; cs != nil {
+			cs.AnnounceBy = ""
+			out.Changesets = append(out.Changesets, id)
+		} else {
+			out.Unknown = append(out.Unknown, id)
+		}
+	}
+	f.announced = append(f.announced, append(append([]string(nil), requests...), changesets...)...)
+	f.note("Announce %s", strings.Join(append(append([]string(nil), requests...), changesets...), " "))
+	return out, nil
+}
+
+// announcedIDs is what was announced so far.
+func (f *fakeXbin) announcedIDs() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.announced...)
 }
 
 func hasInt(list []int, n int) bool {

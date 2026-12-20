@@ -767,6 +767,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /delegate/requests/{id}/deny":       PartitionNeutral,
 	"POST /delegate/requests/{id}/retry":      PartitionNeutral,
 	"DELETE /delegate/requests/{id}":          PartitionNeutral,
+	"POST /delegate/announce":                 PartitionNeutral,
 	"GET /delegate/approvals":                 PartitionNeutral,
 	"POST /delegate/approvals":                PartitionNeutral,
 	"DELETE /delegate/approvals/{id}":         PartitionNeutral,

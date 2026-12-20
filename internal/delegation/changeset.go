@@ -438,6 +438,9 @@ type ChangeSet struct {
 	// Note is what the person said when they rejected it — "Reject and tell
 	// my agent" (D269): their plain text for the agent that proposed it.
 	Note string `json:"note,omitempty"`
+	// AnnounceBy: proposed in the middle of its agent's turn, to be
+	// announced (D383, announce.go) — as Request.AnnounceBy.
+	AnnounceBy time.Time `json:"announceBy,omitzero"`
 }
 
 // lapsed turns cs's waiting lines whose time is up to ItemLapsed (cs.Items

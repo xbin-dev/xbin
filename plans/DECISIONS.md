@@ -7512,7 +7512,9 @@ here: cut from the old end, never reword.
     and notifications — pushed when the request is filed, Review…/Allow on a
     push as before. A notification's Allow mid-turn is the one way a person
     decides something the agent may still replace; xbind refuses nothing
-    there because it knows no turn.
+    there because it knows no turn. **Changed by D383**: the notification of
+    a turn's filing now waits for that turn's end (the backend says so,
+    xbind's bound covers it).
   - **The app.** The same rule above its message box: the docked card is
     shown expanded while `busy`, Review… disabled under the same two lines
     (`AgentBridge.holdLine/holdSub`, held equal to `HOLD` by
@@ -7566,3 +7568,99 @@ here: cut from the old end, never reword.
   - Known cost: a seal with several busy views waits the grace for each
     in turn. Not established: what held the volume in the run that found
     this (nothing in that test opens it; the fix does not depend on it).
+- **D383 — The phone's notification of what the agent files mid-turn waits for the turn's end** (2026-12-20).
+  The owner, told that after D381 the app still got its push 3 s after a
+  request or a plan was filed — "Approval needed" with Deny and Review…
+  (Allow once where the person turned it on), "A plan to review" with
+  Reject and Review… — so a push could decide something the agent may
+  still change or withdraw before its turn ends: "iOS mid turn - should
+  wait till end turn". D381 had left notifications as they were (xbind
+  knows no turn).
+  - **The mark.** xbind still keeps no record of turns; the backend runs
+    them. A filing — `POST /delegate/requests`, `/delegate/changesets`,
+    `/delegate/plans` (not a dry run) — with `?announce=turn` is listed at
+    once exactly as any other (the person's lists, the dock's held
+    approval, Needs you, the counts, its inbox row at the usual 3 s) and
+    carries `announceBy` (filing + 10 min, persisted on the request or the
+    set); its push is held — owed, its row written (delegatepush.go
+    `dpushDeliver`). A query, not a body field: xbind reads bodies strictly
+    (`DisallowUnknownFields`), so a body field would be a 400 on an older
+    xbind — not "ignored" as the request assumed; an unknown query is
+    ignored. Ignored without an agent session (the gate refuses a delegate
+    act without one anyway); another value is a 400.
+  - **The announcement.** `POST /delegate/announce {requests?,
+    changesets?}` (1–64 ids): each named id that is the caller's own has
+    its mark cleared and its push follows as at filing — the 3 s grace,
+    then only if it still waits; every rule of delegatepush.go as before
+    (the inbox's cap and quiet hours: the owed push keeps the row's push
+    decision; the budget; the actions; the badge counts read at sending).
+    Withdrawn, replaced or decided while held: the hold goes with the
+    thing (`dpushClear`), nothing is ever pushed — a replacement's survivor
+    is announced, the replaced one never.
+  - **Who may announce.** Only the agent session that filed it: the same
+    holder (as `DELETE /delegate/requests/<id>`'s `agentsOwn`) AND the
+    same handle (`Request.Session` / `ChangeSet.Session` ==
+    `X-XBin-Agent-Session`; 403 without a handle). Any other id — never
+    filed, another person's, agent's, conversation's — is `unknown`, one
+    answer for all, nothing done. The class is DelegateAct (counted,
+    logged; dry run: its gate verdict is everything, delegateDryWhole), the
+    person's own credentials 403 (agent-only caller). It only brings a
+    push forward: nothing it does suppresses one that is due, decides,
+    withdraws or grants, or changes who may approve.
+  - **The bound: 10 minutes** (`delegation.AnnounceBound`). A tool may run
+    2 minutes (the engine's default tool timeout), a research sub-agent
+    several, and a turn up to 96 steps: a turn that keeps working after it
+    filed is announced at its end well inside 10 minutes in practice;
+    and a backend that stopped without a word — crashed, or the turn
+    never ends — keeps an approval from the phone for at most 10 minutes,
+    which is the cost of today's mid-turn decision avoided. xbind also
+    announces at once when the person's agent may not act (`decideRefusal`
+    on a `state` event: paused, held, switched off) — its turn is over and
+    the gate refuses it the announcement. The bound is a timer in memory
+    plus the persisted `announceBy`: after an xbind restart the first read
+    of a held one (the person's list, the agent's poll of the request)
+    re-arms it, or announces it when the time passed — no walk at boot.
+    Tests drive the clock (`delegatePushes.clock`/`afterFn`).
+  - **The backend.** A filing made by a tool call of a running turn
+    (`toolCallOf(ctx) != ""`) carries the mark (`wsFilingPath`, in
+    `wsHTTP.Ask` — every request kind — and `propose` — plans and admin
+    changes). Its row is marked (`ws_requests.announce`) only when xbind's
+    answer carries `announceBy`, so an older xbind leaves nothing to
+    announce. Every turn end announces the run's marked rows in one call,
+    the ids read inside the transaction that ends it (a filing of the turn
+    that starts next is that turn's): `turnEndHooks` (answered, finished,
+    an error, the cap, a cancel, an interrupt — a halt cancels the run —, a
+    coding agent's end) and `runStatusHooks` on `waiting_input` (parked on
+    its person: the page shows the approval live then, D381's `busy`). A
+    row is unmarked once xbind answered (or refused the call for good: a
+    4xx but 429); one that didn't reach xbind goes at the run's next turn
+    end, or from the next backend at its start (`wsAnnounceLeft`, for runs
+    at rest). A handoff does not end a turn — the successor carries it on
+    (the run stays running, recover pokes it) and its end announces from
+    the same rows; a backend that never comes back is the bound's.
+  - **Filing paths without a turn — no mark, notified at filing as
+    before**: the brief card's Start (ws_routes.go), a brief its person
+    edited, asked again (replacing; ws_routes.go), a start confirmed on its
+    card that xbind wants approved after all (`wsRefile`), a person's Try
+    again (`…/retry`: no new filing), an undo set and an admin's copy of an
+    ask (the person's own acts, xbind's filings), what a standing approval
+    allows at filing (approved: nothing pushed). xbind's waiting plan lines
+    file nothing new.
+  - **Compat.** An older backend: no mark, pushed at filing. A newer
+    backend, older xbind: the query unread, pushed at filing, no
+    `announceBy` — nothing marked, no announcement sent (the route would be
+    the gate's "no such route" there). A request written before this has
+    no `announceBy`: as before. Never a thing listed that can never be
+    pushed.
+  - **The app.** Nothing to build: a push for something decided or
+    withdrawn meanwhile is simply not sent; Needs you, the dock and the
+    counts read xbind's lists (and the inbox row, which keeps its time),
+    so they are right from filing on; the extension's badge offset
+    (`inboxAdjust`) is not thrown off because the row is there at once and
+    the owed push carries the counts as they are when it goes.
+  - Rejected: holding the inbox row too (the web's bell and inbox and the
+    iOS badge arithmetic read it: a 10-minute lag, and a badge one too
+    high); a body field (strict decoding: a 400 on an older xbind);
+    announcing at the handoff (the turn goes on in the successor, which
+    may still change what it filed); keying "who" on the holder alone (the
+    owner's "only the session that filed it").

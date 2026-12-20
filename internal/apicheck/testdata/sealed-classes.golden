@@ -282,6 +282,7 @@ POST /code/pr/state	refused	body.target body.from
 POST /code/prs	refused	body.target body.from
 POST /create	refused	body.path
 POST /delegate/accounts/lookup	no-tile
+POST /delegate/announce	no-tile
 POST /delegate/approvals	refused	body.tile
 POST /delegate/changesets	no-tile
 POST /delegate/changesets/{id}/approve	no-tile
