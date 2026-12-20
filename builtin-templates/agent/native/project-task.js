@@ -10,7 +10,7 @@
 //             titles it when there is one ("to settle", "blocked on #3",
 //             "done", "handed to you", "yours"), its line and your Done,
 //             Back to work or New task from it in it
-//   subtitle  "‹project› #n" (a coordinator: "‹project› · coordinator")
+//   subtitle  "‹project› #n" (a coordinator: "‹project› — coordinator")
 //   menu      Project: ‹name› — back to its board; Retry the workspace when
 //             it failed; on a root conversation of yours with a sandbox and
 //             no project, Make this a project…
@@ -114,7 +114,7 @@ ext.register({
     const c = crumb(v);
     if (!c) return null;
     const name = (v.project && v.project.name) || `project ${c.pid}`;
-    return v.project.role === 'coordinator' ? `${name} · coordinator` : v.project.n ? `${name} #${v.project.n}` : name;
+    return v.project.role === 'coordinator' ? `${name} — coordinator` : v.project.n ? `${name} #${v.project.n}` : name;
   },
   menu(v) {
     if (!ctx.app) return null;
@@ -143,7 +143,7 @@ ext.register({
     const v = ctx.app.session.merged(s.run) || ctx.app.session.current();
     const x = taskSection(v);
     if (!x) return null;
-    return html`<section title="Project" footer=${`${x.size} · repos: ${x.repos}${x.ports ? ` · ports ${x.ports}` : ''}`}>
+    return html`<section title="Project" footer=${`${x.size}; repos: ${x.repos}${x.ports ? `; ports ${x.ports}` : ''}`}>
       <row title=${x.project} subtitle=${`task #${x.n}`} icon="folder" nav @tap=${() => openProjects(x.pid)}/>
       ${x.issue ? html`<row title=${x.issue} subtitle="the issue it came from" icon="link" ?disabled=${!/^https:/i.test(x.issueUrl)} @tap=${() => openUrl(x.issueUrl)}/>` : nothing}
       ${repeat(x.checkouts, (c) => c.repo, (c) => html`<row title=${c.repo} subtitle=${`${c.path} (${c.mode}, ${c.state})`} mono="subtitle" icon="branch"/>`)}
@@ -229,7 +229,7 @@ function upgradeTpl(s) {
     </section>
     ${f.candidates.length ? html`<section title="Repos">
       ${repeat(f.candidates, (c) => c.path, (c) => html`<toggle label=${c.title} value=${f.picked.has(c.path)} ?disabled=${!c.usable} @change=${() => u.toggle(id, c.path)}/>
-        <text tone=${c.usable ? 'muted' : 'warn'} style="footnote">${c.why ? `${c.detail} — ${c.why}` : c.detail}</text>
+        <text tone=${c.usable ? 'muted' : 'warn'} style="footnote">${c.why ? `${c.detail.join(', ')} — ${c.why}` : c.detail.join(', ')}</text>
         ${c.https && f.picked.has(c.path) ? html`<toggle label="Switch its remote to https" value=${f.https.has(c.path)} @change=${() => u.toggleHttps(id, c.path)}/>` : nothing}`)}
     </section>` : nothing}
     ${picked.length ? html`<section title="The project">

@@ -36,13 +36,13 @@ test('slugs and sizes', () => {
 });
 
 test('the footer says size, reads per page, versions and what dream rounds cost', () => {
-  assert.equal(statsWords({ pages: 4, bytes: 6144, reads: 10, readers: 3, revisions: 9, dreams: 2, dreamTokens: 12400 }),
-    '4 pages · 6.0 KB · 10 reads (2.5 a page) · by 3 runs · 9 versions · 2 dream rounds, 12k tokens');
-  assert.equal(statsWords({ pages: 1, bytes: 10, reads: 1 }), '1 page · 10 B · 1 read (1.0 a page)');
-  assert.equal(statsWords(null), '');
+  assert.deepEqual(statsWords({ pages: 4, bytes: 6144, reads: 10, readers: 3, revisions: 9, dreams: 2, dreamTokens: 12400 }),
+    ['4 pages', '6.0 KB', '10 reads (2.5 a page)', 'by 3 runs', '9 versions', '2 dream rounds (12k tokens)']);
+  assert.deepEqual(statsWords({ pages: 1, bytes: 10, reads: 1 }), ['1 page', '10 B', '1 read (1.0 a page)']);
+  assert.deepEqual(statsWords(null), []);
   const now = Date.UTC(2026, 10, 8, 12);
-  assert.equal(pageWords({ slug: 'index', title: 'Index', version: 3, size: 900, updatedBy: 'coordinator (alice)', updatedMs: now - 2 * 3600e3, reads: 7 }, now).meta,
-    'v3 · 900 B · by coordinator (alice) · 2h ago · 7 reads');
+  assert.deepEqual(pageWords({ slug: 'index', title: 'Index', version: 3, size: 900, updatedBy: 'coordinator (alice)', updatedMs: now - 2 * 3600e3, reads: 7 }, now).meta,
+    ['v3', '900 B', 'by coordinator (alice)', '2h ago', '7 reads']);
 });
 
 // a stubbed backend: one page, whose version moves under the person's edit

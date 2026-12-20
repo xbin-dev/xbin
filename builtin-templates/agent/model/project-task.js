@@ -156,7 +156,7 @@ export function stateWords(t) {
   const [text, tone] = STATES[t && t.state] || [(t && t.state) || (t && t.ws) || '', 'idle'];
   const wait = t && t.waitingFor && WAITING[t.waitingFor];
   // (the D272 states say what they wait for in a chip of their own: never joined to the state)
-  return { text: wait && !['signin', 'to-settle', 'blocked-on'].includes(t.state) ? `${text} · ${wait}` : text, tone };
+  return { text: wait && !['signin', 'to-settle', 'blocked-on'].includes(t.state) ? `${text} (${wait})` : text, tone };
 }
 
 // A pull request's state, in words and a tone.
@@ -176,9 +176,9 @@ export function prChip(pr, ci = null) {
   };
 }
 
-/** prWords(chip): a pull request's chip in words alone — "PR #42 open, checks
- * failed" — where no glyph is drawn (the native view's rows and menus). */
-export const prWords = (c) => (c.checksText ? `${c.text}, ${c.checksText}` : c.text);
+/** prWords(chip): a pull request's chip in words alone — "PR #42 open (checks
+ * failed)", whole within a list of a row's facts — where no glyph is drawn (the native view's rows and menus). */
+export const prWords = (c) => (c.checksText ? `${c.text} (${c.checksText})` : c.text);
 
 /** safeUrl: an https link, else '' — a link from the provider (a pull request, the branch, the
  * issue, the sign-in page where a device code is typed) is drawn only if it is one, in both views

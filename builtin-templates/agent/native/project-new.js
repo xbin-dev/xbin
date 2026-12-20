@@ -72,11 +72,11 @@ function newTpl(s) {
   };
   const c = { p, f, sb, list, mine, provs, team, teamDef, state };
   const body = { code: codeTpl, name: nameTpl, sandbox: sandboxTpl, how: howTpl, start: startTpl, review: reviewTpl }[step](c);
-  return html`<screen title="New project" subtitle=${`${cur.n} of ${steps.length} · ${cur.label}`} style="form">
+  return html`<screen title="New project" subtitle=${`${cur.label} (${cur.n} of ${steps.length})`} style="form">
     <toolbar>${step === 'review'
       ? html`<button role="primary" ?busy=${f.busy} ?disabled=${!!why} @tap=${create}>Create</button>`
       : html`<button role="primary" ?disabled=${!!why || !next} @tap=${() => goStep(next)}>Next</button>`}</toolbar>
-    <section><text style="footnote" tone="muted" text=${steps.map((x) => `${x.n} ${x.label}`).join(' · ')}/></section>
+    <section><text style="footnote" tone="muted" text=${steps.map((x) => `${x.n} ${x.label}`).join(', ')}/></section>
     ${f.err ? html`<section><notice tone="danger" text=${f.err}/></section>` : nothing}
     ${body}
     ${why ? html`<section><notice tone="muted" title="To go on" text=${why}/></section>` : nothing}
@@ -103,7 +103,7 @@ function codeTpl({ p, f, provs }) {
       ${repeat(f.results, (r) => `${r.owner}/${r.name}`, (r) => {
         const name = `${r.owner}/${r.name}`;
         const added = f.repos.some((x) => x.repo === name);
-        const words = [r.private ? 'private' : '', r.permission || '', r.archived ? 'archived — read-only: a task can\'t push to it' : '', added ? 'chosen' : ''].filter(Boolean).join(' · ');
+        const words = [r.private ? 'private' : '', r.permission || '', r.archived ? 'archived — read-only: a task can\'t push to it' : '', added ? 'chosen' : ''].filter(Boolean).join(', ');
         return html`<row title=${name} subtitle=${words || nothing} mono="title" icon=${added ? 'check' : r.archived ? 'archive' : 'plus'}
           ?disabled=${added || !!r.archived} @tap=${() => p.addFormRepo(name)}/>`;
       })}
@@ -124,7 +124,7 @@ function sandboxTpl({ p, f, sb, mine, team }) {
   const sbModes = [...(team ? [{ value: 'none', label: 'none' }] : []), { value: 'new', label: 'a new sandbox' }, ...(mine.length ? [{ value: 'pick', label: 'one of your own' }] : [])];
   return html`<section title=${team ? 'Its seed sandbox' : 'Its sandbox'} footer=${team ? 'Members\' sandboxes fork from a seed shared with the team; it holds no sign-in.' : 'Its credentials are yours: a project works only in a private sandbox of your own.'}>
     <picker style="segmented" value=${f.sandbox.mode} options=${sbModes} @change=${(e) => p.setFormPart('sandbox', 'mode', e.value)}/>
-    ${f.sandbox.mode === 'pick' ? html`<picker label="Sandbox" value=${f.sandbox.ref} options=${[{ value: '', label: 'pick one…' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} · ${x.state}` }))]}
+    ${f.sandbox.mode === 'pick' ? html`<picker label="Sandbox" value=${f.sandbox.ref} options=${[{ value: '', label: 'pick one…' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]}
       @change=${(e) => p.setFormPart('sandbox', 'ref', e.value)}/>`
       : f.sandbox.mode === 'new' ? (sb.usable.length ? sandboxPickersTpl(sb, (k, v) => p.setFormPart('sandbox', k, v))
         : html`<notice tone="warn" text="No sandbox manager is bound — bind one to this agent's sandboxes slot."/>`) : nothing}

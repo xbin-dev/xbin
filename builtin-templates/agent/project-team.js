@@ -71,7 +71,7 @@ function workTpl(p, pv) {
         one of your own private sandboxes${mine.length ? '' : ' (you have none)'}</label>
       ${w.sandbox.mode === 'pick' ? html`<select id="pteam-sbx-ref" @change=${(e) => t.setWork(pv.id, 'ref', e.target.value)}>
         <option value="" ?selected=${!w.sandbox.ref}>pick one…</option>
-        ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === w.sandbox.ref}>${s.name} · ${s.state}</option>`)}</select>` : nothing}</div>`}
+        ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === w.sandbox.ref}>${s.name} (${s.state})</option>`)}</select>` : nothing}</div>`}
     ${w.defHash ? securityTpl(null, w.definition, 'What you accept — it runs in your sandbox, with your sign-in') : nothing}
     ${w.note ? html`<div class="note">${w.note}</div>` : nothing}
     ${w.err ? html`<div class="err" id="pteam-err">${w.err}</div>` : nothing}
@@ -89,7 +89,7 @@ function securityTpl(accepted, pending, title) {
   return html`<div class="psec" id="psec">
     <div class="small"><b>${title}</b> ${prettyBtn(() => policyValue(d, two), title)}</div>
     <table class="psect"><thead><tr><th></th>${two ? html`<th>you accepted</th><th>the team has now</th>` : html`<th></th>`}</tr></thead><tbody>
-      ${d.repos.map((r) => html`<tr data-repo=${r.repo} data-kind=${r.kind} class=${r.kind !== 'same' ? 'chg' : ''}><th>setup · ${r.repo}${r.kind !== 'same' ? html` <span class="badge">${r.kind}</span>` : nothing}</th>
+      ${d.repos.map((r) => html`<tr data-repo=${r.repo} data-kind=${r.kind} class=${r.kind !== 'same' ? 'chg' : ''}><th>setup of ${r.repo}${r.kind !== 'same' ? html` <span class="badge">${r.kind}</span>` : nothing}</th>
         ${two ? html`<td><pre>${r.accepted ?? '—'}</pre></td><td><pre>${r.pending ?? '—'}</pre></td>` : html`<td><pre>${(r.pending ?? r.accepted) || '(no setup script)'}</pre></td>`}</tr>`)}
       ${d.keys.map((k) => html`<tr data-key=${k.key} class=${k.changed ? 'chg' : ''}><th>${k.key}${k.changed ? html` <span class="badge">changed</span>` : nothing}</th>
         ${two ? html`<td><pre>${k.accepted || '—'}</pre></td><td><pre>${k.pending || '—'}</pre></td>` : html`<td><pre>${(k.pending || k.accepted) || '—'}</pre></td>`}</tr>`)}
@@ -127,7 +127,7 @@ function seedTpl(pv) {
   const ref = sd.ref || '';
   return html`<div class="pteamlink small" id="pteam-seed"><span>Seed sandbox: <b class="mono">none</b></span>
     <select id="pteam-seed-ref" @change=${(e) => t.setSeedRef(pv.id, e.target.value)}><option value="" ?selected=${!ref}>${mine.length ? 'one of yours shared with the team…' : '(you have no sandbox shared with the team)'}</option>
-      ${mine.map((x) => html`<option value=${x.ref} ?selected=${x.ref === ref}>${x.name} · ${x.state}</option>`)}</select>
+      ${mine.map((x) => html`<option value=${x.ref} ?selected=${x.ref === ref}>${x.name} (${x.state})</option>`)}</select>
     <button class="btn ghost btnsm" id="pteam-seed-set" ?disabled=${sd.busy || !ref} @click=${() => t.setSeed(pv.id)}>Set the seed</button>
     <span class="muted">members' sandboxes fork from it; it holds no sign-in</span>
     ${sd.err ? html`<span class="err">${sd.err}</span>` : sd.note ? html`<span class="muted">${sd.note}</span>` : nothing}</div>`;

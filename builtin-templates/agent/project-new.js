@@ -44,6 +44,7 @@ import { repoSlug, canSignin } from './model/projects.js';
 import { EGRESS, projectSandbox, sandboxChoices } from './model/sandboxes.js';
 import { STEPS, wizardSteps, stepAt, nextStep, prevStep, stepProblem, STARTER } from './model/project-wizard.js';
 import { repoPickerTpl, closeRepoPicker, repoPickerCss } from './project-repos.js';
+import { facts } from './facts.js';
 
 // the sandbox part's effective choice (model/sandboxes.js projectSandbox):
 // what the form says, else the first manager, its default image and size,
@@ -154,7 +155,7 @@ function sandboxTpl({ p, sb, mine, team }) {
     </fieldset>
     ${team && sb.mode === 'none' ? nothing : sb.mode === 'pick' ? html`<div class="field"><label for="pn-sbx-ref">Sandbox</label><select id="pn-sbx-ref" @change=${setSb('ref')}>
         <option value="" ?selected=${!sb.ref}>pick one…</option>
-        ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === sb.ref}>${s.name} · ${s.manager || s.provider} · ${s.state}</option>`)}</select>
+        ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === sb.ref}>${s.name} (${s.manager || s.provider}, ${s.state})</option>`)}</select>
         <div class="muted small">${team ? 'Shared with the team, so members\' sandboxes can fork from it; it holds no sign-in. A private sandbox of yours must be shared with the team first.' : 'Its credentials are yours: a project works only in a private sandbox of your own.'}</div></div>`
       : sb.usable.length ? sandboxFieldsTpl(sb, (k, v) => p.setFormPart('sandbox', k, v), 'pn-sbx')
         : html`<div class="note">No sandbox manager is bound — bind one to this agent's sandboxes slot.</div>`}`;
@@ -351,7 +352,7 @@ function upgradeTpl(f) {
       ${f.candidates.length ? html`<div class="field"><label>Repos</label>${f.candidates.map((c) => html`<div class="pupgc" data-path=${c.path}>
           <label class="chk"><input type="checkbox" .checked=${f.picked.has(c.path)} ?disabled=${!c.usable} @change=${() => u.toggle(id, c.path)}>
             <b class="mono">${c.title}</b></label>
-          <div class="muted small">${c.detail}${c.why ? html` — <span class="err">${c.why}</span>` : nothing}</div>
+          <div class="muted small">${facts(c.detail)}${c.why ? html` — <span class="err">${c.why}</span>` : nothing}</div>
           ${c.https && f.picked.has(c.path) ? html`<label class="chk small"><input type="checkbox" .checked=${f.https.has(c.path)} @change=${() => u.toggleHttps(id, c.path)}> switch its remote to https (the project's own credentials serve it)</label>` : nothing}
         </div>`)}</div>` : nothing}
       ${picked.length ? html`<div class="field"><label>Name</label><input id="pupg-name" .value=${f.name} @input=${(e) => u.set(id, 'name', e.target.value)}></div>

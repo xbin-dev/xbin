@@ -68,7 +68,7 @@ function seedTpl(pv) {
   const sd = t.seed(pv.id);
   return html`<section title="Seed sandbox" footer=${sd.err || sd.note || 'Members\' sandboxes fork from it; it holds no sign-in. Only one shared with the team can be forked.'}>
     <row title="none" subtitle="the seed now" icon="box"/>
-    <picker label="Seed" value=${sd.ref || ''} options=${[{ value: '', label: mine.length ? 'one of yours shared with the team…' : '(none shared with the team)' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} · ${x.state}` }))]}
+    <picker label="Seed" value=${sd.ref || ''} options=${[{ value: '', label: mine.length ? 'one of yours shared with the team…' : '(none shared with the team)' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]}
       @change=${(e) => t.setSeedRef(pv.id, e.value)}/>
     <button icon="box" ?busy=${sd.busy} ?disabled=${!sd.ref} @tap=${() => t.setSeed(pv.id)}>Set the seed</button>
   </section>`;
@@ -76,7 +76,7 @@ function seedTpl(pv) {
 
 function rowTpl(pv, w) {
   const t = projectTeam(ctx.app);
-  const sub = [w.member, w.stale ? 'no longer a member' : '', w.state.text, w.branch ? `branch ${w.branch}` : '', ...w.prs.map(prWords), w.ci ? w.ci.text : ''].filter(Boolean).join(' · ');
+  const sub = [w.member, w.stale ? 'no longer a member' : '', w.state.text, w.branch ? `branch ${w.branch}` : '', ...w.prs.map(prWords), w.ci ? w.ci.text : ''].filter(Boolean).join(', ');
   const links = [...w.prs.filter((x) => x.url).map((x) => ({ text: `${x.text} ↗`, url: x.url })), ...(w.ci && w.ci.url ? [{ text: 'CI ↗', url: w.ci.url }] : [])];
   return html`<row title=${`${w.n} ${w.title}`} subtitle=${sub} tone=${w.stale ? 'muted' : TONE[w.state.tone] || nothing} ?nav=${!!w.open} ?disabled=${w.stale}
       @tap=${() => { if (w.open) ctx.app.select(w.open); }}>
@@ -111,7 +111,7 @@ function workTpl(pv) {
       ${former ? nothing : html`<picker label="Its sandbox" style="segmented" value=${w.sandbox.mode === 'pick' ? 'pick' : 'auto'} options=${modes} @change=${(e) => t.setWork(pv.id, 'mode', e.value)}/>`}
       ${w.sandbox.mode !== 'pick' && managers.length ? html`<picker label="Manager" value=${w.sandbox.provider || managers[0].provider} options=${managers.map((m) => ({ value: m.provider, label: m.title || m.provider }))}
         @change=${(e) => t.setWork(pv.id, 'provider', e.value)}/>` : nothing}
-      ${w.sandbox.mode === 'pick' && !former ? html`<picker label="Sandbox" value=${w.sandbox.ref} options=${[{ value: '', label: 'pick one…' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} · ${x.state}` }))]}
+      ${w.sandbox.mode === 'pick' && !former ? html`<picker label="Sandbox" value=${w.sandbox.ref} options=${[{ value: '', label: 'pick one…' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]}
         @change=${(e) => t.setWork(pv.id, 'ref', e.value)}/>` : nothing}
       <button role="primary" ?busy=${w.busy} ?disabled=${loading} @tap=${async () => { const r = await t.submitWork(pv.id); if (r && r.project) openProject(r.project.id); }}>${w.defHash ? 'Accept and start' : 'Continue'}</button>
       <button role="plain" @tap=${() => t.closeWork(pv.id)}>Cancel</button>

@@ -191,11 +191,11 @@ export function foldLine(d) {
   const [c, w, s, t, scm, sb] = cells;
   return [
     { key: 'coordinator', text: `coordinator ${c.word.toLowerCase()}`, tone: c.tone },
-    { key: 'workers', text: `workers ${w.working} working${w.needsYou ? ` · ${w.needsYou} need you` : ''}`, tone: w.needsYou ? 'warn' : '' },
+    { key: 'workers', text: `workers ${w.working} working${w.needsYou ? ` (${w.needsYou} need you)` : ''}`, tone: w.needsYou ? 'warn' : '' },
     { key: 'subagents', text: `subagents ${s.running}` },
     { key: 'tokens', text: `tokens ${t.big}/${t.range === 'week' ? '7 d' : '24 h'}` },
-    { key: 'scm', text: `PRs ${scm.pulls.open || 0}${scm.pulls.failing ? ` · ${scm.pulls.failing} failing` : ''}`, tone: scm.pulls.failing ? 'bad' : '' },
-    { key: 'sandbox', text: sb.none ? 'no sandbox' : `sandbox ${sb.state || 'unknown'}${sb.cpu ? ` · CPU ${sb.cpu}` : ''}` },
+    { key: 'scm', text: `PRs ${scm.pulls.open || 0}${scm.pulls.failing ? ` (${scm.pulls.failing} failing)` : ''}`, tone: scm.pulls.failing ? 'bad' : '' },
+    { key: 'sandbox', text: sb.none ? 'no sandbox' : `sandbox ${sb.state || 'unknown'}${sb.cpu ? ` (CPU ${sb.cpu})` : ''}` },
   ];
 }
 

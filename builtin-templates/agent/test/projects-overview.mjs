@@ -90,8 +90,9 @@ const idleOverview = () => {
   ok('the strip is ~125 px tall (a row)', await page.$eval('.povc[data-cell="coordinator"]', (e) => Math.abs(e.offsetHeight - 124) <= 2));
 
   // the board's cards say their agent
-  ok('a card says its agent, what it does, its subagents', (await text(page, '.ptask[data-n="2"] .ptagent')) === 'agent · working · 2 subagents · 120 k tokens', await text(page, '.ptask[data-n="2"] .ptagent'));
-  ok('…a coding agent\'s', (await text(page, '.ptask[data-n="1"] .ptagent')).startsWith('Claude Code · working · 1 subagent'));
+  const agentFacts = (n) => page.$$eval(`.ptask[data-n="${n}"] .ptagent .fact`, (els) => els.map((e) => e.textContent));
+  ok('a card says its agent, what it does, its subagents, each its own element', JSON.stringify(await agentFacts(2)) === '["agent","working","2 subagents","120 k tokens"]', JSON.stringify(await agentFacts(2)));
+  ok('…a coding agent\'s', JSON.stringify((await agentFacts(1)).slice(0, 3)) === '["Claude Code","working","1 subagent"]', JSON.stringify(await agentFacts(1)));
   ok('…its tooltip instead of a title', (await page.getAttribute('.ptask[data-n="2"]', 'data-tip')).includes('Its agent: agent, working, with 2 subagents running') && !(await page.getAttribute('.ptask[data-n="2"]', 'title')));
 
   // the top bar: the name and repos, Status, the tabs
@@ -166,7 +167,7 @@ const idleOverview = () => {
   await page.click('#pov-fold');
   ok('Status folds the strip to one line', await until(page, () => !document.getElementById('pov-strip') && !!document.getElementById('pov-line')));
   const line = await text(page, '#pov-line');
-  ok('…its words', has(line, 'coordinator working', 'workers 2 working · 3 need you', 'subagents 4', 'tokens 1.84 M/24 h', 'PRs 3 · 1 failing', 'sandbox running · CPU 63%'), line);
+  ok('…its words', has(line, 'coordinator working', 'workers 2 working (3 need you)', 'subagents 4', 'tokens 1.84 M/24 h', 'PRs 3 (1 failing)', 'sandbox running (CPU 63%)'), line);
   ok('…kept in your prefs', await until(page, () => window.__prefs['project-status-folded'] === true));
   ok('…the button says so', (await page.getAttribute('#pov-fold', 'aria-expanded')) === 'false');
   await page.click('#pov-line');

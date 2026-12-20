@@ -32,12 +32,12 @@ export function boardWords(r, me, owner = false) {
   const waiting = r.waiting ? (WAITING[r.waiting] || plain(r.waiting, 200)) : '';
   const state = stateWords({ state: r.state });
   const prs = (r.prs || []).map((p) => prChip({ ...p, url: httpsUrl(p.url) }, r.ci || null));
-  const ci = r.ci ? { text: `CI ${plain(r.ci.state, 20)}${r.ci.current ? ' · ' + plain(r.ci.current, 200) : ''}`, tone: CI_TONE[r.ci.state] || 'idle', url: httpsUrl(r.ci.url) } : null;
+  const ci = r.ci ? { text: `CI ${plain(r.ci.state, 20)}${r.ci.current ? ': ' + plain(r.ci.current, 200) : ''}`, tone: CI_TONE[r.ci.state] || 'idle', url: httpsUrl(r.ci.url) } : null;
   const mine = !!who && r.member === who;
   return {
     key: `${r.member}:${r.n}`, who: String(r.member || ''), num: Number(r.n) || 0, member: plain(r.member, 80), n: `#${r.n}`, title: plain(r.title, 200) || `task ${r.n}`,
     col: COLUMNS.some((c) => c.key === r.col) ? r.col : 'working',
-    state: { text: waiting && !state.text.includes(waiting) ? `${state.text} · ${waiting}` : state.text, tone: state.tone },
+    state: { text: waiting && !state.text.includes(waiting) ? `${state.text} (${waiting})` : state.text, tone: state.tone },
     branch: plain(r.branch, 200), prs, ci, stale: !!r.stale,
     // the member's own run, in their own space: only they open it (and only from it)
     open: mine && !r.stale && Number(r.run) >= PARTITION_BASE && partitionState() === 'user' ? Number(r.run) : 0,

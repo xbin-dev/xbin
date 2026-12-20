@@ -15,6 +15,7 @@ import { ctx } from './web-ext.js';
 import { md } from './chat-md.js';
 import { can } from './model/projects.js';
 import { projectWiki, pageWords, statsWords, wikiLinks, diffCount, ago } from './model/project-wiki.js';
+import { facts } from './facts.js';
 
 const wiki = () => projectWiki(ctx.app);
 
@@ -42,11 +43,11 @@ export function wikiTpl(p, pv) {
           @change=${(e) => w.search(pv.id, e.target.value)}>
         ${write ? html`<button class="btn ghost btnsm" id="pwiki-new" @click=${() => w.edit(pv.id, null)}>New page</button>` : nothing}
         ${repeat(list, (x) => x.slug, (x) => {
-          const pw = s.hits ? { slug: x.slug, title: x.title, meta: `v${x.version}` } : pageWords(x);
+          const pw = s.hits ? { slug: x.slug, title: x.title, meta: [`v${x.version}`] } : pageWords(x);
           return html`<div class="pwrow ${s.slug === x.slug && s.view !== 'edit' ? 'on' : ''}" data-slug=${x.slug} role="button" tabindex="0"
               @click=${() => w.open(pv.id, x.slug)} @keydown=${(e) => { if (e.key === 'Enter') w.open(pv.id, x.slug); }}>
             <div class="pwt">${pw.title}</div>
-            <div class="muted small pwm">${x.slug} · ${pw.meta}</div>
+            <div class="muted small pwm">${facts([x.slug, ...pw.meta])}</div>
             ${s.hits && x.snippet ? html`<div class="small pwsnip">${x.snippet}</div>` : nothing}
           </div>`;
         })}
@@ -55,7 +56,7 @@ export function wikiTpl(p, pv) {
       </div>
       <div class="pwmain" id="pwiki-main">${s.view === 'edit' && s.edit ? editTpl(pv, s, w) : s.view === 'history' ? historyTpl(pv, s, w) : pageTpl(pv, s, w, write)}</div>
     </div>
-    ${s.stats ? html`<div class="muted small pwfoot" id="pwiki-stats" title="size, reads and the tokens dream rounds used — the wiki's own measures">${statsWords(s.stats)}</div>` : nothing}
+    ${s.stats ? html`<div class="muted small pwfoot" id="pwiki-stats" title="size, reads and the tokens dream rounds used — the wiki's own measures">${facts(statsWords(s.stats))}</div>` : nothing}
   </div>`;
 }
 
@@ -68,8 +69,8 @@ function pageTpl(pv, s, w, write) {
       <button class="btn ghost btnsm" id="pwiki-history" @click=${() => w.history(pv.id)}>History</button>
       ${write ? html`<button class="btn ghost btnsm" id="pwiki-edit" @click=${() => w.edit(pv.id)}>Edit</button>
         ${pg.archived ? nothing : html`<button class="btn ghost btnsm" id="pwiki-archive" ?disabled=${s.busy === 'archive'} @click=${archive}>Archive</button>`}` : nothing}</div>
-    <div class="muted small pwmeta">${pg.slug} · version ${pg.version} · by ${pg.updatedBy || '—'} · ${ago(pg.updatedMs)}${pg.archived ? ' · archived' : ''}${pg.at ? ` · checked at ${pg.at}` : ''}${pg.reads ? ` · read ${pg.reads}×` : ''}</div>
-    ${(pg.sources || []).length ? html`<div class="muted small pwsrc">sources: ${pg.sources.join(' · ')}</div>` : nothing}
+    <div class="muted small pwmeta">${facts([pg.slug, `version ${pg.version}`, `by ${pg.updatedBy || '—'}`, ago(pg.updatedMs), pg.archived && 'archived', pg.at && `checked at ${pg.at}`, pg.reads && `read ${pg.reads}×`])}</div>
+    ${(pg.sources || []).length ? html`<div class="muted small pwsrc">sources: ${facts(pg.sources)}</div>` : nothing}
     <div class="md pwbody" @click=${linkClick(pv.id)}>${unsafeHTML(wikiLinks(md(pg.body)))}</div>
   </div>`;
 }
@@ -82,7 +83,7 @@ function historyTpl(pv, s, w) {
       <button class="btn ghost btnsm" @click=${() => w.open(pv.id, s.slug)}>Back to the page</button></div>
     <div class="pwrevs">${repeat(s.revs || [], (r) => r.version, (r) => html`<div class="pwrev ${s.rev && s.rev.version === r.version ? 'on' : ''}" data-v=${r.version}
         role="button" tabindex="0" @click=${() => w.showRev(pv.id, r.version)} @keydown=${(e) => { if (e.key === 'Enter') w.showRev(pv.id, r.version); }}>
-      <b>v${r.version}</b> <span class="muted small">${r.by} · ${ago(r.atMs)}${r.archived ? ' · archived' : ''}</span>
+      <b>v${r.version}</b> <span class="muted small">${facts([r.by, ago(r.atMs), r.archived && 'archived'])}</span>
       ${r.note ? html`<div class="small">${r.note}</div>` : nothing}</div>`)}</div>
     ${s.rev ? html`<div class="pwdiffh small"><b>v${s.rev.version}</b>${s.prev ? ` against v${s.prev.version}` : ' (the first)'}: <span class="pwadd">+${n.add}</span> <span class="pwdel">−${n.del}</span></div>
       <pre class="pwdiff" id="pwiki-diff">${d.map((l) => html`<span class="pwl" data-op=${l.op === ' ' ? 'same' : l.op === '+' ? 'add' : 'del'}>${l.op} ${l.text}

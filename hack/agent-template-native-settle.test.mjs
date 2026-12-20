@@ -107,5 +107,5 @@ test('Needs you: handed to you and blocked on you; a task conversation\'s settli
   const b = await run(seed, [{ wait: 40 }, { snapshot: 'board' }], 'proj=7');
   const row9 = find(b.snapshots.board, { t: 'row', p: { title: '#9 Find the slow query' } });
   assert.deepEqual(all(row9, { t: 'button', in: { t: 'actions' } }).map((x) => x.p.label), ['New task from it'], 'the board\'s row too');
-  assert.match(find(b.snapshots.board, { t: 'row', p: { title: '#7 Tidy the README' } }).p.subtitle, /^yours · /, 'a rest yours unasked: "yours", not "needs you"');
+  assert.match(find(b.snapshots.board, { t: 'row', p: { title: '#7 Tidy the README' } }).p.subtitle, /^yours, /, 'a rest yours unasked: "yours", not "needs you"');
 });

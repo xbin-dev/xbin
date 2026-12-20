@@ -2009,7 +2009,7 @@ in it is a one-shot cue: every watch's outcome rides each event and each
 read.
 
 **In the conversation (web).** The **CI chip** comes right after the
-coding agents chip in the top bar — "CI running 3/5 jobs · 2:14", "CI
+coding agents chip in the top bar — "CI running 3/5 jobs" beside "2:14", "CI
 passed", "CI failed: test (ubuntu)", each after its status glyph, "CI —"
 (nothing reported yet, or nothing
 watched but you may) — and opens the right dock (the coding agents'
@@ -2370,7 +2370,7 @@ and members' sandboxes fork from the seed only when they can see it, so
 the form offers only those (a private one of yours must be shared first).
 
 The app's screens are the same wizard (`native/project-new.js`): a screen
-pushed per step (its subtitle "2 of 6 · Name"), Next in its toolbar
+pushed per step (its subtitle "Name (2 of 6)"), Next in its toolbar
 (disabled, the reason in a notice below), back the stack's own, Edit on
 Review going back to that step's screen; the repos are a search field
 over what you can reach, a tap on a result adding it, the chosen ones with

@@ -19,7 +19,7 @@ export function needSplit(pv) {
   const ready = c.ready || 0;
   const tip = !split ? 'tasks that need you'
     : [c.asks ? `${c.asks} waiting for your answer, approval or sign-in` : '', c.failed ? `${c.failed} failed` : '',
-      c.coord ? 'your coordinator asks you something' : ''].filter(Boolean).join(' · ');
+      c.coord ? 'your coordinator asks you something' : ''].filter(Boolean).join('; ');
   return { asks, ready, total: asks + ready, split, tip };
 }
 // (a task whose PR passed CI — counts.ready, in the PR column — waits for you too)
@@ -32,14 +32,14 @@ const UNDER_WAY = [['working', 'working'], ['queued', 'queued'], ['pr', 'in PR']
 /** pinWords(view): a project as a row atop the conversations — {name, need (all that waits for you),
  * asks and ready (needSplit: the red count, the review one; split false: an older backend's needs-you
  * count, drawn as before), tip (the red one's words), detail (what is
- * under way: "2 working · 1 in PR"), repos, team (a team project)}. */
+ * under way: "2 working, 1 in PR"), repos, team (a team project)}. */
 export function pinWords(pv) {
   const counts = (pv && pv.counts) || {};
   const s = needSplit(pv);
   return {
     name: (pv && pv.name) || `#${pv && pv.id}`,
     need: s.total, asks: s.asks, ready: s.ready, tip: s.tip, split: s.split,
-    detail: UNDER_WAY.filter(([k]) => counts[k]).map(([k, w]) => `${counts[k]} ${w}`).join(' · '),
+    detail: UNDER_WAY.filter(([k]) => counts[k]).map(([k, w]) => `${counts[k]} ${w}`).join(', '),
     repos: ((pv && pv.repos) || []).map((r) => r.repo).join(', '),
     team: !!pv && pv.kind !== 'personal' && !!pv.kind,
   };
