@@ -1380,7 +1380,17 @@ one of them never sees. Two scripts, both run, both must pass:
   and the rest D184 replaces with drawn glyphs; typography like `– « › →`
   is fine) — draw `<bx-icon>` instead; a **middot**, a middle dot between
   two facts in UI text (`·`, `&middot;`, an escape of it) — make them two
-  elements (spans in a row with a gap, chips) or one sentence; and the
+  elements (spans in a row with a gap, chips) or one sentence. The middot
+  check alone also reads the string literals of the Go that writes UI text
+  (`internal/agentpolicy`, `internal/term`, `internal/broker` — a package
+  each, not its subpackages — and the agent template's
+  `builtin-templates/agent/_backend`, where text a model reads is excepted
+  with `theme-ok: model-facing` on its line, or a whole file of it in the
+  allowlist) and of the app's Swift, `native/ios/**/*.swift` (`//`, `///`
+  and nested `/* */` comments stripped; `"…"`, `"""…"""`, raw `#"…"#`
+  strings and what an interpolation holds read; tests — `Tests/`, `*Tests/`
+  — `testdata/` and `fixtures/` skipped): the app draws two facts with its
+  `FactsRow` (XbinRenderer), or says them in one sentence; and the
   **contrast** pairs of the
   token table, recomputed from `theme.css` in both themes (4.5:1 text, 3:1
   UI parts), and the not-opted-in document's old status values, so a token

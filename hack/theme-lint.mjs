@@ -15,8 +15,13 @@
 // builtin-templates/, examples/, hack/demo/tiles/ (.js .mjs .html .css) and
 // the string literals of internal/server/*.go. Skipped: test/, testdata/,
 // _backend/, node_modules/, deps/, data/, *_test.go, *.test.mjs. Comments
-// are stripped first (CSS, JS, HTML, Go), so a colour or emoji in a comment
-// is not a finding.
+// are stripped first (CSS, JS, HTML, Go, Swift), so a colour or emoji in a
+// comment is not a finding. The middot check alone also reads the string
+// literals of the Go that writes UI text (internal/agentpolicy, internal/term,
+// internal/broker, the agent template's builtin-templates/agent/_backend —
+// its text a model reads is excepted: theme-ok on the line, or the allowlist
+// for a file of it) and of the app's Swift, native/ios/**/*.swift (not its
+// tests: Tests/, *Tests/, testdata/, fixtures/).
 //
 // The checks:
 //   colour   a hex colour, rgb()/rgba()/hsl()/hsla()/hwb()/lab()/lch()/
@@ -63,7 +68,9 @@
 //            source; a data table mapping them says so with theme-ok.
 //   middot   a middle dot (·, &middot;, \u00B7 …) in UI text: the owner's
 //            rule (2026-12) — two facts are two elements (spans in a row
-//            with a gap, chips), or one sentence; never a dot between them.
+//            with a gap, chips; the app's FactsRow), or one sentence; never
+//            a dot between them. The only check over the Go that writes UI
+//            text and the app's Swift (Scope above).
 //   contrast the pairs of plans' §1.4 recomputed from theme.css's Night and
 //            Day values against WCAG thresholds (4.5 text, 3 UI parts), and
 //            the not-opted-in document's status colours (its old values).
@@ -78,7 +85,14 @@ import { pathToFileURL } from 'node:url';
 import { readTheme, dayTokens as themeDay, compatTokens } from './theme-fallbacks.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-export const TREES = ['web', 'workspace-template', 'builtin-tiles', 'builtin-templates', 'examples', 'hack/demo/tiles', 'internal/server'];
+export const TREES = ['web', 'workspace-template', 'builtin-tiles', 'builtin-templates', 'examples', 'hack/demo/tiles', 'internal/server',
+  'internal/agentpolicy', 'internal/term', 'internal/broker', 'builtin-templates/agent/_backend', 'native/ios'];
+// Go packages whose string literals are read (a package each: no recursion); all checks for internal/server's pages,
+// the middot check alone for the rest (UI text written by Go: a summary, a terminal's note, a card's line)
+const GO_DIRS = /(^|\/)(internal\/(server|agentpolicy|term|broker)|builtin-templates\/agent\/_backend)\/[^/]+\.go$/;
+const MIDDOT_ONLY = /(^|\/)(internal\/(agentpolicy|term|broker)|builtin-templates\/agent\/_backend)\/[^/]+\.go$|\.swift$/;
+// the app's tests and fixtures: a directory named Tests, UITests or *Tests (XbinCoreTests, …), testdata, fixtures
+const SWIFT_SKIP = /(^|\/)([A-Za-z]*Tests|testdata|fixtures)(\/|$)/;
 const SKIP_DIRS = new Set(['vendor', 'node_modules', 'deps', 'data', 'test', 'testdata', '_backend', '.git']);
 export const CHECKS = ['colour', 'radius', 'font', 'small', 'tracking', 'emoji', 'middot', 'contrast'];
 
@@ -216,11 +230,68 @@ export function stripGo(src) {
   return out.join('');
 }
 
+// stripSwift keeps only string literals' text — "…", """…""" and raw
+// #"…"# strings, an interpolation \( … ) with the strings inside it kept
+// too — and blanks code and comments (//, ///, /* */, which nest).
+export function stripSwift(src) {
+  const out = blank(src).split('');
+  const n = src.length;
+  const keep = (from, to) => { for (let k = from; k < to; k++) out[k] = src[k]; };
+  // a string from its opening quote run at i: returns the index after its closing delimiter
+  const str = (i) => {
+    let h = 0;
+    while (src[i + h] === '#') h++;
+    const multi = src.startsWith('"""', i + h);
+    const q = multi ? '"""' : '"';
+    const close = q + '#'.repeat(h);
+    let k = i + h + q.length;
+    while (k < n) {
+      if (!multi && src[k] === '\n') return k;
+      if (src.startsWith(close, k)) { keep(i, k + close.length); return k + close.length; }
+      if (src[k] === '\\' && src.startsWith('#'.repeat(h), k + 1)) {
+        const after = k + 1 + h;
+        if (src[after] === '(') { // an interpolation: to its matching ), strings inside it read as strings
+          let depth = 1, j = after + 1;
+          while (j < n && depth > 0) {
+            if (src[j] === '"' || (src[j] === '#' && /^#+"/.test(src.slice(j, j + 8)))) { j = str(j); continue; }
+            if (src[j] === '(') depth++;
+            else if (src[j] === ')') depth--;
+            j++;
+          }
+          keep(k, j);
+          k = j;
+          continue;
+        }
+        k = after + 1;
+        continue;
+      }
+      k++;
+    }
+    keep(i, n);
+    return n;
+  };
+  let i = 0;
+  while (i < n) {
+    const c = src[i];
+    if (c === '/' && src[i + 1] === '/') { const e = src.indexOf('\n', i); i = e < 0 ? n : e; continue; }
+    if (c === '/' && src[i + 1] === '*') {
+      let depth = 1, k = i + 2;
+      while (k < n && depth > 0) { if (src.startsWith('/*', k)) { depth++; k += 2; } else if (src.startsWith('*/', k)) { depth--; k += 2; } else k++; }
+      i = k;
+      continue;
+    }
+    if (c === '"' || (c === '#' && /^#+"/.test(src.slice(i, i + 8)))) { i = str(i); continue; }
+    i++;
+  }
+  return out.join('');
+}
+
 export function strip(file, src) {
   switch (extname(file)) {
     case '.css': return stripCSS(src);
     case '.html': return stripHTML(src);
     case '.go': return stripGo(src);
+    case '.swift': return stripSwift(src);
     default: return stripJS(src);
   }
 }
@@ -737,30 +808,33 @@ const THEME_OK = /theme-ok:\s*\S/;
 
 // ---- files ----------------------------------------------------------------
 
-function* walk(dir, isGo) {
+function* walk(dir, isGo, swift) {
   let names;
   try { names = readdirSync(dir); } catch { return; }
   for (const name of names) {
-    if (SKIP_DIRS.has(name) || name.startsWith('.')) continue;
+    if (name.startsWith('.') || (swift ? SWIFT_SKIP.test(name) || name === 'node_modules' : SKIP_DIRS.has(name))) continue;
     const p = join(dir, name);
     const st = statSync(p);
-    if (st.isDirectory()) { if (!isGo) yield* walk(p, isGo); continue; }
+    if (st.isDirectory()) { if (!isGo) yield* walk(p, isGo, swift); continue; }
     if (wanted(p)) yield p;
   }
 }
 const wanted = (p) => {
   if (p.endsWith('.test.mjs') || p.endsWith('_test.go')) return false;
-  if (extname(p) === '.go') return /(^|\/)internal\/server\/[^/]+\.go$/.test(p);
-  return ['.js', '.mjs', '.html', '.css'].includes(extname(p));
+  if (extname(p) === '.go') return GO_DIRS.test(p);
+  if (extname(p) === '.swift') return /(^|\/)native\/ios\//.test(p) && !SWIFT_SKIP.test(p.replace(/^.*?native\/ios\//, ''));
+  return ['.js', '.mjs', '.html', '.css'].includes(extname(p)) && !/(^|\/)native\/ios\//.test(p);
 };
 
 export function* lintFiles(root, paths = []) {
   const inputs = paths.length ? paths.map((p) => resolve(p)) : TREES.map((t) => join(root, t));
+  const seen = new Set();
   for (const p of inputs) {
     let st;
     try { st = statSync(p); } catch { continue; }
-    if (st.isDirectory()) yield* walk(p, relative(root, p) === join('internal', 'server'));
-    else if (wanted(p)) yield p;
+    const rel = relative(root, p);
+    const files = st.isDirectory() ? walk(p, GO_DIRS.test(`${rel}/x.go`), rel === 'native/ios' || rel.startsWith('native/ios/')) : wanted(p) ? [p] : [];
+    for (const f of files) if (!seen.has(f)) { seen.add(f); yield f; }
   }
 }
 
@@ -780,15 +854,16 @@ export function lint({ root = ROOT, paths = [], checks = CHECKS, css, allow = []
     // theme-ok on the line itself; on the line before only when that line
     // is the comment alone (else it is that line's reason, not this one's)
     const ok = (i) => THEME_OK.test(raw[i]) || (i > 0 && THEME_OK.test(raw[i - 1]) && !lines[i - 1].trim());
+    const only = MIDDOT_ONLY.test(file); // UI text in Go and the app's Swift: the middot check alone
     lines.forEach((line, i) => {
       if (!line.trim()) return;
       if (ok(i)) return;
       for (const check of checks) {
-        if (!LINE_CHECKS[check] || allowed(file, check)) continue;
+        if (!LINE_CHECKS[check] || allowed(file, check) || (only && check !== 'middot')) continue;
         for (const literal of LINE_CHECKS[check](line, tokens)) findings.push({ file, line: i + 1, check, literal });
       }
     });
-    if (checks.includes('tracking') && !allowed(file, 'tracking')) {
+    if (checks.includes('tracking') && !allowed(file, 'tracking') && !only) {
       for (const f of trackingFindings(lines.join('\n'))) if (!ok(f.line - 1)) findings.push({ file, check: 'tracking', ...f });
     }
   }

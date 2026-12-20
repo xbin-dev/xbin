@@ -19,7 +19,22 @@ builtin-templates/agent/web-features.js  emoji,middot  the web view's half of th
 builtin-templates/agent/native-features.js  emoji,middot  the native view's half of the feature catalogue: data for the parity test, never drawn
 
 # The middle-dot sweep (2026-12-20; the owner: no '·' in UI — two facts are
-# two elements, or one sentence): every area here is swept, and no area is
-# excepted. What still stands is marked on its line: `theme-ok: mirrored in
-# the app, swept with it` (a word table the iOS app mirrors: both sides
-# change together), or a value another program parses.
+# two elements, or one sentence): every area is swept — the web, the
+# scaffold and tiles, the agent template, the app's Swift (native/ios) and the
+# Go that writes UI text. What still stands says why: a value another program
+# parses, marked on its line; text a model reads in the agent template's
+# backend (`theme-ok: model-facing` on its line, or its file below); a data
+# table below.
+builtin-templates/agent/_backend/browser_check.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/files_paths.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/files_store.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/harness_spawn.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/projects_coord_scm.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/projects_coord_tools.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/recall.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/sandbox_move.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/sandbox_tools.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/threads_tools.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/web.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+builtin-templates/agent/_backend/ws_tools_look.go  middot  model-facing text: prompts, tool descriptions and results (a model reads it; no person sees it as UI)
+native/ios/Packages/XbinCore/Sources/XbinCore/Client/MarkdownLexer.swift  middot  the HTML entity table (data): &middot; decodes to its character, as the web's xb/rt-markdown.js does; never drawn as a separator

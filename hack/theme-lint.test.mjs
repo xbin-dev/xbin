@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { lint, readAllow, contrastFindings, stripJS, stripHTML, stripGo, CHECKS } from './theme-lint.mjs';
+import { lint, readAllow, contrastFindings, stripJS, stripHTML, stripGo, stripSwift, CHECKS } from './theme-lint.mjs';
 
 const css = readFileSync(new URL('../web/theme.css', import.meta.url), 'utf8');
 
@@ -351,15 +351,54 @@ test('comments never count: CSS, JS, HTML, Go', () => {
   }), []);
 });
 
-test('Go: only internal/server, only its string literals', () => {
+test('Go: internal/server\'s string literals for every check; the Go that writes UI text for the middot alone', () => {
   assert.deepEqual(run({
     'internal/server/page.go': 'package server\n\nconst page = `<style>body{color:#0d1117;border-radius:6px;font:15px/1.5 system-ui}</style>`\n',
     'internal/server/page_test.go': 'package server\n\nconst want = `color:#fff`\n',
-    'internal/broker/x.go': 'package broker\n\nconst page = `color:#fff`\n',
-  }), [
+    'internal/broker/x.go': 'package broker\n\nconst page = `color:#fff`\n// a comment · passes\nvar d = "ephemeral · 2 push subscriptions"\n',
+    'internal/broker/x_test.go': 'package broker\n\nconst want = "a · b"\n',
+    'internal/agentpolicy/c.go': 'package agentpolicy\n\nfunc s() string { return "14 tiles" + " · " + "3 orgs" }\n',
+    'internal/term/p.go': 'package term\n\nconst note = `partition: yours · shared`\n',
+    'internal/term/sub/q.go': 'package sub\n\nconst n = "a · b"\n', // a package each: no recursion
+    'internal/other/r.go': 'package other\n\nconst n = "a · b"\n', // not a package that writes UI text
+    'builtin-templates/agent/_backend/n.go': 'package main\n\nvar title = "Done · 3 files"\nvar tool = "a · b" // theme-ok: model-facing\n',
+  }, { checks: ['colour', 'radius', 'font', 'middot'] }).map((l) => l.replace(/ \(two facts.*$/, '')), [
     'internal/server/page.go:3: colour: #0d1117',
     'internal/server/page.go:3: radius: 6px',
     'internal/server/page.go:3: font: system-ui',
+    'internal/agentpolicy/c.go:3: middot: \u00B7',
+    'internal/term/p.go:3: middot: \u00B7',
+    'internal/broker/x.go:5: middot: \u00B7',
+    'builtin-templates/agent/_backend/n.go:3: middot: \u00B7',
+  ]);
+});
+
+test('Swift: the app\'s string literals, the middot alone; comments, tests and fixtures pass', () => {
+  const app = [
+    'import SwiftUI',
+    '/// "ana · 3 min ago" in a doc comment',
+    'let a = Text(verbatim: "\\(who) · \\(when)") // and · here',
+    '/* a block · /* nested · */ still · */ let b = 1',
+    'let c = Color(hex: "#ff0000"); let d = "\\(x ? " · VM" : "") attached"',
+    'let r = #"raw · \\(no)"#',
+    'let m = """',
+    '  multi · line',
+    '  """',
+    'let e = "a · b" // theme-ok: a value another program reads',
+  ].join('\n');
+  assert.deepEqual(run({
+    'native/ios/App/Shell/A.swift': app,
+    'native/ios/Packages/XbinCore/Sources/XbinCore/B.swift': 'let x = "Tunnel · relay"\n',
+    'native/ios/Packages/XbinCore/Tests/XbinCoreTests/BTests.swift': '#expect(x == "a · b")\n',
+    'native/ios/UITests/CTests.swift': 'XCTAssert(e.containing("a · b").exists)\n',
+    'native/ios/scripts/testdata/t/D.swift': 'let x = "a · b"\n',
+    'native/tools/app-check/E.swift': 'let x = "a · b"\n',
+  }).map((l) => l.replace(/ \(two facts.*$/, '')), [
+    'native/ios/App/Shell/A.swift:3: middot: \u00B7',
+    'native/ios/App/Shell/A.swift:5: middot: \u00B7',
+    'native/ios/App/Shell/A.swift:6: middot: \u00B7',
+    'native/ios/App/Shell/A.swift:8: middot: \u00B7',
+    'native/ios/Packages/XbinCore/Sources/XbinCore/B.swift:1: middot: \u00B7',
   ]);
 });
 
@@ -413,4 +452,8 @@ test('the strippers keep lines and columns', () => {
   assert.match(s, /\$\{'s'\}/);
   assert.equal(stripHTML('<p>a</p><!--\nb\n--><p>c</p>').split('\n').length, 3);
   assert.equal(stripGo('x := 1 // c\ny := "s"\n'), '           \n      s \n');
+  const sw = 'let a = "s \\(f("t")) u" // c\n/* x /* y */ z */ let b = #"r"#\n';
+  const t = stripSwift(sw);
+  assert.equal(t.length, sw.length);
+  assert.equal(t, '        "s \\(f("t")) u"     \n                          #"r"#\n');
 });
