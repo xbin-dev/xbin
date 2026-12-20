@@ -27,6 +27,9 @@ import XCTest
 /// - test08: a `confirm` on a pushed screen (the conversation's Delete)
 ///   asks over that screen.
 /// - test09: a sheet's dismissal over a pushed conversation keeps it.
+/// - test12: on an iPad a left-edge swipe on the detail column's pushed
+///   screen (a subagent over its parent) goes back to the parent — not the
+///   split's own swipe revealing the list, not the panel closing (#74).
 /// - test06Gallery: the screens above in light and dark,
 ///   `agent-<light|dark>-NN-<screen>.png`.
 ///
@@ -435,6 +438,38 @@ final class XbinAgentNativeTests: XCTestCase {
         e.shot("agent-16-after-sheet")
         XCTAssertTrue(answer.exists && answer.isHittable, "the conversation is still in front")
         XCTAssertFalse(e.agentRow("E2E sheet").isHittable, "…not the list")
+    }
+
+    /// #74: a split column's nav is the renderer's, no UINavigationController — its pushed screen had no edge
+    /// swipe back: the split's own swipe revealed the list with the subagent still open. The list hidden, the
+    /// column reaches the screen's left edge.
+    @MainActor
+    func test12EdgeSwipePopsAColumnScreen() async throws {
+        let e = try E2E(self)
+        try await e.server.prepareAgent()
+        let parent = try await e.server.ask("delegate", title: "E2E delegate")
+        try await e.server.waitForAnswer(parent, "The helper counted.")
+        e.launch()
+        e.ensureWorkspace()
+        try XCTSkipUnless(e.isPad, "a split's column (a phone's stack pops with the system's own swipe)")
+        e.goHome()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(parent)")!)
+        let counted = e.containing("The helper counted.")
+        e.expect(counted, 60, "the parent conversation")
+        let row = e.agentRow("E2E delegate")
+        XCTAssertTrue(e.until(10) { row.isHittable }, "the list beside it")
+        e.toggleSidebar(hides: row)
+        let open = e.app.buttons["Open"]
+        e.expect(open, 20, "the subagent's card opens it")
+        open.tap()
+        let child = e.containing("one, two, three")
+        e.expect(child, 30, "the subagent, pushed over its parent")
+        XCTAssertFalse(counted.exists && counted.isHittable, "…covering it")
+        e.edgeSwipe(fromLeft: true, fraction: 0.4)
+        XCTAssertTrue(e.until(10) { counted.exists && counted.isHittable }, "the swipe goes back to the parent (the panel stays)")
+        XCTAssertFalse(child.exists && child.isHittable, "…the subagent popped")
+        XCTAssertFalse(row.isHittable, "…without revealing the list")
+        e.shot("agent-17-edge-swipe-back")
     }
 
     /// The screens of the tests above, light and dark.
