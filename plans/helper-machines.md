@@ -1,7 +1,8 @@
 # Helper machines: seats on other machines for a project's tasks
 
-> Status: **proposal** (2026-12-20). Nothing here is built. It answers the
-> owner's question of that day and ends with the decisions it needs.
+> Status: **live** — a proposal (2026-12-20): nothing here is built. It
+> answers the owner's question of that day and ends with the decisions it
+> needs.
 
 ## Why
 
