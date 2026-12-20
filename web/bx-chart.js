@@ -26,7 +26,7 @@
 import {
   UNITS, formatValue, nearestTenUnit, rescale,
   areaPath, bandPath, barPath, bucketAt, bucketWords, crossesDay, domainOf, geometry,
-  dm, hm, latestOf, linePath, spanWords, stackValues, timeTicks, yTicks,
+  dm, hm, latestOf, linePath, placeTip, spanWords, stackValues, timeTicks, yTicks,
 } from './bx-chart-model.js';
 
 export { UNITS, formatValue, nearestTenUnit, rescale };
@@ -182,6 +182,7 @@ export class BxChart extends Base {
     this._tip.setAttribute('aria-hidden', 'true');
     this._sig = '';
     this._valEls = [];
+    this._aside = []; // the labels the tooltip covers, out of its way while it is there
     const p = this._plot;
     p.addEventListener('pointermove', (e) => this._point(e));
     p.addEventListener('pointerdown', (e) => this._point(e));
@@ -440,6 +441,8 @@ export class BxChart extends Base {
 
   _tipAt(i) {
     const tip = this._tip;
+    for (const e of this._aside) e.style.visibility = '';
+    this._aside = [];
     if (i < 0 || this.compact || !this._geo) { tip.hidden = true; return; }
     const t = this._t0 + i * this._step;
     const span = this._n * this._step;
@@ -470,17 +473,20 @@ export class BxChart extends Base {
     }
     tip.replaceChildren(...rows);
     tip.hidden = false;
-    // beside the line, on the side with room; inside the chart's box
-    const box = this._wrap;
-    const bw = box.clientWidth, bh = box.clientHeight;
-    const tw = tip.offsetWidth, th = tip.offsetHeight;
-    const x = this._geo.x(i);
-    let left = x + 12;
-    if (left + tw > bw) left = x - 12 - tw;
-    left = Math.max(0, Math.min(bw - tw, left));
-    const top = Math.max(0, Math.min(bh - th, this._plot.offsetTop + 4));
-    tip.style.left = `${Math.round(left)}px`;
-    tip.style.top = `${Math.round(top)}px`;
+    // beside the line, inside the chart's box, clear of the chart's labels
+    // (placeTip): the y values, the ceiling's words, the times
+    const box = this._wrap.getBoundingClientRect();
+    const els = [...this._ylEls, this._clEl, ...this._xax.children].filter((e) => e.textContent);
+    const labels = els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left - box.left, right: r.right - box.left, top: r.top - box.top, bottom: r.bottom - box.top, below: e.parentNode === this._plot };
+    });
+    const at = placeTip({ x: this._plot.offsetLeft + this._geo.x(i), w: tip.offsetWidth, h: tip.offsetHeight,
+      bw: box.width, bh: box.height, top: this._plot.offsetTop + 4 }, labels);
+    tip.style.left = `${Math.round(at.left)}px`;
+    tip.style.top = `${Math.round(at.top)}px`;
+    this._aside = at.hide.map((k) => els[k]);
+    for (const e of this._aside) e.style.visibility = 'hidden';
   }
 
   // the readout for a screen reader, at most every LIVE_MS

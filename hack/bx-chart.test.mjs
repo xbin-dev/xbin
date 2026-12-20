@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   UNITS, formatValue, nearestTenUnit, rescale, niceTop, yTicks, domainOf, stackValues, bucketAt,
-  bucketWords, timeTicks, crossesDay, spanWords, geometry, runsOf, linePath, areaPath, barPath, bandPath, latestOf,
+  bucketWords, timeTicks, crossesDay, spanWords, geometry, runsOf, linePath, areaPath, barPath, bandPath, latestOf, placeTip,
 } from '../web/bx-chart-model.js';
 import * as chart from '../web/bx-chart.js';
 
@@ -180,14 +180,53 @@ test('barPath: a bar a bucket with air between, a pixel at least, none for null 
   assert.equal(d, 'M0.5 1h9V49h-9ZM30.5 48h9V49h-9Z');
   // stacked: the second series' bars start a pixel above where the first ends
   assert.equal(barPath([5], [10], geometry(10, 50, 1, 10)), 'M0.5 1h9V24h-9Z');
-  // slots too narrow for air: the bars meet on whole pixels
-  assert.equal(barPath([0, 0, 0, 0], [10, 10, 10, 10], geometry(10, 50, 4, 10)),
-    'M0 1h3V49h-3ZM3 1h2V49h-2ZM5 1h3V49h-3ZM8 1h2V49h-2Z');
-  // under a pixel a slot: still a pixel each
-  assert.equal(barPath([0, 0], [10, 10], geometry(1, 50, 2, 10)), 'M0 1h1V49h-1ZM1 1h1V49h-1Z');
-  // a narrow slot has no air, and a bar is never wider than 24 px
-  assert.equal(barPath([0], [10], geometry(3, 50, 1, 10)), 'M0 1h3V49h-3Z');
+  // never wider than 24 px
   assert.equal(barPath([0], [10], geometry(100, 50, 1, 10)), 'M38 1h24V49h-24Z');
+  // 4 px a slot is the narrowest with air
+  assert.equal(barPath([0], [10], geometry(4, 50, 1, 10)), 'M0.5 1h3V49h-3Z');
+});
+
+test('barPath: under 4 px a slot, a run is one stepped area, the same shape the bars have', () => {
+  // a step a bucket, no seams: one subpath for the run
+  assert.equal(barPath([0, 0, 0, 0], [10, 10, 10, 10], geometry(10, 50, 4, 10)),
+    'M0 1H2.5V1H5V1H7.5V1H10V49H7.5V49H5V49H2.5V49H0Z');
+  assert.equal(barPath([0], [10], geometry(3, 50, 1, 10)), 'M0 1H3V49H0Z');
+  // under a pixel a slot
+  assert.equal(barPath([0, 0], [10, 10], geometry(1, 50, 2, 10)), 'M0 1H0.5V1H1V49H0.5V49H0Z');
+  // a gap ends the run; a stacked zero has no height; a value on a stack starts a pixel above it
+  const g = geometry(8, 50, 4, 10);
+  assert.equal(barPath([0, 0, 2, 0], [3, null, 2, 5], g), 'M0 34.6H2V49H0ZM4 38.4H6V25H8V49H6V38.4H4Z');
+  // a small value is a pixel high, as a bar's is
+  assert.equal(barPath([0, 0], [0.01, 0], g), 'M0 48H2V49H4V49H2V49H0Z');
+  // the same tops as the bars at any width: the shape doesn't change with the width
+  const lo = [0, 0, 0, 0, 0, 0], hi = [3, 7, 1, 0, 9, 4];
+  const tops = (d) => [...d.matchAll(/(?:M[\d.]+ |V)([\d.]+)/g)].map((m) => Number(m[1])).filter((y) => y < 49);
+  const wide = barPath(lo, hi, geometry(600, 50, 6, 10)), narrow = barPath(lo, hi, geometry(18, 50, 6, 10));
+  assert.equal(wide.match(/M/g).length, 5);
+  assert.equal(narrow.match(/M/g).length, 1);
+  assert.deepEqual(tops(narrow), tops(wide));
+});
+
+test('placeTip: beside the line, inside the box, clear of every label', () => {
+  const box = { w: 150, h: 80, bw: 600, bh: 170, top: 24 };
+  assert.deepEqual(placeTip({ ...box, x: 100 }, []), { left: 112, top: 24, hide: [] });
+  assert.deepEqual(placeTip({ ...box, x: 550 }, []), { left: 388, top: 24, hide: [] }, 'left of the line at the right edge');
+  // the ceiling's words at the top right: the tooltip turns to the other side…
+  const ceil = { left: 480, right: 600, top: 24, bottom: 40, below: true };
+  assert.deepEqual(placeTip({ ...box, x: 300 }, [ceil]), { left: 312, top: 24, hide: [] });
+  assert.deepEqual(placeTip({ ...box, x: 400 }, [ceil]), { left: 238, top: 24, hide: [] });
+  // …or goes under them when neither side is clear
+  const wide = { left: 300, right: 600, top: 24, bottom: 40, below: true };
+  assert.deepEqual(placeTip({ ...box, x: 560 }, [wide]), { left: 398, top: 42, hide: [] });
+  // a y value at the left: the tooltip right of a line near it is clear of it
+  const yl = { left: 0, right: 60, top: 25, bottom: 41, below: true };
+  assert.deepEqual(placeTip({ ...box, x: 20 }, [yl]), { left: 32, top: 43, hide: [] });
+  // nowhere clear: the first place, and what it covers steps aside
+  const xl = { left: 100, right: 150, top: 100, bottom: 116 };
+  const all = { left: 0, right: 600, top: 0, bottom: 120, below: false };
+  assert.deepEqual(placeTip({ ...box, bh: 120, x: 100 }, [xl, all, yl]), { left: 112, top: 24, hide: [0, 1] });
+  // a box too small for it: kept inside as far as it goes
+  assert.deepEqual(placeTip({ ...box, x: 100, bw: 120, bh: 60 }, []), { left: 0, top: 0, hide: [] });
 });
 
 test('bandPath: shaded where above 0, slot edge to slot edge', () => {

@@ -7854,10 +7854,16 @@ here: cut from the old end, never reword.
     else it is said, not drawn: a 2 GB limit over 50 MB of use would
     flatten the data. The time axis: local round times that fit with room,
     HH:MM up to two days (a midnight says its day), the day and month
-    beyond, a week's ticks on Mondays. Bars get a pixel of air when the
-    slot has room and meet on whole pixels when it hasn't (no seams); a
-    stacked segment starts a pixel above the one under it; a non-zero bar
-    is at least a pixel high. Nothing moves when the cursor comes and goes:
+    beyond, a week's ticks on Mondays. Bars get a pixel of air from 4 px a
+    bucket; narrower, bars side by side alias into stripes (an hour's 360
+    buckets on a phone), so each run of a series is one stepped area — the
+    same shape the bars have at 1,600 px; a stacked segment starts a pixel
+    above the one under it; a non-zero bar is at least a pixel high. The
+    tooltip keeps clear of the chart's own labels (the other side of the
+    line, else under the label), and where no place is clear the labels it
+    covers step aside while it is there: nothing is half covered. The y
+    values and the ceiling's words have a backing of the panel's colour,
+    so they read over a filled mark. Nothing moves when the cursor comes and goes:
     each heading value is as wide as the widest it will say, the tooltip
     floats.
   - **Theme.** Tokens only, with Night's fallbacks: the tones are the

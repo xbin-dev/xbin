@@ -14,7 +14,7 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync, mkdirSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { playwright } from '../native/tools/shots.mjs';
-import { bucketAt, formatValue } from '../web/bx-chart-model.js';
+import { bucketAt, formatValue, niceTop } from '../web/bx-chart-model.js';
 
 const WEB = new URL('../web/', import.meta.url).pathname;
 const SHOTS = process.env.BX_CHART_SHOTS || '';
@@ -37,6 +37,9 @@ const B_T0 = T0 + 4, B_STEP = 30, B_N = 120;
 const B_OK = Array.from({ length: B_N }, (_, i) => 20 + ((i * 7) % 13));
 const B_ERR = Array.from({ length: B_N }, (_, i) => (i % 9 === 0 ? 3 : 0));
 const C_V = Array.from({ length: N }, (_, i) => (i % 40) / 40);
+// E: an hour of requests in 10 s buckets, the Runtime view's chart: 360 bars
+const E_OK = Array.from({ length: N }, (_, i) => Math.round(6 + 4 * Math.sin(i / 9) + 3 * Math.sin(i / 2.3)));
+const E_ERR = Array.from({ length: N }, (_, i) => (i % 23 === 0 ? 2 : 0));
 
 const PAGE = `<!doctype html>
 <html lang="en" data-bx-theme="auto">
@@ -49,10 +52,11 @@ const PAGE = `<!doctype html>
   <x-host id="hb" class="host"></x-host>
   <bx-chart id="c" group="other" heading="Elsewhere"></bx-chart>
   <bx-chart id="d" group="g1" compact style="--bx-chart-height: 18px; width: 120px"></bx-chart>
+  <bx-chart id="e" group="g1" heading="Requests, 360 buckets" style="margin-top: 12px"></bx-chart>
 </div>
 <script type="module">
 import '/vendor/bx-chart.js';
-const D = ${JSON.stringify({ T0, N, A_AVG, A_MAX, B_T0, B_STEP, B_OK, B_ERR, C_V })};
+const D = ${JSON.stringify({ T0, N, A_AVG, A_MAX, B_T0, B_STEP, B_OK, B_ERR, C_V, E_OK, E_ERR })};
 customElements.define('x-host', class extends HTMLElement {
   constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<bx-chart group="g1"></bx-chart>'; }
   get chart() { return this.shadowRoot.querySelector('bx-chart'); }
@@ -69,7 +73,11 @@ Object.assign(b, { heading: 'Requests', t0: D.B_T0, step: D.B_STEP,
 Object.assign(c, { t0: D.T0, step: 10, series: [{ id: 'x', label: 'x', unit: 'percent', kind: 'line', values: D.C_V.map((v) => v * 100) }] });
 const d = document.getElementById('d');
 Object.assign(d, { t0: D.T0, step: 10, series: [{ id: 'cpu', unit: 'cores', kind: 'line', values: D.C_V }] });
-window.charts = { a, b, c, d };
+const e = document.getElementById('e');
+Object.assign(e, { t0: D.T0, step: 10,
+  series: [{ id: 'ok', label: 'ok', unit: 'count', kind: 'bars', stack: 'r', tone: 0, values: D.E_OK },
+           { id: 'err', label: 'errors', unit: 'count', kind: 'bars', stack: 'r', tone: 5, values: D.E_ERR }] });
+window.charts = { a, b, c, d, e };
 window.cursorEvents = [];
 document.addEventListener('bx-chart-cursor', (e) => window.cursorEvents.push({ ...e.detail, from: e.composedPath()[0].heading }));
 window.ready = true;
@@ -133,8 +141,21 @@ const state = (page, id) => page.evaluate((id) => {
     head: r.querySelector('.head').getBoundingClientRect().height,
     x: [...r.querySelectorAll('.xl')].map((e) => { const b = e.getBoundingClientRect(); return { text: e.textContent, left: b.left, right: b.right }; }),
     label: r.querySelector('.plot').getAttribute('aria-label'),
+    // the chart's labels a tooltip could cover: shown or stepped aside
+    labels: [...r.querySelectorAll('.yl, .cl, .xl')].filter((e) => e.textContent).map((e) => {
+      const b = e.getBoundingClientRect();
+      return { text: e.textContent, shown: getComputedStyle(e).visibility !== 'hidden', left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+    }),
+    tipBox: tip.hidden ? null : { left: tb.left, right: tb.right, top: tb.top, bottom: tb.bottom },
   };
 }, id);
+
+// no label is half covered: each one the tooltip touches has stepped aside
+const clearOf = (st) => {
+  if (!st.tipBox) return [];
+  const t = st.tipBox;
+  return st.labels.filter((l) => l.shown && l.left < t.right && t.left < l.right && l.top < t.bottom && t.top < l.bottom).map((l) => l.text);
+};
 
 // the x of bucket i's middle in a chart of n buckets, in the page
 const xOf = (st, i, n) => st.plot.left + ((i + 0.5) / n) * st.plot.width;
@@ -285,10 +306,33 @@ for (const width of [320, 1600]) {
       await page.waitForFunction(() => window.charts.a.cursor !== null);
       const h = await state(page, 'a');
       assert.ok(h.tip && h.tip.inside, `the tooltip inside the chart at ${width} px`);
+      assert.deepEqual(clearOf(h), [], 'no label under the tooltip');
+      assert.ok(h.labels.some((l) => l.text.startsWith('limit') && l.shown), 'the ceiling\'s words stay in sight');
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `bx-chart-${width}-${scheme}-cursor.png`), fullPage: true });
+      // every bucket of the chart, the tooltip clear of every label
+      for (let k = 0; k < N; k += 7) {
+        await page.mouse.move(xOf(a, k, N), a.plot.top + 30);
+        await page.waitForFunction((t) => window.charts.a.cursor === t, T0 + k * 10);
+        const st = await state(page, 'a');
+        assert.ok(st.tip.inside, `inside at bucket ${k}`);
+        assert.deepEqual(clearOf(st), [], `nothing half covered at bucket ${k}`);
+      }
       await page.mouse.move(xOf(a, 1, N), a.plot.top + 30);
       await page.waitForFunction(() => window.charts.a.cursor === window.charts.a.t0 + 10);
       assert.ok((await state(page, 'a')).tip.inside, 'and at the left edge');
+      assert.deepEqual(clearOf(await state(page, 'a')), []);
+      // 360 bars: separate ones where a bucket has 4 px, one stepped area a series where it hasn't — the same shape
+      const bars = await page.evaluate(() => [...window.charts.e.shadowRoot.querySelectorAll('.s .bars')].map((p) => p.getAttribute('d')));
+      const e = await state(page, 'e');
+      const subs = bars.map((d) => (d.match(/M/g) || []).length);
+      if (e.plot.width / N < 4) assert.deepEqual(subs, [1, 1], `one stepped area a series at ${e.plot.width} px`);
+      else assert.deepEqual(subs, [E_OK.filter((v) => v > 0).length, E_ERR.filter((v) => v > 0).length], 'a bar a bucket');
+      // the tallest bar's top is where the scale puts it, at either width
+      const H = e.plot.height - 5;
+      const scale = niceTop(Math.max(...E_OK.map((v, k) => v + E_ERR[k])), 'count');
+      const topOf = (d) => Math.min(...[...d.matchAll(/(?:M[\d.]+ |V)([\d.]+)/g)].map((m) => Number(m[1])));
+      assert.equal(topOf(bars[0]), Math.round((H - 1 - (Math.max(...E_OK) / scale) * (H - 2)) * 10) / 10);
+      if (SHOTS) await page.locator('#e').screenshot({ path: join(SHOTS, `bx-chart-${width}-${scheme}-bars360.png`) });
       assert.deepEqual(problems, []);
       await ctx.close();
     });

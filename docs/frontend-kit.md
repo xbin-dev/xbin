@@ -113,7 +113,9 @@ one (each value as wide as the widest it will say: nothing moves). Series
 are told apart by their label beside a key in their tone, never by colour
 alone. The y axis has two or three gridlines with their values, the time
 axis labels that fit its width: HH:MM up to two days (a midnight is its
-day), the day and month beyond.
+day), the day and month beyond. Bars have a pixel of air between them from
+4 px a bucket; narrower, each run of a series is drawn as one stepped area,
+the shape the bars have on a wider screen.
 
 **The cursor.** A pointer over the plot, a touch dragged along it (a
 vertical swipe still scrolls), or ← → with the chart focused (Home and End
@@ -124,7 +126,7 @@ line at its own bucket that holds that time (charts with other `t0` or
 `step` line up by time; a chart whose range doesn't reach it draws none
 and says "—") and says its own values there; the one under the pointer or
 the keyboard also shows a tooltip — the time, then each value, its bands,
-its marks — inside its box. Leaving it clears the cursor on all.
+its marks — inside its box and clear of the chart's labels. Leaving it clears the cursor on all.
 `bx-chart-cursor` (bubbles, composed; `detail: {group, t}`, `t` the start
 of the bucket, `null` when cleared) is for a page that follows it.
 

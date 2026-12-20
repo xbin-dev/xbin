@@ -325,28 +325,35 @@ export function areaPath(lo, hi, g) {
 }
 
 /**
- * barPath(lo, hi, g) — a bar a bucket from lo to hi, as wide as its slot
- * (at most 24 px) less a pixel of air where the slot has room; where it
- * hasn't, the bars meet on whole pixels (no seams between them). A bar on
- * another one starts a pixel above it; a value above its base is at least a
- * pixel high, so 1 request never reads as none.
+ * barPath(lo, hi, g) — bars from lo to hi. A slot of 4 px or more: a bar a
+ * bucket, as wide as its slot (at most 24 px) less a pixel of air. A
+ * narrower slot has no room for air, and bars side by side would only alias
+ * into stripes: the run is one stepped area instead (a step a bucket), the
+ * same shape as the bars it stands for. Either way a mark on another one
+ * starts a pixel above it, and a value above its base is at least a pixel
+ * high, so 1 request never reads as none.
  */
 export function barPath(lo, hi, g) {
   let d = '';
-  const air = g.slot >= 4;
+  const bot = (i) => g.y(lo[i]) - (lo[i] > 0 ? 1 : 0);
+  const top = (i) => (hi[i] > lo[i] ? Math.min(g.y(hi[i]), bot(i) - 1) : bot(i));
+  if (g.slot < 4) {
+    const x = (i) => f1(i * g.slot);
+    for (const [a, b] of runsOf(hi)) {
+      d += `M${x(a)} ${f1(top(a))}H${x(a + 1)}`;
+      for (let i = a + 1; i <= b; i++) d += `V${f1(top(i))}H${x(i + 1)}`;
+      d += `V${f1(bot(b))}H${x(b)}`;
+      for (let i = b - 1; i >= a; i--) d += `V${f1(bot(i))}H${x(i)}`;
+      d += 'Z';
+    }
+    return d;
+  }
   const w = Math.min(24, g.slot - 1);
   for (let i = 0; i < hi.length; i++) {
     const v = hi[i];
     if (v === null || v === undefined || !(v > lo[i])) continue;
-    let x0, x1;
-    if (air) { x0 = g.x(i) - w / 2; x1 = x0 + w; } else {
-      x0 = Math.round(i * g.slot);
-      x1 = Math.max(x0 + 1, Math.round((i + 1) * g.slot));
-    }
-    const yb = g.y(lo[i]) - (lo[i] > 0 ? 1 : 0);
-    let yt = g.y(v);
-    if (yb - yt < 1) yt = yb - 1;
-    d += `M${f1(x0)} ${f1(yt)}h${f1(x1 - x0)}V${f1(yb)}h${f1(x0 - x1)}Z`;
+    const x0 = g.x(i) - w / 2;
+    d += `M${f1(x0)} ${f1(top(i))}h${f1(w)}V${f1(bot(i))}h${f1(-w)}Z`;
   }
   return d;
 }
@@ -359,6 +366,37 @@ export function bandPath(values, g, height) {
     d += `M${f1(a * g.slot)} 0H${f1((b + 1) * g.slot)}V${f1(height)}H${f1(a * g.slot)}Z`;
   }
   return d;
+}
+
+// ---- the tooltip ------------------------------------------------------------
+
+const hits = (r, o) => r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom;
+
+/**
+ * placeTip({x, w, h, bw, bh, top}, labels) → {left, top, hide}: where the
+ * tooltip (w × h) goes beside the cursor at x, inside the box (bw × bh),
+ * never over a label of the chart (labels: {left, top, right, bottom,
+ * below?}, the box's coordinates). Tried in order: right of the line, then
+ * left of it, at `top`, then under each label that is `below` (a y value,
+ * the ceiling's words), lowest last. Where no place is clear, the first
+ * one, and `hide` names the labels it covers (indexes): they step aside
+ * while it is there, so none is ever half covered.
+ */
+export function placeTip({ x, w, h, bw, bh, top }, labels) {
+  const sides = [];
+  if (x + 12 + w <= bw) sides.push(x + 12);
+  if (x - 12 - w >= 0) sides.push(x - 12 - w);
+  if (!sides.length) sides.push(Math.max(0, Math.min(bw - w, x + 12)));
+  const t0 = Math.max(0, Math.min(bh - h, top));
+  const tops = [t0, ...labels.filter((o) => o.below).map((o) => o.bottom + 2).filter((t) => t > t0 && t + h <= bh).sort((p, q) => p - q)];
+  for (const t of tops) {
+    for (const left of sides) {
+      const r = { left, right: left + w, top: t, bottom: t + h };
+      if (!labels.some((o) => hits(r, o))) return { left, top: t, hide: [] };
+    }
+  }
+  const r = { left: sides[0], right: sides[0] + w, top: t0, bottom: t0 + h };
+  return { left: sides[0], top: t0, hide: labels.map((o, i) => (hits(r, o) ? i : -1)).filter((i) => i >= 0) };
 }
 
 /** latestOf(values) → the index of the last value there is, -1 for none. */
