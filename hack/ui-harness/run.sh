@@ -215,9 +215,14 @@ stop_pid() {
 # the [x] keeps pkill from matching this script's own command line. Also
 # stop a harness instance from another HARNESS_DIR still holding the port.
 stop() {
-  local pids
-  pids=$(stop_pid "$HARNESS_DIR/fakeopenai.pid" "-addr $FAKEOPENAI_ADDR"; stop_pid "$HARNESS_DIR/xbind.pid" "--workspace $WS ")
-  pkill -f "bin/[f]akeopenai -addr $FAKEOPENAI_ADDR( |$)" 2>/dev/null || true
+  local pids fake
+  # the address the instance's fakeopenai was started on (start records it):
+  # a --stop run without the same FAKEOPENAI_ADDR in its environment still
+  # stops it
+  fake=$(cat "$HARNESS_DIR/fakeopenai.addr" 2>/dev/null || echo "$FAKEOPENAI_ADDR")
+  pids=$(stop_pid "$HARNESS_DIR/fakeopenai.pid" "-addr $fake"; stop_pid "$HARNESS_DIR/xbind.pid" "--workspace $WS ")
+  rm -f "$HARNESS_DIR/fakeopenai.addr"
+  pkill -f "bin/[f]akeopenai -addr $fake( |$)" 2>/dev/null || true
   pkill -f "bin/[x]bind --dev --workspace $WS " 2>/dev/null || true
   pkill -f "bin/[x]bind --dev .*--listen 127.0.0.1:$PORT " 2>/dev/null || true
   # xbind unmounts encrypted resources (gocryptfs) on its way out; give it
@@ -294,7 +299,7 @@ start() {
   [[ -n "${HARNESS_MODEL_DUMP:-}" ]] && fake_args+=(-dump "$HARNESS_DIR/model-requests")
   # (each pid in a file: stop() signals exactly these)
   (cd "$REPO" && { nohup bin/fakeopenai -addr "$FAKEOPENAI_ADDR" "${fake_args[@]}" > "$HARNESS_DIR/fakeopenai.log" 2>&1 < /dev/null &
-    echo $! > "$HARNESS_DIR/fakeopenai.pid"; })
+    echo $! > "$HARNESS_DIR/fakeopenai.pid"; echo "$FAKEOPENAI_ADDR" > "$HARNESS_DIR/fakeopenai.addr"; })
   # the LLM connector's deployment file (XBIN_LLM_CONFIG, D226): empty —
   # it sets and locks nothing — until the llm pass writes a host's settings
   # into it (xbind reads it again when it changes) and empties it again
