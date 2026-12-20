@@ -12,7 +12,7 @@ import XbinCore
 
     @Test func messages() throws {
         let m1 = ChatMessage(id: "m1", props: try props("chat-transcript", "r.0.1:m1"))
-        #expect(m1.role == .user && m1.sender == "Ana" && m1.time == "18:02" && m1.markdown == nil)
+        #expect(m1.role == .user && m1.sender == "Ana" && m1.time == "18:02" && m1.markdown == nil && m1.note == nil)
         #expect(m1.files == [ChatFile(name: "latency.png", mime: "image/png", src: "api/apps/agent/files/f-31")] && m1.files[0].isImage)
         let m2 = ChatMessage(id: "m2", props: try props("chat-transcript", "r.0.1:m2.1"))
         #expect(m2.role == .assistant && m2.markdown?.count == 1 && !m2.streaming)
@@ -125,6 +125,8 @@ import XbinCore
         let step = ChatStep(props: try props("chat-transcript", "r.0.1:st3"))
         #expect(step.glyph == "✗" && step.tone == .danger)
         #expect(ChatStep(props: Props([:])).glyph == "•")
+        // the app's own facts (a turn divider) are no tile's prop: a step from a tree has none
+        #expect(step.facts.isEmpty && ChatStep(text: "", facts: ["turn 2", "done"]).facts == ["turn 2", "done"])
     }
 
     @Test func composer() throws {

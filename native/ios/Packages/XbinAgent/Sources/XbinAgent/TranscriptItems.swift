@@ -282,8 +282,11 @@ public struct TurnDivider: Sendable, Hashable, Identifiable {
     public var stopReason: StopReason
     public var usage: Usage?
     public var error: String?
-    /// "turn 2 · done" (the web's divider).
-    public var label: String { "turn \(turn.map(String.init) ?? "") · \(stopReason.label)" }
+    /// The divider's facts, an element each (the web's divider, a row of
+    /// facts): "turn 2", "done".
+    public var facts: [String] { ["turn \(turn.map(String.init) ?? "")", stopReason.label] }
+    /// The same as one phrase, where only plain text fits: "turn 2, done".
+    public var label: String { facts.joined(separator: ", ") }
 }
 
 /// Events were dropped here (the log's ring outran this client).

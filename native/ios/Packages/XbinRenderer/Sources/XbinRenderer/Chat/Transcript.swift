@@ -363,7 +363,7 @@ public struct MessageView<Actions: View>: View {
     private var assistantMeta: some View {
         HStack(spacing: 8) {
             if let thinking { ThinkingToggle(thinking: thinking, isOpen: thinkingOpen) }
-            if message.sender != nil || message.time != nil {
+            if message.sender != nil || message.time != nil || message.note != nil {
                 HStack(spacing: 6) {
                     if let s = message.sender {
                         let short = ChatFormat.shortAgentName(s)
@@ -373,6 +373,7 @@ public struct MessageView<Actions: View>: View {
                             .accessibilityLabel(s)
                     }
                     if let t = message.time { Text(verbatim: t).lineLimit(1).layoutPriority(1) }
+                    if let n = message.note { Text(verbatim: n).lineLimit(1) }
                 }
                 .font(.caption)
                 .foregroundStyle(Quiet.secondary(message.muted))
@@ -384,10 +385,11 @@ public struct MessageView<Actions: View>: View {
 
     @ViewBuilder
     private var meta: some View {
-        if message.sender != nil || message.time != nil {
+        if message.sender != nil || message.time != nil || message.note != nil {
             HStack(spacing: 6) {
                 if let s = message.sender { Text(verbatim: s).fontWeight(.semibold) }
                 if let t = message.time { Text(verbatim: t) }
+                if let n = message.note { Text(verbatim: n) }
             }
             .font(.caption)
             .foregroundStyle(Quiet.secondary(message.muted))
@@ -541,15 +543,24 @@ public struct StepView: View {
     public init(step: ChatStep) { self.step = step }
 
     public var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        // (facts: top-aligned, the row and the text both footnote, one line each where they fit)
+        HStack(alignment: step.facts.isEmpty ? .firstTextBaseline : .top, spacing: 8) {
             Text(verbatim: step.glyph)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(step.tone.map(XbinColor.toneText) ?? XbinColor.muted)
                 .frame(minWidth: 14)
-            Text(verbatim: step.text)
-                .font(.footnote)
-                .foregroundStyle(Quiet.secondary(muted))
-                .fixedSize(horizontal: false, vertical: true)
+            if !step.facts.isEmpty {
+                FactsRow(step.facts)
+                    .font(.footnote)
+                    .foregroundStyle(Quiet.secondary(muted))
+                    .fixedSize()
+            }
+            if step.facts.isEmpty || !step.text.isEmpty {
+                Text(verbatim: step.text)
+                    .font(.footnote)
+                    .foregroundStyle(Quiet.secondary(muted))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }

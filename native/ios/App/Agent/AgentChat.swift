@@ -32,14 +32,13 @@ enum AgentChat {
         if case .user = m.role { user = true } else { user = false }
         // A prompt's files show as chips (their bytes are never logged).
         let files = m.files.map { ChatFile(name: $0.name, mime: $0.mime) }
-        // a message the running turn took mid-turn (D197) says so beside its time
-        let time = [m.ts > 0 ? ChatFormat.time(.int(m.ts)) : nil, m.steered ? "taken in mid-turn" : nil].compactMap { $0 }
         // who sent a prompt when the person didn't, as its sender: their workspace agent, in its words or xbin's
         // preset ones (D334); xbin about a sub-agent, or the session that started this sub-agent (D345)
         let from = user ? m.fromWords : nil
+        // a message the running turn took mid-turn (D197) says so beside its time, an element of its own
         return ChatMessage(id: m.id, role: user ? .user : .assistant, sender: user ? from : agentName, text: m.text,
                            markdown: user ? nil : blocks(m.text), streaming: m.isStreaming(status: status, ended: ended),
-                           time: time.isEmpty ? nil : time.joined(separator: " · "), files: files)
+                           time: m.ts > 0 ? ChatFormat.time(.int(m.ts)) : nil, files: files, note: m.steered ? "taken in mid-turn" : nil)
     }
 
     static func thinking(_ t: Thought, status: SessionStatus, ended: Bool) -> ChatThinking {
@@ -135,6 +134,7 @@ enum AgentChat {
 
     static func divider(_ d: TurnDivider) -> ChatStep {
         let tone: XbinTone? = d.error != nil ? .danger : .muted
-        return ChatStep(glyph: d.error != nil ? "⚠︎" : "—", text: d.error.map { "\(d.label): \($0)" } ?? d.label, tone: tone)
+        // the turn and how it stopped, an element each; its error after them (the web's divider)
+        return ChatStep(glyph: d.error != nil ? "⚠︎" : "—", text: d.error.map { "— \($0)" } ?? "", tone: tone, facts: d.facts)
     }
 }

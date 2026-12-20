@@ -65,7 +65,7 @@ let allFixtures = ["basic", "permissions", "plan", "ask", "subagent", "shell", "
         guard case .message(let m) = turns[2].items[1] else { Issue.record("no message"); return }
         #expect(m.text == String(repeating: "x", count: 50)) // the burst, coalesced by the daemon
         #expect(!m.open)
-        #expect(turns[2].end?.label == "turn 3 · done")
+        #expect(turns[2].end?.facts == ["turn 3", "done"] && turns[2].end?.label == "turn 3, done")
     }
 
     @Test func streamingMidTurn() throws {
@@ -189,7 +189,7 @@ let allFixtures = ["basic", "permissions", "plan", "ask", "subagent", "shell", "
         #expect(t.state.detail.contains("Please run /login"))
         #expect(t.state.lastStopReason == .error && t.state.lastTurnError != nil)
         guard case .turnEnd(let d)? = t.items.last else { Issue.record("no divider"); return }
-        #expect(d.stopReason == .error && d.error != nil && d.label == "turn 1 · failed")
+        #expect(d.stopReason == .error && d.error != nil && d.facts == ["turn 1", "failed"] && d.label == "turn 1, failed")
 
         var s = AgentTranscript()
         s.apply(events: [ev(1, "status", j(#"{"status":"idle","login":{"needed":true,"provider":"Claude Code","command":"claude /login"}}"#)),

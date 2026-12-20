@@ -187,7 +187,7 @@ struct AgentLauncher: View {
                         } label: {
                             VStack(alignment: .leading) {
                                 Text(verbatim: h.name.isEmpty ? h.preview : h.name).lineLimit(2)
-                                Text(verbatim: "\(h.provider) · \(h.turns) turns").font(.caption).foregroundStyle(.secondary)
+                                FactsRow([h.provider, "\(h.turns) turn\(h.turns == 1 ? "" : "s")"]).font(.caption).foregroundStyle(.secondary)
                                 // a resume xbind would refuse (D271): its words, and nothing to tap — the coding agent's own
                                 // copy of the conversation isn't in the home a session gets now
                                 if !h.resumeGone.isEmpty {

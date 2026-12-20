@@ -97,11 +97,15 @@ public struct ConnectionModel: Sendable, Equatable {
                   isPrivate: p.bool("private"), label: p.nonEmpty("label"), disabled: p.bool("disabled"))
     }
 
-    /// The model's segment: "big", "local-llama · private".
-    public var modelText: String? {
-        guard let model else { return isPrivate ? "private" : nil }
-        return isPrivate ? "\(model) · private" : model
+    /// The model's segment as its facts, an element each: ["big"],
+    /// ["local-llama", "private"] (render-agent.js's model and its private
+    /// mark); [] when there is neither.
+    public var modelFacts: [String] {
+        (model.map { [$0] } ?? []) + (isPrivate ? [Self.privateWord] : [])
     }
+
+    /// The word that marks the model private.
+    public static let privateWord = "private"
 
     /// One element for VoiceOver: the tile's own sentence, else the
     /// segments in order ("Scope: 14 tiles · 3 orgs connected. 6 not
@@ -259,7 +263,7 @@ public enum XbinTrustedNode: Sendable, Hashable {
         case .request(_, let kind, _), .dockedRequest(_, let kind, _, _), .requestDockedBelow(_, let kind):
             return kind == "changeset" ? "Admin changes" : "Approval request"
         case .session(_, let tile, _):
-            return tile.isEmpty ? "Tile agent" : "Tile agent · \(tile)"
+            return tile.isEmpty ? "Tile agent" : "Tile agent in \(tile)"
         }
     }
 

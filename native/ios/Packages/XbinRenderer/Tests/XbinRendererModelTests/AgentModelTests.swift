@@ -83,17 +83,17 @@ import XbinCore
 
     @Test func connections() throws {
         let c = ConnectionModel(props: try props("workspace-agent", "r.0.0"))
-        #expect(c.connected == "14 tiles · 3 orgs" && c.not == "6 not connected" && c.model == "big" && !c.isPrivate && !c.disabled)
-        #expect(c.modelText == "big")
+        #expect(c.connected == "14 tiles in 3 orgs" && c.not == "6 not connected" && c.model == "big" && !c.isPrivate && !c.disabled)
+        #expect(c.modelFacts == ["big"])
         // the tile's own sentence is what VoiceOver reads
         #expect(c.accessibilityLabel == "Scope: 14 tiles in 3 orgs connected, 6 not connected. Model big.")
         let e = ConnectionModel(props: try props("workspace-agent-empty", "r.0"))
-        #expect(e.not == nil && e.isPrivate && e.disabled && e.modelText == "local-llama · private")
+        #expect(e.not == nil && e.isPrivate && e.disabled && e.modelFacts == ["local-llama", "private"], "the model and its private mark, an element each")
         // without one, the segments in order
-        let plain = ConnectionModel(connected: "14 tiles · 3 orgs", not: "6 not connected", model: "big", isPrivate: true)
-        #expect(plain.accessibilityLabel == "Scope: 14 tiles · 3 orgs connected. 6 not connected. Model big, private.")
+        let plain = ConnectionModel(connected: "14 tiles in 3 orgs", not: "6 not connected", model: "big", isPrivate: true)
+        #expect(plain.accessibilityLabel == "Scope: 14 tiles in 3 orgs connected. 6 not connected. Model big, private.")
         #expect(ConnectionModel(props: Props([:])).accessibilityLabel == "Scope")
-        #expect(ConnectionModel(props: Props([:])).modelText == nil && ConnectionModel(isPrivate: true).modelText == "private")
+        #expect(ConnectionModel(props: Props([:])).modelFacts.isEmpty && ConnectionModel(isPrivate: true).modelFacts == ["private"])
     }
 
     // MARK: request, session — drawn by the app
@@ -123,7 +123,7 @@ import XbinCore
         // the placeholder where no app draws them: a name, never a state
         #expect(XbinTrustedNode.request(id: "a", kind: "call").placeholderTitle == "Approval request")
         #expect(XbinTrustedNode.request(id: "a", kind: "changeset").placeholderTitle == "Admin changes")
-        #expect(XbinTrustedNode.session(id: "a", tile: "apps/orders").placeholderTitle == "Tile agent · apps/orders")
+        #expect(XbinTrustedNode.session(id: "a", tile: "apps/orders").placeholderTitle == "Tile agent in apps/orders")
         #expect(XbinTrustedNode.session(id: "a", tile: "").placeholderTitle == "Tile agent")
         #expect(XbinTrustedNode.placeholderTitle(type: "session") == "Tile agent" && XbinTrustedNode.placeholderTitle(type: "request") == "Approval request")
         #expect(XbinTrustedNode.session(id: "ts_1", tile: "t").id == "ts_1")

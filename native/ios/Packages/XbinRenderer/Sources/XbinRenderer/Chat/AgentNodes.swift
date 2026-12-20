@@ -176,8 +176,8 @@ public struct ConnectionView: View {
             } else {
                 scope(stacked: stacked, withModel: model == nil)
             }
-            if let model, let text = connection.modelText {
-                Button(action: model) { modelSegment(text, chevrons: true).contentShape(Rectangle()) }
+            if let model, !connection.modelFacts.isEmpty {
+                Button(action: model) { modelSegment(chevrons: true).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
             }
         }
@@ -190,7 +190,7 @@ public struct ConnectionView: View {
         let segments = Group {
             if let c = connection.connected { segment("powerplug", c, strong: true, tone: nil) }
             if let n = connection.not { segment("lock", n, strong: false, tone: .warn) }
-            if withModel, let m = connection.modelText { modelSegment(m, chevrons: false) }
+            if withModel, !connection.modelFacts.isEmpty { modelSegment(chevrons: false) }
         }
         if stacked {
             VStack(alignment: .leading, spacing: 4) { segments }
@@ -217,12 +217,14 @@ public struct ConnectionView: View {
         }
     }
 
-    private func modelSegment(_ text: String, chevrons: Bool) -> some View {
+    /// The model and its private mark, an element each (render-agent.js:
+    /// the mark in the ok colour, never a dot before it).
+    private func modelSegment(chevrons: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(verbatim: text)
+            FactsRow(texts: connection.modelFacts.enumerated().map { i, f in
+                Text(verbatim: f).foregroundStyle(connection.isPrivate && i == connection.modelFacts.count - 1 ? XbinColor.ok : XbinColor.text)
+            }, spoken: connection.modelFacts)
                 .font(XbinFont.mono(.footnote))
-                .foregroundStyle(XbinColor.text)
-                .lineLimit(1)
             if chevrons {
                 Image(systemName: XbinIcons.UI.chevronDown).font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.muted)
             }

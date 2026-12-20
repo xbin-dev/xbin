@@ -45,6 +45,9 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public var streaming: Bool
     /// Display time ("18:02", or a formatted epoch).
     public var time: String?
+    /// A few words after the time, an element of their own: the app's
+    /// Agent tab says "taken in mid-turn" (D197). Not a tile's prop.
+    public var note: String?
     public var files: [ChatFile]
     public var queued: Bool
     /// Rev 2 (D324): drawn quieter — a turn the agent now works from a
@@ -53,7 +56,8 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public var muted: Bool
 
     public init(id: String, role: ChatRole, sender: String? = nil, text: String, markdown: [MarkdownBlock]? = nil,
-                streaming: Bool = false, time: String? = nil, files: [ChatFile] = [], queued: Bool = false, muted: Bool = false) {
+                streaming: Bool = false, time: String? = nil, files: [ChatFile] = [], queued: Bool = false, muted: Bool = false,
+                note: String? = nil) {
         self.id = id
         self.role = role
         self.sender = sender
@@ -61,6 +65,7 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
         self.markdown = markdown
         self.streaming = streaming
         self.time = time
+        self.note = note
         self.files = files
         self.queued = queued
         self.muted = muted
@@ -411,11 +416,16 @@ public struct ChatStep: Sendable, Equatable {
     public var glyph: String
     public var text: String
     public var tone: XbinTone?
+    /// Facts drawn before the text, an element each (the app's turn
+    /// divider: "turn 2", "done"); the text, if any, follows them. Not a
+    /// tile's prop.
+    public var facts: [String]
 
-    public init(glyph: String = "•", text: String, tone: XbinTone? = nil) {
+    public init(glyph: String = "•", text: String, tone: XbinTone? = nil, facts: [String] = []) {
         self.glyph = glyph
         self.text = text
         self.tone = tone
+        self.facts = facts
     }
 
     public init(props p: Props) { self.init(glyph: p.nonEmpty("glyph") ?? "•", text: p.string("text") ?? "", tone: p.tone()) }
