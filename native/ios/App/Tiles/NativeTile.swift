@@ -691,6 +691,10 @@ struct NativeTileScreen: View {
         return NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route)
     }
 
+    /// On a regular width a live tree's split columns draw their own titles and bars: the tile's name in the
+    /// panel's bar would overlap them.
+    private var ownsBar: Bool { sizeClass == .regular && runtime?.lifecycle.phase == .live }
+
     /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
     private var hostMenu: XbinHostMenu {
         let place = tileMenu
@@ -727,8 +731,8 @@ struct NativeTileScreen: View {
                     // onto it rather than nesting a stack (D189).
                     XbinTreeView(store: rt.store, send: { rt.call($0) }, services: rt.services,
                                  options: XbinRenderOptions(hostNavigation: true))
-                        // on a phone the tile's first screen takes this screen's ⋯ into a ⋯ of its own
-                        .environment(\.xbinHostMenu, sizeClass == .compact ? hostMenu : nil)
+                        // the tile's first screen takes this screen's ⋯ into a ⋯ of its own, at any width
+                        .environment(\.xbinHostMenu, hostMenu)
                         .modifier(AttachPickers(picker: rt.hatches.attach.picker))
                         .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
                 } else if let why = rt.lifecycle.unreachable {
@@ -743,12 +747,14 @@ struct NativeTileScreen: View {
             }
         }
         .navigationTitle(Text(verbatim: runtime?.title ?? tile.title))
-        .tileBarTitle(workspace, tile.path, runtime?.title ?? tile.title)
+        .modifier(TileBarTitleIf(shown: !ownsBar, workspace: workspace, path: tile.path, title: runtime?.title ?? tile.title))
         .toolbar {
-            // The tile's ⋯ — unless, on a phone, the tile's first screen has a ⋯ of its own and took these items into
-            // it: two side by side, beside the way back, the switcher, the screen's own button and the workspace
+            // The tile's ⋯ — unless the tile's first screen has a ⋯ of its own and took these items into it: two
+            // side by side, beside the way back, the switcher, the screen's own button and the workspace
             // agent's, left the bar no room and it dropped the screen's title (the agent template's list, 2026-12-01).
-            if !(sizeClass == .compact && runtime?.lifecycle.phase == .live && tileMenu.merged) {
+            // The same at any width: on a regular one (an open Duo, an iPad) the rendered split's columns draw
+            // bars of their own, with the tile's title and its ⋯ over them a second set.
+            if !(runtime?.lifecycle.phase == .live && tileMenu.merged) {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         ForEach(hostMenu.items) { item in
@@ -807,6 +813,24 @@ struct NativeTileScreen: View {
         }
         .sheet(isPresented: Binding(get: { runtime?.shareItems != nil }, set: { if !$0 { runtime?.shareItems = nil } })) {
             ShareSheet(items: runtime?.shareItems ?? [])
+        }
+    }
+}
+
+
+/// The tile's name in the panel's bar (``tileBarTitle``), unless a rendered tree's own bars carry the titles.
+private struct TileBarTitleIf: ViewModifier {
+    let shown: Bool
+    let workspace: WorkspaceModel
+    let path: String
+    let title: String
+
+    func body(content: Content) -> some View {
+        if shown {
+            content.tileBarTitle(workspace, path, title)
+        } else {
+            // the title stays the name Back says on what is pushed over this screen
+            content.toolbar(removing: .title)
         }
     }
 }

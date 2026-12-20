@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-19
 
+- ios: inside the agent template's native view on a regular width (an open
+  Duo, an iPad) the top bar is one set: the tile's name and ⋯ no longer sit
+  over the rendered screens' own titles and buttons (the tile's ⋯ joins the
+  first screen's ⋯, as on a phone). The left-edge swipe on a split column's
+  pushed screen (a project) goes back instead of revealing the list.
 - shell: a new terminal's status bar always says which home it has (D255);
   on a busy machine it could stay without its "home" chip until another
   session opened or closed (after v0.3.101).

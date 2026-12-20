@@ -316,6 +316,9 @@ private struct ColumnNav: View {
             NodeView(node: top)
                 .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: depth > 1, drawersHosted: false))
                 .id(top.key)
+                .innerEdgeBack(armed: under != nil) {
+                    context?.emit(n, "pop", ["depth": .int(Int64(depth - 1))])
+                }
                 .toolbar {
                     if let under {
                         ToolbarItem(placement: .topBarLeading) {
