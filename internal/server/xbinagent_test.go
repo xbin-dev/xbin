@@ -261,8 +261,18 @@ func TestXbinAgentProvidersRoute(t *testing.T) {
 	if code, body := post(`{"cwd":"apps/x","kind":"agent","provider":"xbin","llm":"own"}`); code != 409 || !strings.Contains(body, "no sign-in of its own") {
 		t.Fatalf("xbin Agent on an own sign-in: %d %s", code, body)
 	}
-	s.Term.XbinProgram = nil
-	if code, body := post(`{"cwd":"apps/x","kind":"agent"}`); code != 200 || !strings.Contains(body, `"provider":"claude"`) {
+	// xbin Agent unavailable: on a manager of its own. The session just started reads its manager's program from
+	// its start's goroutine (waitProgram), so that manager's is never swapped under it (a data race the race
+	// detector found: the field is set once before serving, in xbind)
+	h2, s2 := termServer(t)
+	s2.AgentPrefs = s.AgentPrefs
+	s2.Term.BxPath, s2.Term.LLM = "/bin/true", s.Term.LLM
+	if err := os.MkdirAll(filepath.Join(s2.Term.Root, "apps", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	h2.ServeHTTP(w, withCookie("POST", "/api/xbin/term/sessions", `{"cwd":"apps/x","kind":"agent"}`, s2.Auth.NewSession("alice", "")))
+	if code, body := w.Code, w.Body.String(); code != 200 || !strings.Contains(body, `"provider":"claude"`) {
 		t.Fatalf("a start that names none, xbin Agent unavailable: %d %s", code, body)
 	}
 }
