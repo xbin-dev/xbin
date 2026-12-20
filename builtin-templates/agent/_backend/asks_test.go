@@ -114,7 +114,7 @@ func TestSubagentAsksAreItsTaskAndItsParentsMessages(t *testing.T) {
 	f.on(lastUser("[message from your parent"), say("REVISED")).once()
 	f.on(lastUser("go"), callTools(tc("s", "subagent_spawn", `{"task":"draft it","wait":false}`))).once()
 	var child atomic.Int64
-	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) {
+	f.on(lastIs("tool", "background"), func(r LLMRequest) (LLMReply, error) { // last: the child is held (child) until the message is sent
 		child.Store(children(db, r.Run)[0].ID)
 		return callTools(tc("m", "subagent_message", fmt.Sprintf(`{"id":%d,"text":"make it shorter"}`, child.Load())))(r)
 	}).once()
