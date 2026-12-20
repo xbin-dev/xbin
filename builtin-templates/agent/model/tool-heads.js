@@ -69,9 +69,10 @@ function reading(name, a) {
     case 'xbin_call': return `${String(a.method || 'GET').toUpperCase()} ${a.path || ''}`;
     case 'web_search': return `Search the web: ${one(a.query, 70)}`;
     case 'web_fetch': return `Fetch ${one(a.url, 80)}`;
-    case 'file_write': return `Write ${a.path || 'a file'}`;
-    case 'file_read': return `Read ${a.path || 'a file'}`;
-    case 'file_edit': return `Edit ${a.path || 'a file'}`;
+    // (a workspace agent's session files name a file by name, D379)
+    case 'file_write': return `Write ${a.path || a.name || 'a file'}`;
+    case 'file_read': return `Read ${a.path || a.name || 'a file'}`;
+    case 'file_edit': return `Edit ${a.path || a.name || 'a file'}`;
     case 'file_list': return 'List session files';
     case 'file_view': return `Look at ${a.path || 'an image'}`;
     case 'render_html': return `Render ${a.path || 'a page'}`;

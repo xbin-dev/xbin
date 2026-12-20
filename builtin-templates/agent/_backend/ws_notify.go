@@ -147,7 +147,7 @@ func wsBoot() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	ag.db.wsSweepDrafts() // what went while this backend was down (D379)
+	ag.db.wsSweepSessFiles() // what went while this backend was down (D379)
 	for _, s := range ag.wsOpenSessions() {
 		ag.wsReconcileSession(ctx, s, true)
 	}
@@ -188,7 +188,7 @@ func (ag *Agent) wsOpenSessions() []*wsSession {
 // wsReconcile is one pass over every session with something open. True:
 // something is still open.
 func (ag *Agent) wsReconcile(ctx context.Context) bool {
-	ag.db.wsSweepDrafts() // plan drafts unused for a day, or whose plan no longer waits (D379)
+	ag.db.wsSweepSessFiles() // session files unused for a day, or whose request no longer waits (D379)
 	open := false
 	for _, s := range ag.wsOpenSessions() {
 		if ag.wsReconcileSession(ctx, s, false) {
@@ -693,8 +693,8 @@ func (ag *Agent) wsSettled(r *wsReq, d wsDone) {
 	if n, _ := res.RowsAffected(); n != 1 {
 		return // decided already
 	}
-	if !wsWaitsState(d.State) { // decided, withdrawn, expired or replaced: the plan draft it was proposed from goes (D379)
-		ag.db.wsDraftsEnded(r.Run, r.ID)
+	if !wsWaitsState(d.State) { // decided, withdrawn, expired or replaced: the session file it was made from goes (D379)
+		ag.db.wsSessFilesEnded(r.Run, r.ID)
 	}
 	if r.Brief != 0 && d.State != "used" && d.State != wsReqRetry {
 		_, _ = ag.db.q.Exec(`UPDATE ws_briefs SET state=?, updated_ms=? WHERE id=? AND state='asked'`,

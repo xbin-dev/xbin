@@ -39,11 +39,21 @@ type coordCall struct {
 // The tools of every profile, by name: coordToolNames run through runTool,
 // coordEngineTools through execTools, coordWrites change something
 // (sideEffect). A name two profiles share is one kind of tool in both.
+//
+// coordShadows are a profile's tools under the name of a core toolset's
+// tool (toolsetOf: the workspace agent's file_write, file_edit and
+// file_read, D379, beside the template's own, files.go): runTool runs the
+// profile's for a coordinator of a profile that has it and the core one for
+// every other conversation — the toolset's owners never meet the profile's.
+// Such a tool answers at once and changes nothing outside its conversation
+// (no Engine, no Write), and a profile whose class has that toolset can't
+// register it: one conversation would be offered both.
 var (
 	coordToolNames   = map[string]bool{}
 	coordEngineTools = map[string]bool{}
 	coordWrites      = map[string]bool{}
 	coordToolOwners  = map[string][]*coordProfile{}
+	coordShadows     = map[string]bool{}
 )
 
 // register adds tools to p, in the order they are offered. Refused: a
@@ -68,18 +78,54 @@ func (p *coordProfile) register(tools ...coordTool) error {
 		if len(coordToolOwners[name]) > 0 && (coordWrites[name] != t.Write || coordEngineTools[name] != (t.Engine != nil)) {
 			return fmt.Errorf("coordinator profile %s: %s is another kind of tool in profile %s", p.ID, name, coordToolOwners[name][0].ID)
 		}
+		ts := toolsetOf(name)
+		if ts != "" {
+			if t.Engine != nil || t.Write {
+				return fmt.Errorf("coordinator profile %s: %s is a core tool's name, which only a tool that answers at once and changes nothing outside its conversation may take", p.ID, name)
+			}
+			if cls, ok := p.classOf(); !ok || cls.has(ts) {
+				return fmt.Errorf("coordinator profile %s: %s is a tool of the %s toolset, which its class has (or its class is unknown)", p.ID, name, ts)
+			}
+		}
 		tool := t
 		p.tools[name] = &tool
 		p.order = append(p.order, name)
 		coordToolOwners[name] = append(coordToolOwners[name], p)
-		if t.Engine != nil {
+		switch {
+		case ts != "":
+			coordShadows[name] = true
+		case t.Engine != nil:
 			coordEngineTools[name] = true
-		} else {
+		default:
 			coordToolNames[name] = true
 		}
 		if t.Write {
 			coordWrites[name] = true
 		}
+	}
+	return nil
+}
+
+// classOf is p's class as built in (before any edit a manager made), for
+// register's check of a core tool's name.
+func (p *coordProfile) classOf() (agentClass, bool) {
+	for _, c := range append(builtinClasses(), wsClass()) {
+		if c.ID == p.Class {
+			return c, true
+		}
+	}
+	return agentClass{}, false
+}
+
+// coordShadowOf is the profile tool run calls by a core tool's name, when
+// run is a coordinator (depth 0) of a profile that has it (nil: the core
+// tool is run's).
+func coordShadowOf(d *DB, run *Run, name string) *coordTool {
+	if !coordShadows[name] || run == nil || run.Depth != 0 || coordOriginOf(run) == nil {
+		return nil
+	}
+	if p := coordProfileOf(d, run); p != nil {
+		return p.tools[name]
 	}
 	return nil
 }

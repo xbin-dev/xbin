@@ -7273,63 +7273,127 @@ here: cut from the old end, never reword.
     Preferences (no agent's request made it); a group Allow that counts a
     held body as seen; sweeping a web-read request from a plain decision;
     trusting the revoke's own write to end its tickets.
-- **D379 — The workspace agent keeps every plan it sends as a draft, to propose or change without sending it again** (2026-12-19).
-  The owner: "let it write plans in some eg session file? (workspace agent
-  sess files should have some auto-cleanup and strong cleanup-after-use),
-  so that the agent can dry run huge plans then quickly iterate,
-  re-dry-run and then run for real without rewriting constantly" — after a
-  real model, before proposing for real a plan it had dry-run: "I need
-  paste the whole JSON again. Sigh huge."
-  - **Kept, unasked.** Every `plan_propose` call whose arguments parse as a
-    title and 1–20 changes (within 256 KiB, as xbind takes a plan's body)
-    is kept as a draft — the plan as the model wrote it, before any name is
-    resolved — with an id per conversation (`p1`, `p2`, …): a dry run, a
-    call this backend's own checks refuse, a plan xbind's description says
-    it can't apply, a proposal. The answer says so in ONE closing sentence
-    — where the model learns it can reuse it (`Kept as draft p1:
-    plan_propose {from: "p1"} proposes exactly this; plan_draft {draft:
-    "p1", ops: […]} changes a part and describes it again.`; after a
-    refusal it leads with mending). The prompt gains nothing: the `from`
-    parameter, `plan_draft`'s description and the answers carry it.
-  - **Used.** `plan_propose {from}` proposes a draft (`dry_run` and
-    `replaces` as before; with `from`, title and changes are refused).
-    `plan_draft {draft, ops?}` without ops reads it back (a summarised
-    conversation lost the text); with ops — `set` (merge; null removes),
-    `args`, `why`, `kind`, `drop`, `add`/`after`, `title`, on the lines as
-    numbered before the call, adds and drops after the rest, all or none —
-    it changes it and describes it again in the same call, with the same
-    checks and xbind's dry run as `plan_propose {from, dry_run: true}`.
-  - **Gone.** A draft a plan was proposed from is bound to that request:
-    kept while it waits (so changing it is `plan_draft`, then
-    `plan_propose {from, replaces}`), deleted the moment it is decided,
-    withdrawn, expired or replaced by a plan from another draft; proposing
-    it again without `replaces: <its request>` is refused in words (the
-    same plan filed twice, easy now that it costs nothing). An unbound
-    draft goes 24 h after its last use; a conversation keeps at most 5 (a
-    sixth takes the place of the unbound one unused longest; five that wait
-    keep none more, in words); a conversation's drafts go with it. Rows in
-    the backend's own database (`ws_drafts`), never files — nothing walks
-    the workspace; swept in SQL on each draft read and write, each
-    reconcile pass and at start.
+- **D379 — The workspace agent's session files: text it writes once and uses by name** (2026-12-19; reworked 2026-12-20, before any release).
+  The owner: "Workspace agent - let it write plans in some eg session
+  file? (workspace agent sess files should have some auto-cleanup and
+  strong cleanup-after-use), so that the agent can dry run huge plans then
+  quickly iterate, re-dry-run and then run for real without rewriting
+  constantly" — after a real model, before proposing for real a plan it had
+  dry-run: "I need paste the whole JSON again. Sigh huge." Built first as
+  plan drafts with an edit tool of their own; then, seeing that: "Plan
+  drafts - general session files make more sense, less new tools and more
+  general". So the storage and the tools are general — one mechanism for
+  any large thing the agent writes once and uses or changes by reference.
+  - **What.** Text files of ONE conversation, named by the agent
+    (`plan.json`, `brief-crm.md`; `[a-z0-9][a-z0-9._-]{0,63}`), rows in the
+    agent backend's own database (`ws_files`, `ws_files.go`) — nothing on
+    disk, nothing walks the workspace. At most 256 KiB a file, 16 files and
+    1 MiB a conversation; a new file past that replaces the files not held
+    that were unused longest, said by name (when only held files would make
+    room, nothing is written, in words); an edit never deletes another
+    file to fit.
+  - **Three tools, shaped like the notebook's** (`ws_tools_files.go`):
+    `file_write {name, text}` makes or replaces; `file_edit {name, old,
+    new, all?}` replaces an exact piece (`old` exactly once unless `all`;
+    the template's own exact-edit matcher, `applyEdit`), and for a `.json`
+    file says whether it is still valid JSON and, if not, the line, column
+    and why — it doesn't refuse: the model mends it; `file_read {name?}` a
+    file's text (paged past 32 KiB), or with no name the conversation's
+    files with size, last use and the request each is held for. The names
+    are the template's own file tools' (`files.go`), whose toolset the
+    workspace class doesn't have: a profile may take a core tool's name
+    when it answers at once, changes nothing outside its conversation and
+    its class lacks that toolset (`coordShadows`, coord_tools.go) — a
+    workspace conversation runs these, every other conversation the
+    template's. They are not side effects (as the template's aren't): no
+    approval. `plan_draft` is gone.
+  - **Used by reference, the content never sent again.** `plan_propose
+    {from}`: the file holds `{title, changes}` as JSON and nothing else
+    (another key, or text that isn't a plan, is refused in words with
+    where it breaks); title and changes are then not given; `dry_run` and
+    `replaces` as before. `tile_call {body_from}`: the body is the file's
+    text exactly (not JSON: refused, with where); everything else of
+    `tile_call` is unchanged, and the approval shows xbind's reading of the
+    exact body, as always. Next to take a `…_from`, each one small change
+    (the same `wsFileUse`, a wrapper and its sentence): a brief's text
+    (`tile_agent_brief`'s fields, an `agent.start` line's `goal`/`known`),
+    `mcp_call`'s arguments, `admin_propose`'s changes — not built until a
+    real conversation needs one.
+  - **Kept without being asked.** An inline `plan_propose` whose arguments
+    parse as a title and 1–20 changes is saved as `plan-<n>.json` (n never
+    given twice in a conversation; a name the model gave a file of its own
+    is skipped): a dry run, a call this backend refuses, one xbind's
+    description says it can't apply, one that was proposed. The answer ends
+    with ONE short sentence naming it and how to reuse it (`Kept as
+    plan-1.json: plan_propose {from: "plan-1.json"} proposes exactly this;
+    file_edit changes a part.`; after a refusal it says to mend it; a
+    proposal says `It is request 1; plan-1.json is kept while it waits: to
+    change it, file_edit, then plan_propose {from: "plan-1.json", replaces:
+    1}.`). The file is written as indented JSON in a stable layout — the
+    title, then one change after another, each key of its args on a line of
+    its own, keys in order, each value compact, no HTML escapes — so an
+    exact piece is easy to pick out and to get right. An inline `tile_call`
+    body is NOT kept: bodies are usually small, and a body worth keeping is
+    one the model writes as a file on purpose. The prompt's standing part
+    gains nothing: the tools' descriptions, the parameters and the answers
+    carry it.
+  - **The model knows what it has.** The per-call block (D376: the part of
+    the prompt that ends each request) lists the conversation's files in
+    one line — `Your session files (file_read reads one): brief.md 8 B,
+    unused 2 h; plan-1.json 196 B, held for request 1.` — at most six named
+    and the rest counted, nothing when there are none (107 bytes for two
+    files; at most about 560 with sixteen of the longest names); a file past
+    its day isn't listed. Listing is not a use. The cached system prompt
+    and the tools don't change with it.
+  - **Clean-up, automatic and strong after use.** A file a request was made
+    from — a proposed plan, a tile call that asks — is HELD for that
+    request: kept while it waits (`wsWaitStates`, the one definition), so
+    changing a waiting plan is `file_edit`, then `plan_propose {from,
+    replaces}`; deleted the moment the request is decided, withdrawn,
+    expired or replaced from another file (`wsSettled`). Using a held file
+    for a new request without `replaces: <its request>` is refused in words
+    (the same plan, or call, filed twice). A file not held and not used for
+    24 h goes; a conversation's files go with it. The sweep is SQL, on each
+    file read and write, each reconcile pass and at start; its clock is one
+    the tests drive. The hold is order-independent with the settle: the
+    bind writes the row whole (an upsert of the text the call used, held
+    for the new request), so a settle of the replaced request landing just
+    before it deletes nothing that stays deleted; a request decided before
+    its bind takes the file with it; a file whose request was settled
+    between the call's read and its end, with nothing filed, is kept again,
+    not held, in one sentence — each order forced by a test seam.
   - **What it doesn't change.** What a person reviews is xbind's
-    description of the items actually proposed: a draft is never shown as
-    the plan, its names are resolved again each time it is used, and
-    nothing is proposed or applied by keeping or changing one. A halted
-    agent proposes nothing and may still dry-run and change drafts. A draft
-    holds only what the conversation's own tool calls hold in its
-    transcript (`plan_propose`'s arguments, `plan_draft`'s ops); it is read
-    only by that conversation's plan tools (every query scoped by the run
-    and its owner) and what they answer goes back into that transcript, to
-    that conversation's model — so it adds no flow of data to any other
-    session or model. That is why it needs no org stamps: a notebook page
-    has them because other sessions read it (D231); a draft is
-    read by none.
-  - Rejected: generic session files with write, edit and read tools (more
-    tools, and JSON edited as text — the edit a model gets wrong); a
-    "repeat the last dry run" handle only (no way to change a part — and
-    changing a part is the iteration); keeping drafts on disk beside the
-    conversation (a walk, a second store to secure); showing the person the
-    draft (they review xbind's description, never the agent's own copy).
+    description of what was actually proposed or asked: a file is never
+    shown to anyone as the plan, its names are resolved again on every use,
+    and nothing is proposed, asked or applied by writing or editing one. A
+    halted agent proposes and asks nothing and may still write, edit and
+    dry-run. Every query is scoped by the run and its owner. Keeping a file
+    never makes a proposal fail (an error is logged once and the call goes
+    on). A file holds only what this conversation's own tool calls hold in
+    its transcript (`file_write`'s and `file_edit`'s arguments, an inline
+    `plan_propose`'s); it is read only by this conversation's tools, and
+    what they answer goes back into that transcript, to that conversation's
+    model — which moves to another model only as the whole conversation
+    does, under the orgs' rules that hold its transcript. So it adds no flow
+    of data to another session or model, and needs no org stamp: a notebook
+    page has them because other sessions read it (D231); research
+    subagents, other conversations and the person's views read no session
+    file. (A development build's `ws_drafts` table, this decision's first
+    form, is left in place, unused: never released, never migrated.)
+  - Rejected: plan-specific drafts with a line-op tool (`plan_draft {draft,
+    ops}`: set, args, why, kind, drop, add/after, title — built first,
+    2026-12-19: one tool per kind of large argument, and each the model
+    must learn; the owner chose one general mechanism); refusing to edit
+    JSON as text (the edit a model can get wrong — answered instead by
+    saying, on every edit of a `.json` file, whether it still parses and
+    where it breaks, and by the stable layout); keeping a body sent inline
+    (bodies are small; a call that is changed is the rare case); a "repeat
+    the last dry run" handle only (no way to change a part — and changing
+    a part is the iteration); keeping files on disk beside the conversation
+    (a walk, a second store to secure); showing the person the file (they
+    review xbind's description, never the agent's own copy); other names
+    for the tools (the owner's `file_*`, which a model already knows the
+    shape of; the template's tools of those names stay its own).
 - **D380 — A model the workspace agent names is preselected on the start's approval** (2026-12-19).
   The owner: "when tile agent proposes a model, eg Sonnet, xbin proposal
   still defaults to opus, in the list it just says that agent suggested

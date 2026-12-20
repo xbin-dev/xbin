@@ -25,6 +25,9 @@ test('a headline is the model\'s summary, else a reading of the arguments', () =
   assert.equal(headline('schedules_list', '{"scope":"all"}'), 'List all your schedules');
   assert.equal(headline('schedule_inspect', '{"id":3}'), 'Look at schedule #3');
   assert.equal(headline('subagent_wait', '{"ids":[4,5],"mode":"any"}'), 'Wait for #4, #5 (first)');
+  assert.equal(headline('file_edit', '{"path":"notes.md","old_string":"a","new_string":"b"}'), 'Edit notes.md');
+  assert.equal(headline('file_edit', '{"name":"plan-1.json","old":"a","new":"b"}'), 'Edit plan-1.json'); // a workspace agent's session file (D379)
+  assert.equal(headline('file_write', '{"name":"paid.json","text":"{}"}'), 'Write paid.json');
   // state_changed's own `summary` is its payload, not a headline override.
   assert.equal(headline('state_changed', '{"summary":"it moved"}'), 'Changed: it moved');
   assert.equal(headline('mystery', '{}'), 'mystery');
