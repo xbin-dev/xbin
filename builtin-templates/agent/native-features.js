@@ -297,7 +297,7 @@ export const IMPLEMENTS = {
 
   // Workspace agent (workspace mode: native.js loads native/ws.js; D233)
   'ws.sessions': 'native/ws-panels.js — sessionsSheet (ws/store.js sessions; ws/words.js sessionRow): rows with Rename / Archive actions, Older a collapsed section',
-  'ws.scope.chip': 'native/ws.js — connectionTpl: the `connection` node (ws/words.js chipWords); a toolbar badge in an app from before it',
+  'ws.scope.chip': 'native/ws.js — connectionTpl: the `connection` node (ws/words.js chipWords); in an app from before it, toolbar badges: what is connected, and each tool that reaches out (web, MCP) its own',
   'ws.scope.panel': 'native/ws-panels.js — scopeSheet, treeScreen, orgTpl, tileTpl: orgs as collapsible sections, tick boxes as icons, Apply and Cancel in the bottom bar (ws/scope-model.js; ws/store.js scope)',
   'ws.scope.model': 'native/ws-panels.js — modelsScreen, refusedScreen (ws/scope-model.js whatIf, refusedWords; ws/store.js)',
   'ws.cards.plan': 'native/ws-chat.js — planTpl: `plan` rev 2 (tags, numbers, the note); rev 1: the tag in the step\'s line',

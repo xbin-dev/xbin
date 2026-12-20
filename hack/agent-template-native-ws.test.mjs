@@ -394,8 +394,8 @@ test('an app from before these nodes still gets a native view: every addition ha
   assert.equal(find(t, { t: 'plan' }).p.tags, undefined);
   assert.deepEqual([find(t, { t: 'question' }).p.style, find(t, { t: 'question' }).p.schema.properties.answer.title], [undefined, 'Choose']);
   assert.ok(find(t, { t: 'markdown', has: 'Ledger is blocked by a rule' }));
-  // the connection line is a badge in the bar; replies and the cards' buttons are the composer's chips
-  assert.equal(find(t, { t: 'badge', in: { t: 'toolbar' } }).p.text, '3 tiles in 2 orgs connected, 3 not connected, web');
+  // the connection line is a badge in the bar, the web its own beside it; replies and the cards' buttons are the composer's chips
+  assert.deepEqual(all(t.root || t, { t: 'badge', in: { t: 'toolbar' } }).map((b) => b.p.text), ['3 tiles in 2 orgs connected, 3 not connected', 'web']);
   const c = find(t, { t: 'composer' });
   assert.deepEqual([c.p.replies, c.p.context, c.p.hint], [undefined, undefined, undefined]);
   const chips = all(c, { t: 'button' }).map((b) => b.p.label);

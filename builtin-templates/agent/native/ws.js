@@ -161,7 +161,7 @@ function mainScreen() {
     title: name,
     appear: retell,
     toolbar: html`<toolbar>
-      ${s && !has('connection') ? html`<badge>${connWords(s).summary}</badge>` : nothing}
+      ${s && !has('connection') ? (({ summary, net }) => html`<badge>${summary}</badge>${(net || []).map((n) => html`<badge>${n}</badge>`)}`)(connWords(s)) : nothing}
       ${agents}
       <button icon="list" @tap=${open('sessions')}>Sessions</button>
       <menu icon="ellipsis" label="More">
@@ -186,11 +186,11 @@ function mainScreen() {
   });
 }
 
-// connWords: the chip's segments in xbind's own numbers (ws/words.js chipWords), and one line of them (text: a comma
-// between the parts)
+// connWords: the chip's segments in xbind's own numbers (ws/words.js chipWords): summary, what is connected as one
+// sentence (xbind's own, or its parts with a comma), and net, the tools that reach out (web, MCP) — each a fact of its own
 function connWords(s) {
   const w = chipWords(store.counts(), s.model, chat.compact(), store.isPrivate(), s.reach);
-  return { ...w, summary: [w.summary || [w.conn, w.not].filter(Boolean).join(', '), ...w.net].filter(Boolean).join(', ') };
+  return { ...w, summary: w.summary || [w.conn, w.not].filter(Boolean).join(', ') };
 }
 // the connection line: a tap opens the scope panel, its model part the models; the web and MCP tools, when on,
 // ride the connected part ("14 tiles in 3 orgs, web"); the context — tokens in use of the budget (D332) — leads the
