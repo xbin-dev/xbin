@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-20
 
+- agents: a scheduled job's run is one notification again, as
+  [agent-jobs.md](/docs/agent-jobs.md) §When you are told says: on a loaded
+  xbind its session's turn end could also raise the ordinary "Agent
+  finished" row and push, and a request it made right at its start the
+  ordinary one too — the session counted as a run's only between its
+  prompt being taken and its run being over. It counts from its open until
+  it is gone (after v0.3.101).
 - agents: a turn's `files.changed` summary is always there, however many
   calls the turn made. The snapshots' queue held 128 jobs and dropped what
   came past it, so a turn of more than about 128 quick calls on a sandboxed
