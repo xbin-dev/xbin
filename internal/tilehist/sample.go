@@ -258,11 +258,13 @@ func (s *Store) sampleAt(now time.Time, snap Snapshot) {
 	}
 }
 
-// delta is a cumulative counter's growth from was to cur; a counter that
-// went back started again (its leaf was made anew): cur is its growth.
+// delta is a cumulative counter's growth from was to cur. A counter that
+// went back was made anew (a leaf of a restarted backend) or lost a part
+// (a process that exited, a leaf removed): the interval counts nothing,
+// rather than a spike of what the rest held all along.
 func delta(cur, was int64) int64 {
 	if cur < was {
-		return max(cur, 0)
+		return 0
 	}
 	return cur - was
 }

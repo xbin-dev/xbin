@@ -11,6 +11,13 @@ func WithPrincipal(ctx context.Context, p Principal) context.Context {
 	return context.WithValue(ctx, ctxKey{}, p)
 }
 
+// PrincipalFrom is the verified principal ctx carries, if any: a request's
+// context, or one derived from it.
+func PrincipalFrom(ctx context.Context) (Principal, bool) {
+	p, ok := ctx.Value(ctxKey{}).(Principal)
+	return p, ok
+}
+
 // PrincipalOf returns the verified principal stored by the auth middleware.
 // Zero value (not owner, no component) if the middleware didn't run.
 func PrincipalOf(r *http.Request) Principal {

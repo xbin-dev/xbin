@@ -12,6 +12,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sandbox"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 )
 
 // netMux is xbind's L3 backplane bookkeeping (plans/interfaces.md): it holds the
@@ -65,7 +66,7 @@ func (r *Runner) ensureProvider(provider string) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(WithStartCause(context.Background(), tilehist.CauseRequest, tilehist.PeerXbind), 2*time.Minute)
 	defer cancel()
 	_, _ = r.Ensure(ctx, c)
 }

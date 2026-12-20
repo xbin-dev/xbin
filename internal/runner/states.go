@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -72,6 +73,7 @@ func (r *Runner) StopAll() {
 		resetRetryLocked(s) // retry.go: no retry outlives xbind
 		s.mu.Unlock()
 		if inst != nil {
+			r.histStopped(s, tilehist.CauseStop) // hist.go (D386)
 			wg.Add(1)
 			go func() { defer wg.Done(); r.stopGen(inst, 5*time.Second) }()
 		}
@@ -189,7 +191,8 @@ func (r *Runner) reapOnce() {
 		}
 		inst := s.cur
 		s.cur = nil
-		s.dirty = true // next request restarts lazily
+		s.dirty = true                       // next request restarts lazily
+		r.histStopped(s, tilehist.CauseIdle) // hist.go (D386)
 		s.mu.Unlock()
 		slog.Info("reaping idle backend", "component", comp, "deployment", s.dep)
 		go r.stopGen(inst, 5*time.Second)
@@ -219,6 +222,7 @@ func (r *Runner) watchGen(c *registry.Component, s *state, dep string, inst *ins
 			return // replaced, or stopped
 		}
 		s.cur = nil
+		r.histCrashed(s, inst) // hist.go: crash or oom (D386)
 		s.crashes = append(s.crashes, r.now())
 		recent := 0
 		for _, t := range s.crashes {

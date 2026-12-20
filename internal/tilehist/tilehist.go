@@ -240,6 +240,26 @@ func (s *Store) Mark(tilePath, kind, cause, by string) {
 	}
 }
 
+// MarkSwap records a start that replaced a running generation (blue/green:
+// a reload, a deploy): a start mark, the count of running backends as it
+// was — the replaced generation's end is part of it.
+func (s *Store) MarkSwap(tilePath, cause, by string) {
+	if s == nil || tilePath == "" {
+		return
+	}
+	now := s.clock.Now()
+	t := s.tileFor(tilePath)
+	t.mu.Lock()
+	s.accrue(t, now)
+	if t.runN == 0 {
+		t.runN, t.runSince, t.acctAt = 1, now, now
+	}
+	t.marks = appendMark(t.marks, MarkRec{T: now.Unix(), Kind: KindStart, Cause: cause, By: by})
+	s.changed(t)
+	t.mu.Unlock()
+	s.Wake()
+}
+
 // appendMark adds m, the oldest giving way past MaxMarks.
 func appendMark(ms []MarkRec, m MarkRec) []MarkRec {
 	if len(ms) >= MaxMarks {

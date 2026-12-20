@@ -90,6 +90,12 @@ func (g Gen) Ended() bool {
 	}
 }
 
+// start starts generation gen of the deployment view c names (the engine's
+// startGen falls back to it; moved from runner.go, its size budget).
+func (r *Runner) start(c *registry.Component, bin string, gen int) (*instance, error) {
+	return r.startDeployment(c, r.viewDeployment(c), bin, gen)
+}
+
 // sockOf is a generation's socket, for the callers that only dial it.
 func sockOf(inst *instance, err error) (string, error) {
 	if err != nil {

@@ -43,6 +43,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sbx"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 )
 
 const (
@@ -371,6 +372,7 @@ func (r *Runner) reapPartitions() {
 		}
 		s.cur = nil
 		s.dirty = true
+		r.histStopped(s, tilehist.CauseIdle) // hist.go (D386)
 		s.mu.Unlock()
 		slog.Info("reaping idle partition", "component", s.comp, "deployment", s.dep)
 		if r.Auth != nil {

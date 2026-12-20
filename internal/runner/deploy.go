@@ -22,6 +22,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/cgroup"
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -333,7 +334,7 @@ func (r *Runner) changedState(c *registry.Component, s *state) {
 	s.mu.Unlock()
 	if hadProcess && r.shouldRun(c.Path, s.dep) {
 		r.background(func() { // counted: activity.go
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseReload), 10*time.Minute)
 			defer cancel()
 			_, _ = r.EnsureDeployment(ctx, c, s.dep) // deployment: the one ChangedDeployment or ChangedTile named (07-runtime §1.3)
 		})

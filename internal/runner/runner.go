@@ -36,6 +36,7 @@ import (
 	"github.com/xbin-dev/xbin/internal/sandbox"
 	"github.com/xbin-dev/xbin/internal/sandbox/relay"
 	"github.com/xbin-dev/xbin/internal/sbx"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
 	"github.com/xbin-dev/xbin/internal/vm"
 )
@@ -209,6 +210,7 @@ type Runner struct {
 	stats  statsState // live per-tile resource stats (stats.go)
 	long   longState  // the running sandboxes by class over the day (statslong.go)
 	act    activity   // activity.go: builds and the rebuilds changes asked for, for tests
+	hist   histState  // hist.go: what a tile's history is told (D384, D386)
 }
 
 func New(root string, a *auth.Auth, hub *events.Hub, reg *registry.Registry) *Runner {
@@ -259,6 +261,7 @@ func (r *Runner) ensureState(ctx context.Context, c *registry.Component, s *stat
 		s.readAt = time.Now() // the wall clock the watcher's batches carry (watch.Event.At)
 		s.buildDone = make(chan struct{})
 		epoch := s.retry.epoch
+		r.histCause(ctx, s) // hist.go: why it starts (D386)
 		s.mu.Unlock()
 		r.moved() // activity.go
 
@@ -344,6 +347,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	}
 	s.mu.Unlock()
 	if first {
+		r.histStopped(s, tilehist.CauseReload)
 		r.stopGen(old, drainDeadline)
 		old = nil
 	}
@@ -403,6 +407,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 			return // replaced normally
 		}
 		s.cur = nil
+		r.histCrashed(s, inst) // hist.go: crash or oom (D386)
 		s.crashes = append(s.crashes, r.now())
 		recent := 0
 		for _, t := range s.crashes {
@@ -423,12 +428,6 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	r.emitState(s, "build-ok", "")
 	slog.Info("backend up", "component", c.Path, "gen", gen)
 	return nil
-}
-
-// start starts generation gen of the deployment view c names (the engine's
-// startGen falls back to it).
-func (r *Runner) start(c *registry.Component, bin string, gen int) (*instance, error) {
-	return r.startDeployment(c, r.viewDeployment(c), bin, gen)
 }
 
 // startDeployment starts generation gen of deployment dep from bin, its view

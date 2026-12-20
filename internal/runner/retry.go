@@ -27,6 +27,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/events"
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 )
 
 const startRetries = 3
@@ -155,7 +156,7 @@ func (r *Runner) retryStart(s *state, epoch int) {
 
 // ensureRetry starts deployment dep of c through the path a request takes.
 func (r *Runner) ensureRetry(c *registry.Component, dep string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseRetry), 10*time.Minute)
 	defer cancel()
 	_, _ = r.EnsureDeployment(ctx, c, dep) // deployment: the one whose start failed (the primary's included)
 }

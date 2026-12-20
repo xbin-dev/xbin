@@ -28,3 +28,6 @@ type Splicer struct{}
 // Splice is unsupported off Linux.
 func Splice(int, int) *Splicer { return &Splicer{} }
 func (s *Splicer) Close()      {}
+
+// Counts is a splice's bytes out, in and TCP connections (none here).
+func (s *Splicer) Counts() (tx, rx, conns int64) { return 0, 0, 0 }

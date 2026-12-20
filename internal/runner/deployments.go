@@ -18,6 +18,7 @@ import (
 
 	"github.com/xbin-dev/xbin/internal/registry"
 	"github.com/xbin-dev/xbin/internal/sbx"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
@@ -107,6 +108,7 @@ func (r *Runner) install(s *state, inst *instance, stamp bool) bool {
 	noGlobal := s.pt == nil && r.noGlobal(s.comp, s.dep)
 	s.mu.Lock()
 	gone := s.gone || noGlobal
+	replaced := s.cur != nil
 	if !gone {
 		s.cur = inst
 		if stamp {
@@ -120,6 +122,8 @@ func (r *Runner) install(s *state, inst *instance, stamp bool) bool {
 	if gone {
 		r.revoke(inst.token)
 		r.stopGen(inst, 2*time.Second)
+	} else {
+		r.histStarted(s, stamp, replaced) // hist.go: its start and cause (D386); stamp is a deploy's
 	}
 	return !gone
 }
@@ -449,6 +453,7 @@ func (r *Runner) stopState(s *state) {
 	resetRetryLocked(s) // retry.go: a stopped backend isn't started by a timer
 	s.mu.Unlock()
 	if inst != nil {
+		r.histStopped(s, tilehist.CauseStop)
 		r.stopGen(inst, 5*time.Second)
 	}
 }

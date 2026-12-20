@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/registry"
+	"github.com/xbin-dev/xbin/internal/tilehist"
 )
 
 // partitionWakeDelay is how long after a mode change an alwaysOn global
@@ -50,6 +51,9 @@ func (r *Runner) stopPart(s *state, wait bool) {
 	r.mu.Unlock()
 	s.mu.Lock()
 	s.gone = true
+	if s.cur != nil {
+		r.histStopped(s, tilehist.CauseStop) // hist.go (D386)
+	}
 	var insts []*instance
 	for _, inst := range []*instance{s.cur, s.pt.starting} {
 		if inst != nil && alive(inst) {
@@ -315,7 +319,7 @@ func (r *Runner) restartParts(c *registry.Component, keep func(*instance) bool) 
 				r.stopPart(s, false)
 				return
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			ctx, cancel := context.WithTimeout(withCause(context.Background(), tilehist.CauseReload), 10*time.Minute)
 			defer cancel()
 			_, _ = r.ensureState(ctx, c, s)
 		}()
