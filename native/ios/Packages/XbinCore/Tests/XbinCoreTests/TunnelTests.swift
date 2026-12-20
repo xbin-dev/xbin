@@ -373,11 +373,11 @@ enum TunnelFixture {
     @Test func summaries() throws {
         let https = TunnelFixture.server
         #expect(TunnelStatus.direct.summary(server: https) == "Direct (https)")
-        #expect(TunnelStatus.connecting.summary(server: https) == "Tunnel · connecting…")
-        #expect(TunnelStatus.connected(path: .direct, rtt: 0.018).summary(server: https) == "Tunnel · direct · 18 ms")
+        #expect(TunnelStatus.connecting.summary(server: https) == "Tunnel: connecting…")
+        #expect(TunnelStatus.connected(path: .direct, rtt: 0.018).summary(server: https) == "Tunnel: direct, 18 ms")
         #expect(TunnelStatus.connected(path: .relay(host: "relay.example.com"), rtt: 0.085).summary(server: https)
-            == "Tunnel · relay (relay.example.com) · 85 ms")
-        #expect(TunnelStatus.connected(path: .relay(host: nil), rtt: nil).summary(server: https) == "Tunnel · relay")
+            == "Tunnel: relay (relay.example.com), 85 ms")
+        #expect(TunnelStatus.connected(path: .relay(host: nil), rtt: nil).summary(server: https) == "Tunnel: relay")
     }
 
     @Test func reconnectPolicy() {

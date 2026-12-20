@@ -33,8 +33,8 @@ import Testing
         ])
         // One workspace's view keeps the app's own lines.
         #expect(log.lines(workspace: "1A2B3C4D-0000-4000-8000-00000000AAAA").count == 2)
-        let report = log.report(header: ["xbin 1.2 (3)", "status: Tunnel · relay"], workspace: "1A2B3C4D-0000-4000-8000-00000000AAAA")
-        #expect(report.hasPrefix("xbin 1.2 (3)\nstatus: Tunnel · relay\n\n2027-01-15 08:00:00.250Z app: background\n"))
+        let report = log.report(header: ["xbin 1.2 (3)", "status: Tunnel: relay"], workspace: "1A2B3C4D-0000-4000-8000-00000000AAAA")
+        #expect(report.hasPrefix("xbin 1.2 (3)\nstatus: Tunnel: relay\n\n2027-01-15 08:00:00.250Z app: background\n"))
         #expect(!report.contains("other workspace"))
     }
 

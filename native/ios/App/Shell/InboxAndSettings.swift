@@ -303,7 +303,7 @@ struct InboxView: View {
                                     } label: {
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(verbatim: s.title)
-                                            Text(verbatim: "\(TileInfo.humanize(s.cwd)) · \(s.waitingFor)\(s.startedByAgent ? " · started by your agent" : "")")
+                                            FactsRow([TileInfo.humanize(s.cwd), s.waitingFor, s.startedByAgent ? "started by your agent" : ""])
                                                 .font(.caption).foregroundStyle(.secondary)
                                         }
                                     }
@@ -752,7 +752,8 @@ struct SettingsView: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(verbatim: d.name + (d.current ? " (this device)" : ""))
-                                    Text(verbatim: "\(d.platform)\(d.tunnel ? " · tunnel" : "") · last used \(d.lastUsed.map { $0.formatted(.relative(presentation: .named)) } ?? "never")")
+                                    FactsRow([d.platform, d.tunnel ? "tunnel" : "",
+                                              "last used \(d.lastUsed.map { $0.formatted(.relative(presentation: .named)) } ?? "never")"])
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                             }

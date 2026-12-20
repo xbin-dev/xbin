@@ -71,15 +71,18 @@ struct WorkspaceAgentLockScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 WorkspaceAgentGlyph(card: card).font(.headline)
-                // "Workspace agent" stays whole; the workspace's name gives way first
-                Text(card.display.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .layoutPriority(2)
-                Text("· \(card.display.subtitle)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                // "Workspace agent" stays whole; the workspace's name gives way first. Two facts, two
+                // elements with the kit's gap (no FactsRow here: the extension doesn't see XbinRenderer)
+                HStack(spacing: 12) {
+                    Text(card.display.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .layoutPriority(2)
+                    Text(card.display.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 4)
                 // a timer text takes all the width it is offered: a width of its own
                 WorkspaceAgentElapsed(card: card).font(.caption).foregroundStyle(.secondary)

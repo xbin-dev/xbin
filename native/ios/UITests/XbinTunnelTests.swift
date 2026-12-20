@@ -117,7 +117,7 @@ final class XbinTunnelTests: XCTestCase {
         let settings = e.app.buttons["Settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: 30), "Home's Settings")
         settings.tap()
-        XCTAssertTrue(e.containing("Tunnel ·").waitForExistence(timeout: 20), "Settings' connection row")
+        XCTAssertTrue(e.containing("Tunnel:").waitForExistence(timeout: 20), "Settings' connection row")
         e.shot("tunnel-06-settings")
         let row = e.app.buttons.matching(identifier: "settings-connection").firstMatch
         if row.waitForExistence(timeout: 5) {

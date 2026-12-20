@@ -111,8 +111,7 @@ struct SwitcherOverlay: View {
             BrandIcon(workspace: w, size: 24)
             Text(verbatim: w.title).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                 .layoutPriority(1)
-            Text(verbatim: "\(w.userLabel) · \(w.origin.authority)").font(.caption).foregroundStyle(.secondary)
-                .lineLimit(1).truncationMode(.middle)
+            FactsRow([w.userLabel, w.origin.authority]).font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 4)
             let waiting = w.needsYouCount
             if waiting > 0 {

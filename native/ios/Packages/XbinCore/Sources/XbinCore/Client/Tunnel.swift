@@ -693,21 +693,22 @@ public enum TunnelStatus: Sendable, Equatable {
         case relay(host: String?)
     }
 
-    /// "Tunnel · direct · 18 ms", "Tunnel · relay (relay.example.com) · 85
-    /// ms", "Tunnel · connecting…", "Direct (https)".
+    /// One phrase (a settings row's value, the tunnel log's header):
+    /// "Tunnel: direct, 18 ms", "Tunnel: relay (relay.example.com), 85
+    /// ms", "Tunnel: connecting…", "Direct (https)".
     public func summary(server: ServerOrigin) -> String {
         switch self {
         case .direct: return "Direct (\(server.scheme))"
-        case .connecting: return "Tunnel · connecting…"
+        case .connecting: return "Tunnel: connecting…"
         case .connected(let path, let rtt):
-            var s = "Tunnel · "
+            var s = "Tunnel: "
             switch path {
             case .direct: s += "direct"
             case .relay(let host): s += host.map { "relay (\($0))" } ?? "relay"
             }
-            if let rtt { s += " · \(Int((rtt * 1000).rounded())) ms" }
+            if let rtt { s += ", \(Int((rtt * 1000).rounded())) ms" }
             return s
-        case .failed(let why): return "Tunnel · not connected (\(why))"
+        case .failed(let why): return "Tunnel: not connected (\(why))"
         }
     }
 }
