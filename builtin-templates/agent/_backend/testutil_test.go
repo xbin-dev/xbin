@@ -328,9 +328,13 @@ func statusOf(db *DB, id int64) string {
 	return r.Status
 }
 
+// waitStatus waits until run id is want; one that never is says what it
+// is at the give-up (the status read as the wait began once read as the
+// run's last: "(is sleeping)" after a cancel, TestQueueFIFOAndSlots).
 func waitStatus(t *testing.T, db *DB, id int64, want string) {
 	t.Helper()
-	waitFor(t, fmt.Sprintf("run #%d to be %s (is %s)", id, want, statusOf(db, id)), func() bool { return statusOf(db, id) == want })
+	waitForOr(t, fmt.Sprintf("run #%d to be %s", id, want), func() bool { return statusOf(db, id) == want },
+		func() string { return "it is " + statusOf(db, id) })
 }
 
 // idleWithEngine waits until no actor is working on anything.
