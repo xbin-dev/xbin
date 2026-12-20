@@ -388,7 +388,7 @@ it asks you as a question does: a row of `GET /needs` and `GET
 `by` whose words — `coordinator`, or `platform` when the coordinator
 didn't decide — `since`), and a push (kind `handed` | `blocked`, as a
 question's: after its grace, once per hand or block, collapsed per
-conversation, titled `‹project› · ‹task›`, the coordinator's words quoted
+conversation, titled `‹project› — ‹task›`, the coordinator's words quoted
 in its body as theirs, never its title). One that is yours unasked (no
 coordinator settles it: `person`; your own turn's answer) is neither.
 Done, it ends as a closed task does: its workspace is cleaned up as
@@ -1386,7 +1386,7 @@ coordinator's (its `ask_user`), with `text` and `since` as `/needs` has them;
 the project's page shows it as **Waiting for you** (§Projects in the UI);
 a task handed to you or blocked on you is in both (§Settling a task). A
 push about a task (a question, an approval, a failure, a hand or a block)
-is titled `‹project› · ‹task›`. The
+is titled `‹project› — ‹task›`. The
 project's own pushes go to the person whose task it is, within the same
 per-person budget, collapsed on the device per project and kind
 (`project:‹id›:‹kind›`): `pr-ready` (a task's pull request is green),
