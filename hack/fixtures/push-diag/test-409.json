@@ -1,4 +1,5 @@
 {
- "error": "Not sent to a phone: phone notifications are off for this workspace.",
- "code": "off"
+ "error": "push is off on this workspace (an admin turns it on: PUT /api/xbin/push/config)",
+ "code": "off",
+ "docs": "/docs/protocol.md"
 }

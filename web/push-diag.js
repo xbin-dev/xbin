@@ -10,9 +10,12 @@
  *   admin         Turn on (PUT /push/config {}: the stored relay and key,
  *                 else the default relay; no confirmation) and Turn off
  *                 (DELETE: asked once); none when the environment sets the
- *                 relay — said so. The relay's host, the key's last check,
- *                 the counts and the last errors (when, who, which phone,
- *                 xbind's words), from GET /push/config
+ *                 relay — said so (xbind's status says `admin: false`
+ *                 there, so the page asks GET /whoami whether the person
+ *                 is an admin before it reads the config). The relay's
+ *                 host, the key's last check, the counts and the last
+ *                 errors (when, who, which phone, xbind's words), from GET
+ *                 /push/config
  *   your phones   each registration: its name (the sign-in device of its
  *                 id, else the id), what it takes, its last try and result
  *                 (xbind's words), sent, failed, needs a new handle
@@ -95,6 +98,7 @@ const styles = css`
   ul.results li bx-icon { flex: none; align-self: center; }
   ul.results li.ok bx-icon { color: var(--bx-ok, #A3CF5E); }
   ul.results li.bad bx-icon { color: var(--bx-danger, #FF7A7A); }
+  ul.results li.wait bx-icon { color: var(--bx-muted, #A3A6B6); }
   ul.results .nm { font-weight: 600; }
 
   .skel .bar { display: block; height: 12px; margin: 8px 0; background: var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); }
@@ -156,13 +160,23 @@ export class BxPushDiag extends LitElement {
     if (r.status === 404) { this._st = null; return; } // an xbind from before these diagnostics: nothing
     if (!r.ok) { this._st = { error: r.body.error || `error ${r.status}` }; return; }
     const st = r.body;
-    if (st && st.admin) {
+    // an admin's: the relay, the key, the counts, the errors. xbind's status says admin: false where the
+    // environment sets the relay (nothing to turn on or off), so a workspace admin there is found by whoami
+    if (st && (st.admin || await this._isAdmin())) {
       const c = await req('/push/config');
       this._cfg = c.ok ? c.body : null;
     } else this._cfg = null;
     this._st = st;
     const want = tilesOf(st).filter((t) => !this._titles.has(t));
     if (want.length && !this._askedTitles) this._loadTitles();
+  }
+
+  async _isAdmin() {
+    if (this._whoAdmin === undefined) {
+      const w = await req('/whoami');
+      this._whoAdmin = !!(w.ok && w.body && (w.body.admin || w.body.owner) && !w.body.readOnly);
+    }
+    return this._whoAdmin;
   }
 
   async _loadTitles() {
@@ -198,14 +212,13 @@ export class BxPushDiag extends LitElement {
   async _sendTest() {
     this._busy = 'test'; this._err = '';
     const r = await req('/push/test', { method: 'POST', body: '{}' });
-    this._test = testOf(r.status, r.body, this.devices);
+    this._test = testOf(r.status, r.body, this.devices, this._st);
     await this.load(); // each phone's last result, and the log, as xbind has them now
     this._busy = '';
   }
 
   _acts(st, a) {
-    if (!st.admin || !a) return nothing;
-    if (a.env) return nothing; // said below: the environment sets it
+    if (!st.admin || !a || a.env) return nothing; // the environment's relay: said below, no button
     const busy = !!this._busy;
     if (!st.enabled) {
       return html`<button class="primary" data-push-on ?disabled=${busy} title="Turn phone notifications on for this workspace"
@@ -250,8 +263,8 @@ export class BxPushDiag extends LitElement {
         <button data-push-test ?disabled=${!!this._busy} @click=${() => this._sendTest()}>${this._busy === 'test' ? 'Sending…' : 'Send a test notification'}</button>
         ${t && t.words ? html`<span role="status" data-test-words class=${t.ok ? '' : 'bad'}>${t.words}</span>` : nothing}
       </div>
-      ${t && t.results.length ? html`<ul class="results" data-test-results>${t.results.map((r) => html`<li data-test-device=${r.deviceId} data-result=${r.result} class=${r.ok ? 'ok' : 'bad'}>
-        <bx-icon name=${r.ok ? 'check' : 'warning'} label=${r.ok ? 'Accepted' : 'Not delivered'}></bx-icon>
+      ${t && t.results.length ? html`<ul class="results" data-test-results>${t.results.map((r) => html`<li data-test-device=${r.deviceId} data-result=${r.result} class=${r.ok ? 'ok' : r.waiting ? 'wait' : 'bad'}>
+        <bx-icon name=${r.ok ? 'check' : r.waiting ? 'clock' : 'warning'} label=${r.ok ? 'Accepted' : r.waiting ? 'No answer yet' : 'Not delivered'}></bx-icon>
         <span class="bx-facts wrap"><span class="nm" title=${r.deviceId}>${r.name || r.deviceId}</span><span data-words>${r.words}</span></span></li>`)}</ul>` : nothing}`;
   }
 
@@ -259,7 +272,7 @@ export class BxPushDiag extends LitElement {
     if (!rows.length) return html`<p class="empty" data-push-log-empty>Nothing was sent to you yet.</p>`;
     return html`<table class="t log" data-push-log>
       <thead><tr><th>When</th><th>From</th><th>What happened</th></tr></thead>
-      <tbody>${rows.map((e) => html`<tr data-log=${e.id} data-state=${e.state}>
+      <tbody>${rows.map((e) => html`<tr data-log=${e.id} data-row=${e.row} data-state=${e.state}>
         <td class="when" title=${when(e.at)}><time datetime=${stamp(e.at)}>${ago(e.at)}</time></td>
         <td class="from" title=${e.kind}>${e.from}</td>
         <td class="line"><span class="bx-facts wrap"><span data-words>${e.words}</span>${e.cleared ? html`<span class="muted" data-cleared>${e.cleared}</span>` : nothing}${e.others.map((o) => html`<span class="bad" data-other=${o.deviceId}>${o.name || o.deviceId}: ${o.words}</span>`)}</span></td>
@@ -301,14 +314,14 @@ export class BxPushDiag extends LitElement {
       <div class="head"><h2><bx-icon name="bell"></bx-icon>Phone notifications</h2><span class="grow"></span>${loading ? nothing : this._acts(s, a)}</div>
       ${loading ? this._skeleton() : html`
         <p class=${`status ${s.enabled ? '' : 'off'}`} data-push-status>${s.words}</p>
-        ${s.admin ? this._admin(a) : nothing}
+        ${a ? this._admin(a) : nothing}
         ${this._err ? html`<p class="msg bad" role="alert" data-push-error><bx-icon name="error"></bx-icon><span>${this._err}</span></p>` : nothing}
         <h3>Your phones</h3>
         ${this._phones(phonesOf(st, this.devices))}
         ${this._testTpl()}
         <h3>Your log</h3>
         ${this._log(logOf(st, { titleOf: (t) => this._titles.get(t) || '', devices: this.devices }))}
-        ${s.admin ? this._errors(a) : nothing}`}
+        ${a ? this._errors(a) : nothing}`}
     </section>`;
   }
 

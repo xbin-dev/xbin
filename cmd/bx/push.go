@@ -226,6 +226,20 @@ func pushConfig() (*pushConfigView, []byte) {
 	return &c, b
 }
 
+// pushIsAdmin: whether the caller is a workspace admin (GET /whoami).
+func pushIsAdmin() bool {
+	code, b, err := pushCall("GET", "/api/xbin/whoami", nil)
+	if err != nil || code != http.StatusOK {
+		return false
+	}
+	var w struct {
+		Admin    bool `json:"admin"`
+		Owner    bool `json:"owner"`
+		ReadOnly bool `json:"readOnly"`
+	}
+	return json.Unmarshal(b, &w) == nil && (w.Admin || w.Owner) && !w.ReadOnly
+}
+
 // pushNames: the person's sign-in devices by id (GET /devices), for a
 // registration's name — best effort: a sign-in without devices has none.
 func pushNames() map[string]string {
@@ -283,7 +297,9 @@ func pushStatusCmd(jsonOut bool) error {
 	}
 	var cfg *pushConfigView
 	var cfgRaw []byte
-	if st.Admin {
+	// xbind's status says admin: false where the environment sets the relay
+	// (nothing to turn on or off); a workspace admin there still reads it
+	if st.Admin || pushIsAdmin() {
 		cfg, cfgRaw = pushConfig()
 	}
 	if jsonOut {
@@ -410,6 +426,18 @@ func pushTestCmd(jsonOut bool) error {
 	code, b, err := pushCall("POST", "/api/xbin/push/test", map[string]any{})
 	if err != nil {
 		return err
+	}
+	if code == http.StatusConflict {
+		// refused (push off, no phone, every phone stale): xbind's status
+		// sentence when its why is the refusal's code, else the refusal
+		var e struct {
+			Code string `json:"code"`
+		}
+		if json.Unmarshal(b, &e) == nil && e.Code != "" {
+			if st, _, err := pushStatus(); err == nil && st.Why == e.Code && st.Words != "" {
+				return fmt.Errorf("%s (409 Conflict)", st.Words)
+			}
+		}
 	}
 	if code != http.StatusAccepted && code != http.StatusOK {
 		return pushRefusal(code, b)

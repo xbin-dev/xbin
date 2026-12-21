@@ -102,7 +102,7 @@ header button.x:hover bx-icon { color: inherit; }
 .msg [data-note-close] { margin-left: auto; width: 24px; min-width: 24px; padding: 0; }
 
 /* a tile switched off or no longer in the workspace (D351): a small mark beside the row's source;
-   where its push went (D393): "not sent to a phone", "not delivered", "taken back from your phone" — the same mark */
+   where its push went wrong (D393): "not sent to a phone", "not delivered" — the same mark */
 .gone, .trail { display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 5px; margin-right: 6px; vertical-align: 1px;
   ${F.meta} line-height: 16px; color: ${F.muted}; border: 1px solid ${F.strong}; border-radius: ${F.r}; white-space: nowrap; }
 .trail[data-trail="failed"] { color: ${F.danger}; }

@@ -13,7 +13,7 @@
    "lastSent": 1797846600,
    "lastTry": 1797846600,
    "lastResult": "ok",
-   "lastWords": "Accepted by Apple.",
+   "lastWords": "Sent to this phone.",
    "sent": 9,
    "failed": 0
   }
@@ -37,7 +37,7 @@
     {
      "deviceId": "d_5e1f",
      "result": "ok",
-     "words": "Accepted by Apple.",
+     "words": "Sent to this phone.",
      "at": 1797846601
     }
    ]

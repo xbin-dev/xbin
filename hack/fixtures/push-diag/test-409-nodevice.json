@@ -1,4 +1,5 @@
 {
- "error": "Not sent to a phone: none of your phones is registered here.",
- "code": "no-device"
+ "error": "no device is registered for push",
+ "code": "no-device",
+ "docs": "/docs/protocol.md"
 }

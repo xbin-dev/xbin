@@ -10,7 +10,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanTrail, trailMarks, clearedWords, phonesOf, logOf, tilesOf, statusOf, testOf, adminOf, relayHost, countFacts, keyFact, agoWords, sinceWords, names } from '../web/push-model.js';
+import { cleanTrail, trailMarks, clearedWords, saidOnce, phonesOf, logOf, tilesOf, statusOf, testOf, adminOf, relayHost, countFacts, keyFact, agoWords, sinceWords, names, BADGE } from '../web/push-model.js';
+import { Inbox } from '../web/inbox-model.js';
 
 const DIR = new URL('./fixtures/push-diag/', import.meta.url).pathname;
 const FX = Object.fromEntries(readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => [f.slice(0, -5), JSON.parse(readFileSync(join(DIR, f), 'utf8'))]));
@@ -18,18 +19,47 @@ const NOW = 1797847200;
 const DEVICES = FX.devices.devices;
 const row = (id) => FX.rows.items.find((r) => r.id === id);
 
-test('an inbox row says where its push went: none and failed (never quiet), cleared; nothing for pushed or none', () => {
-  assert.deepEqual(trailMarks(row('n_0050').push), [{ kind: 'none', text: 'not sent to a phone', words: 'Not sent to a phone: phone notifications are off for this workspace.' }]);
-  assert.deepEqual(trailMarks(row('n_0051').push), [{ kind: 'failed', text: 'not delivered', words: 'Not delivered: Apple refused it (BadDeviceToken).' }]);
-  assert.deepEqual(trailMarks(row('n_0052').push), [{ kind: 'cleared', text: 'taken back from your phone', words: 'Taken back from your phone: read on the web.' }]);
-  assert.deepEqual(trailMarks(row('n_0053').push), [], 'a quiet row is never pushed: no fact');
-  assert.deepEqual(trailMarks(row('n_0054').push), [], 'pushed: no fact');
-  assert.deepEqual(trailMarks(row('n_0055').push), [], 'a row from before the trail: no fact');
-  assert.deepEqual(trailMarks({ state: 'pending', words: 'On its way to your phone.' }), [], 'pending: no fact');
-  assert.deepEqual(trailMarks({ state: 'nonsense' }), [], 'an unknown state: no fact');
-  // a cleared trail whose words xbind didn't put on it: the plain fact
-  assert.equal(clearedWords({ state: 'pushed', words: 'Sent to 1 phone.', cleared: { at: 1, via: 'web' } }), 'Taken back from your phone.');
+test('an inbox row wears a fact only when its push went wrong in a way the person did not choose', () => {
+  const marks = Object.fromEntries(FX.rows.items.map((r) => [r.id, trailMarks(r.push)]));
+  assert.deepEqual(marks.n_0051, [{ kind: 'failed', text: 'not delivered', words: 'Not delivered: Apple refused it (BadDeviceToken).' }]);
+  assert.deepEqual(marks.n_0056, [{ kind: 'failed', text: 'not delivered', words: 'Not delivered: the notification relay refused it (rate_limited).' }]);
+  assert.deepEqual(marks.n_0057, [{ kind: 'none', text: 'not sent to a phone', words: 'Not sent to a phone: too many notifications in a short time.' }]);
+  assert.deepEqual(marks.n_0059, [{ kind: 'failed', text: 'not delivered', words: 'Not known: xbin restarted before it had an answer.' }], 'restart: a code added after the first table');
+  for (const id of ['n_0050', 'n_0061']) assert.deepEqual(marks[id], [], `${id}: push off or no phone is said once, in the preferences`);
+  for (const id of ['n_0053', 'n_0058']) assert.deepEqual(marks[id], [], `${id}: quiet or muted is the person's own choice`);
+  assert.deepEqual(marks.n_0052, [], 'an alert taken back is the normal course: the log says it');
+  assert.deepEqual(marks.n_0054, [], 'pushed');
+  assert.deepEqual(marks.n_0055, [], 'a row from before the trail');
+  assert.deepEqual(marks.n_0060, [], 'pending: waiting for the agent\'s turn to end');
+  assert.deepEqual(trailMarks({ state: 'none', why: 'kinds', words: 'x' }), [], 'kinds: the person\'s own choice');
+  assert.deepEqual(trailMarks({ state: 'none', why: 'stale', words: 'Not sent to a phone: your phone has to register again (it does when the app next opens).' })[0].text, 'not sent to a phone');
+  assert.deepEqual(trailMarks({ state: 'failed', why: 'gone', words: 'g' })[0].kind, 'failed');
+  assert.deepEqual(trailMarks({ state: 'later', why: 'apple', words: 'x' }), [], 'a state xbind adds later: no fact');
+  assert.deepEqual(BADGE, ['stale', 'budget', 'queue', 'relay', 'apple', 'gone', 'restart']);
+  assert.equal(clearedWords(row('n_0052').push), 'Taken back from your phone: read on the web.', 'its own words');
+  assert.equal(clearedWords({ state: 'pushed', cleared: { at: 1, via: 'web' } }), 'Taken back from your phone.');
   assert.equal(cleanTrail(null), null);
+  assert.equal(cleanTrail({ state: 'later', words: 'w' }).words, 'w', 'any state xbind names is kept for the log');
+});
+
+test('the preferences say it once: push off, or no phone of yours registered (xbind\'s words)', () => {
+  assert.equal(saidOnce(FX['status-off']), 'Phone notifications are off for this workspace.');
+  assert.equal(saidOnce(FX['status-person-none']), 'Phone notifications are on for this workspace; none of your phones is registered here.');
+  assert.equal(saidOnce(FX['status-admin']), null);
+  assert.equal(saidOnce({ why: 'stale', words: 'x' }), null, 'stale: each row says it');
+  assert.equal(saidOnce(null), null);
+});
+
+test('a change of the trail alone (the event\'s op push) reaches the held row: its seq moved, nothing else', () => {
+  const ib = new Inbox();
+  const r = { ...row('n_0055'), seq: 10 };
+  ib.applyList({ items: [r], counts: { unread: 1, needs: 0, important: 0, badge: 1 }, seq: 10 });
+  assert.deepEqual(trailMarks(ib.rows.get('n_0055').push), []);
+  assert.equal(ib.applyEvent({ op: 'push', ids: ['n_0055'], counts: { unread: 1, needs: 0, important: 0, badge: 1 }, seq: 11 }), true, 'the event asks for a sweep');
+  const out = ib.applySweep({ items: [{ ...r, seq: 11, push: row('n_0051').push }], seq: 11, counts: { unread: 1, needs: 0, important: 0, badge: 1 } });
+  assert.equal(out.changed, true);
+  assert.deepEqual(out.fresh, [], 'no popup: the row did not arrive again');
+  assert.equal(trailMarks(ib.rows.get('n_0055').push)[0].text, 'not delivered');
 });
 
 test('phones: named from the sign-in devices, their last result in xbind\'s words, a stale one marked', () => {
@@ -65,7 +95,7 @@ test('the log: when, from (a tile, xbin, the workspace agent), xbind\'s words, t
 });
 
 test('the status: xbind\'s sentence, push on or off, whether the caller may turn it on', () => {
-  assert.deepEqual(statusOf(FX['status-off']), { enabled: false, why: 'off', words: 'Phone notifications are off for this workspace: an admin turns them on.', admin: true, workspace: 'ws_3f9a2c' });
+  assert.deepEqual(statusOf(FX['status-off']), { enabled: false, why: 'off', words: 'Phone notifications are off for this workspace.', admin: true, workspace: 'ws_3f9a2c' });
   assert.equal(statusOf(FX['status-person']).admin, false);
   assert.equal(statusOf(null), null);
 });
@@ -73,14 +103,20 @@ test('the status: xbind\'s sentence, push on or off, whether the caller may turn
 test('a test notification: each phone\'s answer, accepted by one at least; a refusal\'s words', () => {
   const t = testOf(202, FX['test-202'], DEVICES);
   assert.equal(t.ok, true);
-  assert.equal(t.words, 'Sent to 1 of 2 phones.');
+  assert.equal(t.words, 'Sent to 1 phone.');
   assert.deepEqual(t.results.map((r) => [r.name, r.result, r.words, r.ok]), [
-    ["Ada's iPhone", 'ok', 'Accepted by Apple.', true],
+    ["Ada's iPhone", 'ok', 'Sent to this phone.', true],
     ["Ada's iPad", 'apple', 'Not delivered: Apple refused it (BadDeviceToken).', false],
   ]);
   assert.equal(testOf(202, FX['test-202-none'], DEVICES).ok, false, 'nobody accepted it');
-  const r = testOf(409, FX['test-409'], DEVICES);
-  assert.deepEqual([r.ok, r.refused, r.code, r.words, r.results.length], [false, true, 'off', 'Not sent to a phone: phone notifications are off for this workspace.', 0]);
+  const p = testOf(202, FX['test-202-pending'], DEVICES);
+  assert.deepEqual(p.results.map((x) => [x.result, x.ok, x.waiting, x.words]), [['ok', true, false, 'Sent to this phone.'], ['pending', false, true, 'No answer yet: it may still arrive.']]);
+  // a refusal: xbind's status sentence when its why is the refusal's code, else the refusal's error
+  const r = testOf(409, FX['test-409'], DEVICES, FX['status-off']);
+  assert.deepEqual([r.ok, r.refused, r.code, r.words, r.results.length], [false, true, 'off', 'Phone notifications are off for this workspace.', 0]);
+  assert.equal(testOf(409, FX['test-409-nodevice'], DEVICES, FX['status-person-none']).words, 'Phone notifications are on for this workspace; none of your phones is registered here.');
+  assert.equal(testOf(409, FX['test-409'], DEVICES, FX['status-person']).words, 'push is off on this workspace (an admin turns it on: PUT /api/xbin/push/config)', 'the status moved on since: the refusal\'s own');
+  assert.equal(testOf(409, FX['test-409'], DEVICES).words, FX['test-409'].error);
   assert.equal(testOf(429, { error: 'too many test notifications; try later' }).words, 'too many test notifications; try later');
   assert.equal(testOf(0, {}).words, 'error 0');
   // an older xbind's 202 ({devices}): no answers, none accepted to say

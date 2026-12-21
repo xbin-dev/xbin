@@ -1940,9 +1940,11 @@ does (`apns_refused`, `BadDeviceToken`). An admin with an enrolled phone
 and a browser's registration turns push on in one click, sends a test
 notification (each phone's answer, verbatim), reads each phone's last
 result, the log and the last errors; a tile's notification is pushed,
-read on the web and taken back; Turn off is asked once and the next
-notification is not sent; dev1, who isn't an admin, gets no button and
-xbind's refusal of a test. It reads the section through the devices
+read on the web and taken back — said in the page's log, nothing in the
+inbox —; one the fake refuses for both phones wears the inbox row's "not
+delivered"; Turn off is asked once, the next notification is not sent and
+its row says nothing (Settings › Notifications' line does); dev1, who
+isn't an admin, gets no button and xbind's refusal of a test. It reads the section through the devices
 page's `testApi().push()` (`state`, `busy`, `confirming`, `phones()`,
 `log()`, `test()`) and the inbox's `drawn()` (`trail`). Run it in both
 themes; it puts push off and removes its registrations and device.

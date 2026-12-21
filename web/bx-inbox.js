@@ -23,11 +23,15 @@
  * resolved and expired rows, each with Restore. Opening the panel reads
  * nothing: the count stays until rows are opened or marked read.
  *
- * A row that was not sent to a phone (its trail `none`, but never a quiet
- * row), or not delivered (`failed`), says so among its facts — "not sent to
- * a phone", "not delivered" — and one taken back from the phone since says
- * "taken back from your phone"; xbind's sentence is each one's title and is
- * read with the row (D393; the trail: Row.push, D391).
+ * A row its push went wrong for — something the person did not choose and
+ * would not expect: a phone to register again, a budget, the send queue,
+ * the relay, Apple, a phone gone, a restart (push-model.js BADGE) — says so
+ * among its facts: "not sent to a phone" (trail `none`), "not delivered"
+ * (`failed`); xbind's sentence is its title and is read with the row (D393;
+ * the trail: Row.push, D391). Push off, no phone, a muted tile, a quiet row,
+ * a kind the phones don't take and an alert taken back say nothing here:
+ * the preferences say the first two once, the devices page's log the rest.
+ * A change of the trail alone is the event's op `push`: swept like any.
  *
  * A row whose tile is switched off or no longer in the workspace (D351;
  * the host's tileState, else the page's own read of GET /components) stays
@@ -307,7 +311,7 @@ export class BxInbox extends LitElement {
     return html`<span class="gone" data-gone=${kind} title=${w.line}>${w.mark}</span>`;
   }
 
-  // where its push went (D393): "not sent to a phone", "not delivered", "taken back from your phone" — each an element, xbind's words its title
+  // where its push went wrong (D393): "not sent to a phone", "not delivered" — an element, xbind's words its title
   _trail(marks) {
     return marks.map((m) => html`<span class="trail" data-trail=${m.kind} title=${m.words}>${m.text}</span>`);
   }
@@ -460,7 +464,7 @@ export class BxInbox extends LitElement {
       drawn: () => [...s.renderRoot.querySelectorAll('.row .open')].map((a) => ({ id: a.dataset.id, section: a.closest('section')?.dataset.section ?? '', group: a.closest('.rows')?.previousElementSibling?.dataset?.group ?? '',
         mark: reachWords(reachOf(s._byId(a.dataset.id), s._ts)).mark,
         markShown: (a.querySelector('[data-gone]') || a.closest('section')?.querySelector('.sh [data-gone]'))?.textContent ?? '',
-        // where its push went, as drawn (D393): [{kind: none | failed | cleared, text, title}]
+        // where its push went wrong, as drawn (D393): [{kind: none | failed, text, title}]
         trail: [...a.querySelectorAll('[data-trail]')].map((m) => ({ kind: m.dataset.trail, text: m.textContent, title: m.title })) })),
       // what opening a row said instead of following its link ('' none)
       get note() { return s._note ? s._note.text : ''; },

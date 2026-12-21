@@ -4,7 +4,7 @@
   {
    "deviceId": "dv_7Qm2",
    "result": "ok",
-   "words": "Accepted by Apple."
+   "words": "Sent to this phone."
   },
   {
    "deviceId": "dv_k9Lx",
@@ -12,5 +12,5 @@
    "words": "Not delivered: Apple refused it (BadDeviceToken)."
   }
  ],
- "words": "Sent to 1 of 2 phones."
+ "words": "Sent to 1 phone."
 }

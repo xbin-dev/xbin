@@ -48,6 +48,7 @@ type pushScenario struct {
 	testCode             int
 	put                  int // PUT/DELETE /push/config's answer status (0: 200/204)
 	putBody              string
+	whoAdmin             bool // GET /whoami's admin
 }
 
 func pushServer(t *testing.T, sc *pushScenario) (*[]string, func()) {
@@ -79,6 +80,9 @@ func pushServer(t *testing.T, sc *pushScenario) (*[]string, func()) {
 			send(sc.testCode, pushFixture(t, sc.test))
 		case r.URL.Path == "/api/xbin/devices":
 			send(200, pushFixture(t, "devices"))
+		case r.URL.Path == "/api/xbin/whoami":
+			b, _ := json.Marshal(map[string]any{"user": "ada", "admin": sc.whoAdmin})
+			send(200, b)
 		default:
 			send(404, []byte(`{"error":"no such route"}`))
 		}
@@ -141,14 +145,18 @@ func TestBxPushStatus(t *testing.T) {
 			t.Errorf("a person's status asked for the config: %q", *got)
 		}
 	}
+	if !reflect.DeepEqual((*got)[:2], []string{"GET /api/xbin/push/status", "GET /api/xbin/whoami"}) {
+		t.Errorf("a person's status: %q", *got)
+	}
 
 	// push off, the relay the admin's on would use; the environment's relay said so
 	*sc = pushScenario{status: "status-off", config: "config-off"}
 	out, _ = capturePushOut(t, func() error { return cmdPush(nil) })
-	if !strings.Contains(out, "Phone notifications are off for this workspace: an admin turns them on.\n") || !strings.Contains(out, "relay: https://notif-fwd.xbin.dev (what bx push on uses)") {
+	if !strings.Contains(out, "Phone notifications are off for this workspace.\n") || !strings.Contains(out, "relay: https://notif-fwd.xbin.dev (what bx push on uses)") {
 		t.Errorf("push off:\n%s", out)
 	}
-	*sc = pushScenario{status: "status-admin", config: "config-env"}
+	// xbind's status says admin: false there; an admin (GET /whoami) still reads the config
+	*sc = pushScenario{status: "status-env", config: "config-env", whoAdmin: true}
 	out, _ = capturePushOut(t, func() error { return cmdPush(nil) })
 	if !strings.Contains(out, "relay: https://relay.example.com (set by the environment: XBIN_PUSH_RELAY, XBIN_PUSH_RELAY_KEY)") ||
 		!strings.Contains(out, "key: the relay no longer knows this workspace's key: set a new XBIN_PUSH_RELAY_KEY (checked 2026-12-21 09:30)") {
@@ -182,7 +190,7 @@ func TestBxPushOnOff(t *testing.T) {
 	}
 	sc.status = "status-off"
 	out, err = capturePushOut(t, func() error { return cmdPush([]string{"off"}) })
-	if err != nil || out != "Phone notifications are off for this workspace: an admin turns them on.\n" {
+	if err != nil || out != "Phone notifications are off for this workspace.\n" {
 		t.Fatalf("off: %v %q", err, out)
 	}
 	if want := []string{"PUT /api/xbin/push/config {}", "GET /api/xbin/push/status", "DELETE /api/xbin/push/config", "GET /api/xbin/push/status"}; !reflect.DeepEqual(*got, want) {
@@ -209,7 +217,7 @@ func TestBxPushTest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("one phone accepted it: %v", err)
 	}
-	for _, want := range []string{"Sent to 1 of 2 phones.\n", "Ada's iPhone  Accepted by Apple.", "Ada's iPad    Not delivered: Apple refused it (BadDeviceToken)."} {
+	for _, want := range []string{"Sent to 1 phone.\n", "Ada's iPhone  Sent to this phone.", "Ada's iPad    Not delivered: Apple refused it (BadDeviceToken)."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("test: no %q in\n%s", want, out)
 		}
@@ -219,13 +227,24 @@ func TestBxPushTest(t *testing.T) {
 	}
 	sc.test = "test-202-none"
 	out, err = capturePushOut(t, func() error { return cmdPush([]string{"test"}) })
-	if err == nil || !strings.Contains(out, "Not delivered to any of your phones.") {
+	if err == nil || !strings.Contains(out, "Not delivered: Apple refused it (BadDeviceToken).\n") {
 		t.Errorf("none accepted it: %v\n%s", err, out)
 	}
-	sc.test, sc.testCode = "test-409", 409
+	// refused: xbind's status sentence when its why is the refusal's code, else the refusal's error
+	sc.test, sc.testCode, sc.status = "test-409", 409, "status-off"
 	_, err = capturePushOut(t, func() error { return cmdPush([]string{"test"}) })
-	if err == nil || !strings.HasPrefix(err.Error(), "Not sent to a phone: phone notifications are off for this workspace. (409 Conflict)") {
-		t.Errorf("refused: %v", err)
+	if err == nil || err.Error() != "Phone notifications are off for this workspace. (409 Conflict)" {
+		t.Errorf("refused, push off: %v", err)
+	}
+	sc.status = "status-admin"
+	_, err = capturePushOut(t, func() error { return cmdPush([]string{"test"}) })
+	if err == nil || !strings.HasPrefix(err.Error(), "push is off on this workspace (an admin turns it on: PUT /api/xbin/push/config) (409 Conflict)") {
+		t.Errorf("refused, the status moved on: %v", err)
+	}
+	sc.test, sc.testCode = "test-202-pending", 202
+	out, err = capturePushOut(t, func() error { return cmdPush([]string{"test"}) })
+	if err != nil || !strings.Contains(out, "No answer yet: it may still arrive.") {
+		t.Errorf("a phone with no answer yet: %v\n%s", err, out)
 	}
 	sc.test, sc.testCode = "test-202", 202
 	out, err = capturePushOut(t, func() error { return cmdPush([]string{"test", "--json"}) })

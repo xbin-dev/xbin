@@ -79,7 +79,7 @@ function routes(S) {
   S.calls = [];
   return async (route) => {
     const req = route.request(), u = new URL(req.url()), path = u.pathname.replace(/^\/api\/xbin/, '');
-    S.calls.push(`${req.method()} ${path}${req.postData() ? ` ${req.postData()}` : ''}`);
+    S.calls.push(`${req.method()} ${path}${u.search}${req.postData() ? ` ${req.postData()}` : ''}`);
     if (S.hold?.[path]) await S.hold[path];
     const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (path === '/push/status') return S.status ? json(200, FX[S.status]) : route.fulfill({ status: 404, body: '404 page not found' });
@@ -90,8 +90,10 @@ function routes(S) {
     if (path === '/devices') return json(200, S.devices || FX.devices);
     if (path === '/login/methods') return json(200, { password: true, tunnel: { enabled: false } });
     if (path === '/components') return json(200, TITLES);
+    if (path === '/whoami') return json(200, { user: S.who || 'ada', admin: !!S.admin });
     if (path.startsWith('/notifications/prefs')) return json(200, { sources: {}, known: [{ source: 'apps/leads', sender: 'tile', tile: 'apps/leads', last: NOW - 600, rows: 4 }] });
-    if (path.startsWith('/notifications')) return json(200, FX.rows);
+    if (path === '/notifications' && u.searchParams.has('since')) return json(200, S.sweep || { items: [], seq: FX.rows.seq, counts: FX.rows.counts });
+    if (path.startsWith('/notifications')) return json(200, S.rows || FX.rows);
     return json(404, { error: 'no such route' });
   };
 }
@@ -105,7 +107,7 @@ async function open(url, S, { width = 1440, scheme = 'dark', height = 1000 } = {
   // (a refusal the scenario answers on purpose — a 403, 404 or 409 — is the browser's own console line, not the page's)
   page.on('console', (m) => { if (m.type() === 'error' && !/the server responded with a status of 40[349]/.test(m.text())) problems.push(`console: ${m.text()}`); });
   await page.route(`${base}/api/xbin/**`, routes(S));
-  await page.routeWebSocket(/\/ws\/events/, () => {}); // the inbox's events socket: open, silent
+  await page.routeWebSocket(/\/ws\/events/, (ws) => { S.ws = ws; }); // the inbox's events socket: open, silent unless a test sends on it
   await page.goto(`${base}${url}`);
   await page.evaluate(() => document.fonts.ready);
   return { ctx, page, problems };
@@ -131,7 +133,7 @@ test('an admin, push on: the sentence, the relay, the key, the counts, the phone
     const phones = await page.evaluate(() => [...document.querySelector('bx-devices-page').shadowRoot.querySelector('bx-push-diag').shadowRoot.querySelectorAll('[data-push-phones] tbody tr')]
       .map((tr) => [tr.dataset.phone, ...[...tr.children].map((td) => [...td.querySelectorAll('.bx-facts > *')].map((e) => e.textContent.trim()).join(' | ') || td.textContent.replace(/\s+/g, ' ').trim())]));
     assert.deepEqual(phones, [
-      ['dv_7Qm2', "Ada's iPhone", 'all', '5m', 'Accepted by Apple.', '41', '0'],
+      ['dv_7Qm2', "Ada's iPhone", 'all', '5m', 'Sent to this phone.', '41', '0'],
       ['dv_k9Lx', "Ada's iPad", 'agent, tile.question, inbox', '5m', 'Not delivered: Apple refused it (BadDeviceToken).', '7', '3'],
       ['web-4c1e0b9a', 'web-4c1e0b9a', 'inbox', '2h', 'Not sent to a phone: your phone has to register again (it does when the app next opens). | needs a new handle', '2', '1'],
     ]);
@@ -151,6 +153,7 @@ test('an admin, push on: the sentence, the relay, the key, the counts, the phone
       .map((tr) => [...tr.children].map((td) => td.textContent.trim())));
     assert.deepEqual(errs, FX['config-admin'].errors.map((e, i) => [['5m', '23h', '2d'][i], e.user, { dv_k9Lx: "Ada's iPad", dv_7Qm2: "Ada's iPhone" }[e.deviceId] || e.deviceId, e.words]));
     assert.ok(S.calls.includes('GET /push/config'), 'an admin reads the config');
+    assert.ok(!S.calls.includes('GET /whoami'), 'xbind\'s status said admin: no whoami');
     assert.equal(await page.locator('bx-devices-page li[data-device]').count(), 2, 'the page\'s own devices are still there');
     await shot(page, 'push-admin-dark-1440');
     // one action per row at most: the phone rows and log rows have none
@@ -177,7 +180,7 @@ test('Send a test notification: held in flight it is the one working mark and "S
     assert.equal(await text(page, `${SEC} [data-test-words]`), FX['test-202'].words);
     assert.deepEqual(await page.evaluate(() => [...document.querySelector('bx-devices-page').shadowRoot.querySelector('bx-push-diag').shadowRoot.querySelectorAll('[data-test-results] li')]
       .map((li) => [li.dataset.testDevice, li.className, ...[...li.querySelectorAll('.bx-facts > *')].map((e) => e.textContent.trim())])), [
-      ['dv_7Qm2', 'ok', "Ada's iPhone", 'Accepted by Apple.'],
+      ['dv_7Qm2', 'ok', "Ada's iPhone", 'Sent to this phone.'],
       ['dv_k9Lx', 'bad', "Ada's iPad", 'Not delivered: Apple refused it (BadDeviceToken).'],
     ]);
     assert.ok(S.calls.slice(calls).includes('GET /push/status'), 'the status is read again after the test');
@@ -189,8 +192,14 @@ test('Send a test notification: held in flight it is the one working mark and "S
     S.test = 'test-409-nodevice'; S.testCode = 409;
     await page.locator(`${SEC} [data-push-test]`).click();
     await settled(page);
-    assert.equal(await text(page, `${SEC} [data-test-words]`), FX['test-409-nodevice'].error);
+    assert.equal(await text(page, `${SEC} [data-test-words]`), FX['test-409-nodevice'].error, 'its code isn\'t the status\'s why: the refusal\'s own error');
     assert.equal(await page.locator(`${SEC} [data-test-results]`).count(), 0);
+    // a phone with no answer within the test's bound: its words, marked as waiting, not as refused
+    S.test = 'test-202-pending'; S.testCode = 202;
+    await page.locator(`${SEC} [data-push-test]`).click();
+    await settled(page);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelector('bx-devices-page').shadowRoot.querySelector('bx-push-diag').shadowRoot.querySelectorAll('[data-test-results] li')]
+      .map((li) => [li.dataset.result, li.className, li.querySelector('[data-words]').textContent.trim()])), [['ok', 'ok', 'Sent to this phone.'], ['pending', 'wait', 'No answer yet: it may still arrive.']]);
     assert.deepEqual(problems, []);
   } finally { await ctx.close(); }
 });
@@ -204,6 +213,11 @@ test('an admin, push off: Turn on in one click (PUT {}), the section turns on; T
     assert.deepEqual(await texts(page, `${SEC} [data-push-admin] > *`), ['relay notif-fwd.xbin.dev', '0 sent', '0 failed', 'since Dec 20'], 'the relay Turn on uses; no key checked yet');
     assert.equal(await page.locator(`${SEC} [data-push-off]`).count(), 0);
     await shot(page, 'push-off-dark-1440');
+    // a test while off: refused (409 off), said in the status's own sentence
+    S.test = 'test-409'; S.testCode = 409;
+    await page.locator(`${SEC} [data-push-test]`).click();
+    await settled(page);
+    assert.equal(await text(page, `${SEC} [data-test-words]`), FX['status-off'].words, 'the 409\'s code is the status\'s why: the status\'s sentence');
     await page.locator(`${SEC} [data-push-on]`).click();
     await page.waitForFunction(() => document.querySelector('bx-devices-page').testApi().push().state === 'on');
     await settled(page);
@@ -222,8 +236,8 @@ test('an admin, push off: Turn on in one click (PUT {}), the section turns on; T
   } finally { await ctx.close(); }
 });
 
-test('the environment sets the relay: no button, said so, the key\'s error in xbind\'s words', { skip }, async () => {
-  const S = { status: 'status-admin', config: 'config-env' };
+test('the environment sets the relay: xbind\'s status says admin false; an admin (whoami) still sees the relay, the key\'s error, said so, no button', { skip }, async () => {
+  const S = { status: 'status-env', config: 'config-env', admin: true };
   const { ctx, page, problems } = await open('/xbin/devices', S);
   try {
     await settled(page);
@@ -282,27 +296,52 @@ test('an xbind without GET /push/status: the section draws nothing, the devices 
   } finally { await ctx.close(); }
 });
 
-test('the inbox: a row not sent or not delivered says so, one taken back says so; quiet, pushed and none say nothing', { skip }, async () => {
+test('the inbox: a fact only where the push went wrong unexpectedly; none for push off, no phone, muted, quiet, taken back, pushed, pending', { skip }, async () => {
   const S = { status: 'status-admin' };
   const { ctx, page, problems } = await open('/xbin/inbox', S);
   try {
     await page.waitForFunction(() => document.querySelector('bx-inbox')?.testApi().state === 'ready');
+    for (const more of await page.locator('bx-inbox [data-more]').all()) await more.click(); // every row of a place drawn
     const drawn = await page.evaluate(() => Object.fromEntries(document.querySelector('bx-inbox').testApi().drawn().map((d) => [d.id, d.trail])));
+    const none = Object.fromEntries(['n_0050', 'n_0052', 'n_0053', 'n_0054', 'n_0055', 'n_0058', 'n_0060', 'n_0061'].map((id) => [id, []]));
     assert.deepEqual(drawn, {
-      n_0050: [{ kind: 'none', text: 'not sent to a phone', title: 'Not sent to a phone: phone notifications are off for this workspace.' }],
+      ...none,
       n_0051: [{ kind: 'failed', text: 'not delivered', title: 'Not delivered: Apple refused it (BadDeviceToken).' }],
-      n_0052: [{ kind: 'cleared', text: 'taken back from your phone', title: 'Taken back from your phone: read on the web.' }],
-      n_0053: [], n_0054: [], n_0055: [],
+      n_0056: [{ kind: 'failed', text: 'not delivered', title: 'Not delivered: the notification relay refused it (rate_limited).' }],
+      n_0057: [{ kind: 'none', text: 'not sent to a phone', title: 'Not sent to a phone: too many notifications in a short time.' }],
+      n_0059: [{ kind: 'failed', text: 'not delivered', title: 'Not known: xbin restarted before it had an answer.' }],
     });
-    const label = await page.locator('bx-inbox .row .open[data-id="n_0050"]').getAttribute('aria-label');
-    assert.ok(label.endsWith('. Not sent to a phone: phone notifications are off for this workspace.'), `the words are read with the row: ${label}`);
+    const label = await page.locator('bx-inbox .row .open[data-id="n_0051"]').getAttribute('aria-label');
+    assert.ok(label.endsWith('. Not delivered: Apple refused it (BadDeviceToken).'), `the words are read with the row: ${label}`);
     await shot(page, 'inbox-trail-dark-1440');
     assert.deepEqual(problems, []);
   } finally { await ctx.close(); }
 });
 
-test('the inbox preferences: one line while push is off, linking to /xbin/devices#push; nothing while on or on an older xbind', { skip }, async () => {
-  for (const [status, want] of [['status-off', FX['status-off'].words], ['status-admin', null], ['', null]]) {
+test('the event\'s op push: a row shown without a fact gets it from the sweep, without a reload, and raises no popup', { skip }, async () => {
+  const base0 = FX.rows.items.find((r) => r.id === 'n_0055'); // no trail yet
+  const S = { status: 'status-admin', rows: { items: [{ ...base0, seq: 150 }], counts: { unread: 1, needs: 0, important: 0, badge: 1 }, seq: 150 } };
+  const { ctx, page, problems } = await open('/xbin/inbox', S);
+  try {
+    await page.waitForFunction(() => document.querySelector('bx-inbox')?.testApi().state === 'ready');
+    await page.waitForFunction(() => document.querySelector('bx-inbox').testApi().drawn().some((d) => d.id === 'n_0055'));
+    assert.deepEqual(await page.evaluate(() => document.querySelector('bx-inbox').testApi().drawn()[0].trail), [], 'shown, no fact yet');
+    assert.ok(S.ws, 'the events socket is open');
+    const failed = FX.rows.items.find((r) => r.id === 'n_0051').push;
+    S.sweep = { items: [{ ...base0, seq: 151, push: failed }], seq: 151, counts: { unread: 1, needs: 0, important: 0, badge: 1 } };
+    const sweeps = S.calls.filter((c) => c.includes('since=')).length;
+    S.ws.send(JSON.stringify({ type: 'notifications', data: { op: 'push', ids: ['n_0055'], counts: { unread: 1, needs: 0, important: 0, badge: 1 }, seq: 151 } }));
+    await page.waitForFunction(() => (document.querySelector('bx-inbox').testApi().drawn()[0].trail || []).length === 1);
+    assert.deepEqual(await page.evaluate(() => document.querySelector('bx-inbox').testApi().drawn()[0].trail), [{ kind: 'failed', text: 'not delivered', title: failed.words }]);
+    assert.equal(S.calls.filter((c) => c.includes('since=150')).length, 1, `one sweep from the seq held (${S.calls.slice(sweeps)})`);
+    assert.equal(S.calls.filter((c) => c.startsWith('GET /notifications?view=inbox')).length, 1, 'no reload of the list');
+    assert.equal(await page.evaluate(() => document.querySelector('bx-inbox').testApi().counts.unread), 1);
+    assert.deepEqual(problems, []);
+  } finally { await ctx.close(); }
+});
+
+test('the inbox preferences: one line while push is off or no phone is registered, linking to /xbin/devices#push; nothing while on, stale or on an older xbind', { skip }, async () => {
+  for (const [status, want] of [['status-off', FX['status-off'].words], ['status-person-none', FX['status-person-none'].words], ['status-admin', null], ['', null]]) {
     const S = { status };
     const { ctx, page, problems } = await open('/prefs.html', S);
     try {
@@ -313,7 +352,7 @@ test('the inbox preferences: one line while push is off, linking to /xbin/device
       if (want) {
         assert.equal(await text(page, 'bx-inbox-prefs [data-push-off]'), want);
         assert.equal(await page.locator('bx-inbox-prefs [data-push-link]').getAttribute('href'), '/xbin/devices#push');
-        await shot(page, 'prefs-push-off-dark-1440');
+        await shot(page, `prefs-${status}-dark-1440`);
       }
       assert.deepEqual(problems, []);
     } finally { await ctx.close(); }
@@ -323,7 +362,7 @@ test('the inbox preferences: one line while push is off, linking to /xbin/device
 test('390 px and both themes: no sideways scroll; the review set', { skip }, async () => {
   const dev = { devices: [{ id: 'd_5e1f', name: "Dev's Pixel", platform: 'android', created: NOW - 86400 * 20 }], limit: 1, count: 1 };
   const sets = [['admin', { status: 'status-admin', config: 'config-admin' }], ['off', { status: 'status-off', config: 'config-off' }], ['person', { status: 'status-person', config: '', devices: dev }],
-    ['env', { status: 'status-admin', config: 'config-env' }]];
+    ['env', { status: 'status-env', config: 'config-env', admin: true }]];
   for (const scheme of ['dark', 'light']) {
     for (const width of [390, 1440]) {
       for (const [name, S0] of sets) {

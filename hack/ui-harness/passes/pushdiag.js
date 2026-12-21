@@ -15,11 +15,14 @@
 //      accepted, the iPad refused with Apple's reason; each phone's last
 //      result, the log, the last errors (GET /push/config);
 //   4. a tile's notification pushed to the iPhone, read on the web, taken
-//      back (the relay's background push): its trail cleared, the inbox
-//      row's "taken back from your phone";
+//      back (the relay's background push): its trail cleared, said in the
+//      devices page's log on its row — and nothing in the inbox (the
+//      normal course); one that both phones refuse (the relay refusing
+//      every handle for it): the inbox row's "not delivered", xbind's
+//      words its title;
 //   5. Turn off, asked once (Keep on sends nothing); a tile's notification
-//      then is not sent: the inbox row's "not sent to a phone" with
-//      xbind's words as its title; Settings › Notifications' one line;
+//      then is not sent, and the inbox row says nothing of it (D393: push
+//      off is said once) — Settings › Notifications' one line says it;
 //   6. dev1, who isn't an admin: no button, no relay, no errors, the
 //      config never asked for; Send a test notification refused in
 //      xbind's words.
@@ -40,7 +43,7 @@ const IPAD = 'harness-ipad';
 
 // ---- the fake relay (relay/README.md §API, the codes xbind acts on) ----
 function fakeRelay() {
-  const calls = [], pushes = [];
+  const calls = [], pushes = [], state = { refuseAll: false };
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => { raw += c; });
@@ -58,7 +61,8 @@ function fakeRelay() {
         let b = {};
         try { b = JSON.parse(raw || '{}'); } catch { return send(400, { error: 'bad json', code: 'bad_request' }); }
         pushes.push({ handle: b.handle, type: b.type || 'alert', at: Date.now() });
-        if (/^okok/.test(b.handle || '')) return send(200, { ok: true, apnsId: crypto.randomUUID() });
+        if (/^okok/.test(b.handle || '') && !state.refuseAll) return send(200, { ok: true, apnsId: crypto.randomUUID() });
+      if (state.refuseAll) return send(400, { error: 'APNs refused the notification', code: 'apns_refused', reason: 'BadDeviceToken', apnsStatus: 400 });
         if (/^apap/.test(b.handle || '')) return send(400, { error: 'APNs refused the notification', code: 'apns_refused', reason: 'BadDeviceToken', apnsStatus: 400 });
         return send(404, { error: 'unknown handle', code: 'handle_unknown' });
       }
@@ -67,7 +71,7 @@ function fakeRelay() {
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(RELAY_PORT, '127.0.0.1', () => resolve({ calls, pushes, close: () => new Promise((r) => server.close(r)) }));
+    server.listen(RELAY_PORT, '127.0.0.1', () => resolve({ calls, pushes, state, close: () => new Promise((r) => server.close(r)) }));
   });
 }
 
@@ -254,8 +258,31 @@ async function flow(browser, A, relay, S, check) {
   const cleared = await soft(until(async () => { const r = await rowOf(R, n1.body?.id); return r?.push?.cleared ? r : null; }, 'cleared', 20000));
   check(!!cleared && cleared.push.cleared.via === 'web', `read on the web, it was taken back (${JSON.stringify(cleared?.push)})`);
   check(relay.pushes.some((p) => p.type === 'background'), `through the relay's background push (${JSON.stringify(relay.pushes.map((p) => p.type))})`);
-  const tr1 = await inboxTrail(sp, n1.body?.id).catch(() => []);
-  check(tr1.length === 1 && tr1[0].kind === 'cleared' && tr1[0].text === 'taken back from your phone', `the inbox row says it was taken back (${JSON.stringify(tr1)})`);
+  const tr1 = await inboxTrail(sp, n1.body?.id).catch(() => null);
+  check(Array.isArray(tr1) && tr1.length === 0, `the inbox row says nothing of it: taken back is the normal course (${JSON.stringify(tr1)})`);
+  await page.goto(`${URL}/xbin/devices`);
+  await waitPush(page, (t) => t.state === 'on' && !t.busy);
+  const clearedSaid = await txt(page, `${SEC} [data-push-log] tr[data-row="${n1.body?.id}"] [data-cleared]`);
+  check(!!cleared && clearedSaid === flat(cleared.push.cleared.words), `the devices page's log says it on its row, xbind's words (${clearedSaid})`);
+  // one both phones refuse: the inbox row's "not delivered", xbind's words its title
+  relay.state.refuseAll = true;
+  await openShell(sp);
+  await usePersonalScreen(sp);
+  await openTile(sp, TILE);
+  const n3 = await notify(sp, { title: 'Sync stalled', body: 'the CRM answered 503', link: '#sync' });
+  const failed = await soft(until(async () => { const r = await rowOf(R, n3.body?.id); return r?.push?.state === 'failed' ? r : null; }, 'failed', 20000));
+  relay.state.refuseAll = false;
+  check(failed?.push?.why === 'apple' && /BadDeviceToken/.test(failed?.push?.words || ''), `refused by both: failed, apple, Apple's reason (${JSON.stringify(failed?.push)})`);
+  const tr3 = await inboxTrail(sp, n3.body?.id).catch(() => []);
+  check(tr3.length === 1 && tr3[0].kind === 'failed' && tr3[0].text === 'not delivered' && tr3[0].title === failed?.push?.words, `the inbox row: "not delivered", xbind's words its title (${JSON.stringify(tr3)})`);
+  for (const width of [1440, 390]) {
+    await sp.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+    await settle(sp);
+    const n = `pushdiag-inbox-${THEME}-${width}`;
+    await shot(sp, n);
+    if (SHOTS) fs.copyFileSync(path.join(OUT, `${n}.png`), path.join(SHOTS, `${n}.png`));
+  }
+  await sp.setViewportSize({ width: 1440, height: 1000 });
 
   // ---- 5. Turn off, asked once; then a notification is not sent ----
   await page.goto(`${URL}/xbin/devices`);
@@ -274,17 +301,9 @@ async function flow(browser, A, relay, S, check) {
   const n2 = await notify(sp, { title: 'Crawl finished', body: '40 hosts', link: '#crawl' });
   const none = await soft(until(async () => { const r = await rowOf(R, n2.body?.id); return r?.push?.state === 'none' ? r : null; }, 'not sent'));
   check(none?.push?.why === 'off', `with push off its trail is none, off (${JSON.stringify(none?.push)})`);
-  const tr2 = await inboxTrail(sp, n2.body?.id).catch(() => []);
-  check(tr2.length === 1 && tr2[0].kind === 'none' && tr2[0].text === 'not sent to a phone' && tr2[0].title === none?.push?.words, `the inbox row: "not sent to a phone", xbind's words its title (${JSON.stringify(tr2)})`);
-  for (const width of [1440, 390]) {
-    await sp.setViewportSize({ width, height: width < 600 ? 844 : 900 });
-    await settle(sp);
-    const n = `pushdiag-inbox-${THEME}-${width}`;
-    await shot(sp, n);
-    if (SHOTS) fs.copyFileSync(path.join(OUT, `${n}.png`), path.join(SHOTS, `${n}.png`));
-  }
+  const tr2 = await inboxTrail(sp, n2.body?.id).catch(() => null);
+  check(Array.isArray(tr2) && tr2.length === 0, `the inbox row says nothing of push off: the preferences say it once (${JSON.stringify(tr2)})`);
   // Settings › Notifications: the one line while push is off
-  await sp.setViewportSize({ width: 1440, height: 1000 });
   await openShell(sp);
   await sh(sp, (t) => t.openSettings('notifications'));
   const W = 'bx-shell bx-settings';

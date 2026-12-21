@@ -13,10 +13,12 @@
  *                 tile capped Quiet: Unmute lifts it.
  *   Quiet hours   stored with the preferences; nothing follows them yet,
  *                 and the row says so.
- *   Phone         one line, only while push is off for the workspace (GET
- *                 /push/status `enabled: false`): xbind's sentence and the
- *                 way to /xbin/devices#push (D393). Nothing on an xbind
- *                 without that route.
+ *   Phone         one line, only while push is off for the workspace or
+ *                 none of the person's phones is registered (GET
+ *                 /push/status `why` off or no-device): xbind's sentence
+ *                 and the way to /xbin/devices#push (D393) — the inbox's
+ *                 rows don't repeat it. Nothing on an xbind without that
+ *                 route.
  *
  * The settings window joins this section with the shell's own Notifications
  * rows (what was dismissed: shell-alerts.js), which follow these.
@@ -28,6 +30,7 @@ import '/vendor/bx-tile-icon.js'; // a tile source named with its icon (D369)
 import { settingsCssText } from '/vendor/settings-css.js';
 import { inboxStore } from '/vendor/inbox-client.js';
 import { ago, when, sourceTitle } from '/vendor/inbox-model.js';
+import { saidOnce } from '/vendor/push-model.js';
 
 const CAPS = [
   ['all', 'All', 'As its source sends them: important ones pop up until you open them'],
@@ -63,7 +66,7 @@ export class BxInboxPrefs extends LitElement {
     this._msg = null;
     this._busy = '';
     this._titles = new Map();
-    this._pushOff = null; // xbind's words while push is off for the workspace
+    this._pushOff = null; // xbind's words while push is off for the workspace, or no phone of the person's is registered
   }
 
   connectedCallback() {
@@ -88,12 +91,13 @@ export class BxInboxPrefs extends LitElement {
     } catch { /* paths, then */ }
   }
 
-  // whether push is on for the workspace (D393): a line only while it is off; nothing where xbind has no such route
+  // whether the person's notifications can reach a phone at all (D393): a line only while push is off or no phone
+  // of theirs is registered; nothing where xbind has no such route
   async _loadPush() {
     try {
       const r = await fetch('/api/xbin/push/status', { credentials: 'same-origin' });
-      const st = r.ok ? await r.json() : null;
-      this._pushOff = st && st.enabled === false ? { words: typeof st.words === 'string' ? st.words.slice(0, 600) : '' } : null;
+      const words = saidOnce(r.ok ? await r.json() : null);
+      this._pushOff = words ? { words } : null;
     } catch { this._pushOff = null; }
   }
 
@@ -157,7 +161,7 @@ export class BxInboxPrefs extends LitElement {
     const srcs = this._sources(), qh = v.quietHours, off = this._pushOff;
     return html`<div class="bxs-rows">
       ${off ? html`<div class="bxs-row" data-setting="push"><div class="bxs-label"><span class="bxs-name">Phone notifications</span>
-        <span class="bxs-about" data-push-off>${off.words || 'Off for this workspace.'}</span></div>
+        <span class="bxs-about" data-push-off>${off.words}</span></div>
         <div class="bxs-ctl"><a class="bxs-btn" href="/xbin/devices#push" data-push-link aria-label="Open phone notifications on the devices page" title="/xbin/devices: phone notifications">Open</a></div></div>` : nothing}
       <div class="bxs-group">Sources</div>
       ${srcs.length ? html`<div class="bxs-block" data-setting="sources">
@@ -185,7 +189,7 @@ export class BxInboxPrefs extends LitElement {
     return {
       get prefs() { return s._v; },
       get message() { return s._msg ? s._msg.text : ''; },
-      get pushOff() { return s._pushOff ? s._pushOff.words : null; }, // xbind's words while push is off (D393), else null
+      get pushOff() { return s._pushOff ? s._pushOff.words : null; }, // xbind's words while push is off or no phone is registered (D393), else null
       whenPush: () => Promise.resolve(s._pushRead).then(() => s.updateComplete), // …once its GET /push/status is answered and drawn
       rows: () => s._sources().map((k) => ({ source: k.source, cap: ((s._v && s._v.sources) || {})[k.source] || 'all' })),
       setCap: (src, cap) => s.setCap(src, cap),

@@ -1,7 +1,7 @@
 {
  "enabled": false,
  "why": "off",
- "words": "Phone notifications are off for this workspace: an admin turns them on.",
+ "words": "Phone notifications are off for this workspace.",
  "workspace": "ws_3f9a2c",
  "admin": true,
  "devices": [

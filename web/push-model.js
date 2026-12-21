@@ -13,9 +13,15 @@ import { ago, when, sourceTitle } from './inbox-model.js'; // (pure, as this mod
 
 export { ago, when };
 
-// the trail's codes (xbind's table, D391): why a notification was not sent, or not delivered
-export const CODES = ['off', 'no-device', 'stale', 'kinds', 'muted', 'quiet', 'budget', 'queue', 'relay', 'apple', 'gone'];
-export const STATES = ['pushed', 'none', 'failed', 'pending'];
+// The codes an inbox row wears a fact for (D393): something went wrong that
+// the person did not choose and would not expect. Never off or no-device
+// (every row would carry it: the preferences say it once), muted, quiet or
+// kinds (the person's own choice), nor an alert taken back (the normal
+// course: the log shows it). The one closed list here: every other word is
+// xbind's, and a code xbind adds later is shown as its words say.
+export const BADGE = ['stale', 'budget', 'queue', 'relay', 'apple', 'gone', 'restart'];
+// what GET /push/status's why says once, in the inbox preferences, instead
+export const ONCE = ['off', 'no-device'];
 
 const str = (v, n = 600) => (typeof v === 'string' ? v.slice(0, n) : '');
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -23,9 +29,9 @@ const list = (v) => (Array.isArray(v) ? v : []);
 
 // ---- a notification's trail ----
 
-/** cleanTrail(t): a trail as xbind sent it, strings where strings belong — null when there is none. */
+/** cleanTrail(t): a trail as xbind sent it, strings where strings belong — null when there is none (any state xbind names is kept). */
 export function cleanTrail(t) {
-  if (!t || typeof t !== 'object' || !STATES.includes(t.state)) return null;
+  if (!t || typeof t !== 'object' || typeof t.state !== 'string' || !t.state) return null;
   const c = t.cleared && typeof t.cleared === 'object' ? { at: num(t.cleared.at), via: str(t.cleared.via, 128), words: str(t.cleared.words) } : null;
   return { state: t.state, why: str(t.why, 32), words: str(t.words), devices: num(t.devices), delivered: num(t.delivered), at: num(t.at), cleared: c };
 }
@@ -38,21 +44,21 @@ export function clearedWords(trail) {
 }
 
 /**
- * trailMarks(trail) → [{kind, text, words}]: the facts an inbox row wears
- * about its push — `none` "not sent to a phone" and `failed` "not
- * delivered" (never for a quiet row: it is never pushed, by design), and
- * `cleared` "taken back from your phone"; each with xbind's sentence as
- * its title. Nothing for a pushed or pending trail, or none at all.
+ * trailMarks(trail) → [{kind, text, words}]: the fact an inbox row wears
+ * about its push, only for a code of BADGE — `none` "not sent to a phone",
+ * `failed` "not delivered" — with xbind's sentence as its title. Nothing
+ * for any other code, a pushed or pending trail, a cleared one, or none.
  */
 export function trailMarks(trail) {
   const t = cleanTrail(trail);
-  if (!t) return [];
-  const out = [];
-  if ((t.state === 'none' || t.state === 'failed') && t.why !== 'quiet') {
-    out.push({ kind: t.state, text: t.state === 'failed' ? 'not delivered' : 'not sent to a phone', words: t.words });
-  }
-  if (t.cleared) out.push({ kind: 'cleared', text: 'taken back from your phone', words: clearedWords(t) });
-  return out;
+  if (!t || !BADGE.includes(t.why) || (t.state !== 'none' && t.state !== 'failed')) return [];
+  return [{ kind: t.state, text: t.state === 'failed' ? 'not delivered' : 'not sent to a phone', words: t.words }];
+}
+
+/** saidOnce(status) → xbind's words when GET /push/status's why is one the preferences say once (off, no-device), else null. */
+export function saidOnce(st) {
+  if (!st || typeof st !== 'object' || !ONCE.includes(st.why)) return null;
+  return str(st.words) || null;
 }
 
 // ---- phones ----
@@ -91,8 +97,8 @@ export function phonesOf(status, devices) {
 // ---- the person's log ----
 
 /**
- * logOf(status, {titleOf, devices}) → [{id, at, from, source, kind, state,
- * words, cleared, others}]: the log GET /push/status answers (newest
+ * logOf(status, {titleOf, devices}) → [{id, row, at, from, source, kind,
+ * state, words, cleared, others}]: the log GET /push/status answers (newest
  * first, as xbind keeps it): when, from — a tile's name, "xbin", "Your
  * workspace agent" — and xbind's words; cleared: the words of an alert
  * taken back since ('' none); others: the phones it did not reach, each
@@ -107,7 +113,7 @@ export function logOf(status, { titleOf, devices } = {}) {
       .map((d) => ({ deviceId: d.deviceId, name: n.get(d.deviceId) || '', words: str(d.words) })) : [];
     const source = str(e.source, 512);
     return {
-      id: str(e.id, 128) || `#${i}`, at: num(e.at), source, from: sourceTitle(source, titleOf), kind: str(e.kind, 64),
+      id: str(e.id, 128) || `#${i}`, row: str(e.row, 128), at: num(e.at), source, from: sourceTitle(source, titleOf), kind: str(e.kind, 64),
       state: t ? t.state : '', words: t ? t.words : '', cleared: clearedWords(t), others,
     };
   });
@@ -127,22 +133,27 @@ export function statusOf(a) {
 // ---- a test notification ----
 
 /**
- * testOf(status, body, devices) → {ok, refused, code, words, results}:
- * POST /push/test's answer — 202: each registration's answer
- * ({deviceId, name, result, words, ok}) and xbind's sentence; ok when at
- * least one phone accepted it. 409: refused (push off, no phone, every
- * phone stale), xbind's words and code. Anything else: its error.
+ * testOf(status, body, devices, pushStatus) → {ok, refused, code, words,
+ * results}: POST /push/test's answer — 202: each registration's answer
+ * ({deviceId, name, result, words, ok, waiting}: waiting — no answer yet
+ * within the test's bound) and xbind's sentence; ok when at least one
+ * phone accepted it. 409: refused (push off, no phone, every phone stale)
+ * with its code: xbind's status sentence (GET /push/status, pushStatus)
+ * when its why is that code, else the refusal's error. Anything else: its
+ * error.
  */
-export function testOf(status, body, devices) {
+export function testOf(status, body, devices, st) {
   const b = body && typeof body === 'object' ? body : {};
   if (status === 202 || status === 200) {
     const n = names(devices);
     const results = list(b.results).filter((r) => r && typeof r.deviceId === 'string').map((r) => ({
-      deviceId: r.deviceId, name: n.get(r.deviceId) || '', result: str(r.result, 32), words: str(r.words), ok: r.result === 'ok',
+      deviceId: r.deviceId, name: n.get(r.deviceId) || '', result: str(r.result, 32), words: str(r.words), ok: r.result === 'ok', waiting: r.result === 'pending',
     }));
     return { ok: results.some((r) => r.ok), refused: false, code: '', words: str(b.words), results };
   }
-  return { ok: false, refused: status === 409, code: str(b.code, 32), words: str(b.words) || str(b.error) || `error ${status}`, results: [] };
+  const code = str(b.code, 32);
+  const same = status === 409 && code && st && typeof st === 'object' && st.why === code && str(st.words);
+  return { ok: false, refused: status === 409, code, words: same || str(b.words) || str(b.error) || `error ${status}`, results: [] };
 }
 
 // ---- the admin's view (GET /push/config) ----
