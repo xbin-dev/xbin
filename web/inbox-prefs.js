@@ -13,6 +13,10 @@
  *                 tile capped Quiet: Unmute lifts it.
  *   Quiet hours   stored with the preferences; nothing follows them yet,
  *                 and the row says so.
+ *   Phone         one line, only while push is off for the workspace (GET
+ *                 /push/status `enabled: false`): xbind's sentence and the
+ *                 way to /xbin/devices#push (D393). Nothing on an xbind
+ *                 without that route.
  *
  * The settings window joins this section with the shell's own Notifications
  * rows (what was dismissed: shell-alerts.js), which follow these.
@@ -36,7 +40,7 @@ const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZo
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export class BxInboxPrefs extends LitElement {
-  static properties = { _v: { state: true }, _msg: { state: true }, _busy: { state: true }, _titles: { state: true } };
+  static properties = { _v: { state: true }, _msg: { state: true }, _busy: { state: true }, _titles: { state: true }, _pushOff: { state: true } };
 
   static styles = [unsafeCSS(settingsCssText), css`
     :host { display: block; }
@@ -49,6 +53,7 @@ export class BxInboxPrefs extends LitElement {
     .qh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .qh input[type=time] { width: 112px; }
     .qh .tz { min-width: 0; color: var(--bx-muted, #A3A6B6); }
+    .bxs-rows > [data-setting="push"] { border-top: 0; }
   `];
 
   constructor() {
@@ -58,6 +63,7 @@ export class BxInboxPrefs extends LitElement {
     this._msg = null;
     this._busy = '';
     this._titles = new Map();
+    this._pushOff = null; // xbind's words while push is off for the workspace
   }
 
   connectedCallback() {
@@ -65,6 +71,7 @@ export class BxInboxPrefs extends LitElement {
     this._off = this.store.subscribe((st) => { if (st.prefsV && st.prefsV !== this._v) this._v = st.prefsV; });
     this.reload();
     this._loadTitles();
+    this._pushRead = this._loadPush();
   }
 
   disconnectedCallback() { super.disconnectedCallback(); this._off?.(); }
@@ -79,6 +86,15 @@ export class BxInboxPrefs extends LitElement {
       const r = await fetch('/api/xbin/components', { credentials: 'same-origin' });
       if (r.ok) { const list = await r.json(); this._titles = new Map((Array.isArray(list) ? list : []).filter((c) => c && c.path && c.title).map((c) => [c.path, String(c.title).slice(0, 80)])); }
     } catch { /* paths, then */ }
+  }
+
+  // whether push is on for the workspace (D393): a line only while it is off; nothing where xbind has no such route
+  async _loadPush() {
+    try {
+      const r = await fetch('/api/xbin/push/status', { credentials: 'same-origin' });
+      const st = r.ok ? await r.json() : null;
+      this._pushOff = st && st.enabled === false ? { words: typeof st.words === 'string' ? st.words.slice(0, 600) : '' } : null;
+    } catch { this._pushOff = null; }
   }
 
   // the sources a person can set: those they've heard from, then those they set a cap for
@@ -138,8 +154,11 @@ export class BxInboxPrefs extends LitElement {
     const v = this._v;
     if (!v) return html`<div class="bxs-rows"><div class="bxs-row"><div class="bxs-label"><span class="bxs-name">Sources</span>
       <span class="bxs-about">${this._msg ? this._msg.text : 'Loading…'}</span></div><div class="bxs-ctl"></div></div></div>`;
-    const srcs = this._sources(), qh = v.quietHours;
+    const srcs = this._sources(), qh = v.quietHours, off = this._pushOff;
     return html`<div class="bxs-rows">
+      ${off ? html`<div class="bxs-row" data-setting="push"><div class="bxs-label"><span class="bxs-name">Phone notifications</span>
+        <span class="bxs-about" data-push-off>${off.words || 'Off for this workspace.'}</span></div>
+        <div class="bxs-ctl"><a class="bxs-btn" href="/xbin/devices#push" data-push-link aria-label="Open phone notifications on the devices page" title="/xbin/devices: phone notifications">Open</a></div></div>` : nothing}
       <div class="bxs-group">Sources</div>
       ${srcs.length ? html`<div class="bxs-block" data-setting="sources">
         <table class="bxs-table"><thead><tr><th>Source</th><th>Last</th><th>Kept</th><th>What reaches you</th><th></th></tr></thead>
@@ -166,6 +185,8 @@ export class BxInboxPrefs extends LitElement {
     return {
       get prefs() { return s._v; },
       get message() { return s._msg ? s._msg.text : ''; },
+      get pushOff() { return s._pushOff ? s._pushOff.words : null; }, // xbind's words while push is off (D393), else null
+      whenPush: () => Promise.resolve(s._pushRead).then(() => s.updateComplete), // …once its GET /push/status is answered and drawn
       rows: () => s._sources().map((k) => ({ source: k.source, cap: ((s._v && s._v.sources) || {})[k.source] || 'all' })),
       setCap: (src, cap) => s.setCap(src, cap),
       reload: () => s.reload(),

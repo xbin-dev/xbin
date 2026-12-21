@@ -23,6 +23,12 @@
  * resolved and expired rows, each with Restore. Opening the panel reads
  * nothing: the count stays until rows are opened or marked read.
  *
+ * A row that was not sent to a phone (its trail `none`, but never a quiet
+ * row), or not delivered (`failed`), says so among its facts — "not sent to
+ * a phone", "not delivered" — and one taken back from the phone since says
+ * "taken back from your phone"; xbind's sentence is each one's title and is
+ * read with the row (D393; the trail: Row.push, D391).
+ *
  * A row whose tile is switched off or no longer in the workspace (D351;
  * the host's tileState, else the page's own read of GET /components) stays
  * listed and readable, wearing a mark beside its source ("switched off",
@@ -45,6 +51,7 @@ import { groupRows, filterRows, sourcesOf, targetOf, ago, when, sourceTitle, FIL
 import { inboxCssText } from '/vendor/inbox-css.js';
 import '/vendor/inbox-popups.js'; // <bx-inbox-popups>, which a shell puts beside the panel
 import { feedTileIcons } from '/vendor/bx-tile-icon.js'; // a source tile's icon on its heading (D369)
+import { trailMarks } from '/vendor/push-model.js'; // where a row's push went (D391, D393)
 
 const FOLD = 6;           // rows a place shows before "N more"
 const UNDO_MS = 10_000;   // how long Undo stays after dismissing many
@@ -300,18 +307,24 @@ export class BxInbox extends LitElement {
     return html`<span class="gone" data-gone=${kind} title=${w.line}>${w.mark}</span>`;
   }
 
+  // where its push went (D393): "not sent to a phone", "not delivered", "taken back from your phone" — each an element, xbind's words its title
+  _trail(marks) {
+    return marks.map((m) => html`<span class="trail" data-trail=${m.kind} title=${m.words}>${m.text}</span>`);
+  }
+
   // head: the tile whose mark the row's section heading wears (its rows don't repeat it)
   _row(r, cur, place, head = '') {
-    const t = targetOf(r), hist = this._view === 'history', reach = reachOf(r, this._ts);
+    const t = targetOf(r), hist = this._view === 'history', reach = reachOf(r, this._ts), marks = trailMarks(r.push);
     const cls = `row ${r.state === 'unread' ? 'unread' : ''} ${r.level} ${r.needs && !hist ? 'bx-needs-you' : ''} ${hist ? 'hist' : ''}`;
     const words = reach ? `${reachWords(reach).line} ` : '';
+    const said = marks.map((m) => m.words || m.text).join(' ');
     return html`<li class=${cls} data-row=${r.id}>
-      <a class="open" data-id=${r.id} href=${t.href || '#'} tabindex=${r.id === cur ? '0' : '-1'} aria-label=${`${r.title}${r.body ? `: ${r.body}` : ''}${reach ? `. ${reachWords(reach).line}` : ''}`}
-        title=${`${words}${r.title}${r.body ? `\n${r.body}` : ''}`} @click=${(e) => this._activate(e, r)} @focus=${() => { this._cur = r.id; }}
+      <a class="open" data-id=${r.id} href=${t.href || '#'} tabindex=${r.id === cur ? '0' : '-1'} aria-label=${`${r.title}${r.body ? `: ${r.body}` : ''}${reach ? `. ${reachWords(reach).line}` : ''}${said ? `. ${said}` : ''}`}
+        title=${`${words}${r.title}${r.body ? `\n${r.body}` : ''}${said ? `\n${said}` : ''}`} @click=${(e) => this._activate(e, r)} @focus=${() => { this._cur = r.id; }}
         @auxclick=${(e) => { if (e.button === 1) this.store.open(r); }}>
         ${hist ? html`<span class="st">${STATE_WORDS[r.state] || r.state}</span>` : this._glyph(r)}
         <span class="t">${r.title || r.kind || 'Notification'}</span>
-        <span class="b">${reach && reach.tile !== head ? this._mark(reach) : nothing}${place ? html`<span class="pl">${place}</span> ` : nothing}${r.body}</span>
+        <span class="b">${reach && reach.tile !== head ? this._mark(reach) : nothing}${this._trail(marks)}${place ? html`<span class="pl">${place}</span> ` : nothing}${r.body}</span>
         ${r.count > 1 ? html`<span class="n" title=${`sent ${r.count} times: the latest is shown`}>${r.count}</span>` : html`<span></span>`}
         <time datetime=${new Date((hist ? r.at || r.updated : r.updated) * 1000).toISOString()} title=${when(hist ? r.at || r.updated : r.updated)}>${ago(hist ? r.at || r.updated : r.updated, now())}</time>
       </a>
@@ -446,7 +459,9 @@ export class BxInbox extends LitElement {
       // (mark: the row's tile is switched off or gone — "switched off", "deleted", "no longer here" — drawn on the row or its source's heading)
       drawn: () => [...s.renderRoot.querySelectorAll('.row .open')].map((a) => ({ id: a.dataset.id, section: a.closest('section')?.dataset.section ?? '', group: a.closest('.rows')?.previousElementSibling?.dataset?.group ?? '',
         mark: reachWords(reachOf(s._byId(a.dataset.id), s._ts)).mark,
-        markShown: (a.querySelector('[data-gone]') || a.closest('section')?.querySelector('.sh [data-gone]'))?.textContent ?? '' })),
+        markShown: (a.querySelector('[data-gone]') || a.closest('section')?.querySelector('.sh [data-gone]'))?.textContent ?? '',
+        // where its push went, as drawn (D393): [{kind: none | failed | cleared, text, title}]
+        trail: [...a.querySelectorAll('[data-trail]')].map((m) => ({ kind: m.dataset.trail, text: m.textContent, title: m.title })) })),
       // what opening a row said instead of following its link ('' none)
       get note() { return s._note ? s._note.text : ''; },
       setFilter: (f) => { s._setFilter(f); return s.updateComplete; },

@@ -12,6 +12,21 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- phone notifications: where a notification went is shown where people
+  look (D393). xbind's page `/xbin/devices` gains **Phone notifications**
+  (`/xbin/devices#push`): xbind's sentence on whether push is on and why
+  not; for an admin **Turn on** (one click — push was off until an admin
+  called `PUT /api/xbin/push/config {}`, which nothing offered) and **Turn
+  off…**, the relay's host, the key's check, the counts and the last
+  errors; for everyone their registered phones with each one's last
+  result, **Send a test notification** with each phone's answer, and their
+  log ([auth.md](/docs/auth.md) §Device login). The inbox's row says "not
+  sent to a phone" or "not delivered", xbind's words as its title, and
+  "taken back from your phone"; Settings › Notifications says in one line
+  when push is off ([elements.md](/docs/elements.md) §The notification
+  inbox). New `bx push status | on | off | test | log`
+  ([bx.md](/docs/bx.md)). Nothing changes for a tile: a sender is never
+  told whether a person has a phone or got the alert (after v0.3.102).
 - agent template: a conversation deleted, or moved to your own space,
   while the conversation list was loading no longer stays listed until the
   next reload. A list page read before the delete reached the page placed

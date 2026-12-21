@@ -2032,12 +2032,27 @@ manager who is no admin: xbind's deleted tiles page at that record
 (protocol/tiles.md §Deleting a tile), a page link, which opens whatever
 became of the tile. Under 600 px `/xbin/inbox` takes the phone layout.
 
+**Where its push went (D393).** A row carries its trail (`push`,
+[protocol/notifications.md](/docs/protocol/notifications.md)), and one
+that was not sent to a phone says so among its facts — "not sent to a
+phone", or "not delivered" when the phones were handed it and none took
+it — with xbind's sentence ("Not sent to a phone: you muted this tile.")
+as its title and in what a screen reader reads of the row. A quiet row,
+which is never pushed, says nothing of it, and neither does one that
+reached a phone or a row from before the trail. One taken back from the
+phone since (read or settled elsewhere) says "taken back from your
+phone". The person's whole record — every phone's answer, a test
+notification — is on `/xbin/devices#push` ([auth.md](/docs/auth.md)
+§Device login).
+
 **Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
 joined with the shell's Dismissed row): each source the person has heard
 from, when it last sent and how many of its rows are kept, and its cap —
 All, Up to normal, Quiet (a muted tile), Off — saved as it is clicked,
 with Unmute on a capped one; quiet hours, kept with the preferences and
-said to do nothing yet.
+said to do nothing yet. While phone notifications are off for the
+workspace (`GET /push/status` answers `enabled: false`), one line says so
+in xbind's words, first, with the way to `/xbin/devices#push`.
 
 ## Deleting a tile (shell chrome, D351)
 
