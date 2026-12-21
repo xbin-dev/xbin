@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- agent template: a conversation deleted, or moved to your own space,
+  while the conversation list was loading no longer stays listed until the
+  next reload. A list page read before the delete reached the page placed
+  it again; in a person's partition a moved conversation could show twice,
+  its shared row read before the move's delete beside its new row in your
+  own space. Existing workspaces get it with the agent template's update
+  (after v0.3.101).
 - workspace agent: a count of none or of one reads as a sentence. The
   scope chip of a session whose tiles are in no org says "18 tiles", not
   "18 tiles in 0 orgs" (its screen-reader sentence too, and the session

@@ -60,6 +60,12 @@ test('rows of two homes: newest first, nothing below a row a later page could st
 const calls = [];
 const streams = [];
 let seq = 100;
+let held = null; // while set, a list page is read when asked and answered once the test lets it go
+const holdLists = () => {
+  let go;
+  held = new Promise((r) => { go = r; });
+  return () => { held = null; go(); };
+};
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
 const view = (id) => ({ cursor: 'g.' + seq, run: { id, title: 'run ' + id, status: 'idle', rootId: id, pendingState: {} },
   messages: [], steps: [], links: [], queued: [], drafts: [], chain: [], files: [], memory: {}, config: {}, messageFiles: {}, access: 'owner' });
@@ -77,8 +83,10 @@ const routes = [
   ['GET', /\/needs$/, (m, o) => json({ items: [{ reason: 'question', run: { id: o.partition ? 5 : B + 2, title: 'q' } }] })],
   ['GET', /\/conversations\?(.*)$/, (m, o) => {
     const p = pages[o.partition || ''];
-    if (/q=/.test(m[1])) return json({ items: [row(o.partition ? 5 : B + 3, 1)] });
-    return json(/cursor=/.test(m[1]) ? p.more : /scope=shared/.test(m[1]) ? { pinned: [], items: [row(5, 8000, { visibility: 'team' })], next: '' } : p.first);
+    const page = json(/q=/.test(m[1]) ? { items: [row(o.partition ? 5 : B + 3, 1)] }
+      : /cursor=/.test(m[1]) ? p.more : /scope=shared/.test(m[1]) ? { pinned: [], items: [row(5, 8000, { visibility: 'team' })], next: '' } : p.first);
+    const h = held; // read now, answered when the test lets it go (holdLists)
+    return h ? h.then(() => page) : page;
   }],
   ['GET', /\/runs\/(\d+)\/view$/, (m) => json(view(+m[1]))],
   ['POST', /\/runs\/(\d+)\/read$/, () => json({ readMs: Date.now() })],
@@ -220,6 +228,40 @@ test('with nothing shared listed, the page catches up with the shared space when
   assert.ok(list.items.some((r) => r.id === 9), 'listed');
   assert.equal(list.wantsGlobal(), true, 'the shared space\'s stream follows the list now');
   assert.equal(await list.catchUp(200000), false, 'while it does, its events keep the list');
+});
+
+test('a conversation deleted while the list reads its pages is not listed when they come: one moved home is listed once', async () => {
+  const { ConvList } = await import(new URL('conv-list.js', MODEL).href);
+  const own = pages[''].first;
+  // the move: global's page read before its delete; her own page after the moved copy shows
+  pages[''].first = { pinned: [], items: [row(B + 3, 9000), row(B + 5, 8500), row(B + 2, 5000)], next: 'o2' };
+  pages.global.first = { pinned: [row(7, 100, { pinnedAt: 5 })], items: [row(5, 8000), row(4, 3000)], next: '' };
+  const list = new ConvList({ change() {}, epoch: () => 0 });
+  const lists = () => calls.filter((c) => c.url.includes('/conversations?')).length;
+  // the order forced: the pages are read, the deletes reach the stream, then the pages come
+  const during = async (read, n, deleted) => {
+    const n0 = lists();
+    const go = holdLists();
+    const p = read();
+    await until(() => lists() === n0 + n);
+    for (const id of deleted) list.apply({ type: 'run', run: id, root: id, data: { id, deleted: true, ...(id === 5 ? { movedTo: B + 5 } : {}) } });
+    go();
+    await p;
+  };
+  await during(() => list.load(), 2, [5, 7]);
+  assert.deepEqual(list.items.map((r) => r.id), [B + 3, B + 5, B + 2], 'the moved conversation once: by its new id');
+  assert.deepEqual(list.pinned.map((r) => r.id), [], 'a pinned one deleted meanwhile');
+  assert.deepEqual(list.held.map((r) => r.id), [4]);
+  await during(() => list.more(), 1, [B + 1]); // the own home's next page
+  assert.deepEqual([list.items.map((r) => r.id), list.next], [[B + 3, B + 5, B + 2, 4], ''], 'a row of the next page deleted while it came');
+  await during(() => list.search('x'), 2, [B + 3]);
+  assert.deepEqual(list.results.map((r) => r.id), [5], 'a search hit deleted while the search ran');
+  list.view('shared', false); // one home: the shared space's
+  await until(() => !list.loading);
+  await during(() => list.load(), 1, [5]);
+  assert.deepEqual(list.items, [], 'one home the same');
+  assert.equal(list.gone.size, 0, 'forgotten once no read is in flight');
+  pages[''].first = own;
 });
 
 test('the native view\'s images and exports of a shared conversation ask xbind for global', async () => {
