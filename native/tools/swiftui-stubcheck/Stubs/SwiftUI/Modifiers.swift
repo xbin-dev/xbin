@@ -97,6 +97,7 @@ extension View {
     public func fixedSize() -> some View { _V(self) }
     public func opacity(_ opacity: Double) -> some View { _V(self) }
     public func layoutPriority(_ value: Double) -> some View { _V(self) }
+    public func zIndex(_ value: Double) -> some View { _V(self) }
     public func dynamicTypeSize(_ size: DynamicTypeSize) -> some View { _V(self) }
     public func dynamicTypeSize<T: RangeExpression>(_ range: T) -> some View where T.Bound == DynamicTypeSize { _V(self) }
     public func disabled(_ disabled: Bool) -> some View { _V(self) }

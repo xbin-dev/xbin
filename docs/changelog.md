@@ -12,6 +12,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- app: an agent's answer takes a tap on its Copy and its ⋯ (Why?) again.
+  On an iPad's workspace agent, and on a phone's once a conversation held
+  two answers, the selectable words of the answer reached up over the line
+  above them and took the tap, so Copy did nothing and the ⋯ never opened.
+  The line now comes first for touches; it looks the same (after
+  v0.3.101).
 - app: a second change made while the app is reading the first is no
   longer missed. The catalog (a tile switched off and on again, a tile
   deleted), the session directory and an agent's watched sessions are read

@@ -340,7 +340,10 @@ public struct MessageView<Actions: View>: View {
             .modifier(TapIf(action: onTap))
         case .assistant:
             VStack(alignment: .leading, spacing: 4) {
-                assistantMeta
+                // Above the bubble for touches: the selectable words below
+                // reach up over this line on an iPad's dock (its Copy and ⋯
+                // took no tap, 2026-12-21), so the line comes first.
+                assistantMeta.zIndex(1)
                 if let thinking, thinkingOpen.wrappedValue { ThinkingText(thinking: thinking) }
                 bubble
             }
