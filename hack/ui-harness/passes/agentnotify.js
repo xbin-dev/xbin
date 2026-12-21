@@ -78,7 +78,8 @@ async function agentNotify(browser) {
       });
     };
     const met = await sched('Price watch (met)', 'Check ACME\'s price; tell me if it is below 100. notify check: met');
-    check(met.said.includes('Told: Sent to admin as important.'), `the met check's run called notify_user and was told what was sent (${met.said.slice(0, 120)})`);
+    // notify_user's sentence since D391: what is true — the row is listed; whether a phone got it is the person's
+    check(met.said.includes("Told: Listed in admin's notifications as important."), `the met check's run called notify_user and was told what was sent (${met.said.slice(0, 120)})`);
     const after1 = await until(async () => { const r = await rows(); return r.length === before + 1 ? r : null; }, 'the met check\'s row');
     const row = after1.find((r) => r.title === 'ACME is below 100');
     check(!!row, 'one row in admin\'s inbox, titled as the model said');
