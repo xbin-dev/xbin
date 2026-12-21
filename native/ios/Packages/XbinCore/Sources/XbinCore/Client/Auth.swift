@@ -124,6 +124,24 @@ public enum SignInError: Error, Sendable, Equatable, CustomStringConvertible {
     }
 }
 
+/// A device sign-in as it happens (``WorkspaceAuth/observeSignIns(_:)``):
+/// no token, no key, no nonce — what the diagnostics may keep.
+public enum SignInEvent: Sendable, Equatable {
+    case started
+    case succeeded(milliseconds: Int)
+    /// Its words (``SignInError``'s, or the transport's).
+    case failed(String)
+
+    /// The diagnostics' line.
+    public var logLine: String {
+        switch self {
+        case .started: return "sign-in: with this device's key"
+        case .succeeded(let ms): return "sign-in: signed in (\(ms) ms)"
+        case .failed(let why): return "sign-in: failed: \(why)"
+        }
+    }
+}
+
 /// One workspace's authenticated HTTP: attaches the session, and on a 401
 /// signs in again with the device key (single flight) and retries once.
 public actor WorkspaceAuth {
@@ -149,6 +167,7 @@ public actor WorkspaceAuth {
     private var removedDevice: String?
     private var loaded = false
     private var observers: [UUID: @Sendable (SessionCredential?) -> Void] = [:]
+    private var signInObservers: [UUID: @Sendable (SignInEvent) -> Void] = [:]
 
     /// `clientHeader` is sent as `X-XBin-Client` (`app/<version>`).
     public init(record: WorkspaceRecord, transport: any APITransport, keys: any DeviceKeyStore,
@@ -183,6 +202,19 @@ public actor WorkspaceAuth {
     }
 
     public func removeObserver(_ id: UUID) { observers[id] = nil }
+
+    /// Called as each device sign-in starts and ends (D395: the mark's
+    /// "Signing in", the diagnostics' lines) — never with a secret.
+    @discardableResult
+    public func observeSignIns(_ f: @escaping @Sendable (SignInEvent) -> Void) -> UUID {
+        let id = UUID()
+        signInObservers[id] = f
+        return id
+    }
+
+    private func notify(_ e: SignInEvent) {
+        for f in signInObservers.values { f(e) }
+    }
 
     private func notify() {
         for f in observers.values { f(credential) }
@@ -266,8 +298,33 @@ public actor WorkspaceAuth {
         let t = Task { try await self.deviceSignIn() }
         inflight = t
         defer { inflight = nil }
-        let c = try await t.value
-        return c
+        let started = now()
+        notify(.started)
+        do {
+            let c = try await t.value
+            notify(.succeeded(milliseconds: Int(now().timeIntervalSince(started) * 1000)))
+            return c
+        } catch {
+            notify(.failed(Self.words(error)))
+            throw error
+        }
+    }
+
+    /// Signs in with the device key when there is no usable session and one
+    /// can be had (a refresh's sign-in step, D395): whether it signed in. A
+    /// token session, or none that can be renewed, is left as it is.
+    public func signInIfNeeded() async throws -> Bool {
+        await loadIfNeeded()
+        if let c = credential, !c.isExpired(at: now()) { return false }
+        guard canResign else { return false }
+        _ = try await session(replacing: credential?.token)
+        return true
+    }
+
+    static func words(_ error: any Error) -> String {
+        if let e = error as? SignInError { return e.description }
+        if let e = error as? APIError { return e.description }
+        return ConnectProblem.text(error)
     }
 
     /// Challenge → sign (Face ID) → login. Stores the new session.
