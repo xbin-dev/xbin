@@ -12,6 +12,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- push: a notification's push has a trail its person can read
+  (protocol/devices.md §The trail): pushed, or not and why — one code of
+  eleven (`off`, `no-device`, `stale`, `kinds`, `muted`, `quiet`, `budget`,
+  `queue`, `relay`, `apple`, `gone`) with xbind's sentence — and whether
+  the alert was taken back. It is on the person's own rows (`push`,
+  protocol/notifications.md; a new event op `push` when only it changed),
+  in their push log of 200 (new `GET /push/status`: whether push is on,
+  their phones, the last 50), and on each registration (`lastTry`,
+  `lastResult`, `lastWords`, `sent`, `failed`). `POST /push/test` now waits
+  for each phone's answer (10 s at most) and answers 202 `{devices,
+  results, words}`; its 409s carry `code` (`off`, `no-device`, `stale`).
+  `GET /push/config` gains `errors` (the registrations' last 20 failures)
+  and `stats.since`. Content-free: no title or body anywhere in it. A
+  sender learns nothing new: `POST /notify` answers as before, and
+  `notify_user` (the door's and the agent template's) now says "Listed in
+  NAME's notifications as LEVEL." where it said "Sent to NAME". The relay's
+  `apns_refused` and 502 answers carry Apple's `reason` and `apnsStatus`
+  (relay/README.md), which the trail shows; a relay without them reads
+  `relay` as before (after v0.3.102).
 - agent template: a conversation deleted, or moved to your own space,
   while the conversation list was loading no longer stays listed until the
   next reload. A list page read before the delete reached the page placed

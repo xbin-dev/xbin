@@ -42,10 +42,15 @@ type configView struct {
 	Stats          Stats  `json:"stats"`
 	KeyChecked     int64  `json:"keyChecked,omitempty"` // the last daily key check (unix)
 	KeyError       string `json:"keyError,omitempty"`   // what it found wrong ("" = the relay knows the key)
+	// Errors are the registrations' last failures since boot, newest first
+	// (trail.go): who, which device, the code and its words — nothing of
+	// the notification.
+	Errors []pushError `json:"errors"`
 }
 
 func (s *Service) configView() configView {
-	v := configView{Workspace: s.Workspace(), Devices: s.st.count(), Stats: s.snd.stats(), DefaultRelay: s.o.RelayURL, Enabled: s.Enabled()}
+	v := configView{Workspace: s.Workspace(), Devices: s.st.count(), Stats: s.snd.stats(), DefaultRelay: s.o.RelayURL, Enabled: s.Enabled(),
+		Errors: s.errors()}
 	c, src := s.storedRelay()
 	if c != nil {
 		v.Source, v.Relay, v.RelayWorkspace, v.Set, v.By = src, c.URL, c.WorkspaceID, c.Set, c.By

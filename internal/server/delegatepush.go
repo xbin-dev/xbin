@@ -384,8 +384,13 @@ func (s *Server) dpushRow(user string, n *AgentPush, expires time.Time) (push bo
 	if s.Inbox.Live(user, inbox.SenderWSAgent, "", n.Collapse) {
 		return s.AgentPush != nil
 	}
+	var gate *inbox.Push // born with its push trail only when nothing can be pushed: the push plane says the rest (D391)
+	if s.AgentPushGate != nil {
+		gate = s.AgentPushGate(user, n.Kind)
+	}
 	res, err := s.Inbox.Add(inbox.Note{User: user, Sender: inbox.SenderWSAgent, Group: inbox.WSAgentGroup(), Ref: n.Collapse,
-		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: map[bool]inbox.Level{false: inbox.Normal, true: inbox.Important}[n.Important], Needs: true, Expires: expires})
+		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: map[bool]inbox.Level{false: inbox.Normal, true: inbox.Important}[n.Important], Needs: true, Expires: expires,
+		Push: gate})
 	if err == nil && res.Stored {
 		n.Row = &res
 	}

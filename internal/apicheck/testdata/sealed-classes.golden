@@ -183,6 +183,7 @@ GET /preview	no-tile
 GET /push/config	no-tile
 GET /push/devices	no-tile
 GET /push/prefs	no-tile
+GET /push/status	no-tile
 GET /resources	handled
 GET /runtime	handled
 GET /sandboxes	handled

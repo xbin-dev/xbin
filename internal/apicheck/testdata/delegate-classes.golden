@@ -184,6 +184,7 @@ GET /preview	read
 GET /push/config	never
 GET /push/devices	never
 GET /push/prefs	never
+GET /push/status	never
 GET /resources	never
 GET /runtime	never
 GET /sandboxes	refused

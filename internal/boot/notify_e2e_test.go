@@ -29,7 +29,7 @@ func TestDoorNotifyEndToEnd(t *testing.T) {
 	x.staticTile(t, tile, "<!doctype html><title>notify</title>")
 	id := x.openNet(t, tile, "none")
 	text := x.door(t, id, "notify_user", `{"title":"The nightly check failed","body":"2 of 40 tests","level":"important","key":"nightly"}`)
-	if !strings.Contains(text, "| notify_user: Sent to owner as important. Opening it opens this session. A later call with the key nightly replaces it.") {
+	if !strings.Contains(text, "| notify_user: Listed in owner's notifications as important. Opening it opens this session. A later call with the key nightly replaces it.") {
 		t.Fatalf("notify_user: %q", text)
 	}
 	rows := func() []inbox.Row {

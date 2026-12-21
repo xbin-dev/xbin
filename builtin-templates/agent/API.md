@@ -240,11 +240,12 @@ place and 6 a day per person. Over a budget the call is recorded as
 nothing is lost, and the answer names the budget with its numbers. A call
 that wasn't sent costs nothing.
 
-**The answer** says what was actually sent, in its first words: `Sent to
-<person> as <level>.`, `Kept in <person>'s inbox as quiet: not pushed, not
-counted.`, `Sent to <person> as a push…` (an xbind without the inbox) or
-`Not sent: <why>` — then, when the level is lower than asked, why: this
-agent's budget, xbind's budget for it (`limited`; past xbind's flood bound
+**The answer** says what was kept, in its first words: `Listed in
+<person>'s notifications as <level>.`, `Kept in <person>'s inbox as quiet:
+not pushed, not counted.`, `Handed to xbin for <person>…` (an xbind without
+the inbox) or `Not sent: <why>` — never whether a phone got it: that is the
+person's to read (D391), and an agent learns nothing of their devices —
+then, when the level is lower than asked, why: this agent's budget, xbind's budget for it (`limited`; past xbind's flood bound
 — 20 at once, 120 an hour — its `why`, in xbind's words with the numbers:
 kept quiet, not pushed), or the person's cap for this tile ("their settings
 hold this agent's notifications to normal"). Past the flood bound's quiet

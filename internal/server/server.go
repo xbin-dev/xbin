@@ -87,6 +87,8 @@ type Server struct {
 	// sent: it went to at least one device; limited: over the push plane's
 	// own limit. nil = no push.
 	AgentPush func(user string, n AgentPush) (sent, limited bool)
+	// AgentPushGate: the push trail a row is born with when nothing can be pushed (push.FinalGate; nil: none).
+	AgentPushGate func(user, kind string) *inbox.Push
 	// AgentClear takes back what such notifications said: the things they
 	// were about no longer wait (decided, withdrawn, expired). nil = none.
 	AgentClear func(user string, collapses []string, badge int)
