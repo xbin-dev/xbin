@@ -186,7 +186,7 @@ func TestNotifyUserFromChat(t *testing.T) {
 		t.Fatalf("notification: %+v", n)
 	}
 	res := toolResultOf(t, db, id, "n1")
-	if res != "Sent to alice as important. Opening it opens this conversation." {
+	if res != "Listed in alice's notifications as important. Opening it opens this conversation." {
 		t.Fatalf("answer: %q", res)
 	}
 }
@@ -300,7 +300,7 @@ func TestNotifyUserBudgets(t *testing.T) {
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visPrivate, Origin: "chat"}, false)
 	r, _ := db.getRun(id)
 	for i := 0; i < 3; i++ {
-		if out := call(r, "normal"); !strings.HasPrefix(out, "Sent to alice as normal.") {
+		if out := call(r, "normal"); !strings.HasPrefix(out, "Listed in alice's notifications as normal.") {
 			t.Fatalf("call %d: %q", i+1, out)
 		}
 	}
@@ -325,7 +325,7 @@ func TestNotifyUserBudgets(t *testing.T) {
 	r = turn(id)
 	_ = call(r, "important")
 	_ = call(r, "important")
-	if out := call(r, "important"); out != "Sent to alice as normal. You asked important: this conversation already sent 2 important "+
+	if out := call(r, "important"); out != "Listed in alice's notifications as normal. You asked important: this conversation already sent 2 important "+
 		"notifications in the last hour (at most 2 an hour). Opening it opens this conversation." {
 		t.Fatalf("the third important of an hour: %q", out)
 	}
@@ -373,7 +373,7 @@ func TestNotifyUserBudgetConcurrent(t *testing.T) {
 	wg.Wait()
 	sent := 0
 	for _, o := range outs {
-		if strings.HasPrefix(o, "Sent to alice as normal.") {
+		if strings.HasPrefix(o, "Listed in alice's notifications as normal.") {
 			sent++
 		}
 	}
@@ -415,7 +415,7 @@ func TestNotifyUserRefusedCount(t *testing.T) {
 	l.answer = nil
 	l.mu.Unlock()
 	for i := 0; i < 3; i++ {
-		if out := call(); !strings.HasPrefix(out, "Sent to alice as normal.") {
+		if out := call(); !strings.HasPrefix(out, "Listed in alice's notifications as normal.") {
 			t.Fatalf("after refusals, call %d: %q", i+1, out)
 		}
 	}
@@ -465,7 +465,7 @@ func TestNotifyUserAnswers(t *testing.T) {
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) {
 			return xbin.NotifyResult{ID: "n", Level: "normal"}, nil
 		},
-			level: "important", want: "Sent to alice as normal. You asked important: their settings hold this agent's notifications to normal. Opening it opens this conversation."},
+			level: "important", want: "Listed in alice's notifications as normal. You asked important: their settings hold this agent's notifications to normal. Opening it opens this conversation."},
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) {
 			return xbin.NotifyResult{ID: "n", Level: "quiet", Limited: true}, nil
 		}, level: "normal", want: "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: xbin's budget for this agent's notifications to them is spent for now, so it was stored lower. Opening it opens this conversation."},
@@ -481,10 +481,10 @@ func TestNotifyUserAnswers(t *testing.T) {
 		{answer: func(xbin.UserNotification) (xbin.NotifyResult, error) { // xbind's flood bound kept it quiet (D347): its words
 			return xbin.NotifyResult{ID: "n", Level: "quiet", Limited: true, Why: "this tile sent more than xbin's flood bound (20 at once, 120 an hour), so it was stored quiet"}, nil
 		}, level: "normal", want: "Kept in alice's inbox as quiet: not pushed, not counted. You asked normal: this tile sent more than xbin's flood bound (20 at once, 120 an hour), so it was stored quiet. Opening it opens this conversation."},
-		{noInbox: true, level: "important", want: "Sent to alice as a push to their phone: this xbind keeps no notification inbox and no levels. Opening it opens this conversation."},
+		{noInbox: true, level: "important", want: "Handed to xbin for alice: this xbind keeps no notification inbox and no levels. Opening it opens this conversation."},
 		{noInbox: true, level: "quiet", want: "Not sent: this xbind keeps no notification inbox, so a quiet notification has nowhere to go. Your answer stays in this conversation."},
-		{level: "normal", key: "build", want: "Sent to alice as normal. Opening it opens this conversation."},
-		{level: "normal", key: "build", want: "Sent to alice as normal. Opening it opens this conversation. It replaced your earlier notification with the key build."},
+		{level: "normal", key: "build", want: "Listed in alice's notifications as normal. Opening it opens this conversation."},
+		{level: "normal", key: "build", want: "Listed in alice's notifications as normal. Opening it opens this conversation. It replaced your earlier notification with the key build."},
 	}
 	for i, c := range cases {
 		l.mu.Lock()
@@ -572,7 +572,7 @@ func TestNotifyResolveOnRead(t *testing.T) {
 	l := withWire(ag, 0)
 	id := runAs(t, ag, runStamp{Owner: "alice", Visibility: visTeam, TeamRole: roleViewer, Origin: "chat"}, false) // team: view-as sees it
 	r, _ := ag.db.getRun(id)
-	if out, _ := ag.toolNotify(context.Background(), r, defaultConfig(), map[string]any{"title": "x", "key": "k"}); !strings.HasPrefix(out, "Sent to alice") {
+	if out, _ := ag.toolNotify(context.Background(), r, defaultConfig(), map[string]any{"title": "x", "key": "k"}); !strings.HasPrefix(out, "Listed in alice's notifications") {
 		t.Fatal(out)
 	}
 	read := func(c caller) {
