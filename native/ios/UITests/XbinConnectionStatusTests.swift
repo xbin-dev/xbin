@@ -24,8 +24,10 @@ final class XbinConnectionStatusTests: XCTestCase {
     /// children's labels and frames by identifier.
     struct Mark {
         var kind: String
-        var parts: [String: (label: String, frame: CGRect)]
+        var frame: CGRect
+        var parts: [String: (label: String, value: String, frame: CGRect)]
         func label(_ id: String) -> String? { parts[id]?.label }
+        func value(_ id: String) -> String? { parts[id]?.value }
     }
 
     /// Waits until the header shows a mark of kind `id` (`refreshing-mark`,
@@ -36,13 +38,13 @@ final class XbinConnectionStatusTests: XCTestCase {
         var found: Mark?
         _ = e.until(timeout) {
             guard el.exists, let snap = try? el.snapshot() else { return false }
-            var parts: [String: (label: String, frame: CGRect)] = [:]
+            var parts: [String: (label: String, value: String, frame: CGRect)] = [:]
             func walk(_ s: any XCUIElementSnapshot) {
-                if !s.identifier.isEmpty, s.identifier.hasPrefix("mark-") { parts[s.identifier] = (s.label, s.frame) }
+                if !s.identifier.isEmpty, s.identifier.hasPrefix("mark-") { parts[s.identifier] = (s.label, (s.value as? String) ?? "", s.frame) }
                 for c in s.children { walk(c) }
             }
             walk(snap)
-            let m = Mark(kind: id, parts: parts)
+            let m = Mark(kind: id, frame: snap.frame, parts: parts)
             guard ok(m) else { return false }
             found = m
             return true
@@ -205,12 +207,18 @@ final class XbinConnectionStatusTests: XCTestCase {
             e.goHome()
             let m = mark(e, "failed-mark") { $0.label("mark-retry") != nil }
             XCTAssertEqual(m?.label("mark-title"), "Can't connect")
-            XCTAssertEqual(m?.label("mark-detail"), "Could not connect to the server.", "the reason, URLSession's words")
+            XCTAssertNil(m?.parts["mark-detail"], "the reason is not in the bar")
+            XCTAssertTrue(m?.value("mark-title")?.contains("Could not connect to the server.") == true,
+                          "VoiceOver hears the reason with the word: \(m?.value("mark-title") ?? "")")
             let retry = m?.label("mark-retry") ?? ""
             XCTAssertNotNil(retry.range(of: #"^trying again in \d+ s$"#, options: .regularExpression), "when: \(retry)")
-            if let d = m?.parts["mark-detail"]?.frame, let t = m?.parts["mark-title"]?.frame {
-                XCTAssertGreaterThan(d.minY, t.midY, "the reason on a second line: \(t) \(d)")
+            if let r = m?.parts["mark-retry"]?.frame, let t = m?.parts["mark-title"]?.frame {
+                XCTAssertGreaterThan(r.minY, t.midY, "when it tries again, on the second line: \(t) \(r)")
             }
+            // Home's own row has the reason whole, the transport's words
+            let homeError = element(e, "home-error")
+            XCTAssertTrue(e.until(10) { homeError.exists && homeError.label.contains("Could not connect to the server.") },
+                          "Home's error row: \(words(homeError))")
             XCTAssertFalse(element(e, "offline-mark").exists, "not Offline: the phone has a network")
             shot(e, "status-\(appearance)-06-failed") { self.element(e, "failed-mark").exists }
 
@@ -307,6 +315,52 @@ final class XbinConnectionStatusTests: XCTestCase {
             e.app.terminate()
         }
     }
+
+    /// The bar's title keeps its room (D395): with the failed mark showing,
+    /// the workspace's name on Home and a long screen name are drawn exactly
+    /// as wide as with no mark at all — neither cut nor narrowed — and the
+    /// mark sits after them, never over them: it is the mark that gives way.
+    @MainActor
+    func test06TheTitleKeepsItsRoom() async throws {
+        let e = try E2E(self)
+        try await e.server.seedScreens(name: Self.longScreen)
+        signedIn(e)
+        let header = element(e, "workspace-header")
+        XCTAssertTrue(header.waitForExistence(timeout: 10), "Home's name")
+        let home0 = header.frame
+        e.openScreen()
+        let title = element(e, "screen-title")
+        XCTAssertTrue(title.waitForExistence(timeout: 20), "the screen's name in its bar")
+        XCTAssertEqual(title.label, Self.longScreen)
+        let screen0 = title.frame
+        for appearance in ["light", "dark"] {
+            relaunch(e, ["-XbinFailStep", "whoami"], appearance: appearance)
+            e.goHome()
+            let home = mark(e, "failed-mark") { $0.label("mark-title") == "Can't connect" }
+            XCTAssertNotNil(home, "Home: the failed mark with its word (a name of ordinary length leaves room)")
+            XCTAssertLessThan(abs(header.frame.width - home0.width), 0.5,
+                           "the workspace's name drawn whole beside the failed mark: \(header.frame) vs \(home0)")
+            if let f = home?.frame {
+                XCTAssertGreaterThanOrEqual(f.minX, header.frame.maxX - 0.5, "the mark after the name: \(f) \(header.frame)")
+                XCTAssertLessThanOrEqual(f.maxX, e.app.windows.firstMatch.frame.maxX, "the mark in the window")
+            }
+            shot(e, "status-\(appearance)-14-failed-home-title") { self.element(e, "failed-mark").exists }
+            e.openScreen()
+            let onScreen = mark(e, "failed-mark")
+            XCTAssertNotNil(onScreen, "the screen: the failed mark, in whatever room is left")
+            XCTAssertEqual(title.label, Self.longScreen)
+            XCTAssertLessThan(abs(title.frame.width - screen0.width), 0.5,
+                           "the long screen name drawn whole beside the failed mark: \(title.frame) vs \(screen0)")
+            if let f = onScreen?.frame {
+                XCTAssertGreaterThanOrEqual(f.minX, title.frame.maxX - 0.5, "the mark after the name: \(f) \(title.frame)")
+            }
+            shot(e, "status-\(appearance)-15-failed-screen-title") { self.element(e, "failed-mark").exists }
+        }
+        e.app.terminate()
+    }
+
+    /// A screen name about as long as a phone's bar holds beside its buttons.
+    static let longScreen = "Team planning"
 
     /// Home → Settings → Connection.
     @MainActor private func openConnection(_ e: E2E, file: StaticString = #filePath, line: UInt = #line) {

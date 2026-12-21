@@ -75,7 +75,12 @@ struct HomeView: View {
                 // the last failure with its reason, kept while offline (D395); before Home has anything, the
                 // loading layout's line says it
                 if let e = workspace.lastError, workspace.signInProblem == nil, workspace.homeLoaded {
-                    Section { Label { Text(verbatim: e) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }.foregroundStyle(XbinColor.danger) }
+                    // the reason whole (the bar's mark has only its word and its retry, D395)
+                    Section {
+                        Label { Text(verbatim: e) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }.foregroundStyle(XbinColor.danger)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("home-error")
+                    }
                 }
                 Section {
                     NavigationLink {
@@ -245,7 +250,9 @@ private struct WorkspaceHeader: View {
     var body: some View {
         HStack(spacing: 7) {
             BrandIcon(workspace: workspace, size: 22)
+            // the name first: the mark gives way to it (D395)
             Text(verbatim: workspace.title).font(.headline).lineLimit(1).truncationMode(.middle)
+                .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("workspace-header")
             // Home painted from the device reads again underneath (D348): one quiet mark, saying what it does (D395)

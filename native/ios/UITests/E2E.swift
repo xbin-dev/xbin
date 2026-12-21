@@ -136,13 +136,14 @@ struct E2EServer: Sendable {
     }
 
     /// `folder`: also a personal sidebar folder, open, filing the counter
-    /// and the screen — All tiles' tree then has a folder (D128).
-    func seedScreens(folder: Bool = false) async throws {
+    /// and the screen — All tiles' tree then has a folder (D128). `name`:
+    /// the mobile screen's (a long one for a crowded bar, D395).
+    func seedScreens(folder: Bool = false, name: String = E2EServer.screenName) async throws {
         let folders: [Any] = folder ? [["id": "e2efold", "name": "E2E folder", "items": ["apps/counter", "#mobile:\(Self.screenID)"],
                                         "open": true]] : []
         let web: [String: Any] = ["id": Self.webScreenID, "name": Self.webScreenName,
                                   "tiles": [Self.tile("apps/welcome", 0, 0), Self.tile("apps/counter", 576, 0), Self.tile("apps/wide", 0, 384)]]
-        let mobile: [String: Any] = ["id": Self.screenID, "name": Self.screenName, "mode": "mobile", "parked": true,
+        let mobile: [String: Any] = ["id": Self.screenID, "name": name, "mode": "mobile", "parked": true,
                                      "arrange": ["mobile": ["v": 1]],
                                      "tiles": [Self.tile("apps/welcome", 0, 0, (0, 2, 2)), Self.tile("apps/counter", 576, 0, (1, 2, 3)),
                                                Self.tile("apps/wide", 0, 384, (2, 4, 2))]]
