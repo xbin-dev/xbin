@@ -139,8 +139,19 @@ enum AppLock { static func unlock(reason: String) async -> Bool { true } }
     func workspaceRemoved(_ w: WorkspaceModel) async {}
     func maintainAll() async {}
     func start() async {}
-    func sendTest(_ w: WorkspaceModel) async -> String { "" }
+    func sendTest(_ w: WorkspaceModel, held: @escaping (String) -> String? = { _ in nil }) async -> PushTestAnswer {
+        PushTestAnswer(words: "", sent: false)
+    }
     func clearDelivered(workspace: String, link: String) {}
+    // the diagnostics (D394): Push/PushManager.swift, Push/PushDiagnostics.swift
+    private(set) var apnsToken: String?
+    func state(_ ws: String) -> PushState { PushState() }
+    func deviceID(_ w: WorkspaceModel) -> String { "" }
+    var relayHost: String { "" }
+    var relayOrigin: String? { nil }
+    @discardableResult func readPermission() async -> PushPermission { PushPermission(status: .authorized) }
+    func receivedLog() -> [PushReceipt] { [] }
+    func registerAgain(_ w: WorkspaceModel) async {}
 }
 @MainActor final class LiveActivities {
     static let shared = LiveActivities()

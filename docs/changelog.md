@@ -130,6 +130,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   largest text sizes: its chips (the subagent's id, its steps) wrap under
   the title instead of pushing the header past the card's edge, which an id
   of two digits did (after v0.3.101).
+- app: Settings → the workspace's Notifications says why a notification
+  doesn't reach this iPhone. Its first line is the first thing that is
+  wrong, with the fix where the app has one: not allowed on this iPhone
+  (Open Settings), no token from Apple, not registered at the relay or with
+  this workspace (each with the error, and Register again), off for this
+  workspace (xbind's words, and Turn on for an admin: push on, then this
+  iPhone registered at once); else "On for this iPhone". The same line
+  heads Needs you, opening Diagnostics, whenever it isn't On (never for a
+  new install not yet asked and never registered). Send a test
+  notification shows each phone's answer in xbind's words, and Diagnostics
+  shows the permission and its parts, Apple's token (its first 8
+  characters), the environment, the relay and its handle, this workspace's
+  registration and last result, what the app did with the last 50
+  notifications it received (shown, left as "New activity" and why, not
+  shown because you were looking at it, taken back because read elsewhere,
+  opened — kept by the notification extension and the app in their shared
+  Keychain group, without titles or texts), the workspace's own record
+  where xbind keeps one (`GET /api/xbin/push/status`), Register again and
+  Copy diagnostics. A failure to register with Apple, the relay or the
+  workspace is no longer dropped, and the permission is read again each
+  time the app comes to the front (after v0.3.102).
 
 ## 2026-12-20
 

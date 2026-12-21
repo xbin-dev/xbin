@@ -59,6 +59,19 @@ import XbinCore
     func tileName(_ path: String) -> String { path }
 }
 
+// App/Model/PushHealth.swift, what App/Push reports into (D394).
+@MainActor final class PushHealth {
+    static let shared = PushHealth()
+    func permissionRead(_ p: PushPermission) {}
+    func tokenArrived() {}
+    func tokenFailed(_ words: String) {}
+    func relayStep(_ ws: String, error: String?, newHandle: Bool) {}
+    func xbindStep(_ ws: String, error: String?) {}
+    func confirmed(_ ws: String) {}
+    func listed(_ ws: String, _ json: XbinCore.JSONValue) {}
+    func forget(_ ws: String) {}
+}
+
 @MainActor final class TunnelManager {
     static let shared = TunnelManager()
     func inBackground(_ work: @MainActor () async -> Void) async { await work() }
@@ -87,6 +100,7 @@ enum Keychain {
     static func write(_ data: Data, service: String, account: String, group: String? = nil,
                       accessibility: Accessibility = .whenUnlockedThisDevice) -> Bool { true }
     static func delete(service: String, account: String, group: String? = nil) {}
+    static func lockedOut(service: String, account: String, group: String? = nil) -> Bool { false }
 }
 
 struct PushKeyring: Codable, Equatable {
@@ -97,6 +111,8 @@ struct PushKeyring: Codable, Equatable {
         var title: String?
     }
     var entries: [Entry] = []
+    static let service = "dev.xbin.push"
+    static let account = "keyring"
     static func load(group: String?) -> PushKeyring { PushKeyring() }
     func save(group: String?) {}
     subscript(workspace: String) -> Entry? { entries.first { $0.workspace == workspace } }

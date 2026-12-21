@@ -81,8 +81,23 @@ public final class UNNotificationCategory: NSObject, @unchecked Sendable {
     public init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String]) {}
 }
 
+// The permission and its parts (D394: PushManager.readPermission).
+public enum UNAuthorizationStatus: Int, Sendable { case notDetermined, denied, authorized, provisional, ephemeral }
+public enum UNNotificationSetting: Int, Sendable { case notSupported, disabled, enabled }
+public enum UNAlertStyle: Int, Sendable { case none, banner, alert }
+public final class UNNotificationSettings: NSObject, @unchecked Sendable {
+    public var authorizationStatus: UNAuthorizationStatus { .notDetermined }
+    public var soundSetting: UNNotificationSetting { .enabled }
+    public var badgeSetting: UNNotificationSetting { .enabled }
+    public var alertSetting: UNNotificationSetting { .enabled }
+    public var notificationCenterSetting: UNNotificationSetting { .enabled }
+    public var lockScreenSetting: UNNotificationSetting { .enabled }
+    public var alertStyle: UNAlertStyle { .banner }
+}
+
 public final class UNUserNotificationCenter: @unchecked Sendable {
     public static func current() -> UNUserNotificationCenter { UNUserNotificationCenter() }
+    public func getNotificationSettings(completionHandler: @escaping @Sendable (UNNotificationSettings) -> Void) {}
     public func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {}
     public func requestAuthorization(options: UNAuthorizationOptions = []) async throws -> Bool { true }
     public func getDeliveredNotifications(completionHandler: @escaping @Sendable ([UNNotification]) -> Void) {}

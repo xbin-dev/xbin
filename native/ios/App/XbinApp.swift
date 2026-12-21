@@ -29,6 +29,8 @@ struct XbinApp: App {
             switch phase {
             case .active:
                 model.enteredForeground()
+                // the permission read again; Apple asked for a token once it is allowed (D394)
+                Task { await PushManager.shared.cameToFront() }
                 Task {
                     await model.unlock()
                     await model.becameActive()
@@ -74,10 +76,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         PushManager.shared.didRegister(deviceToken: deviceToken)
     }
 
+    /// Kept with its words for the diagnostics (D394): never silent.
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {
         #if DEBUG
         NSLog("xbin-push: APNs registration failed: %@", String(describing: error))
         #endif
+        PushManager.shared.didFailToRegister(error)
     }
 
     /// A background push: the workspace agent's `agent.clear` takes back
@@ -100,7 +104,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // extension's own code (Shared/PushDraw.swift), under the push's
         // identifier.
         if UserDefaults.standard.bool(forKey: "XbinDrawPushInApp"), info["xbin"] != nil {
-            let opened = PushOpen.open(userInfo: info, group: AppInfo.sharedKeychainGroup)
+            let outcome = PushUnseal.open(userInfo: info, group: AppInfo.sharedKeychainGroup)
+            // what the extension records of it (D394)
+            PushReceivedStore.record(PushUnseal.receipt(outcome, id: notification.request.identifier), by: .extension,
+                                     group: AppInfo.sharedKeychainGroup)
+            var opened: PushUnseal.Opened?
+            if case .opened(let o) = outcome { opened = o }
             NSLog("xbin-push: a sealed push in front, opened: %@", opened.map { $0.payload.kind } ?? "no")
             if let opened {
                 let content = UNMutableNotificationContent()
@@ -109,7 +118,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 let title = await MainActor.run { AppModel.shared.workspace(ws)?.title }
                 PushDraw.draw(opened.payload, appWorkspace: opened.appWorkspace, title: title, group: AppInfo.sharedKeychainGroup, into: content)
                 do {
-                    try await center.add(UNNotificationRequest(identifier: "drawn." + notification.request.identifier, content: content, trigger: nil))
+                    try await center.add(UNNotificationRequest(identifier: PushReceipt.drawnPrefix + notification.request.identifier, content: content,
+                                                               trigger: nil))
                 } catch {
                     NSLog("xbin-push: drawing it failed: %@", String(describing: error))
                 }
@@ -120,7 +130,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let app = info["app"] as? String
         let link = info["link"] as? String ?? ""
         // only at the very place: the same conversation, session or job — not merely the same tile (D347)
-        if await AppDelegate.isAt(app: app, link: link) { return [] }
+        if await AppDelegate.isAt(app: app, link: link) {
+            PushReceipts.record(.here, id: notification.request.identifier, info: info) // the received record (D394)
+            return []
+        }
         Task { @MainActor in await AppModel.shared.workspace(app ?? "")?.refreshSessions() }
         return [.banner, .list, .sound]
     }
@@ -142,6 +155,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let text = (response as? UNTextInputNotificationResponse)?.userText
         let identifier = response.notification.request.identifier
         let strings = SendableUserInfo(info).strings
+        if [UNNotificationDefaultActionIdentifier, "open", AgentNotice.openAction, AgentNotice.reviewAction].contains(action) {
+            PushReceipts.record(.opened, id: identifier, info: info) // the received record (D394)
+        }
         let done = MainThreadCompletion(completionHandler)
         Task { @MainActor in
             defer { done.call() }

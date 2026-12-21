@@ -196,6 +196,8 @@ struct InboxView: View {
         NavigationStack {
           ScrollViewReader { proxy in
             List {
+                // phone notifications that aren't reaching this iPhone, said where the person looks (D394)
+                PushInboxLines()
                 ForEach(app.workspaces) { w in
                     let waiting = w.needsYou
                     let asked = w.agent.needs
@@ -353,6 +355,7 @@ struct InboxView: View {
                     // the person's own name for it
                     await w.agent.readSignInNames(for: w.agent.needs.map(\.signInId) + w.agent.needs.map { $0.allow?.signin?.id ?? "" })
                     await InboxNotifications.shared.sweep(w)
+                    await PushHealth.shared.refresh(w) // the phone notifications' line above (D394)
                 }
             }
             .onAppear { rowArming.arm(settle: 0.4); barArming.arm(settle: 0.4) }
@@ -670,7 +673,6 @@ struct SettingsView: View {
     @State private var devices: [DeviceInfo] = []
     /// `{count, limit}` of the devices list (D204), when the workspace has one.
     @State private var deviceLimit: (count: Int, limit: Int)?
-    @State private var pushNote: String?
     @State private var confirmRemove = false
     @State private var addingDevice = false
     @State private var appLock = AppSettings.appLock
@@ -786,6 +788,8 @@ struct SettingsView: View {
                     }
 
                     Section {
+                        // the status line, the test with each phone's answer, Diagnostics (D394)
+                        PushSettingsRows(workspace: w, devices: devices)
                         // the workspace agent on this phone (D241): its notifications, card and lock-screen actions
                         if w.agent.chip.shown {
                             NavigationLink { AgentNotifySettingsView(workspace: w) } label: {
@@ -800,9 +804,6 @@ struct SettingsView: View {
                             }
                             .accessibilityIdentifier("settings-inbox-sources")
                         }
-                        Button("Send a test notification") { Task { pushNote = await PushManager.shared.sendTest(w) } }
-                            .disabled(PushManager.shared.relay == nil)
-                        if let pushNote { Text(verbatim: pushNote).font(.footnote) }
                     } header: { Text("Notifications") } footer: {
                         Text(PushManager.shared.relay == nil
                              ? "No push relay is configured for this build (set one below)."
