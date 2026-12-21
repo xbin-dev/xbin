@@ -198,6 +198,25 @@ then what is there today.
   the relay or with the workspace is kept with its words and shown;
   permission is read each time the app comes to the front.
 
+### As built (2026-12-21)
+
+- An admin turns push on from the app: with `admin: true` and push off the
+  status line's fix is **Turn on** (`PUT /push/config {}`, no
+  confirmation), after which this iPhone registers at once. No Turn off in
+  the app.
+- Needs you says it once: its first row is one quiet line per workspace
+  whose status is not On (the status line's own words), opening that
+  workspace's Diagnostics. None when it is On, on a new install (never
+  asked and never registered: not a fault), or on a build without a relay.
+- The received record: keychain service `dev.xbin.pushreceived` in the
+  shared group, one item per writer (the extension, the app), a ring of 50
+  each. Before the first unlock since boot the extension can read no key
+  and write no receipt: the push stays "New activity" and its receipt
+  (reason `locked`) waits in the extension's memory for its next write.
+- Debug seam for tests: `-XbinPushPermission denied|notDetermined|…`.
+- Not proven on a real phone: the extension's own writes (a simulated
+  push does not wake the extension; the UI tests use the in-app draw).
+
 ## D395 — the app says what it is doing (iOS; amends D213 and D348)
 
 - The mark stays where it is (Home's header, a screen's title) with its
