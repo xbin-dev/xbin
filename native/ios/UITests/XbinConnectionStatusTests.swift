@@ -346,8 +346,9 @@ final class XbinConnectionStatusTests: XCTestCase {
             }
             shot(e, "status-\(appearance)-14-failed-home-title") { self.element(e, "failed-mark").exists }
             e.openScreen()
-            let onScreen = mark(e, "failed-mark")
-            XCTAssertNotNil(onScreen, "the screen: the failed mark, in whatever room is left")
+            XCTAssertTrue(title.waitForExistence(timeout: 20), "the screen's name in its bar")
+            // the failed mark in whatever room is left — none at all is allowed: the name never gives way to it
+            let onScreen = mark(e, "failed-mark", timeout: 5)
             XCTAssertEqual(title.label, Self.longScreen)
             XCTAssertLessThan(abs(title.frame.width - screen0.width), 0.5,
                            "the long screen name drawn whole beside the failed mark: \(title.frame) vs \(screen0)")

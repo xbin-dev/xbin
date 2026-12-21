@@ -20,18 +20,22 @@ import XbinRenderer
 /// The bar's title comes first (its layout priority, the caller's): the
 /// mark gives way — its second line, then its seconds, then its word,
 /// never cut mid-word — until only the working line (or the state's
-/// glyph) is left.
+/// glyph) is left, and with no room even for that, nothing: the title is
+/// never narrowed for it. The space before it is its own (`lead`), so the
+/// caller's stack has none.
 struct RefreshMark: View {
     let mark: WorkspaceMark
+    var lead: CGFloat = 6
     let open: () -> Void
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            plate(second: second, seconds: true)
-            if let d = second, mark.kind == .working, d.count > 24 { plate(second: MarkLines.cut(d, 24), seconds: true) }
-            plate(second: nil, seconds: true)
-            plate(second: nil, seconds: false)
-            least
+            plate(second: second, seconds: true).padding(.leading, lead)
+            if let d = second, mark.kind == .working, d.count > 24 { plate(second: MarkLines.cut(d, 24), seconds: true).padding(.leading, lead) }
+            plate(second: nil, seconds: true).padding(.leading, lead)
+            plate(second: nil, seconds: false).padding(.leading, lead)
+            least.padding(.leading, lead)
+            Color.clear.frame(width: 0, height: 0)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
@@ -98,12 +102,12 @@ struct RefreshMark: View {
         Group {
             switch mark.kind {
             case .working:
-                Color.clear.frame(width: 24, height: 18).overlay(alignment: .center) { WorkingLine(color: XbinColor.accent).frame(height: 2) }
+                Color.clear.frame(width: 14, height: 18).overlay(alignment: .center) { WorkingLine(color: XbinColor.accent).frame(height: 2) }
             case .failed:
-                Image(systemName: "exclamationmark.triangle").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.warn)
-                    .frame(width: 24, height: 18)
+                Image(systemName: "exclamationmark.triangle").font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.warn)
+                    .frame(width: 14, height: 18)
             case .offline:
-                Image(systemName: "wifi.slash").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(width: 24, height: 18)
+                Image(systemName: "wifi.slash").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(width: 14, height: 18)
             }
         }
         .accessibilityElement(children: .ignore)
@@ -170,6 +174,8 @@ struct MarkLines: View {
 /// while something counts (a step's seconds, a retry's countdown).
 struct WorkspaceMarkView: View {
     let workspace: WorkspaceModel
+    /// The space before the mark (it goes with the mark when there is no room).
+    var lead: CGFloat = 6
     @Environment(SceneModel.self) private var scene
 
     var body: some View {
@@ -187,7 +193,7 @@ struct WorkspaceMarkView: View {
 
     @ViewBuilder private func content(_ now: Date) -> some View {
         if let m = workspace.mark(now: now) {
-            RefreshMark(mark: m) { scene.showConnection = true }
+            RefreshMark(mark: m, lead: lead) { scene.showConnection = true }
         }
     }
 }

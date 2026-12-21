@@ -59,7 +59,7 @@ struct ScreenView: View {
                 // a phone's bar between its buttons holds about ten letters: the
                 // icon goes first, then the name narrows a little, before it is cut;
                 // the refreshing mark beside it gives way to the name first (D395)
-                HStack(spacing: 6) {
+                HStack(spacing: 0) {
                     ViewThatFits(in: .horizontal) {
                         screenTitle(icon: true, scale: 1)
                         screenTitle(icon: false, scale: 1)

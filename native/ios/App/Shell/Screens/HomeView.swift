@@ -248,15 +248,15 @@ private struct WorkspaceHeader: View {
     let workspace: WorkspaceModel
 
     var body: some View {
-        HStack(spacing: 7) {
-            BrandIcon(workspace: workspace, size: 22)
+        HStack(spacing: 0) {
+            BrandIcon(workspace: workspace, size: 22).padding(.trailing, 7)
             // the name first: the mark gives way to it (D395)
             Text(verbatim: workspace.title).font(.headline).lineLimit(1).truncationMode(.middle)
                 .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("workspace-header")
             // Home painted from the device reads again underneath (D348): one quiet mark, saying what it does (D395)
-            if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace) }
+            if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace, lead: 7) }
         }
     }
 }
