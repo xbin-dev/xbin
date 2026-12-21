@@ -75,6 +75,7 @@ const RECORDER = () => {
     if ((!any && rec.inDom && document.querySelector('#ws-page, #needs-xbind')) || rec.seen.length >= 50) { rec.done = true; mo.disconnect(); }
   }
   mo.observe(document, { subtree: true, childList: true, attributes: true });
+  // (real frames: [late], the one page on Playwright's clock, adds no recorder)
   const tick = () => { look('frame'); if (!rec.done) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
 };

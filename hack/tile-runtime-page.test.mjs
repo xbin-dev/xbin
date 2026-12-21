@@ -483,7 +483,7 @@ test('at 350 px the tab is measured once its charts re-fit, however late the fra
     await page.evaluate(() => { window.S.refit = new Promise((r) => { window.refitNow = r; }); });
     const at = at350(page);
     await page.waitForFunction(() => document.getElementById('box').style.paddingLeft === '40px');
-    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); // (the fake clock's two timers on purpose: the old wait's time)
     await page.evaluate(() => window.refitNow());
     assert.deepEqual(await at, [350, 0, 0], 'the tab scrolls no sideways once its charts have their new width');
     assert.deepEqual(problems, []);

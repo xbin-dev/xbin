@@ -28,10 +28,10 @@ const THEME = '<style>:root{--bx-border:#ccc;--bx-panel:#fff;--bx-panel-2:#f4f4f
 const iconsAt = [process.env.BX_ICONS, join(vendor, '..', 'bx-icons.js')].filter(Boolean).find((p) => existsSync(p));
 const ICONS = iconsAt ? readFileSync(iconsAt, 'utf8')
   : "customElements.define('bx-icon', class extends HTMLElement {}); export const hasIcon = () => true; export const ICON_NAMES = [];";
-// the terminal element, stubbed: it keeps its src and says a session started
+// the terminal element, stubbed: it keeps its src and says a session started (data-session once it has)
 const TERM = `customElements.define('bx-terminal', class extends HTMLElement {
   connectedCallback() { this.textContent = 'terminal → ' + this.getAttribute('src');
-    setTimeout(() => this.dispatchEvent(new CustomEvent('bx-session', { detail: { id: 'e77' } })), 10); } });`;
+    setTimeout(() => { this.dispatchEvent(new CustomEvent('bx-session', { detail: { id: 'e77' } })); this.dataset.session = 'e77'; }, 10); } });`;
 
 // playwright: PLAYWRIGHT_DIR=<a dir with node_modules/playwright>, a global
 // install, or one next to the checkout
@@ -92,6 +92,9 @@ const lastBody = async (page, method, re) => { const c = await calls(page, metho
 const text = (page, sel) => page.$eval(sel, (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
 // facts: a line's facts, each its own element (.facts > span), in order
 const facts = (page, sel) => page.$$eval(`${sel} .facts > span`, (s) => s.map((e) => e.textContent.replace(/\s+/g, ' ').trim())).catch(() => []);
+// (safe for the checks of calls after it: every action calls xbin.fetch before its first await and the stub records
+// the call there, so it is in __calls once the click returns, a confirm() stalling the click until answered; a check
+// of what an answer redraws waits for its own signal below: the run's message, the download, the shell's session)
 const settle = (page) => page.waitForTimeout(120);
 
 // --- an operator: Sandboxes ------------------------------------------------------------
@@ -167,7 +170,7 @@ const settle = (page) => page.waitForTimeout(120);
   ok('a delete dismissed sends nothing', (await calls(page, 'DELETE', /\/ops\/sandboxes\/sb-rusty$/)).length === 0);
   dialogs.push(true);
   await page.click('tr[data-id="sb-rusty"] button[data-act="delete"]');
-  await settle(page);
+  await page.waitForSelector('#ui-msg >> text="rusty deleted"'); // the run's end: deleted, the list read again and drawn
   ok('a delete, confirmed', (await calls(page, 'DELETE', /\/ops\/sandboxes\/sb-rusty$/)).length === 1 && !(await page.$('tr[data-id="sb-rusty"]')));
 
   // --- Images
@@ -188,7 +191,7 @@ const settle = (page) => page.waitForTimeout(120);
   await page.fill('#img-tools', 'git node pnpm yarn');
   await page.check('#img-sudo');
   await page.click('#img-save');
-  await settle(page);
+  await page.waitForSelector('#ui-msg >> text="image node saved"'); // the run's end: saved, the answer drawn
   const imgs = (await lastBody(page, 'PUT', /\/ops\/config$/))?.images;
   const node = imgs && imgs.find((i) => i.id === 'node');
   ok('edit an image', node && node.title === 'Node 24' && node.tools.join() === 'git,node,pnpm,yarn' && node.setup.includes('pnpm'), JSON.stringify(node));
@@ -278,7 +281,7 @@ const settle = (page) => page.waitForTimeout(120);
   await page.waitForSelector('#binary');
   ok('a binary file says so', true);
   await page.click('#entries tr[data-name="README.md"] button[data-act="download"]');
-  await settle(page);
+  await page.waitForFunction(() => window.__downloads.length > 0); // the file read, then handed over
   ok('download', (await page.evaluate(() => window.__downloads)).some((d) => d.name === 'README.md' && d.size === 28), JSON.stringify(await page.evaluate(() => window.__downloads)));
   await page.setInputFiles('#upload', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello there') });
   await page.waitForSelector('#entries tr[data-name="notes.txt"]');
@@ -306,7 +309,7 @@ const settle = (page) => page.waitForTimeout(120);
   await page.waitForSelector('#term bx-terminal');
   const src = await page.$eval('#term bx-terminal', (e) => e.getAttribute('src'));
   ok('a terminal on the tile\'s own tty route', src === '/api/apps/coding-sandbox/sbx/sandboxes/sb-own/tty?cwd=%2Fwork', src);
-  await page.waitForTimeout(60);
+  await page.waitForSelector('#term bx-terminal[data-session]'); // its session started: End has a shell to end
   await shot(page, 'yours-terminal');
   await page.click('#sub-files');
   await page.click('#sub-term');
@@ -335,7 +338,7 @@ const settle = (page) => page.waitForTimeout(120);
     (await text(page, '#ports-offered')).includes('restart the sandbox'), await text(page, '#ports-offered'));
   dialogs.push(true);
   await page.click('[data-id="sb-own"] button[data-act="delete"]');
-  await settle(page);
+  await page.waitForSelector('#ui-msg >> text="mine deleted"'); // the run's end: deleted, the list read again and drawn
   ok('delete yours, confirmed', (await calls(page, 'DELETE', /\/sbx\/sandboxes\/sb-own$/)).length === 1 && !(await page.$('#detail')));
   ok('no page errors (yours)', errors.length === 0, errors.join(' | '));
   await ctx.close();
