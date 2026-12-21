@@ -20,6 +20,9 @@ type accountRig struct {
 	f    *fakeSignins
 	mu   sync.Mutex
 	told []string // person + " " + key, each change
+	// waiting, in a test that holds the session's pump: called as
+	// refusedTurn starts to wait for the turn's end
+	waiting func()
 }
 
 func newAccountRig(t *testing.T) *accountRig {
@@ -32,6 +35,26 @@ func newAccountRig(t *testing.T) *accountRig {
 		a.mu.Unlock()
 	}
 	return a
+}
+
+// refusedTurn prompts bob's session id "quota-out", a turn his plan's limit
+// refuses, and answers his snapshot that says so once the turn's end is
+// in the session's events. The snapshot comes first: the ACP client
+// reports the refusal on its read loop as it reads the turn's error, then
+// queues the turn.end, which the session's pump logs on its own goroutine
+// (sdk/acp prompt.go endTurn) — a read of the events on the snapshot's
+// word alone can come before the end.
+func (a *accountRig) refusedTurn(t *testing.T, id string) AccountSnapshot {
+	t.Helper()
+	if _, err := a.m.AgentPrompt(context.Background(), id, "quota-out"); err != nil {
+		t.Fatal(err)
+	}
+	ex := a.waitAccount(t, "bob", "home:fake", func(s AccountSnapshot) bool { return s.Exceeded != nil })
+	if a.waiting != nil {
+		a.waiting()
+	}
+	a.until(t, func(e SessionEvent) bool { return e.ID == id && e.Type == agent.EvTurnEnd })
+	return ex
 }
 
 // waitAccount waits until person's snapshot key satisfies ok.
@@ -108,10 +131,7 @@ func TestAccountSnapshotPerPersonAndSource(t *testing.T) {
 	}
 	a.turnSaid(t, sb.ID, "quota: ")
 	a.waitAccount(t, "bob", "home:fake", func(s AccountSnapshot) bool { return five(s) == 91 })
-	if _, err := a.m.AgentPrompt(context.Background(), sb.ID, "quota-out"); err != nil {
-		t.Fatal(err)
-	}
-	ex := a.waitAccount(t, "bob", "home:fake", func(s AccountSnapshot) bool { return s.Exceeded != nil })
+	ex := a.refusedTurn(t, sb.ID)
 	if key, snap := a.m.AccountOf("bob", sb.ID); key != "home:fake" || snap == nil || snap.Exceeded == nil || snap.Exceeded.ResetsAt != ex.Exceeded.ResetsAt {
 		t.Fatalf("bob's session's own snapshot: %q %+v", key, snap)
 	}
@@ -150,6 +170,50 @@ func TestAccountSnapshotPerPersonAndSource(t *testing.T) {
 	}
 	if log, _ := a.m.AgentLog(sa.ID); strings.Contains(log, "Claude subscription") || strings.Contains(log, "auth/status") {
 		t.Errorf("the text log names the account: %q", log)
+	}
+}
+
+// covers the flake of 2026-12-21 (a whole-machine check): a turn the plan's
+// limit refuses is in its person's snapshot before its end is in the
+// session's events. The ACP client reports the refusal as it reads the
+// turn's error, on its read loop, and only then queues the turn.end; the
+// session's pump logs it later, on its own goroutine (sdk/acp prompt.go
+// endTurn, agent.go agentPump). Here the pump holds that end until the
+// test waits for it: the events read on the snapshot's word alone hold no
+// end, every time.
+func TestAccountRefusedTurnReadAfterItsEnd(t *testing.T) {
+	a := newAccountRig(t)
+	signIn(t, a.root, "bob")
+	sb := a.openLLM(t, termAdmin("bob"), AgentOpen{})
+	// the open's quota/status answered first (before a turn the only usage
+	// said): applied after the refusal it would clear it — a race of its
+	// own (sdk/acp askAccount applies off the read loop), not this one's
+	a.waitAccount(t, "bob", "home:fake", func(s AccountSnapshot) bool { return s.Quota != nil })
+	held, release := make(chan struct{}), make(chan struct{})
+	var heldOnce, releaseOnce sync.Once
+	free := func() { releaseOnce.Do(func() { close(release) }) }
+	hold := func(e agent.Event) {
+		if e.Type == agent.EvTurnEnd && strings.Contains(string(e.Data), `"errorKind":"quota_exceeded"`) {
+			heldOnce.Do(func() { close(held) })
+			<-release
+		}
+	}
+	testDetachedEvent.Store(&hold)
+	t.Cleanup(func() { testDetachedEvent.Store(nil); free() }) // before the rig's: its sessions end through the pump
+	a.waiting = func() {
+		select {
+		case <-held:
+		case <-time.After(10 * time.Second):
+			t.Fatal("the refused turn's end never reached the pump")
+		}
+		if strings.Contains(string(seen(t, a.m, sb.ID)), `"errorKind"`) {
+			t.Fatal("the turn's end is in the events while the pump holds it")
+		}
+		free() // the snapshot says used up and the end is not logged yet: now the pump goes on
+	}
+	a.refusedTurn(t, sb.ID)
+	if ev := string(seen(t, a.m, sb.ID)); !strings.Contains(ev, `"errorKind":"quota_exceeded"`) {
+		t.Fatalf("the refused turn's end doesn't say so: %s", ev)
 	}
 }
 
