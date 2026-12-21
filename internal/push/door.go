@@ -43,7 +43,7 @@ const (
 		"Not for progress, not for questions, and not at the end of a turn they are watching: they read your reply. " +
 		"level: normal (the default); important only when acting late would cost them; quiet for an FYI that must not interrupt. " +
 		"In a scheduled run, call it only when its prompt's condition is met; if nothing is worth telling, don't call it. " +
-		"The answer says what was actually sent — their settings and the budgets can lower the level."
+		"The answer says the level it was kept at — their settings and the budgets can lower it."
 	doorRules = "notify_user tells this session's person something while they are not watching — what a scheduled run found, a result they asked for — " +
 		"and opens this session: a few an hour, never for progress, questions or the end of a turn they watch."
 )
@@ -66,7 +66,12 @@ var doorNow = time.Now
 // /notify takes the session's link and group from it.
 type doorKey struct{}
 
-type doorCall struct{ session, tile string }
+// held: the door's own budget made the call quiet (its row's trail says
+// budget, not quiet: trail.go).
+type doorCall struct {
+	session, tile string
+	held          bool
+}
 
 // doorOf is the door call r is, if the principal is that session's own
 // (its terminal token's, on its tile).
@@ -150,7 +155,8 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 	ref := doorRef(ses, key)
 	req := map[string]any{"user": person, "title": title, "body": body, "kind": "notify", "collapseId": ref, "level": level}
 	raw, _ := json.Marshal(req)
-	hr, err := http.NewRequestWithContext(context.WithValue(ctx, doorKey{}, doorCall{session: ses.ID, tile: ses.Tile}),
+	held := level == string(inbox.Quiet) && asked != string(inbox.Quiet)
+	hr, err := http.NewRequestWithContext(context.WithValue(ctx, doorKey{}, doorCall{session: ses.ID, tile: ses.Tile, held: held}),
 		http.MethodPost, "http://xbin/api/xbin/notify", bytes.NewReader(raw))
 	if err != nil {
 		undo()
@@ -196,7 +202,9 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 	if got == string(inbox.Quiet) {
 		fmt.Fprintf(&t, "Kept in %s's inbox as quiet: not pushed, not counted.", person)
 	} else {
-		fmt.Fprintf(&t, "Sent to %s as %s.", person, got)
+		// listed, not "sent": whether a phone got it is the person's to read
+		// (D391), never the sender's
+		fmt.Fprintf(&t, "Listed in %s's notifications as %s.", person, got)
 	}
 	if got != asked {
 		t.WriteString(" You asked " + asked + ": ")

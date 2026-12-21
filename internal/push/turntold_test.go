@@ -43,7 +43,7 @@ func TestDoorNotifyTakesTheTurnsEnd(t *testing.T) {
 	}
 
 	// the agent notifies at normal, then its turn ends: one row, one push
-	if res := r.say(ses, map[string]any{"title": "Tests finished: all 5 passed"}); !strings.HasPrefix(res.Text, "Sent to alice as normal.") {
+	if res := r.say(ses, map[string]any{"title": "Tests finished: all 5 passed"}); !strings.HasPrefix(res.Text, "Listed in alice's notifications as normal.") {
 		t.Fatalf("notify: %s", res.Text)
 	}
 	end("end_turn")

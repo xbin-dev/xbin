@@ -45,20 +45,26 @@ type AgentNote struct {
 
 // AgentNotice sends n to user's devices that take its kind. sent: it went
 // to at least one; limited: over the person's agent push budget (dropped).
+// Its trail (trail.go) goes in the person's log and on n.Row (the row the
+// server wrote, born with a trail only when nothing could be pushed).
 func (s *Service) AgentNotice(user string, n AgentNote) (sent, limited bool) {
-	if s == nil || user == "" || !s.Enabled() {
+	if s == nil || user == "" {
 		return false, false
 	}
 	if _, ok := s.account(user); !ok {
 		return false, false
 	}
-	posts := s.posts(user, n.Kind)
-	if posts == 0 {
-		return false, false
+	gate, rowID := s.gate(user, n.Kind), ""
+	if r := n.Row; r != nil && r.Stored {
+		rowID = r.ID
 	}
-	if ok, _ := s.agent.allowN(user, posts); !ok {
-		s.snd.limited.Add(1)
-		return false, true
+	return s.agentNotice(user, n, s.trailStart(user, rowID, n.Kind, inbox.SenderWSAgent, gate, true, false), gate)
+}
+
+// agentNotice is AgentNotice with its trail started (ref) at gate.
+func (s *Service) agentNotice(user string, n AgentNote, ref *trailRef, gate inbox.Push) (sent, limited bool) {
+	if gate.State != inbox.PushPending {
+		return false, false // push off, no registration…: the trail says so
 	}
 	raw, err := agentMember(n.Agent)
 	if err != nil {
@@ -68,8 +74,14 @@ func (s *Service) AgentNotice(user string, n AgentNote) (sent, limited bool) {
 	if r := n.Row; r != nil && r.Stored {
 		row = &rowRef{id: r.ID, level: string(r.Level), group: r.Group, badge: r.Counts.Badge}
 	}
-	return s.enqueue(note{user: user, kind: n.Kind, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse,
-		priority: n.Priority, agent: raw, row: row}), false
+	pn := note{user: user, kind: n.Kind, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse,
+		priority: n.Priority, agent: raw, row: row, trail: ref}
+	if ok, _ := s.agent.allowN(user, gate.Devices); !ok {
+		s.snd.limited.Add(1)
+		s.trailSet(ref, inbox.NonePush(inbox.WhyBudget, s.o.Now().Unix()))
+		return false, true
+	}
+	return s.handOver(pn), false
 }
 
 // maxClear bounds the collapse ids one agent.clear names.
@@ -223,15 +235,26 @@ func (s *Service) notifyHolder(w http.ResponseWriter, p auth.Principal, tile, us
 		server.WriteJSON(w, http.StatusAccepted, map[string]any{"ok": true, "suppressed": true})
 		return true
 	}
+	gate := s.gate(user, n.Kind)
 	res, _, _ := s.addRow(inbox.Note{User: user, Sender: inbox.SenderWSAgent, Group: inbox.WSAgentGroup(), Ref: n.Collapse, Kind: n.Kind,
-		Title: n.Title, Body: n.Body, Link: n.Link, Level: xbindLevel(n.Kind), Needs: n.Kind == KindAgentAsk})
+		Title: n.Title, Body: n.Body, Link: n.Link, Level: xbindLevel(n.Kind), Needs: n.Kind == KindAgentAsk, Push: &gate})
 	out := map[string]any{"ok": true}
 	if res.Stored {
 		n.Row = &res
 		out["id"], out["level"] = res.ID, res.Told
 	}
-	if res.Push {
-		s.AgentNotice(user, n)
+	if !res.Off {
+		held := ""
+		if !res.Push {
+			held = inbox.WhyMuted
+		}
+		t := rowTrail(res, gate, held, s.o.Now().Unix())
+		ref := s.trailStart(user, res.ID, n.Kind, inbox.SenderWSAgent, t, false, false)
+		if res.Push {
+			if _, ok := s.account(user); ok {
+				s.agentNotice(user, n, ref, t)
+			}
+		}
 	}
 	server.WriteJSON(w, http.StatusAccepted, out)
 	return true

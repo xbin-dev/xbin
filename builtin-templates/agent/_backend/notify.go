@@ -63,7 +63,7 @@ const notifyUserDesc = "Notify the person this conversation belongs to — in th
 	"Not for progress, not for questions (ask_user asks them), and not at the end of a turn they are watching: they read your reply. " +
 	"level: normal (the default); important only when acting late would cost them; quiet for an FYI that must not interrupt. " +
 	"In a scheduled or triggered run, call it only when the goal's condition is met; if nothing is worth telling, don't call it. " +
-	"The answer says what was actually sent — their settings and the budgets can lower the level."
+	"The answer says the level it was kept at — their settings and the budgets can lower it."
 
 func notifyUserSpec() toolSpec {
 	return toolSpec{Type: "function", Function: funcDef{
@@ -338,10 +338,12 @@ type notifyOutcome struct {
 	refused         int // xbind refused it past its flood bound: how many of this turn's it refused
 }
 
-// notifyAnswer is the tool's answer: its first line says what was sent, to
-// whom, at what level ("Sent to <user> as <level>…", "Kept in <user>'s
-// inbox as quiet…", "Not sent: …" — model/tool-heads.js reads it), then why
-// the level is lower than asked, with the numbers.
+// notifyAnswer is the tool's answer: its first line says what was kept, for
+// whom, at what level ("Listed in <user>'s notifications as <level>…",
+// "Kept in <user>'s inbox as quiet…", "Not sent: …" — model/tool-heads.js
+// reads it), then why the level is lower than asked, with the numbers.
+// Never whether a phone got it: that is the person's to read (D391), and
+// an agent is told nothing of their devices.
 func notifyAnswer(o notifyOutcome) string {
 	u := o.target.user
 	switch {
@@ -369,11 +371,11 @@ func notifyAnswer(o notifyOutcome) string {
 	var b strings.Builder
 	switch {
 	case !o.inbox:
-		fmt.Fprintf(&b, "Sent to %s as a push to their phone: this xbind keeps no notification inbox and no levels.", u)
+		fmt.Fprintf(&b, "Handed to xbin for %s: this xbind keeps no notification inbox and no levels.", u)
 	case level == xbin.NotificationQuiet:
 		fmt.Fprintf(&b, "Kept in %s's inbox as quiet: not pushed, not counted.", u)
 	default:
-		fmt.Fprintf(&b, "Sent to %s as %s.", u, level)
+		fmt.Fprintf(&b, "Listed in %s's notifications as %s.", u, level)
 	}
 	if o.inbox && level != o.asked {
 		b.WriteString(" You asked " + o.asked + ": ")
