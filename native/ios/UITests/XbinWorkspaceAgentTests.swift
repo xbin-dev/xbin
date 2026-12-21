@@ -565,7 +565,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         let review = e.wsReview(ref)
         e.expect(review, 90, "the request's card")
         e.agentMenu("Notebook")
-        e.expect(e.containing("what the agent remembers"), 30, "the notebook, pushed over the conversation")
+        e.expect(e.containing("What the agent remembers"), 30, "the notebook, pushed over the conversation")
         XCTAssertTrue(e.until(5) { !review.isHittable }, "…covering it")
         e.shot("wsagent-20-notebook")
         let back = try XCTUnwrap(e.navBack(), "Back from the notebook")
