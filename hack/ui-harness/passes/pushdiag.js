@@ -101,12 +101,17 @@ function pushBody(deviceId, prefix, kinds) {
 const json = async (request, p) => { const r = await request.get(`${URL}/api/xbin${p}`); return r.ok() ? r.json() : null; };
 const flat = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const txt = async (page, sel) => flat(await page.locator(sel).first().textContent().catch(() => ''));
-// t: the section's testApi (through the page's), as push-diag.js gives it
-const api = (page, fn, arg) => page.evaluate(([src, a]) => (0, eval)(src)(document.querySelector('bx-devices-page').testApi().push(), a), [fn.toString(), arg ?? null]);
-const waitPush = (page, fn, timeout = 15000) => page.waitForFunction((src) => {
+// the section through the page's testApi() (push-diag.js): a snapshot, and a wait on its state and work. No
+// string is evaluated in the page: xbind's pages forbid it (script-src 'self'), and a predicate that did threw
+// there once Playwright polled it
+const snap = (page) => page.evaluate(() => {
   const t = document.querySelector('bx-devices-page')?.testApi?.().push?.();
-  return !!t && (0, eval)(src)(t);
-}, fn.toString(), { timeout, polling: 50 }).then(() => settle(page));
+  return t ? { state: t.state, busy: t.busy, confirming: t.confirming, error: t.error, phones: t.phones() } : null;
+});
+const waitPush = (page, { state = '' } = {}, timeout = 15000) => page.waitForFunction((want) => {
+  const t = document.querySelector('bx-devices-page')?.testApi?.().push?.();
+  return !!t && t.state !== 'loading' && !t.busy && (!want || t.state === want);
+}, state, { timeout, polling: 50 }).then(() => settle(page));
 async function until(fn, label, timeout = 15000) {
   const end = Date.now() + timeout;
   for (;;) {
@@ -195,7 +200,7 @@ async function flow(browser, A, relay, S, check) {
   // ---- 1. push off: the sentence, the relay, Turn on ----
   const page = A.page;
   await page.goto(`${URL}/xbin/devices`);
-  await waitPush(page, (t) => t.state === 'off' && !t.busy);
+  await waitPush(page, { state: 'off' });
   const st0 = await json(R, '/push/status');
   check(st0 && st0.enabled === false && st0.why === 'off' && st0.admin === true, `push is off, said why, and the admin may turn it on (${JSON.stringify(st0 && { enabled: st0.enabled, why: st0.why, admin: st0.admin })})`);
   check(await txt(page, `${SEC} [data-push-status]`) === flat(st0?.words), `the sentence is xbind's, verbatim (${st0?.words})`);
@@ -207,8 +212,9 @@ async function flow(browser, A, relay, S, check) {
   const puts = [];
   page.on('request', (r) => { if (r.url().endsWith('/api/xbin/push/config') && r.method() !== 'GET') puts.push(`${r.method()} ${r.postData() || ''}`); });
   await page.locator(`${SEC} [data-push-on]`).click();
-  await soft(waitPush(page, (t) => t.state === 'on' && !t.busy, 20000));
-  check(await api(page, (t) => t.state) === 'on', `Turn on turned push on (${await api(page, (t) => `${t.state} ${t.error}`)})`);
+  await soft(waitPush(page, { state: 'on' }, 20000));
+  const on = await snap(page);
+  check(on?.state === 'on', `Turn on turned push on (${on?.state} ${on?.error})`);
   check(puts.length === 1 && puts[0] === 'PUT {}', `in one click, PUT {} (${puts})`);
   check(relay.calls.includes('GET /v1/workspace'), `xbind checked its key with the relay (${relay.calls})`);
   if (!cfgOff.relay) check(relay.calls.includes('POST /v1/workspaces'), `a first Turn on registered the workspace with the relay (${relay.calls})`);
@@ -216,11 +222,11 @@ async function flow(browser, A, relay, S, check) {
   check(stOn?.enabled === true && await txt(page, `${SEC} [data-push-status]`) === flat(stOn?.words), `on, in xbind's words (${stOn?.words})`);
 
   // ---- 3. the phones; Send a test notification: each phone's answer ----
-  const phones = await api(page, (t) => t.phones());
+  const phones = (await snap(page))?.phones || [];
   check(phones.find((p) => p.deviceId === phone.deviceId)?.name === 'Harness iPhone' && phones.some((p) => p.deviceId === IPAD), `the phones, the enrolled one by its name (${JSON.stringify(phones.map((p) => [p.deviceId, p.name]))})`);
   const [resp] = await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/xbin/push/test'), { timeout: 30000 }), page.locator(`${SEC} [data-push-test]`).click()]);
   const ans = await resp.json().catch(() => ({}));
-  await soft(waitPush(page, (t) => !t.busy, 20000));
+  await soft(waitPush(page, {}, 20000));
   const got = (id) => (ans.results || []).find((r) => r.deviceId === id);
   check(resp.status() === 202 && (ans.results || []).length === 2, `the test waited for both phones' answers (${resp.status()} ${JSON.stringify(ans)})`);
   check(got(phone.deviceId)?.result === 'ok', `the iPhone accepted it (${JSON.stringify(got(phone.deviceId))})`);
@@ -241,9 +247,6 @@ async function flow(browser, A, relay, S, check) {
     `the last errors name the iPad (${JSON.stringify(cfg1?.errors)})`);
   check(typeof cfg1?.stats?.since === 'number', `the counts say since when (${cfg1?.stats?.since})`);
   await shots(page, 'admin');
-  const logShot = `pushdiag-log-${THEME}-1440`;
-  await page.locator(`${SEC} [data-push-log]`).screenshot({ path: path.join(OUT, `${logShot}.png`) });
-  if (SHOTS) fs.copyFileSync(path.join(OUT, `${logShot}.png`), path.join(SHOTS, `${logShot}.png`));
 
   // ---- 4. a tile's notification: pushed, read on the web, taken back from the phone ----
   const sp = await A.ctx.newPage();
@@ -261,7 +264,7 @@ async function flow(browser, A, relay, S, check) {
   const tr1 = await inboxTrail(sp, n1.body?.id).catch(() => null);
   check(Array.isArray(tr1) && tr1.length === 0, `the inbox row says nothing of it: taken back is the normal course (${JSON.stringify(tr1)})`);
   await page.goto(`${URL}/xbin/devices`);
-  await waitPush(page, (t) => t.state === 'on' && !t.busy);
+  await waitPush(page, { state: 'on' });
   const clearedSaid = await txt(page, `${SEC} [data-push-log] tr[data-row="${n1.body?.id}"] [data-cleared]`);
   check(!!cleared && clearedSaid === flat(cleared.push.cleared.words), `the devices page's log says it on its row, xbind's words (${clearedSaid})`);
   // one both phones refuse: the inbox row's "not delivered", xbind's words its title
@@ -286,14 +289,14 @@ async function flow(browser, A, relay, S, check) {
 
   // ---- 5. Turn off, asked once; then a notification is not sent ----
   await page.goto(`${URL}/xbin/devices`);
-  await waitPush(page, (t) => t.state === 'on' && !t.busy);
+  await waitPush(page, { state: 'on' });
   await page.locator(`${SEC} [data-push-off]`).click();
-  check(await api(page, (t) => t.confirming) === true, 'Turn off asks once');
+  check((await snap(page))?.confirming === true, 'Turn off asks once');
   await page.locator(`${SEC} [data-push-off-no]`).click();
   check(!puts.some((p) => p.startsWith('DELETE')), 'Keep on sends nothing');
   await page.locator(`${SEC} [data-push-off]`).click();
   await page.locator(`${SEC} [data-push-off-yes]`).click();
-  await soft(waitPush(page, (t) => t.state === 'off' && !t.busy));
+  await soft(waitPush(page, { state: 'off' }));
   check(puts.filter((p) => p.startsWith('DELETE')).length === 1 && (await json(R, '/push/status'))?.enabled === false, `Turn off is one DELETE, and push is off (${puts})`);
   await openShell(sp);
   await usePersonalScreen(sp);
@@ -313,22 +316,39 @@ async function flow(browser, A, relay, S, check) {
     `Settings › Notifications says push is off in xbind's words, with the way to the page (${st2?.words})`);
   await sh(sp, (t) => t.closeSettings());
   await sp.close();
+  // the log after it all — the test, one pushed and taken back, one both phones refused, one not sent — as
+  // xbind keeps it, newest first
+  await page.goto(`${URL}/xbin/devices`);
+  await waitPush(page, { state: 'off' });
+  const st3 = await json(R, '/push/status');
+  const drawnLog = await page.locator(`${SEC} [data-push-log] tbody tr`).evaluateAll((trs) => trs.map((tr) => [tr.dataset.row || '', tr.querySelector('[data-words]')?.textContent.trim()]));
+  check(JSON.stringify(drawnLog) === JSON.stringify((st3?.log || []).map((e) => [e.row || '', flat(e.push?.words)])) && drawnLog.length >= 4, `the log: every entry of GET /push/status, in its order (${JSON.stringify(drawnLog)})`);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: width < 600 ? 844 : 1000 });
+    await settle(page);
+    const n = `pushdiag-log-${THEME}-${width}`;
+    await page.locator(`${SEC} [data-push-log]`).screenshot({ path: path.join(OUT, `${n}.png`) });
+    if (SHOTS) fs.copyFileSync(path.join(OUT, `${n}.png`), path.join(SHOTS, `${n}.png`));
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
 
   // ---- 6. dev1, who isn't an admin ----
   const dev1 = S.dev1 = await login(browser, 'dev1', 'devpass123', { viewport: { width: 1440, height: 1000 } });
   const asked = [];
   dev1.page.on('request', (r) => { const u = new globalThis.URL(r.url()); if (u.pathname.startsWith('/api/xbin/push/')) asked.push(`${r.method()} ${u.pathname}`); });
   await dev1.page.goto(`${URL}/xbin/devices`);
-  await waitPush(dev1.page, (t) => t.state !== 'loading' && !t.busy);
+  await waitPush(dev1.page);
   const ds = await json(dev1.ctx.request, '/push/status');
   check(ds?.admin === false && await txt(dev1.page, `${SEC} [data-push-status]`) === flat(ds?.words), `dev1 reads xbind's sentence, and may not turn push on (${ds?.words})`);
   check(await dev1.page.locator(`${SEC} [data-push-on], ${SEC} [data-push-off], ${SEC} [data-push-admin], ${SEC} [data-push-errors]`).count() === 0, 'no button, no relay, no errors for dev1');
   check(!asked.some((a) => a.includes('/push/config')), `the page never asks for the config (${asked})`);
   const [r2] = await Promise.all([dev1.page.waitForResponse((r) => r.url().endsWith('/api/xbin/push/test')), dev1.page.locator(`${SEC} [data-push-test]`).click()]);
   const refusal = await r2.json().catch(() => ({}));
-  await soft(waitPush(dev1.page, (t) => !t.busy));
-  check(r2.status() === 409 && ['off', 'no-device', 'stale'].includes(refusal.code) && await txt(dev1.page, `${SEC} [data-test-words]`) === flat(refusal.words || refusal.error),
-    `dev1's test is refused in xbind's words (${r2.status()} ${JSON.stringify(refusal)})`);
+  await soft(waitPush(dev1.page));
+  // the refusal said in xbind's status sentence when the status's why is its code, else its error
+  const said = ds?.why === refusal.code && ds?.words ? ds.words : refusal.error;
+  check(r2.status() === 409 && ['off', 'no-device', 'stale'].includes(refusal.code) && await txt(dev1.page, `${SEC} [data-test-words]`) === flat(said),
+    `dev1's test is refused in xbind's words (${r2.status()} ${JSON.stringify(refusal)}; shown ${await txt(dev1.page, `${SEC} [data-test-words]`)})`);
   await shots(dev1.page, 'person');
 }
 
