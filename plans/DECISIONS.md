@@ -8247,3 +8247,64 @@ here: cut from the old end, never reword.
     bar, and More holds the tile's own actions); truncating the back title
     to a width (a guess that a longer tile name or a larger text size
     defeats).
+
+- **D391 — A notification has a trail its person can read: pushed, not pushed and why, taken back** (2026-12-21; contract: plans/push-diagnostics.md).
+  The owner's agent notified him, the row was in his inbox, his iPhone
+  stayed silent, and nothing said why ("Let's build some more debug infra
+  around notifications, especially for the ios app"). A notification can be
+  dropped at twenty points, all silent, and the tools said "Sent" at each.
+  xbind now keeps, per notification, what became of its push — a state, one
+  code of eleven, its own sentence, the registrations it was handed to and
+  accepted for, and whether the alert was taken back — on the person's own
+  row, in a per-person log of 200, and on each registration (last try, last
+  result). `GET /push/status` is the person's view; `POST /push/test` waits
+  for each phone's answer. Kept: no admin route into a person's rows (an
+  admin sees registrations and errors); a sender learns nothing new (a tile
+  is never told whether a person has a phone) — the tools' sentence becomes
+  "Listed in NAME's notifications", which is true; the trail holds no title
+  and no body.
+  Rejected: telling the agent "not pushed" (a tile learning a person's
+  devices); an admin's view of everyone's rows; a write per notification
+  (the log rides the push state's file, at most once in 30 s).
+
+- **D392 — The relay passes on Apple's reason for a refusal** (2026-12-21).
+  `apns_refused` and the relay's 502 carry `reason` and `apnsStatus`, and
+  the relay logs it with the handle's first 8 characters: it logged nothing
+  for a 400 from Apple, so a wrong topic or environment looked like
+  silence. Nothing of an envelope is logged, as before (D94).
+
+- **D393 — Phone notifications have a place on the web and in `bx`** (2026-12-21).
+  Push is off until an admin opts in (D94), and the only way was an API
+  call nobody knew of. xbind's own `/xbin/devices` page gains Phone
+  notifications: the status, an admin's Turn on / Turn off, a person's
+  phones with each one's last result, a test with each phone's answer, and
+  their log; the inbox says a row's trail when it is not the expected one;
+  `bx push status|on|off|test|log`. On xbind's own page, not in the admin
+  tile: a scaffold copy reaches an existing workspace only by an update.
+
+- **D394 — The app has notification diagnostics, and no registration fails silently** (2026-12-21).
+  Settings shows the first thing that is wrong (not allowed on this
+  iPhone, no token from Apple, not registered at the relay or with the
+  workspace, off for the workspace) with the way to fix it, a test that
+  reports each phone's answer, and a Diagnostics screen: this iPhone's
+  state, the last 50 pushes the app handled and what became of each, the
+  workspace's own record, Register again, Copy diagnostics. The record of
+  what was received is shared with the notification service extension
+  through the app group — on disk, unlike the tunnel's log (D211), because
+  the extension is another process and the record holds no address and no
+  content.
+
+- **D395 — The app's mark says what it is doing; a refresh has steps, deadlines and one flight** (2026-12-21; amends D213's "layers above don't care" for words, and D348's one "Refreshing" mark).
+  The owner: "sometimes I have 'Refreshing' spinner but that doesn't say
+  what is happening actually, would be better as 'connecting/loading xyz'".
+  The mark covered one refresh of about eight request stages with no time
+  limit and swallowed errors; the tunnel's state showed only in Settings.
+  The mark now reads Connecting, Signing in, Loading tiles, Loading the
+  rest, with seconds after five, and a failure says what failed, why (the
+  transport's own words) and when it tries again; Offline is only a phone
+  without a network; the mark opens Connection, which every workspace has.
+  A refresh is single, stepped and bounded, a failed one runs again when
+  the transport comes back, and a tunnel request that cannot open its
+  stream in 10 s fails over. D213 stays for behaviour (nothing above the
+  transport branches on tunnel or internet); the words may say what the
+  transport does, because he asked to be told.
