@@ -1,0 +1,34 @@
+{
+ "enabled": false,
+ "why": "off",
+ "words": "Phone notifications are off for this workspace.",
+ "workspace": "ws_3f9a2c",
+ "admin": true,
+ "devices": [
+  {
+   "deviceId": "dv_7Qm2",
+   "kinds": [],
+   "created": 1795255200,
+   "updated": 1797843600,
+   "sent": 0,
+   "failed": 0
+  }
+ ],
+ "log": [
+  {
+   "id": "pl_0001",
+   "at": 1797847080,
+   "row": "n_0050",
+   "kind": "tile.question",
+   "source": "apps/leads",
+   "push": {
+    "state": "none",
+    "why": "off",
+    "words": "Not sent to a phone: phone notifications are off for this workspace.",
+    "devices": 0,
+    "delivered": 0,
+    "at": 1797847080
+   }
+  }
+ ]
+}

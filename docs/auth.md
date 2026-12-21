@@ -1623,6 +1623,27 @@ account — the bootstrap owner token has none.
   Changing your password can remove your other devices in the same
   step (*and remove my app devices* in the password form; the phone making
   the change keeps its own).
+- **Phone notifications** (D393). xbind's own page `/xbin/devices` (so
+  every workspace has it with its xbind) shows, under the devices, where
+  notifications go — `/xbin/devices#push`, from the routes of
+  [protocol/devices.md](/docs/protocol/devices.md) §Push notifications. Its
+  first line is xbind's sentence: whether push is on for the workspace and,
+  if not, why. A workspace admin also gets **Turn on** (push is off until
+  an admin turns it on; one click: the relay and key kept from before, else
+  the default relay) or **Turn off…** (asked once; the key and every
+  registration stay), the relay's host, the key's last check, the counts,
+  and the last errors — when, who, which phone, what happened; when the
+  environment sets the relay (`XBIN_PUSH_RELAY` with
+  `XBIN_PUSH_RELAY_KEY`) it says so and offers no button. Everyone gets a
+  table of their own registered phones — each by its device's name, what
+  it takes, its last try and result in xbind's words, sent, failed, and
+  *needs a new handle* when the app must register again —, **Send a test
+  notification** with each phone's answer (or why xbind refused to send
+  one), and their log: their last notifications, when, from (a tile,
+  xbin, their workspace agent) and what happened, an alert taken back
+  from the phone since on the same row. An admin sees registrations and
+  errors, never another person's notifications. `bx push` says the same
+  in a terminal ([bx.md](/docs/bx.md)).
 - **Rules kept.** Enrollment codes, challenges and sign-ins count against
   the login throttle; a disabled account can't sign in (and its app
   sessions die). "Sign out everywhere" ends app sessions too and voids

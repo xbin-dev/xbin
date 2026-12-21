@@ -1928,6 +1928,30 @@ a phone would draw over the next pass. `INBOX_SHOTS=<dir>` writes the
 review set (faked lists by route: empty, one row, a hundred, sticky
 popups, history, settings; 1440 and 2560 × 1440 at 1.5×, 390; both
 themes).
+`pushDiag` (D393) drives phone notifications where people look —
+`/xbin/devices#push`, the inbox row's trail, Settings › Notifications'
+line — against the real routes (D391) and a **fake push relay** of its
+own on `$PORT+8`, which `run.sh` gives every harness xbind as
+`XBIN_PUSH_RELAY` (so no harness xbind ever registers with the project's
+relay; a kept instance from before that gets the fake stored first): it
+registers the workspace, knows its key, lists background pushes, accepts a
+push to a handle starting `okok` and refuses one starting `apap` as Apple
+does (`apns_refused`, `BadDeviceToken`). An admin with an enrolled phone
+and a browser's registration turns push on in one click, sends a test
+notification (each phone's answer, verbatim), reads each phone's last
+result, the log and the last errors; a tile's notification is pushed,
+read on the web and taken back — said in the page's log, nothing in the
+inbox —; one the fake refuses for both phones wears the inbox row's "not
+delivered"; Turn off is asked once, the next notification is not sent and
+its row says nothing (Settings › Notifications' line does); dev1, who
+isn't an admin, gets no button and xbind's refusal of a test. It reads the section through the devices
+page's `testApi().push()` (`state`, `busy`, `confirming`, `phones()`,
+`log()`, `test()`) and the inbox's `drawn()` (`trail`). Run it in both
+themes; it puts push off and removes its registrations and device.
+`PUSHDIAG_SHOTS=<dir>` also writes its review set (off, admin, the log,
+a person, the inbox row; 1440 and 390). The same section, row and line on
+faked answers in every state are `hack/push-diag-page.test.mjs`'s (a
+browser, no xbind: `make js-test`).
 `harnessAdmin` (D340) drives Workspace → Coding agents through every
 state on the backend's own example answers of `GET /agent/harnesses`
 (`hack/ui-harness/fixtures/harnesses/*.json`, written by

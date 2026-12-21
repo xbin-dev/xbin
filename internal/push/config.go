@@ -163,6 +163,12 @@ func (s *Service) APISetConfig(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// the relay just answered for this key (probed, or minted by it): that
+	// is a check, said as one — the page shows the key's check at once, not
+	// only after the next daily one
+	s.mu.Lock()
+	s.keyAt, s.keyErr = s.o.Now().Unix(), ""
+	s.mu.Unlock()
 	s.o.Log.Info("push: relay configured", "relay", relay, "by", c.By, "newKey", cur == nil || cur.Key != c.Key)
 	server.WriteJSON(w, http.StatusOK, s.configView())
 }

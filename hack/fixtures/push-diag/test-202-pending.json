@@ -1,0 +1,16 @@
+{
+ "devices": 2,
+ "results": [
+  {
+   "deviceId": "dv_7Qm2",
+   "result": "ok",
+   "words": "Sent to this phone."
+  },
+  {
+   "deviceId": "dv_k9Lx",
+   "result": "pending",
+   "words": "No answer yet: it may still arrive."
+  }
+ ],
+ "words": "On its way to your phone."
+}

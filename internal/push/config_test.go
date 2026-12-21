@@ -56,6 +56,11 @@ func TestAdminConfig(t *testing.T) {
 	if code != 200 || out["enabled"] != true || out["source"] != "admin" || out["relayWorkspace"] != "wsid" || out["keySet"] != true || relay.regs != 1 {
 		t.Fatalf("opt in: %d %v (regs %d)", code, out, relay.regs)
 	}
+	// the relay answered for the key in this very call: its check is said at
+	// once (the page showed no key fact until the next daily check)
+	if at, _ := out["keyChecked"].(float64); at == 0 || out["keyError"] != nil {
+		t.Fatalf("the opt-in's own key check is not said: %v", out)
+	}
 	if b, _ := json.Marshal(out); strings.Contains(string(b), "xbr_fresh") {
 		t.Fatal("the relay key is shown")
 	}
