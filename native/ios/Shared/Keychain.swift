@@ -53,6 +53,17 @@ enum Keychain {
         return status == errSecSuccess
     }
 
+    /// The Keychain won't read the item now because the device hasn't been
+    /// unlocked since it started (errSecInteractionNotAllowed): what is
+    /// readable after the first unlock — the push keys — isn't yet.
+    static func lockedOut(service: String, account: String, group: String? = nil) -> Bool {
+        var q = base(service: service, account: account, group: group)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &out) == errSecInteractionNotAllowed
+    }
+
     static func delete(service: String, account: String, group: String? = nil) {
         SecItemDelete(base(service: service, account: account, group: group) as CFDictionary)
     }

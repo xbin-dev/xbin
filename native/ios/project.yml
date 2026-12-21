@@ -100,6 +100,7 @@ targets:
       - path: Shared/AgentNoticeStore.swift
       - path: Shared/AgentNoticeDraw.swift
       - path: Shared/PushDraw.swift
+      - path: Shared/PushReceived.swift
     dependencies:
       - package: XbinCore
     settings:

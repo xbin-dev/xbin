@@ -116,12 +116,24 @@ func (s *Service) JobNotice(n JobNote) {
 	if n.Job != "" {
 		grp = &inbox.Group{Key: "agent-jobs/" + n.Job, Title: n.JobName}
 	}
+	gate := s.gate(n.User, KindAgentTurn)
 	res, ref, _ := s.addRow(inbox.Note{User: n.User, Sender: inbox.SenderXbin, Tile: n.Tile, Ref: n.Collapse, Group: grp,
-		Kind: KindAgentTurn, Title: n.Title, Body: n.Body, Link: n.Link, Level: xbindLevel(KindAgentTurn), Needs: n.Needs, SourceTitle: "xbin"})
-	if !res.Push || !s.Enabled() {
+		Kind: KindAgentTurn, Title: n.Title, Body: n.Body, Link: n.Link, Level: xbindLevel(KindAgentTurn), Needs: n.Needs, SourceTitle: "xbin",
+		Push: &gate})
+	if res.Off {
 		return
 	}
-	s.agentPush(note{user: n.User, kind: KindAgentTurn, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse, row: ref}, n.Collapse)
+	held := ""
+	if !res.Push {
+		held = inbox.WhyMuted
+	}
+	t := rowTrail(res, gate, held, s.o.Now().Unix())
+	pn := note{user: n.User, kind: KindAgentTurn, title: n.Title, body: n.Body, link: n.Link, collapse: n.Collapse, row: ref}
+	pn.trail = s.trailStart(n.User, res.ID, KindAgentTurn, inbox.SenderXbin, t, false, false)
+	if !res.Push {
+		return
+	}
+	s.agentPush(pn, n.Collapse, t)
 }
 
 // xbindLevel is the level of each of xbind's own notifications — one place

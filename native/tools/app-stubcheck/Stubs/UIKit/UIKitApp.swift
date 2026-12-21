@@ -29,6 +29,9 @@ extension UIWindowScene {
 }
 extension UIApplication {
     public func open(_ url: URL, options: [String: Any] = [:], completionHandler: (@MainActor @Sendable (Bool) -> Void)? = nil) {}
+    // the SDK's async form, which a bare call in an async context picks
+    @discardableResult public func open(_ url: URL, options: [String: Any] = [:]) async -> Bool { true }
+    public static var openNotificationSettingsURLString: String { "app-settings:notifications" }
     public var supportsMultipleScenes: Bool { true }
     public func beginBackgroundTask(withName taskName: String?,
                                     expirationHandler handler: (@MainActor @Sendable () -> Void)? = nil) -> UIBackgroundTaskIdentifier {

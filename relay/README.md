@@ -122,7 +122,7 @@ with `apns-push-type: alert`, `apns-priority` 10 (or 5 when `priority` is 5),
 | Answer | `code` | Meaning | xbind does |
 |---|---|---|---|
 | 200 | — | delivered to APNs | — |
-| 400 | `bad_request`, `apns_refused` | malformed request, or APNs refused the payload | drop the notification |
+| 400 | `bad_request`, `apns_refused` | malformed request, or APNs refused the payload (`apns_refused` carries `reason`, Apple's reason string such as `BadTopic`, and `apnsStatus`) | drop the notification; its trail says "Apple refused it (REASON)" |
 | 401 | `bad_key` | unknown workspace key | drop; the admin re-registers (rotate), or sets a new `XBIN_PUSH_RELAY_KEY` |
 | 401 | `registration` | `POST /v1/workspaces` on a relay closed to its operator's tokens | the admin gets a key from the operator |
 | 401 | `pow_required`, `pow_invalid` | `POST /v1/workspaces` without a proof of work, or with a wrong, expired, too easy or spent one; the body carries a fresh `challenge`, `bits`, `expires` | solve it and post again |
@@ -131,7 +131,7 @@ with `apns-push-type: alert`, `apns-priority` 10 (or 5 when `priority` is 5),
 | 410 | `handle_gone` | APNs says the device token is dead; every handle of it is deleted | drop the registration |
 | 429 | `rate_limited` | a rate limit (`Retry-After` seconds) | retry later |
 | 500 | `internal` | the relay could not store its state | retry with backoff |
-| 502 | `apns_unavailable` | APNs failed or is unreachable | retry with backoff |
+| 502 | `apns_unavailable` | APNs failed or is unreachable (when APNs answered: `reason` and `apnsStatus`, as for `apns_refused`) | retry with backoff |
 | 503 | `no_apns`, `full` | the relay has no APNs key / is at capacity | retry later |
 
 A 403 or 404 without one of these codes (a proxy, a WAF, a wrong URL) is
@@ -353,7 +353,11 @@ Device tokens, which handle belongs to which workspace id, when each was last
 used, and the SHA-256 of each workspace key. It does not know workspace URLs,
 users, or anything a notification says: the envelope is sealed on the xbind
 side to a key that lives only in the app (X25519 + HKDF-SHA256 + AES-256-GCM).
-Logs never carry envelopes. Live Activity pushes are the exception to
+Logs never carry envelopes. A push APNs refuses is logged (Warn) with Apple's
+reason, its status and the handle's first 8 characters — never the handle,
+the device token or anything of the envelope (D392); a failed connection to
+APNs is logged by its operation and cause, without the request's URL (it
+holds the device token). Live Activity pushes are the exception to
 sealing, and carry what the relay can see anyway: whether an agent turn is
 running, waiting or done, since when, and how many requests wait — never
 a session's name, a title or text.
@@ -363,7 +367,8 @@ a session's name, a title or text.
 `go test ./relay/...` runs the relay against a fake APNs (an `httptest` TLS
 server speaking HTTP/2) that verifies the ES256 provider token and records each
 notification: delivery and headers, token caching and refresh, `410`/
-`BadDeviceToken` dropping handles, handle binding, repointing, error codes, the
+`BadDeviceToken` dropping handles, Apple's reason passed on and logged
+without the envelope, handle binding, repointing, error codes, the
 key probe, rate limits (IPv6 per /64), token verification, capacity and
 retention, and the journal (crash replay, a torn line, compaction under
 concurrent writes); Live Activities (the exact APNs body of update, end and

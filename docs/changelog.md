@@ -12,6 +12,49 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- phone notifications: where a notification went is shown where people
+  look (D393). xbind's page `/xbin/devices` gains **Phone notifications**
+  (`/xbin/devices#push`): xbind's sentence on whether push is on and why
+  not; for an admin **Turn on** (one click — push was off until an admin
+  called `PUT /api/xbin/push/config {}`, which nothing offered) and **Turn
+  off…**, the relay's host, the key's check, the counts and the last
+  errors; for everyone their registered phones with each one's last
+  result, **Send a test notification** with each phone's answer, and their
+  log ([auth.md](/docs/auth.md) §Device login). An inbox row the
+  workspace couldn't get to a phone says "not sent to a phone" or "not
+  delivered", xbind's words as its title; Settings › Notifications says
+  in one line when push is off or none of your phones is registered
+  ([elements.md](/docs/elements.md) §The notification inbox). New `bx
+  push status | on | off | test | log`
+  ([bx.md](/docs/bx.md)). Nothing changes for a tile: a sender is never
+  told whether a person has a phone or got the alert (after v0.3.102).
+- push: a notification's push has a trail its person can read
+  (protocol/devices.md §The trail): pushed, or not and why — one code of
+  eleven (`off`, `no-device`, `stale`, `kinds`, `muted`, `quiet`, `budget`,
+  `queue`, `relay`, `apple`, `gone`) with xbind's sentence — and whether
+  the alert was taken back. It is on the person's own rows (`push`,
+  protocol/notifications.md; a new event op `push` when only it changed),
+  in their push log of 200 (new `GET /push/status`: whether push is on,
+  their phones, the last 50), and on each registration (`lastTry`,
+  `lastResult`, `lastWords`, `sent`, `failed`). `POST /push/test` now waits
+  for each phone's answer (10 s at most) and answers 202 `{devices,
+  results, words}`; its 409s carry `code` (`off`, `no-device`, `stale`).
+  `GET /push/config` gains `errors` (the registrations' last 20 failures)
+  and `stats.since`. Content-free: no title or body anywhere in it. A
+  sender learns nothing new: `POST /notify` answers as before, and
+  `notify_user` (the door's and the agent template's) now says "Listed in
+  NAME's notifications as LEVEL." where it said "Sent to NAME". The relay's
+  `apns_refused` and 502 answers carry Apple's `reason` and `apnsStatus`
+  (relay/README.md), which the trail shows; a relay without them reads
+  `relay` as before, and the relay's log lines no longer carry a device
+  token (a failed connection to APNs named its URL). Three more codes: the
+  workspace agent's notification held until its turn ends reads pending
+  `turn` ("Waiting for your agent to finish its turn."), and `resolved`
+  when it stopped waiting before that; a trail still pending past any
+  retry (about 4 h) reads failed `restart` ("Not known: xbin restarted
+  before it had an answer."). With push off, `GET /push/status` tells one
+  who isn't an admin "… A workspace admin turns them on." (after
+  v0.3.102).
 - agent template: a conversation deleted, or moved to your own space,
   while the conversation list was loading no longer stays listed until the
   next reload. A list page read before the delete reached the page placed
@@ -89,12 +132,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   of two digits did (after v0.3.101).
 - app: the mark in Home's header and a screen's title says what the app
   is doing instead of "Refreshing": Connecting, Signing in, Loading tiles,
-  Loading the rest, with the seconds beside it after 5 s; a failure reads
-  Can't connect, Can't sign in or Can't load, with the reason on a second
-  line in the connection's own words (for a tunnel: starting the local
-  forwarder, reaching the workspace through its relay, checking that the
-  workspace answers) and when it tries again. Offline now means only that
-  the phone has no network. A tap on the mark opens Connection, which every
+  Loading the rest, with the seconds beside it after 5 s and, for a tunnel,
+  what it does under it (starting the local forwarder, reaching the
+  workspace through its relay, checking that the workspace answers); a
+  failure reads Can't connect, Can't sign in or Can't load, and under it
+  when it tries again. The reason, in the connection's own words, is in
+  Home's error row and in Connection. The mark gives way to the bar's
+  title, never the other way round. Offline now means only that the phone
+  has no network. A tap on the mark opens Connection, which every
   workspace has, direct ones too: what happens now, the steps of the last
   refresh with their times and results, live updates (connected,
   reconnecting in N s, stopped and why), Try again, the log and Copy
@@ -104,6 +149,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   app comes back to the front, and a request through a tunnel whose stream
   doesn't open in 10 s goes on a new connection instead of waiting a
   minute (after v0.3.102).
+- app: Settings → the workspace's Notifications says why a notification
+  doesn't reach this iPhone. Its first line is the first thing that is
+  wrong, with the fix where the app has one: not allowed on this iPhone
+  (Open Settings), no token from Apple, not registered at the relay or with
+  this workspace (each with the error, and Register again), off for this
+  workspace (xbind's words, and Turn on for an admin: push on, then this
+  iPhone registered at once); else "On for this iPhone". The same line
+  heads Needs you, opening Diagnostics, whenever it isn't On (never for a
+  new install not yet asked and never registered). Send a test
+  notification shows each phone's answer in xbind's words, and Diagnostics
+  shows the permission and its parts, Apple's token (its first 8
+  characters), the environment, the relay and its handle, this workspace's
+  registration and last result, what the app did with the last 50
+  notifications it received (shown, left as "New activity" and why, not
+  shown because you were looking at it, taken back because read elsewhere,
+  opened — kept by the notification extension and the app in their shared
+  Keychain group, without titles or texts), the workspace's own record
+  where xbind keeps one (`GET /api/xbin/push/status`), Register again and
+  Copy diagnostics. A failure to register with Apple, the relay or the
+  workspace is no longer dropped, and the permission is read again each
+  time the app comes to the front (after v0.3.102).
 
 ## 2026-12-20
 

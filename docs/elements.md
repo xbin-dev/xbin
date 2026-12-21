@@ -2032,12 +2032,35 @@ manager who is no admin: xbind's deleted tiles page at that record
 (protocol/tiles.md §Deleting a tile), a page link, which opens whatever
 became of the tile. Under 600 px `/xbin/inbox` takes the phone layout.
 
+**When its push went wrong (D393).** A row carries its trail (`push`,
+[protocol/notifications.md](/docs/protocol/notifications.md)), and one
+whose push went wrong in a way the person did not choose and would not
+expect — their phone has to register again, a budget held it back, the
+send queue was full, the relay or Apple refused it, the phone no longer
+takes them, xbin restarted before it had an answer (`stale`, `budget`,
+`queue`, `relay`, `apple`, `gone`, `restart`) — says so among its facts:
+"not sent to a phone", or "not delivered" when the phones were handed it
+and none took it, with xbind's sentence ("Not delivered: Apple refused it
+(BadDeviceToken).") as its title and in what a screen reader reads of the
+row. Nothing is said for push off or no phone registered (every row would
+carry it: Settings › Notifications says it once), a muted tile, a quiet
+row or a kind the phones don't take (the person's own choice), an alert
+taken back from the phone (read elsewhere: the normal course), one that
+reached a phone, one on its way, or a row from before the trail. A change
+of the trail alone arrives as any change of a row (the event's op `push`).
+The person's whole record — every phone's answer, what was taken back, a
+test notification — is on `/xbin/devices#push` ([auth.md](/docs/auth.md)
+§Device login).
+
 **Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
 joined with the shell's Dismissed row): each source the person has heard
 from, when it last sent and how many of its rows are kept, and its cap —
 All, Up to normal, Quiet (a muted tile), Off — saved as it is clicked,
 with Unmute on a capped one; quiet hours, kept with the preferences and
-said to do nothing yet.
+said to do nothing yet. While phone notifications are off for the
+workspace, or none of the person's phones is registered (`GET
+/push/status` answers `why` `off` or `no-device`), one line says so in
+xbind's words, first, with the way to `/xbin/devices#push`.
 
 ## Deleting a tile (shell chrome, D351)
 

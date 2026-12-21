@@ -122,7 +122,7 @@ func (s *Store) List(user string, q Query) (Page, error) {
 			page.Cursor = cursorOf(rows[len(rows)-1])
 		}
 		for _, r := range rows {
-			page.Items = append(page.Items, *r)
+			page.Items = append(page.Items, s.shown(*r))
 		}
 		page.Seq = p.m.Seq
 		page.Counts, err = p.counts()
@@ -175,7 +175,7 @@ func (s *Store) Since(user string, since uint64, limit int) (Sweep, error) {
 			rows = slices.Clone(rows)
 			slices.SortFunc(rows, func(a, b *Row) int { return cmp.Compare(a.Seq, b.Seq) })
 			for _, r := range rows {
-				out.Items = append(out.Items, *r)
+				out.Items = append(out.Items, s.shown(*r))
 			}
 			return nil
 		}
@@ -186,7 +186,7 @@ func (s *Store) Since(user string, since uint64, limit int) (Sweep, error) {
 				return nil
 			}
 			if r := p.get(string(id)); r != nil {
-				out.Items = append(out.Items, *r)
+				out.Items = append(out.Items, s.shown(*r))
 			}
 		}
 		return nil
@@ -235,7 +235,7 @@ func (s *Store) Get(user, id string) (Row, bool) {
 	if out == nil {
 		return Row{}, false
 	}
-	return *out, true
+	return s.shown(*out), true
 }
 
 // Live reports whether user holds a live row of (sender, tile, ref).

@@ -218,6 +218,7 @@ const PASSES = {
   ]])) },
   tileAgentNote: { on: ['plain', 'light'] }, // D301: the agent note and the loading bar (the scripted agent: unisolated)
   inbox: { on: ['plain', 'light'] }, // D347: the web inbox against the real routes (the Agent tab's step: the scripted agent, unisolated)
+  pushDiag: { on: ['plain', 'light'] }, // D393: /xbin/devices#push, the inbox row's trail and the preferences' line on the real routes (D391), the relay the pass's own fake on $PORT+8 (run.sh's XBIN_PUSH_RELAY); both themes
   tileDelete: {}, // D351 (phase 3): the shell's Delete… — both themes and three sizes inside the pass
   adminDeleted: {}, // D351/D352 (phase 3): the admin console's Deleted tiles — both themes inside the pass; the wipe's routes stood in for until they merge
   agentDanger: { on: ['plain', 'light'] }, // D353: a plan's line that deletes or disables a tile on xbin's review — faked; three sizes inside the pass, each theme a run of its own

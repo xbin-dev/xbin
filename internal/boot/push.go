@@ -100,6 +100,7 @@ func (st *State) setupPush(srv *server.Server) error {
 		return ps.AgentNotice(user, push.AgentNote{Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Collapse: n.Collapse,
 			Agent: n.Agent, Priority: n.Priority, Row: n.Row})
 	}
+	srv.AgentTrail = server.AgentTrails{Born: ps.AgentBorn, Held: ps.AgentHeld} // its rows' push trails (D391)
 	srv.AgentClear = ps.AgentClear
 	srv.AgentChanged = ps.AgentChanged
 	srv.AgentWorked = ps.AgentWorked
@@ -201,6 +202,7 @@ func (st *State) setupPush(srv *server.Server) error {
 	srv.RegisterAPI("GET /push/prefs", ps.APIPrefs)
 	srv.RegisterAPI("PUT /push/prefs", ps.APISetPrefs)
 	srv.RegisterAPI("POST /push/test", ps.APITest)
+	srv.RegisterAPI("GET /push/status", ps.APIStatus)
 	srv.RegisterAPI("GET /push/config", ps.APIConfig)
 	srv.RegisterAPI("PUT /push/config", ps.APISetConfig)
 	srv.RegisterAPI("DELETE /push/config", ps.APIDeleteConfig)

@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/xbin-dev/xbin/internal/inbox"
 )
 
 // job is either a note to fan out to a user's devices, one sealed
@@ -27,9 +29,25 @@ type job struct {
 	priority               int
 	background             bool // relay type "background" (agent.clear)
 	attempt                int  // deliveries tried so far
+	// the notification's trail (trail.go), and the inbox.clear it is (its
+	// rows are marked taken back once the relay takes it)
+	trail *trailRef
+	clear *clearNote
 }
 
 const maxAttempts = 5
+
+const (
+	postTimeout   = 15 * time.Second // one relay post
+	maxRetryAfter = time.Hour        // the longest Retry-After a retry waits for
+)
+
+// pendingFor is the longest a push is honestly on its way while xbind runs:
+// every retry's longest wait (a relay's Retry-After, at most maxRetryAfter;
+// the backoff is never longer), every attempt's post, and a margin for the
+// queue. A trail still pending past it was cut off by a restart (it reads
+// so: inbox.Push.Shown) — about 4 h 11 min.
+const pendingFor = (maxAttempts-1)*maxRetryAfter + maxAttempts*postTimeout + 10*time.Minute
 
 // Stats are the sender's counters since boot (GET /push/config).
 type Stats struct {
@@ -41,6 +59,7 @@ type Stats struct {
 	Limited     int64  `json:"limited"` // over a per-user or per-session limit
 	LastError   string `json:"lastError,omitempty"`
 	LastErrorAt int64  `json:"lastErrorAt,omitempty"`
+	Since       int64  `json:"since"` // when these counts began: xbind's start (unix s)
 }
 
 // sender posts sealed envelopes to the relay from a bounded queue: callers
@@ -110,7 +129,7 @@ func (d *sender) stats() Stats {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return Stats{Queued: len(d.q), Sent: d.sent.Load(), Retried: d.retried.Load(), Failed: d.failed.Load(),
-		Dropped: d.dropped.Load(), Limited: d.limited.Load(), LastError: d.lastErr, LastErrorAt: d.lastAt}
+		Dropped: d.dropped.Load(), Limited: d.limited.Load(), LastError: d.lastErr, LastErrorAt: d.lastAt, Since: d.s.since}
 }
 
 func (d *sender) noteErr(msg string) {
@@ -138,17 +157,22 @@ func (d *sender) run() {
 	}
 }
 
-// fanOut seals a note to each of the user's devices that wants its kind.
+// fanOut seals a note to each of the user's devices that wants its kind,
+// saying in its trail what became of it (trail.go).
 func (d *sender) fanOut(n note) {
 	s := d.s
+	now := s.o.Now().Unix()
 	if !s.Enabled() {
+		s.trailSet(n.trail, inbox.NonePush(inbox.WhyOff, now)) // turned off since it was queued
 		return
 	}
 	if n.tile != "" && s.muted(n.user, n.tile) {
+		s.trailSet(n.trail, inbox.NonePush(inbox.WhyMuted, now))
 		return
 	}
 	acct, ok := s.account(n.user)
 	if !ok {
+		s.trailSet(n.trail, inbox.NonePush(inbox.WhyNoDevice, now)) // disabled or gone: no registration stands
 		return
 	}
 	if acct.Created > 0 {
@@ -158,15 +182,26 @@ func (d *sender) fanOut(n note) {
 		return // a relay without background pushes: the app sweeps on its own (D241)
 	}
 	ws, e := s.Workspace(), s.currentEpoch()
-	for _, dev := range s.devices(n.user) {
-		if !kindAllowed(dev.Kinds, n.kind) || dev.stale(e) {
+	devs := s.devices(n.user)
+	var jobs []job
+	var skipped []devResult
+	takers := 0
+	for _, dev := range devs {
+		if !kindAllowed(dev.Kinds, n.kind) {
+			continue
+		}
+		takers++
+		if dev.stale(e) {
 			continue
 		}
 		if n.clear != nil && (dev.DeviceID != n.device || !takesInbox(dev.Kinds)) {
 			continue // an inbox.clear is one registration's (inboxclear.go)
 		}
+		// a registration it can't be sealed for has to register again
+		bad := devResult{DeviceID: dev.DeviceID, Result: inbox.WhyStale, Words: inbox.PushWords(inbox.WhyStale, ""), At: now}
 		pub, err := ParsePublicKey(dev.PublicKey)
 		if err != nil {
+			skipped = append(skipped, bad)
 			continue
 		}
 		var pt []byte
@@ -176,19 +211,34 @@ func (d *sender) fanOut(n note) {
 			pt, err = fitRow(Payload{V: 1, WS: ws, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, CollapseID: n.collapse, Agent: n.agent}, n.row)
 		}
 		if err != nil {
+			skipped = append(skipped, bad)
 			continue
 		}
 		env, err := Seal(pub, pt)
 		if err != nil {
 			d.failed.Add(1)
 			d.noteErr("seal: " + err.Error())
+			skipped = append(skipped, bad)
 			continue
 		}
 		j := job{user: dev.User, deviceID: dev.DeviceID, handle: dev.Handle, env: env,
-			collapse: s.relayCollapse(n.collapse), priority: n.priority, background: n.background}
+			collapse: s.relayCollapse(n.collapse), priority: n.priority, background: n.background, trail: n.trail, clear: n.clear}
 		if n.background {
 			j.collapse, j.priority = "", 5 // APNs: a background push is priority 5
 		}
+		jobs = append(jobs, j)
+	}
+	switch {
+	case len(jobs) == 0 && len(skipped) == 0 && len(devs) == 0:
+		s.trailSet(n.trail, inbox.NonePush(inbox.WhyNoDevice, now)) // the registrations went since it was queued
+	case len(jobs) == 0 && len(skipped) == 0 && takers == 0:
+		s.trailSet(n.trail, inbox.NonePush(inbox.WhyKinds, now))
+	case len(jobs) == 0 && len(skipped) == 0:
+		s.trailSet(n.trail, inbox.NonePush(inbox.WhyStale, now))
+	default:
+		s.trailFanOut(n.trail, len(jobs), skipped)
+	}
+	for _, j := range jobs {
 		d.deliver(j)
 	}
 }
@@ -208,44 +258,86 @@ func (d *sender) deliver(j job) {
 	s := d.s
 	cfg, _ := s.relayConfig()
 	if cfg == nil {
+		s.trailDevice(j.trail, j.deviceID, inbox.WhyOff, "") // turned off between two attempts
 		return
 	}
 	push := map[string]any{"handle": j.handle, "envelope": j.env, "collapseId": j.collapse, "priority": j.priority}
 	if j.background {
 		push["type"] = "background"
 	}
-	out, code, wait, msg := d.post(cfg, push)
+	a := d.post(cfg, push)
+	msg := a.why
 	j.attempt++
-	switch out {
+	switch a.out {
 	case delivered:
 		d.sent.Add(1)
 		s.st.markSent(j.user, j.deviceID, j.handle, epoch(cfg.Key), s.o.Now().Unix())
+		s.trailDevice(j.trail, j.deviceID, resultOK, "")
+		if j.clear != nil {
+			s.trailCleared(j.user, j.clear.ids, j.clear.via) // the phone was told to take them back
+		}
 	case deadHandle:
 		d.failed.Add(1)
 		d.noteErr(msg)
 		if s.st.removeHandle(j.user, j.deviceID, j.handle) {
 			s.o.Log.Info("push: device registration dropped", "user", j.user, "device", j.deviceID, "why", msg)
 		}
+		s.trailDevice(j.trail, j.deviceID, inbox.WhyGone, "")
 	case staleHandle:
 		d.failed.Add(1)
 		d.noteErr(msg)
-		if s.st.markRefused(j.user, j.deviceID, j.handle, code, epoch(cfg.Key)) {
-			s.o.Log.Info("push: the relay refused a device's handle; the app must renew it", "user", j.user, "device", j.deviceID, "code", code)
+		if s.st.markRefused(j.user, j.deviceID, j.handle, a.code, epoch(cfg.Key)) {
+			s.o.Log.Info("push: the relay refused a device's handle; the app must renew it", "user", j.user, "device", j.deviceID, "code", a.code)
 		}
+		s.trailDevice(j.trail, j.deviceID, inbox.WhyStale, "")
 	case refused:
 		d.failed.Add(1)
 		d.noteErr(msg)
 		s.o.Log.Warn("push: relay refused a notification", "why", msg)
+		why, detail := a.result()
+		s.trailDevice(j.trail, j.deviceID, why, detail)
 	case retryLater:
 		d.noteErr(msg)
 		if j.attempt >= maxAttempts {
 			d.failed.Add(1)
 			s.o.Log.Warn("push: giving up after retries", "user", j.user, "device", j.deviceID, "why", msg)
+			why, detail := a.result()
+			s.trailDevice(j.trail, j.deviceID, why, detail)
 			return
 		}
 		d.retried.Add(1)
-		time.AfterFunc(max(wait, d.backoff(j.attempt)), func() { d.enqueue(j) })
+		time.AfterFunc(max(a.wait, d.backoff(j.attempt)), func() {
+			if !d.enqueue(j) { // the queue was full (or xbind stopping): this retry is lost
+				s.trailDevice(j.trail, j.deviceID, inbox.WhyQueue, "")
+			}
+		})
 	}
+}
+
+// answer is one relay post's: what to do, the relay's code, Apple's reason
+// and status when the relay passed them on (D392), the wait it asked for,
+// and the error line.
+type answer struct {
+	out          outcome
+	code, reason string
+	apnsStatus   int
+	status       int // the relay's HTTP status (0: it was not reached)
+	wait         time.Duration
+	why          string
+}
+
+// result is a refusal's trail code and its detail: Apple's when the relay
+// passed on Apple's reason, else the relay's code (or what was wrong).
+func (a answer) result() (string, string) {
+	switch {
+	case a.reason != "":
+		return inbox.WhyApple, a.reason
+	case a.code != "":
+		return inbox.WhyRelay, a.code
+	case a.status == 0:
+		return inbox.WhyRelay, "unreachable"
+	}
+	return inbox.WhyRelay, "HTTP " + strconv.Itoa(a.status)
 }
 
 func (d *sender) backoff(attempt int) time.Duration {
@@ -291,9 +383,10 @@ func (d *sender) deliverLive(j job) {
 			return
 		}
 	}
-	out, code, wait, msg := d.post(cfg, map[string]any{"handle": l.handle, "type": "liveactivity", "activity": act, "priority": l.priority})
+	a := d.post(cfg, map[string]any{"handle": l.handle, "type": "liveactivity", "activity": act, "priority": l.priority})
+	code, wait, msg := a.code, a.wait, a.why
 	j.attempt++
-	switch out {
+	switch a.out {
 	case delivered:
 		d.sent.Add(1)
 	case deadHandle, staleHandle:
@@ -331,45 +424,51 @@ func (d *sender) deliverLive(j job) {
 	}
 }
 
-// post sends one push to the relay (relay/README.md: POST /v1/push). code
-// is the relay's error code, when it gave one.
-func (d *sender) post(cfg *RelayConfig, push map[string]any) (out outcome, code string, wait time.Duration, why string) {
+// post sends one push to the relay (relay/README.md: POST /v1/push). The
+// answer carries the relay's error code, and Apple's reason and status when
+// the relay passed them on (an older relay passes none).
+func (d *sender) post(cfg *RelayConfig, push map[string]any) answer {
 	body, _ := json.Marshal(push)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), postTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cfg.URL, "/")+"/v1/push", bytes.NewReader(body))
 	if err != nil {
-		return refused, "", 0, err.Error()
+		return answer{out: refused, why: err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+cfg.Key)
 	resp, err := d.s.o.HTTP.Do(req)
 	if err != nil {
-		return retryLater, "", 0, "relay: " + err.Error()
+		return answer{out: retryLater, why: "relay: " + err.Error()}
 	}
 	defer resp.Body.Close()
 	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	var e struct {
-		Code string `json:"code"`
+		Code       string `json:"code"`
+		Reason     string `json:"reason"`
+		APNsStatus int    `json:"apnsStatus"`
 	}
 	_ = json.Unmarshal(msg, &e)
-	why = fmt.Sprintf("relay %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))
+	a := answer{code: e.Code, reason: e.Reason, apnsStatus: e.APNsStatus, status: resp.StatusCode,
+		why: fmt.Sprintf("relay %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))}
 	if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && secs > 0 {
-		wait = time.Duration(min(secs, 3600)) * time.Second
+		a.wait = min(time.Duration(secs)*time.Second, maxRetryAfter)
 	}
 	switch {
 	case resp.StatusCode == http.StatusOK:
-		return delivered, "", 0, ""
+		return answer{out: delivered, status: resp.StatusCode}
 	case resp.StatusCode == http.StatusGone:
-		return deadHandle, e.Code, 0, why
+		a.out, a.wait = deadHandle, 0
 	case resp.StatusCode == http.StatusForbidden && e.Code == relayHandleBound,
 		resp.StatusCode == http.StatusNotFound && e.Code == relayHandleUnknown:
-		return staleHandle, e.Code, 0, why
+		a.out, a.wait = staleHandle, 0
 	case resp.StatusCode == http.StatusUnauthorized && e.Code == relayBadKey:
-		return refused, e.Code, 0, why + " — the relay does not know this workspace's key: " + d.s.badKeyHint()
+		a.out, a.wait = refused, 0
+		a.why += " — the relay does not know this workspace's key: " + d.s.badKeyHint()
 	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode >= 500:
-		return retryLater, e.Code, wait, why
+		a.out = retryLater
 	default: // anything else — including a 403/404 that is not the relay's word: retrying cannot help
-		return refused, e.Code, 0, why
+		a.out, a.wait = refused, 0
 	}
+	return a
 }

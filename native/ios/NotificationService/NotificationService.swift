@@ -14,6 +14,10 @@ import XbinCore
 /// show) from those fields and the person's settings for the workspace,
 /// never from text. This extension holds the push keys and those settings,
 /// nothing else: it draws, it never decides.
+///
+/// What came of each push — shown, or left as "New activity" and why — goes
+/// into the received record the app's Diagnostics read (D394,
+/// Shared/PushReceived.swift): content-free, never a title or a body.
 final class NotificationService: UNNotificationServiceExtension {
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var fallback: UNNotificationContent?
@@ -23,13 +27,15 @@ final class NotificationService: UNNotificationServiceExtension {
         self.contentHandler = contentHandler
         fallback = request.content
         let content = (request.content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
-        if let opened = Self.open(userInfo: request.content.userInfo) {
+        let outcome = PushUnseal.open(userInfo: request.content.userInfo, group: Self.keychainGroup)
+        if case .opened(let opened) = outcome {
             // the text, thread, category and userInfo; where the push carries
             // its inbox row (D347) the interruption level, the thread per
             // source and group, the subtitle, the row's id and the badge
             // (Shared/PushDraw.swift, XbinCore's InboxNotice)
             PushDraw.draw(opened.payload, appWorkspace: opened.appWorkspace, title: opened.title, group: Self.keychainGroup, into: content)
         }
+        PushReceivedStore.record(PushUnseal.receipt(outcome, id: request.identifier), by: .extension, group: Self.keychainGroup)
         contentHandler(content)
         self.contentHandler = nil
     }
@@ -39,29 +45,9 @@ final class NotificationService: UNNotificationServiceExtension {
         contentHandler = nil
     }
 
-    struct Opened {
-        var appWorkspace: String
-        var payload: PushPayload
-        var title: String?
-    }
-
     static var keychainGroup: String? {
         guard let g = Bundle.main.object(forInfoDictionaryKey: "XbinKeychainGroup") as? String,
               !g.isEmpty, !g.hasPrefix("$(") else { return nil }
         return g
-    }
-
-    /// `userInfo["xbin"]` → the envelope → the first workspace key that
-    /// opens it whose push id matches the payload's `ws`.
-    static func open(userInfo: [AnyHashable: Any]) -> Opened? {
-        guard let raw = userInfo["xbin"], JSONSerialization.isValidJSONObject(raw),
-              let data = try? JSONSerialization.data(withJSONObject: raw),
-              let json = try? JSONValue(parsing: data), let env = PushEnvelope(json: json) else { return nil }
-        let ring = PushKeyring.load(group: keychainGroup)
-        let candidates = ring.entries.map { (appWorkspace: $0.workspace, pushWorkspace: $0.pushWorkspace) }
-        guard let o = PushOpener.open(env, candidates: candidates, open: { ws in
-            ring[ws].flatMap { PushCrypto.open(env, privateKey: $0.privateKey) }
-        }) else { return nil }
-        return Opened(appWorkspace: o.appWorkspace, payload: o.payload, title: ring[o.appWorkspace]?.title)
     }
 }

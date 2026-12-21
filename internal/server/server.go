@@ -87,6 +87,8 @@ type Server struct {
 	// sent: it went to at least one device; limited: over the push plane's
 	// own limit. nil = no push.
 	AgentPush func(user string, n AgentPush) (sent, limited bool)
+	// AgentTrail keeps the push trail of the workspace agent's rows (D391, delegatepush.go AgentTrails); zero: none.
+	AgentTrail AgentTrails
 	// AgentClear takes back what such notifications said: the things they
 	// were about no longer wait (decided, withdrawn, expired). nil = none.
 	AgentClear func(user string, collapses []string, badge int)

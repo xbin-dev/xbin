@@ -761,6 +761,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /devices/push/activities":                        dNever(neverAccount),
 	"DELETE /devices/push/{deviceId}/activities/{session}": dNever(neverAccount),
 	"GET /push/prefs":                                      dNever(neverAccount),
+	"GET /push/status":                                     dNever(neverAccount), // the person's phones and their push log (D391)
 	"PUT /push/prefs":                                      dNever(neverAccount),
 	"GET /notifications":                                   dNever(neverInbox),
 	"GET /notifications/counts":                            dNever(neverInbox),

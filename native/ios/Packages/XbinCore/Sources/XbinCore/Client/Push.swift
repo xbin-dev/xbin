@@ -393,14 +393,10 @@ public enum PushOpener {
 
     /// Candidates are (app workspace id, xbind push id). A payload counts
     /// only when its `ws` is the push id of the workspace whose key opened it.
+    /// (``openReporting(_:candidates:open:)`` also says why nothing opened.)
     public static func open(_ env: PushEnvelope, candidates: [(appWorkspace: String, pushWorkspace: String?)],
                             open: (String) -> Data?) -> Opened? {
-        for c in candidates {
-            guard let plain = open(c.appWorkspace), let p = PushPayload(plaintext: plain) else { continue }
-            if let expected = c.pushWorkspace, !expected.isEmpty, expected != p.ws { continue }
-            return Opened(appWorkspace: c.appWorkspace, payload: p)
-        }
-        return nil
+        openReporting(env, candidates: candidates, open: open).opened
     }
 
     /// The relay's silent token check (`{"aps":{"content-available":1}}`, no

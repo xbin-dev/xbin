@@ -42,10 +42,15 @@ type configView struct {
 	Stats          Stats  `json:"stats"`
 	KeyChecked     int64  `json:"keyChecked,omitempty"` // the last daily key check (unix)
 	KeyError       string `json:"keyError,omitempty"`   // what it found wrong ("" = the relay knows the key)
+	// Errors are the registrations' last failures since boot, newest first
+	// (trail.go): who, which device, the code and its words — nothing of
+	// the notification.
+	Errors []pushError `json:"errors"`
 }
 
 func (s *Service) configView() configView {
-	v := configView{Workspace: s.Workspace(), Devices: s.st.count(), Stats: s.snd.stats(), DefaultRelay: s.o.RelayURL, Enabled: s.Enabled()}
+	v := configView{Workspace: s.Workspace(), Devices: s.st.count(), Stats: s.snd.stats(), DefaultRelay: s.o.RelayURL, Enabled: s.Enabled(),
+		Errors: s.errors()}
 	c, src := s.storedRelay()
 	if c != nil {
 		v.Source, v.Relay, v.RelayWorkspace, v.Set, v.By = src, c.URL, c.WorkspaceID, c.Set, c.By
@@ -158,6 +163,12 @@ func (s *Service) APISetConfig(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// the relay just answered for this key (probed, or minted by it): that
+	// is a check, said as one — the page shows the key's check at once, not
+	// only after the next daily one
+	s.mu.Lock()
+	s.keyAt, s.keyErr = s.o.Now().Unix(), ""
+	s.mu.Unlock()
 	s.o.Log.Info("push: relay configured", "relay", relay, "by", c.By, "newKey", cur == nil || cur.Key != c.Key)
 	server.WriteJSON(w, http.StatusOK, s.configView())
 }

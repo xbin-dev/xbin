@@ -582,6 +582,7 @@ var sealedRules = map[string]SealedRule{
 	"GET /push/config":                                     {Class: SealedNoTile},
 	"GET /push/devices":                                    {Class: SealedNoTile},
 	"GET /push/prefs":                                      {Class: SealedNoTile},
+	"GET /push/status":                                     {Class: SealedNoTile},
 	"GET /notifications":                                   {Class: SealedNoTile},
 	"GET /notifications/counts":                            {Class: SealedNoTile},
 	"POST /notifications/read":                             {Class: SealedNoTile},

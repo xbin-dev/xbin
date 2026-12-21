@@ -75,6 +75,13 @@ type deviceView struct {
 	// whether the card is registered (it is not among Activities)
 	AgentStart    bool `json:"agentStart,omitempty"`
 	AgentActivity bool `json:"agentActivity,omitempty"`
+	// what its notifications did (D391, trail.go): the last try, its result
+	// (ok or a code) and words, and the counts accepted and not
+	LastTry    int64  `json:"lastTry,omitempty"`
+	LastResult string `json:"lastResult,omitempty"`
+	LastWords  string `json:"lastWords,omitempty"`
+	Sent       int64  `json:"sent,omitempty"`
+	Failed     int64  `json:"failed,omitempty"`
 }
 
 func view(d Device, epoch string) deviceView {
@@ -85,6 +92,7 @@ func view(d Device, epoch string) deviceView {
 	v := deviceView{DeviceID: d.DeviceID, Kinds: k, Created: d.Created, Updated: d.Updated, LastSent: d.LastSent,
 		PushToStart: d.StartHandle != ""}
 	v.AgentStart = d.AgentStartHandle != ""
+	v.LastTry, v.LastResult, v.LastWords, v.Sent, v.Failed = d.LastTry, d.LastResult, d.LastWords, d.Sent, d.Failed
 	for _, a := range d.Activities {
 		if a.Session == AgentSession {
 			v.AgentActivity = true
@@ -282,44 +290,6 @@ func (s *Service) APISetPrefs(w http.ResponseWriter, r *http.Request) {
 	server.WriteJSON(w, http.StatusOK, s.st.prefs(user))
 }
 
-// APITest is POST /push/test: a test notification to the caller's devices.
-func (s *Service) APITest(w http.ResponseWriter, r *http.Request) {
-	user, ok := s.human(w, r)
-	if !ok {
-		return
-	}
-	if !s.Enabled() {
-		fail(w, http.StatusConflict, "push is off on this workspace (an admin turns it on: PUT /api/xbin/push/config)")
-		return
-	}
-	n, stale := 0, 0
-	e := s.currentEpoch()
-	for _, d := range s.devices(user) {
-		if d.stale(e) {
-			stale++
-		} else {
-			n++
-		}
-	}
-	switch {
-	case n == 0 && stale > 0:
-		fail(w, http.StatusConflict, "every registered device needs a new relay handle (needsNewHandle)")
-		return
-	case n == 0:
-		fail(w, http.StatusConflict, "no device is registered for push")
-		return
-	}
-	if ok, wait := s.self.allowN(user, n); !ok { // a relay post per device
-		tooMany(w, wait, "too many test notifications; try later")
-		return
-	}
-	if !s.enqueue(note{user: user, kind: KindTest, title: "xbin", body: "Test notification — push works."}) {
-		fail(w, http.StatusServiceUnavailable, "the push queue is full; try later")
-		return
-	}
-	server.WriteJSON(w, http.StatusAccepted, map[string]any{"devices": n})
-}
-
 // notifier resolves who may call POST /notify: a tile's backend (instance
 // token) notifies any reader of the tile; its frontend (frame token) or a
 // shell in it (terminal token) acts for the person using it and may notify
@@ -431,6 +401,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	// muted, without an inbox: nothing is sent and nothing is charged (with
 	// one, a muted tile's notification is a quiet row: below)
 	if s.o.Inbox == nil && s.st.muted(user, tile) {
+		s.trailMuted(user, noteKind(body.Kind), tile) // no row to say it on: the person's log does
 		accepted()
 		return
 	}
@@ -456,10 +427,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	if s.notifyHolder(w, p, tile, user, body.Kind, body.Body, link) {
 		return
 	}
-	n := note{user: user, tile: tile, kind: KindTile, title: title, body: body.Body, link: "c/" + tile + "/" + link}
-	if body.Kind != "" {
-		n.kind += "." + body.Kind
-	}
+	n := note{user: user, tile: tile, kind: noteKind(body.Kind), title: title, body: body.Body, link: "c/" + tile + "/" + link}
 	// a tile agent session's notify_user, through the door (door.go): it
 	// opens the session and joins its group — the person and the rest were
 	// judged above as its terminal's own POST /notify
@@ -472,41 +440,60 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	}
 	// the row first (D347): kept whether push is on or not; the person's
 	// cap for the tile (a mute is quiet) and the sender's own quiet decide
-	// whether it is pushed — nothing else changes what a phone gets
+	// whether it is pushed — nothing else changes what a phone gets. It is
+	// born with its push trail (D391, trail.go): what the push would be
+	// (the gate), or why it isn't pushed; the caller is told none of it
 	flood := ""
 	if over {
 		flood, floodWhy = s.floodWords(tileBase(tile))
 	}
+	gate, quietWhy := s.gate(user, n.kind), ""
+	if isDoor && door.held {
+		quietWhy = inbox.WhyBudget // the door's own budget made it quiet
+	}
 	res, n.row, _ = s.addRow(inbox.Note{User: user, Sender: inbox.SenderTile, Tile: tile, Group: grp, Ref: body.CollapseID,
 		Kind: n.kind, Title: title, Body: body.Body, Link: n.link, Level: lvl, Needs: body.Needs, Expires: exp,
-		SourceTitle: tileBase(tile), Flood: flood})
+		SourceTitle: tileBase(tile), Flood: flood, Push: &gate, QuietWhy: quietWhy})
 	if isDoor && s.reachedAt(res, lvl) {
 		s.told.mark(door.session) // its turn's end raises no "Agent finished" (turntold.go)
 	}
-	if over || !res.Push || s.o.Inbox != nil && !res.Stored && s.muted(user, tile) {
+	held := ""
+	switch {
+	case over:
+		held = inbox.WhyBudget
+	case !res.Push && lvl == inbox.Quiet && quietWhy != "":
+		held = quietWhy
+	case !res.Push && lvl == inbox.Quiet:
+		held = inbox.WhyQuiet
+	case !res.Push, s.o.Inbox != nil && !res.Stored && s.muted(user, tile):
+		held = inbox.WhyMuted
+	}
+	if res.Off { // the person turned the tile off: no row, the log says it
+		s.trailMuted(user, n.kind, tile)
 		accepted()
 		return
 	}
-	// nothing would reach a device: spend nothing of the person's budget
-	posts := 0
-	if s.Enabled() {
-		posts = s.posts(user, n.kind)
-	}
-	if posts == 0 {
-		accepted()
+	t := rowTrail(res, gate, held, s.o.Now().Unix())
+	n.trail = s.trailStart(user, res.ID, n.kind, tile, t, false, false)
+	if held != "" || t.State != inbox.PushPending {
+		accepted() // nothing would reach a device: spend nothing of the person's budget
 		return
 	}
 	// what every tile together sends this person, a relay post per device;
 	// over it the notification is dropped quietly — a 429 would tell this
 	// tile how much the others send (the tile's own limit above is its
 	// backpressure)
-	if ok, _ := s.user.allowN(user, posts); !ok {
-		s.snd.limited.Add(1)
-		accepted()
-		return
-	}
-	s.enqueue(n)
+	s.spend(n, s.user, user, t.Devices)
 	accepted()
+}
+
+// noteKind is a tile notification's kind: tile, or tile.<kind> when the tile
+// names one.
+func noteKind(k string) string {
+	if k == "" {
+		return KindTile
+	}
+	return KindTile + "." + k
 }
 
 // tileLink validates a link relative to the tile: a fragment, a query, or

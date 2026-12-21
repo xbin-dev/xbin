@@ -38,7 +38,8 @@ final class PushManager {
     // MARK: APNs
 
     /// Asks for permission (once) and registers with APNs. Called when a
-    /// workspace is added and on launch when push is configured.
+    /// workspace is added and on launch when push is configured. What the
+    /// system answers is kept for the diagnostics (D394, PushHealth).
     func start() async {
         LiveActivities.shared.start() // local cards work without push
         AgentLiveActivity.shared.start()
@@ -46,23 +47,44 @@ final class PushManager {
         // the workspace agent's categories too (D241): its follow-ups are the
         // app's own notifications, with or without push
         center.setNotificationCategories(Self.categories.union(AgentNotifications.categories))
-        guard relay != nil else { return }
+        guard relay != nil else {
+            await readPermission()
+            return
+        }
+        #if DEBUG
+        // The UI tests (D394): the permission the seam names, never the system's alert.
+        if let seam = Self.permissionSeam {
+            PushHealth.shared.permissionRead(seam)
+            if seam.allowed { await register() }
+            return
+        }
+        #endif
         let granted = (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
+        await readPermission()
+        if granted { await register() }
+    }
+
+    /// Asks Apple for the device token (permission given). Also when the app
+    /// comes to the front without one (cameToFront): permission given since
+    /// in Settings, or an ask that failed.
+    func register() async {
         #if DEBUG
         // The UI tests (D241): a simulator whose Mac can't reach Apple gets no
         // APNs token; `-XbinFakeAPNsToken <hex>` stands in for it — the
         // development relay spools, and simctl push delivers, whatever it says.
-        if granted, let fake = UserDefaults.standard.string(forKey: "XbinFakeAPNsToken"), !fake.isEmpty {
+        if let fake = UserDefaults.standard.string(forKey: "XbinFakeAPNsToken"), !fake.isEmpty {
             apnsToken = fake
+            PushHealth.shared.tokenArrived()
             await maintainAll()
             return
         }
         #endif
-        if granted { UIApplication.shared.registerForRemoteNotifications() }
+        UIApplication.shared.registerForRemoteNotifications()
     }
 
     func didRegister(deviceToken: Data) {
         apnsToken = APNsToken.hex(deviceToken)
+        PushHealth.shared.tokenArrived()
         Task { await maintainAll() }
     }
 
@@ -194,21 +216,29 @@ final class PushManager {
         relay != nil && apnsToken != nil && state(w.id).handle != nil
     }
 
-    /// push.md §1.4 for one workspace.
-    func maintain(_ w: WorkspaceModel) async {
+    /// push.md §1.4 for one workspace. Each step's failure is kept with its
+    /// words and time (D394, PushHealth) — the relay's, then the
+    /// workspace's — and tried again next foreground. `force` (Register
+    /// again): a fresh relay handle and a fresh registration, whatever the
+    /// plan says.
+    func maintain(_ w: WorkspaceModel, force: Bool = false) async {
         guard let relay, let token = apnsToken else { return }
+        let health = PushHealth.shared
         let key = publicKey(for: w)
         let dev = deviceID(w)
         var st = state(w.id)
         let listed = try? await w.auth.json(APIRequest("GET", PushAPI.registrations))
         if InboxRoute.supported(PushAPI.features(listed)) { w.inbox.listedByPush = true }
+        if let listed { health.listed(w.id, listed) }
         let server: PushStatus? = listed.map(PushStatus.init(json:))
         let wanted = kinds(w)
-        let plan = PushMaintenance.plan(state: st, apnsToken: token, relay: relay.origin, publicKey: key, kinds: wanted,
+        var plan = PushMaintenance.plan(state: st, apnsToken: token, relay: relay.origin, publicKey: key, kinds: wanted,
                                         deviceId: dev, server: server)
+        if force { plan = st.handle.map { .replaceHandle(old: $0) } ?? .newHandle }
         do {
             switch plan {
             case .none:
+                health.confirmed(w.id)
                 if let s = server, !s.workspace.isEmpty { rememberPushWorkspace(w, s.workspace) }
                 await maintainStart(w, publicKey: key, deviceId: dev, serverHasIt: listed.flatMap { PushAPI.hasPushToStart($0, deviceId: dev) })
                 await maintainAgentStart(w, publicKey: key, deviceId: dev, listed: listed)
@@ -216,21 +246,31 @@ final class PushManager {
             case .newHandle:
                 st.handle = try await newHandle(relay, token)
                 st.relay = relay.origin
+                health.relayStep(w.id, error: nil, newHandle: true)
             case .replaceHandle(let old):
                 _ = try? await AppTransport.shared.send(PushRelayAPI.deleteHandle(old), to: relay)
                 st.handle = try await newHandle(relay, token)
                 st.relay = relay.origin
+                health.relayStep(w.id, error: nil, newHandle: true)
             case .updateToken(let h):
                 let r = try await AppTransport.shared.send(
                     PushRelayAPI.updateHandle(h, apnsToken: token, topic: AppInfo.bundleID, production: AppInfo.apnsProduction), to: relay)
                 if r.status == 404 { st.handle = try await newHandle(relay, token) } // the relay forgot it
                 else if !r.isSuccess { throw APIError(r) }
+                health.relayStep(w.id, error: nil, newHandle: r.status == 404)
             case .register:
                 break
             }
-            st.apnsToken = token
-            guard let handle = st.handle else { return }
+        } catch {
+            health.relayStep(w.id, error: w.describe(error), newHandle: false)
+            return
+        }
+        st.apnsToken = token
+        guard let handle = st.handle else { return }
+        do {
             let reg = try await w.auth.json(PushAPI.register(deviceId: dev, handle: handle, publicKey: key, kinds: wanted))
+            health.xbindStep(w.id, error: nil)
+            health.listed(w.id, reg)
             let status = PushStatus(json: reg)
             st.publicKey = key
             st.kinds = wanted
@@ -240,7 +280,7 @@ final class PushManager {
             await maintainStart(w, publicKey: key, deviceId: dev, serverHasIt: PushAPI.hasPushToStart(reg, deviceId: dev))
             await maintainAgentStart(w, publicKey: key, deviceId: dev, listed: try? await w.auth.json(APIRequest("GET", PushAPI.registrations)))
         } catch {
-            // Offline or refused: try again next foreground.
+            health.xbindStep(w.id, error: w.describe(error))
         }
     }
 
@@ -340,6 +380,7 @@ final class PushManager {
         Keychain.delete(service: "dev.xbin.pushstate", account: w.id)
         Keychain.delete(service: "dev.xbin.livestart", account: w.id)
         Keychain.delete(service: "dev.xbin.liveagentstart", account: w.id)
+        PushHealth.shared.forget(w.id)
         LiveActivities.shared.workspaceRemoved(w.id)
         AgentLiveActivity.shared.end(workspace: w.id)
         AgentNoticeStore.forget(w.id, group: keyGroup)
@@ -356,15 +397,13 @@ final class PushManager {
         _ = try? await w.auth.send(PushAPI.setMuted(cur + [tile]))
     }
 
-    func sendTest(_ w: WorkspaceModel) async -> String {
+    /// The test notification (D391): each phone's answer in xbind's words
+    /// (an older xbind's count: the app's words, as before); a refusal's,
+    /// the status sentence `held` for its code.
+    func sendTest(_ w: WorkspaceModel, held: @escaping (String) -> String? = { _ in nil }) async -> PushTestAnswer {
         do {
             let r = try await w.auth.send(APIRequest("POST", PushAPI.test))
-            switch r.status {
-            case 202: return "Sent — it should arrive in a few seconds."
-            case 409: return "Push isn't on for this workspace yet (an admin turns it on), or this device isn't registered."
-            case 429: return "Too many test pushes — wait a minute."
-            default: return APIError(r).description
-            }
-        } catch { return w.describe(error) }
+            return PushTestAnswer.from(status: r.status, json: try? r.json(), error: APIError(r).description, held: held)
+        } catch { return PushTestAnswer(words: w.describe(error), sent: false) }
     }
 }

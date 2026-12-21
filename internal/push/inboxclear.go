@@ -49,11 +49,13 @@ type PayloadInbox struct {
 	Seq uint64   `json:"seq"`
 }
 
-// clearNote is what one inbox.clear names.
+// clearNote is what one inbox.clear names, and who changed each row (its
+// via: the trail's cleared, once the relay took the push — trail.go).
 type clearNote struct {
 	ids   []string
 	seq   uint64
 	badge int
+	via   map[string]string
 }
 
 // payload is the push's JSON: today's fields empty, the badge, the member.
@@ -85,6 +87,7 @@ type clearReg struct {
 	ids   []string
 	badge int
 	seq   uint64
+	via   map[string]string // id → who changed the row
 }
 
 // clears is the coalescer: the worker's backlog and the registrations in
@@ -157,6 +160,10 @@ func (s *Service) inboxClear(ch inbox.Cleared) {
 	if len(devs) == 0 || !s.relayHas(featureBackground) {
 		return
 	}
+	via := make(map[string]string, len(ch.Rows))
+	for _, r := range ch.Rows {
+		via[r.ID] = r.Via
+	}
 	for _, dev := range devs {
 		ids := make([]string, 0, len(ch.Rows))
 		for _, r := range ch.Rows {
@@ -165,7 +172,7 @@ func (s *Service) inboxClear(ch inbox.Cleared) {
 			}
 		}
 		if len(ids) > 0 {
-			s.clr.add(clearKey{ch.User, dev}, ids, ch.Badge, ch.Seq)
+			s.clr.add(clearKey{ch.User, dev}, ids, ch.Badge, ch.Seq, via)
 		}
 	}
 }
@@ -173,7 +180,7 @@ func (s *Service) inboxClear(ch inbox.Cleared) {
 // add takes ids (oldest first) for k: out of its window, the newest 24 go
 // now, the window opens and up to 24 more wait; inside it they wait with
 // those already waiting (the newest 24 of all stay).
-func (c *clears) add(k clearKey, ids []string, badge int, seq uint64) {
+func (c *clears) add(k clearKey, ids []string, badge int, seq uint64, via map[string]string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -184,6 +191,7 @@ func (c *clears) add(k clearKey, ids []string, badge int, seq uint64) {
 		if seq >= r.seq {
 			r.badge, r.seq = badge, seq
 		}
+		r.via = viaOf(r.ids, r.via, via)
 		return
 	}
 	if len(c.regs) >= maxClearRegs {
@@ -191,9 +199,23 @@ func (c *clears) add(k clearKey, ids []string, badge int, seq uint64) {
 		return
 	}
 	now := newestIDs(ids)
-	c.regs[k] = &clearReg{ids: slices.Clone(newestIDs(ids[:len(ids)-len(now)])), badge: badge, seq: seq}
+	wait := slices.Clone(newestIDs(ids[:len(ids)-len(now)]))
+	c.regs[k] = &clearReg{ids: wait, badge: badge, seq: seq, via: viaOf(wait, nil, via)}
 	c.timers[k] = c.after(clearEvery, func() { c.tick(k) })
-	c.send(k, now, badge, seq)
+	c.send(k, now, badge, seq, viaOf(now, nil, via))
+}
+
+// viaOf is who changed each of ids: the newer word (b) over the older (a).
+func viaOf(ids []string, a, b map[string]string) map[string]string {
+	out := make(map[string]string, len(ids))
+	for _, id := range ids {
+		if v, ok := b[id]; ok {
+			out[id] = v
+		} else {
+			out[id] = a[id]
+		}
+	}
+	return out
 }
 
 // tick ends k's window: what waits goes, and a new window opens; with
@@ -210,16 +232,16 @@ func (c *clears) tick(k clearKey) {
 		delete(c.timers, k)
 		return
 	}
-	ids := r.ids
-	r.ids = nil
+	ids, via := r.ids, r.via
+	r.ids, r.via = nil, nil
 	c.timers[k] = c.after(clearEvery, func() { c.tick(k) })
-	c.send(k, ids, r.badge, r.seq)
+	c.send(k, ids, r.badge, r.seq, via)
 }
 
 // send hands one push to the sender (never waits: a full queue drops it).
-func (c *clears) send(k clearKey, ids []string, badge int, seq uint64) {
+func (c *clears) send(k clearKey, ids []string, badge int, seq uint64, via map[string]string) {
 	c.s.enqueue(note{user: k.user, kind: KindInboxClear, background: true, device: k.device,
-		clear: &clearNote{ids: slices.Clone(ids), seq: seq, badge: badge}})
+		clear: &clearNote{ids: slices.Clone(ids), seq: seq, badge: badge, via: via}})
 }
 
 // close stops every window; what waits is dropped.

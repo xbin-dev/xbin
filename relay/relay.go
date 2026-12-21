@@ -35,10 +35,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -388,7 +391,7 @@ func (s *Server) verifyToken(w http.ResponseWriter, r *http.Request, q handleReq
 	case errors.As(err, &ae) && ae.Status == http.StatusTooManyRequests:
 		tooMany(w, max(ae.RetryAfter, time.Second), "APNs")
 	default:
-		s.cfg.Log.Warn("relay: APNs token check failed", "err", err)
+		s.cfg.Log.Warn("relay: APNs token check failed", "err", logErr(err)) // (no handle yet: none named)
 		writeErr(w, http.StatusBadGateway, ErrAPNsUnavailable, "could not check the device token with APNs; try later")
 	}
 	return false
@@ -712,12 +715,44 @@ func (s *Server) handlePush(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &ae) && ae.Status == http.StatusTooManyRequests:
 		tooMany(w, max(ae.RetryAfter, time.Second), "APNs")
 	case errors.As(err, &ae) && ae.Status == http.StatusBadRequest:
-		writeErr(w, http.StatusBadRequest, ErrAPNsRefused, "APNs refused the notification: "+ae.Reason)
+		// Apple's reason (BadTopic, a wrong environment…) for the workspace
+		// to show (D392); the log names the handle by its first characters
+		// only, and nothing of the envelope
+		s.cfg.Log.Warn("relay: APNs refused a notification", "reason", ae.Reason, "apnsStatus", ae.Status, "handle", handlePrefix(q.Handle))
+		writeRefusal(w, http.StatusBadRequest, ErrAPNsRefused, "APNs refused the notification: "+ae.Reason, ae)
+	case errors.As(err, &ae):
+		s.cfg.Log.Warn("relay: APNs send failed", "reason", ae.Reason, "apnsStatus", ae.Status, "handle", handlePrefix(q.Handle))
+		writeRefusal(w, http.StatusBadGateway, ErrAPNsUnavailable, "APNs unavailable", ae)
 	default:
-		s.cfg.Log.Warn("relay: APNs send failed", "err", err)
+		s.cfg.Log.Warn("relay: APNs send failed", "err", logErr(err), "handle", handlePrefix(q.Handle))
 		writeErr(w, http.StatusBadGateway, ErrAPNsUnavailable, "APNs unavailable")
 	}
 }
+
+// logErr is what a log line says of a failed APNs request: a transport
+// error names the request's URL, and APNs' URL holds the device token — so
+// the operation and the cause only, and anything that still looks like the
+// path cut (D94: a log names a device by its handle's first characters
+// alone).
+func logErr(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = fmt.Errorf("%s: %w", ue.Op, ue.Err)
+	}
+	return devicePathRe.ReplaceAllString(err.Error(), "/3/device/…")
+}
+
+var devicePathRe = regexp.MustCompile(`/3/device/[^\s"']*`)
+
+// writeRefusal is writeErr with what APNs answered: its reason and status
+// (D392) — never anything of the push itself.
+func writeRefusal(w http.ResponseWriter, status int, code, msg string, ae *APNsError) {
+	writeJSON(w, status, map[string]any{"error": msg, "code": code, "reason": ae.Reason, "apnsStatus": ae.Status})
+}
+
+// handlePrefix is what a log line names a handle by: its first 8
+// characters (enough to find it, not to push to it).
+func handlePrefix(h string) string { return h[:min(len(h), 8)] }
 
 // Counts reports how many handles and workspaces the relay holds.
 func (s *Server) Counts() (handles, workspaces int) { return s.st.counts() }

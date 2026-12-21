@@ -227,7 +227,7 @@ func TestAgentJobsEndToEnd(t *testing.T) {
 		"prompt": `mcp notify_user {"title":"ACME is below 100","body":"It trades at 99.","level":"important","key":"acme"}`})
 	d.Must(t, "POST", "/api/xbin/agent/jobs/"+tells.ID+"/run", nil, 200, alice)
 	told := ended(tells.ID, 1, 2*time.Minute)
-	if told.Outcome != "finished" || !strings.Contains(told.Summary, "Sent to alice as important.") {
+	if told.Outcome != "finished" || !strings.Contains(told.Summary, "Listed in alice's notifications as important.") {
 		t.Fatalf("a run that told its person: %+v", told)
 	}
 	var mine []e2eRow

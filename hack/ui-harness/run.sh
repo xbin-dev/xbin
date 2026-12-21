@@ -304,10 +304,14 @@ start() {
   # it sets and locks nothing — until the llm pass writes a host's settings
   # into it (xbind reads it again when it changes) and empties it again
   [[ -f "$LLM_HOST_FILE" ]] || printf '{}\n' > "$LLM_HOST_FILE"
+  # XBIN_PUSH_RELAY: the relay an admin's Turn on uses is the pushDiag
+  # pass's fake on $PORT+8 (nothing listens there otherwise), so no harness
+  # xbind ever registers with the project's relay
   local goflags=()
   [[ -n "${HARNESS_GOCACHE:-}" ]] && goflags=(GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath -buildvcs=false")
   (cd "$REPO" && { env ${fake_env[@]+"${fake_env[@]}"} ${goflags[@]+"${goflags[@]}"} XBIN_BIN="$REPO/bin" XBIN_SDK_PATH="$REPO/sdk" \
       XBIN_IROH="$HARNESS_IROH" XBIN_IROH_RELAY=disabled XBIN_LLM_CONFIG="$LLM_HOST_FILE" XBIN_HARNESS_GIT_CAINFO="$HARNESS_DIR/gitca.pem" \
+      XBIN_PUSH_RELAY="http://127.0.0.1:$((PORT + 8))" \
       nohup "$XBIND" --dev "${overlay_flags[@]}" --workspace "$WS" --listen "127.0.0.1:$PORT" \
       --ingress-listen "$INGRESS_ADDR" --external-url "$URL" "${asset_flags[@]}" "${iso_flags[@]}" > "$HARNESS_DIR/xbind.log" 2>&1 < /dev/null &
     echo $! > "$HARNESS_DIR/xbind.pid"; })

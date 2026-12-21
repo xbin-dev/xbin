@@ -1,0 +1,23 @@
+{
+ "devices": [
+  {
+   "id": "dv_7Qm2",
+   "name": "Ada's iPhone",
+   "platform": "ios",
+   "tunnel": true,
+   "created": 1795255200,
+   "lastUsed": 1797843600,
+   "lastIP": "203.0.113.7"
+  },
+  {
+   "id": "dv_k9Lx",
+   "name": "Ada's iPad",
+   "platform": "ipados",
+   "tunnel": false,
+   "created": 1796810400,
+   "lastUsed": 1797674400
+  }
+ ],
+ "limit": 3,
+ "count": 2
+}

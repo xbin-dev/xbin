@@ -109,6 +109,35 @@ notifications as LEVEL." (it said "Sent to NAME"), in the door's
 Every `none` and `failed` is logged once at Debug with its code, the
 person and the source — never a title.
 
+### As built (2026-12-21, all additive to the shapes above)
+
+- `cleared` carries its own `words` ("Taken back from your phone: read on
+  the web.", and one per `via`).
+- `GET /push/status`'s `why` is `""`, `off`, `no-device` or `stale`, each
+  with its sentence; `admin` is false when the environment configures the
+  relay (nothing to turn on or off there).
+- A phone that gave no answer within the test's bound has `result:
+  "pending"` ("No answer yet: it may still arrive."); one that accepted
+  reads "Sent to this phone."; a refusal's 409 has `code` and `error`.
+- Three more codes: `restart` (a `pending` trail older than every retry
+  could take — about four hours, the sender's own numbers — reads `failed`
+  where it is read, never written: "Not known: xbin restarted before it
+  had an answer."), `turn` (state `pending`: a workspace agent's
+  notification that waits for its turn's end, D383: "Waiting for your
+  agent to finish its turn.") and `resolved` (state `none`: what waited
+  for the turn's end was withdrawn or decided first). Clients show
+  `words`; none holds a closed list.
+- What never became a row (a muted tile on an xbind without the inbox, a
+  source the person turned off) is one log entry per source, `muted`, with
+  no `row`.
+- Push off reads by who asks: "…A workspace admin turns them on." for
+  someone who cannot, the short sentence for an admin.
+- A change that touches only a row's trail is the inbox event op `push`:
+  the person's change counter moves, nothing else of the row does.
+- `Row.push` is persisted with the inbox's rows: born with the row in the
+  row's own transaction; later changes (the relay's answers, a clear)
+  are gathered per person and written once per 2 s window.
+
 ## D392 — the relay says why Apple refused
 
 `POST /v1/push` answering 400 `apns_refused` or 502 carries `reason`
@@ -126,10 +155,15 @@ owner's.
   errors; for everyone, their registered phones with each one's last
   result, **Send a test notification** with each phone's answer, and their
   log (when, from, what happened).
-- The inbox (xbind's own, web): a row says its trail in its facts when it
-  is not `pushed` and not `quiet` ("not sent to a phone", the words as its
-  title) and when it was `cleared`; the inbox preferences say in one line
-  when push is off, linking to the page.
+- The inbox (xbind's own, web): a row says its trail in its facts only
+  when something went wrong that the person did not choose and would not
+  expect — `stale`, `budget`, `queue`, `relay`, `apple`, `gone` ("not sent
+  to a phone" / "not delivered", the words as its title). Never for `off`
+  or `no-device` (every row would carry it: the preferences say it once),
+  `muted`, `quiet` or `kinds` (the person's own choice), nor for `cleared`
+  (reading on the web takes the alert back: the normal course, shown in
+  the log). The inbox preferences say in one line when push is off or no
+  phone is registered, linking to the page.
 - `bx push status | on | off | test | log`.
 
 ## D394 — the app's notification diagnostics (iOS)
@@ -163,6 +197,25 @@ then what is there today.
 - Failures are no longer dropped: a failed registration with Apple, with
   the relay or with the workspace is kept with its words and shown;
   permission is read each time the app comes to the front.
+
+### As built (2026-12-21)
+
+- An admin turns push on from the app: with `admin: true` and push off the
+  status line's fix is **Turn on** (`PUT /push/config {}`, no
+  confirmation), after which this iPhone registers at once. No Turn off in
+  the app.
+- Needs you says it once: its first row is one quiet line per workspace
+  whose status is not On (the status line's own words), opening that
+  workspace's Diagnostics. None when it is On, on a new install (never
+  asked and never registered: not a fault), or on a build without a relay.
+- The received record: keychain service `dev.xbin.pushreceived` in the
+  shared group, one item per writer (the extension, the app), a ring of 50
+  each. Before the first unlock since boot the extension can read no key
+  and write no receipt: the push stays "New activity" and its receipt
+  (reason `locked`) waits in the extension's memory for its next write.
+- Debug seam for tests: `-XbinPushPermission denied|notDetermined|…`.
+- Not proven on a real phone: the extension's own writes (a simulated
+  push does not wake the extension; the UI tests use the in-app draw).
 
 ## D395 — the app says what it is doing (iOS; amends D213 and D348)
 
