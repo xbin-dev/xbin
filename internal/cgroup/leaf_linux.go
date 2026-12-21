@@ -80,7 +80,7 @@ func (m *Manager) makeLeaf(name string, l Limits) (string, error) {
 		return "", err
 	}
 	leaf := m.leaf(name)
-	if err := rmdir(leaf); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := removeLeaf(leaf, rmdir); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("cgroup %s: the previous leaf is still in use: %w", name, err)
 	}
 	if err := os.Mkdir(leaf, 0o755); err != nil {
@@ -246,7 +246,7 @@ func (m *Manager) Sweep(prefix string) ([]string, error) {
 			errs = append(errs, err)
 			continue
 		}
-		if err := rmdir(m.leaf(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := removeLeaf(m.leaf(name), rmdir); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			errs = append(errs, fmt.Errorf("cgroup %s: %w", name, err))
 			continue
 		}
@@ -269,17 +269,39 @@ func populated(leaf string) bool {
 	return eventCount(filepath.Join(leaf, "cgroup.events"), "populated") > 0
 }
 
-// killProcs SIGKILLs every pid a leaf lists — never xbind itself or init,
-// whatever the file says.
+// killProcs SIGKILLs every pid a leaf and the cgroups inside it list (a
+// tile sandbox's agent/ and sessions/, sandbox.SessionLeaf) — never xbind
+// itself or init, whatever the files say.
 func killProcs(leaf string) {
-	b, err := os.ReadFile(filepath.Join(leaf, "cgroup.procs"))
-	if err != nil {
+	self := os.Getpid()
+	walkNodes(leaf, 0, func(node string) {
+		for _, pid := range parsePids(readStr(filepath.Join(node, "cgroup.procs"))) {
+			if pid > 1 && pid != self {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		}
+	})
+}
+
+// removeLeaf removes a leaf with rm (rmdir), the cgroups inside it first,
+// bottom-up: a tile sandbox's leaf holds agent/ and sessions/
+// (sandbox.SessionLeaf), and cgroupfs refuses to remove a cgroup with
+// children — or with a process, which then refuses the leaf too.
+func removeLeaf(leaf string, rm func(string) error) error {
+	removeInside(leaf, rm, 0)
+	return rm(leaf)
+}
+
+func removeInside(dir string, rm func(string) error, depth int) {
+	if depth >= maxTreeDepth {
 		return
 	}
-	self := os.Getpid()
-	for _, ln := range strings.Split(string(b), "\n") {
-		if pid, err := strconv.Atoi(strings.TrimSpace(ln)); err == nil && pid > 1 && pid != self {
-			_ = syscall.Kill(pid, syscall.SIGKILL)
+	ents, _ := os.ReadDir(dir)
+	for _, e := range ents {
+		if e.IsDir() {
+			child := filepath.Join(dir, e.Name())
+			removeInside(child, rm, depth+1)
+			_ = rm(child)
 		}
 	}
 }

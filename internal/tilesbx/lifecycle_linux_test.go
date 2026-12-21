@@ -39,7 +39,8 @@ func TestStartStop(t *testing.T) {
 	p := fe.l.last()
 	sp := p.spec
 	if !sp.Restricted || !sp.MountGuard || !sp.NoFollow || !sp.FuseWatch || sp.Net != "relay" || sp.Hostname != "sb-1" ||
-		sp.Entry != agentPath || strings.Join(sp.Argv, " ") != "bx __sbx-agent" || sp.Agent == nil || sp.Lock == nil {
+		sp.Entry != agentPath || strings.Join(sp.Argv, " ") != "bx __sbx-agent" || sp.Agent == nil || sp.Lock == nil ||
+		sp.SessionLeaf != nil { // no cgroup here, no leaf: no split asked for
 		t.Fatalf("the spec: %+v", sp)
 	}
 	d, _ := fe.m.defs.get(fe.k, "sb-1")

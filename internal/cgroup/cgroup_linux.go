@@ -212,7 +212,10 @@ func New() *Manager {
 func (m *Manager) Enabled() bool { return m != nil && m.enabled }
 
 // leaf is a flat name's directory, comp-<name> (Parent and its leaves).
-func (m *Manager) leaf(name string) string { return filepath.Join(m.base, "comp-"+name) }
+func (m *Manager) leaf(name string) string { return filepath.Join(m.base, DirName(name)) }
+
+// DirName is the directory a leaf named name is on cgroupfs.
+func DirName(name string) string { return "comp-" + name }
 
 // path maps a name to its cgroup directory. A name holding '/' is a path
 // under the base, used verbatim: the per-tile layout, whose first element
@@ -688,7 +691,7 @@ func (m *Manager) Remove(name string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !nested {
-		_ = m.remove(dir)
+		_ = removeLeaf(dir, m.remove) // a tile sandbox's agent/ and sessions/ first
 		return
 	}
 	for d := dir; strings.HasPrefix(d, m.base+string(filepath.Separator)); d = filepath.Dir(d) {

@@ -100,7 +100,9 @@ func (nsLauncher) Start(spec *sandbox.Spec, o LaunchOpts) (Proc, error) {
 	inCg := o.CgroupFD != nil
 	if err != nil && inCg && cgroupFDUnsupported(err) {
 		// A kernel before 5.7: start it, then the caller joins it (AddWith)
-		// before its uid maps release the init (§6.2).
+		// before its uid maps release the init (§6.2). No split: the init
+		// isn't started into the leaf (sandbox.SessionLeaf).
+		spec.SessionLeaf = nil
 		cmd, h, err = start(nil)
 		inCg = false
 	}

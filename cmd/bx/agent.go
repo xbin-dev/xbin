@@ -42,6 +42,8 @@ func cmdExtra(cmd string, args []string) error {
 		return cmdVMHost(args)
 	case "__sbx-agent":
 		return cmdSbxAgent(args) // sbxagent.go
+	case "__sbx-hold":
+		return cmdSbxHold(args) // sbxagent.go
 	case "fix":
 		return cmdFix(args) // fixassets.go
 	case "chrome":

@@ -101,6 +101,7 @@ func runInit(specPath string) error {
 		return must(err, "mkdir newroot")
 	}
 	dbg(s.Debug, "private tmpfs at %s", base)
+	splitLeaf(&s, base) // before it starts anything: fuse-overlayfs goes where it goes (sessionleaf_linux.go)
 
 	// Overlay: base rootfs + granted deps (lower, ro) with a per-component
 	// writable upper. If the caller gave no Upper, use dirs on our private tmpfs.

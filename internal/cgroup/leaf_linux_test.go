@@ -419,3 +419,118 @@ func TestPrepare(t *testing.T) {
 		t.Error("OOMKills of a missing leaf, a bad name or with cgroups off")
 	}
 }
+
+// TestSplitLeafRemoved: a tile sandbox's leaf has agent/ and sessions/
+// inside (sandbox.SessionLeaf), and cgroupfs refuses to remove a cgroup with
+// children — a stale one Prepare replaces, Remove and Sweep all take the
+// children first.
+func TestSplitLeafRemoved(t *testing.T) {
+	m, base := fakeBase(t)
+	strict := rmdir
+	rmdir = func(p string) error { // as cgroupfs: a cgroup with a child is busy
+		ents, _ := os.ReadDir(p)
+		for _, e := range ents {
+			if e.IsDir() {
+				return syscall.EBUSY
+			}
+		}
+		return strict(p)
+	}
+	m.rmdir = rmdir
+	split := func(name string) string {
+		t.Helper()
+		dir, _, err := m.Prepare(name, Limits{MemMax: 384 << 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dir.Close()
+		leaf := filepath.Join(base, "comp-"+name)
+		for _, c := range []string{"agent", "sessions"} {
+			if err := os.Mkdir(filepath.Join(leaf, c), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return leaf
+	}
+	gone := func(what, leaf string) {
+		t.Helper()
+		if _, err := os.Stat(leaf); !os.IsNotExist(err) {
+			t.Errorf("%s: %s is still there (%v)", what, leaf, err)
+		}
+	}
+	leaf := split("sbx-a")
+	m.Remove("sbx-a")
+	gone("Remove", leaf)
+
+	leaf = split("sbx-b")
+	if _, err := m.Sweep("sbx-"); err != nil {
+		t.Fatal(err)
+	}
+	gone("Sweep", leaf)
+
+	leaf = split("sbx-c")
+	if _, _, err := m.Prepare("sbx-c", Limits{MemMax: 384 << 20}); err != nil {
+		t.Fatalf("a start over a stale split leaf: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(leaf, "agent")); !os.IsNotExist(err) {
+		t.Error("the stale leaf's agent/ survived its replacement")
+	}
+}
+
+// TestBothLeafLayouts: a leaf of either layout — the flat one an xbind
+// before the split left (its processes in the leaf itself) or a split one
+// (agent/ and sessions/, sandbox.SessionLeaf) — is listed, counted and
+// swept the same: ProcsTree finds every process, OOMKills reads the leaf's
+// subtree count, Sweep and Remove clear it.
+func TestBothLeafLayouts(t *testing.T) {
+	m, base := fakeBase(t)
+	strict := rmdir
+	rmdir = func(p string) error { // as cgroupfs: a cgroup with a child is busy
+		ents, _ := os.ReadDir(p)
+		for _, e := range ents {
+			if e.IsDir() {
+				return syscall.EBUSY
+			}
+		}
+		return strict(p)
+	}
+	m.rmdir = rmdir
+	write := func(p, s string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// no process is really there: pids past pid_max, nothing populated
+	flat := filepath.Join(base, "comp-sbx-old")
+	write(filepath.Join(flat, "cgroup.procs"), "2147483001\n2147483002\n")
+	write(filepath.Join(flat, "memory.events"), "oom 1\noom_kill 1\n")
+	split := filepath.Join(base, "comp-sbx-new")
+	write(filepath.Join(split, "agent", "cgroup.procs"), "2147483003\n")
+	write(filepath.Join(split, "sessions", "cgroup.procs"), "2147483004\n")
+	write(filepath.Join(split, "memory.events"), "oom 2\noom_kill 2\n")
+	for _, c := range []struct {
+		name string
+		pids []int
+		oom  int64
+	}{{"sbx-old", []int{2147483001, 2147483002}, 1}, {"sbx-new", []int{2147483003, 2147483004}, 2}} {
+		if pids, ok := m.ProcsTree(c.name); !ok || !slices.Equal(pids, c.pids) {
+			t.Errorf("%s: ProcsTree %v %v, want %v", c.name, pids, ok, c.pids)
+		}
+		if n := m.OOMKills(c.name); n != c.oom {
+			t.Errorf("%s: OOMKills %d, want %d", c.name, n, c.oom)
+		}
+	}
+	swept, err := m.Sweep("sbx-")
+	if err != nil || len(swept) != 2 {
+		t.Fatalf("Sweep: %v %v", swept, err)
+	}
+	for _, d := range []string{flat, split} {
+		if _, err := os.Stat(d); !os.IsNotExist(err) {
+			t.Errorf("%s survived the sweep", d)
+		}
+	}
+}

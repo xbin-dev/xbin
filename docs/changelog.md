@@ -12,6 +12,25 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- tile sandboxes: a command that runs a namespace sandbox out of memory
+  is the one killed, and the sandbox runs on — now also when the kernel
+  is still taking back the memory of a command that just ended. The
+  sandbox's commands have a cgroup of their own inside its leaf, and each
+  is moved there before it runs: together they have the sandbox's
+  `memMiB` and what the agent's reserve (48 MiB) leaves of the 128 MiB
+  beside it, and the reserve is never theirs; at that cap the OOM killer
+  chooses among the commands alone. Before, all of them shared the leaf
+  with the agent, and a command's huge pages, charged to it for tens of
+  milliseconds after its exit had been reported, could leave the agent
+  the only process to kill: the whole sandbox ended "out of memory: 2
+  processes were killed". A command's start takes about 2.5 ms longer
+  (the step that holds it until the move). A host whose cgroup tree isn't
+  mounted `nsdelegate` keeps the shared leaf, and the sandbox's log says
+  so ([protocol/sandboxes.md](/docs/protocol/sandboxes.md)). After a
+  downgrade, an older xbind can't remove a split leaf a crashed newer one
+  left, and that sandbox won't start until the leaf is gone; where xbind
+  runs as a systemd unit, the unit's restart removes its cgroup tree anyway
+  (after v0.3.101).
 - app: a second change made while the app is reading the first is no
   longer missed. The catalog (a tile switched off and on again, a tile
   deleted), the session directory and an agent's watched sessions are read

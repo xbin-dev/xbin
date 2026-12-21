@@ -91,3 +91,6 @@ func (m *Manager) ReadCaps(string) (Caps, bool) { return Caps{}, false }
 
 // ReadUsage reads a cgroup directory's accounting (none off Linux).
 func ReadUsage(string) (Usage, bool) { return Usage{}, false }
+
+// DirName is the directory a leaf named name would be on cgroupfs.
+func DirName(name string) string { return "comp-" + name }

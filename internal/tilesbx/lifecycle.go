@@ -479,6 +479,9 @@ func (m *Manager) launch(k Key, d *Def, b *box, lim Limits, ops *modeOps) (err e
 	}
 	if leaf != "" {
 		undo = append(undo, func() { m.cg.Remove(leaf) })
+		if ops == nsOps {
+			spec.SessionLeaf = sessionLeaf(leaf, d) // cgroup.go
+		}
 	}
 	b.log.Write([]byte(fmt.Sprintf("--- start %s ---\n", m.now().UTC().Format(time.RFC3339))))
 	logMark := b.log.Mark()

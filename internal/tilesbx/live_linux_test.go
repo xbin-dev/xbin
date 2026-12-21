@@ -334,6 +334,11 @@ func testLive(t *testing.T, bin, rootfs string) {
 		le.t = t
 		le.start("sb-1")
 		r := le.runOf("sb-1")
+		// with a leaf the split is made, without one none is asked for:
+		// either way its start says nothing about it
+		if log := le.logOf("sb-1"); strings.Contains(log, "cgroup") {
+			t.Fatalf("its start's log: %s", log)
+		}
 		rows := le.sbx.List(sbx.Filter{Kind: sbx.Tile})
 		if len(rows) != 1 || rows[0].Name != "sb-1" || rows[0].PID != r.proc.Pid() {
 			t.Fatalf("the registry row: %+v", rows)
@@ -382,6 +387,11 @@ func testLive(t *testing.T, bin, rootfs string) {
 		if out := le.probeOK("sb-1", "unshare"); !strings.HasPrefix(out, "refused") {
 			t.Fatalf("unshare -U: %q", out)
 		}
+		// clone3, whose flags no filter can read: refused (ENOSYS) for every
+		// session, the held start into the sessions' cgroup included
+		if out := le.probeOK("sb-1", "clone3"); out != "refused function not implemented\n" {
+			t.Fatalf("clone3 CLONE_NEWUSER: %q", out)
+		}
 		if out, ex := le.probe("sb-1", "write", "/mnt/ro/x", "no"); ex.Code == 0 || !strings.Contains(out, "read-only") {
 			t.Fatalf("a reader's mount took a write: %q %+v", out, ex)
 		}
@@ -401,14 +411,23 @@ func testLive(t *testing.T, bin, rootfs string) {
 		}
 		b, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", r.proc.Pid()))
 		path := strings.TrimSpace(strings.TrimPrefix(string(b), "0::"))
-		if !strings.HasSuffix(path, "/comp-"+parentName(le.m.root)+"/comp-"+Leaf(le.k, "sb-1")) {
-			t.Fatalf("its cgroup: %s", path)
+		// the agent in its leaf's agent/, its sessions in sessions/ beside it
+		// (sandbox.SessionLeaf)
+		if !strings.HasSuffix(path, "/comp-"+parentName(le.m.root)+"/comp-"+Leaf(le.k, "sb-1")+"/"+sandbox.AgentCgroup) {
+			t.Fatalf("its cgroup: %s\n%s", path, le.logOf("sb-1"))
 		}
+		leaf := filepath.Dir(path)
 		for f, want := range map[string]string{"memory.max": strconv.Itoa((2048 + leafOverheadMiB) << 20),
-			"cpu.max": "200000 100000", "memory.swap.max": "0", "pids.max": "4096"} {
-			if got, _ := os.ReadFile(filepath.Join("/sys/fs/cgroup", path, f)); strings.TrimSpace(string(got)) != want {
+			"cpu.max": "200000 100000", "memory.swap.max": "0", "pids.max": "4096",
+			sandbox.SessionsCgroup + "/memory.max": strconv.Itoa((2048 + leafOverheadMiB - agentReserveMiB) << 20)} {
+			if got, _ := os.ReadFile(filepath.Join("/sys/fs/cgroup", leaf, f)); strings.TrimSpace(string(got)) != want {
 				t.Errorf("its %s: %q, want %q", f, got, want)
 			}
+		}
+		// a session runs in sessions/ (as it sees it: its cgroup namespace's
+		// root is the leaf), moved there before its command ran
+		if out := le.probeOK("sb-1", "cat", "/proc/self/cgroup"); strings.TrimSpace(out) != "0::/"+sandbox.SessionsCgroup {
+			t.Errorf("a session's cgroup: %q", out)
 		}
 	})
 
@@ -425,10 +444,13 @@ func testLive(t *testing.T, bin, rootfs string) {
 				_ = le.m.Stop(le.k, "sb-oom", "")
 			}
 		}()
+		leaf := sandboxLeaf(le.runOf("sb-oom"))
+		before := leafReport(leaf) // what the OOM killer can choose from: said at a failure
 		start := time.Now()
 		out, ex := le.probe("sb-oom", "alloc", "1024")
 		if ex.Signal != int(syscall.SIGKILL) {
-			t.Fatalf("the allocation ended %+v: %q", ex, out)
+			t.Fatalf("the allocation ended %+v: %q\nbefore it:\n%s\nafter it:\n%s\nthe sandbox's log:\n%s",
+				ex, out, before, leafReport(leaf), le.logOf("sb-oom"))
 		}
 		t.Logf("the allocation was killed after %s", time.Since(start))
 		if in, _ := le.m.infoOf(le.k, "sb-oom"); in.State != StateRunning {
@@ -451,6 +473,8 @@ func testLive(t *testing.T, bin, rootfs string) {
 		}
 		le.stop("sb-oom")
 	})
+
+	t.Run("memory a session leaves behind takes no agent with it", func(t *testing.T) { testOOMLeftover(t, le) })
 
 	t.Run("mount refusals", func(t *testing.T) {
 		le.t = t

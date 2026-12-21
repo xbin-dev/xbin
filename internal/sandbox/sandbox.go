@@ -262,6 +262,14 @@ type Bind struct {
 	MountFD int      `json:"mountFd,omitempty"` // Mount's number in the init (Launch fills it)
 }
 
+// SessionLeaf is Spec.SessionLeaf: Leaf is the base name of the cgroup the
+// init must find itself in (the leaf xbind started it into: the split is
+// made there and nowhere else) and MemMax the sessions' memory.max, bytes.
+type SessionLeaf struct {
+	Leaf   string `json:"leaf"`
+	MemMax int64  `json:"memMax"`
+}
+
 // Beneath is the bind of the host path p, which is root or lies in it, at
 // dst: root — a directory whose every component is xbind's or the host's
 // own, the workspace root — is opened as it is named and the rest of p is
@@ -411,6 +419,16 @@ type Spec struct {
 	// (terminals, backends), fuse-overlayfs daemonizes as it always has; a
 	// kernel overlay or a VM has nothing to watch.
 	FuseWatch bool `json:"fuseWatch,omitempty"`
+
+	// SessionLeaf (namespace-mode tile sandboxes, with an Agent) splits the
+	// cgroup leaf the init was started into, before it starts anything: the
+	// init — and so the agent and fuse-overlayfs — moves to its child agent/,
+	// and the agent moves every session, held before its command runs, into
+	// its child sessions/, capped at MemMax. At that cap the OOM killer
+	// chooses among sessions alone, and the leaf's own cap keeps the agent's
+	// reserve past it (sessionleaf_linux.go).
+	SessionLeaf *SessionLeaf `json:"sessionLeaf,omitempty"`
+	sessionsFD  int          // the init's own: sessions/cgroup.procs, open for the agent (--sessions-cgroup)
 
 	// Rootless single-uid mapping: container uid/gid 0 → these host ids.
 	HostUID int `json:"hostUid"`
