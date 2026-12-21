@@ -152,7 +152,12 @@ func (f *Flows) Start(ctx context.Context, user, harness, name string, def bool)
 		f.mu.Unlock()
 	}()
 
-	exec, err := f.run.Start(*prov.Mint, f.Life)
+	// the run outlives the wait for its link and then the whole Life of the
+	// flow it shows (ExpiresAt is Life after the link): bound by Life alone,
+	// its CLI was killed a start's length before that expiry — and, with a
+	// Life shorter than the start's wait, during the start itself, a slow
+	// CLI's failure said as "it printed nothing"
+	exec, err := f.run.Start(*prov.Mint, f.StartWait+f.Life)
 	if err != nil {
 		return Flow{}, refuse(502, "%s's sign-in could not be started here: %v", prov.Name, err)
 	}

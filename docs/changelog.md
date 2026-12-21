@@ -12,6 +12,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- sign-ins: a guided sign-in's command now lives for the whole time the
+  flow it shows does. It was bound to the flow's 15 minutes from before it
+  started, while the flow's expiry is 15 minutes from when its page was
+  shown, so a code brought back in the flow's last seconds could find the
+  command already gone (after v0.3.101).
 - tile sandboxes: a command that runs a namespace sandbox out of memory
   is the one killed, and the sandbox runs on — now also when the kernel
   is still taking back the memory of a command that just ended. The
