@@ -217,6 +217,29 @@ let cannotConnect = NetworkFailure.error(.cannotConnectToHost)
         #expect(returned == 5 && !m.busy)
     }
 
+    /// The launch's two callers (the window's task, the scene's select)
+    /// share one refresh, even when the second comes once it read past
+    /// whoami (the simulator's log: two refreshes per launch).
+    @Test func aLaunchsCallersShareOneRefresh() async {
+        let script = Script(), clock = ManualClock(), catalog = Held()
+        script.hold[.catalog] = catalog
+        let m = machine(script, clock)
+        let first = Task { @MainActor in await m.run(.launch) }
+        await until("the launch's refresh at the catalog") { await catalog.arrived == 1 }
+        var second = false
+        let late = Task { @MainActor in
+            await m.run(.launch)
+            second = true
+        }
+        await Task.yield()
+        #expect(!second, "the late launch caller waits for the refresh in flight")
+        script.hold[.catalog] = nil
+        await catalog.release()
+        await first.value
+        await late.value
+        #expect(script.count(.whoami) == 1 && second, "one refresh for both")
+    }
+
     /// A failed refresh runs again when the transport comes back — at once,
     /// not at the end of its backoff — and that retry is called off.
     @Test func runsAgainWhenTheTransportComesBack() async {

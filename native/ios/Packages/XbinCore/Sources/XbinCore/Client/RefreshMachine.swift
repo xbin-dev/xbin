@@ -105,9 +105,14 @@ public final class RefreshMachine {
     // MARK: Running
 
     /// Runs a refresh — or joins the one in flight, or the one queued after
-    /// it (the rules above) — and returns once the refresh that covers this
-    /// call has ended.
+    /// it (the rules above; a launch's caller joins any) — and returns once
+    /// the refresh that covers this call has ended.
     public func run(_ why: RefreshWhy) async {
+        // a launch's callers (the window, the scene) want one refresh since launch: any in flight or queued is it
+        if why == .launch, let t = queued ?? flight {
+            await t.value
+            return
+        }
         if let f = flight {
             if preamble {
                 await f.value

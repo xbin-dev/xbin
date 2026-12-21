@@ -349,9 +349,10 @@ final class XbinConnectionStatusTests: XCTestCase {
             e.openScreen()
             XCTAssertTrue(title.waitForExistence(timeout: 20), "the screen's name in its bar")
             XCTAssertEqual(title.label, Self.longScreen)
-            expectMarkBeside(e, title, at0: screen0, lead: 6, "the screen")
+            expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 10, "the screen")
             shot(e, "status-\(appearance)-15-failed-screen-title") { self.element(e, "failed-mark").exists }
         }
+        e.goHome() // the next class starts where a person would, not on this screen (it restores the panel)
         e.app.terminate()
     }
 
@@ -390,12 +391,13 @@ final class XbinConnectionStatusTests: XCTestCase {
         // failed: the glyph, the title gives up at most its room
         relaunch(e, ["-XbinFailStep", "whoami"], appearance: "light")
         e.goHome()
-        expectMarkBeside(e, header, at0: home0, lead: 7, slack: 2, "Home with a long title")
+        expectMarkBeside(e, header, at0: home0, lead: 7, slack: 10, "Home with a long title")
         shot(e, "status-light-17-long-title-failed") { self.element(e, "failed-mark").exists }
         e.openScreen()
         XCTAssertTrue(title.waitForExistence(timeout: 20), "the long screen name in its bar")
-        expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 2, "a screen with a long name")
+        expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 10, "a screen with a long name")
         shot(e, "status-light-18-long-screen-failed") { self.element(e, "failed-mark").exists }
+        e.goHome() // the next class starts where a person would, not on this screen (it restores the panel)
         e.app.terminate()
     }
 
@@ -404,7 +406,9 @@ final class XbinConnectionStatusTests: XCTestCase {
     /// narrower than with no mark (`at0`).
     /// `lead`: the mark's own space before it (Home 7, a screen 6); `slack`:
     /// a name cut with "…" ends where its last whole glyph does, so its frame
-    /// may differ from the width offered by part of one glyph.
+    /// may be up to a glyph narrower than the width it was offered (seen: a
+    /// screen name given 20 pt less drawn 27 pt narrower, scaled to 0.8 and
+    /// cut, in a bar the workspace agent's button makes crowded).
     @MainActor private func expectMarkBeside(_ e: E2E, _ name: XCUIElement, at0: CGRect, lead: CGFloat, slack: CGFloat = 0.5,
                                              _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let failed = mark(e, "failed-mark")
