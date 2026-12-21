@@ -26,8 +26,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   processes were killed". A command's start takes about 2.5 ms longer
   (the step that holds it until the move). A host whose cgroup tree isn't
   mounted `nsdelegate` keeps the shared leaf, and the sandbox's log says
-  so ([protocol/sandboxes.md](/docs/protocol/sandboxes.md)) (after
-  v0.3.101).
+  so ([protocol/sandboxes.md](/docs/protocol/sandboxes.md)). After a
+  downgrade, an older xbind can't remove a split leaf a crashed newer one
+  left, and that sandbox won't start until the leaf is gone; where xbind
+  runs as a systemd unit, the unit's restart removes its cgroup tree anyway
+  (after v0.3.101).
 - app: a second change made while the app is reading the first is no
   longer missed. The catalog (a tile switched off and on again, a tile
   deleted), the session directory and an agent's watched sessions are read
