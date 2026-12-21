@@ -240,20 +240,25 @@ func TestFailedDependencyBeforeTheParentsStep(t *testing.T) {
 // after the batch's tool results, the order a loaded machine gives when a
 // background child answers at once.
 type parentStepHold struct {
-	parent  atomic.Int64
 	steps   atomic.Int32
 	settled chan struct{}
 	once    sync.Once
 }
 
-// holdParentStep arms the seam for t; untilChildSettled names the parent.
-// Call it before the test's engine starts (its cleanups then run after the
-// engine stops, and a held step is let go first).
+// holdParentStep arms the seam for t. The parent is the test's one
+// top-level run, known to the seam by that alone: its steps are counted
+// from its first boundary. (Counted only once the test had told the seam
+// the run's id, the first boundary could be over by then on a loaded
+// machine: the step held was the third, after the order had gone its own
+// way — a pass that forced nothing, or "the parent's steps at the seam:
+// 1" when the test ended before a third, 2026-12-21.) Call it before the
+// test's engine starts (its cleanups then run after the engine stops, and
+// a held step is let go first).
 func holdParentStep(t *testing.T) *parentStepHold {
 	h := &parentStepHold{settled: make(chan struct{})}
 	old := stepBoundary
 	stepBoundary = func(run *Run) {
-		if id := h.parent.Load(); id != 0 && run.ID == id && h.steps.Add(1) == 2 { // its step after the first batch
+		if run.ParentID == 0 && h.steps.Add(1) == 2 { // the parent's step after its first batch
 			<-h.settled
 		}
 	}
@@ -264,12 +269,11 @@ func holdParentStep(t *testing.T) *parentStepHold {
 
 func (h *parentStepHold) release() { h.once.Do(func() { close(h.settled) }) }
 
-// untilChildSettled is a test's between: parent id's step is held until
+// untilChildSettled is a test's between: the parent's step is held until
 // its first child's link has settled (the child's turn ended), then let go.
 func (h *parentStepHold) untilChildSettled(t *testing.T) func(db *DB, id int64) {
 	return func(db *DB, id int64) {
 		t.Helper()
-		h.parent.Store(id)
 		waitForOr(t, "the first child's link settled", func() bool {
 			ks := children(db, id)
 			if len(ks) == 0 {
