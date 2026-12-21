@@ -32,6 +32,8 @@ export class ConvList {
     this.held = [];          // rows read below the horizon (model/homes.js splitRows)
     this.failed = null;      // the shared space didn't answer (the view shows the rest)
     this.caught = 0;         // when catchUp last read the shared space
+    this.reading = 0;        // reads of pages in flight (load, more, search)
+    this.gone = new Set();   // ids deleted while one was: left out of what it places (fresh)
     const d = typeof document !== 'undefined' ? document : null;
     if (d && twoHomes()) { // a person's partition: catch up with the shared space when the page is looked at again
       const again = () => { if (!d.hidden) this.catchUp().catch(() => {}); };
@@ -47,6 +49,16 @@ export class ConvList {
   }
 
   changed() { this.on.change?.(); }
+
+  // A read's pages may predate a delete that reached the stream while they
+  // came (a moved conversation: global's page read before its delete, the
+  // own page after its show), so what a read places leaves out the ids
+  // deleted meanwhile — a delete is final; they are forgotten once no read
+  // is in flight. Other events aren't replayed: an older event's row over a
+  // newer page would set the row back.
+  begin() { this.reading++; }
+  end() { if (--this.reading === 0) this.gone.clear(); }
+  fresh(rows) { return this.gone.size ? rows.filter((r) => !this.gone.has(r.id)) : rows; }
 
   // page reads one page of a view from a home. With two homes the shared
   // space may fail alone: its rows are missing and failed says why.
@@ -91,6 +103,7 @@ export class ConvList {
   async load() {
     const my = ++this.seq;
     this.loading = true;
+    this.begin();
     try {
       const homes = listHomes(this.scope);
       this.failed = null;
@@ -100,10 +113,11 @@ export class ConvList {
       this.lasts = {};
       this.items = [];
       this.held = [];
-      this.pinned = ps.flatMap((p) => p.pinned || []).map((r) => this.fix(r));
+      this.pinned = this.fresh(ps.flatMap((p) => p.pinned || [])).map((r) => this.fix(r));
       if (homes.length > 1) this.pinned.sort((a, b) => (b.pinnedAt || 0) - (a.pinnedAt || 0));
-      this.place(this.took(homes, ps));
+      this.place(this.fresh(this.took(homes, ps)));
     } finally {
+      this.end();
       if (my === this.seq) this.loading = false;
       this.changed();
     }
@@ -113,12 +127,14 @@ export class ConvList {
     if (!this.next || this.loading) return;
     const my = this.seq;
     this.loading = true;
+    this.begin();
     try {
       const homes = Object.keys(this.cursors).filter((h) => this.cursors[h]);
       const ps = await Promise.all(homes.map((h) => this.page(h, homes, this.params({ cursor: this.cursors[h] }))));
       if (my !== this.seq) return;
-      this.place(this.took(homes, ps));
+      this.place(this.fresh(this.took(homes, ps)));
     } finally {
+      this.end();
       this.loading = false;
       this.changed();
     }
@@ -129,8 +145,13 @@ export class ConvList {
     const my = ++this.seq;
     if (!this.q) { this.results = null; this.changed(); return; }
     const homes = listHomes('mine');
-    const ps = await Promise.all(homes.map((h) => this.page(h, homes, `q=${encodeURIComponent(this.q)}`)));
-    if (my === this.seq && this.q) { this.results = ps.flatMap((p) => p.items || []).map((r) => this.fix(r)); this.changed(); }
+    this.begin();
+    try {
+      const ps = await Promise.all(homes.map((h) => this.page(h, homes, `q=${encodeURIComponent(this.q)}`)));
+      if (my === this.seq && this.q) { this.results = this.fresh(ps.flatMap((p) => p.items || [])).map((r) => this.fix(r)); this.changed(); }
+    } finally {
+      this.end();
+    }
   }
 
   // wantsGlobal: should the shared space's stream keep this list current —
@@ -207,7 +228,12 @@ export class ConvList {
       return;
     }
     if (ev.type !== 'run' || ev.run !== ev.root) return;
-    if (d.deleted) { this.remove(ev.run); this.changed(); return; }
+    if (d.deleted) {
+      if (this.reading) this.gone.add(ev.run); // a read in flight may still bring it (fresh)
+      this.remove(ev.run);
+      this.changed();
+      return;
+    }
     const r = this.find(ev.run);
     if (r) {
       Object.assign(r, d);
