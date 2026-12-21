@@ -99,6 +99,9 @@ final class TunnelManager {
 
     /// Each tunnelled workspace's state (the Connection row and screen).
     private(set) var statuses: [String: TunnelStatus] = [:]
+    /// What each one's bring-up does now, its attempt and its next try
+    /// (D395): the mark's second line and Connection.
+    private(set) var activities: [String: TransportActivity] = [:]
 
     @ObservationIgnored private var sessions: [String: TunnelSession] = [:]
     @ObservationIgnored private(set) var isActive = true
@@ -179,6 +182,19 @@ final class TunnelManager {
         if statuses[id] != s { statuses[id] = s }
     }
 
+    /// What workspace `id`'s transport reports (nil: it reports nothing —
+    /// no tunnel).
+    func activity(of id: String) -> TransportActivity? {
+        sessions[id] == nil ? nil : activities[id] ?? TransportActivity()
+    }
+
+    /// A session's progress (TunnelSession).
+    func activity(_ id: String, _ change: (inout TransportActivity) -> Void) {
+        var a = activities[id] ?? TransportActivity()
+        change(&a)
+        if activities[id] != a { activities[id] = a }
+    }
+
     // MARK: Lifecycle
 
     /// Whether a tunnel may come up while the app is in the background: only
@@ -231,6 +247,7 @@ final class TunnelManager {
         for (id, s) in sessions where s.isIroh && KeychainTunnelVault.read(id) == nil && AppModel.shared.workspace(id) == nil {
             sessions[id] = nil
             statuses[id] = nil
+            activities[id] = nil
             if let c = s.end(reason: "the pairing was left") { closing.append(c) }
         }
         close(closing)
@@ -278,25 +295,24 @@ final class TunnelManager {
     func forget(_ id: String) async {
         if let s = sessions.removeValue(forKey: id), let c = s.end(reason: "the workspace was removed") { await c.close() }
         statuses[id] = nil
+        activities[id] = nil
     }
 
     /// New secrets from the workspace (a refresh): the next connect uses them.
     func secretsChanged(_ id: String, _ s: TunnelSecrets) { sessions[id]?.update(s) }
 
-    /// What "Copy diagnostics" hands over for workspace `id`: the app, the
-    /// tunnel's state now, then the log.
-    func diagnostics(for w: WorkspaceModel) -> String {
-        var header = [
-            "xbin \(AppInfo.version) (\(AppInfo.build)) — \(AppInfo.platform) — tunnel diagnostics \(TunnelLog.timestamp(Date()))",
-            "workspace \(TunnelLog.shortWorkspace(w.id)) at \(w.origin.origin)",
-            "status: \(status(of: w.id).summary(server: w.origin))",
-            "forwarder: \(w.transportOrigin.authority)\(isActive ? "" : " (the app is in the background)")",
-        ]
+    /// The tunnel's part of "Copy diagnostics" (ConnectionReport): its
+    /// forwarder, both ends, the session's state, its progress — nothing for
+    /// a workspace without one.
+    func diagnosticLines(for w: WorkspaceModel) -> [String] {
+        guard let s = sessions[w.id] else { return [] }
+        var lines = ["forwarder: \(w.transportOrigin.authority)\(isActive ? "" : " (the app is in the background)")"]
         if let ids = endpointIDs(of: w.id) {
-            header.append("endpoints: device \(TunnelLog.shortID(ids.device)), workspace \(TunnelLog.shortID(ids.server))")
+            lines.append("endpoints: device \(TunnelLog.shortID(ids.device)), workspace \(TunnelLog.shortID(ids.server))")
         }
-        if let s = sessions[w.id] { header.append(s.stateLine) }
-        return TunnelLog.shared.report(header: header, workspace: w.id)
+        lines.append(s.stateLine)
+        if let a = activity(of: w.id) { lines.append("tunnel now: \(a.line(now: Date()))") }
+        return lines
     }
 
     // MARK: From the sessions

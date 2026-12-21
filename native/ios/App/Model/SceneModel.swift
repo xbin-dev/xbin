@@ -14,6 +14,8 @@ final class SceneModel: Identifiable {
     var addRequest: AddRequest?
     var showInbox = false
     var showSettings = false
+    /// Connection for the workspace shown (its mark opens it, D395).
+    var showConnection = false
     /// The page Settings opens on (a launcher's "Hidden by you" line opens
     /// Settings → Coding agents, D340); Settings takes it and clears it.
     var settingsPage: SettingsPage?
@@ -89,7 +91,7 @@ final class SceneModel: Identifiable {
         selectedID = id
         showSwitcher = false
         app.selectedInScene(id)
-        if w.needsFirstRefresh { Task { await w.refresh() } }
+        if w.needsFirstRefresh { Task { await w.refresh(.launch) } }
     }
 
     /// ⌘1…⌘9.

@@ -53,14 +53,19 @@ final class WorkspaceModel: Identifiable {
     /// The catalog came (from the snapshot or the network): a tile it
     /// doesn't list is unknown, not yet to come (``surfaceWhenKnown(for:)``).
     var catalogLoaded = false
-    /// The last refresh couldn't reach the workspace: Home and the screens
-    /// say "Offline" and keep showing what they have (D348).
-    var offline = false
+    /// The refresh as it goes, and the last one's steps (D395; observed by
+    /// the mark and Connection): RefreshMachine's status, copied here.
+    var refreshStatus = RefreshStatus()
+    /// The events socket as Connection shows it (D395).
+    var live: EventStreamState = .off
+    /// The refreshes, one at a time, in steps (WorkspaceRefresh.swift).
+    @ObservationIgnored private(set) lazy var refresher: RefreshMachine = makeRefresher()
+    @ObservationIgnored var signInWatch: Task<Void, Never>?
     /// When the snapshot Home was painted from was taken (nil: none).
     var paintedAt: Date?
     /// A refresh has started since launch: what a snapshot painted is read
     /// again once at least (``needsFirstRefresh``).
-    @ObservationIgnored private(set) var refreshedOnce = false
+    @ObservationIgnored var refreshedOnce = false
     /// Nothing read from the network yet this launch (whoami may come from
     /// the device's snapshot, D348).
     var needsFirstRefresh: Bool { whoami == nil || !refreshedOnce }
@@ -88,7 +93,10 @@ final class WorkspaceModel: Identifiable {
     /// this app (Settings → Coding agents, D340): an open launcher reads
     /// what it offers again when it moves.
     var codingAgentsChanged = 0
-    var loading = false
+    /// A refresh runs now.
+    var loading: Bool { refreshStatus.running }
+    /// The last refresh's failure, with the transport's reason under it
+    /// (D395) — kept while offline.
     var lastError: String?
     /// Signing in failed in a way the user must act on (re-enroll, SSO, …).
     var signInProblem: SignInError?
@@ -164,6 +172,7 @@ final class WorkspaceModel: Identifiable {
         }
         // Home paints at once from what the device kept (D348); refresh() reads it again underneath.
         restoreSnapshot()
+        watchSignIns()
     }
 
     /// The transport a record gets when none is given: its tunnel when it
@@ -237,71 +246,7 @@ final class WorkspaceModel: Identifiable {
 
     // MARK: Loading
 
-    /// Signs in if needed, then loads whoami, the catalog, screens, the
-    /// user's layout and the branding. Errors land in `lastError` /
-    /// `signInProblem`; what loaded stays.
-    func refresh() async {
-        refreshedOnce = true
-        loading = true
-        defer { loading = false }
-        do {
-            let whoJSON = try await auth.json(APIRequest("GET", "/api/xbin/whoami"))
-            let who = Whoami(json: whoJSON)
-            whoami = who
-            raw.whoami = whoJSON
-            offline = false
-            signInProblem = nil
-            lastError = nil
-            if !who.userID.isEmpty, who.userID != record.user.id || (who.name != record.user.name && !who.name.isEmpty) {
-                var r = await auth.record
-                r.user = WorkspaceUser(id: who.userID, name: who.name.isEmpty ? r.user.name : who.name)
-                update(record: r)
-            }
-            async let comps = auth.json(APIRequest("GET", "/api/xbin/components"))
-            async let scr = auth.json(APIRequest("GET", "/api/xbin/screens"))
-            async let mob = auth.send(APIRequest("GET", MobileScreens.path))
-            async let report = auth.json(APIRequest("GET", TileStatuses.path))
-            async let theme = auth.send(APIRequest("GET", AppearancePref.path))
-            let compsJSON = try await comps
-            let fresh = Catalog(json: compsJSON)
-            forgetTilesGone(from: catalog, to: fresh)
-            catalog = fresh
-            raw.components = compsJSON
-            catalogLoaded = true
-            let scrJSON = try? await scr
-            shared = SharedScreens(json: scrJSON)
-            raw.screens = scrJSON
-            let layoutJSON = await loadLayout()
-            layout = PersonalLayout(json: layoutJSON)
-            raw.layout = layoutJSON
-            if let r = try? await mob {
-                let legacy = r.status == 200 ? try? r.json() : nil
-                mobile = MobileScreens(json: legacy)
-                raw.legacy = legacy
-            }
-            if let r = try? await report {
-                statuses = TileStatuses(json: r)
-                raw.report = r
-            }
-            if let r = try? await theme, r.status == 200 || r.status == 404 {
-                appearance = AppearancePref(json: r.status == 200 ? try? r.json() : nil)
-            }
-            rebuildHome()
-            saveSnapshot()
-            await refreshBranding()
-            await refreshSessions()
-            await probePartitionsPage()
-            await agent.refresh()
-            await upgradeToTunnelIfDue()
-            lastActivity = Date()
-        } catch let e as SignInError {
-            signInProblem = e
-            lastError = e.description
-        } catch {
-            lastError = describe(error)
-            offline = NetworkFailure.isNetwork(error)
-        }
-    }
+    // (refresh(): WorkspaceRefresh.swift — named steps, one at a time, D395)
 
     /// Re-reads the `layout` or `mobile-screens` pref and rebuilds Home.
     func reloadScreens(key: String) async {
@@ -400,15 +345,20 @@ final class WorkspaceModel: Identifiable {
     func setPendingPrompt(_ text: String, session: String) { pendingPrompts[session] = text }
     func takePendingPrompt(_ session: String) -> String? { pendingPrompts.removeValue(forKey: session) }
 
-    func refreshBranding() async {
-        guard let j = try? await auth.json(APIRequest("GET", "/api/xbin/branding")) else { return }
+    func refreshBranding() async { try? await readBranding() }
+
+    /// The branding as the workspace has it now (a refresh's step throws).
+    func readBranding() async throws {
+        let j = try await auth.json(APIRequest("GET", "/api/xbin/branding"))
         var r = record
         r.branding = BrandingCache(response: j, fetchedAt: Date())
         if r.branding != record.branding { update(record: r) }
     }
 
-    func refreshSessions() async {
-        guard let r = try? await auth.call(APIRequest("GET", TermDirectory.listPath())) else { return }
+    func refreshSessions() async { try? await readSessions() }
+
+    func readSessions() async throws {
+        let r = try await auth.call(APIRequest("GET", TermDirectory.listPath()))
         sessions = TermDirectory.decode(r.body)
     }
 
@@ -454,6 +404,7 @@ final class WorkspaceModel: Identifiable {
         e.userID = { [weak self] in self?.whoami?.userID ?? self?.record.user.id ?? "" }
         e.onTerm = { [weak self] t in self?.apply(t) }
         e.onReachable = { [weak self] in self?.reachableAgain("its events socket is back after a failure") }
+        e.onState = { [weak self] s in self?.liveChanged(s) }
         let tokens = frameTokens
         e.onCodeChange = { tile in await tokens.invalidate(tile) }
         e.onEvent = { [weak self] ev in
@@ -733,7 +684,8 @@ final class WorkspaceModel: Identifiable {
     func describe(_ error: any Error) -> String {
         if let e = error as? APIError { return e.description }
         if let e = error as? SignInError { return e.description }
-        if let e = error as? URLError { return e.localizedDescription }
+        // a URL error with the transport's reason under it (a tunnel's, D213): both, the reason kept (D395)
+        if error is URLError || NetworkFailure.isNetwork(error) { return RefreshWords.sentence(RefreshFailure(error)) }
         return String(describing: error)
     }
 
@@ -747,6 +699,8 @@ final class WorkspaceModel: Identifiable {
     func tunnelCameUp() {
         events.nudge()
         reachableAgain("its tunnel came up")
+        // a refresh that failed runs again now (D395), not at the end of its backoff
+        refresher.transportCameBack()
         Task { await refreshTunnel() }
     }
 

@@ -50,6 +50,9 @@ struct RootView: View {
         }
         .sheet(isPresented: $scene.showInbox, onDismiss: { scene.inboxDismissed() }) { InboxView().environment(scene) }
         .sheet(isPresented: $scene.showSettings) { SettingsView().environment(scene) }
+        .sheet(isPresented: $scene.showConnection) {
+            if let w = scene.selected { ConnectionSheet(workspace: w).environment(scene) }
+        }
         // Links and Handoff go to a window already open (the one in front)
         // rather than making a new one; a dragged tile still makes its own.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
@@ -247,7 +250,7 @@ struct WorkspaceView: View {
                 SignInProblemBar(workspace: workspace, problem: p)
             }
         }
-        .task { if workspace.needsFirstRefresh { await workspace.refresh() } }
+        .task { if workspace.needsFirstRefresh { await workspace.refresh(.launch) } }
         .onChange(of: nav.surface) { _, s in
             if let s { app.visited(workspace, s, title: s.title) }
         }

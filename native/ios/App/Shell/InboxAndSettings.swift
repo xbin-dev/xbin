@@ -697,7 +697,7 @@ struct SettingsView: View {
                         NavigationLink {
                             ConnectionView(workspace: w)
                         } label: {
-                            LabeledContent("Connection") { Text(verbatim: w.tunnelStatus.summary(server: w.origin)) }
+                            LabeledContent("Connection") { Text(verbatim: w.connectionSummary) }
                         }
                         .accessibilityIdentifier("settings-connection")
                         LabeledContent("Sign-in") { Text(w.canResign ? "This device (Face ID)" : "Token (not renewed)") }

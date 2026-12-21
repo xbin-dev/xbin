@@ -297,7 +297,7 @@ extension E2EServer {
 
 extension E2E {
     /// The screen in front is no longer re-reading what it painted from the
-    /// device (its Refreshing mark gone): the workspace's catalog is current.
+    /// device (its working mark gone, D395): the workspace's catalog is current.
     func waitForScreenRefreshed() {
         let mark = app.descendants(matching: .any).matching(identifier: "refreshing-mark").firstMatch
         _ = until(30) { !mark.exists }

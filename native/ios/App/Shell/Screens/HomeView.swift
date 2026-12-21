@@ -68,10 +68,13 @@ struct HomeView: View {
                         Text("Screens here are this app's own: build them from your tiles, or copy one of your web screens. The web keeps its screens.")
                     }
                 }
-                if workspace.loading, !workspace.homeLoaded {
-                    HStack { Spacer(); ProgressView(); Spacer() }
+                if !workspace.homeLoaded {
+                    // nothing on the device yet: Home's own layout in grey, and what the app is doing (D395)
+                    HomeLoadingRows(workspace: workspace)
                 }
-                if let e = workspace.lastError, workspace.signInProblem == nil, !workspace.offline {
+                // the last failure with its reason, kept while offline (D395); before Home has anything, the
+                // loading layout's line says it
+                if let e = workspace.lastError, workspace.signInProblem == nil, workspace.homeLoaded {
                     Section { Label { Text(verbatim: e) } icon: { Image(systemName: XbinGlyphs.symbol("error")) }.foregroundStyle(XbinColor.danger) }
                 }
                 Section {
@@ -88,7 +91,7 @@ struct HomeView: View {
         }
         .compactList()
         .searchable(text: $query, prompt: "Search tiles")
-        .refreshable { await workspace.refresh() }
+        .refreshable { await workspace.refresh(.asked) }
         .navigationTitle(Text(verbatim: workspace.title))
         .toolbar {
             ToolbarItem(placement: .principal) { WorkspaceHeader(workspace: workspace) }
@@ -245,8 +248,8 @@ private struct WorkspaceHeader: View {
             Text(verbatim: workspace.title).font(.headline).lineLimit(1).truncationMode(.middle)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("workspace-header")
-            // Home painted from the device reads again underneath (D348): one quiet mark
-            if let m = workspace.refreshMark { RefreshMark(state: m) }
+            // Home painted from the device reads again underneath (D348): one quiet mark, saying what it does (D395)
+            if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace) }
         }
     }
 }

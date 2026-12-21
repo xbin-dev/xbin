@@ -48,6 +48,8 @@ final class TunnelSession {
     private var startingEpoch = 0
     private var watcher: Task<Void, Never>?
     private var retry: Task<Void, Never>?
+    /// When ``retry`` is due (what the mark and Connection say, D395).
+    private var retryDue: Date?
     private var policy = TunnelReconnectPolicy()
     private var active: Bool
     /// Bumped by every teardown: work begun before it lets go of what it made.
@@ -91,6 +93,24 @@ final class TunnelSession {
     }
 
     private func log(_ s: String) { tunnelLog(s, workspace: workspace) }
+
+    /// What the bring-up does now, as far as the app can tell (D395:
+    /// TransportPhase): the views read it through the manager.
+    private func progress(_ p: TransportPhase) {
+        let n = policy.attempt
+        manager?.activity(workspace) { $0.begin(p, attempt: n, at: Date()) }
+    }
+
+    /// …and, Debug builds, held there by `-XbinHoldTunnel <phase>` (the UI
+    /// tests' seam: WorkspaceRefresh.swift's RefreshDebug).
+    private func enter(_ p: TransportPhase) async {
+        progress(p)
+        #if DEBUG
+        await RefreshDebug.shared.holdTunnel(p)
+        #endif
+    }
+
+    private func progressUp() { manager?.activity(workspace) { $0.cameUp(at: Date()) } }
 
     /// Up, or brought up (one attempt at a time; every caller waits on it).
     /// In the background it waits for the front (unless a notification's
@@ -167,16 +187,29 @@ final class TunnelSession {
     private func bringUp(epoch e: Int) async throws {
         guard e == epoch else { throw CancellationError() }
         let started = Date()
-        if forwarder?.isListening != true { try await listen(epoch: e) }
+        if forwarder?.isListening != true {
+            await enter(.forwarder)
+            do {
+                try await listen(epoch: e)
+            } catch {
+                if e == epoch, !(error is CancellationError) {
+                    let why = Self.describe(error)
+                    manager?.activity(workspace) { $0.failed("the local forwarder couldn't start: \(why)", retryIn: nil, at: Date()) }
+                }
+                throw error
+            }
+        }
         guard e == epoch else { throw CancellationError() }
         guard case .iroh(let secrets) = mode else {
             manager?.setStatus(workspace, .connected(path: .direct, rtt: nil))
+            progressUp()
             manager?.cameUp(workspace)
             return
         }
         if live?.verified == true { return }
         if live == nil {
             manager?.setStatus(workspace, .connecting)
+            await enter(.reaching)
             do {
                 try await connect(secrets, epoch: e)
             } catch {
@@ -187,10 +220,12 @@ final class TunnelSession {
         }
         guard e == epoch, let l = live else { throw CancellationError() }
         do {
+            await enter(.checking)
             let status = try await probe(l, secrets)
             guard e == epoch, live?.id == l.id else { throw CancellationError() }
             live?.verified = true
             policy.succeeded()
+            progressUp()
             log("tunnel up: connection #\(l.id) answered the probe (HTTP \(status)), \(Self.ms(since: started)) ms after the bring-up began")
             if await refreshPath() == false, e == epoch {
                 manager?.setStatus(workspace, .connected(path: .relay(host: nil), rtt: nil))
@@ -207,8 +242,20 @@ final class TunnelSession {
 
     private func failed(_ line: String, _ error: any Error) {
         log(line)
-        manager?.setStatus(workspace, .failed(Self.describe(error)))
+        let why = Self.describe(error)
+        manager?.setStatus(workspace, .failed(why))
+        attemptFailed(why)
+    }
+
+    /// The attempt failed (`why`, the transport's words): the next try is
+    /// scheduled, and the views hear both (D395).
+    private func attemptFailed(_ why: String) {
         scheduleRetry()
+        let due = retryDue
+        manager?.activity(workspace) { a in
+            a.failed(why, retryIn: nil, at: Date())
+            a.retryAt = due
+        }
     }
 
     /// The forwarder on the kept port, or — taken — on a new one, which the
@@ -266,7 +313,7 @@ final class TunnelSession {
             log("connecting\(t.isNext ? " with the rotation's next relay token" : "")")
             do {
                 let box = DialBox()
-                let c = try await withDeadline(30, "reaching the workspace's tunnel", onTimeout: { await box.abandon() }) {
+                let c = try await withDeadline(30, TransportPhase.reaching.words, onTimeout: { await box.abandon() }) {
                     let c = try await dialer.connect(irohSecret: s.irohSecret, ticket: s.ticket, relayToken: t.token, alpn: TunnelALPN.tunnel)
                     guard await box.keep(c) else { throw CancellationError() }
                     return c
@@ -306,8 +353,11 @@ final class TunnelSession {
     private func probe(_ l: Live, _ s: TunnelSecrets) async throws -> Int {
         let c = l.connection
         let host = address.origin.authority
-        let stream = try await c.openStream()   // local: a new connection has room for streams
-        return try await withDeadline(TunnelProbe.deadline, "the tunnel's probe", onTimeout: { await stream.cancel() }) {
+        // local: a new connection has room for streams (bounded anyway: TunnelStreams)
+        let stream = try await TunnelStreams.open(c, deadline: TunnelProbe.deadline)
+        return try await withDeadline(TunnelProbe.deadline, "the tunnel's probe",
+                                      words: "the workspace didn't answer through the tunnel in \(Deadline.secondsText(TunnelProbe.deadline))",
+                                      onTimeout: { await stream.cancel() }) {
             try await NoiseTunnel.probe(stream, secrets: s, serverEndpoint: c.remoteId, deviceEndpoint: c.localId, host: host)
         }
     }
@@ -324,7 +374,7 @@ final class TunnelSession {
             let reason = why.isEmpty ? "the connection closed" : why
             guard self.markDead(id, "it closed: \(reason)") else { return }
             self.manager?.setStatus(self.workspace, .failed(reason))
-            self.scheduleRetry()
+            self.attemptFailed(reason)
         }
     }
 
@@ -345,12 +395,23 @@ final class TunnelSession {
     private func scheduleRetry() {
         guard active, retry == nil, let delay = policy.failed() else { return }
         log("trying again in \(Self.seconds(delay))")
+        retryDue = Date().addingTimeInterval(delay)
         retry = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1e9))
             guard let self, !Task.isCancelled else { return }
             self.retry = nil
+            self.retryDue = nil
+            self.manager?.activity(self.workspace) { $0.retryStarted() }
             try? await self.ready()
         }
+    }
+
+    /// The due retry is let go of (a new attempt, the background).
+    private func cancelRetry() {
+        retry?.cancel()
+        retry = nil
+        retryDue = nil
+        manager?.activity(workspace) { $0.retryStarted() }
     }
 
     /// Lets go of the connection (the forwarder stays).
@@ -372,29 +433,29 @@ final class TunnelSession {
             throw Problem(description: "no tunnel in this build (\(host):\(port))")
             #endif
         }
-        var last: any Error = Problem(description: "the tunnel isn't connected")
-        for attempt in 1...2 {
-            try await ready()
-            guard let l = live, l.verified, case .iroh(let s) = mode else { continue }
-            do {
-                return try await open(l, s)
-            } catch {
-                last = error
-                if markDead(l.id, "a stream through it failed (\(Self.describe(error)))") {
-                    manager?.setStatus(workspace, .connecting)
-                } else if attempt == 1 {
-                    log("a stream failed on connection #\(l.id), already replaced: \(Self.describe(error))")
-                }
+        return try await TunnelStreams.failover(connection: { () -> (id: Int, connection: any TunnelConnection)? in
+            try await self.ready()
+            guard let l = self.live, l.verified, case .iroh = self.mode else { return nil }
+            return (l.id, l.connection)
+        }, open: { c in
+            guard case .iroh(let s) = self.mode else { throw Problem(description: "the tunnel isn't connected") }
+            return try await self.open(c, s)
+        }, dead: { id, error, attempt in
+            if self.markDead(id, "a stream through it failed (\(Self.describe(error)))") {
+                self.manager?.setStatus(self.workspace, .connecting)
+            } else if attempt == 1 {
+                self.log("a stream failed on connection #\(id), already replaced: \(Self.describe(error))")
             }
-        }
-        throw last
+        })
     }
 
-    private func open(_ l: Live, _ s: TunnelSecrets) async throws -> any ForwardUpstream {
-        let c = l.connection
-        // Opening a stream is local while the peer allows more (it waits at
-        // the 128 a connection may have, §3); the handshake is the round trip.
-        let stream = try await c.openStream()
+    private func open(_ c: any TunnelConnection, _ s: TunnelSecrets) async throws -> any ForwardUpstream {
+        // Opening a stream is local while the peer allows more — it waits at
+        // the 128 a connection may have (§3), and for good on a connection
+        // that died without saying so: 10 s, then the request goes on a new
+        // connection (D395) rather than into URLSession's 60 s idle
+        // timeout. The handshake is the round trip.
+        let stream = try await TunnelStreams.open(c)
         let channel = try await withDeadline(10, "the tunnel's handshake", onTimeout: { await stream.cancel() }) {
             try await NoiseTunnel.openTunnel(stream, secrets: s, serverEndpoint: c.remoteId, deviceEndpoint: c.localId)
         }
@@ -450,8 +511,8 @@ final class TunnelSession {
 
     private func teardown() -> (any TunnelConnection)? {
         epoch += 1
-        retry?.cancel()
-        retry = nil
+        cancelRetry()
+        manager?.activity(workspace) { $0.stopped() }
         starting = nil
         watcher?.cancel()
         watcher = nil
@@ -466,8 +527,7 @@ final class TunnelSession {
     /// no network) starts over now rather than at its deadline.
     func networkChanged() {
         guard active, !isUp else { return }
-        retry?.cancel()
-        retry = nil
+        cancelRetry()
         policy.succeeded()
         if starting != nil {
             log("network changed while coming up: starting over")
@@ -478,8 +538,7 @@ final class TunnelSession {
 
     func reconnectNow(reason: String) {
         log("reconnecting: \(reason)")
-        retry?.cancel()
-        retry = nil
+        cancelRetry()
         policy.succeeded()
         if let l = live { markDead(l.id, reason) }
         if starting != nil { restart() }

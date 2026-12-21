@@ -39,7 +39,7 @@ struct ScreenView: View {
         HStack(spacing: 6) {
             if icon, let i = screen?.icon { Text(verbatim: i).accessibilityHidden(true) }
             Text(verbatim: screen?.name ?? "Screen").font(.headline).lineLimit(1).minimumScaleFactor(scale)
-            if let m = workspace.refreshMark { RefreshMark(state: m) }
+            if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace, compact: true) }
         }
     }
 
@@ -160,7 +160,8 @@ struct ScreenView: View {
                 }
             }
         } else if !workspace.homeLoaded {
-            ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+            // nothing on the device yet: a screen's layout in grey, and what the app is doing (D395)
+            ScreenLoadingLayout(workspace: workspace)
         } else {
             ContentUnavailableView("This screen is gone", systemImage: "square.dashed",
                                    description: Text("It was removed, or you no longer see it."))
