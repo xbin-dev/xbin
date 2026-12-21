@@ -46,8 +46,19 @@ const RECORDER = () => {
     }
   };
   new MutationObserver(() => look('mutation')).observe(document, { subtree: true, childList: true, attributes: true });
+  // (real frames where __shell is read: only the slow block installs Playwright's clock, and it never reads __shell)
   const tick = () => { look('frame'); if (!document.querySelector('#ws-page') && rec.seen.length < 20) requestAnimationFrame(tick); };
   requestAnimationFrame(tick);
+};
+
+// TAKEOVER: window.__takeOverWaits once ws/page.js's takeover asks the loading box whether it is settled (an IME
+// composition ended), the moment it would swap but for one: boot.js's handle, wrapped as it is published
+const TAKEOVER = () => {
+  let v = null;
+  Object.defineProperty(window, 'wsLoading', { configurable: true, get: () => v, set: (l) => {
+    if (l && !l.__watched) { const s = l.settled; l.settled = () => { window.__takeOverWaits = true; return s.call(l); }; l.__watched = true; }
+    v = l;
+  } });
 };
 
 // CONTROL(plan): GET /ws/state's tries, one step each — 'hold' (until window.__release()), 'throw' (no connection), a status
@@ -157,7 +168,7 @@ for (const [width, height] of [[840, 1000], [432, 800]]) {
 
 // ---- an IME composition is never cut short -----------------------------------------------------------------
 {
-  const { ctx, page, errors } = await open({ state: ['hold'] }, { width: 840, height: 1000 });
+  const { ctx, page, errors } = await open({ state: ['hold'] }, { width: 840, height: 1000, before: (c) => c.addInitScript(TAKEOVER) });
   const l0 = await until(async () => (await page.evaluate(() => window.__tries)) > 0 && loadingNow(page));
   ok('(IME) the loading state to type into', !!l0);
   if (l0) await page.click('#ws-loading textarea');
@@ -167,11 +178,12 @@ for (const [width, height] of [[840, 1000], [432, 800]]) {
   await cdp.send('Input.imeSetComposition', { text: 'かn', selectionStart: 2, selectionEnd: 2 });
   ok('(an IME composition runs in the loading box)', (await page.evaluate(() => window.__ime.join())) === 'compositionstart');
   await page.evaluate(() => window.__release());
-  // the boot is through (its last read, the empty state, answered) and two frames passed: still the loading state
-  await until(() => page.evaluate(() => window.__calls.some((c) => /\/ws\/empty/.test(c.url))));
+  // the page is ready: its boot is through and its takeover asked the box (TAKEOVER), the point it would swap at but for
+  // the composition; then two rendered frames (this context has no fake clock): still the loading state
+  const waits = await until(() => page.evaluate(() => window.__takeOverWaits === true));
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const mid = await pageNow(page);
-  ok('the page is ready but the composition runs: the loading state stays, nothing swapped under it', mid.loading && mid.held === true, JSON.stringify(mid));
+  ok('the page is ready but the composition runs: the loading state stays, nothing swapped under it', !!waits && mid.loading && mid.held === true, JSON.stringify({ waits, ...mid }));
   await cdp.send('Input.insertText', { text: 'かな' });
   const after = await swapped(page);
   ok('…it ended: one swap, the committed text whole in the composer, the caret after it', !!after && after.value === 'crm かな' && after.start === 'crm かな'.length && after.focus

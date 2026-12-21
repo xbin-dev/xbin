@@ -130,6 +130,8 @@ async function agentGroup(browser) {
   const armedAllow = (page, label) => page.locator(`${ALLOW}[aria-disabled="false"]`, { hasText: new RegExp(`^\\s*${label}\\s*$`) });
   // the clock: paused (jumping a little ahead first — pauseAt can't go back to a moment the page already read), stepped, let go
   const pause = async (page) => { const t = await page.evaluate(() => Date.now()); await page.clock.pauseAt(t + 2000); };
+  // (a step's "frame" is the clock's: the approval draws with Lit and arms by performance.now and timers, all on this
+  // clock, so runFor runs them and no rendered frame is needed)
   const step = (page, ms) => page.clock.runFor(ms);
 
   // ---- A: a session on the scripted agent, on Playwright's clock ----
