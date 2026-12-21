@@ -4,7 +4,8 @@
 // charts, the range switch, the requests unit preselected and a pick sent
 // for the pref, a person's answer with no action in the DOM, an admin's End
 // asked in place and posted exactly, a refused kill's words in its row, the
-// 403 line, one failed part beside the others, 390 and 1600 px, both themes.
+// 403 line, one failed part beside the others, 390 and 1600 px, both themes, 350 px
+// once the charts have re-fit, however late the frame they do it in.
 // web/ is served at /vendor/ as xbind serves it.
 //
 //   node --test hack/tile-runtime-page.test.mjs
@@ -80,6 +81,10 @@ window.mount = (opts = {}) => {
   document.getElementById('box').append(el);
   window.rt = el;
 };
+// a chart re-fits to a new width in the frame after it, through its ResizeObserver; S.refit (a promise) holds those
+// deliveries back until it settles: a busy machine's late frame, forced
+const RO = window.ResizeObserver;
+window.ResizeObserver = class extends RO { constructor(cb) { super((es, o) => (window.S?.refit ? window.S.refit.then(() => cb(es, o)) : cb(es, o))); } };
 await import('/vendor/bx-tile-runtime.js');
 window.ready = true;
 </script>
@@ -137,6 +142,16 @@ async function mount(page, opts = {}, want = ['hist', 'procs', 'peers']) {
     return want.every((p) => t.parts[p].loaded || t.parts[p].failed);
   }, want);
   await page.waitForFunction(() => [...(window.rt.shadowRoot.querySelectorAll('bx-chart') || [])].every((c) => c.shadowRoot.querySelector('.s path')?.getAttribute('d') !== null));
+}
+// the tab in the window's phone sheet: the box narrowed to 350 px beside the tool strip, measured once every chart has
+// re-fit, drawn at its plot's new width. A chart does that in the next frame, through its ResizeObserver, before that
+// frame paints, so the old width is never on screen. Two requestAnimationFrame callbacks don't wait for that frame here:
+// Playwright's clock (open's setFixedTime) makes them timers, and on a busy machine both ran before it came.
+// → [the tab's width, its sideways scroll, the process table's own box's]
+async function at350(page) {
+  await page.evaluate(() => { document.getElementById('box').style.paddingLeft = '40px'; });
+  await page.waitForFunction(() => [...window.rt.shadowRoot.querySelectorAll('bx-chart')].every((c) => Number(c.shadowRoot.querySelector('.plot > svg').getAttribute('width')) === c.shadowRoot.querySelector('.plot').clientWidth));
+  return page.evaluate(() => { const t = window.rt.shadowRoot.querySelector('table.procs'); return [window.rt.clientWidth, window.rt.scrollWidth - window.rt.clientWidth, t.parentElement.scrollWidth - t.parentElement.clientWidth]; });
 }
 const R = (page, fn, arg) => page.evaluate(([src, a]) => (0, eval)(src)(window.rt.shadowRoot, a), [fn.toString(), arg]);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: false }); };
@@ -440,8 +455,7 @@ for (const scheme of ['dark', 'light']) {
         assert.equal(st.overflow, 0, 'no horizontal scroll of the page');
         assert.equal(st.hostOver, 0, 'nor of the tab: a wide process table scrolls in its own box');
         if (width < 500) { // the tab in the window's phone sheet: 350 px beside the tool strip
-          const over = await page.evaluate(async () => { document.getElementById('box').style.paddingLeft = '40px'; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); const t = window.rt.shadowRoot.querySelector('table.procs'); return [window.rt.clientWidth, window.rt.scrollWidth - window.rt.clientWidth, t.parentElement.scrollWidth - t.parentElement.clientWidth]; });
-          assert.deepEqual(over, [350, 0, 0], 'at 350 px the tab scrolls no sideways either, and the table fits: a host backend\'s seven-digit pids, its Restart and Stop');
+          assert.deepEqual(await at350(page), [350, 0, 0], 'at 350 px the tab scrolls no sideways either, and the table fits: a host backend\'s seven-digit pids, its Restart and Stop');
           await page.evaluate(() => { document.getElementById('box').style.paddingLeft = ''; });
         }
         if (scheme === 'dark') assert.equal(st.bg, 'rgb(31, 32, 40)', 'Night');
@@ -457,3 +471,21 @@ for (const scheme of ['dark', 'light']) {
     }
   });
 }
+
+// The order a busy machine gave once (a check run of 2026-12-21: [350, 28, 0]): the box narrowed, two of the page's
+// frame callbacks ran, and only then came the frame in which the charts re-fit, so it was measured with each chart
+// still drawn 366 px wide (its fit at 390 px, 12 px in): its plot's SVG and its last time label 28 px past the tab.
+// Forced here: the charts' resize deliveries held until two frame callbacks have run.
+test('at 350 px the tab is measured once its charts re-fit, however late the frame that re-fits them', { skip }, async () => {
+  const { ctx, page, problems } = await open(390, 'dark', 844);
+  try {
+    await mount(page);
+    await page.evaluate(() => { window.S.refit = new Promise((r) => { window.refitNow = r; }); });
+    const at = at350(page);
+    await page.waitForFunction(() => document.getElementById('box').style.paddingLeft === '40px');
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    await page.evaluate(() => window.refitNow());
+    assert.deepEqual(await at, [350, 0, 0], 'the tab scrolls no sideways once its charts have their new width');
+    assert.deepEqual(problems, []);
+  } finally { await ctx.close(); }
+});
