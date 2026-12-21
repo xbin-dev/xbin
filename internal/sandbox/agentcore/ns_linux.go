@@ -67,6 +67,13 @@ func RunNamespace(agentFD, lockFD, fusePID, sessionsFD int) int {
 		// among the statuses the spawner remembers
 		rootGone = spawn.Register(fusePID)
 	}
+	if sessions > 0 {
+		if err := holdRuns(spawn, holdExe, "/proc/self"); err != nil { // hold_linux.go
+			nsLogf("sessions start beside the agent, not in their own cgroup: the holding step doesn't run as a session (%v)", err)
+			unix.Close(sessions)
+			sessions = 0
+		}
+	}
 	core := New(Options{
 		Spawn:              spawn,
 		Configure:          nil, // nothing to configure: every ctl gets "ready"
@@ -74,7 +81,7 @@ func RunNamespace(agentFD, lockFD, fusePID, sessionsFD int) int {
 		Root:               "/",
 		SessionOOMScoreAdj: sessionOOMScoreAdj,
 		SessionProcs:       sessions,
-		HoldExe:            "/proc/self/exe", // bx: RunHold for HoldArg (cmd/bx)
+		HoldExe:            holdExe,
 		Logf:               nsLogf,
 	})
 	served := make(chan error, 1)
@@ -117,6 +124,10 @@ func dropGroups(setgroupsFile string) error {
 	}
 	return setgroups([]int{})
 }
+
+// holdExe is a held session's holding step: the agent's own binary (bx,
+// which runs RunHold for HoldArg).
+const holdExe = "/proc/self/exe"
 
 // sessionOOMScoreAdj is every exec's oom_score_adj (§2.4). The agent keeps
 // the score it inherited; the sessions' cgroup (sandbox.SessionLeaf) keeps

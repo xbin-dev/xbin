@@ -334,6 +334,11 @@ func testLive(t *testing.T, bin, rootfs string) {
 		le.t = t
 		le.start("sb-1")
 		r := le.runOf("sb-1")
+		// with a leaf the split is made, without one none is asked for:
+		// either way its start says nothing about it
+		if log := le.logOf("sb-1"); strings.Contains(log, "cgroup") {
+			t.Fatalf("its start's log: %s", log)
+		}
 		rows := le.sbx.List(sbx.Filter{Kind: sbx.Tile})
 		if len(rows) != 1 || rows[0].Name != "sb-1" || rows[0].PID != r.proc.Pid() {
 			t.Fatalf("the registry row: %+v", rows)

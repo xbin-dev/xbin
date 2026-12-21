@@ -3565,12 +3565,15 @@ and WP-2b can start now. Each ends green on `make check` like any WP;
     and socket memory peaked at 20–60 MiB under the heaviest work measured),
     and `sessions/cgroup.procs` the one cgroup file the agent keeps open.
     The agent starts each session held — its own binary (`bx __sbx-hold`)
-    with the session's credentials, stdio, environment and filter, blocked
-    on a socketpair — moves it, releases it, and the step execs the
-    command (agentcore `hold_linux.go`; no clone3, which the restricted
-    filter keeps refusing). The step costs ~2.5 ms a start and ~6.7 MiB of
-    `agent/`'s until its exec. The leaf keeps `memMiB` + 128 and every cap;
-    without `nsdelegate` there is no split.
+    with the session's credentials, stdio and filter and no environment,
+    blocked on a socketpair — moves it, releases it with the session's
+    environment, and the step execs the command (agentcore `hold_linux.go`;
+    no clone3, which the restricted filter keeps refusing). At its start
+    the agent runs the step once as the highest uid and gid the sandbox
+    maps; where that fails, sessions start beside it, unheld, as before.
+    The step costs ~2.5 ms a start and ~6.7 MiB of `agent/`'s until its
+    exec. The leaf keeps `memMiB` + 128 and every cap; without a leaf, or
+    without `nsdelegate`, there is no split.
   - *What WP-15b's list had that the start needed anyway:* the lock wait
     (5 s, then 409 `state` naming an earlier run; the orphan leaf's
     `populated` wait is still WP-15b's); the pin's `error` state (a missing

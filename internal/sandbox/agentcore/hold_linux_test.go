@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"golang.org/x/sys/unix"
 )
 
 // This test binary is the holding step of heldCore's sessions — before
@@ -114,5 +116,79 @@ func TestHeldStartRefused(t *testing.T) {
 	var he, pe *os.PathError
 	if !errors.As(held, &he) || !errors.As(plain, &pe) || he.Err != pe.Err || he.Err != syscall.EACCES {
 		t.Errorf("a failed exec, held: %v; plain: %v", held, plain)
+	}
+}
+
+// envSpawner records the environment each start was given.
+type envSpawner struct {
+	Spawner
+	envs [][]string
+}
+
+func (s *envSpawner) Start(argv0 string, argv []string, attr *os.ProcAttr) (*os.Process, <-chan unix.WaitStatus, error) {
+	s.envs = append(s.envs, attr.Env)
+	return s.Spawner.Start(argv0, argv, attr)
+}
+
+// TestHeldStepEnv: the holding step itself starts with no environment —
+// nothing the session chose is read by our runtime — and the command gets
+// the session's, sent over the pair.
+func TestHeldStepEnv(t *testing.T) {
+	procs, err := os.OpenFile(filepath.Join(t.TempDir(), "cgroup.procs"), os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer procs.Close()
+	sp := &envSpawner{Spawner: ProcSpawner()}
+	c := heldCore(t, procs)
+	c.o.Spawn = sp
+	out, _, err := runHeld(t, c, []string{"GODEBUG=inittrace=1", "B=2"}, "/bin/sh", "-c", `tr '\0' '\n' </proc/$$/environ`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "GODEBUG=inittrace=1\nB=2\n" {
+		t.Errorf("the command's environment: %q", out)
+	}
+	if len(sp.envs) != 1 || sp.envs[0] == nil || len(sp.envs[0]) != 0 {
+		t.Errorf("the holding step started with %q, want an empty environment", sp.envs)
+	}
+}
+
+// TestHoldRuns: the agent's check at its start — the step run once as the
+// highest ids the sandbox maps — passes for a step that runs, and fails for
+// one that can't be exec'd or ends badly (the agent then starts sessions
+// beside it, unheld).
+func TestHoldRuns(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	maps := t.TempDir() // the highest mapped ids are this test's own: no switch needed here
+	uid, gid := strconv.Itoa(os.Getuid()), strconv.Itoa(os.Getgid())
+	for f, v := range map[string]string{"uid_map": uid + " " + uid + " 1\n", "gid_map": gid + " " + gid + " 1\n", "setgroups": "deny\n"} {
+		if err := os.WriteFile(filepath.Join(maps, f), []byte(v), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := holdRuns(ProcSpawner(), exe, maps); err != nil {
+		t.Errorf("a step that runs: %v", err)
+	}
+	notExec := filepath.Join(t.TempDir(), "bx")
+	if err := os.WriteFile(notExec, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := holdRuns(ProcSpawner(), notExec, maps); err == nil {
+		t.Error("a step that can't be exec'd passed")
+	}
+	if err := holdRuns(ProcSpawner(), "/bin/false", maps); err == nil || !strings.Contains(err.Error(), "code 1") {
+		t.Errorf("a step that fails: %v", err)
+	}
+	if got := highestMapped(filepath.Join(maps, "uid_map")); strconv.Itoa(int(got)) != uid {
+		t.Errorf("highestMapped: %d", got)
+	}
+	ranged := filepath.Join(t.TempDir(), "uid_map")
+	_ = os.WriteFile(ranged, []byte("         0       1000          1\n         1     100000      65536\n"), 0o644)
+	if got := highestMapped(ranged); got != 65536 {
+		t.Errorf("highestMapped of a range map: %d, want 65536", got)
 	}
 }
