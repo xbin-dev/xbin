@@ -9,6 +9,7 @@
 // access) sees only theirs, read-only, and the page says why. SHOTS=<dir>
 // also writes screenshots of each tab.
 //
+//   make agent-ui-check AGENT_UI=coding-sandbox/web   (from the checkout: what CI and make prepush run)
 //   PLAYWRIGHT_DIR=~/lcad-wasm node test/web.mjs   (needs playwright + a chromium build; SKIPs without)
 import { readFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

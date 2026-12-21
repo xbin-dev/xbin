@@ -411,8 +411,9 @@ website-guard:
 website-check: website-guard
 	@PLAYWRIGHT_DIR="$(PLAYWRIGHT_DIR)" node hack/website-check.mjs $(WEBSITE_CHECK_FLAGS)
 
-# The agent template's browser scripts (builtin-templates/agent/test/*.mjs:
-# the real page in Chromium against a stubbed backend), every one, 8 at a
+# The builtin templates' browser scripts (builtin-templates/agent/test/*.mjs,
+# and every other template's test/ as <template>/<script>, coding-sandbox's
+# web.mjs: the real page in Chromium against a stubbed backend), every one, 8 at a
 # time (hack/agent-ui-check.mjs; Playwright from PLAYWRIGHT_DIR): a script
 # that fails, skips, ends without its verdict or runs past the timeout fails
 # the target. Not in make guards (it needs a browser); CI runs it as a job.

@@ -248,9 +248,10 @@ jobs:
             go-integration-
       - run: go run ./hack/testshard verify
 
-  # The agent template's browser scripts (make agent-ui-check;
-  # docs/maintenance.md → "Builtin tiles and templates"): its real page in
-  # Chromium against a stubbed backend, every script, each in its own
+  # The builtin templates' browser scripts (make agent-ui-check: the agent
+  # template's, coding-sandbox's; docs/maintenance.md → "Builtin tiles and
+  # templates"): the real page in Chromium against a stubbed backend, every
+  # script, each in its own
   # browser. Playwright at the version hack/dev-setup.sh pins, cached with
   # its Chromium under that version; `install --with-deps` adds the system
   # libraries Chromium needs (apt) and downloads only what the cache lacks.

@@ -2,9 +2,10 @@
 // (builtin-templates/coding-sandbox): its shared model (model/) in node with
 // no DOM and no lit, the feature parity of its two views (model/features.js,
 // D96's mechanism), and the native view's trees rendered with hack/xbn
-// against the web tests' fake backend (test/stub.mjs, test/seed.mjs). The
-// web view's own browser test is the template's test/web.mjs. Run by
-// `make js-test`.
+// against the web tests' fake backend (test/stub.mjs, test/seed.mjs). Run by
+// `make js-test`. The web view's own browser test is the template's
+// test/web.mjs, run by `make agent-ui-check` (as coding-sandbox/web; CI's
+// agent-ui job and make prepush run it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
