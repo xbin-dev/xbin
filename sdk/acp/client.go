@@ -105,6 +105,8 @@ func (c *Client) Start(ctx context.Context, cfg Config) error {
 			c.promptAnswered(m) // the turn ends before whatever the agent says next
 		case MSessionSteering:
 			c.steerAnswered(m) // the steered message is echoed before whatever the agent says next
+		case MAuthState, MQuota:
+			c.accountAnswered(method, m) // reported before whatever the agent pushes next (accountclient.go)
 		}
 	}
 	if c.opts.Attach != nil {

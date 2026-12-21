@@ -24,6 +24,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   started, while the flow's expiry is 15 minutes from when its page was
   shown, so a code brought back in the flow's last seconds could find the
   command already gone (after v0.3.101).
+- coding agents: a session's plan usage keeps the agent's latest word. The
+  usage its agent reported as the session opened was taken on a goroutine
+  of its own, so it could land after a newer update (a turn's usage, or a
+  turn the plan's limit refused) and replace it: the meters went back to
+  that older reading (none, before the first turn) and "Plan limit
+  reached" could go, until the agent's next update. The account and its
+  usage are now taken in the order the agent sent them
+  ([protocol/signins.md](/docs/protocol/signins.md#plan-usage-and-the-account))
+  (after v0.3.101).
 - tile sandboxes: a command that runs a namespace sandbox out of memory
   is the one killed, and the sandbox runs on — now also when the kernel
   is still taking back the memory of a command that just ended. The

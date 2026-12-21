@@ -185,10 +185,6 @@ func TestAccountRefusedTurnReadAfterItsEnd(t *testing.T) {
 	a := newAccountRig(t)
 	signIn(t, a.root, "bob")
 	sb := a.openLLM(t, termAdmin("bob"), AgentOpen{})
-	// the open's quota/status answered first (before a turn the only usage
-	// said): applied after the refusal it would clear it — a race of its
-	// own (sdk/acp askAccount applies off the read loop), not this one's
-	a.waitAccount(t, "bob", "home:fake", func(s AccountSnapshot) bool { return s.Quota != nil })
 	held, release := make(chan struct{}), make(chan struct{})
 	var heldOnce, releaseOnce sync.Once
 	free := func() { releaseOnce.Do(func() { close(release) }) }

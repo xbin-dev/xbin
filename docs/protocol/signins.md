@@ -598,8 +598,10 @@ credential file for it: it keeps what the adapters already send —
 `_auth/status_update` from an adapter without `auth/status`, and a turn
 answered -32003 (Quota exceeded). It asks a session's agent once, when the
 session opens, for what the agent advertised; everything else is pushed.
-Claude Code (claude-agent-acp 0.117.1) and Codex (codex-acp 2.15.0) send
-both; an agent that sends neither leaves nothing — no row, no error.
+The answers and the pushes are taken in the order the agent sent them, so
+a row is the agent's latest word. Claude Code (claude-agent-acp 0.117.1)
+and Codex (codex-acp 2.15.0) send both; an agent that sends neither leaves
+nothing — no row, no error.
 
 `GET /agent/usage`:
 
