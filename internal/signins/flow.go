@@ -37,7 +37,7 @@ type flow struct {
 	def                     bool
 	g                       *acp.Guided
 	expires                 time.Time
-	timer                   *time.Timer
+	stop                    func() bool // its expiry's (Flows.after)
 }
 
 // Flows are the guided sign-ins under way.
@@ -49,6 +49,9 @@ type Flows struct {
 	Life, StartWait, CodeWait time.Duration
 	// Max is how many flows run at once, everyone's together.
 	Max int
+	// after arms a flow's expiry and answers what disarms it (nil:
+	// time.AfterFunc's timer); a test fires the expiry itself.
+	after func(d time.Duration, expire func()) (stop func() bool)
 
 	mu       sync.Mutex
 	byID     map[string]*flow
@@ -152,7 +155,12 @@ func (f *Flows) Start(ctx context.Context, user, harness, name string, def bool)
 		f.mu.Unlock()
 	}()
 
-	exec, err := f.run.Start(*prov.Mint, f.Life)
+	// the run outlives the wait for its link and then the whole Life of the
+	// flow it shows (ExpiresAt is Life after the link): bound by Life alone,
+	// its CLI was killed a start's length before that expiry — and, with a
+	// Life shorter than the start's wait, during the start itself, a slow
+	// CLI's failure said as "it printed nothing"
+	exec, err := f.run.Start(*prov.Mint, f.StartWait+f.Life)
 	if err != nil {
 		return Flow{}, refuse(502, "%s's sign-in could not be started here: %v", prov.Name, err)
 	}
@@ -164,9 +172,17 @@ func (f *Flows) Start(ctx context.Context, user, harness, name string, def bool)
 	fl := &flow{id: "sf_" + newID()[3:], user: user, harness: harness, name: name, def: def, g: g, expires: s.o.Now().Add(f.Life)}
 	f.mu.Lock()
 	f.byID[fl.id] = fl
-	fl.timer = time.AfterFunc(f.Life, func() { f.end(fl) }) // never left waiting for nobody
+	fl.stop = f.arm(f.Life, func() { f.end(fl) }) // never left waiting for nobody
 	f.mu.Unlock()
 	return fl.view(), nil
+}
+
+// arm is a flow's expiry: expire after d.
+func (f *Flows) arm(d time.Duration, expire func()) (stop func() bool) {
+	if f.after != nil {
+		return f.after(d, expire)
+	}
+	return time.AfterFunc(d, expire).Stop
 }
 
 // flowErr is a driver's error as the API answers it.
@@ -203,8 +219,8 @@ func (f *Flows) end(fl *flow) bool {
 	if cur {
 		delete(f.byID, fl.id)
 	}
-	if fl.timer != nil {
-		fl.timer.Stop()
+	if fl.stop != nil {
+		fl.stop()
 	}
 	f.mu.Unlock()
 	if cur {
