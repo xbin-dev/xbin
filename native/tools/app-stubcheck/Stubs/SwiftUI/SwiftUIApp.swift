@@ -56,7 +56,7 @@ extension View {
                                                         @ViewBuilder content: @escaping (Item) -> Content) -> some View { _V(self) }
     public func fullScreenCover<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                                   @ViewBuilder content: @escaping (Item) -> Content) -> some View { _V(self) }
-    public func zIndex(_ value: Double) -> some View { _V(self) }
+    // (zIndex: the renderer's stubs declare it, Modifiers.swift)
     /// (a popover on a regular width, a sheet on a compact one: the agent screen's sign-in menu, D361)
     public func popover<Content: View>(isPresented: Binding<Bool>, arrowEdge: Edge? = nil,
                                        @ViewBuilder content: @escaping () -> Content) -> some View { _V(self) }
