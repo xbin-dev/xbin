@@ -100,7 +100,7 @@ harness         | quiet heavy        | hack/ui-harness/run.sh --all             
 twocore_go1     | pair beside-quiet  | go test -count=1 $(pkgshare 1 2)                                                                          | races and timing that only show on two cores; every package on the production Argon2 (half of them)
 twocore_go2     | pair beside-quiet  | go test -count=1 $(pkgshare 2 2)                                                                          | the same, the other half
 twocore_tiles   | pair beside-quiet  | TILE_TEST_FLAGS=-count=1 hack/tile-check.sh                                                               | the same for the builtin tiles' and the agent template's backends, one process each
-twocore_agentui | pair beside-quiet  | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the agent template's page on two cores, as CI's runners have
+twocore_agentui | pair beside-quiet  | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the builtin templates' pages on two cores, as CI's runners have
 twocore_sdk     | pair beside-quiet  | cd sdk && go test ./... -count=1                                                                          | the sdk on two cores
 test_go126      | beside-quiet heavy | GOTOOLCHAIN="$PREPUSH_GO_MIN" make test TESTFLAGS=-count=1                                                | the unit tests, sdk, relay and MCP example on the oldest Go go.mod allows
 kdf_go126       | beside-quiet       | GOTOOLCHAIN="$PREPUSH_GO_MIN" go test -count=1 ./internal/users/ ./internal/vault/                        | the production Argon2 parameters' known answers, which make test's build leaves out
@@ -114,7 +114,7 @@ iconcheck       | beside-quiet build | hostnet make icon-check                  
 swiftstub       | beside-quiet build | need swift && make swift-stubcheck                                                                        | the app's SwiftUI/UIKit code against the SDK stubs (app-stubcheck among them)
 swifttest       | beside-quiet heavy | need swift && make swift-test                                                                             | the native client's Swift packages
 appcheck        | beside-quiet heavy | need swift && make app-check                                                                              | the app's UIKit-free sources: push crypto, the tunnel's Noise layer, the terminal's glue
-agentui         | beside-quiet heavy | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the agent template's page in Chromium against its stubbed backend
+agentui         | beside-quiet heavy | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the builtin templates' pages (the agent's, coding-sandbox's) in Chromium against their stubbed backends
 vulncheck       | beside-quiet heavy | with_go "$PREPUSH_GO_VULN" make vulncheck                                                                 | a known vulnerability the release's Go code reaches (the release's gate)
 EOF
 }

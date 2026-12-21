@@ -59,9 +59,10 @@ make prepush        # before a push: the whole set (check, oldest Go,
                     # native, agent page, icon module, the release's
                     # gates) as a graph, ~15 min on a big machine
 make hooks          # once per clone: fmt-check + js-check run pre-commit
-make agent-ui-check # the agent template's browser scripts (builtin-templates/
-                    # agent/test/*.mjs: its real page in Chromium, a stubbed
-                    # backend), all ~40 at once in 20 s; needs Playwright
+make agent-ui-check # the builtin templates' browser scripts (builtin-templates/
+                    # agent/test/*.mjs and every other template's test/, as
+                    # coding-sandbox/web: the real page in Chromium, a stubbed
+                    # backend), all ~50 at once in 30 s; needs Playwright
                     # (PLAYWRIGHT_DIR, hack/dev-setup.sh). Not in `check`;
                     # CI runs it. Run it when the template's page or what it
                     # loads from web/ changed
@@ -122,8 +123,9 @@ make release TAG=vX.Y.Z   # the whole release (docs/maintenance.md → Releasing
   docs/maintenance.md → "Builtin tiles and templates").
   Never copy `go.mod.tile` to `go.mod` in place.
 - The agent template's page has browser scripts of its own,
-  `builtin-templates/agent/test/*.mjs`: `make agent-ui-check` runs them all
-  (`AGENT_UI="attach ci"` for some) and fails on a script that fails, skips,
+  `builtin-templates/agent/test/*.mjs`, and so does any other template with a
+  `test/` (coding-sandbox's `test/web.mjs`): `make agent-ui-check` runs them all
+  (`AGENT_UI="attach coding-sandbox/web"` for some) and fails on a script that fails, skips,
   ends without `all … checks passed` or runs past its timeout. Don't run
   them with a bare `node test/x.mjs` in this checkout: without Playwright
   beside them they print SKIP and exit 0. Writing one:

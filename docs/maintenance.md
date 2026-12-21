@@ -17,7 +17,7 @@ make check              # the guards (make guards: fmt-check vet js-check js-tes
 make check CHANGED=rev  # the same, gofmt / vet / shellcheck narrowed to what changed since rev
 make integration-deps   # once, and after a pull: the helpers (prebuilt), Firecracker, xbind/bx/xbin-vmagent, .rootfs if missing
 make integration        # when the runner / sandbox / broker path changed
-make agent-ui-check     # when the agent template's page, or what it loads from web/, changed (Playwright)
+make agent-ui-check     # when a builtin template's page (the agent's, coding-sandbox's), or what it loads from web/, changed (Playwright)
 make prepush            # before a push: the whole set as a graph (below, "Before a push"), 13–15 min on 192 threads
 make hooks              # once per clone: the sub-second subset runs pre-commit
 ```
@@ -135,7 +135,7 @@ guard and then every page of xbin.dev in Chromium (`hack/website-check.mjs`,
 Playwright from `PLAYWRIGHT_DIR`; six widths in light, dark and reduced motion:
 console errors, requests that leave the local server, horizontal overflow, layout
 shift, focus rings, missing images; `website/README.md` → "Checks"); `make
-agent-ui-check` runs the agent template's browser scripts (Playwright from
+agent-ui-check` runs the builtin templates' browser scripts (Playwright from
 `PLAYWRIGHT_DIR` too; "Builtin tiles and templates" below), and CI runs it as
 a job of its own.
 
@@ -1095,7 +1095,11 @@ stay byte for byte what it was.
   `builtin-templates/agent/test/*.mjs`: the template's real page in Chromium
   against the stubbed backend of `test/backend.mjs`, with `/vendor/` served
   from this checkout's `web/` — every one, 8 at a time (at most the cores),
-  each in its own node and browser: about 40 scripts in 20 s. Run it when
+  each in its own node and browser: about 50 scripts in 30 s. Every other
+  builtin template with a `test/` of its own is run the same way, its
+  scripts named `<template>/<script>`: coding-sandbox's `test/web.mjs`
+  (its pages against `test/stub.mjs`), which nothing ran before and which
+  kept three checks a late answer beat. Run it when
   the template's page changed, or anything of `web/` it loads (the kit, the
   chat kit, `bx-terminal`, the native reference renderer): nothing else
   drives those together. A script passes only when it exits 0, prints no
@@ -1110,11 +1114,12 @@ stay byte for byte what it was.
   `AGENT_UI_JOBS=1` one at a time. It is not in `make check`: that stays
   browser-free. Rules for a script, each one a failure this target has
   already had:
-  - It is every `.mjs` in `test/` that `NOT_SCRIPTS`
-    (`hack/agent-ui-check.mjs`) doesn't name: a new helper gets a line
-    there with what it is, or the target fails on it (no verdict line);
-    `hack/agent-ui-check.test.mjs` (`make js-test`) holds the list against
-    the directory and the runner against a fake template.
+  - It is every `.mjs` in `test/` that `NOT_SCRIPTS` (the agent template's)
+    or `HELPERS` (another template's; `hack/agent-ui-check.mjs`) doesn't
+    name: a new helper gets a line there with what it is, or the target
+    fails on it (no verdict line); `hack/agent-ui-check.test.mjs` (`make
+    js-test`) holds the lists against the directories, that every template
+    with a `test/` is run, and the runner against a fake template.
   - Its last line is `all <what> checks passed` (`checker().done`), and it
     exits non-zero otherwise.
   - Wait for a condition, never read once or sleep. The page's load isn't

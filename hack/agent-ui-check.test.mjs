@@ -1,5 +1,6 @@
-// The agent template's browser-script runner (hack/agent-ui-check.mjs, `make
-// agent-ui-check`) against a fake template and a fake Playwright — no
+// The builtin templates' browser-script runner (hack/agent-ui-check.mjs, `make
+// agent-ui-check`): which templates' scripts it finds, and against a fake
+// template and a fake Playwright — no
 // browser: what counts as a pass (exit 0, no SKIP, the verdict line), that a
 // script's import('playwright') is served from PLAYWRIGHT_DIR, that a script
 // past the timeout is stopped, and what it says without Playwright.
@@ -10,7 +11,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NOT_SCRIPTS, scriptsIn, verdict } from './agent-ui-check.mjs';
+import { HELPERS, NOT_SCRIPTS, scriptsIn, scriptsOf, verdict } from './agent-ui-check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RUNNER = join(here, 'agent-ui-check.mjs');
@@ -42,12 +43,25 @@ test('verdict: only exit 0 with the verdict line and no SKIP passes', () => {
   assert.match(verdict({ code: null, signal: 'SIGSEGV', out: '' }, 9), /killed by SIGSEGV/);
 });
 
-test('every file of the template\'s test/ is a script or a named helper', () => {
-  const dir = join(here, '..', 'builtin-templates', 'agent');
-  const files = readdirSync(join(dir, 'test')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4));
-  for (const n of Object.keys(NOT_SCRIPTS)) assert.ok(files.includes(n), `NOT_SCRIPTS names ${n}, which test/ no longer has`);
-  const scripts = scriptsIn(dir);
-  assert.ok(scripts.length > 0 && scripts.length === files.length - Object.keys(NOT_SCRIPTS).length, `${scripts.length} scripts of ${files.length} files`);
+test('every file of a template\'s test/ is a script or a named helper', () => {
+  for (const [t, not] of [['agent', NOT_SCRIPTS], ...Object.entries(HELPERS)]) {
+    const dir = join(here, '..', 'builtin-templates', t);
+    const files = readdirSync(join(dir, 'test')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4));
+    for (const n of Object.keys(not)) assert.ok(files.includes(n), `${t}: its helpers name ${n}, which test/ no longer has`);
+    const scripts = scriptsIn(dir, not);
+    assert.ok(scripts.length > 0 && scripts.length === files.length - Object.keys(not).length, `${t}: ${scripts.length} scripts of ${files.length} files`);
+  }
+});
+
+test('every builtin template with a test/ is run: the agent\'s scripts by name, another\'s as <template>/<name>', () => {
+  const s = scriptsOf(join(here, '..', 'builtin-templates'));
+  const ids = s.map((x) => x.id);
+  assert.ok(ids.includes('attach') && ids.includes('ws-loading'), ids.join(' '));
+  assert.ok(ids.includes('coding-sandbox/web'), `coding-sandbox's page test (${ids.join(' ')})`);
+  assert.ok(!ids.some((i) => /\/(stub|seed|native-stub)$/.test(i)), 'its helpers are not run');
+  const templates = readdirSync(join(here, '..', 'builtin-templates'), { withFileTypes: true }).filter((e) => e.isDirectory()
+    && readdirSync(join(here, '..', 'builtin-templates', e.name)).includes('test')).map((e) => e.name);
+  for (const t of templates) assert.ok(s.some((x) => x.dir.endsWith(`/${t}`)), `${t} has a test/ and none of it is run`);
 });
 
 test('the runner: passes, failures, skips and silent exits, with Playwright from PLAYWRIGHT_DIR', () => {
