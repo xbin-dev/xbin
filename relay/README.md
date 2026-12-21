@@ -355,7 +355,9 @@ users, or anything a notification says: the envelope is sealed on the xbind
 side to a key that lives only in the app (X25519 + HKDF-SHA256 + AES-256-GCM).
 Logs never carry envelopes. A push APNs refuses is logged (Warn) with Apple's
 reason, its status and the handle's first 8 characters — never the handle,
-the device token or anything of the envelope (D392). Live Activity pushes are the exception to
+the device token or anything of the envelope (D392); a failed connection to
+APNs is logged by its operation and cause, without the request's URL (it
+holds the device token). Live Activity pushes are the exception to
 sealing, and carry what the relay can see anyway: whether an agent turn is
 running, waiting or done, since when, and how many requests wait — never
 a session's name, a title or text.

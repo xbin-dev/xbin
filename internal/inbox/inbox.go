@@ -183,8 +183,8 @@ func (r *Row) pushable() bool { return r.Level != Quiet || r.Limited && r.Asked 
 // trail where it has one (pushed, or still on its way), else pushable's
 // guess.
 func (r *Row) onPhone() bool {
-	if r.Push != nil {
-		return r.Push.State == PushPushed || r.Push.State == PushPending
+	if r.Push != nil { // (held for its agent's turn: never sent yet)
+		return r.Push.State == PushPushed || r.Push.State == PushPending && r.Push.Why != WhyTurn
 	}
 	return r.pushable()
 }
@@ -315,6 +315,8 @@ type Store struct {
 	cleared atomic.Pointer[func(Cleared)] // OnCleared's hook (event.go)
 
 	decoded atomic.Int64 // rows decoded since Open (tests: nothing at boot)
+
+	pushStale atomic.Int64 // seconds a pending push trail stays believed (trail.go SetPushStale)
 }
 
 var (

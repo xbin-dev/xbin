@@ -100,7 +100,7 @@ func (st *State) setupPush(srv *server.Server) error {
 		return ps.AgentNotice(user, push.AgentNote{Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Collapse: n.Collapse,
 			Agent: n.Agent, Priority: n.Priority, Row: n.Row})
 	}
-	srv.AgentPushGate = ps.FinalGate // its rows are born saying why nothing is pushed (D391)
+	srv.AgentTrail = server.AgentTrails{Born: ps.AgentBorn, Held: ps.AgentHeld} // its rows' push trails (D391)
 	srv.AgentClear = ps.AgentClear
 	srv.AgentChanged = ps.AgentChanged
 	srv.AgentWorked = ps.AgentWorked

@@ -401,7 +401,11 @@ GET    /push/status                      a signed-in person, in their own sessio
                                          [registration, as GET /devices/push],
                                          log: [entry]} — your own only. why: off
                                          (push is off), no-device, stale, or ""
-                                         (on); words: the sentence to show for it.
+                                         (on); words: the sentence to show for it
+                                         (off, for one who isn't an admin: "Phone
+                                         notifications are off for this
+                                         workspace. A workspace admin turns them
+                                         on."; for an admin the first sentence).
                                          admin: you may turn push on (PUT
                                          /push/config; false when the environment
                                          configures it). log: the last 50 of your
@@ -559,7 +563,9 @@ and no body: ids, kinds, sources, codes, counts and times.
 
 `state` is `pushed` (Apple accepted it for at least one registration),
 `none` (never handed to the relay), `failed` (handed over, nobody accepted
-it) or `pending` (queued or being retried: "On its way to your phone.");
+it) or `pending` (queued or being retried: "On its way to your phone.";
+held until the workspace agent's turn ends, D383: `why` `turn`, "Waiting
+for your agent to finish its turn.");
 `devices` the registrations it was handed to, `delivered` those it was
 accepted for; `at` when the trail last changed. A pushed trail's words are
 "Sent to N phone(s)."; `none` and `failed` carry `why`, one code:
@@ -577,6 +583,8 @@ accepted for; `at` when the trail last changed. A pushed trail's words are
 | `relay` | the relay refused it or could not be reached (retries spent) | Not delivered: the notification relay refused it (CODE). |
 | `apple` | Apple refused it (the relay passed on its reason) | Not delivered: Apple refused it (REASON). |
 | `gone` | Apple says the phone no longer takes them; the registration was removed | Not delivered: your phone no longer accepts notifications from this app. |
+| `resolved` | none: the workspace agent's thing stopped waiting (withdrawn, decided, expired) while its push was held for the agent's turn — never sent | Not sent to a phone: it stopped waiting for you before your agent finished its turn. |
+| `restart` | failed: still pending longer than any push can be on its way — about 4 h 11 min, every retry's longest wait (a relay's Retry-After, at most an hour each) and post — so xbind restarted while it was | Not known: xbin restarted before it had an answer. |
 
 CODE is the relay's error code (`bad_key`, `apns_refused`, …; "unreachable"
 when it could not be reached), REASON Apple's (`BadTopic`, …) — a relay
@@ -587,6 +595,16 @@ row (`web`, `device:<id>`, `source`, `auto`, `limit`) and its words
 ("Taken back from your phone: read on the web.", "…: read on another
 device.", "…: handled where it came from.", "…: it expired.", "…: your
 inbox was full.").
+
+`restart` is decided where a trail is read — a row, the log, the status —
+never written: nothing walks the rows at boot, and the row's next change
+writes what it is then. A notification with no row — its source turned
+off, or muted on an xbind without the inbox — is in the person's log as
+`muted` (a run of them from one source is one entry). The workspace
+agent's notifications are no exception (D383): a row filed mid-turn is born
+`pending` `turn`, goes on as any other once announced, reads `resolved`
+when it stopped waiting before that, and `budget` past the person's budget
+for them (one summary goes later).
 
 The push log is the person's last 200 notifications, newest first: `{id,
 at, row?, kind, source, push, devices?: [{deviceId, result, words, at}]}` —
