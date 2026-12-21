@@ -224,7 +224,11 @@ let cannotConnect = NetworkFailure.error(.cannotConnectToHost)
         script.fail[.connect] = NetworkFailure.error(.cannotConnectToHost, underlying: DeadlineExceeded(
             what: "reaching", seconds: 30, words: "reaching the workspace through its relay took longer than 30 s"))
         let m = machine(script, clock)
+        var lines: [String] = []
+        m.log = { lines.append($0) }
         await m.run(.launch)
+        #expect(lines.last == "refresh: failed at connect after 0 ms: reaching the workspace through its relay took longer than 30 s; "
+                + "trying again in 2 s")
         #expect(m.status.failed && m.status.failedStep == .connect && m.status.attempt == 1)
         await until("the retry due in 2 s") { clock.sleepingFor == [2] }
         let mark = WorkspaceMark.make(online: true, status: m.status, transport: nil, now: clock.now)
@@ -248,7 +252,10 @@ let cannotConnect = NetworkFailure.error(.cannotConnectToHost)
         let m = machine(script, clock)
         var ended = 0
         m.ended = { _ in ended += 1 }
+        var lines: [String] = []
+        m.log = { lines.append($0) }
         await m.run(.launch)
+        #expect(lines.last == "refresh: failed at whoami after 0 ms: Could not connect to the server; trying again in 2 s", "no \".;\"")
         await until("the retry due in 2 s") { clock.sleepingFor == [2] }
         clock.advance(2)
         await until("the retry") { ended == 2 }

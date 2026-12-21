@@ -220,7 +220,9 @@ public final class RefreshMachine {
             let delay = failure.error.retries && active ? Self.retryDelay(afterFailures: failures) : nil
             e.retryAt = delay.map { end.addingTimeInterval($0) }
             status = e
-            log?("refresh: failed at \(failure.step.rawValue) after \(took): \(RefreshWords.reason(failure.error))"
+            var why = RefreshWords.reason(failure.error)
+            if why.hasSuffix(".") { why.removeLast() } // (URLSession's sentences end in one: no ".;")
+            log?("refresh: failed at \(failure.step.rawValue) after \(took): \(why)"
                  + (delay.map { "; trying again in \(Deadline.secondsText($0))" } ?? ""))
             if let delay { scheduleRetry(delay) }
         } else {
