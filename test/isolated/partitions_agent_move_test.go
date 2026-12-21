@@ -14,9 +14,11 @@ package isolated
 //     own-global calls), takes it in hidden, has global delete its copy,
 //     then lists it;
 //   - at no moment is it listed in both of alice's homes (polled
-//     throughout); in the end it is in her own list (an id from 2^40) with
-//     its transcript, gone from global's (404), its tombstone saying where
-//     it went, and alice's stream of it got the event naming the new id;
+//     throughout, each look her own list first: paHomesLook,
+//     TestPaHomesLookOrder); in the end it is in her own list (an id from
+//     2^40) with its transcript, gone from global's (404), its tombstone
+//     saying where it went, and alice's stream of it got the event naming
+//     the new id;
 //   - bob, at the global instance, learns nothing of the move and can't
 //     drive it; nor can alice's own page (403: only her partition's backend
 //     has the key the move was mailed with).
@@ -87,25 +89,47 @@ func paUnshareMoves(t *testing.T, e *psEnv) {
 	stream := paFollow(t, d, e.fr(t, paAgent, "alice"), x.ID)
 	xbindtest.Eventually(t, time.Minute, "alice's stream says hello", func() (bool, string) { return stream.count(0, "hello", nil) > 0, "" })
 
-	// bob leaves: nobody else is in it — it moves to alice's own space
-	must(200, "bob", "DELETE", fmt.Sprintf("/runs/%d/members/bob", x.ID), nil, true)
+	// bob leaves: nobody else is in it — it moves to alice's own space,
+	// looked at in both of her homes at every poll until it is there
+	ownList := func() []int64 { return titled("alice", false, title) }
+	globalList := func() []int64 { return titled("alice", true, title) }
 	var to int64
 	polls, both := 0, 0
-	xbindtest.Eventually(t, 3*time.Minute, "the conversation moved to alice's partition", func() (bool, string) {
-		polls++
-		atGlobal, own := titled("alice", true, title), titled("alice", false, title)
-		if len(atGlobal) > 0 && len(own) > 0 {
-			both++
+	move := func() {
+		must(200, "bob", "DELETE", fmt.Sprintf("/runs/%d/members/bob", x.ID), nil, true)
+		xbindtest.Eventually(t, 3*time.Minute, "the conversation moved to alice's partition", func() (bool, string) {
+			polls++
+			atGlobal, own := paHomesLook(ownList, globalList)
+			if len(atGlobal) > 0 && len(own) > 0 {
+				both++
+			}
+			var m struct {
+				State string
+				To    int64
+			}
+			_ = json.Unmarshal(call("alice", "GET", fmt.Sprintf("/moves/%d", x.ID), nil, true).Body, &m)
+			to = m.To
+			return m.State == "moved" && len(own) == 1 && own[0] == m.To && len(atGlobal) == 0,
+				fmt.Sprintf("move %+v, global %v, own %v", m, atGlobal, own)
+		})
+	}
+	// The move runs inside one more look, between its two reads (its first
+	// before bob leaves, its second once it moved): reads that straddle
+	// every step of the move, which the look must not take for a moment
+	// that listed it in both homes (paHomesLook)
+	then := func(read func() []int64) func() []int64 {
+		return func() []int64 {
+			ids := read()
+			if m := move; m != nil {
+				move = nil
+				m()
+			}
+			return ids
 		}
-		var m struct {
-			State string
-			To    int64
-		}
-		_ = json.Unmarshal(call("alice", "GET", fmt.Sprintf("/moves/%d", x.ID), nil, true).Body, &m)
-		to = m.To
-		return m.State == "moved" && len(own) == 1 && own[0] == m.To && len(atGlobal) == 0,
-			fmt.Sprintf("move %+v, global %v, own %v", m, atGlobal, own)
-	})
+	}
+	if atGlobal, own := paHomesLook(then(ownList), then(globalList)); len(atGlobal) > 0 && len(own) > 0 {
+		t.Errorf("BUG: a look the whole move ran through saw it in both of alice's homes: global %v, own %v", atGlobal, own)
+	}
 	if both > 0 {
 		t.Errorf("BUG: listed in both of alice's homes at %d of %d looks", both, polls)
 	}
@@ -159,4 +183,57 @@ func paUnshareMoves(t *testing.T, e *psEnv) {
 		n := stream.count(x.ID, "run", func(d json.RawMessage) bool { return strings.Contains(string(d), fmt.Sprintf(`"movedTo":%d`, to)) })
 		return n > 0, stream.last(5)
 	})
+}
+
+// paHomesLook is one look at a person's two homes for a moving
+// conversation: what each lists of it — her own list first, then global's.
+// The move takes it off global's list before her partition shows it (global
+// answers done once it deleted it, and only then does the partition show
+// its copy), so a look that saw it at her own and then still at global saw a
+// moment that listed it twice. The other order sees "both" with no such
+// moment: global's read before the delete, her own after the show.
+func paHomesLook(own, global func() []int64) (atGlobal, mine []int64) {
+	mine = own()
+	return global(), mine
+}
+
+// TestPaHomesLookOrder: a look at alice's two homes reports the moving
+// conversation in both only when some moment lists it in both. The move's
+// steps, as her two lists show them, in the order the template makes them;
+// the move goes on before, between and after the look's two reads in every
+// way it can.
+func TestPaHomesLookOrder(t *testing.T) {
+	steps := []struct {
+		name        string
+		global, own bool
+	}{
+		{"asked at global, then imported hidden in her partition (homes_move.go moveIfUnshared, homes_move_user.go moveIn)", true, false},
+		{"global's done deleted it, then answered (homes_move_out.go handleMoveDone, moveOut)", false, false},
+		{"her partition showed its copy once done answered (homes_move_user.go moveConfirm)", false, true},
+	}
+	for _, s := range steps {
+		if s.global && s.own {
+			t.Fatalf("the move lists it in both homes at %q", s.name)
+		}
+	}
+	for a := range steps {
+		for b := a; b < len(steps); b++ {
+			at, reads := a, 0
+			read := func(global bool) func() []int64 {
+				return func() []int64 {
+					s := steps[at]
+					if reads++; reads == 1 {
+						at = b // the move goes on between the look's two reads
+					}
+					if global && s.global || !global && s.own {
+						return []int64{1}
+					}
+					return nil
+				}
+			}
+			if atGlobal, own := paHomesLook(read(false), read(true)); len(atGlobal) > 0 && len(own) > 0 {
+				t.Errorf("a look saw it in both homes, though no moment lists it twice: its first read at %q, its second at %q", steps[a].name, steps[b].name)
+			}
+		}
+	}
 }
