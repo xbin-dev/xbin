@@ -66,7 +66,12 @@ var doorNow = time.Now
 // /notify takes the session's link and group from it.
 type doorKey struct{}
 
-type doorCall struct{ session, tile string }
+// held: the door's own budget made the call quiet (its row's trail says
+// budget, not quiet: trail.go).
+type doorCall struct {
+	session, tile string
+	held          bool
+}
 
 // doorOf is the door call r is, if the principal is that session's own
 // (its terminal token's, on its tile).
@@ -150,7 +155,8 @@ func (s *Service) doorNotify(ctx context.Context, ses agenttools.Session, title,
 	ref := doorRef(ses, key)
 	req := map[string]any{"user": person, "title": title, "body": body, "kind": "notify", "collapseId": ref, "level": level}
 	raw, _ := json.Marshal(req)
-	hr, err := http.NewRequestWithContext(context.WithValue(ctx, doorKey{}, doorCall{session: ses.ID, tile: ses.Tile}),
+	held := level == string(inbox.Quiet) && asked != string(inbox.Quiet)
+	hr, err := http.NewRequestWithContext(context.WithValue(ctx, doorKey{}, doorCall{session: ses.ID, tile: ses.Tile, held: held}),
 		http.MethodPost, "http://xbin/api/xbin/notify", bytes.NewReader(raw))
 	if err != nil {
 		undo()

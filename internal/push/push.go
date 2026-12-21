@@ -198,6 +198,17 @@ type Service struct {
 	keyErr string
 	done   chan struct{}
 	closed sync.Once
+
+	// the notifications' trails (trail.go): the rows' later writes, the
+	// registrations' last failures for the admin, when the counters began;
+	// onTrail hears of every change (tests), testWait is POST /push/test's
+	// bound (tests: their own)
+	tw       *trailWriter
+	emu      sync.Mutex
+	errs     []pushError
+	since    int64
+	onTrail  func(user, id string, t inbox.Push)
+	testWait func() <-chan time.Time
 }
 
 // New opens the store and starts the sender.
@@ -232,6 +243,9 @@ func New(o Options) (*Service, error) {
 		tile: newLimiter(o.Limits.Tile, o.Now), quiet: quietLimiter(o.Limits.TileQuiet, o.Now), user: newLimiter(o.Limits.User, o.Now), agent: newLimiter(o.Limits.Agent, o.Now),
 		sess: newLimiter(o.Limits.Session, o.Now), self: newLimiter(o.Limits.Test, o.Now), reg: newLimiter(o.Limits.Register, o.Now),
 		resolveLim: newLimiter(Rate{PerHour: 1200, Burst: 120}, o.Now)}
+	s.since = o.Now().Unix()
+	s.tw = newTrailWriter(s)
+	s.testWait = func() <-chan time.Time { return time.After(testBound) }
 	s.snd = newSender(s)
 	s.clr = newClears(s)
 	st.gone = func(d []Device) { go s.registrationsGone(d) }
@@ -264,6 +278,8 @@ func (s *Service) Close() {
 		<-s.workDone // the rows queued are written (before the inbox closes)
 	}
 	s.snd.close()
+	s.tw.close()    // the trails gathered for rows are written (before the inbox closes)
+	s.st.flushNow() // and the log with the push state
 }
 
 // Workspace is this workspace's push id, the `ws` of every payload.
@@ -470,6 +486,8 @@ type note struct {
 	// registration (its device id) it goes to
 	clear  *clearNote
 	device string
+	// its trail (trail.go); nil: none kept (a clear, a background push)
+	trail *trailRef
 }
 
 func kindAllowed(kinds []string, k string) bool {
@@ -698,14 +716,24 @@ func (s *Service) AgentEvent(user, session, tile string, ev agent.Event) {
 // then pushes it within the agent budgets. n.tile names the session's tile
 // for the row only: a tile's mute never silenced its agent sessions.
 func (s *Service) agentNote(n note, session string, needs, watched bool) {
+	gate := s.gate(n.user, n.kind)
 	res, ref, _ := s.addRow(inbox.Note{User: n.user, Sender: inbox.SenderXbin, Tile: n.tile, Group: s.sessionGroup(session, n.tile),
 		Ref: n.collapse, Kind: n.kind, Title: n.title, Body: n.body, Link: n.link, Level: xbindLevel(n.kind), Needs: needs,
-		Read: watched, SourceTitle: "xbin"})
+		Read: watched, SourceTitle: "xbin", Push: &gate})
+	if res.Off {
+		return
+	}
+	held := ""
+	if !res.Push {
+		held = inbox.WhyMuted // the person capped xbind's quiet
+	}
+	t := rowTrail(res, gate, held, s.o.Now().Unix())
+	n.tile, n.row = "", ref
+	n.trail = s.trailStart(n.user, res.ID, n.kind, inbox.SenderXbin, t, false, false)
 	if !res.Push {
 		return
 	}
-	n.tile, n.row = "", ref
-	s.agentPush(n, session)
+	s.agentPush(n, session, t)
 }
 
 // later runs fn on the inbox worker (inboxWork): the agent sessions' rows
@@ -800,28 +828,21 @@ func (s *Service) release(user, tile, id string) {
 }
 
 // agentPush applies the session and per-user agent limits (a limited agent
-// push is dropped, not queued) and enqueues. Tiles have a budget of their
-// own (Limits.User) and cannot spend this one. The user's agent budget is
+// push is dropped, not queued) and enqueues — when its trail t (at its
+// gate) says it is on its way. Tiles have a budget of their own
+// (Limits.User) and cannot spend this one. The user's agent budget is
 // charged per device the push goes to.
-func (s *Service) agentPush(n note, session string) {
-	if !s.Enabled() {
-		return
-	}
-	posts := s.posts(n.user, n.kind)
-	if posts == 0 {
-		return
+func (s *Service) agentPush(n note, session string, t inbox.Push) {
+	if t.State != inbox.PushPending {
+		return // push off, no registration…: the trail says so
 	}
 	if ok, _ := s.sess.allow(session); !ok {
 		s.snd.limited.Add(1)
 		s.o.Log.Debug("push: agent session rate-limited", "session", session)
+		s.trailSet(n.trail, inbox.NonePush(inbox.WhyBudget, s.o.Now().Unix()))
 		return
 	}
-	if ok, _ := s.agent.allowN(n.user, posts); !ok {
-		s.snd.limited.Add(1)
-		s.o.Log.Debug("push: user's agent pushes rate-limited", "user", n.user)
-		return
-	}
-	s.enqueue(n)
+	s.spend(n, s.agent, n.user, t.Devices)
 }
 
 // wants reports whether any of the user's usable registrations takes kind.

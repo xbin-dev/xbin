@@ -314,7 +314,9 @@ GET    /devices/push                     a signed-in person. {workspace, enabled
                                          updated, lastSent?, needsNewHandle?,
                                          relayError?, pushToStart?,
                                          activities?: [session], agentStart?,
-                                         agentActivity?}], features} — your
+                                         agentActivity?, lastTry?, lastResult?,
+                                         lastWords?, sent?, failed?}],
+                                         features} — your
                                          own. features: what this xbind's push
                                          plane does beyond the first version
                                          ("agent-push/1", "agent-actions/1",
@@ -380,18 +382,46 @@ PUT    /push/prefs                       a signed-in person. body {mutedTiles}
                                          are kept, quiet), one capped off stays
                                          off, and a tile capped quiet or off
                                          that isn't listed loses that cap
-POST   /push/test                        a signed-in person. A test push to your
-                                         devices (kinds don't filter it) → 202
-                                         {devices}; 409 when push is off or no
-                                         device is registered
+POST   /push/test                        a signed-in person, in their own session
+                                         (not a tile, not viewed as someone). A
+                                         test push to your devices (kinds don't
+                                         filter it); waits for each one's answer,
+                                         10 s at most, all together → 202
+                                         {devices, results: [{deviceId, result,
+                                         words}], words}: result ok, a code of
+                                         the trail (below), or pending when no
+                                         answer came within the 10 s; words the
+                                         test's trail's. 409 {error, code} when
+                                         push is off (off), no device is
+                                         registered (no-device) or every one
+                                         needs a new relay handle (stale)
+GET    /push/status                      a signed-in person, in their own session
+                                         (as POST /push/test). {enabled, why,
+                                         words, workspace, admin, devices:
+                                         [registration, as GET /devices/push],
+                                         log: [entry]} — your own only. why: off
+                                         (push is off), no-device, stale, or ""
+                                         (on); words: the sentence to show for it.
+                                         admin: you may turn push on (PUT
+                                         /push/config; false when the environment
+                                         configures it). log: the last 50 of your
+                                         push log, newest first (The trail, below)
 GET    /push/config                      admin. {enabled, source?: env|admin,
                                          relay?, relayWorkspace?, keySet?,
                                          defaultRelay?, set?, by?, workspace,
                                          devices, staleDevices?, stats: {queued,
                                          sent, retried, failed, dropped, limited,
-                                         lastError?, lastErrorAt?}, keyChecked?,
-                                         keyError?} — the key is never shown; the
+                                         lastError?, lastErrorAt?, since},
+                                         keyChecked?, keyError?, errors: [{at,
+                                         user, deviceId?, code, words}]} — the
+                                         key is never shown; the
                                          relay stays listed while push is off.
+                                         stats count since xbind started
+                                         (since); errors are the registrations'
+                                         last 20 failures since then (a code of
+                                         the trail: relay, apple, gone, stale,
+                                         queue) — who and which device, never
+                                         anything of the notification.
                                          xbind checks the key in force with the
                                          relay at start and daily (the relay
                                          deletes keys nobody uses): keyChecked
@@ -420,7 +450,9 @@ DELETE /push/config                      admin. Push off; the relay key and ever
                                          → 204
 GET    /push/devices?user=<id>           admin. {devices:[{user, deviceId, kinds,
                                          created, updated, lastSent?,
-                                         needsNewHandle?, relayError?}]} — one
+                                         needsNewHandle?, relayError?, lastTry?,
+                                         lastResult?, lastWords?, sent?,
+                                         failed?}]} — one
                                          user's registrations (without ?user=:
                                          every registration)
 DELETE /push/devices/<user>              admin. Revoke all of a user's
@@ -511,6 +543,64 @@ workspace at the relay, and the relay binds each handle to the first
 workspace that pushes to it: a new relay workspace (rotate, a changed
 `XBIN_PUSH_RELAY_KEY`, another relay) orphans every handle that delivered
 under the old one. State lives in `data/push/push.json` (mode 0600).
+
+**The trail** (D391). Every notification xbind made a row for or tried to
+push has a trail — what became of its push — in three places: on the
+person's own row (`push`, protocol/notifications.md §A row), in the
+person's push log (`GET /push/status`), and on each registration
+(`lastTry`, `lastResult`, `lastWords`, `sent`, `failed`). It holds no title
+and no body: ids, kinds, sources, codes, counts and times.
+
+```json
+{"state": "pushed", "why": "", "words": "Sent to 1 phone.",
+ "devices": 1, "delivered": 1, "at": 1766330000,
+ "cleared": {"at": 1766330004, "via": "web", "words": "Taken back from your phone: read on the web."}}
+```
+
+`state` is `pushed` (Apple accepted it for at least one registration),
+`none` (never handed to the relay), `failed` (handed over, nobody accepted
+it) or `pending` (queued or being retried: "On its way to your phone.");
+`devices` the registrations it was handed to, `delivered` those it was
+accepted for; `at` when the trail last changed. A pushed trail's words are
+"Sent to N phone(s)."; `none` and `failed` carry `why`, one code:
+
+| code | meaning | words |
+|---|---|---|
+| `off` | push is off for the workspace | Not sent to a phone: phone notifications are off for this workspace. |
+| `no-device` | the person has no registration | Not sent to a phone: none of your phones is registered here. |
+| `stale` | every registration needs a new relay handle | Not sent to a phone: your phone has to register again (it does when the app next opens). |
+| `kinds` | no registration takes this kind | Not sent to a phone: your phones don't take this kind of notification. |
+| `muted` | the person capped the source quiet (a muted tile) | Not sent to a phone: you muted this tile. |
+| `quiet` | a quiet row is never pushed | Not sent to a phone: it is a quiet notification. |
+| `budget` | a budget held it back (the person's, a session's, the flood bound, the door's) | Not sent to a phone: too many notifications in a short time. |
+| `queue` | the send queue was full | Not sent to a phone: xbin was sending too many at once. |
+| `relay` | the relay refused it or could not be reached (retries spent) | Not delivered: the notification relay refused it (CODE). |
+| `apple` | Apple refused it (the relay passed on its reason) | Not delivered: Apple refused it (REASON). |
+| `gone` | Apple says the phone no longer takes them; the registration was removed | Not delivered: your phone no longer accepts notifications from this app. |
+
+CODE is the relay's error code (`bad_key`, `apns_refused`, …; "unreachable"
+when it could not be reached), REASON Apple's (`BadTopic`, …) — a relay
+before D392 passes no reason, and its refusals read `relay`. `cleared` is
+set once the relay took the `inbox.clear` that told the phones to take the
+alert back (protocol/notifications.md §The push payload): `via` as on the
+row (`web`, `device:<id>`, `source`, `auto`, `limit`) and its words
+("Taken back from your phone: read on the web.", "…: read on another
+device.", "…: handled where it came from.", "…: it expired.", "…: your
+inbox was full.").
+
+The push log is the person's last 200 notifications, newest first: `{id,
+at, row?, kind, source, push, devices?: [{deviceId, result, words, at}]}` —
+`row` the inbox row's id, `source` the tile (or `xbin`, `wsagent`),
+`push` the trail, `devices` each registration's result (`ok` or a code).
+It is kept with the push state in `push.json` — written with it, or once
+30 s after it changed, never per notification. Only the person reads it:
+no admin route returns another person's log or rows (an admin sees the
+registrations, `GET /push/devices`, and their failures, `GET /push/config`
+→ `errors`). A sender is told nothing of it — `POST /notify` answers as
+before, and an agent's `notify_user` says "Listed in NAME's notifications
+as LEVEL." — so a tile never learns whether a person has a phone, whether
+push is on, or whether an alert arrived. Each `none` and `failed` is logged
+once at Debug with its code, the person and the source.
 
 **Live Activities.** The app shows an agent turn on the lock screen and in
 the Dynamic Island. It keeps the activity current itself while it runs;

@@ -161,6 +161,9 @@ type Row struct {
 	Updated int64  `json:"updated"`
 	Count   int    `json:"count"` // sends collapsed into it
 	Seq     uint64 `json:"seq"`   // the person's change counter at its last change
+	// Push is what became of its push (D391, trail.go); absent on a row made
+	// before it, and on one whose sender gave none yet.
+	Push *Push `json:"push,omitempty"`
 }
 
 // counted reports a row the unread count holds: unread, and not quiet.
@@ -175,6 +178,16 @@ func (r *Row) wants() bool { return r.counted() || r.Needs && r.State.Live() }
 // quiet). A quiet cap and a budget on the same row can't be told apart
 // here: such a row counts as pushed (a device ignores ids it doesn't hold).
 func (r *Row) pushable() bool { return r.Level != Quiet || r.Limited && r.Asked != "" }
+
+// onPhone reports a row whose alert may be on the person's phones: by its
+// trail where it has one (pushed, or still on its way), else pushable's
+// guess.
+func (r *Row) onPhone() bool {
+	if r.Push != nil {
+		return r.Push.State == PushPushed || r.Push.State == PushPending
+	}
+	return r.pushable()
+}
 
 // Note is what a sender hands Add.
 type Note struct {
@@ -202,6 +215,14 @@ type Note struct {
 	// pushed, waiting for nobody, marked limited — with these words (the
 	// person's) as its why. "" none.
 	Flood string
+	// Push is the push plane's trail for it were it pushed — its gate:
+	// push off, no phone… or on its way (trail.go). The row is born with it,
+	// or with why it isn't pushed. nil: born without one (the plane writes
+	// it later, or never).
+	Push *Push
+	// QuietWhy is the trail's code for a quiet the sender asked because of
+	// a budget of its own (WhyBudget: the door's); "" its own choice.
+	QuietWhy string
 }
 
 // Result is what Add did.
@@ -224,6 +245,8 @@ type Result struct {
 	// row past its sender's flood bound (Note.Flood: refused before).
 	Push   bool
 	Counts Counts
+	// Trail is the row's push trail as stored (nil: none).
+	Trail *Push
 }
 
 // Counts are a person's numbers.

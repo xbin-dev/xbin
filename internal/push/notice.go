@@ -26,24 +26,26 @@ func (s *Service) NoticeAbout(user, tile, kind, title, body, link, collapse stri
 	if _, ok := s.account(user); !ok {
 		return
 	}
-	_, ref, _ := s.addRow(inbox.Note{User: user, Sender: inbox.SenderXbin, Tile: tile, Group: noticeGroup(link), Ref: collapse,
-		Kind: kind, Title: title, Body: body, Link: link, Level: xbindLevel(kind), Governance: true, SourceTitle: "xbin"})
-	if !s.Enabled() {
-		return
-	}
+	gate := s.gate(user, kind)
+	res, ref, _ := s.addRow(inbox.Note{User: user, Sender: inbox.SenderXbin, Tile: tile, Group: noticeGroup(link), Ref: collapse,
+		Kind: kind, Title: title, Body: body, Link: link, Level: xbindLevel(kind), Governance: true, SourceTitle: "xbin", Push: &gate})
 	n := note{user: user, kind: kind, title: title, body: body, link: link, row: ref}
 	if collapse != "" {
 		n.collapse = "xbin:" + collapse
 	}
-	posts := s.posts(user, n.kind)
-	if posts == 0 {
-		return
+	s.noticePush(n, res, gate)
+}
+
+// noticePush is the push of one of xbind's own notices whose row is res
+// (born with its trail at gate): within the person's budget, when it is on
+// its way.
+func (s *Service) noticePush(n note, res inbox.Result, gate inbox.Push) {
+	t := rowTrail(res, gate, "", s.o.Now().Unix())
+	n.trail = s.trailStart(n.user, res.ID, n.kind, inbox.SenderXbin, t, false, false)
+	if t.State != inbox.PushPending {
+		return // push off, no registration…: the trail says so
 	}
-	if ok, _ := s.user.allowN(user, posts); !ok {
-		s.snd.limited.Add(1)
-		return
-	}
-	s.enqueue(n)
+	s.spend(n, s.user, n.user, t.Devices)
 }
 
 // XbinNote is one of xbind's own notices with the inbox's own fields: a
@@ -73,24 +75,14 @@ func (s *Service) XbinNotice(n XbinNote) {
 	if n.Important {
 		lvl = inbox.Important
 	}
-	_, ref, _ := s.addRow(inbox.Note{User: n.User, Sender: inbox.SenderXbin, Tile: n.Tile, Group: n.Group, Ref: n.Collapse,
-		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: lvl, Needs: n.Needs, Governance: true, SourceTitle: "xbin"})
-	if !s.Enabled() {
-		return
-	}
+	gate := s.gate(n.User, n.Kind)
+	res, ref, _ := s.addRow(inbox.Note{User: n.User, Sender: inbox.SenderXbin, Tile: n.Tile, Group: n.Group, Ref: n.Collapse,
+		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: lvl, Needs: n.Needs, Governance: true, SourceTitle: "xbin", Push: &gate})
 	pn := note{user: n.User, kind: n.Kind, title: n.Title, body: n.Body, link: n.Link, row: ref}
 	if n.Collapse != "" {
 		pn.collapse = "xbin:" + n.Collapse
 	}
-	posts := s.posts(n.User, pn.kind)
-	if posts == 0 {
-		return
-	}
-	if ok, _ := s.user.allowN(n.User, posts); !ok {
-		s.snd.limited.Add(1)
-		return
-	}
-	s.enqueue(pn)
+	s.noticePush(pn, res, gate)
 }
 
 // ResolveXbinGroup resolves the rows of xbind's own about tile in group

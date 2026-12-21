@@ -24,6 +24,7 @@ const (
 	opUpdate = "update" // a send collapsed into a row: new text, moved to the top, unread again
 	opState  = "state"  // read, dismissed, restored, resolved, expired or pruned
 	opPrefs  = "prefs"  // the preferences changed
+	opPush   = "push"   // a row's push trail changed (trail.go): nothing else of it
 )
 
 // maxEventIDs bounds the ids one event names; past it the event says more.

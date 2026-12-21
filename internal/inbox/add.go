@@ -131,10 +131,15 @@ func (s *Store) Add(n Note) (Result, error) {
 			r.Needs, r.Expires, r.Group = false, 0, nil
 		}
 		r.State, r.At, r.Via, r.Updated = state, now, via, now
+		// its push trail, in this transaction (trail.go): a send taken over
+		// is a notification of its own, so what the earlier one's push did
+		// goes with it
+		r.Push = birthPush(n, push, flood, cp == CapQuiet && lvl != Quiet, now)
 		if err := p.save(r, was); err != nil {
 			return err
 		}
-		res = Result{Stored: true, ID: r.ID, Level: r.Level, Group: grp, Told: a.told, ToldLimited: a.own || flood, Push: push}
+		res = Result{Stored: true, ID: r.ID, Level: r.Level, Group: grp, Told: a.told, ToldLimited: a.own || flood, Push: push,
+			Trail: r.Push.clone()}
 		return nil
 	})
 	if err != nil {

@@ -314,7 +314,7 @@ func (p *person) setState(r *Row, st State, via string) error {
 	if err := p.save(r, was); err != nil {
 		return err
 	}
-	if was == Unread && st != Unread && r.pushable() {
+	if was == Unread && st != Unread && r.onPhone() {
 		p.cleared = append(p.cleared, ClearedRow{ID: r.ID, Via: via})
 	}
 	return nil
