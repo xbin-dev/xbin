@@ -155,9 +155,11 @@ then what is there today.
   record (`GET /push/status`'s log: when, from, xbind's words); Register
   again; Copy diagnostics.
 - The record of what was received is shared between the notification
-  service extension and the app through the app group, 50 entries,
-  content-free (id, kind, time, a code). D211 kept the tunnel's log out of
-  the disk because it can hold addresses; this one holds none.
+  service extension and the app through the keychain group they already
+  share (the app has no app group, and a new entitlement is not taken for
+  this): 50 entries, content-free (id, kind, time, a code). D211 kept the
+  tunnel's log out of the disk because it can hold addresses; this one
+  holds none.
 - Failures are no longer dropped: a failed registration with Apple, with
   the relay or with the workspace is kept with its words and shown;
   permission is read each time the app comes to the front.

@@ -8290,9 +8290,10 @@ here: cut from the old end, never reword.
   state, the last 50 pushes the app handled and what became of each, the
   workspace's own record, Register again, Copy diagnostics. The record of
   what was received is shared with the notification service extension
-  through the app group — on disk, unlike the tunnel's log (D211), because
-  the extension is another process and the record holds no address and no
-  content.
+  through the keychain group the two already share (no app group exists,
+  and no entitlement is added for this) — kept, unlike the tunnel's log
+  (D211), because the extension is another process and the record holds no
+  address and no content.
 
 - **D395 — The app's mark says what it is doing; a refresh has steps, deadlines and one flight** (2026-12-21; amends D213's "layers above don't care" for words, and D348's one "Refreshing" mark).
   The owner: "sometimes I have 'Refreshing' spinner but that doesn't say
