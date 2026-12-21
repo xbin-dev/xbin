@@ -10,6 +10,13 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-21
+
+- app: on a phone, a tile opened from a screen keeps its name and plate in
+  the middle of its bar: the way back to the screen is the chevron alone
+  (VoiceOver still says the screen's name), as iOS collapses a back title.
+  With the switcher, More and the agent's button beside it, a long screen
+  name had pushed the tile's name and plate out of the bar (after v0.3.101).
 ## 2026-12-20
 
 - agent template: cancelling a project task in the moment its run is put
