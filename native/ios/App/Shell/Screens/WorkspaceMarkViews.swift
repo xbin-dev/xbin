@@ -19,13 +19,16 @@ import XbinRenderer
 ///
 /// The bar's title comes first (its layout priority, the caller's): the
 /// mark gives way — its second line, then its seconds, then its word,
-/// never cut mid-word — until only the working line (or the state's
-/// glyph) is left, and with no room even for that, nothing: the title is
-/// never narrowed for it. The space before it is its own (`lead`), so the
-/// caller's stack has none.
+/// never cut mid-word — down to its least form, which it never loses: the
+/// 14 pt working line, the warning glyph, `wifi.slash`. So a title gives up
+/// at most `lead` + 14 pt for it. With `wordLast` (Home), a working step's
+/// least form is its word: it is transient and what D395 is for, and the
+/// title is cut in the middle for it until the step ends. The space before
+/// the mark is its own (`lead`), so the caller's stack has none.
 struct RefreshMark: View {
     let mark: WorkspaceMark
     var lead: CGFloat = 6
+    var wordLast = false
     let open: () -> Void
 
     var body: some View {
@@ -34,8 +37,7 @@ struct RefreshMark: View {
             if let d = second, mark.kind == .working, d.count > 24 { plate(second: MarkLines.cut(d, 24), seconds: true).padding(.leading, lead) }
             plate(second: nil, seconds: true).padding(.leading, lead)
             plate(second: nil, seconds: false).padding(.leading, lead)
-            least.padding(.leading, lead)
-            Color.clear.frame(width: 0, height: 0)
+            if !(wordLast && mark.kind == .working) { least.padding(.leading, lead) }
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: open)
@@ -97,7 +99,8 @@ struct RefreshMark: View {
         return rest.joined(separator: ", ")
     }
 
-    /// No room even for the word: the working line alone, or the state's glyph.
+    /// No room even for the word: the working line alone, or the state's
+    /// glyph — never nothing (14 pt).
     @ViewBuilder private var least: some View {
         Group {
             switch mark.kind {
@@ -174,8 +177,10 @@ struct MarkLines: View {
 /// while something counts (a step's seconds, a retry's countdown).
 struct WorkspaceMarkView: View {
     let workspace: WorkspaceModel
-    /// The space before the mark (it goes with the mark when there is no room).
+    /// The space before the mark (part of it: the caller's stack has none).
     var lead: CGFloat = 6
+    /// A working step's word is its least form (Home): RefreshMark.
+    var wordLast = false
     @Environment(SceneModel.self) private var scene
 
     var body: some View {
@@ -193,7 +198,7 @@ struct WorkspaceMarkView: View {
 
     @ViewBuilder private func content(_ now: Date) -> some View {
         if let m = workspace.mark(now: now) {
-            RefreshMark(mark: m, lead: lead) { scene.showConnection = true }
+            RefreshMark(mark: m, lead: lead, wordLast: wordLast) { scene.showConnection = true }
         }
     }
 }

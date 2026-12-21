@@ -1231,9 +1231,12 @@ or `-XbinHoldSeconds N`), its seconds (`mark-seconds`) beside the word from
 and, under it, `mark-retry` "trying again in N s"; `failed-mark`; the
 reason is the title's accessibility value and Home's `home-error` row,
 never in the bar) and Connection lists it failed (`refresh-step:<step>`);
-test06 holds the bar's title (Home's name, a long screen name) to the
-width it has with no mark while the failed mark shows — the mark gives
-way; Connection for the e2e workspace (direct, or
+test06 and test07 hold the bar to D395's rule: the title comes first and
+the mark gives way, down to its least form — the 14 pt working line or
+glyph (`mark-least`), which never goes, so a title gives up at most the
+mark's lead and 14 pt; on Home a working step's least form is its word
+(the title, its branding title set long by `PUT /branding` in test07, is
+cut in the middle for it); Connection for the e2e workspace (direct, or
 through the forwarder with XBIN_E2E_TUNNEL_FORWARD=1) has the last
 refresh's steps, live updates (`connection-live`), Try again and Copy
 diagnostics; `-XbinTunnelForward YES -XbinHoldTunnel forwarder` shows the

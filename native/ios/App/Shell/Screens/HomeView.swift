@@ -255,8 +255,9 @@ private struct WorkspaceHeader: View {
                 .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("workspace-header")
-            // Home painted from the device reads again underneath (D348): one quiet mark, saying what it does (D395)
-            if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace, lead: 7) }
+            // Home painted from the device reads again underneath (D348): one quiet mark, saying what it does (D395);
+            // a step keeps its word here, the name cut in the middle for it while the step lasts
+            if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace, lead: 7, wordLast: true) }
         }
     }
 }
