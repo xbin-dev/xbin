@@ -53,6 +53,7 @@ final class XbinPushDiagnosticsTests: XCTestCase {
             let fix = e.app.buttons.matching(identifier: "push-status-fix").firstMatch
             e.expect(fix, 10, "Open Settings beside the line")
             XCTAssertEqual(fix.label, "Open Settings")
+            e.pdScrollTo(fix) // (the line's row can sit at the window's foot, its fix under it)
             e.pdInWindow(fix, "Open Settings")
             e.shot("pd-\(a)-01-not-allowed")
             e.pdOpenDiagnostics()
