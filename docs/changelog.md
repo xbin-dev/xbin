@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- workspace agent: a count of none or of one reads as a sentence. The
+  scope chip of a session whose tiles are in no org says "18 tiles", not
+  "18 tiles in 0 orgs" (its screen-reader sentence too, and the session
+  switcher drops the "0 orgs" fact); the empty conversation's lists say
+  "Look across your 1 connected tile" and "See the 1 tile that isn't
+  connected". Web and app; existing workspaces get it with the agent
+  template's update (after v0.3.101).
 - sign-ins: a guided sign-in's command now lives for the whole time the
   flow it shows does. It was bound to the flow's 15 minutes from before it
   started, while the flow's expiry is 15 minutes from when its page was

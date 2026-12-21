@@ -642,11 +642,11 @@ export function blankAt(text) {
 /**
  * sessionRow(s, now): the switcher's line for a session — {name, scope,
  * status: {glyph, word, tone}}; scope its facts, each its own element:
- * ["14 tiles", "3 orgs", "big"].
+ * ["14 tiles", "3 orgs", "big"]; no orgs, no org fact.
  */
 export function sessionRow(s, now = Date.now()) {
   const c = (s.connection && s.connection.counts) || {};
-  const scope = [c.tiles != null ? `${c.tiles} tiles` : '', c.orgs != null ? `${c.orgs} orgs` : '', short(s.model)].filter(Boolean);
+  const scope = [c.tiles != null ? `${c.tiles} tile${c.tiles === 1 ? '' : 's'}` : '', c.orgs ? `${c.orgs} org${c.orgs === 1 ? '' : 's'}` : '', short(s.model)].filter(Boolean);
   let status;
   // held (GET /ws/sessions → held): nothing runs in it until it moves — its banner says why and the ways forward
   if (s.held) status = { glyph: 'lock', word: `held: can’t go on on ${short(s.held.model || s.model)}`, tone: 'bad' };
@@ -661,7 +661,7 @@ export function sessionRow(s, now = Date.now()) {
 
 /**
  * chipWords(counts, model, narrow): the chip's segments — connected ("14
- * tiles in 3 orgs"), not connected ("6 not connected", absent at zero), the
+ * tiles in 3 orgs", "18 tiles" with none), not connected ("6 not connected", absent at zero), the
  * model ("big", "big (private)") — xbin's own sentence where it gave one,
  * shortened when narrow ("14 connected", "6 not"); net, the web and MCP
  * tools (netWords' parts); and the screen reader's one sentence.
@@ -670,10 +670,12 @@ export function chipWords(counts, model, narrow = false, priv = false, reach = n
   const c = counts || {};
   const t = c.tiles || 0, o = c.orgs || 0, n = c.notConnected || 0;
   const m = short(model) + (priv && model ? ' (private)' : priv ? 'private' : '');
-  const conn = narrow ? `${t} connected` : `${t} tile${t === 1 ? '' : 's'} in ${o} org${o === 1 ? '' : 's'}`;
+  // as xbind's own sentence does (agentpolicy summary): tiles in no org are "18 tiles", never "18 tiles in 0 orgs"
+  const tiles = `${t} tile${t === 1 ? '' : 's'}${o ? ` in ${o} org${o === 1 ? '' : 's'}` : ''}`;
+  const conn = narrow ? `${t} connected` : tiles;
   const not = n ? (narrow ? `${n} not` : `${n} not connected`) : '';
   const nw = netWords(reach);
-  const label = `Scope: ${t} tile${t === 1 ? '' : 's'} in ${o} org${o === 1 ? '' : 's'} connected${n ? `, ${n} not connected` : ''}. Model ${m || 'not set'}.${nw.said ? ` ${nw.said}` : ''}`;
+  const label = `Scope: ${tiles} connected${n ? `, ${n} not connected` : ''}. Model ${m || 'not set'}.${nw.said ? ` ${nw.said}` : ''}`;
   return { conn, not, model: m, label, summary: c.summary || '', net: nw.seg, netTitle: nw.said };
 }
 

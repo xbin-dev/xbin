@@ -332,6 +332,11 @@ test('sessions, the chip, the notebook, the states', () => {
   assert.equal(c.label, 'Scope: 14 tiles in 3 orgs connected, 6 not connected. Model big.');
   assert.deepEqual([W.chipWords({ tiles: 14, orgs: 3, notConnected: 6 }, 'x/big', true).conn, W.chipWords({ tiles: 14, orgs: 3, notConnected: 6 }, 'x/big', true).not], ['14 connected', '6 not']);
   assert.equal(W.chipWords({ tiles: 2, orgs: 1, notConnected: 0 }, 'm').not, '');
+  // no orgs: no "in 0 orgs" (an iPad's line read "18 tiles in 0 orgs", 2026-12-21) — xbind's own sentence leaves them out too
+  const none = W.chipWords({ tiles: 18, orgs: 0, notConnected: 0 }, 'fake/fake-chat');
+  assert.deepEqual([none.conn, none.label], ['18 tiles', 'Scope: 18 tiles connected. Model fake-chat.']);
+  assert.equal(W.chipWords({ tiles: 1, orgs: 1 }, 'm').conn, '1 tile in 1 org');
+  assert.deepEqual(W.sessionRow({ model: 'h/big', connection: { counts: { tiles: 1, orgs: 0 } } }).scope, ['1 tile', 'big'], 'a fact that is nothing is no fact');
   assert.equal(W.slug('How Ana likes things done!'), 'how-ana-likes-things-done');
   assert.deepEqual(W.pageClosed({ locked: true, lockedWhy: 'Not available in this session: Finance isn’t connected' }), { closed: true, why: 'Not available in this session: Finance isn’t connected' });
   assert.deepEqual(W.pageClosed({ readable: false, reason: 'r' }), { closed: true, why: 'r' });

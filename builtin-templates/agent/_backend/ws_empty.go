@@ -94,12 +94,21 @@ func wsStarters(tiles []wsTile) []wsStarter {
 	return out
 }
 
+// wsOneOrMany is a counted line in its own grammar: one's sentence for one,
+// many's (with its %d) for any other count.
+func wsOneOrMany(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return fmt.Sprintf(many, n)
+}
+
 // wsCanCant are the empty state's two lists: nothing in "can't" is a thing
 // the agent can get done another way, and what the session's reach turns
 // on or off is said with who can change it.
 func wsCanCant(c wsConnection, reach wsReach) (can, cant []string) {
 	can = []string{
-		fmt.Sprintf("Look across your %d connected tiles", c.Counts.Tiles),
+		wsOneOrMany(c.Counts.Tiles, "Look across your 1 connected tile", "Look across your %d connected tiles"),
 		"Change a tile's code — by briefing that tile's own agent",
 		"Do things in a tile for you, once you approve",
 		"Remember what you tell it",
@@ -122,7 +131,7 @@ func wsCanCant(c wsConnection, reach wsReach) (can, cant []string) {
 	}
 	cant = []string{"Answer a tile agent's questions for you — those come to you", "Act without your approval where a change is involved"}
 	if not := c.Counts.NotConnected; not > 0 {
-		cant = append(cant, fmt.Sprintf("See the %d tiles that aren't connected", not))
+		cant = append(cant, wsOneOrMany(not, "See the 1 tile that isn't connected", "See the %d tiles that aren't connected"))
 	}
 	if !reach.Web.on() {
 		cant = append(cant, "Use the web — "+wsWhoTurnsOn(reach.Web, "web-person"))

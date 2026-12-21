@@ -105,6 +105,18 @@ func TestWsOutsideServerWordsFramed(t *testing.T) {
 	}
 }
 
+// The empty state's counted lines for one tile: "1 tile", never "1 tiles"
+// (the other counts: TestWsEmptyState).
+func TestWsEmptyStateCountsOne(t *testing.T) {
+	can, cant := wsCanCant(wsConnection{Counts: wsCounts{Tiles: 1, NotConnected: 1}}, wsReach{})
+	if can[0] != "Look across your 1 connected tile" || !hasStr(cant, "See the 1 tile that isn't connected") {
+		t.Errorf("can %v, cant %v", can, cant)
+	}
+	if can, cant = wsCanCant(wsConnection{Counts: wsCounts{Tiles: 2, NotConnected: 3}}, wsReach{}); can[0] != "Look across your 2 connected tiles" || !hasStr(cant, "See the 3 tiles that aren't connected") {
+		t.Errorf("can %v, cant %v", can, cant)
+	}
+}
+
 // Scenario X2 — an outside server with the "can't" list: the empty state
 // counts the outside servers beside the tiles.
 func TestWsEmptyStateCountsOutsideServers(t *testing.T) {
