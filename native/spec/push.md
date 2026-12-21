@@ -402,8 +402,12 @@ status line — the first of: no relay set, notifications not allowed (or
 shown nowhere) on the phone, no APNs token (Apple's error), no handle (the
 relay's error), not registered (xbind's error, `needsNewHandle`, missing
 from `GET /api/xbin/devices/push`), push off (`GET /api/xbin/push/status`'s
-`words`; an older xbind's `enabled: false`; another `why` of it, its
-`words`) — `POST /api/xbin/push/test`'s `results[].words` per phone, as
+`words`, with Turn on — `PUT /api/xbin/push/config {}`, then a fresh
+registration — when its `admin` is true; an older xbind's `enabled:
+false`; another `why` of it, its `words`). The same line heads the app's
+notification inbox when it isn't on, except on a phone never asked for
+permission and never registered there (no handle, no step, not listed).
+`POST /api/xbin/push/test`'s `results[].words` per phone, as
 they come (`pending`: no answer yet; a 409 has a `code` and no words: the
 status's sentence for that code, else its `error`), and Diagnostics:
 the permission's parts, the token's first 8 characters, the environment,

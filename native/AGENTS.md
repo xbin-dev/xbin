@@ -2142,7 +2142,8 @@ plans/push-diagnostics.md's app part; native/spec/push.md §4.3:
   a simulator's can't be scripted.
 - **UI tests**: `XbinPushDiagnosticsTests` (`XBIN_E2E_PUSH=1` for all but
   test01): not allowed, off for the workspace (the admin's `DELETE
-  /push/config`, put back), on with the test's answer and the test push in
+  /push/config`, put back; the line at the top of Needs you, the admin's
+  Turn on, then no line), on with the test's answer and the test push in
   Received, a row read on the web listed as removed; light and dark
   (`pd-<light|dark>-NN-*.png`). They read xbind's words from `GET
   /push/status` when it answers, and expect an older xbind's shapes when it

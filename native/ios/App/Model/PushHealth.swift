@@ -24,8 +24,10 @@ final class PushHealth {
     /// `GET /devices/push` (or the registration's answer) per app workspace.
     private(set) var listing: [String: PushServerStatus] = [:]
     private(set) var tests: [String: PushTestAnswer] = [:]
-    /// Something runs for the workspace: a test, Register again (one mark).
+    /// Something runs for the workspace: a test, Register again, Turn on (one mark).
     private(set) var working: [String: String] = [:]
+    /// What a fix was refused with, by workspace (Turn on's 502: the relay's words).
+    private(set) var fixWords: [String: String] = [:]
     /// Both writers' receipts, oldest first (refreshed with the screen).
     private(set) var received: [PushReceipt] = []
 
@@ -91,6 +93,7 @@ final class PushHealth {
         hasStatus[ws] = nil
         listing[ws] = nil
         tests[ws] = nil
+        fixWords[ws] = nil
         save()
     }
 
@@ -133,7 +136,29 @@ final class PushHealth {
     func registerAgain(_ w: WorkspaceModel) async {
         guard working[w.id] == nil else { return }
         working[w.id] = PushDiagnosticsWords.registerAgain
+        fixWords[w.id] = nil
         await PushManager.shared.registerAgain(w)
+        working[w.id] = nil
+        await refresh(w)
+    }
+
+    /// An admin's Turn on (the off line's fix): push on for the workspace,
+    /// then this iPhone registered at once (Register again's path), and the
+    /// line decided anew. No confirmation; the app has no Turn off.
+    func turnOn(_ w: WorkspaceModel) async {
+        guard working[w.id] == nil else { return }
+        working[w.id] = PushDiagnosticsWords.turnOn
+        fixWords[w.id] = nil
+        do {
+            let r = try await w.auth.send(PushServerStatus.turnOn)
+            if r.isSuccess {
+                await PushManager.shared.registerAgain(w)
+            } else {
+                fixWords[w.id] = APIError(r).message // 409: the environment sets it; 502: the relay's words
+            }
+        } catch {
+            fixWords[w.id] = w.describe(error)
+        }
         working[w.id] = nil
         await refresh(w)
     }
@@ -165,8 +190,16 @@ final class PushHealth {
                                handle: st.handle != nil && st.relay == pm.relayOrigin, relay: steps[w.id].relay,
                                registered: registered(w), needsNewHandle: d?.needsNewHandle ?? false, xbind: steps[w.id].xbind,
                                enabled: server?.enabled, serverWords: full[w.id]?.words ?? "", serverWhy: full[w.id]?.why ?? "",
-                               lastResult: d?.lastResult ?? "", lastWords: d?.lastWords ?? "")
+                               lastResult: d?.lastResult ?? "", lastWords: d?.lastWords ?? "", admin: full[w.id]?.admin ?? false)
     }
+
+    /// The permission was read and the workspace answered: the line can be
+    /// said without guessing (before that, nothing is claimed wrong).
+    func known(_ w: WorkspaceModel) -> Bool { permission != nil && (full[w.id] != nil || listing[w.id] != nil) }
+
+    /// The notification inbox's line for `w` (nil: none — On, a new
+    /// install, a build without a relay, or not known yet).
+    func inboxLine(_ w: WorkspaceModel) -> PushStatusLine? { known(w) ? PushStatusLine.inbox(facts(w)) : nil }
 
     func line(_ w: WorkspaceModel) -> PushStatusLine { PushStatusLine.decide(facts(w)) }
 

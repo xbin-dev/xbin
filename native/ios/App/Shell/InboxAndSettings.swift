@@ -196,6 +196,8 @@ struct InboxView: View {
         NavigationStack {
           ScrollViewReader { proxy in
             List {
+                // phone notifications that aren't reaching this iPhone, said where the person looks (D394)
+                PushInboxLines()
                 ForEach(app.workspaces) { w in
                     let waiting = w.needsYou
                     let asked = w.agent.needs
@@ -353,6 +355,7 @@ struct InboxView: View {
                     // the person's own name for it
                     await w.agent.readSignInNames(for: w.agent.needs.map(\.signInId) + w.agent.needs.map { $0.allow?.signin?.id ?? "" })
                     await InboxNotifications.shared.sweep(w)
+                    await PushHealth.shared.refresh(w) // the phone notifications' line above (D394)
                 }
             }
             .onAppear { rowArming.arm(settle: 0.4); barArming.arm(settle: 0.4) }

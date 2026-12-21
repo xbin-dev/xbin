@@ -18,12 +18,7 @@ struct PushSettingsRows: View {
         let line = health.line(w)
         let working = health.working[w.id]
         PushStatusLineRow(line: line)
-        if line.fix != .none {
-            Button(PushDiagnosticsWords.fix(line.fix)) { Task { await fix(line.fix) } }
-                .disabled(working != nil)
-                .liveMark(working == PushDiagnosticsWords.registerAgain ? .work : nil)
-                .accessibilityIdentifier("push-status-fix")
-        }
+        PushFixRows(workspace: w, line: line)
         Button(PushDiagnosticsWords.sendTest) { Task { await health.sendTest(w) } }
             .disabled(working != nil || PushManager.shared.relayHost.isEmpty)
             .liveMark(working == PushDiagnosticsWords.sendTest ? .work : nil)
@@ -35,6 +30,30 @@ struct PushSettingsRows: View {
         }
         .accessibilityIdentifier("push-diagnostics")
         .task(id: w.id) { await health.refresh(w) }
+    }
+}
+
+/// The status line's fix, a row of its own (Allow notifications, Open
+/// Settings, Register again, an admin's Turn on), and what it was refused
+/// with — in Settings and on the Diagnostics screen alike.
+struct PushFixRows: View {
+    let workspace: WorkspaceModel
+    let line: PushStatusLine
+    private var health: PushHealth { PushHealth.shared }
+
+    var body: some View {
+        let working = health.working[workspace.id]
+        let label = PushDiagnosticsWords.fix(line.fix)
+        if line.fix != .none {
+            Button(label) { Task { await fix(line.fix) } }
+                .disabled(working != nil)
+                .liveMark(working != nil && working == label ? .work : nil)
+                .accessibilityIdentifier("push-status-fix")
+        }
+        if let why = health.fixWords[workspace.id] {
+            Text(verbatim: why).font(.footnote).foregroundStyle(XbinColor.warn).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("push-status-fix-error")
+        }
     }
 
     private func fix(_ f: PushStatusLine.Fix) async {
@@ -50,6 +69,37 @@ struct PushSettingsRows: View {
             }
         case .registerAgain:
             await health.registerAgain(workspace)
+        case .turnOn:
+            await health.turnOn(workspace)
+        }
+    }
+}
+
+/// The notification inbox's first rows (Needs you): one quiet line per
+/// workspace whose phone notifications aren't on — the status line's own
+/// words — opening its Diagnostics, where the fix is. Nothing when they
+/// are on, for a new install, or until the status is known; it is a row of
+/// the list when it comes, nothing is kept for it before.
+struct PushInboxLines: View {
+    @Environment(AppModel.self) private var app
+    private var health: PushHealth { PushHealth.shared }
+
+    var body: some View {
+        ForEach(app.workspaces) { w in
+            if let line = health.inboxLine(w) {
+                NavigationLink { NotificationDiagnosticsView(workspace: w) } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: line.words).fixedSize(horizontal: false, vertical: true)
+                            if app.workspaces.count > 1 { Text(verbatim: w.title).font(.caption).foregroundStyle(XbinColor.muted) }
+                        }
+                    } icon: {
+                        Image(systemName: "bell.slash").foregroundStyle(XbinColor.warn)
+                    }
+                    .font(.footnote)
+                }
+                .accessibilityIdentifier("push-inbox-line")
+            }
         }
     }
 }
@@ -127,7 +177,11 @@ struct NotificationDiagnosticsView: View {
         let steps = health.steps[w.id]
         let received = health.receivedRows(w)
         Form {
-            Section { PushStatusLineRow(line: health.line(w)) }
+            Section {
+                let line = health.line(w)
+                PushStatusLineRow(line: line)
+                PushFixRows(workspace: w, line: line)
+            }
             Section {
                 if let p = health.permission {
                     fact("Permission", PushDiagnosticsWords.status(p.status), id: "pd-permission")

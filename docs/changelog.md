@@ -135,7 +135,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   wrong, with the fix where the app has one: not allowed on this iPhone
   (Open Settings), no token from Apple, not registered at the relay or with
   this workspace (each with the error, and Register again), off for this
-  workspace (xbind's words); else "On for this iPhone". Send a test
+  workspace (xbind's words, and Turn on for an admin: push on, then this
+  iPhone registered at once); else "On for this iPhone". The same line
+  heads Needs you, opening Diagnostics, whenever it isn't On (never for a
+  new install not yet asked and never registered). Send a test
   notification shows each phone's answer in xbind's words, and Diagnostics
   shows the permission and its parts, Apple's token (its first 8
   characters), the environment, the relay and its handle, this workspace's

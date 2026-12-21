@@ -17,7 +17,9 @@ import XCTest
 ///   Settings beside it, and the permission's parts on the screen.
 /// - test02: push off for the workspace (the admin's `DELETE /push/config`,
 ///   put back after) — xbind's words (`GET /push/status`, D391), or an older
-///   xbind's `enabled: false` in the app's words.
+///   xbind's `enabled: false` in the app's words; the same line at the top
+///   of Needs you, opening Diagnostics; the admin's Turn on, then On, the
+///   test's answer, and no line in Needs you.
 /// - test03: registered and on — the test's answer (each phone's words, or
 ///   an older xbind's count), the test push arriving and listed in Received
 ///   as shown, and the screen's sections.
@@ -72,19 +74,65 @@ final class XbinPushDiagnosticsTests: XCTestCase {
         try XCTSkipIf(relay.isEmpty, "XBIN_E2E_PUSH unset: no push relay spooling to the simulator (e2e-xbind.sh)")
         let e = try E2E(self)
         let s = e.server
-        _ = try await s.send("DELETE", "/api/xbin/push/config")
         addTeardownBlock { _ = try? await s.send("PUT", "/api/xbin/push/config", json: [:]) }
-        // xbind's words (D391); an older xbind says none: the app's
-        let status = try await s.pdPushStatus()
-        let words = (status?["words"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Phone notifications are off for this workspace."
-        print("xbin-e2e: GET /push/status \(status == nil ? "absent (an older xbind)" : "answered"): expecting \(words)")
         for a in Self.appearances {
+            _ = try await s.send("DELETE", "/api/xbin/push/config")
+            // xbind's words (D391); an older xbind says none: the app's
+            let status = try await s.pdPushStatus()
+            let words = (status?["words"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Phone notifications are off for this workspace."
+            print("xbin-e2e: GET /push/status \(status == nil ? "absent (an older xbind)" : "answered"): expecting \(words)")
             try await e.pdPushReady(relay, appearance: a)
+
+            // Needs you says it first, and its line opens Diagnostics
+            e.goHome()
+            e.openNeedsYou()
+            let inboxLine = e.pdInboxLine()
+            e.expect(inboxLine, 30, "the line at the top of Needs you")
+            XCTAssertTrue(e.until(10) { inboxLine.label.contains(words) }, "the status line's own words: \(inboxLine.label)")
+            e.pdInWindow(inboxLine, "the inbox's line")
+            e.shot("pd-\(a)-10-inbox-line")
+            inboxLine.tap()
+            e.expect(e.app.descendants(matching: .any).matching(identifier: "pd-environment").firstMatch, 20, "Diagnostics, from the line")
+            e.tapNavBackIfAny()
+            e.tapSheetDone()
+
             e.pdOpenNotifications()
             let line = e.pdStatus()
             XCTAssertTrue(e.until(20) { line.label == words }, "the line is xbind's words: \(line.label)")
-            XCTAssertFalse(e.app.buttons.matching(identifier: "push-status-fix").firstMatch.exists, "no fix the app can make")
+            let fix = e.app.buttons.matching(identifier: "push-status-fix").firstMatch
+            guard status?["admin"] as? Bool == true else {
+                XCTAssertFalse(fix.exists, "no fix the app can make for someone who may not turn it on")
+                e.shot("pd-\(a)-03-off")
+                e.app.terminate()
+                continue
+            }
+            // an admin turns it on from the line: then this iPhone registers at once
+            e.expect(fix, 10, "Turn on beside the line")
+            XCTAssertEqual(fix.label, "Turn on")
+            e.pdScrollTo(fix)
+            e.pdInWindow(fix, "Turn on")
             e.shot("pd-\(a)-03-off")
+            fix.tap()
+            XCTAssertTrue(e.until(60) { line.exists && line.label == "On for this iPhone" }, "on once turned on: \(line.label)")
+            XCTAssertFalse(e.app.staticTexts.matching(identifier: "push-status-fix-error").firstMatch.exists, "nothing refused")
+            await e.eventually("push on for the workspace", timeout: 20) { try await s.pdPushStatus()?["enabled"] as? Bool == true }
+            let test = e.app.buttons.matching(identifier: "push-test").firstMatch
+            e.pdScrollTo(test)
+            test.tap()
+            let now = try await s.pdPushStatus()
+            let id = try XCTUnwrap((now?["devices"] as? [[String: Any]])?.first?["deviceId"] as? String)
+            let answer = e.app.descendants(matching: .any).matching(identifier: "push-test-answer:\(id)").firstMatch
+            e.expect(answer, 40, "the test's answer after Turn on")
+            XCTAssertTrue(answer.label.contains("Sent to this phone.") || answer.label.contains("No answer yet: it may still arrive."),
+                          "xbind's words: \(answer.label)")
+            e.shot("pd-\(a)-03b-turned-on")
+            e.tapSheetDone()
+            // and Needs you says nothing now
+            e.goHome()
+            e.openNeedsYou()
+            _ = e.app.navigationBars["Needs you"].waitForExistence(timeout: 10)
+            XCTAssertTrue(e.until(10) { !e.pdInboxLine().exists }, "no line while notifications are on")
+            e.shot("pd-\(a)-11-inbox-on")
             e.app.terminate()
         }
     }
@@ -244,6 +292,9 @@ extension E2E {
 
     /// The status line (its label: the words).
     func pdStatus() -> XCUIElement { app.descendants(matching: .any).matching(identifier: "push-status").firstMatch }
+
+    /// The line at the top of Needs you.
+    func pdInboxLine() -> XCUIElement { app.descendants(matching: .any).matching(identifier: "push-inbox-line").firstMatch }
 
     /// Notifications → Diagnostics.
     func pdOpenDiagnostics(file: StaticString = #filePath, line: UInt = #line) {
