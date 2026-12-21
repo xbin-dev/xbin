@@ -3551,6 +3551,26 @@ and WP-2b can start now. Each ends green on `make check` like any WP;
     reclaimed and a 1 GiB allocation in a 384 MiB leaf was still throttled
     after 60 s instead of being killed. Now it is OOM-killed in ~25 ms, the
     session (oom_score_adj 500) and not the agent, and the sandbox runs on.
+  - *The sessions' own cgroup (2026-12-21).* The score held only while a
+    session was there to choose: a killed (or ended) session's huge pages
+    stay charged to the leaf for tens of milliseconds after its exit has
+    been reported, and an allocation then — the agent's own, reporting
+    that exit — found the agent and fuse-overlayfs the only candidates; the
+    agent was killed and the sandbox with it ("out of memory: 2 processes
+    were killed", once, on a loaded machine). So the init splits the leaf
+    before it starts anything (`sandbox.SessionLeaf`): a cgroup namespace
+    rooted at the leaf, itself — and so fuse-overlayfs and the agent — in
+    `agent/`, `sessions/` capped at the leaf's cap less the agent's reserve
+    (`agentReserveMiB`, 48: the agent's and fuse-overlayfs's anon, kernel
+    and socket memory peaked at 20–60 MiB under the heaviest work measured),
+    and `sessions/cgroup.procs` the one cgroup file the agent keeps open.
+    The agent starts each session held — its own binary (`bx __sbx-hold`)
+    with the session's credentials, stdio, environment and filter, blocked
+    on a socketpair — moves it, releases it, and the step execs the
+    command (agentcore `hold_linux.go`; no clone3, which the restricted
+    filter keeps refusing). The step costs ~2.5 ms a start and ~6.7 MiB of
+    `agent/`'s until its exec. The leaf keeps `memMiB` + 128 and every cap;
+    without `nsdelegate` there is no split.
   - *What WP-15b's list had that the start needed anyway:* the lock wait
     (5 s, then 409 `state` naming an earlier run; the orphan leaf's
     `populated` wait is still WP-15b's); the pin's `error` state (a missing

@@ -251,8 +251,17 @@ share of xbind's descriptors. Where xbind's cgroup is delegated each
 running sandbox has its own cgroup — `memory.max` its `memMiB` + 128 MiB
 (its agent), no swap, `pids.max` the policy's `perSandbox.pids`, its
 `vcpus` as a hard CPU cap — inside one `comp-tilesbx-*` cgroup capped by
-the policy's `total`; its commands are what the OOM killer takes first, so
-a command over the memory cap is killed and the sandbox runs on.
+the policy's `total`. Inside it the sandbox's commands have a cgroup of
+their own, `sessions/` (each command is moved there before it runs): its
+commands together have its `memMiB` and what the agent's reserve (48 MiB)
+leaves of the 128 MiB beside it, and the reserve is never theirs — the
+agent and the root filesystem's server are in `agent/` beside them. At
+that cap the OOM killer chooses among the commands alone, so a command
+over the memory cap is killed and the sandbox runs on — also while the
+memory of a command that just ended is still on its way back to the
+kernel. Where the host's cgroup tree isn't mounted `nsdelegate` the
+commands share the agent's cgroup as before, and the sandbox's log says
+so.
 
 In **VM mode** the sandbox is a microVM with its own kernel, where it is
 root (docker works), booted from the same base image. `runtime.modes`

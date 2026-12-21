@@ -19,6 +19,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/unix"
 )
 
 func main() {
@@ -128,6 +131,19 @@ func main() {
 			return
 		}
 		fmt.Println("allowed")
+	case "clone3": // a user namespace through clone3, whose flags no seccomp filter can read
+		var args [11]uint64 // struct clone_args (CLONE_ARGS_SIZE_VER2)
+		args[0] = syscall.CLONE_NEWUSER | syscall.CLONE_VFORK | syscall.CLONE_VM
+		args[4] = uint64(syscall.SIGCHLD)
+		r, _, e := syscall.RawSyscall(unix.SYS_CLONE3, uintptr(unsafe.Pointer(&args)), unsafe.Sizeof(args), 0)
+		if e == 0 && r == 0 { // the child, on the parent's stack until it is gone
+			syscall.RawSyscall(syscall.SYS_EXIT_GROUP, 0, 0, 0)
+		}
+		if e != 0 {
+			fmt.Println("refused", e)
+			return
+		}
+		fmt.Println("allowed")
 	case "alloc": // MiB, touched
 		n, _ := strconv.Atoi(a[0])
 		b := make([]byte, n<<20)
@@ -135,6 +151,20 @@ func main() {
 			b[i] = 1
 		}
 		fmt.Println("allocated", len(b)>>20)
+	case "shm": // MiB: a SysV shared memory segment that many MiB, touched and never removed — memory a session leaves charged after it ends (the sandbox's own IPC namespace keeps it)
+		n, _ := strconv.Atoi(a[0])
+		id, err := unix.SysvShmGet(unix.IPC_PRIVATE, n<<20, unix.IPC_CREAT|0o600)
+		if err != nil {
+			fail("shmget: " + err.Error())
+		}
+		b, err := unix.SysvShmAttach(id, 0, 0)
+		if err != nil {
+			fail("shmat: " + err.Error())
+		}
+		for i := 0; i < len(b); i += 4096 {
+			b[i] = 1
+		}
+		fmt.Println("held", len(b)>>20)
 	case "sleep":
 		d, _ := time.ParseDuration(a[0])
 		time.Sleep(d)
