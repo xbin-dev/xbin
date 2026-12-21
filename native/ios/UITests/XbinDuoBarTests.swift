@@ -238,6 +238,14 @@ final class XbinDuoBarTests: XCTestCase {
         var conversation = 0
         if agent {
             try await server.resetAgent()
+            // a workspace past its first conversations, as the complete suite leaves it: ids of two digits, so the
+            // subagent's card carries a chip like "#28" — at the largest text its header once pushed Open past the
+            // card's edge (2026-12-21). Throwaway conversations take the ids below 10, whatever ran before
+            var pad = 0
+            while pad < 10 {
+                pad = try await server.ask("quick", title: "E2E pad")
+                _ = try? await server.send("DELETE", "/api/apps/agent/runs/\(pad)")
+            }
             conversation = try await server.ask("delegate", title: "E2E delegate")
             try await server.waitForAnswer(conversation, "The helper counted.")
         }
@@ -289,8 +297,10 @@ final class XbinDuoBarTests: XCTestCase {
                     e.barOnce("duo-\(n + 1)-conversation", all)
                     e.titleClear("duo-\(n + 1)-conversation", "E2E delegate", of: pushed)
                 }
-                let card = e.app.buttons["Open"]
+                // the subagent card's own Open (a toolcard's), never another "Open" a panel under it holds
+                let card = e.app.buttons.matching(identifier: "toolcard-open").firstMatch
                 e.expect(card, 20, "the subagent's card")
+                XCTAssertTrue(card.isHittable, "the card's Open inside the window: \(card.frame)")
                 card.tap()
                 e.expect(e.containing("one, two, three"), 30, "the subagent")
                 // (an iPad: the split's detail column shows it, with a Back of its own)

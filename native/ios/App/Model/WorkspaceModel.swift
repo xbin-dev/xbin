@@ -115,11 +115,13 @@ final class WorkspaceModel: Identifiable {
     /// sessions, the Needs-you inbox); AppModel opens it while a foreground
     /// window shows the workspace.
     @ObservationIgnored private(set) lazy var events: WorkspaceEvents = makeEvents()
-    @ObservationIgnored private var relist: Task<Void, Never>?
+    /// The session directory read again once for a burst — none lost (ReadCoalescer).
+    @ObservationIgnored private lazy var relists = ReadCoalescer(wait: ReadCoalescer.burst) { [weak self] in await self?.refreshSessions() }
     /// Each tile's agent note (D301), made when a tile's screen first showed it.
     @ObservationIgnored private var agentNotes: [String: TileAgentNoteModel] = [:]
     @ObservationIgnored private var askedNames = false
-    @ObservationIgnored private var recatalog: Task<Void, Never>?
+    /// The catalog read again once for a burst — an event during the read reads once more (ReadCoalescer).
+    @ObservationIgnored private lazy var catalogReads = ReadCoalescer(wait: ReadCoalescer.burst) { [weak self] in await self?.reloadCatalog() }
     /// The person's workspace agent here (D233): its state, what waits, and
     /// everything that grants.
     @ObservationIgnored private(set) lazy var agent = WorkspaceAgentModel(workspace: self)
@@ -455,6 +457,9 @@ final class WorkspaceModel: Identifiable {
         let tokens = frameTokens
         e.onCodeChange = { tile in await tokens.invalidate(tile) }
         e.onEvent = { [weak self] ev in
+            // a tile switched off or on, deleted or restored, moved between partitions (its `reload`), a partition
+            // mode change: the catalog is read again, once for a burst — a phone's screen draws the tile's card from it
+            if ev.rereadsCatalog { self?.scheduleCatalog() }
             switch ev {
             case .tileStatus(let tile, let level, let message, let transient):
                 self?.statuses.apply(tile: tile, level: level, message: message, transient: transient)
@@ -479,8 +484,7 @@ final class WorkspaceModel: Identifiable {
                 // A tile's partition mode or switch request changed (D181):
                 // its row's marker, and whether it is paused, did too — and
                 // what the device kept of it was another partition's (D348).
-                self?.forgetDeviceData(tile)
-                if op == "mode" { self?.scheduleCatalog() }
+                self?.forgetDeviceData(tile) // (a `mode`'s catalog re-read: AppEvent.rereadsCatalog, above)
             case .tileChanged(let tile, let keys, _, _):
                 // The tile's own code said its data changed (D349): a live
                 // runtime hears it, a kept card on screen is refreshed.
@@ -561,14 +565,7 @@ final class WorkspaceModel: Identifiable {
 
     /// Re-reads the catalog once for a burst of changes (`partitions` mode
     /// events, D181), then Home and whether the partitions page is linked.
-    func scheduleCatalog() {
-        guard recatalog == nil else { return }
-        recatalog = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            await self?.reloadCatalog()
-            self?.recatalog = nil
-        }
-    }
+    func scheduleCatalog() { catalogReads.schedule() }
 
     private func reloadCatalog() async {
         guard let j = try? await auth.json(APIRequest("GET", "/api/xbin/components")) else { return }
@@ -583,14 +580,7 @@ final class WorkspaceModel: Identifiable {
     }
 
     /// Re-reads the session directory once for a burst of changes.
-    func scheduleRelist() {
-        guard relist == nil else { return }
-        relist = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            await self?.refreshSessions()
-            self?.relist = nil
-        }
-    }
+    func scheduleRelist() { relists.schedule() }
 
     /// Signs in now (the user tapped "sign in"), surfacing the problem.
     func signIn() async {

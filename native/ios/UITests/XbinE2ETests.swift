@@ -66,6 +66,10 @@ final class XbinE2ETests: XCTestCase {
     func test03NativeCounter() async throws {
         let e = try E2E(self)
         let before = try await e.server.counter()
+        // the counter on a screen, as the account has it once a screens test ran: opened from Home it is the
+        // screen's card, its panel over the screen's — the bar holds the switcher, the way back to "E2E screen",
+        // More and the agent's button around the tile's name (the state the complete suite met, 2026-12-21)
+        try await e.server.seedScreens()
         e.launch()
         e.ensureWorkspace()
         e.openTile("apps/counter")
@@ -77,8 +81,11 @@ final class XbinE2ETests: XCTestCase {
         XCTAssertNotNil(plus, "the native counter's +1 button")
         // the tile's plate and name in its bar at every width: a tree without a split has no bar of its own (#74
         // took them away on an iPad for every live native tile)
+        XCTAssertTrue(e.backButton.waitForExistence(timeout: 10), "opened over its screen: the way back to it in the bar")
         let barTitle = e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").firstMatch
+        e.shot("e2e-03-counter-bar")
         XCTAssertTrue(barTitle.waitForExistence(timeout: 10), "the tile's name and plate in its bar")
+        XCTAssertTrue(barTitle.isHittable, "…in view, not pushed out of a crowded bar")
         e.shot("03-native-counter")
         plus?.tap()
         await e.eventually("the counter's backend at \(before + 1)", timeout: 30) {

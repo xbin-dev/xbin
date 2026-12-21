@@ -70,8 +70,10 @@ final class XbinWorkspaceAgentFollowupsTests: XCTestCase {
         XCTAssertFalse(e.element("approval-from-harness").label.contains("·") || e.element("approval-mode-chip").label.contains("·"), "no “·” in what is new")
         e.shot("followups-01-start")
 
-        // the person's own model: theirs, and offered to remember
-        e.fuChoose(model, "opus")
+        // the person's own model: theirs, and offered to remember. The start's own data mark it the person's preference
+        // (xbind's `from` on it, D380): an option not picked says whose it is — "opus (your preference)" — and once
+        // picked it is plain "opus", what the picker shows (the demo's data, whatever an earlier test set)
+        e.fuChoose(model, "opus (your preference)")
         XCTAssertTrue(e.until(10) { model.value as? String == "opus" }, "the model picked: \(model.value ?? "")")
         XCTAssertEqual(e.element("approval-from-model").label, "your pick")
         XCTAssertTrue(e.until(5) { remember.isSelected }, "a pick of their own ticks Remember")

@@ -8226,3 +8226,24 @@ here: cut from the old end, never reword.
     already say each chart's values, the tooltip belongs to the chart the
     person is looking at); an element per point (thousands of nodes a
     chart).
+
+- **D390 — On a phone, the way back to a screen is the chevron alone; the tile's name keeps the bar's middle** (2026-12-21; amends D125's panel bar).
+  D125 drew a panel's way back as "‹ the screen's name on a tile". The
+  complete iOS UI suite found a phone's bar without the tile's name and
+  plate (D369) at all: the counter, opened from a screen named "E2E
+  screen", had the switcher, "‹ E2E screen", More and the agent's button
+  around it, and iOS dropped the principal item — no tile-bar-title in the
+  bar's tree. A person opening a tile from a screen with a long name saw
+  the same; a screen's ▦ Home leaves room, so it showed only one level in.
+  - **What.** On a compact width the level-2 back button is the chevron
+    alone, as iOS collapses a back title; the screen's name stays its
+    accessibility label (VoiceOver says where back goes), and its
+    identifier (panel-back) is unchanged. A regular width keeps "‹ the
+    screen's name". #74's rule stands: the tile's own bar title only where
+    a split's columns don't carry theirs (D369).
+  - Not chosen: shortening the tile's title (its name is what the panel is,
+    and the plate beside it was already its narrowest form); hiding More or
+    folding the agent's button (D233 keeps the agent's button in every
+    bar, and More holds the tile's own actions); truncating the back title
+    to a width (a guess that a longer tile name or a larger text size
+    defeats).

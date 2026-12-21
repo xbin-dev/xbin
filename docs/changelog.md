@@ -10,6 +10,31 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-21
+
+- app: a second change made while the app is reading the first is no
+  longer missed. The catalog (a tile switched off and on again, a tile
+  deleted), the session directory and an agent's watched sessions are read
+  again once for a burst of events, as before, and an event that arrives
+  while that read is under way now brings one more read after it, instead
+  of leaving the screen on the earlier state until some unrelated event
+  (after v0.3.101).
+- app: a tile switched off or on from the web or the API reaches the app
+  at once: the `reload` xbind sends for a lifecycle change (and for a
+  tile deleted or restored) makes the app read its catalog again, so a
+  phone's screen draws the tile's card switched off instead of live. It
+  had waited for the app's next return to the foreground or a pull to
+  refresh (after v0.3.101).
+- app: on a phone, a tile opened from a screen keeps its name and plate in
+  the middle of its bar: the way back to the screen is the chevron alone
+  (VoiceOver still says the screen's name), as iOS collapses a back title.
+  With the switcher, More and the agent's button beside it, a long screen
+  name had pushed the tile's name and plate out of the bar (after v0.3.101).
+- app: a subagent's or tool's card keeps its Open inside the card at the
+  largest text sizes: its chips (the subagent's id, its steps) wrap under
+  the title instead of pushing the header past the card's edge, which an id
+  of two digits did (after v0.3.101).
+
 ## 2026-12-20
 
 - agent template: cancelling a project task in the moment its run is put

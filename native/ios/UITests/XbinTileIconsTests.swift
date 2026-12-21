@@ -138,8 +138,15 @@ final class XbinTileIconsTests: XCTestCase {
 
         guard appearance == "light" else { return }
         // a switched-off tile's card: its plate dimmed, never repainted
-        _ = try await s.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/wide", "state": "disabled"])
+        // xbind's answer read, and its own view of the tile checked, before the card is: a refusal fails here with
+        // the server's words (send throws on one), an answer that didn't switch it off says what it said
+        let answer = try await s.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/wide", "state": "disabled"])
         addTeardownBlock { _ = try? await s.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/wide", "state": "enabled"]) }
+        let said = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any]
+        XCTAssertEqual(said?["state"] as? String, "disabled", "xbind's answer to the disable: \(String(decoding: answer.prefix(300), as: UTF8.self))")
+        let rows = (try JSONSerialization.jsonObject(with: await s.send("GET", "/api/xbin/components")) as? [[String: Any]]) ?? []
+        let wide = rows.first { $0["path"] as? String == "apps/wide" }
+        XCTAssertEqual(wide?["state"] as? String, "disabled", "xbind lists apps/wide switched off: \(wide ?? [:])")
         e.openScreen()
         // (its own place: an iPad keeps the screen's live card aside in its panel stack, which may draw again)
         expectPlate(e, "card-off:apps/wide", "ready \(px(16)) \(g) dim", "a switched-off tile's card")

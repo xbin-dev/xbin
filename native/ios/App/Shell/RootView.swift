@@ -314,7 +314,8 @@ struct WorkspaceView: View {
 
 /// A panel's bar, leading side (D125): the workspace switcher — small, with
 /// what needs you — then the way back: ▦ Home on a screen, ‹ the screen's
-/// name on a tile. The title and the trailing items are the panel's own.
+/// name on a tile (on a phone, ‹ alone: the tile's name and plate keep the
+/// middle). The title and the trailing items are the panel's own.
 struct PanelBar: ViewModifier {
     let workspace: WorkspaceModel
     let level: Int
@@ -322,6 +323,8 @@ struct PanelBar: ViewModifier {
     @Environment(\.panelActive) private var panelActive
     /// An iPhone Duo's vertical bar holds the items (D200).
     @State private var verticalBar = false
+    /// A phone's bar: the tile's name and plate in its middle come first.
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
         content
@@ -352,8 +355,13 @@ struct PanelBar: ViewModifier {
                                 Image(systemName: "chevron.backward").font(.body.weight(.semibold))
                                 // the vertical bar is one glyph wide: its
                                 // name spilled out of the item (2026-11-16);
-                                // VoiceOver still says it
-                                if !verticalBar { Text(verbatim: backTitle).lineLimit(1) }
+                                // and a phone's bar gives the screen's name
+                                // up first, as iOS collapses a back title: with
+                                // the switcher, More and the agent's button
+                                // beside it, a long one pushed the tile's name
+                                // and plate out of the middle. VoiceOver still
+                                // says it
+                                if !verticalBar && sizeClass != .compact { Text(verbatim: backTitle).lineLimit(1) }
                             }
                         }
                         .accessibilityLabel(Text(verbatim: backTitle))

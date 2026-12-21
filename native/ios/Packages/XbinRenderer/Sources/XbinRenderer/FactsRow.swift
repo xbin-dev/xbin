@@ -40,19 +40,22 @@ public struct FactsRow: View {
     }
 }
 
-/// The row's layout: ``FactsWords/place(_:maxWidth:)`` (tested on Linux).
-/// It takes no more width than its widest line.
+/// The row's layout: ``FactsWords/held(_:maxWidth:)`` and
+/// ``FactsWords/flow(_:maxWidth:)`` (tested on Linux). It takes no more
+/// width than its widest line, and a fact held to the line counts as wide
+/// as it draws truncated — as a Text does, so beside a flexible view (a
+/// button's half of a strip) the row leaves the rest to it.
 struct FactsLayout: Layout {
     private func place(_ width: CGFloat?, _ subviews: Subviews) -> ([CGSize], FlowLayoutMath.Placement) {
         let w = width.flatMap { $0.isFinite ? Double($0) : nil }
         let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
-        let (sizes, p) = FactsWords.place(ideal.map { (Double($0.width), Double($0.height)) }, maxWidth: w)
-        // a fact held to the line is measured again at that width (its truncated height)
-        let given = zip(subviews, zip(ideal, sizes)).map { sv, pair -> CGSize in
+        let held = FactsWords.held(ideal.map { (Double($0.width), Double($0.height)) }, maxWidth: w)
+        // a fact held to the line is measured again at that width: its truncated width and height
+        let given = zip(subviews, zip(ideal, held)).map { sv, pair -> CGSize in
             let (i, s) = pair
             return Double(i.width) > s.w ? sv.sizeThatFits(ProposedViewSize(width: CGFloat(s.w), height: nil)) : i
         }
-        return (given, p)
+        return (given, FactsWords.flow(given.map { (Double($0.width), Double($0.height)) }, maxWidth: w))
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
