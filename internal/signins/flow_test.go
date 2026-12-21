@@ -219,20 +219,63 @@ func TestGuidedFlowEnds(t *testing.T) {
 	if !f.Cancel("alice", fl.ID) || f.Cancel("alice", fl.ID) {
 		t.Fatal("Cancel")
 	}
-	f.Life = 150 * time.Millisecond
+	// the expiry: the flow's own, fired here — its Life, which bounds its
+	// run too, stays what it is, so nothing but this ends the flow
+	var expire func()
+	f.after = func(d time.Duration, fn func()) func() bool {
+		if d != f.Life {
+			t.Errorf("an expiry after %s, the flow's Life %s", d, f.Life)
+		}
+		expire = fn
+		return func() bool { return true }
+	}
 	fl, err = f.Start(ctx, "alice", "claude", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for len(f.Of("alice")) != 0 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
+	if len(f.Of("alice")) != 1 || expire == nil {
+		t.Fatalf("a flow with its expiry armed: %+v", f.Of("alice"))
 	}
+	expire()
 	if len(f.Of("alice")) != 0 {
-		t.Fatal("the flow outlived its bound")
+		t.Fatal("the flow outlived its expiry")
 	}
 	if _, _, err := f.Code("alice", fl.ID, "good-1#s"); status(err) != 404 {
 		t.Fatalf("a code after the bound: %v", err)
+	}
+}
+
+// boundRunner is a Runner that keeps the bound each run was given.
+type boundRunner struct {
+	Runner
+	bound time.Duration
+}
+
+func (r *boundRunner) Start(spec acp.Signin, life time.Duration) (acp.GuidedExec, error) {
+	r.bound = life
+	return r.Runner.Start(spec, life)
+}
+
+// A flow's run is never ended by its bound while it starts, nor before the
+// expiry it shows: the bound covers the wait for the CLI's link and then the
+// flow's whole Life after it. Bound by Life alone, a Life shorter than the
+// start's wait (an expiry test's 150 ms) ended a start whose CLI was slow to
+// print its link — "ended without a link: it printed nothing", once, on a
+// loaded machine; every time with the link held past the bound.
+func TestGuidedFlowRunOutlivesItsStart(t *testing.T) {
+	w := newWorld(t)
+	f := newFlows(t, w, scriptedBin(t, ""))
+	run := &boundRunner{Runner: f.run}
+	f.run = run
+	f.Life = 150 * time.Millisecond                                                          // shorter than the start's wait
+	f.after = func(time.Duration, func()) func() bool { return func() bool { return true } } // its expiry isn't this test's
+	fl, err := f.Start(context.Background(), "alice", "claude", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Cancel("alice", fl.ID)
+	if run.bound < f.StartWait+f.Life {
+		t.Fatalf("its run is bound by %s: less than the wait for its link and the flow's Life after it (%s + %s)", run.bound, f.StartWait, f.Life)
 	}
 }
 
