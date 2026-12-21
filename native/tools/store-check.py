@@ -202,8 +202,11 @@ except OSError as e:
 # the level, the thread, the subtitle, the badge. It only fills a
 # notification's content; the words below are looked for in it like in the
 # others.
+# Shared/PushReceived.swift (D394): the received record — what came of each
+# push, content-free, in the shared group — and the opening with its reason
+# (the push keys, as before).
 nse_allowed = {"NotificationService", "Shared/PushCrypto.swift", "Shared/Keychain.swift", "Shared/AgentNoticeStore.swift", "Shared/AgentNoticeDraw.swift",
-               "Shared/PushDraw.swift"}
+               "Shared/PushDraw.swift", "Shared/PushReceived.swift"}
 try:
     with open(os.path.join(ios, "project.yml"), encoding="utf-8") as f:
         proj = f.read()

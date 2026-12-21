@@ -34,9 +34,11 @@ final class InboxNotifications {
     func sweep(_ w: WorkspaceModel) async {
         guard w.inbox.enabled else { return }
         guard let began = await w.inbox.sweep() else { return }
-        let gone = InboxSweepRule.stale(await Self.delivered(), app: w.id, mirror: w.inbox.mirror, sweptAt: began)
+        let delivered = await Self.delivered()
+        let gone = InboxSweepRule.stale(delivered, app: w.id, mirror: w.inbox.mirror, sweptAt: began)
         if !gone.isEmpty {
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone)
+            PushReceipts.removed(gone, delivered: delivered) // the received record (D394)
             #if DEBUG
             NSLog("xbin-inbox: took back %d notification(s) handled elsewhere in %@", gone.count, w.id)
             #endif
@@ -76,8 +78,12 @@ final class InboxNotifications {
     /// those notifications go, the badge follows, and a sweep confirms it.
     func cleared(_ opened: PushOpen.Opened) async -> UIBackgroundFetchResult {
         guard let c = InboxClear(opened.payload) else { return .noData }
-        let gone = InboxSweepRule.cleared(await Self.delivered(), app: opened.appWorkspace, ids: c.ids)
-        if !gone.isEmpty { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone) }
+        let delivered = await Self.delivered()
+        let gone = InboxSweepRule.cleared(delivered, app: opened.appWorkspace, ids: c.ids)
+        if !gone.isEmpty {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: gone)
+            PushReceipts.removed(gone, delivered: delivered)
+        }
         if let b = opened.payload.badge {
             let n = InboxBadge.adjusted(server: b, adjust: AgentNoticeStore.inboxAdjust(opened.appWorkspace, group: group))
             let total = AgentNoticeStore.setCount(n, for: opened.appWorkspace, group: group)
