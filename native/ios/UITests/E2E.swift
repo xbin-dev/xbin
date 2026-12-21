@@ -625,8 +625,14 @@ final class E2E {
     var backButton: XCUIElement { app.buttons.matching(identifier: "panel-back").firstMatch }
     var homeButton: XCUIElement { app.buttons.matching(identifier: "panel-home").firstMatch }
 
-    /// Back to Home by the bar's buttons, from wherever the window is.
+    /// Back to Home by the bar's buttons, from wherever the window is. A
+    /// launch restores the panel the last run ended on (an agent's session,
+    /// a screen) and its bar comes a moment later: first a way home, or Home
+    /// itself, is waited for — asked at once, the bar wasn't there yet and
+    /// Home was never brought to front (XbinMobileScreensTests test01 after
+    /// a class that ended in a tile's agent session, 2026-12-21).
     func goHome() {
+        _ = first(of: [backButton, homeButton, app.buttons["All tiles"]], timeout: 10)
         for _ in 0..<4 {
             if backButton.exists, backButton.isHittable { backButton.tap() }
             else if homeButton.exists, homeButton.isHittable { homeButton.tap() }
