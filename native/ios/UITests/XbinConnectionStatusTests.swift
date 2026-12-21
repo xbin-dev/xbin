@@ -199,7 +199,9 @@ final class XbinConnectionStatusTests: XCTestCase {
             anyMark(e).tap()
             let now = element(e, "connection-now")
             XCTAssertTrue(now.waitForExistence(timeout: 15), "Connection opens from the mark")
-            shot(e, "status-\(appearance)-07-connection-failed") { self.words(now).contains("Can't connect") }
+            // (the row is a container: its mark's own title says the state)
+            let nowTitle = now.descendants(matching: .any).matching(identifier: "mark-title").firstMatch
+            shot(e, "status-\(appearance)-07-connection-failed") { nowTitle.exists && nowTitle.label == "Can't connect" }
             let row = element(e, "refresh-step:whoami")
             scrollTo(e, row)
             XCTAssertTrue(e.until(20) { row.exists && ((try? row.snapshot())?.label ?? "").contains("Failed") },
