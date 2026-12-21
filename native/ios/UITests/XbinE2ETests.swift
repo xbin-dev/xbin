@@ -85,7 +85,17 @@ final class XbinE2ETests: XCTestCase {
         let barTitle = e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").firstMatch
         e.shot("e2e-03-counter-bar")
         XCTAssertTrue(barTitle.waitForExistence(timeout: 10), "the tile's name and plate in its bar")
-        XCTAssertTrue(barTitle.isHittable, "…in view, not pushed out of a crowded bar")
+        // …the tile's NAME beside its plate, in view and clear of the way back. The row's identifier reaches each of its
+        // elements (the plate, 20 points, comes first), and a title is not a control (isHittable is false for it): its
+        // name is found as the text it is, and judged by its frame
+        let window = e.app.windows.firstMatch.frame, back = e.backButton.frame
+        let parts = e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").allElementsBoundByIndex
+        let name = parts.first { $0.elementType == .staticText && $0.label == "Counter" }
+        XCTAssertNotNil(name, "the tile's name in the bar, not its plate alone: \(parts.map { "\($0.elementType.rawValue) '\($0.label)' \($0.frame)" })")
+        if let n = name {
+            XCTAssertTrue(window.contains(n.frame) && !n.frame.intersects(back),
+                          "…in view, not pushed out of a crowded bar: \(n.frame), the way back \(back)")
+        }
         e.shot("03-native-counter")
         plus?.tap()
         await e.eventually("the counter's backend at \(before + 1)", timeout: 30) {
