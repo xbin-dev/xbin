@@ -60,9 +60,43 @@ function themed(browser) {
   return browser;
 }
 
+// navWatch(page): what moved the page's main frame, for a failure's words
+// (navsSaid): each document it committed, each navigation the page asked
+// for and why (CDP Page.frameRequestedNavigation: a script, a reload, a
+// form…), a crash, the close. Playwright says "Execution context was
+// destroyed, most likely because of a navigation." for ANY call that failed
+// in the browser for a reason that isn't the script's own error or a closed
+// page — a pending promise of the page's that nothing in it held, collected,
+// reads exactly so — and each sh() call marks its document, so the failure
+// also says whether the document that ran the call is still there.
+async function navWatch(page) {
+  const navs = []; const t0 = Date.now();
+  page.__navs = navs; page.__t0 = t0; page.__calls = 0;
+  const at = () => `+${((Date.now() - t0) / 1000).toFixed(3)}s`;
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) navs.push(`${at()} committed ${new globalThis.URL(f.url()).pathname}`); });
+  page.on('crash', () => navs.push(`${at()} the renderer crashed`));
+  page.on('close', () => navs.push(`${at()} closed`));
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.enable');
+    const main = (await cdp.send('Page.getFrameTree')).frameTree.frame.id;
+    cdp.on('Page.frameRequestedNavigation', (e) => { if (e.frameId === main) navs.push(`${at()} asked (${e.reason}, ${e.disposition}) ${String(e.url).replace(/^https?:\/\/[^/]+/, '')}`); });
+  } catch { /* the committed ones say enough */ }
+}
+async function navsSaid(page, e, call) {
+  if (!page.__navs || !/Execution context was destroyed/.test(e?.message || '')) return e;
+  const mark = await page.evaluate(() => window.__harnessDoc ?? null).catch(() => undefined);
+  const doc = mark === undefined ? 'the main frame cannot be read now'
+    : mark !== null && mark <= call.n ? `the document that ran it is still there (marked by call #${mark}): no navigation ended it, it failed in the browser`
+      : 'the main frame holds another document now';
+  e.message += ` [call #${call.n}, begun +${((call.at - page.__t0) / 1000).toFixed(3)}s: ${doc}; the main frame since the page opened: ${page.__navs.slice(-8).join('; ') || 'nothing'}]`;
+  return e;
+}
+
 async function login(browser, user, pass, ctxOpts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1, colorScheme: THEME, ...ctxOpts });
   const page = await ctx.newPage();
+  await navWatch(page);
   page.on('pageerror', (e) => log(`${user}: PAGE ERROR`, e.message));
   page.on('console', (m) => { if (m.type() === 'error') log(`${user}: console.error`, m.text().slice(0, 200)); });
   await page.goto(`${URL}/login`);
@@ -98,7 +132,12 @@ const inPage = `(function (src, arg) {
 })`;
 
 // sh(page, (t, arg) => …, arg): run against the shell's test surface.
-const sh = (page, fn, arg) => page.evaluate(`${inPage}(${JSON.stringify(fn.toString())}, ${JSON.stringify(arg ?? null)})`);
+// (each call marks its document, window.__harnessDoc: the first call's number in it — navsSaid)
+const sh = (page, fn, arg) => {
+  const call = { n: page.__calls = (page.__calls | 0) + 1, at: Date.now() };
+  return page.evaluate(`(window.__harnessDoc = window.__harnessDoc || ${call.n}, ${inPage}(${JSON.stringify(fn.toString())}, ${JSON.stringify(arg ?? null)}))`)
+    .catch(async (e) => { throw await navsSaid(page, e, call); });
+};
 // fr(page, path, (f, t, arg) => …, arg): run against a mounted tile frame's test surface.
 const fr = (page, src, fn, arg) => sh(page, (t, a) => new Function('f', 't', 'arg', `return (${a.fsrc})(f, t, arg)`)(t.frameFor(a.src)?.testApi(), t, a.arg), { src, fsrc: fn.toString(), arg: arg ?? null });
 
@@ -258,4 +297,4 @@ const PICKERS = '.status';
 // those tiles skip on it rather than time out.
 const noGocryptfs = () => process.env.HARNESS_NO_GOCRYPTFS || '';
 
-module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, privateHosts, closeCtx, unroutedAll, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };
+module.exports = { pw, launch, URL, OUT, fs, sleep, log, THEME, themed, login, navWatch, privateHosts, closeCtx, unroutedAll, settle, sh, fr, waitFor, waitSel, openShell, usePersonalScreen, openTile, foldPrompts, closeTile, tileFrame, gotoTab, shot, shotEl, dumpSelects, checker, showPickers, PICKERS, noGocryptfs };
