@@ -87,6 +87,42 @@ import Testing
         #expect(PushStatusLine.decide(f) == PushStatusLine(.on, "On for this iPhone"))
     }
 
+    @Test func anAdminTurnsPushOnFromTheLine() throws {
+        var f = Self.good
+        f.enabled = false
+        f.serverWhy = "off"
+        f.serverWords = "Phone notifications are off for this workspace. A workspace admin turns them on."
+        #expect(PushStatusLine.decide(f).fix == .none, "a person who may not: xbind's words, no button")
+        f.admin = true
+        f.serverWords = "Phone notifications are off for this workspace."
+        #expect(PushStatusLine.decide(f) == PushStatusLine(.off, "Phone notifications are off for this workspace.", fix: .turnOn))
+        #expect(PushDiagnosticsWords.fix(.turnOn) == "Turn on")
+        let r = PushServerStatus.turnOn
+        #expect(r.method == "PUT" && r.path == "/api/xbin/push/config" && r.body.flatMap { try? JSONValue(parsing: $0) } == .object([:]))
+    }
+
+    @Test func theInboxSaysItWhenNotOnButNotForANewInstall() {
+        // on: nothing
+        #expect(PushStatusLine.inbox(Self.good) == nil)
+        // off for the workspace: the status line itself
+        var off = Self.good
+        off.enabled = false
+        #expect(PushStatusLine.inbox(off)?.code == .off)
+        // a new install: never asked, never registered — not a fault
+        let fresh = PushHealthFacts(relaySet: true, permission: PushPermission(status: .notDetermined))
+        #expect(!fresh.everRegistered && PushStatusLine.inbox(fresh) == nil)
+        // never asked, but registered before (a handle kept, a step made, or listed): it says so
+        for was in [PushHealthFacts(relaySet: true, permission: PushPermission(status: .notDetermined), handle: true),
+                    PushHealthFacts(relaySet: true, permission: PushPermission(status: .notDetermined), xbind: PushStep(at: 1)),
+                    PushHealthFacts(relaySet: true, permission: PushPermission(status: .notDetermined), registered: true)] {
+            #expect(was.everRegistered && PushStatusLine.inbox(was)?.code == .notAsked)
+        }
+        // denied on a new install is a fault (the person said no)
+        #expect(PushStatusLine.inbox(PushHealthFacts(relaySet: true, permission: PushPermission(status: .denied)))?.code == .notAllowed)
+        // a build without a relay: push is off by configuration
+        #expect(PushStatusLine.inbox(PushHealthFacts(relaySet: false, permission: PushPermission(status: .denied))) == nil)
+    }
+
     @Test func unknownsDoNotAccuse() {
         // not read yet, offline: nothing is claimed wrong that isn't known
         let f = PushHealthFacts(relaySet: true, permission: nil, token: "ab", handle: true, registered: nil, enabled: nil)

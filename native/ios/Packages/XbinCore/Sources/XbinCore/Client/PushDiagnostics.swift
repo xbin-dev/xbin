@@ -227,6 +227,11 @@ public struct PushServerStatus: Sendable, Equatable {
 
     /// xbind's own route (D391).
     public static let route = "/api/xbin/push/status"
+
+    /// An admin's Turn on: `PUT /api/xbin/push/config {}` — the relay and
+    /// key already stored, or the default relay registered (200: the config;
+    /// 409 where the environment sets it; 502 when the relay can't be reached).
+    public static let turnOn = APIRequest.json("PUT", "/api/xbin/push/config", .object([:]))
 }
 
 /// What the status line is decided from: one workspace on this phone.
@@ -256,11 +261,13 @@ public struct PushHealthFacts: Sendable, Equatable {
     /// This phone's last result there (`ok` or a code; "" none) and its words.
     public var lastResult: String
     public var lastWords: String
+    /// The person may turn push on there (`GET /push/status`'s `admin`).
+    public var admin: Bool
 
     public init(relaySet: Bool = true, permission: PushPermission? = nil, token: String? = nil, apns: PushStep? = nil,
                 handle: Bool = false, relay: PushStep? = nil, registered: Bool? = nil, needsNewHandle: Bool = false,
                 xbind: PushStep? = nil, enabled: Bool? = nil, serverWords: String = "", serverWhy: String = "", lastResult: String = "",
-                lastWords: String = "") {
+                lastWords: String = "", admin: Bool = false) {
         self.relaySet = relaySet
         self.permission = permission
         self.token = token
@@ -275,7 +282,12 @@ public struct PushHealthFacts: Sendable, Equatable {
         self.serverWhy = serverWhy
         self.lastResult = lastResult
         self.lastWords = lastWords
+        self.admin = admin
     }
+
+    /// This phone was ever registered for the workspace: a relay handle, a
+    /// step at the relay or the workspace, or the workspace lists it.
+    public var everRegistered: Bool { handle || relay != nil || xbind != nil || registered == true }
 }
 
 /// The Notifications section's status line (D394): the first thing that is
@@ -286,7 +298,7 @@ public struct PushStatusLine: Sendable, Equatable {
         case noRelay, notAsked, notAllowed, shownNowhere, noToken, relay, workspace, off, on
     }
 
-    public enum Fix: String, Sendable { case none, allow, openSettings, registerAgain }
+    public enum Fix: String, Sendable { case none, allow, openSettings, registerAgain, turnOn }
 
     public var code: Code
     public var words: String
@@ -327,11 +339,28 @@ public struct PushStatusLine: Sendable, Equatable {
         if f.needsNewHandle { return PushStatusLine(.workspace, W.notWithWorkspace(W.needsNewHandle), fix: .registerAgain) }
         if f.registered == false { return PushStatusLine(.workspace, W.notWithWorkspace(nil), fix: .registerAgain) }
         if f.enabled == false || f.serverWhy == "off" {
-            return PushStatusLine(.off, f.serverWords.isEmpty ? W.offFallback : f.serverWords)
+            // an admin turns it on from here (PUT /push/config {}); xbind says `admin` false where the environment sets it
+            return PushStatusLine(.off, f.serverWords.isEmpty ? W.offFallback : f.serverWords, fix: f.admin ? .turnOn : .none)
         }
         // what the workspace knows and the phone doesn't (`no-device`, `stale`, a later code): its words
         if !f.serverWhy.isEmpty, !f.serverWords.isEmpty { return PushStatusLine(.workspace, f.serverWords, fix: .registerAgain) }
         return PushStatusLine(.on, W.on, detail: PushResult.failed(f.lastResult) ? (f.lastWords.isEmpty ? f.lastResult : f.lastWords) : "")
+    }
+
+    /// The line the notification inbox shows at its top (nil: none) — the
+    /// status line whenever it isn't On, but never for a new install: a
+    /// phone never asked for permission and never registered there isn't
+    /// failing, it hasn't started (the system's `notDetermined` and none of
+    /// ``PushHealthFacts/everRegistered``). Nor for a build without a relay:
+    /// push is off in it by configuration, not by a fault.
+    public static func inbox(_ f: PushHealthFacts) -> PushStatusLine? {
+        let line = decide(f)
+        switch line.code {
+        case .on, .noRelay: return nil
+        default:
+            if f.permission?.status == .notDetermined, !f.everRegistered { return nil }
+            return line
+        }
     }
 }
 
@@ -431,6 +460,7 @@ public enum PushDiagnosticsWords {
     public static let allow = "Allow notifications"
     public static let openSettings = "Open Settings"
     public static let registerAgain = "Register again"
+    public static let turnOn = "Turn on"
     public static let sendTest = "Send a test notification"
     public static let diagnostics = "Diagnostics"
     public static let copy = "Copy diagnostics"
@@ -441,6 +471,7 @@ public enum PushDiagnosticsWords {
         case .allow: return allow
         case .openSettings: return openSettings
         case .registerAgain: return registerAgain
+        case .turnOn: return turnOn
         }
     }
 
