@@ -12,6 +12,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- app: a tile switched off or on from the web or the API reaches the app
+  at once: the `reload` xbind sends for a lifecycle change (and for a
+  tile deleted or restored) makes the app read its catalog again, so a
+  phone's screen draws the tile's card switched off instead of live. It
+  had waited for the app's next return to the foreground or a pull to
+  refresh (after v0.3.101).
 - app: on a phone, a tile opened from a screen keeps its name and plate in
   the middle of its bar: the way back to the screen is the chevron alone
   (VoiceOver still says the screen's name), as iOS collapses a back title.

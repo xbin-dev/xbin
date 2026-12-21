@@ -7,7 +7,9 @@ import Foundation
 // injected into a web view; §2 invariant 1). What arrives:
 //
 // - `reload` for a component → the open native runtime or web page of the
-//   most specific open tile covering it reloads (live reload, §7.7);
+//   most specific open tile covering it reloads (live reload, §7.7), and the
+//   catalog is read again (`rereadsCatalog`): it is also the event of a tile
+//   switched off or on, deleted or restored;
 // - `session` (the caller's agent sessions, D74/D97) → that session's feed;
 // - `term` → the session directory: `status` carries the session's summary
 //   inline (the Needs-you inbox), `open`/`close`/`rename` mean re-list;
@@ -31,7 +33,9 @@ import Foundation
 
 /// One `/ws/events` frame the app acts on.
 public enum AppEvent: Sendable, Equatable {
-    /// A component's source changed.
+    /// A component's source changed — or its lifecycle did: xbind sends this
+    /// one event for a tile switched off or on (`POST /lifecycle`), deleted
+    /// or restored, or moved between partitions, as well as for a save.
     case reload(component: String)
     /// Build progress of a component with a backend (`build-start`,
     /// `backend-starting` once built and spawned (D196), `build-error` with
@@ -446,5 +450,23 @@ public struct DeploymentsEvent: Sendable, Equatable {
                   workTree: d["workTree"]?.stringValue ?? "", related: d["related"]?.stringValue ?? "",
                   paused: d["paused"]?.boolValue == true, result: d["result"]?.stringValue ?? "",
                   checkpoint: d["checkpoint"]?.stringValue ?? "")
+    }
+}
+
+extension AppEvent {
+    /// Whether the app re-reads its catalog (`GET /api/xbin/components`) for
+    /// this event, once for a burst: a `reload` — the one event xbind sends
+    /// when a tile is switched off or on, deleted or restored, or moved
+    /// between partitions, whose row's state changed with it (a save sends
+    /// it too: the list then reads the same, and nothing is redrawn) — and a
+    /// partition mode change (D181). Without it a tile switched off from the
+    /// web or the API kept its live card on a phone's screen until the app
+    /// next came to the foreground (the complete UI suite, 2026-12-21).
+    public var rereadsCatalog: Bool {
+        switch self {
+        case .reload: return true
+        case .partitions(_, let op): return op == "mode"
+        default: return false
+        }
     }
 }

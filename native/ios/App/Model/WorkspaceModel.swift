@@ -455,6 +455,9 @@ final class WorkspaceModel: Identifiable {
         let tokens = frameTokens
         e.onCodeChange = { tile in await tokens.invalidate(tile) }
         e.onEvent = { [weak self] ev in
+            // a tile switched off or on, deleted or restored, moved between partitions (its `reload`), a partition
+            // mode change: the catalog is read again, once for a burst — a phone's screen draws the tile's card from it
+            if ev.rereadsCatalog { self?.scheduleCatalog() }
             switch ev {
             case .tileStatus(let tile, let level, let message, let transient):
                 self?.statuses.apply(tile: tile, level: level, message: message, transient: transient)
@@ -479,8 +482,7 @@ final class WorkspaceModel: Identifiable {
                 // A tile's partition mode or switch request changed (D181):
                 // its row's marker, and whether it is paused, did too — and
                 // what the device kept of it was another partition's (D348).
-                self?.forgetDeviceData(tile)
-                if op == "mode" { self?.scheduleCatalog() }
+                self?.forgetDeviceData(tile) // (a `mode`'s catalog re-read: AppEvent.rereadsCatalog, above)
             case .tileChanged(let tile, let keys, _, _):
                 // The tile's own code said its data changed (D349): a live
                 // runtime hears it, a kept card on screen is refreshed.

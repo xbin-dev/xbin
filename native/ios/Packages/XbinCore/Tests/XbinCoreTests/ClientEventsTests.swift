@@ -508,3 +508,37 @@ extension ClientEventsTests {
     {"type":"deployments","component":"apps/fd-python","data":{"op":"deploy","id":10,"deployment":"main","how":"rollback","checkpoint":"c:8ae17df","result":"failed","phase":"start","by":"owner"}}
     """#
 }
+
+/// A tile switched off elsewhere reaches a phone's screen (2026-12-21): the
+/// complete UI suite's XbinTileIconsTests test01 saw apps/wide's card still
+/// live after `POST /api/xbin/lifecycle {disabled}`, which xbind applied and
+/// answered with the one event it sends for a lifecycle change.
+@Suite struct LifecycleReachesTheCatalogTests {
+    /// The rows of `GET /api/xbin/components` before and after, as xbind
+    /// lists apps/wide (its `state` absent while enabled).
+    static func list(wide state: String?) -> JSONValue {
+        var wide: [String: JSONValue] = ["path": "apps/wide", "scope": "apps", "runtime": "static"]
+        if let state { wide["state"] = .string(state) }
+        return .array([.object(wide), .object(["path": "apps/counter", "scope": "apps", "runtime": "go"])])
+    }
+
+    @Test func aDisableIsTheReloadEventAndTheReReadListSwitchesTheCardOff() throws {
+        // what xbind publishes for it (broker publishLifecycle): the bare reload; no other deployment, nothing else
+        let frame = try #require(AppEvent.parse(#"{"type":"reload","component":"apps/wide"}"#))
+        #expect(frame.rereadsCatalog, "the reload makes the app read its catalog again")
+        let before = Catalog(json: Self.list(wide: nil)), after = Catalog(json: Self.list(wide: "disabled"))
+        #expect(MobileCardKind(path: "apps/wide", catalog: before) == .tile(before["apps/wide"]!))
+        // the re-read list differs (reloadCatalog keeps the catalog it has when they're equal), and its card is switched off
+        #expect(after != before)
+        #expect(MobileCardKind(path: "apps/wide", catalog: after) == .switchedOff(after["apps/wide"]!))
+        // and back on: the enable sends the same event, the list loses the state
+        #expect(MobileCardKind(path: "apps/wide", catalog: Catalog(json: Self.list(wide: nil))) == .tile(before["apps/wide"]!))
+    }
+
+    @Test func whatElseReReadsTheCatalog() {
+        #expect(AppEvent.partitions(component: "apps/p", op: "mode").rereadsCatalog)
+        #expect(!AppEvent.partitions(component: "apps/p", op: "notice").rereadsCatalog)
+        #expect(!AppEvent.branding.rereadsCatalog)
+        #expect(AppEvent.parse(#"{"type":"grants"}"#)?.rereadsCatalog == false)
+    }
+}
