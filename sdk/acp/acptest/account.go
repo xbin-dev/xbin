@@ -6,7 +6,9 @@ package acptest
 // quota, pushes the older _auth/status_update and auth/status_update once
 // its session opens, answers auth/status and quota/status, and pushes a
 // quota/status_update after each turn. Shapes are claude-agent-acp
-// 0.117.1's, or codex-acp 2.15.0's with =codex.
+// 0.117.1's, or codex-acp 2.15.0's with =codex. Each answer and push is
+// read and written under acctWire: on the wire they come in the order of
+// what they say, as an adapter's (one thread) do.
 //
 // The account follows the sign-in a turn uses (account()): a setup-token
 // in CLAUDE_CODE_OAUTH_TOKEN is "Claude subscription" ("OAuth token", no
@@ -23,8 +25,9 @@ package acptest
 //
 //	quota N     a quota/status_update mid-turn with the 5-hour window at N
 //	            (warning from 80, exceeded from 100), then "quota: N"
-//	quota-out   the windows at 100 (exceeded), then the prompt fails with
-//	            -32003 Quota exceeded naming the pool, meter and reset
+//	quota-out   the 5-hour window at 100 (exceeded) from then on, then
+//	            the prompt fails with -32003 Quota exceeded naming the
+//	            pool, meter and reset
 //	quota-bad   a malformed quota/status_update and auth/status_update,
 //	            then "quota-bad: still here"
 
@@ -157,6 +160,8 @@ func (f *fake) pushAccount() {
 	if f.accountMode() == "" {
 		return
 	}
+	f.acctWire.Lock()
+	defer f.acctWire.Unlock()
 	_ = f.conn.Notify(acp.MAuthStatus, map[string]any{"authStatus": f.legacyStatus()})
 	_ = f.conn.Notify(acp.MAuthStateUpdate, f.acpStatus())
 }
@@ -219,19 +224,25 @@ func (f *fake) quotaNow(five float64) map[string]any {
 		map[string]any{"meterId": "seven_day", "label": "Weekly limit", "usedPercent": pc["seven_day"], "window": "P7D", "resetsAt": weekAt, "status": status(pc["seven_day"])}}}}}
 }
 
-// accountRequest answers auth/status and quota/status (false: not one, or
-// not advertised).
-func (f *fake) accountRequest(m *acp.Message) (any, bool) {
+// accountRequest answers auth/status and quota/status itself (false: not
+// one, or not advertised): read and written under acctWire, as every push
+// of the account's is, so an answer read before a turn's push never goes
+// out after it — a real adapter answers from what it holds, in one go.
+func (f *fake) accountRequest(m *acp.Message) bool {
 	if f.accountMode() == "" {
-		return nil, false
+		return false
 	}
+	f.acctWire.Lock()
+	defer f.acctWire.Unlock()
 	switch m.Method {
 	case acp.MAuthState:
-		return f.acpStatus(), true
+		_ = f.conn.Reply(m.ID, f.acpStatus(), nil)
 	case acp.MQuota:
-		return f.quotaNow(-1), true
+		_ = f.conn.Reply(m.ID, f.quotaNow(-1), nil)
+	default:
+		return false
 	}
-	return nil, false
+	return true
 }
 
 // afterTurn: a turn ran — the adapters push the usage it moved.
@@ -239,6 +250,8 @@ func (f *fake) afterTurnQuota() {
 	if f.accountMode() == "" {
 		return
 	}
+	f.acctWire.Lock()
+	defer f.acctWire.Unlock()
 	f.mu.Lock()
 	f.quotaTurns++
 	f.mu.Unlock()
@@ -252,12 +265,17 @@ func (f *fake) afterTurnQuota() {
 func (f *fake) quotaScript(text string) bool {
 	switch {
 	case strings.HasPrefix(text, "quota-out"):
+		// the push and the refusal under acctWire, and used up from here on:
+		// a quota/status answered after says so too
+		f.acctWire.Lock()
+		defer f.acctWire.Unlock()
 		f.mu.Lock()
 		f.quotaTurns++
+		f.quotaFive, f.quotaSet = 100, true
 		id := f.prompt
 		f.prompt, f.cur = nil, nil
 		f.mu.Unlock()
-		q := f.quotaNow(100)
+		q := f.quotaNow(-1)
 		_ = f.conn.Notify(acp.MQuotaUpdate, q)
 		var reset any
 		if pools := q["pools"].([]any); len(pools) > 0 {
@@ -280,11 +298,13 @@ func (f *fake) quotaScript(text string) bool {
 		if err != nil {
 			n = 50
 		}
+		f.acctWire.Lock()
 		f.mu.Lock()
 		f.quotaTurns++
 		f.quotaFive, f.quotaSet = n, true
 		f.mu.Unlock()
 		_ = f.conn.Notify(acp.MQuotaUpdate, f.quotaNow(n))
+		f.acctWire.Unlock()
 		f.say(fmt.Sprintf("quota: %g", n))
 	}
 	return true

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -347,4 +348,71 @@ func TestAccountLegacyAndSilent(t *testing.T) {
 	if len(none.got) != 0 {
 		t.Fatalf("an agent that said nothing: %s", asJSON(t, none.got))
 	}
+}
+
+// covers the flake of 2026-12-21: an ask's answer is reported in the
+// stream's order with what the agent pushes. The answers to the open's
+// auth/status and quota/status are read before a push the agent sends
+// just after each; the ask's goroutine is held, once its call returned,
+// until that push is reported — and the answer still comes first, the
+// push's the last word. Before, the goroutine reported the answer itself,
+// after the push: the older reading replaced the newer one.
+func TestAccountAnswersInTheStreamsOrder(t *testing.T) {
+	a := newAcctAgent(t, true)
+	var r reports
+	pushes := map[string][]byte{MAuthState: fixture(t, "claude-auth-max.jsonl"), MQuota: fixture(t, "claude-quota.jsonl")}
+	pushed := map[string]func(AccountReport) bool{
+		MAuthState: func(rep AccountReport) bool {
+			return rep.Status != nil && rep.Status.Primary() != nil && rep.Status.Primary().Label == "Claude Max"
+		},
+		MQuota: func(rep AccountReport) bool { return rep.Quota != nil && len(rep.Quota.Pools) > 0 },
+	}
+	hold := func(method string) {
+		_, _ = a.out.Write(append(pushes[method], '\n')) // the agent's push, just after its answer
+		if !r.has(pushed[method]) {
+			t.Errorf("the push after the %s answer was never reported", method)
+		}
+	}
+	testAsked.Store(&hold)
+	t.Cleanup(func() { testAsked.Store(nil) })
+	startAcct(t, a, &r)
+	got := r.wait(t, 4)
+	if want := "auth ChatGPT Plus, auth Claude Max, quota 0 pools, quota 2 pools"; inOrder(got) != want {
+		t.Fatalf("the reports out of the stream's order (each answer, then the push after it): %s, want %s", inOrder(got), want)
+	}
+}
+
+// has waits until a report satisfies ok (false: none in 5 s); from any
+// goroutine.
+func (r *reports) has(ok func(AccountReport) bool) bool {
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		for _, rep := range r.got {
+			if ok(rep) {
+				r.mu.Unlock()
+				return true
+			}
+		}
+		r.mu.Unlock()
+		time.Sleep(2 * time.Millisecond)
+	}
+	return false
+}
+
+// inOrder is reports in words: each status's account label, each quota's
+// pool count.
+func inOrder(got []AccountReport) string {
+	var out []string
+	for _, rep := range got {
+		switch {
+		case rep.Status != nil && rep.Status.Primary() != nil:
+			out = append(out, "auth "+rep.Status.Primary().Label)
+		case rep.Quota != nil:
+			out = append(out, fmt.Sprintf("quota %d pools", len(rep.Quota.Pools)))
+		default:
+			out = append(out, "other")
+		}
+	}
+	return strings.Join(out, ", ")
 }

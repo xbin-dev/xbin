@@ -62,6 +62,10 @@ type fake struct {
 	quotaSet   bool
 	acct       string // accountMode's answer, once acctRead
 	acctRead   bool
+	// acctWire: held from reading the account or its usage to writing the
+	// frame that says it (an answer or a push), so the order on the wire is
+	// the order of the state (account.go); taken before mu
+	acctWire sync.Mutex
 }
 
 func newFake(o Options) *fake {
@@ -191,8 +195,8 @@ func (f *fake) onRequest(m *acp.Message) (any, *acp.Error) {
 			return f.steer(m)
 		}
 	case acp.MAuthState, acp.MQuota:
-		if res, ok := f.accountRequest(m); ok { // --account (account.go)
-			return res, nil
+		if f.accountRequest(m) { // --account: answered there (account.go)
+			return nil, nil
 		}
 	}
 	return nil, &acp.Error{Code: acp.CodeMethodNotFound, Message: "method not found: " + m.Method}

@@ -15,6 +15,9 @@ package acp
 //     never starts anything to learn either;
 //   - a turn the plan's limit refused (-32003): its pool, meter and reset.
 //
+// All of it is reported on the read loop, in the order the agent sent it:
+// each report replaces the last, so the last word is the agent's latest.
+//
 // None of it is an Event: a session's events are read by whoever may read
 // the session, and the account's name, email, organisation and usage are
 // its person's alone — the embedder decides who sees a report. Nothing
@@ -26,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -125,8 +129,10 @@ func (c *Client) reportAccount(r AccountReport) {
 }
 
 // askAccount asks a freshly opened session's agent, once, for its account
-// and its plan usage — what it advertised, nothing else — and reports the
-// answers. In the background: a slow answer holds up nothing.
+// and its plan usage — what it advertised, nothing else. In the
+// background: a slow answer holds up nothing. The answers are reported on
+// the read loop (accountAnswered), not here: a push the agent sends after
+// its answer is reported after it, never before.
 func (c *Client) askAccount() {
 	if c.opts.Account == nil {
 		return
@@ -139,27 +145,52 @@ func (c *Client) askAccount() {
 	}
 	go func() {
 		if auth {
-			var raw json.RawMessage
 			ctx, cancel := context.WithTimeout(context.Background(), accountAskTimeout)
-			err := c.conn.CallCtx(ctx, MAuthState, struct{}{}, &raw)
+			_ = c.conn.CallCtx(ctx, MAuthState, struct{}{}, nil)
 			cancel()
-			if st, ok := ParseAccountStatus(raw); err == nil && ok {
-				c.acct.mu.Lock()
-				c.acct.acpSeen = true
-				c.acct.mu.Unlock()
-				c.reportStatus(st, false)
-			}
+			asked(MAuthState)
 		}
 		if quota {
-			var raw json.RawMessage
 			ctx, cancel := context.WithTimeout(context.Background(), accountAskTimeout)
-			err := c.conn.CallCtx(ctx, MQuota, struct{}{}, &raw)
+			_ = c.conn.CallCtx(ctx, MQuota, struct{}{}, nil)
 			cancel()
-			if q, ok := ParseQuotaStatus(raw); err == nil && ok {
-				c.reportAccount(AccountReport{Quota: &q})
-			}
+			asked(MQuota)
 		}
 	}()
+}
+
+// accountAnswered is the answer to an ask of askAccount's, on the read
+// loop as quota/status_update and auth/status_update are: reported before
+// whatever the agent says next. An error, or an answer that doesn't
+// parse, says nothing; one that came after its ask gave up is not seen
+// here (no call waits on it).
+func (c *Client) accountAnswered(method string, m *Message) {
+	if m.Error != nil {
+		return
+	}
+	switch method {
+	case MAuthState:
+		if st, ok := ParseAccountStatus(m.Result); ok {
+			c.acct.mu.Lock()
+			c.acct.acpSeen = true
+			c.acct.mu.Unlock()
+			c.reportStatus(st, false)
+		}
+	case MQuota:
+		if q, ok := ParseQuotaStatus(m.Result); ok {
+			c.reportAccount(AccountReport{Quota: &q})
+		}
+	}
+}
+
+// testAsked, in tests: askAccount's goroutine calls it with each ask's
+// method once that call has returned.
+var testAsked atomic.Pointer[func(method string)]
+
+func asked(method string) {
+	if h := testAsked.Load(); h != nil {
+		(*h)(method)
+	}
 }
 
 // turnError is a failed turn's words for the session's record, and its
