@@ -58,6 +58,7 @@ public struct ToolCardView<Content: View>: View {
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Open")
+                    .accessibilityIdentifier("toolcard-open")
                 }
             }
             .padding(12)
@@ -81,15 +82,21 @@ public struct ToolCardView<Content: View>: View {
             .foregroundStyle(Quiet.text(quiet))
     }
 
+    /// The chips: on the title's line a row of their own size; stacked under
+    /// the title they wrap whole, so at the largest text a card's chips (an
+    /// id of two digits and a step count) never push the header, and its
+    /// Open, past the card's edge.
     @ViewBuilder
-    private var chips: some View {
+    private func chips(wrapping: Bool) -> some View {
         if !card.chips.isEmpty {
-            HStack(spacing: 4) {
-                ForEach(Array(card.chips.enumerated()), id: \.offset) { _, chip in
-                    Pill(text: chip.text, tone: chip.tone, small: true)
-                }
+            let pills = ForEach(Array(card.chips.enumerated()), id: \.offset) { _, chip in
+                Pill(text: chip.text, tone: chip.tone, small: true)
             }
-            .fixedSize()
+            if wrapping {
+                FlowLayout(spacing: 4, hug: true) { pills }
+            } else {
+                HStack(spacing: 4) { pills }.fixedSize()
+            }
         }
     }
 
@@ -102,11 +109,11 @@ public struct ToolCardView<Content: View>: View {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: 6) {
                     title.lineLimit(1)
-                    chips
+                    chips(wrapping: false)
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     title.lineLimit(2)
-                    chips
+                    chips(wrapping: true)
                 }
             }
             Spacer(minLength: 4)

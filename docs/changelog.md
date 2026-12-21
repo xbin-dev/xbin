@@ -17,6 +17,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   (VoiceOver still says the screen's name), as iOS collapses a back title.
   With the switcher, More and the agent's button beside it, a long screen
   name had pushed the tile's name and plate out of the bar (after v0.3.101).
+- app: a subagent's or tool's card keeps its Open inside the card at the
+  largest text sizes: its chips (the subagent's id, its steps) wrap under
+  the title instead of pushing the header past the card's edge, which an id
+  of two digits did (after v0.3.101).
+
 ## 2026-12-20
 
 - agent template: cancelling a project task in the moment its run is put

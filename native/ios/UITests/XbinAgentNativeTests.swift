@@ -208,7 +208,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(parent)")!)
         let counted = e.containing("The helper counted.")
         e.expect(counted, 60, "the parent conversation")
-        let open = e.app.buttons["Open"]
+        let open = e.app.buttons.matching(identifier: "toolcard-open").firstMatch // the subagent card's own Open
         e.expect(open, 20, "the subagent's card opens it")
         e.shot("agent-08-subagent-card")
         open.tap()
@@ -462,7 +462,7 @@ final class XbinAgentNativeTests: XCTestCase {
         let row = e.agentRow("E2E delegate")
         XCTAssertTrue(e.until(10) { row.isHittable }, "the list beside it")
         e.toggleSidebar(hides: row)
-        let open = e.app.buttons["Open"]
+        let open = e.app.buttons.matching(identifier: "toolcard-open").firstMatch // the subagent card's own Open
         e.expect(open, 20, "the subagent's card opens it")
         open.tap()
         let child = e.containing("one, two, three")
