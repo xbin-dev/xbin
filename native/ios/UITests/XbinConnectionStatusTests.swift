@@ -54,6 +54,20 @@ final class XbinConnectionStatusTests: XCTestCase {
         e.app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    /// Everything `el` and what it holds say, in one snapshot (a row that
+    /// contains its parts says nothing itself).
+    @MainActor private func allText(_ el: XCUIElement) -> String {
+        guard el.exists, let snap = try? el.snapshot() else { return "(none)" }
+        var out: [String] = []
+        func walk(_ s: any XCUIElementSnapshot) {
+            out.append(s.label)
+            if let v = s.value as? String { out.append(v) }
+            for c in s.children { walk(c) }
+        }
+        walk(snap)
+        return out.filter { !$0.isEmpty }.joined(separator: " | ")
+    }
+
     /// A row's words: its label and its value (a LabeledContent says its
     /// content as one or the other).
     @MainActor private func words(_ el: XCUIElement) -> String {
@@ -63,12 +77,17 @@ final class XbinConnectionStatusTests: XCTestCase {
 
     /// Scrolls the list in front up until `el` is in the window (a List
     /// makes its rows as they come into view); whether it is.
-    @MainActor @discardableResult private func scrollTo(_ e: E2E, _ el: XCUIElement, swipes: Int = 8) -> Bool {
+    @MainActor @discardableResult private func scrollTo(_ e: E2E, _ el: XCUIElement, swipes: Int = 8, whole: Bool = true) -> Bool {
+        // whole, and above the bottom edge's rounding (a row cut by it reads as hittable)
+        func shown() -> Bool {
+            let w = e.app.windows.firstMatch.frame
+            return e.hittableInWindow(el) && (!whole || el.frame.maxY < w.maxY - 60)
+        }
         for _ in 0..<swipes {
-            if e.hittableInWindow(el) { return true }
+            if shown() { return true }
             e.app.swipeUp()
         }
-        return e.hittableInWindow(el)
+        return shown()
     }
 
     /// A screenshot of a state that a retry interrupts for a moment every
@@ -199,9 +218,9 @@ final class XbinConnectionStatusTests: XCTestCase {
             anyMark(e).tap()
             let now = element(e, "connection-now")
             XCTAssertTrue(now.waitForExistence(timeout: 15), "Connection opens from the mark")
-            // (the row is a container: its mark's own title says the state)
-            let nowTitle = now.descendants(matching: .any).matching(identifier: "mark-title").firstMatch
-            shot(e, "status-\(appearance)-07-connection-failed") { nowTitle.exists && nowTitle.label == "Can't connect" }
+            // (the row is a container: what its parts say, in one snapshot)
+            XCTAssertTrue(e.until(20) { self.allText(now).contains("Can't connect") }, "Connection says it: \(allText(now))")
+            shot(e, "status-\(appearance)-07-connection-failed") { self.allText(now).contains("Can't connect") }
             let row = element(e, "refresh-step:whoami")
             scrollTo(e, row)
             XCTAssertTrue(e.until(20) { row.exists && ((try? row.snapshot())?.label ?? "").contains("Failed") },
@@ -259,7 +278,7 @@ final class XbinConnectionStatusTests: XCTestCase {
                 if step == "layout" { e.shot("status-\(appearance)-10-connection-\(mode)-steps") }
             }
             let copy = element(e, "connection-copy-diagnostics")
-            XCTAssertTrue(scrollTo(e, copy), "Copy diagnostics, for this workspace too")
+            XCTAssertTrue(scrollTo(e, copy, whole: false), "Copy diagnostics, for this workspace too")
             e.shot("status-\(appearance)-11-connection-\(mode)-log")
             e.app.terminate()
         }
