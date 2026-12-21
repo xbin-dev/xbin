@@ -121,7 +121,8 @@ final class WorkspaceAgentModel {
     /// `delegate` state event, a refresh — nothing of the agent is asked for.
     private(set) var refusedNoAgent = false
     @ObservationIgnored private var watchedSessions: Set<String> = []
-    @ObservationIgnored private var sessionRead: Task<Void, Never>?
+    /// The watched sessions' rows read again once for a burst — a change during the read reads once more (ReadCoalescer).
+    @ObservationIgnored private lazy var sessionReads = ReadCoalescer(wait: { try? await Task.sleep(nanoseconds: 200_000_000) }) { [weak self] in await self?.readSessions() }
     @ObservationIgnored private var loading: Task<Void, Never>?
 
     init(workspace: WorkspaceModel) {
@@ -350,12 +351,8 @@ final class WorkspaceAgentModel {
     /// A session of the person's changed: the cards' rows are read again,
     /// once for a burst.
     func sessionsChanged() {
-        guard !watchedSessions.isEmpty, sessionRead == nil else { return }
-        sessionRead = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            await self?.readSessions()
-            self?.sessionRead = nil
-        }
+        guard !watchedSessions.isEmpty else { return }
+        sessionReads.schedule()
     }
 
     private func readSessions() async {

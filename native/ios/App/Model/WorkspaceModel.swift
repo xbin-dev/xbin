@@ -115,11 +115,13 @@ final class WorkspaceModel: Identifiable {
     /// sessions, the Needs-you inbox); AppModel opens it while a foreground
     /// window shows the workspace.
     @ObservationIgnored private(set) lazy var events: WorkspaceEvents = makeEvents()
-    @ObservationIgnored private var relist: Task<Void, Never>?
+    /// The session directory read again once for a burst — none lost (ReadCoalescer).
+    @ObservationIgnored private lazy var relists = ReadCoalescer(wait: ReadCoalescer.burst) { [weak self] in await self?.refreshSessions() }
     /// Each tile's agent note (D301), made when a tile's screen first showed it.
     @ObservationIgnored private var agentNotes: [String: TileAgentNoteModel] = [:]
     @ObservationIgnored private var askedNames = false
-    @ObservationIgnored private var recatalog: Task<Void, Never>?
+    /// The catalog read again once for a burst — an event during the read reads once more (ReadCoalescer).
+    @ObservationIgnored private lazy var catalogReads = ReadCoalescer(wait: ReadCoalescer.burst) { [weak self] in await self?.reloadCatalog() }
     /// The person's workspace agent here (D233): its state, what waits, and
     /// everything that grants.
     @ObservationIgnored private(set) lazy var agent = WorkspaceAgentModel(workspace: self)
@@ -563,14 +565,7 @@ final class WorkspaceModel: Identifiable {
 
     /// Re-reads the catalog once for a burst of changes (`partitions` mode
     /// events, D181), then Home and whether the partitions page is linked.
-    func scheduleCatalog() {
-        guard recatalog == nil else { return }
-        recatalog = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            await self?.reloadCatalog()
-            self?.recatalog = nil
-        }
-    }
+    func scheduleCatalog() { catalogReads.schedule() }
 
     private func reloadCatalog() async {
         guard let j = try? await auth.json(APIRequest("GET", "/api/xbin/components")) else { return }
@@ -585,14 +580,7 @@ final class WorkspaceModel: Identifiable {
     }
 
     /// Re-reads the session directory once for a burst of changes.
-    func scheduleRelist() {
-        guard relist == nil else { return }
-        relist = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            await self?.refreshSessions()
-            self?.relist = nil
-        }
-    }
+    func scheduleRelist() { relists.schedule() }
 
     /// Signs in now (the user tapped "sign in"), surfacing the problem.
     func signIn() async {

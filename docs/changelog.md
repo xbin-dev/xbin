@@ -12,6 +12,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-21
 
+- app: a second change made while the app is reading the first is no
+  longer missed. The catalog (a tile switched off and on again, a tile
+  deleted), the session directory and an agent's watched sessions are read
+  again once for a burst of events, as before, and an event that arrives
+  while that read is under way now brings one more read after it, instead
+  of leaving the screen on the earlier state until some unrelated event
+  (after v0.3.101).
 - app: a tile switched off or on from the web or the API reaches the app
   at once: the `reload` xbind sends for a lifecycle change (and for a
   tile deleted or restored) makes the app read its catalog again, so a
