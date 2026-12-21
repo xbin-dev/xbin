@@ -81,12 +81,25 @@ public enum FactsWords {
         shown(facts).joined(separator: ", ")
     }
 
+    /// The width each fact is offered: its own (`ideal`, on one line), or
+    /// `maxWidth` for one wider than a line (it truncates there).
+    public static func held(_ ideal: [(w: Double, h: Double)], maxWidth: Double?) -> [(w: Double, h: Double)] {
+        ideal.map { s in (w: maxWidth.map { min(s.w, max(0, $0)) } ?? s.w, h: s.h) }
+    }
+
+    /// Where facts of these sizes go, the size each takes (a held fact's as
+    /// it measures truncated: as a Text reports it, never wider than what it
+    /// draws, so a row beside other views takes no more than it shows).
+    public static func flow(_ sizes: [(w: Double, h: Double)], maxWidth: Double?) -> FlowLayoutMath.Placement {
+        FlowLayoutMath.place(sizes, maxWidth: maxWidth, spacing: gap, lineSpacing: lineSpacing)
+    }
+
     /// Where each fact goes: `ideal` are the facts' own sizes on one line;
     /// a fact wider than `maxWidth` is held to it (it truncates). Returns
     /// the sizes each fact is given and the placement.
     public static func place(_ ideal: [(w: Double, h: Double)], maxWidth: Double?) -> (sizes: [(w: Double, h: Double)], placement: FlowLayoutMath.Placement) {
-        let sizes = ideal.map { s in (w: maxWidth.map { min(s.w, max(0, $0)) } ?? s.w, h: s.h) }
-        return (sizes, FlowLayoutMath.place(sizes, maxWidth: maxWidth, spacing: gap, lineSpacing: lineSpacing))
+        let sizes = held(ideal, maxWidth: maxWidth)
+        return (sizes, flow(sizes, maxWidth: maxWidth))
     }
 }
 

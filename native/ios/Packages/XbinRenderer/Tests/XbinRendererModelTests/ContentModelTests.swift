@@ -183,6 +183,9 @@ import XbinCore
         #expect(long.sizes.map(\.w) == [30, 120] && long.placement.origins.map(\.y) == [0, 18] && long.placement.width == 120)
         // no width offered (an ideal size): one line
         #expect(FactsWords.place([(40, 16), (60, 16)], maxWidth: nil).placement.height == 16)
+        // a held fact counts as wide as it draws truncated (112 of the 120 offered), as a Text does: the row takes no more
+        #expect(FactsWords.held([(300, 16)], maxWidth: 120).map(\.w) == [120])
+        #expect(FactsWords.flow([(112, 16)], maxWidth: 120).width == 112)
     }
 
     @Test func aScreenReaderHearsOneSentence() {
