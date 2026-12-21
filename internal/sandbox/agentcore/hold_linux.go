@@ -137,7 +137,10 @@ func RunHold(args []string) int {
 	}
 	var e [4]byte
 	binary.LittleEndian.PutUint32(e[:], uint32(errno))
-	_, _ = unix.Write(fd, e[:])
+	// through f, so f lives until the write: a collection before it would
+	// finalize f and close fd, and the agent would read EOF — a start that
+	// "succeeded" and exited 127
+	_, _ = f.Write(e[:])
 	return holdExecFailed
 }
 
