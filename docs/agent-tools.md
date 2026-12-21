@@ -472,8 +472,10 @@ One that went `quiet` (asked so, or lowered by a budget or the person's
 cap) or was not sent leaves xbind's as before, and a turn that ends in an
 error or another stop reason is still said.
 
-**The answer** says what was sent: `Sent to <person> as <level>.` or `Kept
-in <person>'s inbox as quiet…` — then, when the level is lower than asked,
+**The answer** says what was kept: `Listed in <person>'s notifications as
+<level>.` or `Kept in <person>'s inbox as quiet…` — never whether a phone
+got it (that is the person's to read: protocol/devices.md §The trail) —
+then, when the level is lower than asked,
 why (this budget, xbind's flood bound or budget for the tile — in xbind's
 words with its numbers — or the person's settings) — or `Not sent: <why>`
 (past the flood bound: xbind's words and when it takes more). Its structured content: `{sentTo, level, asked, ref}`.

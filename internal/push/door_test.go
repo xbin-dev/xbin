@@ -61,7 +61,7 @@ func TestDoorNotifyRow(t *testing.T) {
 	r := newDoorRig(t)
 	r.register(alice, "phone", "handle-alice-1")
 	res := r.say(session(sesA, "apps/cal", aliceShell), map[string]any{"title": "**Nightly** check failed", "body": "2 of 40 tests", "level": "important", "key": "nightly"})
-	if res.IsError || res.Text != "Sent to alice as important. Opening it opens this session. A later call with the key nightly replaces it." {
+	if res.IsError || res.Text != "Listed in alice's notifications as important. Opening it opens this session. A later call with the key nightly replaces it." {
 		t.Fatalf("answer: %+v", res)
 	}
 	rows := r.rows("alice", inbox.ViewInbox)
@@ -126,7 +126,7 @@ func TestDoorBudgets(t *testing.T) {
 	t.Cleanup(func() { doorNow = prev })
 	s1 := session(sesA, "apps/cal", aliceShell)
 	for i := 0; i < 3; i++ {
-		if res := r.say(s1, map[string]any{"title": "x"}); !strings.HasPrefix(res.Text, "Sent to alice as normal.") {
+		if res := r.say(s1, map[string]any{"title": "x"}); !strings.HasPrefix(res.Text, "Listed in alice's notifications as normal.") {
 			t.Fatalf("call %d: %s", i+1, res.Text)
 		}
 	}
@@ -146,7 +146,7 @@ func TestDoorBudgets(t *testing.T) {
 	advance(2 * time.Hour)
 	r.say(s1, map[string]any{"title": "x", "level": "important"})
 	r.say(s1, map[string]any{"title": "x", "level": "important"})
-	if res := r.say(s1, map[string]any{"title": "x", "level": "important"}); !strings.HasPrefix(res.Text, "Sent to alice as normal. You asked important: "+
+	if res := r.say(s1, map[string]any{"title": "x", "level": "important"}); !strings.HasPrefix(res.Text, "Listed in alice's notifications as normal. You asked important: "+
 		"this session already sent 2 important notifications in the last hour (at most 2 an hour).") {
 		t.Fatalf("the third important of a session's hour: %s", res.Text)
 	}
@@ -169,7 +169,7 @@ func TestDoorBudgets(t *testing.T) {
 	}
 	readable["bob"] = append(readable["bob"], "apps/cal")
 	t.Cleanup(func() { readable["bob"] = []string{"apps/other"} })
-	if res := r.say(sb, map[string]any{"title": "x"}); !strings.HasPrefix(res.Text, "Sent to bob as normal.") {
+	if res := r.say(sb, map[string]any{"title": "x"}); !strings.HasPrefix(res.Text, "Listed in bob's notifications as normal.") {
 		t.Fatalf("refused calls were counted: %s", res.Text)
 	}
 }
@@ -203,7 +203,7 @@ func TestDoorAnswersAndOffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := session(sesA, "apps/cal", aliceShell)
-	if res := r.say(s, map[string]any{"title": "x", "level": "important"}); res.Text != "Sent to alice as normal. You asked important: "+
+	if res := r.say(s, map[string]any{"title": "x", "level": "important"}); res.Text != "Listed in alice's notifications as normal. You asked important: "+
 		"their settings hold this tile's notifications to normal. Opening it opens this session." {
 		t.Fatalf("capped: %s", res.Text)
 	}

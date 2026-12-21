@@ -27,6 +27,12 @@ test('notify_user is a card of its own: a bell, what it sent, and at what level'
 
 test('its outcome says what was sent, to whom and at what level — the backend\'s every answer', () => {
   const cases = [
+    ['Listed in alice\'s notifications as important. Opening it opens this conversation.', { text: 'important → alice', tone: 'ok' }],
+    ['Listed in alice\'s notifications as normal. You asked important: their settings hold this agent\'s notifications to normal. Opening it opens this conversation.',
+      { text: 'normal → alice', tone: '' }],
+    ['Handed to xbin for alice: this xbind keeps no notification inbox and no levels. Opening it opens this conversation.',
+      { text: 'push → alice', tone: 'ok' }],
+    // a conversation kept from before D391 says "Sent to"
     ['Sent to alice as important. Opening it opens this conversation.', { text: 'important → alice', tone: 'ok' }],
     ['Sent to alice as normal. You asked important: their settings hold this agent\'s notifications to normal. Opening it opens this conversation.',
       { text: 'normal → alice', tone: '' }],

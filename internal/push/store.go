@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/fsutil"
 )
@@ -55,6 +56,14 @@ type Device struct {
 	// type, so its own token: agentactivity.go). The card itself is the
 	// Activity of session AgentSession.
 	AgentStartHandle string `json:"agentStartHandle,omitempty"`
+	// What its notifications did (D391, trail.go): when one was last tried
+	// for it, that result (ok or a code) and its words, and how many it was
+	// accepted for and not. They ride the state's next write.
+	LastTry    int64  `json:"lastTry,omitempty"`
+	LastResult string `json:"lastResult,omitempty"`
+	LastWords  string `json:"lastWords,omitempty"`
+	Sent       int64  `json:"sent,omitempty"`
+	Failed     int64  `json:"failed,omitempty"`
 }
 
 // clone copies d with slices of its own (a copy handed out of the store
@@ -94,6 +103,9 @@ type fileState struct {
 	Devices   []*Device         `json:"devices"`
 	Prefs     map[string]*Prefs `json:"prefs,omitempty"`
 	Relay     *RelayConfig      `json:"relay,omitempty"`
+	// Log is each person's push log (trail.go): their last notifications,
+	// newest first, content-free.
+	Log map[string][]*logEntry `json:"log,omitempty"`
 }
 
 // maxDevicesPerUser bounds registrations; the least recently updated one
@@ -111,10 +123,18 @@ type store struct {
 	// gone, when set, hears of the registrations a removal took (called
 	// after the lock is released): the Service ends their Live Activities.
 	gone func([]Device)
+	// the log and the registrations' counters changed since the last write
+	// (trail.go touchLocked): a write is due stateEvery after the change
+	// (flushStop: its timer's stop; after: time.AfterFunc, tests a fake)
+	dirty     bool
+	flushStop func() bool
+	after     func(time.Duration, func()) func() bool
+	saves     int // writes of the file since open (tests)
 }
 
 func openStore(dir string) (*store, error) {
-	s := &store{path: filepath.Join(dir, "push.json"), st: fileState{Version: 1}}
+	s := &store{path: filepath.Join(dir, "push.json"), st: fileState{Version: 1},
+		after: func(d time.Duration, f func()) func() bool { return time.AfterFunc(d, f).Stop }}
 	b, err := os.ReadFile(s.path)
 	switch {
 	case err == nil:
@@ -148,7 +168,12 @@ func (s *store) saveLocked() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(s.path, b, 0o600)
+	s.saves++
+	if err := fsutil.WriteFileAtomic(s.path, b, 0o600); err != nil {
+		return err
+	}
+	s.dirty = false
+	return nil
 }
 
 func (s *store) workspace() string {
@@ -287,11 +312,16 @@ func (s *store) removeHandle(user, deviceID, handle string) bool {
 // too when prefs is set. Returns how many registrations went.
 func (s *store) removeUser(user string, prefs bool) int {
 	return len(s.drop(func(x *Device) bool { return x.User == user }, func() bool {
+		changed := false
 		if _, had := s.st.Prefs[user]; prefs && had {
 			delete(s.st.Prefs, user)
-			return true
+			changed = true
 		}
-		return false
+		if _, had := s.st.Log[user]; prefs && had { // the account is gone: its push log too
+			delete(s.st.Log, user)
+			changed = true
+		}
+		return changed
 	}))
 }
 

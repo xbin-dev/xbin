@@ -36,7 +36,7 @@ func both(a, b func(LLMRequest) bool) func(LLMRequest) bool {
 func scriptCheck(f *fakeLLM) {
 	f.on(both(systemHas("Nobody watches this run: notify_user"), lastIs("user", "condition: met")),
 		callTools(tc("n1", "notify_user", `{"title":"ACME is below 100","body":"It trades at 99.","level":"important","key":"price-below-100"}`)))
-	f.on(lastIs("tool", "Sent to"), say("ACME is at 99: I told you."))
+	f.on(lastIs("tool", "Listed in"), say("ACME is at 99: I told you."))
 	f.on(lastIs("user", "condition: not met"), say("ACME is at 120: nothing to tell."))
 }
 
@@ -150,7 +150,7 @@ func TestNotifyUserProjectTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := ag.toolNotify(context.Background(), coord, defaultConfig(), map[string]any{"title": "Two tasks wait for review"})
-	if err != nil || out != "Sent to alice as normal. Opening it opens this project." {
+	if err != nil || out != "Listed in alice's notifications as normal. Opening it opens this project." {
 		t.Fatalf("the coordinator's answer: %q %v", out, err)
 	}
 	n := l.notes("notify")[0]

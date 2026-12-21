@@ -78,8 +78,26 @@ its notifications are pushed as before.
   "via": "device:ph-7f2c",          // who set it: web | device:<id> | source | auto | limit | watch
   "created": 1797419000, "updated": 1797420000,   // updated: the last send (collapse) or state change
   "count": 3,                       // sends collapsed into it
-  "seq": 118 }                      // the person's change counter at its last change
+  "seq": 118,                       // the person's change counter at its last change
+  "push": {"state": "pushed", "why": "", "words": "Sent to 1 phone.",   // what became of its push (below;
+           "devices": 1, "delivered": 1, "at": 1797419001} }            //   absent on a row made before it)
 ```
+
+**Its push** (`push`, D391): what became of the notification's push — its
+trail, protocol/devices.md §The trail: `state` pushed | none | failed |
+pending, `why` one code for none and failed (`off`, `no-device`, `stale`,
+`kinds`, `muted`, `quiet`, `budget`, `queue`, `relay`, `apple`, `gone`),
+`words` xbind's sentence to show as is, `devices` / `delivered` the
+registrations it was handed to / accepted for, `at`, and `cleared` `{at,
+via, words}` once xbind told the phones to take the alert back. A row is
+born with it (push off, no phone, a quiet row… or "On its way to your
+phone."); the relay's answer and a clearing land after, as a change of the
+row: a new `seq`, re-sent by a sweep, the event's `op` `push` — while its
+`state`, `at`, `updated`, place in the list and the counts stay as they
+were, and nothing is notified or pushed for it. Content-free (no title, no
+body), and the person's own, like every row: no sender and no admin reads
+it. Absent on a row made before this version, and on the workspace agent's
+rows until their push is decided.
 
 `counts`: `{unread, needs, important, badge}` — **unread**: unread rows that
 aren't quiet; **needs**: live rows that wait for the person, read or not;
@@ -293,7 +311,8 @@ person's own `/ws/events` sockets — their browsers', the app's — and nobody
 else's: never a tile's frame or backend, an admin's, view-as, or their
 workspace agent's. `op`: `add` (rows were added; others may have changed),
 `update` (a send collapsed into a row), `state` (read, dismissed, restored,
-resolved, expired, pruned), `prefs`. `ids` names the rows (at most 100;
+resolved, expired, pruned), `prefs`, `push` (rows' push trails changed:
+nothing else of them; a client that doesn't know an op sweeps as for any). `ids` names the rows (at most 100;
 past that `more: true` and none: list again). A client that keeps rows
 re-reads the named ones (`?since=` its last `seq`) or the list; the counts
 are inline.
@@ -352,9 +371,11 @@ those notifications off without being opened:
   "inbox": {"v": 1, "ids": ["n_…", "n_…"], "seq": 120} }   // 1–24 rows; the person's seq after the change
 ```
 
-- It names the rows that may have been pushed: never one the change itself
-  added, nor one that never was (the sender asked `quiet`, or the person
-  capped its source `quiet`); nothing for a row already read, nor for a
+- It names the rows that may have been pushed — by the row's `push` where
+  it has one (pushed, or still on its way), else by its level: never one
+  the change itself added, nor one that never was (the sender asked
+  `quiet`, the person capped its source `quiet`, or its trail says none or
+  failed); nothing for a row already read, nor for a
   change that makes a row unread (a send, a restore). An expiry is seen
   when the person's inbox is next touched (nothing walks the rows).
 - It goes only to registrations whose `kinds` list `inbox` (`POST
@@ -368,7 +389,8 @@ those notifications off without being opened:
   inside the window go with the next push at its end, with the newest
   `badge` and `seq`; past 24 waiting the newest 24 stay. A bulk change
   (Mark all read, Dismiss shown) is one push, and at most one more 30 s
-  later. What waits is in xbind's memory: a restart drops it.
+  later. What waits is in xbind's memory: a restart drops it. Once the
+  relay takes one, the rows it names gain `push.cleared`.
 
 The route that made the change answers before any of this; the push is
 best-effort — iOS rations background pushes and delivers none to an app

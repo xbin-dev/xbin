@@ -246,17 +246,18 @@ export function outcome(name, content, acp = null) {
 }
 
 // notifyOutcome reads notify_user's answer's first words (_backend/notify.go
-// notifyAnswer): "Sent to <person> as <level>." / "Kept in <person>'s inbox
-// as quiet…" / "Sent to <person> as a push…" (an xbind with no inbox) /
-// "Not sent: <why>".
+// notifyAnswer): "Listed in <person>'s notifications as <level>." / "Kept in
+// <person>'s inbox as quiet…" / "Handed to xbin for <person>…" (an xbind
+// with no inbox) / "Not sent: <why>" — and the "Sent to <person> as …" of a
+// conversation kept from before D391.
 function notifyOutcome(content) {
   const c = String(content ?? '');
   if (resultState(c) !== 'done') return null;
-  let m = /^Sent to (\S+) as (quiet|normal|important)\./.exec(c);
+  let m = /^Listed in (\S+)'s notifications as (quiet|normal|important)\./.exec(c) || /^Sent to (\S+) as (quiet|normal|important)\./.exec(c);
   if (m) return { text: `${m[2]} → ${m[1]}`, tone: /\. You asked /.test(c) ? '' : 'ok' };
   m = /^Kept in (\S+)'s inbox as quiet/.exec(c);
   if (m) return { text: `quiet → ${m[1]}`, tone: '' };
-  m = /^Sent to (\S+) as a push/.exec(c);
+  m = /^Handed to xbin for (\S+):/.exec(c) || /^Sent to (\S+) as a push/.exec(c);
   if (m) return { text: `push → ${m[1]}`, tone: 'ok' };
   if (/^Not sent: /.test(c)) return { text: 'not sent', tone: 'bad' };
   return null;

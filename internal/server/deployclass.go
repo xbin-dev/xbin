@@ -505,6 +505,7 @@ var routeClasses = map[string]RouteClass{
 	"GET /notifications/prefs":                             Neutral,
 	"PUT /notifications/prefs":                             Neutral,
 	"POST /push/test":                                      Neutral,
+	"GET /push/status":                                     Neutral,
 	"GET /term/sessions":                                   Neutral,
 	"PATCH /term/sessions/{id}":                            Neutral,
 	"GET /term/sessions/{id}":                              Neutral,
