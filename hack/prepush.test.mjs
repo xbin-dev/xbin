@@ -235,6 +235,9 @@ test('what a step leaves running is stopped, and said', { skip }, () => {
   assert.match(out, /ok    leaver .* — left processes running \(stopped\)/);
   const left = Number(readFileSync(join(f.env.EVDIR, 'left-leaver'), 'utf8'));
   assert.ok(left > 0);
+  // …and named: its pid and command in <logs>/leaver.left
+  const listed = readFileSync(join(f.env.PREPUSH_LOGS, 'leaver.left'), 'utf8');
+  assert.match(listed, new RegExp(`^\\s*${left}\\s.*\\bsleep 60$`, 'm'), listed);
   let gone = false;
   for (let k = 0; k < 100 && !(gone = !alive(left)); k++) spawnSync('sleep', ['0.02']);
   assert.ok(gone, `pid ${left} still runs`);

@@ -22,9 +22,10 @@
 #
 # A step runs in a session of its own (setsid), stdin from /dev/null, its
 # output in <logs>/<name>.log, with $STEP_DIR (<logs>/<name>/) for logs of its
-# own; what it leaves running when it ends is stopped and said. Every step
-# runs even after one failed; the exit status is 1 when any failed, 2 when the
-# run was refused, 130 when interrupted. A line as each step starts and ends,
+# own; what it leaves running when it ends is listed (<logs>/<name>.left),
+# stopped and said. Every step runs even after one failed; the exit status is
+# 1 when any failed, 2 when the run was refused, 130 when interrupted. A line
+# as each step starts and ends,
 # then a table by end time with the wall time and the sum of the steps' times
 # (what they took one after another), and <logs>/results.txt: `name=rc (Ns)`.
 #
@@ -389,8 +390,11 @@ finish() {
   t1[i]=$NOW rc[i]=$code st[i]=ended
   running=$((running - 1)) finished=$((finished + 1))
   [ -z "${pair_of[i]:-}" ] || pair_busy[pair_of[i]]=""
-  # the step's session: whatever it left running goes now
+  # the step's session: whatever it left running goes now — listed first
+  # (<logs>/<name>.left: pid, parent, state, age, command), so a leftover
+  # has a name to find it by
   if kill -0 -- "-${pid[i]}" 2>/dev/null; then
+    ps -eo pid=,ppid=,pgid=,stat=,etime=,args= 2>/dev/null | awk -v g="${pid[i]}" '$3 == g' >"$logs/$n.left" || true
     kill -TERM -- "-${pid[i]}" 2>/dev/null
     note[i]="left processes running (stopped)"
   fi
