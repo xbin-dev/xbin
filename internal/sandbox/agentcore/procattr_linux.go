@@ -144,6 +144,14 @@ func lookPath(argv0 string, env []string) (string, error) {
 // clone the agent carries the session's score, which matters only to an
 // OOM kill in that instant.
 func (c *Core) spawnSession(id int, argv0 string, argv []string, attr *os.ProcAttr) (*os.Process, <-chan unix.WaitStatus, error) {
+	if c.o.SessionProcs > 0 {
+		return c.spawnHeld(id, argv0, argv, attr) // hold_linux.go: the same start, held and moved first
+	}
+	return c.spawn(id, argv0, argv, attr)
+}
+
+// spawn is spawnSession's start itself.
+func (c *Core) spawn(id int, argv0 string, argv []string, attr *os.ProcAttr) (*os.Process, <-chan unix.WaitStatus, error) {
 	c.spawnMu.Lock()
 	defer c.spawnMu.Unlock()
 	if adj := c.o.SessionOOMScoreAdj; adj != 0 && id >= 2 {

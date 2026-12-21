@@ -19,13 +19,16 @@ import (
 	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
-// RunNamespace is `bx __sbx-agent --fd N [--lock M] [--fuse-pid P]`: PID 1
-// of a namespace-mode tile sandbox (plans/tile-sandbox-runtime.md §2.1,
-// §2.4). The sandbox's init execs it last, under every guard it applies (the
-// entry's Restricted and MountGuard profile, no_new_privs), with agentFD the
-// sandbox's end of xbind's connection factory, lockFD (0: none) the state
-// lock xbind flocked, and fusePID (0: none) the root's fuse-overlayfs, which
-// the init started as its child (sandbox.Spec.FuseWatch). It serves every
+// RunNamespace is `bx __sbx-agent --fd N [--lock M] [--fuse-pid P]
+// [--sessions-cgroup C]`: PID 1 of a namespace-mode tile sandbox
+// (plans/tile-sandbox-runtime.md §2.1, §2.4). The sandbox's init execs it
+// last, under every guard it applies (the entry's Restricted and MountGuard
+// profile, no_new_privs), with agentFD the sandbox's end of xbind's
+// connection factory, lockFD (0: none) the state lock xbind flocked, fusePID
+// (0: none) the root's fuse-overlayfs, which the init started as its child
+// (sandbox.Spec.FuseWatch), and sessionsFD (0: none) the cgroup.procs of the
+// sessions' cgroup the init made in the sandbox's leaf (sandbox.SessionLeaf),
+// which every session is moved into before its command runs. It serves every
 // connection xbind dials over the factory until the factory's EOF — xbind is
 // gone, or has stopped this sandbox — then flushes the sandbox's filesystem
 // and returns 0; PID 1 exiting tears the pid namespace down, sessions and
@@ -36,12 +39,12 @@ import (
 //
 // Its stdout and stderr are xbind's log for the sandbox; the sessions it
 // runs never inherit them, nor either fd, nor its environment.
-func RunNamespace(agentFD, lockFD, fusePID int) int {
+func RunNamespace(agentFD, lockFD, fusePID, sessionsFD int) int {
 	if os.Getpid() != 1 {
 		nsLogf("must run as PID 1 of a tile sandbox (xbind starts it)")
 		return 2
 	}
-	factory, err := takeFDs(agentFD, lockFD)
+	factory, sessions, err := takeFDs(agentFD, lockFD, sessionsFD)
 	if err != nil {
 		nsLogf("%v", err)
 		return 1
@@ -70,6 +73,8 @@ func RunNamespace(agentFD, lockFD, fusePID int) int {
 		Sync:               syncRoot,
 		Root:               "/",
 		SessionOOMScoreAdj: sessionOOMScoreAdj,
+		SessionProcs:       sessions,
+		HoldExe:            "/proc/self/exe", // bx: RunHold for HoldArg (cmd/bx)
 		Logf:               nsLogf,
 	})
 	served := make(chan error, 1)
@@ -114,8 +119,8 @@ func dropGroups(setgroupsFile string) error {
 }
 
 // sessionOOMScoreAdj is every exec's oom_score_adj (§2.4). The agent keeps
-// the score it inherited; the sandbox's cgroup leaf keeps memory.oom.group
-// 0, so an OOM kill ends a process, not the sandbox.
+// the score it inherited; the sessions' cgroup (sandbox.SessionLeaf) keeps
+// memory.oom.group 0, so an OOM kill ends a process, not every session.
 const sessionOOMScoreAdj = 500
 
 // describeExit says how a process ended.
@@ -130,36 +135,44 @@ func nsLogf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, "sbx-agent: "+format+"\n", args...)
 }
 
-// takeFDs moves the factory and the lock to close-on-exec duplicates and
-// closes the numbers the init handed over, so no session ever inherits
-// either; every other descriptor the agent may have been given is marked
-// close-on-exec too. The lock's duplicate is never closed: a flock belongs
-// to the open file description, which it keeps for the agent's lifetime.
-func takeFDs(agentFD, lockFD int) (*os.File, error) {
-	if agentFD < 3 || lockFD == agentFD || lockFD != 0 && lockFD < 3 {
-		return nil, fmt.Errorf("bad descriptors: --fd %d --lock %d", agentFD, lockFD)
+// takeFDs moves the factory, the lock and the sessions' cgroup.procs to
+// close-on-exec duplicates and closes the numbers the init handed over, so
+// no session ever inherits one; every other descriptor the agent may have
+// been given is marked close-on-exec too. The lock's duplicate is never
+// closed: a flock belongs to the open file description, which it keeps for
+// the agent's lifetime. sessions is cgroup.procs's new number (0: none).
+func takeFDs(agentFD, lockFD, sessionsFD int) (factory *os.File, sessions int, err error) {
+	if agentFD < 3 || lockFD == agentFD || lockFD != 0 && lockFD < 3 ||
+		sessionsFD != 0 && (sessionsFD < 3 || sessionsFD == agentFD || sessionsFD == lockFD) {
+		return nil, 0, fmt.Errorf("bad descriptors: --fd %d --lock %d --sessions-cgroup %d", agentFD, lockFD, sessionsFD)
 	}
 	fd, err := moveCloexec(agentFD)
 	if err != nil {
-		return nil, fmt.Errorf("the factory (fd %d): %w", agentFD, err)
+		return nil, 0, fmt.Errorf("the factory (fd %d): %w", agentFD, err)
 	}
 	if t, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_TYPE); err != nil || t != unix.SOCK_SEQPACKET {
 		unix.Close(fd)
-		return nil, fmt.Errorf("fd %d is not a connection factory (a SOCK_SEQPACKET socket)", agentFD)
+		return nil, 0, fmt.Errorf("fd %d is not a connection factory (a SOCK_SEQPACKET socket)", agentFD)
 	}
 	if lockFD > 0 {
 		if _, err := moveCloexec(lockFD); err != nil {
 			unix.Close(fd)
-			return nil, fmt.Errorf("the lock (fd %d): %w", lockFD, err)
+			return nil, 0, fmt.Errorf("the lock (fd %d): %w", lockFD, err)
+		}
+	}
+	if sessionsFD > 0 {
+		if sessions, err = moveCloexec(sessionsFD); err != nil {
+			unix.Close(fd)
+			return nil, 0, fmt.Errorf("the sessions' cgroup (fd %d): %w", sessionsFD, err)
 		}
 	}
 	cloexecRest()
 	// non-blocking, so the runtime's poller waits on it, not a thread
 	if err := unix.SetNonblock(fd, true); err != nil {
 		unix.Close(fd)
-		return nil, fmt.Errorf("the factory: %w", err)
+		return nil, 0, fmt.Errorf("the factory: %w", err)
 	}
-	return os.NewFile(uintptr(fd), "sbx-factory"), nil
+	return os.NewFile(uintptr(fd), "sbx-factory"), sessions, nil
 }
 
 // moveCloexec duplicates fd close-on-exec and closes fd.

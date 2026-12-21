@@ -59,9 +59,23 @@ type Options struct {
 	// terminal's) keeps what it inherited. A failed write is logged, never
 	// fatal (procattr_linux.go).
 	SessionOOMScoreAdj int
+	// SessionProcs, when > 0, is the sessions' cgroup.procs, open for
+	// writing: a namespace-mode tile sandbox's sessions' leaf, beside the
+	// agent's (sandbox.SessionLeaf), so at its memory.max the OOM killer
+	// chooses among sessions alone. Every session starts held, is moved
+	// there, and only then runs its command (hold_linux.go); a move refused
+	// is a start that fails. HoldExe is the program that holds it — the
+	// agent's own binary, which runs RunHold for HoldArg.
+	SessionProcs int
+	HoldExe      string
 
 	Logf func(format string, args ...any)
 }
+
+// HoldArg is a held session's holding step's argv[1] (hold_linux.go):
+// `<HoldExe> __sbx-hold FD PATH ARGV…` — FD its end of the pair, PATH and
+// ARGV what it execs once released.
+const HoldArg = "__sbx-hold"
 
 // Core is the state of one agent: its sessions and its control connection.
 type Core struct {

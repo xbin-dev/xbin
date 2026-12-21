@@ -19,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/cgroup"
+	"github.com/xbin-dev/xbin/internal/sandbox"
 )
 
 // leafOverheadMiB is what a namespace sandbox's leaf holds past the
@@ -91,8 +92,10 @@ func (m *Manager) applyTotal() {
 // bound); the policy's pids cap, its vCPUs as a hard cpu.max, the default
 // weight. No memory.high: without swap, anonymous memory over it can't be
 // reclaimed and the allocating task is throttled to a near stall instead of
-// being OOM-killed — at memory.max the OOM killer takes a session first
-// (oom_score_adj 500, §2.4), and the sandbox runs on.
+// being OOM-killed. Inside it the sessions have a cgroup of their own capped
+// below it by the agent's reserve (sessionLeaf), so at that cap the OOM
+// killer takes a session — it chooses among sessions alone — and the
+// sandbox runs on.
 func leafLimits(d *Def, lim Limits) cgroup.Limits {
 	return cgroup.Limits{
 		MemMax:    int64(d.MemMiB+leafOverheadMiB) << 20,
@@ -102,6 +105,27 @@ func leafLimits(d *Def, lim Limits) cgroup.Limits {
 		CPUWeight: 100,
 		CPUMax:    int64(d.VCPUs) * 100000,
 	}
+}
+
+// agentReserveMiB is what of a namespace leaf's overhead stays the agent's
+// and fuse-overlayfs's whatever the sessions hold: sessions/ is capped at the
+// leaf's cap less it (sessionLeaf). Their peak, measured under the heaviest
+// work the agent does (a session's output, file transfers, many execs at
+// once), rounded up.
+const agentReserveMiB = 48
+
+// sessionLeaf is the split a namespace sandbox's init makes in its leaf
+// (sandbox.SessionLeaf): the agent and fuse-overlayfs in agent/, every
+// session in sessions/, capped at the leaf's cap less the agent's reserve —
+// so the sessions together keep memMiB and what the reserve leaves of the
+// overhead, and the reserve is never theirs. The score alone (oom_score_adj
+// 500, §2.4) made a session the OOM killer's first choice only while one was
+// there to choose: a session that has just died still has its memory charged
+// (its huge pages go back to the kernel tens of milliseconds after its exit
+// was reported), and an allocation in that while found the agent alone,
+// which took the whole sandbox down.
+func sessionLeaf(leaf string, d *Def) *sandbox.SessionLeaf {
+	return &sandbox.SessionLeaf{Leaf: cgroup.DirName(leaf), MemMax: int64(d.MemMiB+leafOverheadMiB-agentReserveMiB) << 20}
 }
 
 // prepareLeaf makes a sandbox's leaf with its limits and opens it for a

@@ -64,8 +64,9 @@ func initFDs(s *Spec) error {
 
 // entryArgv is the argv the init execs the entry with. A namespace-mode
 // agent learns its factory's and lock's numbers here, never from the
-// environment (a VM's shim reads them from its HostSpec), and the pid of
-// the fuse-overlayfs it watches (fusePID > 0: FuseWatch).
+// environment (a VM's shim reads them from its HostSpec), the pid of the
+// fuse-overlayfs it watches (fusePID > 0: FuseWatch), and its sessions'
+// cgroup's number (SessionLeaf, when the split was made).
 func entryArgv(s *Spec, fusePID int) []string {
 	argv := s.Argv
 	if len(argv) == 0 {
@@ -79,17 +80,24 @@ func entryArgv(s *Spec, fusePID int) []string {
 		if fusePID > 0 {
 			argv = append(argv, "--fuse-pid", strconv.Itoa(fusePID))
 		}
+		if s.sessionsFD > 0 {
+			argv = append(argv, "--sessions-cgroup", strconv.Itoa(s.sessionsFD))
+		}
 	}
 	return argv
 }
 
-// handAgentFD clears the factory's close-on-exec immediately before the
-// init execs the entry: the entry alone inherits it.
+// handAgentFD clears the factory's close-on-exec — and the sessions'
+// cgroup's — immediately before the init execs the entry: the entry alone
+// inherits them.
 func handAgentFD(s *Spec) error {
 	if s.AgentFD <= 0 {
 		return nil
 	}
 	_, err := unix.FcntlInt(uintptr(s.AgentFD), unix.F_SETFD, 0)
+	if err == nil && s.sessionsFD > 0 {
+		_, err = unix.FcntlInt(uintptr(s.sessionsFD), unix.F_SETFD, 0)
+	}
 	return must(err, "hand the agent its factory")
 }
 
