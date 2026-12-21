@@ -31,6 +31,7 @@ test('an inbox row wears a fact only when its push went wrong in a way the perso
   assert.deepEqual(marks.n_0054, [], 'pushed');
   assert.deepEqual(marks.n_0055, [], 'a row from before the trail');
   assert.deepEqual(marks.n_0060, [], 'pending: waiting for the agent\'s turn to end');
+  assert.deepEqual(marks.n_0062, [], 'resolved: it stopped waiting before the turn ended — no failure');
   assert.deepEqual(trailMarks({ state: 'none', why: 'kinds', words: 'x' }), [], 'kinds: the person\'s own choice');
   assert.deepEqual(trailMarks({ state: 'none', why: 'stale', words: 'Not sent to a phone: your phone has to register again (it does when the app next opens).' })[0].text, 'not sent to a phone');
   assert.deepEqual(trailMarks({ state: 'failed', why: 'gone', words: 'g' })[0].kind, 'failed');
@@ -45,6 +46,7 @@ test('an inbox row wears a fact only when its push went wrong in a way the perso
 test('the preferences say it once: push off, or no phone of yours registered (xbind\'s words)', () => {
   assert.equal(saidOnce(FX['status-off']), 'Phone notifications are off for this workspace.');
   assert.equal(saidOnce(FX['status-person-none']), 'Phone notifications are on for this workspace; none of your phones is registered here.');
+  assert.equal(saidOnce(FX['status-person-off']), 'Phone notifications are off for this workspace. A workspace admin turns them on.', 'by who asks: a person who cannot');
   assert.equal(saidOnce(FX['status-admin']), null);
   assert.equal(saidOnce({ why: 'stale', words: 'x' }), null, 'stale: each row says it');
   assert.equal(saidOnce(null), null);
@@ -82,10 +84,11 @@ test('phones: named from the sign-in devices, their last result in xbind\'s word
 test('the log: when, from (a tile, xbin, the workspace agent), xbind\'s words, the taken-back alert and the phones missed', () => {
   const titles = { 'apps/leads': 'Leads' };
   const l = logOf(FX['status-admin'], { titleOf: (t) => titles[t] || '', devices: DEVICES });
-  assert.deepEqual(l.map((e) => [e.id, e.from, e.state]), [
-    ['pl_0108', 'xbin', 'pushed'], ['pl_0107', 'Leads', 'pushed'], ['pl_0106', 'Your workspace agent', 'pending'],
-    ['pl_0105', 'crawler', 'none'], ['pl_0104', 'xbin', 'none'], ['pl_0103', 'Leads', 'failed'], ['pl_0102', 'Leads', 'none'],
+  assert.deepEqual(l.map((e) => [e.id, e.row, e.from, e.state]), [
+    ['pl_0108', '', 'xbin', 'pushed'], ['pl_0107', 'n_0042', 'Leads', 'pushed'], ['pl_0106', 'n_0041', 'Your workspace agent', 'pending'],
+    ['pl_0105', 'n_0040', 'crawler', 'none'], ['pl_0104m', '', 'crawler', 'none'], ['pl_0104', 'n_0039', 'xbin', 'none'], ['pl_0103', 'n_0038', 'Leads', 'failed'], ['pl_0102', 'n_0037', 'Leads', 'none'],
   ]);
+  assert.equal(l[4].words, 'Not sent to a phone: you muted this tile.', 'an entry that never became a row: its words as any other');
   assert.equal(l[1].cleared, 'Taken back from your phone: read on the web.');
   assert.equal(l[0].cleared, '');
   assert.deepEqual(l[0].others, [{ deviceId: 'dv_k9Lx', name: "Ada's iPad", words: 'Not delivered: Apple refused it (BadDeviceToken).' }], 'the phone a two-phone send missed');

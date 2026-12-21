@@ -278,7 +278,7 @@ func TestBxPushLog(t *testing.T) {
 	}
 	out, err = capturePushOut(t, func() error { return cmdPush([]string{"log", "--json"}) })
 	var log []map[string]any
-	if err != nil || json.Unmarshal([]byte(out), &log) != nil || len(log) != 7 || log[0]["id"] != "pl_0108" {
+	if err != nil || json.Unmarshal([]byte(out), &log) != nil || len(log) != 8 || log[0]["id"] != "pl_0108" {
 		t.Errorf("--json: %v %q", err, out)
 	}
 	sc.status = "status-person-none"

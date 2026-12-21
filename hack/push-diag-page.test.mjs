@@ -149,6 +149,8 @@ test('an admin, push on: the sentence, the relay, the key, the counts, the phone
       ['2h', 'Crawler', 'Not sent to a phone: you muted this tile.'],
     ]);
     assert.equal(await page.locator(`${SEC} [data-push-log] tbody tr`).count(), FX['status-admin'].log.length);
+    assert.equal(await text(page, `${SEC} [data-push-log] tr[data-log="pl_0104m"] [data-words]`), 'Not sent to a phone: you muted this tile.', 'an entry without a row: its words');
+    assert.equal(await page.locator(`${SEC} [data-push-log] tr[data-log="pl_0104m"]`).getAttribute('data-row'), '');
     const errs = await page.evaluate(() => [...document.querySelector('bx-devices-page').shadowRoot.querySelector('bx-push-diag').shadowRoot.querySelectorAll('[data-push-errors] tbody tr')]
       .map((tr) => [...tr.children].map((td) => td.textContent.trim())));
     assert.deepEqual(errs, FX['config-admin'].errors.map((e, i) => [['5m', '23h', '2d'][i], e.user, { dv_k9Lx: "Ada's iPad", dv_7Qm2: "Ada's iPhone" }[e.deviceId] || e.deviceId, e.words]));
@@ -303,7 +305,7 @@ test('the inbox: a fact only where the push went wrong unexpectedly; none for pu
     await page.waitForFunction(() => document.querySelector('bx-inbox')?.testApi().state === 'ready');
     for (const more of await page.locator('bx-inbox [data-more]').all()) await more.click(); // every row of a place drawn
     const drawn = await page.evaluate(() => Object.fromEntries(document.querySelector('bx-inbox').testApi().drawn().map((d) => [d.id, d.trail])));
-    const none = Object.fromEntries(['n_0050', 'n_0052', 'n_0053', 'n_0054', 'n_0055', 'n_0058', 'n_0060', 'n_0061'].map((id) => [id, []]));
+    const none = Object.fromEntries(['n_0050', 'n_0052', 'n_0053', 'n_0054', 'n_0055', 'n_0058', 'n_0060', 'n_0061', 'n_0062'].map((id) => [id, []]));
     assert.deepEqual(drawn, {
       ...none,
       n_0051: [{ kind: 'failed', text: 'not delivered', title: 'Not delivered: Apple refused it (BadDeviceToken).' }],
@@ -341,7 +343,7 @@ test('the event\'s op push: a row shown without a fact gets it from the sweep, w
 });
 
 test('the inbox preferences: one line while push is off or no phone is registered, linking to /xbin/devices#push; nothing while on, stale or on an older xbind', { skip }, async () => {
-  for (const [status, want] of [['status-off', FX['status-off'].words], ['status-person-none', FX['status-person-none'].words], ['status-admin', null], ['', null]]) {
+  for (const [status, want] of [['status-off', FX['status-off'].words], ['status-person-off', FX['status-person-off'].words], ['status-person-none', FX['status-person-none'].words], ['status-admin', null], ['', null]]) {
     const S = { status };
     const { ctx, page, problems } = await open('/prefs.html', S);
     try {

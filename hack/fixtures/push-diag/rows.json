@@ -308,6 +308,32 @@
     "delivered": 0,
     "at": 1797843600
    }
+  },
+  {
+   "id": "n_0062",
+   "sender": "wsagent",
+   "source": "wsagent",
+   "tile": "",
+   "title": "Your agent asked",
+   "body": "May I restart the crawler?",
+   "link": "xbin/agent",
+   "kind": "agent.approval",
+   "level": "normal",
+   "state": "read",
+   "needs": false,
+   "at": 1797843480,
+   "created": 1797843480,
+   "updated": 1797843480,
+   "count": 1,
+   "seq": 162,
+   "push": {
+    "state": "none",
+    "why": "resolved",
+    "words": "Not sent to a phone: it stopped waiting for you before your agent finished its turn.",
+    "devices": 0,
+    "delivered": 0,
+    "at": 1797843500
+   }
   }
  ],
  "counts": {
