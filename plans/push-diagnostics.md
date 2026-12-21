@@ -119,10 +119,19 @@ person and the source — never a title.
 - A phone that gave no answer within the test's bound has `result:
   "pending"` ("No answer yet: it may still arrive."); one that accepted
   reads "Sent to this phone."; a refusal's 409 has `code` and `error`.
-- Two more codes: `restart` (a `pending` trail older than every retry
-  reads `failed`: "Not known: xbin restarted before it had an answer.") and
-  `turn` (state `pending`: a workspace agent's notification that waits for
-  its turn's end, D383). Clients show `words`; none holds a closed list.
+- Three more codes: `restart` (a `pending` trail older than every retry
+  could take — about four hours, the sender's own numbers — reads `failed`
+  where it is read, never written: "Not known: xbin restarted before it
+  had an answer."), `turn` (state `pending`: a workspace agent's
+  notification that waits for its turn's end, D383: "Waiting for your
+  agent to finish its turn.") and `resolved` (state `none`: what waited
+  for the turn's end was withdrawn or decided first). Clients show
+  `words`; none holds a closed list.
+- What never became a row (a muted tile on an xbind without the inbox, a
+  source the person turned off) is one log entry per source, `muted`, with
+  no `row`.
+- Push off reads by who asks: "…A workspace admin turns them on." for
+  someone who cannot, the short sentence for an admin.
 - A change that touches only a row's trail is the inbox event op `push`:
   the person's change counter moves, nothing else of the row does.
 - `Row.push` is persisted with the inbox's rows: born with the row in the

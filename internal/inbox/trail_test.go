@@ -157,3 +157,32 @@ func TestClearedFollowsTheTrail(t *testing.T) {
 		t.Fatalf("cleared %+v, want %v", got, want)
 	}
 }
+
+// A pending trail older than the push plane's bound reads failed, restart
+// in every answer (a list, a sweep, one row) — nothing is written for it —
+// and never without a bound.
+func TestPendingTrailReadsRestart(t *testing.T) {
+	r := newStore(t, nil)
+	gate := PendingPush(1, r.c.now().Unix())
+	res := r.add(Note{User: "alice", Title: "a", Push: &gate})
+	r.c.add(2 * 3600e9)
+	if got := r.row("alice", res.ID).Push; got.State != PushPending {
+		t.Fatalf("no bound: %+v", got)
+	}
+	r.s.SetPushStale(3600e9)
+	before := r.row("alice", res.ID)
+	sw, _ := r.s.Since("alice", 0, 0)
+	for what, p := range map[string]*Push{"a row": before.Push, "the list": r.list("alice", Query{})[0].Push, "a sweep": sw.Items[0].Push} {
+		if p.State != PushFailed || p.Why != WhyRestart || p.Words != "Not known: xbin restarted before it had an answer." || p.Delivered != 0 {
+			t.Errorf("%s: %+v", what, p)
+		}
+	}
+	if after := r.row("alice", res.ID); after.Seq != before.Seq {
+		t.Fatalf("a read wrote: %d → %d", before.Seq, after.Seq)
+	}
+	// a trail that is not pending reads as it is
+	done := Push{State: PushPushed, Words: PushedWords(1), Devices: 1, Delivered: 1, At: gate.At}
+	if p := done.Shown(gate.At+1e6, 3600); p.State != PushPushed {
+		t.Fatalf("pushed: %+v", p)
+	}
+}

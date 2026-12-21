@@ -37,6 +37,18 @@ type job struct {
 
 const maxAttempts = 5
 
+const (
+	postTimeout   = 15 * time.Second // one relay post
+	maxRetryAfter = time.Hour        // the longest Retry-After a retry waits for
+)
+
+// pendingFor is the longest a push is honestly on its way while xbind runs:
+// every retry's longest wait (a relay's Retry-After, at most maxRetryAfter;
+// the backoff is never longer), every attempt's post, and a margin for the
+// queue. A trail still pending past it was cut off by a restart (it reads
+// so: inbox.Push.Shown) — about 4 h 11 min.
+const pendingFor = (maxAttempts-1)*maxRetryAfter + maxAttempts*postTimeout + 10*time.Minute
+
 // Stats are the sender's counters since boot (GET /push/config).
 type Stats struct {
 	Queued      int    `json:"queued"`
@@ -417,7 +429,7 @@ func (d *sender) deliverLive(j job) {
 // the relay passed them on (an older relay passes none).
 func (d *sender) post(cfg *RelayConfig, push map[string]any) answer {
 	body, _ := json.Marshal(push)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), postTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cfg.URL, "/")+"/v1/push", bytes.NewReader(body))
 	if err != nil {
@@ -440,7 +452,7 @@ func (d *sender) post(cfg *RelayConfig, push map[string]any) answer {
 	a := answer{code: e.Code, reason: e.Reason, apnsStatus: e.APNsStatus, status: resp.StatusCode,
 		why: fmt.Sprintf("relay %d: %s", resp.StatusCode, strings.TrimSpace(string(msg)))}
 	if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && secs > 0 {
-		a.wait = time.Duration(min(secs, 3600)) * time.Second
+		a.wait = min(time.Duration(secs)*time.Second, maxRetryAfter)
 	}
 	switch {
 	case resp.StatusCode == http.StatusOK:

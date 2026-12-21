@@ -401,6 +401,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	// muted, without an inbox: nothing is sent and nothing is charged (with
 	// one, a muted tile's notification is a quiet row: below)
 	if s.o.Inbox == nil && s.st.muted(user, tile) {
+		s.trailMuted(user, noteKind(body.Kind), tile) // no row to say it on: the person's log does
 		accepted()
 		return
 	}
@@ -426,10 +427,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	if s.notifyHolder(w, p, tile, user, body.Kind, body.Body, link) {
 		return
 	}
-	n := note{user: user, tile: tile, kind: KindTile, title: title, body: body.Body, link: "c/" + tile + "/" + link}
-	if body.Kind != "" {
-		n.kind += "." + body.Kind
-	}
+	n := note{user: user, tile: tile, kind: noteKind(body.Kind), title: title, body: body.Body, link: "c/" + tile + "/" + link}
 	// a tile agent session's notify_user, through the door (door.go): it
 	// opens the session and joins its group — the person and the rest were
 	// judged above as its terminal's own POST /notify
@@ -470,7 +468,8 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	case !res.Push, s.o.Inbox != nil && !res.Stored && s.muted(user, tile):
 		held = inbox.WhyMuted
 	}
-	if res.Off { // the person turned the tile off: no row, nothing to say
+	if res.Off { // the person turned the tile off: no row, the log says it
+		s.trailMuted(user, n.kind, tile)
 		accepted()
 		return
 	}
@@ -486,6 +485,15 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	// backpressure)
 	s.spend(n, s.user, user, t.Devices)
 	accepted()
+}
+
+// noteKind is a tile notification's kind: tile, or tile.<kind> when the tile
+// names one.
+func noteKind(k string) string {
+	if k == "" {
+		return KindTile
+	}
+	return KindTile + "." + k
 }
 
 // tileLink validates a link relative to the tile: a fragment, a query, or

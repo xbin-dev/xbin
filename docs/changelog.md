@@ -46,7 +46,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   NAME's notifications as LEVEL." where it said "Sent to NAME". The relay's
   `apns_refused` and 502 answers carry Apple's `reason` and `apnsStatus`
   (relay/README.md), which the trail shows; a relay without them reads
-  `relay` as before (after v0.3.102).
+  `relay` as before, and the relay's log lines no longer carry a device
+  token (a failed connection to APNs named its URL). Three more codes: the
+  workspace agent's notification held until its turn ends reads pending
+  `turn` ("Waiting for your agent to finish its turn."), and `resolved`
+  when it stopped waiting before that; a trail still pending past any
+  retry (about 4 h) reads failed `restart` ("Not known: xbin restarted
+  before it had an answer."). With push off, `GET /push/status` tells one
+  who isn't an admin "… A workspace admin turns them on." (after
+  v0.3.102).
 - agent template: a conversation deleted, or moved to your own space,
   while the conversation list was loading no longer stays listed until the
   next reload. A list page read before the delete reached the page placed

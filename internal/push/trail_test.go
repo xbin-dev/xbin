@@ -225,11 +225,12 @@ func TestTrailOfXbindsSenders(t *testing.T) {
 	if l := r.s.st.logOf("bob", 5); len(l) != 1 || l[0].Push.Why != inbox.WhyNoDevice || l[0].Source != inbox.SenderXbin {
 		t.Fatalf("a notice to bob: %+v", l)
 	}
-	// the workspace agent's row, written by the server: no trail until its push is decided, then its own
+	// the workspace agent's row, written by the server: born on its way, then the push plane's word
+	born := r.s.AgentBorn("alice", KindAgentApproval, false)
 	res, err := r.ib.Add(inbox.Note{User: "alice", Sender: inbox.SenderWSAgent, Kind: KindAgentApproval, Title: "waits", Ref: "agent-approval:1",
-		Push: r.s.FinalGate("alice", KindAgentApproval)})
-	if err != nil || res.Trail != nil {
-		t.Fatalf("a row whose push is decided elsewhere: %+v %v", res, err)
+		Push: born})
+	if err != nil || res.Trail == nil || res.Trail.State != inbox.PushPending || res.Trail.Why != "" {
+		t.Fatalf("a row whose push is decided by the server: %+v %v", res, err)
 	}
 	r.s.AgentNotice("alice", AgentNote{Kind: KindAgentApproval, Title: "waits", Collapse: "agent-approval:1", Row: &res})
 	e = w.settled("the agent's", "alice")
@@ -240,8 +241,84 @@ func TestTrailOfXbindsSenders(t *testing.T) {
 		t.Fatalf("its row: %+v", got)
 	}
 	// with nothing to push to, the server's row is born saying so
-	if g := r.s.FinalGate("bob", KindAgentApproval); g == nil || g.Why != inbox.WhyNoDevice {
+	if g := r.s.AgentBorn("bob", KindAgentApproval, true); g == nil || g.State != inbox.PushNone || g.Why != inbox.WhyNoDevice {
 		t.Fatalf("bob's gate: %+v", g)
+	}
+}
+
+// The workspace agent's notifications the server holds back (D383) or
+// drops keep a trail: held for the agent's turn — born so, or said so after
+// — then sent as any other, or never (it stopped waiting meanwhile); past
+// the server's budget for the person. One log entry a row throughout.
+func TestTrailOfTheAgentsHeldPushes(t *testing.T) {
+	r := newInboxRig(t, nil)
+	w := watchTrails(r.rig)
+	r.register(alice, "phone", "h-held-001", "agent")
+	add := func(ref string, turn bool) inbox.Result {
+		res, err := r.ib.Add(inbox.Note{User: "alice", Sender: inbox.SenderWSAgent, Kind: KindAgentApproval, Title: "waits", Ref: ref,
+			Push: r.s.AgentBorn("alice", KindAgentApproval, turn)})
+		if err != nil || !res.Stored {
+			t.Fatal(err)
+		}
+		return res
+	}
+	turnWords := "Waiting for your agent to finish its turn."
+	held := add("agent-approval:1", true)
+	if got := r.rowTrail("alice", held.ID); got.State != inbox.PushPending || got.Why != inbox.WhyTurn || got.Words != turnWords || got.Devices != 1 {
+		t.Fatalf("born held: %+v", got)
+	}
+	// announced: it goes as any other, the same entry
+	r.s.AgentHeld("alice", &held, KindAgentApproval, inbox.WhyTurn) // (said again: changes nothing)
+	r.s.AgentNotice("alice", AgentNote{Kind: KindAgentApproval, Title: "waits", Collapse: "agent-approval:1", Row: &held})
+	w.settled("announced", "alice")
+	if l := r.s.st.logOf("alice", maxLog); len(l) != 1 || l[0].Row != held.ID || l[0].Push.State != inbox.PushPushed {
+		t.Fatalf("one entry, pushed: %+v", l)
+	}
+	// held, said after it was written; then withdrawn before the turn ended
+	gone := add("agent-approval:2", false)
+	r.s.AgentHeld("alice", &gone, KindAgentApproval, inbox.WhyTurn)
+	if got := r.rowTrail("alice", gone.ID); got.Why != inbox.WhyTurn || got.State != inbox.PushPending {
+		t.Fatalf("held after: %+v", got)
+	}
+	r.s.AgentHeld("alice", &gone, KindAgentApproval, inbox.WhyResolved)
+	want := "Not sent to a phone: it stopped waiting for you before your agent finished its turn."
+	if got := r.rowTrail("alice", gone.ID); got.State != inbox.PushNone || got.Why != inbox.WhyResolved || got.Words != want {
+		t.Fatalf("never sent: %+v", got)
+	}
+	// past the server's budget
+	over := add("agent-approval:3", false)
+	r.s.AgentHeld("alice", &over, KindAgentApproval, inbox.WhyBudget)
+	if got := r.rowTrail("alice", over.ID); got.State != inbox.PushNone || got.Why != inbox.WhyBudget {
+		t.Fatalf("over the budget: %+v", got)
+	}
+	if l := r.s.st.logOf("alice", maxLog); len(l) != 3 {
+		t.Fatalf("one entry a row: %+v", l)
+	}
+}
+
+// A notification with no row — its source turned off, or muted on an
+// xbind without the inbox — is in the person's log as muted; a run of them
+// from one source is one entry.
+func TestTrailMutedWithoutARow(t *testing.T) {
+	r := newRig(t, nil) // no inbox
+	if code, _, _ := r.call(alice, "PUT", "/push/prefs", map[string]any{"mutedTiles": []string{"apps/cal"}}); code != 200 {
+		t.Fatal(code)
+	}
+	r.notifyAlice(nil)
+	r.notifyAlice(map[string]any{"kind": "reminder"})
+	l := r.s.st.logOf("alice", maxLog)
+	if len(l) != 1 || l[0].Row != "" || l[0].Source != "apps/cal" || l[0].Push.Why != inbox.WhyMuted || l[0].Kind != "tile.reminder" {
+		t.Fatalf("muted without an inbox: %+v", l)
+	}
+	ri := newInboxRig(t, nil)
+	if err := ri.ib.SetPrefs("alice", inbox.Prefs{Sources: map[string]string{"apps/cal": inbox.CapOff}}); err != nil {
+		t.Fatal(err)
+	}
+	if id := ri.notifyAlice(nil); id != "" {
+		t.Fatalf("a row for a source turned off: %s", id)
+	}
+	if l := ri.s.st.logOf("alice", maxLog); len(l) != 1 || l[0].Row != "" || l[0].Push.Why != inbox.WhyMuted {
+		t.Fatalf("turned off: %+v", l)
 	}
 }
 

@@ -13,6 +13,7 @@ package inbox
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	bolt "go.etcd.io/bbolt"
 )
@@ -58,6 +59,11 @@ const (
 	WhyRelay    = "relay"     // the relay refused it, or could not be reached (retries spent)
 	WhyApple    = "apple"     // Apple refused it
 	WhyGone     = "gone"      // Apple says the phone no longer takes them: the registration went
+	WhyRestart  = "restart"   // failed: xbind restarted while it was on its way (read so: Shown)
+	WhyResolved = "resolved"  // none: it stopped waiting for the person while held for their agent's turn
+	// WhyTurn is a pending trail's code while the workspace agent's push is
+	// held until its turn ends (D383): "" for any other pending.
+	WhyTurn = "turn"
 )
 
 // PendingWords is a pending trail's sentence.
@@ -89,6 +95,12 @@ func PushWords(why, detail string) string {
 		return "Not delivered: Apple refused it (" + orUnknown(detail) + ")."
 	case WhyGone:
 		return "Not delivered: your phone no longer accepts notifications from this app."
+	case WhyRestart:
+		return "Not known: xbin restarted before it had an answer."
+	case WhyResolved:
+		return "Not sent to a phone: it stopped waiting for you before your agent finished its turn."
+	case WhyTurn:
+		return "Waiting for your agent to finish its turn."
 	}
 	return ""
 }
@@ -135,6 +147,42 @@ func NonePush(why string, at int64) Push {
 // PendingPush is a trail on its way to n registrations.
 func PendingPush(n int, at int64) Push {
 	return Push{State: PushPending, Words: PendingWords, Devices: n, At: at}
+}
+
+// TurnPush is a trail held until the workspace agent's turn ends (D383),
+// then on its way to n registrations.
+func TurnPush(n int, at int64) Push {
+	return Push{State: PushPending, Why: WhyTurn, Words: PushWords(WhyTurn, ""), Devices: n, At: at}
+}
+
+// Shown is p as it reads at now: a trail still pending stale seconds after
+// it last changed — longer than any push of a running xbind can be on its
+// way (the push plane says how long: SetPushStale) — was cut off by a
+// restart, and reads failed, restart. Nothing is written for it: a restart
+// walks nothing, and the next change of the row writes what it is then.
+// stale 0: never.
+func (p *Push) Shown(now, stale int64) *Push {
+	if p == nil || p.State != PushPending || stale <= 0 || now-p.At <= stale {
+		return p
+	}
+	c := p.clone()
+	c.State, c.Why, c.Words, c.Delivered = PushFailed, WhyRestart, PushWords(WhyRestart, ""), 0
+	return c
+}
+
+// SetPushStale says how long a push can be on its way while xbind runs
+// (the push plane's sender: every retry's longest wait): a pending trail
+// older reads as cut off by a restart (Push.Shown). 0: never.
+func (s *Store) SetPushStale(d time.Duration) {
+	if s != nil {
+		s.pushStale.Store(int64(d / time.Second))
+	}
+}
+
+// shown is r as a read answers it: its trail as it reads now.
+func (s *Store) shown(r Row) Row {
+	r.Push = r.Push.Shown(s.o.Now().Unix(), s.pushStale.Load())
+	return r
 }
 
 // Same reports two trails that say the same (when aside).

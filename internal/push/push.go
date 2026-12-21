@@ -244,6 +244,7 @@ func New(o Options) (*Service, error) {
 		sess: newLimiter(o.Limits.Session, o.Now), self: newLimiter(o.Limits.Test, o.Now), reg: newLimiter(o.Limits.Register, o.Now),
 		resolveLim: newLimiter(Rate{PerHour: 1200, Burst: 120}, o.Now)}
 	s.since = o.Now().Unix()
+	o.Inbox.SetPushStale(pendingFor) // a pending trail older was cut off by a restart (a nil inbox: no-op)
 	s.tw = newTrailWriter(s)
 	s.testWait = func() <-chan time.Time { return time.After(testBound) }
 	s.snd = newSender(s)
