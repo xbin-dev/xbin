@@ -85,7 +85,10 @@ final class XbinE2ETests: XCTestCase {
         let barTitle = e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").firstMatch
         e.shot("e2e-03-counter-bar")
         XCTAssertTrue(barTitle.waitForExistence(timeout: 10), "the tile's name and plate in its bar")
-        XCTAssertTrue(barTitle.isHittable, "…in view, not pushed out of a crowded bar")
+        // …in view, whole, and clear of the way back: the title is not a control (isHittable is false for it), so its frame
+        let f = barTitle.frame, window = e.app.windows.firstMatch.frame, back = e.backButton.frame
+        XCTAssertTrue(f.width >= 40 && window.contains(f) && !f.intersects(back),
+                      "…in view, not pushed out of a crowded bar: \(f), the way back \(back)")
         e.shot("03-native-counter")
         plus?.tap()
         await e.eventually("the counter's backend at \(before + 1)", timeout: 30) {
