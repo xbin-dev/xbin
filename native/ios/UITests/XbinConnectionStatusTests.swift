@@ -61,6 +61,27 @@ final class XbinConnectionStatusTests: XCTestCase {
         return el.label + " " + ((el.value as? String) ?? "")
     }
 
+    /// Scrolls the list in front up until `el` is in the window (a List
+    /// makes its rows as they come into view); whether it is.
+    @MainActor @discardableResult private func scrollTo(_ e: E2E, _ el: XCUIElement, swipes: Int = 8) -> Bool {
+        for _ in 0..<swipes {
+            if e.hittableInWindow(el) { return true }
+            e.app.swipeUp()
+        }
+        return e.hittableInWindow(el)
+    }
+
+    /// A screenshot of a state that a retry interrupts for a moment every
+    /// few seconds: taken while `holds` holds before and after (else again).
+    @MainActor private func shot(_ e: E2E, _ name: String, while holds: () -> Bool) {
+        for _ in 0..<5 {
+            guard e.until(20, holds) else { break }
+            e.shot(name)
+            if holds() { return }
+        }
+        XCTFail("\(name): the state never held still for a screenshot")
+    }
+
     /// A launch with `args` (and the appearance), after the one before ended.
     @MainActor private func relaunch(_ e: E2E, _ args: [String], appearance: String) {
         e.app.terminate()
@@ -80,9 +101,17 @@ final class XbinConnectionStatusTests: XCTestCase {
         XCTAssertTrue(e.until(60) { !working.exists }, "the first refresh ends")
     }
 
+    /// The mark whatever it says (a retry turns a failed one into a working
+    /// one for a moment): each opens Connection.
+    @MainActor private func anyMark(_ e: E2E) -> XCUIElement {
+        e.app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR identifier == %@ OR identifier == %@",
+                                  "refreshing-mark", "failed-mark", "offline-mark")).firstMatch
+    }
+
     /// Opens Connection from the mark (a tap on it) and lets the held step go.
-    @MainActor private func releaseFromConnection(_ e: E2E, markID: String, file: StaticString = #filePath, line: UInt = #line) {
-        let m = element(e, markID)
+    @MainActor private func releaseFromConnection(_ e: E2E, file: StaticString = #filePath, line: UInt = #line) {
+        let m = anyMark(e)
         XCTAssertTrue(m.waitForExistence(timeout: 10), "the mark", file: file, line: line)
         m.tap()
         let release = e.app.buttons.matching(identifier: "debug-release-step").firstMatch
@@ -110,7 +139,7 @@ final class XbinConnectionStatusTests: XCTestCase {
                     XCTAssertTrue(all.exists && all.isEnabled && !all.frame.isEmpty, "Loading the rest: Home is live")
                 }
                 e.shot("status-\(appearance)-0\(i + 1)-\(s.step)")
-                releaseFromConnection(e, markID: "refreshing-mark")
+                releaseFromConnection(e)
                 XCTAssertTrue(e.until(60) { !self.element(e, "refreshing-mark").exists }, "the refresh ends once let go (\(s.step))")
             }
         }
@@ -131,14 +160,15 @@ final class XbinConnectionStatusTests: XCTestCase {
             XCTAssertNotNil(secs.range(of: #"^\d+ s$"#, options: .regularExpression), "the seconds: \(secs)")
             XCTAssertGreaterThanOrEqual(Int(secs.split(separator: " ").first ?? "") ?? 0, 5, "from 5 s on: \(secs)")
             if let t = m?.parts["mark-title"]?.frame, let s = m?.parts["mark-seconds"]?.frame {
-                XCTAssertGreaterThanOrEqual(s.minX, t.maxX - 1, "beside the word, after it: \(t) \(s)")
+                // (a Text's accessibility frame can span its line: the start is what is sure)
+                XCTAssertGreaterThan(s.minX, t.minX + 20, "beside the word, after it: \(t) \(s)")
                 XCTAssertLessThan(abs(s.midY - t.midY), 4, "on its line: \(t) \(s)")
             } else {
                 XCTFail("the title and the seconds as elements of their own: \(m.map { Array($0.parts.keys) } ?? [])")
             }
             XCTAssertEqual(m?.label("mark-title"), "Loading tiles")
             e.shot("status-\(appearance)-05-seconds")
-            releaseFromConnection(e, markID: "refreshing-mark")
+            releaseFromConnection(e)
             XCTAssertTrue(e.until(60) { !self.element(e, "refreshing-mark").exists }, "the refresh ends once let go")
         }
         e.app.terminate()
@@ -163,21 +193,34 @@ final class XbinConnectionStatusTests: XCTestCase {
                 XCTAssertGreaterThan(d.minY, t.midY, "the reason on a second line: \(t) \(d)")
             }
             XCTAssertFalse(element(e, "offline-mark").exists, "not Offline: the phone has a network")
-            e.shot("status-\(appearance)-06-failed")
+            shot(e, "status-\(appearance)-06-failed") { self.element(e, "failed-mark").exists }
 
-            // the mark opens Connection: the failed step in the record
-            element(e, "failed-mark").tap()
+            // the mark opens Connection: what it says now, and the failed step in the record
+            anyMark(e).tap()
+            let now = element(e, "connection-now")
+            XCTAssertTrue(now.waitForExistence(timeout: 15), "Connection opens from the mark")
+            shot(e, "status-\(appearance)-07-connection-failed") { self.words(now).contains("Can't connect") }
             let row = element(e, "refresh-step:whoami")
+            scrollTo(e, row)
             XCTAssertTrue(e.until(20) { row.exists && ((try? row.snapshot())?.label ?? "").contains("Failed") },
                           "Connection's record: whoami failed (\(row.exists ? row.label : "no row"))")
             XCTAssertTrue(element(e, "refresh-step:connect").exists, "…after connect")
             XCTAssertFalse(element(e, "refresh-step:catalog").exists, "…and nothing after whoami")
-            e.shot("status-\(appearance)-07-connection-failed")
-            e.app.buttons.matching(identifier: "debug-release-step").firstMatch.tap()
+            shot(e, "status-\(appearance)-08-connection-failed-steps") { ((try? row.snapshot())?.label ?? "").contains("Failed") }
+            // again from the mark (the sheet at its top): let the failure go, Try again
+            e.app.buttons.matching(identifier: "connection-done").firstMatch.tap()
+            let again = anyMark(e)
+            XCTAssertTrue(again.waitForExistence(timeout: 20), "the mark again")
+            again.tap()
+            let release = e.app.buttons.matching(identifier: "debug-release-step").firstMatch
+            XCTAssertTrue(release.waitForExistence(timeout: 15), "the debug release")
+            release.tap()
             e.app.buttons.matching(identifier: "connection-try-again").firstMatch.tap()
             let catalog = element(e, "refresh-step:catalog")
-            XCTAssertTrue(e.until(60) { catalog.exists && !((try? catalog.snapshot())?.label ?? "").contains("Running") },
-                          "Try again: the refresh goes on past whoami")
+            XCTAssertTrue(e.until(60) {
+                self.scrollTo(e, catalog, swipes: 1)
+                return catalog.exists && !((try? catalog.snapshot())?.label ?? "").contains("Running")
+            }, "Try again: the refresh goes on past whoami")
             e.app.buttons.matching(identifier: "connection-done").firstMatch.tap()
             XCTAssertTrue(e.until(60) { !self.element(e, "failed-mark").exists && !self.element(e, "refreshing-mark").exists },
                           "the mark goes once it loaded")
@@ -199,20 +242,23 @@ final class XbinConnectionStatusTests: XCTestCase {
             let working = element(e, "refreshing-mark")
             XCTAssertTrue(e.until(60) { !working.exists }, "the launch's refresh ends")
             openConnection(e)
-            for step in ["connect", "signIn", "whoami", "catalog", "layout", "sessions", "agent", "tunnelUpgrade"] {
-                let row = element(e, "refresh-step:\(step)")
-                XCTAssertTrue(row.waitForExistence(timeout: 10), "the record's \(step)")
-            }
-            let whoami = element(e, "refresh-step:whoami").label
-            XCTAssertTrue(whoami.contains("Your account") && whoami.range(of: #"\d+(\.\d)? m?s"#, options: .regularExpression) != nil,
-                          "a step's name and its time: \(whoami)")
             let live = element(e, "connection-live")
             XCTAssertTrue(e.until(20) { self.words(live).contains("Connected") }, "live updates connected: \(words(live))")
             XCTAssertTrue(element(e, "connection-try-again").exists, "Try again")
-            XCTAssertTrue(element(e, "connection-copy-diagnostics").exists, "Copy diagnostics, for this workspace too")
-            e.shot("status-\(appearance)-08-connection-\(mode)")
-            e.app.swipeUp()
-            e.shot("status-\(appearance)-09-connection-\(mode)-log")
+            e.shot("status-\(appearance)-09-connection-\(mode)")
+            for step in ["connect", "signIn", "whoami", "catalog", "layout", "sessions", "agent", "tunnelUpgrade"] {
+                let row = element(e, "refresh-step:\(step)")
+                XCTAssertTrue(scrollTo(e, row), "the record's \(step)")
+                if step == "whoami" {
+                    let w = row.label
+                    XCTAssertTrue(w.contains("Your account") && w.range(of: #"\d+(\.\d)? m?s"#, options: .regularExpression) != nil,
+                                  "a step's name and its time: \(w)")
+                }
+                if step == "layout" { e.shot("status-\(appearance)-10-connection-\(mode)-steps") }
+            }
+            let copy = element(e, "connection-copy-diagnostics")
+            XCTAssertTrue(scrollTo(e, copy), "Copy diagnostics, for this workspace too")
+            e.shot("status-\(appearance)-11-connection-\(mode)-log")
             e.app.terminate()
         }
     }
@@ -230,13 +276,13 @@ final class XbinConnectionStatusTests: XCTestCase {
             let m = mark(e, "refreshing-mark") { $0.label("mark-detail") != nil }
             XCTAssertEqual(m?.label("mark-title"), "Connecting")
             XCTAssertEqual(m?.label("mark-detail"), "starting the local forwarder")
-            e.shot("status-\(appearance)-10-forwarder")
-            releaseFromConnection(e, markID: "refreshing-mark")
+            e.shot("status-\(appearance)-12-forwarder")
+            releaseFromConnection(e)
             XCTAssertTrue(e.until(60) { !self.element(e, "refreshing-mark").exists }, "up, and loaded")
             openConnection(e)
             let t = element(e, "connection-transport")
             XCTAssertTrue(e.until(20) { self.words(t).contains("Up and answering") }, "the tunnel's line: \(words(t))")
-            e.shot("status-\(appearance)-11-connection-forward")
+            e.shot("status-\(appearance)-13-connection-forward")
             e.app.terminate()
         }
     }

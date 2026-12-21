@@ -32,9 +32,9 @@ struct ConnectionNowSection: View {
     var body: some View {
         Section {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                LabeledContent("Now") {
+                LabeledContent("Refresh") {
                     if let m = workspace.mark(now: ctx.date) {
-                        MarkLines(mark: m, limit: 400).multilineTextAlignment(.trailing)
+                        MarkLines(mark: m).multilineTextAlignment(.trailing)
                     } else {
                         Text("Up to date")
                     }

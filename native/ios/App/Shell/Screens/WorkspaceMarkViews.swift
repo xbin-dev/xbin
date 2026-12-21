@@ -20,10 +20,11 @@ struct RefreshMark: View {
     let open: () -> Void
 
     var body: some View {
-        MarkLines(mark: mark, limit: compact ? 26 : 40)
+        // the reason's line is cut to fit the bar (Connection has it whole); the rest keeps its size
+        MarkLines(mark: mark, detailLimit: compact ? 22 : 30)
             .font(.caption2.weight(.semibold))
             .foregroundStyle(.secondary)
-            .padding(.horizontal, 8).padding(.vertical, 3)
+            .padding(.horizontal, 6).padding(.vertical, 3)
             .background(XbinColor.surface2, in: .xbinPlate)
             .overlay(alignment: .top) { if mark.kind == .working { WorkingLine(color: XbinColor.accent) } }
             .fixedSize()
@@ -47,38 +48,36 @@ struct RefreshMark: View {
     }
 }
 
-/// The mark's two lines: the title and its seconds; the detail and the
-/// retry. Each fact its own element (`mark-title`, `mark-seconds`,
-/// `mark-detail`, `mark-retry`).
+/// The mark's two lines: the title, its seconds or when it tries again;
+/// then the detail (what the transport does, or why it failed). Each fact
+/// its own element (`mark-title`, `mark-seconds`, `mark-retry`,
+/// `mark-detail`).
 struct MarkLines: View {
     let mark: WorkspaceMark
-    /// The detail cut to about this many characters (Connection has it all).
-    var limit = 40
+    /// The detail cut to about this many characters, at a word (nil:
+    /// whole). By characters, not by a frame: the mark keeps its own size in
+    /// the bar, and a frame there was laid out at the bar's first, smaller
+    /// offer ("Could not conn…" seen on the simulator).
+    var detailLimit: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 5) {
-                switch mark.kind {
-                case .offline: Image(systemName: "wifi.slash").accessibilityHidden(true)
-                case .failed: Image(systemName: "exclamationmark.triangle").foregroundStyle(XbinColor.warn).accessibilityHidden(true)
-                case .working: EmptyView()
-                }
-                Text(verbatim: mark.title).accessibilityIdentifier("mark-title")
+                if mark.kind == .offline { Image(systemName: "wifi.slash").accessibilityHidden(true) }
+                Text(verbatim: mark.title).foregroundStyle(mark.kind == .failed ? .primary : .secondary)
+                    .accessibilityIdentifier("mark-title")
                 if let s = mark.seconds {
                     Text(verbatim: s).monospacedDigit().foregroundStyle(.tertiary).accessibilityIdentifier("mark-seconds")
                 }
-            }
-            if mark.detail != nil || mark.retry != nil {
-                HStack(spacing: 5) {
-                    if let d = mark.detail {
-                        Text(verbatim: Self.cut(d, limit)).fontWeight(.regular).accessibilityLabel(Text(verbatim: d))
-                            .accessibilityIdentifier("mark-detail")
-                    }
-                    if let r = mark.retry {
-                        Text(verbatim: r).fontWeight(.regular).monospacedDigit().foregroundStyle(.tertiary)
-                            .accessibilityIdentifier("mark-retry")
-                    }
+                if let r = mark.retry {
+                    Text(verbatim: r).fontWeight(.regular).monospacedDigit().foregroundStyle(.tertiary)
+                        .accessibilityIdentifier("mark-retry")
                 }
+            }
+            if let d = mark.detail {
+                Text(verbatim: detailLimit.map { Self.cut(d, $0) } ?? d).fontWeight(.regular)
+                    .accessibilityLabel(Text(verbatim: d))
+                    .accessibilityIdentifier("mark-detail")
             }
         }
     }
@@ -129,7 +128,7 @@ struct LoadingStatusLine: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let m = workspace.mark(now: ctx.date) ?? WorkspaceMark(kind: .working, title: RefreshPhase.connecting.words)
-            MarkLines(mark: m, limit: 80)
+            MarkLines(mark: m)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)

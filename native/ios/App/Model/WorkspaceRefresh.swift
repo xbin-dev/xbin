@@ -67,7 +67,10 @@ extension WorkspaceModel {
         }
         return [
             .init([step(.connect) { w in _ = try await w.transport.ready(); return .ok }]),
-            .init([step(.signIn) { w in try await w.auth.signInIfNeeded() ? .ok : .skipped("signed in already") }]),
+            .init([step(.signIn) { w in
+                if try await w.auth.signInIfNeeded() { return .ok }
+                return await w.auth.credential == nil ? .skipped("no session, and none this device can renew") : .skipped("signed in already")
+            }]),
             .init([step(.whoami) { w in try await w.readWhoami(); return .ok }]),
             .init([step(.catalog) { w in try await w.readCatalog(); return .ok },
                    step(.screens) { w in
@@ -82,7 +85,7 @@ extension WorkspaceModel {
                        let legacy = r.status == 200 ? try? r.json() : nil
                        w.mobile = MobileScreens(json: legacy)
                        w.raw.legacy = legacy
-                       return r.status == 404 ? .skipped("none") : .ok
+                       return r.status == 404 ? .skipped("no arrangement from an older app") : .ok
                    },
                    step(.reports) { w in
                        let j = try await w.auth.json(APIRequest("GET", TileStatuses.path))
