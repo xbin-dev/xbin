@@ -126,10 +126,15 @@ owner's.
   errors; for everyone, their registered phones with each one's last
   result, **Send a test notification** with each phone's answer, and their
   log (when, from, what happened).
-- The inbox (xbind's own, web): a row says its trail in its facts when it
-  is not `pushed` and not `quiet` ("not sent to a phone", the words as its
-  title) and when it was `cleared`; the inbox preferences say in one line
-  when push is off, linking to the page.
+- The inbox (xbind's own, web): a row says its trail in its facts only
+  when something went wrong that the person did not choose and would not
+  expect — `stale`, `budget`, `queue`, `relay`, `apple`, `gone` ("not sent
+  to a phone" / "not delivered", the words as its title). Never for `off`
+  or `no-device` (every row would carry it: the preferences say it once),
+  `muted`, `quiet` or `kinds` (the person's own choice), nor for `cleared`
+  (reading on the web takes the alert back: the normal course, shown in
+  the log). The inbox preferences say in one line when push is off or no
+  phone is registered, linking to the page.
 - `bx push status | on | off | test | log`.
 
 ## D394 — the app's notification diagnostics (iOS)
