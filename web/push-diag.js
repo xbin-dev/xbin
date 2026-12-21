@@ -120,6 +120,7 @@ const styles = css`
 export class BxPushDiag extends LitElement {
   static properties = {
     devices: { attribute: false }, // the person's sign-in devices (GET /devices): a registration's name by its id
+    settled: { attribute: false }, // the host page's own content above has loaded: #push scrolls here only then
     _st: { state: true },          // GET /push/status: undefined loading, null none here (404), {error} unreadable
     _cfg: { state: true },         // GET /push/config (admins)
     _busy: { state: true },        // '' | 'on' | 'off' | 'test'
@@ -133,6 +134,7 @@ export class BxPushDiag extends LitElement {
   constructor() {
     super();
     this.devices = [];
+    this.settled = true;
     this._st = undefined;
     this._cfg = null;
     this._busy = '';
@@ -170,7 +172,7 @@ export class BxPushDiag extends LitElement {
   }
 
   updated() {
-    if (!this._scrolled && this._st && location.hash === '#push') {
+    if (!this._scrolled && this._st && this.settled && location.hash === '#push') {
       this._scrolled = true;
       this.renderRoot.getElementById('push')?.scrollIntoView({ block: 'start' });
     }

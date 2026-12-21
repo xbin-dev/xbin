@@ -253,6 +253,24 @@ test('a person who isn\'t an admin: their phones, test and log; no button, no re
   } finally { await ctx.close(); }
 });
 
+test('/xbin/devices#push (the preferences\' link) opens on the section', { skip }, async () => {
+  let answer;
+  const S = { status: 'status-off', config: 'config-off', hold: { '/devices': new Promise((r) => { answer = r; }) } };
+  const { ctx, page, problems } = await open('/xbin/devices#push', S, { width: 390, height: 844 });
+  await page.waitForFunction(() => document.querySelector('bx-devices-page')?.testApi?.().push?.()?.state === 'off');
+  answer();
+  try {
+    // the page's own list answered late, after the section had read its status: the scroll waits for it
+    await settled(page);
+    await page.waitForFunction(() => document.querySelector('bx-devices-page').testApi().list() !== null);
+    await page.evaluate(() => document.querySelector('bx-devices-page').updateComplete.then(() => document.querySelector('bx-devices-page').shadowRoot.querySelector('bx-push-diag').updateComplete));
+    const at = await page.locator(`${SEC} section#push`).evaluate((e) => ({ top: Math.round(e.getBoundingClientRect().top), y: Math.round(scrollY), end: document.scrollingElement.scrollHeight - innerHeight }));
+    // as high as the page lets it: at the window's top, or the page scrolled to its end
+    assert.ok(at.y > 0 && ((at.top >= 0 && at.top < 20) || at.y >= at.end - 1), `the section at the top of the window (${JSON.stringify(at)})`);
+    assert.deepEqual(problems, []);
+  } finally { await ctx.close(); }
+});
+
 test('an xbind without GET /push/status: the section draws nothing, the devices page is as it was', { skip }, async () => {
   const S = { status: '' };
   const { ctx, page, problems } = await open('/xbin/devices', S);

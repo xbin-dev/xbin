@@ -235,7 +235,7 @@ export class BxDevicesPage extends LitElement {
       ${this._code ? html`<bx-pair .code=${this._code} @bx-pair-state=${(e) => this._onPair(e.detail)}
         @bx-pair-again=${() => this._add()} @bx-pair-classic=${() => this._add(undefined, { classic: true })}></bx-pair>` : nothing}
       ${this._err ? html`<div class="banner" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
-      <bx-push-diag .devices=${list || []}></bx-push-diag>
+      <bx-push-diag .devices=${list || []} .settled=${list != null}></bx-push-diag>
     </main>`;
   }
 
