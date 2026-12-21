@@ -58,7 +58,7 @@ func (s *Service) AgentNotice(user string, n AgentNote) (sent, limited bool) {
 	if r := n.Row; r != nil && r.Stored {
 		rowID = r.ID
 	}
-	return s.agentNotice(user, n, s.trailStart(user, rowID, n.Kind, inbox.SenderWSAgent, gate, true, false), gate)
+	return s.agentNotice(user, n, s.trailFor(user, rowID, n.Kind, inbox.SenderWSAgent, gate), gate)
 }
 
 // agentNotice is AgentNotice with its trail started (ref) at gate.

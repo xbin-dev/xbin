@@ -86,7 +86,9 @@ its notifications are pushed as before.
 **Its push** (`push`, D391): what became of the notification's push — its
 trail, protocol/devices.md §The trail: `state` pushed | none | failed |
 pending, `why` one code for none and failed (`off`, `no-device`, `stale`,
-`kinds`, `muted`, `quiet`, `budget`, `queue`, `relay`, `apple`, `gone`),
+`kinds`, `muted`, `quiet`, `budget`, `queue`, `relay`, `apple`, `gone`,
+`resolved`, `restart`; `turn` for a pending one held until the workspace
+agent's turn ends),
 `words` xbind's sentence to show as is, `devices` / `delivered` the
 registrations it was handed to / accepted for, `at`, and `cleared` `{at,
 via, words}` once xbind told the phones to take the alert back. A row is
@@ -96,8 +98,10 @@ row: a new `seq`, re-sent by a sweep, the event's `op` `push` — while its
 `state`, `at`, `updated`, place in the list and the counts stay as they
 were, and nothing is notified or pushed for it. Content-free (no title, no
 body), and the person's own, like every row: no sender and no admin reads
-it. Absent on a row made before this version, and on the workspace agent's
-rows until their push is decided.
+it. Absent on a row made before this version. A trail still `pending`
+longer than any push can be on its way reads `failed` `restart` ("Not
+known: xbin restarted before it had an answer.") in every answer — decided
+as it is read, nothing written for it.
 
 `counts`: `{unread, needs, important, badge}` — **unread**: unread rows that
 aren't quiet; **needs**: live rows that wait for the person, read or not;

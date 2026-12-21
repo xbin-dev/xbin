@@ -31,11 +31,15 @@ func (s *Service) person(w http.ResponseWriter, r *http.Request) (string, bool) 
 	return user, ok
 }
 
-// statusWords is the status sentence: push off, no phone registered, every
-// one needing a new handle, or on.
-func (s *Service) statusWords(user string) (why, words string) {
-	if !s.Enabled() {
-		return inbox.WhyOff, "Phone notifications are off for this workspace."
+// statusWords is the status sentence: push off (for one who can't turn it
+// on, who can), no phone registered, every one needing a new handle, or
+// on. (Configured by the environment, push is always on.)
+func (s *Service) statusWords(user string, admin bool) (why, words string) {
+	switch {
+	case !s.Enabled() && admin:
+		return inbox.WhyOff, "Phone notifications are off for this workspace." // the page offers the switch
+	case !s.Enabled():
+		return inbox.WhyOff, "Phone notifications are off for this workspace. A workspace admin turns them on."
 	}
 	switch g := s.gate(user, KindTest); g.Why {
 	case inbox.WhyNoDevice:
@@ -54,15 +58,16 @@ func (s *Service) APIStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	why, words := s.statusWords(user)
 	_, src := s.storedRelay()
+	admin := s.o.IsAdmin(auth.PrincipalOf(r)) && src != "env"
+	why, words := s.statusWords(user, admin)
 	devs := []deviceView{}
 	e := s.currentEpoch()
 	for _, d := range s.devices(user) {
 		devs = append(devs, view(d, e))
 	}
 	server.WriteJSON(w, http.StatusOK, map[string]any{"enabled": s.Enabled(), "why": why, "words": words, "workspace": s.Workspace(),
-		"admin": s.o.IsAdmin(auth.PrincipalOf(r)) && src != "env", "devices": devs, "log": s.st.logOf(user, statusLog)})
+		"admin": admin, "devices": devs, "log": s.logShown(user, statusLog)})
 }
 
 // refuse is a 409 with its code (off | no-device | stale).

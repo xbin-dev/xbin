@@ -330,18 +330,96 @@ func (s *Service) gate(user, kind string) inbox.Push {
 	return inbox.PendingPush(fresh, now)
 }
 
-// FinalGate is gate when it is final (nothing can be pushed), else nil: the
-// trail a row is born with when its pushing is decided elsewhere (the
-// workspace agent's, server delegatepush.go) — on its way is said only by
-// the push itself.
-func (s *Service) FinalGate(user, kind string) *inbox.Push {
+// AgentBorn is the trail a workspace agent's row is born with (the server
+// writes it: delegatepush.go): its gate — held until the agent's turn ends
+// when turn says the thing waits to be announced (D383).
+func (s *Service) AgentBorn(user, kind string, turn bool) *inbox.Push {
 	if s == nil {
 		return nil
 	}
-	if g := s.gate(user, kind); g.State == inbox.PushNone {
-		return &g
+	g := s.gate(user, kind)
+	if turn && g.State == inbox.PushPending {
+		g = inbox.TurnPush(g.Devices, g.At)
 	}
-	return nil
+	return &g
+}
+
+// AgentHeld says what became of a workspace agent's notification the
+// server held back or dropped before the push plane saw it: turn (held
+// until its agent's turn ends), budget (past the server's budget for the
+// person: one summary goes later), resolved (it stopped waiting while held
+// for the turn: it is never sent). row is its inbox row (nil: none, the log
+// alone).
+func (s *Service) AgentHeld(user string, row *inbox.Result, kind, why string) {
+	if s == nil || user == "" {
+		return
+	}
+	rowID := ""
+	if row != nil && row.Stored {
+		rowID = row.ID
+	}
+	now := s.o.Now().Unix()
+	var t inbox.Push
+	switch why {
+	case inbox.WhyTurn:
+		if t = s.gate(user, kind); t.State == inbox.PushPending {
+			t = inbox.TurnPush(t.Devices, now)
+		}
+	case inbox.WhyBudget, inbox.WhyResolved:
+		t = inbox.NonePush(why, now)
+	default:
+		return
+	}
+	s.trailFor(user, rowID, kind, inbox.SenderWSAgent, t)
+}
+
+// trailFor goes on with the trail of user's row in the log, or starts one
+// (its row then written): a workspace agent's notification held, then sent,
+// is one entry.
+func (s *Service) trailFor(user, row, kind, source string, t inbox.Push) *trailRef {
+	if row != "" {
+		s.st.mu.Lock()
+		var ref *trailRef
+		for _, e := range s.st.st.Log[user] {
+			if e.Row == row {
+				ref = &trailRef{user: user, id: e.ID, row: row, source: source}
+				break
+			}
+		}
+		s.st.mu.Unlock()
+		if ref != nil {
+			s.trailSet(ref, t)
+			return ref
+		}
+	}
+	return s.trailStart(user, row, kind, source, t, true, false)
+}
+
+// trailMuted puts a notification of source that has no row — the person
+// turned the source off, or muted it on an xbind without the inbox — in
+// their log as muted. A run of them from one source is one entry (its
+// time the newest's): a muted tile can't push the rest of the log out.
+func (s *Service) trailMuted(user, kind, source string) {
+	t := inbox.NonePush(inbox.WhyMuted, s.o.Now().Unix())
+	s.st.mu.Lock()
+	if l := s.st.st.Log[user]; len(l) > 0 && l[0].Row == "" && l[0].Source == source && l[0].Push.Why == inbox.WhyMuted {
+		l[0].At, l[0].Push.At, l[0].Kind = t.At, t.At, kind
+		s.st.touchLocked()
+		s.st.mu.Unlock()
+		return
+	}
+	s.st.mu.Unlock()
+	s.trailStart(user, "", kind, source, t, false, false)
+}
+
+// logShown is the newest n of user's log as it reads now (inbox.Push.Shown:
+// a pending trail past pendingFor was cut off by a restart).
+func (s *Service) logShown(user string, n int) []logEntry {
+	l, now := s.st.logOf(user, n), s.o.Now().Unix()
+	for i := range l {
+		l[i].Push = *l[i].Push.Shown(now, int64(pendingFor/time.Second))
+	}
+	return l
 }
 
 // rowTrail is the trail a note's row was born with, else — with no row

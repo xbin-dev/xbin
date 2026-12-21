@@ -55,6 +55,24 @@ type AgentPush struct {
 	Row *inbox.Result
 }
 
+// AgentTrails keep the push trail of the workspace agent's rows (D391;
+// the push plane's, internal/push trail.go): Born is the trail a row is
+// born with — its gate, or held until the agent's turn ends (turn) — and
+// Held says what became of a notification held back or dropped here
+// (why: turn, budget, resolved). Either nil: none kept.
+type AgentTrails struct {
+	Born func(user, kind string, turn bool) *inbox.Push
+	Held func(user string, row *inbox.Result, kind, why string)
+}
+
+// trailHeld tells the push plane what became of the notification of row
+// (none: nothing to say it on).
+func (s *Server) trailHeld(user string, row *inbox.Result, kind, why string) {
+	if s.AgentTrail.Held != nil && row != nil && row.Stored {
+		s.AgentTrail.Held(user, row, kind, why)
+	}
+}
+
 // viaNotification is the only `via` a decision may name: the person made
 // it from a notification's action on their device.
 const viaNotification = "notification"
@@ -101,6 +119,7 @@ type dpushTimer interface{ Stop() bool }
 type owedPush struct {
 	row  *inbox.Result
 	push bool
+	kind string
 }
 
 func (d *delegatePushes) init() {
@@ -342,6 +361,7 @@ func (s *Server) dpushDeliver(user string, n AgentPush, expires time.Time, onExp
 	d.init()
 	o, owed := d.owed[k]
 	delete(d.owed, k)
+	turn := d.later[k] != nil // its row is born held for the agent's turn (D383)
 	d.mu.Unlock()
 	push := o.push
 	if owed {
@@ -354,12 +374,15 @@ func (s *Server) dpushDeliver(user string, n AgentPush, expires time.Time, onExp
 			n.Row = &row
 		}
 	} else {
-		push = s.dpushRow(user, &n, expires)
+		push = s.dpushRow(user, &n, expires, turn)
 	}
 	d.mu.Lock()
 	if d.later[k] != nil { // its agent's turn still runs: the push waits for its end
-		d.owed[k] = owedPush{row: n.Row, push: push}
+		d.owed[k] = owedPush{row: n.Row, push: push, kind: n.Kind}
 		d.mu.Unlock()
+		if push && (owed || !turn) { // a row not born held says so now (D391)
+			s.trailHeld(user, n.Row, n.Kind, inbox.WhyTurn)
+		}
 		return
 	}
 	if !push || d.pushed[k] || d.sending[k] { // (a delivery that raced another — an announcement in the filing's grace: one notification)
@@ -377,16 +400,16 @@ func (s *Server) dpushDeliver(user string, n AgentPush, expires time.Time, onExp
 // dpushRow writes the thing's inbox row (D347) — every thing that waits
 // gets one, whatever the push budget — unless one stands for it already
 // (the thing read again by a later op). push false: nothing more to do.
-func (s *Server) dpushRow(user string, n *AgentPush, expires time.Time) (push bool) {
+func (s *Server) dpushRow(user string, n *AgentPush, expires time.Time, turn bool) (push bool) {
 	if s.Inbox == nil {
 		return s.AgentPush != nil
 	}
 	if s.Inbox.Live(user, inbox.SenderWSAgent, "", n.Collapse) {
 		return s.AgentPush != nil
 	}
-	var gate *inbox.Push // born with its push trail only when nothing can be pushed: the push plane says the rest (D391)
-	if s.AgentPushGate != nil {
-		gate = s.AgentPushGate(user, n.Kind)
+	var gate *inbox.Push // born with its push trail: its gate, or held for its agent's turn (D391)
+	if s.AgentTrail.Born != nil {
+		gate = s.AgentTrail.Born(user, n.Kind, turn)
 	}
 	res, err := s.Inbox.Add(inbox.Note{User: user, Sender: inbox.SenderWSAgent, Group: inbox.WSAgentGroup(), Ref: n.Collapse,
 		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Level: map[bool]inbox.Level{false: inbox.Normal, true: inbox.Important}[n.Important], Needs: true, Expires: expires,
@@ -404,6 +427,7 @@ func (s *Server) dpushSend(user string, n AgentPush, expires time.Time, onExpire
 		return
 	}
 	if !s.dpushBudget(user, false) {
+		s.trailHeld(user, n.Row, n.Kind, inbox.WhyBudget) // one summary goes later
 		s.dpushSummaryLater(user)
 		return
 	}
@@ -505,6 +529,7 @@ func (s *Server) dpushClear(user string, keys []string) {
 	d.mu.Lock()
 	d.init()
 	var gone []string
+	var never []owedPush // held for the agent's turn, and it no longer waits: never sent
 	for _, key := range keys {
 		k := pushKey(user, key)
 		if t := d.held[k]; t != nil {
@@ -519,6 +544,9 @@ func (s *Server) dpushClear(user string, keys []string) {
 			t.Stop()
 			delete(d.later, k)
 		}
+		if o, ok := d.owed[k]; ok && o.push {
+			never = append(never, o)
+		}
 		delete(d.owed, k)
 		if d.pushed[k] {
 			delete(d.pushed, k)
@@ -526,6 +554,9 @@ func (s *Server) dpushClear(user string, keys []string) {
 		}
 	}
 	d.mu.Unlock()
+	for _, o := range never {
+		s.trailHeld(user, o.row, o.kind, inbox.WhyResolved)
+	}
 	if len(gone) > 0 && s.AgentClear != nil {
 		s.AgentClear(user, gone, s.agentBadge(user))
 	}
