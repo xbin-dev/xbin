@@ -1227,10 +1227,13 @@ step — Connecting, Signing in, Loading tiles, Loading the rest — held there
 by Debug's `-XbinHoldStep connect|signIn|whoami|agent` (once per launch,
 before the step's deadline starts, until Connection's `debug-release-step`
 or `-XbinHoldSeconds N`), its seconds (`mark-seconds`) beside the word from
-5 s on; `-XbinFailStep whoami` fails that step every time ("Can't connect",
-`mark-detail` "Could not connect to the server.", `mark-retry` "trying
-again in N s"; `failed-mark`) and Connection lists it failed
-(`refresh-step:<step>`); Connection for the e2e workspace (direct, or
+5 s on; `-XbinFailStep whoami` fails that step every time ("Can't connect"
+and, under it, `mark-retry` "trying again in N s"; `failed-mark`; the
+reason is the title's accessibility value and Home's `home-error` row,
+never in the bar) and Connection lists it failed (`refresh-step:<step>`);
+test06 holds the bar's title (Home's name, a long screen name) to the
+width it has with no mark while the failed mark shows — the mark gives
+way; Connection for the e2e workspace (direct, or
 through the forwarder with XBIN_E2E_TUNNEL_FORWARD=1) has the last
 refresh's steps, live updates (`connection-live`), Try again and Copy
 diagnostics; `-XbinTunnelForward YES -XbinHoldTunnel forwarder` shows the
