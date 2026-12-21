@@ -52,6 +52,7 @@
 // xbind or this build can't exercise — an operation route still reserved
 // (501), a frame without the Deployments layout — prints SKIP with what it
 // got, never a timeout and never a silent pass.
+const { answerAfter } = require('../termread.js');
 const path = require('path');
 const { URL, fs, sleep, login, closeCtx, settle, sh, fr, waitFor, openShell, usePersonalScreen, openTile, tileFrame, shot, shotEl, checker, showPickers, PICKERS } = require('../lib');
 
@@ -192,25 +193,30 @@ async function newShell(page) {
   return n;
 }
 // what the shell on tab i says $XBIN_DEPLOYMENT is ('' unset, null: no answer)
+// envDeployment asks tab i's shell for its XBIN_DEPLOYMENT and reads the
+// answer off the screen (termread.js). The typed command never holds what is
+// looked for — its quotes split it, `"DEP""123=[…"` — so a command still being
+// echoed, or one the terminal wrapped inside the variable's name, is never
+// taken for the answer: telling the two apart by "a line without
+// $XBIN_DEPLOYMENT" let `echo "DEP123=[$XBIN_DEPLOYM` through, and a loaded
+// run read "$XBIN_DEPLOYM" as the shell's deployment.
 async function envDeployment(page, i) {
   await fr(page, TILE, (f, t, idx) => { f.setActiveTab(idx); return true; }, i);
   await settle(page);
   await fr(page, TILE, (f) => f.focusTerminal());
-  const needle = `DEP${Date.now() % 100000}=[`;
-  await page.keyboard.type(`echo "${needle}$XBIN_DEPLOYMENT]"`);
+  const tag = Date.now() % 100000, needle = `DEP${tag}=[`;
+  await page.keyboard.type(`echo "DEP""${tag}=[$XBIN_DEPLOYMENT]"`);
   await page.keyboard.press('Enter');
   for (let k = 0; k < 50; k++) {
-    const got = await page.locator(`${sel} bx-terminal`).evaluateAll((els, want) => {
+    const lines = await page.locator(`${sel} bx-terminal`).evaluateAll((els) => {
+      const out = [];
       for (const el of els) {
         const t = el.testApi?.();
-        for (let row = 0; t && row < 80; row++) {
-          const line = t.screenLine(row) || '';
-          const at = line.lastIndexOf(want);
-          if (at >= 0 && !line.includes('$XBIN_DEPLOYMENT')) return line.slice(at + want.length).split(']')[0];
-        }
+        for (let row = 0; t && row < 80; row++) out.push(t.screenLine(row) || '');
       }
-      return null;
-    }, needle);
+      return out;
+    });
+    const got = answerAfter(lines, needle);
     if (got !== null) return got;
     await sleep(200);
   }
