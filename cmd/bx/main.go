@@ -184,7 +184,7 @@ func usage() {
                                         drive a coding agent in a tile's sandbox
   bx cron ls                            scheduled jobs
   bx doctor | bx fix assets <tile> [--write]   workspace problems | absolute /c/ URLs → relative
-`+tileDeleteUsage+nativeUsage+previewUsage+chromeUsage+policiesUsage+partitionUsage+settingsUsage+harnessUsage+deployUsage+buildUsage+limitsUsage+tileNamesUsage+appUsage+llmUsage+importUsage+iconUsage)
+`+tileDeleteUsage+nativeUsage+previewUsage+chromeUsage+policiesUsage+partitionUsage+settingsUsage+harnessUsage+deployUsage+buildUsage+limitsUsage+tileNamesUsage+appUsage+llmUsage+importUsage+iconUsage+pushUsage)
 	os.Exit(2)
 }
 

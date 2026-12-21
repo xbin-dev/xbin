@@ -1,0 +1,9 @@
+{
+ "enabled": true,
+ "why": "no-device",
+ "words": "Not sent to a phone: none of your phones is registered here.",
+ "workspace": "ws_3f9a2c",
+ "admin": false,
+ "devices": [],
+ "log": []
+}

@@ -1,0 +1,11 @@
+{
+ "devices": 1,
+ "results": [
+  {
+   "deviceId": "dv_k9Lx",
+   "result": "apple",
+   "words": "Not delivered: Apple refused it (BadDeviceToken)."
+  }
+ ],
+ "words": "Not delivered to any of your phones."
+}

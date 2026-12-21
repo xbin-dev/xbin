@@ -1,0 +1,61 @@
+{
+ "enabled": true,
+ "why": "",
+ "words": "Phone notifications are on for this workspace.",
+ "workspace": "ws_3f9a2c",
+ "admin": false,
+ "devices": [
+  {
+   "deviceId": "d_5e1f",
+   "kinds": [],
+   "created": 1796119200,
+   "updated": 1797760800,
+   "lastSent": 1797846600,
+   "lastTry": 1797846600,
+   "lastResult": "ok",
+   "lastWords": "Accepted by Apple.",
+   "sent": 9,
+   "failed": 0
+  }
+ ],
+ "log": [
+  {
+   "id": "pl_0201",
+   "at": 1797846600,
+   "row": "n_0101",
+   "kind": "tile.question",
+   "source": "apps/dev1-notes",
+   "push": {
+    "state": "pushed",
+    "why": "",
+    "words": "Sent to 1 phone.",
+    "devices": 1,
+    "delivered": 1,
+    "at": 1797846601
+   },
+   "devices": [
+    {
+     "deviceId": "d_5e1f",
+     "result": "ok",
+     "words": "Accepted by Apple.",
+     "at": 1797846601
+    }
+   ]
+  },
+  {
+   "id": "pl_0200",
+   "at": 1797843200,
+   "row": "n_0100",
+   "kind": "agent.done",
+   "source": "wsagent",
+   "push": {
+    "state": "none",
+    "why": "kinds",
+    "words": "Not sent to a phone: your phones don't take this kind of notification.",
+    "devices": 0,
+    "delivered": 0,
+    "at": 1797843200
+   }
+  }
+ ]
+}

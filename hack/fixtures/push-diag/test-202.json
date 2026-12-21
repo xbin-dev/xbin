@@ -1,0 +1,16 @@
+{
+ "devices": 2,
+ "results": [
+  {
+   "deviceId": "dv_7Qm2",
+   "result": "ok",
+   "words": "Accepted by Apple."
+  },
+  {
+   "deviceId": "dv_k9Lx",
+   "result": "apple",
+   "words": "Not delivered: Apple refused it (BadDeviceToken)."
+  }
+ ],
+ "words": "Sent to 1 of 2 phones."
+}
