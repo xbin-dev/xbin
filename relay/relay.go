@@ -35,10 +35,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -388,7 +391,7 @@ func (s *Server) verifyToken(w http.ResponseWriter, r *http.Request, q handleReq
 	case errors.As(err, &ae) && ae.Status == http.StatusTooManyRequests:
 		tooMany(w, max(ae.RetryAfter, time.Second), "APNs")
 	default:
-		s.cfg.Log.Warn("relay: APNs token check failed", "err", err)
+		s.cfg.Log.Warn("relay: APNs token check failed", "err", logErr(err)) // (no handle yet: none named)
 		writeErr(w, http.StatusBadGateway, ErrAPNsUnavailable, "could not check the device token with APNs; try later")
 	}
 	return false
@@ -721,10 +724,25 @@ func (s *Server) handlePush(w http.ResponseWriter, r *http.Request) {
 		s.cfg.Log.Warn("relay: APNs send failed", "reason", ae.Reason, "apnsStatus", ae.Status, "handle", handlePrefix(q.Handle))
 		writeRefusal(w, http.StatusBadGateway, ErrAPNsUnavailable, "APNs unavailable", ae)
 	default:
-		s.cfg.Log.Warn("relay: APNs send failed", "err", err)
+		s.cfg.Log.Warn("relay: APNs send failed", "err", logErr(err), "handle", handlePrefix(q.Handle))
 		writeErr(w, http.StatusBadGateway, ErrAPNsUnavailable, "APNs unavailable")
 	}
 }
+
+// logErr is what a log line says of a failed APNs request: a transport
+// error names the request's URL, and APNs' URL holds the device token — so
+// the operation and the cause only, and anything that still looks like the
+// path cut (D94: a log names a device by its handle's first characters
+// alone).
+func logErr(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		err = fmt.Errorf("%s: %w", ue.Op, ue.Err)
+	}
+	return devicePathRe.ReplaceAllString(err.Error(), "/3/device/…")
+}
+
+var devicePathRe = regexp.MustCompile(`/3/device/[^\s"']*`)
 
 // writeRefusal is writeErr with what APNs answered: its reason and status
 // (D392) — never anything of the push itself.
