@@ -248,6 +248,26 @@ async function leaseBlock() {
     await sleep(500);
   }
 }
+// A lock holder (a port lease, an isolated slot, the build lock) is a child
+// that holds its locks until its stdin closes. holder() knows it; letGo()
+// closes its stdin; holdersGone() lets every one go and waits until each
+// has ended — the run ends only then, so nothing of it is alive after it. A
+// holder let go and not waited for outlived the runner by a moment, and a
+// caller that looks at once (`make prepush`: "left processes running") saw
+// it (2026-12-21).
+const holders = new Map(); // child → its exit
+function holder(h) {
+  const gone = new Promise((res) => h.once('exit', res));
+  holders.set(h, gone);
+  gone.then(() => holders.delete(h));
+  return h;
+}
+function letGo(h) { try { h.stdin.end(); } catch { /* ended */ } }
+async function holdersGone() {
+  const all = [...holders];
+  for (const [h] of all) letGo(h);
+  await Promise.all(all.map(([, gone]) => gone));
+}
 // lostPort: the instance in dir lost a port of its block to someone else
 // before binding it (xbind's or fakeopenai's log of this boot says so).
 const lostPort = (dir) => ['xbind.log', 'fakeopenai.log'].some((f) => {
@@ -264,16 +284,16 @@ async function leaseOnce() {
     // one holder for the ten locks: a shell that takes them, says so, and
     // holds them until its stdin closes (this process ends or lets go)
     const script = ports.map((p, i) => `exec ${i + 3}>>"${LEASES}/${p}.lock" && flock -n ${i + 3} || exit 75`).join('\n') + '\necho held\nexec cat >/dev/null';
-    const holder = spawn('bash', ['-c', script], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const h = holder(spawn('bash', ['-c', script], { stdio: ['pipe', 'pipe', 'ignore'] }));
     const ok = await new Promise((res) => {
-      holder.stdout.once('data', (d) => res(String(d).includes('held')));
-      holder.once('exit', () => res(false));
+      h.stdout.once('data', (d) => res(String(d).includes('held')));
+      h.once('exit', () => res(false));
     });
-    if (!ok) { holder.kill(); continue; }
+    if (!ok) { h.kill(); continue; }
     const free = (await Promise.all(ports.map((p) => bindable(p, '127.0.0.1')))).every(Boolean) && await bindable(base + 7, '127.0.0.2');
-    if (!free) { holder.stdin.end(); continue; }
+    if (!free) { letGo(h); continue; }
     nextBase = (nextBase + k + 1) % span;
-    return { base, release: () => holder.stdin.end() };
+    return { base, release: () => letGo(h) };
   }
   return null;
 }
@@ -363,7 +383,7 @@ async function builds(runs, o, runDir) {
   // here rather than writing bin/ under this one's feet
   // (bin/ first: a fresh checkout has none, and flock can't open its lock file there — it exited and the run with it, silently)
   fs.mkdirSync(path.join(REPO, 'bin'), { recursive: true });
-  const lock = spawn('flock', [path.join(REPO, 'bin', '.ui-harness-build.lock'), '-c', 'echo held; exec cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const lock = holder(spawn('flock', [path.join(REPO, 'bin', '.ui-harness-build.lock'), '-c', 'echo held; exec cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'] }));
   await new Promise((res) => lock.stdout.once('data', res));
   const t = Date.now();
   const env = { ...process.env };
@@ -373,7 +393,7 @@ async function builds(runs, o, runDir) {
     const r = await run('go', args, { env: { ...env, ...(extra || {}) }, log, timeout: 600000 });
     return { name, ok: r.code === 0, log };
   }));
-  lock.stdin.end();
+  letGo(lock);
   const failed = results.filter((r) => !r.ok);
   for (const f of failed) say(`build ${f.name} failed:\n${fs.readFileSync(f.log, 'utf8').trim().split('\n').slice(-15).join('\n')}`);
   b.sealed = sealed && !failed.some((f) => f.name === 'sealed');
@@ -679,9 +699,9 @@ async function main() {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (;;) {
       for (let k = 0; k < ISO; k++) {
-        const h = spawn('bash', ['-c', `exec 3>>"${dir}/${k}.lock" && flock -n 3 || exit 75\necho held\nexec cat >/dev/null`], { stdio: ['pipe', 'pipe', 'ignore'] });
+        const h = holder(spawn('bash', ['-c', `exec 3>>"${dir}/${k}.lock" && flock -n 3 || exit 75\necho held\nexec cat >/dev/null`], { stdio: ['pipe', 'pipe', 'ignore'] }));
         const ok = await new Promise((res) => { h.stdout.once('data', (d) => res(String(d).includes('held'))); h.once('exit', () => res(false)); });
-        if (ok) return () => h.stdin.end();
+        if (ok) return () => letGo(h);
       }
       await sleep(500);
     }
@@ -735,6 +755,7 @@ async function main() {
 }
 
 if (require.main === module) {
-  main().then((code) => process.exit(code), (e) => { console.error(`all.js: ${e.message}`); process.exit(2); });
+  // (the holders first: holdersGone)
+  main().then((code) => code, (e) => { console.error(`all.js: ${e.message}`); return 2; }).then(async (code) => { await holdersGone(); process.exit(code); });
 }
-module.exports = { runsOf, changedPasses, mapChanged, parseArgs, scheduler, NEEDS };
+module.exports = { runsOf, changedPasses, mapChanged, parseArgs, scheduler, NEEDS, holder, letGo, holdersGone };

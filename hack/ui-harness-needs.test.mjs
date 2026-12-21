@@ -7,8 +7,10 @@
 // anything else to every pass; and the scheduler runs the passes that
 // assert a wall-clock budget (needs.js alone) last, alone, one at a time.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
@@ -138,4 +140,23 @@ test('the scheduler: a quiet run whose runner broke lets the next have its turn;
   end(); // (the runner ends what is in flight by killing its group)
   await ran;
   assert.deepEqual(done2, ['q:NOT RUN', 'slow:PASS']);
+});
+
+test('the runner ends only once its lock holders have: none is alive after it', async () => {
+  // holders as the port leases, the isolated slots and the build lock are: they hold until their stdin closes
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const made = [];
+  const dir = mkdtempSync(join(tmpdir(), 'holders-'));
+  // (a lease's shape: one process; the build lock's: flock and the shell it runs)
+  for (const cmd of [['bash', ['-c', 'echo held; exec cat >/dev/null']], ['flock', [join(dir, 'lock'), '-c', 'echo held; exec cat >/dev/null']]]) {
+    const h = all.holder(spawn(cmd[0], cmd[1], { stdio: ['pipe', 'pipe', 'ignore'] }));
+    await new Promise((res) => h.stdout.once('data', res));
+    made.push(h);
+  }
+  assert.deepEqual(made.map((h) => alive(h.pid)), [true, true], 'they hold');
+  all.letGo(made[0]); // one let go as a run's end lets its lease go; the other still held when the runner ends
+  await all.holdersGone();
+  assert.deepEqual(made.map((h) => alive(h.pid)), [false, false], 'a holder outlived the wait');
+  await all.holdersGone(); // nothing left to wait for
+  rmSync(dir, { recursive: true });
 });
