@@ -109,6 +109,26 @@ notifications as LEVEL." (it said "Sent to NAME"), in the door's
 Every `none` and `failed` is logged once at Debug with its code, the
 person and the source — never a title.
 
+### As built (2026-12-21, all additive to the shapes above)
+
+- `cleared` carries its own `words` ("Taken back from your phone: read on
+  the web.", and one per `via`).
+- `GET /push/status`'s `why` is `""`, `off`, `no-device` or `stale`, each
+  with its sentence; `admin` is false when the environment configures the
+  relay (nothing to turn on or off there).
+- A phone that gave no answer within the test's bound has `result:
+  "pending"` ("No answer yet: it may still arrive."); one that accepted
+  reads "Sent to this phone."; a refusal's 409 has `code` and `error`.
+- Two more codes: `restart` (a `pending` trail older than every retry
+  reads `failed`: "Not known: xbin restarted before it had an answer.") and
+  `turn` (state `pending`: a workspace agent's notification that waits for
+  its turn's end, D383). Clients show `words`; none holds a closed list.
+- A change that touches only a row's trail is the inbox event op `push`:
+  the person's change counter moves, nothing else of the row does.
+- `Row.push` is persisted with the inbox's rows: born with the row in the
+  row's own transaction; later changes (the relay's answers, a clear)
+  are gathered per person and written once per 2 s window.
+
 ## D392 — the relay says why Apple refused
 
 `POST /v1/push` answering 400 `apns_refused` or 502 carries `reason`
