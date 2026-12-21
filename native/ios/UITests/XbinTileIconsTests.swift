@@ -138,6 +138,16 @@ final class XbinTileIconsTests: XCTestCase {
 
         guard appearance == "light" else { return }
         // a switched-off tile's card: its plate dimmed, never repainted
+        // The order that failed in the complete suite (2026-12-21): the workspace's partition modes already settled, so
+        // the disable is answered by its `reload` alone. A fresh workspace settles them at its first manifest write after
+        // the workspace agent came up (xbin/wsagent's auto mode: a `partitions` mode event, about 0.3 s after) — and that
+        // event, not the disable's `reload`, was what made an app before da4e27094 read its catalog again; any workspace
+        // past its first change sends none. A throwaway write on another tile settles them first, whatever ran before.
+        for state in ["disabled", "enabled"] {
+            _ = try await s.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/report", "state": state])
+        }
+        addTeardownBlock { _ = try? await s.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/report", "state": "enabled"]) }
+        try await Task.sleep(nanoseconds: 3_000_000_000) // the rescan's debounce, its event, a catalog read: all over
         // xbind's answer read, and its own view of the tile checked, before the card is: a refusal fails here with
         // the server's words (send throws on one), an answer that didn't switch it off says what it said
         let answer = try await s.send("POST", "/api/xbin/lifecycle", json: ["component": "apps/wide", "state": "disabled"])
