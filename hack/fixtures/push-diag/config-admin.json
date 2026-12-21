@@ -1,0 +1,48 @@
+{
+ "enabled": true,
+ "source": "admin",
+ "relay": "https://notif-fwd.xbin.dev",
+ "relayWorkspace": "w_9KQ2xP",
+ "keySet": true,
+ "defaultRelay": "https://notif-fwd.xbin.dev",
+ "set": 1796983200,
+ "by": "user:ada",
+ "workspace": "ws_3f9a2c",
+ "devices": 5,
+ "staleDevices": 1,
+ "stats": {
+  "queued": 0,
+  "sent": 128,
+  "retried": 4,
+  "failed": 6,
+  "dropped": 0,
+  "limited": 2,
+  "lastError": "apns_refused BadDeviceToken",
+  "lastErrorAt": 1797846901,
+  "since": 1797760800
+ },
+ "keyChecked": 1797825600,
+ "errors": [
+  {
+   "at": 1797846901,
+   "user": "ada",
+   "deviceId": "dv_k9Lx",
+   "code": "apple",
+   "words": "Not delivered: Apple refused it (BadDeviceToken)."
+  },
+  {
+   "at": 1797760810,
+   "user": "ada",
+   "deviceId": "dv_7Qm2",
+   "code": "relay",
+   "words": "Not delivered: the notification relay refused it (rate_limited)."
+  },
+  {
+   "at": 1797674400,
+   "user": "dev1",
+   "deviceId": "d_5e1f",
+   "code": "gone",
+   "words": "Not delivered: your phone no longer accepts notifications from this app."
+  }
+ ]
+}

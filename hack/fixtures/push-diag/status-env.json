@@ -1,0 +1,208 @@
+{
+ "enabled": true,
+ "why": "",
+ "words": "Phone notifications are on for this workspace.",
+ "workspace": "ws_3f9a2c",
+ "admin": false,
+ "devices": [
+  {
+   "deviceId": "dv_7Qm2",
+   "kinds": [],
+   "created": 1795255200,
+   "updated": 1797843600,
+   "lastSent": 1797846900,
+   "lastTry": 1797846900,
+   "lastResult": "ok",
+   "lastWords": "Sent to this phone.",
+   "sent": 41,
+   "failed": 0,
+   "pushToStart": true
+  },
+  {
+   "deviceId": "dv_k9Lx",
+   "kinds": [
+    "agent",
+    "tile.question",
+    "inbox"
+   ],
+   "created": 1796810400,
+   "updated": 1797674400,
+   "lastSent": 1797415200,
+   "lastTry": 1797846900,
+   "lastResult": "apple",
+   "lastWords": "Not delivered: Apple refused it (BadDeviceToken).",
+   "sent": 7,
+   "failed": 3
+  },
+  {
+   "deviceId": "web-4c1e0b9a",
+   "kinds": [
+    "inbox"
+   ],
+   "created": 1794391200,
+   "updated": 1794391200,
+   "needsNewHandle": true,
+   "relayError": "handle_unknown",
+   "lastTry": 1797838200,
+   "lastResult": "stale",
+   "lastWords": "Not sent to a phone: your phone has to register again (it does when the app next opens).",
+   "sent": 2,
+   "failed": 1
+  }
+ ],
+ "log": [
+  {
+   "id": "pl_0108",
+   "at": 1797846900,
+   "kind": "test",
+   "source": "xbin",
+   "push": {
+    "state": "pushed",
+    "why": "",
+    "words": "Sent to 1 phone.",
+    "devices": 2,
+    "delivered": 1,
+    "at": 1797846901
+   },
+   "devices": [
+    {
+     "deviceId": "dv_7Qm2",
+     "result": "ok",
+     "words": "Sent to this phone.",
+     "at": 1797846901
+    },
+    {
+     "deviceId": "dv_k9Lx",
+     "result": "apple",
+     "words": "Not delivered: Apple refused it (BadDeviceToken).",
+     "at": 1797846901
+    }
+   ]
+  },
+  {
+   "id": "pl_0107",
+   "at": 1797845400,
+   "row": "n_0042",
+   "kind": "tile.question",
+   "source": "apps/leads",
+   "push": {
+    "state": "pushed",
+    "why": "",
+    "words": "Sent to 1 phone.",
+    "devices": 1,
+    "delivered": 1,
+    "at": 1797845401,
+    "cleared": {
+     "at": 1797845700,
+     "via": "web",
+     "words": "Taken back from your phone: read on the web."
+    }
+   },
+   "devices": [
+    {
+     "deviceId": "dv_7Qm2",
+     "result": "ok",
+     "words": "Sent to this phone.",
+     "at": 1797845401
+    }
+   ]
+  },
+  {
+   "id": "pl_0106",
+   "at": 1797843600,
+   "row": "n_0041",
+   "kind": "agent.approval",
+   "source": "wsagent",
+   "push": {
+    "state": "pending",
+    "why": "",
+    "words": "On its way to your phone.",
+    "devices": 1,
+    "delivered": 0,
+    "at": 1797843600
+   }
+  },
+  {
+   "id": "pl_0105",
+   "at": 1797840000,
+   "row": "n_0040",
+   "kind": "tile",
+   "source": "apps/crawler",
+   "push": {
+    "state": "none",
+    "why": "muted",
+    "words": "Not sent to a phone: you muted this tile.",
+    "devices": 0,
+    "delivered": 0,
+    "at": 1797840000
+   }
+  },
+  {
+   "id": "pl_0104m",
+   "at": 1797839200,
+   "kind": "tile",
+   "source": "apps/crawler",
+   "push": {
+    "state": "none",
+    "why": "muted",
+    "words": "Not sent to a phone: you muted this tile.",
+    "devices": 0,
+    "delivered": 0,
+    "at": 1797839200
+   }
+  },
+  {
+   "id": "pl_0104",
+   "at": 1797838200,
+   "row": "n_0039",
+   "kind": "agent.turn",
+   "source": "xbin",
+   "push": {
+    "state": "none",
+    "why": "budget",
+    "words": "Not sent to a phone: too many notifications in a short time.",
+    "devices": 0,
+    "delivered": 0,
+    "at": 1797838200
+   }
+  },
+  {
+   "id": "pl_0103",
+   "at": 1797760800,
+   "row": "n_0038",
+   "kind": "tile.question",
+   "source": "apps/leads",
+   "push": {
+    "state": "failed",
+    "why": "relay",
+    "words": "Not delivered: the notification relay refused it (rate_limited).",
+    "devices": 1,
+    "delivered": 0,
+    "at": 1797760810
+   },
+   "devices": [
+    {
+     "deviceId": "dv_7Qm2",
+     "result": "relay",
+     "words": "Not delivered: the notification relay refused it (rate_limited).",
+     "at": 1797760810
+    }
+   ]
+  },
+  {
+   "id": "pl_0102",
+   "at": 1797757200,
+   "row": "n_0037",
+   "kind": "tile",
+   "source": "apps/leads",
+   "push": {
+    "state": "none",
+    "why": "quiet",
+    "words": "Not sent to a phone: it is a quiet notification.",
+    "devices": 0,
+    "delivered": 0,
+    "at": 1797757200
+   }
+  }
+ ]
+}

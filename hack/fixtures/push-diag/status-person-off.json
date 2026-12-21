@@ -1,0 +1,9 @@
+{
+ "enabled": false,
+ "why": "off",
+ "words": "Phone notifications are off for this workspace. A workspace admin turns them on.",
+ "workspace": "ws_3f9a2c",
+ "admin": false,
+ "devices": [],
+ "log": []
+}

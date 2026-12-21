@@ -1,0 +1,5 @@
+{
+ "error": "no device is registered for push",
+ "code": "no-device",
+ "docs": "/docs/protocol.md"
+}

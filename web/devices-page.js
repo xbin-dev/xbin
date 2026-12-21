@@ -15,18 +15,25 @@
  * with tunnels on, to "replace a device…" (the confirmation names the one
  * replaced). Everything is read and written with the person's own session;
  * xbind judges every act.
+ *
+ * Under them, Phone notifications (D393, <bx-push-diag>, push-diag.js):
+ * whether push is on and why not, an admin's Turn on and off, the person's
+ * registered phones with each one's last result, Send a test notification
+ * and their log (/xbin/devices#push).
  */
 import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import { factsCssText } from '/vendor/bx-facts.js';
 import '/vendor/bx-icons.js';
 import '/vendor/bx-pair.js';
+import '/vendor/push-diag.js'; // <bx-push-diag>: Phone notifications (D393)
 import { limitInfo, ago, platformName } from '/vendor/pair-kit.js';
 
 const pageCss = css`
   ${unsafeCSS(factsCssText)}
   :host { display: block; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
   :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px); box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
-  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; box-sizing: border-box; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; box-sizing: border-box; }
+  bx-push-diag { margin-top: 24px; }
   header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
   header .grow { flex: 1; }
   h1 { font: var(--bx-font-heading, 600 21px/26px "Atkinson Hyperlegible Next Display", system-ui, sans-serif);
@@ -228,9 +235,13 @@ export class BxDevicesPage extends LitElement {
       ${this._code ? html`<bx-pair .code=${this._code} @bx-pair-state=${(e) => this._onPair(e.detail)}
         @bx-pair-again=${() => this._add()} @bx-pair-classic=${() => this._add(undefined, { classic: true })}></bx-pair>` : nothing}
       ${this._err ? html`<div class="banner" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
+      <bx-push-diag .devices=${list || []} .settled=${list != null}></bx-push-diag>
     </main>`;
   }
 
-  testApi() { return { framed: () => this._framed, list: () => this._list, tunnelOn: () => this._tunnelOn }; }
+  testApi() {
+    return { framed: () => this._framed, list: () => this._list, tunnelOn: () => this._tunnelOn,
+      push: () => this.renderRoot.querySelector('bx-push-diag')?.testApi() ?? null }; // Phone notifications' own (push-diag.js)
+  }
 }
 customElements.define('bx-devices-page', BxDevicesPage);

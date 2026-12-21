@@ -1,0 +1,5 @@
+{
+ "error": "push is off on this workspace (an admin turns it on: PUT /api/xbin/push/config)",
+ "code": "off",
+ "docs": "/docs/protocol.md"
+}

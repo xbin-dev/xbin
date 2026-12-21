@@ -1,0 +1,20 @@
+{
+ "enabled": true,
+ "source": "env",
+ "relay": "https://relay.example.com",
+ "relayWorkspace": "w_env7",
+ "workspace": "ws_3f9a2c",
+ "devices": 2,
+ "stats": {
+  "queued": 0,
+  "sent": 12,
+  "retried": 0,
+  "failed": 0,
+  "dropped": 0,
+  "limited": 0,
+  "since": 1797843600
+ },
+ "keyChecked": 1797845400,
+ "keyError": "the relay no longer knows this workspace's key: set a new XBIN_PUSH_RELAY_KEY",
+ "errors": []
+}

@@ -1,0 +1,16 @@
+{
+ "enabled": false,
+ "defaultRelay": "https://notif-fwd.xbin.dev",
+ "workspace": "ws_3f9a2c",
+ "devices": 1,
+ "stats": {
+  "queued": 0,
+  "sent": 0,
+  "retried": 0,
+  "failed": 0,
+  "dropped": 0,
+  "limited": 0,
+  "since": 1797760800
+ },
+ "errors": []
+}

@@ -113,6 +113,19 @@ bx app tunnel token generate-next | set-next <t> | promote | drop-next | set-cur
 bx app tunnel only on|off              refuse the app's traffic outside the
                                        tunnel (iroh-only); says how many devices
                                        it locks out
+bx push [status] [--json]              phone notifications (D393): on or off for
+                                       the workspace and why, in xbind's words;
+                                       your phones, each with its last try and
+                                       result; an admin also sees the relay, its
+                                       key check, the counts and the last errors
+bx push on | off                       turn them on (the relay and key kept from
+                                       before, else the default relay) or off
+                                       for everyone in the workspace (admin)
+bx push test [--json]                  a test notification to your phones and
+                                       each one's answer; exit 1 when none
+                                       accepted it (or xbind refused: its words)
+bx push log [--json]                   what became of your last notifications:
+                                       when, from, what happened
 bx defaults [set …]                    provisioning defaults (admin): what every
                                        NEW account starts with — --tiles p=level,
                                        --org o[:level[:create]]
@@ -1033,6 +1046,35 @@ as `tokens/day=2M`, `tokens/month=…`, `cost/day=…`, `cost/month=…` (number
 take `k`, `M`; `unlimited` lifts a limit) with `action=stop|warn`; `quota
 show <user>` prints that person's limits as they stand. `--json` on status,
 models, usage and quota show prints the API's answer.
+
+**`bx push`** — phone notifications (D393; the routes:
+[protocol/devices.md](/docs/protocol/devices.md) §Push notifications), what
+the devices page's Phone notifications shows (`/xbin/devices#push`).
+Every sentence it prints is xbind's own. `bx push` (or `status`) prints
+whether push is on for the workspace and, when it isn't, why; then your
+phones — each by the name of the device it signs in as (else its id), what
+it takes, its last try, how many were sent and failed, and its last
+result, with `[needs a new handle]` when the app must register again. For
+a workspace admin it also prints the relay (and that the environment sets
+it, `XBIN_PUSH_RELAY` with `XBIN_PUSH_RELAY_KEY`), the key's last check
+or what the check found, the counts (sent, failed, held back, dropped)
+and since when, how many phones the workspace has, and the last errors (when, who, which phone, what
+happened). `bx push on` is `PUT /push/config {}`: the relay and key
+stored before, else the default relay (`XBIN_PUSH_RELAY`); `bx push off`
+keeps the key and every registration, so `on` brings them back with
+nothing to do on the phones. Both are refused (exit 1, xbind's words)
+when the environment sets the relay, and to anyone who isn't an admin.
+`bx push test` sends you a test notification and prints each phone's
+answer; it exits 1 when no phone accepted it, and with xbind's words when
+xbind refused it (push off, no phone registered, every phone waiting for
+a new handle). `bx push log` lists your last notifications, newest first:
+when, from (a tile, `xbin`, your workspace agent), what happened, and on
+lines of their own an alert taken back from your phone since and a phone
+a send to several missed. `--json` prints the answer as xbind sent it —
+for `status` `{status, config?}`, for `log` the log, for `test` its 202.
+Against an xbind without `GET /push/status`, `status` and `log` say so
+(exit 1); `on`, `off` and `test` work as its routes do — its test answers
+only how many phones it queued for, and says so.
 
 **`bx limits`** — tiles' resource limits (D203, [isolation.md §Resource
 limits](/docs/isolation.md)): a tile's manifest asks for more memory, scope
