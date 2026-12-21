@@ -62,11 +62,19 @@ it is down, requests fail exactly as they do when the phone's network drops
 when it is back, pages that failed load again and the others get the
 browser's `online` event — the same as for a workspace the app reaches
 directly once its connection returns.
-**Settings → Connection** on the phone shows the tunnel's path, relay and
-round trip, a **Reconnect** button, and **Diagnostics** — what the tunnel
-did lately (connects, drops, retries, the app going away and back). **Copy
+While the app connects and loads, the mark in Home's header says the step
+(Connecting, Signing in, Loading tiles, Loading the rest) and, when it
+fails, why in the tunnel's own words — starting the local forwarder,
+reaching the workspace through its relay (one step: the app can't tell the
+relay from the workspace there), checking that the workspace answers — and
+when it tries again. **Settings → Connection** (the mark opens it too)
+shows the tunnel's path, relay and round trip, what it does now and its
+attempt, a **Reconnect** button, the last refresh's steps, live updates, and
+**Diagnostics** — what the tunnel and the app did lately (connects, drops,
+retries, refreshes, sign-ins, the app going away and back). **Copy
 diagnostics** copies that with the app's version, for a bug report: it holds
-no keys, tickets or tokens, and ids are cut short.
+no keys, tickets or tokens, and ids are cut short. A workspace reached
+directly has the same screen, without the tunnel's rows.
 
 ## Refusing the app outside the tunnel (iroh-only)
 

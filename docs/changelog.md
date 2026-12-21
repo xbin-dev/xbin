@@ -87,6 +87,23 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   largest text sizes: its chips (the subagent's id, its steps) wrap under
   the title instead of pushing the header past the card's edge, which an id
   of two digits did (after v0.3.101).
+- app: the mark in Home's header and a screen's title says what the app
+  is doing instead of "Refreshing": Connecting, Signing in, Loading tiles,
+  Loading the rest, with the seconds beside it after 5 s; a failure reads
+  Can't connect, Can't sign in or Can't load, with the reason on a second
+  line in the connection's own words (for a tunnel: starting the local
+  forwarder, reaching the workspace through its relay, checking that the
+  workspace answers) and when it tries again. Offline now means only that
+  the phone has no network. A tap on the mark opens Connection, which every
+  workspace has, direct ones too: what happens now, the steps of the last
+  refresh with their times and results, live updates (connected,
+  reconnecting in N s, stopped and why), Try again, the log and Copy
+  diagnostics. A refresh now runs one at a time in steps that each have a
+  time limit, a failed one tries again by itself and as soon as the
+  workspace is reachable again, workspaces refresh side by side when the
+  app comes back to the front, and a request through a tunnel whose stream
+  doesn't open in 10 s goes on a new connection instead of waiting a
+  minute (after v0.3.102).
 
 ## 2026-12-20
 

@@ -1210,9 +1210,10 @@ marked "Arranged on your phone" and its pick opens a COPY — the old
 arrangement's order and sizes, the web screen and the old pref untouched,
 checked on the server — with the app's title bars (`card-bar:<path>`);
 Edit reorders and resizes it into the layout pref; a relaunch with Debug's
-`-XbinUnreachable YES` (every request of the workspace fails as offline)
-paints Home and the screen from the device with the Offline mark
-(`offline-mark`); `apps/slow` (a native view that draws after a minute,
+`-XbinUnreachable YES` (every request of the workspace fails as a server
+that doesn't answer does) paints Home and the screen from the device with
+the Can't connect mark (`failed-mark`; D395: `offline-mark` is the phone's
+network only); `apps/slow` (a native view that draws after a minute,
 `scripts/testdata/e2e-tiles/slow`) shows the stuck bar (`stuck-bar`,
 `stuck-reason`) and never its web page by itself until Open the web page
 (`stuck-open-web`); `apps/inner` (`mobile.screens` [orders]) lists Orders
@@ -1221,6 +1222,21 @@ deleted says when, and until when it can be restored (`test07`, from the
 admin's `GET /tiles/deleted`); `test05Gallery`
 shoots Home, the grid, edit mode, the name sheet and the list editor
 (`mobile-<light|dark>-NN-*.png`).
+`XbinConnectionStatusTests` (D395): the mark in Home's header says each
+step — Connecting, Signing in, Loading tiles, Loading the rest — held there
+by Debug's `-XbinHoldStep connect|signIn|whoami|agent` (once per launch,
+before the step's deadline starts, until Connection's `debug-release-step`
+or `-XbinHoldSeconds N`), its seconds (`mark-seconds`) beside the word from
+5 s on; `-XbinFailStep whoami` fails that step every time ("Can't connect",
+`mark-detail` "Could not connect to the server.", `mark-retry` "trying
+again in N s"; `failed-mark`) and Connection lists it failed
+(`refresh-step:<step>`); Connection for the e2e workspace (direct, or
+through the forwarder with XBIN_E2E_TUNNEL_FORWARD=1) has the last
+refresh's steps, live updates (`connection-live`), Try again and Copy
+diagnostics; `-XbinTunnelForward YES -XbinHoldTunnel forwarder` shows the
+transport's words under Connecting. The mark is read in one
+`XCUIElement.snapshot()`: a retry starting between two reads can't split
+it. Screenshots `status-<light|dark>-NN-*.png`.
 `XbinWidgetTests` (D125, D350): the counter's kit card and its +1, live and
 from a kept copy (`-XbinCardsKept YES`); then `apps/cardlab`
 (`scripts/testdata/e2e-tiles/cardlab`, a card alone whose `auto` card says
