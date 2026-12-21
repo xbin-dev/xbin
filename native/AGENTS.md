@@ -2113,6 +2113,41 @@ The app's half of docs/protocol/notifications.md and native/spec/push.md
   token of `apps/agent` or `apps/welcome`, `POST /api/xbin/notify`) and read
   as the web reads them.
 
+### The notification diagnostics (D394)
+
+plans/push-diagnostics.md's app part; native/spec/push.md §4.3:
+
+- **XbinCore `Client/PushDiagnostics.swift`** — the permission and its parts
+  (`PushPermission`), each step's last attempt (`PushStep`, `PushSteps`),
+  `GET /push/status` and `GET /devices/push` read alike
+  (`PushServerStatus`), the status line (`PushStatusLine.decide`: the first
+  thing wrong), the test's answer (`PushTestAnswer`: each phone's words, a
+  409's by its `code`), the words, and Copy diagnostics' text
+  (`PushDiagnosticsReport`: a token or handle as its first 8 characters).
+  **`Client/PushReceipts.swift`** — the received record (`PushReceipt`, the
+  ring of 50 `PushReceiptLog`, `PushReceivedRow`: one row per notification,
+  its last outcome) and `PushOpener.openReporting` (why a push didn't
+  open). `PushDiagnosticsTests` hold all of it.
+- **`Shared/PushReceived.swift`** (the app and the extension) — the record
+  in the shared Keychain group, one item per writer (`nse`, `app`), and
+  `PushUnseal` (the extension's opening, with its reason; Debug's in-app
+  draw uses it). **`App/Push/PushDiagnostics.swift`** — the permission read
+  (every start, foreground and Settings visit), `cameToFront` (Apple asked
+  again once allowed), Apple's refusal kept, Register again, the app's
+  receipts (`here`, `removed`, `opened`). **`App/Model/PushHealth.swift`** —
+  what is kept and shown; **`App/Shell/NotificationDiagnosticsView.swift`** —
+  the section's first rows and the Diagnostics screen.
+- **Debug hook**: `-XbinPushPermission denied|notDetermined|authorized|…`
+  is the system's permission as the app reads it (and no permission alert):
+  a simulator's can't be scripted.
+- **UI tests**: `XbinPushDiagnosticsTests` (`XBIN_E2E_PUSH=1` for all but
+  test01): not allowed, off for the workspace (the admin's `DELETE
+  /push/config`, put back), on with the test's answer and the test push in
+  Received, a row read on the web listed as removed; light and dark
+  (`pd-<light|dark>-NN-*.png`). They read xbind's words from `GET
+  /push/status` when it answers, and expect an older xbind's shapes when it
+  doesn't.
+
 ### The workspace agent away from the app (D241)
 
 What plans/wsagent/ios-stage2.md built, and where (the rules of the
