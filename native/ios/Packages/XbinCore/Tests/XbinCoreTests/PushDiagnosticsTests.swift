@@ -67,7 +67,7 @@ import Testing
         f.lastResult = "ok"
         #expect(PushStatusLine.decide(f).detail.isEmpty)
         // still on its way is no failure; a code the app doesn't know is shown as xbind says it
-        for wait in ["pending", "turn"] {
+        for wait in ["pending", "turn", "resolved"] {
             f.lastResult = wait
             #expect(PushStatusLine.decide(f).detail.isEmpty, "\(wait)")
         }

@@ -341,8 +341,9 @@ public enum PushResult {
     /// Still on its way: no answer yet (`pending`), held for its turn's end (`turn`).
     public static func waiting(_ code: String) -> Bool { code == "pending" || code == "turn" }
 
-    /// It didn't reach the phone (a code other than ok, none or a wait).
-    public static func failed(_ code: String) -> Bool { !code.isEmpty && code != "ok" && !waiting(code) }
+    /// It didn't reach the phone (a code other than ok, none, a wait, or
+    /// `resolved`: handled before anything was due).
+    public static func failed(_ code: String) -> Bool { !code.isEmpty && code != "ok" && code != "resolved" && !waiting(code) }
 }
 
 /// `POST /push/test`'s answer as the app says it (D391): a 202 with each
