@@ -211,7 +211,7 @@ export const statusCss = css`
   .status {
     display: flex; align-items: center; gap: 4px; flex: none; box-sizing: border-box;
     height: var(--bx-titlebar-h, 28px); padding: 0 14px 0 8px; min-width: 0; overflow: hidden; white-space: nowrap;
-    color: var(--bx-muted, #A3A6B6); background: var(--bx-titlebar, #1F2028);
+    color: var(--bx-muted, #A3A6B6); background: var(--bx-titlebar, #181921);
     border-top: 1px solid var(--bx-border, #33353F);
     font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }

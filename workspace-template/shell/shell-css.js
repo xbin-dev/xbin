@@ -221,7 +221,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .admin-pop::before { content: ''; flex: none; height: var(--bx-part-tab-h, 3px); background: var(--bx-part-tab-admin, #FFD000); }
     .admin-pop .ahead {
       flex: none; display: flex; align-items: center; gap: 8px; height: var(--bx-titlebar-h, 28px); padding: 0 0 0 10px;
-      color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #262730);
+      color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #2F3039);
       border-bottom: 1px solid var(--bx-border, #33353F); user-select: none;
     }
     .admin-pop .ahead .t { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; white-space: nowrap; }
@@ -240,10 +240,10 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .spawn .shead {
       display: flex; align-items: center; gap: 8px; flex: none; height: var(--bx-titlebar-h, 28px); padding: 0 0 0 10px;
       cursor: grab; user-select: none; touch-action: none;
-      color: var(--bx-title-text-inactive, #8E91A2); background: var(--bx-titlebar, #1F2028);
+      color: var(--bx-title-text-inactive, #8E91A2); background: var(--bx-titlebar, #181921);
       border-bottom: 1px solid var(--bx-border, #33353F);
     }
-    .spawn.active .shead { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #262730); }
+    .spawn.active .shead { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #2F3039); }
     .spawn .shead:active { cursor: grabbing; }
     /* its title, then the tile that opened it: the tile's path gives way first */
     .spawn .stitle { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -570,11 +570,11 @@ export const canvasCss = [scrollCss, baseCss, chromeCss, css`
     .card .head {
       flex: none;
       display: flex; align-items: center; gap: 8px; height: var(--bx-titlebar-h, 28px); padding: 0 0 0 10px;
-      color: var(--bx-title-text-inactive, #8E91A2); background: var(--bx-titlebar, #1F2028);
+      color: var(--bx-title-text-inactive, #8E91A2); background: var(--bx-titlebar, #181921);
       border-bottom: 1px solid var(--bx-border, #33353F);
       cursor: grab; user-select: none; touch-action: none;
     }
-    .card.active .head { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #262730); }
+    .card.active .head { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #2F3039); }
     .card .head:active { cursor: grabbing; }
     /* the name (the folder's, UI 600) and the path (mono, muted): the path gives way first, all of it, then the
        name (and the gap between them with it: nothing runs out of the box) */

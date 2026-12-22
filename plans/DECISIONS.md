@@ -8341,3 +8341,24 @@ here: cut from the old end, never reword.
   upgrade; the Devices line, the banner's button and the admin card are a
   workspace's own files and arrive with `bx builtin update`
   (`plans/push-diagnostics.md`).
+
+- **D397 — A window takes the whole canvas, its title bar the switcher** (2026-12-22).
+  Maximize on every window, minimize on what floats; a state of the browser
+  tab, never of the layout, so a shared screen moves for nobody else. The
+  frame stays where it is in the DOM: a tile never reloads for it. The
+  switcher replaces the name instead of adding a strip: no height is spent.
+- **D398 — The images an agent read are shown, and only what it saw is called that** (2026-12-22).
+  A thumbnail on the read's line, a preview, a large view, and Recent media
+  beside Diagnose, sub-agents included where they are told apart. The bytes
+  were already on the wire for Claude Code and OpenCode and were dropped when
+  the card was drawn. Where an adapter reports a path only, the file as it is
+  now is offered under those words. No new storage in this step.
+- **D399 — A small value is laid out pretty where it is** (2026-12-22; extends D364).
+  At most 4096 bytes and 16 lines, in an opened call, Raw beside it.
+  Rejected: opening small calls by themselves (a 28 px line would become up
+  to 350 px).
+- **D400 — Panes have a shade of their own and a soft gradient; the warning colour only waits for you** (2026-12-22; amends D184's no-gradient rule for workspace chrome).
+  Night's idle title bar, settings navigation and menus were the colour of
+  what they sat on (1.00:1). The shade separates, the gradient is the depth
+  the owner asked for; the values are his, set on a live mock-up. The rest of
+  the audit's findings with it. All four: `plans/canvas-media-visual.md`.

@@ -376,7 +376,7 @@ export const noteCss = css`
     flex: none; position: relative; z-index: 10; box-sizing: border-box;
     height: var(--bx-titlebar-h, 28px); overflow: hidden;
     border-top: 1px solid var(--bx-border, #33353F);
-    background: var(--bx-titlebar, #1F2028); color: var(--bx-text, #E9EAF0);
+    background: var(--bx-titlebar, #181921); color: var(--bx-text, #E9EAF0);
     font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
   .agent-note.none { height: 0; border: 0; }

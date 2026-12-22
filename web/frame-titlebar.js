@@ -54,11 +54,11 @@ export const titlebarCss = css`
   .titlebar {
     display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center;
     height: var(--bx-titlebar-h, 28px); padding: 0 0 0 10px; box-sizing: border-box; flex: none;
-    color: var(--bx-title-text-inactive, #8E91A2); background: var(--bx-titlebar, #1F2028);
+    color: var(--bx-title-text-inactive, #8E91A2); background: var(--bx-titlebar, #181921);
     border-bottom: 1px solid var(--bx-border, #33353F);
     user-select: none; cursor: grab; touch-action: none; overflow: hidden;
   }
-  .pop.active .titlebar { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #262730); }
+  .pop.active .titlebar { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #2F3039); }
   .titlebar:active { cursor: grabbing; }
   .titlebar .tname { display: flex; align-items: center; min-width: 0; overflow: hidden; }
   /* the live square (product-ui 3) */

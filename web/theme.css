@@ -260,9 +260,9 @@
   --bx-elevated-ink: #0B0C12;
 
   /* window chrome (product-ui 3): windows get a border_strong edge (B2 Q4);
-     the bars are the panel steps, so a document's own panel carries them */
-  --bx-titlebar: var(--bx-panel);                  /* #1F2028 */
-  --bx-titlebar-active: var(--bx-panel-2);         /* #262730 */
+     the bars are steps of the panel, so a document's own panel carries them */
+  --bx-titlebar: color-mix(in srgb, var(--bx-panel) 66%, var(--bx-bg));           /* #181921: a step under the window's body */
+  --bx-titlebar-active: color-mix(in srgb, var(--bx-muted) 12.1%, var(--bx-panel)); /* #2F3039: a step over it */
   --bx-title-text: var(--bx-text);                 /* #E9EAF0 */
   --bx-title-text-inactive: var(--bx-subtle);      /* #8E91A2 */
   --bx-window-border: var(--bx-border-strong);     /* #666A7E */
@@ -270,6 +270,22 @@
   --bx-control-hover: var(--bx-border);            /* #33353F */
   --bx-close-hover: var(--bx-danger);              /* #FF7A7A */
   --bx-close-hover-ink: var(--bx-bg);              /* #0B0C12 */
+
+  /* the workspace's own big panes (D400): each a shade of its own, and a
+     soft gradient from its first colour (the top) to its -to; the tall ones
+     reach it after the run, not at the pane's end. For workspace chrome
+     only: a tile's surfaces stay flat (docs/design.md rule 8) */
+  --bx-pane-bar: var(--bx-panel);                                                /* #1F2028: the top bar */
+  --bx-pane-bar-to: color-mix(in srgb, var(--bx-text) 3.5%, var(--bx-panel));    /* #26272F */
+  --bx-pane-side: color-mix(in srgb, var(--bx-text) 1%, var(--bx-sidebar));      /* #13141A: the sidebar */
+  --bx-pane-side-to: color-mix(in srgb, var(--bx-text) 4.2%, var(--bx-sidebar)); /* #1A1B21 */
+  --bx-pane-nav: color-mix(in srgb, var(--bx-panel) 50%, var(--bx-bg));          /* #15161D: a navigation or side panel beside its content */
+  --bx-pane-nav-to: color-mix(in srgb, var(--bx-panel) 76%, var(--bx-bg));       /* #1A1B23 */
+  --bx-pane-menu: color-mix(in srgb, var(--bx-muted) 9.1%, var(--bx-panel));     /* #2B2C35: a menu, a popover */
+  --bx-pane-menu-to: color-mix(in srgb, var(--bx-muted) 4.5%, var(--bx-panel));  /* #25262E */
+  --bx-pane-menu-hover: color-mix(in srgb, var(--bx-muted) 17%, var(--bx-panel)); /* #353740 */
+  --bx-pane-edge: color-mix(in srgb, var(--bx-muted) 12.5%, var(--bx-border));   /* #41434E: the line between two panes */
+  --bx-pane-run: 240px;
 
   /* shadows: a card, a window at rest, the active window, a pop-over */
   --bx-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -459,6 +475,16 @@
   --bx-part-tab-shell: #1F3DFF;
   --bx-titlebar: #F1F2F5;
   --bx-titlebar-active: #FFFFFF;
+  --bx-pane-bar: #F8F8FA;
+  --bx-pane-bar-to: #F5F6F8;
+  --bx-pane-side: #EDEEF2;
+  --bx-pane-side-to: #F4F5F7;
+  --bx-pane-nav: #EDEEF2;
+  --bx-pane-nav-to: #F4F5F7;
+  --bx-pane-menu: #FFFFFF;
+  --bx-pane-menu-to: #FAFAFB;
+  --bx-pane-menu-hover: #E8E9EE;
+  --bx-pane-edge: #BABDC5;
   --bx-window-border: #CDD0D8;
   --bx-window-border-active: #33353F;
   --bx-control-hover: #E8E9EE;
@@ -548,6 +574,16 @@
     --bx-part-tab-shell: #1F3DFF;
     --bx-titlebar: #F1F2F5;
     --bx-titlebar-active: #FFFFFF;
+    --bx-pane-bar: #F8F8FA;
+    --bx-pane-bar-to: #F5F6F8;
+    --bx-pane-side: #EDEEF2;
+    --bx-pane-side-to: #F4F5F7;
+    --bx-pane-nav: #EDEEF2;
+    --bx-pane-nav-to: #F4F5F7;
+    --bx-pane-menu: #FFFFFF;
+    --bx-pane-menu-to: #FAFAFB;
+    --bx-pane-menu-hover: #E8E9EE;
+    --bx-pane-edge: #BABDC5;
     --bx-window-border: #CDD0D8;
     --bx-window-border-active: #33353F;
     --bx-control-hover: #E8E9EE;
@@ -623,6 +659,11 @@
     --bx-border-strong: var(--bx-text);
     --bx-window-border: var(--bx-text);
     --bx-control-hover: var(--bx-hover);
+    --bx-pane-edge: var(--bx-text);
+    --bx-pane-bar-to: var(--bx-pane-bar);
+    --bx-pane-side-to: var(--bx-pane-side);
+    --bx-pane-nav-to: var(--bx-pane-nav);
+    --bx-pane-menu-to: var(--bx-pane-menu);
   }
 }
 @media (prefers-reduced-motion: reduce) {
