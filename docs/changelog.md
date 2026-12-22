@@ -10,6 +10,34 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-22
+
+- agent sessions: **the images an agent read are shown** (D398). In the
+  Agent tab an image read's line ends with the picture, small, and its size;
+  opened, the card is the picture with its facts and "As the agent saw it";
+  a click shows it large. **Recent media** beside Diagnose is the gallery of
+  a session's images, its sub-agents' included. Where an agent reports a
+  path and no picture (Codex, xbin Agent) the card says so and offers the
+  tile's file as it is now ([elements.md](/docs/elements.md),
+  [protocol/agents.md](/docs/protocol/agents.md) §Images a call answered
+  with). `tool.update` events no longer carry a picture twice: a string of
+  `rawOutput` that is the data of an image in the same event's `content`
+  reads `(the bytes in content)`. The agent template: a tool row says which
+  version of a session file it showed the model (`images`), `GET
+  /runs/{id}/raw` and `/thumb` take `v=`, and its page has the same cards
+  and Recent media (an instance gets it with the template's update).
+- agent sessions: **a small tool call is laid out where it is** (D399): at
+  most 4096 bytes and 16 lines of arguments and answer, in the opened card,
+  with Raw beside it; larger ones keep Show Pretty. A read's or a search's
+  text is shown verbatim (or as its agent's fenced code), no longer drawn as
+  markdown when it happens to look like it.
+- chat kit: revision 12 — `/vendor/chat/media.js`, `media-model.js`,
+  `ToolRecord.images`, four optional `ChatCtx` members (`openImage`,
+  `loadImage`, `imageNow`, `imageRead`), `inlineCall`
+  ([frontend-kit.md](/docs/frontend-kit.md) §Images an agent read). A tile
+  that draws tool cards gets the thumbnails and the laid-out calls without a
+  change; one whose `setOpen` ignores a close should honour the fold `praw`.
+
 ## 2026-12-21
 
 - phone notifications: where a notification went is shown where people

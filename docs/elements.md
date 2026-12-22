@@ -820,11 +820,20 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   shows the transcript, tool cards, the plan, and a permission card any
   attached client can answer (first answer wins); an open tool card's first
   row ends with **Show Pretty** (the call's arguments and what came back,
-  laid out for reading — §Show Pretty), as do the approval sheet's blocks
+  laid out for reading — §Show Pretty) — or, of a small call, has them laid
+  out there already with **Raw** beside them (D399) —, as do the approval sheet's blocks
   (a request's body, a brief, a message, an MCP call); the same session is
   reachable from another browser or from `bx agent`
   (docs/overview/09-terminals.md §Agent sessions). A tab whose session
-  ended keeps its transcript, greyed, until you dismiss it. A long transcript
+  ended keeps its transcript, greyed, until you dismiss it. **Images the
+  agent read** (D398): the read's line ends with the picture, small, and its
+  size; opened, the card is the picture with its type, size and weight and
+  "As the agent saw it"; a click shows it large (newer, older, actual size,
+  go to the call). An agent that reports a file's path and no picture (Codex,
+  xbin Agent) gets those words instead, and "Open the file as it is now" when
+  the file lies in the tile. **Recent media**, beside Diagnose once there is
+  one, is the gallery of them, newest first, with its sub-agents' (All, This
+  agent, Sub-agents) and Load older for events the page has not read. A long transcript
   shows its recent part; scrolling up loads earlier entries in place (D124).
   **Slash commands** (D316): typing `/` lists xbin's own commands beside
   the ones the coding agent advertises, xbin's with an "xbin" chip —
@@ -1625,6 +1634,11 @@ The text is untrusted: markdown goes only through the hardened renderer
 (`/vendor/chat/md.js`) — raw HTML shown as text, images as their text (the
 pop-up fetches nothing), links on safe schemes in a new tab. A tile's own
 page can open it too ([frontend-kit.md](/docs/frontend-kit.md) §Show Pretty).
+
+A tool call whose arguments and answer are small together (at most 4 KB and
+16 lines) needs no pop-up (D399): its opened card shows them laid out, with
+**Raw** in the button's place. The text of a file read or a search is never
+laid out or taken for markdown: it is shown as it is.
 
 ## Diagnose context: what opens the context debugger (D355)
 
