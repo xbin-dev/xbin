@@ -35,7 +35,7 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
             "button": MediaWords.button, "buttonTitle": MediaWords.buttonTitle, "all": MediaWords.all, "own": MediaWords.own, "sub": MediaWords.sub,
             "older": MediaWords.older, "loading": MediaWords.loading, "notAll": MediaWords.notAll, "partial": MediaWords.partial, "noneHere": MediaWords.noneHere,
             "close": MediaWords.close, "newerImage": MediaWords.newerImage, "olderImage": MediaWords.olderImage, "actual": MediaWords.actual, "fit": MediaWords.fit,
-            "goTo": MediaWords.goTo, "seen": MediaWords.seen, "now": MediaWords.now, "path": MediaWords.path, "pathLong": MediaWords.pathLong, "other": MediaWords.other,
+            "goTo": MediaWords.goTo, "seen": MediaWords.seen, "unseen": MediaWords.unseen, "now": MediaWords.now, "path": MediaWords.path, "pathLong": MediaWords.pathLong, "other": MediaWords.other,
             "open": MediaWords.open, "gone": MediaWords.gone, "refused": MediaWords.refused, "goneVersion": MediaWords.goneVersion, "bad": MediaWords.bad, "show": MediaWords.show,
         ]
         #expect(mine == Dictionary(uniqueKeysWithValues: w.entries.map { ($0.key, $0.value.string ?? "") }))

@@ -26,6 +26,7 @@ public enum MediaWords {
     public static let fit = "Fit"
     public static let goTo = "Go to the call"
     public static let seen = "As the agent saw it"
+    public static let unseen = "Not shown to the agent: too many at once" // (the agent template's; no session's event says it)
     public static let now = "The file as it is now"
     public static let path = "Only the path was reported"
     public static let pathLong = "Only the path was reported, not the picture."

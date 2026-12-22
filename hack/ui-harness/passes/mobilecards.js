@@ -281,7 +281,12 @@ async function mobileCards(browser) {
   const up = (await jsonOf(await api(P.ctx, 'GET', '/api/apps/calendar/upcoming')))?.events ?? [];
   const ref = up.find((e) => e.time && e.at);
   const offset = ref ? ref.at - Date.parse(`${ref.day}T${ref.time}:00Z`) : 0;
-  const soon = new Date(Date.now() + 2 * 60000 - offset); // two minutes on: the next event of all; the zone's wall clock, as UTC fields
+  // two minutes on: the next event of all; the zone's wall clock, as UTC fields. The email's card is today's
+  // events alone, so the event must be today's when both cards have read it: in a day's last three minutes it
+  // is this very minute (a card keeps an event that has just begun), and in its last one the day turns first
+  const left = () => 86400000 - ((Date.now() - offset) % 86400000);
+  if (left() < 60000) await until(() => left() > 60000, 70000, 500);
+  const soon = new Date(Date.now() + (left() > 3 * 60000 ? 2 * 60000 : 0) - offset);
   // the cards' reads of their routes after the change (the frames' own requests): proof they read again
   const reads = [];
   const onReq = (q) => { if (/\/api\/apps\/(calendar\/upcoming|email\/card)/.test(q.url())) reads.push(q.url()); };

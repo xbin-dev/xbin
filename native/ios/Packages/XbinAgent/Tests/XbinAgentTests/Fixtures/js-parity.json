@@ -30211,6 +30211,7 @@
    "goTo": "Go to the call",
    "seen": "As the agent saw it",
    "now": "The file as it is now",
+   "unseen": "Not shown to the agent: too many at once",
    "path": "Only the path was reported",
    "pathLong": "Only the path was reported, not the picture.",
    "other": "The picture is of a type not drawn here (PNG, JPEG, GIF and WebP are).",
