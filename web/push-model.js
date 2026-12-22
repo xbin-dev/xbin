@@ -3,8 +3,9 @@
 // POST /push/test and a row's `push` trail say (D391,
 // docs/protocol/devices.md §Push notifications), made into what the views
 // draw: the devices page's Phone notifications section (push-diag.js), the
-// inbox row's fact (bx-inbox.js) and the inbox preferences' line
-// (inbox-prefs.js). Every sentence a person reads is xbind's `words`, kept
+// inbox row's fact (bx-inbox.js), the inbox preferences' row (inbox-prefs.js)
+// and the settings window's mark on Notifications (settings-sections.js,
+// D396). Every sentence a person reads is xbind's `words`, kept
 // verbatim; the few labels here are short and plain. Pure — no DOM, one
 // import as pure (inbox-model.js: sources and times) — so
 // hack/push-model.test.mjs runs it under node (`make js-test`).
@@ -15,13 +16,11 @@ export { ago, when };
 
 // The codes an inbox row wears a fact for (D393): something went wrong that
 // the person did not choose and would not expect. Never off or no-device
-// (every row would carry it: the preferences say it once), muted, quiet or
-// kinds (the person's own choice), nor an alert taken back (the normal
-// course: the log shows it). The one closed list here: every other word is
-// xbind's, and a code xbind adds later is shown as its words say.
+// (every row would carry it: the preferences' row says it, D396), muted,
+// quiet or kinds (the person's own choice), nor an alert taken back (the
+// normal course: the log shows it). The one closed list here: every other
+// word is xbind's, and a code xbind adds later is shown as its words say.
 export const BADGE = ['stale', 'budget', 'queue', 'relay', 'apple', 'gone', 'restart'];
-// what GET /push/status's why says once, in the inbox preferences, instead
-export const ONCE = ['off', 'no-device'];
 
 const str = (v, n = 600) => (typeof v === 'string' ? v.slice(0, n) : '');
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -55,10 +54,14 @@ export function trailMarks(trail) {
   return [{ kind: t.state, text: t.state === 'failed' ? 'not delivered' : 'not sent to a phone', words: t.words }];
 }
 
-/** saidOnce(status) → xbind's words when GET /push/status's why is one the preferences say once (off, no-device), else null. */
-export function saidOnce(st) {
-  if (!st || typeof st !== 'object' || !ONCE.includes(st.why)) return null;
-  return str(st.words) || null;
+/**
+ * pushNeedsYou(status) → true when GET /push/status says the person can mend
+ * what keeps every phone silent here and a phone waits for it (D396): push is
+ * off, they may turn it on (admin: false where the environment sets the
+ * relay), and at least one phone of theirs is registered.
+ */
+export function pushNeedsYou(st) {
+  return !!st && typeof st === 'object' && st.enabled === false && st.admin === true && list(st.devices).length > 0;
 }
 
 // ---- phones ----

@@ -838,6 +838,13 @@ GET    /alerts                    any. workspace health {alerts:[{level,kind,
                                    failed — each one and its reason —, to
                                    admins and the shell an admin drives;
                                    dismiss /agent/harnesses/alert/dismiss.
+                                   Kind push-off (D396, warn,
+                                   protocol/devices.md §Push
+                                   notifications): phone notifications are
+                                   off for the workspace while a phone is
+                                   registered, to admins and the shell an
+                                   admin drives; no dismiss (it goes when
+                                   push is on or nothing is registered).
                                    An alert about a deployment's data beyond
                                    the primary's main carries deployment (the
                                    data's deployment; tile is then the data's

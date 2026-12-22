@@ -1,11 +1,22 @@
 // hack/ui-harness/passes/pushdiag.js — D393 against the real routes of
 // D391 and a fake relay: where a notification went, on xbind's own pages.
-// The relay is this pass's (fakeRelay below, on $PORT+8, the port run.sh
+// The relay is this pass's (../fakerelay.js, on $PORT+8, the port run.sh
 // gives the harness xbind as XBIN_PUSH_RELAY): it registers the workspace,
 // knows its key, lists background pushes, accepts a push to a handle that
 // starts `okok` and refuses one to a handle that starts `apap` as Apple
 // does (400 apns_refused, reason BadDeviceToken: D392's reason), so
 // nothing here ever reaches a real relay or APNs. It drives:
+//   0. (D396) the admins' banner with push off and phones registered
+//      (GET /alerts push-off; the shell's banner with Turn on: shot
+//      pushdiag-banner-<theme>): a refusal (served) in a toast, then Turn
+//      on in one click — the person's own session, a toast, the banner
+//      gone — and push off again; Settings › Notifications with push off: no mark on the
+//      navigation while the admin has no phone; with two, the needs-you
+//      mark, and the row first — xbind's words as a warning, Turn on, Phones
+//      and log (shots pushdiag-settings-off-admin-<theme>, …-nav-badge-…,
+//      the top bar's gear: …-gear-…); Turn on there in one click (PUT {}),
+//      the row on and the mark gone; Send a test notification there: each
+//      phone's answer under the row (…-on-tested-…); push off again;
 //   1. an admin's /xbin/devices#push with push off: xbind's sentence
 //      verbatim, the relay Turn on uses (the fake), Turn on;
 //   2. Turn on in one click (PUT {}): the relay asked for the key, on;
@@ -25,55 +36,21 @@
 //      off is said once) — Settings › Notifications' one line says it;
 //   6. dev1, who isn't an admin: no button, no relay, no errors, the
 //      config never asked for; Send a test notification refused in
-//      xbind's words.
+//      xbind's words; Settings › Notifications: xbind's words as a warning,
+//      no Turn on, no mark (…-off-person-…); Settings › Devices: the note
+//      in xbind's words, no Turn on, with no phone registered; no banner
+//      for dev1, though the admin's phones wait.
 // Screenshots pushdiag-<state>-<theme>-<width>.png at 1440 and 390 (run it
 // in both themes); PUSHDIAG_SHOTS=<dir> also writes them there. It puts the
 // workspace back: push off, its registrations and device removed.
-const http = require('http');
 const crypto = require('crypto');
 const path = require('path');
-const { URL, OUT, fs, sleep, log, THEME, login, closeCtx, settle, sh, openShell, usePersonalScreen, openTile, tileFrame, shot, checker } = require('../lib');
-
-const RELAY_PORT = +(process.env.PORT || 8697) + 8; // all.js's block: +8 is this pass's fake relay
-const OUR_RELAY = `127.0.0.1:${RELAY_PORT}`;
+const { URL, OUT, fs, sleep, log, THEME, login, closeCtx, settle, sh, openShell, usePersonalScreen, openTile, tileFrame, shot, shotEl, checker } = require('../lib');
+const { fakeRelay, RELAY: OUR_RELAY } = require('../fakerelay');
 const SHOTS = process.env.PUSHDIAG_SHOTS || '';
 const TILE = 'apps/pinned';
 const SEC = 'bx-devices-page bx-push-diag';
 const IPAD = 'harness-ipad';
-
-// ---- the fake relay (relay/README.md §API, the codes xbind acts on) ----
-function fakeRelay() {
-  const calls = [], pushes = [], state = { refuseAll: false };
-  const server = http.createServer((req, res) => {
-    let raw = '';
-    req.on('data', (c) => { raw += c; });
-    req.on('end', () => {
-      const p = new globalThis.URL(req.url, 'http://x').pathname;
-      calls.push(`${req.method} ${p}`);
-      const send = (code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
-      const keyed = /^Bearer xbr_harness_/.test(req.headers.authorization || '');
-      if (p === '/healthz') { res.end('ok'); return; }
-      if (p === '/v1/workspaces/challenge') return send(200, { bits: 0 });
-      if (p === '/v1/workspaces' && req.method === 'POST') return send(200, { workspaceId: 'w_harness', key: `xbr_harness_${crypto.randomBytes(12).toString('hex')}` });
-      if (p === '/v1/workspace') return keyed ? send(200, { workspaceId: 'w_harness', features: ['background'] }) : send(401, { error: 'unknown workspace key', code: 'bad_key' });
-      if (p === '/v1/push' && req.method === 'POST') {
-        if (!keyed) return send(401, { error: 'unknown workspace key', code: 'bad_key' });
-        let b = {};
-        try { b = JSON.parse(raw || '{}'); } catch { return send(400, { error: 'bad json', code: 'bad_request' }); }
-        pushes.push({ handle: b.handle, type: b.type || 'alert', at: Date.now() });
-        if (/^okok/.test(b.handle || '') && !state.refuseAll) return send(200, { ok: true, apnsId: crypto.randomUUID() });
-      if (state.refuseAll) return send(400, { error: 'APNs refused the notification', code: 'apns_refused', reason: 'BadDeviceToken', apnsStatus: 400 });
-        if (/^apap/.test(b.handle || '')) return send(400, { error: 'APNs refused the notification', code: 'apns_refused', reason: 'BadDeviceToken', apnsStatus: 400 });
-        return send(404, { error: 'unknown handle', code: 'handle_unknown' });
-      }
-      send(404, { error: 'no such route', code: 'bad_request' });
-    });
-  });
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(RELAY_PORT, '127.0.0.1', () => resolve({ calls, pushes, state, close: () => new Promise((r) => server.close(r)) }));
-  });
-}
 
 // ---- a phone, as the app makes one (devices.js's stand-in) ----
 async function post(p, body, bearer) {
@@ -122,6 +99,40 @@ async function until(fn, label, timeout = 15000) {
   }
 }
 const soft = (p) => p.then((v) => v, (e) => { log('pushDiag:', e.message); return null; });
+
+// ---- the settings window (D396) ----
+const W = 'bx-shell bx-settings';
+const KEY_GONE = "the relay no longer knows this workspace's key; PUT {rotate:true} registers the workspace again (every app then renews its handle on its own)"; // xbind's 409 to PUT {}
+const P = `${W} bx-inbox-prefs`;
+// keep(name): a shot already in OUT copied to PUSHDIAG_SHOTS
+const keep = (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.copyFileSync(path.join(OUT, `${name}.png`), path.join(SHOTS, `${name}.png`)); } };
+// prefsOpen(page): the shell's settings window on Notifications, its row's GET /push/status answered and drawn, and
+// every badge of the navigation answered
+async function prefsOpen(page) {
+  await sh(page, (t) => t.openSettings('notifications'));
+  await until(() => sh(page, (t) => !!t.settingsWindow()?.element('notifications')?.testApi), 'the Notifications section');
+  await sh(page, (t) => t.settingsWindow().element('notifications').testApi().whenPush());
+  await sh(page, (t) => t.settingsWindow().whenBadges());
+  await settle(page);
+}
+const prefs = (page) => sh(page, (t) => { const a = t.settingsWindow().element('notifications').testApi(); return { push: a.push, busy: a.pushBusy, test: a.test(), message: a.message }; });
+// shellRead(page) → whether the shell, opened, had its banners' GET /alerts answered (then drawn: a banner
+// absent is absent, not yet to come)
+async function shellRead(page) {
+  const read = page.waitForResponse((r) => new globalThis.URL(r.url()).pathname === '/api/xbin/alerts', { timeout: 20000 }).catch(() => null);
+  await openShell(page);
+  const resp = await read;
+  if (resp) await resp.finished();
+  await settle(page);
+  return !!resp;
+}
+const navOf = (page) => sh(page, (t) => t.settingsWindow().whenBadges().then(() => t.settingsWindow().sections().find((x) => x.id === 'notifications')));
+// the row as drawn: its state, xbind's words, the warning, its controls
+const pushRow = (page) => page.locator(`${P} [data-setting="push"]`).evaluate((r) => ({
+  state: r.dataset.push, words: r.querySelector('[data-push-words]').textContent.replace(/\s+/g, ' ').trim(),
+  warn: !!r.querySelector('[data-push-words].warn bx-icon[name="warning"]'), controls: [...r.querySelectorAll('.bxs-ctl button, .bxs-ctl a')].map((b) => b.textContent.trim()),
+  link: r.querySelector('[data-push-link]')?.getAttribute('href'),
+})).catch(() => null);
 const rowOf = async (request, id) => ((await json(request, '/notifications?view=all&limit=500'))?.items || []).find((r) => r.id === id) || null;
 
 // the review set: 1440 and 390, this run's theme
@@ -190,12 +201,64 @@ async function flow(browser, A, relay, S, check) {
   const cfgOff = await json(R, '/push/config');
   if (!check((cfgOff?.relay || cfgOff?.defaultRelay || '').includes(OUR_RELAY), `Turn on would reach the fake relay, never a real one (${cfgOff?.relay || cfgOff?.defaultRelay})`)) return;
 
+  // ---- 0. no mark while the admin has no phone waiting (D396) ----
+  const sp0 = await A.ctx.newPage();
+  await openShell(sp0);
+  if (!((await json(R, '/push/status'))?.devices || []).length) {
+    await prefsOpen(sp0);
+    const nav = await navOf(sp0);
+    check(nav && nav.needs === false, `push off, an admin, no phone registered: Notifications carries no mark (${JSON.stringify(nav)})`);
+    check((await pushRow(sp0))?.controls?.includes('Turn on'), 'the row offers Turn on all the same');
+    await sh(sp0, (t) => t.closeSettings());
+  } else log('pushDiag: the admin has registrations from before: the no-phone mark is not checked');
+
   // ---- the admin's phones: an enrolled iPhone the relay delivers to, a browser registration Apple refuses ----
   for (const d of (await json(R, '/devices'))?.devices || []) await R.delete(`${URL}/api/xbin/devices/${d.id}`);
   const phone = S.phone = await enrolledPhone(R, 'Harness iPhone');
   const regA = await post('/api/xbin/devices/push', pushBody(phone.deviceId, 'okok', ['tile', 'agent', 'inbox']), phone.token);
   const regB = await R.post(`${URL}/api/xbin/devices/push`, { data: pushBody(IPAD, 'apap', []) });
   check(regA.status === 200 && regB.ok(), `two phones registered (${regA.status} ${regB.status()})`);
+
+  // ---- 0. the admins' banner: push off while phones are registered (D396) ----
+  const offAlert = ((await json(R, '/alerts'))?.alerts || []).find((a) => a.kind === 'push-off');
+  check(offAlert && offAlert.level === 'warn' && !offAlert.dismiss && offAlert.message.includes('/xbin/devices') && !/\d/.test(offAlert.message),
+    `GET /alerts: one push-off warning for the admin, no number in its words, no workspace dismiss (${JSON.stringify(offAlert)})`);
+  await openShell(sp0);
+  const banner = sp0.locator('bx-shell .alerts .alert[data-kind="push-off"]');
+  await soft(banner.waitFor({ timeout: 15000 }));
+  check(await banner.count() === 1 && flat(await banner.locator('.msg').textContent().catch(() => '')) === flat(offAlert?.message)
+    && flat(await banner.locator('button.achoice.primary[data-push-on]').textContent().catch(() => '')) === 'Turn on' && await banner.locator('a').count() === 0
+    && await banner.locator('.dismiss').count() === 1, 'the admin\'s shell: the banner in xbind\'s words, Turn on beside them (no link), Dismiss');
+  await shotEl(sp0, 'bx-shell .alerts', `pushdiag-banner-${THEME}`);
+  keep(`pushdiag-banner-${THEME}`);
+  const toast = (level, message) => until(async () => ((await sh(sp0, (t) => t.toasts)) || []).find((x) => x.level === level && (!message || x.message === message)), `a toast (${level})`);
+  // a refusal (served: the relay forgot the key): xbind's words in a toast, the banner stays
+  await sp0.route('**/api/xbin/push/config', (r) => (r.request().method() === 'PUT'
+    ? r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: KEY_GONE }) }) : r.continue()));
+  await banner.locator('[data-push-on]').click();
+  const refused = await soft(toast('error', KEY_GONE));
+  check(!!refused && await shellRead(sp0) && await banner.count() === 1, `the banner's Turn on refused: xbind's words in a toast, the banner stays (${refused?.message})`);
+  await sp0.unroute('**/api/xbin/push/config');
+  // Turn on: one click, the person's own session (no frame token), a toast, the banner gone
+  const sentOn = [];
+  const onReq = (r) => { if (r.url().endsWith('/api/xbin/push/config') && r.method() === 'PUT') sentOn.push({ body: r.postData() || '', frame: !!r.headers()['x-xbin-frame-token'] }); };
+  sp0.on('request', onReq);
+  await banner.locator('[data-push-on]').click();
+  const okToast = await soft(toast('ok', 'Phone notifications are on for this workspace.'));
+  await soft(banner.waitFor({ state: 'detached', timeout: 15000 }));
+  sp0.off('request', onReq);
+  check(!!okToast && JSON.stringify(sentOn) === JSON.stringify([{ body: '{}', frame: false }]) && (await json(R, '/push/status'))?.enabled === true,
+    `the banner's Turn on: one PUT {} with the person's own session, push on, the toast says so (${JSON.stringify(sentOn)})`);
+  check(await banner.count() === 0 && !((await json(R, '/alerts'))?.alerts || []).some((a) => a.kind === 'push-off'), '…and the banner gone with its cause');
+  await R.delete(`${URL}/api/xbin/push/config`); // off again: the settings window turns it on next
+
+  // ---- 0. Settings › Notifications: off, the warning, Turn on; the navigation's mark; on from there; a test ----
+  await settingsFlow(sp0, R, relay, phone, check);
+  // on: the banner goes
+  check(!((await json(R, '/alerts'))?.alerts || []).some((a) => a.kind === 'push-off'), 'push on: GET /alerts has no push-off');
+  check(await shellRead(sp0) && await sp0.locator('bx-shell .alerts .alert[data-kind="push-off"]').count() === 0, '…and the admin\'s shell, its alerts read, no banner');
+  await R.delete(`${URL}/api/xbin/push/config`); // off again: the devices page turns it on below
+  await sp0.close();
 
   // ---- 1. push off: the sentence, the relay, Turn on ----
   const page = A.page;
@@ -350,6 +413,86 @@ async function flow(browser, A, relay, S, check) {
   check(r2.status() === 409 && ['off', 'no-device', 'stale'].includes(refusal.code) && await txt(dev1.page, `${SEC} [data-test-words]`) === flat(said),
     `dev1's test is refused in xbind's words (${r2.status()} ${JSON.stringify(refusal)}; shown ${await txt(dev1.page, `${SEC} [data-test-words]`)})`);
   await shots(dev1.page, 'person');
+  // Settings › Notifications and Devices for dev1: xbind's words, no Turn on, no mark (push is off, dev1 has no phone)
+  const dp = await dev1.ctx.newPage();
+  const dread = await shellRead(dp);
+  // the admins' banner: push is off and the admin's phones are registered — never dev1's
+  check(((await json(R, '/alerts'))?.alerts || []).some((a) => a.kind === 'push-off') && !((await json(dev1.ctx.request, '/alerts'))?.alerts || []).some((a) => a.kind === 'push-off'),
+    'push off with phones registered: the admin\'s GET /alerts has push-off, dev1\'s never');
+  check(dread && await dp.locator('bx-shell .alerts .alert[data-kind="push-off"]').count() === 0, '…and dev1\'s shell, its alerts read, shows no banner');
+  await prefsOpen(dp);
+  const drow = await pushRow(dp);
+  check(drow?.state === 'off' && drow.words === flat(ds?.words) && drow.warn && JSON.stringify(drow.controls) === JSON.stringify(['Phones and log']) && drow.link === '/xbin/devices#push',
+    `dev1's Notifications row: xbind's words as a warning, no Turn on, Phones and log (${JSON.stringify(drow)})`);
+  const dnav = await navOf(dp);
+  check(dnav && dnav.needs === false, `no mark on Notifications for one who can't turn push on (${JSON.stringify(dnav)})`);
+  await shotEl(dp, `${W} .win`, `pushdiag-settings-off-person-${THEME}`);
+  keep(`pushdiag-settings-off-person-${THEME}`);
+  await sh(dp, (t) => t.openSettings('devices'));
+  const dnote = await soft(until(async () => (await dp.locator(`${W} bx-devices [data-push-off]`).count()) === 1, 'the Devices note'));
+  check(!!dnote && await txt(dp, `${W} bx-devices [data-push-off] > span`) === flat(ds?.words) && await dp.locator(`${W} bx-devices [data-push-on]`).count() === 0,
+    `dev1's Devices: the note in xbind's words with no phone registered, no Turn on (${await txt(dp, `${W} bx-devices [data-push-off] > span`)})`);
+  await sh(dp, (t) => t.closeSettings());
+  await dp.close();
+}
+
+// 0. (D396) the admin's Settings › Notifications with push off and two phones registered: the row and the mark,
+// Turn on there, the mark gone, a test with each phone's answer under the row
+async function settingsFlow(sp, R, relay, phone, check) {
+  await sp.setViewportSize({ width: 1440, height: 1000 });
+  await settle(sp);
+  // the top bar's settings chip: whether it carries the mark (reported, not required)
+  const gear = await sp.locator('bx-shell .top button.chip.settings').evaluate((b) => ({ text: b.textContent.trim(), marked: b.matches('.bx-needs-you') || !!b.querySelector('.bx-needs-you') }));
+  log(`pushDiag: the top bar's settings chip with Notifications waiting: ${JSON.stringify(gear)}`);
+  await shotEl(sp, 'bx-shell .top', `pushdiag-gear-${THEME}`);
+  keep(`pushdiag-gear-${THEME}`);
+  await prefsOpen(sp);
+  const st = await json(R, '/push/status');
+  const row = await pushRow(sp);
+  check(row?.state === 'off' && row.words === flat(st?.words) && row.warn && JSON.stringify(row.controls) === JSON.stringify(['Turn on', 'Phones and log']) && row.link === '/xbin/devices#push',
+    `Settings › Notifications, first: xbind's words as a warning, Turn on, Phones and log (${JSON.stringify(row)})`);
+  check(await sp.locator(`${P} .bxs-rows > :first-child`).getAttribute('data-setting') === 'push', 'the row comes first, above Sources');
+  const nav = await navOf(sp);
+  check(nav && nav.needs === true, `push off, an admin, a phone waiting: the navigation marks Notifications (${JSON.stringify(nav)})`);
+  check(await sp.locator(`${W} nav button.item.bx-needs-you[data-id="notifications"]`).count() === 1, 'the mark is drawn on its item');
+  await shotEl(sp, `${W} .win`, `pushdiag-settings-off-admin-${THEME}`);
+  keep(`pushdiag-settings-off-admin-${THEME}`);
+  // the mark as it reads from another section (on the section shown it sits under the selection)
+  await sh(sp, (t) => t.settingsWindow().show('appearance'));
+  await settle(sp);
+  check(await sp.locator(`${W} nav button.item.bx-needs-you[data-id="notifications"]:not([aria-current])`).count() === 1, '…and on it from another section');
+  await shotEl(sp, `${W} .win`, `pushdiag-settings-nav-badge-${THEME}`);
+  keep(`pushdiag-settings-nav-badge-${THEME}`);
+  await sh(sp, (t) => t.settingsWindow().show('notifications'));
+  await until(() => sh(sp, (t) => !!t.settingsWindow().element('notifications')?.isConnected), 'Notifications shown again');
+  await sh(sp, (t) => t.settingsWindow().element('notifications').testApi().whenPush());
+  await settle(sp);
+  // Turn on: one click, PUT {}; the row on, the mark gone
+  const sent = [];
+  sp.on('request', (r) => { if (r.url().endsWith('/api/xbin/push/config') && r.method() !== 'GET') sent.push(`${r.method()} ${r.postData() || ''}`); });
+  await sp.locator(`${P} [data-push-on]`).click();
+  const on = await soft(until(async () => { const v = await prefs(sp); return v.push?.enabled === true && !v.busy ? v : null; }, 'on from the row', 20000));
+  check(!!on && JSON.stringify(sent) === JSON.stringify(['PUT {}']), `Turn on in the row: one PUT {}, no confirmation, push on (${JSON.stringify(sent)} ${on?.message || ''})`);
+  const stOn = await json(R, '/push/status');
+  const rowOn = await pushRow(sp);
+  check(stOn?.enabled === true && rowOn?.state === 'on' && rowOn.words === flat(stOn.words) && !rowOn.warn && JSON.stringify(rowOn.controls) === JSON.stringify(['Send a test notification', 'Phones and log']),
+    `…the row on, in xbind's words, with a test (${JSON.stringify(rowOn)})`);
+  const navOn = await navOf(sp);
+  check(navOn && navOn.needs === false && await sp.locator(`${W} nav button.item.bx-needs-you[data-id="notifications"]`).count() === 0, `…and the mark gone (${JSON.stringify(navOn)})`);
+  // Send a test notification: each phone's answer under the row, verbatim
+  const [resp] = await Promise.all([sp.waitForResponse((r) => r.url().endsWith('/api/xbin/push/test'), { timeout: 30000 }), sp.locator(`${P} [data-push-test]`).click()]);
+  const ans = await resp.json().catch(() => ({}));
+  await soft(until(async () => { const v = await prefs(sp); return v.test && !v.busy; }, 'the test answered', 20000));
+  const shown = await sp.locator(`${P} [data-test-results] li`).evaluateAll((lis) => lis.map((li) => [li.dataset.testDevice, li.querySelector('.nm')?.textContent.trim(), li.querySelector('[data-words]')?.textContent.trim()]));
+  check(resp.status() === 202 && JSON.stringify(shown.map(([d, , w]) => [d, w])) === JSON.stringify((ans.results || []).map((r) => [r.deviceId, r.words])),
+    `the test in the row: each phone's answer, verbatim (${resp.status()} ${JSON.stringify(shown)})`);
+  check(shown.find(([d]) => d === phone.deviceId)?.[1] === 'Harness iPhone' && /BadDeviceToken/.test(shown.find(([d]) => d === IPAD)?.[2] || ''),
+    'the iPhone by its name, accepted; the iPad refused with Apple\'s reason');
+  check(await txt(sp, `${P} [data-test-words]`) === flat(ans.words), `the test's sentence (${ans.words})`);
+  check(relay.pushes.length > 0, 'the fake relay was handed it');
+  await shotEl(sp, `${W} .win`, `pushdiag-settings-on-tested-${THEME}`);
+  keep(`pushdiag-settings-on-tested-${THEME}`);
+  await sh(sp, (t) => t.closeSettings());
 }
 
 module.exports = { pushDiag };

@@ -3,7 +3,8 @@
  *
  *   settingsCssText  what a section draws with: the rows of one aligned
  *                    grid (name and its one-line explanation left, the
- *                    control right), a sub-heading, a note and a status
+ *                    control right; `bxs-about warn`, an explanation that is
+ *                    a warning, its glyph first), a sub-heading, a note and a status
  *                    line, the segmented control, the switch (a real
  *                    checkbox), tables with aligned columns, chips, and
  *                    the controls themselves (buttons, fields) on the
@@ -88,6 +89,8 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: ${F.a
 .bxs-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .bxs-name { font-weight: 600; color: ${F.text}; overflow-wrap: anywhere; }
 .bxs-about { ${F.meta} color: ${F.muted}; overflow-wrap: anywhere; }
+.bxs-about.warn { display: flex; align-items: flex-start; gap: 6px; color: ${F.warn}; }
+.bxs-about.warn bx-icon { flex: none; }
 .bxs-ctl { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; justify-self: start; }
 .bxs-ctl.col { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
 .bxs-block { grid-column: 1 / -1; min-width: 0; padding: 8px 0; border-top: 1px solid ${F.border}; }

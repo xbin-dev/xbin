@@ -20,9 +20,21 @@
 // before a code is minted — the harness's logins are always fresh, so the
 // server's answer is stubbed for those checks (the gate itself is
 // TestEnrollCodeStepUp). Sign out everywhere asks the admin about devices.
+// Push off (D396): the window's Devices and the panel say so in xbind's
+// words (GET /push/status) with Turn on for the admin, and Turn on in the
+// panel turns push on (PUT {}) against the fake relay (../fakerelay.js) —
+// the note goes; push is off again at the end. DEVICES_SHOTS=<dir> also
+// writes devices-window-push-off-<theme> and devices-panel-push-off-<theme>.
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { execFileSync } = require('child_process');
-const { URL, OUT, login, closeCtx, settle, waitSel, openShell, gotoTab, shot, shotEl, checker, log, sh } = require('../lib');
+const { URL, OUT, THEME, login, closeCtx, settle, waitSel, openShell, gotoTab, shot, shotEl, checker, log, sh } = require('../lib');
+const { fakeRelay, ourRelay } = require('../fakerelay');
+
+const SHOTS = process.env.DEVICES_SHOTS || '';
+const keep = (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.copyFileSync(path.join(OUT, `${name}.png`), path.join(SHOTS, `${name}.png`)); } };
+const flat = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
 
 // A stand-in for the app: a P-256 key, enrollment, challenge login.
 function appKey() {
@@ -140,7 +152,17 @@ async function addDeviceFlow(page, ctx, check) {
 
 async function devices(browser) {
   const { check, done } = checker('devices');
+  const relay = await fakeRelay();
+  try {
+    await devicesFlow(browser, check);
+  } finally { await relay.close(); }
+  done();
+}
+
+async function devicesFlow(browser, check) {
   const { ctx, page } = await login(browser, 'admin', 'admin');
+  const mine = await ourRelay(ctx.request, URL); // push off, and Turn on reaches the fake relay
+  check(mine.ok, `Turn on would reach the fake relay, never a real one (${mine.cfg?.relay || mine.cfg?.defaultRelay})`);
   page.on('dialog', (d) => d.accept()); // the admin console's revoke confirm
   // Start clean: a rerun on a kept workspace may find devices from before.
   const before = (await (await ctx.request.get(`${URL}/api/xbin/devices`)).json()).devices ?? [];
@@ -274,6 +296,19 @@ async function devices(browser) {
   check(cells.some((c) => /agent, tile/.test(c[4]) && /none sent yet/.test(c[4]) && /Live Activities: xbind may start one/.test(c[4])) && cells.some((c) => /^none/.test(c[4])),
     `…the phone's notifications in their column, the iPad's none (${JSON.stringify(cells.map((c) => c[4]))})`);
   check(!cells.flat().some((c) => c.includes('·')), 'no "·" anywhere in the table');
+  // push off (D396): the note in xbind's words, a warning, Turn on for the admin
+  const st = await (await ctx.request.get(`${URL}/api/xbin/push/status`)).json().catch(() => null);
+  await page.waitForFunction(() => !!document.querySelector('bx-shell')?.shadowRoot?.querySelector('bx-settings')?.shadowRoot?.querySelector('bx-devices')?.shadowRoot?.querySelector('[data-push-off]'),
+    null, { timeout: 10000 }).catch(() => {});
+  check(st?.enabled === false && st?.admin === true && flat(await page.locator(`${WIN} bx-devices [data-push-off] > span`).textContent().catch(() => '')) === flat(st?.words)
+    && await page.locator(`${WIN} bx-devices [data-push-off] bx-icon[name="warning"]`).count() === 1 && await page.locator(`${WIN} bx-devices [data-push-off] [data-push-on]`).count() === 1,
+  `the window's Devices: push off in xbind's words, a warning, Turn on (${st?.words})`);
+  check(await page.locator(`${WIN} bx-devices`).evaluate((el) => { const r = el.shadowRoot, n = r.querySelector('[data-push-off]'), t = r.querySelector('table.devs');
+    return !!n && !!t && r.querySelector('.bar')?.nextElementSibling === n && !!(n.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING); }),
+  '…first: right under Add a device, above the table');
+  await settle(page);
+  await shotEl(page, `${WIN} .win`, `devices-window-push-off-${THEME}`);
+  keep(`devices-window-push-off-${THEME}`);
   const tops = await page.locator(`${WIN} bx-devices tr[data-device]`).evaluateAll((rs) => rs.map((r) => [...r.cells].map((c) => Math.round(c.getBoundingClientRect().top))));
   check(tops.length === 2 && tops.every((t) => t.every((y) => y === t[0])), `every cell of a row starts at the row's top: the columns line up (${JSON.stringify(tops)})`);
   await settle(page);
@@ -295,9 +330,24 @@ async function devices(browser) {
   check(/no push notifications/.test(pushB), `the iPad's row shows none (${pushB.trim()})`);
   check(await page.locator('bx-devices li[data-push-other="harness-browser"] [data-push]').count() === 1,
     'the browser\'s registration is listed apart');
-  check(await page.locator('bx-devices [data-push-off]').count() === 1, 'the panel says push is off on this workspace (no relay)');
+  // push off (D396): the note in xbind's words, a warning, Turn on — then on in one click, and the note goes
+  check(await page.locator('bx-devices [data-push-off]').count() === 1 && flat(await page.locator('bx-devices [data-push-off] > span').textContent()) === flat(st?.words)
+    && await page.locator('bx-devices [data-push-off] [data-push-on]').count() === 1, `the panel says push is off in xbind's words, with Turn on (${st?.words})`);
+  check(await page.locator('bx-devices').evaluate((el) => el.shadowRoot.querySelector('.lede')?.nextElementSibling === el.shadowRoot.querySelector('[data-push-off]')),
+    '…first: right under the lede, above the devices');
   await settle(page);
   await shotEl(page, 'bx-devices .box', 'devices-list');
+  await shotEl(page, 'bx-devices .box', `devices-panel-push-off-${THEME}`);
+  keep(`devices-panel-push-off-${THEME}`);
+  const puts = [];
+  const onReq = (r) => { if (r.url().endsWith('/api/xbin/push/config') && r.method() !== 'GET') puts.push(`${r.method()} ${r.postData() || ''}`); };
+  page.on('request', onReq);
+  await page.locator('bx-devices [data-push-on]').click();
+  await page.locator('bx-devices [data-push-off]').waitFor({ state: 'detached', timeout: 20000 }).catch(() => {});
+  page.off('request', onReq);
+  const stOn = await (await ctx.request.get(`${URL}/api/xbin/push/status`)).json().catch(() => null);
+  check(stOn?.enabled === true && JSON.stringify(puts) === JSON.stringify(['PUT {}']) && await page.locator('bx-devices [data-push-off]').count() === 0 && await page.locator('bx-devices .err').count() === 0,
+    `Turn on in the panel: one PUT {}, push on, the note gone (${JSON.stringify(puts)} ${stOn?.words})`);
   // remove the phone's registration from its row — the device stays
   await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] [data-push] button`, { hasText: 'remove' }).click();
   await page.waitForFunction((id) => /no push notifications/.test(document.querySelector('bx-devices')?.shadowRoot
@@ -384,8 +434,8 @@ async function devices(browser) {
   check(top.over <= 0 && top.right <= 390, `the top bar with the settings chip fits the phone width (${JSON.stringify(top)})`);
   await shot(phone.page, 'devices-phone', { fullPage: false });
   await phone.ctx.request.patch(`${URL}/api/xbin/users/admin`, { data: { maxDevices: null } });
+  await phone.ctx.request.delete(`${URL}/api/xbin/push/config`); // push off again, as the pass found it
   await closeCtx(phone.ctx, phone.page);
-  done();
 }
 
 module.exports = { devices };

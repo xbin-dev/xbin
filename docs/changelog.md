@@ -22,9 +22,33 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   result, **Send a test notification** with each phone's answer, and their
   log ([auth.md](/docs/auth.md) §Device login). An inbox row the
   workspace couldn't get to a phone says "not sent to a phone" or "not
-  delivered", xbind's words as its title; Settings › Notifications says
-  in one line when push is off or none of your phones is registered
-  ([elements.md](/docs/elements.md) §The notification inbox). New `bx
+  delivered", xbind's words as its title. Wherever push off is said to
+  someone who may turn it on, the switch is beside it (D396): Settings ›
+  Notifications opens on **Phone notifications** — xbind's sentence in
+  every state, a warning while push is off with **Turn on** for an admin
+  (one click, no confirmation), **Send a test notification** with each
+  phone's answer while it is on, and **Phones and log**
+  (`/xbin/devices#push`) — and the settings window marks Notifications
+  while push is off for an admin whose phone is registered
+  ([elements.md](/docs/elements.md) §The notification inbox); Settings ›
+  Devices says push off in xbind's words with Turn on, with or without a
+  registration; the admin console's workspace → xbin app gains **Phone
+  notifications**, the setting's home: *Send notifications to phones* on
+  and off, the relay, who turned it on or off and when (`GET
+  /push/config` `by` now names the person for a tile's page they have
+  open: "user:<id> via tiles/admin", where it said "tiles/admin"), the
+  key's check, the registrations, the counts and the last errors
+  ([auth.md](/docs/auth.md) §Device login). The settings window's section
+  elements get `settings.rebadge(id)`, and a joined section shows the
+  host's count chip beside xbind's needs-you mark. Admins also get an
+  alert of kind `push-off` from `GET /alerts` while push is off and a
+  phone is registered (protocol/devices.md §Push notifications; no
+  dismiss route, it goes with its cause), which the shell shows as a
+  banner with **Turn on** (one click) and the admin console as a row with
+  "turn on…" (workspace → xbin app). The Devices line (first in the
+  section), the admin console's card, the banner's Turn on and the
+  console's link arrive with `bx builtin update`; the alert's words,
+  which name the page, with the upgrade. New `bx
   push status | on | off | test | log`
   ([bx.md](/docs/bx.md)). Nothing changes for a tile: a sender is never
   told whether a person has a phone or got the alert (after v0.3.102).

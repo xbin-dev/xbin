@@ -1611,7 +1611,13 @@ account — the bootstrap owner token has none.
   registers again then (to stop them for good, turn the app's
   notifications off in the device's Settings, or remove the device);
   registrations made before a device was enrolled are listed on their own.
-  Admins see and remove any user's devices in the admin console's Users
+  While phone notifications are off for the workspace the panel says so
+  first — under *Add a device*, or the dialog's opening line — in
+  xbind's words (`GET /push/status`), with or without a registration, and a
+  workspace admin gets **Turn on** beside them (one click, no confirmation:
+  `PUT /push/config {}`; D396); on an xbind without that route it keeps
+  its older sentence while a registration waits. Admins see and remove any
+  user's devices in the admin console's Users
   tab. Removing a device ends
   every session it opened at once — and the frame and asset tokens those
   sessions minted — and drops its push registration. The app signing out
@@ -1643,7 +1649,24 @@ account — the bootstrap owner token has none.
   xbin, their workspace agent) and what happened, an alert taken back
   from the phone since on the same row. An admin sees registrations and
   errors, never another person's notifications. `bx push` says the same
-  in a terminal ([bx.md](/docs/bx.md)).
+  in a terminal ([bx.md](/docs/bx.md)). Wherever the off state is said to
+  someone who may turn push on, the switch is beside it (D396): Settings ›
+  Notifications' first row ([elements.md](/docs/elements.md) §The
+  notification inbox) and Settings › Devices (both **Turn on**, one click),
+  and the setting's home, the admin console's workspace → **xbin app** →
+  **Phone notifications**: *Send notifications to phones*, on (`PUT
+  /push/config {}`) and off (`DELETE`; the relay key and every registration
+  stay, so on again needs nothing in the apps) with no confirmation —
+  checked and greyed, said so, where the environment sets the relay —, and
+  under it the relay's host, who turned it on or off and when (the person,
+  "via tiles/admin" when it was the console's switch), the relay key's last
+  check, the registrations and how many wait
+  for a new handle, the counts since xbind started and the last errors
+  (when, who, which phone, xbind's words). While push is off and a phone
+  is registered, admins also get a banner in their shell saying so, with
+  **Turn on** beside it (one click), and a row in the admin console with
+  "turn on…" to its xbin app tab
+  ([protocol/devices.md](/docs/protocol/devices.md) §Push notifications).
 - **Rules kept.** Enrollment codes, challenges and sign-ins count against
   the login throttle; a disabled account can't sign in (and its app
   sessions die). "Sign out everywhere" ends app sessions too and voids

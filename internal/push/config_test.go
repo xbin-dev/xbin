@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/xbin-dev/xbin/internal/agent"
+	"github.com/xbin-dev/xbin/internal/auth"
 )
 
 // eventually waits for cond (the sender is asynchronous).
@@ -316,5 +317,51 @@ func TestKeyCheck(t *testing.T) {
 	a.s.checkKey()
 	if _, out, _ := a.call(owner, "GET", "/push/config", nil); !strings.Contains(out["keyError"].(string), "rotate:true") {
 		t.Fatalf("admin key hint: %v", out)
+	}
+}
+
+// covers D396 — who turned push on or off (`by`): a tile's page a person
+// has open (a login frame: their browser or app session, or the owner
+// token's) is recorded as that person via the tile, as D127m reads it; any
+// other credential of a tile — a frame its terminal or agent session
+// minted, its backend, a view-as frame — as the tile; a person's own
+// session and the owner token as before. PUT and DELETE record it alike.
+func TestRecordedBy(t *testing.T) {
+	const console = "tiles/admin"
+	for name, c := range map[string]struct {
+		p    auth.Principal
+		want string
+	}{
+		"a login frame of a user":                       {auth.Principal{Component: console, Via: "frame", UserID: "ana", Gen: "s.h1"}, "user:ana via tiles/admin"},
+		"a login frame of the owner token":              {auth.Principal{Component: console, Via: "frame", Gen: "o.h1"}, "owner via tiles/admin"},
+		"a frame a terminal session on the tile minted": {auth.Principal{Component: console, Via: "frame", UserID: "ana", Gen: "u.e1.3"}, console},
+		"a frame an owner-driven terminal minted":       {auth.Principal{Component: console, Via: "frame", Gen: "t.h1"}, console},
+		"a view-as frame":                               {auth.Principal{Component: console, Via: "frame", UserID: "ana", Gen: "s.h2", Impersonator: "root"}, console},
+		"the tile's backend":                            {auth.Principal{Component: console, Via: "instance"}, console},
+		"a person's own session":                        {auth.Principal{UserID: "ana", Via: "session", Gen: "s.h1"}, "user:ana"},
+		"the owner token":                               {auth.Principal{Owner: true, Via: "bearer", Gen: "o.h1"}, "owner"},
+	} {
+		if got := recordedBy(c.p); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+	// through the routes: the console's page turns push on, then off
+	r := newRig(t, func(o *Options) {
+		o.RelayURL, o.RelayKey = "", ""
+		o.IsAdmin = func(p auth.Principal) bool { return p.IsAdmin() || p.Component == console } // the console holds xbin:admin
+	})
+	page := auth.Principal{Component: console, Via: "frame", UserID: "ana", Gen: "s.h1"}
+	if code, out, _ := r.call(page, "PUT", "/push/config", map[string]any{"relay": r.relay.srv.URL}); code != 200 || out["by"] != "user:ana via tiles/admin" {
+		t.Fatalf("turned on from the console's page: %d by %v", code, out["by"])
+	}
+	if code, _, _ := r.call(page, "DELETE", "/push/config", nil); code != 204 {
+		t.Fatalf("turned off: %d", code)
+	}
+	if _, out, _ := r.call(owner, "GET", "/push/config", nil); out["by"] != "user:ana via tiles/admin" || out["enabled"] != false {
+		t.Fatalf("turned off from the console's page: by %v enabled %v", out["by"], out["enabled"])
+	}
+	shell := auth.Principal{Component: console, Via: "frame", UserID: "ana", Gen: "u.e1.3"} // the console tile's terminal minted it
+	if code, out, _ := r.call(shell, "PUT", "/push/config", nil); code != 200 || out["by"] != console {
+		t.Fatalf("turned on by a frame the tile's terminal minted: %d by %v", code, out["by"])
 	}
 }

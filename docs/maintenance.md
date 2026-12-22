@@ -1928,10 +1928,11 @@ a phone would draw over the next pass. `INBOX_SHOTS=<dir>` writes the
 review set (faked lists by route: empty, one row, a hundred, sticky
 popups, history, settings; 1440 and 2560 × 1440 at 1.5×, 390; both
 themes).
-`pushDiag` (D393) drives phone notifications where people look —
+`pushDiag` (D393, D396) drives phone notifications where people look —
 `/xbin/devices#push`, the inbox row's trail, Settings › Notifications'
-line — against the real routes (D391) and a **fake push relay** of its
-own on `$PORT+8`, which `run.sh` gives every harness xbind as
+row — against the real routes (D391) and a **fake push relay**
+(`hack/ui-harness/fakerelay.js`, which `devices` and `appPush` start too)
+on `$PORT+8`, which `run.sh` gives every harness xbind as
 `XBIN_PUSH_RELAY` (so no harness xbind ever registers with the project's
 relay; a kept instance from before that gets the fake stored first): it
 registers the workspace, knows its key, lists background pushes, accepts a
@@ -1944,14 +1945,41 @@ read on the web and taken back — said in the page's log, nothing in the
 inbox —; one the fake refuses for both phones wears the inbox row's "not
 delivered"; Turn off is asked once, the next notification is not sent and
 its row says nothing (Settings › Notifications' line does); dev1, who
-isn't an admin, gets no button and xbind's refusal of a test. It reads the section through the devices
+isn't an admin, gets no button and xbind's refusal of a test. First, in the
+settings window (D396): no mark on Notifications while the admin has no
+phone; with two, the admins' `push-off` alert (`GET /alerts`) and the
+shell's banner with Turn on (a refusal, served, in a toast; then on in
+one click with the person's own session, no frame token, a toast, the
+banner gone; never in dev1's shell or alerts, each read waited on), the
+needs-you mark, the row first — xbind's words as a
+warning, Turn on, Phones and log —, Turn on there (one `PUT {}`, the mark
+gone), a test with each phone's answer under the row; last, dev1's row
+(the words, no Turn on, no mark) and Devices note. It waits on the
+window's `testApi().whenBadges()` (this opening's sections known, every
+badge asked for answered) and the row's `testApi()` (`push`, `pushBusy`,
+`test()`, `whenPush()`). It reads the section through the devices
 page's `testApi().push()` (`state`, `busy`, `confirming`, `phones()`,
 `log()`, `test()`) and the inbox's `drawn()` (`trail`). Run it in both
 themes; it puts push off and removes its registrations and device.
 `PUSHDIAG_SHOTS=<dir>` also writes its review set (off, admin, the log,
-a person, the inbox row; 1440 and 390). The same section, row and line on
-faked answers in every state are `hack/push-diag-page.test.mjs`'s (a
-browser, no xbind: `make js-test`).
+a person, the inbox row; 1440 and 390; the settings window's off, nav
+mark, tested and person shots and the top bar's chip). The same section,
+row and preferences' row on faked answers in every state are
+`hack/push-diag-page.test.mjs`'s (a browser, no xbind: `make js-test`).
+`appPush` (D396) drives the admin console's workspace → xbin app → Phone
+notifications against the real routes and the fake relay, in both themes:
+off (the relay Turn on uses, the registrations), on in one click (`PUT
+{}`, no confirmation; who and when, the key's check), a test from the
+admin's session for the counts and the last errors (one phone the fake
+refuses as Apple does), off in one click (`DELETE`; the registrations
+stay) — the console's `push-off` alert row with "turn on…" there while off,
+gone at once when on; by route interception a refusal (the box put back, xbind's words),
+the environment's relay and an xbind without the route; a phone's width.
+`APPPUSH_SHOTS=<dir>` writes its shots. `devices` checks the window's
+Devices and the panel saying push off in xbind's words with Turn on,
+first (under Add a device; under the panel's lede), and
+turns push on from the panel against the fake relay (`DEVICES_SHOTS=<dir>`
+writes those two shots); both leave push off.
 `harnessAdmin` (D340) drives Workspace → Coding agents through every
 state on the backend's own example answers of `GET /agent/harnesses`
 (`hack/ui-harness/fixtures/harnesses/*.json`, written by

@@ -322,7 +322,9 @@ export function agoCoarse(unixSec) {
 // quota reached, or cost quotas that miss unpriced calls (kind llm), links
 // the LLM tab ("quotas…", "prices…"), and "no LLM is set up"
 // (kind llm-setup) is drawn as the setup card — what it offers, Set up…
-// (the LLM tab) and dismiss, which ends it for the workspace.
+// (the LLM tab) and dismiss, which ends it for the workspace. Phone
+// notifications off while phones are registered (kind push-off, D396) links
+// workspace → xbin app, where the switch is ("turn on…").
 export function alertBar(alerts, done) {
   if (!alerts?.length) return nothing;
   const dismiss = (a) => api(a.dismiss, { method: 'POST' }).then(() => done(), (e) => done(e));
@@ -337,6 +339,7 @@ export function alertBar(alerts, done) {
       <bx-icon name=${a.level === 'crit' ? 'error' : 'warning'}></bx-icon><span>${a.message}</span>
       ${a.action?.tile ? html`<a class="link al-x" data-raise href=${`#limits/${a.action.tile}`} @click=${(ev) => go(ev, `limits/${a.action.tile}`)}>raise…</a>` : nothing}
       ${a.kind === 'llm-quota' || a.kind === 'llm' ? html`<a class="link al-x" data-llm-quotas href="#llm" @click=${(ev) => go(ev, 'llm')}>${a.kind === 'llm' ? 'prices…' : 'quotas…'}</a>` : nothing}
+      ${a.kind === 'push-off' ? html`<a class="link al-x" data-push-on href="#nativeapp" @click=${(ev) => go(ev, 'nativeapp')}>turn on…</a>` : nothing}
       ${a.dismiss ? html`<button class="act quiet ${a.action?.tile ? '' : 'al-x'}" @click=${() => dismiss(a)}>dismiss</button>` : nothing}</div>`))}
   </div>`;
 }

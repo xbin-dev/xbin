@@ -1600,6 +1600,45 @@ pages reach back past the in-memory ring ([protocol/agents.md](/docs/protocol/ag
   prompt and when a page is read; a prune reads the one directory it
   prunes, as before. Nothing at a boot, a save or an upgrade.
 
+## Phone notifications where people look (D393, D396)
+
+- **With the upgrade alone** — xbind's own files, so every workspace gets
+  them with no scaffold change: `/xbin/devices#push` (rule 2), the inbox
+  row's trail, Settings › Notifications' first row (xbind's sentence in
+  every state; Turn on for an admin; Send a test notification; Phones and
+  log) and the settings window's needs-you mark on Notifications — modules
+  under `/vendor/` (rule 3). A shell from before the settings window (D341)
+  keeps its small menu, which shows none of xbind's sections:
+  `/xbin/settings` has them.
+- **With `bx builtin update`** — the workspace's scaffold copies: Settings ›
+  Devices' line (push off in xbind's words, Turn on for an admin, also with
+  no registration; `shell/bx-devices.js`) and the admin console's **Phone
+  notifications** card (`tiles/admin/tabs/apppush.js`, a new sibling that
+  `tabs/nativeapp.js` imports relatively; every file keeps its name and
+  exports). Until then the old copies say what they said: the Devices
+  panel's sentence while a registration waits, nothing in the console.
+- **A current scaffold on an older xbind** (a downgrade): neither file
+  imports anything new from `/vendor/`, so the shell and the console load
+  on any xbind. The Devices line reads `GET /push/status`; where that
+  answers 404 (an xbind before D391) or 403 it falls back to the sentence
+  it had, under the condition it had. The card reads `GET /push/config`
+  (there since the push plane): with no `errors` in it (before D391) it
+  lists none, and with no route (404) it draws nothing.
+- **The admins' push-off alert** (`GET /alerts`, kind `push-off`, warn)
+  arrives with the upgrade: an admin's shell and admin console of any age
+  show its words, which name `/xbin/devices` because an older shell or
+  console shows an alert's text and nothing else. What stands beside it
+  arrives with `bx builtin update`: the shell's **Turn on** button
+  (`shell/shell-alerts.js`: `PUT /push/config {}` with the person's own
+  session) and the console's "turn on…" link to workspace → xbin app
+  (`tiles/admin/shared.js`). It has no `dismiss` route: a person's own
+  dismissal hides it, keyed by its words, which carry no number or name.
+- **Additive wire.** One new alert kind, `push-off` (rule 2: a reader that
+  doesn't know a kind shows its words). No route, field, prefs key or
+  browser key is new. xbind's section elements in the settings window get
+  one more method on the object the window hands them,
+  `settings.rebadge(id)`; a host's section is handed nothing new.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

@@ -12,7 +12,8 @@ import (
 // AdminShellAlerts reach the shell an admin drives — a trusted chrome frame
 // minted under that admin's own login — and nobody else: not another
 // person's shell, not an ordinary tile's frame whoever drives it, not a
-// terminal, not a view-as session. AdminShell is not IsAdmin.
+// terminal, not a view-as session, not an admin's own workspace agent (the
+// push-off alert, D396, rides on it). AdminShell is not IsAdmin.
 func TestAdminShellAlerts(t *testing.T) {
 	fx := limitsFixture(t)
 	ps := fx.principals()
@@ -33,11 +34,13 @@ func TestAdminShellAlerts(t *testing.T) {
 	ps["adminFrame"] = auth.Principal{Component: "apps/email", Via: "frame", UserID: "root2", Gen: "s.1"} // an ordinary tile an admin has open
 	ps["adminTerm"] = auth.Principal{Component: "shell", Via: "terminal", UserID: "root2", Gen: "u.root2"}
 	ps["ownerShell"] = auth.Principal{Component: "shell", Via: "frame", Gen: "o.1"} // the root token's login
-	for who, want := range map[string][2]bool{                                      // {AdminAlerts, AdminShellAlerts}
+	// root2's own workspace agent
+	ps["adminAgent"] = auth.Principal{UserID: "root2", User: ps["root2"].User, Access: ps["root2"].Access, Agent: "xbin/agent", Via: "delegate"}
+	for who, want := range map[string][2]bool{ // {AdminAlerts, AdminShellAlerts}
 		"root": {true, false}, "root2": {true, false}, "consoleA": {true, false},
 		"shellA": {false, true}, "ownerShell": {false, true},
 		"shellC": {false, false}, "carol": {false, false}, "frame": {false, false}, "adminFrame": {false, false},
-		"adminTerm": {false, false}, "instance": {false, false}, "viewAs": {false, false},
+		"adminTerm": {false, false}, "instance": {false, false}, "viewAs": {false, false}, "adminAgent": {false, false},
 	} {
 		got := kinds(ps[who])
 		if got["for-admins"] != want[0] || got["for-shells"] != want[1] {

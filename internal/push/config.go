@@ -85,6 +85,28 @@ func (s *Service) APIConfig(w http.ResponseWriter, r *http.Request) {
 
 const envConfigured = "the relay is configured by the environment (XBIN_PUSH_RELAY, XBIN_PUSH_RELAY_KEY)"
 
+// recordedBy is who turned push on or off, as the config records it (`by`)
+// and its log line says (D396). A tile's page a person has open — a frame
+// whose token was minted under their own login (auth.Principal.LoginFrame:
+// a browser or app session, or the owner token; never a view-as) — stands
+// in for that person here, as it does for the admin tile's manager acts on
+// deployments (D127m): the admin console's switch is that person's act,
+// made through the console, "user:<id> via tiles/admin" ("owner via …"
+// for the owner token's login). Any other credential of a tile — its
+// backend, a frame its terminal or agent session minted — is recorded as
+// the tile, and a person's own session or the owner token as From() says.
+func recordedBy(p auth.Principal) string {
+	if p.LoginFrame() {
+		switch {
+		case p.UserID != "":
+			return "user:" + p.UserID + " via " + p.Component
+		case strings.HasPrefix(p.Gen, "o."):
+			return "owner via " + p.Component
+		}
+	}
+	return p.From()
+}
+
 // APISetConfig is PUT /push/config {relay?, key?, rotate?} (admins): turn
 // push on. A key is checked with the relay (GET /v1/workspace). Without
 // one, the stored key is reused when the relay is the same; a new relay
@@ -122,7 +144,7 @@ func (s *Service) APISetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := strings.TrimSpace(body.Key)
-	c := &RelayConfig{URL: relay, Key: key, Set: s.o.Now().Unix(), By: auth.PrincipalOf(r).From()}
+	c := &RelayConfig{URL: relay, Key: key, Set: s.o.Now().Unix(), By: recordedBy(auth.PrincipalOf(r))}
 	switch {
 	case key != "" && body.Rotate:
 		fail(w, http.StatusBadRequest, "key and rotate: one or the other")
@@ -185,7 +207,7 @@ func (s *Service) APIDeleteConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c := s.st.relay(); c != nil && !c.Off {
-		c.Off, c.Set, c.By = true, s.o.Now().Unix(), auth.PrincipalOf(r).From()
+		c.Off, c.Set, c.By = true, s.o.Now().Unix(), recordedBy(auth.PrincipalOf(r))
 		if err := s.st.setRelay(c); err != nil {
 			fail(w, http.StatusInternalServerError, err.Error())
 			return

@@ -420,6 +420,14 @@ GET    /push/config                      admin. {enabled, source?: env|admin,
                                          user, deviceId?, code, words}]} — the
                                          key is never shown; the
                                          relay stays listed while push is off.
+                                         set/by: when push was last turned on
+                                         or off, and who — "user:<id>", "owner",
+                                         a tile's path for a tile's own
+                                         credential, and for a tile's page a
+                                         person has open (a frame minted under
+                                         their own login, as the admin
+                                         console's switch) "user:<id> via
+                                         <tile>" or "owner via <tile>" (D396).
                                          stats count since xbind started
                                          (since); errors are the registrations'
                                          last 20 failures since then (a code of
@@ -547,6 +555,23 @@ workspace at the relay, and the relay binds each handle to the first
 workspace that pushes to it: a new relay workspace (rotate, a changed
 `XBIN_PUSH_RELAY_KEY`, another relay) orphans every handle that delivered
 under the old one. State lives in `data/push/push.json` (mode 0600).
+
+**Push off, said to the admins** (D396). While push is off for the
+workspace — never turned on, or turned off; never while the environment
+sets the relay — and at least one phone is registered, `GET /alerts`
+(protocol/runtime.md §Alerts) carries one alert of kind `push-off`, level
+`warn`, for workspace admins and the shell an admin drives, nobody else
+(not a tile's credential outside those, not a person's workspace agent):
+"Phone notifications are off for this workspace, so the phones registered
+here get none. Turn them on at /xbin/devices, under Phone notifications."
+It names no number and no person, so a person's own dismissal holds; it
+has no `dismiss` route, and goes when push is turned on or the last
+registration goes. It tells an admin only that some registration exists,
+which `GET /push/config` (`devices`) already does. The shell shows it as a
+banner with **Turn on** (one click: `PUT /push/config {}` with the
+person's own session, a toast with the outcome — a refusal's `error` — and
+the banner goes with its cause), the admin console as an alert row with
+"turn on…" (its workspace → xbin app).
 
 **The trail** (D391). Every notification xbind made a row for or tried to
 push has a trail — what became of its push — in three places: on the

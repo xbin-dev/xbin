@@ -35,6 +35,15 @@
  * statically, so it loads on one). The person's limit (GET /devices {limit,
  * count}) shows as "N of M devices"; at it, the add button gives way to the
  * rows' remove — or, with tunnels on, to "replace a device…".
+ *
+ * Push off (D396): while phone notifications are off for the workspace (GET
+ * /push/status, read beside GET /devices/push), a note says so first —
+ * under the add bar inline, under the lede in the dialog — in xbind's words
+ * with a warning, with no registration and no device yet too, and,
+ * for one who may turn push on, Turn on (PUT /push/config {}, no
+ * confirmation), after which both are read again. On an xbind without that
+ * route (404) or a session it refuses (403) the note is the sentence it had,
+ * while a registration waits.
  */
 import { LitElement, html, css, nothing } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
@@ -113,6 +122,8 @@ export class BxDevices extends LitElement {
     inline: { type: Boolean, reflect: true }, // the settings window's section: in the page's flow, the list a table
     _devices: { state: true }, // null = loading
     _push: { state: true },    // GET /devices/push {enabled, devices:[{deviceId, kinds, lastSent, needsNewHandle, pushToStart, activities}]}; null = unavailable
+    _pushSt: { state: true },  // GET /push/status {enabled, words, admin} (D391); undefined = not read yet, null = unavailable (404, 403)
+    _pushOn: { state: true },  // Turn on is on its way
     _enroll: { state: true },  // {code, url, base, origin, addr, expires, qr, known:Set, added} — url/qr carry addr; pair: <bx-pair> draws it (a tunnel code)
     _pairEnd: { state: true }, // the <bx-pair> flow ended (enrolled, rejected, abandoned, expired): add is offered again
     _lim: { state: true },     // GET /devices {limit, count} (D204) — null from an xbind without device limits
@@ -179,6 +190,11 @@ export class BxDevices extends LitElement {
     .push > bx-icon:first-child { margin-inline-end: -6px; }
     .push .warn { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-warn, #F2994A); }
     .push button { min-height: 22px; padding: 0 8px; font-weight: 400; }
+    /* push off (D396): first, under the add bar (inline) or the lede (the dialog) — xbind's words as a warning, Turn on beside them */
+    .note.push-off { margin: 0 0 12px; }
+    .note.off { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; color: var(--bx-warn, #F2994A); }
+    .note.off > bx-icon { flex: none; }
+    .note.off > span { flex: 0 1 auto; min-width: 0; }
     h4 { margin: 12px 0 4px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
     .note { margin-top: 8px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); }
     .addr { display: block; margin-top: 8px; font-weight: 600; }
@@ -269,9 +285,43 @@ export class BxDevices extends LitElement {
     try { this._tunnelOn = !!(await call('/login/methods'))?.tunnel?.enabled; } catch { this._tunnelOn = false; }
   }
   // Push registrations: optional — an xbind without the push plane (or a
-  // sign-in that can't hold one) just shows none.
+  // sign-in that can't hold one) just shows none. Beside them, whether push
+  // is on (D396): an xbind without GET /push/status, or a session it
+  // refuses, leaves the note as it was.
   async _loadPush() {
+    const st = this._loadPushStatus();
     try { this._push = await call('/devices/push'); } catch { this._push = null; }
+    await st;
+  }
+  async _loadPushStatus() {
+    try { this._pushSt = await call('/push/status'); } catch { this._pushSt = null; }
+  }
+  // Turn on (D396): one click, the relay and key xbind keeps (else its
+  // default relay); then both read again — the note goes once it is on
+  async _turnPushOn() {
+    this._pushOn = true;
+    try {
+      await call('/push/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      this._err = null;
+    } catch (e) { this._err = e.message; }
+    await this._loadPush();
+    this._pushOn = false;
+  }
+  // The note while push is off for the workspace: xbind's words, and Turn on
+  // for one who may — whatever is registered. `dash`: the modal's sentence
+  // where xbind has no status to read (as it was).
+  _pushOff(dash) {
+    const st = this._pushSt, p = this._push;
+    if (st === undefined) return nothing;
+    if (st === null || typeof st !== 'object') {
+      return p && p.enabled === false && (p.devices ?? []).length ? html`<div class="note push-off" data-push-off>${dash
+        ? 'Push notifications are off on this workspace — an admin turns them on; registrations wait until then.'
+        : 'Push notifications are off on this workspace: an admin turns them on, and registrations wait until then.'}</div>` : nothing;
+    }
+    if (st.enabled !== false) return nothing;
+    return html`<div class="note push-off off" data-push-off><bx-icon name="warning" label="Warning"></bx-icon><span>${st.words ?? ''}</span>${st.admin === true
+      ? html`<button class="primary" data-push-on ?disabled=${this._pushOn} title="Turn phone notifications on for this workspace"
+        @click=${() => this._turnPushOn()}>${this._pushOn ? 'Turning on…' : 'Turn on'}</button>` : nothing}</div>`;
   }
   async _removePush(id) {
     try {
@@ -492,8 +542,7 @@ export class BxDevices extends LitElement {
         <bx-icon class="ico" name="bell" size="20"></bx-icon>
         <span class="who"><div class="name" title=${r.deviceId}>${r.deviceId}</div>
           <div class="sub">registered ${ago(r.created)} by a sign-in without a device key — it ends with that sign-in</div>
-          ${this._pushLine(r)}</span></li>`)}</ul>` : nothing}
-      ${p.enabled === false && (p.devices ?? []).length ? html`<div class="note" data-push-off>Push notifications are off on this workspace — an admin turns them on; registrations wait until then.</div>` : nothing}`;
+          ${this._pushLine(r)}</span></li>`)}</ul>` : nothing}`;
   }
 
   // ---- inline (the settings window's Devices section, D341): a table, no frame ----
@@ -536,6 +585,7 @@ export class BxDevices extends LitElement {
         ${l ? html`<span class="count ${at ? 'at' : ''}" data-limit title=${at ? 'the most devices this workspace allows you: an admin can raise it' : ''}>${l.count} of ${l.limit} device${l.limit === 1 ? '' : 's'}${at
           ? (l.limit === 0 ? ': this account may not add app devices' : replace ? ': a new phone replaces one' : ': remove one to add another') : ''}</span>` : nothing}
       </div>
+      ${this._pushOff(false)}
       ${this._stepUpBox()}
       ${this._enrollBox()}
       ${list == null ? html`<div class="empty">Loading…</div>` : !list.length ? html`<div class="empty">No devices yet.</div>` : html`<div class="scroll-x"><table class="devs">
@@ -545,7 +595,6 @@ export class BxDevices extends LitElement {
         <thead><tr><th>Registration</th><th>Registered</th><th>Notifications</th></tr></thead>
         <tbody>${other.map((r) => html`<tr data-push-other=${r.deviceId}><td class="mono" title="a sign-in without a device key: it ends with that sign-in">${r.deviceId}</td>
           <td>${ago(r.created)}</td><td class="notif">${this._pushCell(r)}</td></tr>`)}</tbody></table></div>` : nothing}
-      ${p && p.enabled === false && (p.devices ?? []).length ? html`<div class="note" data-push-off>Push notifications are off on this workspace: an admin turns them on, and registrations wait until then.</div>` : nothing}
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error" label="Error"></bx-icon><span>${this._err}</span></div>` : nothing}
     </div>`;
   }
@@ -558,6 +607,7 @@ export class BxDevices extends LitElement {
       <div class="box ${this._enroll?.pair ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="my devices">
         <h3>my devices <button class="x" title="close" aria-label="close" @click=${() => this.close()}><bx-icon name="xmark"></bx-icon></button></h3>
         <p class="lede">Phones and tablets signed in to this workspace with the xbin app — each with its own key, unlocked by Face ID.</p>
+        ${this._pushOff(true)}
         ${list == null ? html`<div class="empty">loading…</div>`
           : list.length ? html`<ul class="devs">${list.map((d) => this._row(d))}</ul>`
           : html`<div class="empty">No devices yet.</div>`}

@@ -11,7 +11,8 @@
 // phone's answer, and a refusal's words; the log with a taken-back alert as
 // a second element; an xbind without GET /push/status (nothing drawn); the
 // inbox row's facts (none, failed, cleared — never quiet, pushed or none);
-// the preferences' one line while push is off; 390 px with no sideways
+// the preferences' phone notifications row in every state (D396: xbind's
+// words, Turn on for an admin, a test, Phones and log); 390 px with no sideways
 // scroll; both themes. web/ is served at /vendor/ as xbind serves it.
 //
 //   node --test hack/push-diag-page.test.mjs
@@ -82,8 +83,9 @@ function routes(S) {
     S.calls.push(`${req.method()} ${path}${u.search}${req.postData() ? ` ${req.postData()}` : ''}`);
     if (S.hold?.[path]) await S.hold[path];
     const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
-    if (path === '/push/status') return S.status ? json(200, FX[S.status]) : route.fulfill({ status: 404, body: '404 page not found' });
+    if (path === '/push/status') return S.status === 'forbidden' ? json(403, { error: 'phone notifications are a signed-in person\'s own' }) : S.status ? json(200, FX[S.status]) : route.fulfill({ status: 404, body: '404 page not found' });
     if (path === '/push/config' && req.method() === 'GET') return S.config ? json(200, FX[S.config]) : json(403, { error: 'admin only' });
+    if (path === '/push/config' && req.method() === 'PUT' && S.putFail) return json(...S.putFail);
     if (path === '/push/config' && req.method() === 'PUT') { S.status = S.after || 'status-admin'; S.config = 'config-admin'; return json(200, FX['config-admin']); }
     if (path === '/push/config' && req.method() === 'DELETE') { S.status = 'status-off'; S.config = 'config-off'; return route.fulfill({ status: 204 }); }
     if (path === '/push/test') return json(S.testCode || 202, FX[S.test || 'test-202']);
@@ -114,6 +116,7 @@ async function open(url, S, { width = 1440, scheme = 'dark', height = 1000 } = {
 }
 
 const SEC = 'bx-devices-page bx-push-diag';
+const KEY_GONE = 'the relay no longer knows this workspace\'s key; PUT {rotate:true} registers the workspace again (every app then renews its handle on its own)'; // xbind's 409 to PUT {}
 const push = (page, fn, arg) => page.evaluate(([src, a]) => (0, eval)(src)(document.querySelector('bx-devices-page').testApi().push(), a), [fn.toString(), arg]);
 const settled = (page) => page.waitForFunction(() => { const t = document.querySelector('bx-devices-page')?.testApi?.().push?.(); return t && t.state !== 'loading' && !t.busy; });
 const text = async (page, sel) => ((await page.locator(sel).first().textContent()) || '').replace(/\s+/g, ' ').trim();
@@ -342,20 +345,94 @@ test('the event\'s op push: a row shown without a fact gets it from the sweep, w
   } finally { await ctx.close(); }
 });
 
-test('the inbox preferences: one line while push is off or no phone is registered, linking to /xbin/devices#push; nothing while on, stale or on an older xbind', { skip }, async () => {
-  for (const [status, want] of [['status-off', FX['status-off'].words], ['status-person-off', FX['status-person-off'].words], ['status-person-none', FX['status-person-none'].words], ['status-admin', null], ['', null]]) {
+test('the inbox preferences: the phone notifications row in every state — xbind\'s words, Turn on for an admin, a test with each phone\'s answer, Phones and log (D396)', { skip }, async () => {
+  const P = 'bx-inbox-prefs';
+  const row = (page) => page.evaluate(() => {
+    const r = document.querySelector('bx-inbox-prefs').shadowRoot.querySelector('[data-setting="push"]');
+    return r && { state: r.dataset.push, words: r.querySelector('[data-push-words]')?.textContent.replace(/\s+/g, ' ').trim(), off: !!r.querySelector('[data-push-off]'),
+      warn: !!r.querySelector('[data-push-words].warn bx-icon[name="warning"]'), buttons: [...r.querySelectorAll('.bxs-ctl button, .bxs-ctl a')].map((b) => b.textContent.trim()),
+      link: r.querySelector('[data-push-link]')?.getAttribute('href') };
+  });
+  const ready = (page) => page.waitForFunction(() => document.querySelector('bx-inbox-prefs')?.testApi().prefs)
+    .then(() => page.evaluate(() => document.querySelector('bx-inbox-prefs').testApi().whenPush()));
+  // every state: the words verbatim, the warning only while off, the buttons for who may, the way to the page always
+  for (const [status, want] of [
+    ['status-off', { state: 'off', off: true, warn: true, buttons: ['Turn on', 'Phones and log'] }],
+    ['status-person-off', { state: 'off', off: true, warn: true, buttons: ['Phones and log'] }],
+    ['status-person-none', { state: 'on', off: false, warn: false, buttons: ['Phones and log'] }],
+    ['status-admin', { state: 'on', off: false, warn: false, buttons: ['Send a test notification', 'Phones and log'] }],
+    ['status-env', { state: 'on', off: false, warn: false, buttons: ['Send a test notification', 'Phones and log'] }],
+  ]) {
     const S = { status };
     const { ctx, page, problems } = await open('/prefs.html', S);
     try {
-      await page.waitForFunction(() => document.querySelector('bx-inbox-prefs')?.testApi().prefs);
-      await page.evaluate(() => document.querySelector('bx-inbox-prefs').testApi().whenPush()); // its read of GET /push/status answered and drawn
-      assert.equal(await page.evaluate(() => document.querySelector('bx-inbox-prefs').testApi().pushOff), want, status || 'no route');
-      assert.equal(await page.locator('bx-inbox-prefs [data-setting="push"]').count(), want ? 1 : 0);
-      if (want) {
-        assert.equal(await text(page, 'bx-inbox-prefs [data-push-off]'), want);
-        assert.equal(await page.locator('bx-inbox-prefs [data-push-link]').getAttribute('href'), '/xbin/devices#push');
-        await shot(page, `prefs-${status}-dark-1440`);
-      }
+      await ready(page);
+      assert.deepEqual(await row(page), { ...want, words: FX[status].words, link: '/xbin/devices#push' }, status);
+      assert.equal(await page.evaluate(() => document.querySelector('bx-inbox-prefs').testApi().pushWords), FX[status].words);
+      assert.ok(await page.evaluate(() => document.querySelector('bx-inbox-prefs').shadowRoot.querySelector('.bxs-rows').firstElementChild.dataset.setting === 'push'), `${status}: the row comes first`);
+      await shot(page, `prefs-${status}-dark-1440`);
+      assert.deepEqual(problems, []);
+    } finally { await ctx.close(); }
+  }
+  // no route, or not the person's own session: no row
+  for (const S of [{ status: '' }, { status: 'forbidden' }]) {
+    const { ctx, page, problems } = await open('/prefs.html', S);
+    try {
+      await ready(page);
+      assert.equal(await row(page), null, S.status || 'no route');
+      assert.equal(await page.evaluate(() => document.querySelector('bx-inbox-prefs').testApi().push), null);
+      assert.deepEqual(problems, []);
+    } finally { await ctx.close(); }
+  }
+  // Turn on: one click, PUT {}, "Turning on…" while it waits, then the on state read again
+  {
+    let release;
+    const S = { status: 'status-off', hold: { '/push/config': new Promise((r) => { release = r; }) } };
+    const { ctx, page, problems } = await open('/prefs.html', S);
+    try {
+      await ready(page);
+      await page.locator(`${P} [data-push-on]`).click();
+      await page.waitForFunction(() => document.querySelector('bx-inbox-prefs').testApi().pushBusy === 'on');
+      assert.equal(await text(page, `${P} [data-push-on]`), 'Turning on…');
+      assert.ok(await page.locator(`${P} [data-push-on]`).isDisabled());
+      release();
+      await page.waitForFunction(() => document.querySelector('bx-inbox-prefs').testApi().push?.enabled === true);
+      assert.deepEqual(S.calls.filter((c) => c.startsWith('PUT') || c.startsWith('DELETE') || c.startsWith('POST')), ['PUT /push/config {}'], 'one PUT {}, no confirmation');
+      assert.deepEqual(await row(page), { state: 'on', words: FX['status-admin'].words, off: false, warn: false, buttons: ['Send a test notification', 'Phones and log'], link: '/xbin/devices#push' });
+      assert.equal(S.calls.filter((c) => c === 'GET /push/status').length, 2, 'the status read again');
+      assert.deepEqual(problems, []);
+    } finally { await ctx.close(); }
+  }
+  // a refusal: its error in the section's message line, the row as it was
+  {
+    const S = { status: 'status-off', putFail: [409, { error: KEY_GONE }] };
+    const { ctx, page, problems } = await open('/prefs.html', S);
+    try {
+      await ready(page);
+      await page.locator(`${P} [data-push-on]`).click();
+      await page.waitForFunction(() => document.querySelector('bx-inbox-prefs').testApi().message);
+      assert.equal(await text(page, `${P} .bxs-msg.bad[data-msg]`), KEY_GONE);
+      assert.equal((await row(page)).state, 'off');
+      assert.deepEqual(problems, []);
+    } finally { await ctx.close(); }
+  }
+  // Send a test notification: each phone's answer under the row, by its sign-in device's name, verbatim; a 409's words
+  for (const [name, S0, want] of [
+    ['202', {}, { words: FX['test-202'].words, results: [['dv_7Qm2', 'ok', "Ada's iPhone", 'Sent to this phone.'], ['dv_k9Lx', 'bad', "Ada's iPad", 'Not delivered: Apple refused it (BadDeviceToken).']] }],
+    ['409', { testCode: 409, test: 'test-409' }, { words: FX['test-409'].error, results: [] }],
+  ]) {
+    const S = { status: 'status-admin', ...S0 };
+    const { ctx, page, problems } = await open('/prefs.html', S);
+    try {
+      await ready(page);
+      await page.locator(`${P} [data-push-test]`).click();
+      await page.waitForFunction(() => { const t = document.querySelector('bx-inbox-prefs').testApi(); return t.test() && !t.pushBusy; });
+      assert.equal(await text(page, `${P} [data-test-words]`), want.words, `${name}: the test's words`);
+      const got = await page.evaluate(() => [...document.querySelector('bx-inbox-prefs').shadowRoot.querySelectorAll('[data-test-results] li')]
+        .map((li) => [li.dataset.testDevice, li.className, li.querySelector('.nm').textContent.trim(), li.querySelector('[data-words]').textContent.trim()]));
+      assert.deepEqual(got, want.results, `${name}: each phone's answer`);
+      assert.equal(await page.locator(`${P} [data-test-words].bad`).count(), name === '409' ? 1 : 0);
+      if (name === '202') await shot(page, 'prefs-tested-dark-1440');
       assert.deepEqual(problems, []);
     } finally { await ctx.close(); }
   }

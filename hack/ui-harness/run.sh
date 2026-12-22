@@ -304,9 +304,10 @@ start() {
   # it sets and locks nothing — until the llm pass writes a host's settings
   # into it (xbind reads it again when it changes) and empties it again
   [[ -f "$LLM_HOST_FILE" ]] || printf '{}\n' > "$LLM_HOST_FILE"
-  # XBIN_PUSH_RELAY: the relay an admin's Turn on uses is the pushDiag
-  # pass's fake on $PORT+8 (nothing listens there otherwise), so no harness
-  # xbind ever registers with the project's relay
+  # XBIN_PUSH_RELAY: the relay an admin's Turn on uses is the fake on
+  # $PORT+8 that the pushDiag, devices and appPush passes start
+  # (fakerelay.js; nothing listens there otherwise), so no harness xbind
+  # ever registers with the project's relay
   local goflags=()
   [[ -n "${HARNESS_GOCACHE:-}" ]] && goflags=(GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath -buildvcs=false")
   (cd "$REPO" && { env ${fake_env[@]+"${fake_env[@]}"} ${goflags[@]+"${goflags[@]}"} XBIN_BIN="$REPO/bin" XBIN_SDK_PATH="$REPO/sdk" \
