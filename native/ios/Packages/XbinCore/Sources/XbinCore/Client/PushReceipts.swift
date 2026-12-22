@@ -97,13 +97,14 @@ public enum PushUnopened: String, Sendable, CaseIterable {
     /// Opened, but it names another workspace than the key's.
     case workspace
 
-    public var words: String {
+    /// Its words, the device named as the app's idiom says (`d`).
+    public func words(_ d: DeviceNoun) -> String {
         switch self {
         case .none: return "it carried nothing sealed"
         case .envelope: return "its sealed part is damaged"
-        case .locked: return "the iPhone wasn't unlocked since it started"
-        case .noKeys: return "this iPhone holds no workspace key"
-        case .noKey: return "no key on this iPhone opens it"
+        case .locked: return "the \(d.name) wasn't unlocked since it started"
+        case .noKeys: return "this \(d.name) holds no workspace key"
+        case .noKey: return "no key on this \(d.name) opens it"
         case .payload: return "what it carried can't be read"
         case .workspace: return "it named another workspace"
         }
@@ -167,14 +168,14 @@ public struct PushReceivedRow: Sendable, Equatable, Identifiable {
         self.reason = reason
     }
 
-    /// What came of it, said.
-    public var words: String { Self.words(outcome, reason: reason) }
+    /// What came of it, said (the device named as `d`).
+    public func words(_ d: DeviceNoun) -> String { Self.words(outcome, reason: reason, d) }
 
-    public static func words(_ o: PushReceipt.Outcome, reason: String) -> String {
+    public static func words(_ o: PushReceipt.Outcome, reason: String, _ d: DeviceNoun) -> String {
         switch o {
         case .shown: return "Shown"
         case .unopened:
-            let why = PushUnopened(rawValue: reason)?.words ?? reason
+            let why = PushUnopened(rawValue: reason)?.words(d) ?? reason
             return why.isEmpty ? "Shown as New activity" : "Shown as New activity: \(why)"
         case .here: return "Not shown: you were looking at it"
         case .removed: return "Removed: read elsewhere"

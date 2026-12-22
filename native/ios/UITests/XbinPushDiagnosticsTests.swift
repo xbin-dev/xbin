@@ -38,6 +38,9 @@ final class XbinPushDiagnosticsTests: XCTestCase {
 
     static let appearances = ["light", "dark"]
 
+    /// What the diagnostics call the device the test runs on (D394: the idiom).
+    @MainActor func noun(_ e: E2E) -> String { e.isPad ? "iPad" : "iPhone" }
+
     @MainActor
     func test01NotAllowedOnThisIPhone() async throws {
         let e = try E2E(self)
@@ -51,11 +54,13 @@ final class XbinPushDiagnosticsTests: XCTestCase {
             // to take it away: the seam asks nothing)
             e.dismissSavePassword()
             e.pdOpenNotifications()
-            XCTAssertEqual(e.pdStatus().label, "Not allowed on this iPhone.")
+            XCTAssertEqual(e.pdStatus().label, "Not allowed on this \(noun(e)).")
+            // the line's row can be the last a sheet shows (an iPad's form sheet): its fix, the row under it, is made
+            // only once it scrolls in
             let fix = e.app.buttons.matching(identifier: "push-status-fix").firstMatch
+            e.pdScrollTo(fix)
             e.expect(fix, 10, "Open Settings beside the line")
             XCTAssertEqual(fix.label, "Open Settings")
-            e.pdScrollTo(fix) // (the line's row can sit at the window's foot, its fix under it)
             e.pdInWindow(fix, "Open Settings")
             e.shot("pd-\(a)-01-not-allowed")
             e.pdOpenDiagnostics()
@@ -75,6 +80,7 @@ final class XbinPushDiagnosticsTests: XCTestCase {
         let e = try E2E(self)
         let s = e.server
         addTeardownBlock { _ = try? await s.send("PUT", "/api/xbin/push/config", json: [:]) }
+        try await s.pdOnlyThisInstall()
         for a in Self.appearances {
             _ = try await s.send("DELETE", "/api/xbin/push/config")
             // xbind's words (D391); an older xbind says none: the app's
@@ -106,14 +112,14 @@ final class XbinPushDiagnosticsTests: XCTestCase {
                 e.app.terminate()
                 continue
             }
-            // an admin turns it on from the line: then this iPhone registers at once
+            // an admin turns it on from the line: then this device registers at once (its row scrolled in first)
+            e.pdScrollTo(fix)
             e.expect(fix, 10, "Turn on beside the line")
             XCTAssertEqual(fix.label, "Turn on")
-            e.pdScrollTo(fix)
             e.pdInWindow(fix, "Turn on")
             e.shot("pd-\(a)-03-off")
             fix.tap()
-            XCTAssertTrue(e.until(60) { line.exists && line.label == "On for this iPhone" }, "on once turned on: \(line.label)")
+            XCTAssertTrue(e.until(60) { line.exists && line.label == "On for this \(self.noun(e))" }, "on once turned on: \(line.label)")
             XCTAssertFalse(e.app.staticTexts.matching(identifier: "push-status-fix-error").firstMatch.exists, "nothing refused")
             await e.eventually("push on for the workspace", timeout: 20) { try await s.pdPushStatus()?["enabled"] as? Bool == true }
             let test = e.app.buttons.matching(identifier: "push-test").firstMatch
@@ -143,11 +149,12 @@ final class XbinPushDiagnosticsTests: XCTestCase {
         let e = try E2E(self)
         let s = e.server
         _ = try? await s.send("PUT", "/api/xbin/push/config", json: [:]) // on (test02 puts it back too)
+        try await s.pdOnlyThisInstall()
         for a in Self.appearances {
             try await e.pdPushReady(relay, appearance: a)
             e.pdOpenNotifications()
             let line = e.pdStatus()
-            XCTAssertTrue(e.until(30) { line.label == "On for this iPhone" }, "on: \(line.label)")
+            XCTAssertTrue(e.until(30) { line.label == "On for this \(self.noun(e))" }, "on: \(line.label)")
             e.shot("pd-\(a)-04-on")
             let test = e.app.buttons.matching(identifier: "push-test").firstMatch
             e.pdScrollTo(test)
@@ -159,9 +166,9 @@ final class XbinPushDiagnosticsTests: XCTestCase {
                 XCTAssertEqual(devices.count, 1, "this install's registration alone")
                 let id = try XCTUnwrap(devices.first?["deviceId"] as? String)
                 let answer = e.app.descendants(matching: .any).matching(identifier: "push-test-answer:\(id)").firstMatch
-                e.expect(answer, 40, "this iPhone's answer")
+                e.expect(answer, 40, "this device's answer")
                 // xbind's words, verbatim: the development relay takes every push (no answer within 10 s: pending's)
-                XCTAssertTrue(answer.label.contains("This iPhone"), "this iPhone named: \(answer.label)")
+                XCTAssertTrue(answer.label.contains("This \(noun(e))"), "this device named: \(answer.label)")
                 XCTAssertTrue(answer.label.contains("Sent to this phone.") || answer.label.contains("No answer yet: it may still arrive."),
                               "xbind's words: \(answer.label)")
                 e.pdInWindow(answer, "the answer")
@@ -177,8 +184,8 @@ final class XbinPushDiagnosticsTests: XCTestCase {
             e.expect(e.notifyBanner("Test notification"), 90, "the test push's banner")
             e.pdOpenDiagnostics()
             e.shot("pd-\(a)-06-diagnostics")
-            // the screen's sections, top to bottom (a list makes its rows as they scroll in): this iPhone's facts
-            XCTAssertTrue(e.element("This iPhone").exists || e.containing("This iPhone").exists, "the section This iPhone")
+            // the screen's sections, top to bottom (a list makes its rows as they scroll in): this device's facts
+            XCTAssertTrue(e.element("This \(noun(e))").exists || e.containing("This \(noun(e))").exists, "the section This \(noun(e))")
             XCTAssertEqual(e.pdValue("pd-permission"), "Allowed")
             XCTAssertTrue(e.pdValue("pd-token").hasPrefix("Yes, abababab"), "the token's first 8 characters: \(e.pdValue("pd-token"))")
             XCTAssertFalse(e.pdValue("pd-token").contains(String(repeating: "ab", count: 5)), "never more of it")
@@ -212,6 +219,7 @@ final class XbinPushDiagnosticsTests: XCTestCase {
         let s = e.server
         _ = try? await s.send("PUT", "/api/xbin/push/config", json: [:])
         try await s.inboxPrepare()
+        try await s.pdOnlyThisInstall()
         for a in Self.appearances {
             try await e.pdPushReady(relay, appearance: a, probe: true)
             e.goHome()
@@ -335,6 +343,21 @@ extension E2E {
 }
 
 extension E2EServer {
+    /// The account's push registrations removed before the test registers
+    /// this install (`DELETE /api/xbin/devices/push/<id>`, the person's own):
+    /// a test that counts phones owns its precondition — "this install's
+    /// registration alone" and "Sent to 1 phone." stay exact assertions. An
+    /// earlier install on the same account (another run, the other device's
+    /// simulator) stays registered otherwise, and a push goes to 2 phones.
+    /// This install registers again at its next launch (the app's upkeep sees
+    /// the workspace no longer lists it). Says how many there were.
+    func pdOnlyThisInstall() async throws {
+        let o = (try JSONSerialization.jsonObject(with: await send("GET", "/api/xbin/devices/push")) as? [String: Any]) ?? [:]
+        let ids = ((o["devices"] as? [[String: Any]]) ?? []).compactMap { $0["deviceId"] as? String }
+        for id in ids { _ = try await send("DELETE", "/api/xbin/devices/push/\(id)") }
+        print("xbin-e2e: push registrations on the account before the test: \(ids.count), removed")
+    }
+
     /// `GET /api/xbin/push/status` (D391); nil from an xbind without it.
     func pdPushStatus() async throws -> [String: Any]? {
         var r = URLRequest(url: URL(string: address + "/api/xbin/push/status")!)

@@ -173,7 +173,18 @@ final class XbinWorkspaceAgentScreensTests: XCTestCase {
     func test02ApplyElsewhere() async throws {
         let s = try XCTUnwrap(E2EServer.fromEnvironment())
         let n = Self.stamp(), desk = "Desk \(n)"
-        addTeardownBlock { try? await s.seedScreens() }
+        // the layout as it was is put back when the test ends, with an informed write (D363 keeps the agent's
+        // screen through a blind one): the next class finds no Desk of this test's
+        let before = try (try await s.pref("layout")).map { try JSONSerialization.data(withJSONObject: $0) } // (Data: Sendable)
+        addTeardownBlock {
+            if let d = before, let b = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                try? await s.seedLayout(b)
+            } else {
+                try? await s.seedScreens()
+            }
+            let after = (try? await s.pref("layout") as? [String: Any])?["screens"] as? [[String: Any]] ?? []
+            XCTAssertFalse(after.contains { ($0["name"] as? String) == desk }, "\(desk) gone with the test")
+        }
         try await s.seedTiledScreen()
         let run = try await s.wsPrepare("E2E screens elsewhere \(n)")
         let ref = try await s.wsScreenPlan(run, title: "A desk on the phone", changes: [
@@ -265,7 +276,7 @@ extension E2EServer {
         let tiled: [String: Any] = ["id": Self.tiledScreenID, "name": Self.tiledScreenName, "mode": "tiled",
                                     "tiles": [Self.tile("apps/welcome", 0, 0), Self.tile("apps/counter", 576, 0)],
                                     "arrange": ["tiling": ["split": "row", "ratio": 0.5, "a": ["leaf": "apps/welcome"], "b": ["leaf": "apps/counter"]]]]
-        try await setPref("layout", ["screens": [web, tiled], "active": Self.webScreenID, "side": ["folders": []]])
+        try await seedLayout(["screens": [web, tiled], "active": Self.webScreenID, "side": ["folders": []]])
         try await setPref("mobile-screens", nil)
     }
 

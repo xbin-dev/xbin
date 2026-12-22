@@ -155,7 +155,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   (Open Settings), no token from Apple, not registered at the relay or with
   this workspace (each with the error, and Register again), off for this
   workspace (xbind's words, and Turn on for an admin: push on, then this
-  iPhone registered at once); else "On for this iPhone". The same line
+  iPhone registered at once); else "On for this iPhone" (an iPad's lines
+  say "this iPad"). The same line
   heads Needs you, opening Diagnostics, whenever it isn't On (never for a
   new install not yet asked and never registered). Send a test
   notification shows each phone's answer in xbind's words, and Diagnostics

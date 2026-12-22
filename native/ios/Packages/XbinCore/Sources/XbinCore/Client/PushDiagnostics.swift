@@ -263,11 +263,13 @@ public struct PushHealthFacts: Sendable, Equatable {
     public var lastWords: String
     /// The person may turn push on there (`GET /push/status`'s `admin`).
     public var admin: Bool
+    /// What the sentences call this device (the app's idiom).
+    public var device: DeviceNoun
 
     public init(relaySet: Bool = true, permission: PushPermission? = nil, token: String? = nil, apns: PushStep? = nil,
                 handle: Bool = false, relay: PushStep? = nil, registered: Bool? = nil, needsNewHandle: Bool = false,
                 xbind: PushStep? = nil, enabled: Bool? = nil, serverWords: String = "", serverWhy: String = "", lastResult: String = "",
-                lastWords: String = "", admin: Bool = false) {
+                lastWords: String = "", admin: Bool = false, device: DeviceNoun = .iPhone) {
         self.relaySet = relaySet
         self.permission = permission
         self.token = token
@@ -283,6 +285,7 @@ public struct PushHealthFacts: Sendable, Equatable {
         self.lastResult = lastResult
         self.lastWords = lastWords
         self.admin = admin
+        self.device = device
     }
 
     /// This phone was ever registered for the workspace: a relay handle, a
@@ -324,9 +327,9 @@ public struct PushStatusLine: Sendable, Equatable {
         guard f.relaySet else { return PushStatusLine(.noRelay, W.noRelay) }
         if let p = f.permission {
             switch p.status {
-            case .notDetermined: return PushStatusLine(.notAsked, W.notAsked, fix: .allow)
-            case .denied: return PushStatusLine(.notAllowed, W.notAllowed, fix: .openSettings)
-            default: if !p.shownSomewhere { return PushStatusLine(.shownNowhere, W.shownNowhere, fix: .openSettings) }
+            case .notDetermined: return PushStatusLine(.notAsked, W.notAsked(f.device), fix: .allow)
+            case .denied: return PushStatusLine(.notAllowed, W.notAllowed(f.device), fix: .openSettings)
+            default: if !p.shownSomewhere { return PushStatusLine(.shownNowhere, W.shownNowhere(f.device), fix: .openSettings) }
             }
         }
         if f.token == nil {
@@ -344,7 +347,7 @@ public struct PushStatusLine: Sendable, Equatable {
         }
         // what the workspace knows and the phone doesn't (`no-device`, `stale`, a later code): its words
         if !f.serverWhy.isEmpty, !f.serverWords.isEmpty { return PushStatusLine(.workspace, f.serverWords, fix: .registerAgain) }
-        return PushStatusLine(.on, W.on, detail: PushResult.failed(f.lastResult) ? (f.lastWords.isEmpty ? f.lastResult : f.lastWords) : "")
+        return PushStatusLine(.on, W.on(f.device), detail: PushResult.failed(f.lastResult) ? (f.lastWords.isEmpty ? f.lastResult : f.lastWords) : "")
     }
 
     /// The line the notification inbox shows at its top (nil: none) — the
@@ -444,9 +447,9 @@ public struct PushTestAnswer: Sendable, Equatable {
 /// never one string with a separator.
 public enum PushDiagnosticsWords {
     public static let noRelay = "No notification relay is set in this app."
-    public static let notAsked = "Not asked on this iPhone yet."
-    public static let notAllowed = "Not allowed on this iPhone."
-    public static let shownNowhere = "Allowed, but shown nowhere on this iPhone."
+    public static func notAsked(_ d: DeviceNoun) -> String { "Not asked on this \(d.name) yet." }
+    public static func notAllowed(_ d: DeviceNoun) -> String { "Not allowed on this \(d.name)." }
+    public static func shownNowhere(_ d: DeviceNoun) -> String { "Allowed, but shown nowhere on this \(d.name)." }
     public static func noToken(_ e: String?) -> String { e.map { "No token from Apple: \($0)" } ?? "No token from Apple yet." }
     public static func notAtRelay(_ e: String?) -> String { e.map { "Not registered at the relay: \($0)" } ?? "Not registered at the relay yet." }
     public static func notWithWorkspace(_ e: String?) -> String {
@@ -455,7 +458,9 @@ public enum PushDiagnosticsWords {
     public static let needsNewHandle = "it needs a new relay handle."
     /// An older xbind's `enabled: false` (it says no words of its own).
     public static let offFallback = "Phone notifications are off for this workspace."
-    public static let on = "On for this iPhone"
+    public static func on(_ d: DeviceNoun) -> String { "On for this \(d.name)" }
+    /// Diagnostics' section, a test answer's own row: "This iPhone".
+    public static func thisDevice(_ d: DeviceNoun) -> String { "This \(d.name)" }
 
     public static let allow = "Allow notifications"
     public static let openSettings = "Open Settings"
@@ -491,16 +496,16 @@ public enum PushDiagnosticsWords {
         }
     }
 
-    public static func part(_ p: PushPermission.Part) -> String {
+    public static func part(_ p: PushPermission.Part, _ d: DeviceNoun) -> String {
         switch p {
         case .enabled: return "On"
         case .disabled: return "Off"
-        case .notSupported: return "Not on this iPhone"
+        case .notSupported: return "Not on this \(d.name)"
         }
     }
 
-    public static func banners(_ p: PushPermission) -> String {
-        guard p.alert == .enabled else { return part(p.alert) }
+    public static func banners(_ p: PushPermission, _ d: DeviceNoun) -> String {
+        guard p.alert == .enabled else { return part(p.alert, d) }
         switch p.alertStyle {
         case .none: return "Off"
         case .banner: return "On"
@@ -558,10 +563,12 @@ public enum PushDiagnosticsReport {
         public var registered: Bool?
         public var received: [PushReceivedRow]
         public var log: [PushLogEntry]?
+        /// What the copy calls this device.
+        public var noun: DeviceNoun
 
         public init(app: String, workspace: String, line: PushStatusLine, permission: PushPermission?, token: String?, apns: PushStep?,
                     production: Bool, relayHost: String, handle: String?, steps: PushSteps.Workspace, device: PushServerDevice?,
-                    registered: Bool?, received: [PushReceivedRow], log: [PushLogEntry]?) {
+                    registered: Bool?, received: [PushReceivedRow], log: [PushLogEntry]?, noun: DeviceNoun) {
             self.app = app
             self.workspace = workspace
             self.line = line
@@ -576,6 +583,7 @@ public enum PushDiagnosticsReport {
             self.registered = registered
             self.received = received
             self.log = log
+            self.noun = noun
         }
     }
 
@@ -588,10 +596,11 @@ public enum PushDiagnosticsReport {
         }
         var out = ["xbin \(i.app)", "Workspace: \(i.workspace)", "Status: \(i.line.words)"]
         if !i.line.detail.isEmpty { out.append("Last result: \(i.line.detail)") }
-        out += ["", "This iPhone"]
+        out += ["", W.thisDevice(i.noun)]
         if let p = i.permission {
-            out += ["  Permission: \(W.status(p.status))", "  Lock screen: \(W.part(p.lockScreen))",
-                    "  Notification Centre: \(W.part(p.notificationCenter))", "  Banners: \(W.banners(p))", "  Sounds: \(W.part(p.sound))"]
+            out += ["  Permission: \(W.status(p.status))", "  Lock screen: \(W.part(p.lockScreen, i.noun))",
+                    "  Notification Centre: \(W.part(p.notificationCenter, i.noun))", "  Banners: \(W.banners(p, i.noun))",
+                    "  Sounds: \(W.part(p.sound, i.noun))"]
         } else {
             out.append("  Permission: not read yet")
         }
@@ -608,7 +617,7 @@ public enum PushDiagnosticsReport {
         }
         out += ["", "Received (\(i.received.count))"]
         out += i.received.map { r in
-            "  \(t(r.at)) \(W.kind(r.kind)): \(r.words)\(r.row.isEmpty ? "" : " [\(r.row)]")"
+            "  \(t(r.at)) \(W.kind(r.kind)): \(r.words(i.noun))\(r.row.isEmpty ? "" : " [\(r.row)]")"
         }
         if let log = i.log {
             out += ["", "The workspace's record (\(log.count))"]

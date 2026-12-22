@@ -284,7 +284,7 @@ extension E2EServer {
         }
         let mobile: [String: Any] = ["id": Self.cardsScreenID, "name": Self.cardsScreenName, "mode": "mobile", "parked": true,
                                      "arrange": ["mobile": ["v": 1]], "tiles": tiles]
-        try await setPref("layout", ["screens": [web, mobile], "active": Self.webScreenID, "side": ["folders": []]])
+        try await seedLayout(["screens": [web, mobile], "active": Self.webScreenID, "side": ["folders": []]])
         try await setPref("mobile-screens", nil)
     }
 
