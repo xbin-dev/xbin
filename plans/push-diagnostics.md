@@ -319,7 +319,9 @@ the workspace with a relay outside it). No new route.
   registered. The mark does not reach the top bar: no settings badge does.
 - **Settings › Devices** (the shell's `bx-devices.js`): the dead-end
   sentence is replaced by xbind's words as a warning with Turn on, at the
-  top of the section, whenever push is off (with no registration too). The
+  top of the section, whenever push is off (with no registration too); the
+  small dialog leaves it out while a pairing code is on screen, so the QR
+  code, the steps and the foot still fit. The
   shell imports nothing new for it; on an xbind without the status route it
   shows the old sentence under the old condition.
 - **A banner for admins** (`GET /alerts`, kind `push-off`, warn): while
