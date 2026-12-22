@@ -50,7 +50,7 @@ func (s *hsess) keepImages(rec acp.ToolRecord, d acp.ToolEvent) []shownImage {
 	ctx, cancel := context.WithTimeout(s.e.base, hSeenWait)
 	defer cancel()
 	var out []shownImage
-	used := map[string]bool{}
+	used := s.e.ag.othersSeen(s.run) // a person's own seen/x.png is never written over
 	total := 0
 	for _, it := range items {
 		typ, b64 := it.Type, it.Data
@@ -123,10 +123,32 @@ func seenPath(name, mime, sum string, used map[string]bool) string {
 	return p
 }
 
+// seenByCall: the file's last writer was a coding agent's call (hsess.sid),
+// so it is one keepImages wrote. A file a person or another tool put under
+// seen/ is theirs: it is neither written over nor let go.
+const seenByCall = `(json_valid(source) AND COALESCE(json_extract(source, '$.kind'), '') = 'tool' AND COALESCE(json_extract(source, '$.call'), '') GLOB 'h[0-9]*:*')`
+
+// othersSeen are the files under seen/ that are not keepImages's.
+func (ag *Agent) othersSeen(run int64) map[string]bool {
+	out := map[string]bool{}
+	rows, err := ag.db.q.Query(`SELECT path FROM repl_files WHERE run_id=? AND path LIKE 'seen/%' AND NOT `+seenByCall, run)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p string
+		if rows.Scan(&p) == nil {
+			out[p] = true
+		}
+	}
+	return out
+}
+
 // roomForSeen lets the oldest kept pictures of a run go before a new file
 // is written at p.
 func (ag *Agent) roomForSeen(run int64, p string) {
-	rows, err := ag.db.q.Query(`SELECT path FROM repl_files WHERE run_id=? AND path LIKE 'seen/%' ORDER BY updated, rowid`, run)
+	rows, err := ag.db.q.Query(`SELECT path FROM repl_files WHERE run_id=? AND path LIKE 'seen/%' AND `+seenByCall+` ORDER BY updated, rowid`, run)
 	if err != nil {
 		return
 	}

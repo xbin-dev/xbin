@@ -92,3 +92,29 @@ func TestHarnessPicturesLeaveRoom(t *testing.T) {
 		t.Errorf("%s: %d — another picture in its place", q, w.Code)
 	}
 }
+
+// A file a person put under seen/ is theirs: a picture of the same name is
+// kept beside it, and making room never takes it.
+func TestHarnessPicturesSparePersonsFiles(t *testing.T) {
+	ag, _, run, s := chatFeed(t, "my own picture")
+	chatPrompt(t, ag, run.ID, "look")
+	mine := pngOf(31, 17)
+	if _, _, _, err := ag.putFileData(t.Context(), run.ID, "seen/p0.png", mine, "image/png", &fileSource{Kind: "upload"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := range hSeenFiles + 3 {
+		id := fmt.Sprintf("p%d", i)
+		s.apply(readEvent(id, fmt.Sprintf("/work/p%d.png", i)))
+		s.apply(picEvent(id, pngOf(8, 8+i)))
+	}
+	f, err := ag.db.replFile(run.ID, "seen/p0.png")
+	if err != nil {
+		t.Fatalf("the person's file is gone: %v", err)
+	}
+	if data, _ := ag.readBlob(t.Context(), f.Blob); f.Version != 1 || !bytes.Equal(data, mine) {
+		t.Errorf("the person's file was written over (v%d)", f.Version)
+	}
+	if files, _ := ag.db.replFiles(run.ID); len(files) != hSeenFiles+1 {
+		t.Errorf("%d files, want %d pictures and the person's own", len(files), hSeenFiles)
+	}
+}
