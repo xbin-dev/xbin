@@ -1661,7 +1661,10 @@ account — the bootstrap owner token has none.
   records it: the console's own name, `tiles/admin`, when it was the
   switch), the relay key's last check, the registrations and how many wait
   for a new handle, the counts since xbind started and the last errors
-  (when, who, which phone, xbind's words).
+  (when, who, which phone, xbind's words). While push is off and a phone
+  is registered, admins also get a banner in their shell (and a row in the
+  admin console) saying so, with "turn on…"
+  ([protocol/devices.md](/docs/protocol/devices.md) §Push notifications).
 - **Rules kept.** Enrollment codes, challenges and sign-ins count against
   the login throttle; a disabled account can't sign in (and its app
   sessions die). "Sign out everywhere" ends app sessions too and voids

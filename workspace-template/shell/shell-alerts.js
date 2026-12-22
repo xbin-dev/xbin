@@ -22,7 +22,10 @@
 //     Someone who may approve none reads who to ask;
 //   - a banner of the LLM connector's (D226: nothing set up, a quota
 //     reached — an admin's shell alone gets them) links xbind's own page,
-//     /xbin/llm, beside its words.
+//     /xbin/llm, beside its words;
+//   - the push plane's (D396: phone notifications off while phones are
+//     registered — an admin's shell alone gets it) links the devices page's
+//     Phone notifications, /xbin/devices#push, where Turn on is.
 //
 // The shell keeps three fields: `_dismissed` (the stored dismissals, null
 // until read), `_alertOpen` (the keys of banners shown in full) and
@@ -94,6 +97,10 @@ const LLM_OPEN = { 'llm-setup': 'set up…', 'llm-quota': 'quotas…', llm: 'pri
 const llmTpl = (a) => (Object.hasOwn(LLM_OPEN, a?.kind ?? '') ? html`<a class="aopen" data-llm-page href="/xbin/llm" target="_blank" rel="noopener"
   title="the LLM connector's page: providers, quotas, usage">${LLM_OPEN[a.kind]}</a>` : nothing);
 
+// pushTpl(alert): push off while phones are registered (D396) opens the devices page's Phone notifications.
+const pushTpl = (a) => (a?.kind === 'push-off' ? html`<a class="aopen" data-push-page href="/xbin/devices#push" target="_blank" rel="noopener"
+  title="phone notifications on the devices page: Turn on, your phones, your log">turn on…</a>` : nothing);
+
 // the greyed raises' reasons, under an open banner
 function whysTpl(a) {
   const act = raiseOf(a);
@@ -111,7 +118,7 @@ export function alertsTpl(s) {
       <bx-icon class="ico" name=${l.icon}></bx-icon><span class="lvl">${l.word}</span>
       <button type="button" class="msg" aria-expanded=${open ? 'true' : 'false'} title=${open ? 'show one line' : 'show it all'}
         @click=${() => toggleOpen(s, key)}>${a.message}</button>
-      ${actionTpl(s, a)}${llmTpl(a)}
+      ${actionTpl(s, a)}${llmTpl(a)}${pushTpl(a)}
       <button type="button" class="dismiss" title=${a.dismiss ? 'dismiss it for the workspace' : 'hide it for you, on all your devices — it shows again if it changes'}
         @click=${() => dismissAlert(s, a)}>Dismiss</button>
       ${open ? whysTpl(a) : nothing}

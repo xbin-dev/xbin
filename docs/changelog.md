@@ -38,8 +38,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the registrations, the counts and the last errors
   ([auth.md](/docs/auth.md) §Device login). The settings window's section
   elements get `settings.rebadge(id)`, and a joined section shows the
-  host's count chip beside xbind's needs-you mark. The Devices line and
-  the admin console's card arrive with `bx builtin update`. New `bx
+  host's count chip beside xbind's needs-you mark. Admins also get an
+  alert of kind `push-off` from `GET /alerts` while push is off and a
+  phone is registered (protocol/devices.md §Push notifications; no
+  dismiss route, it goes with its cause), which the shell shows as a
+  banner with "turn on…" (`/xbin/devices#push`) and the admin console as
+  a row with "turn on…" (workspace → xbin app). The Devices line, the
+  admin console's card and both "turn on…" links arrive with `bx builtin
+  update`; the alert's words, which name the page, with the upgrade. New `bx
   push status | on | off | test | log`
   ([bx.md](/docs/bx.md)). Nothing changes for a tile: a sender is never
   told whether a person has a phone or got the alert (after v0.3.102).

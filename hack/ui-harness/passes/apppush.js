@@ -12,6 +12,8 @@
 //      last errors — when, who, which phone, xbind's words (shot
 //      apppush-on-<theme>);
 //   3. off: one click, DELETE, no confirmation; the registrations stay;
+//      the console's push-off alert ("turn on…" to this tab) there while
+//      off with phones registered, gone at once when on (D396);
 //   4. faked: a refusal (409) puts the box back and says why; the
 //      environment's relay (`source: env`): on, greyed, said so with the
 //      config link; an xbind without the route (404): no card;
@@ -92,6 +94,11 @@ async function flow({ page }, R, check) {
   check(JSON.stringify(f0.registrations) === JSON.stringify([`${c0.devices} ${c0.devices === 1 ? 'phone' : 'phones'} registered`]) && c0.devices >= 2, `the registrations (${JSON.stringify(f0.registrations)})`);
   check(await page.locator(`${C} a[href="/docs/protocol/devices.md"]`).count() === 1 && await page.locator(`${C} a[href="/xbin/devices#push"]`).count() === 1, 'the hint links how push works and the devices page');
   await snap(page, `apppush-off-${THEME}`);
+  // the console lists the admins' alert (D396): push off while phones are registered, "turn on…" to this tab
+  const row = page.locator('bx-admin .alertbar .al[data-kind="push-off"]');
+  await row.waitFor({ timeout: 15000 }).catch(() => {});
+  check(await row.count() === 1 && /\/xbin\/devices/.test(await row.textContent().catch(() => '')) && await row.locator('a[data-push-on][href="#nativeapp"]').count() === 1,
+    'the console\'s alerts: push off, phones registered — "turn on…" to workspace → xbin app');
 
   // 2. on, one click
   const sent = [];
@@ -101,6 +108,8 @@ async function flow({ page }, R, check) {
   const c1 = await config(R);
   check(c1.enabled === true && JSON.stringify(sent) === JSON.stringify(['PUT {}']) && !dialogs.length, `on: one PUT {}, no confirmation (${JSON.stringify(sent)} ${JSON.stringify(dialogs)})`);
   check(await page.locator(`${C} [data-push-enable]`).isChecked(), '…the box checked');
+  await row.waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
+  check(await row.count() === 0, '…and the console\'s push-off alert gone at once');
   const test = await R.post(`${URL}/api/xbin/push/test`, { data: {} });
   check(test.status() === 202, `a test notification from the admin's own session (${test.status()})`);
   await gotoTab(page, 'nativeapp', 'Phone notifications');
@@ -124,6 +133,8 @@ async function flow({ page }, R, check) {
   const c3 = await config(R);
   check(c3.enabled === false && JSON.stringify(sent) === JSON.stringify(['DELETE ']) && !dialogs.length, `off: one DELETE, no confirmation (${JSON.stringify(sent)})`);
   check(c3.devices === c2.devices && (await facts(page))['turned off']?.[0] === `by ${c3.by}`, `…every registration stays (${c3.devices}), who turned it off`);
+  await row.waitFor({ timeout: 15000 }).catch(() => {});
+  check(await row.count() === 1, '…and the console\'s push-off alert back');
 
   // 4. faked: a refusal, the environment's relay, no route
   await page.route('**/api/xbin/push/config', (route) => (route.request().method() === 'PUT'

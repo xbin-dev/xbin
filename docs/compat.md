@@ -1624,10 +1624,19 @@ pages reach back past the in-memory ring ([protocol/agents.md](/docs/protocol/ag
   it had, under the condition it had. The card reads `GET /push/config`
   (there since the push plane): with no `errors` in it (before D391) it
   lists none, and with no route (404) it draws nothing.
-- **Additive wire.** No route, field, prefs key or browser key is new.
-  xbind's section elements in the settings window get one more method on
-  the object the window hands them, `settings.rebadge(id)`; a host's
-  section is handed nothing new.
+- **The admins' push-off alert** (`GET /alerts`, kind `push-off`, warn)
+  arrives with the upgrade: an admin's shell and admin console of any age
+  show its words, which name `/xbin/devices` because an older shell or
+  console shows an alert's text and nothing else. The "turn on…" beside
+  it — the shell's to `/xbin/devices#push` (`shell/shell-alerts.js`), the
+  console's to workspace → xbin app (`tiles/admin/shared.js`) — arrives
+  with `bx builtin update`. It has no `dismiss` route: a person's own
+  dismissal hides it, keyed by its words, which carry no number or name.
+- **Additive wire.** One new alert kind, `push-off` (rule 2: a reader that
+  doesn't know a kind shows its words). No route, field, prefs key or
+  browser key is new. xbind's section elements in the settings window get
+  one more method on the object the window hands them,
+  `settings.rebadge(id)`; a host's section is handed nothing new.
 
 ## What this does *not* promise
 

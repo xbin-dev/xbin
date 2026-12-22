@@ -104,6 +104,7 @@ export class BxAdminAppPush extends WithRouter(LitElement) {
       this._ok();
       this._emit('bx-admin-notice', on ? 'phone notifications are on: the xbin app gets this workspace\'s notifications'
         : 'phone notifications are off: the relay key and every registration stay');
+      this._emit('bx-admin-refresh'); // the console's alerts: push off while phones wait for it (D396) comes or goes
     } catch (e) { this._fail(e); }
     await this._load();
     el.checked = !!this._c?.enabled; // a refusal puts the box back

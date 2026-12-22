@@ -1947,7 +1947,9 @@ delivered"; Turn off is asked once, the next notification is not sent and
 its row says nothing (Settings › Notifications' line does); dev1, who
 isn't an admin, gets no button and xbind's refusal of a test. First, in the
 settings window (D396): no mark on Notifications while the admin has no
-phone, the needs-you mark with one, the row first — xbind's words as a
+phone; with two, the admins' `push-off` alert (`GET /alerts`) and the
+shell's banner with "turn on…" (gone once push is on, never in dev1's
+shell or alerts, each read waited on), the needs-you mark, the row first — xbind's words as a
 warning, Turn on, Phones and log —, Turn on there (one `PUT {}`, the mark
 gone), a test with each phone's answer under the row; last, dev1's row
 (the words, no Turn on, no mark) and Devices note. It waits on the
@@ -1968,7 +1970,8 @@ off (the relay Turn on uses, the registrations), on in one click (`PUT
 {}`, no confirmation; who and when, the key's check), a test from the
 admin's session for the counts and the last errors (one phone the fake
 refuses as Apple does), off in one click (`DELETE`; the registrations
-stay); by route interception a refusal (the box put back, xbind's words),
+stay) — the console's `push-off` alert row with "turn on…" there while off,
+gone at once when on; by route interception a refusal (the box put back, xbind's words),
 the environment's relay and an xbind without the route; a phone's width.
 `APPPUSH_SHOTS=<dir>` writes its shots. `devices` checks the window's
 Devices and the panel saying push off in xbind's words with Turn on, and

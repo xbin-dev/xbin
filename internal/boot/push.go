@@ -118,6 +118,24 @@ func (st *State) setupPush(srv *server.Server) error {
 		if ib != nil {
 			st.Broker.Features = func() []string { return []string{inbox.Feature} } // GET /whoami → features
 		}
+		// push off while a phone is registered (push/adminalert.go, D396) —
+		// reaches an admin's own session and the admin console (AdminAlerts)
+		// and the shell an admin drives (AdminShellAlerts); each a single
+		// func: chained after the earlier sources (the D166 alert sets the
+		// first), never overwritten
+		chain := func(prev func() []broker.Alert) func() []broker.Alert {
+			return func() []broker.Alert {
+				var out []broker.Alert
+				if prev != nil {
+					out = prev()
+				}
+				for _, a := range ps.AdminAlerts() {
+					out = append(out, broker.Alert{Level: a.Level, Kind: a.Kind, Message: a.Message})
+				}
+				return out
+			}
+		}
+		st.Broker.AdminAlerts, st.Broker.AdminShellAlerts = chain(st.Broker.AdminAlerts), chain(st.Broker.AdminShellAlerts)
 		// signed out everywhere, disabled or deleted: the devices lose their
 		// pushes with their sessions (a deleted account's preferences go too)
 		prev := st.Broker.OnUserSignedOut

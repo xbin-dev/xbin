@@ -6,7 +6,10 @@
 // starts `okok` and refuses one to a handle that starts `apap` as Apple
 // does (400 apns_refused, reason BadDeviceToken: D392's reason), so
 // nothing here ever reaches a real relay or APNs. It drives:
-//   0. Settings › Notifications (D396) with push off: no mark on the
+//   0. (D396) the admins' banner with push off and phones registered
+//      (GET /alerts push-off; the shell's banner, "turn on…" to
+//      /xbin/devices#push: shot pushdiag-banner-<theme>), gone once push is
+//      on; Settings › Notifications with push off: no mark on the
 //      navigation while the admin has no phone; with two, the needs-you
 //      mark, and the row first — xbind's words as a warning, Turn on, Phones
 //      and log (shots pushdiag-settings-off-admin-<theme>, …-nav-badge-…,
@@ -34,7 +37,8 @@
 //      config never asked for; Send a test notification refused in
 //      xbind's words; Settings › Notifications: xbind's words as a warning,
 //      no Turn on, no mark (…-off-person-…); Settings › Devices: the note
-//      in xbind's words, no Turn on, with no phone registered.
+//      in xbind's words, no Turn on, with no phone registered; no banner
+//      for dev1, though the admin's phones wait.
 // Screenshots pushdiag-<state>-<theme>-<width>.png at 1440 and 390 (run it
 // in both themes); PUSHDIAG_SHOTS=<dir> also writes them there. It puts the
 // workspace back: push off, its registrations and device removed.
@@ -110,6 +114,16 @@ async function prefsOpen(page) {
   await settle(page);
 }
 const prefs = (page) => sh(page, (t) => { const a = t.settingsWindow().element('notifications').testApi(); return { push: a.push, busy: a.pushBusy, test: a.test(), message: a.message }; });
+// shellRead(page) → whether the shell, opened, had its banners' GET /alerts answered (then drawn: a banner
+// absent is absent, not yet to come)
+async function shellRead(page) {
+  const read = page.waitForResponse((r) => new globalThis.URL(r.url()).pathname === '/api/xbin/alerts', { timeout: 20000 }).catch(() => null);
+  await openShell(page);
+  const resp = await read;
+  if (resp) await resp.finished();
+  await settle(page);
+  return !!resp;
+}
 const navOf = (page) => sh(page, (t) => t.settingsWindow().whenBadges().then(() => t.settingsWindow().sections().find((x) => x.id === 'notifications')));
 // the row as drawn: its state, xbind's words, the warning, its controls
 const pushRow = (page) => page.locator(`${P} [data-setting="push"]`).evaluate((r) => ({
@@ -203,8 +217,24 @@ async function flow(browser, A, relay, S, check) {
   const regB = await R.post(`${URL}/api/xbin/devices/push`, { data: pushBody(IPAD, 'apap', []) });
   check(regA.status === 200 && regB.ok(), `two phones registered (${regA.status} ${regB.status()})`);
 
+  // ---- 0. the admins' banner: push off while phones are registered (D396) ----
+  const offAlert = ((await json(R, '/alerts'))?.alerts || []).find((a) => a.kind === 'push-off');
+  check(offAlert && offAlert.level === 'warn' && !offAlert.dismiss && offAlert.message.includes('/xbin/devices') && !/\d/.test(offAlert.message),
+    `GET /alerts: one push-off warning for the admin, no number in its words, no workspace dismiss (${JSON.stringify(offAlert)})`);
+  await openShell(sp0);
+  const banner = sp0.locator('bx-shell .alerts .alert[data-kind="push-off"]');
+  await soft(banner.waitFor({ timeout: 15000 }));
+  check(await banner.count() === 1 && flat(await banner.locator('.msg').textContent().catch(() => '')) === flat(offAlert?.message)
+    && await banner.locator('a[data-push-page][href="/xbin/devices#push"]').count() === 1 && flat(await banner.locator('a[data-push-page]').textContent().catch(() => '')) === 'turn on…'
+    && await banner.locator('.dismiss').count() === 1, 'the admin\'s shell: the banner in xbind\'s words, "turn on…" to /xbin/devices#push, Dismiss');
+  await shotEl(sp0, 'bx-shell .alerts', `pushdiag-banner-${THEME}`);
+  keep(`pushdiag-banner-${THEME}`);
+
   // ---- 0. Settings › Notifications: off, the warning, Turn on; the navigation's mark; on from there; a test ----
   await settingsFlow(sp0, R, relay, phone, check);
+  // on: the banner goes
+  check(!((await json(R, '/alerts'))?.alerts || []).some((a) => a.kind === 'push-off'), 'push on: GET /alerts has no push-off');
+  check(await shellRead(sp0) && await sp0.locator('bx-shell .alerts .alert[data-kind="push-off"]').count() === 0, '…and the admin\'s shell, its alerts read, no banner');
   await R.delete(`${URL}/api/xbin/push/config`); // off again: the devices page turns it on below
   await sp0.close();
 
@@ -363,7 +393,11 @@ async function flow(browser, A, relay, S, check) {
   await shots(dev1.page, 'person');
   // Settings › Notifications and Devices for dev1: xbind's words, no Turn on, no mark (push is off, dev1 has no phone)
   const dp = await dev1.ctx.newPage();
-  await openShell(dp);
+  const dread = await shellRead(dp);
+  // the admins' banner: push is off and the admin's phones are registered — never dev1's
+  check(((await json(R, '/alerts'))?.alerts || []).some((a) => a.kind === 'push-off') && !((await json(dev1.ctx.request, '/alerts'))?.alerts || []).some((a) => a.kind === 'push-off'),
+    'push off with phones registered: the admin\'s GET /alerts has push-off, dev1\'s never');
+  check(dread && await dp.locator('bx-shell .alerts .alert[data-kind="push-off"]').count() === 0, '…and dev1\'s shell, its alerts read, shows no banner');
   await prefsOpen(dp);
   const drow = await pushRow(dp);
   check(drow?.state === 'off' && drow.words === flat(ds?.words) && drow.warn && JSON.stringify(drow.controls) === JSON.stringify(['Phones and log']) && drow.link === '/xbin/devices#push',
