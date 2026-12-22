@@ -123,10 +123,10 @@ async function theme(browser, scheme, check, all) {
     check(await page.locator(`${F} .titlebar .lsq`).count() === 0, `[${T}] a window whose tile is live draws no live square`);
     // a build: the square comes after the name, which stays where it was
     const name = page.locator(`${F} .titlebar .nm`), at = (await name.boundingBox()).x;
-    await page.locator(F).evaluate((f) => { f.buildState = 'building'; return f.updateComplete; });
+    await page.locator(F).evaluate((f) => { Object.defineProperty(f, 'buildState', { configurable: true, get: () => 'building' }); f.requestUpdate(); return f.updateComplete; });
     const sq = await page.locator(`${F} .titlebar .lsq.building`).boundingBox();
     check(!!sq && sq.x > at && (await name.boundingBox()).x === at, `[${T}] …while it builds the square stands after the name, and the name does not move (${sq?.x}, ${at})`);
-    await page.locator(F).evaluate((f) => { f.buildState = 'live'; return f.updateComplete; });
+    await page.locator(F).evaluate((f) => { delete f.buildState; f.requestUpdate(); return f.updateComplete; });
 
     // --- the agent's state square: running in the agent colour, idle hollow ---
     if (T === 'Night') {
