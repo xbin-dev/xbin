@@ -260,7 +260,7 @@ export class BxBindings extends LitElement {
     const n = optional.length;
     return html`<div class="panel">
       ${shown.length > 0 ? html`
-        <h4>interfaces to bind</h4>
+        <h4>Interfaces to bind</h4>
         ${folded ? html`<div class="row opt" data-optional=${n}>
           ${toggle(`${n} optional interface${n === 1 ? '' : 's'} — show`, () => { this._optOpen = true; },
             'the tile works without these: bind them when you need them')}</div>` : nothing}
@@ -276,8 +276,8 @@ export class BxBindings extends LitElement {
           const routeEd = !p.expose ? nothing : p.kind === 'http' ? html`
             <select class="mode" title="exact hostname, or a delegated wildcard zone"
               @change=${(e) => this._setRoute(p, { mode: e.target.value })}>
-              <option value="host" ?selected=${rt.mode !== 'zone'}>host</option>
-              <option value="zone" ?selected=${rt.mode === 'zone'}>zone</option>
+              <option value="host" ?selected=${rt.mode !== 'zone'}>Host</option>
+              <option value="zone" ?selected=${rt.mode === 'zone'}>Zone</option>
             </select>
             ${rt.mode === 'zone' ? html`
               <input placeholder="*.apps.example.com" .value=${rt.zone}
@@ -297,28 +297,28 @@ export class BxBindings extends LitElement {
               <bx-multiselect style="flex:1" .options=${p.options} .selected=${this._pick[key] ?? []}
                 placeholder="pick providers…"
                 @change=${(e) => { this._pick = { ...this._pick, [key]: e.detail.selected }; }}></bx-multiselect>
-              <button @click=${() => this._bind(p)}>bind</button>` : html`
+              <button @click=${() => this._bind(p)}>Bind</button>` : html`
               <select @change=${(e) => { this._pick = { ...this._pick, [key]: e.target.value }; }}>
-                ${cur ? nothing : html`<option value="" disabled selected>pick one…</option>`}
+                ${cur ? nothing : html`<option value="" disabled selected>Pick one…</option>`}
                 ${p.options.map((o) => html`<option value=${o.id} ?disabled=${!!o.blocked} ?selected=${o.id === cur}
                   title=${o.blocked ? blockedTitle(o) : ''}>${o.label}</option>`)}
               </select>
               ${routeEd}
               <button ?disabled=${!cur || !this._routeReady(p)}
-                @click=${() => this._bind(p)}>${p.expose ? 'publish' : 'bind'}</button>`}
+                @click=${() => this._bind(p)}>${p.expose ? 'Publish' : 'Bind'}</button>`}
             <button class="quiet" data-dismiss title="hide this row for you, on all your devices — the slot stays unbound, and other admins still see it"
               @click=${() => this._save((d) => dismiss(d, 'bindings', bindingKey(p)))}>Dismiss</button>
           </div>
           ${this._errs[key] ? html`<div class="rerr" role="alert"><bx-icon name="error"></bx-icon>${this._errs[key]}</div>` : nothing}`;
         })}` : nothing}
       ${this._showAll ? html`
-        <h4 style="margin-top:12px">active bindings</h4>
+        <h4 style="margin-top:12px">Active bindings</h4>
         ${active.map((b) => html`
           <div class="row">
             <span class="who">${b.component}</span>
             <span class="slot">${b.slot}</span>
             <span class="none">→ ${b.provider}</span>
-            <button class="rm" @click=${() => this._unbind(b)}>unbind</button>
+            <button class="rm" @click=${() => this._unbind(b)}>Unbind</button>
           </div>`)}
         ${toggle('hide', () => { this._showAll = false; })}` : (active.length > 0 ? toggle('show all bindings', () => { this._showAll = true; }) : nothing)}
     </div>`;

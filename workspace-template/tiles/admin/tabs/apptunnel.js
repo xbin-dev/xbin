@@ -188,7 +188,7 @@ export class BxAdminAppTunnel extends WithRouter(LitElement) {
         <div class="orow"><input type="url" data-relay-url placeholder="https://relay.example.com" .value=${url}
             @input=${(e) => { this._url = e.target.value; }}>
           <button class="act ${r.mode === 'custom' && url === r.url ? '' : 'go'}" ?disabled=${this._busy || !url.trim() || (r.mode === 'custom' && url === r.url)}
-            @click=${() => this._relay('custom', url.trim())}>${r.mode === 'custom' ? 'save' : 'use this relay'}</button></div>
+            @click=${() => this._relay('custom', url.trim())}>${r.mode === 'custom' ? 'Save' : 'Use this relay'}</button></div>
         <div class="hint muted">Changing the relay restarts the tunnel. Phones learn the new one the next time they connect,
           so keep the old relay up until every device shows synced.</div>
         ${r.mode !== 'custom' ? nothing : html`
@@ -198,20 +198,20 @@ export class BxAdminAppTunnel extends WithRouter(LitElement) {
             <span class="mono">${next?.tokenHint || html`<span class="muted sans">none</span>`}</span>
             ${next?.url && next.url !== r.url ? html`<span class="muted">at <span class="mono">${next.url}</span></span>` : nothing}
             <span style="flex:1"></span>
-            <button class="act" data-act="generate-next" ?disabled=${this._busy} @click=${() => this._tokens('generate-next')}>generate next</button>
-            <button class="act" data-act="set-next" ?disabled=${this._busy} @click=${() => { this._setNext = !this._setNext; }}>set next…</button>
+            <button class="act" data-act="generate-next" ?disabled=${this._busy} @click=${() => this._tokens('generate-next')}>Generate next</button>
+            <button class="act" data-act="set-next" ?disabled=${this._busy} @click=${() => { this._setNext = !this._setNext; }}>Set next…</button>
             ${next ? html`<button class="act go" data-act="promote" ?disabled=${this._busy}
                 title="the next token becomes the current one: the tunnel restarts with it, and phones switch on their next connection"
-                @click=${() => this._tokens('promote')}>promote</button>
-              <button class="act quiet rm" data-act="drop-next" ?disabled=${this._busy} @click=${() => this._tokens('drop-next')}>drop next</button>` : nothing}
+                @click=${() => this._tokens('promote')}>Promote</button>
+              <button class="act quiet rm" data-act="drop-next" ?disabled=${this._busy} @click=${() => this._tokens('drop-next')}>Drop next</button>` : nothing}
           </div>
           ${this._setNext ? html`<form class="orow" data-set-next @submit=${(e) => { e.preventDefault(); this._tokens('set-next', e.target.tok.value.trim()); }}>
             <input name="tok" type="password" autocomplete="off" placeholder="the relay's next token (16–256 characters)" required minlength="16" maxlength="256">
-            <button class="act go" type="submit" ?disabled=${this._busy}>set</button>
-            <button class="act" type="button" @click=${() => { this._setNext = false; }}>cancel</button></form>` : nothing}
+            <button class="act go" type="submit" ?disabled=${this._busy}>Set</button>
+            <button class="act" type="button" @click=${() => { this._setNext = false; }}>Cancel</button></form>` : nothing}
           ${this._token ? html`<div class="once" data-generated><b>The new next token — shown this once:</b>
             <code>${this._token}</code>
-            <div class="orow"><button class="act" @click=${() => navigator.clipboard?.writeText(this._token)}>copy</button>
+            <div class="orow"><button class="act" @click=${() => navigator.clipboard?.writeText(this._token)}>Copy</button>
               <button class="act quiet" @click=${() => { this._token = ''; }}>I've copied it</button></div>
             <div class="hint">Add it to the relay's <span class="mono">access.shared_token</span> list beside the current one, restart
               the relay, then promote it here.</div></div>` : nothing}
@@ -280,8 +280,8 @@ export class BxAdminAppTunnel extends WithRouter(LitElement) {
       <div class="hint">How many xbin app devices each person may pair. It applies when a device is added: devices paired
         before stay. A person's own limit is set in users → devices….</div>
       <form class="inline" @submit=${(e) => { e.preventDefault(); this._saveLimit(e.target.lim.value); }}>
-        <label>default <input name="lim" type="number" min="1" max=${l.max ?? 32} step="1" .value=${String(l.default ?? 1)} data-limit-default></label>
-        <button class="act go" type="submit" ?disabled=${this._busy}>save</button>
+        <label>Default <input name="lim" type="number" min="1" max=${l.max ?? 32} step="1" .value=${String(l.default ?? 1)} data-limit-default></label>
+        <button class="act go" type="submit" ?disabled=${this._busy}>Save</button>
         <span class="muted facts" data-at-limit><span>${plural((l.atLimit ?? []).length, 'person', 'people')} at their limit</span>${overrides.length
           ? html`<span>${plural(overrides.length, 'person', 'people')} with a limit of their own</span>` : nothing}</span>
       </form>

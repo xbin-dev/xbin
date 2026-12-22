@@ -55,14 +55,14 @@ export class BxAdminNetsets extends WithRouter(WithDrafts(LitElement)) {
         this._netSetCard(name, ns, attached[name] ?? [], bound[name] ?? [], editKey(name), heldBy[name] ?? []))}
       ${!Object.keys(sets).length ? html`<p class="muted">No network sets yet — every org tile's
         <span class="mono">net</span> slot is bound by hand today.</p>` : nothing}
-      <h4>add set</h4>
+      <h4>Add set</h4>
       <form class="inline" @submit=${async (e) => { e.preventDefault();
         const f = e.target; const name = f.name_.value.trim();
         if (!name) return;
         await this._orgAPI('PUT', `/net-sets/${encodeURIComponent(name)}`, { rules: ['internet'] });
         if (!this._err) { f.reset(); this._setDraft(editKey(name), [{ kind: 'internet', value: '' }]); } }}>
         <input name="name_" placeholder="set name (devs-net)" size="16" required>
-        <button class="act go">create</button>
+        <button class="act go">Create</button>
         <span class="muted hint">starts as all internet and opens for editing — add LAN ranges or destinations there</span>
       </form>
       <p class="muted hint" style="margin-top:8px">Rule grammar:
@@ -86,10 +86,10 @@ export class BxAdminNetsets extends WithRouter(WithDrafts(LitElement)) {
         ${holders.map((h) => html`<span class="pill" title="part of a personal network (D88)">${holderLabel(h)}</span>`)}
         ${sum.host ? html`<span class="pill hostnet" title="every org-bound tile and terminal in attached orgs shares the host's network stack"><bx-icon name="warning"></bx-icon>host</span>` : nothing}
         <span style="flex:1"></span>
-        <button class="act" @click=${() => this._toggleDraft(key, () => rules.map(parseRule))}>edit</button>
+        <button class="act" @click=${() => this._toggleDraft(key, () => rules.map(parseRule))}>Edit</button>
         <button class="act rm" ?disabled=${held.length > 0}
           title=${held.length ? `detach / unbind ${held.join(', ')} first` : 'delete this set'}
-          @click=${() => confirm(`Delete network set ${name}?`) && this._orgAPI('DELETE', `/net-sets/${encodeURIComponent(name)}`)}>del</button>
+          @click=${() => confirm(`Delete network set ${name}?`) && this._orgAPI('DELETE', `/net-sets/${encodeURIComponent(name)}`)}>Delete</button>
       </div>
       <div style="margin-top:4px">${rules.length
         ? rules.map((r) => html`<span class="pill mono" title=${r}>${glyph(ruleIcon(r))}${ruleLabel(r)}</span>`)
@@ -132,8 +132,8 @@ export class BxAdminNetsets extends WithRouter(WithDrafts(LitElement)) {
           @click=${async () => {
             await this._orgAPI('PUT', `/net-sets/${encodeURIComponent(name)}`, { rules: wire });
             if (!this._err) this._dropDraft(key);
-          }}>save</button>
-        <button class="act" @click=${() => this._dropDraft(key)}>cancel</button>
+          }}>Save</button>
+        <button class="act" @click=${() => this._dropDraft(key)}>Cancel</button>
       </div>
       <div class="muted hint" style="margin-top:4px">tiles in attached orgs reach:
         ${wire.filter(Boolean).length ? sum.text : 'nothing (airgapped, incl. DNS)'}${providerOnly ? ' — provider-only: no relay egress until a provider tile is bound' : ''}</div>

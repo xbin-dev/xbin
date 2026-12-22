@@ -71,7 +71,7 @@ class BxMobilePage extends LitElement {
           ${mine.map((s) => this._row(s))}
           <button class="new primary" @click=${() => this._new()}><bx-icon name="plus"></bx-icon>New screen</button>
           ${st.webScreens.length ? html`<label class="from note"><span class="hd" style="padding:0">From a web screen</span>
-            <select aria-label="a mobile copy of a web screen" @change=${(e) => this._copy(e)}><option value="">a copy of…</option>
+            <select aria-label="a mobile copy of a web screen" @change=${(e) => this._copy(e)}><option value="">A copy of…</option>
               ${st.webScreens.map((w) => html`<option value=${w.id}>${w.name}</option>`)}</select></label>` : nothing}
           ${orgs.map((o) => html`<div class="hd"><bx-icon name="org"></bx-icon>${o}</div>${st.org.filter((s) => s.org === o).map((s) => this._row(s, ''))}`)}
         </nav>

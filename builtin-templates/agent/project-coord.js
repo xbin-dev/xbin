@@ -217,7 +217,7 @@ function chatTpl(pv, pr, f, open, short) {
             <button class="lnk" data-act="retry" @click=${() => f.readTail(pv.id)}>Retry</button></div>`
           : one('loading…');
   return html`<div class="pcchat" id="pcoord-chat" data-older=${pr.older ? '1' : nothing} style=${`height:${chatHeight(short)}px`}>
-    <div class="pcearlier">earlier messages are in <button class="lnk" data-tip=${TIPS.chat} @click=${open}>its chat</button></div>
+    <div class="pcearlier">earlier messages are in <button class="lnk" data-tip=${TIPS.chat} @click=${open}>Its chat</button></div>
     <div class="pcmsgs">${body}</div></div>`;
 }
 

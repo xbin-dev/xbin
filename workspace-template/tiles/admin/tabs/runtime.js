@@ -252,14 +252,14 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
     const P = (...xs) => html`<span class="parts">${xs.filter((x) => x !== '' && x != null && x !== false).map((x) => html`<span>${x}</span> `)}</span>`;
     return html`<div class="detail">
       <div>
-        <h5>sandbox</h5>
+        <h5>Sandbox</h5>
         <div class="mono">${P({ vm: html`<bx-icon name="vm"></bx-icon> VM`, namespace: html`<bx-icon name="lock"></bx-icon> namespace sandbox`, host: 'none: host (no --isolate)' }[b.sandbox] || '—',
           b.vm && `${b.vm.memMiB} MiB`, b.vm && `${b.vm.vcpus} vCPU`, b.vm && (b.vm.emulated ? 'emulated' : 'KVM'))}</div>
         ${b.sandbox === 'vm' ? html`<div class="muted hint">pid, threads and namespaces here are the VM's host-side jail (the shim); its VMM holds the guest's memory — the cgroup line is what the VM uses</div>` : nothing}
         <a class="link hint" @click=${() => this._emit('bx-admin-tab', 'sandboxes')}>all sandboxes →</a>
       </div>
       <div>
-        <h5>process</h5>
+        <h5>Process</h5>
         <div class="mono">${P(`runtime ${b.runtime || 'static'}`, `gen ${b.gen}`, `up ${fmtDur(b.uptimeSec)}`)}</div>
         <div class="mono">${P(`threads ${b.threads || '—'}`, `restarts ${b.restarts}`, `last req ${b.lastReqSec < 0 ? 'never' : fmtDur(b.lastReqSec) + ' ago'}`)}</div>
         ${b.cgroup ? html`<div class="mono">${P(`cgroup: ${fmtBytes(b.cgroup.memCurrent)}${b.cgroup.memMax > 0 ? ' / ' + fmtBytes(b.cgroup.memMax) : ''}`,
@@ -267,7 +267,7 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
         ${b.error ? html`<div class="err-pill"><bx-icon name="error"></bx-icon>${b.error}</div>` : nothing}
       </div>
       <div>
-        <h5>namespaces</h5>
+        <h5>Namespaces</h5>
         ${b.namespaces
           ? Object.entries(b.namespaces).map(([k, v]) => html`<div class="nsrow">${k}: <span class=${v.isolated ? 'iso' : 'shared'}>${v.isolated ? 'isolated' : 'shared'}</span> <span class="muted mono">${v.id}</span></div>`)
           : html`<span class="muted">shared with host (not sandboxed)</span>`}
@@ -302,9 +302,9 @@ export class BxAdminRuntime extends ResourcesView(ComponentsView(WithRouter(With
     // primary actions, not a column of links)
     return html`${disabled ? html`<span class="badge" title="not running">${st}</span> ` : nothing}
       <button class="act quiet" ?disabled=${this._busy === k.path}
-        @click=${() => this._setLifecycle(k.path, disabled ? 'enabled' : 'disabled')}>${st === 'hidden' ? 'unhide' : disabled ? 'enable' : 'disable'}</button>
+        @click=${() => this._setLifecycle(k.path, disabled ? 'enabled' : 'disabled')}>${st === 'hidden' ? 'Unhide' : disabled ? 'Enable' : 'Disable'}</button>
       ${st !== 'hidden' ? html`<button class="act quiet" ?disabled=${this._busy === k.path} title="disabled and removed from sidebars until unhidden (D42)"
-        @click=${() => this._setLifecycle(k.path, 'hidden')}>hide</button>` : nothing}`;
+        @click=${() => this._setLifecycle(k.path, 'hidden')}>Hide</button>` : nothing}`;
   }
 
   async _setLifecycle(path, state) {

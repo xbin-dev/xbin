@@ -180,7 +180,7 @@ export function mount(el, api) {
         <span class="lbl">At call</span>
         <input type="number" min="1" max=${api.calls.count} .value=${String(S.n)} style="width:84px" aria-label="The call whose prompt is shown"
           @change=${(e) => { S.pinned = true; load(Number(e.target.value)); }}>
-        <label class="m"><input type="checkbox" .checked=${!S.pinned} @change=${(e) => { S.pinned = !e.target.checked; if (!S.pinned) load(api.current()); }}> follow the selection</label>
+        <label class="m"><input type="checkbox" .checked=${!S.pinned} @change=${(e) => { S.pinned = !e.target.checked; if (!S.pinned) load(api.current()); }}> Follow the selection</label>
         <span class="sp"></span>
         <input type="text" placeholder="Filter sections" aria-label="Filter the sections" .value=${S.q} @input=${(e) => { S.q = e.target.value; later(); }}>
       </div>

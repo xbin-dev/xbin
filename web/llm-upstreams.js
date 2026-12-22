@@ -133,10 +133,10 @@ export class BxLlmUpstreams extends LitElement {
         @click=${() => { this._desc = { ...this._desc, draft: effortDraft(presets.find((x) => x.name === p.id)?.effort) }; }}>${p.label}</button>`)}
       <span class="levels" role="group" aria-label=${`the levels ${model} takes`}>${EFFORT_LEVELS.map((w) => html`<label class="sw"><input type="checkbox" data-level=${w}
         .checked=${!!d.levels[w]} @change=${(e) => this._draft({ levels: { ...d.levels, [w]: e.target.checked } })}><span>${w}</span></label>`)}</span>
-      <label class="sw"><input type="checkbox" data-off .checked=${d.off} @change=${(e) => this._draft({ off: e.target.checked })}><span>can be turned off (none)</span></label>
-      <label>default <select data-default aria-label="its default" @change=${(e) => this._draft({ def: e.target.value })}>
-        <option value="" ?selected=${!d.def}>unknown</option>
-        ${d.off ? html`<option value="none" ?selected=${d.def === 'none'}>off</option>` : nothing}
+      <label class="sw"><input type="checkbox" data-off .checked=${d.off} @change=${(e) => this._draft({ off: e.target.checked })}><span>Can be turned off (none)</span></label>
+      <label>Default <select data-default aria-label="its default" @change=${(e) => this._draft({ def: e.target.value })}>
+        <option value="" ?selected=${!d.def}>Unknown</option>
+        ${d.off ? html`<option value="none" ?selected=${d.def === 'none'}>Off</option>` : nothing}
         ${ticked.map((w) => html`<option value=${w} ?selected=${d.def === w}>${w}</option>`)}</select></label>
       <span class="meta" data-describe-words>${effortDraftWords(d)}</span>
       <button class="small primary" data-describe-save ?disabled=${this._busy} @click=${() => this._setReason(u, model, effortRecord(d))}>Save</button>
@@ -154,9 +154,9 @@ export class BxLlmUpstreams extends LitElement {
       ${suggest && !own[model] ? html`<button class="small" data-use=${model} ?disabled=${lock.locked || this._busy} title="describe it with the maker's levels (your entry: change it or forget it later)"
         @click=${() => this._setReason(u, model, suggestRecord(suggest))}>Use these</button>` : nothing}
       <button class="small" data-describe-open=${model} ?disabled=${lock.locked || this._busy} title=${lock.locked ? 'set by your host — it can’t be changed here' : 'the levels it takes, whether it can be turned off, its default'}
-        @click=${() => { this._desc = { model, draft: effortDraft(e ?? suggest) }; }}>describe…</button>
+        @click=${() => { this._desc = { model, draft: effortDraft(e ?? suggest) }; }}>Describe…</button>
       ${own[model] ? html`<button class="small quiet" data-forget=${model} ?disabled=${lock.locked || this._busy} title="forget your description: the upstream's or xbin's applies"
-        @click=${() => this._setReason(u, model, null)}>forget</button>` : nothing}
+        @click=${() => this._setReason(u, model, null)}>Forget</button>` : nothing}
       ${off[model] ? html`<span class="meta" data-replay-off=${model}>${replayLine(off[model])}</span>
         <button class="small quiet" data-replay-reset=${model} ?disabled=${this._busy} title="send its reasoning back again (a restart does too)"
           @click=${() => this._replayReset(u, model)}>Reset</button>` : nothing}</span>
@@ -194,10 +194,10 @@ export class BxLlmUpstreams extends LitElement {
         : 'Stored in xbind’s vault and never shown again — not here, not by any API.';
     return html`<div class="editor" data-editor=${cur?.name ?? 'new'}>
       <form class="form" @submit=${(e) => { e.preventDefault(); this._save(); }}>
-        <label for="u-name">name</label>
+        <label for="u-name">Name</label>
         <input id="u-name" data-f="name" .value=${d.name} ?disabled=${!!cur} placeholder="openai" autocomplete="off" spellcheck="false"
           @input=${(e) => this._set({ name: e.target.value })}>
-        <label for="u-url">base URL</label>
+        <label for="u-url">Base URL</label>
         <input id="u-url" data-f="baseURL" type="url" .value=${d.baseURL} placeholder="https://api.openai.com/v1" autocomplete="off" spellcheck="false"
           @input=${(e) => this._set({ baseURL: e.target.value })}>
         <span class="meta">The provider’s OpenAI-compatible API, with or without <code>/v1</code>.</span>
@@ -207,13 +207,13 @@ export class BxLlmUpstreams extends LitElement {
           @input=${(e) => this._set({ key: e.target.value })}>
         <span class="meta ${shut || moved ? 'warnc' : ''}" data-key-hint=${moved ? 'moved' : ''}>${keyHint}</span>
         ${cur?.key?.set && !shut ? html`<label class="sw wide"><input type="checkbox" data-f="removeKey" .checked=${d.removeKey}
-          @change=${(e) => this._set({ removeKey: e.target.checked, key: '' })}><span>remove the key</span></label>` : nothing}
-        <label for="u-models">models</label>
+          @change=${(e) => this._set({ removeKey: e.target.checked, key: '' })}><span>Remove the key</span></label>` : nothing}
+        <label for="u-models">Models</label>
         <input id="u-models" data-f="models" .value=${d.models} placeholder="every model the provider lists" autocomplete="off" spellcheck="false"
           @input=${(e) => this._set({ models: e.target.value })}>
         <span class="meta">A list (commas or spaces) offers only those models. Empty passes the provider’s own list, and any model name, through.</span>
         <label class="sw wide"><input type="checkbox" data-f="private" .checked=${d.private} @change=${(e) => this._set({ private: e.target.checked })}>
-          <span><b>private</b> <span class="muted">— prompts sent here stay inside your organisation (a mark org rules will filter on; nothing does yet)</span></span></label>
+          <span><b>Private</b> <span class="muted">— prompts sent here stay inside your organisation (a mark org rules will filter on; nothing does yet)</span></span></label>
         <div class="wide">
           <div class="k">prices — USD per million tokens</div>
           <div class="meta">For the cost counters and cost quotas. <code>gpt-5*</code> prices a family; a provider that reports a call’s cost itself is believed when no price is set.</div>
@@ -262,7 +262,7 @@ export class BxLlmUpstreams extends LitElement {
     const when = at && !Number.isNaN(at.getTime()) ? ` — detected ${at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
     return html`<span class="badge" data-translating="detected" title="This provider answered that it has no Responses API, and a translated call worked: Responses calls are translated to chat completions for it (docs: llm.md)">Responses: translated${when}</span>
       <button class="small quiet" data-redetect ?disabled=${lock.locked || busy} title="forget what was detected: the provider is asked for its Responses API again"
-        @click=${async () => { this._done(await this.client.putUpstream(u.name, { responsesVia: 'auto' }), u.name); }}>reset</button> `;
+        @click=${async () => { this._done(await this.client.putUpstream(u.name, { responsesVia: 'auto' }), u.name); }}>Reset</button> `;
   }
 
   _row(u) {
@@ -277,10 +277,10 @@ export class BxLlmUpstreams extends LitElement {
         <td>${u.private ? html`<span class="badge">private</span> ` : nothing}${this._responses(u, lock, busy)}${lockTpl(lock)}</td>
         <td class="acts">
           <button class="small" data-test ?disabled=${t?.running} title="a one-line call through this provider (metered to you)" @click=${() => this._test(u)}>Test</button>
-          <button class="small" data-edit ?disabled=${lock.locked || busy} title=${why} @click=${() => this._open(u.name)}>edit…</button>
+          <button class="small" data-edit ?disabled=${lock.locked || busy} title=${why} @click=${() => this._open(u.name)}>Edit…</button>
           <button class="small quiet" data-reasoning aria-expanded=${this._reason === u.name ? 'true' : 'false'} title="each model's context window and reasoning effort, and how you describe it"
-            @click=${() => this._openReason(u.name)}>models…</button>
-          <button class="small quiet" data-remove ?disabled=${lock.locked || busy} title=${why} @click=${() => { this._rm = u.name; this._edit = null; }}>remove</button>
+            @click=${() => this._openReason(u.name)}>Models…</button>
+          <button class="small quiet" data-remove ?disabled=${lock.locked || busy} title=${why} @click=${() => { this._rm = u.name; this._edit = null; }}>Remove</button>
         </td>
       </tr>
       ${(u.holds ?? []).length ? html`<tr class="sub"><td colspan="6">${u.holds.map((h) => html`<div class="meta warnc" data-hold=${h.model}><bx-icon name="clock"></bx-icon> ${holdWords(h)}</div>`)}</td></tr>` : nothing}
@@ -297,7 +297,7 @@ export class BxLlmUpstreams extends LitElement {
     const ups = this.cfg?.upstreams ?? [], all = fullyLocked(this.cfg);
     return html`
       ${ups.length ? html`<table>
-        <thead><tr><th>provider</th><th>base URL</th><th>key</th><th>models</th><th></th><th></th></tr></thead>
+        <thead><tr><th>Provider</th><th>Base URL</th><th>Key</th><th>Models</th><th></th><th></th></tr></thead>
         <tbody>${ups.map((u) => this._row(u))}</tbody>
       </table>` : html`<div class="empty" data-empty>No provider yet. Add one — its base URL and key — and the connector is on.</div>`}
       ${this._edit === NEW ? this._editor(null) : html`<div class="line">

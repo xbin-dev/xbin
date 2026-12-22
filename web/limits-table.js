@@ -220,8 +220,8 @@ export class BxLimitsTable extends LitElement {
       <input type="search" placeholder="filter by tile or org" aria-label="filter by tile or org" .value=${this._q} @input=${(e) => { this._q = e.target.value; }}>
       ${chip('raised', 'raised')}${chip('pending', 'pending')}${chip('cap', 'at its limit')}
       ${orgs.length ? html`<select aria-label="org" @change=${(e) => { this._org = e.target.value; }}>
-        <option value="" ?selected=${!this._org}>every org</option>
-        ${orgs.map((o) => html`<option value=${o} ?selected=${this._org === o}>org ${o}</option>`)}
+        <option value="" ?selected=${!this._org}>Every org</option>
+        ${orgs.map((o) => html`<option value=${o} ?selected=${this._org === o}>Org ${o}</option>`)}
       </select>` : nothing}
       <span class="count">${shown} of ${rows.reduce((a, r) => a + Object.keys(r.limits ?? {}).length, 0)}</span>
     </div>`;
@@ -250,9 +250,9 @@ export class BxLimitsTable extends LitElement {
         <td class="acts">
           ${fl.pending && l.canDecide ? html`<button class="small primary" data-approve ?disabled=${busy || !!l.askBlocked} title=${l.askBlocked || ''}
             @click=${() => this._call('POST', '/limits', raiseBody(x, k, l.ask, 'manifest-ask'), key)}>Approve ${fmt(k, l.ask)}</button>` : nothing}
-          ${l.canDecide ? html`<button class="small" data-edit ?disabled=${busy} @click=${() => { this._edit = key; this._revert = null; }}>set…</button>` : nothing}
+          ${l.canDecide ? html`<button class="small" data-edit ?disabled=${busy} @click=${() => { this._edit = key; this._revert = null; }}>Set…</button>` : nothing}
           ${l.canRevert && (l.set || l.approved) ? html`<button class="small quiet" data-revert ?disabled=${busy}
-            title=${`back to the default (${fmt(k, l.default)})`} @click=${() => { this._revert = key; this._edit = null; }}>revert</button>` : nothing}
+            title=${`back to the default (${fmt(k, l.default)})`} @click=${() => { this._revert = key; this._edit = null; }}>Revert</button>` : nothing}
         </td>
       </tr>
       ${l.hit ? html`<tr class="sub"><td class="blank"></td><td colspan="6"><div class="hit" data-hit>
@@ -260,7 +260,7 @@ export class BxLimitsTable extends LitElement {
         ${l.canDecide ? html`${choicesTpl(l.choices?.length ? l.choices : [25, 50, 100].map((pct) => ({ pct, value: step(k, l.effective, pct), fits: true, approvable: true, default: pct === 50 })),
           k, (c) => this._call('POST', '/limits', raiseBody(x, k, c.value, 'raise'), key), { busy })}
           <button class="quiet small" ?disabled=${busy} title="clear this hit for everyone — it shows again at the next one"
-            @click=${() => this._call('POST', `/limits/dismiss?tile=${q(row.tile)}&kind=${q(k)}`, undefined, key)}>dismiss</button>
+            @click=${() => this._call('POST', `/limits/dismiss?tile=${q(row.tile)}&kind=${q(k)}`, undefined, key)}>Dismiss</button>
           ${whysTpl(l.choices, k)}` : html`<div class="ask">ask ${askWho(l.approvers)} to raise it</div>`}
       </div></td></tr>` : nothing}
       ${this._revert === key ? html`<tr class="sub"><td colspan="7"><div class="confirm">${row.tile}: ${meta(k).label} back to the default, ${fmt(k, l.default)}?
@@ -280,7 +280,7 @@ export class BxLimitsTable extends LitElement {
       return html`<h3>Org ceilings</h3>
         <div class="meta">The most an org’s admins may approve for each of its tiles; workspace admins are bound only by the workspace.</div>
         ${orgs.length ? orgs.map((o) => { const lim = d.orgCeilings?.[o.id] ?? o.limits ?? {}; return html`<details class="org" data-org=${o.id}>
-          <summary><span class="mono">org ${o.id}</span>${ceilingsLine(lim)}</summary>
+          <summary><span class="mono">Org ${o.id}</span>${ceilingsLine(lim)}</summary>
           <bx-org-limits org=${o.id} .limits=${lim} .defaults=${d.defaults} .fetcher=${this.fetcher} @org-limits-saved=${() => this._soon()}></bx-org-limits>
         </details>`; }) : html`<div class="empty">no organisations</div>`}`;
     }
@@ -299,7 +299,7 @@ export class BxLimitsTable extends LitElement {
       ${this._bar(rows, entries.length)}
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
       ${entries.length ? html`<table>
-        <thead><tr><th>tile</th><th>limit</th><th>in force</th><th>default</th><th>decision</th><th>state</th><th></th></tr></thead>
+        <thead><tr><th>Tile</th><th>Limit</th><th>In force</th><th>Default</th><th>Decision</th><th>State</th><th></th></tr></thead>
         <tbody>${entries.map((e) => this._entry(e))}</tbody>
       </table>` : html`<div class="empty">${rows.length ? 'Nothing matches the filters.' : 'No tile has limits you can see.'}</div>`}
       ${this._ceilingsTpl()}`;

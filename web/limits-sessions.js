@@ -252,7 +252,7 @@ export class BxSessionLimits extends LitElement {
       ${scope.total ? this._setting(scope, 'total') : nothing}
       ${warn ? html`<div class="alert warn" role="note" data-warn><bx-icon name="warning"></bx-icon><span>${warn}</span></div>` : nothing}
       ${people.length ? html`<table>
-        <thead><tr><th>person</th><th>open now</th><th>limit</th><th>from</th><th>state</th><th></th></tr></thead>
+        <thead><tr><th>Person</th><th>Open now</th><th>Limit</th><th>From</th><th>State</th><th></th></tr></thead>
         <tbody>${people.map((r) => this._row(scope, r))}</tbody></table>`
         : html`<div class="empty">No one has a session open ${scope.scope === 'org' ? 'on these tiles' : 'now'}, or a limit of their own here.</div>`}
       ${scope.canSet ? this._addLine(scope) : nothing}

@@ -291,9 +291,9 @@ export function mount(el, api) {
       const ov = a.overview;
       return html`<div class="det"><h3>How this trajectory went</h3>${meta}
         ${phaseGraph(a)}
-        ${ov.decisions.length ? html`<div><h4>Decisions</h4>${ov.decisions.map((x) => html`<div class="it"><span><button class="lnk" @click=${() => d.select(`call:${x.call}`)}>call ${x.call}</button> ${x.text}</span>
+        ${ov.decisions.length ? html`<div><h4>Decisions</h4>${ov.decisions.map((x) => html`<div class="it"><span><button class="lnk" @click=${() => d.select(`call:${x.call}`)}>Call ${x.call}</button> ${x.text}</span>
           <div class="cites">${x.cites.map((c) => citeView(c, x.call))}</div></div>`)}</div>` : nothing}
-        ${ov.problems.length ? html`<div><h4>Problems</h4>${ov.problems.map((x) => html`<div class="it ${x.severity}"><span><button class="lnk" @click=${() => focusCalls(x.calls)}>calls ${x.calls[0]}–${x.calls[1]}</button> ${x.text}</span>
+        ${ov.problems.length ? html`<div><h4>Problems</h4>${ov.problems.map((x) => html`<div class="it ${x.severity}"><span><button class="lnk" @click=${() => focusCalls(x.calls)}>Calls ${x.calls[0]}–${x.calls[1]}</button> ${x.text}</span>
           <div class="cites">${x.cites.map((c) => citeView(c, x.calls[0]))}</div></div>`)}</div>` : nothing}
         ${rejected(a)}</div>`;
     }
@@ -331,7 +331,7 @@ export function mount(el, api) {
         </div>
         <textarea placeholder="Ask why the agent did this here…" aria-label="Your question" .value=${S.question} ?disabled=${!can}
           @input=${(e) => { S.question = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) start('why'); }}></textarea>
-        <div class="row"><span class="m">About ${targetWords(t)}</span>${S.target ? html`<button class="lnk" @click=${() => { S.target = null; later(); }}>use the selection instead</button>` : nothing}
+        <div class="row"><span class="m">About ${targetWords(t)}</span>${S.target ? html`<button class="lnk" @click=${() => { S.target = null; later(); }}>Use the selection instead</button>` : nothing}
           <span style="flex:1"></span><button class="ib" ?disabled=${!can || !!S.busy} @click=${() => start('why')}>Ask why</button></div>
         ${elementView(t, 'ask')}
         ${can && offer ? html`<div class="budget ${big ? 'big' : ''}">Summarising ${big ? 'this long trajectory' : 'it'}: ${budgetWords(offer.overview)}. Asking why: ${budgetWords(offer.why)}. On your quota.</div>` : nothing}

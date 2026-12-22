@@ -261,7 +261,7 @@ function taskBarTpl(p, pv, c, ov) {
         @click=${() => { if (confirm('Snapshot the project\'s sandbox for big tasks now? It stops while the snapshot is taken; running tasks wait.')) p.act(() => forkBase(pv.id), pv.id).then((r) => { if (r) { p.flash = 'The fork base is being taken.'; p.changed(); } }); }}>Fork base now</button>` : nothing}
       <span style="flex:1"></span>
       <input type="search" class="pq" aria-label="Find a task" placeholder="Find a task…" data-tip=${tip('find')} .value=${p.filter.q} @change=${(e) => p.setFilter({ q: e.target.value })}>
-      <label class="chk small" data-tip=${tip('mine')}><input type="checkbox" .checked=${p.filter.mine} @change=${(e) => p.setFilter({ mine: e.target.checked })}> mine</label>
+      <label class="chk small" data-tip=${tip('mine')}><input type="checkbox" .checked=${p.filter.mine} @change=${(e) => p.setFilter({ mine: e.target.checked })}> Mine</label>
       ${pv.slots ? html`<span class="muted small" title=${title('tasks holding a slot now, of the policy\'s maxTasks')} data-tip=${tip('slots')}>${pv.slots.used}/${pv.slots.max} at work</span>` : nothing}
     </div>`;
 }
@@ -278,7 +278,7 @@ function boardTpl(p, pv, c, it) {
         <div class="pcolh">${col.title} <span class="muted">${col.tasks.length || ''}</span></div>
         ${repeat(col.tasks, (t) => t.n, (t) => taskCardTpl(t, it, c.act ? pv.id : null))}
       </div>`)}</div>
-    ${list.next ? html`<button class="btn ghost btnsm" @click=${() => p.tasks(pv.id, p.filter, true)}>more</button>` : nothing}
+    ${list.next ? html`<button class="btn ghost btnsm" @click=${() => p.tasks(pv.id, p.filter, true)}>More</button>` : nothing}
     ${!list.items.length && !list.loading ? html`<div class="muted small empty-line">No tasks yet${c.act ? ' — New task, or From issues…' : ''}.</div>` : nothing}`;
 }
 
@@ -384,7 +384,7 @@ function pickerTpl(p, pv) {
         </label>`;
       })}
       ${k.loading ? html`<div class="muted small">loading…</div>` : !k.items.length ? html`<div class="muted small">No issues.</div>` : nothing}
-      ${k.next && !k.loading ? html`<button class="btn ghost btnsm" @click=${() => p.searchIssues(true)}>more</button>` : nothing}
+      ${k.next && !k.loading ? html`<button class="btn ghost btnsm" @click=${() => p.searchIssues(true)}>More</button>` : nothing}
     </div>
     <div class="row2">
       <div class="field"><label>Size</label><select aria-label="Size" @change=${set('size')}>

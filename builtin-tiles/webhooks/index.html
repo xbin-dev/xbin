@@ -33,7 +33,7 @@
     .secret > b bx-icon { color: var(--bx-warn); }
     label { display: flex; flex-direction: column; gap: 4px; color: var(--bx-muted); flex: 1 1 180px; }
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-    td { height: 32px; box-sizing: border-box; padding: 2px 8px 2px 0; border-top: 1px solid var(--bx-border); vertical-align: middle; }
+    td { height: var(--bx-row); box-sizing: border-box; padding: 2px 8px 2px 0; border-top: 1px solid var(--bx-border); vertical-align: middle; }
     td.when { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); color: var(--bx-muted); white-space: nowrap; }
     .s2, .s4, .s5 { white-space: nowrap; }
     .s2 { color: var(--bx-ok); } .s4, .s5 { color: var(--bx-danger); }
@@ -102,7 +102,7 @@ function hooksTpl() {
       <div class="row"><b>${h.name}</b><span class="muted small">${h.auth === 'hmac' ? 'signed (HMAC)' : 'token'}</span>${h.agent ? html`<span class="muted small">to ${h.agent}</span>` : nothing}
         ${h.topicFrom ? html`<span class="muted small">topic ${h.name}/‹${h.topicFrom}›</span>` : nothing}<span style="flex:1"></span>
         <label style="flex:0 0 auto;flex-direction:row;align-items:center;text-transform:none;font-weight:normal;letter-spacing:normal">
-          <input type="checkbox" .checked=${h.enabled} @change=${() => toggle(h)}> on</label>
+          <input type="checkbox" .checked=${h.enabled} @change=${() => toggle(h)}> On</label>
         <button @click=${() => rotate(h)}>New secret</button><button class="danger" @click=${() => del(h)}>Remove</button></div>
       <div class="row"><code class="url">${hookURL(h)}</code><button @click=${() => navigator.clipboard?.writeText(hookURL(h))}>Copy</button></div>
     </div>`) : html`<div class="muted small">none yet</div>`}`;
@@ -114,10 +114,10 @@ function newTpl() {
   return html`<h4>New hook</h4><div class="row">
     <label>Name (its events' topic)<input .value=${draft.name} @input=${set('name')} placeholder="deploy"></label>
     <label>Sent by<select @change=${set('preset')}>
-      <option value="">anything (a token)</option><option value="github">GitHub (signed)</option><option value="gitlab">GitLab (a token)</option></select></label>
+      <option value="">Anything (a token)</option><option value="github">GitHub (signed)</option><option value="gitlab">GitLab (a token)</option></select></label>
     ${draft.preset === '' ? html`<label>Checked by<select @change=${set('auth')}>
-      <option value="token">a token</option><option value="hmac">an HMAC signature (X-Hub-Signature-256)</option></select></label>` : nothing}
-    ${agents.length > 1 ? html`<label>To<select @change=${set('agent')}><option value="">every bound agent</option>
+      <option value="token">A token</option><option value="hmac">An HMAC signature (X-Hub-Signature-256)</option></select></label>` : nothing}
+    ${agents.length > 1 ? html`<label>To<select @change=${set('agent')}><option value="">Every bound agent</option>
       ${agents.map((a) => html`<option value=${a.provider}>${a.provider}</option>`)}</select></label>` : nothing}
     <button class="primary" ?disabled=${!draft.name.trim()} @click=${create}>Create</button></div>`;
 }

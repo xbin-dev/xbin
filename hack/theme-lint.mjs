@@ -71,6 +71,11 @@
 //            with a gap, chips; the app's FactsRow), or one sentence; never
 //            a dot between them. The only check over the Go that writes UI
 //            text and the app's Swift (Scope above).
+//   pane     a --bx-pane-* token outside the workspace's chrome (web/ and
+//            workspace-template/shell/): the shades and the soft gradients of
+//            the workspace's own big panes are not a tile's (docs/design.md
+//            rule 8). The native renderer (web/xb/), whose views are tiles',
+//            is outside too.
 //   contrast the pairs of plans' §1.4 recomputed from theme.css's Night and
 //            Day values against WCAG thresholds (4.5 text, 3 UI parts), and
 //            the not-opted-in document's status colours (its old values).
@@ -94,7 +99,7 @@ const MIDDOT_ONLY = /(^|\/)(internal\/(agentpolicy|term|broker)|builtin-template
 // the app's tests and fixtures: a directory named Tests, UITests or *Tests (XbinCoreTests, …), testdata, fixtures
 const SWIFT_SKIP = /(^|\/)([A-Za-z]*Tests|testdata|fixtures)(\/|$)/;
 const SKIP_DIRS = new Set(['vendor', 'node_modules', 'deps', 'data', 'test', 'testdata', '_backend', '.git']);
-export const CHECKS = ['colour', 'radius', 'font', 'small', 'tracking', 'emoji', 'middot', 'contrast'];
+export const CHECKS = ['colour', 'radius', 'font', 'small', 'tracking', 'emoji', 'middot', 'pane', 'contrast'];
 
 // ---- comment stripping: comments become spaces, newlines stay ----------
 
@@ -595,7 +600,14 @@ function middotFindings(line) {
   return [...line.matchAll(MIDDOT)].map((m) => `${m[0]} (two facts are two elements, or one sentence)`);
 }
 
-const LINE_CHECKS = { colour: colourFindings, radius: radiusFindings, font: fontFindings, small: smallFindings, emoji: emojiFindings, middot: middotFindings };
+// the workspace's own chrome, the only place a pane's shade or gradient is drawn (D400)
+const CHROME = /^(web\/(?!xb\/)|workspace-template\/shell\/)/;
+export function paneFindings(line, file) {
+  if (CHROME.test(file)) return [];
+  return [...line.matchAll(/--bx-pane-[\w-]+/g)].map((m) => `${m[0]} (a pane of the workspace's chrome; a tile's surfaces are flat: --bx-panel, --bx-panel-2)`);
+}
+
+const LINE_CHECKS = { colour: colourFindings, radius: radiusFindings, font: fontFindings, small: smallFindings, emoji: emojiFindings, middot: middotFindings, pane: (line, tokens, file) => paneFindings(line, file) };
 
 // ---- tracking: a role's font comes with its letter-spacing (D305) ---------
 
@@ -738,6 +750,12 @@ export const PAIRS = [
   ['--bx-focus', '--bx-panel', UI, BOTH], ['--bx-focus', '--bx-focus-gap', UI, BOTH], ['--bx-border-strong', '--bx-panel', UI, BOTH],
   ['--bx-part', '--bx-panel', UI, BOTH],
   ['--bx-title-text', '--bx-titlebar', T, BOTH], ['--bx-title-text', '--bx-titlebar-active', T, BOTH], ['--bx-title-text-inactive', '--bx-titlebar', T, BOTH],
+  ['--bx-muted', '--bx-titlebar', T, BOTH],
+  // the workspace's panes (D400): text and muted text at both ends of each gradient, on a menu's hover, and the strip beside them
+  ...['bar', 'side', 'nav', 'menu'].flatMap((p) => ['', '-to']
+    .flatMap((end) => ['--bx-text', '--bx-muted'].map((fg) => [fg, `--bx-pane-${p}${end}`, T, BOTH]))),
+  ['--bx-text', '--bx-pane-menu-hover', T, BOTH], ['--bx-muted', '--bx-pane-menu-hover', T, BOTH], ['--bx-danger', '--bx-pane-menu-hover', T, BOTH],
+  ['--bx-danger', '--bx-pane-menu', T, BOTH], ['--bx-danger', '--bx-pane-menu-to', T, BOTH],
   ['--bx-window-border', '--bx-bg', UI, ['Night']], ['--bx-window-border-active', '--bx-bg', UI, BOTH],
   ['--bx-close-hover-ink', '--bx-close-hover', T, BOTH], ['--bx-elevated-ink', '--bx-elevated-bg', T, BOTH],
   // an act that destroys (D353): text on a danger fill, the hazard band's word on its dark, its two stripes told apart
@@ -860,7 +878,7 @@ export function lint({ root = ROOT, paths = [], checks = CHECKS, css, allow = []
       if (ok(i)) return;
       for (const check of checks) {
         if (!LINE_CHECKS[check] || allowed(file, check) || (only && check !== 'middot')) continue;
-        for (const literal of LINE_CHECKS[check](line, tokens)) findings.push({ file, line: i + 1, check, literal });
+        for (const literal of LINE_CHECKS[check](line, tokens, file)) findings.push({ file, line: i + 1, check, literal });
       }
     });
     if (checks.includes('tracking') && !allowed(file, 'tracking') && !only) {
@@ -889,7 +907,7 @@ function main(argv) {
     console.error(`theme-lint: ${findings.length} finding(s) (${counts}) — use the tokens (docs/frontend-kit.md §Theme), or give the line a reason: \`theme-ok: <why>\` or hack/theme-allow.txt (docs/maintenance.md)`);
     process.exit(1);
   }
-  console.log(`theme-lint: no colour, radius, font, small type or emoji outside the tokens; no middle dot in UI text; every role's font has its tracking; the contrast pairs hold (${counts})`);
+  console.log(`theme-lint: no colour, radius, font, small type or emoji outside the tokens; no middle dot in UI text; no pane shade outside the workspace's chrome; every role's font has its tracking; the contrast pairs hold (${counts})`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.argv.slice(2));

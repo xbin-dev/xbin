@@ -70,7 +70,7 @@ export const WithDrafts = (Base) => class extends Base {
             @input=${(e) => upd(i, { target: e.target.value })}>
           <select @change=${(e) => upd(i, { level: e.target.value })}>
             ${['read', 'write', 'terminal', 'none'].map((l) => html`<option value=${l} ?selected=${r.level === l}
-              title=${l === 'none' ? 'authoritative: overrides org membership, patterns and defaults (D31)' : ''}>${l === 'none' ? 'none (exclude)' : l}</option>`)}
+              title=${l === 'none' ? 'authoritative: overrides org membership, patterns and defaults (D31)' : ''}>${l === 'none' ? 'None (exclude)' : l}</option>`)}
           </select>
           <button class="act quiet rm icon" title="remove entry" aria-label="remove entry"
             @click=${() => this._setDraft(ctx, d.filter((_, j) => j !== i))}><bx-icon name="xmark"></bx-icon></button>
@@ -82,8 +82,8 @@ export const WithDrafts = (Base) => class extends Base {
             for (const r of d) if (r.target.trim()) tiles[r.target.trim()] = r.level;
             await onSave(tiles);
             if (!this._err) this._dropDraft(ctx);
-          }}>save</button>
-          <button class="act" @click=${() => this._dropDraft(ctx)}>cancel</button>
+          }}>Save</button>
+          <button class="act" @click=${() => this._dropDraft(ctx)}>Cancel</button>
           <span class="muted hint">read = see it, write = use/edit, terminal = root shell on it;
             exact entries are authoritative (none = exclude, D31)</span>
         </div>
@@ -107,9 +107,9 @@ export function allowRows(rows, onChange, { gotoTab } = {}) {
     const custom = !!r.role && !ROLE_CAPS.includes(r.role);
     return html`<select name="role" title="cap the delegable role — a bare entry delegates ANY role, prefer the cap"
         @change=${(e) => upd(i, { role: e.target.value === '__custom' ? 'custom' : e.target.value })}>
-      <option value="" ?selected=${!r.role}>any role</option>
-      ${ROLE_CAPS.map((x) => html`<option value=${x} ?selected=${r.role === x}>up to ${x}</option>`)}
-      <option value="__custom" ?selected=${custom}>custom role…</option>
+      <option value="" ?selected=${!r.role}>Any role</option>
+      ${ROLE_CAPS.map((x) => html`<option value=${x} ?selected=${r.role === x}>Up to ${x}</option>`)}
+      <option value="__custom" ?selected=${custom}>Custom role…</option>
     </select>${custom ? html`<input name="rolename" size="10" placeholder="role name" .value=${r.role === 'custom' ? '' : r.role}
       @input=${(e) => upd(i, { role: e.target.value.trim() || 'custom' })}>` : nothing}`;
   };
@@ -333,14 +333,14 @@ export function alertBar(alerts, done) {
     <bx-icon name="chat"></bx-icon><span><b>Set up an LLM for this workspace.</b> One provider setup for its agents, tiles and coding tools:
       the keys in one place, every call metered to the person it was made for, quotas where you want them. Nothing calls a model until you add a provider.</span>
     <button class="act go al-x" data-llm-open @click=${(ev) => go(ev, 'llm')}>Set up…</button>
-    ${a.dismiss ? html`<button class="act quiet" data-llm-dismiss title="leave it off — the LLM tab stays under workspace" @click=${() => dismiss(a)}>dismiss</button>` : nothing}</div>`;
+    ${a.dismiss ? html`<button class="act quiet" data-llm-dismiss title="leave it off — the LLM tab stays under workspace" @click=${() => dismiss(a)}>Dismiss</button>` : nothing}</div>`;
   return html`<div class="alertbar">
     ${alerts.map((a) => (a.kind === 'llm-setup' ? setup(a) : html`<div class="al ${a.level}" data-kind=${a.kind ?? ''}>
       <bx-icon name=${a.level === 'crit' ? 'error' : 'warning'}></bx-icon><span>${a.message}</span>
       ${a.action?.tile ? html`<a class="link al-x" data-raise href=${`#limits/${a.action.tile}`} @click=${(ev) => go(ev, `limits/${a.action.tile}`)}>raise…</a>` : nothing}
       ${a.kind === 'llm-quota' || a.kind === 'llm' ? html`<a class="link al-x" data-llm-quotas href="#llm" @click=${(ev) => go(ev, 'llm')}>${a.kind === 'llm' ? 'prices…' : 'quotas…'}</a>` : nothing}
       ${a.kind === 'push-off' ? html`<a class="link al-x" data-push-on href="#nativeapp" @click=${(ev) => go(ev, 'nativeapp')}>turn on…</a>` : nothing}
-      ${a.dismiss ? html`<button class="act quiet ${a.action?.tile ? '' : 'al-x'}" @click=${() => dismiss(a)}>dismiss</button>` : nothing}</div>`))}
+      ${a.dismiss ? html`<button class="act quiet ${a.action?.tile ? '' : 'al-x'}" @click=${() => dismiss(a)}>Dismiss</button>` : nothing}</div>`))}
   </div>`;
 }
 

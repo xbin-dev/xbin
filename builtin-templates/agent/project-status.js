@@ -177,12 +177,10 @@ export function cardTip(t, a) {
 const style = document.createElement('style');
 style.textContent = `
   .pdot { width: 8px; height: 8px; flex: none; display: inline-block; background: var(--bx-muted); border-radius: var(--bx-radius); }
-  .pdot[data-tone="run"] { background: var(--bx-accent); animation: povpulse 1.6s ease-in-out infinite; }
+  .pdot[data-tone="run"] { background: var(--bx-accent); }
   .pdot[data-tone="ok"] { background: var(--bx-ok); }
   .pdot[data-tone="warn"] { background: var(--bx-warn); }
   .pdot[data-tone="bad"] { background: var(--bx-danger); }
-  @keyframes povpulse { 50% { opacity: .45; } }
-  @media (prefers-reduced-motion: reduce) { .pdot[data-tone="run"] { animation: none; } }
   .bx .povfold { gap: 2px; }
   /* 1. the strip: six cells of one height — three a row on a narrow page, two on a phone (a cell's lines need
      about 190px of the product's type: D305) */

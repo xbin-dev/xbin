@@ -64,7 +64,7 @@
     .line .txt { white-space: pre-wrap; }
     .line img { max-width: 240px; max-height: 160px; display: block; margin-top: 4px; border-radius: var(--bx-radius); }
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-    td { box-sizing: border-box; height: 32px; padding: 4px 8px 4px 0; border-top: 1px solid var(--bx-border); vertical-align: top; }
+    td { box-sizing: border-box; height: var(--bx-row); padding: 3px 8px 3px 0; border-top: 1px solid var(--bx-border); vertical-align: middle; }
     td.t { white-space: nowrap; color: var(--bx-muted); font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
     .k-error { color: var(--bx-danger); }
   </style>
@@ -249,7 +249,7 @@ function consoleTpl() {
       <input style="width:70px" class="mono" .value=${draft.id} @input=${set('id')} title="their chat user id">
       <input style="width:90px" .value=${draft.name} @input=${set('name')} title="their name">
       <select @change=${(e) => { draft.conv = e.target.value; draft.thread = ''; paint(); }}>
-        ${Object.keys(CONVS).map((k) => html`<option value=${k} ?selected=${draft.conv === k}>${k === 'dm' ? 'a DM with the bot' : k === 'group' ? 'a group DM' : '#' + k}</option>`)}</select>
+        ${Object.keys(CONVS).map((k) => html`<option value=${k} ?selected=${draft.conv === k}>${k === 'dm' ? 'A DM with the bot' : k === 'group' ? 'A group DM' : '#' + k}</option>`)}</select>
       ${draft.conv !== 'dm' ? html`<label class="small"><input type="checkbox" .checked=${draft.mentioned} @change=${set('mentioned')}> @bot</label>` : nothing}
       ${draft.thread ? html`<span class="small muted">in thread ${draft.thread}</span><button class="icon" aria-label="leave the thread" title="leave the thread" @click=${() => { draft.thread = ''; paint(); }}><bx-icon name="xmark"></bx-icon></button>` : nothing}
     </div>

@@ -195,7 +195,7 @@ export class BxGrants extends LitElement {
     return html`<div class="panel">
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon>${this._err}</div>` : nothing}
       ${shown.length > 0 ? html`
-        <h4>pending access requests</h4>
+        <h4>Pending access requests</h4>
         ${shown.map((p) => {
           const desc = p.blocked ? `blocked by policy — ${p.blocked}`
             : p.target.startsWith('cap:') ? (capInfo(p.target)?.label ?? '') : this._roleDocs[p.target]?.[p.role] ?? '';
@@ -207,7 +207,7 @@ export class BxGrants extends LitElement {
             ${desc ? html`<div class="pr"><span class="k">grants</span><span class="desc" title=${p.blocked ?? capInfo(p.target)?.desc ?? ''}>${desc}</span></div>` : nothing}
             ${p.warning ? html`<div class="warn" data-grant-warning><bx-icon name="warning"></bx-icon>${p.warning}</div>` : nothing}
             <div class="pacts">${p.blocked
-              ? html`<button disabled title=${p.blocked}>blocked</button>`
+              ? html`<button disabled title=${p.blocked}>Blocked</button>`
               : (scoped && !p.approvable)
                 ? html`<span class="ask" title="who can approve this request">ask: ${this._askWho(p) || 'a workspace admin'}</span>`
                 : html`<button class="primary" @click=${() => this._approve(p)}>Approve</button>`}

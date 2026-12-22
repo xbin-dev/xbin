@@ -4,7 +4,7 @@
 #   <path-glob>  <checks>  <reason>
 #
 # path-glob is repo-relative (* within a directory, ** across them); checks
-# is a comma list of colour, radius, font, small, emoji, middot, contrast (or
+# is a comma list of colour, radius, font, small, emoji, middot, pane, contrast (or
 # *);
 # the reason is required and must hold. A single line is better excepted in
 # place with a `theme-ok: <reason>` comment on it or on the line before.

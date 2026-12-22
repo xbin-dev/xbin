@@ -49,7 +49,7 @@
   <section id="pending"></section>
   <section id="approved"></section>
   <details id="deniedWrap" style="margin-top:12px">
-    <summary class="meta">denied</summary>
+    <summary class="meta">Denied</summary>
     <div id="denied" style="margin-top:6px"></div>
   </details>
 
@@ -106,9 +106,9 @@
         <span class="ip">${v.ip}</span>
         <span class="rdns">${esc(v.rdns) || '<i>resolving…</i>'}</span>
         <span class="stat">↑${fmtBytes(v.bytesOut)}</span><span class="stat">${ago(v.lastSeen)}</span>
-        <button class="info" onclick="_detail('${v.ip}')">whois</button>
-        <button class="primary approve" onclick="_act('${v.ip}','approve')">approve</button>
-        <button class="danger deny" onclick="_act('${v.ip}','deny')">deny</button>
+        <button class="info" onclick="_detail('${v.ip}')">Whois</button>
+        <button class="primary approve" onclick="_act('${v.ip}','approve')">Approve</button>
+        <button class="danger deny" onclick="_act('${v.ip}','deny')">Deny</button>
       </div>${detailBox(v.ip)}`;
     }
     function approvedRow(v) {
@@ -116,14 +116,14 @@
         <span class="ip">${v.ip}</span>
         <span class="rdns">${esc(v.rdns)}</span>
         <span class="stat"><b>↑${fmtBytes(v.bytesOut)}</b> <b>↓${fmtBytes(v.bytesIn)}</b></span><span class="stat">${ago(v.lastSeen)}</span>
-        <button class="rm" onclick="_act('${v.ip}','forget')">revoke</button>
+        <button class="rm" onclick="_act('${v.ip}','forget')">Revoke</button>
       </div>`;
     }
     function deniedRow(v) {
       return `<div class="row">
         <span class="ip">${v.ip}</span>
         <span class="rdns">${esc(v.rdns)}</span>
-        <button class="rm" onclick="_act('${v.ip}','forget')">un-deny</button>
+        <button class="rm" onclick="_act('${v.ip}','forget')">Un-deny</button>
       </div>`;
     }
 
@@ -138,11 +138,11 @@
       document.getElementById('meta').replaceChildren(...[`${st.clients ?? 0} client${st.clients === 1 ? '' : 's'}`,
         `egress ${st.egressReady ? 'ready' : 'unbound'}`].map((t) => Object.assign(document.createElement('span'), { textContent: t })));
       document.getElementById('pending').innerHTML =
-        `<h4>pending <span class="count">${st.pending.length}</span></h4>` +
+        `<h4>Pending <span class="count">${st.pending.length}</span></h4>` +
         (st.pending.length ? st.pending.map(pendingRow).join('')
           : `<div class="empty">${st.clients ? 'no new destinations — all quiet' : 'bind a component’s net to this tile to start gating'}</div>`);
       document.getElementById('approved').innerHTML =
-        `<h4>approved <span class="count">${st.approved.length}</span></h4>` +
+        `<h4>Approved <span class="count">${st.approved.length}</span></h4>` +
         (st.approved.length ? st.approved.map(approvedRow).join('')
           : `<div class="empty">nothing approved yet</div>`);
       document.getElementById('denied').innerHTML =

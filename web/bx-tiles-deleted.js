@@ -176,14 +176,14 @@ export class BxTilesDeleted extends LitElement {
   }
 
   #skeleton() {
-    return html`<table aria-busy="true"><tr><th></th><th>tile</th><th>deleted</th><th>wipe</th><th>state</th><th></th></tr>
+    return html`<table aria-busy="true"><tr><th></th><th>Tile</th><th>Deleted</th><th>Wipe</th><th>State</th><th></th></tr>
       ${[0, 1, 2].map(() => html`<tr><td></td><td colspan="5"><div class="skel"><i></i></div></td></tr>`)}</table>`;
   }
 
   #table() {
     const recs = this._recs ?? [], bad = Object.entries(this._unread ?? {});
     return html`<table data-deleted>
-        <tr><th></th><th>tile</th><th class="wide">deleted</th><th>wipe</th><th>state</th><th></th></tr>
+        <tr><th></th><th>Tile</th><th class="wide">Deleted</th><th>Wipe</th><th>State</th><th></th></tr>
         ${recs.length ? recs.map((r) => this.#row(r)) : html`<tr><td></td><td colspan="5" class="empty" data-empty>${this.admin ? 'No deleted tiles: nothing is held.' : 'No deleted tiles of yours: nothing you managed, and nothing with your data in it, is held.'}</td></tr>`}
       </table>
       ${bad.length ? html`<div class="unread"><h4>Records xbind couldn’t read</h4>

@@ -177,7 +177,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       ${this._healthCard(h)}
       ${h.isolation?.isolate ? this._budget(h.vm) : nothing}
       ${this._policy(h)}
-      <h4>active sandboxes</h4>
+      <h4>Active sandboxes</h4>
       <bx-admin-active group=${GROUPS.sandboxes} .active=${activeOf(d.active, d.sandboxes || [])} .on=${this._f.cls} .range=${this._f.range} pickTitle="Filter the listing to them"
         @bx-active-range=${(e) => { this._f = { ...this._f, range: e.detail }; this.load(); }}
         @bx-active-pick=${(e) => this._set({ cls: e.detail })}></bx-admin-active>
@@ -259,7 +259,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
         policy: terminals ${onOff(p.terminals)}, backends ${onOff(p.backends)},
         tile sandboxes ${onOff(p.tiles)}${p.tiles && v.emulated ? html` (emulated ${onOff(p.tilesEmulated)})` : ''}; ${mib(p.memMiB)} and ${p.vcpus} vCPU per VM,
         ${p.maxVMs} VMs, budget ${mib(p.budgetMiB)}${p.tiles ? ` (tiles ${mib(p.tilesBudgetMiB)})` : ''}, disk ${p.diskGiB} GiB
-        <button class="act" data-edit-policy @click=${() => { this._pol = { ...(v.stored || {}) }; }}>edit</button>
+        <button class="act" data-edit-policy @click=${() => { this._pol = { ...(v.stored || {}) }; }}>Edit</button>
       </div>`;
     }
     const d = this._pol, stored = v.stored || {};
@@ -284,8 +284,8 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       <div class="muted hint">empty = the default (shown); the budget defaults to VMs × memory, the tile sandboxes' to half of it</div>
       ${warn.map((w) => html`<div class="warn-line"><bx-icon name="warning"></bx-icon><span>${w}</span></div>`)}
       <div>
-        <button class="act go" type="submit" data-save-policy ?disabled=${this._busy}>save</button>
-        <button class="act" type="button" @click=${() => { this._pol = null; }}>cancel</button>
+        <button class="act go" type="submit" data-save-policy ?disabled=${this._busy}>Save</button>
+        <button class="act" type="button" @click=${() => { this._pol = null; }}>Cancel</button>
       </div>
     </form>`;
   }
@@ -332,14 +332,14 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       <span class="lbl">org</span><div class="figs">
         ${orgs.map(([o, n]) => fig('org', o, n, o))}
         ${more > 0 ? html`<button class="fig" data-sbx-fig="more-orgs" @click=${() => { this._allOrgs = true; }}><b class="n">${more}</b><span class="w">more orgs</span></button>`
-          : this._allOrgs && a.orgs.length > TOP_ORGS ? html`<button class="act quiet" @click=${() => { this._allOrgs = false; }}>fewer</button>` : nothing}
+          : this._allOrgs && a.orgs.length > TOP_ORGS ? html`<button class="act quiet" @click=${() => { this._allOrgs = false; }}>Fewer</button>` : nothing}
         ${!a.orgs.length ? html`<span class="muted">nothing runs</span>` : nothing}
       </div>
       <span class="lbl">resources</span><div class="figs">
         <span class="fig plain" data-sbx-fig="mem" title=${a.measured ? "the memory the sampler measured, each cgroup leaf once" : 'nothing measured yet'}><b class="n">${a.measured ? fmtBytes(a.memBytes) : '—'}</b><span class="w">in use</span></span>
         ${a.reservedMiB ? html`<span class="fig plain" data-sbx-fig="reserved" title="the guest memory VMs reserve"><b class="n">${mib(a.reservedMiB)}</b><span class="w">reserved for VMs</span></span>` : nothing}
         ${old ? html`<button class="fig" data-sbx-fig="oldest" title="the sandbox up longest: order the listing by uptime" @click=${() => this._set({ sort: '-up' })}>
-          <span class="w">oldest</span><b class="n">${fmtDur(old.uptimeSec)}</b><span class="w mono">${old.tile}</span></button>` : nothing}
+          <span class="w">Oldest</span><b class="n">${fmtDur(old.uptimeSec)}</b><span class="w mono">${old.tile}</span></button>` : nothing}
       </div>
     </div>`;
   }
@@ -364,14 +364,14 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
         <button @click=${() => { const n = nextSort(f.sort || 'name', col, col !== 'name'); this._set({ sort: n === 'name' ? '' : n }); }}>${label}${on
           ? html` <bx-icon name=${desc ? 'chevron-down' : 'chevron-up'} label=${desc ? 'descending' : 'ascending'}></bx-icon>` : nothing}</button></th>`;
     };
-    return html`<h4>sandboxes <span class="muted" style="font-weight:400">(${all.length})</span></h4>
+    return html`<h4>Sandboxes <span class="muted" style="font-weight:400">(${all.length})</span></h4>
       <div class="ctl" data-sbx-ctl>
         <input class="q" type="search" placeholder="filter by tile, user, name, owner or id…" aria-label="filter sandboxes" .value=${f.q}
           @input=${(e) => this._set({ q: e.target.value })}>
         <select data-sbx-group aria-label="group by" @change=${(e) => this._set({ group: e.target.value })}>
-          <option value="" ?selected=${!f.group}>grouped by ${folded && tiles > GROUP_AT ? 'org' : 'tile'} (default)</option>
-          <option value="tile" ?selected=${f.group === 'tile'}>grouped by tile</option>
-          <option value="org" ?selected=${f.group === 'org'}>grouped by org</option>
+          <option value="" ?selected=${!f.group}>Grouped by ${folded && tiles > GROUP_AT ? 'org' : 'tile'} (default)</option>
+          <option value="tile" ?selected=${f.group === 'tile'}>Grouped by tile</option>
+          <option value="org" ?selected=${f.group === 'org'}>Grouped by org</option>
         </select>
         <select data-sbx-order aria-label="order" @change=${(e) => this._set({ sort: e.target.value })}>
           ${Object.entries(SORTS).flatMap(([k, w]) => (k === 'name' ? [['', 'by name'], ['-name', 'by name, reversed']] : [[`-${k}`, `most ${w} first`], [k, `least ${w} first`]]))
@@ -381,7 +381,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
       </div>
       ${any ? html`<div class="filtered" data-sbx-filtered>filtered by
         ${FILTER_DIMS.filter((k) => f[k]).map((k) => html`<span class="pill" data-sbx-filter=${k}>${k === 'q' ? `“${f.q}”` : (words[k] || ((v) => v))(f[k])}</span>`)}
-        <button class="act quiet" data-sbx-clear @click=${() => this._set({ cls: '', state: '', mode: '', org: '', q: '' })}><bx-icon name="xmark"></bx-icon> clear filters</button></div>` : nothing}
+        <button class="act quiet" data-sbx-clear @click=${() => this._set({ cls: '', state: '', mode: '', org: '', q: '' })}><bx-icon name="xmark"></bx-icon> Clear filters</button></div>` : nothing}
       ${folded ? html`<p class="muted hint" data-sbx-folded>${rows.length} sandboxes: folded by ${by}. Open a ${by} to see its sandboxes, or narrow the listing with a figure or the filter.</p>` : nothing}
       <table class="sbx">
         <tr>${th('name', by === 'org' ? 'org, tile, kind' : 'tile, kind')}<th>mode</th><th>user</th><th>reserved</th>
@@ -411,7 +411,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
     }
     const cap = this._all.has(g.key) ? Infinity : OPEN_ROWS;
     return html`${head}${body.slice(0, cap)}${body.length > cap ? html`<tr class="more-row"><td colspan=${COLS}>
-      <button class="act" data-sbx-more=${g.key} @click=${() => { this._all = new Set([...this._all, g.key]); }}>show all ${body.length} rows of ${g.key}</button></td></tr>` : nothing}`;
+      <button class="act" data-sbx-more=${g.key} @click=${() => { this._all = new Set([...this._all, g.key]); }}>Show all ${body.length} rows of ${g.key}</button></td></tr>` : nothing}`;
   }
 
   // a tile's rows: main's first, then each other deployment's under its
@@ -513,7 +513,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
     const fs = d.failures || [], c = d.failureCounts || {};
     const total = Object.values(c).reduce((a, b) => a + b, 0);
     const toggle = (i) => { const s = new Set(this._openFail); s.has(i) ? s.delete(i) : s.add(i); this._openFail = s; };
-    return html`<h4 id="sbx-failures" data-sbx-failures>recent failures <span class="muted" style="font-weight:400">
+    return html`<h4 id="sbx-failures" data-sbx-failures>Recent failures <span class="muted" style="font-weight:400">
       ${total ? `since start: ${Object.entries(c).map(([k, n]) => `${k} ${n}`).join(', ')}` : '— none since start'}</span></h4>
       ${fs.length ? html`<table class="sbx">
         <tr><th>when</th><th>stage</th><th>tile</th><th>kind</th><th>mode</th><th>error</th></tr>

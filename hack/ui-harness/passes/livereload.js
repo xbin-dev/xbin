@@ -30,7 +30,7 @@ const TILE = 'apps/reloady';
 const NODE = 'apps/crawler';
 const WS = process.env.WS || '';
 const sel = (t) => `bx-frame[src="${t}"]`;
-const TODAY = [['on', 'tile API'], ['off', 'no API']];
+const TODAY = [['on', 'Tile API'], ['off', 'No API']];
 // an option's words (D184: an <option> holds no glyph; a titlebar from before
 // it may still lead with one)
 const words = (t) => t.replace(/^[^\p{L}\p{N}]+/u, '');

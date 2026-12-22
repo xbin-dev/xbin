@@ -162,7 +162,7 @@ export const frameCssText = `
 :host([page]) .win { position: relative; inset: auto; margin: 0 auto; width: min(1120px, 100%); height: 100vh; border-top: 0; border-bottom: 0; box-shadow: none; }
 .trap { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 48px; padding: 0 10px 0 16px;
-  border-bottom: 1px solid ${F.border}; }
+  background: linear-gradient(to bottom, var(--bx-pane-bar, #1F2028), var(--bx-pane-bar-to, #26272F)); border-bottom: 1px solid var(--bx-pane-edge, #41434E); }
 header h1 { margin: 0; ${F.title} white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header .find { position: relative; display: flex; align-items: center; flex: 0 1 360px; min-width: 0; margin-left: 12px; }
 header .find bx-icon { position: absolute; left: 8px; color: ${F.muted}; pointer-events: none; }
@@ -177,7 +177,8 @@ header a.home { display: inline-flex; align-items: center; gap: 6px; white-space
   min-height: ${F.ctl}; padding: 0 10px; border: 1px solid ${F.strong}; border-radius: ${F.r}; }
 header a.home:hover { background: ${F.hover}; }
 
-nav { overflow: auto; overscroll-behavior: contain; padding: 8px 0 12px; border-right: 1px solid ${F.border}; }
+nav { overflow: auto; overscroll-behavior: contain; padding: 8px 0 12px; border-right: 1px solid var(--bx-pane-edge, #41434E);
+  background: linear-gradient(to bottom, var(--bx-pane-nav, #15161D), var(--bx-pane-nav-to, #1A1B23) var(--bx-pane-run, 240px)); }
 nav h2 { margin: 12px 16px 4px; ${F.micro} color: ${F.muted}; }
 nav h2:first-child { margin-top: 4px; }
 nav ul { list-style: none; margin: 0; padding: 0; }

@@ -141,9 +141,9 @@ function setupFormsTpl() {
         <label>Public host of the hooks exposure<input .value=${mf.publicHost} @input=${set(mf, 'publicHost')} placeholder="scm.example.com"></label>
       </div>
       <div class="row">
-        <label class="inline"><input type="checkbox" .checked=${mf.ci} @change=${set(mf, 'ci')}> reruns (actions: write — also lets the App dispatch, cancel and delete runs)</label>
+        <label class="inline"><input type="checkbox" .checked=${mf.ci} @change=${set(mf, 'ci')}> Reruns (actions: write — also lets the App dispatch, cancel and delete runs)</label>
         <label class="inline"><input type="checkbox" .checked=${mf.workflows} @change=${set(mf, 'workflows')}> workflows: write</label>
-        <label class="inline"><input type="checkbox" .checked=${mf.public} @change=${set(mf, 'public')}> public (installable on other accounts)</label>
+        <label class="inline"><input type="checkbox" .checked=${mf.public} @change=${set(mf, 'public')}> Public (installable on other accounts)</label>
       </div>
       <button class="go" ?disabled=${st.busy || !mf.name.trim()} @click=${submitManifest}>Create on GitHub…</button>
       <div class="row"><label>The address GitHub sent you to<input .value=${mf.landed} @input=${set(mf, 'landed')} placeholder="https://github.com/settings/apps?code=…&state=…"></label>
@@ -201,9 +201,9 @@ function policyTpl() {
   return html`<h4>Policy</h4>
     <div class="row">
       <label>People's partitions and the bot<select .value=${p.botForPeople} @change=${set(p, 'botForPeople')}>
-        <option value="off">off — people use their own sign-in only</option>
-        <option value="own-access">own-access — the bot, for repos they can push to</option>
-        <option value="on">on — the bot, for any repo it may name</option></select></label>
+        <option value="off">Off — people use their own sign-in only</option>
+        <option value="own-access">Own-access — the bot, for repos they can push to</option>
+        <option value="on">On — the bot, for any repo it may name</option></select></label>
       <label>Person token life cap (min: 0 for the epoch, or 50–1440)<input type="number" min="0" max="1440" .value=${String(p.personTtlMin)} @input=${set(p, 'personTtlMin')}></label>
     </div>
     ${p.botForPeople !== 'off' ? html`<p class="warn small">A person may then mint a bot token for themselves directly — from their own page —
@@ -213,8 +213,8 @@ function policyTpl() {
       <label>Repos the bot may name (owner/name globs)<textarea .value=${p.botRepos.join('\n')} @input=${lines('botRepos')}></textarea></label>
     </div>
     <div class="row">
-      <label class="inline"><input type="checkbox" .checked=${p.allowWorkflows} @change=${set(p, 'allowWorkflows')}> hand out workflows: write when asked</label>
-      <label class="inline"><input type="checkbox" .checked=${p.allowRerun} @change=${set(p, 'allowRerun')}> offer reruns (with the App's actions: write)</label>
+      <label class="inline"><input type="checkbox" .checked=${p.allowWorkflows} @change=${set(p, 'allowWorkflows')}> Hand out workflows: write when asked</label>
+      <label class="inline"><input type="checkbox" .checked=${p.allowRerun} @change=${set(p, 'allowRerun')}> Offer reruns (with the App's actions: write)</label>
     </div>
     <div class="row"><button class="go" ?disabled=${st.busy} @click=${save}>Save policy</button>
       <button class="rm" ?disabled=${st.busy} @click=${() => confirm('Revoke every bot token handed out? Consumers ask again and get fresh ones.')

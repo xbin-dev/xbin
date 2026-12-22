@@ -427,16 +427,12 @@ export const noteCss = css`
   /* the live marks (the line, the waiting rule and tint), the rules theme.css carries */
   ${unsafeCSS(liveCssText)}
 
-  /* the loading bar: the document hasn't loaded; shown only past 300 ms */
+  /* the loading bar: the document hasn't loaded; shown only past 300 ms, and
+     still — what moves on a tile's edge is work going on (the live line) */
   .loadbar {
     position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 8; overflow: hidden; pointer-events: none;
     opacity: 0; animation: bx-loadbar-in 1ms linear 300ms forwards;
   }
-  .loadbar::before {
-    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 35%;
-    background: var(--bx-accent, #8C9BFF); animation: bx-loadbar-go 1.4s ease-in-out infinite;
-  }
+  .loadbar::before { content: ''; position: absolute; inset: 0; background: var(--bx-accent, #8C9BFF); opacity: 0.6; }
   @keyframes bx-loadbar-in { to { opacity: 1; } }
-  @keyframes bx-loadbar-go { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
-  @media (prefers-reduced-motion: reduce) { .loadbar::before { animation: none; width: 100%; opacity: 0.6; } }
 `;

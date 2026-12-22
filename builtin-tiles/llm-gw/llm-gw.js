@@ -58,6 +58,7 @@ export class BxLlmGw extends LitElement {
     input, select { box-sizing: border-box; min-height: var(--bx-control-h); padding: 4px 8px;
       border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius);
       background: var(--bx-panel); color: var(--bx-text); }
+    select:not([multiple], [size]) { padding-top: 0; padding-bottom: 0; }   /* as tall as the input beside it */
     button.act { box-sizing: border-box; min-height: var(--bx-control-h); display: inline-flex; align-items: center; gap: 6px;
       border: 1px solid var(--bx-border-strong); background: var(--bx-panel); color: var(--bx-text);
       border-radius: var(--bx-radius); font-weight: 600; padding: 4px 11px; cursor: pointer; white-space: nowrap; }
@@ -78,7 +79,7 @@ export class BxLlmGw extends LitElement {
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     th { text-align: left; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
          color: var(--bx-muted); padding: 4px 8px 4px 0; border-bottom: 2px solid var(--bx-text); }
-    td { height: 32px; box-sizing: border-box; padding: 2px 8px 2px 0;
+    td { height: var(--bx-row); box-sizing: border-box; padding: 2px 8px 2px 0;
          border-top: 1px solid var(--bx-border); vertical-align: middle; }
     .search { width: 100%; margin-bottom: 8px; }
     .models { max-height: 260px; overflow: auto; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); }
@@ -250,7 +251,7 @@ export class BxLlmGw extends LitElement {
       <div class="body">
         ${this._err ? html`<div class="err"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
 
-        <h4>backends</h4>
+        <h4>Backends</h4>
         <table>
           <tr><th>name</th><th>base URL</th><th>token</th><th style="text-align:right">reqs</th>
               <th style="text-align:right">tok in</th><th style="text-align:right">tok out</th>
@@ -268,13 +269,13 @@ export class BxLlmGw extends LitElement {
               <td class="mono" style="text-align:right">${st.active
                 ? html`<span class="ok">${fmtN(st.active)}</span>` : '0'}</td>
               <td style="text-align:right; white-space:nowrap">
-                <button class="act quiet" ?disabled=${this._busy} @click=${() => this._setToken(b.name)}>token</button>
+                <button class="act quiet" ?disabled=${this._busy} @click=${() => this._setToken(b.name)}>Token</button>
                 <button class="act quiet" ?disabled=${this._busy} @click=${() => {
                   const nv = prompt(`Base URL for "${b.name}":`, b.baseURL);
                   if (nv?.trim()) this._saveBackend(b.name, nv.trim());
-                }}>url</button>
+                }}>URL</button>
                 ${this._backends.length > 1 ? html`
-                  <button class="act quiet rm" ?disabled=${this._busy} @click=${() => this._removeBackend(b.name)}>del</button>` : nothing}
+                  <button class="act quiet rm" ?disabled=${this._busy} @click=${() => this._removeBackend(b.name)}>Delete</button>` : nothing}
               </td></tr>`;
           })}
         </table>
@@ -286,7 +287,7 @@ export class BxLlmGw extends LitElement {
           <input name="name" placeholder="name (ollama)" size="10" pattern="[a-z0-9][a-z0-9._-]*" ?disabled=${this._busy}>
           <input name="url" placeholder="https://host/v1" size="22" ?disabled=${this._busy}>
           <input name="token" type="password" placeholder="api token" size="14" autocomplete="off" ?disabled=${this._busy}>
-          <button class="act go" ?disabled=${this._busy}>add backend</button>
+          <button class="act go" ?disabled=${this._busy}>Add backend</button>
         </form>
         ${this._backends.length > 1 ? html`
           <div class="hint" style="margin-top:4px">
@@ -296,7 +297,7 @@ export class BxLlmGw extends LitElement {
 
         ${callersView(this._callers, this._limit, (n) => this._saveLimit(n))}
 
-        <h4>preferred models</h4>
+        <h4>Preferred models</h4>
         <div class="hint" style="margin-bottom:8px">
           The workspace's default model per job. Tiles (the agent, chat,
           pipelines) resolve their model from here — set once, swap anywhere.
@@ -315,9 +316,9 @@ export class BxLlmGw extends LitElement {
         </div>
 
         <div class="models-head">
-          <h4>models ${models.length ? html`<span class="count">(${models.length}${q ? ` of ${this._models.length}` : ''})</span>` : nothing}</h4>
+          <h4>Models ${models.length ? html`<span class="count">(${models.length}${q ? ` of ${this._models.length}` : ''})</span>` : nothing}</h4>
           <button class="act" ?disabled=${this._modelsLoading} @click=${() => this._loadModels()}>
-            <bx-icon name="refresh"></bx-icon> refresh
+            <bx-icon name="refresh"></bx-icon> Refresh
           </button>
         </div>
         ${this._modelsErr ? html`<div class="err"><bx-icon name="error"></bx-icon><span>${this._modelsErr}</span></div>` : nothing}
@@ -334,15 +335,15 @@ export class BxLlmGw extends LitElement {
           </table>
         </div>
 
-        <h4>aliases</h4>
+        <h4>Aliases</h4>
         <table>
           ${aliasEntries.length ? aliasEntries.map(([alias, target]) => html`<tr>
             <td class="mono">${alias}</td>
             <td class="muted">→</td>
             <td class="mono">${target}</td>
             <td style="text-align:right">
-              <button class="act quiet" @click=${() => this._editAlias(alias, target)}>edit</button>
-              <button class="act quiet rm" @click=${() => this._removeAlias(alias)}>del</button>
+              <button class="act quiet" @click=${() => this._editAlias(alias, target)}>Edit</button>
+              <button class="act quiet rm" @click=${() => this._removeAlias(alias)}>Delete</button>
             </td>
           </tr>`) : html`<tr><td class="muted">none yet — add one from the model list above, or below.</td></tr>`}
         </table>
@@ -350,7 +351,7 @@ export class BxLlmGw extends LitElement {
           <input name="alias" placeholder="alias (best-model)" size="16">
           <span class="muted">→</span>
           <input name="target" placeholder="real model id" size="22" list="llm-gw-models">
-          <button class="act go">add alias</button>
+          <button class="act go">Add alias</button>
         </form>
         <datalist id="llm-gw-models">
           ${this._models.map((m) => html`<option value=${m.id}></option>`)}

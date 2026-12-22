@@ -177,7 +177,7 @@ export class BxApiDocs extends LitElement {
     return html`<div class="detail">
       <div class="desc">${md(op.description)}</div>
       ${params.length ? html`
-        <h5>parameters</h5>
+        <h5>Parameters</h5>
         <table><tr><th>name</th><th>in</th><th>req</th><th>description</th></tr>
         ${params.map((p) => html`<tr>
           <td class="mono">${p.name}</td><td class="muted">${p.in}</td>
@@ -185,13 +185,13 @@ export class BxApiDocs extends LitElement {
           <td>${p.description || ''}</td></tr>`)}
         </table>` : nothing}
       ${op.requestBody ? html`
-        <h5>request body${op.requestBody.required ? html` <span class="req">(required)</span>` : nothing}</h5>
+        <h5>Request body${op.requestBody.required ? html` <span class="req">(required)</span>` : nothing}</h5>
         ${bodyProps ? html`<table><tr><th>field</th><th>type</th><th>description</th></tr>
           ${Object.entries(bodyProps).map(([k, v]) => html`<tr>
             <td class="mono">${k}${bodyReq.includes(k) ? html` <span class="req">*</span>` : nothing}</td>
             <td class="muted">${v.type || 'any'}</td><td>${v.description || ''}</td></tr>`)}
         </table>` : html`<div class="muted">${op.requestBody.description || 'raw body'}</div>`}` : nothing}
-      <h5>responses</h5>
+      <h5>Responses</h5>
       <table>${Object.entries(responses).map(([code, r]) => html`<tr>
         <td class="mono">${code}</td><td>${r.description || ''}</td></tr>`)}
       </table>

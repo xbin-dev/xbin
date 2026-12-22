@@ -732,6 +732,9 @@ body.bx {
   letter-spacing: var(--bx-tracking-ui);
 }
 :where([data-bx-theme="auto"]) :is(.bx input, input.bx, .bx select, select.bx, .bx textarea, textarea.bx) { box-sizing: border-box; min-height: var(--bx-control-h); }
+/* a select is as tall as the input beside it (its own line is taller than an
+   input's, so the padding goes): in a document that opted in only */
+:where([data-bx-theme="auto"]) :is(.bx select, select.bx):where(:not([multiple], [size])) { padding-top: 0; padding-bottom: 0; }
 .bx input[type="checkbox"], .bx input[type="radio"], .bx input[type="range"] { min-height: 0; padding: 0; }
 /* Defaults a .bx document's own rules override (no specificity): the
    placeholder in subtle (product-ui 6), code in the mono face at its own

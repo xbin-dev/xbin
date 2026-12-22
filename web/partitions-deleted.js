@@ -37,8 +37,8 @@ export function deletedSection(page, recs) {
       return html`<div class="card" data-tile=${r.tile} data-deleted=${r.id}>
         <div class="head"><h3>${r.tile}</h3><span class="chip warn">deleted</span></div>
         <dl class="facts">
-          <dt>deleted</dt><dd>${dateWords(r.committed || r.at)}</dd>
-          <dt>your data</dt><dd class=${soon(at) ? 'warn' : ''} data-wipe-at=${at}>held until ${dateWords(at)} <span class="muted">(${untilWords(at)})</span>, then wiped</dd>
+          <dt>Deleted</dt><dd>${dateWords(r.committed || r.at)}</dd>
+          <dt>Your data</dt><dd class=${soon(at) ? 'warn' : ''} data-wipe-at=${at}>held until ${dateWords(at)} <span class="muted">(${untilWords(at)})</span>, then wiped</dd>
         </dl>
         <div class="acts"><button class="primary" data-download-mine ?disabled=${page.readOnly()} @click=${() => { page._mineSheet = r; }}>Download my data</button></div>
       </div>`;

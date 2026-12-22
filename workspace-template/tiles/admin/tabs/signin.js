@@ -43,7 +43,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
     const pwOff = !!s.passwordLoginDisabled;
     const canPwOff = !!s.canDisablePassword;
     return html`
-      <h4>sign-in security</h4>
+      <h4>Sign-in security</h4>
       <label style="display:flex; gap:8px; align-items:flex-start; max-width:52ch">
         <input type="checkbox" .checked=${off} ?disabled=${!off && !canDisable}
           @change=${(e) => this._setTokenLogin(e.target.checked)}>
@@ -59,7 +59,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
         </span>
       </label>
       <div style="margin-top:12px; max-width:52ch">
-        <button class="act" @click=${() => this._rotateToken()}>rotate owner token</button>
+        <button class="act" @click=${() => this._rotateToken()}>Rotate owner token</button>
         <span class="muted"> Replaces <span class="mono nw">.xbin/token</span> — the old
         token (and any leaked copy, e.g. in pre-2026-07-09 agent transcripts)
         stops working immediately. Update host-side
@@ -67,7 +67,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
       </div>
       ${this._tokenBox()}
       ${this._ssoView(s.sso)}
-      <h4 style="margin-top:16px">sign-in policy</h4>
+      <h4 style="margin-top:16px">Sign-in policy</h4>
       <label style="display:flex; gap:8px; align-items:flex-start; max-width:52ch">
         <input type="checkbox" .checked=${pwOff} ?disabled=${!pwOff && !canPwOff}
           @change=${(e) => this._setPasswordLogin(e.target.checked)}>
@@ -106,7 +106,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
     const preset = c.enabled ? (c.preset || 'custom') : (this._ssoPreset ?? '');
     const needsIssuer = preset && preset !== 'google' && preset !== 'github';
     return html`
-      <h4 style="margin-top:16px">single sign-on</h4>
+      <h4 style="margin-top:16px">Single sign-on</h4>
       <div style="max-width:56ch">
         ${c.enabled ? html`<div style="margin-bottom:6px">
             <bx-icon class=${c.ready ? 'st-healthy' : 'warn-ic'} name=${c.ready ? 'ok' : 'warning'}></bx-icon>
@@ -131,10 +131,10 @@ export class BxAdminSignin extends WithRouter(LitElement) {
             style="margin-top:6px; width:100%">
           ${this._ssoGroupsFields(c, preset)}
           <div style="margin-top:8px; display:flex; gap:6px; flex-wrap:wrap; align-items:center">
-            <button class="act go" @click=${() => this._saveSSO(preset)}>save SSO config</button>
+            <button class="act go" @click=${() => this._saveSSO(preset)}>Save SSO config</button>
             <button class="act" title="OIDC discovery + JWKS fetch (or GitHub reachability) with the form as it is — nothing is saved"
-              @click=${() => this._testSSO(preset)}>test connection</button>
-            ${c.enabled ? html`<button class="act rm" @click=${() => this._clearSSO()}>disable SSO</button>` : nothing}
+              @click=${() => this._testSSO(preset)}>Test connection</button>
+            ${c.enabled ? html`<button class="act rm" @click=${() => this._clearSSO()}>Disable SSO</button>` : nothing}
           </div>
           ${this._ssoTestResult()}
           ${c.groupSync?.lastError ? html`<div class="err" style="margin-top:6px"><bx-icon name="error"></bx-icon><span>group sync failed for
@@ -276,7 +276,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
         border-radius:var(--bx-radius); display:flex; gap:8px; align-items:center; flex-wrap:wrap">
       <b>new owner token</b>
       <input class="mono" size="40" readonly .value=${this._token} @focus=${(e) => e.target.select()}>
-      <button class="act" @click=${() => navigator.clipboard?.writeText(this._token)}>copy</button>
+      <button class="act" @click=${() => navigator.clipboard?.writeText(this._token)}>Copy</button>
       <span class="muted hint">also written to &lt;workspace&gt;/.xbin/token —
         update host-side XBIN_TOKEN</span>
       <button class="act quiet icon" aria-label="dismiss" title="dismiss" @click=${() => { this._token = null; }}><bx-icon name="xmark"></bx-icon></button>

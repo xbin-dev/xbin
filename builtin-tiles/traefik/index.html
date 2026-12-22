@@ -20,7 +20,7 @@
   .facts { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--bx-grid, 4px) * 3); }
   table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   td, th { text-align: left; padding: 2px 12px 2px 0; }
-  td { height: 32px; box-sizing: border-box; border-top: 1px solid var(--bx-border); }
+  td { height: var(--bx-row); box-sizing: border-box; border-top: 1px solid var(--bx-border); }
   th { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
        color: var(--bx-muted); padding-bottom: 4px; border-bottom: 2px solid var(--bx-text); }
   code, .mono { font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
@@ -41,9 +41,9 @@
   <h2>ACME / TLS</h2>
   <form id="settings">
     <input type="email" id="email" placeholder="ACME account email (Let's Encrypt)">
-    <label><input type="checkbox" id="staging"> staging (test certs, no rate limits)</label>
-    <label><input type="checkbox" id="notls"> plain :80 only (TLS handled in front)</label>
-    <button type="submit">save</button>
+    <label><input type="checkbox" id="staging"> Staging (test certs, no rate limits)</label>
+    <label><input type="checkbox" id="notls"> Plain :80 only (TLS handled in front)</label>
+    <button type="submit">Save</button>
   </form>
 
   <h2>Routes served here</h2>

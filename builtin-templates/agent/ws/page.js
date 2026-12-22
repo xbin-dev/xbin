@@ -454,7 +454,7 @@ function chatTpl(v) {
   // the earlier cards (ws/place.js `head`): above the first row while the transcript's start is on screen — else
   // nowhere, until the page that holds their line is loaded and they sit at their turn's end
   return html`
-    ${!atStart ? html`<div class="wsp-earlier">… earlier messages <button class="quiet" @click=${() => w.older()}>load earlier</button></div>` : nothing}
+    ${!atStart ? html`<div class="wsp-earlier">… earlier messages <button class="quiet" @click=${() => w.older()}>Load earlier</button></div>` : nothing}
     ${empty ? emptyView(S.empty, { starter: (st) => fill(st.text) }) : nothing}
     ${atStart && layout.head.length ? html`<div class="wsp-head">${layout.head.map((b) => html`<div class="bxc-in" data-card=${b.k}>${blockView(b, ctx)}</div>`)}</div>` : nothing}
     ${rowsView(rows.map((b) => blockOf(b)), ctx)}

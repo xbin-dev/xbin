@@ -94,7 +94,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
           tiles=${r.tiles}${r.deny?.length ? ` deny=${r.deny.join(',')}` : ''}${r.mayCall?.length ? ` mayCall=${r.mayCall.join(',')}` : ''}</div>`)}
         ${!(rows ?? []).length ? html`<div class="empty">no rows (no ceiling)</div>` : nothing}
         <button class="act" style="margin-top:4px" @click=${() => this._polSet(key,
-          (rows ?? []).map((r) => ({ tiles: r.tiles, deny: [...(r.deny ?? [])], mayCallText: (r.mayCall ?? []).join(', ') })))}>edit</button>`;
+          (rows ?? []).map((r) => ({ tiles: r.tiles, deny: [...(r.deny ?? [])], mayCallText: (r.mayCall ?? []).join(', ') })))}>Edit</button>`;
     }
     const upd = (i, patch) => this._polSet(key, draft.map((r, j) => (j === i ? { ...r, ...patch } : r)));
     return html`
@@ -105,7 +105,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
           <td style="white-space:nowrap">${['net', 'gpu', 'xbin-caps', 'ingress'].map((k) => html`
             <label class="muted" style="margin-right:6px">
               <input type="checkbox" .checked=${r.deny.includes(k)}
-                @change=${(e) => upd(i, { deny: e.target.checked ? [...r.deny, k] : r.deny.filter((d) => d !== k) })}>deny ${k}</label>`)}</td>
+                @change=${(e) => upd(i, { deny: e.target.checked ? [...r.deny, k] : r.deny.filter((d) => d !== k) })}>Deny ${k}</label>`)}</td>
           <td><input size="20" placeholder="mayCall: a/*, res:a/* (empty = any)" .value=${r.mayCallText}
                 @input=${(e) => upd(i, { mayCallText: e.target.value })}></td>
           <td><button class="act quiet rm icon" title="remove row" aria-label="remove row" @click=${() => this._polSet(key, draft.filter((_, j) => j !== i))}><bx-icon name="xmark"></bx-icon></button></td>
@@ -113,8 +113,8 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
       </table>
       <div style="margin-top:4px">
         <button class="act" @click=${() => this._polSet(key, [...draft, { tiles: '*', deny: [], mayCallText: '' }])}>+ row</button>
-        <button class="act go" @click=${() => this._polSave(key)}>save</button>
-        <button class="act" @click=${() => this._polStop(key)}>cancel</button>
+        <button class="act go" @click=${() => this._polSave(key)}>Save</button>
+        <button class="act" @click=${() => this._polStop(key)}>Cancel</button>
         <span class="muted hint" style="margin-left:6px">
           deny strips the capability; mayCall allow-lists external call targets
           (a tile's own scope is always exempt); deny beats every allowance</span>
@@ -153,17 +153,17 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
           ${['read', 'write', 'terminal'].map((l) => html`<option ?selected=${m.level === l}>${l}</option>`)}
         </select></td>
       <td><label class="muted"><input type="checkbox" .checked=${!!m.create} ?disabled=${synced}
-            @change=${(e) => save({ create: e.target.checked })} title=${lock || 'may create org-owned tiles'}> create</label></td>
+            @change=${(e) => save({ create: e.target.checked })} title=${lock || 'may create org-owned tiles'}> Create</label></td>
       <td><label class="muted"><input type="checkbox" .checked=${!!m.admin} ?disabled=${synced}
-            @change=${(e) => save({ admin: e.target.checked })} title=${lock || 'org management: members, ACLs, transfers, allowance approvals'}> admin</label></td>
+            @change=${(e) => save({ admin: e.target.checked })} title=${lock || 'org management: members, ACLs, transfers, allowance approvals'}> Admin</label></td>
       <td><label class="muted"><input type="checkbox" .checked=${!!m.suspended}
             @change=${(e) => save({ suspended: e.target.checked })}
-            title="pause this membership — it confers nothing while suspended, but keeps its knobs (D34)"> susp</label></td>
+            title="pause this membership — it confers nothing while suspended, but keeps its knobs (D34)"> Suspended</label></td>
       <td style="text-align:right; white-space:nowrap">
         ${synced ? html`<button class="act" title="stop syncing this membership; it becomes manual"
-          @click=${async () => { await save({ via: '' }); if (!this._err) this._emit('bx-admin-notice', `${o.id}: ${m.id} is now a manual member`); }}>detach</button>` : nothing}
+          @click=${async () => { await save({ via: '' }); if (!this._err) this._emit('bx-admin-notice', `${o.id}: ${m.id} is now a manual member`); }}>Detach</button>` : nothing}
         <button class="act quiet rm" title=${synced ? 'removes now — comes back at their next sign-in while the rule stands' : 'remove from the org'}
-          @click=${() => this._dropMembership(o.id, m.id)}>remove</button></td>
+          @click=${() => this._dropMembership(o.id, m.id)}>Remove</button></td>
     </tr>`;
   }
 
@@ -171,20 +171,20 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
   _addMemberRow(o, addable) {
     return html`<div class="kv" style="margin-top:6px">
       <select id="add-${o.id}">
-        <option value="">add member…</option>
+        <option value="">Add member…</option>
         ${addable.map((u) => html`<option value=${u.id}>${u.id}${u.name && u.name !== u.id ? ` — ${u.name}` : ''}</option>`)}
       </select>
       <select id="addp-${o.id}" title="role in the org">
-        <option value="developer">as developer</option>
-        <option value="viewer">as viewer</option>
-        <option value="admin">as org admin</option>
+        <option value="developer">As developer</option>
+        <option value="viewer">As viewer</option>
+        <option value="admin">As org admin</option>
       </select>
       <button class="act go" @click=${() => {
         const sel = this.renderRoot.querySelector(`#add-${CSS.escape(o.id)}`);
         const p = this.renderRoot.querySelector(`#addp-${CSS.escape(o.id)}`)?.value || 'developer';
         if (!sel?.value) return;
         this._setMembership(o.id, sel.value, PRESETS[p]);
-      }}>add</button>
+      }}>Add</button>
       <span class="empty">or add an IdP-group rule below</span>
     </div>`;
   }
@@ -216,9 +216,9 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
         <input id="rule-${o.id}" list="idp-groups-seen" size="28" placeholder=${hint.placeholder}
           @keydown=${(e) => { if (e.key === 'Enter') e.target.nextElementSibling?.nextElementSibling?.click(); }}>
         <select id="rulep-${o.id}" title="role for members synced from the group">
-          <option value="developer">as developer</option>
-          <option value="viewer">as viewer</option>
-          <option value="admin">as org admin</option>
+          <option value="developer">As developer</option>
+          <option value="viewer">As viewer</option>
+          <option value="admin">As org admin</option>
         </select>
         <button class="act go" @click=${() => {
           const inp = this.renderRoot.querySelector(`#rule-${CSS.escape(o.id)}`);
@@ -227,7 +227,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
           if (!g) return;
           if (rules.some((x) => x.group.toLowerCase() === g.toLowerCase())) { this._fail(`rule for ${g} already exists`); return; }
           save([...rules, { group: g, ...PRESETS[p] }]).then(() => { if (!this._err && inp) inp.value = ''; });
-        }}>add rule</button>
+        }}>Add rule</button>
         ${known.length ? html`<span class="empty">${known.length} unmapped group${known.length === 1 ? '' : 's'} seen at sign-ins — start typing</span>` : nothing}
       </div>
       <div class="foot">${hint.text} Synced members show the sync mark and follow the group at
@@ -267,14 +267,14 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
       <td>${nets.map((s) => html`<span class="pill mono">${s}</span>`)}${o.netHost ? html`<span class="pill hostnet" title="a set grants host networking"><bx-icon name="warning"></bx-icon>host</span>` : nothing}${!nets.length ? html`<span class="empty">none</span>` : nothing}</td>
       <td class="n">${owned || html`<span class="empty">0</span>`}</td>
       <td class="n">${pol ? `${pol} row${pol === 1 ? '' : 's'}` : html`<span class="empty">none</span>`}</td>
-      <td style="text-align:right"><button class="act quiet" data-org=${o.id} @click=${() => this._open(o.id)}>manage →</button></td>
+      <td style="text-align:right"><button class="act quiet" data-org=${o.id} @click=${() => this._open(o.id)}>Manage →</button></td>
     </tr>`;
   }
 
   _orgList() {
     const orgs = this.orgs ?? [];
     return html`
-      <h4>organisations <span class="muted" style="font-weight:400; text-transform:none; letter-spacing:0">${orgs.length}</span></h4>
+      <h4>Organisations <span class="muted" style="font-weight:400; text-transform:none; letter-spacing:0">${orgs.length}</span></h4>
       ${orgs.length ? html`<table class="orglist">
         <tr><th>org</th><th class="n">members</th><th class="n">admins</th><th>delegation</th><th>network</th><th class="n">owned tiles</th><th class="n">policy</th><th></th></tr>
         ${repeat(orgs, (o) => o.id, (o) => this._orgRow(o))}
@@ -285,10 +285,10 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
       <form class="inline" @submit=${(e) => { e.preventDefault(); this._createOrg(e.target); }}>
         <input name="id" placeholder="org id" size="14" required>
         <input name="orgname" placeholder="display name" size="14">
-        <button class="act go">add org</button>
+        <button class="act go">Add org</button>
       </form>
 
-      <h4 style="margin-top:16px">workspace-wide</h4>
+      <h4 style="margin-top:16px">Workspace-wide</h4>
       ${this._panel('workspace defaults', 'baseline visibility every user gets (D27) — pattern → level', this._defaultsEditor())}
       ${this._panel('new accounts', 'what every NEW account starts with (D52)', html`
         <p class="muted hint" style="max-width:70ch; margin:0 0 8px">Copied onto the row at creation (admin-added, invited, or SSO
@@ -297,8 +297,8 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
         ${this._newUsersEditor()}`)}
       ${this._panel('tile creation', 'who may create tiles outside an organisation (D52)', html`
         <select @change=${(e) => this._putDefaults({ tileCreation: e.target.value })}>
-          <option value="any" ?selected=${(this.tileCreation ?? 'any') === 'any'}>any — users create personal tiles, and org-owned ones where they hold Create</option>
-          <option value="org-only" ?selected=${this.tileCreation === 'org-only'}>org-only — non-admins may only create organisation-owned tiles (needs Create in an org)</option>
+          <option value="any" ?selected=${(this.tileCreation ?? 'any') === 'any'}>Any — users create personal tiles, and org-owned ones where they hold Create</option>
+          <option value="org-only" ?selected=${this.tileCreation === 'org-only'}>Org-only — non-admins may only create organisation-owned tiles (needs Create in an org)</option>
         </select>
         <div class="foot">workspace-owned tiles are always an admin act; this governs non-admins' personal tiles
           (one account at a time: its row's <b>personal…</b> in the users tab).</div>`)}
@@ -350,7 +350,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
 
       ${this._panel('owned tiles', 'tiles the org owns (D24) — transfer reassigns one', owned.length
         ? html`<div>${owned.map((p) => html`
-            <span class="pill mono">${p} <button class="act quiet" title="transfer ownership" @click=${() => this._transferTile(p)}>transfer</button></span>`)}</div>`
+            <span class="pill mono">${p} <button class="act quiet" title="transfer ownership" @click=${() => this._transferTile(p)}>Transfer</button></span>`)}</div>`
         : html`<div class="empty">none — tiles members create with Create land here, and transfers bring others in</div>`)}
 
       ${this._panel('policy ceiling', 'applies to the org\'s owned tiles on top of the workspace policy (D20)', this._policyEditor(o.id, o.policy))}
@@ -369,7 +369,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
         <bx-llm-quota subject=${`org:${o.id}`} standalone .fetcher=${xfetch}></bx-llm-quota>`) : nothing}
 
       ${this._panel('danger zone', '', html`<div class="kv">
-        <button class="act rm" @click=${() => this._deleteOrg(o)}>delete org…</button>
+        <button class="act rm" @click=${() => this._deleteOrg(o)}>Delete org…</button>
         <span class="empty">${owned.length ? 'transfer its owned tiles away first — the server refuses while it owns any' : 'members lose their org roles; accounts and tiles stay'}</span>
       </div>`, { cls: 'danger' })}`;
   }
@@ -379,15 +379,15 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
     const setNames = Object.keys(this.permsets?.sets ?? {});
     return html`
       <div class="kv">
-        <label>sets
+        <label>Sets
           <bx-multiselect style="min-width:130px"
             .options=${setNames.map((n) => ({ value: n, label: n }))}
             .selected=${o.sets ?? []} placeholder="— none —"
             @change=${(e) => this._orgAPI('PATCH', opath, { sets: e.detail.selected })}></bx-multiselect></label>
-        <label>extra allow
+        <label>Extra allow
           ${(o.allow ?? []).length ? o.allow.map((a) => html`<span class="pill mono" title=${describeAllow(a)}>${a}</span>`) : html`<span class="empty">none</span>`}
           <button class="act" data-edit-allow ?disabled=${!!this._draft(`orgallow:${o.id}`)}
-            @click=${() => this._setDraft(`orgallow:${o.id}`, { rows: (o.allow ?? []).map(parseAllow), err: '' })}>edit</button></label>
+            @click=${() => this._setDraft(`orgallow:${o.id}`, { rows: (o.allow ?? []).map(parseAllow), err: '' })}>Edit</button></label>
       </div>
       ${this._draft(`orgallow:${o.id}`) ? this._orgAllowEditor(o, opath) : nothing}
       ${(o.resolvedAllow ?? []).length ? html`<div style="margin-top:4px">
@@ -406,7 +406,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
     const rules = o.resolvedNet ?? [];
     return html`
       <div class="kv">
-        <label>network sets
+        <label>Network sets
           <bx-multiselect style="min-width:130px"
             .options=${names.map((n) => ({ value: n, label: n }))}
             .selected=${sets} placeholder="— none —"
@@ -446,8 +446,8 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
             this._ok(); this._dropDraft(key);
           } catch (e) { this._setDraft(key, { ...this._draft(key), err: String(e.message ?? e) }); }
           this._emit('bx-admin-refresh');
-        }}>save</button>
-        <button class="act" @click=${() => this._dropDraft(key)}>cancel</button>
+        }}>Save</button>
+        <button class="act" @click=${() => this._dropDraft(key)}>Cancel</button>
       </div>
     </div>`;
   }
@@ -472,7 +472,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
         ${Object.entries(this.defaults ?? {}).map(([p, l]) => html`<span class="pill lv-${l}"><span>${p}</span><span class="muted">${l}</span></span>`)}
         ${!Object.keys(this.defaults ?? {}).length ? html`<span class="empty">none</span>` : nothing}
         <button class="act" style="margin-left:4px" @click=${() => this._toggleDraft(key,
-          () => Object.entries(this.defaults ?? {}).map(([target, level]) => ({ target, level })))}>edit</button>`;
+          () => Object.entries(this.defaults ?? {}).map(([target, level]) => ({ target, level })))}>Edit</button>`;
     }
     return this._tilesEditor(key, (tiles) => this._orgAPI('PUT', '/defaults', { defaultTiles: tiles }));
   }
@@ -500,10 +500,10 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
     const pd = this.personalDefaults ?? {};
     return html`
       <div class="kv">
-        <label>permission sets
+        <label>Permission sets
           <bx-multiselect class="pd-sets" style="min-width:130px" .options=${this._setOpts(this.permsets?.sets)} .selected=${pd.sets ?? []}
             placeholder="— none —" @change=${(e) => this._putDefaults({ personalDefaults: { ...pd, sets: e.detail.selected } })}></bx-multiselect></label>
-        <label>network sets
+        <label>Network sets
           <bx-multiselect class="pd-nets" style="min-width:130px" .options=${this._setOpts(this.netsets?.sets)} .selected=${pd.netSets ?? []}
             placeholder="— none —" @change=${(e) => this._putDefaults({ personalDefaults: { ...pd, netSets: e.detail.selected } })}></bx-multiselect></label>
       </div>
@@ -527,7 +527,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
           ${Object.entries(nu.tiles ?? {}).map(([p, l]) => html`<span class="pill lv-${l}"><span>${p}</span><span class="muted">${l}</span></span>`)}
           ${!Object.keys(nu.tiles ?? {}).length ? html`<span class="muted">none</span>` : nothing}
           <button class="act" @click=${() => this._toggleDraft(tilesKey,
-            () => Object.entries(nu.tiles ?? {}).map(([target, level]) => ({ target, level })))}>edit</button>`)}
+            () => Object.entries(nu.tiles ?? {}).map(([target, level]) => ({ target, level })))}>Edit</button>`)}
         ${this._draft(tilesKey) ? this._tilesEditor(tilesKey, (tiles) => this._putDefaults({ newUsers: { ...nu, tiles } })) : nothing}
         ${row('terminals', html`
           <label class="muted"><input type="checkbox" .checked=${!!nu.termApi}
@@ -536,9 +536,9 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
             @change=${(e) => this._putDefaults({ newUsers: { ...nu, termNet: e.target.checked } })}> term-net</label>`)}
         ${row('restrict', html`
           <label class="muted" title="fresh accounts may not own tiles personally until an admin lifts it (D88)"><input type="checkbox" name="nuNoPersonal" .checked=${!!nu.noPersonalTiles}
-            @change=${(e) => this._putDefaults({ newUsers: { ...nu, noPersonalTiles: e.target.checked } })}> no personal tiles</label>
+            @change=${(e) => this._putDefaults({ newUsers: { ...nu, noPersonalTiles: e.target.checked } })}> No personal tiles</label>
           <label class="muted" title="fresh accounts get no shells, agent sessions or logs until an admin lifts it (D88)"><input type="checkbox" name="nuNoTerminal" .checked=${!!nu.noTerminal}
-            @change=${(e) => this._putDefaults({ newUsers: { ...nu, noTerminal: e.target.checked } })}> no terminal</label>`)}
+            @change=${(e) => this._putDefaults({ newUsers: { ...nu, noTerminal: e.target.checked } })}> No terminal</label>`)}
         ${row('sets', html`
           <bx-multiselect style="min-width:130px" .options=${this._setOpts(this.permsets?.sets)} .selected=${nu.sets ?? []} placeholder="— none —"
             @change=${(e) => this._putDefaults({ newUsers: { ...nu, sets: e.detail.selected } })}></bx-multiselect>
@@ -553,7 +553,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
               ${['read', 'write', 'terminal'].map((l) => html`<option ?selected=${r.level === l}>${l}</option>`)}
             </select>
             <label class="muted"><input type="checkbox" .checked=${!!r.create} title="may create org-owned tiles"
-              @change=${(e) => saveOrgs(rows.map((x) => (x.org === r.org ? { ...x, create: e.target.checked } : x)))}> create</label>
+              @change=${(e) => saveOrgs(rows.map((x) => (x.org === r.org ? { ...x, create: e.target.checked } : x)))}> Create</label>
             <button class="act quiet rm icon" title="stop auto-joining this org" aria-label="stop auto-joining this org" @click=${() => saveOrgs(rows.filter((x) => x.org !== r.org))}><bx-icon name="xmark"></bx-icon></button>
           </span>`)}
           ${!rows.length ? html`<span class="muted">none — new accounts join no org</span>` : nothing}

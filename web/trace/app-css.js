@@ -49,7 +49,7 @@ button.chip { cursor: pointer; }
 .row .sub { display: block; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dot { width: 8px; height: 8px; flex: none; border-radius: var(--bx-radius); background: var(--bx-subtle); }
 .dot.done { background: var(--bx-ok); } .dot.error { background: var(--bx-danger); } .dot.running, .dot.waiting { background: var(--bx-accent); }
-.dot.stopped { background: var(--bx-warn); }
+.dot.stopped { background: none; box-shadow: inset 0 0 0 1px var(--bx-muted); }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 .pane.main { flex: 1; }
 .pane.side { flex: none; border-left: 1px solid var(--bx-border); background: var(--bx-panel); }

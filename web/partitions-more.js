@@ -61,7 +61,7 @@ function askedCard(host, a, off) {
 }
 
 function consentTable(host, list, off) {
-  return html`<table data-consents><thead><tr><th>this tile</th><th>may use your data in</th><th>since</th><th></th></tr></thead><tbody>
+  return html`<table data-consents><thead><tr><th>This tile</th><th>May use your data in</th><th>Since</th><th></th></tr></thead><tbody>
     ${list.map((c) => {
       const key = `consent:${c.from}→${c.to}`, st = host.ui(key);
       return html`<tr data-consent="${c.from}→${c.to}"><td class="mono">${c.from}</td><td class="mono">${c.to}</td><td>${timeText(c.at)}</td>
@@ -94,7 +94,7 @@ export function bindsSection(host, m) {
   return html`<section id="binds"><h2>Personal binds <span class="n">${binds.length}</span></h2>
     <p class="lead small">A tile you own, wired into your own partition of a partitioned tile's multi slot: only your partition sees it
       and calls it — not other people's, not the global instance. It holds while you own the tile.</p>
-    ${m.bindsError ? html`<p class="empty">${m.bindsError}</p>` : binds.length ? html`<table data-binds><thead><tr><th>partitioned tile</th><th>slot</th><th>your tile</th><th>since</th><th></th></tr></thead><tbody>
+    ${m.bindsError ? html`<p class="empty">${m.bindsError}</p>` : binds.length ? html`<table data-binds><thead><tr><th>Partitioned tile</th><th>Slot</th><th>Your tile</th><th>Since</th><th></th></tr></thead><tbody>
       ${binds.map((b) => {
         const k = `bind:${b.id}`, bs = host.ui(k);
         return html`<tr data-bind=${b.id}><td class="mono">${b.requester}</td><td class="mono">${b.slot}</td><td class="mono">${b.provider}</td>
@@ -127,7 +127,7 @@ export function ledgerSection(host, m) {
   return html`<section id="ledger"><h2>Your partitions' calls, 30 days <span class="n">${plural(rows.length, 'row')}</span></h2>
     <p class="lead small">Counts only, never what was sent: calls and data reaches from your partitions into other tiles, bus
       subscriptions and private triggers.</p>
-    ${rows.length ? html`<table data-ledger><thead><tr><th>from your partition of</th><th></th><th>target</th><th class="n">count</th></tr></thead><tbody>
+    ${rows.length ? html`<table data-ledger><thead><tr><th>From your partition of</th><th></th><th>Target</th><th class="n">Count</th></tr></thead><tbody>
       ${rows.slice(0, 200).map((r) => html`<tr><td class="mono">${r.tile}</td><td>${ledgerKind(r.kind)}</td><td class="mono">${r.target}</td><td class="n">${r.count}</td></tr>`)}
     </tbody></table>` : html`<p class="empty">Nothing counted.</p>`}
   </section>`;

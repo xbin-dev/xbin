@@ -133,7 +133,7 @@ export class BxAdminMap extends WithRouter(LitElement) {
         @click=${() => {
           this._ownerEdit = this._ownerEdit?.tile === tile ? null
             : { tile, to: owner };
-        }}>transfer</button>`;
+        }}>Transfer</button>`;
   }
 
   // _mapGroups: tiles grouped by OWNER (D24), filtered by the tile/owner query.
@@ -238,14 +238,14 @@ export class BxAdminMap extends WithRouter(LitElement) {
     const layout = this._mapLayout === 'matrix' || this._mapLayout === 'list'
       ? this._mapLayout : (cols.length > 10 ? 'list' : 'matrix');
     return html`
-      <h4>structure</h4>
+      <h4>Structure</h4>
       <p class="muted hint" style="max-width:64ch; margin-top:2px">
         Who is where: the key marks an admin of that box. Level pills on teams are their
         grants (union — the highest matching source wins per tile); the error sign marks a
         policy ceiling on what those tiles may be granted (${HOVER ? 'hover for its rows' : 'the policies tab lists its rows'}).</p>
       ${this._structureView()}
 
-      <h4 style="margin-top:16px">effective access</h4>
+      <h4 style="margin-top:16px">Effective access</h4>
       <p class="muted hint" style="max-width:64ch; margin-top:2px">
         The resolved model, straight from the server: what each user can do on
         each tile, and who OWNS it (transfer = reassign, with an impact
@@ -275,7 +275,7 @@ export class BxAdminMap extends WithRouter(LitElement) {
             <span>${cols.length}/${allCols.length} user${allCols.length === 1 ? '' : 's'}</span></span>
           ${this._mapHiddenCount(m) ? html`<label class="muted" style="display:inline-flex;gap:6px;align-items:center">
             <input type="checkbox" .checked=${!!this.showHidden}
-              @change=${(e) => { this._emit('bx-admin-show-hidden', e.target.checked); }}> show hidden (${this._mapHiddenCount(m)})</label>` : nothing}
+              @change=${(e) => { this._emit('bx-admin-show-hidden', e.target.checked); }}> Show hidden (${this._mapHiddenCount(m)})</label>` : nothing}
         </div>
         ${!cols.length ? html`<p class="muted">no users match the filter</p>`
           : layout === 'list' ? this._mapList(m, grouped, cols)
@@ -318,7 +318,7 @@ export class BxAdminMap extends WithRouter(LitElement) {
             const rep = await api(`/owner/preview?tile=${encodeURIComponent(oe.tile)}&to=${encodeURIComponent(oe.to)}`);
             this._ownerEdit = { ...oe, rep, perr: null };
           } catch (e) { this._ownerEdit = { ...oe, rep: null, perr: String(e.message ?? e) }; }
-        }}>preview</button>
+        }}>Preview</button>
         ${oe.rep ? html`<button class="act go" @click=${async () => {
           try {
             const done = await api('/owner', jbody({ tile: oe.tile, to: oe.to }, 'POST'));
@@ -328,8 +328,8 @@ export class BxAdminMap extends WithRouter(LitElement) {
             this._emit('bx-admin-refresh'); // owners changed: the router's lists follow
             this.load(true);
           } catch (e) { this._ownerEdit = { ...oe, perr: String(e.message ?? e) }; }
-        }}>transfer</button>` : nothing}
-        <button class="act" @click=${() => { this._ownerEdit = null; }}>cancel</button>
+        }}>Transfer</button>` : nothing}
+        <button class="act" @click=${() => { this._ownerEdit = null; }}>Cancel</button>
       </div>
       ${oe.perr ? html`<div class="err" style="margin-top:4px"><bx-icon name="error"></bx-icon><span>${oe.perr}</span></div>` : nothing}
       ${this._xferReport(oe.rep)}

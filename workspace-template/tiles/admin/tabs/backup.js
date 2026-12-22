@@ -212,7 +212,7 @@ export class BxAdminBackup extends WithRouter(LitElement) {
         <span>last export: <span class="mono">${when}</span></span>
         ${k.unexported ? html`<b class="warn-ic"><bx-icon name="warning"></bx-icon> ${k.unexported} not in any export yet</b>` : nothing}
         ${k.lastExport ? html`<span>erased since your last export: <span class="mono">${k.erasedSinceExport}</span></span>` : nothing}
-        <button class="act quiet" @click=${() => this._exportKeys()}>export key bundle</button>
+        <button class="act quiet" @click=${() => this._exportKeys()}>Export key bundle</button>
       </div>
       ${k.passphraseChanged && k.keys ? html`<p><b class="warn-ic"><bx-icon name="warning"></bx-icon> The vault passphrase changed
         after the last export</b>: export a fresh bundle and destroy the older ones — they still open with the old
@@ -230,7 +230,7 @@ export class BxAdminBackup extends WithRouter(LitElement) {
         <td class="mono">${c.path}</td>
         <td>${this._lifecycleControls(c)}</td>
         <td><select @change=${(e) => this._setArchiver(c.path, e.target.value)}>
-          <option value="" ?selected=${!override}>default${defArch ? ' (' + defArch + ')' : ''}</option>
+          <option value="" ?selected=${!override}>Default${defArch ? ' (' + defArch + ')' : ''}</option>
           ${archivers.map((a) => html`<option value=${a} ?selected=${override === a}>${a}</option>`)}
         </select></td>
         <td class="mono">${sched
@@ -238,8 +238,8 @@ export class BxAdminBackup extends WithRouter(LitElement) {
               <button class="act quiet rm icon" title="remove schedule" aria-label="remove schedule" @click=${() => this._clearSchedule(c.path)}><bx-icon name="xmark"></bx-icon></button>`
           : this._scheduleForm(c.path)}</td>
         <td style="white-space:nowrap">
-          <button class="act quiet" ?disabled=${busy} @click=${() => !busy && this._backupNow(c.path)}>${busy ? 'working…' : 'back up'}</button>
-          <button class="act quiet" aria-expanded=${open ? 'true' : 'false'} @click=${() => this._toggleVersions(c.path)}>versions <bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></button>
+          <button class="act quiet" ?disabled=${busy} @click=${() => !busy && this._backupNow(c.path)}>${busy ? 'Working…' : 'Back up'}</button>
+          <button class="act quiet" aria-expanded=${open ? 'true' : 'false'} @click=${() => this._toggleVersions(c.path)}>Versions <bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></button>
         </td>
       </tr>
       ${open ? html`<tr><td colspan="5">${this._versionsList(c.path)}</td></tr>` : nothing}`;
@@ -284,7 +284,7 @@ export class BxAdminBackup extends WithRouter(LitElement) {
     return html`<span>
       <input class="ev" placeholder="24h" style="width:56px">
       <input class="kp" placeholder="keep" style="width:64px">
-      <button class="act quiet" @click=${(e) => { const s = e.currentTarget.parentElement; this._setSchedule(comp, s.querySelector('.ev').value, s.querySelector('.kp').value); }}>set</button>
+      <button class="act quiet" @click=${(e) => { const s = e.currentTarget.parentElement; this._setSchedule(comp, s.querySelector('.ev').value, s.querySelector('.kp').value); }}>Set</button>
     </span>`;
   }
 
@@ -298,8 +298,8 @@ export class BxAdminBackup extends WithRouter(LitElement) {
         <td class="muted">${v.time}</td>
         <td class="mono">${fmtBytes(v.size)}</td>
         <td style="white-space:nowrap">
-          <button class="act quiet" @click=${() => this._restoreVersion(comp, v.version)}>restore</button>
-          <button class="act quiet" @click=${() => this._restoreFile(comp, v.version)}>file…</button>
+          <button class="act quiet" @click=${() => this._restoreVersion(comp, v.version)}>Restore</button>
+          <button class="act quiet" @click=${() => this._restoreFile(comp, v.version)}>File…</button>
         </td>
       </tr>`)}
     </table>`;

@@ -82,7 +82,7 @@ export class BxMenu extends LitElement {
       position: fixed; min-width: 200px; max-width: min(432px, 92vw);
       max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain;
       padding: 4px; box-sizing: border-box; outline: none;
-      background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E);
+      background: linear-gradient(to bottom, var(--bx-pane-menu, #2B2C35), var(--bx-pane-menu-to, #25262E)); border: 1px solid var(--bx-border-strong, #666A7E);
       border-radius: var(--bx-radius, 2px); box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
     }
     .panel.hidden { visibility: hidden; }
@@ -96,7 +96,7 @@ export class BxMenu extends LitElement {
       padding: 0 8px; border-radius: var(--bx-radius, 2px); cursor: pointer;
       white-space: nowrap;
     }
-    .it:hover, .it:focus-visible { background: var(--bx-hover, #2A2B34); }
+    .it:hover, .it:focus-visible { background: var(--bx-pane-menu-hover, #353740); }
     .it.open { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
     .it:focus-visible, .cell:focus-visible, .q:focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
     .it[disabled] { opacity: 0.5; cursor: default; }
@@ -113,7 +113,7 @@ export class BxMenu extends LitElement {
     .badge { flex: none; box-sizing: border-box; height: 18px; padding: 0 4px; border-radius: var(--bx-radius, 2px);
       font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; line-height: 16px; font-variant-numeric: tabular-nums;
       color: var(--bx-text, #E9EAF0); border: 1px solid var(--bx-border-strong, #666A7E); }
-    .sep { height: 1px; margin: 4px; background: var(--bx-border, #33353F); }
+    .sep { height: 1px; margin: 4px; background: var(--bx-pane-edge, #41434E); }
     .hd { padding: 8px 8px 2px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
       text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
     .empty { padding: 6px 8px; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
@@ -125,9 +125,9 @@ export class BxMenu extends LitElement {
     .cell {
       position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
       gap: 4px; height: 52px; box-sizing: border-box; border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px);
-      background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0); cursor: pointer;
+      background: transparent; color: var(--bx-text, #E9EAF0); cursor: pointer;
     }
-    .cell:hover, .cell:focus-visible { background: var(--bx-hover, #2A2B34); border-color: var(--bx-border-strong, #666A7E); }
+    .cell:hover, .cell:focus-visible { background: var(--bx-pane-menu-hover, #353740); border-color: var(--bx-border-strong, #666A7E); }
     .cell[disabled] { opacity: 0.5; cursor: default; }
     /* icon and label sit in fixed-height rows so labels align across cells
        whatever the glyph's own height */
@@ -146,7 +146,7 @@ export class BxMenu extends LitElement {
     .sheet {
       position: fixed; left: 0; right: 0; bottom: 0; max-height: 84vh;
       display: flex; flex-direction: column; box-sizing: border-box;
-      background: var(--bx-panel, #1F2028); border-top: 1px solid var(--bx-border-strong, #666A7E);
+      background: linear-gradient(to bottom, var(--bx-pane-menu, #2B2C35), var(--bx-pane-menu-to, #25262E)); border-top: 1px solid var(--bx-border-strong, #666A7E);
       border-radius: 0; box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
       padding-bottom: env(safe-area-inset-bottom); outline: none;
       animation: bx-sheet-in var(--bx-dur-panel, 200ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
@@ -155,12 +155,12 @@ export class BxMenu extends LitElement {
     @media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
     @media (max-height: 500px) { .sheet { max-height: 100vh; } }
     .shead { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px;
-      border-bottom: 1px solid var(--bx-border, #33353F); }
+      border-bottom: 1px solid var(--bx-pane-edge, #41434E); }
     .shead .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
       font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); font-weight: 600; }
     .shead button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
       border: 0; background: transparent; color: var(--bx-text, #E9EAF0); cursor: pointer; border-radius: var(--bx-radius, 2px); }
-    .shead button:hover { background: var(--bx-control-hover, #33353F); }
+    .shead button:hover { background: var(--bx-pane-menu-hover, #353740); }
     .sbody { overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
     .sheet .it { padding: 0 12px; font-size: 14px; min-height: 44px; }
     .sheet .grid { grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 6px 4px 10px; }

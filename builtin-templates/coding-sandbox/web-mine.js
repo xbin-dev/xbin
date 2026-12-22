@@ -47,13 +47,13 @@ function createTpl(app, ui) {
   return html`<div class="card form" id="create">
     <b>New sandbox</b>
     ${vm.notes.map((n) => html`<div class="note small">${n}</div>`)}
-    <div class="row"><label>name <input id="cf-name" .value=${vm.f.name} placeholder="api-dev" @input=${set('name')} @keydown=${(e) => { if (e.key === 'Enter') go(); }}></label>
-      <label>image <select id="cf-image" @change=${set('image')}>${opts(vm.images, vm.f.image)}</select></label>
-      <label>size <select id="cf-size" @change=${set('size')}>${opts(vm.sizes, vm.f.size)}</select></label></div>
-    <div class="row"><label>network <select id="cf-egress" @change=${set('egress')}>${opts(vm.egress, vm.f.egress)}</select></label>
-      <label>who may use it <select id="cf-vis" @change=${set('visibility')}>
-        <option value="private" ?selected=${vm.f.visibility !== 'team'}>you</option>
-        <option value="team" ?selected=${vm.f.visibility === 'team'}>anyone who may open this page</option></select></label></div>
+    <div class="row"><label>Name <input id="cf-name" .value=${vm.f.name} placeholder="api-dev" @input=${set('name')} @keydown=${(e) => { if (e.key === 'Enter') go(); }}></label>
+      <label>Image <select id="cf-image" @change=${set('image')}>${opts(vm.images, vm.f.image)}</select></label>
+      <label>Size <select id="cf-size" @change=${set('size')}>${opts(vm.sizes, vm.f.size)}</select></label></div>
+    <div class="row"><label>Network <select id="cf-egress" @change=${set('egress')}>${opts(vm.egress, vm.f.egress)}</select></label>
+      <label>Who may use it <select id="cf-vis" @change=${set('visibility')}>
+        <option value="private" ?selected=${vm.f.visibility !== 'team'}>You</option>
+        <option value="team" ?selected=${vm.f.visibility === 'team'}>Anyone who may open this page</option></select></label></div>
     <div class="row"><button class="go" id="cf-create" ?disabled=${!!ui.busy} @click=${go}>${ui.busy === 'create' ? 'Creating…' : 'Create'}</button>
       <button id="cf-cancel" @click=${() => { ui.forms.create = null; ui.paint(); }}>Cancel</button>
       <span class="muted small">An image with a setup script builds on its first use: that one takes a while.</span></div>
@@ -181,8 +181,8 @@ function endTerm(app, ui) {
 function shareTpl(app, ui, r) {
   return html`<div class="row" id="visibility"><span class="muted">who may use it here</span>
       <select id="vis-pick" ?disabled=${!!ui.busy} @change=${(e) => ui.run('vis', () => app.setVisibility(r.id, e.target.value))}>
-        <option value="private" ?selected=${r.visibility !== 'team'}>you (and members)</option>
-        <option value="team" ?selected=${r.visibility === 'team'}>anyone who may open this page</option></select></div>
+        <option value="private" ?selected=${r.visibility !== 'team'}>You (and members)</option>
+        <option value="team" ?selected=${r.visibility === 'team'}>Anyone who may open this page</option></select></div>
     ${sharesTpl(ui, r.shares, (s) => app.setShares(r.id, s), `mine-${r.id}`)}
     <div class="muted small">A consumer tile you share it with (sandbox-terminal, an agent) lists it among its own; with named people, only they use it there.</div>`;
 }

@@ -360,21 +360,21 @@ export function defaultTarget(s) {
 // name), never a protected primary, then 'off'. value is the session's echo
 // ({api, deployment}), never a guess; notes are lines for the select's title.
 export function apiOptions(s, session = {}) {
-  const off = { value: 'off', label: 'no API', icon: GLYPH.noApi };
+  const off = { value: 'off', label: 'No API', icon: GLYPH.noApi };
   const deps = s?.record ? (s.deployments || []) : [];
   if (!s || !s.record || (deps.length <= 1 && !s.protectedPrimary)) {
-    return { options: [{ value: 'on', label: 'tile API', icon: GLYPH.api }, off], value: session?.api === false ? 'off' : 'on', def: 'on', notes: [] };
+    return { options: [{ value: 'on', label: 'Tile API', icon: GLYPH.api }, off], value: session?.api === false ? 'off' : 'on', def: 'on', notes: [] };
   }
   const P = s.primary || 'main';
   const options = [];
-  if (!s.protectedPrimary) options.push({ value: 'primary', label: `target: ${P} (primary)`, icon: GLYPH.api });
+  if (!s.protectedPrimary) options.push({ value: 'primary', label: `Target: ${P} (primary)`, icon: GLYPH.api });
   deps.filter((d) => d.name !== P && d.can?.open?.ok === true).map((d) => d.name).sort()
-    .forEach((n) => options.push({ value: n, label: `target: ${n}`, icon: GLYPH.api }));
+    .forEach((n) => options.push({ value: n, label: `Target: ${n}`, icon: GLYPH.api }));
   options.push(off);
   const value = session?.api === false ? 'off' : (session?.deployment || 'primary');
   // a named target the list lacks (removed, or no longer the viewer's to
   // open) is still what the session calls: shown, so the select never guesses
-  if (value !== 'off' && value !== 'primary' && !options.some((o) => o.value === value)) options.splice(-1, 0, { value, label: `target: ${value}`, icon: GLYPH.api });
+  if (value !== 'off' && value !== 'primary' && !options.some((o) => o.value === value)) options.splice(-1, 0, { value, label: `Target: ${value}`, icon: GLYPH.api });
   const notes = [];
   if (s.protectedPrimary) notes.push(`${P} is protected: terminals and agents can't call it.`);
   const A = s.liveReload || '';

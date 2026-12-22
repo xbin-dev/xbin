@@ -62,13 +62,13 @@ function workTpl(p, pv) {
   return html`<div class="pform" id="pteam-form">
     <b>Work on ${pv.name} in your own space</b>
     ${former ? html`<div class="muted small" id="pteam-sbx-keep">Your half keeps its own sandbox.</div>` : html`<div class="field"><label>Its sandbox</label>
-      <label class="chk"><input type="radio" name="pteam-sbx" .checked=${w.sandbox.mode !== 'pick'} @change=${() => t.setWork(pv.id, 'mode', 'auto')}> a new one${seeded ? ' (forked from the team\'s seed where that works for you)' : ''}</label>
+      <label class="chk"><input type="radio" name="pteam-sbx" .checked=${w.sandbox.mode !== 'pick'} @change=${() => t.setWork(pv.id, 'mode', 'auto')}> A new one${seeded ? ' (forked from the team\'s seed where that works for you)' : ''}</label>
       ${w.sandbox.mode !== 'pick' && !seeded ? (managers.length ? html`<select id="pteam-sbx-mgr" @change=${(e) => t.setWork(pv.id, 'provider', e.target.value)}>
         ${managers.map((m, i) => html`<option value=${m.provider} ?selected=${w.sandbox.provider ? m.provider === w.sandbox.provider : i === 0}>${m.title || m.provider}</option>`)}</select>`
         : loading ? html`<span class="muted small" id="pteam-sbx-loading">loading…</span>`
         : html`<span class="muted small" id="pteam-sbx-none">no sandbox manager is bound in your space</span>`) : nothing}
       <label class="chk"><input type="radio" name="pteam-sbx" .checked=${w.sandbox.mode === 'pick'} ?disabled=${!mine.length} @change=${() => t.setWork(pv.id, 'mode', 'pick')}>
-        one of your own private sandboxes${mine.length ? '' : ' (you have none)'}</label>
+        One of your own private sandboxes${mine.length ? '' : ' (you have none)'}</label>
       ${w.sandbox.mode === 'pick' ? html`<select id="pteam-sbx-ref" @change=${(e) => t.setWork(pv.id, 'ref', e.target.value)}>
         <option value="" ?selected=${!w.sandbox.ref}>pick one…</option>
         ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === w.sandbox.ref}>${s.name} (${s.state})</option>`)}</select>` : nothing}</div>`}
@@ -163,7 +163,7 @@ function rowTpl(pv, w) {
         : html`<span class="badge pchip" data-tone=${c.tone} title=${c.title}>${chipBody(c)}</span>`))}
       ${w.ci ? html`<span class="badge pchip" data-tone=${w.ci.tone}>${ICON[w.ci.tone] ? html`<bx-icon name=${ICON[w.ci.tone]}></bx-icon>` : nothing}${w.ci.text}</span>` : nothing}</div>` : nothing}
     ${w.open || w.hide ? html`<div class="ptc">
-      ${w.open ? html`<button class="btn ghost btnsm tbopen" @click=${() => ctx.app.select(w.open)}>open (yours)</button>` : nothing}
+      ${w.open ? html`<button class="btn ghost btnsm tbopen" @click=${() => ctx.app.select(w.open)}>Open (yours)</button>` : nothing}
       ${w.hide ? html`<button class="btn ghost btnsm tbhide" title="hide it from the board" @click=${() => { if (confirm(`Hide ${w.member}'s task ${w.n} from the board?`)) t.hide(pv.id, w.who, w.num); }}>Hide</button>` : nothing}</div>` : nothing}
   </div>`;
 }

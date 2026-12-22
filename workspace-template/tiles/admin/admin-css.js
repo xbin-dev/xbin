@@ -95,14 +95,15 @@ export const base = [scrollCss, css`
       border: 1px solid var(--bx-warn); }
     .vault-banner.ok { background: none; border: 0; padding: 0 2px; color: var(--bx-ok); font-weight: 400; }
 
-    /* tables (product-ui §6): 32px rows, tabular figures, a header ruled in
+    /* tables (product-ui §6): rows of the row token (28px, 32 comfortable), tabular figures, a header ruled in
        ink that sticks under the console's nav, hairlines between rows */
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     th { position: sticky; top: var(--admin-nav-h, 0px); z-index: 1; background: var(--bx-panel);
          text-align: left; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
          color: var(--bx-muted); padding: 8px 8px 4px 0; border-bottom: 2px solid var(--bx-text); white-space: nowrap; }
-    td { box-sizing: border-box; height: 32px; padding: 6px 8px 6px 0; border-top: 1px solid var(--bx-border);
-         vertical-align: top; }
+    td { box-sizing: border-box; height: var(--bx-row); padding: 3px 8px 3px 0; border-top: 1px solid var(--bx-border);
+         vertical-align: middle; }
+    td .pill, td .badge { margin-top: 0; margin-bottom: 0; }
     /* tables inside a row's detail or a card: no sticky header */
     td th, .detail th, .panel th, .card th, .editor th, details th { position: static; background: none; }
     .mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); font-size: var(--bx-mono-size, 13px); }
@@ -150,6 +151,7 @@ export const base = [scrollCss, css`
     input, select, textarea { box-sizing: border-box; min-height: var(--bx-control-h); padding: 4px 8px;
       border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius);
       background: var(--bx-panel); color: var(--bx-text); }
+    select:not([multiple], [size]) { padding-top: 0; padding-bottom: 0; }   /* as tall as the input beside it */
     input[type=checkbox], input[type=radio] { min-height: 0; padding: 0; vertical-align: middle; }
     input:disabled, select:disabled, textarea:disabled { opacity: .6; }
     .secret { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
@@ -195,10 +197,10 @@ export const navCss = css`
   :host { display: block; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); color: var(--bx-text); background: var(--bx-panel); }
   .nav { position: sticky; top: 0; z-index: 2; background: var(--bx-panel); border-bottom: 1px solid var(--bx-border); }
   /* two-level nav: a primary group row + a sub-tab row under it */
-  .groups, .tabs { display: flex; gap: 4px; padding: 0 8px; flex-wrap: wrap; }
+  .groups, .tabs { display: flex; padding: 0 4px; flex-wrap: wrap; }
   .tabs { border-top: 1px solid var(--bx-border); }
   .groups button, .tabs button { box-sizing: border-box; min-height: 32px; border: 0; border-bottom: 2px solid transparent;
-    background: none; padding: 4px 8px 2px; cursor: pointer; color: var(--bx-muted); }
+    background: none; padding: 2px 12px 0; cursor: pointer; color: var(--bx-muted); }
   .groups button { font-weight: 600; }
   .groups button:hover, .tabs button:hover { color: var(--bx-text); }
   .groups button.on, .tabs button.on { color: var(--bx-text); border-bottom-color: var(--bx-accent); }
@@ -389,7 +391,7 @@ export const runtimeCss = css`
     .hostcard .kv span { color: var(--bx-muted); }
     .bk { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); margin-bottom: 8px; overflow: hidden; }
     .bk .row { display: grid; grid-template-columns: 16px minmax(110px,1.3fr) 70px repeat(5, minmax(44px, .7fr)) 84px 1.1fr;
-      gap: 8px; align-items: center; min-height: 32px; box-sizing: border-box; padding: 4px 12px; cursor: pointer; }
+      gap: 8px; align-items: center; min-height: var(--bx-row); box-sizing: border-box; padding: 2px 12px; cursor: pointer; }
     .bk .row.rrow { grid-template-columns: minmax(150px, 2fr) 64px 78px 1fr; }
     .bk .row:hover { background: var(--bx-hover); }
     .bk .row .caret { color: var(--bx-muted); }
@@ -574,7 +576,7 @@ export const listsCss = css`
     @media (max-width: 560px) { .agg { grid-template-columns: 1fr; } }
     tr.sbx-group td { background: var(--bx-panel-2); padding: 0; }
     tr.sbx-group button.grp { all: unset; box-sizing: border-box; display: flex; width: 100%; gap: 4px 12px; align-items: center;
-      flex-wrap: wrap; min-height: 32px; padding: 4px 8px 4px 0; cursor: pointer; }
+      flex-wrap: wrap; min-height: var(--bx-row); padding: 2px 8px 2px 0; cursor: pointer; }
     tr.sbx-group button.grp:hover { background: var(--bx-hover); }
     tr.sbx-group button.grp:focus-visible { outline: var(--bx-focus-outline); outline-offset: -2px; }
     tr.sbx-group .gname { font-weight: 600; }

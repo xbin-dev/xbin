@@ -131,7 +131,7 @@ export class BxAdminIngress extends WithRouter(WithFilter(LitElement)) {
               ${head(i)}
               <td class="mono">${r.source}</td>
               <td class="mono">${routeText(e, r)}</td>
-              <td><button class="act quiet rm" title="remove this route" @click=${() => this._ingRemove(e, r)}>remove</button></td>
+              <td><button class="act quiet rm" title="remove this route" @click=${() => this._ingRemove(e, r)}>Remove</button></td>
               <td>${e.blocked ? html`<span class="err-pill"><bx-icon name="error"></bx-icon>${e.blocked}</span>` : routeState(e, r)}</td></tr>`)}
             <tr class="ing-add" data-ep=${e.component + '.' + e.slot}>
               ${head(routes.length)}
@@ -140,7 +140,7 @@ export class BxAdminIngress extends WithRouter(WithFilter(LitElement)) {
                 ${sources(e.kind).map((s) => html`<option value=${s} ?selected=${ed.source === s}>${s}</option>`)}
               </select></td>
               <td>${routeEd}</td>
-              <td>${ed.source ? html`<button class="act go" @click=${() => this._ingPublish(e)}>${routes.length ? 'add' : 'publish'}</button>` : nothing}</td>
+              <td>${ed.source ? html`<button class="act go" @click=${() => this._ingPublish(e)}>${routes.length ? 'Add' : 'Publish'}</button>` : nothing}</td>
               <td>${addState}</td></tr>`;
         })}
         ${exposes.length === 0 ? html`<tr><td class="muted" colspan="6">no matching endpoints</td></tr>` : nothing}
@@ -171,7 +171,7 @@ export class BxAdminIngress extends WithRouter(WithFilter(LitElement)) {
           <td>${r.source}${r.zone ? html` <span class="muted">(zone ${r.zone})</span>` : nothing}</td></tr>`)}
         ${routes.length === 0 ? html`<tr><td class="muted" colspan="3">no HTTP routes${this._q ? ' match' : ''}</td></tr>` : nothing}
       </table>
-      ${streams.length ? html`<h4>stream listeners (tcp / udp)</h4>
+      ${streams.length ? html`<h4>Stream listeners (tcp / udp)</h4>
         <table class="tbl">
           <tr><th>host listen</th><th>→ tile</th><th>proto</th><th>state</th></tr>
           ${streams.map((s) => html`<tr>
@@ -180,7 +180,7 @@ export class BxAdminIngress extends WithRouter(WithFilter(LitElement)) {
             <td>${s.proto}</td>
             <td>${s.error ? html`<span class="err-pill"><bx-icon name="error"></bx-icon>${s.error}</span>` : html`<span class="st-healthy"><bx-icon name="ok"></bx-icon> ${s.active} active</span>`}</td></tr>`)}
         </table>` : nothing}
-      ${forwards.length ? html`<h4>terminator forward doors</h4>
+      ${forwards.length ? html`<h4>Terminator forward doors</h4>
         <table class="tbl">
           <tr><th>terminator tile</th><th>state</th></tr>
           ${forwards.map((f) => html`<tr>

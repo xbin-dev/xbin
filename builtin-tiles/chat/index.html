@@ -61,7 +61,7 @@
     details.toolcall { align-self: flex-start; max-width: 92%; border: 1px solid var(--bx-border);
                        border-left: 2px solid var(--bx-border-strong); border-radius: var(--bx-radius);
                        background: var(--bx-code-bg); font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
-    details.toolcall.running { border-left-color: var(--bx-warn); }
+    details.toolcall.running { border-left-color: var(--bx-accent); }
     details.toolcall.ok { border-left-color: var(--bx-ok); }
     details.toolcall.error { border-left-color: var(--bx-danger); }
     details.toolcall summary { cursor: pointer; padding: 4px 8px; user-select: none;
@@ -87,7 +87,7 @@
 <body class="bx">
   <div class="top">
     <h3>Chat</h3>
-    <select id="model" title="Model"><option>loading models…</option></select>
+    <select id="model" title="Model"><option>Loading models…</option></select>
     <span class="sp"></span>
     <span class="tools-chip" id="tools" hidden></span>
     <button id="clear" title="Discard this chat">New chat</button>

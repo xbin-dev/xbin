@@ -42,6 +42,9 @@ const SHORT_NAME = 14;
 
 const restartsOf = (f) => `switching restarts the ${f._isAgent ? 'agent (its conversation resumes)' : 'terminal'}`;
 
+// a label starts with a capital; the scopes' own words (xbind's) are lower-case
+const cap = (s) => String(s || '').replace(/^[a-z]/, (c) => c.toUpperCase());
+
 // the network scopes the session may pick (a VM can't share the host network)
 function scopesOf(cur) {
   return (cur?.scopes ?? [{ id: 'internet', label: 'internet' }, { id: 'host', label: 'host net' }, { id: 'none', label: 'offline' }])
@@ -112,20 +115,20 @@ function pickers(f, cur) {
     <select class="scope net" aria-label="network scope"
             title=${`network scope (${restarts})` + (now?.desc ? '\n' + now.desc : '')}
             @change=${async (e) => { if (!(await f._setNet(f._active, e.target.value))) e.target.value = now.id; }}>
-      ${scopes.map((s) => html`<option value=${s.id} title=${s.desc ?? ''} .selected=${live(s.id === now.id)}>${s.label}</option>`)}
+      ${scopes.map((s) => html`<option value=${s.id} title=${s.desc ?? ''} .selected=${live(s.id === now.id)}>${cap(s.label)}</option>`)}
     </select>
     ${targetSelect(f, restarts) || html`<select class="scope" aria-label="tile API" title=${`live tile API access — off = the ${f._isAgent ? 'agent' : 'shell'} can read/edit code but every API call is unauthorized (${restarts})`}
             @change=${async (e) => { if (!(await f._setApi(f._active, e.target.value))) e.target.value = api; }}>
-      <option value="on" .selected=${live(api === 'on')}>tile API</option>
-      <option value="off" .selected=${live(api === 'off')}>no API</option>
+      <option value="on" .selected=${live(api === 'on')}>Tile API</option>
+      <option value="off" .selected=${live(api === 'off')}>No API</option>
     </select>`}
     ${vmToggle(f, cur, restarts)}
     ${f._gpus.length && !cur.vm ? html`
       <select class="scope" aria-label="GPU" title=${`GPU (${restarts})`}
               @change=${async (e) => { if (!(await f._setGpu(f._active, e.target.value))) e.target.value = gpu; }}>
-        <option value="none" .selected=${live(gpu === 'none')}>no GPU</option>
+        <option value="none" .selected=${live(gpu === 'none')}>No GPU</option>
         ${f._gpus.map((g) => html`<option value=${g.index} .selected=${live(String(gpu) === String(g.index))}>GPU ${g.index}</option>`)}
-        ${f._gpus.length > 1 ? html`<option value="all" .selected=${live(gpu === 'all')}>all GPUs</option>` : nothing}
+        ${f._gpus.length > 1 ? html`<option value="all" .selected=${live(gpu === 'all')}>All GPUs</option>` : nothing}
       </select>` : nothing}`;
 }
 
@@ -184,21 +187,21 @@ export function sandboxItems(f) {
   if (!cur || cur.ended || cur.history) return [];
   const i = f._active, scopes = scopesOf(cur), net = cur.net || scopes[0]?.id;
   const items = [{ label: 'Network', icon: 'network', hint: scopes.find((s) => s.id === net)?.label || '',
-    items: scopes.map((s) => ({ label: s.label, title: s.desc || '', checked: s.id === net, action: () => f._setNet(i, s.id) })) }];
+    items: scopes.map((s) => ({ label: cap(s.label), title: s.desc || '', checked: s.id === net, action: () => f._setNet(i, s.id) })) }];
   const t = targetChoices(f), api = cur.api === false ? 'off' : 'on';
   items.push(t
     ? { label: 'Tile API', icon: 'plug', hint: t.options.find((o) => o.value === t.value)?.label || '', items: t.options.map((o) => ({ label: o.label, checked: o.value === t.value, action: () => f._setApi(i, o.value) })) }
     : { label: 'Tile API', icon: 'plug', hint: api === 'on' ? 'on' : 'off', items: [
-      { label: 'tile API', checked: api === 'on', action: () => f._setApi(i, 'on') },
-      { label: 'no API', checked: api === 'off', action: () => f._setApi(i, 'off') }] });
+      { label: 'Tile API', checked: api === 'on', action: () => f._setApi(i, 'on') },
+      { label: 'No API', checked: api === 'off', action: () => f._setApi(i, 'off') }] });
   if (f._vmStatus) items.push({ label: cur.vm ? 'Leave the VM' : 'Run in a VM sandbox', icon: 'vm', checked: !!cur.vm, title: vmTip(f, cur, restartsOf(f)),
     disabled: !cur.vm && !f._vmStatus.available, hint: !cur.vm && !f._vmStatus.available ? 'unavailable' : '', action: () => switchVM(f, cur) });
   if (f._gpus.length && !cur.vm) {
     const gpu = String(cur.gpu || 'none');
     items.push({ label: 'GPU', icon: 'cpu', hint: gpu === 'none' ? 'none' : gpu, items: [
-      { label: 'no GPU', checked: gpu === 'none', action: () => f._setGpu(i, 'none') },
+      { label: 'No GPU', checked: gpu === 'none', action: () => f._setGpu(i, 'none') },
       ...f._gpus.map((g) => ({ label: `GPU ${g.index}`, checked: gpu === String(g.index), action: () => f._setGpu(i, String(g.index)) })),
-      ...(f._gpus.length > 1 ? [{ label: 'all GPUs', checked: gpu === 'all', action: () => f._setGpu(i, 'all') }] : [])] });
+      ...(f._gpus.length > 1 ? [{ label: 'All GPUs', checked: gpu === 'all', action: () => f._setGpu(i, 'all') }] : [])] });
   }
   return items;
 }
@@ -212,7 +215,7 @@ export const statusCss = css`
     display: flex; align-items: center; gap: 4px; flex: none; box-sizing: border-box;
     height: var(--bx-titlebar-h, 28px); padding: 0 14px 0 8px; min-width: 0; overflow: hidden; white-space: nowrap;
     color: var(--bx-muted, #A3A6B6); background: var(--bx-titlebar, #181921);
-    border-top: 1px solid var(--bx-border, #33353F);
+    border-top: 1px solid var(--bx-pane-edge, #41434E);
     font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
   /* what gives way when the bar is full, first to last: the network and the
