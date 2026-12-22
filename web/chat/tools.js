@@ -11,12 +11,13 @@
  * of its own converts them to records (the agent template's
  * model/harness-heads.js) and reads the same words.
  *
- * Pure — no lit, no DOM, one import (the block model) — so a native view
+ * Pure — no lit, no DOM, two imports (the block model, the images') — so a native view
  * and node tests load it too. Every function takes plain data and tolerates
  * a record with fields left out (absent means the zero value); exports only
  * grow (/vendor/chat/rev.js).
  */
 import { newToolRecord, toolDone, TOOL_KINDS } from './blocks.js';
+import { imagesIn, otherImages, pathOf } from './media-model.js';
 
 // ---- the record: an agent's events merged ----------------------------------------------
 
@@ -38,7 +39,9 @@ export const startsNewCall = (rec, type, sameTurn = true) => !rec || (type === '
  *     one said; an unknown kind reads as 'other';
  *   - `content` (ACP's list) is read into `text` (its text items, joined by
  *     a blank line), `diffs` (its diff items) and `terminal`; a list with no
- *     text keeps the text there was, one with no diffs keeps the diffs;
+ *     text keeps the text there was, one with no diffs keeps the diffs; its
+ *     images go into `images` the same way (media-model.js: the bytes say
+ *     what is one);
  *   - `output` replaces what was gathered, then `outputDelta` appends;
  *     opts.cap keeps the newest OUTPUT_MAX bytes;
  *   - `files` is the paths of the locations, then of the diffs, each once.
@@ -67,6 +70,10 @@ export function mergeTool(rec, d, opts = {}) {
     }
     if (text.length) rec.text = text.join('\n\n');
     if (diffs.length) rec.diffs = diffs;
+    const images = imagesIn(d.content);
+    if (images.length) rec.images = images;
+    const other = otherImages(d.content);
+    if (other > 0) rec.otherImages = other;
   }
   if (typeof d.output === 'string') { rec.output = ''; rec.outputTruncated = 0; addOutput(rec, d.output, opts.cap); }
   if (typeof d.outputDelta === 'string') addOutput(rec, d.outputDelta, opts.cap);
@@ -408,6 +415,7 @@ export function outcome(rec) {
       return t.del ? { text: `−${t.del}`, tone: '' } : null;
     }
     case 'read': {
+      if ((rec.images && rec.images.length) || pathOf(rec)) return null; // a picture's: its line ends with it and its size (media.js); its text is not lines of the file
       const c = String(rec.text ?? '').replace(/\n+$/, '');
       if (!c) return null;
       const n = c.split('\n').length;

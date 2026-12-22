@@ -360,13 +360,32 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  * @property {number|null} exitCode     a finished command's exit status
  * @property {ToolDiff[]} diffs         what it edits, as the agent said
  * @property {ChangeSet|null} changed   what it changed on disk, as the host observed
+ * @property {ToolImage[]} images       the pictures its result showed the agent, in order (revision 12)
+ * @property {number} [otherImages]     how many more it showed that are none of the types drawn (an SVG, a TIFF)
+ */
+
+/**
+ * A picture a call's result showed the agent (/vendor/chat/media-model.js).
+ * It has `data` — the picture itself, as the agent's adapter sent it — or a
+ * `path` and a `version` of a file the host keeps, whose bytes a view asks
+ * the host for (ChatCtx.loadImage).
+ * @typedef {object} ToolImage
+ * @property {string} mime        image/png | image/jpeg | image/gif | image/webp: what its bytes say, never what was declared
+ * @property {number} bytes       its size (0 unknown)
+ * @property {number} w           its width in pixels, as it is shown (0 unknown)
+ * @property {number} h
+ * @property {string} [data]      its bytes in base64
+ * @property {string} [path]      the host's file it is
+ * @property {number} [version]   …the version of it the call showed (0: not known)
+ * @property {'seen'|'now'} [standing]  'seen' (the default): what the agent saw. 'now': the file as it is now, which may
+ *                                have changed since — said beside it wherever it is drawn
  */
 
 /** A fresh record for the call `id`: every field present, at its zero value. */
 export function newToolRecord(id) {
   return {
     id: String(id ?? ''), kind: 'other', title: '', label: '', name: '', status: 'pending', parent: '', subagent: false, planReview: false,
-    rawInput: null, locations: [], files: [], text: '', terminal: false, output: '', outputTruncated: 0, exitCode: null, diffs: [], changed: null,
+    rawInput: null, locations: [], files: [], text: '', terminal: false, output: '', outputTruncated: 0, exitCode: null, diffs: [], changed: null, images: [],
   };
 }
 
@@ -647,5 +666,13 @@ export function cached(b, slot, fn) {
  *                                               data-k or data-kind
  * @property {(block: ChatBlock, depth: number) => any} [other]  draw a block the kit has no view for — or one the host
  *           draws its own way: asked first for every block, null leaves it to the kit
+ * @property {(block: ToolBlock, img: ToolImage) => void} [openImage]  show a call's picture large (revision 12); left out,
+ *           the kit shows that call's own pictures (media.js openMedia)
+ * @property {(img: ToolImage, block: ToolBlock) => Promise<Blob|ArrayBuffer>} [loadImage]  the bytes of a picture that has a
+ *           path and no data (revision 12). Its type is read from the bytes, never from the answer
+ * @property {(block: ToolBlock, path: string) => ({state: string, img?: ToolImage, note?: string, open: () => void}|null)} [imageNow]
+ *           a read that reported an image file's path and no picture (revision 12): null — the host has no way to that file
+ *           — or the file as it is now: state 'idle' (open() fetches it), 'loading', 'ok' (img), 'gone' (note says why)
+ * @property {(block: ToolBlock) => void} [imageRead]  what a picture is became known once its bytes came (its size): draw the row again
  * @property {() => void} repaint                 something a view keeps outside the blocks changed (a form's value)
  */

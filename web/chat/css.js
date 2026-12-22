@@ -34,6 +34,8 @@
 import { mdCssText } from './md.js';
 import { liveCssText } from '../bx-live.js';
 import { factsCssText } from '../bx-facts.js';
+import { mediaCssText } from './media-css.js';
+import { prettyInlineCssText } from './pretty-css.js';
 
 const F = {
   body: 'var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
@@ -205,6 +207,8 @@ export const chatCssText = `
   .bxc-metarow > .bxc-pretty { flex: none; }
   /* the workspace's row of facts, under the kit's prefix (/vendor/bx-facts.js) */
   ${factsCssText.replaceAll('.bx-facts', '.bxc-facts').replaceAll('.wrap', '.bxc-wrap')}
+  ${prettyInlineCssText.trim()}
+  ${mediaCssText.trim()}
   .bxc-args { display: grid; gap: 2px; }
   .bxc-arg { display: grid; grid-template-columns: minmax(60px, auto) 1fr; gap: 8px; min-width: 0; }
   .bxc-ak { font: ${F.code}; color: var(--bx-muted, #A3A6B6); }

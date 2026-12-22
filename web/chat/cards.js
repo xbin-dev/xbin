@@ -28,7 +28,9 @@ import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { md } from '/vendor/chat/md.js';
 import { cached } from '/vendor/chat/blocks.js';
-import { openPretty, PRETTY_WORDS } from '/vendor/chat/pretty.js';
+import { openPretty, drawPretty, PRETTY_WORDS } from '/vendor/chat/pretty.js';
+import { inlineCall, jsonText } from '/vendor/chat/pretty-model.js';
+import { imagesView, thumbView, showsImages } from '/vendor/chat/media.js';
 import {
   headline, subline, outcome, stateChip, commandOf, isPlanApproval, planText, stripAnsi, rawText, filesStat, unifiedDiff, diffPatch, patchLines,
   placesOf, taskOf, OUTPUT_TAIL, DIFF_LINES, lineCount, headLines, diffBody,
@@ -89,7 +91,7 @@ function capped(b, ctx, slot, memo, textOf, lang = '') {
 /** A tool call's kind → its glyph (/vendor/bx-icons.js); 'other' has none. */
 export const KIND_ICON = Object.freeze({ read: 'doc', edit: 'pencil', delete: 'trash', move: 'arrow-right', search: 'search', execute: 'terminal', think: 'thought', fetch: 'globe', switch_mode: 'refresh', other: '' });
 // (a block's own `icon` — its reducer's glyph for a tool of its own — comes first)
-const callIcon = (b) => { const g = b.icon ?? KIND_ICON[b.rec.kind]; return g ? html`<bx-icon class="bxc-ic" name=${g}></bx-icon>` : html`<span class="bxc-ic"></span>`; };
+const callIcon = (b) => { const g = b.rec.kind === 'read' && showsImages(b.rec) ? 'photo' : b.icon ?? KIND_ICON[b.rec.kind]; return g ? html`<bx-icon class="bxc-ic" name=${g}></bx-icon>` : html`<span class="bxc-ic"></span>`; };
 
 // a tone as its glyph and its class: an outcome's, a state's
 const TONE_ICON = { ok: 'ok', bad: 'error', warn: 'warning' };
@@ -101,10 +103,11 @@ const carets = html`<bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-ico
  * What a call's line ends with: what it came to (the block's own `outcome`
  * when its reducer words one, else tools.js outcome; a change set the host
  * observed beside it), the mark of a call at work, its state while that
- * needs saying (tools.js stateChip: nothing once it completed), the fold's
- * caret. `more`: chips before them (a subagent's steps).
+ * needs saying (tools.js stateChip: nothing once it completed), the picture
+ * it showed the agent, small (media.js), the fold's caret. `more`: chips
+ * before them (a subagent's steps).
  */
-function lineEnd(b, more = nothing) {
+function lineEnd(b, more = nothing, ctx = {}) {
   const rec = b.rec;
   const oc = b.outcome !== undefined ? b.outcome : outcome(rec);
   const chip = stateChip(rec, b.state);
@@ -113,7 +116,7 @@ function lineEnd(b, more = nothing) {
   return html`${more}${oc ? html`<span class="bxc-oc ${toneClass(oc.tone)}">${toneIcon(oc.tone)}${oc.text}</span>` : nothing}
     ${set && (set.add || set.del) ? html`<span class="bxc-oc"><span class="bxc-add">+${set.add}</span> <span class="bxc-del">−${set.del}</span></span>` : nothing}
     ${busy && b.state !== 'approval' ? html`<span class="bxc-spin"></span>` : nothing}
-    ${chip ? html`<span class="bxc-st ${toneClass(chip.tone)}">${toneIcon(chip.tone)}${chip.text}</span>` : nothing}${carets}`;
+    ${chip ? html`<span class="bxc-st ${toneClass(chip.tone)}">${toneIcon(chip.tone)}${chip.text}</span>` : nothing}${rec.images && rec.images.length ? thumbView(b, ctx) : nothing}${carets}`;
 }
 
 const live = (rec) => rec.status === 'pending' || rec.status === 'in_progress';
@@ -134,6 +137,10 @@ export function textView(s, b, slot) {
   const t = String(s ?? '');
   return looksMarkdown(t) ? html`<div class="bxc-md" .innerHTML=${cached(b, slot, () => md(t))}></div>` : html`<pre class="bxc-res">${t}</pre>`;
 }
+
+// a file's text (a read's, a search's): in its adapter's own fence it is code; else verbatim, never read as markdown
+const FENCED = /^\s*(`{3,})[^\n`]*\n[\s\S]*?\n?\1/;
+const sourceView = (s, b, slot) => (FENCED.test(s) ? html`<div class="bxc-md" .innerHTML=${cached(b, slot, () => md(s))}></div>` : html`<pre class="bxc-res">${s}</pre>`);
 
 const copyText = (ctx, text) => (ctx.copy ? ctx.copy(text) : navigator.clipboard?.writeText(text));
 
@@ -187,12 +194,13 @@ export function clipView(text, b, ctx, slot = 'full') {
     <button class="bxc-more" @click=${() => ctx.setOpen(b, slot, !full, false)}>${full ? 'show less' : `show all (${fmtN(t.length)} chars)`}</button></div>`;
 }
 
-// the call's own name, and the agent's title when the card's line says something else; Show Pretty at its end
-function metaView(b, title, sub, cmd) {
+// the call's own name, and the agent's title when the card's line says something else; at its end Show Pretty — or, of
+// a call laid out in place (D399), the way to its raw text and back
+function metaView(b, title, sub, cmd, ctx, inl) {
   const rec = b.rec;
   const t = rec.title && ![title, rec.name, cmd].includes(rec.title) && !(sub && sub.endsWith(rec.title)) ? rec.title : '';
   const name = b.name ?? rec.name;
-  return html`<div class="bxc-metarow">${name || t ? html`<div class="bxc-meta bxc-facts bxc-wrap">${[name, t].filter(Boolean).map((x) => html`<span>${x}</span>`)}</div>` : html`<span></span>`}${prettyView(() => callValue(b), `Tool call: ${name || title}`)}</div>`;
+  return html`<div class="bxc-metarow">${name || t ? html`<div class="bxc-meta bxc-facts bxc-wrap">${[name, t].filter(Boolean).map((x) => html`<span>${x}</span>`)}</div>` : html`<span></span>`}${inl ? rawToggle(b, ctx) : prettyView(() => callValue(b), `Tool call: ${name || title}`)}</div>`;
 }
 
 /**
@@ -216,6 +224,26 @@ export function callValue(b) {
   if (rec.text && rec.text !== b.result) v[b.result ? 'text' : 'result'] = rec.text;
   if (out) v.output = out;
   return v;
+}
+
+// ---- a small call laid out in place (D399) ----------------------------------------------------
+
+const RAW = 'praw'; // the fold a host holds: the reader asked for the raw text
+const rawToggle = (b, ctx) => {
+  const raw = ctx.isOpen(b, RAW, false);
+  return html`<button class="bxc-more bxc-pretty" type="button" data-raw=${raw ? 'on' : 'off'} title=${raw ? PRETTY_WORDS.prettyTitle : PRETTY_WORDS.rawTitle}
+    @click=${(e) => { e.preventDefault(); e.stopPropagation(); ctx.setOpen(b, RAW, !raw, false); }}>${raw ? PRETTY_WORDS.pretty : PRETTY_WORDS.raw}</button>`;
+};
+
+/** inlineOf(b): what of a call is laid out in its card (pretty-model.js inlineCall), or null: too much, or source. */
+export const inlineOf = (b) => (globalThis.document && !isPlanApproval(b.rec) ? cached(b, 'inline', () => inlineCall({ kind: b.rec.kind, args: b.args ?? b.rec.rawInput,
+  answers: [b.result, b.rec.text && b.rec.text !== b.result ? b.rec.text : ''] })) : null);
+
+function inlineView(b, ctx, parts) {
+  if (ctx.isOpen(b, RAW, false)) return html`<pre class="bxc-res" data-rawtext>${jsonText(callValue(b), 1)}</pre>`;
+  return html`<div class="bxc-pvw" data-inline>${parts.map((p, i) => html`${i ? html`<hr class="bxc-rule">` : nothing}${p.as === 'value'
+    ? cached(b, 'inl' + i, () => drawPretty({ kind: 'value', value: p.value, raw: () => '' }, document, { plain: true }))
+    : p.value === b.result ? clipView(p.value, b, ctx) : textView(p.value, b, 'inl' + i)}`)}</div>`;
 }
 
 // the files and lines a call touched; a fetch's address (a link only when it is http(s))
@@ -264,7 +292,7 @@ function recordContent(b, ctx, skipText = '') {
   const rec = b.rec;
   const text = String(rec.text || '');
   return [
-    text.trim() && text !== skipText ? textView(text, b, 'txt') : nothing,
+    text.trim() && text !== skipText ? (rec.kind === 'read' || rec.kind === 'search' ? sourceView : textView)(text, b, 'txt') : nothing,
     ...diffsView(b, rec.diffs, ctx),
     rec.terminal && !rec.output ? html`<div class="bxc-muted">${live(rec) ? 'running…' : '(no output)'}</div>` : nothing,
   ];
@@ -338,21 +366,26 @@ export function toolView(b, ctx, depth = 0, child = () => nothing) {
   // what the call answered in its host's words (a tool of the host's own) is plain text; the record's text is not said twice
   const result = () => (b.result ? clipView(b.result, b, ctx) : nothing);
   const said = () => (hasContent(rec) ? recordContent(b, ctx, b.result || '') : nothing);
+  const pics = open && showsImages(rec) ? imagesView(b, ctx) : nothing;
+  const shot = rec.kind === 'read' && pics !== nothing; // a look at a picture: the picture is what the card is about
+  const inl = open && !exec && !plan && !shot ? inlineOf(b) : null;
   const body = !open ? []
     : exec
       ? [cmd ? commandView(cmd, ctx) : nothing, rec.output ? outputView(b) : hasContent(rec) ? recordContent(b, ctx, rec.label) : result(),
         rec.exitCode != null && !live(rec) ? html`<div class="bxc-exit ${Number(rec.exitCode) === 0 ? 'bxc-ok' : 'bxc-bad'}">exit ${rec.exitCode}</div>` : nothing, changed()]
       : plan
         ? [planText(rec) ? html`<div class="bxc-md bxc-plan-md" .innerHTML=${cached(b, 'plan', () => md(planText(rec)))}></div>` : nothing]
-        : [rec.kind === 'fetch' ? urlView(rec) : rec.diffs && rec.diffs.length ? nothing : placesView(rec),
+        : shot ? [pics, rec.images.length ? nothing : said(), changed()]
+        : inl ? [rec.kind === 'fetch' ? urlView(rec) : placesView(rec), pics, inlineView(b, ctx, inl), ...diffsView(b, rec.diffs, ctx), rec.output ? outputView(b) : nothing, changed()]
+        : [pics, rec.kind === 'fetch' ? urlView(rec) : rec.diffs && rec.diffs.length ? nothing : placesView(rec),
           rec.kind === 'think' && taskOf(rec.rawInput) ? html`<div class="bxc-task">${taskOf(rec.rawInput)}</div>` : nothing,
           b.args ? argsView(b.args) : nothing, said(), rec.output ? outputView(b) : nothing, changed(), b.args ? nothing : rawInputView(rec), result()];
   const drawn = body.flat().some((x) => x !== nothing);
   return html`<details class="bxc-tool ${exec ? 'bxc-exec' : ''}" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary title=${exec ? cmd : rec.title || ''}>${callIcon(b)}
       <span class="bxc-title">${depth === 0 && rec.parent && !b.$up ? html`<span class="bxc-under" title="under a subagent's call further up">↳ </span>` : nothing}${title}${sub ? html`<span class="bxc-sub">${sub}</span>` : nothing}</span>
-      ${lineEnd(b)}</summary>
-    ${open ? html`<div class="bxc-body">${metaView(b, title, sub, cmd)}${drawn ? body : pendingView(b)}</div>` : nothing}
+      ${lineEnd(b, nothing, ctx)}</summary>
+    ${open ? html`<div class="bxc-body">${shot ? nothing : metaView(b, title, sub, cmd, ctx, inl)}${drawn ? body : pendingView(b)}</div>` : nothing}
   </details>`;
 }
 

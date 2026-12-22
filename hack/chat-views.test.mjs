@@ -29,7 +29,7 @@ const { liveCssText } = await import('../web/bx-live.js');
 const { ChatWindow } = await import('../web/chat/window.js');
 
 const src = (f) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
-const VIEWS = ['chat/views.js', 'chat/cards.js', 'chat/asks.js', 'chat/composer.js'];
+const VIEWS = ['chat/views.js', 'chat/cards.js', 'chat/asks.js', 'chat/composer.js', 'chat/media.js'];
 const code = (f) => src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); // without comments
 
 // ---- contracts ----------------------------------------------------------------------------
@@ -73,7 +73,7 @@ test('the stylesheet styles nothing outside its prefix: every rule starts at a b
     if (m[1].startsWith('@')) { assert.match(m[1], /^@media \((?:any-)?(?:hover|pointer): [a-z]+\)$/, `at-rule "${m[1]}": only what the pointer can do`); continue; }
     for (const sel of m[1].split(',').map((x) => x.trim()).filter(Boolean)) {
       n++;
-      assert.match(sel, /^(?:[a-z]+)?\.bxc-|^bx-chat-(?:form|composer)\b/, `selector "${sel}" would reach a host's own markup`);
+      assert.match(sel, /^(?:[a-z]+)?\.bxc-|^bx-chat-(?:form|composer|image)\b/, `selector "${sel}" would reach a host's own markup`);
     }
   }
   assert.ok(n > 200, `${n} selectors`);
@@ -101,7 +101,7 @@ test('a view imports by /vendor/ URL only, and reaches no host', () => {
 test('every kind of the model has a view, and the kit says its revision', () => {
   const views = code('chat/views.js');
   for (const kind of model.KINDS) assert.match(views, new RegExp(`case '${kind}':`), `blockView draws ${kind}`);
-  assert.equal(KIT, 11);
+  assert.equal(KIT, 12);
   assert.match(src('chat/rev.js'), /\n \* {2}11 {2}facts side by side are elements/);
   assert.match(src('chat/rev.js'), /\n \* {3}3 {2}the views/);
   assert.match(src('chat/rev.js'), /\n \* {3}5 {2}a plan in the host's words/);
