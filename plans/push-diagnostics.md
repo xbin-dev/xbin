@@ -1,4 +1,4 @@
-# Where a notification went, and what the app is doing (D391–D395)
+# Where a notification went, and what the app is doing (D391–D396)
 
 > Status: live — the contract of the batch being built (2026-12-21).
 
@@ -18,7 +18,8 @@ The tools say "Sent" in every case. In the app, "Refreshing" covers one
 refresh of about eight request stages with no time limit and swallowed
 errors.
 
-Five parts. The shapes below are fixed: four builders work in parallel
+Five parts, and a sixth (D396) from the owner's first look at his own
+workspace. The shapes below are fixed: four builders work in parallel
 against them. Everything is additive (compat: docs/compat.md) — an older
 app and an older relay keep working with a new xbind and the reverse.
 
@@ -164,6 +165,7 @@ owner's.
   (reading on the web takes the alert back: the normal course, shown in
   the log). The inbox preferences say in one line when push is off or no
   phone is registered, linking to the page.
+  (D396 widened this: the row is always there, and carries Turn on.)
 - `bx push status | on | off | test | log`.
 
 ## D394 — the app's notification diagnostics (iOS)
@@ -291,6 +293,62 @@ As built:
   and the stream failover (package tests only: the tunnel's UI tests need
   a rig the Mac does not have).
 
+## D396 — push is turned on where its being off is said (web, shell, admin console; extends D393)
+
+The owner, 2026-12-22, on his own workspace: "I saw 'Push notifications are
+off on this workspace: an admin turns them on, and registrations wait until
+then.' in devices, in ws settings, especially in Notifications tab that
+should be more visible. In admin tile in 'xbin app' and also seemingly
+nowhere else - there's no enable push notifications setting it seems". Push
+was off there, which is why his iPhone stayed silent. D393's switch sat on
+`/xbin/devices`, in `bx` and in the app: none of them a place he looked.
+
+The rule: wherever the off state is said to someone who can turn push on,
+Turn on is there, one click, no confirmation. The setting's home is the
+admin console's "xbin app" tab. Push stays opt-in (turning it on registers
+the workspace with a relay outside it). No new route.
+
+- **Settings › Notifications** (xbind's row, `web/inbox-prefs.js`): shown
+  whenever `GET /push/status` answers, first, with xbind's `words` in every
+  state. Off is a warning, with Turn on for one who may (`admin`). On, with
+  a phone of theirs registered: Send a test notification, each phone's
+  answer under the row. "Phones and log" leads to `/xbin/devices#push`. No
+  Turn off: a person's preferences tab does not switch the workspace off.
+  The navigation's Notifications item wears the needs-you mark only while
+  push is off, the person may turn it on and a phone of theirs is
+  registered. The mark does not reach the top bar: no settings badge does.
+- **Settings › Devices** (the shell's `bx-devices.js`): the dead-end
+  sentence is replaced by xbind's words as a warning with Turn on, at the
+  top of the section, whenever push is off (with no registration too). The
+  shell imports nothing new for it; on an xbind without the status route it
+  shows the old sentence under the old condition.
+- **A banner for admins** (`GET /alerts`, kind `push-off`, warn): while
+  push is off — never where the environment sets the relay — and at least
+  one registration exists. It rides the chain the LLM connector's alerts
+  use: an admin's own session, the admin console, the shell an admin
+  drives; never a non-admin, an ordinary tile, a terminal, a view-as
+  session or a person's workspace agent. Its words carry no number and no
+  name, so a person's dismissal holds, and they name `/xbin/devices` for a
+  shell from before it. The shell's banner has Turn on (the person's own
+  session); the admin console's row leads to its xbin app tab.
+- **Admin console → workspace → xbin app** (`tabs/apppush.js`): the card
+  Phone notifications. The switch: on is `PUT /push/config {}`, off is
+  `DELETE`, and neither asks (off keeps the key and every registration);
+  greyed where the environment sets the relay. Under it an admin's facts:
+  the relay, who turned push on or off and when, the key's last check,
+  registrations and how many wait for a new handle, counts, the last
+  errors. The console imports no `/vendor` module new to it.
+- **`by`** (who turned push on or off) names the person when a tile's page
+  did it for them: `user:<id> via <tile>`; before, the console's use read
+  as the console's.
+
+What arrives how: the Notifications row, the banner's words and the devices
+page come with the upgrade. The Devices line, the banner's button and the
+admin card are a workspace's own files and come with `bx builtin update`.
+
+The devices page still asks once before Turn off (its button sits among a
+person's own things); the console's switch does not, like its siblings.
+
 ## Tests
 
 - xbind: each code of the table from its real cause (unit), the routes'
@@ -304,3 +362,8 @@ As built:
   development relay's spool, `XBIN_E2E_PUSH=1`), the diagnostics screen,
   the received record written by the extension; each step word of the mark
   and a failed step against an xbind made slow or unreachable.
+- D396: the alert's condition, and that only admins get it (unit, and a
+  real daemon); who is recorded as turning push on or off; the
+  Notifications row, the Devices line, the banner's Turn on and the admin
+  card in the UI harness against a fake relay (`pushDiag`, `devices`,
+  `appPush`).

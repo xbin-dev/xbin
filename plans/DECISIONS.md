@@ -8313,3 +8313,31 @@ here: cut from the old end, never reword.
   working line or its glyph, and on Home a working step keeps its word
   (the title is cut in the middle meanwhile); a failure's reason is
   Home's row's and Connection's, not the bar's (`plans/push-diagnostics.md`).
+
+- **D396 — Push is turned on where its being off is said; its home is the admin console's "xbin app" tab** (2026-12-22; extends D393).
+  The owner, on his own workspace: "I saw 'Push notifications are off on
+  this workspace: an admin turns them on, and registrations wait until
+  then.' in devices, in ws settings, especially in Notifications tab that
+  should be more visible. In admin tile in 'xbin app' and also seemingly
+  nowhere else - there's no enable push notifications setting it seems".
+  Push was off there, and that was why his iPhone stayed silent: it is
+  opt-in, and until D393 only an API call turned it on. D393 put the switch
+  on `/xbin/devices`, in `bx` and in the app, none of them a place he
+  looked, and left the sentence he quoted as a dead end. Now every place
+  that says push is off to someone who can turn it on carries Turn on, one
+  click, no confirmation: Settings › Notifications (xbind's row, always
+  shown, a warning while off, Send a test notification while on), Settings
+  › Devices (the line at the top, in xbind's words), and a banner for
+  admins while push is off and a phone is registered. The setting's home is
+  the admin console's "xbin app" tab, where he looked first: the switch,
+  the relay, the key's check, registrations, counts and the last errors.
+  Turn off stays in that home and on `/xbin/devices`; a person's
+  preferences tab does not switch the workspace off. Push stays opt-in:
+  turning it on registers the workspace with a relay outside it, which is
+  an admin's act and not a default. The banner tells admins only that a
+  registration exists, which `GET /push/config` already tells them, and
+  its words carry no number and no name so that a dismissal holds. The
+  Notifications row and the banner's words are xbind's and arrive with the
+  upgrade; the Devices line, the banner's button and the admin card are a
+  workspace's own files and arrive with `bx builtin update`
+  (`plans/push-diagnostics.md`).
