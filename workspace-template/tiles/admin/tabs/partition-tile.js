@@ -156,11 +156,11 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
         <div class="row">
           <input class="typed mono" data-pt-typed placeholder=${this.tile} .value=${a.typed} aria-label=${`type ${this.tile} to confirm`}
             @input=${(e) => { this._ask = { ...a, typed: e.target.value, error: '' }; }}>
-          ${a.dry?.managers?.length ? html`<label><input type="checkbox" .checked=${a.yes} @change=${(e) => { this._ask = { ...a, yes: e.target.checked }; }}> switch anyway</label>` : nothing}
+          ${a.dry?.managers?.length ? html`<label><input type="checkbox" .checked=${a.yes} @change=${(e) => { this._ask = { ...a, yes: e.target.checked }; }}> Switch anyway</label>` : nothing}
           <button class="act ${deletesNothing(from, to) ? 'go' : 'rm'}" data-pt-switch-go
             ?disabled=${this._busy || a.typed.trim() !== this.tile || (a.dry?.managers?.length && !a.yes)} @click=${() => this._switch()}>
             ${deletesNothing(from, to) ? 'Switch' : 'Switch and delete all data'}</button>
-          <button class="act" @click=${() => { this._ask = null; }}>cancel</button>
+          <button class="act" @click=${() => { this._ask = null; }}>Cancel</button>
         </div>
       </div>` : nothing}
     </div>`;
@@ -173,7 +173,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
     return html`<div data-pt-reviewed=${ro.on ? 'on' : 'off'}>
       <label class="line"><input type="checkbox" data-pt-reviewed-switch .checked=${!!ro.on} ?disabled=${this._busy || d.state !== 'partitioned'}
         @change=${(e) => { const on = e.target.checked; e.target.checked = !!ro.on; this._act('/partitions/reviewed', { tile: this.tile, on }, on ? `${this.tile} runs reviewed code only` : `${this.tile}: reviewed code only is off`); }}>
-        <b>reviewed code only</b></label>
+        <b>Reviewed code only</b></label>
       <div class="muted line">Its primary, and every provider bound to it that isn't partitioned, must be protected: code then moves only
         by a manager naming the reviewed checkpoint (<a href="/docs/tile-deployments.md" target="_blank">tile-deployments</a>).</div>
       ${ro.on && ro.by ? html`<div class="muted line">on since ${when(ro.at)}, by ${ro.by}</div>` : nothing}
@@ -187,16 +187,16 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
     if (!l) return nothing;
     const dr = this._limits;
     return html`<div data-pt-limits>
-      <div class="line"><b>limits</b> — people's instances running at once: <span class="mono">${l.maxRunning || 'no cap'}</span>;
+      <div class="line"><b>Limits</b> — people's instances running at once: <span class="mono">${l.maxRunning || 'no cap'}</span>;
         data per partition: <span class="mono">${l.partitionBytes ? bytesText(l.partitionBytes) : 'no ceiling'}</span>
-        ${dr ? nothing : html`<button class="act" data-pt-limits-edit @click=${() => { this._limits = { maxRunning: '', partitionMiB: '' }; }}>edit</button>`}</div>
+        ${dr ? nothing : html`<button class="act" data-pt-limits-edit @click=${() => { this._limits = { maxRunning: '', partitionMiB: '' }; }}>Edit</button>`}</div>
       ${dr ? html`<form class="inline" @submit=${(e) => { e.preventDefault(); this._saveLimits(); }}>
-        <label>at once <input type="number" min="0" name="maxRunning" placeholder=${String(l.maxRunning || '')} .value=${dr.maxRunning}
+        <label>At once <input type="number" min="0" name="maxRunning" placeholder=${String(l.maxRunning || '')} .value=${dr.maxRunning}
           @input=${(e) => { this._limits = { ...dr, maxRunning: e.target.value }; }}></label>
         <label>MiB per partition <input type="number" min="0" name="partitionMiB" placeholder=${l.partitionBytes ? String(Math.round(l.partitionBytes / 1048576)) : ''}
           .value=${dr.partitionMiB} @input=${(e) => { this._limits = { ...dr, partitionMiB: e.target.value }; }}></label>
-        <button class="act go" type="submit" ?disabled=${this._busy}>save</button>
-        <button class="act" type="button" @click=${() => { this._limits = null; }}>cancel</button>
+        <button class="act go" type="submit" ?disabled=${this._busy}>Save</button>
+        <button class="act" type="button" @click=${() => { this._limits = null; }}>Cancel</button>
         <span class="muted hint">empty: unchanged; 0: back to the default</span>
       </form>` : nothing}
     </div>`;
@@ -233,7 +233,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
         <div class="row">${typed}
           <button class="act rm" data-pt-reset-go ?disabled=${this._busy || a.typed.trim() !== want}
             @click=${() => this._act('/partitions/reset', partitionOp(this.tile, row, { confirm: want }), `reset ${row.user}'s partition of ${this.tile}`)}>Reset</button>
-          <button class="act" @click=${() => { this._ask = null; }}>cancel</button></div>
+          <button class="act" @click=${() => { this._ask = null; }}>Cancel</button></div>
       </div></td></tr>`;
     }
     return html`<tr><td colspan="9"><div class="pt-ask" data-pt-restore-confirm=${row.user}>
@@ -244,8 +244,8 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
           </select>${typed}
           <button class="act rm" data-pt-restore-go ?disabled=${this._busy || a.typed.trim() !== want}
             @click=${() => this._act('/partitions/restore', { tile: this.tile, user: row.user, version: a.version, confirm: want }, `restored ${row.user}'s partition of ${this.tile}`)}>Restore</button>
-          <button class="act" @click=${() => { this._ask = null; }}>cancel</button></div>`
-        : html`No backup of ${row.user}'s partition of ${this.tile} yet. <button class="act" @click=${() => { this._ask = null; }}>close</button>`}
+          <button class="act" @click=${() => { this._ask = null; }}>Cancel</button></div>`
+        : html`No backup of ${row.user}'s partition of ${this.tile} yet. <button class="act" @click=${() => { this._ask = null; }}>Close</button>`}
     </div></td></tr>`;
   }
 
@@ -267,9 +267,9 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
           <td>${r.logShare?.until ? html`<span title="read it in the tile's logs panel in the shell">shared until ${when(r.logShare.until)}</span>` : html`<span class="muted">private</span>`}</td>
           <td class="acts">${r.state === 'orphaned' ? nothing : html`
             ${r.running ? html`<button class="act quiet" data-pt-stop ?disabled=${this._busy}
-              @click=${() => this._act('/partitions/stop', partitionOp(this.tile, r), `stopped ${r.user}'s instance of ${this.tile}`)}>stop</button>` : nothing}
-            <button class="act quiet rm" data-pt-reset ?disabled=${this._busy} @click=${() => { this._ask = { kind: 'reset', row: r, typed: '' }; }}>reset…</button>
-            <button class="act quiet" data-pt-restore ?disabled=${this._busy} @click=${() => this._openRestore(r)}>restore…</button>`}</td>
+              @click=${() => this._act('/partitions/stop', partitionOp(this.tile, r), `stopped ${r.user}'s instance of ${this.tile}`)}>Stop</button>` : nothing}
+            <button class="act quiet rm" data-pt-reset ?disabled=${this._busy} @click=${() => { this._ask = { kind: 'reset', row: r, typed: '' }; }}>Reset…</button>
+            <button class="act quiet" data-pt-restore ?disabled=${this._busy} @click=${() => this._openRestore(r)}>Restore…</button>`}</td>
         </tr>${this._personAsk(r)}`)}
     </table>`;
   }
@@ -278,7 +278,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
   _binds(d) {
     const rows = d.binds || [];
     if (!rows.length) return nothing;
-    return html`<h4>personal binds</h4>
+    return html`<h4>Personal binds</h4>
       <p class="muted line">A person wires a tile they own into their own partition only. You can remove the record; what it reaches stays theirs.</p>
       <table class="pt" data-pt-binds=${rows.length}>
         <tr><th>person</th><th>slot</th><th>provider</th><th>state</th><th>since</th><th></th></tr>
@@ -287,7 +287,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
           <td>${b.live ? 'live' : html`<span class="pt-note warn">${b.why || 'not live'}</span>`}</td>
           <td class="mono">${when(b.at)}</td>
           <td><button class="act quiet rm" data-pt-unbind ?disabled=${this._busy}
-            @click=${() => this._act('/partitions/binds', { id: b.id, user: b.user }, `removed ${b.user}'s personal bind ${b.slot} → ${b.provider}`, { method: 'DELETE' })}>remove</button></td>
+            @click=${() => this._act('/partitions/binds', { id: b.id, user: b.user }, `removed ${b.user}'s personal bind ${b.slot} → ${b.provider}`, { method: 'DELETE' })}>Remove</button></td>
         </tr>`)}
       </table>`;
   }
@@ -295,7 +295,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
   _history(d) {
     const h = d.history || [];
     if (!h.length && !d.lastWipe) return nothing;
-    return html`<h4>mode history</h4>
+    return html`<h4>Mode history</h4>
       ${d.lastWipe ? html`<div class="line muted" data-pt-lastwipe>last switch that deleted data: ${modeName(d.lastWipe.from)} → ${modeName(d.lastWipe.to)}, ${when(d.lastWipe.at)}
         (a workspace backup of ${this.tile} from before it restores only with that date typed; a person's partition restores as above)</div>` : nothing}
       <table class="hist" data-pt-history=${h.length}>${h.slice(0, 20).map((e) => html`<tr><td class="mono">${when(e.at)}</td><td>${facts(historyParts(e))}</td></tr>`)}</table>`;
@@ -316,10 +316,10 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
           .filter(([, v]) => v !== undefined).map(([l, v]) => html`<div class="stat"><div class="n">${v}</div><div class="l">${l}</div></div>`)}
         ${d.globalMail ? html`<div class="stat" data-pt-global-mail title="the global instance's inbox: counts only"><div class="n">${d.globalMail.pending}</div><div class="l">global inbox</div></div>` : nothing}
       </div>
-      <h4>people</h4>
+      <h4>People</h4>
       ${this._people(d)}
       ${this._binds(d)}
-      ${(d.orphans || []).length ? html`<h4>orphaned here</h4><div class="muted line" data-pt-tile-orphans=${d.orphans.length}>
+      ${(d.orphans || []).length ? html`<h4>Orphaned here</h4><div class="muted line" data-pt-tile-orphans=${d.orphans.length}>
         ${d.orphans.map((o) => `${o.user}'s partition ${shortId(o.partition)} (${orphanWhy(o.reason)})`).join(', ')} — purge them in the list below.</div>` : nothing}
       ${this._history(d)}
     </div>`;

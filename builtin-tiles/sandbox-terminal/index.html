@@ -61,8 +61,8 @@
        the accent) over a stack of <bx-terminal>s (all kept connected; the
        hidden ones stay laid out at the same size) */
     #terms { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); background: var(--bx-panel); margin: 12px 0 4px; overflow: hidden; }
-    .tabs { display: flex; gap: 4px; align-items: stretch; overflow-x: auto; border-bottom: 1px solid var(--bx-border); padding: 0 4px; }
-    .tab { display: flex; align-items: center; gap: 6px; min-height: var(--bx-row); padding: 0 2px 0 8px; border-bottom: 2px solid transparent;
+    .tabs { display: flex; align-items: stretch; overflow-x: auto; border-bottom: 1px solid var(--bx-border); padding: 0 4px; }
+    .tab { display: flex; align-items: center; gap: 6px; min-height: var(--bx-row); padding: 0 2px 0 12px; border-bottom: 2px solid transparent;
            margin-bottom: -1px; cursor: pointer; white-space: nowrap; color: var(--bx-muted); }
     .tab.on { border-bottom-color: var(--bx-accent); color: var(--bx-text); }
     /* the live square: filled in the accent while the shell runs, hollow once it ended */

@@ -76,6 +76,7 @@ export class BxDialog extends LitElement {
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
       background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
     }
+    select { padding-top: 0; padding-bottom: 0; }
     input::placeholder, textarea::placeholder { color: var(--bx-subtle, #8E91A2); opacity: 1; }
     textarea { resize: vertical; }
     :focus-visible { outline: var(--bx-focus-outline, 3px solid #3DD6F5); outline-offset: var(--bx-focus-offset, 2px);

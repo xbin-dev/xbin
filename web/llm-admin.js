@@ -142,8 +142,8 @@ export class BxLlmAdmin extends LitElement {
         <button class="small quiet" data-remind-off ?disabled=${this._busy} title="leave the connector off: no more reminder, for any admin"
           @click=${async () => { const r = await this._llm.dismissSetup(); if (r.ok) this._remind = false; else this._err = r.error; }}>Stop reminding</button></div>` : nothing}
       <div class="kv">
-        <span class="k">endpoint</span><span class="v mono" data-endpoint>${location.origin}/api/xbin/llm/v1</span>
-        <span class="k">tiles bind</span><span class="v"><span class="mono">xbin:llm</span> <span class="muted">— an <code>openai</code> slot bound to it lets a tile call
+        <span class="k">Endpoint</span><span class="v mono" data-endpoint>${location.origin}/api/xbin/llm/v1</span>
+        <span class="k">Tiles bind</span><span class="v"><span class="mono">xbin:llm</span> <span class="muted">— an <code>openai</code> slot bound to it lets a tile call
           (binding → binding in the admin console, or <code>bx bind &lt;tile&gt; llm=xbin:llm</code>)</span></span>
       </div>`;
   }

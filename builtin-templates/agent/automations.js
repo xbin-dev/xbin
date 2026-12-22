@@ -73,14 +73,14 @@ function detailTpl(p, it) {
         <span class="gl">${new Date(r.activityMs).toLocaleString()}</span>
         ${r.status === 'error' ? html`<span class="gl err">!</span>` : r.status === 'running' ? html`<span class="spin"></span>` : nothing}
       </div>`) : html`<div class="muted small empty-line">none yet</div>`}
-    ${p.next ? html`<button class="btn ghost btnsm" @click=${() => p.loadRuns(true)}>more</button>` : nothing}
+    ${p.next ? html`<button class="btn ghost btnsm" @click=${() => p.loadRuns(true)}>More</button>` : nothing}
   </div>`;
 }
 
 function scheduleHead(it, p) {
   const can = scheduleCan(it);
   return html`${can.runNow ? html`<button class="btn ghost btnsm" @click=${() => p.runNow(it)}>Run now</button>` : nothing}
-    ${can.toggle ? html`<label class="chk small"><input type="checkbox" .checked=${it.enabled} @change=${() => p.toggle(it)}> on</label>` : nothing}
+    ${can.toggle ? html`<label class="chk small"><input type="checkbox" .checked=${it.enabled} @change=${() => p.toggle(it)}> On</label>` : nothing}
     ${can.edit ? html`<button class="btn ghost btnsm" @click=${() => p.editSchedule(it)}>Edit</button>` : nothing}
     ${can.reset ? html`<button class="btn ghost btnsm" title="its next run starts a new conversation; the old ones stay" @click=${() => p.reset(it)}>Start afresh</button>` : nothing}
     ${can.del ? html`<button class="btn rm btnsm" @click=${() => p.del(it)}>Delete</button>` : nothing}`;

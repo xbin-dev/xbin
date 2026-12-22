@@ -70,7 +70,7 @@ export function mount(el, api) {
     render(html`
       <div class="bar">
         <select aria-label="Only this detector" @change=${(e) => { S.det = e.target.value; later(); }}>
-          <option value="">every detector (${dets.length})</option>${dets.map((d) => html`<option value=${d} ?selected=${S.det === d}>${d}</option>`)}
+          <option value="">Every detector (${dets.length})</option>${dets.map((d) => html`<option value=${d} ?selected=${S.det === d}>${d}</option>`)}
         </select>
         <input type="text" placeholder="Filter" aria-label="Filter the findings" .value=${S.q} @input=${(e) => { S.q = e.target.value; later(); }}>
         <span class="sp"></span><span class="m">${shown.length} of ${all.length}</span>

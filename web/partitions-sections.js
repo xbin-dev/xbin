@@ -126,7 +126,7 @@ function switchConfirm(host, t, st, dry, none, busy) {
     ${keeps.length ? html`<p class="muted small">It keeps:</p><ul class="small" data-keeps>${keeps.map((k) => html`<li>${k}</li>`)}</ul>` : nothing}
     ${managers.length ? html`<p class="warn">These sandbox managers don't keep people apart (their hello lacks "partitions"): ${managers.join(', ')} —
       each person's partition would see every person's sandboxes there. Update them, or switch anyway.</p>
-      <label><input type="checkbox" .checked=${!!st.yes} @change=${(e) => host.set(key, { yes: e.target.checked })}> switch anyway</label>` : nothing}
+      <label><input type="checkbox" .checked=${!!st.yes} @change=${(e) => host.set(key, { yes: e.target.checked })}> Switch anyway</label>` : nothing}
     ${none ? nothing : html`<p class="warn">This can't be undone.</p>`}
     <div class="acts">
       <label>Type <code>${t.tile}</code> to confirm
@@ -172,12 +172,12 @@ function ownPartition(host, m, t, row) {
   const share = row.logShare, mail = mailText(row.mail);
   const inst = row.instance;
   return html`<dl class="facts">
-      <dt>your partition</dt><dd>${rowState(row)}${row.lastStarted ? html` <span class="muted">(last started ${timeText(row.lastStarted)})</span>` : nothing}</dd>
-      <dt>holds</dt><dd data-usage>${usageText(row)}</dd>
-      ${mail ? html`<dt>inbox</dt><dd>${mail}</dd>` : nothing}
-      ${inst?.error ? html`<dt>last error</dt><dd class="err">${inst.error}</dd>` : nothing}
-      ${row.crashLoop ? html`<dt>restarts</dt><dd class="warn">crash loop (${row.restarts || 0} restarts)</dd>` : nothing}
-      <dt>log</dt><dd>${share?.until ? html`shared with the tile's managers and admins until ${timeText(share.until)}` : 'private: only you read it'}</dd>
+      <dt>Your partition</dt><dd>${rowState(row)}${row.lastStarted ? html` <span class="muted">(last started ${timeText(row.lastStarted)})</span>` : nothing}</dd>
+      <dt>Holds</dt><dd data-usage>${usageText(row)}</dd>
+      ${mail ? html`<dt>Inbox</dt><dd>${mail}</dd>` : nothing}
+      ${inst?.error ? html`<dt>Last error</dt><dd class="err">${inst.error}</dd>` : nothing}
+      ${row.crashLoop ? html`<dt>Restarts</dt><dd class="warn">crash loop (${row.restarts || 0} restarts)</dd>` : nothing}
+      <dt>Log</dt><dd>${share?.until ? html`shared with the tile's managers and admins until ${timeText(share.until)}` : 'private: only you read it'}</dd>
     </dl>
     ${ownActs(host, t, row)}
     ${resetConfirmBox(host, t)}
@@ -247,16 +247,16 @@ function trustPanel(m, t) {
     <summary>Trust: who can change the code that runs on your data${warn.length ? html` <span class="chip warn">${plural(warn.length, 'warning')}</span>` : nothing}</summary>
     ${warn.map((w) => html`<p class="warn small"><bx-icon name="warning"></bx-icon>${w}</p>`)}
     <dl class="facts">
-      <dt>its code</dt><dd>${writers(tr.writers)} (writers), and ${tr.admins || 'every workspace admin'}</dd>
-      <dt>saves</dt><dd>${tr.liveReload ? html`<span class="warn">reach it live</span>` : 'don\'t reach it live'}${tr.protected ? '; the primary is protected' : ''}${tr.reviewedOnly ? '; reviewed code only' : ''}</dd>
-      ${tr.lastCodeChange ? html`<dt>last code change</dt><dd>${codeChange(tr.lastCodeChange)}</dd>` : nothing}
-      <dt>global binds</dt><dd>${provs.length ? html`every person's partition of ${t.tile} calls ${provs.map((p, i) => html`${i ? ', ' : ''}<code>${p.tile}</code>
+      <dt>Its code</dt><dd>${writers(tr.writers)} (writers), and ${tr.admins || 'every workspace admin'}</dd>
+      <dt>Saves</dt><dd>${tr.liveReload ? html`<span class="warn">reach it live</span>` : 'don\'t reach it live'}${tr.protected ? '; the primary is protected' : ''}${tr.reviewedOnly ? '; reviewed code only' : ''}</dd>
+      ${tr.lastCodeChange ? html`<dt>Last code change</dt><dd>${codeChange(tr.lastCodeChange)}</dd>` : nothing}
+      <dt>Global binds</dt><dd>${provs.length ? html`every person's partition of ${t.tile} calls ${provs.map((p, i) => html`${i ? ', ' : ''}<code>${p.tile}</code>
           <span class="muted">(${writers(p.writers)}${p.liveReload ? '; live' : ''}${p.protected ? '; protected' : ''}${p.lastCodeChange ? `; changed ${codeChange(p.lastCodeChange)}` : ''})</span>`)} — their code sees your calls`
         : 'none: no tile outside the partitions is bound to it'}</dd>
-      ${t.binds.length ? html`<dt>your personal binds</dt><dd>${t.binds.map((b, i) => html`${i ? ', ' : ''}<code>${b.slot}</code> → <code>${b.provider}</code>`)}</dd>` : nothing}
-      <dt>used your data here</dt><dd>${into.length ? into.map((e, i) => html`${i ? ', ' : ''}<code>${e.from}</code> ${plural(e.count, 'time')}`) : 'no other tile, in the last 30 days'}</dd>
+      ${t.binds.length ? html`<dt>Your personal binds</dt><dd>${t.binds.map((b, i) => html`${i ? ', ' : ''}<code>${b.slot}</code> → <code>${b.provider}</code>`)}</dd>` : nothing}
+      <dt>Used your data here</dt><dd>${into.length ? into.map((e, i) => html`${i ? ', ' : ''}<code>${e.from}</code> ${plural(e.count, 'time')}`) : 'no other tile, in the last 30 days'}</dd>
     </dl>
-    ${out.length ? html`<table><thead><tr><th>your partition here, 30 days</th><th>target</th><th class="n">count</th></tr></thead><tbody>
+    ${out.length ? html`<table><thead><tr><th>Your partition here, 30 days</th><th>Target</th><th class="n">Count</th></tr></thead><tbody>
       ${out.slice(0, 20).map((r) => html`<tr><td>${ledgerKind(r.kind)}</td><td class="mono">${r.target}</td><td class="n">${r.count}</td></tr>`)}</tbody></table>` : nothing}
   </details>`;
 }

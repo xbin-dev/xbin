@@ -247,7 +247,7 @@ function topTpl(v) {
     ${t.sharing || t.publish ? html`<button class="btn ghost btnsm sharepill ${t.share.tone}" @click=${() => openShare(t.shareRun, app.me, () => convs.load())}
       title=${t.share.title}><bx-icon name=${t.share.icon}></bx-icon>${t.share.label}</button>` : nothing}
     ${t.grants.map((g) => html`<span class="badge grantchip" title=${g.title}><bx-icon name=${g.icon}></bx-icon>${g.label}${g.revoke
-      ? html`<button class="linkbtn" title="stop it now" @click=${() => session.revokeGrant(g.run, g.cap).catch((e) => alert(e.message))}>revoke</button>` : nothing}</span>`)}
+      ? html`<button class="linkbtn" title="stop it now" @click=${() => session.revokeGrant(g.run, g.cap).catch((e) => alert(e.message))}>Revoke</button>` : nothing}</span>`)}
     ${t.del ? html`<button class="btn ghost btnsm tmore delbtn" @click=${() => control('delete')} title="Delete this conversation and its history">Delete</button>` : nothing}
     ${moreTpl()}
     ${taskTpl(v)}`;

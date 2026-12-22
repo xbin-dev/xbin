@@ -47,7 +47,7 @@ function card(p, it) {
 function head(it, p) {
   const can = triggerCan(it);
   return html`${can.test ? html`<button class="btn ghost btnsm" @click=${() => test(it, p)}>Test</button>` : nothing}
-    ${can.toggle ? html`<label class="chk small"><input type="checkbox" .checked=${it.enabled} @change=${() => toggle(it, p)}> on</label>` : nothing}
+    ${can.toggle ? html`<label class="chk small"><input type="checkbox" .checked=${it.enabled} @change=${() => toggle(it, p)}> On</label>` : nothing}
     ${can.edit ? html`<button class="btn ghost btnsm" @click=${() => startForm(p, it)}>Edit</button>` : nothing}
     ${can.reset ? html`<button class="btn ghost btnsm" @click=${() => reset(it, p)}>Start afresh</button>` : nothing}
     ${can.del ? html`<button class="btn rm btnsm" @click=${() => del(it, p)}>Delete</button>` : nothing}`;

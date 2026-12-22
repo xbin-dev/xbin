@@ -102,7 +102,7 @@ export class BxAdminDeployments extends WithFilter(WithRouter(LitElement)) {
     if (!tiles) return html`<p class="muted">loading…</p>`;
     const shown = tiles.filter((t) => this._match(t, this._states[t]?.primary));
     return html`
-      <h4 data-dep-head>tile deployments <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(${tiles.length} ${tiles.length === 1 ? 'tile has' : 'tiles have'} a deployment record)</span></h4>
+      <h4 data-dep-head>Tile deployments <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(${tiles.length} ${tiles.length === 1 ? 'tile has' : 'tiles have'} a deployment record)</span></h4>
       <p class="muted dep-note">Protection, the primary, deliveries and alwaysOn are tile managers' acts: the tile's owner, its org's admins, or a workspace admin.
         Here they run as you, in your own session — never from a tile terminal. Code moves and everything else are in each tile's Deployments panel.</p>
       ${tiles.length ? this._filterBar('filter tiles…', null, shown.length, tiles.length) : html`<p class="muted" data-dep-empty>No tile has deployments yet: every tile follows its work tree (live reload). A tile gets a record when its live reload is paused or a deployment is added — in its terminal window's Deployments panel, or with <span class="mono">bx live-reload pause</span> / <span class="mono">bx deployment add</span>.</p>`}
@@ -156,7 +156,7 @@ export class BxAdminDeployments extends WithFilter(WithRouter(LitElement)) {
     return html`${acts.map((a) => html`<label class="dsw" title=${a.enabled ? a.title : a.why || a.title}>
       <input type="checkbox" data-dep-switch=${`${name}/${a.id}`} .checked=${!!a.on} ?disabled=${busy || !a.enabled}
         @change=${(e) => { e.target.checked = !!a.on; this._run(tile, a.id, { deployment: name, on: !a.on, quiet: a.on }); }}>
-      ${a.id === 'alwaysOn' ? 'alwaysOn' : 'deliveries'}</label>`)}`;
+      ${a.id === 'alwaysOn' ? 'alwaysOn' : 'Deliveries'}</label>`)}`;
   }
 
   _openPanel(tile) {

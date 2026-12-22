@@ -158,7 +158,7 @@ export function imageRows(st, now = Date.now()) {
       sudo: !!im.sudo, sudoWhy: im.sudo ? sudoWhy(st, mode) : '',
       agents: (im.harnesses || []).map((h) => h.title || h.id),
       buildEgress: im.buildEgress || '', offered: offered.includes(im.id), built: b, buildText: build, kept,
-      tone: b ? (b.state === 'ready' ? 'ok' : b.state === 'building' || prev ? 'warn' : 'danger') : 'muted',
+      tone: b ? (b.state === 'ready' ? 'ok' : b.state === 'building' ? 'muted' : prev ? 'warn' : 'danger') : 'muted',
       canBuild: !!im.setup && (!b || b.state !== 'building'),
     };
   });

@@ -579,7 +579,7 @@ async function agentTab(browser) {
   // ---- (l) a picker change restarts the agent and resumes the conversation ----
   await fr(A.page, TILE, (f, t, id) => f.setActiveTab(f.tabs.findIndex((tb) => tb.id === id)), resumedId);
   const netSel = A.page.locator(`bx-frame[src="${TILE}"] ${PICKERS} select.scope`).first();
-  check((await netSel.locator('option').allTextContents()).some((o) => /offline/.test(o)), 'the agent tab offers the network scopes');
+  check((await netSel.locator('option').allTextContents()).some((o) => /Offline/.test(o)), 'the agent tab offers the network scopes');
   await netSel.selectOption('none');
   await A.page.locator('bx-dialog button', { hasText: 'Restart' }).click();
   await waitFor(A.page, (t, old) => { const ag = t.frameFor('apps/crawler')?.testApi().agent(); return !!ag && !!ag.sessionId && ag.sessionId !== old && ag.status === 'idle'; }, resumedId,

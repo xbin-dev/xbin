@@ -64,7 +64,7 @@ export function sessionTpl(s, ui, win) {
     ${s.chain && s.chain.length ? html`<div class="crumbs">${s.chain.map((c) => html`
       <a @click=${() => ui.act.select(c.id)}>${c.title || '#' + c.id}</a> ›`)} <b>${r.title || '#' + r.id}</b></div>` : nothing}
     ${start || s.hasOlder ? html`<div class="muted small center earlier">… earlier messages${win && win.older
-      ? html` <button class="lnk" @click=${() => win.older()}>load earlier</button>` : nothing}</div>`
+      ? html` <button class="lnk" @click=${() => win.older()}>Load earlier</button>` : nothing}</div>`
       : s.olderHidden ? html`<div class="muted small center">— earlier turns were compacted into the summary —</div>` : nothing}
     ${blocksTpl(rows, ui)}
     ${tail || nothing}

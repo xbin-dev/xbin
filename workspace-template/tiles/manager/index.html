@@ -17,9 +17,9 @@
     body { padding: 0; }
     .hint { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     /* (a narrow tile sets the tabs on two rows, never a tab's words on two lines) */
-    .tabs { display: flex; flex-wrap: wrap; gap: 0 4px; padding: 0 8px; border-bottom: 1px solid var(--bx-border); }
+    .tabs { display: flex; flex-wrap: wrap; padding: 0 4px; border-bottom: 1px solid var(--bx-border); }
     .tabs button { white-space: nowrap; min-height: 32px; border: 0; border-bottom: 2px solid transparent; background: none;
-      padding: 4px 8px 2px; cursor: pointer; color: var(--bx-muted); font-weight: 400; }
+      padding: 2px 12px 0; cursor: pointer; color: var(--bx-muted); font-weight: 400; }
     .tabs button:hover { background: none; color: var(--bx-text); }
     .tabs button.on { color: var(--bx-text); border-bottom-color: var(--bx-accent); }
     .body { padding: var(--bx-pad); }
@@ -72,12 +72,12 @@
 </head>
 <body class="bx">
   <div class="tabs">
-    <button data-tab="create" class="on">create</button>
-    <button data-tab="clone">clone</button>
-    <button data-tab="template">new from template</button>
-    <button data-tab="import">import builtin</button>
-    <button data-tab="git">from git</button>
-    <button data-tab="updates">updates</button>
+    <button data-tab="create" class="on">Create</button>
+    <button data-tab="clone">Clone</button>
+    <button data-tab="template">New from template</button>
+    <button data-tab="import">Import builtin</button>
+    <button data-tab="git">From git</button>
+    <button data-tab="updates">Updates</button>
   </div>
 
   <div class="body" id="create-tab">
@@ -314,7 +314,7 @@
           (Array.isArray(comps) ? comps : [])
             .map((c) => `<option value="${esc(c.path)}">${esc(c.path)}</option>`).join('');
       } catch (e) {
-        cloneSrc.innerHTML = `<option value="">failed to load: ${esc(e.message ?? e)}</option>`;
+        cloneSrc.innerHTML = `<option value="">Failed to load: ${esc(e.message ?? e)}</option>`;
       }
     }
     document.getElementById('clone-btn').onclick = async () => {
@@ -445,7 +445,7 @@
           <span class="muted hint">create at</span>
           <input class="path" value="apps/${esc(t.defaultName || '')}" size="18">
           <select class="owner" title="owner of the new tile" hidden style="max-width:12em"></select>
-          <button class="btn make">create</button>
+          <button class="btn make">Create</button>
         </div>
         <div class="imsg"></div>`;
       attachOwner(el.querySelector('.owner'));
@@ -567,7 +567,7 @@
           <span class="muted hint">import as</span>
           <input class="path" value="${esc(t.defaultPath)}" size="18">
           <select class="owner" title="owner of the imported tile" hidden style="max-width:12em"></select>
-          <button class="btn imp">${t.installed ? 'import copy' : 'import'}</button>
+          <button class="btn imp">${t.installed ? 'Import copy' : 'Import'}</button>
         </div>
         <div class="imsg"></div>`;
       attachOwner(el.querySelector('.owner'));

@@ -174,9 +174,9 @@ export class BxDevicesPage extends LitElement {
           <span>${d.lastUsed ? `last sign-in ${ago(d.lastUsed)}${d.lastIP ? ` from ${d.lastIP}` : ''}` : 'not signed in yet'}</span></span></div>
       </span>
       <span class="acts">${this._confirm === d.id ? html`
-        <button class="rm" @click=${() => this._remove(d)}>remove</button>
-        <button @click=${() => { this._confirm = null; }}>keep</button>`
-        : html`<button class="rm" title="sign the app out on this device and forget its key" @click=${() => { this._confirm = d.id; }}>remove…</button>`}</span>
+        <button class="rm" @click=${() => this._remove(d)}>Remove</button>
+        <button @click=${() => { this._confirm = null; }}>Keep</button>`
+        : html`<button class="rm" title="sign the app out on this device and forget its key" @click=${() => { this._confirm = d.id; }}>Remove…</button>`}</span>
     </li>`;
   }
 
@@ -188,14 +188,14 @@ export class BxDevicesPage extends LitElement {
         <b>Confirm it's you.</b> A device keeps signing in after this browser signs out, so adding one needs your password
         (or a sign-in in the last ten minutes).
         <div class="row"><input name="pw" type="password" autocomplete="current-password" placeholder="your password" required>
-          <button class="primary" type="submit">continue</button></div>
+          <button class="primary" type="submit">Continue</button></div>
         ${s.retry ? html`<div class="hint bad">${s.msg}</div>` : nothing}
       </form>`;
     }
     return html`<div class="step" data-stepup="signin"><b>Sign in again first.</b> Adding a device needs a sign-in from the
       last ten minutes — sign in again, then add it.
-      <div class="row"><button class="primary" @click=${() => this._reauth()}>sign in again</button>
-        <button @click=${() => { this._stepUp = null; }}>not now</button></div></div>`;
+      <div class="row"><button class="primary" @click=${() => this._reauth()}>Sign in again</button>
+        <button @click=${() => { this._stepUp = null; }}>Not now</button></div></div>`;
   }
 
   _foot() {
@@ -206,7 +206,7 @@ export class BxDevicesPage extends LitElement {
       ${l ? html`<span class="count ${l.at ? 'at' : ''}" data-limit>${l.words}${l.at
         ? (l.limit === 0 ? ' — this account may not add app devices' : replace ? ' — a new phone replaces one' : ' — remove one to add another') : ''}</span>` : nothing}
       ${busy || !this._canAdd ? nothing
-        : html`<button class="primary" data-add @click=${() => this._add()}>${replace ? 'replace a device…' : 'add a device'}</button>`}
+        : html`<button class="primary" data-add @click=${() => this._add()}>${replace ? 'Replace a device…' : 'Add a device'}</button>`}
     </div>`;
   }
 

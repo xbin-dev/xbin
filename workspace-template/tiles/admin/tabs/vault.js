@@ -83,7 +83,7 @@ export class BxAdminVault extends WithRouter(LitElement) {
     }[st.mode] ?? [st.mode, 'info', 'muted'];
     const firstTime = st.mode === 'unconfigured' || st.mode === 'plaintext';
     return html`
-      <h4>encryption barrier</h4>
+      <h4>Encryption barrier</h4>
       <p class=${badge[2]} style="margin:0 0 8px; display:flex; gap:6px; align-items:center"><bx-icon name=${badge[1]}></bx-icon><span>${badge[0]}</span></p>
 
       ${st.mode === 'sealed' ? html`
@@ -91,7 +91,7 @@ export class BxAdminVault extends WithRouter(LitElement) {
             if (f.pass.value) this._unseal(f.pass.value); f.reset(); }}>
           <input name="pass" type="password" placeholder="vault passphrase" size="24"
             autocomplete="off" required>
-          <button class="act go">unseal</button>
+          <button class="act go">Unseal</button>
         </form>
         <p class="muted hint" style="margin-top:8px">Encrypted resources and secrets
           come back once unsealed. Also works from a terminal: <span class="mono">bx vault unseal</span>.</p>` : nothing}
@@ -104,7 +104,7 @@ export class BxAdminVault extends WithRouter(LitElement) {
             autocomplete="new-password" required>
           <input name="confirm" type="password" placeholder="repeat" size="12"
             autocomplete="new-password" required>
-          <button class="act go">${st.mode === 'plaintext' ? 'encrypt now' : 'set passphrase & unseal'}</button>
+          <button class="act go">${st.mode === 'plaintext' ? 'Encrypt now' : 'Set passphrase & unseal'}</button>
         </form>
         <p class="muted hint" style="margin-top:8px">Creates the barrier and encrypts
           existing secrets. <b>The passphrase cannot be recovered</b> — losing it loses the data.
@@ -121,8 +121,8 @@ export class BxAdminVault extends WithRouter(LitElement) {
             autocomplete="new-password" required>
           <input name="confirm" type="password" placeholder="repeat" size="10"
             autocomplete="new-password" required>
-          <button class="act">change passphrase</button>
-          <button class="act rm" type="button" @click=${() => this._sealVault()}>seal now</button>
+          <button class="act">Change passphrase</button>
+          <button class="act rm" type="button" @click=${() => this._sealVault()}>Seal now</button>
         </form>
         <p class="muted hint" style="margin-top:8px">Changing the passphrase re-wraps the
           data key — nothing is re-encrypted. If auto-unseal is configured, update
@@ -139,7 +139,7 @@ export class BxAdminVault extends WithRouter(LitElement) {
       <span class="count-note" data-vault-count>${this._vq.trim() ? `${found.count} of ${found.total} keys, in ${found.vaults.length} vault${found.vaults.length === 1 ? '' : 's'}`
         : `${found.total} keys, in ${found.vaults.length} vault${found.vaults.length === 1 ? '' : 's'}`}</span>
       ${this._vq ? html`<button class="act quiet" data-vault-clear @click=${() => { this._vq = ''; this.renderRoot.querySelector('[data-vault-search] input')?.focus(); }}>
-        <bx-icon name="xmark"></bx-icon> clear</button>` : nothing}
+        <bx-icon name="xmark"></bx-icon> Clear</button>` : nothing}
     </div>`;
   }
 
@@ -150,8 +150,8 @@ export class BxAdminVault extends WithRouter(LitElement) {
     const vs = found.vaults;
     return html`
       ${this._barrierView()}
-      ${sealedOff ? html`<h4>secrets</h4><span class="muted">unavailable while sealed — unseal above to browse and edit.</span>` : nothing}
-      ${!sealedOff && all.length === 0 ? html`<h4>secrets</h4><span class="muted">no vaults hold secrets yet — set one with
+      ${sealedOff ? html`<h4>Secrets</h4><span class="muted">unavailable while sealed — unseal above to browse and edit.</span>` : nothing}
+      ${!sealedOff && all.length === 0 ? html`<h4>Secrets</h4><span class="muted">no vaults hold secrets yet — set one with
         <span class="mono">bx vault set &lt;component&gt; &lt;key&gt;</span> or below.</span>` : nothing}
       ${all.length && !sealedOff ? html`<p class="muted hint">
         Secret <b>values are private to the element that owns them</b> — the admin
@@ -168,13 +168,13 @@ export class BxAdminVault extends WithRouter(LitElement) {
                     const nv = e.target.nv.value; this._secretEdit = null;
                     if (nv) this._setSecret(v.component, k, nv); }}>
                   <input name="nv" type="password" size="16" placeholder="new value (can't read the old one)" autofocus>
-                  <button class="act" type="submit">save</button>
-                  <button class="act" type="button" @click=${() => { this._secretEdit = null; }}>cancel</button>
+                  <button class="act" type="submit">Save</button>
+                  <button class="act" type="button" @click=${() => { this._secretEdit = null; }}>Cancel</button>
                 </form>` : '••••••••'}</td>
               <td style="text-align:right; white-space:nowrap">
                 ${this._secretEdit?.comp === v.component && this._secretEdit?.key === k ? nothing
-                  : html`<button class="act quiet" @click=${() => { this._secretEdit = { comp: v.component, key: k }; }}>set</button>`}
-                <button class="act quiet rm" @click=${() => this._delSecret(v.component, k)}>del</button>
+                  : html`<button class="act quiet" @click=${() => { this._secretEdit = { comp: v.component, key: k }; }}>Set</button>`}
+                <button class="act quiet rm" @click=${() => this._delSecret(v.component, k)}>Delete</button>
               </td></tr>`)}
         </table>`)}
       ${sealedOff ? nothing : html`<form class="inline" @submit=${(e) => { e.preventDefault();
@@ -184,7 +184,7 @@ export class BxAdminVault extends WithRouter(LitElement) {
         <input name="comp" placeholder="component" size="16" list="admin-comps">
         <input name="key" placeholder="key" size="12">
         <input name="val" placeholder="value" size="18" type="password">
-        <button class="act go">set secret</button>
+        <button class="act go">Set secret</button>
       </form>`}
       <datalist id="admin-comps">
         ${(this.components ?? []).map((k) => html`<option value=${k.path}></option>`)}

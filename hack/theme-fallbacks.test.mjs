@@ -36,7 +36,7 @@ test('the roles Night writes from the old names resolve to the literals they rep
     ['#2A2B34', '#16171D', '#A9B4FF', '#0B0C12', '#8C9BFF', '#2F352E', '#382F2C', '#3A2B32', '#30323B']);
   assert.deepEqual(
     ['--bx-titlebar', '--bx-titlebar-active', '--bx-title-text', '--bx-title-text-inactive', '--bx-window-border', '--bx-control-hover', '--bx-close-hover', '--bx-close-hover-ink'].map((n) => tokens[n]),
-    ['#1F2028', '#262730', '#E9EAF0', '#8E91A2', '#666A7E', '#33353F', '#FF7A7A', '#0B0C12']);
+    ['#181921', '#2F3039', '#E9EAF0', '#8E91A2', '#666A7E', '#33353F', '#FF7A7A', '#0B0C12']);
   // a palette of the document's own, through the old names, carries them
   const own = readTheme(css.replace(/(:root \{[\s\S]*?--bx-panel: )#1F2028/, '$1#FFFFFF').replace(/(:root \{[\s\S]*?--bx-muted: )#A3A6B6/, '$1#5B6470')).tokens;
   assert.equal(own['--bx-hover'], '#F1F2F3', 'a light panel: a light hover, not Night\'s');

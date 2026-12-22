@@ -233,7 +233,7 @@ export class BxInboxPrefs extends LitElement {
           <label class="bxs-switch"><input type="checkbox" role="switch" data-quiet-on .checked=${!!qh} ?disabled=${this._busy === 'quiet'}
             @change=${(e) => this._quiet(e.target.checked)}><span class="bxs-track"></span>${qh ? 'On' : 'Off'}</label>
           ${qh ? html`<span class="qh"><label>From <input type="time" data-quiet-from .value=${qh.from || '22:00'} @change=${(e) => this._quiet(true, e.target.value, qh.to)}></label>
-            <label>to <input type="time" data-quiet-to .value=${qh.to || '07:00'} @change=${(e) => this._quiet(true, qh.from, e.target.value)}></label>
+            <label>To <input type="time" data-quiet-to .value=${qh.to || '07:00'} @change=${(e) => this._quiet(true, qh.from, e.target.value)}></label>
             <span class="tz">${qh.tz || zone()}</span></span>` : nothing}
         </div></div>
       ${this._msg ? html`<div class=${`bxs-msg ${this._msg.bad ? 'bad' : 'ok'}`} role="status" data-msg><bx-icon name=${this._msg.bad ? 'warning' : 'check'}></bx-icon>${this._msg.text}</div>` : nothing}

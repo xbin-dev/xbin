@@ -206,7 +206,7 @@ function stageHTML() {
     <span class="s-tabs"><span class="s-tab on" data-k="tab"><span class="mode">${I('tiling')}</span><span>Home</span></span></span>
     <span class="sp"></span>
     <span class="s-chips" data-k="chips"><span class="s-chip agent" data-k="chip">${I('agent')}<span class="lbl">workspace agent</span><i class="cnt"></i></span>
-    <span class="s-chip">settings</span><span class="s-chip blank"></span><span class="s-chip blank wide"></span></span>
+    <span class="s-chip">Settings</span><span class="s-chip blank"></span><span class="s-chip blank wide"></span></span>
   </div>
   <div class="s-tabrow"><span class="s-tab on" data-k="tab-p"><span class="mode">${I('tiling')}</span><span>Home</span></span></div>
   <div class="s-body" data-k="body">
@@ -266,7 +266,7 @@ export const ROWS = 6;
 // ---- the menus, as the shell builds them (menus.js, shell-tabs.js, shell-agent.js) ----
 // grid: the tile menu's four squares; sep; header; a line {icon, label, hint, sub, off, minor, key}
 const TILE_MENU = [
-  { grid: [['terminal', 'terminal'], ['list', 'logs'], ['code', 'source'], ['diff', 'proposals']] },
+  { grid: [['terminal', 'Terminal'], ['list', 'Logs'], ['code', 'Source'], ['diff', 'Proposals']] },
   { sep: 1 },
   { icon: 'xmark', label: 'Close on this screen', minor: 1 },
   { icon: 'restore', label: 'Unpin into a window', minor: 1 },
@@ -305,7 +305,7 @@ const CANVAS_MENU = [
 ];
 // Open tile ▸ (menus.js openTileItems): the find box, then every tile by name — those on this screen quiet, "open"
 const OPEN_SUB = [
-  { input: 'find a tile…' },
+  { input: 'Find a tile…' },
   { label: 'admin', mono: 1 }, { label: 'apidocs', mono: 1 }, { label: 'manager', mono: 1, key: 's-manager' },
   { label: 'new-users', mono: 1, hint: 'open', off: 1 }, { label: 'organisations', mono: 1 }, { label: 'slack-bridge', mono: 1 },
   { label: 'wbr-bot', mono: 1, hint: 'open', off: 1 }, { label: 'welcome', mono: 1 },
@@ -323,7 +323,7 @@ function menuHTML(items, { small, phone, title }) {
     if (it.sep) { if (!lastSep) out.push('<i class="msep"></i>'); lastSep = true; continue; }
     lastSep = false;
     if (it.header) { out.push(`<div class="mh">${it.header}</div>`); continue; }
-    if (it.grid) { out.push(`<div class="mgrid">${it.grid.map(([g, l]) => `<span class="mq" data-k="m-${l}">${I(g, 14)}<span>${l}</span></span>`).join('')}</div>`); continue; }
+    if (it.grid) { out.push(`<div class="mgrid">${it.grid.map(([g, l]) => `<span class="mq" data-k="m-${l.toLowerCase()}">${I(g, 14)}<span>${l}</span></span>`).join('')}</div>`); continue; }
     if (it.input) { out.push(`<div class="minput">${it.input}</div>`); continue; }
     out.push(`<div class="mi${it.off ? ' off' : ''}${it.mono ? ' mono' : ''}" data-k="${it.key || slug(it.label)}">
       <span class="ck">${it.checked ? I('check') : ''}</span>${it.icon ? I(it.icon) : ''}<span class="ml">${it.label}</span>

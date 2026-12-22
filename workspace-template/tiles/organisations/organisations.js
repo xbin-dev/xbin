@@ -73,7 +73,7 @@ export class BxOrganisations extends LitElement {
     .pill { box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px;
       vertical-align: middle; border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius);
       font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); margin: 1px 2px; white-space: nowrap; }
-    .pill.on { border-color: var(--bx-text); font-weight: 600; }   /* an org you administer: the key says so */
+    .pill.on { font-weight: 600; }   /* an org you administer: its key and name say so; an ink border is the active window's */
     .pill.bad { color: var(--bx-danger); border-color: var(--bx-danger); }
     /* (a refusal's tag carries its reason, a sentence: it wraps inside its box rather than run out of the row) */
     .pill.bad { white-space: normal; height: auto; min-height: 20px; }
@@ -85,7 +85,7 @@ export class BxOrganisations extends LitElement {
     table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
     th { text-align: left; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
       color: var(--bx-muted); padding: 4px 8px; border-bottom: 2px solid var(--bx-text); }
-    td { box-sizing: border-box; height: 32px; padding: 4px 8px; border-top: 1px solid var(--bx-border); }
+    td { box-sizing: border-box; height: var(--bx-row); padding: 3px 8px; border-top: 1px solid var(--bx-border); }
     button { box-sizing: border-box; min-height: var(--bx-control-h); display: inline-flex; align-items: center; gap: 6px;
       border: 1px solid var(--bx-border-strong); background: var(--bx-panel); color: var(--bx-text);
       border-radius: var(--bx-radius); padding: 4px 11px; font-weight: 600; cursor: pointer; vertical-align: middle; }
@@ -101,6 +101,7 @@ export class BxOrganisations extends LitElement {
     select, input { box-sizing: border-box; min-height: var(--bx-control-h); padding: 4px 8px;
       border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius);
       background: var(--bx-panel); color: var(--bx-text); }
+    select:not([multiple], [size]) { padding-top: 0; padding-bottom: 0; }   /* as tall as the input beside it */
     input[type=checkbox], input[type=radio] { min-height: 0; padding: 0; }
     .err, .note { display: flex; gap: 6px; align-items: baseline; margin: 8px 0; }
     .err { color: var(--bx-danger); }
@@ -108,7 +109,7 @@ export class BxOrganisations extends LitElement {
     .warn-line { color: var(--bx-warn); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     /* (a select as wide as its longest option fits the row: its words show whole when it opens) */
-    .row select { min-width: 0; max-width: 100%; }
+    .row select { min-width: 0; max-width: 100%; padding-right: 24px; }   /* (its own words stop before its arrow) */
   `];
 
   connectedCallback() {
@@ -212,8 +213,8 @@ export class BxOrganisations extends LitElement {
       <div class="row"><b class="mono">${a.tile}</b>
         <span class="pill">owner: ${a.owner || 'workspace'}</span>
         <span style="flex:1"></span>
-        <button title="transfer ownership" @click=${() => this._transfer(a.tile)}>transfer…</button>
-        <button @click=${() => { this._acl = null; }}>close</button></div>
+        <button title="transfer ownership" @click=${() => this._transfer(a.tile)}>Transfer…</button>
+        <button @click=${() => { this._acl = null; }}>Close</button></div>
       <table>
         ${(a.entries ?? []).length ? html`<tr><th>kind</th><th>who</th><th>level</th><th>source</th><th></th></tr>` : nothing}
         ${(a.entries ?? []).map((e) => html`<tr>
@@ -221,7 +222,7 @@ export class BxOrganisations extends LitElement {
           <td>${e.source === 'exact' ? html`<select @change=${(ev) =>
               this._do(() => api('/access', jbody({ tile: a.tile, kind: e.kind, id: e.id, level: ev.target.value }, 'PUT')), 'updated')}>
               ${(e.kind === 'user' ? ['read', 'write', 'terminal', 'none'] : ['read', 'write', 'terminal'])
-                .map((l) => html`<option value=${l} ?selected=${e.level === l}>${l === 'none' ? 'none (exclude)' : l}</option>`)}
+                .map((l) => html`<option value=${l} ?selected=${e.level === l}>${l === 'none' ? 'None (exclude)' : l}</option>`)}
             </select>` : e.level}</td>
           <td class="muted">${e.source}</td>
           <td>${e.source === 'exact' ? html`<button class="rm" @click=${() =>
@@ -230,21 +231,21 @@ export class BxOrganisations extends LitElement {
       </table>
       <div class="row" style="margin-top:6px">
         <select id="acl-kind">
-          <option value="user">user</option>
-          <option value="org">org</option>
+          <option value="user">User</option>
+          <option value="org">Org</option>
         </select>
         <input id="acl-id" size="14" placeholder="who" list="acl-people">
         <datalist id="acl-people">
           ${(this._dir ?? []).map((u) => html`<option value=${u.id}></option>`)}
           ${myOrgs.map((o) => html`<option value=${o}></option>`)}
         </datalist>
-        <select id="acl-level">${['read', 'write', 'terminal', 'none'].map((l) => html`<option value=${l}>${l === 'none' ? 'none (exclude)' : l}</option>`)}</select>
+        <select id="acl-level">${['read', 'write', 'terminal', 'none'].map((l) => html`<option value=${l}>${l === 'none' ? 'None (exclude)' : l}</option>`)}</select>
         <button class="go" @click=${() => {
           const g = (id) => this.renderRoot.getElementById(id).value;
           if (!g('acl-id')) return;
           this._do(() => api('/access', jbody({
             tile: a.tile, kind: g('acl-kind'), id: g('acl-id'), level: g('acl-level') }, 'PUT')), 'shared');
-        }}>share</button>
+        }}>Share</button>
         <span class="muted hint">read = see it, write = use/edit, terminal = shell on it;
           an exact user entry is authoritative (none = exclude, D31)</span>
       </div>
@@ -277,7 +278,7 @@ export class BxOrganisations extends LitElement {
     const myOrgs = (this._who?.orgs ?? []).filter((o) => o.create || o.admin).map((o) => o.id);
     const to = x.to.trim() === 'workspace' ? '' : x.to.trim();
     return html`<div class="card sel">
-      <div class="row"><b>transfer</b> <span class="mono">${x.tile}</span></div>
+      <div class="row"><b>Transfer</b> <span class="mono">${x.tile}</span></div>
       <div class="row" style="margin:6px 0">
         <input size="18" placeholder="user:&lt;id&gt;, org:&lt;id&gt;, workspace" .value=${x.to}
           list="xfer-targets" @input=${(e) => { this._xfer = { ...x, to: e.target.value, rep: null, perr: null }; }}>
@@ -291,11 +292,11 @@ export class BxOrganisations extends LitElement {
             if (rep.allowed === false) { this._xfer = { ...x, rep: null, perr: rep.error || 'not allowed' }; return; }
             this._xfer = { ...x, rep, perr: null };
           } catch (e) { this._xfer = { ...x, rep: null, perr: String(e.message ?? e) }; }
-        }}>preview…</button>` : html`<button class="go" @click=${() => {
+        }}>Preview…</button>` : html`<button class="go" @click=${() => {
           this._xfer = null;
           this._do(() => api('/owner', jbody({ tile: x.tile, to }, 'POST')), 'transferred');
-        }}>confirm transfer</button>`}
-        <button @click=${() => { this._xfer = null; }}>cancel</button>
+        }}>Confirm transfer</button>`}
+        <button @click=${() => { this._xfer = null; }}>Cancel</button>
       </div>
       ${x.perr ? html`<div class="err"><bx-icon name="error"></bx-icon><span>${x.perr}</span></div>` : nothing}
       ${this._xferReport(x.rep)}
@@ -324,7 +325,7 @@ export class BxOrganisations extends LitElement {
                 : p === 'developer' ? { level: 'terminal', create: true, admin: false }
                 : { level: 'read', create: false, admin: false };
               save((o.members ?? []).map((x) => x.id === m.id ? { ...x, ...knobs } : x), p + ' preset applied'); }}>
-            <option value="">preset…</option>
+            <option value="">Preset…</option>
             <option value="admin">Admin</option>
             <option value="developer">Developer</option>
             <option value="viewer">Viewer</option>
@@ -342,20 +343,20 @@ export class BxOrganisations extends LitElement {
               e.target.checked ? 'suspended' : 'reinstated')}></td>
           <td style="white-space:nowrap">
             <button title="mint a single-use password-reset link (D38; refuses for admin accounts)"
-              @click=${() => this._resetByLink(m.id)}>reset link</button>
-            <button class="rm" @click=${() => save((o.members ?? []).filter((x) => x.id !== m.id), 'removed')}>remove</button></td>
+              @click=${() => this._resetByLink(m.id)}>Reset link</button>
+            <button class="rm" @click=${() => save((o.members ?? []).filter((x) => x.id !== m.id), 'removed')}>Remove</button></td>
         </tr>`)}
       </table>
       <div class="row" style="margin-top:5px">
         <select id="add-${o.id}">
-          <option value="">add member…</option>
+          <option value="">Add member…</option>
           ${addable.map((u) => html`<option value=${u.id}>${u.id}${u.name && u.name !== u.id ? ` — ${u.name}` : ''}</option>`)}
         </select>
         <button class="go" @click=${(e) => {
           const sel = e.target.previousElementSibling;
           if (!sel.value) return;
           save([...(o.members ?? []), { id: sel.value, level: 'terminal', create: true }], 'added');
-        }}>add as developer</button>
+        }}>Add as developer</button>
         <span class="muted hint">New people are invited by a workspace admin.</span>
       </div>`;
   }
@@ -372,9 +373,9 @@ export class BxOrganisations extends LitElement {
     const inv = this._invite;
     if (!inv) return nothing;
     return html`<div class="card ok">
-      <div class="row"><b>reset link for ${inv.id}</b>
+      <div class="row"><b>Reset link for ${inv.id}</b>
         <input class="mono" size="42" readonly .value=${inv.link} @focus=${(e) => e.target.select()}>
-        <button @click=${() => navigator.clipboard?.writeText(inv.link)}>copy</button>
+        <button @click=${() => navigator.clipboard?.writeText(inv.link)}>Copy</button>
         <span class="muted hint">single-use, expires in 72h; their current password
           works until they redeem it</span>
         <button class="icon" aria-label="dismiss" title="dismiss" @click=${() => { this._invite = null; }}><bx-icon name="xmark"></bx-icon></button></div>
@@ -387,7 +388,7 @@ export class BxOrganisations extends LitElement {
     const rows = this._policies?.[o.id] ?? [];
     if (!rows.length) return nothing;
     return html`<div class="card">
-      <b>ceilings</b>
+      <b>Ceilings</b>
       <span class="muted hint">(set by a workspace admin — approvals can't cross these)</span>
       ${rows.map((r) => html`<div class="row" style="margin:2px 0">
         <span class="pill mono">${r.tiles}</span>
@@ -404,7 +405,7 @@ export class BxOrganisations extends LitElement {
     const rows = (this._overrides ?? []).filter((x) => x.org === o.id);
     if (!rows.length) return nothing;
     return html`<div class="card">
-      <b>per-user overrides on org tiles</b>
+      <b>Per-user overrides on org tiles</b>
       ${rows.map((x) => html`<div class="row" style="margin:2px 0">
         <span class="mono">${x.user}</span> on <span class="mono">${x.tile}</span>
         <span class="pill">${x.level}</span>
@@ -435,20 +436,20 @@ export class BxOrganisations extends LitElement {
       this._do(() => api('/screens/org', jbody({ id: x.id, org: x.org, name: name.trim() }, 'PUT')), 'renamed');
     };
     return html`<div class="card">
-      <b>org screens</b>
+      <b>Org screens</b>
       ${rows.map((x) => html`<div class="row" style="margin:2px 0; flex-wrap:wrap">
         <span class="mono">${x.name}</span>
         <button class="icon" title="rename (members see the new name at once)" aria-label="rename" @click=${() => rename(x)}><bx-icon name="pencil"></bx-icon></button>
         <span class="muted hint">editable by</span>
         <select @change=${(e) => this._do(() => api('/screens/org',
             jbody({ id: x.id, org: x.org, edit: e.target.value }, 'PUT')), 'updated')}>
-          ${['admins', 'write', 'members'].map((v) => html`<option value=${v} ?selected=${x.edit === v}>${v === 'write' ? 'write-level members' : v === 'members' ? 'all members' : 'org admins'}</option>`)}
+          ${['admins', 'write', 'members'].map((v) => html`<option value=${v} ?selected=${x.edit === v}>${v === 'write' ? 'Write-level members' : v === 'members' ? 'All members' : 'Org admins'}</option>`)}
         </select>
         <span class="muted hint" title=${x.updatedAt ?? ''}>rev ${x.rev ?? 1}</span>
         ${x.updatedBy ? html`<span class="muted hint" title=${x.updatedAt ?? ''}>saved by ${x.updatedBy} ${ago(x.updatedAt)}</span>` : nothing}
         <span style="flex:1"></span>
         <button class="rm" @click=${() => this._do(() =>
-          api('/screens/org', jbody({ id: x.id, org: x.org }, 'DELETE')), 'deleted')}>delete</button>
+          api('/screens/org', jbody({ id: x.id, org: x.org }, 'DELETE')), 'deleted')}>Delete</button>
       </div>`)}
       ${!rows.length ? html`<p class="muted hint" style="margin:2px 0">no org screens — share one from the shell's settings menu ("share screen to org")</p>` : nothing}
       <p class="muted hint" style="margin:6px 0 0">
@@ -473,7 +474,7 @@ export class BxOrganisations extends LitElement {
     if (!pending.length && !mine.length && !held.length) return nothing;
     const dir = (p) => p.direction ? html`<span class="pill" title="your relation: consumer = your org's tile asking; provider = targeting your org's property">${p.direction}</span>` : nothing;
     return html`
-      <h3>pending approvals</h3>
+      <h3>Pending approvals</h3>
       ${pending.length ? html`<div class="card">
         ${pending.map((p) => html`<div class="row" style="margin:3px 0">
           <span class="mono">${grantArrow(p)}</span>
@@ -481,7 +482,7 @@ export class BxOrganisations extends LitElement {
           <span class="pill">${p.role}</span> ${dir(p)}
           <span style="flex:1"></span>
           <button class="go" @click=${() => this._do(() =>
-            api('/grants', jbody({ from: p.from, target: p.target, role: p.role }, 'POST')), 'approved')}>approve</button>
+            api('/grants', jbody({ from: p.from, target: p.target, role: p.role }, 'POST')), 'approved')}>Approve</button>
         </div>
         ${p.warning ? html`<div class="warn-line hint" style="margin:0 0 4px"
           data-grant-warning=${p.from + ' ' + p.target}><bx-icon name="warning"></bx-icon> ${p.warning}</div>` : nothing}`)}
@@ -534,7 +535,7 @@ export class BxOrganisations extends LitElement {
     // covered alternatives (and `custom…` for lan:/internet: forms).
     const optLabel = (p, op) => (p.default && op.id === p.default ? `default: ${op.label}` : op.label);
     return html`
-      <h3>wiring &amp; ingress</h3>
+      <h3>Wiring &amp; ingress</h3>
       ${bindPending.length ? html`<div class="card">
         ${bindPending.map((p) => html`<div class="row" style="margin:3px 0; flex-wrap:wrap">
           <span class="mono">${p.component}</span> <span class="pill">${p.slot}</span>
@@ -545,14 +546,14 @@ export class BxOrganisations extends LitElement {
               else if (this._netCustom === ck(p)) this._netCustom = null;
             }}>
               ${p.options.map((op) => html`<option value=${op.id} title=${op.blocked ? 'refused by your org\'s network sets' : (op.desc ?? '')} ?selected=${op.id === p.default} ?disabled=${!!op.blocked}>${optLabel(p, op)}</option>`)}
-              ${p.kind === 'net' && !p.expose ? html`<option value="__custom">custom…</option>` : nothing}
+              ${p.kind === 'net' && !p.expose ? html`<option value="__custom">Custom…</option>` : nothing}
             </select>
             ${this._netCustom === ck(p) ? html`
               <input id=${routeId(p, 'custom')} size="26" placeholder="lan:10.0.0.0/8 or internet:api.example.com:443"
                 title="filtered egress: lan:<ip|cidr>[:port] or internet:<host|ip|cidr>[:port][,…] — must sit inside your org's network sets">` : nothing}
             ${p.expose && p.kind === 'http' ? html`
               <select id=${routeId(p, 'mode')} title="exact hostname, or a delegated wildcard zone">
-                <option value="host">host</option><option value="zone">zone</option>
+                <option value="host">Host</option><option value="zone">Zone</option>
               </select>
               <input id=${routeId(p, 'val')} size="22" placeholder="app.example.com or *.zone…">` : nothing}
             ${p.expose && p.kind !== 'http' ? html`
@@ -573,11 +574,11 @@ export class BxOrganisations extends LitElement {
                 body.listen = get('listen');
               }
               this._do(() => api('/bindings', jbody(body, 'POST')), p.add ? 'route added' : p.expose ? 'published' : 'bound');
-            }}>${p.add ? 'add' : p.expose ? 'publish' : 'bind'}</button>` : html`<span class="muted">no provider available</span>`}
+            }}>${p.add ? 'Add' : p.expose ? 'Publish' : 'Bind'}</button>` : html`<span class="muted">no provider available</span>`}
         </div>`)}
       </div>` : nothing}
       ${bound.length ? html`<div class="card">
-        <b>active bindings on org tiles</b>
+        <b>Active bindings on org tiles</b>
         ${bound.map((b) => html`<div class="row" style="margin:2px 0">
           <span class="mono">${b.comp}</span> <span class="pill">${b.slot}</span>
           <span class="muted">→ ${b.ref === 'org'
@@ -589,7 +590,7 @@ export class BxOrganisations extends LitElement {
           <button class="rm" title=${b.route ? 'remove this route — the endpoint\'s others stay' : 'unbind'} @click=${() => this._do(() =>
             api('/bindings', jbody({ component: b.comp, slot: b.slot, provider: b.ref,
               ...(b.o.host ? { host: b.o.host } : {}), ...(b.o.zone ? { zone: b.o.zone } : {}), ...(b.o.listen ? { listen: b.o.listen } : {}) }, 'DELETE')),
-            b.route ? 'route removed' : 'unbound')}>${b.route ? 'remove' : 'unbind'}</button>
+            b.route ? 'route removed' : 'unbound')}>${b.route ? 'Remove' : 'Unbind'}</button>
         </div>`)}
       </div>` : nothing}
       <p class="muted hint" style="margin:2px 0 0">
@@ -628,7 +629,7 @@ export class BxOrganisations extends LitElement {
     const mine = all.filter((q) => q.mine && !q.manage);
     if (!manage.length && !mine.length) return nothing;
     return html`
-      <h3>access requests</h3>
+      <h3>Access requests</h3>
       ${manage.length ? html`<div class="card">
         ${manage.map((q) => html`<div class="row" style="margin:3px 0">
           <span class="mono">${q.user}</span> wants
@@ -642,9 +643,9 @@ export class BxOrganisations extends LitElement {
             const sel = this.renderRoot.getElementById(`rq-${q.user}-${q.tile}`);
             this._do(() => api('/access-requests/approve',
               jbody({ user: q.user, tile: q.tile, level: sel?.value || q.level }, 'POST')), 'granted');
-          }}>approve</button>
+          }}>Approve</button>
           <button class="rm" @click=${() => this._do(() =>
-            api('/access-requests', jbody({ user: q.user, tile: q.tile }, 'DELETE')), 'dismissed')}>dismiss</button>
+            api('/access-requests', jbody({ user: q.user, tile: q.tile }, 'DELETE')), 'dismissed')}>Dismiss</button>
         </div>`)}
         <p class="muted hint" style="margin:2px 0 0">
           Approving writes an exact entry at the chosen level (authoritative, D31).</p>
@@ -656,7 +657,7 @@ export class BxOrganisations extends LitElement {
           <span class="muted hint">— pending with the tile's owner/org admins</span>
           <span style="flex:1"></span>
           <button @click=${() => this._do(() =>
-            api('/access-requests', jbody({ tile: q.tile }, 'DELETE')), 'withdrawn')}>withdraw</button>
+            api('/access-requests', jbody({ tile: q.tile }, 'DELETE')), 'withdrawn')}>Withdraw</button>
         </div>`)}
       </div>` : nothing}`;
   }
@@ -685,7 +686,7 @@ export class BxOrganisations extends LitElement {
     }
     if (!rows.length && !boundIn.length) return nothing;
     return html`
-      <h3>consumers of your tiles</h3>
+      <h3>Consumers of your tiles</h3>
       <p class="muted hint">Other tiles granted access to your
         org's tiles — you can approve requests targeting your tiles and
         withdraw access (D33).</p>
@@ -696,7 +697,7 @@ export class BxOrganisations extends LitElement {
           ${g.approvedBy ? html`<span class="muted hint">approved by ${g.approvedBy}</span>` : nothing}
           <span style="flex:1"></span>
           <button class="rm" @click=${() => this._do(() =>
-            api('/grants', jbody({ from: g.from, target: g.target, role: g.role }, 'DELETE')), 'revoked')}>revoke</button>
+            api('/grants', jbody({ from: g.from, target: g.target, role: g.role }, 'DELETE')), 'revoked')}>Revoke</button>
         </div>`)}
       </div>` : nothing}
       ${boundIn.length ? html`<div class="card">
@@ -721,7 +722,7 @@ export class BxOrganisations extends LitElement {
       ${this._err ? html`<div class="err"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
       ${this._note ? html`<div class="note"><bx-icon name="ok"></bx-icon><span>${this._note}</span></div>` : nothing}
 
-      <h3>my organisations</h3>
+      <h3>My organisations</h3>
       ${myOrgs.length ? myOrgs.map((o) => o.suspended
         ? html`<span class="pill" style="opacity:.6" title="this membership is paused — it confers nothing until an org admin reinstates it (D34)">
             ${o.id} (membership suspended)</span>`
@@ -735,12 +736,12 @@ export class BxOrganisations extends LitElement {
         Create org-owned tiles from the <b>Tile Manager</b> — pick the org in its <i>Owner</i> field.</p>` : nothing}
 
       ${owned.length ? html`
-        <h3>my tiles</h3>
+        <h3>My tiles</h3>
         <p class="muted hint">Tiles you own (D24) — sharing them is your call.</p>
         ${owned.map((t) => html`<div class="row" style="margin:2px 0">
           ${tileIcon(t)}<span class="mono">${t}</span>
-          <button @click=${() => this._openAcl(t)}>sharing…</button>
-          <button @click=${() => this._transfer(t)}>transfer…</button>
+          <button @click=${() => this._openAcl(t)}>Sharing…</button>
+          <button @click=${() => this._transfer(t)}>Transfer…</button>
         </div>`)}` : nothing}
 
       ${this._approvalsView()}
@@ -751,7 +752,7 @@ export class BxOrganisations extends LitElement {
       ${this._inviteBox()}
 
       ${adminOrgs.map((o) => html`
-        <h3>org ${o.id} <span class="muted" style="font-weight:400">${o.name !== o.id ? o.name : ''}</span></h3>
+        <h3>Org ${o.id} <span class="muted" style="font-weight:400">${o.name !== o.id ? o.name : ''}</span></h3>
         ${(o.resolvedAllow ?? []).length ? html`<p class="muted hint">
           may self-approve: ${o.resolvedAllow.map((a) => html`<span class="pill mono">${a}</span>`)}
           <span class="muted">(set by a workspace admin)</span></p>`
@@ -764,7 +765,7 @@ export class BxOrganisations extends LitElement {
         ${this._overridesView(o)}
         ${this._screensView(o)}
         ${(o.ownedTiles ?? []).length ? html`<div class="card">
-          <b>org tiles</b>
+          <b>Org tiles</b>
           ${(() => {
             const hid = (t) => this._compState?.[t] === 'hidden';
             const hiddenN = o.ownedTiles.filter(hid).length;
@@ -772,15 +773,15 @@ export class BxOrganisations extends LitElement {
             return html`
               ${hiddenN ? html`<label class="muted hint" style="display:inline-flex;gap:5px;align-items:center">
                 <input type="checkbox" .checked=${!!this._showHidden}
-                  @change=${(e) => { this._showHidden = e.target.checked; }}> show hidden (${hiddenN})</label>` : nothing}
+                  @change=${(e) => { this._showHidden = e.target.checked; }}> Show hidden (${hiddenN})</label>` : nothing}
               ${shown.map((t) => html`<div class="row" style="margin:2px 0${hid(t) ? ';opacity:.55' : ''}">
                 ${tileIcon(t)}<span class="mono">${t}</span>
                 ${hid(t) ? html`<span class="pill">hidden</span>` : nothing}
-                <button @click=${() => this._openAcl(t)}>sharing…</button>
-                <button @click=${() => this._transfer(t)}>transfer…</button>
+                <button @click=${() => this._openAcl(t)}>Sharing…</button>
+                <button @click=${() => this._transfer(t)}>Transfer…</button>
                 ${hid(t)
-                  ? html`<button title="re-enable and return to sidebars" @click=${() => this._setLifecycle(t, 'enabled')}>unhide</button>`
-                  : html`<button title="disable + remove from sidebars until unhidden (D42)" @click=${() => this._setLifecycle(t, 'hidden')}>hide</button>`}
+                  ? html`<button title="re-enable and return to sidebars" @click=${() => this._setLifecycle(t, 'enabled')}>Unhide</button>`
+                  : html`<button title="disable + remove from sidebars until unhidden (D42)" @click=${() => this._setLifecycle(t, 'hidden')}>Hide</button>`}
               </div>`)}`;
           })()}
         </div>` : nothing}`)}

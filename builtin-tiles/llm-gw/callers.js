@@ -46,7 +46,7 @@ export function callersView(s, limit, onLimit) {
     if (Number.isInteger(n) && n >= 0 && n <= 64) onLimit(n);
   };
   return html`
-    <h4>usage by partition</h4>
+    <h4>Usage by partition</h4>
     <div class="hint" style="margin-bottom:8px">
       Calls from partitioned tiles: requests and tokens only, never what was
       said. Each person sees their own partitions; a manager of this tile
@@ -74,6 +74,6 @@ export function callersView(s, limit, onLimit) {
       <span class="muted">Fairness limit: at most</span>
       <input name="limit" type="number" min="0" max="64" size="3" style="width:4em" .value=${String(limit || 0)}>
       <span class="muted">calls at once from one person's partition (0 = off; more wait up to 20 s, then are told to retry)</span>
-      <button class="act">save</button>
+      <button class="act">Save</button>
     </form>` : nothing}`;
 }

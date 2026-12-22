@@ -63,7 +63,7 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
   render() {
     const d = this.data || {};
     const rows = d.tileSandboxes || [];
-    return html`<h4 data-tsbx>tile sandboxes <span class="muted" style="font-weight:400">(${rows.length} defined — the sandboxes manager tiles run)</span></h4>
+    return html`<h4 data-tsbx>Tile sandboxes <span class="muted" style="font-weight:400">(${rows.length} defined — the sandboxes manager tiles run)</span></h4>
       ${this._health(d.health?.tileSandboxes)}
       ${this._policy()}
       ${this._table(rows)}`;
@@ -96,7 +96,7 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
         per tile ${p.perTile?.max} defined, ${p.perTile?.running} running, ${mib(p.perTile?.memMiB)}, ${p.perTile?.vcpus} vCPUs, ${p.perTile?.diskGiB} GiB;
         all together ${p.total?.memMiB ? mib(p.total.memMiB) : "¾ of the host's memory"}, ${p.total?.pids} processes; idle stop ${p.idleStopMin} min${ov.length ? html`;
         <span title=${ov.join(', ')}>${ov.length} tile override${ov.length === 1 ? '' : 's'}</span>` : nothing}
-        <button class="act" data-tsbx-edit-policy @click=${() => { this._draft = { ...(v.stored || {}), enabled: v.stored?.enabled !== false }; }}>edit</button>
+        <button class="act" data-tsbx-edit-policy @click=${() => { this._draft = { ...(v.stored || {}), enabled: v.stored?.enabled !== false }; }}>Edit</button>
       </div>`;
     }
     const d = this._draft;
@@ -108,13 +108,13 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
     if (v.error) warn.push("The policy file can't be read: saving writes a new one (on the defaults, plus what is set here).");
     warn.push('Lowered sizes and caps apply at the next start; a running sandbox shows restartNeeded.');
     return html`<form class="sbx-policy editor" data-tsbx-policy="edit" @submit=${(e) => { e.preventDefault(); this._savePolicy(); }}>
-      <label><input type="checkbox" name="enabled" .checked=${!!d.enabled} @change=${(e) => set('enabled', e.target.checked)}> tile sandboxes (manager tiles with <span class="mono">cap:sandboxes</span> run them)</label>
+      <label><input type="checkbox" name="enabled" .checked=${!!d.enabled} @change=${(e) => set('enabled', e.target.checked)}> Tile sandboxes (manager tiles with <span class="mono">cap:sandboxes</span> run them)</label>
       <div class="sbx-fields">${POLICY_NUMS.map(([path, label]) => html`<label>${label} ${num(path)}</label>`)}</div>
       <div class="muted hint">empty = the default (shown)${ov.length ? `; per-tile overrides (${ov.join(', ')}) are kept` : ''}</div>
       ${warn.map((w) => html`<div class="warn-line"><bx-icon name="warning"></bx-icon><span>${w}</span></div>`)}
       <div>
-        <button class="act go" type="submit" data-tsbx-save-policy ?disabled=${this._busy}>save</button>
-        <button class="act" type="button" @click=${() => { this._draft = null; }}>cancel</button>
+        <button class="act go" type="submit" data-tsbx-save-policy ?disabled=${this._busy}>Save</button>
+        <button class="act" type="button" @click=${() => { this._draft = null; }}>Cancel</button>
       </div>
     </form>`;
   }
@@ -163,8 +163,8 @@ export class BxAdminTileSandboxes extends WithRouter(LitElement) {
       <td class="mono" title="the manager's claims: shown, never trusted"><span class="parts"><span>${r.for || ''}</span> ${r.forUser ? html` <span>${r.forUser}</span>` : nothing}</span></td>
       <td class="mono">${r.lastActive ? ago(r.lastActive) : '—'}</td>
       <td style="white-space:nowrap">
-        ${LIVE.has(r.state) ? html`<button class="act quiet" data-tsbx-stop ?disabled=${this._busy} @click=${() => this._stop(r)}>stop</button>` : nothing}
-        <button class="act quiet rm" data-tsbx-delete ?disabled=${this._busy} @click=${() => this._delete(r)}>delete</button>
+        ${LIVE.has(r.state) ? html`<button class="act quiet" data-tsbx-stop ?disabled=${this._busy} @click=${() => this._stop(r)}>Stop</button>` : nothing}
+        <button class="act quiet rm" data-tsbx-delete ?disabled=${this._busy} @click=${() => this._delete(r)}>Delete</button>
       </td>
     </tr>`;
   }

@@ -42,9 +42,9 @@ export function portsTpl(app, ui, r) {
       : html`<div class="small" id="ports-offered">${info.offered && !info.restartNeeded
         ? html`<span class="pill ok"><bx-icon name="ok"></bx-icon>offered</span> <span class="muted">live previews reach a server on the sandbox's loopback</span>`
         : html`<span class="pill ${info.offered ? 'warn' : 'muted'}">${info.offered ? html`<bx-icon name="warning"></bx-icon>restart needed` : 'not offered'}</span> <span>${info.why}</span>`}</div>`}
-    <div class="row"><label>port <input id="ports-port" class="mono" inputmode="numeric" size="6" .value=${f.port} @input=${set('port')}
+    <div class="row"><label>Port <input id="ports-port" class="mono" inputmode="numeric" size="6" .value=${f.port} @input=${set('port')}
         @keydown=${(e) => { if (e.key === 'Enter') go(); }}></label>
-      <label>path <input id="ports-path" class="mono" .value=${f.path} @input=${set('path')} @keydown=${(e) => { if (e.key === 'Enter') go(); }}></label>
+      <label>Path <input id="ports-path" class="mono" .value=${f.path} @input=${set('path')} @keydown=${(e) => { if (e.key === 'Enter') go(); }}></label>
       <button id="ports-probe" ?disabled=${!!(p.probe && p.probe.busy)} @click=${go}>${p.probe && p.probe.busy ? 'Probing…' : 'Probe'}</button></div>
     ${res ? html`<div class="small probe ${res.tone}" id="ports-result">${p.probe.path ? html`<span class="mono">${p.probe.path}</span> — ` : nothing}<span class="facts">${res.parts.map((x) => html`<span>${x}</span>`)}</span></div>` : nothing}
   </div>`;

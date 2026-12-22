@@ -74,35 +74,35 @@ export class BxAdmin extends WithDrafts(LitElement) {
   // no longer scales). Primary GROUPS, each with sub-tabs; sub-tab ids stay
   // URL-safe for hash deep-links and unique across groups.
   static GROUPS = [
-    { id: 'runtime', label: 'runtime', tabs: [
-      { id: 'components', label: 'components' },
-      { id: 'resources', label: 'resources' },
-      { id: 'sandboxes', label: 'sandboxes' }, { id: 'deployments', label: 'deployments' }, { id: 'limits', label: 'limits' },
-      { id: 'partitions', label: 'partitions' }, { id: 'deleted', label: 'deleted tiles' },
-      { id: 'backup', label: 'backup' },
-      { id: 'cron', label: 'cron' },
+    { id: 'runtime', label: 'Runtime', tabs: [
+      { id: 'components', label: 'Components' },
+      { id: 'resources', label: 'Resources' },
+      { id: 'sandboxes', label: 'Sandboxes' }, { id: 'deployments', label: 'Deployments' }, { id: 'limits', label: 'Limits' },
+      { id: 'partitions', label: 'Partitions' }, { id: 'deleted', label: 'Deleted tiles' },
+      { id: 'backup', label: 'Backup' },
+      { id: 'cron', label: 'Cron' },
     ] },
-    { id: 'usermgmt', label: 'user management', tabs: [
-      { id: 'users', label: 'users' },
-      { id: 'sign-in', label: 'sign-in' },
-      { id: 'sessions', label: 'sessions' },
-      { id: 'orgs', label: 'organisations' },
-      { id: 'permsets', label: 'permission sets' },
-      { id: 'netsets', label: 'network sets' },
-      { id: 'map', label: 'access map' },
+    { id: 'usermgmt', label: 'User management', tabs: [
+      { id: 'users', label: 'Users' },
+      { id: 'sign-in', label: 'Sign-in' },
+      { id: 'sessions', label: 'Sessions' },
+      { id: 'orgs', label: 'Organisations' },
+      { id: 'permsets', label: 'Permission sets' },
+      { id: 'netsets', label: 'Network sets' },
+      { id: 'map', label: 'Access map' },
     ] },
-    { id: 'vaultgrp', label: 'vault', tabs: [{ id: 'vault', label: 'vault' }] },
-    { id: 'binding', label: 'binding', tabs: [
-      { id: 'roles', label: 'roles' },
-      { id: 'grants', label: 'grants' },
-      { id: 'providers', label: 'interface providers' },
-      { id: 'wiring', label: 'binding' },
+    { id: 'vaultgrp', label: 'Vault', tabs: [{ id: 'vault', label: 'Vault' }] },
+    { id: 'binding', label: 'Binding', tabs: [
+      { id: 'roles', label: 'Roles' },
+      { id: 'grants', label: 'Grants' },
+      { id: 'providers', label: 'Interface providers' },
+      { id: 'wiring', label: 'Binding' },
     ] },
-    { id: 'ingressgrp', label: 'ingress', tabs: [
-      { id: 'endpoints', label: 'endpoints' },
-      { id: 'expose', label: 'services / expose' },
+    { id: 'ingressgrp', label: 'Ingress', tabs: [
+      { id: 'endpoints', label: 'Endpoints' },
+      { id: 'expose', label: 'Services / expose' },
     ] },
-    { id: 'workspace', label: 'workspace', tabs: [{ id: 'branding', label: 'branding' }, { id: 'nativeapp', label: 'xbin app' }, { id: 'llm', label: 'LLM' }, { id: 'coding-agents', label: 'coding agents' }, { id: 'settings', label: 'settings' }] },
+    { id: 'workspace', label: 'Workspace', tabs: [{ id: 'branding', label: 'Branding' }, { id: 'nativeapp', label: 'xbin app' }, { id: 'llm', label: 'LLM' }, { id: 'coding-agents', label: 'Coding agents' }, { id: 'settings', label: 'Settings' }] },
   ];
   static tabsFlat() { return BxAdmin.GROUPS.flatMap((g) => g.tabs); }
   // [tab, sub] the page's fragment names: #tab, or #tab/sub for a tab's

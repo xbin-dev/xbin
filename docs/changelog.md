@@ -29,6 +29,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   shows only while a tile builds, failed or is off, and no longer pulses;
   labels start with a capital. In a workspace of yours: `bx builtin update
   scaffold:shell` ([elements.md](/docs/elements.md) §Sizing)
+- **The workspace's look outside the shell** (D400; [design.md](/docs/design.md)
+  rules 3 and 8). Menus, the settings window, and the tile window's side panel,
+  status bar and logs head have shades of their own (`--bx-pane-*`,
+  `--bx-titlebar*`), so two panes side by side never look like one. The pane
+  tokens are the workspace's own: a tile stays flat. In an agent session a
+  running agent's square is the agent colour, idle and ended are hollow, and
+  the warning colour means "waits for you" only. Tables in the shipped tiles
+  take the row token (28 px, 32 comfortable). In a page that opted in to the
+  themes (`data-bx-theme="auto"`) a `.bx` `<select>` is now as tall as the
+  input beside it (it was 3 px taller); a page that did not is as it was, and a
+  rule of your own still wins. Buttons, tabs and labels start with a capital:
+  a script that finds one by its exact old text needs the new one.
 
 ## 2026-12-21
 

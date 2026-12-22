@@ -76,7 +76,7 @@ function quotasTpl(app, ui) {
       <td>${r.removable ? html`<button class="small rm" @click=${() => { ui.forms.quotas = O.setQuota(quotas, r.kind, r.key, null); ui.paint(); }}>Remove</button>` : nothing}</td></tr>`)}</tbody></table>
     <div class="row">
       <select id="quota-kind" @change=${(e) => { ui.forms.quotaNew = { ...(ui.forms.quotaNew || nf), kind: e.target.value }; }}>
-        <option value="consumer" ?selected=${nf.kind === 'consumer'}>a consumer</option><option value="person" ?selected=${nf.kind === 'person'}>a person</option></select>
+        <option value="consumer" ?selected=${nf.kind === 'consumer'}>A consumer</option><option value="person" ?selected=${nf.kind === 'person'}>A person</option></select>
       <input id="quota-key" class="mono" placeholder="apps/agent, or a user id" .value=${nf.key} @input=${(e) => { ui.forms.quotaNew = { ...(ui.forms.quotaNew || nf), key: e.target.value }; }}>
       <button id="quota-add" @click=${() => {
         const n = ui.forms.quotaNew || nf; // as typed (typing doesn't repaint)
@@ -109,7 +109,7 @@ function advancedTpl(app, ui) {
   return html`<h4>Layout, idle stop, mounts</h4>
     <div class="muted small">Where people work in every new sandbox (on a substrate that runs everything as root, root at /root).</div>
     <div class="row" id="layout">${lay('workdir')}${lay('home')}${lay('user')}${lay('uid', true)}${lay('gid', true)}${lay('shell')}</div>
-    <div class="row"><label>idle stop, minutes (0: the substrate's) <input id="autostop" type="number" min="0" max="1440" class="n" .value=${String(f.autoStopMin)}
+    <div class="row"><label>Idle stop, minutes (0: the substrate's) <input id="autostop" type="number" min="0" max="1440" class="n" .value=${String(f.autoStopMin)}
       @change=${(e) => set({ autoStopMin: Number(e.target.value) })}></label></div>
     <div class="small"><span class="muted">mounts in every new sandbox — filesystem resources this tile holds:</span>
       ${f.mounts.length ? html`<ul class="plain" id="mounts">${f.mounts.map((m, i) => html`<li class="mono">${O.mountText(m)}

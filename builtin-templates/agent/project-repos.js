@@ -95,7 +95,7 @@ export function repoPickerTpl(p, f) {
     ${f.repos.length ? html`<ul class="pnrepos" aria-label="Chosen repos">${f.repos.map((r) => html`<li class="pnrepo" data-repo=${r.repo}>
         <div class="pnrh"><b class="mono">${r.repo}</b><span class="muted small">→ ${repoSlug(r.repo)}</span><span style="flex:1"></span>
           <button type="button" class="btn ghost btnsm icon" title=${`Remove ${r.repo}`} aria-label=${`Remove ${r.repo}`} @click=${() => p.dropFormRepo(r.repo)}><bx-icon name="xmark"></bx-icon></button></div>
-        <details class="pnsetup" ?open=${!!r.setup}><summary>setup script (optional)${r.setup ? html` <span class="muted small">— set</span>` : nothing}</summary>
+        <details class="pnsetup" ?open=${!!r.setup}><summary>Setup script (optional)${r.setup ? html` <span class="muted small">— set</span>` : nothing}</summary>
           <textarea rows="2" class="mono" aria-label=${`Setup script for ${r.repo}`} placeholder="run in each task's checkout first, e.g. npm ci" .value=${r.setup}
             @input=${(e) => p.setFormSetup(r.repo, e.target.value)}></textarea></details></li>`)}</ul>` : nothing}`;
 }

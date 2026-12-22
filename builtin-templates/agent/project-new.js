@@ -137,8 +137,8 @@ function nameTpl({ p, f, teamDef, state }) {
   return html`<div class="field"><label for="pn-name">Name</label><input id="pn-name" maxlength="80" .value=${f.name} @input=${(e) => p.setFormName(e.target.value)} placeholder="Web">
       <div class="muted small">${f.name && f.name === f.autoName ? `From its first repo, ${f.repos[0] ? f.repos[0].repo : ''}, until you type one.` : f.name ? '' : 'From its first repo, until you type one.'}</div></div>
     ${state === 'user' ? html`<fieldset class="field pnfs" id="pn-kind"><legend>Who it is for</legend>
-      <label class="chk"><input type="radio" name="pn-kind" value="mine" .checked=${!teamDef} @change=${() => p.setForm('teamDef', false)}> just you — in your own space, with your own sandbox and sign-in</label>
-      <label class="chk"><input type="radio" name="pn-kind" value="team" .checked=${teamDef} @change=${() => p.setForm('teamDef', true)}> a team project — its definition in the shared space; each member works on it in their own space</label></fieldset>
+      <label class="chk"><input type="radio" name="pn-kind" value="mine" .checked=${!teamDef} @change=${() => p.setForm('teamDef', false)}> Just you — in your own space, with your own sandbox and sign-in</label>
+      <label class="chk"><input type="radio" name="pn-kind" value="team" .checked=${teamDef} @change=${() => p.setForm('teamDef', true)}> A team project — its definition in the shared space; each member works on it in their own space</label></fieldset>
       ${teamDef ? html`<div class="muted small" id="pn-team-note">A team project's definition holds the repos, the policy and its members; it has no tasks and no sandbox of yours.
         A seed sandbox members' sandboxes fork from can be set on its page.</div>` : nothing}` : nothing}`;
 }
@@ -148,10 +148,10 @@ function sandboxTpl({ p, sb, mine, team }) {
   return html`
     ${team ? html`<div class="muted small">A team project's tasks run in each member's own space; a seed sandbox (optional) is the start their sandboxes fork from. It holds no sign-in.</div>` : nothing}
     <fieldset class="field pnfs"><legend>${team ? 'Its seed sandbox' : 'Its sandbox'}</legend>
-      ${team ? html`<label class="chk"><input type="radio" name="pn-sbx" value="none" .checked=${sb.mode === 'none'} @change=${() => p.setFormPart('sandbox', 'mode', 'none')}> none</label>` : nothing}
-      <label class="chk"><input type="radio" name="pn-sbx" value="new" .checked=${sb.mode !== 'pick' && !(team && sb.mode === 'none')} @change=${() => p.setFormPart('sandbox', 'mode', 'new')}> a new sandbox</label>
+      ${team ? html`<label class="chk"><input type="radio" name="pn-sbx" value="none" .checked=${sb.mode === 'none'} @change=${() => p.setFormPart('sandbox', 'mode', 'none')}> None</label>` : nothing}
+      <label class="chk"><input type="radio" name="pn-sbx" value="new" .checked=${sb.mode !== 'pick' && !(team && sb.mode === 'none')} @change=${() => p.setFormPart('sandbox', 'mode', 'new')}> A new sandbox</label>
       <label class="chk"><input type="radio" name="pn-sbx" value="pick" .checked=${sb.mode === 'pick'} ?disabled=${!mine.length}
-        @change=${() => p.setFormPart('sandbox', 'mode', 'pick')}> one of your own${mine.length ? '' : team ? ' (you have no sandbox shared with the team)' : ' (you have no private sandbox)'}</label>
+        @change=${() => p.setFormPart('sandbox', 'mode', 'pick')}> One of your own${mine.length ? '' : team ? ' (you have no sandbox shared with the team)' : ' (you have no private sandbox)'}</label>
     </fieldset>
     ${team && sb.mode === 'none' ? nothing : sb.mode === 'pick' ? html`<div class="field"><label for="pn-sbx-ref">Sandbox</label><select id="pn-sbx-ref" @change=${setSb('ref')}>
         <option value="" ?selected=${!sb.ref}>pick one…</option>
@@ -353,7 +353,7 @@ function upgradeTpl(f) {
           <label class="chk"><input type="checkbox" .checked=${f.picked.has(c.path)} ?disabled=${!c.usable} @change=${() => u.toggle(id, c.path)}>
             <b class="mono">${c.title}</b></label>
           <div class="muted small">${facts(c.detail)}${c.why ? html` — <span class="err">${c.why}</span>` : nothing}</div>
-          ${c.https && f.picked.has(c.path) ? html`<label class="chk small"><input type="checkbox" .checked=${f.https.has(c.path)} @change=${() => u.toggleHttps(id, c.path)}> switch its remote to https (the project's own credentials serve it)</label>` : nothing}
+          ${c.https && f.picked.has(c.path) ? html`<label class="chk small"><input type="checkbox" .checked=${f.https.has(c.path)} @change=${() => u.toggleHttps(id, c.path)}> Switch its remote to https (the project's own credentials serve it)</label>` : nothing}
         </div>`)}</div>` : nothing}
       ${picked.length ? html`<div class="field"><label>Name</label><input id="pupg-name" .value=${f.name} @input=${(e) => u.set(id, 'name', e.target.value)}></div>
         <div class="field"><label>Its branch</label><select id="pupg-branch" @change=${(e) => u.set(id, 'branch', e.target.value)}>

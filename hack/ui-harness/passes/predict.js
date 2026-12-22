@@ -121,7 +121,7 @@ async function predict(browser) {
   await settle(page);
   const opts = await term.locator('select.predict option').allTextContents();
   const stat = await term.locator('.pstat').textContent();
-  check(opts.length === 3 && /auto/.test(opts[0]) && /100 ms/.test(opts[0]), `the menu offers auto / on / off (${JSON.stringify(opts)})`);
+  check(opts.length === 3 && /Auto/.test(opts[0]) && /100 ms/.test(opts[0]), `the menu offers auto / on / off (${JSON.stringify(opts)})`);
   check(/RTT \d+ ms/.test(stat), `the menu shows the round trip (${JSON.stringify(stat)})`);
   await shot(page, 'term-predict-menu', { fullPage: false });
   await page.keyboard.press('Escape');

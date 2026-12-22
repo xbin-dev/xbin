@@ -45,7 +45,7 @@ export function makePorts(app, { openLive, repaint }) {
         <span class="mono">${p.name || p.sandbox}:${p.port}${p.path}</span>
         <button class="btn ghost btnsm" title="show it live in the preview pane" @click=${() => open(p)}>Open</button>
         ${line(p)}</div>`)}
-      ${st.list ? html`<button class="lnk" id="ports-again" @click=${() => load(app.sel)}>probe again</button>` : nothing}
+      ${st.list ? html`<button class="lnk" id="ports-again" @click=${() => load(app.sel)}>Probe again</button>` : nothing}
       <div class="sbxcwd pprobe"><input id="ports-port" class="mono" inputmode="numeric" placeholder="port" .value=${st.port}
           @input=${(e) => { st.port = e.target.value.trim(); }} @keydown=${(e) => { if (e.key === 'Enter') probe(b); }}>
         <input id="ports-path" class="mono" placeholder="/" .value=${st.path} @input=${(e) => { st.path = e.target.value; }}

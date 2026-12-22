@@ -347,7 +347,7 @@ async function stepAdd(X) {
   // a new tab: the tile API select's entries, D127p's default
   const i = await newShell(P);
   const opts = await fr(P, TILE, (f, t, idx) => f.deploy.apiOptions(idx).map((o) => [o.value, o.label]), i);
-  check(JSON.stringify(opts) === JSON.stringify([['primary', 'target: main (primary)'], [DEV, `target: ${DEV}`], ['off', 'no API']]),
+  check(JSON.stringify(opts) === JSON.stringify([['primary', 'Target: main (primary)'], [DEV, `Target: ${DEV}`], ['off', 'No API']]),
     `the tile API select offers main (primary), dev and no API (${JSON.stringify(opts)})`);
   check(await fr(P, TILE, (f, t, idx) => f.deploy.target(idx), i) === 'primary', "the new tab calls the primary (D127p's default)");
   check(await envDeployment(P, i) === '', 'its shell has no XBIN_DEPLOYMENT (it follows the primary)');

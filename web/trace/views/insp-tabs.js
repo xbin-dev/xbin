@@ -82,8 +82,8 @@ export function diffTab(I) {
   const prev = I.api.calls.before(call.n);
   const pick = html`<div class="bar">
     <span class="lbl">Against</span>
-    <button class="ib" ?disabled=${!prev} aria-pressed=${D.vs === prev ? 'true' : 'false'} @click=${() => I.setDiff(prev)}>the ${I.api.calls.str('purpose', prev) || ''} call before (${prev || 'none'})</button>
-    <label class="m">call <input type="number" min="1" max=${I.api.calls.count} .value=${String(D.vs || '')} @change=${(e) => I.setDiff(Number(e.target.value))} style="width:84px"></label>
+    <button class="ib" ?disabled=${!prev} aria-pressed=${D.vs === prev ? 'true' : 'false'} @click=${() => I.setDiff(prev)}>The ${I.api.calls.str('purpose', prev) || ''} call before (${prev || 'none'})</button>
+    <label class="m">Call <input type="number" min="1" max=${I.api.calls.count} .value=${String(D.vs || '')} @change=${(e) => I.setDiff(Number(e.target.value))} style="width:84px"></label>
     ${D.ms ? html`<span class="m">${Math.round(D.ms)} ms</span>` : nothing}
   </div>`;
   if (!D.vs) return html`${pick}<div class="empty"><b>Nothing to compare with</b>This is its run's first call: pick any call above.</div>`;
@@ -178,9 +178,9 @@ function cacheSec(I, at, total) {
     <div class="bar2 cbar" role="img" aria-label=${`${tok(at.cached)} cached, ${tok(fresh)} new input`}>
       <i class="cz" style="width:${w(at.cached)}" title=${CACHE_WORDS.cached}></i>${missed ? html`<i class="ms" style="width:${w(missed)}" title=${CACHE_WORDS.missed}></i>` : nothing}${lost ? html`<i class="lo" style="width:${w(lost)}" title="sent again after the break"></i>` : nothing}<i class="nw" style="flex:1" title=${CACHE_WORDS.fresh}></i></div>
     <dl class="kv">
-      <dt>cached</dt><dd>${tok(at.cached)} of ${tok(at.total)} (${pct(at.cached / total)}), the provider's count: on the parts, ${at.cachedCount} entries, in the order the provider reads them (the system prompt, the tools, the conversation)</dd>
-      <dt>new input</dt><dd>${tok(fresh)}: sent and billed in full</dd>
-      ${v?.exact && v.prev && v.kind !== 'other' ? html`<dt>could be cached</dt><dd>${tok(v.could)}: what call <button class="lnk" @click=${() => I.api.select(`call:${v.prev}`)}>${v.prev}</button> sent unchanged (estimated)</dd>` : nothing}
+      <dt>Cached</dt><dd>${tok(at.cached)} of ${tok(at.total)} (${pct(at.cached / total)}), the provider's count: on the parts, ${at.cachedCount} entries, in the order the provider reads them (the system prompt, the tools, the conversation)</dd>
+      <dt>New input</dt><dd>${tok(fresh)}: sent and billed in full</dd>
+      ${v?.exact && v.prev && v.kind !== 'other' ? html`<dt>Could be cached</dt><dd>${tok(v.could)}: what call <button class="lnk" @click=${() => I.api.select(`call:${v.prev}`)}>${v.prev}</button> sent unchanged (estimated)</dd>` : nothing}
     </dl>
     <p class="cverd ${v?.kind || ''}">${say}</p>
     ${breaker && breaker.h && v?.kind !== 'break' && v?.kind !== 'miss' ? html`<p class="m">The first part the cache did not cover: <button class="lnk" @click=${() => I.goPart(breaker.h)}>${kindWords(breaker.kind)}, ${I.label(breaker.h)}</button>. A change there or before it makes the provider read everything after it again.</p>` : nothing}
@@ -202,10 +202,10 @@ export function responseTab(I) {
     </dl></div>
     ${r.reasoning ? html`<div class="sec"><h4>Reasoning ${prettyBtn(api, () => api.parts.more(r.reasoning, Infinity), 'The reasoning', 'the reasoning')}</h4><pre class="txt">${reas || '…'}</pre></div>` : nothing}
     <div class="sec"><h4>Text ${r.part ? prettyBtn(api, () => api.parts.more(r.part, Infinity), 'The answer\'s text', 'the text') : nothing}</h4>${r.part ? html`<pre class="txt">${text || '…'}</pre>` : html`<p class="m">No text: the answer asked for tools.</p>`}</div>
-    ${tools.length ? html`<div class="sec"><h4>Tool calls it asked for</h4><table class="t"><tr><th>tool</th><th>arguments</th><th>status</th><th>took</th><th></th></tr>
+    ${tools.length ? html`<div class="sec"><h4>Tool calls it asked for</h4><table class="t"><tr><th>Tool</th><th>Arguments</th><th>Status</th><th>Took</th><th></th></tr>
       ${tools.map((t) => html`<tr><td><button class="lnk" @click=${() => api.select(`tool:${t.id}`)}>${t.name}</button></td><td class="mono">${t.argsPreview}</td>
         <td>${t.status}${t.cut ? html` <span class="chip warn">cut</span>` : nothing}</td><td class="num">${dur(t.ms)}</td>
-        <td>${t.result ? html`<button class="lnk" @click=${() => I.goPart(t.result, firstAfter(api, c.n, t.result))}>result</button>` : nothing}</td></tr>`)}</table></div>` : nothing}
+        <td>${t.result ? html`<button class="lnk" @click=${() => I.goPart(t.result, firstAfter(api, c.n, t.result))}>Result</button>` : nothing}</td></tr>`)}</table></div>` : nothing}
   </div>`;
 }
 /** The first call after n whose request holds part h (where a tool's result was read). */
@@ -229,7 +229,7 @@ export function attemptsTab(I) {
       ${row('body', `${bytes(c.request.bodyLen)}, ${c.request.parts} parts, ${c.request.total} entries`)}
     </dl></div>
     <div class="sec"><h4>Attempts <span class="m">${c.attempts.length || 'not recorded'}</span></h4>
-      ${c.attempts.length ? html`<table class="t"><tr><th>#</th><th>at</th><th>status</th><th>took</th><th>first byte</th><th>held</th><th>retry after</th></tr>
+      ${c.attempts.length ? html`<table class="t"><tr><th>#</th><th>At</th><th>Status</th><th>Took</th><th>First byte</th><th>Held</th><th>Retry after</th></tr>
         ${c.attempts.map((a, i) => html`<tr><td>${i + 1}</td><td class="num">+${dur(a.at - t0)}</td><td><span class="chip ${a.status >= 200 && a.status < 300 ? 'ok' : a.status === 429 ? 'warn' : 'bad'}">${a.status || 'failed'}</span></td>
           <td class="num">${dur(a.ms)}</td><td class="num">${dur(a.ttftMs)}</td><td class="num">${a.heldMs ? dur(a.heldMs) : ''}</td><td class="num">${a.retryAfter ? dur(a.retryAfter) : ''}</td></tr>
           ${a.error ? html`<tr><td></td><td colspan="6" class="mono" style="color:var(--bx-danger)">${a.error.slice(0, 600)}</td></tr>` : nothing}`)}</table>`

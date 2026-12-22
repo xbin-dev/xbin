@@ -101,7 +101,7 @@ function previewTpl(pv, pr, f, open) {
   }
   const ui = ctx.app.session.ui;
   return html`<div class="pcprev" id="pcoord-prev"><div class="pcin">
-    ${pr.more ? html`<div class="muted small pcmore">… <button class="lnk" @click=${open}>earlier messages are in its chat</button></div>` : nothing}
+    ${pr.more ? html`<div class="muted small pcmore">… <button class="lnk" @click=${open}>Earlier messages are in its chat</button></div>` : nothing}
     ${pr.tail ? (pr.tail.length ? blocksTpl(pr.tail, ui, 1) : html`<div class="muted small">Nothing said yet.</div>`)
       : pr.err ? html`<div class="small" role="status"><span class="err">Couldn't read its latest messages: ${pr.err}</span>
           <button class="lnk" data-act="retry" @click=${() => f.readTail(pv.id)}>Retry</button></div>`

@@ -25,9 +25,10 @@ export const agentCss = css`
     display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-bottom: 6px; min-height: 16px; }
   /* the session's state: an 8px square beside its word (R2, R6) */
   .status .dot { width: 8px; height: 8px; background: var(--bx-muted, #A3A6B6); flex: none; }
-  .status .dot.running, .status .dot.waiting_permission { background: var(--bx-warn, #F2994A); }
-  .status .dot.idle { background: var(--bx-ok, #A3CF5E); }
-  .status .dot.error, .status .dot.exited { background: var(--bx-danger, #FF7A7A); }
+  .status .dot.running { background: var(--bx-part-tab-agent, #DB0072); }
+  .status .dot.waiting_permission { background: var(--bx-warn, #F2994A); }
+  .status .dot.idle, .status .dot.exited { background: none; box-shadow: inset 0 0 0 1px var(--bx-muted, #A3A6B6); }
+  .status .dot.error { background: var(--bx-danger, #FF7A7A); }
   .status .err { color: var(--bx-danger, #FF7A7A); min-width: 0; overflow-wrap: anywhere; }
   .status .signin-chip.warn { color: var(--bx-warn, #F2994A); }
   .status bx-agent-signin.signins { margin-left: auto; }

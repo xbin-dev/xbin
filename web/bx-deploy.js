@@ -712,7 +712,7 @@ export class BxDeployments extends LitElement {
   _side(s, o) {
     const add = ds.control(s, 'add', null, o);
     return html`<nav class="side" aria-label="Deployments">
-      <button class=${'row' + (this._sel === '' ? ' on' : '')} @click=${() => this._select('')}><span class="t">tile-wide</span></button>
+      <button class=${'row' + (this._sel === '' ? ' on' : '')} @click=${() => this._select('')}><span class="t">Tile-wide</span></button>
       ${DI.rows(ds.panelRows(s, o), this._imported).map((r) => html`<button class=${'row' + (this._sel === r.name ? ' on' : '')} @click=${() => this._select(r.name)}>
         <span class="t"><span class="nm">${r.name}</span>${r.primary ? html`<span class="pill primary">primary</span>` : nothing}${r.protected ? html`<bx-icon name="shield" label="protected"></bx-icon>` : nothing}
           ${r.target ? html`<span class="pill target" title=${ds.TAG.devApiTitle(s, r.name)}>${ds.TAG.devApi}</span>` : nothing}
@@ -761,9 +761,9 @@ export class BxDeployments extends LitElement {
     const v = ds.overview(s, name, o);
     if (!v) return nothing;
     return html`<div class="kv">${v.lines.map(([k, t, icon]) => html`<span class="k">${k}</span><span>${glyphed(t, icon)}</span>`)}
-        <span class="k">url</span><span><a href=${v.url} target="_blank" rel="noopener">${v.url}</a></span></div>
+        <span class="k">URL</span><span><a href=${v.url} target="_blank" rel="noopener">${v.url}</a></span></div>
       ${v.gitLine ? html`<div class="git">${v.gitLine} <button class="btn" @click=${() => navigator.clipboard?.writeText('git fetch xbin-deploy')}
-          aria-label="copy git fetch xbin-deploy">copy</button><div class="why">${v.gitNote}</div></div>` : nothing}
+          aria-label="copy git fetch xbin-deploy">Copy</button><div class="why">${v.gitNote}</div></div>` : nothing}
       ${standingBlock(this._standing(s, name), (t) => navigator.clipboard?.writeText(t))}`;
   }
 

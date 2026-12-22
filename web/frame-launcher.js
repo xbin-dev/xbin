@@ -356,7 +356,7 @@ export function launcher(f) {
       <bx-icon name="info" label="Info"></bx-icon>
       <span>This tile's terminals still run on an older base image.</span>
       <button class="lupdate" title="rebuild this tile's terminal layer on the newer base (installed packages are wiped; your files & $HOME are kept)"
-              @click=${() => f._resetEnv(true)}><bx-icon name="upload"></bx-icon>base update</button>
+              @click=${() => f._resetEnv(true)}><bx-icon name="upload"></bx-icon>Base update</button>
     </div>` : nothing}
     ${launchBanner(f)}
     ${vmSwitch(f, vm)}

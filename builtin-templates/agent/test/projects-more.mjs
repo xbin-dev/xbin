@@ -105,7 +105,7 @@ ok('no page errors (coordinator, feed)', errors.length === 0, errors.join(' | ')
   const said = await c.$$eval('#pcoord-prev .msg', (els) => els.map((e) => `${e.classList.contains('user') ? 'user' : 'assistant'}: ${e.textContent.trim()}`));
   ok('its last three messages, its tool steps left to its chat', JSON.stringify(said) === JSON.stringify(['assistant: Made 3 tasks: #9, #10 and #11.', 'user: thanks', 'assistant: Anything else?']), JSON.stringify(said));
   ok('…markdown', !!(await c.$('#pcoord-prev .msg.assistant strong')));
-  ok('…earlier ones are in its chat', await waitText(c, '#pcoord-prev .pcmore', 'earlier messages'));
+  ok('…earlier ones are in its chat', await waitText(c, '#pcoord-prev .pcmore', 'Earlier messages'));
   ok('what it does now', (await c.textContent('#pcoord-state')).trim() === 'working' && (await c.textContent('#pcoord .pcline')).includes('Working'));
   ok('…nothing made by reading', (await calls(c, 'POST', '/projects/7/coordinator$')).length === 0);
   ok('…the card above the board', await c.$eval('#pcoord', (e) => !!(e.compareDocumentPosition(document.querySelector('.pboard')) & Node.DOCUMENT_POSITION_FOLLOWING)) && !(await c.$('#pov-strip')));

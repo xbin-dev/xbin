@@ -22,7 +22,7 @@ import { GROUPS, hasChart, WithChart } from './charts.js';
 import './active-chart.js';
 
 // the resources view's tabs, in the hash as tab=<id> (usage is the default)
-export const RES_TABS = [['usage', 'live usage'], ['brokered', 'brokered resources']];
+export const RES_TABS = [['usage', 'Live usage'], ['brokered', 'Brokered resources']];
 export const RES_STATE = { tab: 'usage', type: '', sort: '', range: '' };
 
 // One metric's current value: read and write as two parts, never joined by
@@ -275,11 +275,11 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
       </div>`;
     };
     return html`
-      <h4 style="display:flex;align-items:center;gap:12px">workspace totals
+      <h4 style="display:flex;align-items:center;gap:12px">Workspace totals
         <label class="muted" style="font:var(--bx-font-ui);letter-spacing:var(--bx-tracking-ui);text-transform:none;display:inline-flex;gap:6px;align-items:center">
           <input type="checkbox" .checked=${this._stTotOrg}
             @change=${(e) => { this._stTotOrg = e.target.checked; }}>
-          by org</label></h4>
+          By org</label></h4>
       <div class="stbig" style="padding:4px 0 2px">${M.map(chart)}</div>
       ${orgs && orgs.length > 1 ? html`<div class="strip" style="gap:12px;flex-wrap:wrap">
         ${orgs.map(([org], i) => html`<span class="muted mono">
@@ -302,11 +302,11 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
       return this._stChart(m, series, grid, 'tot', `total ${m.label}`);
     };
     return html`
-      <h4 style="display:flex;align-items:center;gap:12px">workspace totals
+      <h4 style="display:flex;align-items:center;gap:12px">Workspace totals
         <label class="muted" style="font:var(--bx-font-ui);letter-spacing:var(--bx-tracking-ui);text-transform:none;display:inline-flex;gap:6px;align-items:center">
           <input type="checkbox" .checked=${this._stTotOrg}
             @change=${(e) => { this._stTotOrg = e.target.checked; }}>
-          by org</label></h4>
+          By org</label></h4>
       <div class="stbig" style="padding:4px 0 2px">${M.map(chart)}</div>
       ${orgs && orgs.length > 1 ? html`<div class="strip" style="gap:12px;flex-wrap:wrap">
         ${orgs.map(([org], i) => html`<span class="muted mono">
@@ -374,14 +374,14 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
     }
 
     return html`
-      <h4>live tiles</h4>
+      <h4>Live tiles</h4>
       <div class="strip">
         <input placeholder="filter by name prefix…" .value=${this._stFilter}
           @input=${(e) => { this._stFilter = e.target.value; }} style="width:200px">
         <label class="muted" style="display:inline-flex;gap:6px;align-items:center">
           <input type="checkbox" .checked=${this._stGroup}
             @change=${(e) => { this._stGroup = e.target.checked; this._stSort = this._stGroup && this._stSort.col === 'org' ? { col: 'cpu', dir: -1 } : this._stSort; }}>
-          group by org</label>
+          Group by org</label>
         ${stats && !stats.cgroup ? html`<span class="muted hint" title="run under the installed service (systemd Delegate=yes) for exact whole-tree accounting">process-tree sampling</span>` : nothing}
       </div>
       ${rows.length === 0 ? html`<p class="muted">${tiles.length === 0
@@ -435,7 +435,7 @@ export const ResourcesView = (Base) => class extends WithChart(Base) {
       </div>
       ${guardLines(h.protections, h.isolate)}
       ${rebootLines(h.hostKernel)}
-      <h4>active sandboxes</h4>
+      <h4>Active sandboxes</h4>
       ${rt.stats?.active ? html`<bx-admin-active group=${GROUPS.resources} .active=${activeOf(rt.stats.active)} .range=${this._rs.range} pickTitle="Open them in runtime → sandboxes"
         @bx-active-range=${(e) => { this._resState({ range: e.detail }); this.load(); }}
         @bx-active-pick=${(e) => this._emit('bx-admin-tab', e.detail ? `sandboxes/cls=${e.detail}` : 'sandboxes')}></bx-admin-active>`

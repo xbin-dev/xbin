@@ -215,7 +215,7 @@ async function realConsole(browser, check, theme) {
     await rq.put(`${URL}/api/xbin/devices/limits`, { data: { default: 1 } });
     await gotoTab(page, 'users', 'add user');
     const row = page.locator('tr', { has: page.locator('td.user .mono', { hasText: /^dev1$/ }) }).first();
-    await row.locator('button', { hasText: /^devices…$/ }).click();
+    await row.locator('button', { hasText: /^Devices…$/ }).click();
     await waitSel(page, '[data-device-limit="dev1"]');
     check(/0 of 1 — the workspace default/.test(flat(await page.locator('[data-device-limit="dev1"]').textContent())), `${theme}: dev1 has no devices, the default limit, the button shown anyway`);
     await page.locator('[data-device-limit="dev1"] input[name=n]').fill('2');

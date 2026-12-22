@@ -167,7 +167,7 @@ async function adminPartitions(browser) {
     await listLoad(A.page);
     A.page.off('request', onReq);
     const ubar = await A.page.locator('.pt-bar').filter({ has: A.page.locator('[data-pt-untracked]') }).first().innerText();
-    check(untrackedAsks.length === 1 && /check untracked files again/.test(ubar) && /checked /.test(ubar),
+    check(untrackedAsks.length === 1 && /Check untracked files again/.test(ubar) && /checked /.test(ubar),
       `untracked files: asked once, the polls after it don't ask again (${untrackedAsks.length} asks; ${ubar.replace(/\s+/g, ' ').slice(0, 160)})`);
 
     // dev1 opens the console: no admin, so each tile's state only

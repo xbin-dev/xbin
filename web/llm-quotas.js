@@ -104,14 +104,14 @@ export class BxLlmQuota extends LitElement {
       ${ceil ? html`<div class="meta" data-ceiling>Your host sets the default (${LIMITS.filter((k) => ceil[k] > 0).map((k) => `${LIMIT_META[k].label} ${fmtLimit(k, ceil[k])}`).join(', ')}),
         and it is a ceiling: a limit here can only be lower — a higher one, or unlimited, would give nothing.</div>` : nothing}
       <form class="limits" data-quota=${this.subject} ?data-host=${lock.locked} @submit=${(e) => { e.preventDefault(); this._submit(); }}>
-        ${LIMITS.map((k) => html`<label>${LIMIT_META[k].label}${LIMIT_META[k].cost ? ' (USD)' : ''}
+        ${LIMITS.map((k) => html`<label>${LIMIT_META[k].label[0].toUpperCase() + LIMIT_META[k].label.slice(1)}${LIMIT_META[k].cost ? ' (USD)' : ''}
           <input data-limit=${k} .value=${d[k]} placeholder=${ceil?.[k] > 0 ? `up to ${limitText(k, ceil[k])}` : cur ? 'not set' : PLACE[k]} ?disabled=${off} autocomplete="off" spellcheck="false"
             title=${LIMIT_META[k].cost ? 'USD, like 50; "unlimited" lifts a limit set further down; empty: not set' : 'tokens in and out, like 200k or 2M; "unlimited" lifts a limit set further down; empty: not set'}
             @input=${(e) => set({ [k]: e.target.value })}></label>`)}
-        <label>at a limit
+        <label>At a limit
           <select data-action ?disabled=${off} @change=${(e) => set({ action: e.target.value })}>
-            <option value="stop" ?selected=${d.action !== 'warn'}>stop calls</option>
-            <option value="warn" ?selected=${d.action === 'warn'}>warn only</option>
+            <option value="stop" ?selected=${d.action !== 'warn'}>Stop calls</option>
+            <option value="warn" ?selected=${d.action === 'warn'}>Warn only</option>
           </select></label>
       </form>
       ${errTpl(this._err)}
@@ -119,7 +119,7 @@ export class BxLlmQuota extends LitElement {
         ${lock.locked ? lockTpl(lock) : html`
           <button class="primary small" data-save ?disabled=${!dirty || this._busy} @click=${() => this._submit()}>Save</button>
           ${dirty ? html`<button class="quiet small" @click=${() => { this._d = null; this._err = ''; }}>Cancel</button>` : nothing}
-          ${cur && !dirty ? html`<button class="quiet small" data-clear ?disabled=${this._busy} title="remove this quota" @click=${() => this._save(null)}>remove</button>` : nothing}`}
+          ${cur && !dirty ? html`<button class="quiet small" data-clear ?disabled=${this._busy} title="remove this quota" @click=${() => this._save(null)}>Remove</button>` : nothing}`}
         ${this._saved ? html`<span class="ok" data-saved><bx-icon name="ok"></bx-icon> saved</span>` : nothing}
         <span class="meta" data-summary>${factsTpl(quotaSummary(cur))}</span>
       </div>

@@ -192,8 +192,8 @@ export function imagesTab(app, ui) {
       ${im.sudoWhy ? html`<div class="note small sudo-why">sudo: ${im.sudoWhy}</div>` : nothing}
       ${im.built && im.built.detail ? html`<div class="err small">${im.built.detail}</div>` : nothing}
       ${im.kept ? html`<div class="note small kept">${im.kept}</div>` : nothing}
-      ${im.setup ? html`<details><summary class="small">setup script${im.buildEgress ? ` (network while it builds: ${im.buildEgress})` : ''}</summary><pre>${im.setup}</pre></details>` : nothing}
-      ${im.built && im.built.log ? html`<details class="log"><summary class="small">the last build's output</summary><pre>${im.built.log}</pre></details>` : nothing}
+      ${im.setup ? html`<details><summary class="small">Setup script${im.buildEgress ? ` (network while it builds: ${im.buildEgress})` : ''}</summary><pre>${im.setup}</pre></details>` : nothing}
+      ${im.built && im.built.log ? html`<details class="log"><summary class="small">The last build's output</summary><pre>${im.built.log}</pre></details>` : nothing}
     </div>`)}</div>
     ${form ? imageFormTpl(ui, form, save) : html`<button class="go" id="image-new" @click=${() => { ui.forms.image = O.imageForm(); ui.paint(); }}><bx-icon name="plus"></bx-icon>New image</button>`}`;
 }
@@ -202,15 +202,15 @@ function imageFormTpl(ui, form, save) {
   const set = (k, v) => { ui.forms.image = { ...ui.forms.image, [k]: v }; };
   return html`<div class="card form" id="image-form">
     <b>${form.was ? `Edit ${form.was}` : 'New image'}</b>
-    <div class="row"><label>id <input id="img-id" class="mono" .value=${form.id} @input=${(e) => set('id', e.target.value)}></label>
-      <label>title <input id="img-title" class="wide" .value=${form.title} @input=${(e) => set('title', e.target.value)}></label></div>
-    <div class="row"><label>tools <input id="img-tools" class="wide" placeholder="git, node, pnpm" .value=${form.tools} @input=${(e) => set('tools', e.target.value)}></label>
-      <label>network while it builds <select id="img-egress" @change=${(e) => set('buildEgress', e.target.value)}>
+    <div class="row"><label>Id <input id="img-id" class="mono" .value=${form.id} @input=${(e) => set('id', e.target.value)}></label>
+      <label>Title <input id="img-title" class="wide" .value=${form.title} @input=${(e) => set('title', e.target.value)}></label></div>
+    <div class="row"><label>Tools <input id="img-tools" class="wide" placeholder="git, node, pnpm" .value=${form.tools} @input=${(e) => set('tools', e.target.value)}></label>
+      <label>Network while it builds <select id="img-egress" @change=${(e) => set('buildEgress', e.target.value)}>
         ${[['', 'internet where bound, else none'], ['none', 'none'], ['internet', 'internet'], ['open', 'open']].map(([v, l]) =>
           html`<option value=${v} ?selected=${form.buildEgress === v}>${l}</option>`)}</select></label>
-      <label class="chk"><input type="checkbox" id="img-default" .checked=${form.default} @change=${(e) => set('default', e.target.checked)}> the default</label>
-      <label class="chk" title=${O.SUDO_HELP}><input type="checkbox" id="img-sudo" .checked=${form.sudo} @change=${(e) => set('sudo', e.target.checked)}> its user may sudo (VM sandboxes)</label></div>
-    <label class="block">setup script — run as root in the workdir, once; empty: the substrate's base
+      <label class="chk"><input type="checkbox" id="img-default" .checked=${form.default} @change=${(e) => set('default', e.target.checked)}> The default</label>
+      <label class="chk" title=${O.SUDO_HELP}><input type="checkbox" id="img-sudo" .checked=${form.sudo} @change=${(e) => set('sudo', e.target.checked)}> Its user may sudo (VM sandboxes)</label></div>
+    <label class="block">Setup script — run as root in the workdir, once; empty: the substrate's base
       <textarea id="img-setup" rows="6" class="mono" placeholder="apt-get update && apt-get install -y nodejs npm" .value=${form.setup}
         @input=${(e) => set('setup', e.target.value)}></textarea></label>
     <div class="row"><button class="go" id="img-save" ?disabled=${!!ui.busy} @click=${save}>Save</button>

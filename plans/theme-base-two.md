@@ -121,7 +121,7 @@ block opted-in documents get (§2). "—" means the same value in both.
 
 | Token | Night | Day | Use |
 |---|---|---|---|
-| `--bx-accent` | `#8C9BFF` | `#1F3DFF` | primary buttons, selection rule, active tab underline, the live square, terminal cursor |
+| `--bx-accent` | `#8C9BFF` | `#1F3DFF` | primary buttons, selection rule, active tab underline, terminal cursor (the live square shows only while something is not live, D400) |
 | `--bx-accent-hover` | `#A9B4FF` | `#1530D6` | a primary button under the pointer |
 | `--bx-accent-ink` | `#0B0C12` | `#FFFFFF` | text and icons on an accent fill |
 | `--bx-link` | `#8C9BFF` | `#1F3DFF` | links in prose |
@@ -177,8 +177,8 @@ exactly (the fallbacks equal it): `--bx-hover` =
 = `color-mix(in srgb, var(--bx-text) 5%, var(--bx-bg))`,
 `--bx-accent-hover` = the accent 75% with white, `--bx-accent-ink` =
 `var(--bx-bg)`, `--bx-link` = `var(--bx-accent)`, `--bx-*-bg` = 12% of the
-status colour over the panel, `--bx-titlebar` / `-active` = panel /
-panel-2, `--bx-title-text` / `-inactive` = text / subtle,
+status colour over the panel, `--bx-titlebar` / `-active` = the panel
+66% over the canvas / 12.1% toward muted (D400), `--bx-title-text` / `-inactive` = text / subtle,
 `--bx-window-border` = border-strong, `--bx-control-hover` = border,
 `--bx-close-hover` / `-ink` = danger / bg. Day sets its own values except
 where the same derivation holds (links, title text, the close control).
@@ -212,8 +212,8 @@ colour.
 
 | Token | Night | Day | Use |
 |---|---|---|---|
-| `--bx-titlebar` | `#1F2028` | `#F1F2F5` | an inactive window's title bar |
-| `--bx-titlebar-active` | `#262730` | `#FFFFFF` | the active window's title bar |
+| `--bx-titlebar` | `#181921` (D400; was `#1F2028`) | `#F1F2F5` | an inactive window's title bar |
+| `--bx-titlebar-active` | `#2F3039` (D400; was `#262730`) | `#FFFFFF` | the active window's title bar |
 | `--bx-title-text` | `#E9EAF0` | `#0B0C12` | title text |
 | `--bx-title-text-inactive` | `#8E91A2` | `#626576` | an inactive window's title |
 | `--bx-window-border` | `#666A7E` | `#CDD0D8` | a window's 1 px edge (Night: border_strong, Q4) |
@@ -396,12 +396,20 @@ later token edit can't silently drop one below its threshold.
 
 - **R1 Accent** only for primary buttons, selection (the selected row's
   background plus a 2 px accent rule on the left), the active tab's 2 px
-  underline, prose links, the live square and the terminal cursor. Never
+  underline, prose links and the terminal cursor. Never
   for identifiers, paths, row actions in tables (quiet buttons), status,
   decoration or focus.
 - **R2 Status** is icon + word + colour (`ok`, `warning`, `error`, `info`
   glyphs; `*-bg` tints for alert and badge backgrounds). Colour is never the
-  only cue; a field colour never signals status.
+  only cue; a field colour never signals status. The warning colour means
+  that something waits for a person, never that it runs: a running agent
+  takes the agent colour, idle and ended are a hollow square (D400).
+- **Panes** (D400) The workspace's own big panes take `--bx-pane-*`: a shade
+  each and a soft gradient, 240 px long on the tall ones. An exception to "no
+  gradients" for the workspace's chrome alone; a tile's surfaces stay flat
+  (`docs/design.md` rule 8, and theme-lint's `pane` check).
+- **Labels** start with a capital: buttons, tabs, headings, field labels
+  (D400).
 - **R3 Fields** (yellow, green, magenta, cobalt) appear only as 3 px part
   tabs, the yellow elevated banner, and one field block in a first-run or
   empty state. Never a panel or sidebar background, never text colour.
@@ -1216,7 +1224,7 @@ the harness `branding` and `partitionswitch` passes.
    person, on tokens only.
 2. **Admin console** (product-ui §9): the pill group tabs become text tabs
    with the 2 px accent underline (`admin.js:79`, `admin-css.js:20`, A17);
-   tables 32 px rows, tabular figures, a sticky header with a 2 px
+   tables 28 px rows (the row token; 32 before D400), tabular figures, a sticky header with a 2 px
    text-coloured rule, hairlines, mono for times and identifiers;
    component paths in the text colour (mono), not accent links; "disable ·
    hide" as quiet buttons (A17: the cobalt column, Q6); the green

@@ -75,23 +75,23 @@ export class BxAdminBinding extends WithRouter(WithFilter(WithDrafts(LitElement)
     const total = (ov.grants ?? []).length + (ov.pending ?? []).length;
     return html`
       ${this._filterBar('filter grants by caller, target or role…', null, pending.length + grants.length, total)}
-      ${pending.length ? html`<h4>pending requests</h4>
+      ${pending.length ? html`<h4>Pending requests</h4>
         <table>${pending.map((g) => html`<tr>
           <td class="mono">${grantArrow(g)}</td>
           <td><span class="pill">${g.role}</span></td>
           <td style="text-align:right">${g.blocked
             ? html`<span class="err-pill" title=${g.blocked}><bx-icon name="error"></bx-icon>blocked by policy</span>`
-            : html`<button class="act go" @click=${() => this._grant(g.from, g.target, g.role)}>approve</button>`}</td>
+            : html`<button class="act go" @click=${() => this._grant(g.from, g.target, g.role)}>Approve</button>`}</td>
         </tr>${g.warning ? html`<tr><td colspan="3" class="warn-line" data-grant-warning=${g.from + ' ' + g.target}><bx-icon name="warning"></bx-icon> ${g.warning}</td></tr>` : nothing}`)}</table>` : nothing}
 
-      <h4>active grants</h4>
+      <h4>Active grants</h4>
       <table>${grants.length ? grants.map((g) => html`<tr>
         <td class="mono">${grantArrow(g)}</td>
         <td><span class="pill">${g.role}</span></td>
-        <td style="text-align:right"><button class="act quiet rm" @click=${() => this._revoke(g)}>revoke</button></td>
+        <td style="text-align:right"><button class="act quiet rm" @click=${() => this._revoke(g)}>Revoke</button></td>
       </tr>`) : html`<tr><td class="muted">${this._q ? 'no matching grants' : 'none'}</td></tr>`}</table>
 
-      <h4>add grant</h4>
+      <h4>Add grant</h4>
       <form class="inline" @submit=${(e) => { e.preventDefault(); const f = e.target;
           if (f.from.value && f.target.value && f.role.value) this._grant(f.from.value, f.target.value.trim(), f.role.value.trim());
           f.reset(); }}>
@@ -100,7 +100,7 @@ export class BxAdminBinding extends WithRouter(WithFilter(WithDrafts(LitElement)
         <input name="target" placeholder="apps/other or res:…/… or xbin" size="20">
         <span class="muted">:</span>
         <input name="role" placeholder="reader" size="8" value="reader">
-        <button class="act go">grant</button>
+        <button class="act go">Grant</button>
       </form>`;
   }
 
@@ -217,7 +217,7 @@ export class BxAdminBinding extends WithRouter(WithFilter(WithDrafts(LitElement)
             @submit=${(e) => { e.preventDefault(); const v = e.target.ref.value.trim(); if (!v) return; this._dropDraft(ck); this._bindSet(r.comp, r.slot, v); }}>
             <input name="ref" size="28" placeholder="lan:10.0.0.0/8 or internet:api.example.com:443" .value=${custom}
               title="filtered egress (D35): lan:<ip|cidr>[:port] or internet:<host|ip|cidr>[:port][,…] — hostnames are DNS-pinned; no globs in bindings — or set:<name>, one network set (D65)">
-            <button class="act go">bind</button>
+            <button class="act go">Bind</button>
             <button class="act quiet icon" type="button" aria-label="cancel" title="cancel" @click=${() => this._dropDraft(ck)}><bx-icon name="xmark"></bx-icon></button></form>` : nothing}
         ${inert ? html`<span class="pill pol" title=${inert}><bx-icon name="error"></bx-icon>inert</span> <span class="warn-line" style="display:inline">${inert}</span>` : nothing}
         ${org ? html`<span class="muted hint" title="owned by org:${org.id} — its network sets bound this list"><bx-icon name="org"></bx-icon> ${org.id}</span>` : nothing}

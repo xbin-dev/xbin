@@ -252,7 +252,7 @@ test('attached to a non-primary deployment: chip, launcher, targets', () => {
     note: 'Saves reach dev; new sessions call main. Switch in the tile API select after starting.',
   });
   assert.deepEqual(vm.api.options, [
-    { value: 'primary', label: 'target: main (primary)', icon: 'plug' }, { value: 'dev', label: 'target: dev', icon: 'plug' }, { value: 'off', label: 'no API', icon: 'error' }]);
+    { value: 'primary', label: 'Target: main (primary)', icon: 'plug' }, { value: 'dev', label: 'Target: dev', icon: 'plug' }, { value: 'off', label: 'No API', icon: 'error' }]);
   assert.equal(vm.api.value, 'primary');
   assert.equal(vm.api.def, 'primary');
   assert.deepEqual(vm.api.notes, ['Saves reach dev; this terminal calls main.']);
@@ -277,7 +277,7 @@ test('attached to a non-primary deployment: chip, launcher, targets', () => {
 test('a protected primary is never a target', () => {
   const s = onDev({ protectedPrimary: true });
   const a = apiOptions(s, { deployment: 'dev' });
-  assert.deepEqual(a.options, [{ value: 'dev', label: 'target: dev', icon: 'plug' }, { value: 'off', label: 'no API', icon: 'error' }]);
+  assert.deepEqual(a.options, [{ value: 'dev', label: 'Target: dev', icon: 'plug' }, { value: 'off', label: 'No API', icon: 'error' }]);
   assert.equal(a.def, 'dev');
   assert.deepEqual(a.notes, ['main is protected: terminals and agents can\'t call it.']);
   assert.equal(launcher(s, opts).subtitle, 'target: dev (main is protected)');
@@ -286,7 +286,7 @@ test('a protected primary is never a target', () => {
 
   const both = paused({ protectedPrimary: true });
   const b = apiOptions(both);
-  assert.deepEqual(b.options, [{ value: 'off', label: 'no API', icon: 'error' }], 'protected and paused: API off only');
+  assert.deepEqual(b.options, [{ value: 'off', label: 'No API', icon: 'error' }], 'protected and paused: API off only');
   assert.equal(b.def, 'off');
   assert.equal(defaultTarget(both), 'off');
   assert.equal(launcher(both, opts).subtitle, 'tile API off (main is protected and live reload is paused)');

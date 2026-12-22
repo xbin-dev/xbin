@@ -68,8 +68,9 @@ a { color: inherit; }
 
 .win { box-sizing: border-box; display: flex; flex-direction: column;
   width: min(max(680px, 38vw), 920px, calc(100vw - 16px)); max-height: min(860px, calc(100vh - ${F.top} - 12px));
-  background: ${F.panel}; border: 1px solid ${F.strong}; border-radius: ${F.r}; box-shadow: ${F.shadow}; }
-:host([full]) .win, :host([page]) .win { width: auto; height: 100%; max-height: none; border-width: 0; border-radius: 0; box-shadow: none; }
+  --inbox-hover: var(--bx-pane-menu-hover, #353740);
+  background: linear-gradient(to bottom, var(--bx-pane-menu, #2B2C35), var(--bx-pane-menu-to, #25262E)); border: 1px solid ${F.strong}; border-radius: ${F.r}; box-shadow: ${F.shadow}; }
+:host([full]) .win, :host([page]) .win { --inbox-hover: ${F.hover}; background: ${F.panel}; width: auto; height: 100%; max-height: none; border-width: 0; border-radius: 0; box-shadow: none; }
 :host([page]) .win { max-width: 1120px; margin: 0 auto; border-width: 0 1px; }
 
 header { flex: none; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 44px; padding: 6px 8px 6px 12px; border-bottom: 1px solid ${F.border}; }
@@ -112,7 +113,7 @@ header button.x:hover bx-icon { color: inherit; }
 .list:focus { outline: none; }
 .sec { border-bottom: 1px solid ${F.border}; }
 .sh { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: ${F.row}; padding: 2px 4px 2px 12px;
-  background: ${F.panel2}; border-bottom: 1px solid ${F.border}; }
+  background: var(--bx-titlebar, #181921); border-bottom: 1px solid ${F.border}; }
 .sh .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sh .path { ${F.mono} color: ${F.muted}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 .sh .acts { margin-left: auto; display: flex; gap: 2px; flex: none; }
@@ -129,7 +130,7 @@ header button.x:hover bx-icon { color: inherit; }
 .rows { list-style: none; margin: 0; padding: 0 0 4px; }
 .row { display: grid; grid-template-columns: 16px minmax(96px, 1fr) minmax(0, 1fr) 28px 48px 28px; column-gap: 10px; align-items: center;
   box-sizing: border-box; min-height: ${F.row}; padding: 0 4px 0 12px; }
-.row:hover { background: ${F.hover}; }
+.row:hover { background: var(--inbox-hover); }
 .row .open { grid-column: 1 / 6; display: grid; grid-template-columns: subgrid; align-items: center; min-width: 0; min-height: ${F.row};
   color: ${F.muted}; text-decoration: none; cursor: pointer; }
 .row .open:focus-visible { outline-offset: -2px; box-shadow: none; }

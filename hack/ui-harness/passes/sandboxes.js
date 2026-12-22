@@ -291,7 +291,7 @@ async function routedVMHost(browser, check) {
   check(await q.locator('[data-vm-avail="emulated"]').count() === 1, 'emulated VMs are said so');
   check(await q.locator('.sbx-budget[data-over]').count() === 1, 'over the budget (lowered while VMs run) shows');
   const tilesUsed = await q.locator('[data-vm-tiles-used]').textContent().catch(() => '');
-  check(/tile sandboxes\s+1 GiB of 2 GiB, 1 VM\b/.test(tilesUsed.replace(/\s+/g, ' ')), `the tile sandboxes' sub-budget shows (${tilesUsed.replace(/\s+/g, ' ').trim()})`);
+  check(/Tile sandboxes\s+1 GiB of 2 GiB, 1 VM\b/.test(tilesUsed.replace(/\s+/g, ' ')), `the tile sandboxes' sub-budget shows (${tilesUsed.replace(/\s+/g, ' ').trim()})`);
   const view = (await q.locator('[data-vm-policy="view"]').textContent()).replace(/\s+/g, ' ');
   check(/tile sandboxes on \(emulated off\)/.test(view) && /\(tiles 2 GiB\)/.test(view), `the policy line shows the tiles switches and budget (${view.trim()})`);
   check(await q.locator('tr[data-sbx-id="tile-child"][data-depth="1"]').count() === 1, "a tile's own sandbox nests under its parent");

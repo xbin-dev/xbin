@@ -42,7 +42,7 @@ function card(p, it) {
 
 function head(it, p) {
   if (!channelCan(it).manage) return nothing;
-  return html`<label class="chk small"><input type="checkbox" .checked=${it.enabled} @change=${() => toggle(it, p)}> on</label>
+  return html`<label class="chk small"><input type="checkbox" .checked=${it.enabled} @change=${() => toggle(it, p)}> On</label>
     <button class="btn rm btnsm" @click=${() => del(it, p)}>Remove</button>`;
 }
 
@@ -93,7 +93,7 @@ function peopleTpl(it, p) {
         <button class="btn ghost btnsm" title="they speak as themselves until unlinked" @click=${() => peer(it, p, x.peerId, { unlink: true })}>Unlink</button>` : nothing}
       <span style="flex:1"></span>
       ${st.draft.privateLane ? html`<label class="chk small" title="may reach internal systems (the private lane) and /approve tool calls">
-        <input type="checkbox" .checked=${x.trusted} @change=${() => peer(it, p, x.peerId, { trusted: !x.trusted })}> trusted</label>` : nothing}
+        <input type="checkbox" .checked=${x.trusted} @change=${() => peer(it, p, x.peerId, { trusted: !x.trusted })}> Trusted</label>` : nothing}
       <button class="btn ghost btnsm" @click=${() => peer(it, p, x.peerId, { state: x.state === 'blocked' ? 'allowed' : 'blocked' })}>
         ${x.state === 'blocked' ? 'Allow' : 'Block'}</button>
       <button class="btn ghost btnsm" title="they pair again next time" @click=${() => forget(it, p, x.peerId)}>Forget</button></div>`)
@@ -147,18 +147,18 @@ function rulesTpl(it, p, claiming) {
         <input class="mono" .value=${d.allow} @input=${set('allow')} placeholder="C0123, C0456"></div>` : nothing}
     </div>
     <div class="field">
-      <label class="chk small"><input type="checkbox" .checked=${d.requireMention} @change=${set('requireMention')}> in groups, answer only when mentioned</label>
+      <label class="chk small"><input type="checkbox" .checked=${d.requireMention} @change=${set('requireMention')}> In groups, answer only when mentioned</label>
       <label class="chk small"><input type="checkbox" .checked=${d.followThreads} @change=${set('followThreads')}> …and keep following a thread it answered in</label>
       <label class="chk small"><input type="checkbox" .checked=${d.groupThreads === 'parent'}
-        @change=${(e) => { d.groupThreads = e.target.checked ? 'parent' : ''; p.changed(); }}> one conversation per group, not per thread</label>
-      <label class="chk small"><input type="checkbox" .checked=${d.linkedOnly} @change=${set('linkedOnly')}> in groups, only people who linked their xbin account</label>
+        @change=${(e) => { d.groupThreads = e.target.checked ? 'parent' : ''; p.changed(); }}> One conversation per group, not per thread</label>
+      <label class="chk small"><input type="checkbox" .checked=${d.linkedOnly} @change=${set('linkedOnly')}> In groups, only people who linked their xbin account</label>
     </div>
     <div class="field"><label class="chk small"><input type="checkbox" .checked=${d.privateLane} @change=${set('privateLane')}>
-      trusted people and groups may reach internal systems (the private lane)</label>
+      Trusted people and groups may reach internal systems (the private lane)</label>
       <div class="muted small">Otherwise every conversation here runs in the web lane: a reply leaves the workspace, so it never
         holds internal data. Trust people under People.</div>
       ${d.privateLane ? html`<input class="mono" .value=${d.trustedGroups} @input=${set('trustedGroups')} placeholder="trusted group ids">
-        <label class="chk small"><input type="checkbox" .checked=${d.trustLinked} @change=${set('trustLinked')}> people who linked their xbin account count as trusted</label>` : nothing}
+        <label class="chk small"><input type="checkbox" .checked=${d.trustLinked} @change=${set('trustLinked')}> People who linked their xbin account count as trusted</label>` : nothing}
     </div>
     ${classesTpl(d, p)}
     <div class="row2">

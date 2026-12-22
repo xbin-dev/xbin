@@ -39,7 +39,7 @@ export function sidebarTpl(list, ui) {
         : groupRows(list.items).map((g) => html`<div class="grp">${g.label}</div>${rowsTpl(g.rows, ui)}`)}
       ${!list.pinned.length && !list.items.length && !list.loading
         ? html`<div class="empty">${list.archived ? 'nothing archived' : shared ? emptyShared : 'no conversations yet — ask below'}</div>` : nothing}
-      ${list.next ? html`<button class="more btn ghost btnsm" @click=${() => ui.more()}>${list.loading ? 'loading…' : 'more'}</button>` : nothing}`;
+      ${list.next ? html`<button class="more btn ghost btnsm" @click=${() => ui.more()}>${list.loading ? 'Loading…' : 'More'}</button>` : nothing}`;
   return html`${body}${menuTpl(list, ui)}`;
 }
 

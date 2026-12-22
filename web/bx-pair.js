@@ -324,12 +324,12 @@ export class BxPair extends LitElement {
         <label class="addr" for="addr">Address your phone uses</label>
         <div class="row"><input id="addr" data-addr .value=${this._addr} spellcheck="false" autocomplete="off" inputmode="url"
             @change=${(e) => this._setAddr(e.target.value)} @keydown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}>
-          ${this._addr !== c.origin ? html`<button title=${`back to ${c.origin}`} @click=${() => this._setAddr('')}>reset</button>` : nothing}</div>
+          ${this._addr !== c.origin ? html`<button title=${`back to ${c.origin}`} @click=${() => this._setAddr('')}>Reset</button>` : nothing}</div>
         <div class="hint ${this._addrErr ? 'bad' : ''}">${this._addrErr
           || 'Change it when this browser reaches xbin through a tunnel or proxy the phone can\'t use.'}</div>
         <div class="or">No camera? Open this link on the phone:</div>
         <div class="row"><input readonly data-link .value=${this._link} @focus=${(e) => e.target.select()}>
-          <button @click=${() => navigator.clipboard?.writeText(this._link)}>copy</button></div>
+          <button @click=${() => navigator.clipboard?.writeText(this._link)}>Copy</button></div>
       </details>
       ${t && !t.required ? html`<div class="classic"><a href="#" data-classic @click=${(e) => { e.preventDefault();
         this.dispatchEvent(new CustomEvent('bx-pair-classic', { bubbles: true, composed: true })); }}>Older app? Show a classic code</a>
@@ -385,7 +385,7 @@ export class BxPair extends LitElement {
     const w = endWords(this._view, st.reason, st.error);
     return html`<div class="pair end ${w.tone}" data-pair=${this._view}>
       <bx-icon name=${w.tone === 'danger' ? 'error' : 'warning'}></bx-icon>
-      <div><b>${w.title}</b><p>${w.body}</p><button class="primary" data-again @click=${() => this._again()}>make a new code</button></div>
+      <div><b>${w.title}</b><p>${w.body}</p><button class="primary" data-again @click=${() => this._again()}>Make a new code</button></div>
     </div>`;
   }
 

@@ -24,5 +24,5 @@ export function docStepTpl(b, act) {
   const base = String(d.doc).split('/').pop();
   return html`<div class="step render doc" data-k=${b.id}><span class="g">${icon(k.glyph)}</span>
     <button class="lnk steplnk fact" title="show its preview" @click=${() => act.openPreview?.(d.path, d.version, b.run, d.links)}>${k.word} ${d.doc} v${d.docVersion || ''}</button>
-    <button class="lnk steplnk fact" title=${`download ${base}`} @click=${() => act.downloadFile?.(b.run, d.doc)}>download</button></div>`;
+    <button class="lnk steplnk fact" title=${`download ${base}`} @click=${() => act.downloadFile?.(b.run, d.doc)}>Download</button></div>`;
 }

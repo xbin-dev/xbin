@@ -176,7 +176,7 @@ export class BxLimitEdit extends LitElement {
     const room = cap && cap.total ? Math.max(0, (cap.free ?? 0) - (cap.reserve ?? 0) - (cap.promised ?? 0)) : null;
     return html`
       <div class="line">
-        <label class="k" for="v">new ${meta(k).label}</label>
+        <label class="k" for="v">New ${meta(k).label}</label>
         <input id="v" class="v" .value=${this._text} placeholder=${`e.g. ${fmt(k, step(k, l.effective ?? 0, 50))}`}
           aria-describedby="pv" @input=${(e) => { this._text = e.target.value; this._err = ''; this._offerForce = false; }}
           @keydown=${(e) => { if (e.key === 'Enter') this._save(); if (e.key === 'Escape') this._cancel(); }}>
@@ -184,10 +184,10 @@ export class BxLimitEdit extends LitElement {
       </div>
       ${room != null && !meta(k).unit.startsWith('vCPU') ? html`<div class="line meta">room for raises: ${fmt(k, room)} (${fmt(k, cap.free)} free, ${fmt(k, cap.reserve)} kept back${cap.promised ? `, ${fmt(k, cap.promised)} granted to other tiles but unused` : ''})</div>` : nothing}
       ${isVM(k) ? html`<div class="line"><label class="ck"><input type="checkbox" .checked=${this._restart} @change=${(e) => { this._restart = e.target.checked; }}>
-        restart the backend now — it stops first (downtime); otherwise the size applies at its next start</label></div>` : nothing}
+        Restart the backend now — it stops first (downtime); otherwise the size applies at its next start</label></div>` : nothing}
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span>
         ${this._offerForce ? html`<button class="small" title="workspace admins only: set it although it doesn't fit"
-          @click=${() => this._save(true)}>set it anyway</button>` : nothing}</div>` : nothing}
+          @click=${() => this._save(true)}>Set it anyway</button>` : nothing}</div>` : nothing}
       <div class="line">
         <button class="primary" ?disabled=${this._busy || !p?.value} @click=${() => this._save()}>Set</button>
         <button class="quiet" @click=${() => this._cancel()}>Cancel</button>
@@ -351,9 +351,9 @@ export class BxLimits extends LitElement {
       : 'hide this for you, on all your devices — it stays pending, and the approvers still see it';
     return html`<div class="plate" data-limit=${p.key} data-why=${p.why}>
       <div class="ph"><bx-icon name=${p.cap ? 'warning' : 'chart'}></bx-icon>${p.head}<span class="dir">${p.label}</span></div>
-      ${this.tile ? nothing : html`<div class="pr"><span class="k">tile</span><span class="mono">${p.tile}</span></div>`}
+      ${this.tile ? nothing : html`<div class="pr"><span class="k">Tile</span><span class="mono">${p.tile}</span></div>`}
       <div class="pr"><span class="k">${p.cap ? 'hit' : 'asks'}</span><span>${p.what}</span></div>
-      <div class="pr"><span class="k">now</span><span class="bx-facts wrap"><span>${p.current}</span>${l?.usage != null ? html`<span class="meta">uses ${fmt(p.kind, l.usage)}</span>` : nothing}</span></div>
+      <div class="pr"><span class="k">Now</span><span class="bx-facts wrap"><span>${p.current}</span>${l?.usage != null ? html`<span class="meta">uses ${fmt(p.kind, l.usage)}</span>` : nothing}</span></div>
       <div class="pacts">${acts}
         <button class="quiet end" data-dismiss ?disabled=${busy} title=${dismissTitle} @click=${() => this._dismiss(p)}>Dismiss</button></div>
       ${p.cap && p.approvable && l ? whysTpl(choicesOf(p.kind, l), p.kind) : nothing}
@@ -386,9 +386,9 @@ export class BxLimits extends LitElement {
         ${fl.cap ? html`<span class="badge warn">at its limit</span>` : nothing}
         ${l.enforced === false ? html`<span class="badge" title="this host doesn't enforce it (no cgroup delegation, no VM runtime…)">not enforced</span>` : nothing}
         <span class="acts">
-          ${l.canDecide && this._edit !== k ? html`<button class="small" data-edit @click=${() => { this._edit = k; this._revert = null; }}>set…</button>` : nothing}
+          ${l.canDecide && this._edit !== k ? html`<button class="small" data-edit @click=${() => { this._edit = k; this._revert = null; }}>Set…</button>` : nothing}
           ${l.canRevert && (l.set || l.approved) ? html`<button class="small quiet" data-revert ?disabled=${busy}
-            title=${`back to the default (${fmt(k, l.default)})`} @click=${() => { this._revert = k; this._edit = null; }}>revert</button>` : nothing}
+            title=${`back to the default (${fmt(k, l.default)})`} @click=${() => { this._revert = k; this._edit = null; }}>Revert</button>` : nothing}
         </span>
       </div>
       <div class="meta"><span class="bx-facts wrap"><span>default ${fmt(k, l.default)}</span>${l.max ? html`<span>at most ${fmt(k, l.max)}</span>` : nothing}${l.usage != null ? html`<span>uses ${fmt(k, l.usage)}</span>` : nothing}</span></div>
@@ -404,12 +404,12 @@ export class BxLimits extends LitElement {
       ${l.hit ? html`<div class="hit" data-hit>
         <div>at its limit: ${hitText(l.hit, k)}</div>
         ${l.canDecide ? html`${choicesTpl(choicesOf(k, l), k, (c) => this._raise({ tile: this.tile }, k, c, k), { busy })}
-          <button class="quiet small" ?disabled=${busy} title="clear this hit for everyone — it shows again at the next one" @click=${() => this._dismiss(hit)}>dismiss</button>
+          <button class="quiet small" ?disabled=${busy} title="clear this hit for everyone — it shows again at the next one" @click=${() => this._dismiss(hit)}>Dismiss</button>
           ${whysTpl(choicesOf(k, l), k)}` : html`<div class="ask">ask ${askWho(l.approvers)} to raise it</div>`}
       </div>` : nothing}
       ${applies ? html`<div class="meta" data-applies>${applies}
         ${mayRestart ? html`<button class="small" ?disabled=${busy} title="restart the backend now so the size applies — it stops first (downtime)"
-          @click=${() => this._restart(k, l)}>restart now</button>` : nothing}</div>` : nothing}
+          @click=${() => this._restart(k, l)}>Restart now</button>` : nothing}</div>` : nothing}
       ${l.note ? html`<div class="meta note">${l.note}</div>` : nothing}
       ${this._revert === k ? html`<div class="confirm">Back to the default, ${fmt(k, l.default)}?${l.ask ? ' The manifest’s ask is pending again.' : ''}
         <button class="small primary" data-confirm-revert ?disabled=${busy} @click=${() => this._doRevert(k)}>Revert</button>

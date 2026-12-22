@@ -302,6 +302,17 @@ test('middot: a middle dot in UI text, however it is written; a comment passes',
   ]);
 });
 
+test('pane: the workspace\'s own chrome alone draws a pane\'s shade; a tile, a template or the native renderer is a finding', () => {
+  const use = '.x { background: linear-gradient(to bottom, var(--bx-pane-nav, #15161D), var(--bx-pane-nav-to, #1A1B23) var(--bx-pane-run, 240px)); }';
+  assert.deepEqual(run({
+    'web/ok.css': use, 'workspace-template/shell/ok.css': use,
+    'workspace-template/tiles/t/a.css': '.x { background: var(--bx-pane-menu); } /* var(--bx-pane-bar) */',
+    'builtin-tiles/t/a.css': '.x { border-color: var(--bx-pane-edge); }', 'web/xb/a.css': '.x { background: var(--bx-pane-bar); }',
+  }, { checks: ['pane'] }).map((l) => l.replace(/ \(a pane.*$/, '')), [
+    'web/xb/a.css:1: pane: --bx-pane-bar', 'workspace-template/tiles/t/a.css:1: pane: --bx-pane-menu', 'builtin-tiles/t/a.css:1: pane: --bx-pane-edge',
+  ]);
+});
+
 test('theme-ok on the line before excepts the next line only when it is the comment alone', () => {
   assert.deepEqual(run({
     'web/a.js': [
@@ -424,6 +435,11 @@ test('theme-ok on the line or the one before, with a reason; the allowlist by gl
   assert.throws(() => readAllow('web/a.js  colour\n'), /want '<path-glob>  <checks>  <reason>'/);
   assert.throws(() => readAllow('web/a.js  colours  a typo\n'), /unknown check colours/);
   assert.equal(readAllow('web/**/x.js  *  everything\n')[0].checks.size, CHECKS.length);
+});
+
+test('contrast: the panes hold text and muted text at both ends of their gradient', () => {
+  const dim = css.replace(/--bx-pane-side-to: #F4F5F7/g, '--bx-pane-side-to: #7A7D88');
+  assert.match(contrastFindings(dim).map((x) => x.literal).join('\n'), /--bx-muted on --bx-pane-side-to \(Day\) \d\.\d\d < 4\.5/);
 });
 
 test('contrast: the real theme holds; a lowered pair fails, named', () => {

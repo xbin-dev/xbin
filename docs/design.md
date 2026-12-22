@@ -56,7 +56,11 @@ both themes (Settings → Appearance → Theme: Light, then Dark) before you cal
    `error` or `info` glyph from `<bx-icon>`, the word beside it, the glyph
    in `--bx-ok` / `-warn` / `-danger` / `-info`, and that status's `-bg`
    tint behind an alert or a badge. Never a coloured dot alone; a field
-   colour (below) never means a status.
+   colour (below) never means a status. **The warning colour means one
+   thing: this waits for a person**: an approval, a question, a setting
+   that wants a look. What runs is not a warning (it takes the accent, a
+   coding agent's work the live line below), what is idle or ended is a
+   hollow square in `--bx-muted`, and only what went wrong is danger.
 4. **Square corners.** `border-radius: var(--bx-radius)` (2px) or 0. No
    pills, no circles: a status dot is an 8px square, an avatar a square.
 5. **Small, steady type.** `font: var(--bx-font)` for UI text (14.5px on
@@ -91,10 +95,17 @@ both themes (Settings → Appearance → Theme: Light, then Dark) before you cal
    with opacity when the tile is switched off. `<bx-tile-icon>` draws it
    ([frontend-kit.md](/docs/frontend-kit.md#a-tiles-icon)); what goes in
    one and how to draw your own: [tile-icons.md](/docs/tile-icons.md).
-8. **Flat.** Borders separate things; shadows only lift what floats over
-   the page (`--bx-shadow-pop` for menus and popovers). No gradients, glows,
-   blur, glass, illustrations or photographs (the welcome tile's tour is
-   the one exception, below rule 10).
+8. **A tile is flat.** Borders separate things; shadows only lift what
+   floats over the page (`--bx-shadow-pop` for menus and popovers). No
+   gradients, glows, blur, glass, illustrations or photographs (the welcome
+   tile's tour is the one exception, below rule 10). The workspace's own big
+   panes are the exception around your tile, not in it (D400): the top bar,
+   the sidebar, a menu, the settings window's navigation and the tile
+   window's side panel each have a shade of their own with a soft gradient,
+   so that two panes side by side never look like one. Those are the
+   `--bx-pane-*` tokens, for the workspace's chrome alone; a tile, a
+   navigation inside a tile included, uses `--bx-panel`, `--bx-panel-2` and
+   a border.
 9. **No brand fields in a tile.** The four field colours (yellow, green,
    magenta, cobalt) belong to the workspace's own chrome: the part tabs on
    system windows, the yellow banner of an elevated mode, the first-run
@@ -180,8 +191,8 @@ none. `agent` is the one place a tile shows a field colour, and only on
 this line. In a shadow root, include `liveCssText` from
 `/vendor/bx-live.js` ([frontend-kit.md](/docs/frontend-kit.md)).
 
-**Fields** are 28px with the strong edge and the focus ring (`.bx input`,
-`select`, `textarea`); a placeholder is an example, not the label. Put the
+**Fields** are 28px, a select as tall as the input beside it, with the strong
+edge and the focus ring (`.bx input`, `select`, `textarea`); a placeholder is an example, not the label. Put the
 label above the field, and set paths and hostnames in mono.
 
 **Lists and trees**: rows of `var(--bx-row)`; `--bx-hover` under the
@@ -197,8 +208,8 @@ left.
 }
 ```
 
-**Tabs** are words with a 2px accent underline on the active one. No
-pills, no rounded tab tops.
+**Tabs** are words with 12px at each side and a 2px accent underline on the
+active one: below it, never above. No pills, no rounded tab tops.
 
 ```css
 /* button.tab: as specific as the sheet's .bx button, and later, so it wins */
@@ -207,7 +218,8 @@ button.tab { padding: 0 12px; min-height: var(--bx-row); border: 0; border-botto
 button.tab[aria-selected="true"] { color: var(--bx-text); border-bottom-color: var(--bx-accent); }
 ```
 
-**Tables**: a sticky header with a 2px rule in the text colour, hairlines
+**Tables**: rows of `var(--bx-row)` with what they hold on one centre line, a
+sticky header with a 2px rule in the text colour, hairlines
 between rows, tabular figures, mono for times and ids, and row actions as
 quiet buttons.
 
@@ -215,7 +227,7 @@ quiet buttons.
 table { border-collapse: collapse; width: 100%; font: var(--bx-font-ui); letter-spacing: var(--bx-tracking-ui); font-variant-numeric: tabular-nums; }
 th { position: sticky; top: 0; background: var(--bx-panel); text-align: left; font-weight: 600;
   border-bottom: 2px solid var(--bx-text); }
-td { height: var(--bx-row); padding: 0 8px 0 0; border-top: 1px solid var(--bx-border); }
+td { height: var(--bx-row); padding: 0 8px 0 0; vertical-align: middle; border-top: 1px solid var(--bx-border); }
 td.mono { font-family: var(--bx-mono); font-size: var(--bx-mono-size); letter-spacing: var(--bx-tracking-code); }
 ```
 
@@ -343,6 +355,10 @@ and notices the same way.
 - **Agents are software.** They run, build, change and ask for grants:
   "The agent changed 2 files", "Claude Code is waiting for a grant". Never
   a teammate or a colleague; no faces, no "I'm on it!".
+- **Labels start with a capital**: buttons, tabs, headings, field labels and
+  the choices of a menu, in sentence case ("Add member", not "add member" or
+  "Add Member"). What is a name keeps its own spelling: a path, a permission
+  (`term-api`), xbin.
 - **Short declaratives, sentence case, no exclamation marks.** No hype:
   not "seamless", "magic", "instant" or "blazing fast".
 - **Numbers carry units and a space** ("214 ms", "3.2 GB"), measured by
@@ -380,7 +396,7 @@ What keeps a tile right in both:
 /* do: a card is a panel with an edge */
 .card { background: var(--bx-panel); border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: var(--bx-pad); }
 
-/* don't: a literal white, a big radius, a glow, a gradient */
+/* don't: a literal white, a big radius, a glow, a gradient (a workspace pane's --bx-pane-* neither) */
 .card { background: #fff; border-radius: 12px; box-shadow: 0 8px 30px rgba(0, 0, 0, .3);
   background-image: linear-gradient(135deg, #6a5cff, #ff5ca8); }
 ```
@@ -411,6 +427,8 @@ Don't:
 
 - set a colour, a font family or a radius by hand, or tune a style for
   one theme only;
+- use the warning colour for work in progress, or anything that waits for
+  nobody;
 - use yellow, green or magenta as a background, a button or a link, or the
   accent for anything but actions, selection and links;
 - show status by colour alone, or draw a part tab;

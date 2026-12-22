@@ -12,8 +12,7 @@ export const STATES = {
 export function stateTone(state) {
   if (state === 'running') return 'ok';
   if (state === 'error') return 'danger';
-  if (state === 'stopped' || state === 'archived') return 'muted';
-  return 'warn';
+  return 'muted'; // stopped, archived, and what is on its way (creating, starting): work going on is no warning
 }
 
 // stateIcon: the glyph a state's badge draws before its word (D184: status

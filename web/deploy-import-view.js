@@ -37,7 +37,7 @@ export function standingBlock(view, copy) {
     ${view.blocks.map((b) => html`<div>
       <div>${b.text}${b.code ? html` <code>${b.code}</code>${b.after || ''}` : nothing}</div>
       ${b.commands ? html`<div class="cmd"><pre>${b.commands.join('\n')}</pre>
-        <button class="btn" aria-label=${`copy ${b.commands.join(' and ')}`} @click=${() => copy(b.commands.join('\n'))}>copy</button></div>` : nothing}
+        <button class="btn" aria-label=${`copy ${b.commands.join(' and ')}`} @click=${() => copy(b.commands.join('\n'))}>Copy</button></div>` : nothing}
     </div>`)}
   </div>`;
 }

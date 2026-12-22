@@ -217,7 +217,7 @@ async function adminDeleted(browser) {
   await page.reload();
   await waitSel(page, `tr[data-comp="${CONS}"]`, { timeout: 15000 });
   check(await page.locator('[data-comp-off]').count() === 1, 'the count of switched-off tiles, a filter');
-  check(await page.locator(`tr[data-comp="${CONS}"] .acts`).innerText().then((s) => /unhide|enable/.test(s)), 'a hidden tile is findable under "switched off", with its way back');
+  check(await page.locator(`tr[data-comp="${CONS}"] .acts`).innerText().then((s) => /Unhide|Enable/.test(s)), 'a hidden tile is findable under "switched off", with its way back');
   await shot(page, 'admin-components-switched-off', { fullPage: false });
 
   // ---- both themes, a big screen ----

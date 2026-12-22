@@ -30,7 +30,7 @@ export class BxAdminSessions extends WithRouter(LitElement) {
     const perUser = {};
     for (const s of all) perUser[s.user] = (perUser[s.user] || 0) + 1;
     return html`
-      <h4>sessions</h4>
+      <h4>Sessions</h4>
       ${all.length > 1 ? html`<div class="filterbar" style="margin:4px 0 6px">
         <input class="q" type="search" placeholder="filter by user…" .value=${this._sessQ ?? ''} @input=${(e) => { this._sessQ = e.target.value; }}>
         <span class="count-note">${ss.length}/${all.length} session${all.length === 1 ? '' : 's'}</span>
@@ -49,7 +49,7 @@ export class BxAdminSessions extends WithRouter(LitElement) {
           <td class="mono">${s.ip || '—'}</td>
           <td class="mono">${s.lastIP || '—'}</td>
           <td style="text-align:right">${s.current ? html`<span class="pill" title="the session you are signed in with right now">this session</span>`
-            : html`<button class="act quiet rm" title="ends ALL of ${s.user}'s sessions (${perUser[s.user]})" @click=${() => this._signOutUser(s.user)}>sign out</button>`}</td>
+            : html`<button class="act quiet rm" title="ends ALL of ${s.user}'s sessions (${perUser[s.user]})" @click=${() => this._signOutUser(s.user)}>Sign out</button>`}</td>
         </tr>`)}
       </table>
       <p class="muted hint" style="margin-top:8px;max-width:72ch">
@@ -63,7 +63,7 @@ export class BxAdminSessions extends WithRouter(LitElement) {
         (or <span class="mono">XBIN_TRUSTED_PROXIES</span>) or these IPs all show the
         proxy's address and the gate keys on it. Sessions die after 12 h idle
         (30 d absolute); a deleted or disabled user's sessions die immediately.
-        <b>sign out</b> ends every session of that user (they can sign in again);
+        <b>Sign out</b> ends every session of that user (they can sign in again);
         disabling the account (users tab) also blocks future sign-ins.</p>`;
   }
 }

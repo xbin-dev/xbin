@@ -45,7 +45,7 @@ export class BxAdminPermsets extends WithRouter(WithDrafts(LitElement)) {
         approve on their own tiles</b> without asking a workspace admin — "their tiles may use the LLM gateway
         as writer", "may bind a feed interface to our provider". Attach one set to many orgs; edit it once and
         every attached org follows. A set grants nothing by itself: a tile still <i>requests</i>, an org admin
-        <i>approves</i> (the organisations panel). Attached to a <b>user</b> (users tab → personal…) or to the
+        <i>approves</i> (the organisations panel). Attached to a <b>user</b> (users tab → Personal…) or to the
         workspace <b>personal defaults</b>, a set says what that user may approve on the tiles they <b>own</b>, and its
         ceiling rows cap those tiles (D88). What an org's tiles may <i>reach</i> on the network is the
         <a class="link" @click=${() => this._emit('bx-admin-tab', 'netsets')}>network sets</a> tab.</p>
@@ -67,9 +67,9 @@ export class BxAdminPermsets extends WithRouter(WithDrafts(LitElement)) {
             ${ps.termNet ? html`<span class="pill" title="members get internet in terminals on personal/workspace tiles">term-net</span>` : nothing}
             ${(ps.policy ?? []).length ? html`<span class="pill pol" title="ceiling rows (restrictive; edited via the API/bx for now)"><bx-icon name="error"></bx-icon>${ps.policy.length} ceiling row(s)</span>` : nothing}
             <span style="flex:1"></span>
-            <button class="act" ?disabled=${!!d} @click=${() => this._setDraft(key, this._setDraftFrom(name, ps, orgs))}>edit</button>
+            <button class="act" ?disabled=${!!d} @click=${() => this._setDraft(key, this._setDraftFrom(name, ps, orgs))}>Edit</button>
             <button class="act rm" ?disabled=${orgs.length + holders.length > 0} title=${orgs.length + holders.length ? `detach from ${[...orgs, ...holders].join(', ')} first` : 'delete this set'}
-              @click=${() => confirm(`Delete permission set ${name}?`) && this._orgAPI('DELETE', `/permission-sets/${encodeURIComponent(name)}`)}>del</button>
+              @click=${() => confirm(`Delete permission set ${name}?`) && this._orgAPI('DELETE', `/permission-sets/${encodeURIComponent(name)}`)}>Delete</button>
           </div>
           ${(ps.allow ?? []).length ? html`<ul class="allowlist">
             ${ps.allow.map((a) => html`<li><span class="pill mono" title=${a}>${a}</span> <span class="muted">${describeAllow(a)}</span></li>`)}
@@ -102,7 +102,7 @@ export class BxAdminPermsets extends WithRouter(WithDrafts(LitElement)) {
     const orgIds = (this.orgs ?? []).map((o) => o.id);
     return html`<div class="editor seteditor" data-editing=${isNew ? 'new' : name} style="margin-top:8px">
       ${isNew ? html`<div class="orow">
-        <label class="muted">name <input name="setname" size="18" placeholder="infra" .value=${d.name}
+        <label class="muted">Name <input name="setname" size="18" placeholder="infra" .value=${d.name}
           @input=${(e) => set({ name: e.target.value.trim().toLowerCase() })}></label>
         ${d.name && !nameOk ? html`<span class="err-pill">1–32 of a–z 0–9 . _ - starting with a letter or digit</span>` : nothing}
         ${nameTaken ? html`<span class="err-pill">a set with this name already exists</span>` : nothing}
@@ -112,9 +112,9 @@ export class BxAdminPermsets extends WithRouter(WithDrafts(LitElement)) {
       <div class="muted" style="margin:8px 0 2px"><b>Members of attached orgs, in their terminals:</b></div>
       <div class="orow">
         <label class="muted" title="a tile-scoped API token in every terminal (bx works there)"><input type="checkbox" .checked=${d.termApi}
-          @change=${(e) => set({ termApi: e.target.checked })}> may use the tile API</label>
+          @change=${(e) => set({ termApi: e.target.checked })}> May use the tile API</label>
         <label class="muted" title="internet in terminals on personal/workspace tiles — org tiles follow the org's network sets"><input type="checkbox" .checked=${d.termNet}
-          @change=${(e) => set({ termNet: e.target.checked })}> get internet on personal/workspace tiles</label>
+          @change=${(e) => set({ termNet: e.target.checked })}> Get internet on personal/workspace tiles</label>
       </div>
       <div class="muted" style="margin:8px 0 2px"><b>Attached to:</b></div>
       <div class="orow">
@@ -126,8 +126,8 @@ export class BxAdminPermsets extends WithRouter(WithDrafts(LitElement)) {
       <div class="orow" style="margin-top:8px">
         <button class="act go" data-save-set ?disabled=${!ok}
           title=${ok ? (isNew ? 'create the set and attach it' : 'save — every attached org follows at once') : 'fix the highlighted fields first'}
-          @click=${() => this._saveSet(key, d, isNew ? d.name : name)}>${isNew ? 'create set' : 'save'}</button>
-        <button class="act" @click=${() => this._dropDraft(key)}>cancel</button>
+          @click=${() => this._saveSet(key, d, isNew ? d.name : name)}>${isNew ? 'Create set' : 'Save'}</button>
+        <button class="act" @click=${() => this._dropDraft(key)}>Cancel</button>
         ${dup ? html`<span class="err-pill">duplicate entries</span>` : nothing}
       </div>
     </div>`;

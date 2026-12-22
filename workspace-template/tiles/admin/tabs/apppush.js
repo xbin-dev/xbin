@@ -116,16 +116,16 @@ export class BxAdminAppPush extends WithRouter(LitElement) {
     // (an xbind from before the trail, D391, keeps no errors: no list then, rather than "none")
     const st = c.stats ?? {}, errs = Array.isArray(c.errors) ? [...c.errors].sort((a, b) => num(b.at) - num(a.at)) : null;
     return html`<div class="kv" data-push-facts>
-        ${host ? html`<span class="k">relay</span><span class="v facts" data-push-relay><span class="mono">${host}</span>${c.relay ? nothing
+        ${host ? html`<span class="k">Relay</span><span class="v facts" data-push-relay><span class="mono">${host}</span>${c.relay ? nothing
           : html`<span class="muted">the default relay</span>`}</span>` : nothing}
         ${num(c.set) ? html`<span class="k">${c.enabled ? 'turned on' : 'turned off'}</span><span class="v facts" data-push-set>${c.by
           ? html`<span>by <span class="mono">${c.by}</span></span>` : nothing}<span title=${when(c.set)}>${agoCoarse(num(c.set))}</span></span>` : nothing}
-        ${num(c.keyChecked) || c.keyError ? html`<span class="k">relay key</span><span class="v" data-push-key>${c.keyError
+        ${num(c.keyChecked) || c.keyError ? html`<span class="k">Relay key</span><span class="v" data-push-key>${c.keyError
           ? html`<span class="bad" title=${num(c.keyChecked) ? `checked ${when(c.keyChecked)}` : ''}>${c.keyError}</span>`
           : html`<span title=${when(c.keyChecked)}>checked ${agoCoarse(num(c.keyChecked))}</span>`}</span>` : nothing}
-        <span class="k">registrations</span><span class="v facts" data-push-devices><span>${plural(num(c.devices), 'phone')} registered</span>${num(c.staleDevices)
+        <span class="k">Registrations</span><span class="v facts" data-push-devices><span>${plural(num(c.devices), 'phone')} registered</span>${num(c.staleDevices)
           ? html`<span class="warn-ic" title="the relay no longer delivers to their handle: each app makes a new one when it next opens">${num(c.staleDevices)} ${num(c.staleDevices) === 1 ? 'waits' : 'wait'} for a new handle</span>` : nothing}</span>
-        <span class="k">counts</span><span class="v facts" data-push-counts>${counts(st).map((x) => html`<span data-count=${x.key}>${x.text}</span>`)}${num(st.since)
+        <span class="k">Counts</span><span class="v facts" data-push-counts>${counts(st).map((x) => html`<span data-count=${x.key}>${x.text}</span>`)}${num(st.since)
           ? html`<span class="muted" title=${`counted since ${when(st.since)}`}>${since(st.since)}</span>` : nothing}</span>
       </div>
       ${errs ? html`<h5>Last errors</h5>` : nothing}

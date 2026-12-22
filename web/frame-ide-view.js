@@ -665,7 +665,7 @@ export const ideCss = css`
   .tools {
     display: flex; flex-direction: column; gap: 2px; flex: none; box-sizing: border-box; min-width: 56px; padding: 6px 4px;
     min-height: 0; overflow: hidden auto; scrollbar-width: none;
-    background: var(--bx-panel-2, #262730); border-right: 1px solid var(--bx-border, #33353F);
+    background: var(--bx-panel-2, #262730); border-right: 1px solid var(--bx-pane-edge, #41434E);
   }
   .tools .grow { flex: 1; }
   .tool {
@@ -686,16 +686,18 @@ export const ideCss = css`
   .ide.narrow .tool .badge { right: 1px; }
   /* the side panel: a tool's list beside the panes (over them in a narrow window) */
   .side { display: flex; flex-direction: column; flex: none; box-sizing: border-box; width: 248px; min-height: 0;
-    background: var(--bx-panel, #1F2028); border-right: 1px solid var(--bx-border, #33353F); }
+    background: linear-gradient(to bottom, var(--bx-pane-nav, #15161D), var(--bx-pane-nav-to, #1A1B23) var(--bx-pane-run, 240px)); border-right: 1px solid var(--bx-pane-edge, #41434E); }
   .side.over { position: absolute; left: 38px; top: 0; bottom: 0; z-index: 30; box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); }
   .shead, .dhead {
     display: flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box; height: var(--bx-titlebar-h, 28px); padding: 0 0 0 10px;
     border-bottom: 1px solid var(--bx-border, #33353F); color: var(--bx-muted, #A3A6B6);
     font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
   }
+  .dhead { background: var(--bx-titlebar, #181921); }
   .dhead .sub { text-transform: none; letter-spacing: 0; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); }
   .sbody { flex: 1; min-height: 0; overflow: auto; }
-  .sbody > * { display: block; min-height: 100%; }
+  /* a tool's list is drawn on the panel's own shade, not on a surface of its own */
+  .sbody > * { display: block; min-height: 100%; background: transparent; }
   .center { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
   /* the panes: their gaps are the area's colour */
   .panes { position: relative; flex: 1; min-height: 0; background: var(--bx-border, #33353F); }
@@ -712,8 +714,8 @@ export const ideCss = css`
   /* a tab's note ("your agent") stays whole on its line: the label gives way (the tab's tooltip has it) */
   .ptab .note { flex: none; white-space: nowrap; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .ptab:hover { color: var(--bx-text, #E9EAF0); }
-  .ptab.on { color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); box-shadow: inset 0 2px 0 var(--bx-border-strong, #666A7E); }
-  .pane.focus .ptab.on { box-shadow: inset 0 2px 0 var(--bx-accent, #8C9BFF); }
+  .ptab.on { color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028); box-shadow: inset 0 -2px 0 var(--bx-border-strong, #666A7E); }
+  .pane.focus .ptab.on { box-shadow: inset 0 -2px 0 var(--bx-accent, #8C9BFF); }
   .ptab.ended { opacity: 0.6; }
   .ptab.sub { padding-left: 4px; }
   .ptab .sublead { flex: none; margin-right: -2px; color: var(--bx-muted, #A3A6B6); }

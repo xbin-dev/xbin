@@ -142,16 +142,16 @@ export const ComponentsView = (Base) => class extends Base {
       ${this._ctlRow(r)}
       ${r.hiddenN ? html`<label class="muted" style="display:inline-flex;gap:6px;align-items:center;margin:-4px 0 8px">
         <input type="checkbox" .checked=${!!this.showHidden}
-          @change=${(e) => { this._emit('bx-admin-show-hidden', e.target.checked); }}> show hidden (${r.hiddenN})</label>` : nothing}
+          @change=${(e) => { this._emit('bx-admin-show-hidden', e.target.checked); }}> Show hidden (${r.hiddenN})</label>` : nothing}
       <table class="comps" data-comps>
         <tr>${this._compTh('', '')}${this._compTh('name', 'component')}${this._compTh('org', 'owner')}${this._compTh('runtime', 'runtime')}${this._compTh('state', 'state')}<th>sandbox</th>
           <th class="wide-only">exposes</th><th class="wide-only">vault</th>${this._compTh('created', 'created', 'wide-only')}${this._compTh('changed', 'changed', 'mid-only')}<th>lifecycle</th></tr>
         ${shown.map((k) => html`${this._compRow(k, bk[k.path])}${(deps[k.path] ?? []).map((d) => this._depRow(k, d))}`)}
         ${r.live.length === 0 ? html`<tr><td></td><td class="muted" colspan=${COLS - 1}>no matching components</td></tr>` : nothing}
         ${r.live.length > shown.length ? html`<tr class="more-row"><td colspan=${COLS}>
-          <button class="act" data-comp-more @click=${() => { this._compLimit += PAGE; }}>show ${Math.min(PAGE, r.live.length - shown.length)} more of ${r.live.length - shown.length}</button></td></tr>` : nothing}
+          <button class="act" data-comp-more @click=${() => { this._compLimit += PAGE; }}>Show ${Math.min(PAGE, r.live.length - shown.length)} more of ${r.live.length - shown.length}</button></td></tr>` : nothing}
       </table>
-      ${r.off.length ? html`<h4>offloaded <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">— archived, not running</span></h4>
+      ${r.off.length ? html`<h4>Offloaded <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">— archived, not running</span></h4>
         <table>
           <tr><th>component</th><th>state</th><th></th></tr>
           ${r.off.map((k) => html`<tr data-comp=${k.path}>
@@ -184,7 +184,7 @@ export const ComponentsView = (Base) => class extends Base {
     const f = this._cs;
     const sel = (key, all, words = (v) => v) => html`<select data-comp-filter=${key} aria-label=${`filter by ${all}`}
         @change=${(e) => this._compState({ [key]: e.target.value })}>
-      <option value="" ?selected=${!f[key]}>${`every ${all}`}</option>
+      <option value="" ?selected=${!f[key]}>${`Every ${all}`}</option>
       ${(r.fac[key] || []).map(([v, n]) => html`<option value=${v} ?selected=${f[key] === v}>${words(v)} (${n})</option>`)}
       ${f[key] && !(r.fac[key] || []).some(([v]) => v === f[key]) ? html`<option value=${f[key]} selected>${words(f[key])} (0)</option>` : nothing}
     </select>`;
@@ -203,11 +203,11 @@ export const ComponentsView = (Base) => class extends Base {
         ${sorts.flatMap(([k, w]) => (k === 'created' || k === 'changed'
           ? [[`-${k}`, `${w}, newest first`], [k, `${w}, oldest first`]]
           : [[k === 'name' ? '' : k, `by ${w}`], [`-${k}`, `by ${w}, reversed`]]))
-          .map(([v, w]) => html`<option value=${v} ?selected=${(f.sort || '') === v}>${w}</option>`)}
+          .map(([v, w]) => html`<option value=${v} ?selected=${(f.sort || '') === v}>${w[0].toUpperCase() + w.slice(1)}</option>`)}
       </select>
       <span class="count-note" data-comp-count>${r.live.length} of ${r.all.length}</span>
       ${any ? html`<button class="act quiet" data-comp-clear @click=${() => this._compState({ ...COMP_STATE, sort: f.sort })}>
-        <bx-icon name="xmark"></bx-icon> clear filters</button>` : nothing}
+        <bx-icon name="xmark"></bx-icon> Clear filters</button>` : nothing}
     </div>`;
   }
 
@@ -277,14 +277,14 @@ export const ComponentsView = (Base) => class extends Base {
     const none = html`<li class="muted">nothing</li>`;
     return html`<div class="rel">
       <div data-comp-uses>
-        <h5>uses</h5>
+        <h5>Uses</h5>
         <ul>${uses.length ? uses.map((u) => html`<li data-use=${u.target}>
           ${u.comp === u.target ? link(u.target) : u.comp === k.path ? html`<span class="mono">${u.target}</span> <span class="muted">its own</span>`
             : u.comp ? html`<span class="mono">${u.target}</span> <span class="muted">in</span> ${link(u.comp)}` : html`<span class="mono">${u.target}</span>`}
           <span class="role">${u.role}</span></li>`) : none}</ul>
       </div>
       <div data-comp-usedby>
-        <h5>used by</h5>
+        <h5>Used by</h5>
         <ul>${by.length ? by.map((u) => html`<li data-used-by=${u.from}>${link(u.from)} <span class="role">${u.role}</span></li>`) : none}</ul>
       </div>
     </div>`;
@@ -307,7 +307,7 @@ export const ComponentsView = (Base) => class extends Base {
       </div>
       ${this._relLists(k)}
       <div>
-        <h5>access: who can reach this tile</h5>
+        <h5>Access: who can reach this tile</h5>
         ${acc === undefined || acc === null ? html`<span class="muted">loading…</span>`
           : acc.error ? html`<span class="err-pill">${acc.error}</span>`
           : html`
@@ -321,7 +321,7 @@ export const ComponentsView = (Base) => class extends Base {
             </table>`}
             <a class="link" @click=${() => this._emit('bx-admin-tab', 'map')}>full access map →</a>`}
       </div>
-      ${b ? html`<div style="margin-top:8px"><h5>runtime</h5>${this._bkDetail(b)}</div>` : nothing}
+      ${b ? html`<div style="margin-top:8px"><h5>Runtime</h5>${this._bkDetail(b)}</div>` : nothing}
     </div>`;
   }
 

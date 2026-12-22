@@ -119,10 +119,10 @@ export class BxAdminPartitions extends WithRouter(WithFilter(LitElement)) {
         <td class="mono">${o.user}</td><td class="mono" title=${o.partition}>${shortId(o.partition)}</td>
         <td>${orphanWhy(o.reason)}</td>
         <td class="mono">${when(o.since)}</td>
-        <td><button class="act quiet rm" ?disabled=${this._busy} @click=${() => this._askPurge([o])}>purge…</button></td>
+        <td><button class="act quiet rm" ?disabled=${this._busy} @click=${() => this._askPurge([o])}>Purge…</button></td>
       </tr>`)}
     </table>
-    <div class="pt-bar"><button class="act rm" data-pt-purge-all ?disabled=${this._busy} @click=${() => this._askPurge(rows)}>purge all orphans…</button>
+    <div class="pt-bar"><button class="act rm" data-pt-purge-all ?disabled=${this._busy} @click=${() => this._askPurge(rows)}>Purge all orphans…</button>
       <span class="muted hint">An orphan is deleted 30 days after its person's deletion or its tile's removal; purging deletes it now, with its backup keys.</span></div>`;
   }
 
@@ -134,7 +134,7 @@ export class BxAdminPartitions extends WithRouter(WithFilter(LitElement)) {
       registrations and log — and erase their backup keys, so their archives can't be read any more:
       <ul>${p.rows.map((o) => html`<li class="mono"><span class="facts"><span>${o.tile}</span><span>${o.user}</span><span>${shortId(o.partition)}</span></span></li>`)}</ul>
       <div class="row"><button class="act rm" data-pt-purge-go ?disabled=${this._busy} @click=${() => this._doPurge()}>Purge</button>
-        <button class="act" @click=${() => { this._purge = null; }}>cancel</button></div>
+        <button class="act" @click=${() => { this._purge = null; }}>Cancel</button></div>
     </div>`;
   }
 
@@ -186,13 +186,13 @@ export class BxAdminPartitions extends WithRouter(WithFilter(LitElement)) {
           ${rows.map((t) => this._row(t))}
         </table>
         ${admin ? html`<div class="pt-bar"><button class="act" data-pt-untracked=${u ? 'checked' : ''} ?disabled=${this._busy}
-          @click=${() => this._checkUntracked()}>${u ? 'check untracked files again' : 'check untracked files'}</button>
+          @click=${() => this._checkUntracked()}>${u ? 'Check untracked files again' : 'Check untracked files'}</button>
           <span class="muted hint">files a person left in a partitioned tile's shared directory, which its repository
             doesn't track${u ? html` — checked ${when(u.at)}, ${untrackedSummary(u.byTile)}` : ''}</span></div>` : nothing}`
         : html`<p class="muted" data-pt-none>No tile keeps each person's data apart yet. A tile asks for it with
           <span class="mono">"partition": ["user"]</span> in its xbin.json.</p>`}
       ${requestLines(tiles)}
-      ${admin ? html`<h4>orphaned partitions</h4>
+      ${admin ? html`<h4>Orphaned partitions</h4>
         ${this._purgeAsk()}
         ${this._orphans(d.orphans)}` : nothing}
     </div>`;
@@ -211,7 +211,7 @@ function untrackedSummary(byTile) {
 function requestLines(tiles) {
   const open = tiles.filter((t) => t.request && !t.request.declined);
   if (!open.length) return nothing;
-  return html`<h4>waiting for a decision</h4>${open.map((t) => html`<div class="pt-note warn" data-pt-request=${t.tile}>${requestText(t.tile, t)}</div>`)}`;
+  return html`<h4>Waiting for a decision</h4>${open.map((t) => html`<div class="pt-note warn" data-pt-request=${t.tile}>${requestText(t.tile, t)}</div>`)}`;
 }
 
 customElements.define('bx-admin-partitions', BxAdminPartitions);

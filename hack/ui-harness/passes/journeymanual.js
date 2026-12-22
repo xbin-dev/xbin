@@ -95,7 +95,7 @@ async function journeyManual(browser) {
       await J.click(`the ${slot} slot: "pick providers…"`, () => row.locator('bx-multiselect button.control').click());
       await J.click(`the ${slot} slot: tick ${label}`, () => row.locator('bx-multiselect label.opt', { hasText: option }).click());
       await J.key(`the ${slot} slot: Escape (closes the list)`, () => page.keyboard.press('Escape'));
-      await J.click(`the ${slot} slot: "bind"`, () => row.locator('button', { hasText: /^bind$/ }).click());
+      await J.click(`the ${slot} slot: "Bind"`, () => row.locator('button', { hasText: /^Bind$/ }).click());
       await page.waitForFunction(async ([tile, s]) => { const r = await fetch('/api/xbin/bindings'); const b = (await r.json()).bindings || {}; return !!(b[tile] && b[tile][s]); }, [AGENT, slot], { timeout: 20000, polling: 300 });
       await page.waitForFunction(([tile, s]) => { const p = document.querySelector('bx-shell').testApi().query(`.pqpop[data-prompts-for="${tile}"]`); return !p || ![...p.querySelector('bx-bindings').shadowRoot.querySelectorAll('.row .slot')].some((x) => x.textContent.trim() === s); }, [AGENT, slot], { timeout: 20000, polling: 100 });
     };

@@ -164,7 +164,7 @@ export class BxAdminSettings extends WithRouter(LitElement) {
         ${s.key === 'partitionConsent' ? this._edgesPreview() : nothing}
         <div class="row">
           <button class="act go" ?disabled=${this._busy} @click=${() => this._set(s, true)}>Turn on</button>
-          <button class="act" @click=${() => { this._asking = ''; }}>cancel</button>
+          <button class="act" @click=${() => { this._asking = ''; }}>Cancel</button>
         </div>
       </div>` : nothing}
     </div>`;

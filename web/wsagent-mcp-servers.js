@@ -44,6 +44,7 @@ export class BxWsagentMcpServers extends LitElement {
     label.f { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     input[type=text], input[type=url], input[type=password], select, textarea { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; letter-spacing: inherit; min-height: var(--bx-control-h, 28px);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-bg, #0B0C12); color: var(--bx-text, #E9EAF0); padding: 2px 8px; }
+    select { padding-top: 0; padding-bottom: 0; }
     textarea { min-height: 44px; }
     label.chk { display: flex; gap: 8px; align-items: flex-start; }
     label.chk input { margin-top: 3px; }

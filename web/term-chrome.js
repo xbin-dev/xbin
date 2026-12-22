@@ -84,8 +84,8 @@ export const termShadowHTML = () =>
     .gear:hover, .gear.open{color:var(--bx-text, #E9EAF0); background:var(--bx-hover, #2A2B34)}
     .gear svg, .lag svg{display:block; flex:none}
     .tmenu{position:absolute; top:34px; right:12px; z-index:9; min-width:232px; box-sizing:border-box;
-      background:var(--bx-panel, #1F2028); color:var(--bx-text, #E9EAF0);
-      border:1px solid var(--bx-border, #33353F); border-radius:var(--bx-radius, 2px); padding:8px var(--bx-pad, 12px);
+      background:linear-gradient(to bottom, var(--bx-pane-menu, #2B2C35), var(--bx-pane-menu-to, #25262E)); color:var(--bx-text, #E9EAF0);
+      border:1px solid var(--bx-border-strong, #666A7E); border-radius:var(--bx-radius, 2px); padding:8px var(--bx-pad, 12px);
       box-shadow:var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); font:var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing:var(--bx-tracking-ui, 0.04em);}
     .tmenu[hidden]{display:none}
     .tmenu .hd{font:var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif);
@@ -99,7 +99,7 @@ export const termShadowHTML = () =>
     .tmenu .step{width:var(--bx-control-h, 28px); height:var(--bx-control-h, 28px); padding:0;
       display:grid; place-items:center; border:1px solid var(--bx-border-strong, #666A7E);
       border-radius:var(--bx-radius, 2px); background:var(--bx-panel, #1F2028); color:var(--bx-text, #E9EAF0); cursor:pointer;}
-    .tmenu .step:hover{background:var(--bx-hover, #2A2B34);}
+    .tmenu .step:hover{background:var(--bx-pane-menu-hover, #353740);}
     .tmenu .pstat{font:var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing:var(--bx-tracking-meta, 0.03em);
       font-variant-numeric:tabular-nums; color:var(--bx-muted, #A3A6B6); margin:2px 0 0;}
     /* the slow-link chip: predictive echo is drawing what you type */
@@ -131,7 +131,7 @@ export const termShadowHTML = () =>
       `<b class="fsv"></b>` +
       `<button class="step" data-d="1" aria-label="larger" title="larger">${iconSvg('plus')}</button></span></div>` +
     `<div class="row"><span>Predictive echo</span><select class="predict" aria-label="predictive echo">` +
-      `<option value="auto">auto (on when RTT &gt; ${SRTT_SHOW} ms)</option>` +
-      `<option value="on">on</option><option value="off">off</option></select></div>` +
+      `<option value="auto">Auto (on when RTT &gt; ${SRTT_SHOW} ms)</option>` +
+      `<option value="on">On</option><option value="off">Off</option></select></div>` +
     `<div class="pstat"></div>` +
   `</div>`;

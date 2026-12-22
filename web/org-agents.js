@@ -169,32 +169,32 @@ export class BxOrgAgents extends LitElement {
       ${pinText ? html`<div class="pinline" data-pin><bx-icon name="lock"></bx-icon>
         <span>pinned by a workspace admin: <b>${pinText}</b> <span class="hint">— this org’s own rules can narrow these, not loosen them</span></span></div>` : nothing}
       <div class="grid" role="group" aria-label=${what}>
-        <span class="k">workspace agent</span>
+        <span class="k">Workspace agent</span>
         <div>
           <div class="row">
             <select data-rule="workspaceAgent" aria-label="workspace agent" @change=${(e) => this._set({ workspaceAgent: e.target.value })}>
-              <option value="on" ?selected=${now.workspaceAgent === 'on'}>on — people’s workspace agents may work on ${ws ? 'tiles' : 'these tiles'}</option>
-              <option value="off" ?selected=${now.workspaceAgent === 'off'}>off — no workspace agent reaches ${ws ? 'any tile' : 'these tiles'}</option>
+              <option value="on" ?selected=${now.workspaceAgent === 'on'}>On — people’s workspace agents may work on ${ws ? 'tiles' : 'these tiles'}</option>
+              <option value="off" ?selected=${now.workspaceAgent === 'off'}>Off — no workspace agent reaches ${ws ? 'any tile' : 'these tiles'}</option>
             </select>
           </div>
           ${!ws && this._policy?.workspaceAgent === 'off' ? html`<div class="hint">the workspace has it turned off for every tile</div>` : nothing}
         </div>
-        ${this._allow('harnesses', 'coding agents', [['any', 'any harness'], ['list', 'only these…']], (a) => html`
+        ${this._allow('harnesses', 'Coding agents', [['any', 'Any harness'], ['list', 'Only these…']], (a) => html`
           ${harnessIds.map((id) => html`<label><input type="checkbox" data-harness=${id} .checked=${a.ids.includes(id)}
               @change=${(e) => this._set({ harnesses: { kind: 'list', ids: e.target.checked ? [...new Set([...a.ids, id])].sort() : a.ids.filter((x) => x !== id) } })}>${id}</label>`)}
           ${a.ids.length ? nothing : html`<span class="hint">none ticked: no agent session can start</span>`}`)}
-        ${this._allow('models', 'models', [['any', 'any model'], ['private', 'private models only'], ['list', 'only these…']], (a) => html`
+        ${this._allow('models', 'Models', [['any', 'Any model'], ['private', 'Private models only'], ['list', 'Only these…']], (a) => html`
           <input type="text" data-models aria-label="allowed models" placeholder="upstream, upstream/model, …" .value=${a.ids.join(', ')}
             @change=${(e) => this._set({ models: { kind: 'list', ids: splitIds(e.target.value) } })}>
           <span class="hint">LLM connector ids: an upstream for all its models, or upstream/model</span>`)}
-        <span class="k">the web</span>
+        <span class="k">The web</span>
         <div>
           <div class="row">
             <select data-rule="web" aria-label="the web" @change=${(e) => this._set({ web: e.target.value })}>
-              <option value="" ?selected=${!now.web}>no rule — a conversation holding ${ws ? 'tiles’' : 'this org’s'} data asks its person for each page</option>
-              <option value="allow" ?selected=${now.web === 'allow'}>allow — such a conversation reads the web freely</option>
-              <option value="ask" ?selected=${now.web === 'ask'}>ask — its person approves each page</option>
-              <option value="never" ?selected=${now.web === 'never'}>never — its data never goes to the web</option>
+              <option value="" ?selected=${!now.web}>No rule — a conversation holding ${ws ? 'tiles’' : 'this org’s'} data asks its person for each page</option>
+              <option value="allow" ?selected=${now.web === 'allow'}>Allow — such a conversation reads the web freely</option>
+              <option value="ask" ?selected=${now.web === 'ask'}>Ask — its person approves each page</option>
+              <option value="never" ?selected=${now.web === 'never'}>Never — its data never goes to the web</option>
             </select>
           </div>
           <div class="hint">for a workspace agent’s conversation that has read ${ws ? 'a tile' : 'this org’s tiles'}: an address can carry their data out</div>
@@ -202,29 +202,29 @@ export class BxOrgAgents extends LitElement {
         <span class="k">MCP servers</span>
         <div class="row">
           <select data-rule="mcp" aria-label="MCP servers" @change=${(e) => this._set({ mcp: e.target.value })}>
-            <option value="" ?selected=${!now.mcp}>no rule (any; an outside server asks each call — none while the web is never)</option>
-            <option value="any" ?selected=${now.mcp === 'any'}>any MCP tile; an outside server asks each call</option>
-            <option value="listed" ?selected=${now.mcp === 'listed'}>also the outside servers an admin listed, as approved</option>
-            <option value="org" ?selected=${now.mcp === 'org'}>only ${ws ? 'the MCP tiles in no org' : 'this org’s own MCP tiles and the servers listed for it'}</option>
-            <option value="never" ?selected=${now.mcp === 'never'}>none — no MCP server</option>
+            <option value="" ?selected=${!now.mcp}>No rule (any; an outside server asks each call — none while the web is never)</option>
+            <option value="any" ?selected=${now.mcp === 'any'}>Any MCP tile; an outside server asks each call</option>
+            <option value="listed" ?selected=${now.mcp === 'listed'}>Also the outside servers an admin listed, as approved</option>
+            <option value="org" ?selected=${now.mcp === 'org'}>Only ${ws ? 'the MCP tiles in no org' : 'this org’s own MCP tiles and the servers listed for it'}</option>
+            <option value="never" ?selected=${now.mcp === 'never'}>None — no MCP server</option>
           </select>
         </div>
         <div class="hint">what a call sends an outside server leaves the workspace</div>
         ${ws ? html`
-          <span class="k">credentials</span>
+          <span class="k">Credentials</span>
           <div class="row">
             <select data-rule="credentials" aria-label="credentials" @change=${(e) => this._set({ credentials: e.target.value })}>
-              <option value="own-first" ?selected=${now.credentials === 'own-first'}>a person’s own sign-in first, else the LLM connector</option>
-              <option value="connector-first" ?selected=${now.credentials === 'connector-first'}>the LLM connector, unless a person chose their own sign-in</option>
-              <option value="connector-only" ?selected=${now.credentials === 'connector-only'}>the LLM connector only — own sign-ins are not used</option>
+              <option value="own-first" ?selected=${now.credentials === 'own-first'}>A person’s own sign-in first, else the LLM connector</option>
+              <option value="connector-first" ?selected=${now.credentials === 'connector-first'}>The LLM connector, unless a person chose their own sign-in</option>
+              <option value="connector-only" ?selected=${now.credentials === 'connector-only'}>The LLM connector only — own sign-ins are not used</option>
             </select>
           </div>
-          <span class="k">sub-agents</span>
+          <span class="k">Sub-agents</span>
           <div>
             <div class="row">
               <select data-rule="subagents" aria-label="sub-agents" @change=${(e) => this._set({ subagents: e.target.value })}>
-                <option value="on" ?selected=${now.subagents === 'on'}>allowed — xbin Agent may start other coding agents as sub-agents, for a person who switches it on</option>
-                <option value="off" ?selected=${now.subagents === 'off'}>off — no coding agent starts sub-agents</option>
+                <option value="on" ?selected=${now.subagents === 'on'}>Allowed — xbin Agent may start other coding agents as sub-agents, for a person who switches it on</option>
+                <option value="off" ?selected=${now.subagents === 'off'}>Off — no coding agent starts sub-agents</option>
               </select>
             </div>
             <div class="hint">a sub-agent is a session of its own on the same tile, for the same person; it carries their sign-in only where they chose it and opened xbin Agent themselves</div>

@@ -61,7 +61,7 @@
     details.toolcall { align-self: flex-start; max-width: 92%; border: 1px solid var(--bx-border);
                        border-left: 2px solid var(--bx-border-strong); border-radius: var(--bx-radius);
                        background: var(--bx-code-bg); font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
-    details.toolcall.running { border-left-color: var(--bx-warn); }
+    details.toolcall.running { border-left-color: var(--bx-accent); }
     details.toolcall.ok { border-left-color: var(--bx-ok); }
     details.toolcall.error { border-left-color: var(--bx-danger); }
     details.toolcall summary { cursor: pointer; padding: 4px 8px; user-select: none;
@@ -87,7 +87,7 @@
 <body class="bx">
   <div class="top">
     <h3>Chat</h3>
-    <select id="model" title="Model"><option>loading models…</option></select>
+    <select id="model" title="Model"><option>Loading models…</option></select>
     <span class="sp"></span>
     <span class="tools-chip" id="tools" hidden></span>
     <button id="clear" title="Discard this chat">New chat</button>
@@ -161,8 +161,8 @@
       const el = document.createElement('details');
       el.className = 'toolcall running';
       el.innerHTML = `<summary><span class="tn"></span><span class="tv"></span><span class="ts"><bx-icon name="wait"></bx-icon>running…</span></summary>
-        <div class="lbl">arguments</div><pre class="args"></pre>
-        <div class="lbl">result</div><pre class="res"></pre>`;
+        <div class="lbl">Arguments</div><pre class="args"></pre>
+        <div class="lbl">Result</div><pre class="res"></pre>`;
       el.querySelector('.tn').textContent = label;
       if (via) el.querySelector('.tv').textContent = via; else el.querySelector('.tv').remove();
       el.querySelector('.args').textContent = argsText || '{}';
