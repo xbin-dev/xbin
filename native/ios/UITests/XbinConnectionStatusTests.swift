@@ -391,11 +391,14 @@ final class XbinConnectionStatusTests: XCTestCase {
         // failed: the glyph, the title gives up at most its room
         relaunch(e, ["-XbinFailStep", "whoami"], appearance: "light")
         e.goHome()
-        expectMarkBeside(e, header, at0: home0, lead: 7, slack: 10, "Home with a long title")
+        let homeMark = expectMarkBeside(e, header, at0: home0, lead: 7, slack: 10, "Home with a long title")
+        // a phone's bar: only the glyph is left beside the long title (an iPad's has room for the word)
+        if !e.isPad { XCTAssertNotNil(homeMark?.parts["mark-least"], "Home with a long title, failed: the glyph") }
         shot(e, "status-light-17-long-title-failed") { self.element(e, "failed-mark").exists }
         e.openScreen()
         XCTAssertTrue(title.waitForExistence(timeout: 20), "the long screen name in its bar")
-        expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 10, "a screen with a long name")
+        let screenMark = expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 10, "a screen with a long name")
+        if !e.isPad { XCTAssertNotNil(screenMark?.parts["mark-least"], "a screen with a long name, failed: the glyph") }
         shot(e, "status-light-18-long-screen-failed") { self.element(e, "failed-mark").exists }
         e.goHome() // the next class starts where a person would, not on this screen (it restores the panel)
         e.app.terminate()
@@ -409,8 +412,9 @@ final class XbinConnectionStatusTests: XCTestCase {
     /// may be up to a glyph narrower than the width it was offered (seen: a
     /// screen name given 20 pt less drawn 27 pt narrower, scaled to 0.8 and
     /// cut, in a bar the workspace agent's button makes crowded).
-    @MainActor private func expectMarkBeside(_ e: E2E, _ name: XCUIElement, at0: CGRect, lead: CGFloat, slack: CGFloat = 0.5,
-                                             _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+    @MainActor @discardableResult
+    private func expectMarkBeside(_ e: E2E, _ name: XCUIElement, at0: CGRect, lead: CGFloat, slack: CGFloat = 0.5,
+                                  _ what: String, file: StaticString = #filePath, line: UInt = #line) -> Mark? {
         let failed = mark(e, "failed-mark")
         XCTAssertNotNil(failed, "\(what): the failed mark, never gone", file: file, line: line)
         XCTAssertTrue(e.until(10) { e.hittableInWindow(self.anyMark(e)) }, "\(what): the mark is hittable", file: file, line: line)
@@ -422,6 +426,7 @@ final class XbinConnectionStatusTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(f.minX, name.frame.maxX - 0.5, "\(what): the mark after the name: \(f) \(name.frame)",
                                         file: file, line: line)
         }
+        return failed
     }
 
     /// A screen name about as long as a phone's bar holds beside its buttons.
