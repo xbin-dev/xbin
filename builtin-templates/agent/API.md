@@ -882,10 +882,10 @@ background tab doesn't keep a partition running.
 | `PUT /runs/{id}/file` | `{path, content, version?}` | write a file; a non-zero `version` that no longer matches answers **409** |
 | `DELETE /runs/{id}/file?path=` | — | delete a file (and its blob, for an attachment) |
 | `PUT /runs/{id}/upload?name=` | raw bytes, the file's own `Content-Type` | attach a file: `{path, mime, bytes, binary}`. Never overwrites — a taken name gets `-2`, `-3`…. **413** over 128 MiB, **502** when the blob store fails |
-| `GET /runs/{id}/raw?path=&v=` | — | a file's bytes with its type and `nosniff` (the tile's preview and download). `v`: that version of it (D398) — the current one or an earlier one still kept; **410** when it is not kept any more, never another in its place; **400** not a number ≥ 1 |
+| `GET /runs/{id}/raw?path=&v=&sha=` | — | a file's bytes with its type and `nosniff` (the tile's preview and download). `v`: that version of it (D398) — the current one or an earlier one still kept; **410** when it is not kept any more, never another in its place, nor one whose content does not start with `sha`; **400** not a number ≥ 1 |
 | `GET /runs/{id}/dl/<path…>` | — | a file as a download (D207): its bytes and type with `Content-Disposition: attachment; filename=<its base name>`, `nosniff`, `Cache-Control: no-store`. Path-shaped, so an xbind path ticket for `runs/{id}/dl` covers every file of the run — the preview's file links (**Session files + render**). **400** a bad key, **404** no such file |
 | `GET /runs/{id}/zip?path=…&path=…&name=` | — | several files as one zip (D207), each under its key, streamed — one file in memory at a time. No `path`: every file of the run. `name` names the archive (`.zip` added; default `run-<id>-files.zip`). Every path is checked before the first byte: **400** a bad one or more than 64, **404** a missing one (or a run with no files); a file that fails to read later aborts the response, never a short archive that looks whole |
-| `GET /runs/{id}/thumb?path=&v=&w=&h=&fmt=` | — | a sized copy of an image file (PNG, JPEG, GIF's first frame) — see **Thumbnails** |
+| `GET /runs/{id}/thumb?path=&v=&sha=&w=&h=&fmt=` | — | a sized copy of an image file (PNG, JPEG, GIF's first frame) — see **Thumbnails** |
 
 Content and metadata are separate routes on purpose: a run's detail and view
 must never carry file bodies.
@@ -1063,32 +1063,45 @@ fall back to `/raw` or a file chip), **422** for an image too large to decode
 here (over 50 megapixels or ~100 MiB decoded) or a broken one. Access is
 `/raw`'s: a viewer of the run.
 
-`v=` names a version, as on `/raw`.
+`v=` and `sha=` name a version, as on `/raw`.
 
 ### The images a call showed the model (D398)
 
-A tool row whose call showed the model pictures — `file_view`, `doc_view`,
+A tool row whose call named pictures — `file_view`, `doc_view`,
 `browser_check`, an MCP tool's saved images — carries **`images`** in
 `GET /runs/{id}/view` and the `message` event: `[{path, version, mime, bytes,
-w?, h?}]`, in order: the session file, the **version it was at when the call
-answered**, its type and size, its width and height as it is shown (absent
-when not known: WebP). Only what was sent: none with the `vision` feature
-off or over the 3 MB an image may be, and of one answer the last 4.
-`GET /runs/{id}/raw?path=&v=` and `/thumb?…&v=` serve that version, so a
-page shows what the agent saw after the file was written over; past the
-versions kept (the last 10 of a file, the run's budget) they answer 410 and
-the page says so. The file belongs to the row's own run (`runId`): a
+w?, h?, sha?, unseen?}]`, in order: the session file, the **version the
+model's request carried**, its type and size, its width and height as it is
+shown (absent when not known: WebP), the start of its content's sha256. It is
+written when the request after the call is put together, from what that
+request holds: a request carries the newest 4 pictures of a conversation,
+none with the `vision` feature off, none over 3 MB. A picture a call named
+and that request left out is there with **`unseen: true`** — the page says
+"Not shown to the agent", and Recent media leaves it out; looked at again and
+carried, it is `unseen` no more.
+`GET /runs/{id}/raw?path=&v=&sha=` and `/thumb?…&v=&sha=` serve that version,
+so a page shows what the agent saw after the file was written over; past the
+versions kept (the last 10 of a file, the run's budget), or when the file was
+deleted and written again (its versions start over: `sha` tells), they answer
+410 and the page says so. The file belongs to the row's own run (`runId`): a
 subagent's, to the subagent's.
+
+**A coding agent's pictures** (claude's and opencode's reads of an image) are
+kept the same way: session files of its run under `seen/<the file's name>`,
+the type by its bytes (PNG, JPEG, GIF, WebP; never SVG), with an MCP result's
+caps (16 MiB and 16 files an answer), the newest 32 of a run; its row
+(`acp:read`) has `images` beside `acp`, never the base64. One that reports a
+path alone (codex), or whose picture could not be kept, has none.
 
 A row from before has no `images`: its text names the file (`Showing <path>
 (…`, browser_check's `screenshots (…): …` line), and the page shows the file
-**as it is now**, under those words (`model/shown.js`). A coding agent's
-image read (`acp:read`) keeps the path alone.
+**as it is now**, under those words (`model/shown.js`).
 
 The page draws them with the chat kit's revision 12 (a thumbnail on the
 call's line, the picture in its card, one large) and has **Recent media**
 in the top bar beside Diagnose (`page-media.js`): this conversation's
-and its subagents', newest first, Load older included. On an older xbind
+and its subagents', newest first, Load older included — without a number
+while only a subagent whose steps are not read yet may have some. On an older xbind
 there is no button and the cards are as they were. A workspace agent has no
 vision and no such button.
 

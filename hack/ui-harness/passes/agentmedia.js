@@ -344,7 +344,10 @@ async function big(browser, check, dir) {
     log(`agent-media big: ${N} reads of 2 MB in ${Date.now() - t0} ms`);
     const stats = () => page.evaluate(async () => { const { mediaStats } = await import('/vendor/chat/media.js'); return { decodes: mediaStats.decodes, drawn: [...mediaStats.drawn].reduce((s, e) => s + e.canvas.width * e.canvas.height * 4, 0), pics: mediaStats.drawn.size }; });
     const live = { n: Number(await h.row.locator('.n').innerText()), ...(await stats()), long: await page.evaluate(() => window.__long.splice(0)), heap: await page.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 1e6)) };
-    check(live.n === N, `the page that watched it live has all ${N} (${live.n})`);
+    // (a page too slow for the burst misses events the ring has dropped by the time it asks: its transcript has a gap
+    // there, and Load older reads them from the kept log — below)
+    const gap = await h.ag((g) => g.blocks.some((b) => b.kind === 'gap'));
+    check(gap ? live.n < N : live.n === N, `the page that watched it live has all ${N}, but for what a gap in its transcript says it missed (${live.n}${gap ? ', a gap' : ''})`);
     check(live.drawn < 4e6, `the transcript's thumbnails hold ${Math.round(live.drawn / 1024)} KB of pixels (${live.pics} drawn, ${live.decodes} decodes)`);
     // what the ring and the kept log still hold
     const tail = await (await ctx.request.get(`${API}/term/sessions/${enc(sid)}/events?limit=200`)).body();
@@ -364,14 +367,32 @@ async function big(browser, check, dir) {
     const g1 = await stats();
     check(g1.drawn < 25e6, `scrolled to the end, the ones far above are let go (${(g1.drawn / 1e6).toFixed(1)} MB drawn)`);
     const long = await page.evaluate(() => window.__long.splice(0));
+    // what the kept log holds of them, read as a client pages it: with Load older, the gallery has every one
+    const press = () => h.gal.evaluate((d) => { const b = d.querySelector('[data-older]:not([disabled])'); b?.click(); return !!b; });
+    const readAll = async () => { let k = 0; while (k < 40 && await press()) { k++; await until(async () => !(await h.gal.locator('[data-older][disabled]').count()), 'older read', 30000); } return k; };
+    const kept = new Set();
+    for (let before = 0, k = 0; k < 40; k++) {
+      const q = JSON.parse(await (await ctx.request.get(`${API}/term/sessions/${enc(sid)}/events?limit=200${before ? `&before=${before}` : ''}`)).body());
+      for (const e of q.events) if (pics(e)) kept.add(`shots/${e.data.id}.png`);
+      if (!q.hasOlder) break;
+      before = q.nextBefore;
+    }
+    await readAll();
+    const has = new Set(await h.gal.locator('.it .nm').allInnerTexts());
+    check(kept.size >= 20 && [...kept].every((x) => has.has(x)) && (gap || has.size === N), `every picture the kept log holds is in the gallery, a gap's too (${kept.size} kept, ${has.size} shown)`);
+    await h.gal.locator('.it').last().scrollIntoViewIfNeeded();
     // an image whose event the ring dropped is still the page's: the oldest, large
     await h.gal.locator('.it .pic').last().click();
     await h.big.waitFor();
     await until(() => painted(h.big.locator('.stage img')), 'the oldest, large', 20000);
-    check(/shots\/big-1\.png/.test(await h.big.locator('.ti').innerText()), 'the oldest opens large though the ring let it go');
+    const oldest = (await h.gal.locator('.it .nm').allInnerTexts()).at(-1);
+    check((await h.big.locator('.ti').innerText()) === oldest, `the oldest (${oldest}) opens large though the ring let it go`);
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 
-    // a page opened later: the tail, then Load older
+    // a page opened later: the tail, then Load older (its live events can be held back: the burst below)
+    let away = false;
+    await page.routeWebSocket(/\/ws\/events/, (ws) => { const s = ws.connectToServer(); s.onMessage((m) => { if (!away) ws.send(m); }); });
+    await page.route(/\/events\?since=/, (r) => (away ? r.abort() : r.continue()));
     await page.reload();
     await h.open({ x: 420, y: 40, w: 1000, h: 1000 });
     await fr(page, TILE, (f, t, id) => f.open({ session: id }), sid);
@@ -379,16 +400,28 @@ async function big(browser, check, dir) {
     const tailN = Number(await h.row.locator('.n').innerText());
     await h.row.click();
     await h.gal.waitFor();
-    let loads = 0;
-    // (the button goes by itself when the transcript behind it read the oldest page: found and pressed in one step)
-    const older = () => h.gal.evaluate((d) => { const b = d.querySelector('[data-older]:not([disabled])'); b?.click(); return !!b; });
-    for (let was = await h.gal.locator('.it').count(); loads < 40 && await older(); was = await h.gal.locator('.it').count()) {
-      await until(async () => !(await h.gal.locator('[data-older][disabled]').count()), 'older read', 30000);
-      loads++;
-      if (await h.gal.locator('.it').count() < was) check(false, 'an item went when older ones came');
-    }
+    const loads = await readAll();
     const all = await h.gal.locator('.it').count();
     check(all >= 20 && all <= N, `reopened: ${tailN} in the tail, ${all} of ${N} after ${loads} × Load older (the kept log holds 64 MiB)`);
+    await page.keyboard.press('Escape');
+
+    // a page that was away for a burst: its transcript has a gap where the ring had moved on; Load older fills it
+    await h.end();
+    const s2 = await h.start();
+    await h.say('media');
+    away = true;
+    await ctx.request.post(`${API}/term/sessions/${enc(s2)}/prompt`, { data: { text: 'media big 8 2048' } });
+    await until(async () => (await (await ctx.request.get(`${API}/term/sessions/${enc(s2)}/events?limit=5`)).json()).events.some((e) => e.type === 'turn.end' && e.data.turn === 2), 'the burst it did not see', 60000);
+    away = false;
+    await h.say('hello'); // (the next event it hears of says it missed some)
+    await until(() => h.ag((g) => g.blocks.some((b) => b.kind === 'gap')), 'back, with a gap', 60000);
+    const missed = Number(await h.row.locator('.n').innerText());
+    await h.row.click();
+    await h.gal.waitFor();
+    await readAll();
+    const filled = await h.gal.locator('.it').count();
+    check(missed < 14 && filled === 14, `a gap's pictures come with Load older (${missed} of 14, then ${filled})`);
+    await page.keyboard.press('Escape');
     const out = { live, tailPage: { bytes: tail.length, events: p.events.length, pictures: p.events.filter(pics).length, hasOlder: p.hasOlder }, ring: { events: ring.events.length, pictures: ring.events.filter(pics).length, truncated: ring.truncated },
       gallery: g0, scrolled: g1, longTasks: long, reopened: { tail: tailN, all, loads } };
     fs.writeFileSync(path.join(dir, 'big.json'), JSON.stringify(out, null, 1));

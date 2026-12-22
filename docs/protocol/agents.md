@@ -1276,9 +1276,9 @@ order with the other items. Which calls have one is the adapter's:
 
 | agent | an image read's `tool.update` |
 |---|---|
-| Claude Code | `content`: the image item. Its tool's own answer, `rawOutput`, held the same base64 again: xbind (`sdk/acp`) logs it with that string replaced by `(the bytes in content)`, everything else of `rawOutput` as sent. A picture that is only in `rawOutput` stays there |
-| OpenCode | `content`: a text item ("Image read successfully") and the image item |
-| Codex | kind `read`, `content`: a `resource_link` to the file; `locations` and `rawInput.path` name it. **No picture** |
+| Claude Code | `content`: the image item. Its tool's own answer, `rawOutput`, held the same base64 again: xbind (`sdk/acp`) logs it with that string replaced by `(the bytes in content)`, everything else of `rawOutput` as sent (here and for OpenCode). A picture that is only in `rawOutput` stays there |
+| OpenCode | `content`: a text item ("Image read successfully") and the image item; `rawOutput.attachments[].url`, a `data:` URL of it, logged as `data:image/png;base64,(the bytes in content)` |
+| Codex | one `tool.call`, already completed (`name: "view_image"`): kind `read`, `content`: a `resource_link` to the file; `locations` and `rawInput.path` name it. **No picture** |
 | xbin Agent | `content`: a text item (`Showing <file> (…) — …; the image follows.`), `rawInput.path`. **No picture** |
 
 A call of a Claude sub-agent's carries `parent` as any other; a sub-agent

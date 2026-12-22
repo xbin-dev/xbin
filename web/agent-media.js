@@ -44,6 +44,8 @@ export class AgentMedia {
     this.seen = -1; // the transcript's version last read
     this.back = 0; // the oldest seq "Load older" read back to
     this.more = false; // …whether there is more before it
+    this.filled = new WeakSet(); // gaps read back from the kept log
+    this.holeAt = new WeakMap(); // …and how far back a gap was read
     this.busy = false;
     this.kids = new Map(); // a sub-agent's session → 'read' | 'loading' | 'failed'
   }
@@ -100,7 +102,19 @@ export class AgentMedia {
   // (the transcript reads older pages too as its reader nears the top: whichever went further back knows)
   canOlder() {
     const tx = this.a._tx;
-    return this.back && tx.segs.length && this.back < tx.segs[0].first ? this.more : tx.hasOlder;
+    return !!this._hole() || (this.back && tx.segs.length && this.back < tx.segs[0].first ? this.more : tx.hasOlder);
+  }
+
+  // events the page missed in its middle: the ring moved past what a slow page had read (a burst of big pictures does
+  // that), and the transcript says so with a gap. The session's kept log may have them: → {from, before}, seqs to read
+  _hole() {
+    const blocks = this.a._blocks();
+    for (let i = blocks.length - 1; i > 0; i--) {
+      if (blocks[i].kind !== 'gap' || this.filled.has(blocks[i])) continue;
+      const next = blocks.slice(i + 1).find((b) => b.key > 0), prev = blocks.slice(0, i).findLast((b) => b.key > 0);
+      if (next && prev) return { gap: blocks[i], from: prev.key, before: Math.min(next.key, this.holeAt.get(blocks[i]) || Infinity) };
+    }
+    return null;
   }
 
   async older() {
@@ -109,14 +123,17 @@ export class AgentMedia {
     this.busy = true;
     this.view?.update();
     try {
-      const first = tx.segs[0].first, before = this.back ? Math.min(this.back, first) : first;
+      const hole = this._hole(), first = tx.segs[0].first, before = hole ? hole.before : this.back ? Math.min(this.back, first) : first;
       const r = await this.a._get(`before=${before}&limit=${PAGE_LIMIT}`);
       const evs = r.events || [];
-      if (evs.length) {
-        this.back = evs[0].seq;
-        this.shelf.put(this._of(new Fold(evs).blocks, { who: this.a._provName() }));
+      if (evs.length) this.shelf.put(this._of(new Fold(evs).blocks, { who: this.a._provName() }));
+      const more = !!r.hasOlder && evs.length > 0;
+      if (hole) {
+        if (more && evs[0].seq > hole.from) this.holeAt.set(hole.gap, evs[0].seq); else this.filled.add(hole.gap);
+      } else {
+        if (evs.length) this.back = evs[0].seq;
+        this.more = more;
       }
-      this.more = !!r.hasOlder && evs.length > 0;
     } catch { /* the button stays: asked again */ }
     this.busy = false;
     this.view?.update();

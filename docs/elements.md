@@ -832,7 +832,7 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   go to the call). An agent that reports a file's path and no picture (Codex,
   xbin Agent) gets those words instead, and "Open the file as it is now" when
   the file lies in the tile. **Recent media**, beside Diagnose once there is
-  one, is the gallery of them, newest first, with its sub-agents' (All, This
+  one (without a number while only a sub-agent's own session may have some), is the gallery of them, newest first, with its sub-agents' (All, This
   agent, Sub-agents) and Load older for events the page has not read. A long transcript
   shows its recent part; scrolling up loads earlier entries in place (D124).
   **Slash commands** (D316): typing `/` lists xbin's own commands beside

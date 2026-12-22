@@ -184,6 +184,17 @@ async function transcript(a, check, box) {
   await a.click('.planpin .tasktoggle');
   // no "steered" note for messages sent while no turn ran
   check(!(await a.$('#hsteer .hsn')), 'messages sent between turns are not said to be steered');
+
+  // the pictures it looks at (D398): kept as its run's files, drawn from them, in each adapter's shape
+  await say(a, 'media');
+  await answered(a, 'media: looked at them');
+  await resting(a);
+  await until(a, () => [...document.querySelectorAll('#timeline .tcard[data-tool="acp:read"] summary bx-chat-image')].filter((e) => e.dataset.state === 'ok').length >= 2, null, 20000);
+  const sizes = await text(a, '#timeline .tcard[data-tool="acp:read"] summary .bxc-imsize');
+  check(sizes.includes('1600 × 900') && sizes.includes('1280 × 800'), `"media": the line of a read that came with its picture ends with it (${sizes.join(', ')})`);
+  const kept = await a.evaluate(async (r) => { const v = await (await xbin.fetch(`/api/${xbin.self}/runs/${r}/view`)).json(); return { raw: JSON.stringify(v).includes('iVBOR'), images: v.messages.flatMap((m) => (m.images || []).map((x) => `${x.path} v${x.version}`)) }; }, id);
+  check(!kept.raw && kept.images.join(' ') === 'seen/board-before.png v1 seen/board-after.jpg v1 seen/float.png v1 seen/minimized.png v1', `…its rows name files, no base64 (${kept.images.join(', ')})`);
+  check(/^Recent media \(7\)$/.test((await a.textContent('#top [data-media]')).trim()), `Recent media has them, its sub-agent's, and the three reads that left a path alone (two reported no more; an SVG is not kept) (${await a.textContent('#top [data-media]')})`);
   return id;
 }
 

@@ -168,6 +168,7 @@ const PASSES = {
   wsScreens: { on: ['iso', 'isodump'], parts: { iso: ['made', 'org', 'old', 'stale', 'files'], isodump: ['agent'] } }, // D362, D363: screens a workspace agent's plan makes (the real holder: sandboxes); D379: a plan proposed from its session file
   journeyManual: { on: ['own'] },
   journeyAgent: { on: ['own'] },
+  mediaReal: { all: false, why: 'real coding agents on a real model that takes images (MEDIA_REAL_*): never scripted' },
   journeyReal: { all: false, why: 'a real model and a real coding agent (JOURNEY_REAL_*; hack/wsagent-real-run.sh): never scripted' },
   ctxReal: { all: false, on: ['iso'], needs: ['sealed'], why: 'D332 against a real model (CTX_REAL_*; one session of twelve messages): never scripted' },
   journeyRealMore: { all: false, why: 'attaches to a journey against a real model that journeyReal holds up (JOURNEY_REAL_HOLD; hack/wsagent-real-run.sh --hold): never scripted' },

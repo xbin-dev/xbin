@@ -290,8 +290,10 @@ What the agent was shown is on a call's record, `rec.images` — a list of
 `ToolImage` (`blocks.js`): `{mime, bytes, w, h}` and either `data` (base64:
 an agent's event carried the picture — [protocol/agents.md](/docs/protocol/agents.md)
 §Images a call answered with) or `path` and `version` (a file the host
-keeps). `standing` is `'seen'` unless the host says `'now'`: the file as it
-is now, which the views say beside it. `toolView` then ends the call's line
+keeps). `standing` is `'seen'` unless the host says `'now'` — the file as it
+is now — or `'unseen'` — the call named it and the model's request did not
+carry it —, which the views say beside it (`mediaOf` leaves an unseen one
+out). `toolView` then ends the call's line
 with the picture and its size, and a `read`'s opened card is the picture (at
 most 260px tall), its facts, and "As the agent saw it". Four optional members
 of `ChatCtx`:

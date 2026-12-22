@@ -23,9 +23,15 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   with). `tool.update` events no longer carry a picture twice: a string of
   `rawOutput` that is the data of an image in the same event's `content`
   reads `(the bytes in content)`. The agent template: a tool row says which
-  version of a session file it showed the model (`images`), `GET
-  /runs/{id}/raw` and `/thumb` take `v=`, and its page has the same cards
-  and Recent media (an instance gets it with the template's update).
+  version of a session file the model's request carried (`images`, `unseen`
+  on one it left out), a coding agent's pictures are kept as session files
+  of its run (`seen/`), `GET /runs/{id}/raw` and `/thumb` take `v=` and
+  `sha=`, and its page has the same cards and Recent media (an instance gets
+  it with the template's update).
+- LLM connector: OpenCode on it sees images. A model whose provider's list
+  says it takes them (`input_modalities`) is declared so to the session;
+  before, OpenCode told such a model it could not look at a picture. xbin
+  Agent is told the same (`images` in `XBIN_LLM_MODELS`).
 - agent sessions: **a small tool call is laid out where it is** (D399): at
   most 4096 bytes and 16 lines of arguments and answer, in the opened card,
   with Raw beside it; larger ones keep Show Pretty. A read's or a search's
