@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import XbinAgent
 import XbinCore
 import XbinRenderer
 
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // the extension reads the app's lock from the shared settings (review finding 2)
         AgentNoticeStore.setAppLock(AppSettings.appLock, group: AppInfo.sharedKeychainGroup)
         BaseTwoChrome.apply()
+        PictureStore.sweep() // pictures of sessions an earlier run had open (D398)
         #if DEBUG
         // The UI tests (-XbinUITesting): UIKit's animations off, so the app
         // is idle between steps — XCUITest waited 60 s for them after every

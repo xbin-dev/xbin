@@ -28,10 +28,14 @@ public struct ToolCardView<Content: View>: View {
     @Binding public var isOpen: Bool
     public var hasContent: Bool
     public var onOpen: (@MainActor () -> Void)?
+    /// What the line ends with before its state (the picture an image read
+    /// showed, D398): the app's own, never a tree's.
+    public var trailing: AnyView?
     let content: Content
 
-    public init(card: ChatToolCard, isOpen: Binding<Bool>, hasContent: Bool = true, onOpen: (@MainActor () -> Void)? = nil,
-                @ViewBuilder content: () -> Content) {
+    public init(card: ChatToolCard, isOpen: Binding<Bool>, hasContent: Bool = true, trailing: AnyView? = nil,
+                onOpen: (@MainActor () -> Void)? = nil, @ViewBuilder content: () -> Content) {
+        self.trailing = trailing
         self.card = card
         _isOpen = isOpen
         self.hasContent = hasContent
@@ -117,6 +121,7 @@ public struct ToolCardView<Content: View>: View {
                 }
             }
             Spacer(minLength: 4)
+            trailing
             ToolStateBadge(state: card.state)
             if hasContent {
                 Image(systemName: XbinIcons.UI.chevronForward)

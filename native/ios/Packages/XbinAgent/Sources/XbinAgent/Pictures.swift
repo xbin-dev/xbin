@@ -191,6 +191,9 @@ public final class PictureBytes: Sendable, Hashable {
         return file.flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
     }
 
+    /// Names the bytes: a cache's key.
+    public var name: String { "\(key.count)-\(key.digest)" }
+
     public static func == (a: PictureBytes, b: PictureBytes) -> Bool { a === b || a.key == b.key }
     public func hash(into h: inout Hasher) { h.combine(key) }
 }

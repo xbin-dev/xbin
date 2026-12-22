@@ -42,6 +42,18 @@ public enum MediaWords {
         if !at.isEmpty, !who.isEmpty { return "read \(at) by \(who)" }
         return !at.isEmpty ? "read \(at)" : !who.isEmpty ? "read by \(who)" : ""
     }
+    /// When it was read: 21:13 today, else with its date ("" not known).
+    public static func time(_ ms: Int64, now: Date = Date(), timeZone: TimeZone = .current) -> String {
+        guard ms > 0 else { return "" }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let d = Date(timeIntervalSince1970: Double(ms) / 1000)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = timeZone
+        f.dateFormat = cal.isDate(d, inSameDayAs: now) ? "HH:mm" : "MMM d HH:mm"
+        return f.string(from: d)
+    }
     public static func subWho(_ name: String) -> String { name.isEmpty ? "Sub-agent" : "Sub-agent: \(name)" }
 }
 
@@ -130,6 +142,9 @@ public enum Media {
 
     /// The call showed the agent a picture (drawn here or not), or named an image file it read.
     public static func shows(_ t: ToolCall) -> Bool { !t.images.isEmpty || t.otherImages > 0 || !path(of: t).isEmpty }
+
+    /// What a call's line says of its pictures: one's size, or how many.
+    public static func sizeWords(_ t: ToolCall) -> String { t.images.count > 1 ? "\(t.images.count) images" : t.images.first?.sizeText ?? "" }
 
     /// A path as a caption says it: relative to the tile when it lies there, else its last three parts.
     public static func shortName(_ path: String, tile: String) -> String {

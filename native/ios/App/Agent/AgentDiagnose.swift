@@ -79,15 +79,19 @@ struct AgentWhyButton: View {
 }
 
 /// A screen whose bar has no ⋯ of its own (a past session's, read-only):
-/// one with Diagnose context alone.
+/// one with Diagnose context and, where its agent read images, Recent media.
 struct DiagnoseOnlyMenu: ViewModifier {
     let open: TraceOpen?
     @Binding var diagnose: TraceOpen?
+    var media: AgentMediaModel? = nil
     func body(content: Content) -> some View {
         content.toolbar {
-            if let o = open {
+            if open != nil || media != nil {
                 ToolbarItem(placement: .primaryAction) {
-                    Menu { DiagnoseMenuItem { diagnose = o } } label: { Image(systemName: "ellipsis.circle") }
+                    Menu {
+                        if let media { RecentMediaMenuItem(media: media) }
+                        if let o = open { DiagnoseMenuItem { diagnose = o } }
+                    } label: { Image(systemName: "ellipsis.circle") }
                         .accessibilityLabel("More")
                 }.preferVerticalBar()
             }

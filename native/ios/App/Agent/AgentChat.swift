@@ -71,8 +71,11 @@ enum AgentChat {
         }
     }
 
-    static func toolCard(_ t: ToolCall) -> ChatToolCard {
+    /// `large`: at the accessibility text sizes a picture's size is a chip,
+    /// which wraps under the title (else it is beside its thumbnail).
+    static func toolCard(_ t: ToolCall, large: Bool = false) -> ChatToolCard {
         var chips: [ChatChip] = []
+        if large, !t.images.isEmpty { chips.append(ChatChip(text: Media.sizeWords(t), tone: .muted)) }
         if let code = t.failedExit { chips.append(ChatChip(text: "exit \(code)", tone: .danger)) }
         let stat = t.diffStat
         if !stat.isEmpty { chips.append(ChatChip(text: "+\(stat.added) −\(stat.removed)", tone: nil)) }
@@ -90,7 +93,7 @@ enum AgentChat {
 
     /// What a tool card shows when opened.
     static func hasContent(_ t: ToolCall) -> Bool {
-        !t.output.isEmpty || !t.diffs.isEmpty || !t.children.isEmpty || !t.texts().isEmpty || t.files != nil
+        !t.output.isEmpty || !t.diffs.isEmpty || !t.children.isEmpty || !t.texts().isEmpty || t.files != nil || Media.shows(t)
     }
 
     // A change set's files and diffs: ChangeSet (XbinAgent Review.swift) and AgentReview.swift (D210).

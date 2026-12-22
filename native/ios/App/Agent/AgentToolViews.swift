@@ -16,6 +16,8 @@ struct ToolContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // the pictures it showed the agent (D398): what an image read's card is about
+            if Media.shows(tool) { CallImagesView(tool: tool, media: model.media) }
             if let set = ChangeSet(tool: tool) {
                 ChangedFilesList(set: set) { model.openReview(set, at: $0) }
             }
@@ -28,7 +30,7 @@ struct ToolContentView: View {
                 if v.hiddenLines > 0 {
                     Button("Show all (\(v.hiddenLines) more lines)") { model.detail = tool }.font(.caption)
                 }
-            } else if tool.diffs.isEmpty {
+            } else if tool.diffs.isEmpty, tool.images.isEmpty || tool.kind != .read {
                 ForEach(Array(tool.texts().enumerated()), id: \.offset) { _, s in
                     Text(verbatim: s).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
                 }

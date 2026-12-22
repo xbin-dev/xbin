@@ -68,6 +68,13 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
         }
     }
 
+    @Test func whenItWasRead() throws {
+        let utc = try #require(TimeZone(identifier: "UTC")), at: Int64 = 1_766_400_000_000 // 2025-12-22 10:40
+        #expect(MediaWords.time(at, now: Date(timeIntervalSince1970: 1_766_440_000), timeZone: utc) == "10:40")
+        #expect(MediaWords.time(at, now: Date(timeIntervalSince1970: 1_766_500_000), timeZone: utc) == "Dec 22 10:40")
+        #expect(MediaWords.time(0).isEmpty)
+    }
+
     @Test func bytesAndPaths() throws {
         for c in try #require(p["bytes"]?.array) { #expect(ToolImage.bytesText(c.array?[0].int ?? -1) == c.array?[1].string) }
         for c in try #require(p["files"]?.array) {
