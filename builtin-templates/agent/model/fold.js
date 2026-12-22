@@ -42,6 +42,7 @@
 import { headline, family, isSpawn, parseArgs, resultState, subline, outcome, argsShown, ICON } from './tool-heads.js';
 import { acpState, acpWords, isAcp, ACP_FAMILY, acpRecord, callIdOf, rawInputOf } from './harness-heads.js';
 import { activityLine, nameOf } from './harness.js';
+import { shownBy } from './shown.js'; // the pictures a call showed the model (D398)
 import { block, newToolRecord, toolState, toolDone, up } from '/vendor/chat/blocks.js';
 
 // Engine-written user messages that are not the owner speaking — a person's
@@ -232,6 +233,7 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
       const base = () => {
         const content = res ? res.content : '';
         const acp = res && res.acp ? res.acp : null;
+        const images = shownBy(res, name);
         const parent = (acp && acp.parent) || (under && under.parent) || '';
         // a harness call's words: from its tool row's acp (model/harness-heads.js — xbind's chat kit's headline)
         const words = acp && isAcp(name) ? acpWords(name, parseArgs(raw), acp) : { headline: headline(name, raw), sub: subline(name, raw) };
@@ -240,7 +242,7 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
           state: acp ? acpState(acp, resultState(content)) : resultState(content), result: content, resultId: res ? res.id : 0, created: m.created,
           // a sandbox call (D115): its command under a summary, and what it came to
           sub: words.sub, outcome: outcome(name, content, acp),
-          ...(acp ? { acp } : {}), ...(parent ? { parent } : {}), ...sum,
+          ...(acp ? { acp } : {}), ...(images ? { images } : {}), ...(parent ? { parent } : {}), ...sum,
         };
       };
       if (isSpawn(name)) {
@@ -378,6 +380,7 @@ export function builtinRecord(b) {
   rec.status = STATUS_OF_STATE[b.state] || 'pending';
   rec.rawInput = rawInputOf(parseArgs(b.args));
   rec.text = toolDone(rec.status) ? String(b.result || '') : '';
+  if (b.images) rec.images = b.images; // (drawn from the kit's revision 12 on)
   return rec;
 }
 

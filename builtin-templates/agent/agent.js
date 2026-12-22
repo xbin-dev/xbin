@@ -60,6 +60,7 @@ import { steerWords } from './model/harness-ask.js'; // a coding harness's queue
 import { clsIcon } from './classes.js'; // a class's glyph (or its admin's emoji) before its name
 import { facts } from './facts.js'; // facts side by side, each its own element
 import { mountDirectMcp } from './mcp-direct.js'; // Settings → MCP: servers connected by URL
+import { makeMedia } from './page-media.js'; // Recent media (D398)
 import { traceReady, onTraceReady, openDebug, debugKey, debugMenu, followTrace, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js'; // Diagnose context (D355)
 import { prettyOf, onPrettyReady } from './pretty-open.js'; // Show Pretty (D364): Settings' prompts, on an xbind that serves it
 // The drawn glyphs (<bx-icon name>, D184). An xbind from before them serves
@@ -106,6 +107,7 @@ const classPicker = makeClassPicker(app, $('cpick'));
 // The coding sandbox (D115): #ssel beside the model, the top bar's sandbox badge, the Sandboxes dialog.
 const ports = makePorts(app, { openLive: (det) => openLive(det), repaint: () => paint() }); // the popover's Ports section
 const sbxUI = makeSandboxUI(app, { sel: $('ssel'), dlg: $('sbxdlg'), repaint: () => paint(), popExtra: ports.tpl });
+const media = extCtx.media = makeMedia({ session, win, paint: () => paint() }); // chat-kit.js opens a card's picture through it
 extCtx.sbxUI = sbxUI; // the seams' modules open its dialog (harness-start.js: Create, prefilled)
 let models = [];         // model references from GET /models ({data:[{ref, id, provider}]})
 let cfgCache = null;     // last GET /config
@@ -241,6 +243,7 @@ function topTpl(v) {
     ${t.learn ? html`<button class="btn ghost btnsm tmore" @click=${() => control('learn')} title="Distill this run into a reusable skill">Learn skill</button>` : nothing}
     ${t.memory != null ? html`<button class="btn ghost btnsm tmore" @click=${() => control('mem')} title="What the agent remembers">Memory${n(t.memory)}</button>` : nothing}
     <button class="btn ghost btnsm tmore" @click=${() => control('files')} title="This run's session files">Files${n(t.files)}</button>
+    ${media.button(v)}
     ${traceReady() && DEBUG_AT.top ? html`<button class="btn ghost btnsm tmore" data-diagnose @click=${() => openDebug({ run: r.id, title: r.title || '' })} title=${DEBUG_WORDS.itemTitle}>${DEBUG_WORDS.top}</button>` : nothing}
     ${t.tree ? html`<span class="badge wfchip" @click=${() => control('wf')} title="open the workflow tree"><bx-icon name="branch"></bx-icon>tree</span>` : nothing}
     ${ext.top(v) || nothing}

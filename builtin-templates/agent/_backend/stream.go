@@ -64,6 +64,9 @@ func messageView(m *Message) map[string]any {
 			if meta.Context != nil { // what its person attached to it, as stored (a workspace session: ws_context.go)
 				v["context"] = meta.Context
 			}
+			if m.Role == "tool" && len(meta.Images) > 0 { // what the call showed the model (files_shown.go)
+				v["images"] = meta.Images
+			}
 			if a := meta.Harness.acpView(m.Role); a != nil { // a coding agent's call (D147 §4.3.5)
 				v["acp"] = a
 			}

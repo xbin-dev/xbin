@@ -555,6 +555,8 @@ func script(conv []turn, system string) plan {
 		return plan{Calls: []call{{"file_write", map[string]any{"path": "note.txt", "content": "made by the fake model", "summary": "Write the file"}}}}
 	case strings.Contains(lastUser, "use a tool"):
 		return plan{Calls: []call{{"note", map[string]any{"text": "checked", "summary": "Jot down a quick note"}}}}
+	case strings.HasPrefix(lastUser, "look at "): // "look at <file>": a session image, shown to the model (D398)
+		return plan{Calls: []call{{"file_view", map[string]any{"path": strings.Fields(lastUser)[2], "summary": "Look at the picture"}}}}
 	case strings.Contains(lastUser, "delegate"):
 		return plan{Calls: []call{{"subagent_spawn", map[string]any{"task": "count to three", "label": "counter", "summary": "Ask a helper to count"}}}}
 	case strings.Contains(lastUser, "slow tool"):

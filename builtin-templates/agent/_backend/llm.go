@@ -725,6 +725,9 @@ type msgMeta struct {
 	// (its draft's msgId, draft.go) — tile mode's ACP messageId, and what
 	// the trace names it by there (trace_steps.go traceMsgID).
 	Key string `json:"key,omitempty"`
+	// Images, on a tool's row: the pictures it showed the model, each the
+	// version of the session file it was (files_shown.go).
+	Images []shownImage `json:"images,omitempty"`
 }
 
 const llmRetries = 3

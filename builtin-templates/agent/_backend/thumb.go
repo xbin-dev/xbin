@@ -1,4 +1,4 @@
-// thumb.go — GET /runs/{id}/thumb?path=&w=[&h=][&fmt=]: a sized copy of an
+// thumb.go — GET /runs/{id}/thumb?path=[&v=]&w=[&h=][&fmt=]: a sized copy of an
 // image session file, for chat previews that should not pull a 12 MB photo.
 //
 // Same access as /raw (a viewer of the run). Standard library only: PNG, JPEG
@@ -95,20 +95,13 @@ func parseThumbReq(r *http.Request) (thumbReq, error) {
 }
 
 func handleThumb(w http.ResponseWriter, r *http.Request) {
-	id := pathID(r)
-	p, err := normReplPath(r.URL.Query().Get("path"))
-	if err != nil {
-		xbin.WriteError(w, 400, err.Error())
-		return
-	}
 	tr, err := parseThumbReq(r)
 	if err != nil {
 		xbin.WriteError(w, 400, err.Error())
 		return
 	}
-	f, err := agent.db.replFile(id, p)
-	if err != nil {
-		xbin.WriteError(w, 404, err.Error())
+	f := askedFile(w, r) // ?path=, and ?v= an earlier version (files_shown.go)
+	if f == nil {
 		return
 	}
 	if !f.Binary || !strings.HasPrefix(f.Mime, "image/") {
