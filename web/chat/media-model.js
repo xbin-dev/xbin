@@ -18,6 +18,8 @@
  *            very version the call showed the model
  *   'now'    the file as it is now, asked for because nothing better is
  *            known: it may have changed since
+ *   'unseen' the call named it and the model's request left it out: the
+ *            card shows it, under those words; no item of the gallery
  *   'path'   a path alone was reported: no picture (pathOf)
  *
  *   sniff(bytes)            {mime, w, h} of an image's first bytes, or null
@@ -54,6 +56,7 @@ export const MEDIA_WORDS = Object.freeze({
   goTo: 'Go to the call',
   seen: 'As the agent saw it',
   now: 'The file as it is now',
+  unseen: 'Not shown to the agent: too many at once',
   path: 'Only the path was reported',
   pathLong: 'Only the path was reported, not the picture.',
   other: 'The picture is of a type not drawn here (PNG, JPEG, GIF and WebP are).',
@@ -239,7 +242,7 @@ export function mediaOf(blocks, opts = {}) {
   const go = (list, row, who, sub) => {
     for (const b of list || []) {
       if (b.kind === 'tool' && b.rec) {
-        for (const x of callMedia(b.rec, opts.tile)) out.push({ ...x, key: `${opts.from ? opts.from + '/' : ''}${b.k}:${x.i}`, k: b.k, row: row || b.k, rec: b.rec, who, sub, at: b.at || 0, ...(opts.from ? { from: opts.from } : {}) });
+        for (const x of callMedia(b.rec, opts.tile)) if (x.standing !== 'unseen') out.push({ ...x, key: `${opts.from ? opts.from + '/' : ''}${b.k}:${x.i}`, k: b.k, row: row || b.k, rec: b.rec, who, sub, at: b.at || 0, ...(opts.from ? { from: opts.from } : {}) });
         if (b.children) go(b.children, row || b.k, MEDIA_WORDS.subWho(firstWords(b.rec)), true);
       } else if (b.kind === 'agent' && b.blocks && b.blocks.length) {
         go(b.blocks, row || b.k, MEDIA_WORDS.subWho(b.title || ''), true);

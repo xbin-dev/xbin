@@ -4,7 +4,9 @@
 // A tool row says them itself (`images`: the session file, the version it
 // was at then, its type and size — _backend/files_shown.go); that version is
 // what GET /runs/{id}/raw and /thumb serve with v=, so it is what the agent
-// saw. A row from before that names its files in its text alone (the rules
+// saw — but one marked `unseen`, which the call named and the request left out
+// (a request carries the newest few). A coding agent's pictures are said the
+// same way (_backend/harness_images.go). A row from before that names its files in its text alone (the rules
 // are _backend/attach.go shownImages'): the page can show only the file as
 // it is now, and says so (standing 'now').
 //
@@ -32,14 +34,14 @@ export function namedImages(name, content) {
 export function shownBy(m, name) {
   if (!m) return null;
   if (Array.isArray(m.images) && m.images.length) {
-    return m.images.map((x) => ({ mime: x.mime || '', bytes: x.bytes || 0, w: x.w || 0, h: x.h || 0, path: x.path, version: x.version || 0, standing: x.version ? 'seen' : 'now', run: m.runId }));
+    return m.images.map((x) => ({ mime: x.mime || '', bytes: x.bytes || 0, w: x.w || 0, h: x.h || 0, path: x.path, version: x.version || 0, sha: x.sha || '', standing: x.unseen ? 'unseen' : x.version ? 'seen' : 'now', run: m.runId }));
   }
   const names = namedImages(name, m.content);
-  return names.length ? names.map((path) => ({ mime: '', bytes: 0, w: 0, h: 0, path, version: 0, standing: 'now', run: m.runId })) : null;
+  return names.length ? names.map((path) => ({ mime: '', bytes: 0, w: 0, h: 0, path, version: 0, sha: '', standing: 'now', run: m.runId })) : null;
 }
 
 /** imagePath(img, w): the route of a picture's bytes under this backend: /thumb for a copy at most about w pixels wide, else /raw. */
 export function imagePath(img, w = 0) {
-  const q = `path=${encodeURIComponent(img.path)}${img.version ? `&v=${img.version}` : ''}`;
+  const q = `path=${encodeURIComponent(img.path)}${img.version ? `&v=${img.version}${img.sha ? `&sha=${img.sha}` : ''}` : ''}`;
   return w ? `/runs/${img.run}/thumb?${q}&w=${Math.max(16, Math.min(2048, Math.ceil(w)))}` : `/runs/${img.run}/raw?${q}`;
 }

@@ -9,7 +9,8 @@
 //
 // Pictures are session files: a run's own routes serve the version the call
 // showed (model/shown.js), with this conversation's own access. A coding
-// agent's row keeps the path of an image it read, not the picture.
+// agent's pictures are session files of its own run (_backend/
+// harness_images.go); one that reports a path alone keeps the path.
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { blockOf } from './model/fold.js';
 import { imagePath } from './model/shown.js';
@@ -40,8 +41,8 @@ export async function loadImage(img, want = {}) {
   throw refuse(r.status === 410 ? w.goneVersion : r.status === 404 ? w.gone : w.bad);
 }
 
-/** imageNow(b): a coding agent's read of an image: its row keeps the path alone. */
-export const imageNow = (b) => (b.$src && b.$src.acp ? { state: 'none', note: 'The picture is not kept here, only its path.' } : null);
+/** imageNow(b): a coding agent's read of an image with no picture on its row: only a path was reported, or it could not be kept. */
+export const imageNow = (b) => (b.$src && b.$src.acp ? { state: 'none', note: 'No picture came with this read, or none was kept: only its path.' } : null);
 
 /**
  * makeMedia({session, win, paint}) → {button(v), open(key), openImage(b, img)}:
@@ -125,12 +126,15 @@ export function makeMedia({ session, win, paint }) {
       if (!kit || !v) return nothing;
       sync(v);
       const n = shelf.items().length;
-      return n ? html`<button class="btn ghost btnsm tmore" data-media title=${kit.MEDIA_WORDS.buttonTitle} @click=${(e) => open(e.currentTarget)}>${kit.MEDIA_WORDS.button} (${n})</button>` : nothing;
+      // (a subagent whose steps are not held yet: what it read is known once the gallery opens and reads them)
+      const maybe = !n && (last || []).some((b) => b.k === 'agent' && b.childId && !b.blocks);
+      return n || maybe ? html`<button class="btn ghost btnsm tmore" data-media title=${kit.MEDIA_WORDS.buttonTitle} @click=${(e) => open(e.currentTarget)}>${kit.MEDIA_WORDS.button}${n ? ` (${n})` : ''}</button>` : nothing;
     },
     /** openImage(b, img): a card's picture large, the conversation's others beside it. */
     openImage(b, img) {
       const it = shelf && (shelf.items().find((x) => x.k === b.k && x.img === img) || shelf.items().find((x) => x.k === b.k));
       if (it) open(null, it.key);
+      else kit.openMedia({ items: () => [{ key: b.k, k: b.k, row: b.k, rec: b.rec, img, path: img.path, name: img.path, standing: img.standing, who: '', at: b.at || 0 }], loadImage }, { large: true, key: b.k }); // (one it was not shown is no item of the gallery)
     },
   };
 }

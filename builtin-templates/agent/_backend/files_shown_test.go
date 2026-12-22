@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -45,7 +47,7 @@ func TestShownImageKeepsItsVersion(t *testing.T) {
 	}
 	m, _ := db.messageByID(row)
 	got, _ := messageView(m)["images"].([]shownImage)
-	want := shownImage{Path: "chart.png", Version: 1, Mime: "image/png", Bytes: len(was), W: 160, H: 90}
+	want := shownImage{Path: "chart.png", Version: 1, Mime: "image/png", Bytes: len(was), W: 160, H: 90, SHA: shortSHA(shaHex(was))}
 	if len(got) != 1 || got[0] != want {
 		t.Fatalf("the row's images: %+v, want %+v", got, want)
 	}
@@ -54,7 +56,7 @@ func TestShownImageKeepsItsVersion(t *testing.T) {
 		q    string
 		code int
 		body []byte
-	}{{"", 200, is}, {"&v=1", 200, was}, {"&v=2", 200, is}, {"&v=9", 410, nil}, {"&v=0", 400, nil}, {"&v=x", 400, nil}} {
+	}{{"", 200, is}, {"&v=1", 200, was}, {"&v=2", 200, is}, {"&v=1&sha=" + want.SHA, 200, was}, {"&v=2&sha=" + want.SHA, 410, nil}, {"&v=9", 410, nil}, {"&v=0", 400, nil}, {"&v=x", 400, nil}} {
 		w := serve(handleRaw, "GET", "/runs/x/raw?path=chart.png"+c.q, id, nil, "")
 		if w.Code != c.code || (c.body != nil && !bytes.Equal(w.Body.Bytes(), c.body)) {
 			t.Errorf("raw%s: %d, %d bytes; want %d", c.q, w.Code, w.Body.Len(), c.code)
@@ -70,50 +72,66 @@ func TestShownImageKeepsItsVersion(t *testing.T) {
 	}
 }
 
-// What the model was not shown is not called shown: vision off, a file that
-// is no image, all but the last few of one answer.
-func TestShownImagesAreOnlyTheOnesSent(t *testing.T) {
+// One step that views six: the request carries the newest four
+// (maxInlineImages), and only those rows say shown. What the request holds
+// is read from the request itself.
+func TestShownImagesAreTheOnesTheRequestCarries(t *testing.T) {
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
 	ctx := context.Background()
-	on, off := bareRun(t, db, true), bareRun(t, db, false)
-	line := browserShotsLead
-	for _, r := range []*Run{on, off} {
-		for i := range maxInlineImages + 2 {
-			p := fmt.Sprintf("s%d.png", i)
-			if _, _, _, err := ag.putFileData(ctx, r.ID, p, pngOf(8, 8+i), "image/png", nil); err != nil {
-				t.Fatal(err)
+	f := fakeOf(ag)
+	f.on(lastUser("hello"), say("hi")).once()
+	var calls []toolCall
+	for i := range 6 {
+		calls = append(calls, tc(fmt.Sprintf("v%d", i), "file_view", fmt.Sprintf(`{"path":"s%d.png"}`, i)))
+	}
+	f.on(lastUser("look"), callTools(calls...)).once()
+	carried := map[int]bool{}
+	f.on(func(LLMRequest) bool { return true }, func(r LLMRequest) (LLMReply, error) {
+		b, _ := json.Marshal(r.Msgs)
+		for i := range 6 {
+			if strings.Contains(string(b), base64.StdEncoding.EncodeToString(pngOf(8, 8+i))) {
+				carried[i] = true
 			}
 		}
-	}
-	for i := range maxInlineImages + 2 {
-		if i > 0 {
-			line += ", "
+		return say("seen")(r)
+	}).once()
+	f.on(lastUser("again"), callTools(tc("w", "file_view", `{"path":"s0.png"}`))).once()
+	f.on(func(LLMRequest) bool { return true }, say("seen again"))
+	id := newRun(t, ag, Config{Features: map[string]bool{"vision": true}}, "hello")
+	waitStatus(t, db, id, statusIdle)
+	for i := range 6 {
+		if _, _, _, err := ag.putFileData(ctx, id, fmt.Sprintf("s%d.png", i), pngOf(8, 8+i), "image/png", nil); err != nil {
+			t.Fatal(err)
 		}
-		line += fmt.Sprintf("s%d.png", i)
 	}
-	call := tcall("b", "browser_check", "")
-	if got := ag.shownNow(ctx, off, call, line); got != nil {
-		t.Fatalf("vision off: %+v", got)
+	send(t, ag, id, "look")
+	waitFor(t, "the answer", func() bool { return strings.HasSuffix(transcript(db, id), "A:seen | ") })
+	if len(carried) != maxInlineImages {
+		t.Fatalf("the request carried %v", carried)
 	}
-	got := ag.shownNow(ctx, on, call, line)
-	if len(got) != maxInlineImages || got[0].Path != "s2.png" {
-		t.Fatalf("the last %d: %+v", maxInlineImages, got)
+	rowImages := func(call string) []shownImage {
+		row, _, err := db.toolResultRow(id, call)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, _ := db.messageByID(row)
+		got, _ := messageView(m)["images"].([]shownImage)
+		return got
 	}
-	if got := ag.shownNow(ctx, on, tcall("m", "mcp:x:y", ""), "text\n"+mcpShownLead+"mcp/x/none.png"); got != nil {
-		t.Fatalf("a server's text naming a file: %+v", got)
+	for i := range 6 {
+		got := rowImages(fmt.Sprintf("v%d", i))
+		if len(got) != 1 || got[0].Unseen == carried[i] {
+			t.Errorf("s%d.png: carried %v, its row says %+v", i, carried[i], got)
+		}
 	}
-}
-
-func bareRun(t *testing.T, db *DB, vision bool) *Run {
-	t.Helper()
-	id, err := db.createRun("r", fmt.Sprintf(`{"features":{"vision":%v}}`, vision), 0)
-	if err != nil {
-		t.Fatal(err)
+	// looked at again on its own, it is shown; the row that was refused keeps what it said, the others stay shown
+	send(t, ag, id, "again")
+	waitFor(t, "the second answer", func() bool { return strings.HasSuffix(transcript(db, id), "A:seen again | ") })
+	if got := rowImages("w"); len(got) != 1 || got[0].Unseen {
+		t.Errorf("looked at alone: %+v", got)
 	}
-	r, err := db.getRun(id)
-	if err != nil {
-		t.Fatal(err)
+	if a, b := rowImages("v0"), rowImages("v2"); !a[0].Unseen || b[0].Unseen {
+		t.Errorf("the earlier step's rows moved: %+v %+v", a, b)
 	}
-	return r
 }

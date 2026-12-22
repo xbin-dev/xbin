@@ -13,10 +13,16 @@ const { fold, blockOf } = await import('../builtin-templates/agent/model/fold.js
 const { mediaOf } = await import('../web/chat/media-model.js');
 
 test('a row says what it showed: the version, so what the agent saw', () => {
-  const [i] = S.shownBy({ runId: 7, content: 'Showing a.png (image/png, 1 KB)', images: [{ path: 'a b.png', version: 3, mime: 'image/png', bytes: 1000, w: 160, h: 90 }] }, 'file_view');
-  assert.deepEqual(i, { mime: 'image/png', bytes: 1000, w: 160, h: 90, path: 'a b.png', version: 3, standing: 'seen', run: 7 });
-  assert.equal(S.imagePath(i), '/runs/7/raw?path=a%20b.png&v=3');
-  assert.equal(S.imagePath(i, 71.2), '/runs/7/thumb?path=a%20b.png&v=3&w=72');
+  const [i] = S.shownBy({ runId: 7, content: 'Showing a.png (image/png, 1 KB)', images: [{ path: 'a b.png', version: 3, mime: 'image/png', bytes: 1000, w: 160, h: 90, sha: 'ab12' }] }, 'file_view');
+  assert.deepEqual(i, { mime: 'image/png', bytes: 1000, w: 160, h: 90, path: 'a b.png', version: 3, sha: 'ab12', standing: 'seen', run: 7 });
+  assert.equal(S.imagePath(i), '/runs/7/raw?path=a%20b.png&v=3&sha=ab12');
+  assert.equal(S.imagePath(i, 71.2), '/runs/7/thumb?path=a%20b.png&v=3&sha=ab12&w=72');
+});
+
+test('one the request left out is not seen, and no item of the gallery', () => {
+  const [i] = S.shownBy({ runId: 7, images: [{ path: 'a.png', version: 1, unseen: true }] }, 'file_view');
+  assert.equal(i.standing, 'unseen');
+  assert.deepEqual(mediaOf([{ k: '1', kind: 'tool', rec: { kind: 'read', status: 'completed', images: [i] } }]), []);
 });
 
 test('a row from before that names its files in its text: the file as it is now', () => {

@@ -273,6 +273,21 @@ async function kids(h, ctx, check, keep, page) {
     check(t === 4, `a sub-agent's own session: its images are in its parent's gallery, by its name (${t}; two more are its own sub-agent's)`);
     await keep('gallery-session-children');
     await page.keyboard.press('Escape');
+
+    // a parent that read none itself: the button is there, without a number, and finds them
+    await h.end();
+    const p2 = await h.start('xbin');
+    check(await h.row.count() === 0, 'nothing read and no sub-agent: no Recent media');
+    await h.ag((g) => { g.send('mcp agent_spawn {"task":"media","label":"The only one","wait":false}'); return true; });
+    await until(() => h.ag((g) => g.blocks.some((b) => b.sub && b.sub.state === 'done')), 'the second sub-agent is done', 60000);
+    await fr(page, TILE, (f, t, id) => f.setActiveTab(f.tabs.findIndex((x) => x.id === id)), p2);
+    await h.row.waitFor();
+    const bare = (await h.row.innerText()).trim();
+    await h.row.click();
+    await h.gal.waitFor();
+    await until(async () => (await h.gal.locator('.it').count()) === 6, 'its sub-agent\'s pictures');
+    check(bare === 'Recent media' && (await h.row.locator('.n').innerText()) === '6', `only its sub-agent's own session has pictures: "${bare}", then 6 once read`);
+    await page.keyboard.press('Escape');
   } finally {
     await put('/agent/prefs', { subagents: null });
     await ctx.request.delete(`${API}/llm/upstreams/agentmedia`).catch(() => {});

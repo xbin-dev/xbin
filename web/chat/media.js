@@ -168,7 +168,7 @@ export function thumbView(b, ctx) {
 
 /** standingView(standing): whether the picture is what the agent saw, in a word and a glyph. */
 export const standingView = (standing) => (standing === 'seen' ? html`<span class="bxc-seen" data-standing="seen"><bx-icon name="eye"></bx-icon>${W.seen}</span>`
-  : html`<span data-standing=${standing}><bx-icon name="info"></bx-icon>${standing === 'now' ? W.now : W.path}</span>`);
+  : html`<span data-standing=${standing}><bx-icon name="info"></bx-icon>${W[standing] || W.path}</span>`);
 
 const TALL = 260; // px: the opened call's picture is at most this tall
 // a picture's box: its own shape, never enlarged, at most TALL

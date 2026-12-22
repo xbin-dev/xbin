@@ -296,16 +296,12 @@ func (e *Engine) settleResult(ts *turnState, tc toolCall, content string) {
 	if context.Cause(e.base) == errHandoff {
 		return
 	}
-	shown := e.ag.shownNow(e.base, ts.run, tc, content)
 	_ = e.fenced(func(t *DB) error {
 		ok, err := t.casToolResult(ts.run.ID, tc.ID, content)
 		if err != nil || !ok {
 			return err
 		}
 		if id, _, err := t.toolResultRow(ts.run.ID, tc.ID); err == nil {
-			if err := t.setShown(id, shown); err != nil {
-				return err
-			}
 			e.emitMessageID(t, ts.root, ts.run.ID, id)
 		}
 		return nil

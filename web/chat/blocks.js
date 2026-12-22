@@ -377,7 +377,8 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  * @property {string} [data]      its bytes in base64
  * @property {string} [path]      the host's file it is
  * @property {number} [version]   …the version of it the call showed (0: not known)
- * @property {'seen'|'now'} [standing]  'seen' (the default): what the agent saw. 'now': the file as it is now, which may
+ * @property {'seen'|'now'|'unseen'} [standing]  'seen' (the default): what the agent saw. 'unseen': its call named it, but
+ *                                the model's request did not carry it. 'now': the file as it is now, which may
  *                                have changed since — said beside it wherever it is drawn
  */
 

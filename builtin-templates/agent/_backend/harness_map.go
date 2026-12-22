@@ -52,9 +52,10 @@ type hcall struct {
 	asst    *Message
 	row     *Message
 	rec     acp.ToolRecord
-	parent  string // the stored id of the subagent call it runs under
-	turn    int    // the turn it was made in (hsess.turns then); -1: read back from the transcript
-	counted bool   // its diffs are in the counts
+	parent  string       // the stored id of the subagent call it runs under
+	turn    int          // the turn it was made in (hsess.turns then); -1: read back from the transcript
+	counted bool         // its diffs are in the counts
+	images  []shownImage // the pictures its result showed the agent, kept as session files (harness_images.go)
 }
 
 // meta is the call as its tool row stores it (msgMeta.harness).
@@ -342,7 +343,7 @@ func (s *hsess) call(id string) *hcall {
 	c = &hcall{id: sid, row: row, asst: asst, turn: -1, rec: *acp.NewToolRecord(id)}
 	var mm msgMeta
 	if json.Unmarshal(row.Meta, &mm) == nil && mm.Harness != nil {
-		c.rec, c.parent = recOf(id, *mm.Harness), mm.Harness.Parent
+		c.rec, c.parent, c.images = recOf(id, *mm.Harness), mm.Harness.Parent, mm.Images
 	}
 	c.counted = c.rec.Done()
 	s.mu.Lock()
@@ -411,7 +412,11 @@ func (s *hsess) onTool(ev acp.Event) {
 		s.newCall(ev, d)
 		return
 	}
+	pics := s.keepImages(c.rec, d)
 	s.mu.Lock()
+	if len(pics) > 0 {
+		c.images = pics
+	}
 	was := c.rec.Status
 	titleWas, rawWas := c.rec.Title, string(c.rec.RawInput)
 	s.merge(c, d)
@@ -475,6 +480,7 @@ func (s *hsess) onTool(ev acp.Event) {
 // assistant row): the call's start.
 func (s *hsess) newCall(ev acp.Event, d acp.ToolEvent) {
 	c := &hcall{id: s.sid(d.ID), turn: s.turnNo(), rec: *acp.NewToolRecord(d.ID)}
+	c.images = s.keepImages(c.rec, d)
 	s.merge(c, d)
 	parent := c.parent
 	dr := s.takeDraft(parent)
@@ -487,7 +493,7 @@ func (s *hsess) newCall(ev acp.Event, d acp.ToolEvent) {
 	c.asst.Meta, _ = json.Marshal(am)
 	c.row = &Message{RunID: s.run, Role: "tool", Name: "acp:" + c.rec.Kind, ToolCallID: c.id}
 	c.row.Content = s.rowText(c)
-	c.row.Meta = rowMeta(meta)
+	c.row.Meta = c.rowMeta()
 	err := s.commit(&ev, func(t *DB, hs *harnessSession) error {
 		if parent == "" {
 			if err := s.flushSubsTx(t); err != nil {
@@ -576,7 +582,7 @@ func (s *hsess) publishDirty() {
 	for id := range s.dirty {
 		if c := s.calls[id]; c != nil {
 			m := *c.row
-			m.Meta = rowMeta(c.meta())
+			m.Meta = c.rowMeta()
 			views = append(views, messageView(&m))
 		}
 	}
@@ -591,7 +597,7 @@ func (s *hsess) dirtyRowsLocked() []hRow {
 	var out []hRow
 	for id := range s.dirty {
 		if c := s.calls[id]; c != nil && c.row != nil && c.row.ID != 0 {
-			out = append(out, hRow{call: id, id: c.row.ID, content: c.row.Content, meta: rowMeta(c.meta())})
+			out = append(out, hRow{call: id, id: c.row.ID, content: c.row.Content, meta: c.rowMeta()})
 		}
 	}
 	return out
@@ -611,8 +617,9 @@ func (d *DB) putHarnessRow(r hRow) error {
 	return err
 }
 
-func rowMeta(h harnessMeta) json.RawMessage {
-	b, _ := json.Marshal(msgMeta{Harness: &h})
+func (c *hcall) rowMeta() json.RawMessage {
+	h := c.meta()
+	b, _ := json.Marshal(msgMeta{Harness: &h, Images: c.images})
 	return b
 }
 

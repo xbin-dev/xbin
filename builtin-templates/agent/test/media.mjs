@@ -37,17 +37,19 @@ const image = (path, version, extra = {}) => ({ path, version, mime: 'image/png'
 const run = (id, title, extra = {}) => ({ id, title, status: 'idle', parentId: 0, rootId: extra.parentId || id, kind: '', updated: now, ...extra });
 
 const seed = {
-  runs: [run(1, 'compare the charts'), run(3, 'no pictures here'), run(2, 'look at the shots', { parentId: 1 })],
+  runs: [run(1, 'compare the charts'), run(4, 'only a helper looked'), run(3, 'no pictures here'), run(2, 'look at the shots', { parentId: 1 })],
   views: {
     1: { run: run(1, 'compare the charts'), hasOlder: true, nextBefore: 6,
       // (long enough above the calls that the chat itself reads no older page)
       messages: [...Array.from({ length: 14 }, (_, i) => msg(6 + i, 'assistant', Array(30).fill(`Paragraph of ${i}.`).join('\n\n'))), msg(20, 'user', 'compare them'),
         msg(21, 'assistant', '', { toolCalls: [call('a', 'file_view', { path: 'chart.png', summary: 'Look at the chart' }), call('b', 'file_view', { path: 'old.png' }), call('g', 'file_view', { path: 'gone.png' }),
-          call('h1:r', 'acp:read', { file_path: '/work/shot.png', summary: 'Read shot.png' }), call('s', 'subagent_spawn', { task: 'look', label: 'the shots' }), call('j', 'mcp:crm:get_account', { account: 'brightwell' })] }),
+          call('h1:r', 'acp:read', { file_path: '/work/shot.png', summary: 'Read shot.png' }), call('h1:k', 'acp:read', { file_path: '/work/kept.png', summary: 'Read kept.png' }), call('u', 'file_view', { path: 'many.png' }), call('s', 'subagent_spawn', { task: 'look', label: 'the shots' }), call('j', 'mcp:crm:get_account', { account: 'brightwell' })] }),
         msg(22, 'tool', 'Showing chart.png (image/png, 4 KB) — the image is attached after these tool results.', { toolCallId: 'a', name: 'file_view', images: [image('chart.png', 1)] }),
         msg(23, 'tool', 'Showing old.png (image/png, 4 KB) — the image is attached after these tool results.', { toolCallId: 'b', name: 'file_view' }),
         msg(24, 'tool', 'Showing gone.png (image/png, 4 KB) — the image is attached after these tool results.', { toolCallId: 'g', name: 'file_view', images: [image('gone.png', 1)] }),
         msg(25, 'tool', 'done', { toolCallId: 'h1:r', name: 'acp:read', acp: { kind: 'read', title: 'Read shot.png', status: 'completed', locations: [{ path: '/work/shot.png' }], files: ['/work/shot.png'] } }),
+        msg(29, 'tool', 'done', { toolCallId: 'h1:k', name: 'acp:read', acp: { kind: 'read', title: 'Read kept.png', status: 'completed' }, images: [image('seen/kept.png', 1)] }),
+        msg(30, 'tool', 'Showing many.png (image/png, 4 KB)', { toolCallId: 'u', name: 'file_view', images: [image('many.png', 1, { unseen: true })] }),
         msg(26, 'tool', 'subagent #2 started', { toolCallId: 's', name: 'subagent_spawn' }),
         msg(27, 'tool', '{"name":"Brightwell","stage":"renewal"}', { toolCallId: 'j', name: 'mcp:crm:get_account' }),
         msg(28, 'assistant', 'They match.')],
@@ -55,6 +57,9 @@ const seed = {
     2: { run: run(2, 'look at the shots', { parentId: 1 }), chain: [{ id: 1, title: 'compare the charts' }],
       messages: [msg(1, 'user', 'look', { runId: 2 }), msg(2, 'assistant', '', { runId: 2, toolCalls: [call('k', 'file_view', { path: 'sub.png' })] }),
         msg(3, 'tool', 'Showing sub.png (image/png, 4 KB)', { runId: 2, toolCallId: 'k', name: 'file_view', images: [image('sub.png', 1)] })] },
+    4: { run: run(4, 'only a helper looked'), messages: [msg(1, 'user', 'look', { runId: 4 }), msg(2, 'assistant', '', { runId: 4, toolCalls: [call('s4', 'subagent_spawn', { task: 'look', label: 'the helper' })] }), msg(3, 'tool', 'subagent #5 started', { runId: 4, toolCallId: 's4', name: 'subagent_spawn' })],
+      links: [{ id: 2, parentId: 4, childId: 5, toolCallId: 's4', mode: 'bg', state: 'done', label: 'the helper', result: 'ok', child: { id: 5, title: 'the helper', status: 'idle', parentId: 4, llmCalls: 1 } }] },
+    5: { run: run(5, 'the helper', { parentId: 4 }), messages: [msg(1, 'user', 'look', { runId: 5 }), msg(2, 'assistant', '', { runId: 5, toolCalls: [call('k5', 'file_view', { path: 'h.png' })] }), msg(3, 'tool', 'Showing h.png (image/png, 4 KB)', { runId: 5, toolCallId: 'k5', name: 'file_view', images: [image('h.png', 1)] })] },
     3: { run: run(3, 'no pictures here'), messages: [msg(1, 'user', 'hello', { runId: 3 }), msg(2, 'assistant', 'hi', { runId: 3 })] },
   },
 };
@@ -125,7 +130,16 @@ async function open(theme, prep) {
   await until(() => card('gone.png').locator('.bxc-shotb bx-chat-image[data-state=bad]').count(), 'a version no longer kept');
   ok('a version no longer kept says so, and is not another in its place', await card('gone.png').locator('.bxc-shotb bx-chat-image').getAttribute('data-word') === 'The version it read is no longer kept' && !(await card('gone.png').locator('.bxc-seen').isVisible()));
   await card('shot.png').locator('summary').click();
-  ok('a coding agent\'s read keeps its path alone, and says so', /The picture is not kept here, only its path\./.test(await facts('shot.png')), await facts('shot.png'));
+  ok('a coding agent\'s read keeps its path alone, and says so', /No picture came with this read, or none was kept: only its path\./.test(await facts('shot.png')), await facts('shot.png'));
+  await card('kept.png').locator('summary').click();
+  await until(() => colour(card('kept.png').locator('.bxc-shotb bx-chat-image')), 'a coding agent\'s picture');
+  ok('a coding agent\'s picture, kept as its run\'s file: as the agent saw it', /As the agent saw it/.test(await facts('kept.png')), await facts('kept.png'));
+  await card('many.png').locator('summary').click();
+  ok('one the request left out is not called seen', /Not shown to the agent: too many at once/.test(await facts('many.png')) && !/saw it/.test(await facts('many.png')), await facts('many.png'));
+  await card('many.png').locator('.bxc-shotb').click();
+  await page.locator('[data-bx-media] dialog.large[open] .stage img').waitFor();
+  ok('…it opens large all the same, alone', /Not shown to the agent/.test(await page.locator('[data-bx-media] dialog.large').innerText()));
+  await page.keyboard.press('Escape');
   await card('get_account').locator('summary').click();
   await card('get_account').locator('[data-inline]').waitFor();
   ok('a small call is laid out in its card (D399)', /^account\s+brightwell name\s+Brightwell\s+stage\s+renewal$/.test((await card('get_account').locator('[data-inline] .pv').allInnerTexts()).join(' ')), (await card('get_account').locator('[data-inline] .pv').allInnerTexts()).join(' '));
@@ -147,9 +161,9 @@ async function open(theme, prep) {
   await btn.click();
   await gal.waitFor();
   await until(async () => /Sub-agents 1/.test(await gal.innerText()), 'the subagent\'s steps are read once it opens');
-  ok('its filters', /All 5\s*This agent 4\s*Sub-agents 1/.test(await gal.innerText()), (await gal.innerText()).slice(0, 80));
+  ok('its filters', /All 6\s*This agent 5\s*Sub-agents 1/.test(await gal.innerText()), (await gal.innerText()).slice(0, 80));
   await gal.locator('[data-older]').click();
-  await until(async () => (await gal.locator('.it').count()) === 6, 'Load older brings the older page\'s picture');
+  await until(async () => (await gal.locator('.it').count()) === 7, 'Load older brings the older page\'s picture');
   ok('…and there is no more', await gal.locator('[data-older]').count() === 0);
   await shot('gallery');
   await gal.locator('.it:has-text("sub.png") .pic').click();
@@ -161,6 +175,12 @@ async function open(theme, prep) {
   await until(() => page.locator('#timeline .bxc-tool[open]:has(> summary:has-text("first.png"))').count(), 'Go to the call reads its page back and opens it');
   if (SHOTS) await shot('goto');
   ok('…the pop-ups closed', await page.locator('[data-bx-media]').count() === 0);
+  await page.click('#runs .run:has-text("only a helper looked")');
+  await until(async () => (await btn.innerText()) === 'Recent media', 'a conversation whose subagent alone may have looked: the button, no number');
+  await btn.click();
+  await until(async () => (await gal.locator('.it:has-text("h.png")').count()) === 1, 'what the subagent looked at is read once it opens');
+  await page.keyboard.press('Escape');
+  ok('…and counted then', (await btn.innerText()) === 'Recent media (1)', await btn.innerText());
   ok('no page error', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
