@@ -132,13 +132,14 @@ func askHarness(t *testing.T, mux *http.ServeMux, box *sbxSandbox, text string) 
 	return &run
 }
 
-// hwait waits (up to 30 s: the adapter is a process to start) for cond.
+// hwait waits (up to 30 s: the adapter is a process to start) for cond;
+// one that times out says the state it was waiting in (harnessDump).
 func hwait(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
+			t.Fatalf("timed out waiting for %s; the state:\n%s", what, harnessDump())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
