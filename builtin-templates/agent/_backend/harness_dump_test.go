@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/pprof"
 	"sort"
 	"strings"
 	"time"
@@ -20,16 +22,32 @@ import (
 // accepted, then 30 s of nothing), and the states it may have been in —
 // the answer never sent, the turn's end never applied, the adapter gone —
 // look alike from the test's condition. Bounded: a dump that blocks (a
-// lock, the database held) says so, and is itself the evidence.
+// lock, the database held) says so, and is itself the evidence. Then the
+// process's goroutines (goroutineDump), whatever the dump did.
 func harnessDump() string {
 	out := make(chan string, 1)
 	go func() { out <- harnessDumpNow() }()
+	var s string
 	select {
-	case s := <-out:
-		return s
+	case s = <-out:
 	case <-time.After(3 * time.Second):
-		return "(the state dump blocked for 3 s: the database, an engine or client lock, or the managers' lock is held)"
+		s = "(the state dump blocked for 3 s: the database, an engine or client lock, or the managers' lock is held)\n"
 	}
+	return s + "goroutines, grouped by stack:\n" + goroutineDump(96<<10)
+}
+
+// goroutineDump is where every goroutine of the process stands, the ones
+// with one stack counted together (at most max bytes): a pass or a consumer
+// that waits — on a manager's answer, a lock, a write — is named by its
+// frames, which the rows above can't say. Read without any lock of ours, so
+// it is there when the state's own dump blocked.
+func goroutineDump(max int) string {
+	var b bytes.Buffer
+	_ = pprof.Lookup("goroutine").WriteTo(&b, 1)
+	if b.Len() > max {
+		return b.String()[:max] + "\n… (cut)"
+	}
+	return b.String()
 }
 
 func harnessDumpNow() string {
