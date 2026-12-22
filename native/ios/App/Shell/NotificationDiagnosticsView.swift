@@ -132,7 +132,7 @@ struct PushStatusLineRow: View {
     }
 }
 
-/// The test's answer: each phone's words, verbatim — this iPhone first.
+/// The test's answer: each phone's words, verbatim — this device first.
 struct PushTestAnswerView: View {
     let answer: PushTestAnswer
     let workspace: WorkspaceModel
@@ -157,13 +157,13 @@ struct PushTestAnswerView: View {
     }
 
     private func name(_ id: String, me: String) -> String {
-        if id == me { return "This iPhone" }
+        if id == me { return PushDiagnosticsWords.thisDevice(AppInfo.device) }
         let n = devices.first { $0.id == id }?.name ?? ""
         return n.isEmpty ? PushDiagnosticsWords.short(id) : n
     }
 }
 
-/// Settings → Notifications → Diagnostics (D394): this iPhone, this
+/// Settings → Notifications → Diagnostics (D394): this device, this
 /// workspace's registration, what this app received and did with it, the
 /// workspace's own record, Register again, Copy diagnostics.
 struct NotificationDiagnosticsView: View {
@@ -185,10 +185,10 @@ struct NotificationDiagnosticsView: View {
             Section {
                 if let p = health.permission {
                     fact("Permission", PushDiagnosticsWords.status(p.status), id: "pd-permission")
-                    fact("Lock screen", PushDiagnosticsWords.part(p.lockScreen), id: "pd-lock-screen")
-                    fact("Notification Centre", PushDiagnosticsWords.part(p.notificationCenter), id: "pd-notification-centre")
-                    fact("Banners", PushDiagnosticsWords.banners(p), id: "pd-banners")
-                    fact("Sounds", PushDiagnosticsWords.part(p.sound), id: "pd-sounds")
+                    fact("Lock screen", PushDiagnosticsWords.part(p.lockScreen, AppInfo.device), id: "pd-lock-screen")
+                    fact("Notification Centre", PushDiagnosticsWords.part(p.notificationCenter, AppInfo.device), id: "pd-notification-centre")
+                    fact("Banners", PushDiagnosticsWords.banners(p, AppInfo.device), id: "pd-banners")
+                    fact("Sounds", PushDiagnosticsWords.part(p.sound, AppInfo.device), id: "pd-sounds")
                 }
                 step("Apple's token", PushDiagnosticsWords.token(pm.apnsToken, error: nil), health.steps.apns, failed: pm.apnsToken == nil,
                      id: "pd-token")
@@ -196,7 +196,7 @@ struct NotificationDiagnosticsView: View {
                 fact("Relay", pm.relayHost.isEmpty ? "None" : pm.relayHost, id: "pd-relay")
                 step("Relay handle", pm.state(w.id).handle == nil ? "None" : "Made", steps.relay, at: steps.handleAt,
                      failed: steps.relay?.ok == false, id: "pd-handle")
-            } header: { Text("This iPhone") }
+            } header: { Text(verbatim: PushDiagnosticsWords.thisDevice(AppInfo.device)) }
             Section {
                 let d = health.device(w)
                 step("Registered", health.registered(w).map { $0 ? "Yes" : "No" } ?? "Unknown", steps.xbind, at: d?.registeredAt,
@@ -297,7 +297,7 @@ struct PushReceivedRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: row.words).foregroundStyle(row.outcome == .unopened ? XbinColor.warn : XbinColor.text)
+            Text(verbatim: row.words(AppInfo.device)).foregroundStyle(row.outcome == .unopened ? XbinColor.warn : XbinColor.text)
                 .fixedSize(horizontal: false, vertical: true)
             FactsRow([PushWhen.relative(row.at), PushDiagnosticsWords.kind(row.kind)]).font(.caption).foregroundStyle(.secondary)
         }

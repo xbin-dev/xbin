@@ -138,8 +138,36 @@ import Testing
                                                                 alert: .disabled, alertStyle: .none, sound: .disabled))
         #expect(PushPermission.seam("authorized")?.shownSomewhere == true)
         #expect(PushPermission.seam("nonsense") == nil)
-        #expect(PushDiagnosticsWords.banners(PushPermission(status: .authorized, alertStyle: .alert)) == "On, until dismissed")
-        #expect(PushDiagnosticsWords.part(.notSupported) == "Not on this iPhone")
+        #expect(PushDiagnosticsWords.banners(PushPermission(status: .authorized, alertStyle: .alert), .iPhone) == "On, until dismissed")
+        #expect(PushDiagnosticsWords.part(.notSupported, .iPhone) == "Not on this iPhone")
+    }
+
+    /// The device is the app's idiom: an iPad's sentences say iPad, every one
+    /// of D394's — the line, its parts, the received rows, the copy.
+    @Test func anIPadIsCalledAnIPad() throws {
+        var f = Self.good
+        f.device = .iPad
+        #expect(PushStatusLine.decide(f) == PushStatusLine(.on, "On for this iPad"))
+        f.permission = PushPermission(status: .denied)
+        #expect(PushStatusLine.decide(f) == PushStatusLine(.notAllowed, "Not allowed on this iPad.", fix: .openSettings))
+        #expect(PushStatusLine.inbox(f)?.words == "Not allowed on this iPad.")
+        f.permission = PushPermission(status: .notDetermined)
+        #expect(PushStatusLine.decide(f).words == "Not asked on this iPad yet.")
+        f.permission = PushPermission(status: .authorized, lockScreen: .disabled, notificationCenter: .disabled, alert: .disabled, alertStyle: .none)
+        #expect(PushStatusLine.decide(f).words == "Allowed, but shown nowhere on this iPad.")
+        for d in DeviceNoun.allCases {
+            #expect(PushDiagnosticsWords.part(.notSupported, d) == "Not on this \(d.name)")
+            #expect(PushDiagnosticsWords.thisDevice(d) == "This \(d.name)")
+            #expect(PushUnopened.locked.words(d) == "the \(d.name) wasn't unlocked since it started")
+            #expect(PushUnopened.noKeys.words(d) == "this \(d.name) holds no workspace key")
+            #expect(PushReceivedRow.words(.unopened, reason: "no-key", d) == "Shown as New activity: no key on this \(d.name) opens it")
+        }
+        #expect(DeviceNoun.allCases.map(\.name) == ["iPhone", "iPad"])
+        // no iPhone left in an iPad's words
+        let all = [PushDiagnosticsWords.notAsked(.iPad), PushDiagnosticsWords.notAllowed(.iPad), PushDiagnosticsWords.shownNowhere(.iPad),
+                   PushDiagnosticsWords.on(.iPad), PushDiagnosticsWords.thisDevice(.iPad), PushDiagnosticsWords.part(.notSupported, .iPad)]
+            + PushUnopened.allCases.map { $0.words(.iPad) }
+        #expect(all.allSatisfy { !$0.contains("iPhone") })
     }
 
     @Test func theWorkspaceStatusReadsBothRoutes() throws {
@@ -265,14 +293,14 @@ import Testing
         // newest first by when it came; w2's left out, the unopened one (no workspace) kept
         #expect(rows.map(\.id) == ["e", "c", "b", "a"])
         let a = rows[3], b = rows[2], c = rows[1]
-        #expect(a.at == 100 && a.outcome == .removed && a.row == "n_a" && a.kind == "tile" && a.words == "Removed: read elsewhere")
-        #expect(b.outcome == .here && b.kind == "agent.turn" && b.words == "Not shown: you were looking at it")
-        #expect(c.words == "Shown as New activity: no key on this iPhone opens it")
-        #expect(rows[0].words == "Opened")
+        #expect(a.at == 100 && a.outcome == .removed && a.row == "n_a" && a.kind == "tile" && a.words(.iPhone) == "Removed: read elsewhere")
+        #expect(b.outcome == .here && b.kind == "agent.turn" && b.words(.iPhone) == "Not shown: you were looking at it")
+        #expect(c.words(.iPhone) == "Shown as New activity: no key on this iPhone opens it")
+        #expect(rows[0].words(.iPhone) == "Opened")
         #expect(PushReceivedRow.rows(merged).count == 5)
-        #expect(PushReceivedRow.words(.shown, reason: "") == "Shown")
+        #expect(PushReceivedRow.words(.shown, reason: "", .iPhone) == "Shown")
         // every reason has words of its own
-        #expect(Set(PushUnopened.allCases.map(\.words)).count == PushUnopened.allCases.count)
+        #expect(Set(PushUnopened.allCases.map { $0.words(.iPhone) }).count == PushUnopened.allCases.count)
     }
 
     @Test func openingSaysWhyNot() {
@@ -328,7 +356,8 @@ import Testing
             handle: handle, steps: PushSteps.Workspace(relay: PushStep(at: 1766330000), handleAt: 1766329000, xbind: PushStep(at: 1766330001)),
             device: PushServerDevice(deviceId: "d1", kinds: ["agent", "tile"], updated: 1766330001, lastSent: 1766330002, lastResult: "ok"),
             registered: true, received: received,
-            log: [try #require(PushLogEntry(json: ["at": 1766330002, "kind": "tile", "source": "apps/welcome", "push": ["state": "pushed", "words": "Sent to 1 phone."]]))])
+            log: [try #require(PushLogEntry(json: ["at": 1766330002, "kind": "tile", "source": "apps/welcome", "push": ["state": "pushed", "words": "Sent to 1 phone."]]))],
+            noun: .iPhone)
         let text = PushDiagnosticsReport.text(i)
         #expect(!text.contains(token) && !text.contains(handle) && !text.contains("c0ffeec0f"))
         #expect(text.contains("Apple's token: Yes, c0ffeec0…") && text.contains("Relay handle: hAnDlE-0… made 2025-12-21"))
@@ -340,13 +369,18 @@ import Testing
         var old = i
         old.log = nil
         #expect(!PushDiagnosticsReport.text(old).contains("The workspace's record"))
+        // an iPad's copy names it so
+        var pad = i
+        pad.noun = .iPad
+        #expect(PushDiagnosticsReport.text(pad).contains("\nThis iPad\n") && !PushDiagnosticsReport.text(pad).contains("This iPhone"))
     }
 
     @Test func noWordHereHasAMiddot() {
-        var all = [PushDiagnosticsWords.noRelay, PushDiagnosticsWords.notAsked, PushDiagnosticsWords.notAllowed, PushDiagnosticsWords.shownNowhere,
-                   PushDiagnosticsWords.noToken(nil), PushDiagnosticsWords.notAtRelay(nil), PushDiagnosticsWords.notWithWorkspace(nil),
-                   PushDiagnosticsWords.offFallback, PushDiagnosticsWords.on, PushDiagnosticsWords.testSentOld, PushDiagnosticsWords.testTooMany]
-        all += PushUnopened.allCases.map(\.words)
+        var all = [PushDiagnosticsWords.noRelay, PushDiagnosticsWords.notAsked(.iPhone), PushDiagnosticsWords.notAllowed(.iPad),
+                   PushDiagnosticsWords.shownNowhere(.iPhone), PushDiagnosticsWords.noToken(nil), PushDiagnosticsWords.notAtRelay(nil),
+                   PushDiagnosticsWords.notWithWorkspace(nil), PushDiagnosticsWords.offFallback, PushDiagnosticsWords.on(.iPad),
+                   PushDiagnosticsWords.testSentOld, PushDiagnosticsWords.testTooMany]
+        all += PushUnopened.allCases.map { $0.words(.iPad) }
         #expect(all.allSatisfy { !$0.contains("·") && !$0.isEmpty })
         #expect(PushDiagnosticsWords.kind("agent.permission") == "Agent permission" && PushDiagnosticsWords.kind("tile.partition-switch") == "Tile")
         #expect(PushDiagnosticsWords.kind("") == "Unknown kind" && PushDiagnosticsWords.short("abcdefghij") == "abcdefgh…")

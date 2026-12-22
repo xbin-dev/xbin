@@ -190,7 +190,8 @@ final class PushHealth {
                                handle: st.handle != nil && st.relay == pm.relayOrigin, relay: steps[w.id].relay,
                                registered: registered(w), needsNewHandle: d?.needsNewHandle ?? false, xbind: steps[w.id].xbind,
                                enabled: server?.enabled, serverWords: full[w.id]?.words ?? "", serverWhy: full[w.id]?.why ?? "",
-                               lastResult: d?.lastResult ?? "", lastWords: d?.lastWords ?? "", admin: full[w.id]?.admin ?? false)
+                               lastResult: d?.lastResult ?? "", lastWords: d?.lastWords ?? "", admin: full[w.id]?.admin ?? false,
+                               device: AppInfo.device)
     }
 
     /// The permission was read and the workspace answered: the line can be
@@ -216,6 +217,6 @@ final class PushHealth {
         return PushDiagnosticsReport.text(.init(
             app: AppInfo.version, workspace: w.origin.authority, line: line(w), permission: permission, token: pm.apnsToken,
             apns: steps.apns, production: AppInfo.apnsProduction, relayHost: pm.relayHost, handle: st.handle, steps: steps[w.id],
-            device: device(w), registered: registered(w), received: receivedRows(w), log: log(w)))
+            device: device(w), registered: registered(w), received: receivedRows(w), log: log(w), noun: AppInfo.device))
     }
 }

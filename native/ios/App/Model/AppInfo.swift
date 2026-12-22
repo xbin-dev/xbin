@@ -45,6 +45,9 @@ enum AppInfo {
 
     @MainActor static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
+    /// What the notification diagnostics call this device (D394): its idiom.
+    @MainActor static var device: DeviceNoun { isPad ? .iPad : .iPhone }
+
     /// The device's name for the Devices list (users rename it there).
     @MainActor static var deviceName: String { UIDevice.current.name }
 
