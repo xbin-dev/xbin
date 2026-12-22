@@ -20,6 +20,7 @@ import XCTest
 /// - test05: the agent template's native view: the size on a call's card,
 ///   the picture at the version it saw, Recent media, one large.
 /// - test06: Load older, page by page, and Go to a call far above.
+/// - test07: a sub-agent that is a session of its own; a past session.
 /// Shots: `media-<light|dark>-NN-<what>.png`.
 final class XbinAgentMediaTests: XCTestCase {
     static let tile = "apps/welcome"
@@ -300,8 +301,66 @@ final class XbinAgentMediaTests: XCTestCase {
         XCTAssertTrue(id(e, "media-place").waitForExistence(timeout: 10))
         XCTAssertEqual(id(e, "media-place").label, "8 of 8", "the oldest")
         id(e, "media-goto").tap()
-        XCTAssertTrue(id(e, "media-shot:0").waitForExistence(timeout: 60), "its call, opened, though it was pages above")
+        let there = id(e, "media-shot:0").waitForExistence(timeout: 60)
         e.shot("media-51-its-call")
+        XCTAssertTrue(there, "its call, opened, though it was pages above: \(e.windowState)")
+        // …and it stays there once the list is at rest and far pages have gone
+        _ = e.until(2) { false }
+        XCTAssertTrue(row(e, "Read shots/board-before.png").isHittable, "in view: \(e.windowState)")
+    }
+
+    /// A sub-agent that is a session of its own (D345): its pictures are in
+    /// its parent's gallery, by its name; Go to the call opens its session;
+    /// and once both ended, the parent's transcript from history has them.
+    @MainActor
+    func test07ASubagentsOwnSession() async throws {
+        let e = try E2E(self), s = e.server
+        // xbin Agent runs on the workspace's models: the e2e's scripted one (e2e-xbind.sh: fakeopenai on the next port)
+        let port = try XCTUnwrap(URL(string: s.address)?.port)
+        _ = try await s.send("PUT", "/api/xbin/llm/upstreams/e2emedia", json: ["baseURL": "http://127.0.0.1:\(port + 1)/v1", "key": "sk-fake-e2e-media-0000"])
+        _ = try await s.send("PUT", "/api/xbin/llm/config", json: ["defaults": ["model": "e2emedia/fake-chat"]])
+        _ = try await s.send("PUT", "/api/xbin/agent/prefs", json: ["subagents": ["on": true, "harness": "fake"]])
+        addTeardownBlock {
+            for x in (try? await s.sessions(cwd: Self.tile)) ?? [] { await s.end(x.id) }
+            _ = try? await s.send("PUT", "/api/xbin/agent/prefs", json: ["subagents": NSNull()])
+            _ = try? await s.send("DELETE", "/api/xbin/llm/upstreams/e2emedia")
+        }
+        let made = try JSONSerialization.jsonObject(with: await s.send("POST", "/api/xbin/term/sessions",
+                                                                        json: ["kind": "agent", "cwd": Self.tile, "provider": "xbin"])) as? [String: Any]
+        let pid = try XCTUnwrap(made?["id"] as? String)
+        try await s.prompt(pid, "media")
+        let looked = try await s.waitForTurn(pid, 1, timeout: 90)
+        XCTAssertTrue(looked, "the parent looked")
+        try await s.prompt(pid, #"mcp agent_spawn {"task":"media","label":"Look at them","wait":false}"#)
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(s.authority)/agent/\(pid)")!)
+        XCTAssertTrue(e.containing("from a sub-agent of this session, sent by xbin").waitForExistence(timeout: 90), "the sub-agent is done")
+        openMenu(e, "Recent media")
+        let filter = id(e, "media-filter")
+        XCTAssertTrue(filter.buttons["Sub-agents 8"].waitForExistence(timeout: 30), "its own Task's two, and the session's six: \(filter.buttons.allElementsBoundByIndex.map(\.label))")
+        filter.buttons["Sub-agents 8"].tap()
+        let its = e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "media-item:", "by Sub-agent: Look at them"))
+        XCTAssertTrue(its.firstMatch.waitForExistence(timeout: 10), "by its name")
+        _ = e.until(1.5) { false }
+        e.shot("media-60-subagent-session")
+        its.firstMatch.tap()
+        XCTAssertTrue(id(e, "media-goto").waitForExistence(timeout: 10))
+        id(e, "media-goto").tap()
+        XCTAssertTrue(e.until(30) { !e.containing("from a sub-agent of this session, sent by xbin").exists && e.containing("media: looked at them").exists },
+                      "Go to the call opens its session")
+        e.shot("media-61-its-session")
+
+        // both over: the past session has them too, the sub-agent's read from its history
+        for x in try await s.sessions(cwd: Self.tile) { await s.end(x.id) }
+        e.app.terminate()
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(s.authority)/agent/\(pid)")!)
+        XCTAssertTrue(id(e, "agent-history-line").waitForExistence(timeout: 40), "a past session, read-only")
+        openMenu(e, "Recent media")
+        XCTAssertTrue(filter.buttons["Sub-agents 8"].waitForExistence(timeout: 30), "a past session's: \(filter.buttons.allElementsBoundByIndex.map(\.label))")
+        e.shot("media-62-past")
     }
 
     @MainActor

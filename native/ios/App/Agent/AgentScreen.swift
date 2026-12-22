@@ -100,6 +100,8 @@ final class AgentScreenModel {
     let media = AgentMediaModel()
     /// The call a picture's "Go to the call" shows: the transcript scrolls to it.
     var jump: TranscriptJump<String>?
+    /// The row a jump is on its way to: until it is on screen nothing unloads (it would be the pages read back for it).
+    @ObservationIgnored var awaited: String?
     /// The files' diffs the review opened, parsed once (D210).
     @ObservationIgnored let reviews: ReviewLoader
     /// The navigation of the window this screen is in (never the focused
@@ -256,6 +258,7 @@ final class AgentScreenModel {
     func attach(_ id: String) {
         stop()
         media.reset()
+        awaited = nil
         let f = AgentSessionFeed(client: client, sessionID: id, pageLimit: Self.pageLimit, tailLimit: Self.firstPageLimit)
         feed = f
         feedEnded = false
@@ -353,6 +356,10 @@ final class AgentScreenModel {
     /// The rows on screen (reported at rest): pages far from them unload
     /// (once there are enough rows for that to matter).
     func visible(_ ids: [String]) {
+        if let a = awaited {
+            guard ids.contains(a) else { return }
+            awaited = nil
+        }
         let margin = Self.keepMargin
         guard let feed, rows.rows.count > margin * 2, let span = rows.span(ids) else { return }
         Task { await feed.keep(visible: span.first, span.last, margin: margin) }

@@ -85,7 +85,7 @@ function mediaTpl(s) {
     ${both ? html`<picker label="Whose" style="segmented" value=${s.filter} options=${[['all', WORDS.all, all.length], ['own', WORDS.own, own], ['sub', WORDS.sub, sub]].map(([value, w, n]) => ({ value, label: `${w} ${n}` }))}
       @change=${(e) => { s.filter = e.value; ctx.paint(); }}/>` : nothing}
     ${!list.length ? html`<empty icon="photo" title=${WORDS.noneHere}/>`
-      : can('grid') ? html`<grid columns=${native.width === 'compact' ? 2 : 4} gap="m">${repeat(list, (x) => x.key, cell)}</grid>` : repeat(list, (x) => x.key, cell)}
+      : can('grid') ? html`<grid columns=${native.width === 'compact' ? 2 : 3} gap="m">${repeat(list, (x) => x.key, cell)}</grid>` : repeat(list, (x) => x.key, cell)}
     ${older ? html`<text style="footnote" tone="muted">${WORDS.notAll}</text>
       <button ?busy=${!!s.busy} @tap=${guard(async () => { s.busy = true; ctx.paint(); try { await ctx.app.session.loadOlder(s.run); } finally { s.busy = false; } })}>${WORDS.older}</button>` : nothing}
   </screen>`;
