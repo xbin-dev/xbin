@@ -1658,9 +1658,9 @@ account — the bootstrap owner token has none.
   /push/config {}`) and off (`DELETE`; the relay key and every registration
   stay, so on again needs nothing in the apps) with no confirmation —
   checked and greyed, said so, where the environment sets the relay —, and
-  under it the relay's host, who turned it on or off and when (as xbind
-  records it: the console's own name, `tiles/admin`, when it was the
-  switch), the relay key's last check, the registrations and how many wait
+  under it the relay's host, who turned it on or off and when (the person,
+  "via tiles/admin" when it was the console's switch), the relay key's last
+  check, the registrations and how many wait
   for a new handle, the counts since xbind started and the last errors
   (when, who, which phone, xbind's words). While push is off and a phone
   is registered, admins also get a banner in their shell saying so, with

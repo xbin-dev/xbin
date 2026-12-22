@@ -420,6 +420,14 @@ GET    /push/config                      admin. {enabled, source?: env|admin,
                                          user, deviceId?, code, words}]} — the
                                          key is never shown; the
                                          relay stays listed while push is off.
+                                         set/by: when push was last turned on
+                                         or off, and who — "user:<id>", "owner",
+                                         a tile's path for a tile's own
+                                         credential, and for a tile's page a
+                                         person has open (a frame minted under
+                                         their own login, as the admin
+                                         console's switch) "user:<id> via
+                                         <tile>" or "owner via <tile>" (D396).
                                          stats count since xbind started
                                          (since); errors are the registrations'
                                          last 20 failures since then (a code of

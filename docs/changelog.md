@@ -34,8 +34,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   Devices says push off in xbind's words with Turn on, with or without a
   registration; the admin console's workspace → xbin app gains **Phone
   notifications**, the setting's home: *Send notifications to phones* on
-  and off, the relay, who turned it on or off and when, the key's check,
-  the registrations, the counts and the last errors
+  and off, the relay, who turned it on or off and when (`GET
+  /push/config` `by` now names the person for a tile's page they have
+  open: "user:<id> via tiles/admin", where it said "tiles/admin"), the
+  key's check, the registrations, the counts and the last errors
   ([auth.md](/docs/auth.md) §Device login). The settings window's section
   elements get `settings.rebadge(id)`, and a joined section shows the
   host's count chip beside xbind's needs-you mark. Admins also get an

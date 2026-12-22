@@ -6,7 +6,8 @@
 //   1. off: the card, the switch unchecked, the relay Turn on uses (the
 //      fake), the registrations (shot apppush-off-<theme>);
 //   2. on: one click, PUT {} through the console's own credential, no
-//      confirmation; who turned it on and when, the key's check; a test
+//      confirmation; who turned it on ("user:admin via tiles/admin": the
+//      person through the console) and when, the key's check; a test
 //      notification (the admin's own session) to a phone the fake accepts
 //      and one it refuses as Apple does: the counts in their words and the
 //      last errors — when, who, which phone, xbind's words (shot
@@ -116,7 +117,7 @@ async function flow({ page }, R, check) {
   await waitSel(page, `${C} [data-apppush="on"]`);
   const c2 = await config(R);
   const f2 = await facts(page);
-  check(Array.isArray(f2['turned on']) && f2['turned on'][0] === `by ${c2.by}` && !!c2.by, `who turned it on, and when (${JSON.stringify(f2['turned on'])})`);
+  check(Array.isArray(f2['turned on']) && f2['turned on'][0] === `by ${c2.by}` && c2.by === 'user:admin via tiles/admin', `who turned it on — the person, through the console — and when (${JSON.stringify(f2['turned on'])})`);
   check(/^checked /.test(f2['relay key'] || ''), `the relay key's check (${f2['relay key']})`);
   const words = (s) => [`${s.sent} sent`, `${s.failed} failed`, ...[['limited', 'held back'], ['dropped', 'dropped'], ['retried', 'retried'], ['queued', 'queued']].filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`)];
   check(JSON.stringify((f2.counts || []).slice(0, -1)) === JSON.stringify(words(c2.stats)) && /^since /.test((f2.counts || []).at(-1) || ''), `the counts in their words, since when (${JSON.stringify(f2.counts)})`);
@@ -132,7 +133,7 @@ async function flow({ page }, R, check) {
   await waitSel(page, `${C} [data-apppush="off"]`, { timeout: 20000 });
   const c3 = await config(R);
   check(c3.enabled === false && JSON.stringify(sent) === JSON.stringify(['DELETE ']) && !dialogs.length, `off: one DELETE, no confirmation (${JSON.stringify(sent)})`);
-  check(c3.devices === c2.devices && (await facts(page))['turned off']?.[0] === `by ${c3.by}`, `…every registration stays (${c3.devices}), who turned it off`);
+  check(c3.devices === c2.devices && (await facts(page))['turned off']?.[0] === `by ${c3.by}` && c3.by === 'user:admin via tiles/admin', `…every registration stays (${c3.devices}), who turned it off (${c3.by})`);
   await row.waitFor({ timeout: 15000 }).catch(() => {});
   check(await row.count() === 1, '…and the console\'s push-off alert back');
 
