@@ -22,7 +22,7 @@ import { GROUPS, hasChart, WithChart } from './charts.js';
 import './active-chart.js';
 
 // the resources view's tabs, in the hash as tab=<id> (usage is the default)
-export const RES_TABS = [['usage', 'live usage'], ['brokered', 'brokered resources']];
+export const RES_TABS = [['usage', 'Live usage'], ['brokered', 'Brokered resources']];
 export const RES_STATE = { tab: 'usage', type: '', sort: '', range: '' };
 
 // One metric's current value: read and write as two parts, never joined by

@@ -169,7 +169,7 @@ export class BxOrgAgents extends LitElement {
       ${pinText ? html`<div class="pinline" data-pin><bx-icon name="lock"></bx-icon>
         <span>pinned by a workspace admin: <b>${pinText}</b> <span class="hint">— this org’s own rules can narrow these, not loosen them</span></span></div>` : nothing}
       <div class="grid" role="group" aria-label=${what}>
-        <span class="k">workspace agent</span>
+        <span class="k">Workspace agent</span>
         <div>
           <div class="row">
             <select data-rule="workspaceAgent" aria-label="workspace agent" @change=${(e) => this._set({ workspaceAgent: e.target.value })}>
@@ -179,15 +179,15 @@ export class BxOrgAgents extends LitElement {
           </div>
           ${!ws && this._policy?.workspaceAgent === 'off' ? html`<div class="hint">the workspace has it turned off for every tile</div>` : nothing}
         </div>
-        ${this._allow('harnesses', 'coding agents', [['any', 'any harness'], ['list', 'only these…']], (a) => html`
+        ${this._allow('harnesses', 'Coding agents', [['any', 'Any harness'], ['list', 'Only these…']], (a) => html`
           ${harnessIds.map((id) => html`<label><input type="checkbox" data-harness=${id} .checked=${a.ids.includes(id)}
               @change=${(e) => this._set({ harnesses: { kind: 'list', ids: e.target.checked ? [...new Set([...a.ids, id])].sort() : a.ids.filter((x) => x !== id) } })}>${id}</label>`)}
           ${a.ids.length ? nothing : html`<span class="hint">none ticked: no agent session can start</span>`}`)}
-        ${this._allow('models', 'models', [['any', 'any model'], ['private', 'private models only'], ['list', 'only these…']], (a) => html`
+        ${this._allow('models', 'Models', [['any', 'Any model'], ['private', 'Private models only'], ['list', 'Only these…']], (a) => html`
           <input type="text" data-models aria-label="allowed models" placeholder="upstream, upstream/model, …" .value=${a.ids.join(', ')}
             @change=${(e) => this._set({ models: { kind: 'list', ids: splitIds(e.target.value) } })}>
           <span class="hint">LLM connector ids: an upstream for all its models, or upstream/model</span>`)}
-        <span class="k">the web</span>
+        <span class="k">The web</span>
         <div>
           <div class="row">
             <select data-rule="web" aria-label="the web" @change=${(e) => this._set({ web: e.target.value })}>
@@ -211,7 +211,7 @@ export class BxOrgAgents extends LitElement {
         </div>
         <div class="hint">what a call sends an outside server leaves the workspace</div>
         ${ws ? html`
-          <span class="k">credentials</span>
+          <span class="k">Credentials</span>
           <div class="row">
             <select data-rule="credentials" aria-label="credentials" @change=${(e) => this._set({ credentials: e.target.value })}>
               <option value="own-first" ?selected=${now.credentials === 'own-first'}>A person’s own sign-in first, else the LLM connector</option>
@@ -219,7 +219,7 @@ export class BxOrgAgents extends LitElement {
               <option value="connector-only" ?selected=${now.credentials === 'connector-only'}>The LLM connector only — own sign-ins are not used</option>
             </select>
           </div>
-          <span class="k">sub-agents</span>
+          <span class="k">Sub-agents</span>
           <div>
             <div class="row">
               <select data-rule="subagents" aria-label="sub-agents" @change=${(e) => this._set({ subagents: e.target.value })}>

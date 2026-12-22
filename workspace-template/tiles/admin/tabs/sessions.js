@@ -63,7 +63,7 @@ export class BxAdminSessions extends WithRouter(LitElement) {
         (or <span class="mono">XBIN_TRUSTED_PROXIES</span>) or these IPs all show the
         proxy's address and the gate keys on it. Sessions die after 12 h idle
         (30 d absolute); a deleted or disabled user's sessions die immediately.
-        <b>sign out</b> ends every session of that user (they can sign in again);
+        <b>Sign out</b> ends every session of that user (they can sign in again);
         disabling the account (users tab) also blocks future sign-ins.</p>`;
   }
 }

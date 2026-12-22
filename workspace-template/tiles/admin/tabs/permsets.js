@@ -45,7 +45,7 @@ export class BxAdminPermsets extends WithRouter(WithDrafts(LitElement)) {
         approve on their own tiles</b> without asking a workspace admin — "their tiles may use the LLM gateway
         as writer", "may bind a feed interface to our provider". Attach one set to many orgs; edit it once and
         every attached org follows. A set grants nothing by itself: a tile still <i>requests</i>, an org admin
-        <i>approves</i> (the organisations panel). Attached to a <b>user</b> (users tab → personal…) or to the
+        <i>approves</i> (the organisations panel). Attached to a <b>user</b> (users tab → Personal…) or to the
         workspace <b>personal defaults</b>, a set says what that user may approve on the tiles they <b>own</b>, and its
         ceiling rows cap those tiles (D88). What an org's tiles may <i>reach</i> on the network is the
         <a class="link" @click=${() => this._emit('bx-admin-tab', 'netsets')}>network sets</a> tab.</p>

@@ -129,7 +129,7 @@ export class BxLlmUpstreams extends LitElement {
     const d = this._desc.draft, ticked = EFFORT_LEVELS.filter((w) => d.levels[w]);
     const presets = this.cfg?.reasoningPresets ?? [];
     return html`<div class="describe" data-describe=${model}>
-      <span class="k">presets</span>${REASONING_PRESETS.filter((p) => p.id).map((p) => html`<button type="button" class="small quiet" data-preset=${p.id}
+      <span class="k">Presets</span>${REASONING_PRESETS.filter((p) => p.id).map((p) => html`<button type="button" class="small quiet" data-preset=${p.id}
         @click=${() => { this._desc = { ...this._desc, draft: effortDraft(presets.find((x) => x.name === p.id)?.effort) }; }}>${p.label}</button>`)}
       <span class="levels" role="group" aria-label=${`the levels ${model} takes`}>${EFFORT_LEVELS.map((w) => html`<label class="sw"><input type="checkbox" data-level=${w}
         .checked=${!!d.levels[w]} @change=${(e) => this._draft({ levels: { ...d.levels, [w]: e.target.checked } })}><span>${w}</span></label>`)}</span>
@@ -175,7 +175,7 @@ export class BxLlmUpstreams extends LitElement {
     return html`<div class="wide">
       <div class="meta">Each model's context window — what the workspace agent sizes a conversation by: the provider's own list, or yours (edit… → context windows), which wins. Then what the connector knows of its reasoning effort: what you describe here, else the provider's own list, else — on the model's maker's own API only — xbin's table. A model nothing describes gets no effort control, and the efforts callers send pass to it untouched; where xbin knows its maker's levels, "Use these" describes it with them.${unread ? ' The provider has not answered its model list yet: what it says of its models is not known yet.' : ''}${this._models.error ? ` (The model list could not be read: ${this._models.error}.)` : ''}</div>
       ${rows.length || families.length ? html`<div class="reason" data-reason=${u.name}>
-        <span class="k">model</span><span class="k">context window</span><span class="k">reasoning</span><span></span>${rows}${families}</div>` : html`<div class="meta">The provider lists no models.</div>`}
+        <span class="k">Model</span><span class="k">Context window</span><span class="k">Reasoning</span><span></span>${rows}${families}</div>` : html`<div class="meta">The provider lists no models.</div>`}
       ${errTpl(this._err)}</div>`;
   }
   async _test(u) {
@@ -215,10 +215,10 @@ export class BxLlmUpstreams extends LitElement {
         <label class="sw wide"><input type="checkbox" data-f="private" .checked=${d.private} @change=${(e) => this._set({ private: e.target.checked })}>
           <span><b>Private</b> <span class="muted">— prompts sent here stay inside your organisation (a mark org rules will filter on; nothing does yet)</span></span></label>
         <div class="wide">
-          <div class="k">prices — USD per million tokens</div>
+          <div class="k">Prices — USD per million tokens</div>
           <div class="meta">For the cost counters and cost quotas. <code>gpt-5*</code> prices a family; a provider that reports a call’s cost itself is believed when no price is set.</div>
           ${d.prices.length ? html`<div class="prices" data-prices>
-            <span class="k">model</span><span class="k">input</span><span class="k">output</span><span class="k">cached input</span><span></span>
+            <span class="k">Model</span><span class="k">Input</span><span class="k">Output</span><span class="k">Cached input</span><span></span>
             ${d.prices.map((p, i) => html`
               <input aria-label="model" data-p="model" .value=${p.model} placeholder="gpt-5" spellcheck="false" @input=${(e) => this._price(i, { model: e.target.value })}>
               <input aria-label="input price" data-p="in" inputmode="decimal" .value=${p.in} placeholder="1.25" @input=${(e) => this._price(i, { in: e.target.value })}>
@@ -231,10 +231,10 @@ export class BxLlmUpstreams extends LitElement {
             @click=${() => this._set({ prices: [...d.prices, { model: '', in: '', out: '', cachedIn: '' }] })}>+ price</button></div>
         </div>
         <div class="wide">
-          <div class="k">context windows — tokens</div>
+          <div class="k">Context windows — tokens</div>
           <div class="meta">For a provider whose model list says no window, or says it wrong; it wins over the provider’s. <code>gpt-5*</code> sets a family.</div>
           ${d.windows.length ? html`<div class="windows" data-windows>
-            <span class="k">model</span><span class="k">tokens</span><span></span>
+            <span class="k">Model</span><span class="k">Tokens</span><span></span>
             ${d.windows.map((w, i) => html`
               <input aria-label="model" data-w="model" .value=${w.model} placeholder="gpt-5" spellcheck="false" @input=${(e) => this._window(i, { model: e.target.value })}>
               <input aria-label="context window in tokens" data-w="tokens" inputmode="numeric" .value=${w.tokens} placeholder="1048576" @input=${(e) => this._window(i, { tokens: e.target.value })}>

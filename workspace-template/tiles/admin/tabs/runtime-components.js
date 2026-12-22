@@ -203,7 +203,7 @@ export const ComponentsView = (Base) => class extends Base {
         ${sorts.flatMap(([k, w]) => (k === 'created' || k === 'changed'
           ? [[`-${k}`, `${w}, newest first`], [k, `${w}, oldest first`]]
           : [[k === 'name' ? '' : k, `by ${w}`], [`-${k}`, `by ${w}, reversed`]]))
-          .map(([v, w]) => html`<option value=${v} ?selected=${(f.sort || '') === v}>${w}</option>`)}
+          .map(([v, w]) => html`<option value=${v} ?selected=${(f.sort || '') === v}>${w[0].toUpperCase() + w.slice(1)}</option>`)}
       </select>
       <span class="count-note" data-comp-count>${r.live.length} of ${r.all.length}</span>
       ${any ? html`<button class="act quiet" data-comp-clear @click=${() => this._compState({ ...COMP_STATE, sort: f.sort })}>

@@ -82,7 +82,7 @@ export class BxOrgLimits extends LitElement {
     }
     return html`
       <div class="grid ${defs ? 'defs' : ''}" role="group" aria-label=${`per-tile ceilings for org ${this.org}`}>
-        <span class="k">limit</span>${defs ? html`<span class="k def">default</span>` : nothing}<span class="k">ceiling per tile</span>
+        <span class="k">Limit</span>${defs ? html`<span class="k def">default</span>` : nothing}<span class="k">Ceiling per tile</span>
         ${KINDS.map((k) => html`
           <span>${meta(k).label}</span>
           ${defs ? html`<span class="meta def">${this.defaults[k] != null ? fmt(k, this.defaults[k]) : ''}</span>` : nothing}
@@ -218,7 +218,7 @@ export class BxLimitsTable extends LitElement {
       @click=${() => this._toggle(id)}>${label}<span class="count">${n[id]}</span></button>`;
     return html`<div class="bar">
       <input type="search" placeholder="filter by tile or org" aria-label="filter by tile or org" .value=${this._q} @input=${(e) => { this._q = e.target.value; }}>
-      ${chip('raised', 'raised')}${chip('pending', 'pending')}${chip('cap', 'at its limit')}
+      ${chip('raised', 'Raised')}${chip('pending', 'Pending')}${chip('cap', 'At its limit')}
       ${orgs.length ? html`<select aria-label="org" @change=${(e) => { this._org = e.target.value; }}>
         <option value="" ?selected=${!this._org}>Every org</option>
         ${orgs.map((o) => html`<option value=${o} ?selected=${this._org === o}>Org ${o}</option>`)}

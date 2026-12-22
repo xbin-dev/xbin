@@ -26,7 +26,7 @@ const { SEED, READER, NOW } = await import(TPL + 'test/seed.mjs');
 
 test('format: states, networks, sizes, bytes, times, paths', () => {
   assert.equal(F.stateTone('running'), 'ok');
-  assert.equal(F.stateTone('creating'), 'warn');
+  assert.equal(F.stateTone('creating'), 'muted');
   assert.equal(F.egressText({ egress: 'internet', egressNext: 'none' }), 'internet → no network at the next start');
   assert.equal(F.sizeText({ memMiB: 3072, vcpus: 2, diskGiB: 20 }), '3 GiB RAM, 2 vCPU, 20 GiB disk');
   assert.equal(F.bytes(734003200), '700 MiB');
@@ -74,7 +74,7 @@ test('ops: rows, usage, the substrate, the mode, images', () => {
   assert.equal(rust.kept, 'The previous build (3 d ago), of the setup before, is kept until a build succeeds.');
   const same = O.imageRows({ ...SEED.ops, images: [{ ...SEED.ops.images[0], state: 'building', previous: { ...SEED.ops.images[0], built: NOW - 7200e3 } }] }, NOW)
     .find((i) => i.id === 'node');
-  assert.deepEqual([same.buildText, same.tone, same.kept], ['rebuilding…', 'warn', 'The previous build (2 h ago) is kept: new sandboxes clone it until a build succeeds.']);
+  assert.deepEqual([same.buildText, same.tone, same.kept], ['rebuilding…', 'muted', 'The previous build (2 h ago) is kept: new sandboxes clone it until a build succeeds.']);
   const plain = O.imageRows({ ...SEED.ops, images: [{ ...SEED.ops.images[0], state: 'error' }] }, NOW).find((i) => i.id === 'node');
   assert.deepEqual([plain.buildText, plain.tone, plain.kept], ['the build failed', 'danger', '']);
 });

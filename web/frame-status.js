@@ -165,7 +165,7 @@ function layerButtons(f, narrow) {
   return html`${importChip(f)}${holdChip(f)}${importHidesLive(f) ? nothing : barDeploy(f)}
     ${cur?.baseOutdated || f._envOld ? html`
       <button class="upgrade" title="a newer base image is installed — rebuild this tile's terminals on it (installed packages are wiped; your files & $HOME are kept)"
-              aria-label="base update" @click=${() => f._resetEnv(true)}><bx-icon name="upload"></bx-icon>${narrow ? nothing : html`<span class="lbl">base update</span>`}</button>` : nothing}
+              aria-label="base update" @click=${() => f._resetEnv(true)}><bx-icon name="upload"></bx-icon>${narrow ? nothing : html`<span class="lbl">Base update</span>`}</button>` : nothing}
     <button class="ib" title="reset this component's sandbox (wipe installed packages)" aria-label="reset the sandbox"
             @click=${() => f._resetEnv(false)}><bx-icon name="refresh"></bx-icon></button>`;
 }

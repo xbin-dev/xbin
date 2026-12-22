@@ -43,7 +43,7 @@ export class BxAdminNetsets extends WithRouter(WithDrafts(LitElement)) {
         (organisations tab → network). For an org's <b>own tiles</b> the union of its sets is the ceiling on
         <span class="mono">net</span> bindings, what its admins may bind without asking, and the default egress —
         the builtin <span class="mono">org</span> — of those tiles and of terminals opened on them, where the
-        scope menu also offers each attached set by name. Attached to a <b>user</b> (users tab → personal…) or to
+        scope menu also offers each attached set by name. Attached to a <b>user</b> (users tab → Personal…) or to
         the workspace <b>personal defaults</b> (organisations tab), a set makes up that user's <b>personal network</b>:
         the default egress (<span class="mono">personal</span>) of the tiles they own, a terminal scope there, and what
         they may bind themselves — not a ceiling (D88). Workspace tiles are unaffected (their

@@ -187,7 +187,7 @@ export class BxAdminPartitionTile extends WithRouter(LitElement) {
     if (!l) return nothing;
     const dr = this._limits;
     return html`<div data-pt-limits>
-      <div class="line"><b>limits</b> — people's instances running at once: <span class="mono">${l.maxRunning || 'no cap'}</span>;
+      <div class="line"><b>Limits</b> — people's instances running at once: <span class="mono">${l.maxRunning || 'no cap'}</span>;
         data per partition: <span class="mono">${l.partitionBytes ? bytesText(l.partitionBytes) : 'no ceiling'}</span>
         ${dr ? nothing : html`<button class="act" data-pt-limits-edit @click=${() => { this._limits = { maxRunning: '', partitionMiB: '' }; }}>Edit</button>`}</div>
       ${dr ? html`<form class="inline" @submit=${(e) => { e.preventDefault(); this._saveLimits(); }}>

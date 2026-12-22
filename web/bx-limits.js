@@ -351,9 +351,9 @@ export class BxLimits extends LitElement {
       : 'hide this for you, on all your devices — it stays pending, and the approvers still see it';
     return html`<div class="plate" data-limit=${p.key} data-why=${p.why}>
       <div class="ph"><bx-icon name=${p.cap ? 'warning' : 'chart'}></bx-icon>${p.head}<span class="dir">${p.label}</span></div>
-      ${this.tile ? nothing : html`<div class="pr"><span class="k">tile</span><span class="mono">${p.tile}</span></div>`}
+      ${this.tile ? nothing : html`<div class="pr"><span class="k">Tile</span><span class="mono">${p.tile}</span></div>`}
       <div class="pr"><span class="k">${p.cap ? 'hit' : 'asks'}</span><span>${p.what}</span></div>
-      <div class="pr"><span class="k">now</span><span class="bx-facts wrap"><span>${p.current}</span>${l?.usage != null ? html`<span class="meta">uses ${fmt(p.kind, l.usage)}</span>` : nothing}</span></div>
+      <div class="pr"><span class="k">Now</span><span class="bx-facts wrap"><span>${p.current}</span>${l?.usage != null ? html`<span class="meta">uses ${fmt(p.kind, l.usage)}</span>` : nothing}</span></div>
       <div class="pacts">${acts}
         <button class="quiet end" data-dismiss ?disabled=${busy} title=${dismissTitle} @click=${() => this._dismiss(p)}>Dismiss</button></div>
       ${p.cap && p.approvable && l ? whysTpl(choicesOf(p.kind, l), p.kind) : nothing}

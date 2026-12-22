@@ -289,24 +289,24 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
       </form>
 
       <h4 style="margin-top:16px">Workspace-wide</h4>
-      ${this._panel('workspace defaults', 'baseline visibility every user gets (D27) — pattern → level', this._defaultsEditor())}
-      ${this._panel('new accounts', 'what every NEW account starts with (D52)', html`
+      ${this._panel('Workspace defaults', 'baseline visibility every user gets (D27) — pattern → level', this._defaultsEditor())}
+      ${this._panel('New accounts', 'what every NEW account starts with (D52)', html`
         <p class="muted hint" style="max-width:70ch; margin:0 0 8px">Copied onto the row at creation (admin-added, invited, or SSO
           auto-provisioned) on top of what the creator specifies; editable per user afterwards. This is where "everyone from the
           SSO domain lands in org X as a developer" lives. Never grants admin.</p>
         ${this._newUsersEditor()}`)}
-      ${this._panel('tile creation', 'who may create tiles outside an organisation (D52)', html`
+      ${this._panel('Tile creation', 'who may create tiles outside an organisation (D52)', html`
         <select @change=${(e) => this._putDefaults({ tileCreation: e.target.value })}>
           <option value="any" ?selected=${(this.tileCreation ?? 'any') === 'any'}>Any — users create personal tiles, and org-owned ones where they hold Create</option>
           <option value="org-only" ?selected=${this.tileCreation === 'org-only'}>Org-only — non-admins may only create organisation-owned tiles (needs Create in an org)</option>
         </select>
         <div class="foot">workspace-owned tiles are always an admin act; this governs non-admins' personal tiles
-          (one account at a time: its row's <b>personal…</b> in the users tab).</div>`)}
-      ${this._panel('personal tiles', 'what every user may do with the tiles they own — live, on top of their own sets (D88)', this._personalDefaultsEditor())}
-      ${this._panel('workspace policy', 'pattern-keyed ceiling on what tiles may be granted, applied to EVERY tile (D20)', html`
+          (one account at a time: its row's <b>Personal…</b> in the users tab).</div>`)}
+      ${this._panel('Personal tiles', 'what every user may do with the tiles they own — live, on top of their own sets (D88)', this._personalDefaultsEditor())}
+      ${this._panel('Workspace policy', 'pattern-keyed ceiling on what tiles may be granted, applied to EVERY tile (D20)', html`
         ${this._policyEditor('', this.wsPolicy)}
         <div class="foot">org and permission-set rows add on top; any deny wins; deny beats every allowance.</div>`)}
-      ${this._panel('agents', 'the workspace\'s bounds on agents, for EVERY tile — an org can only narrow them (D229)', html`
+      ${this._panel('Agents', 'the workspace\'s bounds on agents, for EVERY tile — an org can only narrow them (D229)', html`
         <bx-org-agents @org-agents-saved=${() => this._emit('bx-admin-refresh')}></bx-org-agents>`)}
       <p class="muted hint" style="margin-top:12px; max-width:70ch">
         Effective access is a union: workspace admin, tile OWNER (terminal), org member level /
@@ -334,7 +334,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
         <span class="muted hint">${owned.length} owned tile${owned.length === 1 ? '' : 's'}</span>
       </div>
 
-      ${this._panel('members', 'org-wide roles on the tiles this org owns', html`
+      ${this._panel('Members', 'org-wide roles on the tiles this org owns', html`
         <table>
           ${members.length ? html`<tr><th>member</th><th>preset</th><th>level</th><th>create</th><th>admin</th><th>susp</th><th></th></tr>` : nothing}
           ${repeat(members, (m) => m.id, (m) => this._memberRow(o, m))}
@@ -344,31 +344,31 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
 
       ${this._panel('IdP groups → members', 'rules that add members at sign-in (D53)', this._idpGroupsEditor(o))}
 
-      ${this._panel('delegation', 'what its admins may approve on their own tiles without a workspace admin (D26/D28)', this._delegationBody(o, opath))}
+      ${this._panel('Delegation', 'what its admins may approve on their own tiles without a workspace admin (D26/D28)', this._delegationBody(o, opath))}
 
-      ${this._panel('network', 'the network sets this org holds — what its tiles reach (D54)', this._orgNetBlock(o, opath))}
+      ${this._panel('Network', 'the network sets this org holds — what its tiles reach (D54)', this._orgNetBlock(o, opath))}
 
-      ${this._panel('owned tiles', 'tiles the org owns (D24) — transfer reassigns one', owned.length
+      ${this._panel('Owned tiles', 'tiles the org owns (D24) — transfer reassigns one', owned.length
         ? html`<div>${owned.map((p) => html`
             <span class="pill mono">${p} <button class="act quiet" title="transfer ownership" @click=${() => this._transferTile(p)}>Transfer</button></span>`)}</div>`
         : html`<div class="empty">none — tiles members create with Create land here, and transfers bring others in</div>`)}
 
-      ${this._panel('policy ceiling', 'applies to the org\'s owned tiles on top of the workspace policy (D20)', this._policyEditor(o.id, o.policy))}
+      ${this._panel('Policy ceiling', 'applies to the org\'s owned tiles on top of the workspace policy (D20)', this._policyEditor(o.id, o.policy))}
 
-      ${this._panel('resource ceilings', 'the most the org\'s admins may approve for each of its tiles — memory, disk, VM and sandbox sizes (D203); empty: no raise above the default', html`
+      ${this._panel('Resource ceilings', 'the most the org\'s admins may approve for each of its tiles — memory, disk, VM and sandbox sizes (D203); empty: no raise above the default', html`
         <bx-org-limits org=${o.id} .limits=${o.limits ?? {}} .fetcher=${(u, i) => window.xbin.fetch(u, i)}
           @org-limits-saved=${() => this._emit('bx-admin-refresh')}></bx-org-limits>`)}
 
-      ${this._panel('agents', 'what agents may do on this org\'s tiles — the workspace agent, the coding agents an agent session may run, the models that may see their data (D229)', html`
+      ${this._panel('Agents', 'what agents may do on this org\'s tiles — the workspace agent, the coding agents an agent session may run, the models that may see their data (D229)', html`
         <bx-org-agents org=${o.id} .rules=${o.agents ?? null} .pin=${o.agentsPin ?? null} @org-agents-saved=${() => this._emit('bx-admin-refresh')}></bx-org-agents>`)}
 
-      ${this._panel('agents: pinned', 'rules a workspace admin pins on this org — its own admins can narrow them, never loosen them (D229)', html`
+      ${this._panel('Agents: pinned', 'rules a workspace admin pins on this org — its own admins can narrow them, never loosen them (D229)', html`
         <bx-org-agents org=${o.id} pinned .pin=${o.agentsPin ?? null} @org-agents-saved=${() => this._emit('bx-admin-refresh')}></bx-org-agents>`)}
 
       ${this._llm ? this._panel('LLM quota', 'what each member may use of the workspace\'s LLMs — it replaces the default for them; someone in several orgs gets the most generous (D226)', html`
         <bx-llm-quota subject=${`org:${o.id}`} standalone .fetcher=${xfetch}></bx-llm-quota>`) : nothing}
 
-      ${this._panel('danger zone', '', html`<div class="kv">
+      ${this._panel('Danger zone', '', html`<div class="kv">
         <button class="act rm" @click=${() => this._deleteOrg(o)}>Delete org…</button>
         <span class="empty">${owned.length ? 'transfer its owned tiles away first — the server refuses while it owns any' : 'members lose their org roles; accounts and tiles stay'}</span>
       </div>`, { cls: 'danger' })}`;
@@ -510,7 +510,7 @@ export class BxAdminOrgs extends WithRouter(WithDrafts(LitElement)) {
       <div class="foot">a personal tile's unbound <span class="mono">net</span> slot follows the network sets
         (<span class="mono">personal</span>), terminals there may pick them (plain internet still needs term-net or an
         internet rule), and owners approve grants and wiring on their own tiles within both. Not a ceiling: bindings an
-        admin made stay. Per user: the row's <b>personal…</b> in the users tab adds more.</div>`;
+        admin made stay. Per user: the row's <b>Personal…</b> in the users tab adds more.</div>`;
   }
 
   _newUsersEditor() {

@@ -104,7 +104,7 @@ export class BxLlmQuota extends LitElement {
       ${ceil ? html`<div class="meta" data-ceiling>Your host sets the default (${LIMITS.filter((k) => ceil[k] > 0).map((k) => `${LIMIT_META[k].label} ${fmtLimit(k, ceil[k])}`).join(', ')}),
         and it is a ceiling: a limit here can only be lower — a higher one, or unlimited, would give nothing.</div>` : nothing}
       <form class="limits" data-quota=${this.subject} ?data-host=${lock.locked} @submit=${(e) => { e.preventDefault(); this._submit(); }}>
-        ${LIMITS.map((k) => html`<label>${LIMIT_META[k].label}${LIMIT_META[k].cost ? ' (USD)' : ''}
+        ${LIMITS.map((k) => html`<label>${LIMIT_META[k].label[0].toUpperCase() + LIMIT_META[k].label.slice(1)}${LIMIT_META[k].cost ? ' (USD)' : ''}
           <input data-limit=${k} .value=${d[k]} placeholder=${ceil?.[k] > 0 ? `up to ${limitText(k, ceil[k])}` : cur ? 'not set' : PLACE[k]} ?disabled=${off} autocomplete="off" spellcheck="false"
             title=${LIMIT_META[k].cost ? 'USD, like 50; "unlimited" lifts a limit set further down; empty: not set' : 'tokens in and out, like 200k or 2M; "unlimited" lifts a limit set further down; empty: not set'}
             @input=${(e) => set({ [k]: e.target.value })}></label>`)}

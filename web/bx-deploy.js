@@ -761,7 +761,7 @@ export class BxDeployments extends LitElement {
     const v = ds.overview(s, name, o);
     if (!v) return nothing;
     return html`<div class="kv">${v.lines.map(([k, t, icon]) => html`<span class="k">${k}</span><span>${glyphed(t, icon)}</span>`)}
-        <span class="k">url</span><span><a href=${v.url} target="_blank" rel="noopener">${v.url}</a></span></div>
+        <span class="k">URL</span><span><a href=${v.url} target="_blank" rel="noopener">${v.url}</a></span></div>
       ${v.gitLine ? html`<div class="git">${v.gitLine} <button class="btn" @click=${() => navigator.clipboard?.writeText('git fetch xbin-deploy')}
           aria-label="copy git fetch xbin-deploy">Copy</button><div class="why">${v.gitNote}</div></div>` : nothing}
       ${standingBlock(this._standing(s, name), (t) => navigator.clipboard?.writeText(t))}`;

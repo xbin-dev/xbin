@@ -192,9 +192,9 @@ export class BxAdminAppTunnel extends WithRouter(LitElement) {
         <div class="hint muted">Changing the relay restarts the tunnel. Phones learn the new one the next time they connect,
           so keep the old relay up until every device shows synced.</div>
         ${r.mode !== 'custom' ? nothing : html`
-          <div class="slot" data-token="current"><span class="lbl">current token</span>
+          <div class="slot" data-token="current"><span class="lbl">Current token</span>
             <span class="mono">${r.tokenHint || html`<span class="muted sans">none</span>`}</span></div>
-          <div class="slot" data-token="next"><span class="lbl">next token</span>
+          <div class="slot" data-token="next"><span class="lbl">Next token</span>
             <span class="mono">${next?.tokenHint || html`<span class="muted sans">none</span>`}</span>
             ${next?.url && next.url !== r.url ? html`<span class="muted">at <span class="mono">${next.url}</span></span>` : nothing}
             <span style="flex:1"></span>
@@ -228,11 +228,11 @@ export class BxAdminAppTunnel extends WithRouter(LitElement) {
         ${v.restarts ? html`<span class="muted" style="font-weight:400">restarted ${plural(v.restarts, 'time')}</span>` : nothing}</div>
       ${v.error ? html`<div class="err" data-state-error><bx-icon name="error"></bx-icon><span>${v.error}</span></div>` : nothing}
       <div class="kv">
-        <span class="k">sandboxed</span><span class="v" data-confined>${v.confined ? 'yes — the iroh sidecar runs in a sandbox of its own'
+        <span class="k">Sandboxed</span><span class="v" data-confined>${v.confined ? 'yes — the iroh sidecar runs in a sandbox of its own'
           : html`<span class="warn-ic">no</span> <span class="muted">— this host can't sandbox it (<a href="/docs/isolation.md" target="_blank" rel="noopener">why</a>); it still sees only ciphertext</span>`}</span>
-        <span class="k">endpoint id</span><span class="v mono" data-endpoint>${v.endpointId || '—'}</span>
-        <span class="k">home relay</span><span class="v mono">${v.homeRelay || '—'}</span>
-        <span class="k">devices</span><span class="v facts" data-devices><span>${dv.connected ?? 0} connected now</span><span>${dv.tunnelPaired ?? 0} tunnel-paired</span>
+        <span class="k">Endpoint id</span><span class="v mono" data-endpoint>${v.endpointId || '—'}</span>
+        <span class="k">Home relay</span><span class="v mono">${v.homeRelay || '—'}</span>
+        <span class="k">Devices</span><span class="v facts" data-devices><span>${dv.connected ?? 0} connected now</span><span>${dv.tunnelPaired ?? 0} tunnel-paired</span>
           <span>${dv.classic ?? 0} classic</span>${dv.tunnelPaired ? html`<span>${dv.synced ?? 0} of ${dv.tunnelPaired} synced</span>` : nothing}</span>
       </div>
       <div class="orow">

@@ -267,8 +267,8 @@ export class BxAdminMap extends WithRouter(LitElement) {
           <input placeholder="filter users…" .value=${this._mapUserQ ?? ''}
             @input=${(e) => { this._mapUserQ = e.target.value; }} style="width:130px">
           <select title="layout" @change=${(e) => { this._mapLayout = e.target.value; }}>
-            ${[['auto', `auto (${cols.length > 10 ? 'by-tile list' : 'matrix'})`],
-               ['matrix', 'matrix'], ['list', 'by-tile list']].map(([v, l]) =>
+            ${[['auto', `Auto (${cols.length > 10 ? 'by-tile list' : 'matrix'})`],
+               ['matrix', 'Matrix'], ['list', 'By-tile list']].map(([v, l]) =>
               html`<option value=${v} ?selected=${(this._mapLayout ?? 'auto') === v}>${l}</option>`)}
           </select>
           <span class="muted hint facts"><span>${nTiles} tile${nTiles === 1 ? '' : 's'}</span>

@@ -109,7 +109,7 @@ export class BxOrganisations extends LitElement {
     .warn-line { color: var(--bx-warn); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     /* (a select as wide as its longest option fits the row: its words show whole when it opens) */
-    .row select { min-width: 0; max-width: 100%; }
+    .row select { min-width: 0; max-width: 100%; padding-right: 24px; }   /* (its own words stop before its arrow) */
   `];
 
   connectedCallback() {
@@ -278,7 +278,7 @@ export class BxOrganisations extends LitElement {
     const myOrgs = (this._who?.orgs ?? []).filter((o) => o.create || o.admin).map((o) => o.id);
     const to = x.to.trim() === 'workspace' ? '' : x.to.trim();
     return html`<div class="card sel">
-      <div class="row"><b>transfer</b> <span class="mono">${x.tile}</span></div>
+      <div class="row"><b>Transfer</b> <span class="mono">${x.tile}</span></div>
       <div class="row" style="margin:6px 0">
         <input size="18" placeholder="user:&lt;id&gt;, org:&lt;id&gt;, workspace" .value=${x.to}
           list="xfer-targets" @input=${(e) => { this._xfer = { ...x, to: e.target.value, rep: null, perr: null }; }}>
@@ -373,7 +373,7 @@ export class BxOrganisations extends LitElement {
     const inv = this._invite;
     if (!inv) return nothing;
     return html`<div class="card ok">
-      <div class="row"><b>reset link for ${inv.id}</b>
+      <div class="row"><b>Reset link for ${inv.id}</b>
         <input class="mono" size="42" readonly .value=${inv.link} @focus=${(e) => e.target.select()}>
         <button @click=${() => navigator.clipboard?.writeText(inv.link)}>Copy</button>
         <span class="muted hint">single-use, expires in 72h; their current password
@@ -388,7 +388,7 @@ export class BxOrganisations extends LitElement {
     const rows = this._policies?.[o.id] ?? [];
     if (!rows.length) return nothing;
     return html`<div class="card">
-      <b>ceilings</b>
+      <b>Ceilings</b>
       <span class="muted hint">(set by a workspace admin — approvals can't cross these)</span>
       ${rows.map((r) => html`<div class="row" style="margin:2px 0">
         <span class="pill mono">${r.tiles}</span>
@@ -405,7 +405,7 @@ export class BxOrganisations extends LitElement {
     const rows = (this._overrides ?? []).filter((x) => x.org === o.id);
     if (!rows.length) return nothing;
     return html`<div class="card">
-      <b>per-user overrides on org tiles</b>
+      <b>Per-user overrides on org tiles</b>
       ${rows.map((x) => html`<div class="row" style="margin:2px 0">
         <span class="mono">${x.user}</span> on <span class="mono">${x.tile}</span>
         <span class="pill">${x.level}</span>
@@ -436,7 +436,7 @@ export class BxOrganisations extends LitElement {
       this._do(() => api('/screens/org', jbody({ id: x.id, org: x.org, name: name.trim() }, 'PUT')), 'renamed');
     };
     return html`<div class="card">
-      <b>org screens</b>
+      <b>Org screens</b>
       ${rows.map((x) => html`<div class="row" style="margin:2px 0; flex-wrap:wrap">
         <span class="mono">${x.name}</span>
         <button class="icon" title="rename (members see the new name at once)" aria-label="rename" @click=${() => rename(x)}><bx-icon name="pencil"></bx-icon></button>
@@ -578,7 +578,7 @@ export class BxOrganisations extends LitElement {
         </div>`)}
       </div>` : nothing}
       ${bound.length ? html`<div class="card">
-        <b>active bindings on org tiles</b>
+        <b>Active bindings on org tiles</b>
         ${bound.map((b) => html`<div class="row" style="margin:2px 0">
           <span class="mono">${b.comp}</span> <span class="pill">${b.slot}</span>
           <span class="muted">→ ${b.ref === 'org'
@@ -765,7 +765,7 @@ export class BxOrganisations extends LitElement {
         ${this._overridesView(o)}
         ${this._screensView(o)}
         ${(o.ownedTiles ?? []).length ? html`<div class="card">
-          <b>org tiles</b>
+          <b>Org tiles</b>
           ${(() => {
             const hid = (t) => this._compState?.[t] === 'hidden';
             const hiddenN = o.ownedTiles.filter(hid).length;

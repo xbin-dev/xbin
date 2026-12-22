@@ -161,8 +161,8 @@
       const el = document.createElement('details');
       el.className = 'toolcall running';
       el.innerHTML = `<summary><span class="tn"></span><span class="tv"></span><span class="ts"><bx-icon name="wait"></bx-icon>running…</span></summary>
-        <div class="lbl">arguments</div><pre class="args"></pre>
-        <div class="lbl">result</div><pre class="res"></pre>`;
+        <div class="lbl">Arguments</div><pre class="args"></pre>
+        <div class="lbl">Result</div><pre class="res"></pre>`;
       el.querySelector('.tn').textContent = label;
       if (via) el.querySelector('.tv').textContent = via; else el.querySelector('.tv').remove();
       el.querySelector('.args').textContent = argsText || '{}';

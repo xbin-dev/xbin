@@ -309,7 +309,7 @@ test('pane: the workspace\'s own chrome alone draws a pane\'s shade; a tile, a t
     'workspace-template/tiles/t/a.css': '.x { background: var(--bx-pane-menu); } /* var(--bx-pane-bar) */',
     'builtin-tiles/t/a.css': '.x { border-color: var(--bx-pane-edge); }', 'web/xb/a.css': '.x { background: var(--bx-pane-bar); }',
   }, { checks: ['pane'] }).map((l) => l.replace(/ \(a pane.*$/, '')), [
-    'builtin-tiles/t/a.css:1: pane: --bx-pane-edge', 'web/xb/a.css:1: pane: --bx-pane-bar', 'workspace-template/tiles/t/a.css:1: pane: --bx-pane-menu',
+    'web/xb/a.css:1: pane: --bx-pane-bar', 'workspace-template/tiles/t/a.css:1: pane: --bx-pane-menu', 'builtin-tiles/t/a.css:1: pane: --bx-pane-edge',
   ]);
 });
 

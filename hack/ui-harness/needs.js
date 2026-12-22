@@ -185,6 +185,7 @@ const PASSES = {
   approvalUnseen: {},
   agentSigninWait: { on: ['own'] },
   codexSignin: { on: ['codexdevice'] },
+  panes: { on: ['plain'] }, // D400: opens both themes itself
   settingsWindow: { on: ['plain', 'light'] }, // D341: the settings window, in both themes
   // D340: the coding agents in the settings window — the workspace's section
   // through every state on the backend's example answers (route

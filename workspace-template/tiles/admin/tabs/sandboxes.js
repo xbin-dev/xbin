@@ -239,7 +239,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
         title="${t}: ${u.vms} VM${u.vms === 1 ? '' : 's'}, ${mib(u.memMiB)}"></span>`)}</div>
       <div class="lbl">VM memory <b>${mib(used.memMiB)}</b> of ${mib(p.budgetMiB)}, <b>${used.vms}</b> of ${p.maxVMs} VMs
         ${over ? html`<span class="warn-line"> — over the budget: it was lowered while these ran; new VMs are refused until they end</span>` : nothing}</div>
-      ${p.tiles || tiles.vms ? html`<div class="lbl" data-vm-tiles-used>tile sandboxes <b>${mib(tiles.memMiB)}</b> of ${mib(p.tilesBudgetMiB)}, <b>${tiles.vms}</b> VM${tiles.vms === 1 ? '' : 's'}
+      ${p.tiles || tiles.vms ? html`<div class="lbl" data-vm-tiles-used>Tile sandboxes <b>${mib(tiles.memMiB)}</b> of ${mib(p.tilesBudgetMiB)}, <b>${tiles.vms}</b> VM${tiles.vms === 1 ? '' : 's'}
         ${overTiles ? html`<span class="warn-line"> — over their budget: new tile VMs are refused until these end</span>` : nothing}</div>` : nothing}
       ${by.length ? html`<div class="sbx-by">${by.map(([t, u], i) => html`<span class="pill"><span class="dot c${i % 6}"></span>${t} <b>${mib(u.memMiB)}</b></span>`)}</div>` : nothing}
     </div>`;
@@ -319,23 +319,23 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
     const more = a.orgs.length - orgs.length;
     const old = a.oldest;
     return html`<div class="agg" data-sbx-band>
-      <span class="lbl">state</span><div class="figs">
+      <span class="lbl">State</span><div class="figs">
         ${fig('state', 'running', a.states.running, 'running', nothing, "running: every sandbox listed, a backend's current generation included")}
         ${fig('state', 'draining', a.states.draining, 'draining', nothing, 'a backend generation a newer one replaced, still finishing its requests')}
         <button class="fig" data-sbx-fig="failed" title="what the sandbox layer refused or failed at since xbind started (not listed: see recent failures)"
           @click=${() => this.renderRoot.querySelector('#sbx-failures')?.scrollIntoView({ block: 'start' })}><b class="n">${a.failed}</b><span class="w">failed since start</span></button>
       </div>
-      <span class="lbl">isolation</span><div class="figs">
+      <span class="lbl">Isolation</span><div class="figs">
         ${modes.length ? modes.map((m) => fig('mode', m, a.modes[m], MODE_WORD[m] === 'ns' ? 'namespace' : MODE_WORD[m] || m,
           MODE_ICON[m] ? html`<bx-icon name=${MODE_ICON[m]}></bx-icon>` : nothing, MODE_TITLE[m])) : html`<span class="muted">nothing runs</span>`}
       </div>
-      <span class="lbl">org</span><div class="figs">
+      <span class="lbl">Org</span><div class="figs">
         ${orgs.map(([o, n]) => fig('org', o, n, o))}
         ${more > 0 ? html`<button class="fig" data-sbx-fig="more-orgs" @click=${() => { this._allOrgs = true; }}><b class="n">${more}</b><span class="w">more orgs</span></button>`
           : this._allOrgs && a.orgs.length > TOP_ORGS ? html`<button class="act quiet" @click=${() => { this._allOrgs = false; }}>Fewer</button>` : nothing}
         ${!a.orgs.length ? html`<span class="muted">nothing runs</span>` : nothing}
       </div>
-      <span class="lbl">resources</span><div class="figs">
+      <span class="lbl">Resources</span><div class="figs">
         <span class="fig plain" data-sbx-fig="mem" title=${a.measured ? "the memory the sampler measured, each cgroup leaf once" : 'nothing measured yet'}><b class="n">${a.measured ? fmtBytes(a.memBytes) : '—'}</b><span class="w">in use</span></span>
         ${a.reservedMiB ? html`<span class="fig plain" data-sbx-fig="reserved" title="the guest memory VMs reserve"><b class="n">${mib(a.reservedMiB)}</b><span class="w">reserved for VMs</span></span>` : nothing}
         ${old ? html`<button class="fig" data-sbx-fig="oldest" title="the sandbox up longest: order the listing by uptime" @click=${() => this._set({ sort: '-up' })}>
@@ -374,7 +374,7 @@ export class BxAdminSandboxes extends WithRouter(LitElement) {
           <option value="org" ?selected=${f.group === 'org'}>Grouped by org</option>
         </select>
         <select data-sbx-order aria-label="order" @change=${(e) => this._set({ sort: e.target.value })}>
-          ${Object.entries(SORTS).flatMap(([k, w]) => (k === 'name' ? [['', 'by name'], ['-name', 'by name, reversed']] : [[`-${k}`, `most ${w} first`], [k, `least ${w} first`]]))
+          ${Object.entries(SORTS).flatMap(([k, w]) => (k === 'name' ? [['', 'By name'], ['-name', 'By name, reversed']] : [[`-${k}`, `Most ${w} first`], [k, `Least ${w} first`]]))
             .map(([v, w]) => html`<option value=${v} ?selected=${(f.sort || '') === v}>${w}</option>`)}
         </select>
         <span class="count-note" data-sbx-count>${rows.length} of ${all.length}${folded ? `, in ${groups.length} ${by === 'org' ? 'orgs' : 'tiles'}` : ''}</span>

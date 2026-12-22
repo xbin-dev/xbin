@@ -141,7 +141,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
             <span class="mono">${c.groupSync.lastError.user}</span> ${agoCoarse(c.groupSync.lastError.at)}: ${c.groupSync.lastError.error}</span></div>` : nothing}
           ${this._groupsSeenView(c)}
           <div class="muted" style="margin-top:6px">Users match by the <b>email</b> on their account
-            (the users table row menu's <b>set email</b>, the add-user form's <b>sign-in: SSO</b> mode for
+            (the users table row menu's <b>Set email</b>, the add-user form's <b>Sign-in: SSO</b> mode for
             pre-provisioning, or <span class="mono nw">bx user add --sso --email</span>); unknown emails
             under an allowed domain are auto-provisioned as role <b>user</b> with the
             <b>new accounts</b> defaults (organisations tab — never admin). Org membership from IdP groups
@@ -158,7 +158,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
     const admins = (c.adminGroups || []).join(', ');
     return html`
       <div style="margin-top:10px">
-        <span class="lbl">group sync</span>
+        <span class="lbl">Group sync</span>
         ${preset !== 'github' && preset !== 'google' ? html`
           <div style="display:flex; gap:6px; margin-top:4px">
             <input id="sso-gclaim" placeholder="groups claim (default: groups)" value=${c.groupsClaim || ''} style="flex:1">
@@ -191,7 +191,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
     const adminGroups = (c.adminGroups || []).map((g) => g.toLowerCase());
     const users = this.users ?? [];
     return html`<div style="margin-top:8px">
-      <span class="lbl">groups seen</span>
+      <span class="lbl">Groups seen</span>
       <span class="muted"> — what the IdP actually sent, over everyone’s last sign-in</span>
       <div style="margin-top:3px">
         ${known.length ? known.map((g) => {
@@ -274,7 +274,7 @@ export class BxAdminSignin extends WithRouter(LitElement) {
     if (!this._token) return nothing;
     return html`<div style="margin:8px 0; padding:8px 12px; border:1px solid var(--bx-ok); background:var(--bx-ok-bg);
         border-radius:var(--bx-radius); display:flex; gap:8px; align-items:center; flex-wrap:wrap">
-      <b>new owner token</b>
+      <b>New owner token</b>
       <input class="mono" size="40" readonly .value=${this._token} @focus=${(e) => e.target.select()}>
       <button class="act" @click=${() => navigator.clipboard?.writeText(this._token)}>Copy</button>
       <span class="muted hint">also written to &lt;workspace&gt;/.xbin/token —

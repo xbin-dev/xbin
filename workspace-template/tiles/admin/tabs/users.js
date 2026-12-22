@@ -160,7 +160,7 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
     const l = this._devLim?.[u.id];
     if (!l) return nothing;
     return html`<form class="orow" data-device-limit=${u.id} style="margin-top:4px" @submit=${(e) => { e.preventDefault(); this._setDeviceLimit(u.id, e.target.n.value); }}>
-      <span><b>device limit</b> <span class="muted">${n} of ${l.limit}${l.override == null ? ' — the workspace default' : ' — their own'}</span></span>
+      <span><b>Device limit</b> <span class="muted">${n} of ${l.limit}${l.override == null ? ' — the workspace default' : ' — their own'}</span></span>
       <input name="n" type="number" min="0" max="32" step="1" size="4" style="width:6em" required .value=${l.override == null ? '' : String(l.override)}
         placeholder=${String(l.limit)} title="0–32; 0: no app devices at all">
       <button class="act" type="submit">Set</button>
@@ -292,7 +292,7 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
     if (!inv) return nothing;
     return html`<div style="margin:8px 0; padding:8px 12px; border:1px solid var(--bx-ok); background:var(--bx-ok-bg);
         border-radius:var(--bx-radius); display:flex; gap:8px; align-items:center; flex-wrap:wrap">
-      <b>invite link for ${inv.id}</b>
+      <b>Invite link for ${inv.id}</b>
       <input class="mono" size="46" readonly .value=${inv.url} @focus=${(e) => e.target.select()}>
       <button class="act" @click=${() => navigator.clipboard?.writeText(inv.url)}>Copy</button>
       <span class="muted hint">single-use, expires in 72h; send it to them yourself</span>
@@ -339,13 +339,13 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
   _userChipDefs() {
     const now = Date.now() / 1000;
     const defs = [
-      { id: 'admins', label: 'admins', test: (u) => u.role === 'admin' },
-      { id: 'disabled', label: 'disabled', test: (u) => !!u.disabled },
-      { id: 'invited', label: 'invited', test: (u) => !!u.invitePending },
-      { id: 'never', label: 'never signed in', test: (u) => u.lastLogin !== undefined && !u.lastLogin },
-      { id: 'stale', label: 'stale 30d+', test: (u) => !!u.lastLogin && now - u.lastLogin > STALE_SEC },
-      { id: 'noorg', label: 'no org', test: (u) => !(this.orgs ?? []).some((o) => (o.members ?? []).some((m) => m.id === u.id)) },
-      { id: 'restricted', label: 'restricted', test: (u) => !!(u.noPersonalTiles || u.noTerminal) },
+      { id: 'admins', label: 'Admins', test: (u) => u.role === 'admin' },
+      { id: 'disabled', label: 'Disabled', test: (u) => !!u.disabled },
+      { id: 'invited', label: 'Invited', test: (u) => !!u.invitePending },
+      { id: 'never', label: 'Never signed in', test: (u) => u.lastLogin !== undefined && !u.lastLogin },
+      { id: 'stale', label: 'Stale 30d+', test: (u) => !!u.lastLogin && now - u.lastLogin > STALE_SEC },
+      { id: 'noorg', label: 'No org', test: (u) => !(this.orgs ?? []).some((o) => (o.members ?? []).some((m) => m.id === u.id)) },
+      { id: 'restricted', label: 'Restricted', test: (u) => !!(u.noPersonalTiles || u.noTerminal) },
     ];
     for (const o of (this.orgs ?? [])) {
       defs.push({ id: `org:${o.id}`, label: o.id, test: (u) => (o.members ?? []).some((m) => m.id === u.id) });
@@ -456,14 +456,14 @@ export class BxAdminUsers extends WithRouter(WithDrafts(LitElement)) {
         <b>SSO</b>: no password, no link — the bound email's IdP sign-in lands on this account.
         <b>Invite link</b>: a single-use link they open to set a password (there is no self-signup).
         Every new account also gets the <b>new accounts</b> seed (organisations tab); more orgs
-        later via the row's <b>orgs…</b>. Levels: <b>read</b> = see the tile + its source,
+        later via the row's <b>Orgs…</b>. Levels: <b>read</b> = see the tile + its source,
         <b>write</b> = edit/drive it, <b>terminal</b> = a root shell in its directory. A non-admin's
         terminals get no live tile-API token without <b>term-api</b> and, on personal/workspace tiles,
         no internet egress without <b>term-net</b> — terminals on org-owned tiles follow the org's
-        <b>network sets</b> instead. A row's <b>personal…</b> holds what the user may do with the tiles
+        <b>network sets</b> instead. A row's <b>Personal…</b> holds what the user may do with the tiles
         they own (D88): switch personal tiles or every terminal off, and attach permission / network
         sets (on top of the workspace <b>personal defaults</b>, organisations tab) — the owner approves
-        grants and wiring on their tiles within them. Sign-in security and SSO live in the <b>sign-in</b> tab.</p>`;
+        grants and wiring on their tiles within them. Sign-in security and SSO live in the <b>Sign-in</b> tab.</p>`;
   }
 
   _userRow(u) {

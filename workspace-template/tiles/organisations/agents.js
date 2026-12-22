@@ -14,7 +14,7 @@ import '/vendor/org-agents.js';
 // runs after a save (the tile reloads its orgs).
 export function agentsView(o, saved) {
   return html`<div class="card" data-agents=${o.id}>
-    <b>agents</b>
+    <b>Agents</b>
     <span class="muted hint">(what agents may do on this org's tiles — and the tiles shared into it)</span>
     <bx-org-agents style="margin-top:8px" org=${o.id} .rules=${o.agents ?? null} .pin=${o.agentsPin ?? null}
       @org-agents-saved=${() => saved?.()}></bx-org-agents>
