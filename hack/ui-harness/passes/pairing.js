@@ -309,7 +309,7 @@ async function shellPanel(page, ctx, check, theme, env) {
   await page.evaluate(() => import('/c/shell/bx-devices.js').then((m) => m.openDevices()));
   await waitSel(page, 'bx-devices [data-limit].at');
   const rep = flat(await page.locator('bx-devices .foot').textContent());
-  check(/1 of 1 device — a new phone replaces one/.test(rep) && /replace a device…/.test(rep), `${theme}: at the limit with tunnels on: "replace a device…" (${rep})`);
+  check(/1 of 1 device — a new phone replaces one/.test(rep) && /Replace a device…/.test(rep), `${theme}: at the limit with tunnels on: "Replace a device…" (${rep})`);
   await page.locator('bx-devices .foot button', { hasText: 'close' }).click();
   await tunnel(rq, { enabled: false });
   await page.evaluate(() => import('/c/shell/bx-devices.js').then((m) => m.openDevices({ add: true })));

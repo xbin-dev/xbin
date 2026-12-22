@@ -198,7 +198,7 @@ async function partitionMark(browser) {
     const p3 = await pop(B.page, NOTES, { path: 'pop', title: 'pop-plain', x: 780, y: 560, width: 320, height: 160 });
     const f3 = await popFacts(p3);
     check(!f3.mark && !f3.chip, `a pop-out of an unpartitioned tile: no marker, no chip (${JSON.stringify(f3)})`);
-    for (const h of [p3, p2, p1]) { await h.locator('button').click(); await h.waitFor({ state: 'detached', timeout: 5000 }); }
+    for (const h of [p3, p2, p1]) { await h.locator('button.close').click(); await h.waitFor({ state: 'detached', timeout: 5000 }); }
     await closeTile(B.page, NOTES);
 
     // ---- 1b. a window on a deployment: its writers' shared instance, no marker ----
@@ -242,7 +242,7 @@ async function partitionMark(browser) {
     const tpop = await pop(tp, PART, { path: 'pop', title: 'pop-global', x: 700, y: 480, width: 320, height: 160 });
     const tf = await popFacts(tpop);
     check(tf.mark && tf.chip === 'global', `the workspace token's pop-out of ${PART}: global (${JSON.stringify(tf)})`);
-    await tpop.locator('button').click();
+    await tpop.locator('button.close').click();
     await shotEl(tp, `${card(SWITCH)} .head`, 'partition-chip-none');
     for (const t of [PART, SWITCH]) await closeTile(tp, t);
     await closeCtx(T, tp);

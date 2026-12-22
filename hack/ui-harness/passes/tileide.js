@@ -327,13 +327,13 @@ async function desk(A, check, skip, { api, pr1, pr2 }) {
   // ---- the tile menu (open(layout)) ----
   const cell = (label) => sh(page, (t, a) => t.tileMenuItems(a.p).find((x) => x.kind === 'grid').cells.find((c) => c.label === a.label).action(), { p: T, label });
   await fr(page, T, (f) => f.ide.openTool('files')); // shut
-  await cell('source');
+  await cell('Source');
   await settle(page);
   check((await ide(page)).side === 'files', "the menu's source square opens Files");
-  await cell('logs');
+  await cell('Logs');
   await settle(page);
   check((await ide(page)).dock.open && await shown(page, '.dock bx-logs'), "its logs square opens the dock");
-  await cell('proposals');
+  await cell('Proposals');
   await waitFor(page, (t, a) => !!t.frameFor(a.s)?.testApi().ide.panes.some((p) => p.tabs.includes(`pr:${a.n}`)), { s: T, n: pr2.number }, { label: 'the newest proposal' }).catch(() => { });
   st = await ide(page);
   check(st.side === 'prs' && paneOf(st, `pr:${pr2.number}`)?.active === `pr:${pr2.number}`, `its proposals square opens PRs and the newest open one (${JSON.stringify(st.panes.map((p) => p.tabs))})`);
@@ -342,7 +342,7 @@ async function desk(A, check, skip, { api, pr1, pr2 }) {
   else await page.evaluate((tile) => window.dispatchEvent(new CustomEvent('bx-open-deployments', { detail: { tile } })), T); // the admin tile's way, for a tile with no record
   await settle(page);
   if (await fr(page, T, (f) => f.layouts.includes('deployments'))) check(paneOf(await ide(page), 'deploy')?.active === 'deploy', `Deployments (${depRow ? 'the menu row' : 'bx-open-deployments'}) opens its tab`);
-  await cell('terminal');
+  await cell('Terminal');
   await settle(page);
   st = await ide(page);
   check(st.panes.find((p) => p.id === st.focus)?.active?.startsWith('s:'), "its terminal square shows the session in view");

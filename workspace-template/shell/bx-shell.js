@@ -842,8 +842,8 @@ export class BxShell extends LitElement {
            style=${big ? '' : `left:${w.x}px; top:${w.y}px; width:${w.w}px; height:${w.h}px; z-index:${w.z}`}
            @pointerdown=${() => this._spawnFront(w.id)}>
         <div class="shead" @pointerdown=${(e) => { if (!win.press(e, key)) this._spawnDragStart(e, w.id); }}>
-          ${big ? win.switcher(key) : html`${liveSquare(fr?.buildState || 'live', framedTile(w.src, this._components).row?.runtime, fr?.buildRetry)}
-          ${spawnTitle(w.title, w.src, this._components, this._who)}
+          ${big ? win.switcher(key) : html`${spawnTitle(w.title, w.src, this._components, this._who)}
+          ${liveSquare(fr?.buildState || 'live', framedTile(w.src, this._components).row?.runtime, fr?.buildRetry)}
           <span class="sfrom" title=${w.from}>${w.from}</span>`}
           ${winButtons(win, key, w.title, true)}
           <button class="wc close" title="close" aria-label="close ${w.title}" @click=${() => this._closeSpawn(w.id)}><bx-icon name="xmark"></bx-icon></button>

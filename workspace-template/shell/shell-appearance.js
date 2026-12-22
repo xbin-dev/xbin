@@ -112,11 +112,10 @@ export function appearanceRows(shell) {
 // theme.css has none — a workspace updates its shell by itself — are the
 // surfaces' colours of before, by name, so they follow Day and a palette of
 // the person's own; the literal fallbacks in the styles are Night's alone.
-const PANES = [['bar', 'panel', '#1F2028'], ['side', 'sidebar', '#111218'], ['menu', 'panel', '#1F2028'], ['edge', 'border', '#33353F']];
+const PANES = [['bar', 'var(--bx-panel, #1F2028)'], ['side', 'var(--bx-sidebar, #111218)'], ['menu', 'var(--bx-panel, #1F2028)'], ['edge', 'var(--bx-border, #33353F)']];
 export function paneFallback(s) {
   if (getComputedStyle(document.documentElement).getPropertyValue('--bx-pane-side').trim()) return;
-  for (const [pane, was, night] of PANES) {
-    const v = `var(--bx-${was}, ${night})`;
+  for (const [pane, v] of PANES) {
     s.style.setProperty(`--bx-pane-${pane}`, v);
     if (pane !== 'edge') s.style.setProperty(`--bx-pane-${pane}-to`, v);
   }

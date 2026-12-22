@@ -467,8 +467,8 @@ export class BxCanvas extends LitElement {
   // All but 'doc' are fixed-size: the
   // frame fills a fixed body and scrolls inside; a doc card's frame grows
   // with its document (or keeps the tile's fixed doc.h).
-  // The head is the window's title bar: the live square, the partition
-  // marker, the name (the folder's) and the path, then the badges and the
+  // The head is the window's title bar: the partition marker, the name (the
+  // folder's) and the path, the live square while the tile isn't live, then the badges and the
   // controls (28 × 28, 16 px glyphs, each named for a screen reader).
   _cardTemplate(o, kind = 'grid') {
     const floating = kind === 'float', shown = this._shownDep(o);
@@ -493,11 +493,12 @@ export class BxCanvas extends LitElement {
              @pointerdown=${(e) => { this._activate(o.path); this._press.start(e, () => this._tileMenu(null, o.path), this.mobile); if (!this.win?.press(e, key)) (floating ? this._floatDragStart(e, o.path) : kind === 'doc' ? docDragStart(this, e, o.path) : kind === 'tiled' ? tiledDragStart(this, e, o.path) : this._gridDragStart(e, o.path)); }}
              @pointermove=${(e) => this._press.move(e)}
              @pointerup=${() => this._press.cancel()} @pointercancel=${() => this._press.cancel()} @pointerleave=${() => this._press.cancel()}>
-          ${big ? this.win.switcher(key) : liveSquare(this._liveOf(o.path), this._runtimeOf(o.path), this.frameFor(o.path)?.buildRetry)}
+          ${big ? this.win.switcher(key) : nothing}
           ${mark ?? nothing}
           ${big ? nothing : html`${tileIcon(o.path, this.mobile ? 20 : 16, icon ? html`<bx-icon class="tico" name=${icon}></bx-icon>` : nothing)}
           <span class="t" title=${name === o.path.slice(o.path.lastIndexOf('/') + 1) ? o.path : `${name} — ${o.path}`}><span class="nm">${name}</span><span class="path">${o.path}</span></span>
           ${meta?.badge ? html`<span class="tbadge" title=${`${o.path}: ${meta.badge}`}>${meta.badge}</span>` : nothing}`}
+          ${/* after the name, so nothing before it moves as a build comes and goes (D400) */ big ? nothing : liveSquare(this._liveOf(o.path), this._runtimeOf(o.path), this.frameFor(o.path)?.buildRetry)}
           ${buildChip(buildPhaseOf(this.frameFor(o.path), c), c?.runtime)}
           ${promptBadge(this, o)}
           ${shown ? html`<span class="dtag" title=${`this window shows ${o.path}'s deployment ${shown} (/c/${o.path}+${shown}/), not the primary`}>+${shown}</span>` : nothing}

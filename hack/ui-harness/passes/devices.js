@@ -293,7 +293,7 @@ async function devicesFlow(browser, check) {
   const heads = await page.locator(`${WIN} bx-devices table.devs th`).allInnerTexts();
   check(cells.length === 2 && cells.every((c) => c[1] === 'iOS' && c[3].startsWith('just now')) && JSON.stringify(heads.slice(0, 5)) === JSON.stringify(['Device', 'Platform', 'Added', 'Last sign-in', 'Notifications']),
     `the window's Devices: a table with aligned columns (${JSON.stringify(heads)} ${JSON.stringify(cells)})`);
-  check(cells.some((c) => /agent, tile/.test(c[4]) && /none sent yet/.test(c[4]) && /Live Activities: xbind may start one/.test(c[4])) && cells.some((c) => /^none/.test(c[4])),
+  check(cells.some((c) => /agent, tile/.test(c[4]) && /none sent yet/.test(c[4]) && /Live Activities: xbind may start one/.test(c[4])) && cells.some((c) => /^None/.test(c[4])),
     `…the phone's notifications in their column, the iPad's none (${JSON.stringify(cells.map((c) => c[4]))})`);
   check(!cells.flat().some((c) => c.includes('·')), 'no "·" anywhere in the table');
   // push off (D396): the note in xbind's words, a warning, Turn on for the admin
@@ -325,9 +325,9 @@ async function devicesFlow(browser, check) {
   await waitSel(page, `bx-devices li[data-device="${devA.body.deviceId}"] [data-push]`);
   const pushA = await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] .push`).textContent();
   const pushB = await page.locator(`bx-devices li[data-device="${devB.body.deviceId}"] .push`).textContent();
-  check(/notifications: agent, tile/.test(pushA) && /none sent yet/.test(pushA), `the phone's row shows its push registration (${pushA.trim()})`);
+  check(/Notifications: agent, tile/.test(pushA) && /none sent yet/.test(pushA), `the phone's row shows its push registration (${pushA.trim()})`);
   check(/Live Activities: xbind may start one/.test(pushA), `the phone's row shows its Live Activities (${pushA.trim()})`);
-  check(/no push notifications/.test(pushB), `the iPad's row shows none (${pushB.trim()})`);
+  check(/No push notifications/.test(pushB), `the iPad's row shows none (${pushB.trim()})`);
   check(await page.locator('bx-devices li[data-push-other="harness-browser"] [data-push]').count() === 1,
     'the browser\'s registration is listed apart');
   // push off (D396): the note in xbind's words, a warning, Turn on — then on in one click, and the note goes
@@ -350,7 +350,7 @@ async function devicesFlow(browser, check) {
     `Turn on in the panel: one PUT {}, push on, the note gone (${JSON.stringify(puts)} ${stOn?.words})`);
   // remove the phone's registration from its row — the device stays
   await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] [data-push] button`, { hasText: 'remove' }).click();
-  await page.waitForFunction((id) => /no push notifications/.test(document.querySelector('bx-devices')?.shadowRoot
+  await page.waitForFunction((id) => /No push notifications/.test(document.querySelector('bx-devices')?.shadowRoot
     ?.querySelector(`li[data-device="${id}"] .push`)?.textContent ?? ''), devA.body.deviceId, { timeout: 10000 });
   const left = (await (await ctx.request.get(`${URL}/api/xbin/devices/push`)).json()).devices ?? [];
   check(!left.some((r) => r.deviceId === devA.body.deviceId) && left.some((r) => r.deviceId === 'harness-browser'),
@@ -413,7 +413,7 @@ async function devicesFlow(browser, check) {
   await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] button`, { hasText: 'remove…' }).click();
   await settle(page);
   await shotEl(page, 'bx-devices .box', 'devices-remove-confirm');
-  await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] button.rm`, { hasText: /^remove$/ }).click();
+  await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] button.rm`, { hasText: /^Remove$/ }).click();
   await waitSel(page, 'bx-devices .empty');
   check(await whoamiStatus(tokA) === 401, 'removing from the panel signs the device out');
   const ch = await post('/login/device/challenge', { deviceId: devA.body.deviceId });
