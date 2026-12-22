@@ -497,7 +497,7 @@ async function agentChrome(browser) {
     await page.waitForSelector('bx-shell');
     await page.waitForSelector('bx-shell button.chip.agent');
     const chip = await page.textContent('bx-shell button.chip.agent');
-    check(/workspace agent/.test(chip) && /2/.test(chip) && (await page.getAttribute('bx-shell button.chip.agent', 'aria-label')) === 'Workspace agent, 2 need you', `the shell's chip: its label and count (${chip.replace(/\s+/g, ' ').trim()})`);
+    check(/Workspace agent/.test(chip) && /2/.test(chip) && (await page.getAttribute('bx-shell button.chip.agent', 'aria-label')) === 'Workspace agent, 2 need you', `the shell's chip: its label and count (${chip.replace(/\s+/g, ' ').trim()})`);
     check(!(await page.$('bx-shell bx-agent-dock')), 'the dock is not loaded until the chip is pressed');
     const before = await page.$eval('bx-shell main', (m) => m.getBoundingClientRect().width);
     await page.click('bx-shell button.chip.agent');
@@ -524,7 +524,7 @@ async function agentChrome(browser) {
     S.state.paused = false; S.state.workspace = false;
     await page.reload();
     await page.waitForSelector('bx-shell button.chip.agent');
-    check(/set up workspace agent/.test(await page.textContent('bx-shell button.chip.agent')), 'an admin before setup: "set up workspace agent"');
+    check(/Set up workspace agent/.test(await page.textContent('bx-shell button.chip.agent')), 'an admin before setup: "Set up workspace agent"');
     await unroutedAll(ctx); await ctx.close(); // (the reload's /alerts may still be out through the route above: let go before the close)
     const U = await login(browser, 'dev1', 'devpass123', { viewport: { width: 1400, height: 900 } });
     const S2 = await fakeDelegation(U.ctx);
@@ -841,7 +841,7 @@ async function realHolderRun(browser, check, skip) {
   await openShell(page);
   await usePersonalScreen(page);
   await page.waitForSelector('bx-shell button.chip.agent');
-  check(/workspace agent/.test(await page.textContent('bx-shell button.chip.agent')) && (await page.getAttribute('bx-shell button.chip.agent', 'aria-label')) === 'Workspace agent', '[real] the shell\'s chip, from xbind\'s state');
+  check(/Workspace agent/.test(await page.textContent('bx-shell button.chip.agent')) && (await page.getAttribute('bx-shell button.chip.agent', 'aria-label')) === 'Workspace agent', '[real] the shell\'s chip, from xbind\'s state');
   check(!(await page.locator('bx-shell .alerts').allInnerTexts()).join(' ').includes('/xbin/agent') && !!(await agentAlert(call)), '[real] xbind sends the admin the notice that names /xbin/agent (for a shell without the chip); this shell leaves it out');
   await openTile(page, R.NOTE);
   await page.click(`.card[data-path="${R.NOTE}"]`, { position: { x: 80, y: 12 } }); // its title bar: the window in front
