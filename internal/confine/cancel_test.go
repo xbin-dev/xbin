@@ -67,11 +67,26 @@ func TestDirectRunOutputCapEndsItsChildren(t *testing.T) {
 		t.Fatalf("the child's pid: %v %v", rerr, perr)
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for syscall.Kill(pid, 0) == nil {
+	for alive(pid) {
 		if time.Now().After(deadline) {
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 			t.Fatalf("the tool's child (pid %d) outlived the run that was ended at its output bound", pid)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// alive reports whether pid runs. A killed process keeps its id until its
+// parent collects it, and an orphan's is whoever took it in (an init, a
+// test runner's subreaper), in its own time: a zombie has ended.
+func alive(pid int) bool {
+	if syscall.Kill(pid, 0) != nil {
+		return false
+	}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist) // (collected between the two; xbind runs on Linux, where /proc is)
+	}
+	_, rest, _ := strings.Cut(string(b), ") ") // the name before may hold anything but this
+	return !strings.HasPrefix(rest, "Z") && !strings.HasPrefix(rest, "X")
 }
