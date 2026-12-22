@@ -38,8 +38,10 @@
  *
  * Push off (D396): while phone notifications are off for the workspace (GET
  * /push/status, read beside GET /devices/push), a note says so first —
- * under the add bar inline, under the lede in the dialog — in xbind's words
- * with a warning, with no registration and no device yet too, and,
+ * under the add bar inline, under the lede in the dialog (not while a code
+ * is on screen there: the pairing view must fit the dialog; it is back once
+ * the phone is added or the flow ends) — in xbind's words with a warning,
+ * with no registration and no device yet too, and,
  * for one who may turn push on, Turn on (PUT /push/config {}, no
  * confirmation), after which both are read again. On an xbind without that
  * route (404) or a session it refuses (403) the note is the sentence it had,
@@ -307,6 +309,12 @@ export class BxDevices extends LitElement {
     await this._loadPush();
     this._pushOn = false;
   }
+  // A code is on screen for a phone to scan: pairing is a focused flow, and
+  // the dialog keeps the push-off note away meanwhile so the QR code, the
+  // steps and the foot fit it (_foot's busy); it is back once the phone is
+  // added or the flow ends.
+  _enrolling() { return !!(this._enroll && !this._enroll.added && !this._pairEnd); }
+
   // The note while push is off for the workspace: xbind's words, and Turn on
   // for one who may — whatever is registered. `dash`: the modal's sentence
   // where xbind has no status to read (as it was).
@@ -607,7 +615,7 @@ export class BxDevices extends LitElement {
       <div class="box ${this._enroll?.pair ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="my devices">
         <h3>my devices <button class="x" title="close" aria-label="close" @click=${() => this.close()}><bx-icon name="xmark"></bx-icon></button></h3>
         <p class="lede">Phones and tablets signed in to this workspace with the xbin app — each with its own key, unlocked by Face ID.</p>
-        ${this._pushOff(true)}
+        ${this._enrolling() ? nothing : this._pushOff(true)}
         ${list == null ? html`<div class="empty">loading…</div>`
           : list.length ? html`<ul class="devs">${list.map((d) => this._row(d))}</ul>`
           : html`<div class="empty">No devices yet.</div>`}

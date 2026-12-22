@@ -16,7 +16,8 @@
 //      pairing-confirm-<theme>); They don't → rejected, the phone hears
 //      mismatch, "make a new code" (shot pairing-mismatch-<theme>);
 //   3. Codes match → enrolled, the phone hears it, the list marks it iroh
-//      tunnel (shot pairing-enrolled-<theme>);
+//      tunnel, and the push-off note (D396), kept away while the QR code
+//      was on screen, is back under the lede (shot pairing-enrolled-<theme>);
 //   4. at the limit (1 of 1): the confirmation asks which device the phone
 //      replaces, Codes match waits for it; enrolled, the old one named
 //      (shots pairing-replace-, pairing-replaced-<theme>);
@@ -169,6 +170,9 @@ async function shellPanel(page, ctx, check, theme, env) {
   const rq = ctx.request;
   await openShell(page);
   await page.evaluate(() => { try { localStorage.removeItem('xbin-phone-address'); } catch { /* none */ } });
+  // the panel's read of whether push is on (D396): answered before its note is judged
+  const pushRead = page.waitForResponse((r) => new globalThis.URL(r.url()).pathname === '/api/xbin/push/status', { timeout: 20000 })
+    .then(async (r) => { await r.finished(); return r.json(); }).catch(() => null);
   await addDevice(page);
 
   // 1. the QR code
@@ -183,6 +187,10 @@ async function shellPanel(page, ctx, check, theme, env) {
   check(limitWords === '0 of 2 devices', `${theme}: the panel says "0 of 2 devices" (${limitWords})`);
   const over = await page.locator('bx-devices .box').evaluate((b) => b.scrollHeight - b.clientHeight);
   check(over <= 0, `${theme}: the QR code, the steps and the foot fit the dialog without scrolling (${over}px over)`);
+  const pushSt = await pushRead;
+  await settle(page);
+  check(pushSt?.enabled === false && await page.locator('bx-devices [data-push-off]').count() === 0,
+    `${theme}: push is off here, and the dialog keeps its push-off note away while the QR code is on screen (${JSON.stringify(pushSt && { enabled: pushSt.enabled })})`);
   check(!(await page.locator(`${P} details.more`).evaluate((d) => d.open)), `${theme}: the address and the raw link are folded away`);
   await settle(page);
   await shotEl(page, 'bx-devices .box', `pairing-qr-${theme}`);
@@ -236,6 +244,10 @@ async function shellPanel(page, ctx, check, theme, env) {
   const old = enrolled.deviceId;
   await page.waitForFunction((id) => document.querySelector('bx-devices')?.shadowRoot?.querySelector(`li[data-device="${id}"]`), old, { timeout: 5000 }).catch(() => {});
   check(await page.locator(`bx-devices li[data-device="${old}"] [data-tunnel]`).count() === 1, `${theme}: the list has the new phone, marked iroh tunnel`);
+  await page.locator('bx-devices [data-push-off]').waitFor({ timeout: 10000 }).catch(() => {});
+  check(await page.locator('bx-devices [data-push-off] [data-push-on]').count() === 1
+    && await page.locator('bx-devices').evaluate((el) => el.shadowRoot.querySelector('.lede')?.nextElementSibling === el.shadowRoot.querySelector('[data-push-off]')),
+  `${theme}: the phone added, the push-off note with Turn on is back at the top`);
   await settle(page);
   await shotEl(page, 'bx-devices .box', `pairing-enrolled-${theme}`);
 

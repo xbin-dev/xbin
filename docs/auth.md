@@ -1612,8 +1612,9 @@ account — the bootstrap owner token has none.
   notifications off in the device's Settings, or remove the device);
   registrations made before a device was enrolled are listed on their own.
   While phone notifications are off for the workspace the panel says so
-  first — under *Add a device*, or the dialog's opening line — in
-  xbind's words (`GET /push/status`), with or without a registration, and a
+  first — under *Add a device*, or the dialog's opening line (the dialog
+  keeps it away while a code is on screen for a phone to scan, and shows it
+  again once the phone is added or the flow ends) — in xbind's words (`GET /push/status`), with or without a registration, and a
   workspace admin gets **Turn on** beside them (one click, no confirmation:
   `PUT /push/config {}`; D396); on an xbind without that route it keeps
   its older sentence while a registration waits. Admins see and remove any
