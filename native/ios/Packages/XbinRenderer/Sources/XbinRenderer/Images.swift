@@ -46,8 +46,7 @@ public final class XbinImages {
         if let hit = cache.object(forKey: src as NSString) { return hit.loaded }
         guard let data = try? await load(src), let image = UIImage(data: data) else { return nil }
         let loaded = Loaded(image: image, data: data)
-        let px = image.size.width * image.scale * image.size.height * image.scale
-        cache.setObject(Box(loaded), forKey: src as NSString, cost: data.count + Int(px) * 4)
+        cache.setObject(Box(loaded), forKey: src as NSString, cost: data.count + Int(image.size.width * image.size.height) * 4)
         return loaded
     }
 

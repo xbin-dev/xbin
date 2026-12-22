@@ -29,8 +29,10 @@ public struct ToolCardView<Content: View>: View {
     public var hasContent: Bool
     public var onOpen: (@MainActor () -> Void)?
     /// What the line ends with before its state (the picture an image read
-    /// showed, D398): the app's own, never a tree's.
+    /// showed, D398): the app's own, never a tree's. At the accessibility
+    /// text sizes it is under the title, which needs the line.
     public var trailing: AnyView?
+    @Environment(\.dynamicTypeSize) private var typeSize
     let content: Content
 
     public init(card: ChatToolCard, isOpen: Binding<Bool>, hasContent: Bool = true, trailing: AnyView? = nil,
@@ -110,18 +112,21 @@ public struct ToolCardView<Content: View>: View {
                 .foregroundStyle(Quiet.secondary(quiet))
                 .frame(width: 22)
             // title and chips on one line when they fit, else the chips under it
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 6) {
-                    title.lineLimit(1)
-                    chips(wrapping: false)
+            VStack(alignment: .leading, spacing: 6) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 6) {
+                        title.lineLimit(1)
+                        chips(wrapping: false)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        title.lineLimit(2)
+                        chips(wrapping: true)
+                    }
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    title.lineLimit(2)
-                    chips(wrapping: true)
-                }
+                if typeSize.isAccessibilitySize { trailing }
             }
             Spacer(minLength: 4)
-            trailing
+            if !typeSize.isAccessibilitySize { trailing }
             ToolStateBadge(state: card.state)
             if hasContent {
                 Image(systemName: XbinIcons.UI.chevronForward)

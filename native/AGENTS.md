@@ -2135,6 +2135,35 @@ The app's half of docs/protocol/notifications.md and native/spec/push.md
   token of `apps/agent` or `apps/welcome`, `POST /api/xbin/notify`) and read
   as the web reads them.
 
+### The images an agent read (D398)
+
+docs/protocol/agents.md §Images a call answered with, the app's part:
+
+- **XbinAgent `Pictures.swift`** — a picture never stays in the log. As the
+  transcript folds an event it takes the base64 out (`AgentEvent.lifted`):
+  the bytes go to a file in the process's temporary directory
+  (`PictureStore`: 256 MB at most, the oldest go first; swept at launch), and
+  the items hold a `ToolImage` — type and size read from the bytes, never
+  from `mimeType` — whose file goes with its last reference. **`Media.swift`**
+  — the port of web/chat/media-model.js (the words, `pathOf`, `tileFile`,
+  `mediaOf`, `Shelf`), held to it by js-parity.json's `media` section:
+  regenerate it when that module changes.
+- **`App/Agent/AgentPictures.swift`** — drawing: ImageIO decodes to the
+  pixels of the box, off the main thread, two at a time, into a cache of
+  32 MB; the large view at most 4096 px on its long side, one at a time; a
+  picture of more than 64 million pixels is refused before it is decoded.
+  `ZoomPicture` is the zooming scroll view. **`AgentMedia.swift`** — the
+  session's images (`AgentMediaModel`: the shelf, Load older, the sub-agents'
+  own sessions, the file as it is now), the row's thumbnail (`ToolCardView`'s
+  `trailing`), the card, Recent media, the large view, Go to the call.
+- **The agent template's native view** draws a call's `images` with the
+  vocabulary there is (`builtin-templates/agent/native/media.js`).
+- **UI tests**: `XbinAgentMediaTests` over the fake agent's `media` scripts
+  (`sdk/acp/acptest/media.go`), and apps/agent (test05). Debug's
+  `-XbinMediaMemory YES` puts the app's `phys_footprint` and its peak in a
+  1 pt element (`media-memory`), which test03 reads over thirty 2 MB
+  pictures. Shots `media-<light|dark>-NN-*.png`.
+
 ### The notification diagnostics (D394)
 
 plans/push-diagnostics.md's app part; native/spec/push.md §4.3:

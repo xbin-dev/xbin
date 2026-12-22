@@ -901,7 +901,6 @@ struct AgentItemView: View {
     let item: TranscriptItem
     /// A thought's or tool card's open state.
     let isOpen: Binding<Bool>
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let rows = model.rows
@@ -940,7 +939,7 @@ struct AgentItemView: View {
         case .subagent(let c):
             SubagentCardView(model: model, view: SubagentView(c.sub), isOpen: isOpen)
         case .tool(let t):
-            ToolCardView(card: AgentChat.toolCard(t, large: type.isAccessibilitySize), isOpen: isOpen, hasContent: AgentChat.hasContent(t),
+            ToolCardView(card: AgentChat.toolCard(t), isOpen: isOpen, hasContent: AgentChat.hasContent(t),
                          trailing: t.images.isEmpty ? nil : AnyView(CallThumbnail(tool: t)),
                          // (a picture's full view is the picture, large)
                          onOpen: { if t.images.isEmpty { model.detail = t } else { model.media.open(t.id, 0) } }) {

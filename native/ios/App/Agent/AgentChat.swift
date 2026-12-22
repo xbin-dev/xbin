@@ -71,11 +71,8 @@ enum AgentChat {
         }
     }
 
-    /// `large`: at the accessibility text sizes a picture's size is a chip,
-    /// which wraps under the title (else it is beside its thumbnail).
-    static func toolCard(_ t: ToolCall, large: Bool = false) -> ChatToolCard {
+    static func toolCard(_ t: ToolCall) -> ChatToolCard {
         var chips: [ChatChip] = []
-        if large, !t.images.isEmpty { chips.append(ChatChip(text: Media.sizeWords(t), tone: .muted)) }
         if let code = t.failedExit { chips.append(ChatChip(text: "exit \(code)", tone: .danger)) }
         let stat = t.diffStat
         if !stat.isEmpty { chips.append(ChatChip(text: "+\(stat.added) −\(stat.removed)", tone: nil)) }

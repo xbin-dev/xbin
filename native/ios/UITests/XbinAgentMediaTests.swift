@@ -16,9 +16,10 @@ import XCTest
 ///   Go to the call (a sub-agent's, inside its card). In light and dark.
 /// - test03: thirty 2 MB pictures: the gallery's Load older reaches them,
 ///   and the app's memory stays bounded.
-/// - test04: the largest text: the size is a chip, nothing is cut away.
+/// - test04: the largest text: the picture is under the title, every button in reach.
 /// - test05: the agent template's native view: the size on a call's card,
 ///   the picture at the version it saw, Recent media, one large.
+/// - test06: Load older, page by page, and Go to a call far above.
 /// Shots: `media-<light|dark>-NN-<what>.png`.
 final class XbinAgentMediaTests: XCTestCase {
     static let tile = "apps/welcome"
@@ -222,12 +223,16 @@ final class XbinAgentMediaTests: XCTestCase {
     @MainActor
     func test03ManyLargePictures() async throws {
         let e = try E2E(self)
-        _ = try await session(e, "media big 30 2048", said: "media: 30 big pictures", args: ["-XbinMediaMemory", "YES"])
+        let sid = try await session(e, "media big 30 2048", said: "media: 30 big pictures", args: ["-XbinMediaMemory", "YES"])
         func memory() -> (now: Int, peak: Int) {
             let n = id(e, "media-memory").label.split(separator: " ").compactMap { Int($0) }
             return n.count == 2 ? (n[0], n[1]) : (-1, -1)
         }
         let opened = memory()
+        // twenty more while the screen follows them
+        try await e.server.prompt(sid, "media big 20 2048")
+        XCTAssertTrue(e.containing("media: 20 big pictures").waitForExistence(timeout: 90), "they arrive live")
+        let live = memory()
         openMenu(e, "Recent media")
         let items = e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "media-item:"))
         XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20), "the gallery")
@@ -240,20 +245,63 @@ final class XbinAgentMediaTests: XCTestCase {
             e.app.swipeUp(velocity: .fast)
         }
         let scrolled = memory()
-        // and back, then ten of them large
-        for _ in 0..<6 { e.app.swipeDown(velocity: .fast) }
-        items.firstMatch.tap()
+        // then ten of them large, from the oldest on screen to the newer
+        let shown = items.allElementsBoundByIndex.last { e.hittableInWindow($0) }
+        try XCTUnwrap(shown, "a picture on screen").tap()
         XCTAssertTrue(id(e, "media-large-picture").waitForExistence(timeout: 20), "one large")
-        for _ in 0..<10 where id(e, "media-elder").isEnabled {
-            id(e, "media-elder").tap()
+        for _ in 0..<10 where id(e, "media-newer").isEnabled {
+            id(e, "media-newer").tap()
             XCTAssertTrue(id(e, "media-large-picture").waitForExistence(timeout: 10))
         }
         let end = memory()
-        print("xbin-e2e: memory MB: opened \(opened), gallery of \(seen.count) read in \(pages) more pages \(scrolled), ten large \(end)")
+        print("xbin-e2e: memory MB: opened \(opened), twenty more live \(live), gallery of \(seen.count) read in \(pages) more pages \(scrolled), ten large \(end)")
         e.shot("media-20-big")
         XCTAssertGreaterThanOrEqual(seen.count, 20, "the session's pictures were reached: \(seen.count)")
         XCTAssertGreaterThan(end.peak, 0, "the probe reads")
-        XCTAssertLessThan(end.peak, 450, "the app's memory stays bounded")
+        XCTAssertLessThan(end.peak, 260, "the app's memory stays bounded: fifty of them are 140 MB in the log")
+    }
+
+    /// Load older: earlier pages of the log, read for their images alone.
+    @MainActor
+    func test06LoadOlder() async throws {
+        let e = try E2E(self), s = e.server
+        let sid = try await s.startAgent(cwd: Self.tile)
+        addTeardownBlock { await s.end(sid) }
+        for (n, p) in ["media", "long 120", "media"].enumerated() {
+            try await s.prompt(sid, p)
+            let ended = try await s.waitForTurn(sid, n + 1, timeout: 120)
+            XCTAssertTrue(ended, p)
+        }
+        e.app.launchArguments += ["-XbinAgentPageLimit", "40"]
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(s.authority)/agent/\(sid)")!)
+        XCTAssertTrue(e.containing("media: looked at them").waitForExistence(timeout: 60), "the tail")
+        openMenu(e, "Recent media")
+        let filter = id(e, "media-filter"), older = id(e, "media-older")
+        XCTAssertTrue(filter.buttons["All 6"].waitForExistence(timeout: 15), "the newest look's")
+        for _ in 0..<4 where !older.exists || !e.hittableInWindow(older) { e.app.swipeUp() }
+        XCTAssertTrue(e.containing("Older events are not loaded.").exists, "said, with Load older")
+        e.shot("media-50-older")
+        var pages = 0
+        while older.exists, pages < 30 {
+            if older.isEnabled { older.tap(); pages += 1 }
+            _ = e.until(20) { !older.exists || older.isEnabled }
+            for _ in 0..<4 where older.exists && !e.hittableInWindow(older) { e.app.swipeUp() }
+        }
+        print("xbin-e2e: \(pages) older pages; \(e.windowState)")
+        XCTAssertGreaterThan(pages, 1, "page by page")
+        for _ in 0..<6 where !filter.exists || !e.hittableInWindow(filter) { e.app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(filter.buttons["All 12"].exists, "both looks: \(filter.buttons.allElementsBoundByIndex.map(\.label))")
+        // the oldest's call: its page is read back into the transcript
+        for _ in 0..<8 { e.app.swipeUp(velocity: .fast) }
+        let oldest = e.app.buttons.matching(NSPredicate(format: "identifier == %@", "media-item:shots/board-before.png")).allElementsBoundByIndex.last { e.hittableInWindow($0) }
+        try XCTUnwrap(oldest, "the first look's first").tap()
+        XCTAssertTrue(id(e, "media-place").waitForExistence(timeout: 10))
+        XCTAssertEqual(id(e, "media-place").label, "8 of 8", "the oldest")
+        id(e, "media-goto").tap()
+        XCTAssertTrue(id(e, "media-shot:0").waitForExistence(timeout: 60), "its call, opened, though it was pages above")
+        e.shot("media-51-its-call")
     }
 
     @MainActor
@@ -264,7 +312,8 @@ final class XbinAgentMediaTests: XCTestCase {
         let first = row(e, "Read shots/board-before.png")
         reveal(e, first)
         e.shot("media-dark-30-largest-row")
-        XCTAssertLessThanOrEqual(first.frame.maxX, e.app.windows.firstMatch.frame.width, "the row keeps to the screen")
+        let open = e.app.buttons.matching(identifier: "toolcard-open").firstMatch
+        XCTAssertLessThanOrEqual(open.frame.maxX, e.app.windows.firstMatch.frame.width, "the row keeps to the screen, its Open too")
         first.tap()
         let shot = id(e, "media-shot:0")
         reveal(e, shot, up: false)
