@@ -125,7 +125,7 @@ function scaffold(dirs = DIRS) {
   const backup = path.join(base, 'backup'), old = path.join(base, 'old');
   fs.rmSync(base, { recursive: true, force: true });
   fs.mkdirSync(old, { recursive: true });
-  const tar = execFileSync('git', ['-C', REPO, 'archive', OLD, ...dirs.map((d) => `workspace-template/${d}`)]);
+  const tar = execFileSync('git', ['-C', REPO, 'archive', OLD, ...dirs.map((d) => `workspace-template/${d}`)], { maxBuffer: 64 * 1024 * 1024 });
   execFileSync('tar', ['-x', '-C', old], { input: tar });
   const swap = () => {
     for (const d of dirs) {
