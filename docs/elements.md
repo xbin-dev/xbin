@@ -1757,7 +1757,7 @@ shell does, for its font size) so the window still fits the viewport.
 | `title`, `about` | the navigation's name; the one line under the section's title, what is in it |
 | `admin` | `true`: workspace admins only |
 | `terms` | more words the filter shows the section by, for rows it can't see |
-| `joins` | `true`: a host section with the same id is shown inside this one, under xbind's rows (its count chip too, when this one has none) |
+| `joins` | `true`: a host section with the same id is shown inside this one, under xbind's rows (its count chip too, when this one has none; the needs-you mark when either has it) |
 | `when(ctx)` | listed at all (a boolean, or a promise of one); `ctx` is `{me, page}` |
 | `badge(ctx)` | `{count, needs, note}` or `null` (or a promise): the item's count chip, `needs` its needs-you mark, `note` the chip's words |
 | `load(ctx)` | a promise of the section's element, created once a window; import its module here, never at the top |
@@ -1776,8 +1776,9 @@ inside the window's shadow root, so markup in its **light DOM** wears the
 window's classes as it is; an element with a **shadow root** of its own
 puts `settingsCssText` (`/vendor/settings-css.js`, plain text:
 `unsafeCSS(settingsCssText)`) in its styles. Its `settings` property is set
-to `{me, page, close(), show(id)}` — the window, for a row that closes it
-or opens another section. A row the filter hides gets `data-bxs-hide`,
+to `{me, page, close(), show(id), rebadge(id)}` — the window, for a row that
+closes it or opens another section, or that changed what a section's
+`badge` says (`rebadge`: asked again; Notifications' Turn on does). A row the filter hides gets `data-bxs-hide`,
 which the classes hide (`[data-bxs-hide] { display: none !important }`; a
 shadow root that doesn't take `settingsCssText` carries that rule itself).
 The classes, [design.md](/docs/design.md) §Settings rows:
@@ -1785,7 +1786,7 @@ The classes, [design.md](/docs/design.md) §Settings rows:
 | Class | |
 |---|---|
 | `bxs-rows` | the section's grid: two columns, the controls' starting at one edge for every row (at least 360 px, wider only for a wider control) |
-| `bxs-row` (`bxs-start`: aligned at the top, for a tall control) | one setting: `bxs-label` (`bxs-name` and `bxs-about`, the line saying what it does) then `bxs-ctl` (`col`: its controls in a column) |
+| `bxs-row` (`bxs-start`: aligned at the top, for a tall control) | one setting: `bxs-label` (`bxs-name` and `bxs-about`, the line saying what it does; `bxs-about warn`: a line that is a warning, its `warning` glyph first) then `bxs-ctl` (`col`: its controls in a column) |
 | `bxs-block` | something that needs both columns: a table, a long form |
 | `bxs-group`, `bxs-note`, `bxs-msg ok\|bad` | a sub-heading; a muted line; a result's line with its glyph |
 | `bxs-seg` | a segmented control: buttons, the chosen one `aria-pressed="true"` |
@@ -2053,14 +2054,28 @@ test notification — is on `/xbin/devices#push` ([auth.md](/docs/auth.md)
 §Device login).
 
 **Settings › Notifications** (`<bx-inbox-prefs>`, `/vendor/inbox-prefs.js`,
-joined with the shell's Dismissed row): each source the person has heard
-from, when it last sent and how many of its rows are kept, and its cap —
-All, Up to normal, Quiet (a muted tile), Off — saved as it is clicked,
-with Unmute on a capped one; quiet hours, kept with the preferences and
-said to do nothing yet. While phone notifications are off for the
-workspace, or none of the person's phones is registered (`GET
-/push/status` answers `why` `off` or `no-device`), one line says so in
-xbind's words, first, with the way to `/xbin/devices#push`.
+joined with the shell's Dismissed row): first, **Phone notifications**
+(D396), drawn whenever `GET /push/status` answers (none on a 403 — a
+view-as, a preview — or on an xbind without the route): xbind's sentence
+(`words`) as it is, in every state, and **Phones and log**, the way to
+`/xbin/devices#push` (the person's phones, their log, and an admin's Turn
+off). While push is off for the workspace the sentence is a warning (its
+glyph, the warning colour) and, for one who may turn it on (`admin`),
+**Turn on** stands beside it: one click, no confirmation (`PUT
+/push/config {}`, "Turning on…" meanwhile; a refusal's words in the
+section's message line), after which the status is read again and the row
+reads on. While push is on and a phone of theirs is registered, **Send a
+test notification** (`POST /push/test`) lists each phone's answer under the
+row — the phone by its sign-in device's name, xbind's words — or a
+refusal's words. No Turn off here: it is a person's preferences. Then each
+source the person has heard from, when it last sent and how many of its
+rows are kept, and its cap — All, Up to normal, Quiet (a muted tile), Off —
+saved as it is clicked, with Unmute on a capped one; quiet hours, kept with
+the preferences and said to do nothing yet. The settings window's
+navigation marks Notifications needs-you while push is off, the person may
+turn it on and a phone of theirs is registered (their phone waits for
+them); its note is xbind's sentence, and Turn on takes the mark away. The
+top bar's settings chip carries no mark of its own.
 
 ## Deleting a tile (shell chrome, D351)
 

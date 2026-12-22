@@ -13,6 +13,9 @@
  *                     setup, not for someone without one)
  *   Coding agents     the badge of Workspace → Coding agents (its element is
  *                     harness-admin.js's; You → Coding agents harness-prefs.js's)
+ *   Notifications     its needs-you mark while push is off, the person may
+ *                     turn it on and a phone of theirs waits (D396; its
+ *                     element is inbox-prefs.js's)
  *   Admin console     <bx-settings-admin>: one row that opens the admin
  *                     console tile — in a shell, on the person's screen
  *                     (bx-open-tile, as a link names a tile); anywhere
@@ -47,6 +50,18 @@ export async function signinsBadge() {
 export async function harnessBadge() {
   const [v, w] = await Promise.all([get('/agent/harnesses?peek=1'), import('/vendor/harness-words.js')]);
   return v ? w.badgeOf(v) : null;
+}
+
+/**
+ * notificationsBadge() → {needs, note} | null: Notifications waits for this
+ * person when they can turn phone notifications on and a phone of theirs is
+ * registered while they are off (D396, push-model.js pushNeedsYou); the note
+ * is xbind's sentence. Nothing for anyone else, or where xbind has no GET
+ * /push/status. The Notifications row's Turn on asks for it again.
+ */
+export async function notificationsBadge() {
+  const [st, m] = await Promise.all([get('/push/status'), import('/vendor/push-model.js')]);
+  return m.pushNeedsYou(st) ? { needs: true, note: String(st.words || '') } : null;
 }
 
 /** agentShown(ctx): the person has a workspace agent to set (the dock's states but hidden and setup). */

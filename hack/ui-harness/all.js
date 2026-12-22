@@ -217,7 +217,8 @@ function pickRoot(want, cand) {
 // a block of 10: PORT (xbind), +1 ingress, +2 sandbox-terminal's SSH relay,
 // +3/+4 a journey's own xbind and its model, +5 sandbox-terminal's backend
 // (unisolated), +6 fakeopenai, +7 systemPage's fake MCP (127.0.0.2), +8
-// pushDiag's fake push relay (the harness xbind's XBIN_PUSH_RELAY)
+// the fake push relay of pushDiag, devices and appPush (fakerelay.js; the
+// harness xbind's XBIN_PUSH_RELAY)
 const LEASES = `/tmp/xbindtest-ports-${process.getuid()}`;
 function portRange() {
   const m = /^(\d+)-(\d+)$/.exec(process.env.HARNESS_PORTS || '22000-22999');

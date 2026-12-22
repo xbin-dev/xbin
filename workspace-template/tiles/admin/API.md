@@ -82,7 +82,12 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
 - **binding** — roles, grants (approve/revoke/add), interface providers,
   binding wiring.
 - **ingress** — endpoints, services / expose.
-- **workspace** — branding; the xbin app's native-runtime switch;
+- **workspace** — branding; the xbin app's native-runtime switch, its
+  phone notifications (D396: *Send notifications to phones* on and off —
+  `PUT`/`DELETE /push/config` — with the relay, who turned it on or off and
+  when, the key's check, the registrations, the counts and the last
+  errors; nothing on an xbind without the route), its iroh tunneling and
+  the devices per person;
   *settings* (D180) — every workspace setting, by topic: terminals (base
   auto-update, D175) and partitioned tiles (asking each person before
   another partitioned tile uses their data; credential resets waiting for
@@ -103,7 +108,7 @@ All under `/api/xbin`, gated by owner-or-`xbin:admin` unless
 `/permission-sets`, `/net-sets`, `/vaults`, `/vault/<c>/<k>`,
 `/vault-status`, `/vault-seal`, `/vault-unseal`, `/vault-rekey`,
 `/grants`, `/bindings`, `/ingress`, `/branding`, `/native-runtime`,
-`/workspace-settings`, `/workspace-policies`, `/partitions/edges`,
+`/push/config` (workspace → xbin app, D396), `/workspace-settings`, `/workspace-policies`, `/partitions/edges`,
 `/deployments`, `/deployments/protect`, `/deployments/primary`,
 `/deployments/deliveries`, `/deployments/always-on`, `/partitions`,
 `/partitions/mode`, `/partitions/reviewed`, `/partitions/limits`,

@@ -5,12 +5,13 @@
 // for pushed, pending or no trail), the phones named from the person's
 // sign-in devices, the log's sources and its second elements, a test's
 // per-phone answers and a refusal's words, the admin's relay, key and
-// counts — xbind's sentences kept verbatim throughout.
+// counts, the settings window's mark on Notifications (D396) — xbind's
+// sentences kept verbatim throughout.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanTrail, trailMarks, clearedWords, saidOnce, phonesOf, logOf, tilesOf, statusOf, testOf, adminOf, relayHost, countFacts, keyFact, agoWords, sinceWords, names, BADGE } from '../web/push-model.js';
+import { cleanTrail, trailMarks, clearedWords, pushNeedsYou, phonesOf, logOf, tilesOf, statusOf, testOf, adminOf, relayHost, countFacts, keyFact, agoWords, sinceWords, names, BADGE } from '../web/push-model.js';
 import { Inbox } from '../web/inbox-model.js';
 
 const DIR = new URL('./fixtures/push-diag/', import.meta.url).pathname;
@@ -43,13 +44,16 @@ test('an inbox row wears a fact only when its push went wrong in a way the perso
   assert.equal(cleanTrail({ state: 'later', words: 'w' }).words, 'w', 'any state xbind names is kept for the log');
 });
 
-test('the preferences say it once: push off, or no phone of yours registered (xbind\'s words)', () => {
-  assert.equal(saidOnce(FX['status-off']), 'Phone notifications are off for this workspace.');
-  assert.equal(saidOnce(FX['status-person-none']), 'Phone notifications are on for this workspace; none of your phones is registered here.');
-  assert.equal(saidOnce(FX['status-person-off']), 'Phone notifications are off for this workspace. A workspace admin turns them on.', 'by who asks: a person who cannot');
-  assert.equal(saidOnce(FX['status-admin']), null);
-  assert.equal(saidOnce({ why: 'stale', words: 'x' }), null, 'stale: each row says it');
-  assert.equal(saidOnce(null), null);
+test('the settings window marks Notifications only when the person can turn push on and a phone of theirs waits (D396)', () => {
+  assert.equal(pushNeedsYou(FX['status-off']), true, 'off, an admin, a phone registered');
+  assert.equal(pushNeedsYou({ ...FX['status-off'], devices: [] }), false, 'off, an admin, no phone: nothing waits');
+  assert.equal(pushNeedsYou(FX['status-person-off']), false, 'off, but not theirs to turn on');
+  assert.equal(pushNeedsYou({ ...FX['status-person-off'], devices: FX['status-off'].devices }), false, 'off with a phone, still not theirs to turn on');
+  assert.equal(pushNeedsYou(FX['status-env']), false, 'the environment sets the relay');
+  assert.equal(pushNeedsYou(FX['status-admin']), false, 'on');
+  assert.equal(pushNeedsYou(FX['status-person-none']), false, 'on, no phone');
+  assert.equal(pushNeedsYou({ enabled: false, admin: true }), false, 'no devices listed');
+  assert.equal(pushNeedsYou(null), false);
 });
 
 test('a change of the trail alone (the event\'s op push) reaches the held row: its seq moved, nothing else', () => {

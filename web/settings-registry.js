@@ -42,11 +42,14 @@ export const SECTIONS = [
   { id: 'sign-ins', group: 'you', order: 50, title: 'Sign-ins', terms: 'coding agent sign in key token claude codex gemini opencode trust home',
     about: 'The coding-agent sign-ins xbind keeps sealed for you, and the tiles you trust with them.',
     when: (ctx) => ctx.me?.kind === 'user', badge: () => own().then((m) => m.signinsBadge()), load: () => own().then((m) => m.signinsEl()) },
-  // the inbox's sources and quiet hours (D347), joined by the shell's own Notifications rows (what was dismissed)
+  // the inbox's sources and quiet hours (D347), joined by the shell's own Notifications rows (what was dismissed);
+  // first, whether phone notifications reach anyone here, with Turn on for an admin (D396) — and the needs-you mark
+  // while that admin's phone waits for it
   { id: 'notifications', group: 'you', order: 70, title: 'Notifications', joins: true,
-    terms: 'notifications inbox sources mute unmute quiet hours important normal off popup push phone dismissed',
-    about: 'What reaches you from each source, your quiet hours, and what you dismissed.',
+    terms: 'notifications inbox sources mute unmute quiet hours important normal off popup push phone phones turn on test dismissed',
+    about: 'Whether notifications reach your phones, what reaches you from each source, your quiet hours, and what you dismissed.',
     when: (ctx) => (ctx.me?.features || []).includes('inbox/1') && !ctx.me?.impersonatedBy,
+    badge: () => own().then((m) => m.notificationsBadge()),
     load: () => import('/vendor/inbox-prefs.js').then(() => document.createElement('bx-inbox-prefs')) },
   { id: 'workspace-agent', group: 'you', order: 60, title: 'Workspace agent', terms: 'agent preferences start mode model web mcp',
     about: 'What your workspace agent may do without asking, and what the tile agents it starts run on.',

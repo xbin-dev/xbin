@@ -76,6 +76,17 @@ function focusables(node, out = []) {
 }
 
 const textField = (t) => !!t && (t.isContentEditable || t.localName === 'textarea' || (t.localName === 'input' && !NOT_TEXT.has(t.type)));
+
+// marks(s) → {count, needs, note, title} | null: a navigation item's chip and mark. A host's section: its own. One
+// of xbind's: its badge; joined with a host's, the host's count chip too when xbind's has none, and the needs-you
+// mark from either (Notifications: xbind's mark while push waits for this admin, D396; the shell's dismissed count)
+function marks(s) {
+  if (!s.own) return s;
+  const a = s.b, h = s.hb;
+  if (!a || !h || !(Number(h.count) || h.needs)) return a || h || null;
+  const c = Number(a.count) ? a : h;
+  return { count: c.count, needs: !!(a.needs || h.needs), note: c.note, title: [a.note, h.note].filter(Boolean).join(' ') };
+}
 const groupAt = (g) => { const i = GROUPS.findIndex((x) => x.id === g); return i < 0 ? 0 : i; };
 
 export class BxSettings extends LitElement {
@@ -110,6 +121,7 @@ export class BxSettings extends LitElement {
     this._who = null;
     this._ready = false;
     this._readyP = new Promise((r) => { this._readyR = r; });
+    this._badging = Promise.resolve();
     this._els = new Map();      // own section id → its element (created once)
     this._fail = new Map();     // own section id → why it didn't load
     this._loading = new Set();
@@ -138,7 +150,8 @@ export class BxSettings extends LitElement {
     // (D347: settingsWindow@light, 2026-12-16). _match changes attributes only, which this observer doesn't watch
     this._mo = new MutationObserver(() => { if (this._q) this._match(); });
     const self = this;
-    this._api = { get me() { return self._who; }, get page() { return self.page; }, close: () => self.close(), show: (id) => self.show(id) };
+    this._api = { get me() { return self._who; }, get page() { return self.page; }, close: () => self.close(), show: (id) => self.show(id),
+      rebadge: (id) => { const s = self._own.find((x) => x.id === id && x.badge); if (s) self._badge(s); } };
   }
 
   connectedCallback() {
@@ -175,7 +188,7 @@ export class BxSettings extends LitElement {
     this._list = this._narrow && !this._explicit;
     this._explicit = false;
     this._focusNext = true;
-    this._resolve();
+    this._resolving = this._resolve(); // (testApi().whenBadges: this opening's, not an earlier one's)
   }
 
   async _resolve() {
@@ -194,10 +207,13 @@ export class BxSettings extends LitElement {
     this._own = own.filter(Boolean);
     this._ready = true;
     this._readyR();
-    for (const s of this._own) {
-      if (!s.badge) continue;
-      Promise.resolve().then(() => s.badge(ctx)).then((b) => { s.b = b || null; this.requestUpdate(); }, () => {});
-    }
+    for (const s of this._own) if (s.badge) this._badge(s, ctx);
+  }
+
+  // a section's badge, asked for (again: its element's settings.rebadge(), after something it did changed it)
+  _badge(s, ctx = this._ctx()) {
+    const p = Promise.resolve().then(() => s.badge(ctx)).then((b) => { s.b = b || null; this.requestUpdate(); }, () => {});
+    this._badging = Promise.all([this._badging, p]); // (testApi().whenBadges)
   }
 
   _ctx() { return { me: this._who, page: this.page }; }
@@ -359,11 +375,11 @@ export class BxSettings extends LitElement {
   }
 
   _navItem(s, cur) {
-    const b = s.own ? (s.b || s.hb) : s, count = Number(b && b.count) || 0, needs = !!(b && b.needs);
+    const b = marks(s), count = Number(b && b.count) || 0, needs = !!(b && b.needs);
     const dim = !!(this._q && this._hits && !this._hits[s.id]);
     const on = cur && cur.id === s.id;
     return html`<li><button class="item ${needs ? 'bx-needs-you' : ''} ${dim ? 'dim' : ''}" data-id=${s.id} data-dim=${dim ? 'true' : nothing}
-      aria-current=${on && !this._narrow ? 'page' : nothing} tabindex=${on ? '0' : '-1'} title=${b && b.note ? b.note : nothing}
+      aria-current=${on && !this._narrow ? 'page' : nothing} tabindex=${on ? '0' : '-1'} title=${b && (b.title || b.note) ? (b.title || b.note) : nothing}
       @click=${() => this._navTo(s.id)}><span class="t">${s.title}</span>${count ? html`<span class="cnt" aria-label=${b.note || `${count}`}>${count}</span>` : nothing}${
         this._narrow ? html`<bx-icon name="chevron-right"></bx-icon>` : nothing}</button></li>`;
   }
@@ -436,10 +452,11 @@ export class BxSettings extends LitElement {
       get list() { return s._narrow && s._list; },
       get ready() { return s._ready; },
       whenReady: () => s.whenReady(),
+      whenBadges: () => Promise.resolve(s._resolving).then(() => s._badging).then(() => s.updateComplete), // this opening's sections known, each badge asked for answered and drawn
       get filter() { return s._q; },
       get hits() { return s._hits ? { ...s._hits } : null; },
       sections: () => s._all.map((x) => {
-        const b = x.own ? (x.b || x.hb) : x;
+        const b = marks(x);
         return { id: x.id, group: x.group, title: x.title, own: !!x.own, joined: !!x.hostEl, count: Number(b && b.count) || 0, needs: !!(b && b.needs), dim: !!(s._q && s._hits && !s._hits[x.id]) };
       }),
       setFilter(q) { const i = s.renderRoot.querySelector('header .find input'); if (i) i.value = q; s._q = String(q || '').trim() ? String(q) : ''; return s.updateComplete; },
