@@ -35,6 +35,7 @@ public final class XbinImages {
     public init(load: (@MainActor (String) async throws -> Data)?) {
         self.load = load
         cache.countLimit = 64
+        cache.totalCostLimit = 64 << 20 // (an agent's screenshots are megabytes each, D398)
     }
 
     /// The image at `src`, or nil when there is none or it can't be
@@ -45,7 +46,8 @@ public final class XbinImages {
         if let hit = cache.object(forKey: src as NSString) { return hit.loaded }
         guard let data = try? await load(src), let image = UIImage(data: data) else { return nil }
         let loaded = Loaded(image: image, data: data)
-        cache.setObject(Box(loaded), forKey: src as NSString)
+        let px = image.size.width * image.scale * image.size.height * image.scale
+        cache.setObject(Box(loaded), forKey: src as NSString, cost: data.count + Int(px) * 4)
         return loaded
     }
 

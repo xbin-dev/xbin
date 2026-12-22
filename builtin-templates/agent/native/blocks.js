@@ -14,6 +14,7 @@ import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ctx, push, secs, clip, cardState, FAMILY_ICON } from './ui.js';
 import { argsShown } from '../model/tool-heads.js';
 import { givenWords } from '../model/given.js'; // what a subagent was given of the session files (D358)
+import { sizeChip, shotsTpl } from './media.js'; // the pictures a call showed the model (D398)
 import { whyItem } from './why.js'; // an agent message's Why? (D356): o.why on a row of the conversation itself
 
 export const CUT = 1200; // a long result is cut here; the card's ↗ opens all of it
@@ -103,11 +104,13 @@ export function toolTpl(b, depth = 0, draw = blockTpl, o = {}) {
   const done = b.result && b.state !== 'running';
   // a sandbox call (▣) says what it came to on the card, and its command inside
   const oc = b.outcome ? [{ text: b.outcome.text, ...(OUTCOME_TONE[b.outcome.tone] ? { tone: OUTCOME_TONE[b.outcome.tone] } : {}) }] : [];
-  const chips = [...oc, ...(chip ? [chip] : [])];
+  const size = sizeChip(b); // (a card's line holds words alone: the picture itself is inside, native/media.js)
+  const chips = [...oc, ...(size ? [size] : []), ...(chip ? [chip] : [])];
   // (a coding harness's subagent: its blocks inside, at work while it runs)
   return html`<toolcard title=${b.headline} icon=${FAMILY_ICON[b.fam] || 'wrench'} family=${b.fam} state=${state}
       chips=${chips.length ? chips : nothing} open=${isOpen(b.id, false)} @toggle=${setOpen(b.id)}
       @open=${long ? () => push({ kind: 'call', run: ctx.app.sel, id: b.id }) : nothing} muted=${m(o)} live=${working(b.kids && state === 'running')}>
+    ${shotsTpl(b)}
     <text style="caption" tone="muted" mono>${b.name}</text>
     ${b.sub ? html`<text mono selectable>${b.sub}</text>` : nothing}
     ${argRows(b)}

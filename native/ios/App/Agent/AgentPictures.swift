@@ -284,6 +284,8 @@ final class PictureScroll: UIScrollView {
 /// media test measures.
 enum MemoryProbe {
     static var on: Bool { UserDefaults.standard.bool(forKey: "XbinMediaMemory") }
+    /// The most it was since a probe was first on screen.
+    @MainActor static var peak = 0
     static var footprint: Int {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
@@ -297,16 +299,15 @@ enum MemoryProbe {
 /// Reads it once a second, under `-XbinMediaMemory YES`.
 struct MemoryProbeView: View {
     @State private var now = 0
-    @State private var peak = 0
     var body: some View {
         Color.clear.frame(width: 1, height: 1)
             .accessibilityElement()
             .accessibilityIdentifier("media-memory")
-            .accessibilityLabel(Text(verbatim: "\(now) \(peak)"))
+            .accessibilityLabel(Text(verbatim: "\(now) \(MemoryProbe.peak)"))
             .task {
                 while !Task.isCancelled {
                     now = MemoryProbe.footprint
-                    peak = max(peak, now)
+                    MemoryProbe.peak = max(MemoryProbe.peak, now)
                     try? await Task.sleep(for: .milliseconds(100))
                 }
             }

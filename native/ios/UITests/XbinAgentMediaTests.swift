@@ -1,0 +1,365 @@
+#if canImport(UIKit)
+import UIKit
+#endif
+import XCTest
+
+/// The images an agent read, in the app (D398), against the e2e xbind's fake
+/// agent and its "media" scripts (sdk/acp/acptest/media.go: each adapter's
+/// shape of an image read).
+/// - test01: an image read's row ends with its thumbnail and size; opened,
+///   its card is the picture, its facts and "As the agent saw it"; a tap
+///   shows it large, with the older and the newer and its actual size. A
+///   read that reported a path alone says so and offers the tile's file as
+///   it is now — shown as that, or not there; an SVG said to be a PNG is
+///   never drawn.
+/// - test02: Recent media beside Diagnose context: its filters, one large,
+///   Go to the call (a sub-agent's, inside its card). In light and dark.
+/// - test03: thirty 2 MB pictures: the gallery's Load older reaches them,
+///   and the app's memory stays bounded.
+/// - test04: the largest text: the size is a chip, nothing is cut away.
+/// - test05: the agent template's native view: the size on a call's card,
+///   the picture at the version it saw, Recent media, one large.
+/// Shots: `media-<light|dark>-NN-<what>.png`.
+final class XbinAgentMediaTests: XCTestCase {
+    static let tile = "apps/welcome"
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        try XCTSkipIf(E2EServer.fromEnvironment() == nil,
+                      "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
+    }
+
+    // MARK: helpers
+
+    @MainActor private func id(_ e: E2E, _ name: String) -> XCUIElement { e.app.descendants(matching: .any).matching(identifier: name).firstMatch }
+    @MainActor private func starting(_ e: E2E, _ prefix: String) -> XCUIElement {
+        e.app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    /// A call's row, by its title: the card's header button.
+    @MainActor private func row(_ e: E2E, _ title: String) -> XCUIElement {
+        e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+
+    /// Scrolls the transcript until `x` can be tapped.
+    @MainActor private func reveal(_ e: E2E, _ x: XCUIElement, up: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<14 {
+            if x.exists, e.hittableInWindow(x) { return }
+            if up { e.app.swipeDown(velocity: .slow) } else { e.app.swipeUp(velocity: .slow) }
+        }
+        XCTAssertTrue(x.exists && e.hittableInWindow(x), "in reach: \(x)", file: file, line: line)
+    }
+
+    /// A session whose agent looked at its pictures, open in the app.
+    @MainActor private func session(_ e: E2E, _ prompt: String, said: String, args: [String] = []) async throws -> String {
+        let s = e.server
+        let sid = try await s.startAgent(cwd: Self.tile)
+        addTeardownBlock { await s.end(sid) }
+        try await s.prompt(sid, prompt)
+        let ended = try await s.waitForTurnEnd(sid, timeout: 120)
+        XCTAssertTrue(ended, "the fake agent looked at its pictures")
+        e.app.launchArguments += args
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(s.authority)/agent/\(sid)")!)
+        XCTAssertTrue(e.containing(said).waitForExistence(timeout: 60), "the agent's last line")
+        return sid
+    }
+
+    @MainActor private func openMenu(_ e: E2E, _ item: String, file: StaticString = #filePath, line: UInt = #line) {
+        let more = e.app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "More", "ellipsis.circle")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "the agent's ⋯", file: file, line: line)
+        more.tap()
+        let b = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", item)).firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 10), "\(item) in the menu", file: file, line: line)
+        b.tap()
+    }
+
+    /// A small PNG in the tile, where the fake agent's Codex says it read one.
+    @MainActor private func seedLogo(_ s: E2EServer) async throws {
+        #if canImport(UIKit)
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 40), format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }()).pngData { c in
+            UIColor.systemIndigo.setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 64, height: 40))
+            UIColor.white.setFill()
+            c.fill(CGRect(x: 12, y: 12, width: 40, height: 16))
+        }
+        _ = try await s.shell(Self.tile, "mkdir -p design && printf %s \(png.base64EncodedString()) | base64 -d > design/logo.png")
+        #endif
+    }
+
+    // MARK: tests
+
+    @MainActor
+    func test01TheRowTheCardAndLarge() async throws {
+        let e = try E2E(self)
+        try await seedLogo(e.server)
+        _ = try await session(e, "media", said: "media: looked at them", args: ["-XbinAppearance", "light"])
+
+        // Claude Code's: the picture came with the call
+        let first = row(e, "Read shots/board-before.png")
+        reveal(e, first)
+        XCTAssertTrue(first.label.contains("picture, 1600 by 900"), "the row says its picture and its size: \(first.label)")
+        e.shot("media-light-01-rows")
+        first.tap()
+        let shot = id(e, "media-shot:0")
+        XCTAssertTrue(shot.waitForExistence(timeout: 10), "the opened card is the picture")
+        XCTAssertTrue(e.containing("As the agent saw it").exists, "…as the agent saw it")
+        XCTAssertTrue(e.containing("PNG, 1600 × 900").exists, "…with its facts")
+        XCTAssertLessThanOrEqual(shot.frame.height, 262, "at most 260 points tall")
+        _ = e.until(1.5) { false }
+        e.shot("media-light-02-card")
+
+        // large: the older and the newer, its actual size, and back
+        shot.tap()
+        let place = id(e, "media-place")
+        XCTAssertTrue(place.waitForExistence(timeout: 10), "large, among the conversation's")
+        let picture = id(e, "media-large-picture")
+        XCTAssertTrue(picture.waitForExistence(timeout: 10), "the picture, large")
+        XCTAssertTrue(picture.label.contains("shots/board-before.png, 1600 by 900, read") && picture.label.contains("As the agent saw it"), picture.label)
+        let fitted = picture.frame.width
+        XCTAssertLessThanOrEqual(fitted, e.app.windows.firstMatch.frame.width + 1, "the whole picture fits")
+        e.shot("media-light-03-large")
+        id(e, "media-actual").tap()
+        XCTAssertTrue(e.until(5) { abs(picture.frame.width - 1600) < 4 }, "its actual size: \(picture.frame)")
+        e.shot("media-light-04-actual")
+        id(e, "media-actual").tap()
+        XCTAssertTrue(e.until(5) { abs(picture.frame.width - fitted) < 2 }, "and the whole again: \(picture.frame)")
+        picture.doubleTap()
+        XCTAssertTrue(e.until(5) { picture.frame.width > fitted * 1.5 || abs(picture.frame.width - 1600) < 4 }, "a double tap zooms: \(picture.frame)")
+        picture.doubleTap()
+        XCTAssertTrue(e.until(5) { abs(picture.frame.width - fitted) < 2 }, "and back: \(picture.frame)")
+        XCTAssertEqual(place.label, "4 of 4", "the oldest of the four with a picture")
+        XCTAssertFalse(id(e, "media-elder").isEnabled, "nothing older")
+        id(e, "media-newer").tap()
+        XCTAssertTrue(e.until(5) { place.label == "3 of 4" && self.id(e, "media-large-picture").label.contains("board-after.jpg") }, "Newer: \(place.label)")
+        // fitted, a swipe turns too: to the left is older
+        let stage = id(e, "media-large-picture")
+        XCTAssertTrue(stage.waitForExistence(timeout: 5), "the newer picture")
+        stage.swipeLeft()
+        XCTAssertTrue(e.until(5) { place.label == "4 of 4" }, "a swipe to the older: \(place.label)")
+        id(e, "media-large-done").tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "back on the transcript")
+
+        // Codex's: the path alone, and the tile's file as it is now
+        first.tap() // (folded again)
+        let codex = row(e, "View Image")
+        reveal(e, codex, up: false)
+        codex.tap()
+        XCTAssertTrue(e.containing("Only the path was reported, not the picture.").waitForExistence(timeout: 10), "a path alone is said")
+        XCTAssertFalse(id(e, "media-shot:0").exists, "…and nothing passed off as seen")
+        e.shot("media-light-05-path-alone")
+        let now = id(e, "media-open-now")
+        reveal(e, now, up: false)
+        now.tap()
+        XCTAssertTrue(id(e, "media-shot:0").waitForExistence(timeout: 15), "the tile's file")
+        XCTAssertTrue(e.containing("The file as it is now").exists, "…said to be the file as it is now")
+        XCTAssertFalse(e.containing("As the agent saw it").exists, "…never what the agent saw")
+        e.shot("media-light-06-file-now")
+        codex.tap()
+
+        // the xbin Agent's: its file isn't there
+        let xbin = row(e, "Read design/icon.png")
+        reveal(e, xbin, up: false)
+        xbin.tap()
+        let ask = id(e, "media-open-now")
+        reveal(e, ask, up: false)
+        ask.tap()
+        XCTAssertTrue(e.containing("The file is not there now").waitForExistence(timeout: 15), "a file that isn't there says so")
+        xbin.tap()
+
+        // an SVG said to be a PNG
+        let svg = row(e, "Read design/trap.png")
+        reveal(e, svg, up: false)
+        XCTAssertFalse(svg.label.contains("picture"), "no thumbnail: \(svg.label)")
+        svg.tap()
+        XCTAssertTrue(e.containing("The picture is of a type not drawn here").waitForExistence(timeout: 10), "it is never drawn")
+        XCTAssertFalse(id(e, "media-shot:0").exists)
+    }
+
+    @MainActor
+    func test02RecentMedia() async throws {
+        let e = try E2E(self)
+        for look in ["light", "dark"] {
+            _ = try await session(e, "media", said: "media: looked at them", args: ["-XbinAppearance", look])
+            e.shot("media-\(look)-10-transcript")
+            openMenu(e, "Recent media")
+            let filter = id(e, "media-filter")
+            XCTAssertTrue(filter.waitForExistence(timeout: 15), "both this agent's and a sub-agent's: the filters")
+            let words = filter.buttons.allElementsBoundByIndex.map(\.label)
+            XCTAssertEqual(words, ["All 6", "This agent 4", "Sub-agents 2"])
+            let items = e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "media-item:"))
+            XCTAssertEqual(items.count, 4, "four pictures; two paths alone")
+            let newest = items.element(boundBy: 0).label
+            XCTAssertTrue(newest.hasPrefix("shots/minimized.png, 900 by 1400, read") && newest.contains("by Sub-agent: check floats"), "newest first: \(newest)")
+            _ = e.until(1.5) { false } // its pictures drawn
+            e.shot("media-\(look)-11-gallery")
+            filter.buttons["Sub-agents 2"].tap()
+            XCTAssertTrue(e.until(5) { items.count == 2 }, "the sub-agent's two: \(items.count)")
+            filter.buttons["This agent 4"].tap()
+            XCTAssertTrue(e.until(5) { items.count == 2 }, "this agent's two pictures, and two paths")
+            filter.buttons["All 6"].tap()
+            XCTAssertTrue(e.until(5) { items.count == 4 })
+            // the sub-agent's, large; then its call, inside the card it is in
+            items.element(boundBy: 1).tap()
+            XCTAssertTrue(id(e, "media-large-picture").waitForExistence(timeout: 10), "one large")
+            XCTAssertEqual(id(e, "media-place").label, "2 of 4")
+            e.shot("media-\(look)-12-large")
+            id(e, "media-goto").tap()
+            let call = row(e, "Read shots/float.png")
+            XCTAssertTrue(call.waitForExistence(timeout: 15), "the call, in its sub-agent's card")
+            XCTAssertFalse(filter.exists, "the gallery is gone")
+            XCTAssertTrue(id(e, "media-shot:0").waitForExistence(timeout: 10), "…opened")
+            _ = e.until(1.5) { false }
+            e.shot("media-\(look)-13-call")
+            e.app.terminate()
+            e.app.launchArguments.removeLast(2)
+        }
+    }
+
+    /// Thirty pictures of 2 MB (2.8 MB each in the log). The app's memory
+    /// (`phys_footprint`) is read ten times a second from the first screen.
+    @MainActor
+    func test03ManyLargePictures() async throws {
+        let e = try E2E(self)
+        _ = try await session(e, "media big 30 2048", said: "media: 30 big pictures", args: ["-XbinMediaMemory", "YES"])
+        func memory() -> (now: Int, peak: Int) {
+            let n = id(e, "media-memory").label.split(separator: " ").compactMap { Int($0) }
+            return n.count == 2 ? (n[0], n[1]) : (-1, -1)
+        }
+        let opened = memory()
+        openMenu(e, "Recent media")
+        let items = e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "media-item:"))
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20), "the gallery")
+        let older = id(e, "media-older")
+        var pages = 0, seen: Set<String> = []
+        for _ in 0..<60 {
+            for i in items.allElementsBoundByIndex { seen.insert(i.identifier) }
+            if older.exists, older.isEnabled, e.hittableInWindow(older) { older.tap(); pages += 1; _ = e.until(20) { !older.exists || older.isEnabled } }
+            else if seen.count >= 23, !older.exists { break }
+            e.app.swipeUp(velocity: .fast)
+        }
+        let scrolled = memory()
+        // and back, then ten of them large
+        for _ in 0..<6 { e.app.swipeDown(velocity: .fast) }
+        items.firstMatch.tap()
+        XCTAssertTrue(id(e, "media-large-picture").waitForExistence(timeout: 20), "one large")
+        for _ in 0..<10 where id(e, "media-elder").isEnabled {
+            id(e, "media-elder").tap()
+            XCTAssertTrue(id(e, "media-large-picture").waitForExistence(timeout: 10))
+        }
+        let end = memory()
+        print("xbin-e2e: memory MB: opened \(opened), gallery of \(seen.count) read in \(pages) more pages \(scrolled), ten large \(end)")
+        e.shot("media-20-big")
+        XCTAssertGreaterThanOrEqual(seen.count, 20, "the session's pictures were reached: \(seen.count)")
+        XCTAssertGreaterThan(end.peak, 0, "the probe reads")
+        XCTAssertLessThan(end.peak, 450, "the app's memory stays bounded")
+    }
+
+    @MainActor
+    func test04TheLargestText() async throws {
+        let e = try E2E(self)
+        _ = try await session(e, "media", said: "media: looked at them",
+                              args: ["-XbinAppearance", "dark", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let first = row(e, "Read shots/board-before.png")
+        reveal(e, first)
+        e.shot("media-dark-30-largest-row")
+        XCTAssertLessThanOrEqual(first.frame.maxX, e.app.windows.firstMatch.frame.width, "the row keeps to the screen")
+        first.tap()
+        let shot = id(e, "media-shot:0")
+        reveal(e, shot, up: false)
+        e.shot("media-dark-31-largest-card")
+        shot.tap()
+        XCTAssertTrue(id(e, "media-large-picture").waitForExistence(timeout: 10))
+        for b in ["media-newer", "media-elder", "media-actual", "media-goto", "media-large-done"] { XCTAssertTrue(id(e, b).isHittable, "\(b) in reach") }
+        e.shot("media-dark-32-largest-large")
+        id(e, "media-large-done").tap()
+        openMenu(e, "Recent media")
+        XCTAssertTrue(starting(e, "media-item:").waitForExistence(timeout: 15))
+        _ = e.until(1.5) { false }
+        e.shot("media-dark-33-largest-gallery")
+    }
+
+    @MainActor
+    func test05TheAgentTemplate() async throws {
+        let e = try E2E(self), s = e.server
+        try await s.prepareAgent()
+        let run = try await s.ask("hello", title: "E2E pictures")
+        try await s.waitForAnswer(run, "Hello from the fake model.")
+        for (i, name) in ["before.png", "after.png"].enumerated() {
+            let path = try await s.upload(run, name, Self.board(i))
+            try await s.message(run, "look at \(path)")
+            let deadline = Date().addingTimeInterval(60)
+            while Date() < deadline, try await s.imageRows(run) <= i { try await Task.sleep(for: .milliseconds(300)) }
+        }
+        // the first file is another by now: the card shows the version it saw
+        _ = try await s.upload(run, "before.png", Self.board(2))
+        for look in ["light", "dark"] {
+            e.app.launchArguments += ["-XbinAppearance", look]
+            e.launch()
+            e.ensureWorkspace()
+            e.app.open(URL(string: "xbin://\(s.authority)/c/apps/agent#c=\(run)")!)
+            let card = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Look at the picture", "480 × 300")).firstMatch
+            e.expect(card, 60, "the call's card says its picture's size")
+            card.tap()
+            e.expect(e.containing("PNG, 480 × 300"), 20, "opened: the picture's facts")
+            XCTAssertTrue(e.containing("As the agent saw it").exists)
+            _ = e.until(2) { false }
+            e.shot("media-\(look)-40-agtt-card")
+            let more = e.app.buttons.matching(NSPredicate(format: "label == %@", "More")).allElementsBoundByIndex.last
+            more?.tap()
+            let item = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent media")).firstMatch
+            e.expect(item, 10, "Recent media in the conversation's ⋯")
+            XCTAssertEqual(item.label, "Recent media (2)")
+            item.tap()
+            let pics = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "480 × 300, read", "As the agent saw it"))
+            e.expect(pics.firstMatch, 20, "its pictures")
+            _ = e.until(2) { false }
+            e.shot("media-\(look)-41-agtt-gallery")
+            pics.firstMatch.tap()
+            let elder = e.app.buttons["Older"]
+            e.expect(elder, 10, "one large, with the older")
+            _ = e.until(2) { false }
+            e.shot("media-\(look)-42-agtt-large")
+            elder.tap()
+            XCTAssertTrue(e.until(10) { !elder.isEnabled && e.app.buttons["Newer"].isEnabled }, "the older one")
+            e.app.terminate()
+            e.app.launchArguments.removeLast(2)
+        }
+    }
+
+    /// A picture of a board, 480 × 300, each `n` another colour.
+    private static func board(_ n: Int) -> Data {
+        #if canImport(UIKit)
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 480, height: 300), format: f).pngData { c in
+            [UIColor.systemIndigo, .systemTeal, .systemPink][n % 3].setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 480, height: 300))
+            UIColor.white.withAlphaComponent(0.85).setFill()
+            for k in 0..<4 { c.fill(CGRect(x: 20 + (k % 2) * 230, y: 20 + (k / 2) * 140, width: 210, height: 120)) }
+        }
+        #else
+        return Data()
+        #endif
+    }
+}
+
+extension E2EServer {
+    /// A file into a conversation of apps/agent; the path it has there.
+    func upload(_ run: Int, _ name: String, _ data: Data) async throws -> String {
+        var r = URLRequest(url: URL(string: address + "/api/apps/agent/runs/\(run)/upload?name=\(name)")!)
+        r.httpMethod = "PUT"
+        r.httpBody = data
+        r.setValue("image/png", forHTTPHeaderField: "Content-Type")
+        r.setValue("Bearer \(try await bearer())", forHTTPHeaderField: "Authorization")
+        let (d, _) = try await URLSession.shared.data(for: r)
+        return try XCTUnwrap((JSONSerialization.jsonObject(with: d) as? [String: Any])?["path"] as? String, String(decoding: d, as: UTF8.self))
+    }
+
+    /// How many of a conversation's calls showed the model a picture.
+    func imageRows(_ run: Int) async throws -> Int {
+        let o = try JSONSerialization.jsonObject(with: await send("GET", "/api/apps/agent/runs/\(run)/view")) as? [String: Any]
+        return (o?["messages"] as? [[String: Any]] ?? []).filter { ($0["images"] as? [Any])?.isEmpty == false }.count
+    }
+}

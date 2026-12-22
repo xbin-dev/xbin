@@ -25,6 +25,7 @@ import { chip as effortChip, DEFAULT as EFFORT_DEFAULT } from '../model/effort.j
 import { hostedNoticeTpl, hostedComposer, hostedButtonsTpl } from './hosted.js'; // a non-secure conversation's warning and lock
 import { steerWords } from '../model/harness-ask.js'; // a coding harness's queued chips
 import { activityStill } from '../model/harness.js'; // …and its activity line
+import { mediaCount, openMedia } from './media.js'; // Recent media (D398)
 import { slashOf, typed } from './commands.js'; // xbin's own slash commands (D316)
 
 // --- blocks → the chat family -----------------------------------------------------
@@ -258,6 +259,7 @@ function runMenu(v, t) {
     <button icon="folder" @tap=${() => push({ kind: 'files', run: id })}>${`Files (${t.files})`}</button>
     ${sandboxMenuTpl(v)}
     ${t.tree ? html`<button icon="branch" @tap=${() => push({ kind: 'tree', root: v.run.rootId || id })}>Workflow tree</button>` : nothing}
+    ${mediaCount(id) ? html`<button icon="photo" @tap=${() => openMedia(id)}>${`Recent media (${mediaCount(id)})`}</button>` : nothing}
     ${t.sharing ? html`<button icon="people" @tap=${() => { ui.share = { run: t.shareRun }; ctx.paint(); }}>${t.own ? 'Share' : 'Shared'}</button>` : nothing}
     ${t.publish && t.own ? html`<button icon="people" @tap=${() => openPublish(t.shareRun)}>Share a copy…</button>` : nothing}
     ${t.grants.filter((g) => g.revoke).map((g) => html`<button icon="lock" @tap=${guard(() => app.session.revokeGrant(g.run, g.cap))}>${`Revoke: ${g.label}`}</button>`)}
