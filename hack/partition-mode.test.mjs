@@ -306,7 +306,7 @@ test('the settings menu links the partitions page for a person who sees a partit
   assert.equal(anyPartitioned([plain]), false);
   assert.equal(anyPartitioned(undefined), false);
   assert.equal(PARTITIONS_PAGE, '/xbin/partitions');
-  assert.equal(PAGE_ENTRY, 'your partitions');
+  assert.equal(PAGE_ENTRY, 'Your partitions');
   assert.match(PAGE_ENTRY_TITLE, /^Your partitions page: .*in a new tab$/);
 });
 

@@ -176,7 +176,7 @@ export function settingsChip(shell) {
   const open = !!shell._settingsOpen;
   return html`<button class="chip settings glyph ${open ? 'on' : ''}" title="your settings: appearance, account, devices, sign-ins" aria-haspopup="dialog"
     aria-expanded=${open ? 'true' : 'false'} @pointerenter=${() => loadWindow(shell)}
-    @click=${() => (open ? closeSettings(shell) : openSettings(shell))}><bx-icon class="alone" name="settings"></bx-icon><span class="lbl phone-sr">settings</span></button>`;
+    @click=${() => (open ? closeSettings(shell) : openSettings(shell))}><bx-icon class="alone" name="settings"></bx-icon><span class="lbl phone-sr">Settings</span></button>`;
 }
 
 // ---- the shell's sections ----
@@ -211,8 +211,8 @@ function devicesSection(shell, compact) {
   if (!compact) return html`<div class="bxs-block" data-setting="devices"><bx-devices inline></bx-devices></div>`;
   return html`<div class="bxs-row" data-setting="devices">
     <div class="bxs-label"><span class="bxs-name">Devices</span><span class="bxs-about">the xbin app on your phone: a QR code</span></div>
-    <div class="bxs-ctl"><button class="act" data-add-device @click=${() => { closeSettings(shell); openDevices({ add: true }); }}>add a device</button>
-      <button class="act" @click=${() => { closeSettings(shell); openDevices(); }}>devices…</button></div></div>`;
+    <div class="bxs-ctl"><button class="act" data-add-device @click=${() => { closeSettings(shell); openDevices({ add: true }); }}>Add a device</button>
+      <button class="act" @click=${() => { closeSettings(shell); openDevices(); }}>Devices…</button></div></div>`;
 }
 
 function screenSection(shell) {
@@ -235,8 +235,8 @@ function screenSection(shell) {
         <select id="share-org" class="bxs-field" aria-label="organisation" .value=${org} @change=${(e) => { shell._shareOrg = e.target.value; }}>
           ${orgs.map((o) => html`<option value=${o} ?selected=${o === org}>${o}</option>`)}</select>
         <select id="share-target" class="bxs-field" aria-label="as a new screen, or replacing one" title="create a new org screen, or replace an existing one with this layout (D55)">
-          <option value="">as a new org screen</option>
-          ${targets.map((s) => html`<option value=${s.id}>replace "${s.name}" (rev ${s.rev ?? 1})</option>`)}</select>
+          <option value="">As a new org screen</option>
+          ${targets.map((s) => html`<option value=${s.id}>Replace "${s.name}" (rev ${s.rev ?? 1})</option>`)}</select>
         <span><button class="act" title="members of the org see it as a shared tab (read-only unless you widen its edit setting in the organisations tile)"
           @click=${() => shareToOrg(shell, org, shell._settingsEls?.screen?.querySelector('#share-target')?.value || '')}>Share screen</button></span></div></div>` : nothing}
     ${msgRow(shell, 'screen')}`;
@@ -309,7 +309,7 @@ function smallMenu(shell) {
   const secs = hostSections(shell, true);
   return html`<div class="ctx-backdrop" @pointerdown=${() => closeSettings(shell)}></div>
     <div class="wsmenu" role="dialog" aria-label="settings" data-settings-menu>
-      <div class="hd">settings</div>
+      <div class="hd">Settings</div>
       ${secs.map((s) => html`<div class="hd">${s.title}</div>${s.el}`)}
     </div>`;
 }

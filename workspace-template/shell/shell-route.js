@@ -44,6 +44,7 @@
  */
 import { html, nothing } from 'lit';
 import { frontWindow } from './zorder.js';
+import { revealWindow } from './win-max.js'; // under a maximized window, or minimized: shown (D397)
 import { offloaded, unlisted } from './menus.js';
 import { parseRoute, buildRoute, sameRoute, validTile, cleanAt, sessionId } from './route.js';
 import { deletedWords } from './shell-delete.js'; // a link to a tile that was deleted says so (D351)
@@ -141,6 +142,7 @@ function focusLinked(s) {
     return;
   }
   s._routeFocus = null;
+  revealWindow(s, f.path);
   frontWindow(`tile:${f.path}`);
   s._routeFront = `tile:${f.path}`;
   fr.closest('.card, .float')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -190,6 +192,6 @@ export function routeBar(s) {
     <bx-icon class="ico" name="warning" label="Warning"></bx-icon>
     <span class="txt">${s._routeMsg.map((m) => html`<div>${m}</div>`)}</span>
     <span class="spacer"></span>
-    <button class="act" @click=${() => { s._routeMsg = null; }}>dismiss</button>
+    <button class="act" @click=${() => { s._routeMsg = null; }}>Dismiss</button>
   </div>`;
 }

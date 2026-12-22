@@ -107,3 +107,17 @@ export function appearanceRows(shell) {
     ${old ? html`<div class="bxs-block bxs-note" data-appearance-old>Theme and density need this workspace's root page from this xbind: an admin runs
       <code>bx builtin update scaffold:root</code></div>` : nothing}`;
 }
+
+// paneFallback(s): the pane colours (--bx-pane-*, D400) on an xbind whose
+// theme.css has none — a workspace updates its shell by itself — are the
+// surfaces' colours of before, by name, so they follow Day and a palette of
+// the person's own; the literal fallbacks in the styles are Night's alone.
+const PANES = [['bar', 'panel', '#1F2028'], ['side', 'sidebar', '#111218'], ['menu', 'panel', '#1F2028'], ['edge', 'border', '#33353F']];
+export function paneFallback(s) {
+  if (getComputedStyle(document.documentElement).getPropertyValue('--bx-pane-side').trim()) return;
+  for (const [pane, was, night] of PANES) {
+    const v = `var(--bx-${was}, ${night})`;
+    s.style.setProperty(`--bx-pane-${pane}`, v);
+    if (pane !== 'edge') s.style.setProperty(`--bx-pane-${pane}-to`, v);
+  }
+}

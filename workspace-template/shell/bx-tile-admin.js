@@ -224,10 +224,10 @@ export class BxTileAdmin extends LitElement {
       <span class="pill ${st === 'enabled' ? 'on' : 'off'}"><bx-icon name=${st === 'enabled' ? 'ok' : 'pause'}></bx-icon>${st}</span>
       <span class="row">
         ${st !== 'enabled' ? html`<button class="act go" ?disabled=${this._busy}
-          @click=${() => set('enabled')}>${st === 'hidden' ? 'unhide' : 'enable'}</button>` : nothing}
+          @click=${() => set('enabled')}>${st === 'hidden' ? 'Unhide' : 'Enable'}</button>` : nothing}
         ${st === 'enabled' ? html`<button class="act rm" ?disabled=${this._busy}
-          @click=${() => confirm(disableQuestion(this.path)) && set('disabled')}>disable</button>` : nothing}
-        <span class="muted meta">offload lives in the admin tile</span>
+          @click=${() => confirm(disableQuestion(this.path)) && set('disabled')}>Disable</button>` : nothing}
+        <span class="muted meta">Offload lives in the admin tile</span>
       </span></div>`;
   }
 
@@ -235,21 +235,21 @@ export class BxTileAdmin extends LitElement {
     const rt = this._rt;
     if (!rt) return html`<div class="sec muted">…</div>`;
     if (rt.err) return html`<div class="sec err">${rt.err}</div>`;
-    if (rt.none) return html`<div class="sec muted">no backend (static tile, or not spawned)${this._ov?.vm ? html` — it asks for a VM when it starts` : nothing}</div>`;
+    if (rt.none) return html`<div class="sec muted">No backend (static tile, or not spawned)${this._ov?.vm ? html` — it asks for a VM when it starts` : nothing}</div>`;
     const act = rt.activity ?? {};
     const sbx = { vm: 'VM', namespace: 'namespace sandbox', host: 'none (host)' }[rt.sandbox];
     return html`<div class="sec kv">
-      <span class="k">state</span><span class="mono">${rt.state} (gen ${rt.gen ?? '—'}${rt.restarts ? `, ${rt.restarts} restarts` : ''})</span>
-      ${sbx ? html`<span class="k">sandbox</span><span class="mono">${sbx}${rt.vm ? ` (${rt.vm.memMiB} MiB, ${rt.vm.vcpus} vCPU, ${rt.vm.emulated ? 'emulated' : 'KVM'})` : ''}</span>` : nothing}
-      <span class="k">pid</span><span class="mono">${rt.pid ?? '—'}${rt.sandbox === 'vm' ? " (the VM's jail)" : rt.isolated ? ' (sandboxed)' : ''}</span>
-      <span class="k">uptime</span><span class="mono">${rt.uptimeSec != null ? Math.floor(rt.uptimeSec / 60) + ' min' : '—'}</span>
-      <span class="k">memory</span><span class="mono">${rt.rssKb != null ? (rt.rssKb / 1024).toFixed(1) + ' MB' : '—'}</span>
-      <span class="k">cpu</span><span class="mono">${rt.cpuSec != null ? rt.cpuSec.toFixed(1) + ' s' : '—'}</span>
-      <span class="k">conns</span><span class="mono">${rt.activeConns ?? 0} active</span>
-      ${rt.netRef ? html`<span class="k">net</span><span class="mono facts" title=${(rt.netRules ?? []).join('\n')}><span>${rt.netRef === 'org' || rt.netRef === 'personal'
+      <span class="k">State</span><span class="mono">${rt.state} (gen ${rt.gen ?? '—'}${rt.restarts ? `, ${rt.restarts} restarts` : ''})</span>
+      ${sbx ? html`<span class="k">Sandbox</span><span class="mono">${sbx}${rt.vm ? ` (${rt.vm.memMiB} MiB, ${rt.vm.vcpus} vCPU, ${rt.vm.emulated ? 'emulated' : 'KVM'})` : ''}</span>` : nothing}
+      <span class="k">PID</span><span class="mono">${rt.pid ?? '—'}${rt.sandbox === 'vm' ? " (the VM's jail)" : rt.isolated ? ' (sandboxed)' : ''}</span>
+      <span class="k">Uptime</span><span class="mono">${rt.uptimeSec != null ? Math.floor(rt.uptimeSec / 60) + ' min' : '—'}</span>
+      <span class="k">Memory</span><span class="mono">${rt.rssKb != null ? (rt.rssKb / 1024).toFixed(1) + ' MB' : '—'}</span>
+      <span class="k">CPU</span><span class="mono">${rt.cpuSec != null ? rt.cpuSec.toFixed(1) + ' s' : '—'}</span>
+      <span class="k">Conns</span><span class="mono">${rt.activeConns ?? 0} active</span>
+      ${rt.netRef ? html`<span class="k">Net</span><span class="mono facts" title=${(rt.netRules ?? []).join('\n')}><span>${rt.netRef === 'org' || rt.netRef === 'personal'
         ? `${rt.netRef} → ${rt.netSource || rt.netRef + ' network'}` : rt.netRef}</span>${rt.net ? html`<span>${rt.net}</span>` : nothing}</span>` : nothing}
       ${rt.netNote ? html`<span class="k"></span><span class="err">${rt.netNote}</span>` : nothing}
-      <span class="k">egress</span><span class="mono">${act.allowed ?? 0} allowed, ${act.denied ?? 0} denied</span>
+      <span class="k">Egress</span><span class="mono">${act.allowed ?? 0} allowed, ${act.denied ?? 0} denied</span>
     </div>`;
   }
 
@@ -265,23 +265,23 @@ export class BxTileAdmin extends LitElement {
                 const nv = e.target.nv.value;
                 this._secEdit = null;
                 if (nv) this._do(() => api(`/vault/${this.path}/${encodeURIComponent(k)}`, { method: 'PUT', ...jbody({ value: nv }) })); }}>
-              <input name="nv" type="password" size="14" placeholder="new value (write-only)" autofocus>
-              <button class="act" type="submit">save</button>
-              <button class="act" type="button" @click=${() => { this._secEdit = null; }}>cancel</button>
+              <input name="nv" type="password" size="14" placeholder="New value (write-only)" autofocus>
+              <button class="act" type="submit">Save</button>
+              <button class="act" type="button" @click=${() => { this._secEdit = null; }}>Cancel</button>
             </form>` : '••••••'}</td>
           <td style="text-align:right; white-space:nowrap">
-            ${this._secEdit === k ? nothing : html`<button class="act" @click=${() => { this._secEdit = k; }}>set</button>`}
+            ${this._secEdit === k ? nothing : html`<button class="act" @click=${() => { this._secEdit = k; }}>Set</button>`}
             <button class="act rm" @click=${() => confirm(`Delete secret ${k}?`) &&
               this._do(() => api(`/vault/${this.path}/${encodeURIComponent(k)}`, { method: 'DELETE' }))} aria-label=${`delete ${k}`}><bx-icon name="xmark"></bx-icon></button>
-          </td></tr>`) : html`<tr><td class="muted">no secrets</td></tr>`}</table>
+          </td></tr>`) : html`<tr><td class="muted">No secrets</td></tr>`}</table>
       <form class="row" @submit=${(e) => { e.preventDefault(); const f = e.target;
           if (!f.k.value.trim()) return;
           this._do(() => api(`/vault/${this.path}/${encodeURIComponent(f.k.value.trim())}`,
             { method: 'PUT', ...jbody({ value: f.v.value }) }));
           f.reset(); }}>
-        <input name="k" placeholder="key" size="9">
-        <input name="v" placeholder="value" type="password" size="12">
-        <button class="act go">set</button>
+        <input name="k" placeholder="Key" size="9">
+        <input name="v" placeholder="Value" type="password" size="12">
+        <button class="act go">Set</button>
       </form></div>`;
   }
 
@@ -302,7 +302,7 @@ export class BxTileAdmin extends LitElement {
       ? ['read', 'write', 'terminal', 'none'] : ['read', 'write', 'terminal'];
     return html`<div class="sec">
       <div style="margin-bottom:4px" class="muted">
-        owner: <span class="mono">${a.owner || 'workspace'}</span>
+        Owner: <span class="mono">${a.owner || 'workspace'}</span>
       </div>
       <table>
         ${entries.map((e) => html`<tr>
@@ -318,7 +318,7 @@ export class BxTileAdmin extends LitElement {
                 aria-label=${`remove ${e.id}`} @click=${() => setEntry(e.kind, e.id, '')}><bx-icon name="xmark"></bx-icon></button>`
             : nothing}</td>
         </tr>`)}
-        ${!entries.length ? html`<tr><td class="muted" colspan="4">no entries — owner/admins only</td></tr>` : nothing}
+        ${!entries.length ? html`<tr><td class="muted" colspan="4">No entries — owner/admins only</td></tr>` : nothing}
       </table>
       <form class="row" @submit=${(e) => {
         e.preventDefault(); const f = e.target;
@@ -326,19 +326,19 @@ export class BxTileAdmin extends LitElement {
         setEntry(this._accKind === 'org' ? 'org' : 'user', id, f.level.value); f.who.value = '';
       }}>
         <select @change=${(e) => { this._accKind = e.target.value; }}>
-          <option value="user" ?selected=${this._accKind !== 'org'}>user</option>
-          <option value="org" ?selected=${this._accKind === 'org'}>org</option>
+          <option value="user" ?selected=${this._accKind !== 'org'}>User</option>
+          <option value="org" ?selected=${this._accKind === 'org'}>Org</option>
         </select>
-        <input name="who" list="acc-people" placeholder=${this._accKind === 'org' ? 'org id' : 'user id'} size="14">
+        <input name="who" list="acc-people" placeholder=${this._accKind === 'org' ? 'Org id' : 'User id'} size="14">
         <datalist id="acc-people">
           ${this._accKind === 'org' ? nothing
             : (this._dir ?? []).map((u) => html`<option value=${u.id}>${u.name && u.name !== u.id ? u.name : ''}</option>`)}
         </datalist>
         <select name="level">
           <option>read</option><option selected>write</option><option>terminal</option>
-          ${this._accKind !== 'org' ? html`<option value="none">none (exclude)</option>` : nothing}
+          ${this._accKind !== 'org' ? html`<option value="none">None (exclude)</option>` : nothing}
         </select>
-        <button class="act go" ?disabled=${this._busy}>add</button>
+        <button class="act go" ?disabled=${this._busy}>Add</button>
       </form>
       <div class="muted meta" style="margin-top:4px">
         read = see the tile, write = use/edit it, terminal = a root shell on it.
@@ -351,7 +351,7 @@ export class BxTileAdmin extends LitElement {
 
   _grantsSec() {
     const g = this._grants ?? { grants: [], pending: [] };
-    if (g.forbidden) return html`<div class="sec muted">workspace-admin only</div>`;
+    if (g.forbidden) return html`<div class="sec muted">Workspace-admin only</div>`;
     const roles = this._ov?.roles ? Object.keys(this._ov.roles) : [];
     return html`<div class="sec">
       ${roles.length ? html`<div style="margin-bottom:4px">exposes:
@@ -361,24 +361,24 @@ export class BxTileAdmin extends LitElement {
           <td class="code ref" title=${p.blocked ?? capInfo(p.target)?.desc ?? `${p.from} → ${p.target}`}>${p.from} → ${p.target}</td>
           <td style="width:5.5em"><span class="pill">${p.role}</span></td>
           <td class="ctl" style="width:5em">${p.blocked
-            ? html`<button class="act" disabled title=${p.blocked}>blocked</button>`
+            ? html`<button class="act" disabled title=${p.blocked}>Blocked</button>`
             : html`<button class="act go" ?disabled=${this._busy}
-                @click=${() => this._do(() => api('/grants', { method: 'POST', ...jbody({ from: p.from, target: p.target, role: p.role }) }))}>approve</button>`}</td>
+                @click=${() => this._do(() => api('/grants', { method: 'POST', ...jbody({ from: p.from, target: p.target, role: p.role }) }))}>Approve</button>`}</td>
         </tr>`)}
         ${g.grants.map((p) => html`<tr>
           <td class="code ref" title=${capInfo(p.target)?.desc ?? `${p.from} → ${p.target}`}>${p.from} → ${p.target}</td>
           <td style="width:5.5em"><span class="pill">${p.role}</span></td>
           <td class="ctl" style="width:5em"><button class="act rm" ?disabled=${this._busy}
-            @click=${() => this._do(() => api('/grants', { method: 'DELETE', ...jbody({ from: p.from, target: p.target, role: p.role }) }))}>revoke</button></td>
+            @click=${() => this._do(() => api('/grants', { method: 'DELETE', ...jbody({ from: p.from, target: p.target, role: p.role }) }))}>Revoke</button></td>
         </tr>`)}
-        ${!g.grants.length && !g.pending.length ? html`<tr><td class="muted">no grants involve this tile</td></tr>` : nothing}
+        ${!g.grants.length && !g.pending.length ? html`<tr><td class="muted">No grants involve this tile</td></tr>` : nothing}
       </table></div>`;
   }
 
   _bindsSec() {
     const d = this._binds;
     if (!d) return html`<div class="sec muted">…</div>`;
-    if (d.forbidden) return html`<div class="sec muted">workspace-admin only</div>`;
+    if (d.forbidden) return html`<div class="sec muted">Workspace-admin only</div>`;
     const me = (d.components ?? []).find((c) => c.component === this.path);
     const slots = Object.entries(me?.interfaces ?? {});
     const provides = Object.entries(me?.provides ?? {});
@@ -429,7 +429,7 @@ export class BxTileAdmin extends LitElement {
     return html`<div class="sec">
       ${this._secErr('interfaces')}
       ${!mayBind && slots.length ? html`<div class="muted" style="margin-bottom:4px" data-readonly>
-        wiring is set by ${who} — shown read-only</div>` : nothing}
+        Wiring is set by ${who} — shown read-only</div>` : nothing}
       <table>
         ${slots.map(([slot, def]) => {
           const bound = boundOf(slot);
@@ -449,13 +449,13 @@ export class BxTileAdmin extends LitElement {
               const shown = nopts.find((o) => o.id === cur);
               return html`<tr data-kind=${def.kind}>
                 <td class="ref" title=${slot}>${slot} <span class="pill">${def.kind}</span>
-                  ${inert ? html`<span class="pill warn" title=${inert}><bx-icon name="warning"></bx-icon>inert</span>` : nothing}</td>
+                  ${inert ? html`<span class="pill warn" title=${inert}><bx-icon name="warning"></bx-icon>Inert</span>` : nothing}</td>
                 <td class="ctl" style="width:62%"><span class="mono" title=${shown?.title ?? cur}>${shown?.label ?? cur ?? '— unbound —'}</span>
                   ${inert ? html`<div class="err">${inert}</div>` : nothing}</td></tr>`;
             }
             return html`<tr data-kind=${def.kind}>
               <td class="ref" title=${slot}>${slot} <span class="pill">${def.kind}</span>
-                ${inert ? html`<span class="pill warn" title=${inert}><bx-icon name="warning"></bx-icon>inert</span>` : nothing}</td>
+                ${inert ? html`<span class="pill warn" title=${inert}><bx-icon name="warning"></bx-icon>Inert</span>` : nothing}</td>
               <td class="ctl" style="width:62%">
                 <select title=${cur || 'unbound'} @change=${(e) => {
                   const v = e.target.value;
@@ -469,7 +469,7 @@ export class BxTileAdmin extends LitElement {
                     @submit=${(e) => { e.preventDefault(); const v = e.target.ref.value.trim(); if (!v) return; this._netCustom = null; set(slot, [v]); }}>
                     <input name="ref" size="24" placeholder="lan:10.0.0.0/8 or internet:host:443" .value=${cur && !known ? cur : ''}
                       title="filtered egress (D35): lan:<ip|cidr>[:port] or internet:<host|ip|cidr>[:port][,…] — no globs in bindings">
-                    <button class="act go" type="submit">bind</button>
+                    <button class="act go" type="submit">Bind</button>
                     <button class="act" type="button" aria-label="cancel" @click=${() => { this._netCustom = null; }}><bx-icon name="xmark"></bx-icon></button></form>` : nothing}
                 ${inert ? html`<div class="err">${inert}</div>` : nothing}
               </td></tr>`;
@@ -489,7 +489,7 @@ export class BxTileAdmin extends LitElement {
                   ${opts.map((p) => html`<option value=${p} ?selected=${bound[0] === p}>${p}</option>`)}
                 </select>`}</td></tr>`;
         })}
-        ${!slots.length ? html`<tr><td class="muted">no interface slots requested</td></tr>` : nothing}
+        ${!slots.length ? html`<tr><td class="muted">No interface slots requested</td></tr>` : nothing}
       </table>
       ${provides.length ? html`<div style="margin-top:5px" class="muted">provides:
         ${provides.map(([slot, def]) => html`<span class="pill">${slot}: ${def.kind}${def.service ? ':' + def.service : ''}</span>`)}
@@ -504,8 +504,8 @@ export class BxTileAdmin extends LitElement {
     return html`<div class="sec">
       <div class="row" style="margin-top:0">
         <button class="act go" ?disabled=${this._busy}
-          @click=${() => this._do(() => api('/backup', { method: 'POST', ...jbody({ component: this.path }) }))}>backup now</button>
-        <span class="muted meta">needs an @archive binding</span>
+          @click=${() => this._do(() => api('/backup', { method: 'POST', ...jbody({ component: this.path }) }))}>Backup now</button>
+        <span class="muted meta">Needs an @archive binding</span>
       </div>
       <table class="fx" style="margin-top:5px">
         ${vs.slice(0, 6).map((v) => html`<tr>
@@ -513,9 +513,9 @@ export class BxTileAdmin extends LitElement {
           <td class="muted" style="width:5em">${v.size ? (v.size / 1048576).toFixed(1) + ' MB' : ''}</td>
           <td class="ctl" style="width:5em"><button class="act" ?disabled=${this._busy}
             @click=${() => confirm(`Restore ${this.path} @ ${v.version}? Current state is replaced.`) &&
-              this._do(() => api('/restore', { method: 'POST', ...jbody({ component: this.path, version: v.version }) }))}>restore</button></td>
+              this._do(() => api('/restore', { method: 'POST', ...jbody({ component: this.path, version: v.version }) }))}>Restore</button></td>
         </tr>`)}
-        ${!vs.length ? html`<tr><td class="muted">no archived versions</td></tr>` : nothing}
+        ${!vs.length ? html`<tr><td class="muted">No archived versions</td></tr>` : nothing}
       </table></div>`;
   }
 
@@ -531,7 +531,7 @@ export class BxTileAdmin extends LitElement {
             @click=${() => confirm(`Unregister cron job ${j.name}?`) &&
               this._do(() => api(`/cron/jobs/${encodeURIComponent(j.name)}?component=${encodeURIComponent(this.path)}`, { method: 'DELETE' }))} aria-label=${`unregister ${j.name}`}><bx-icon name="xmark"></bx-icon></button></td>
         </tr>`)}
-        ${!jobs.length ? html`<tr><td class="muted">no cron registrations</td></tr>` : nothing}
+        ${!jobs.length ? html`<tr><td class="muted">No cron registrations</td></tr>` : nothing}
       </table></div>`;
   }
 
@@ -556,9 +556,9 @@ export class BxTileAdmin extends LitElement {
       ${this._secErr('deployments')}
       <div>${dp?.panelHeader(st)?.text ?? deployChip(null, st)?.title ?? ''}</div>
       <table class="fx" style="margin-top:4px">${rows.map((r) => html`<tr data-deployment=${r.name}>
-        <td class="mono ref" title=${r.name}>${r.name}${r.primary ? html` <span class="pill">primary</span>${r.protected ? html` <span class="pill">protected</span>` : nothing}` : nothing}</td>
+        <td class="mono ref" title=${r.name}>${r.name}${r.primary ? html` <span class="pill">Primary</span>${r.protected ? html` <span class="pill">Protected</span>` : nothing}` : nothing}</td>
         <td class="mono">${r.code}</td><td class="muted">${r.status}</td></tr>`)}</table>
-      ${edges.length ? html`<div class="muted" style="margin:6px 0 2px" title=${this._dw?.REASON?.edgeRule?.(st.tile) ?? ''}>non-primary access</div>
+      ${edges.length ? html`<div class="muted" style="margin:6px 0 2px" title=${this._dw?.REASON?.edgeRule?.(st.tile) ?? ''}>Non-primary access</div>
         <table class="fx">${edges.map((e) => html`<tr data-edge=${e.id}>
           <td class="mono ref" title=${e.label}>${e.label}</td>
           <td class="ctl" style="width:58%">${e.values.length
@@ -568,7 +568,7 @@ export class BxTileAdmin extends LitElement {
             : html`<span class="muted">${e.text}</span>`}
             <div class="muted meta">${e.refused}</div></td></tr>`)}</table>` : nothing}
       <div class="row"><button class="act" @click=${() => openDeployments(this.getRootNode(), this.path)}><bx-icon name="deploy"></bx-icon>Deployments…</button>
-        <span class="muted meta">the tile's terminal window</span></div>
+        <span class="muted meta">The tile's terminal window</span></div>
     </div>`;
   }
   _setEdge(e, v) {
@@ -607,16 +607,16 @@ export class BxTileAdmin extends LitElement {
         <button class="act" title="reload" aria-label="reload" @click=${() => { this._rt = null; this._loadCore(); }}><bx-icon name="refresh"></bx-icon></button>
       </div>
       ${this._err && !this._errSec ? html`<div class="err" role="alert">${this._err}</div>` : nothing}
-      <details open data-sec="lifecycle"><summary>lifecycle</summary>${this._lifecycle()}</details>
-      <details data-sec="access"><summary>access</summary>${this._accessSec()}</details>
-      <details data-sec="runtime" @toggle=${(e) => e.target.open && this._loadRuntime()}><summary>runtime</summary>${this._runtime()}</details>
-      <details data-sec="limits"><summary>limits</summary><div class="sec"><bx-limits tile=${this.path} view="section"></bx-limits></div></details>
-      ${ds?.record ? html`<details data-sec="deployments"><summary>deployments</summary>${this._deploySec(ds)}</details>` : nothing}
-      <details data-sec="vault"><summary>vault</summary>${this._vaultSec()}</details>
-      <details data-sec="grants"><summary>roles & grants</summary>${this._grantsSec()}</details>
-      <details data-sec="interfaces"><summary>interfaces</summary>${this._bindsSec()}</details>
-      <details data-sec="backup"><summary>backup</summary>${this._backupSec()}</details>
-      <details data-sec="cron"><summary>cron</summary>${this._cronSec()}</details>
+      <details open data-sec="lifecycle"><summary>Lifecycle</summary>${this._lifecycle()}</details>
+      <details data-sec="access"><summary>Access</summary>${this._accessSec()}</details>
+      <details data-sec="runtime" @toggle=${(e) => e.target.open && this._loadRuntime()}><summary>Runtime</summary>${this._runtime()}</details>
+      <details data-sec="limits"><summary>Limits</summary><div class="sec"><bx-limits tile=${this.path} view="section"></bx-limits></div></details>
+      ${ds?.record ? html`<details data-sec="deployments"><summary>Deployments</summary>${this._deploySec(ds)}</details>` : nothing}
+      <details data-sec="vault"><summary>Vault</summary>${this._vaultSec()}</details>
+      <details data-sec="grants"><summary>Roles & grants</summary>${this._grantsSec()}</details>
+      <details data-sec="interfaces"><summary>Interfaces</summary>${this._bindsSec()}</details>
+      <details data-sec="backup"><summary>Backup</summary>${this._backupSec()}</details>
+      <details data-sec="cron"><summary>Cron</summary>${this._cronSec()}</details>
     `;
   }
 }

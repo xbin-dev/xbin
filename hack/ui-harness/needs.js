@@ -130,7 +130,7 @@ const PASSES = {
   demoStills: { all: false, why: 'the demo film set\'s stills (HARNESS_SEED=demo): screenshots, nothing asserted' },
   appearance: { on: ['plain', 'light'] },
   themeCanary: { on: ['plain', 'light'] },
-  docMode: {}, topbarMenu: {}, fixedGrid: {}, termTheme: {}, themeCompat: {}, buildState: {},
+  docMode: {}, maxWindow: { on: ['plain', 'light'] }, topbarMenu: {}, fixedGrid: {}, termTheme: {}, themeCompat: {}, buildState: {},
   mobileScreens: {}, // D348
   // D355: the debugger kit (web/trace/) mounted in /xbin/devices; nothing of the seed. [budget] (open ≤ 100 ms,
   // interactive ≤ 1 s on 5,000 calls, pan and zoom, the inspector ≤ 150 ms, the diffs ≤ 50 ms) alone; [views] the rest

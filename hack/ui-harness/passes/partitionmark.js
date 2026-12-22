@@ -170,9 +170,9 @@ async function partitionMark(browser) {
     check(mh && mh.color === mr.color && mh.cursor === 'default', 'no hover state');
     const hd = await markFacts(B.page, `${card(PART)} .head .pm`);
     check(hd && hd.role === 'img' && hd.title === mr.title && hd.cursor === 'default', `the window head carries it too (${JSON.stringify(hd)})`);
-    check(await B.page.locator(`${card(PART)} .head .lsq + .pm`).count() === 1, 'the head carries it right after the window\'s live square (D184)');
-    check(await B.page.locator(`${card(KEEP)} .head .lsq`).count() === 1 && await B.page.locator(`${card(KEEP)} .head .pm`).count() === 0
-      && await B.page.locator(`${row(KEEP)} .pm`).count() === 0, `an unpartitioned tile (${KEEP}, even pending into partitions) has its live square and no marker`);
+    check(await B.page.locator(`${card(PART)} .head > .pm:first-child`).count() === 1, 'the head begins with it: a live tile has no square before it (D400)');
+    check(await B.page.locator(`${card(KEEP)} .head .lsq`).count() === 0 && await B.page.locator(`${card(KEEP)} .head .pm`).count() === 0
+      && await B.page.locator(`${row(KEEP)} .pm`).count() === 0, `an unpartitioned tile (${KEEP}, even pending into partitions) has no marker, and, live, no square`);
     check(await B.page.locator(`${card(SWITCH)} .head .pm`).count() === 1, `a pending switch doesn't change the marker (${SWITCH} still runs user)`);
     const ch = await chipFacts(B.page, `${card(PART)} .head .pchip`);
     check(ch && ch.text === 'yours' && ch.kind === 'yours' && /^Your partition: this window shows your own data/.test(ch.title),
@@ -189,8 +189,8 @@ async function partitionMark(browser) {
     await openTile(B.page, NOTES);
     const p1 = await pop(B.page, PART, { path: 'pop', title: 'pop-own', x: 700, y: 480, width: 320, height: 160 });
     const f1 = await popFacts(p1);
-    check(f1.mark && f1.lead === 'lsq pm' && f1.chip === 'yours' && f1.kind === 'yours' && /^Your partition: /.test(f1.title) && f1.color === TEAL && f1.prev === 'stitle',
-      `a pop-out of ${PART}'s own sub-path: its live square and the marker first, then the title and the chip yours (${JSON.stringify(f1)})`);
+    check(f1.mark && f1.lead.trim() === 'pm' && f1.chip === 'yours' && f1.kind === 'yours' && /^Your partition: /.test(f1.title) && f1.color === TEAL && f1.prev === 'stitle',
+      `a pop-out of ${PART}'s own sub-path: the marker first (no square: it is live), then the title and the chip yours (${JSON.stringify(f1)})`);
     await shotEl(B.page, 'bx-shell .spawn', 'partition-chip-popout');
     const p2 = await pop(B.page, NOTES, { src: PART, title: 'pop-src', x: 740, y: 520, width: 320, height: 160 });
     const f2 = await popFacts(p2);
@@ -209,8 +209,8 @@ async function partitionMark(browser) {
       await head.locator('button.dpb').waitFor({ timeout: 15000 });
       await pickDeployment(B.page, head, DEP);
       await head.locator('.dtag').waitFor({ timeout: 10000 });
-      check(await head.locator('.pm').count() === 0 && await head.locator('.lsq').count() === 1,
-        `a window showing ${DEP} carries no per-person marker: its live square alone`);
+      check(await head.locator('.pm').count() === 0 && await head.locator('.lsq').count() === 0,
+        `a window showing ${DEP} carries no per-person marker, and, live, no square`);
       const chip = await head.locator('.dshare').first().evaluate((el) => ({ text: el.textContent.trim(), title: el.title, kind: el.dataset.chip })).catch(() => null);
       check(chip?.text === 'shared' && chip.kind === 'shared' && /^Not partitioned: .*every writer of the tile shares/.test(chip.title),
         `… and its partition chip says shared (${JSON.stringify(chip)})`);
@@ -335,8 +335,8 @@ async function partitionMark(browser) {
     check(!!after, `Switch: ${SWITCH} runs unpartitioned, no request left (${JSON.stringify(after.partition ?? null)})`);
     check(!(await vaultHas(SWITCH)), 'the switch deleted the tile\'s data: its vault key is gone');
     await settle(B.page);
-    check(await B.page.locator(`${card(SWITCH)} .head .pm`).count() === 0 && await B.page.locator(`${card(SWITCH)} .head .lsq`).count() === 1
-      && await B.page.locator(`${row(SWITCH)} .pm`).count() === 0, 'the marker goes with the partitions: the live square alone');
+    check(await B.page.locator(`${card(SWITCH)} .head .pm`).count() === 0 && await B.page.locator(`${card(SWITCH)} .head .lsq`).count() === 0
+      && await B.page.locator(`${row(SWITCH)} .pm`).count() === 0, 'the marker goes with the partitions, and nothing takes its place');
     await shot(B.page, 'partition-after-switch');
     for (const t of [PART, KEEP, SWITCH]) await closeTile(B.page, t);
   } finally {

@@ -112,6 +112,7 @@ export class BxSide extends LitElement {
     return ctx.shared ? (this._s.side?.sharedOpen?.[f.id] ?? true) : !!f.open;
   }
   _comp(path) { return (this._s.components ?? []).find((c) => c.path === path); }
+  _isActive(path) { return this._s.activePath === path && this._isOpen(path); }
   _isOpen(path) { return !!this._s.openPaths?.has(path); }
   _statusOf(path) { return this._s.status?.[path]; }
   _whoLabel(id) { return !id ? 'someone' : id === this._s.myId ? 'you' : id; }
@@ -140,7 +141,7 @@ export class BxSide extends LitElement {
       const anyFolder = this._childFolders(null, top).some((f) => this._folderHasMatch(f, top));
       const anyTile = sections.some((x) => x.comps.some((c) => this._sideMatch(c.path)))
         || (this._s.orgScreens ?? []).some((o) => this._sideMatch(o.name));
-      return (!anyFolder && !anyTile) ? html`<div class="empty">no matches for “${q}”</div>` : nothing;
+      return (!anyFolder && !anyTile) ? html`<div class="empty">No matches for “${q}”</div>` : nothing;
     }
     return (sections.length === 0 && (this._s.side?.folders ?? []).length === 0)
       ? html`<div class="empty">No tiles yet.<br>A tile is a folder with an index.html.</div>` : nothing;
@@ -281,13 +282,13 @@ export class BxSide extends LitElement {
     const newer = set && (set.rev ?? 0) > d.baseRev;
     return html`
       <div class="secbar">
-        <div class="l"><bx-icon name="pencil"></bx-icon>editing shared folders${d.dirty ? ' (unsaved)' : ''}</div>
+        <div class="l"><bx-icon name="pencil"></bx-icon>Editing shared folders${d.dirty ? ' (unsaved)' : ''}</div>
         ${newer ? html`<div class="newer"><bx-icon name="warning" label="Warning"></bx-icon><span>rev ${set.rev} saved by ${this._whoLabel(set.updatedBy)} ${ago(set.updatedAt)} —
           <a @click=${() => { if (!d.dirty || confirm('Drop your draft and take the newer folders?')) this._a.dropFolderDraft?.(ctx.key); }}>reload theirs</a></span></div>` : nothing}
         <div class="r">
-          <button class="mini" title="new shared folder" @click=${() => this._a.addFolder?.(ctx)}><bx-icon name="plus"></bx-icon>folder</button>
+          <button class="mini" title="new shared folder" @click=${() => this._a.addFolder?.(ctx)}><bx-icon name="plus"></bx-icon>Folder</button>
           <span style="flex:1"></span>
-          <button class="mini" @click=${() => this._a.discardFolderDraft?.(ctx.key)}>discard</button>
+          <button class="mini" @click=${() => this._a.discardFolderDraft?.(ctx.key)}>Discard</button>
           <button class="mini go" ?disabled=${!d.dirty} title="publish these folders to everyone in this section"
             @click=${() => this._a.saveFolderDraft?.(ctx.key)}>Save for everyone</button>
         </div>
@@ -309,7 +310,7 @@ export class BxSide extends LitElement {
       + (st ? `${c.path} — ${st.level}${st.message ? ': ' + st.message : ''}`
         : (c.manifestError ? `${c.path} — manifest error: ${c.manifestError}` : c.path)) + (pq?.n ? ` — ${promptWords(pq)}` : '');
     return html`
-      <div class="item ${this._isOpen(c.path) ? 'open' : ''} ${this._dropBefore === c.path ? 'dropinto' : ''} ${st ? 'st-' + st.level : ''} ${unlisted(c) ? 'hid' : ''}"
+      <div class="item ${this._isOpen(c.path) ? 'open' : ''} ${this._isActive(c.path) ? 'active' : ''} ${this._dropBefore === c.path ? 'dropinto' : ''} ${st ? 'st-' + st.level : ''} ${unlisted(c) ? 'hid' : ''}"
            data-path=${c.path}
            draggable=${this._s.mobile ? 'false' : 'true'}
            style=${depth ? `padding-left:${12 + depth * 12}px` : nothing}
@@ -491,24 +492,24 @@ export class BxSide extends LitElement {
            @drop=${(e) => this._dropOnSpace(e)}>
         <div class="side-top">
           <button class="mini" title="new personal folder (view-only grouping — nothing moves on disk)"
-                  @click=${() => a.addFolder?.()}><bx-icon name="plus"></bx-icon>folder</button>
+                  @click=${() => a.addFolder?.()}><bx-icon name="plus"></bx-icon>Folder</button>
           ${soloCtx?.curator && !soloCtx.draft ? html`<button class="mini" title="curate the shared folders everyone sees"
-            @click=${() => a.enterFolderEdit?.(soloScope)}><bx-icon name="pencil"></bx-icon>shared</button>` : nothing}
+            @click=${() => a.enterFolderEdit?.(soloScope)}><bx-icon name="pencil"></bx-icon>Shared</button>` : nothing}
           <span style="flex:1"></span>
           <button class="mini" title="collapse sidebar" aria-label="collapse the sidebar" @click=${() => a.saveSide?.({ collapsed: true })}><bx-icon name="chevron-left"></bx-icon></button>
         </div>
         <div class="side-search">
-          <input class="side-q" placeholder="filter tiles &amp; tabs…" aria-label="filter tiles and tabs" .value=${this._q}
+          <input class="side-q" placeholder="Filter tiles &amp; tabs…" aria-label="filter tiles and tabs" .value=${this._q}
                  @input=${(e) => { this._q = e.target.value; }}>
           ${this._q ? html`<button class="qx" title="clear" aria-label="clear the filter" @click=${() => { this._q = ''; }}><bx-icon name="xmark"></bx-icon></button>` : nothing}
         </div>
         ${secs.length > 1 ? html`<div class="side-owner">
           <select title="show tiles by owner" aria-label="show tiles by owner" .value=${s.side?.ownerFilter ?? ''}
                   @change=${(e) => a.saveSide?.({ ownerFilter: e.target.value })}>
-            <option value="">all owners</option>
+            <option value="">All owners</option>
             ${secs.map((x) => html`
               <option value=${x.key} ?selected=${(s.side?.ownerFilter ?? '') === x.key}>
-                ${x.key === 'mine' ? 'mine' : x.key === 'workspace' ? 'workspace' : 'org: ' + x.label}</option>`)}
+                ${x.key === 'mine' ? 'Mine' : x.key === 'workspace' ? 'Workspace' : 'Org: ' + x.label}</option>`)}
           </select>
         </div>` : nothing}
         <div class="side-scroll">
@@ -518,13 +519,13 @@ export class BxSide extends LitElement {
           ${s.hiddenCount ? html`<button class="hidtoggle"
               title="disabled and hidden tiles are switched off and on no screen; an admin enables them in the admin console, a tile's manager from its menu here"
               @click=${() => a.toggleShowHidden?.()}>
-            ${s.showHidden ? 'hide' : 'show'} hidden (${s.hiddenCount})</button>` : nothing}
+            ${s.showHidden ? 'Hide' : 'Show'} hidden (${s.hiddenCount})</button>` : nothing}
           ${this._sideEmptyMsg()}
         </div>
         ${s.orgButton ? html`
           <button class="orgbtn" title="your organisations: memberships, owned tiles, sharing, approvals${s.pendingN ? ` — ${s.pendingN} pending` : ''}"
             @click=${() => a.openOrganisations?.()}>
-            <bx-icon name="org"></bx-icon>organisations${s.pendingN ? html` <span class="n">${s.pendingN}</span>` : nothing}
+            <bx-icon name="org"></bx-icon>Organisations${s.pendingN ? html` <span class="n">${s.pendingN}</span>` : nothing}
           </button>` : nothing}
         ${this._statusFooter()}
         ${this._buildFoot()}

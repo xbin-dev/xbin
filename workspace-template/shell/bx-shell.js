@@ -23,8 +23,12 @@
  * organise them — purely visual grouping, nothing moves on disk; drop a
  * component on empty sidebar space to unfile it. All persisted per user.
  * Unpin a card (⧉) to pop it out as a floating, draggable + resizable window
- * (pin back with ▣); its position/size is saved in the layout like everything
- * else. Floating windows are per-screen.
+ * (pin back with the pin); its position/size is saved in the layout like
+ * everything else. Floating windows are per-screen. **Maximize** (D397, or a
+ * double click on a title bar) puts any window over the whole canvas, the
+ * screen's others as tabs in its title bar; a floating one also minimizes to
+ * the canvas's foot. Both are this browser tab's view, never the layout:
+ * win-max.js.
  * The <bx-frame> children of <bx-shell> seed the first screen on first run;
  * after that your saved layout is the source of truth. Theme tokens come from
  * /vendor/theme.css and can be overridden here.
@@ -67,10 +71,10 @@ import { GRID, DEF_W, DEF_H, MIN_W, MIN_H, snap, LongPress, selectedText, isScre
 import { overlaps, spotNear } from './grid-layout.js';
 import { canvasMenuItems, tileMenuItems, offloaded, hidden, unlisted, shownTiles, keepUnlisted } from './menus.js';
 import { ago, newDraft, withDraft, withoutDraft, publish, conflictDialog } from './rev-draft.js';
-import { nextZ, frontWindow, onWindowFront, activeWindow } from './zorder.js';
+import { above, frontWindow, onWindowFront, activeWindow } from './zorder.js';
 import { follow as followLayout, editing as layoutEditing, readLayout } from './layout-sync.js';
 import { framedTile } from './partition-mode.js';
-import { followAppearance } from './shell-appearance.js';
+import { followAppearance, paneFallback } from './shell-appearance.js';
 import { alertsTpl, loadDismissals } from './shell-alerts.js'; // banners, dismissals (D188)
 import { followSettings, settingsChip, settingsLayer, shareToOrg, settingsTestApi } from './shell-settings.js'; // the settings window (xbind's) and the shell's sections in it (D341)
 import { tabStrip, revealActiveTab, addScreen, closeScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
@@ -79,6 +83,8 @@ import { layoutFields, splitScreens, joinScreens } from './modes.js'; // a scree
 import { tiledToggle, tiledMenu, tiledTestApi } from './shell-tiled.js'; // the Tiled mode's tree, from the shell's ends (D193)
 import { docRows, placeNew, placeAfter, setCols, rowOf, step, setHeight } from './doc-layout.js';
 import { placeFixed } from './fixed-layout.js';
+import { winUpdated, winFor, winButtons, spawnClass, minRow, hasMin, maxKey, minWindow, backWindow, backAll, openedWindow, revealWindow, pickInSide, activePath, winTestApi,
+  winCss, maxSpawnCss } from './win-max.js'; // a window that takes the whole canvas, minimized ones (D397)
 import { gridItems, itemsOf } from './blocks.js'; // headings and text on a screen, no tile (D192)
 import { mutateItems, addBlock, blockTestApi } from './shell-blocks.js';
 import { followRoute, routeUpdated, routeBar } from './shell-route.js'; // the place shown, in the page's URL (#7)
@@ -159,7 +165,7 @@ export class BxShell extends LitElement {
     _orgMobile: { state: true },  // the orgs' mobile screens (GET /screens orgMobile, D348)
   };
 
-  static styles = [shellCss, statusCss, partCss, resizeCss, iconCss]; // partCss: a pop-out's marker and partition chip
+  static styles = [shellCss, statusCss, partCss, resizeCss, iconCss, winCss, maxSpawnCss]; // partCss: a pop-out's marker and partition chip
 
   constructor() {
     super();
@@ -221,6 +227,7 @@ export class BxShell extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    paneFallback(this); // an older xbind's theme.css has no pane colours (D400)
     this._load();
     this._loadLayout();
     this._offSettings = followSettings(this); // the font size, the grid scale's zoom hint (shell-settings.js)
@@ -302,7 +309,7 @@ export class BxShell extends LitElement {
     clearTimeout(this._staleTimer);
   }
 
-  updated() { revealActiveTab(this); syncPrompts(this); routeUpdated(this); mobileUpdated(this); deleteUpdated(this); }
+  updated() { revealActiveTab(this); syncPrompts(this); routeUpdated(this); mobileUpdated(this); deleteUpdated(this); winUpdated(this); }
 
   firstUpdated() {
     // The grid is absolute-positioned in fixed px, so window resize never
@@ -454,22 +461,22 @@ export class BxShell extends LitElement {
     if (!d) {
       return html`<div class="orgbar">
         <bx-icon class="ico" name="lock" label="shared with every member of ${os.org}" title="shared with every member of ${os.org}"></bx-icon>
-        <span class="txt">shared org screen of <b>${os.org}</b>${os.updatedBy
+        <span class="txt">Shared org screen of <b>${os.org}</b>${os.updatedBy
           ? html`, last saved by ${this._whoLabel(os.updatedBy)} ${ago(os.updatedAt)} (rev ${os.rev ?? 1})` : nothing}</span>
         <span class="spacer"></span>
-        <button class="act" title="fork this layout into a screen of your own" @click=${() => this._copyOrgScreen(os.id)}>copy to my screens</button>
-        ${os.canEdit ? html`<button class="act go" title="open a draft — nothing changes for others until you save" @click=${() => this._enterEdit(os.id)}>edit layout</button>`
-          : html`<span class="muted" title="editable by: ${os.edit === 'members' ? 'all members' : os.edit === 'write' ? 'write-level members' : 'org admins'}">read-only for you</span>`}
+        <button class="act" title="fork this layout into a screen of your own" @click=${() => this._copyOrgScreen(os.id)}>Copy to my screens</button>
+        ${os.canEdit ? html`<button class="act go" title="open a draft — nothing changes for others until you save" @click=${() => this._enterEdit(os.id)}>Edit layout</button>`
+          : html`<span class="muted" title="editable by: ${os.edit === 'members' ? 'all members' : os.edit === 'write' ? 'write-level members' : 'org admins'}">Read-only for you</span>`}
       </div>`;
     }
     const newer = (os.rev ?? 1) > d.baseRev;
     return html`<div class="orgbar editing">
       <bx-icon class="ico" name="pencil"></bx-icon>
-      <span class="txt">editing <b>${os.name}</b>, based on rev ${d.baseRev}${d.dirty ? ', with unsaved changes' : ''}</span>
+      <span class="txt">Editing <b>${os.name}</b>, based on rev ${d.baseRev}${d.dirty ? ', with unsaved changes' : ''}</span>
       ${newer ? html`<span class="newer"><bx-icon name="warning" label="Warning"></bx-icon> a newer version (rev ${os.rev}) was saved by ${this._whoLabel(os.updatedBy)} ${ago(os.updatedAt)} —
         <a @click=${() => { if (!d.dirty || confirm('Drop your draft and take the newer version?')) this._dropDraft(os.id); }}>reload theirs</a></span>` : nothing}
       <span class="spacer"></span>
-      <button class="act" @click=${() => this._discardDraft(os.id)}>discard</button>
+      <button class="act" @click=${() => this._discardDraft(os.id)}>Discard</button>
       <button class="act go" ?disabled=${!d.dirty} title="publish this draft as the org's screen (Ctrl/Cmd+S)"
         @click=${() => this._saveOrgDraft(os.id)}>Save and update for everyone</button>
     </div>`;
@@ -733,7 +740,7 @@ export class BxShell extends LitElement {
         y: d.spec.y ?? Math.round((window.innerHeight - h) / 2.4),
         w, h,
       }, { minW: 200, minH: 140 }),
-      z: nextZ(),
+      z: above(this._floatTop), min: false, over: maxKey(this), // opened over a maximized window, it shows with that one (D397)
     };
     this._spawnWins = [...this._spawnWins, win];
     frontWindow(`spawn:${d.id}`); // a new window is the active one
@@ -755,9 +762,10 @@ export class BxShell extends LitElement {
     if (this._front === `spawn:${id}`) frontWindow(''); // the active window closed: none is now
   }
 
+  get _floatTop() { return this._tiles.reduce((m, o) => Math.max(m, o.float?.z ?? 0), 0); }
   _spawnFront(id) {
     const w = this._spawnWins.find((x) => x.id === id);
-    if (w) { w.z = nextZ(); frontWindow(`spawn:${id}`); this.requestUpdate(); }
+    if (w) { w.z = above(this._floatTop); frontWindow(`spawn:${id}`); this.requestUpdate(); }
   }
 
   // _fitWindows brings every floating window back inside the viewport:
@@ -828,14 +836,16 @@ export class BxShell extends LitElement {
   // of what it frames, its title, the tile that opened it, close.
   _spawnTemplate(w) {
     const fr = this.renderRoot?.querySelector(`.spawn[data-spawn="${CSS.escape(w.id)}"] bx-frame`);
+    const key = `spawn:${w.id}`, win = winFor(this), cls = spawnClass(this, w), big = cls === 'maxw'; // (D397)
     return html`
-      <div class="spawn ${this._front === `spawn:${w.id}` ? 'active' : ''}" data-spawn=${w.id}
-           style="left:${w.x}px; top:${w.y}px; width:${w.w}px; height:${w.h}px; z-index:${w.z}"
+      <div class="spawn ${this._front === key ? 'active' : ''} ${cls}" data-spawn=${w.id}
+           style=${big ? '' : `left:${w.x}px; top:${w.y}px; width:${w.w}px; height:${w.h}px; z-index:${w.z}`}
            @pointerdown=${() => this._spawnFront(w.id)}>
-        <div class="shead" @pointerdown=${(e) => this._spawnDragStart(e, w.id)}>
-          ${liveSquare(fr?.buildState || 'live', framedTile(w.src, this._components).row?.runtime, fr?.buildRetry)}
+        <div class="shead" @pointerdown=${(e) => { if (!win.press(e, key)) this._spawnDragStart(e, w.id); }}>
+          ${big ? win.switcher(key) : html`${liveSquare(fr?.buildState || 'live', framedTile(w.src, this._components).row?.runtime, fr?.buildRetry)}
           ${spawnTitle(w.title, w.src, this._components, this._who)}
-          <span class="sfrom" title=${w.from}>${w.from}</span>
+          <span class="sfrom" title=${w.from}>${w.from}</span>`}
+          ${winButtons(win, key, w.title, true)}
           <button class="wc close" title="close" aria-label="close ${w.title}" @click=${() => this._closeSpawn(w.id)}><bx-icon name="xmark"></bx-icon></button>
         </div>
         <div class="sbody">
@@ -959,6 +969,7 @@ export class BxShell extends LitElement {
       canMutate: this._canMutate, prs: this._prs, canAdminTile: (p) => this._canAdminTile(p),
       docMode: screenMode(this._screen) === 'doc', layoutItems: layoutItems(this, this._screen, this._activeOrgScreen ? 'org' : 'personal'),
       docItems: itemsOf(this._tiles, this._screen?.blocks), tiledItems: tiledMenu(this),
+      maximized: maxKey(this).replace(/^tile:/, ''), minimized: this._tiles.map((o) => o.path).filter((p) => winFor(this).isMin(`tile:${p}`)),
     };
   }
   // near: the tile whose menu this is (D247) — what its workspace lines open
@@ -968,12 +979,13 @@ export class BxShell extends LitElement {
       enterEdit: (id) => this._enterEdit(id), saveOrgDraft: (id) => this._saveOrgDraft(id),
       discardDraft: (id) => this._discardDraft(id), copyOrgScreen: (id) => this._copyOrgScreen(id),
       newTileDialog: (n, m, o, opts) => this._newTileDialog(n, m, o, { ...opts, at, near }), addScreen: () => addScreen(this),
-      fitWindows: (persist) => this._fitWindows(persist), openTile: (p) => this._openFromMenu(p, at, near),
+      fitWindows: (persist) => { backAll(this); this._fitWindows(persist); }, openTile: (p) => this._openFromMenu(p, at, near),
       toggle: (p) => this._toggle(p), togglePin: (p) => this._canvas?.togglePin(p), frameOpen: (p, l) => this._frameOpen(p, l, at),
       openFullPage: (p) => window.open(`/c/${p}/`, '_blank'), lifecycle: (p, st) => this._lifecycle(p, st),
       openAdminWin: (p, sec) => this._openAdminWin(p, sec), confirm: (m) => confirm(m), deleteTile: (p) => openDelete(this, p),
       docCols: (p, n) => mutateItems(this, (t) => setCols(t, rowOf(t, p), n)), docStep: (p, d) => mutateItems(this, (t) => step(t, p, d)),
       docFit: (p) => mutateItems(this, (t) => setHeight(t, p, 0)), addBlock: (kind) => addBlock(this, kind, at, near),
+      ...(this._mobile ? {} : { maximize: (p) => winFor(this).toggle(`tile:${p}`), minimize: (p) => minWindow(this, `tile:${p}`), bringBack: (p) => backWindow(this, `tile:${p}`) }),
     };
   }
   _canvasMenuItems(at) { return canvasMenuItems(this._menuState(), this._menuActions(at)); }
@@ -1006,7 +1018,7 @@ export class BxShell extends LitElement {
     const opts = [];
     if (this._myId) opts.push({ value: 'user:' + this._myId, label: '— me (personal) —' });
     for (const o of (this._who?.orgs ?? [])) {
-      if (o.create || o.admin) opts.push({ value: 'org:' + o.id, label: 'org: ' + (o.name || o.id) });
+      if (o.create || o.admin) opts.push({ value: 'org:' + o.id, label: 'Org: ' + (o.name || o.id) });
     }
     if (this._isAdmin) opts.push({ value: '', label: '— workspace —' });
     // Org-only (D52) or the account's personal tiles off (D88, folded into
@@ -1408,7 +1420,7 @@ export class BxShell extends LitElement {
       side: this._side, hiddenOrg: this._hiddenOrg ?? {}, orgDrafts: this._orgDrafts ?? {}, folderDrafts: this._folderDrafts ?? {},
       who: this._who, myId: this._myId, status: this._status, prs: this._prs, showHidden: this._showHidden,
       hiddenCount: this._hiddenCount, sys: this._sys, mobile: this._mobile, menuOpen: !!this._menu,
-      openPaths: new Set(this._shownTiles.map((o) => o.path)), orgButton: !!(this._orgish || this._adminOrgs?.size), pendingN: this._pendingN,
+      openPaths: new Set(this._shownTiles.map((o) => o.path)), activePath: activePath(this), orgButton: !!(this._orgish || this._adminOrgs?.size), pendingN: this._pendingN,
       prompts: this._prompts, metaOf: (p) => this._canvas?.frameFor(p)?.tileMeta ?? null, // D195 flags; D194 a page's title
       buildOf: (p) => buildPhaseOf(this._canvas?.frameFor(p), this._components.find((c) => c.path === p)), // D196
       mobile: mobileSide(this), // the app's mobile screens (D348)
@@ -1423,7 +1435,7 @@ export class BxShell extends LitElement {
       deleteFolder: (f, ctx) => this._deleteFolder(f, ctx), toggleFolder: (f, ctx, open) => this._toggleFolder(f, ctx, open),
       fileInto: (id, p, ctx) => this._fileInto(id, p, ctx), moveInto: (id, p, before, ctx) => this._moveInto(id, p, before, ctx),
       unnestFolder: (id, ctx) => this._unnestFolder(id, ctx), dropOnFolder: (e, f, ctx) => this._dropOnFolder(e, f, ctx),
-      toggle: (p) => mobileToggle(this, p) || this._toggle(p), tileMenu: (e, p, anchor) => this._openTileMenu(e, p, anchor),
+      toggle: (p) => mobileToggle(this, p) || pickInSide(this, p) || this._toggle(p), tileMenu: (e, p, anchor) => this._openTileMenu(e, p, anchor),
       openOrgScreen: (id) => this._openOrgScreen(id), openScreen: (id) => this._openScreen(id),
       removeScreenFromTree: (id) => this._removeScreenFromTree(id), toggleShowHidden: () => { this._showHidden = !this._showHidden; },
       openOrganisations: () => { if (!this._isOpen('tiles/organisations')) this._toggle('tiles/organisations'); },
@@ -1474,6 +1486,7 @@ export class BxShell extends LitElement {
     else this._mutateTiles((tiles) => [...tiles, t]);
     tiledToggle(this, path, true, near); // Tiled (D193): it splits the focused tile's space — or near's (D247)
     if (this._mobile) this._drawer = false; // tapping a tile closes the drawer
+    openedWindow(this, path); // where another window is maximized, this one is now (D397)
   }
 
   // Open a tile on the user's own screen: the first visible personal tab, or
@@ -1489,7 +1502,9 @@ export class BxShell extends LitElement {
     if (!this._isOpen(path)) {
       const { x, y } = this._freeSpot();
       this._mutateTiles((tiles) => [...tiles, { path, x, y, w: DEF_W, h: DEF_H }]);
+      openedWindow(this, path);
     } else {
+      revealWindow(this, path);
       this._save();
     }
     this._pushToast(path, { level: 'info', message: 'read-only org screen — opened on your screen' });
@@ -1574,6 +1589,7 @@ export class BxShell extends LitElement {
       ...mobileTestApi(s), // mobileScreens, orgMobile, mobileOpen, openMobile(id), newMobileScreen(), mobileCopy(id), mobileEditor() (D348)
       ...inboxTestApi(s), // inboxChip, inboxOpen, openInbox(open), inbox(), inboxPopups() (D347)
       ...deleteTestApi(s), // openDelete(path), deleteDialog(), deleteNotices, goneTiles, deletedRecords, reloadDeleted() (D351)
+      ...winTestApi(s), // maximized, minimized, maximize(key), restoreWindow(), minimize(key) (D397)
     };
   }
 
@@ -1589,9 +1605,9 @@ export class BxShell extends LitElement {
       </div>` : nothing}
       ${this._who?.impersonatedBy ? html`<div class="viewas" role="status">
         <bx-icon name="eye"></bx-icon>
-        <span class="msg">viewing as <b>${this._who.name && this._who.name !== this._who.id ? `${this._who.name} (${this._who.id})` : this._who.id}</b>
+        <span class="msg">Viewing as <b>${this._who.name && this._who.name !== this._who.id ? `${this._who.name} (${this._who.id})` : this._who.id}</b>
           — read-only: this is what they see, in every tab of this browser, until you exit</span>
-        <button class="chip" title="back to your own session" @click=${() => this._exitViewAs()}>exit view</button>
+        <button class="chip" title="back to your own session" @click=${() => this._exitViewAs()}>Exit view</button>
       </div>` : nothing}
       <div class="top">
         ${this._mobile ? html`<button class="ham" title="menu" aria-label="menu" aria-expanded=${this._drawer ? 'true' : 'false'}
@@ -1600,8 +1616,8 @@ export class BxShell extends LitElement {
         ${this._mobile ? html`<span class="spacer"></span>` : tabStrip(this)}
         ${inboxChip(this)}${agentChip(this)}
         ${settingsChip(this)}${settingsLayer(this)}${inboxLayer(this)}
-        <a class="chip glyph" href="/docs/" target="_blank" title="docs"><bx-icon class="alone" name="doc"></bx-icon><span class="lbl phone-sr">docs</span></a>
-        <a class="chip glyph" href="/logout" title="sign out" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}><bx-icon class="alone" name="power"></bx-icon><span class="lbl phone-sr">sign out</span></a>
+        <a class="chip glyph" href="/docs/" target="_blank" title="docs"><bx-icon class="alone" name="doc"></bx-icon><span class="lbl phone-sr">Docs</span></a>
+        <a class="chip glyph" href="/logout" title="sign out" @click=${(e) => { e.preventDefault(); fetch('/logout', { method: 'POST' }).then(() => location.reload()); }}><bx-icon class="alone" name="power"></bx-icon><span class="lbl phone-sr">Sign out</span></a>
       </div>
 
       ${this._mobile ? tabStrip(this) : nothing}
@@ -1621,14 +1637,14 @@ export class BxShell extends LitElement {
                @pointerdown=${(e) => this._sideResizeStart(e)}></div>`}`}
         ${this._mobile && this._drawer ? html`<div class="drawer-backdrop"
           @click=${() => { this._drawer = false; }}></div>` : nothing}
-        <main class=${this._mobileOpen ? 'medit' : ''} @contextmenu=${(e) => this._onContextMenu(e)}
+        <main class=${this._mobileOpen ? 'medit' : hasMin(this) ? 'hasmin' : ''} @contextmenu=${(e) => this._onContextMenu(e)}
               @pointerdown=${(e) => { if (!e.target.closest('.card, button, input, select, a, bx-frame, bx-canvas, bx-menu, bx-mobile-screen')) this._pressStart(e, () => this._openCanvasMenu({ clientX: e.clientX, clientY: e.clientY })); }}
               @pointermove=${(e) => this._pressMove(e)}
               @pointerup=${() => this._pressCancel()} @pointercancel=${() => this._pressCancel()}>
           ${mobileView(this)}
           <bx-canvas style=${this._mobileOpen ? 'display:none' : ''} .tiles=${this._shownTiles} .blocks=${this._screen?.blocks} .components=${this._components} .prs=${this._prs} .mode=${screenMode(this._screen)} .arrange=${this._screen?.arrange}
             .canMutate=${this._canMutate} .personal=${!this._activeOrgScreen} .mobile=${this._mobile} .menuOpen=${!!this._menu} .scale=${this._gridScale}
-            .canAdminTile=${(p) => this._canAdminTile(p)} .who=${this._who} .alerts=${this._alerts} .prompts=${this._prompts} .reload=${() => { this._load(); this._loadAlerts(); }}
+            .canAdminTile=${(p) => this._canAdminTile(p)} .who=${this._who} .alerts=${this._alerts} .prompts=${this._prompts} .win=${winFor(this)} .reload=${() => { this._load(); this._loadAlerts(); }}
             .emptyText=${this._activeOrgScreen && !this._canMutate ? 'This shared screen is empty.' : 'This screen is empty. Open a tile from the sidebar.'}
             @bx-tiles=${(e) => this._mutateTiles((cur) => keepUnlisted(e.detail, cur, this._components, goneOf(this)))} @bx-blocks=${(e) => this._mutateTiles(e.detail, 'blocks')} @bx-arrange=${(e) => this._mutateTiles(e.detail, 'arrange')}
             @bx-block-menu=${(e) => { this._menu = { ...e.detail, sheet: this._mobile }; }}
@@ -1642,6 +1658,7 @@ export class BxShell extends LitElement {
       </div>
 
       ${repeat(this._spawnWins, (w) => w.id, (w) => this._spawnTemplate(w))}
+      ${minRow(this)}
       ${this._adminPopTemplate()}
       ${repeat(this._dialogs, (d) => d.id, (d) => html`
         <bx-dialog open .spec=${d.spec} from=${d.from}

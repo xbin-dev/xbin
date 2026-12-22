@@ -343,16 +343,16 @@ export class BxDevices extends LitElement {
   // Activities (push-to-start registered; cards it follows), whether the
   // relay wants a new handle, and remove.
   _pushLine(reg) {
-    if (!reg) return html`<div class="push"><bx-icon name="bell-slash"></bx-icon>no push notifications</div>`;
+    if (!reg) return html`<div class="push"><bx-icon name="bell-slash"></bx-icon>No push notifications</div>`;
     const kinds = reg.kinds?.length ? reg.kinds.join(', ') : 'all';
     const n = reg.activities?.length ?? 0;
     const live = [reg.pushToStart ? 'xbind may start one' : '', n ? `${n} following` : ''].filter(Boolean).join(', ');
-    return html`<div class="push" data-push=${reg.deviceId}><bx-icon name="bell"></bx-icon><span class="facts"><span>notifications: ${kinds}</span>
+    return html`<div class="push" data-push=${reg.deviceId}><bx-icon name="bell"></bx-icon><span class="facts"><span>Notifications: ${kinds}</span>
       <span>${reg.lastSent ? `last sent ${ago(reg.lastSent)}` : 'none sent yet'}</span>
       ${live ? html`<span data-live title="agent turns on the lock screen and in the Dynamic Island (removing the registration ends them)">Live Activities: ${live}</span>` : nothing}
-      ${reg.needsNewHandle ? html`<span class="warn" title=${reg.relayError ?? ''}><bx-icon name="warning" label="Warning"></bx-icon>needs a new handle — the app renews it when next opened</span>` : nothing}</span>
+      ${reg.needsNewHandle ? html`<span class="warn" title=${reg.relayError ?? ''}><bx-icon name="warning" label="Warning"></bx-icon>Needs a new handle — the app renews it when next opened</span>` : nothing}</span>
       <button title="stop notifications to this device until its app is next opened — it registers again then (to stop them for good, turn the app's notifications off in the device's Settings, or remove the device)"
-        @click=${() => this._removePush(reg.deviceId)}>remove</button></div>`;
+        @click=${() => this._removePush(reg.deviceId)}>Remove</button></div>`;
   }
 
   // Mint a code, draw it, and watch the list (every 2 s while the code is
@@ -439,15 +439,15 @@ export class BxDevices extends LitElement {
       <span class="who">
         <div class="name" title=${d.name}>${d.name}</div>
         <div class="sub"><span class="facts"><span>${platformWords(d.platform) || 'device'}</span>
-          ${d.tunnel ? html`<span data-tunnel title="pairs over an iroh tunnel (D204)">iroh tunnel</span>` : nothing}
-          <span>added ${ago(d.created)}</span>
+          ${d.tunnel ? html`<span data-tunnel title="pairs over an iroh tunnel (D204)">Iroh tunnel</span>` : nothing}
+          <span>Added ${ago(d.created)}</span>
           <span>${d.lastUsed ? `last sign-in ${ago(d.lastUsed)}${d.lastIP ? ` from ${d.lastIP}` : ''}` : 'not signed in yet'}</span></span></div>
         ${this._push ? this._pushLine(this._push.devices?.find((r) => r.deviceId === d.id)) : nothing}
       </span>
       ${this._confirm === d.id ? html`
-        <button class="rm" @click=${() => this._remove(d)}>remove</button>
-        <button @click=${() => { this._confirm = null; }}>keep</button>`
-        : html`<button class="rm" title="sign the app out on this device and forget its key" @click=${() => { this._confirm = d.id; }}>remove…</button>`}
+        <button class="rm" @click=${() => this._remove(d)}>Remove</button>
+        <button @click=${() => { this._confirm = null; }}>Keep</button>`
+        : html`<button class="rm" title="sign the app out on this device and forget its key" @click=${() => { this._confirm = d.id; }}>Remove…</button>`}
     </li>`;
   }
 
@@ -465,15 +465,15 @@ export class BxDevices extends LitElement {
       return html`<form class="enroll" data-stepup="password" @submit=${(e) => { e.preventDefault(); this._add(e.target.pw.value, { classic: s.classic }); }}>
         <div class="steps"><b>Confirm it's you.</b> A device keeps signing in after this browser signs out,
           so adding one needs your password (or a sign-in in the last ten minutes).
-          <div class="link"><input name="pw" type="password" autocomplete="current-password" placeholder="your password" required>
-            <button class="primary" type="submit">continue</button></div>
+          <div class="link"><input name="pw" type="password" autocomplete="current-password" placeholder="Your password" required>
+            <button class="primary" type="submit">Continue</button></div>
           ${s.retry ? html`<div class="hint bad">${s.msg}</div>` : nothing}</div>
       </form>`;
     }
     return html`<div class="enroll" data-stepup="signin"><div class="steps"><b>Sign in again first.</b> Adding a device
       needs a sign-in from the last ten minutes — sign in again, then add it.
-      <div class="link"><button class="primary" @click=${() => this._reauth()}>sign in again</button>
-        <button @click=${() => { this._stepUp = null; }}>not now</button></div></div></div>`;
+      <div class="link"><button class="primary" @click=${() => this._reauth()}>Sign in again</button>
+        <button @click=${() => { this._stepUp = null; }}>Not now</button></div></div></div>`;
   }
 
   _enrollBox() {
@@ -501,12 +501,12 @@ export class BxDevices extends LitElement {
         <label class="addr" for="addr">Address your phone uses</label>
         <div class="link"><input id="addr" data-addr .value=${en.addr} spellcheck="false" autocomplete="off" inputmode="url"
             @change=${(e) => this._setAddr(e.target.value)} @keydown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}>
-          ${en.addr !== en.origin ? html`<button title=${`back to ${en.origin}`} @click=${() => this._setAddr('')}>reset</button>` : nothing}</div>
+          ${en.addr !== en.origin ? html`<button title=${`back to ${en.origin}`} @click=${() => this._setAddr('')}>Reset</button>` : nothing}</div>
         <div class="hint ${this._addrErr ? 'bad' : ''}">${this._addrErr
           || 'Change it when this browser reaches xbin through a tunnel or proxy the phone can\'t use.'}</div>
         <div class="or">No camera? Open this link on the phone:</div>
         <div class="link"><input readonly data-link .value=${en.url} @focus=${(e) => e.target.select()}>
-          <button @click=${() => navigator.clipboard?.writeText(en.url)}>copy</button></div>
+          <button @click=${() => navigator.clipboard?.writeText(en.url)}>Copy</button></div>
         <div class="timer">${left ? `works once, for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} more, and for your account only`
           : html`expired — <a href="#" @click=${(e) => { e.preventDefault(); this._add(); }}>make a new code</a>`}</div>
       </div>
@@ -533,8 +533,8 @@ export class BxDevices extends LitElement {
       ${l ? html`<span class="count ${at ? 'at' : ''}" data-limit title=${at ? 'the most devices this workspace allows you — an admin can raise it' : ''}>${words}${at
         ? (l.limit === 0 ? ' — this account may not add app devices' : replace ? ' — a new phone replaces one' : ' — remove one to add another') : ''}</span>` : nothing}
       ${busy || (at && !replace) ? nothing
-        : html`<button class="primary" data-add @click=${() => this._add()}>${replace ? 'replace a device…' : 'add a device'}</button>`}
-      <button @click=${() => this.close()}>close</button>
+        : html`<button class="primary" data-add @click=${() => this._add()}>${replace ? 'Replace a device…' : 'Add a device'}</button>`}
+      <button @click=${() => this.close()}>Close</button>
     </div>`;
   }
 
@@ -557,7 +557,7 @@ export class BxDevices extends LitElement {
 
   // one registration's cell: what it gets, when it was last sent one, its Live Activities, a new handle wanted, and Stop
   _pushCell(reg) {
-    if (!reg) return html`<span class="muted">none</span>`;
+    if (!reg) return html`<span class="muted">None</span>`;
     const n = reg.activities?.length ?? 0;
     return html`<span data-push=${reg.deviceId}>${reg.kinds?.length ? reg.kinds.join(', ') : 'all'}
       <span class="sub muted">${reg.lastSent ? `last sent ${ago(reg.lastSent)}` : 'none sent yet'}</span>
@@ -571,10 +571,10 @@ export class BxDevices extends LitElement {
   _tableRow(d) {
     const reg = this._push ? this._push.devices?.find((r) => r.deviceId === d.id) : undefined;
     return html`<tr data-device=${d.id}>
-      <td class="name" title=${d.name}>${d.name}${d.tunnel ? html`<span class="tag" data-tunnel title="pairs over an iroh tunnel (D204)">iroh tunnel</span>` : nothing}</td>
+      <td class="name" title=${d.name}>${d.name}${d.tunnel ? html`<span class="tag" data-tunnel title="pairs over an iroh tunnel (D204)">Iroh tunnel</span>` : nothing}</td>
       <td class="wide">${platformWords(d.platform) || 'device'}</td>
       <td class="added when wide">${ago(d.created)}</td>
-      <td class="seen when">${d.lastUsed ? html`${ago(d.lastUsed)}${d.lastIP ? html`<span class="sub muted mono">${d.lastIP}</span>` : nothing}` : html`<span class="muted">not yet</span>`}</td>
+      <td class="seen when">${d.lastUsed ? html`${ago(d.lastUsed)}${d.lastIP ? html`<span class="sub muted mono">${d.lastIP}</span>` : nothing}` : html`<span class="muted">Not yet</span>`}</td>
       ${this._push ? html`<td class="notif wide">${this._pushCell(reg)}</td>` : nothing}
       <td class="act">${this._confirm === d.id ? html`<button class="rm" @click=${() => this._remove(d)}>Remove</button><button @click=${() => { this._confirm = null; }}>Keep</button>`
         : html`<button class="rm" title="sign the app out on this device and forget its key" @click=${() => { this._confirm = d.id; }}>Remove…</button>`}</td>
@@ -613,10 +613,10 @@ export class BxDevices extends LitElement {
     return html`
       <div class="backdrop" @click=${() => this.close()}></div>
       <div class="box ${this._enroll?.pair ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="my devices">
-        <h3>my devices <button class="x" title="close" aria-label="close" @click=${() => this.close()}><bx-icon name="xmark"></bx-icon></button></h3>
+        <h3>My devices <button class="x" title="close" aria-label="close" @click=${() => this.close()}><bx-icon name="xmark"></bx-icon></button></h3>
         <p class="lede">Phones and tablets signed in to this workspace with the xbin app — each with its own key, unlocked by Face ID.</p>
         ${this._enrolling() ? nothing : this._pushOff(true)}
-        ${list == null ? html`<div class="empty">loading…</div>`
+        ${list == null ? html`<div class="empty">Loading…</div>`
           : list.length ? html`<ul class="devs">${list.map((d) => this._row(d))}</ul>`
           : html`<div class="empty">No devices yet.</div>`}
         ${this._otherPush(list)}

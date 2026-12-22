@@ -132,7 +132,7 @@ export function agentTileItems(shell, path, items) {
   const st = a.words.dockState({ state: a.state, llm: a.llm, me: shell._who });
   if (st === 'setup' || st === 'off') return items; // no agent to ask yet, or none now
   const item = { icon: 'agent', label: 'Ask my agent about this tile', action: () => openAgent(shell, { tile: path }) };
-  const at = items.findIndex((x) => x.kind === 'header' && (x.label === 'workspace' || x.label === 'admin')); // the tile's own lines end there (D247)
+  const at = items.findIndex((x) => x.kind === 'header' && /^(workspace|admin)$/i.test(x.label)); // the tile's own lines end there (D247)
   const out = [...items];
   if (at > 0 && out[at - 1].kind === 'sep') out.splice(at - 1, 0, item); else out.push(item);
   return out;
@@ -142,8 +142,8 @@ export function agentChip(shell) {
   const c = chipOf(shell), a = shell._agent;
   if (!c.shown) return nothing;
   return html`<button class="chip agent ${a.open ? 'on' : ''}" title=${c.spoken} aria-label=${c.spoken} aria-pressed=${a.open ? 'true' : 'false'}
-      @click=${() => openAgent(shell, about(shell), !a.open)}><bx-icon name="agent"></bx-icon>${shell._mobile ? nothing : c.label}${c.paused ? html`<bx-icon name="pause" label="paused"></bx-icon>`
-        : c.count ? html`<span class="agent-count" style="display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:6px;background:var(--bx-accent, #8C9BFF);color:var(--bx-accent-ink, #0B0C12);font:var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing:var(--bx-tracking-meta, 0.03em)">${c.count}</span>` : nothing}</button>`;
+      @click=${() => openAgent(shell, about(shell), !a.open)}><bx-icon name="agent"></bx-icon>${shell._mobile ? nothing : String(c.label ?? '').replace(/^./, (x) => x.toUpperCase())}${c.paused ? html`<bx-icon name="pause" label="paused"></bx-icon>`
+        : c.count ? html`<span class="agent-count" style="display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;margin-left:6px;background:var(--bx-warn, #F2994A);color:var(--bx-accent-ink, #0B0C12);font:var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing:var(--bx-tracking-meta, 0.03em)">${c.count}</span>` : nothing}</button>`;
 }
 
 // a waiting tile agent (the tray's row, or the agent's page asking): the

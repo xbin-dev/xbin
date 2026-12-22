@@ -94,7 +94,7 @@ async function addDeviceFlow(page, ctx, check) {
     return { text: b.textContent.trim(), dots: b.parentNode.querySelectorAll('.chip .c').length, me: st(b), docs: st(docs) };
   });
   // the top bar's chips are words alone: no status-coloured dots (D184, A17)
-  check(chip.text === 'settings' && chip.dots === 0, `the settings chip reads "settings", and no chip carries a coloured dot (${JSON.stringify(chip)})`);
+  check(chip.text === 'Settings' && chip.dots === 0, `the settings chip reads "Settings", and no chip carries a coloured dot (${JSON.stringify(chip)})`);
   check(chip.me === chip.docs, `the settings chip is styled like the docs chip (${chip.me} vs ${chip.docs})`);
   await page.locator(SETTINGS).click();
   await page.locator(`${WIN} nav button.item[data-id="devices"]`).click();

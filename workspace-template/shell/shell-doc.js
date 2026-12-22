@@ -43,6 +43,7 @@ import { docRows, moveTile, setHeight } from './doc-layout.js';
 import { docWidth, withDocWidth, DOC_MIN_W } from './modes.js';
 import { docItems, docBlock, mutateCanvas } from './shell-blocks.js';
 import { isBlockKey } from './blocks.js';
+import { docHeld } from './win-max.js'; // a maximized card's cell keeps its height (D397)
 
 const MIN_DOC_H = 96;
 
@@ -69,7 +70,7 @@ export function docView(c) {
         @pointerdown=${(e) => widthStart(c, e)}></div>`}
       ${repeat(list, (x) => x.t.path, (x) => isBlockKey(x.t.path) ? docBlock(c, x, docDragStart) : html`
         <div class="dcell ${x.cols === 1 ? 'one' : ''} ${dd?.path === x.t.path ? 'dragging' : ''}" data-path=${x.t.path}
-             data-row=${x.row} data-col=${x.col} data-cols=${x.cols} data-n=${x.n} style=${x.style}>
+             data-row=${x.row} data-col=${x.col} data-cols=${x.cols} data-n=${x.n} style="${x.style}; ${docHeld(c, x.t.path)}">
           ${c._cardTemplate(dh?.path === x.t.path ? { ...x.t, doc: { ...x.t.doc, h: dh.h } } : x.t, 'doc')}
           ${ro ? nothing : html`<div class="dh" title="drag to set a fixed height; double-click: fit the content again"
             @pointerdown=${(e) => heightStart(c, e, x.t.path)}></div>`}
@@ -79,9 +80,9 @@ export function docView(c) {
 }
 
 // The frame a doc card holds: no height — it grows with its document —
-// unless the tile has a fixed one.
-export function docFrame(o, shown) {
-  const h = Number(o.doc?.h) > 0 ? `${Math.round(o.doc.h)}px` : nothing;
+// unless the tile has a fixed one, which fills a maximized card (max, D397).
+export function docFrame(o, shown, max = false) {
+  const h = Number(o.doc?.h) > 0 ? max ? '100%' : `${Math.round(o.doc.h)}px` : nothing;
   return html`<bx-frame src=${o.path} deployment=${shown || nothing} no-edit height=${h}></bx-frame>`;
 }
 

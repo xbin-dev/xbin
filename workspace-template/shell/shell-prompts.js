@@ -123,7 +123,7 @@ export function promptLine(c, o) {
       @pointerdown=${(ev) => ev.stopPropagation()}>
     <bx-icon name="key"></bx-icon><span>${lineWords(e)}</span>
     <button class="pqshow" title=${`${promptWords(e)} — the tile works without them`}
-      @click=${() => { opened(c).add(o.path); c.requestUpdate(); }}>show</button>
+      @click=${() => { opened(c).add(o.path); c.requestUpdate(); }}>Show</button>
   </div>`;
 }
 
@@ -138,7 +138,7 @@ export function promptPop(c, o, flow = false) {
   if (e.n && asLine(c, e, o.path)) return flow ? promptLine(c, o) : nothing; // one line above the tile instead
   return html`<div class="pqpop ${flow ? 'flow' : ''}" role="region" aria-label=${`decisions waiting for ${o.path}`} data-prompts-for=${o.path}
       @pointerdown=${(ev) => ev.stopPropagation()}>
-    <div class="pqh"><bx-icon name="key"></bx-icon><span>${e.n ? promptWords(e) : 'your answer'}</span>
+    <div class="pqh"><bx-icon name="key"></bx-icon><span>${e.n ? promptWords(e) : 'Your answer'}</span>
       ${e.n ? html`<button class="pqx" title="fold — the key badge in the title bar shows it again" aria-label="fold"
         @click=${() => togglePrompts(c, o.path, e.n, false)}><bx-icon name="chevron-up"></bx-icon></button>` : nothing}</div>
     ${e.grants ? html`<bx-grants tile=${o.path}></bx-grants>` : nothing}
@@ -149,14 +149,14 @@ export function promptPop(c, o, flow = false) {
 }
 
 export const promptsCss = css`
-  .card .head .pqb { width: auto; min-width: 28px; padding: 0 6px; gap: 4px; color: var(--bx-accent, #8C9BFF); }
+  .card .head .pqb { width: auto; min-width: 28px; padding: 0 6px; gap: 4px; color: var(--bx-warn, #F2994A); } /* waits for you: the warning colour, and nothing else has it (D400) */
   .card .head .pqb span { font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .card .head .pqb.on { background: var(--bx-hover, #2A2B34); }
   .pqpop {
     position: absolute; top: 8px; left: 8px; right: 8px; z-index: 14; box-sizing: border-box;
     max-height: calc(100% - 16px); overflow: auto; padding: 0 12px 12px;
     background: var(--bx-panel, #1F2028); color: var(--bx-text, #E9EAF0);
-    border: 1px solid var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px);
+    border: 1px solid var(--bx-warn, #F2994A); border-radius: var(--bx-radius, 2px);
     box-shadow: var(--bx-shadow-rest, 0 10px 28px rgba(0, 0, 0, 0.4));
   }
   .pqpop .pqh {
@@ -164,7 +164,7 @@ export const promptsCss = css`
     background: var(--bx-panel, #1F2028); border-bottom: 1px solid var(--bx-border, #33353F);
     color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
-  .pqpop .pqh bx-icon:first-child { color: var(--bx-accent, #8C9BFF); }
+  .pqpop .pqh bx-icon:first-child { color: var(--bx-warn, #F2994A); }
   .pqpop .pqh span { flex: 1; min-width: 0; }
   .pqpop .pqx {
     display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; cursor: pointer;
@@ -178,7 +178,7 @@ export const promptsCss = css`
     background: var(--bx-panel, #1F2028); border-bottom: 1px solid var(--bx-border, #33353F);
     color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em);
   }
-  .pqline bx-icon { color: var(--bx-accent, #8C9BFF); }
+  .pqline bx-icon { color: var(--bx-warn, #F2994A); }
   .pqline span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pqline .pqshow {
     flex: none; min-height: 24px; padding: 0 8px; cursor: pointer; background: none; border: 1px solid transparent;
