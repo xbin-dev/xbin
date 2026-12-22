@@ -2243,8 +2243,9 @@ endpoint id, the relay `XBIN_IROH_RELAY` overrides), counts a connected,
 synced phone and a classic device, runs Test, refuses app connections
 outside the tunnel through its confirm, saves the default and a person's
 own device limit; `pairing` draws the big QR code (decoded by `zbarimg`),
-rewrites the address, and has phones pair with the same code on both
-screens: They don't, Codes match, replacing a device at the limit, a phone
+rewrites the address (the dialog keeping its push-off note away while the
+code is on screen, D396, so the code still fits), and has phones pair with
+the same code on both screens: They don't, Codes match, replacing a device at the limit, a phone
 leaving (abandoned), the classic code, iroh-only's `rq=1`, the panel at
 the limit with tunnels on and off, and `/xbin/devices`. Each puts the
 workspace back (tunnel off, no devices, limits default). Only what the
