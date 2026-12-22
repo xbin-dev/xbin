@@ -137,9 +137,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   workspace through its relay, checking that the workspace answers); a
   failure reads Can't connect, Can't sign in or Can't load, and under it
   when it tries again. The reason, in the connection's own words, is in
-  Home's error row and in Connection. The mark gives way to the bar's
-  title, never the other way round. Offline now means only that the phone
-  has no network. A tap on the mark opens Connection, which every
+  Home's error row and in Connection. Beside a long name the mark gives
+  way (its second line, then its seconds, then its word) down to a working
+  line or a warning glyph, never to nothing; on Home a step keeps its word
+  and the workspace's name is cut in the middle while the step lasts.
+  Offline now means only that the phone has no network. A tap on the mark
+  opens Connection, which every
   workspace has, direct ones too: what happens now, the steps of the last
   refresh with their times and results, live updates (connected,
   reconnecting in N s, stopped and why), Try again, the log and Copy

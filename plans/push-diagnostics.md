@@ -213,9 +213,21 @@ then what is there today.
   each. Before the first unlock since boot the extension can read no key
   and write no receipt: the push stays "New activity" and its receipt
   (reason `locked`) waits in the extension's memory for its next write.
+- The device's noun is its idiom: on an iPad every sentence of this part
+  says "this iPad" (`DeviceNoun` in XbinCore, passed in by the app; the
+  status line, its Needs you line, Diagnostics' section and parts, the
+  received rows' reasons, the test answer's own row, Copy diagnostics).
+  Older sentences elsewhere in the app say "phone" and are left as they
+  are; xbind's own words ("Sent to this phone.") are xbind's.
 - Debug seam for tests: `-XbinPushPermission denied|notDetermined|…`.
+- The UI tests that count phones remove the account's other push
+  registrations first (the person's own `DELETE /devices/push/<id>`), and
+  every seed of the layout is an informed write (read, then written, under
+  one `X-Prefs-Writer`), so a screen the workspace agent made in an
+  earlier class does not stay through it (D363).
 - Not proven on a real phone: the extension's own writes (a simulated
   push does not wake the extension; the UI tests use the in-app draw).
+  Not proven on a real iPad: the noun (simulators only).
 
 ## D395 — the app says what it is doing (iOS; amends D213 and D348)
 
