@@ -863,10 +863,11 @@ name that isn't there is not a token. The names and what they are for:
 | Text | `--bx-text`, `--bx-muted` (secondary, icons at rest), `--bx-subtle` (placeholders, tertiary) | |
 | Accent | `--bx-accent`, `--bx-accent-hover`, `--bx-accent-ink` (text and icons on the accent), `--bx-link` | primary actions, selection, prose links: nothing else |
 | Focus | `--bx-focus`, `--bx-focus-gap`, `--bx-focus-width`, `--bx-focus-offset`, `--bx-focus-outline`, `--bx-focus-halo` | the focus ring |
-| Status | `--bx-ok`, `--bx-warn`, `--bx-danger`, `--bx-info`, each with a `-bg` tint | always with an icon and a word |
+| Status | `--bx-ok`, `--bx-warn`, `--bx-danger`, `--bx-info`, each with a `-bg` tint | always with an icon and a word; warn says that something waits for a person, never that it runs |
 | Old names | `--bx-green`, `--bx-amber`, `--bx-red` | text colours that keep working. In a document that opted in they are ok, warn and danger; in one that didn't they keep their values from before Base Two (`#4CAF50`, `#F2A71B`, `#EF5350`), and `--bx-ok` / `-warn` / `-danger` follow them there (`--bx-info` follows `--bx-muted`). A fill is a `-bg` tint with the status colour or `--bx-text` on it — not an old name, whose Day value is a dark text colour |
 | Partition marker | `--bx-part` | yours / shared / global ([partitions.md](/docs/partitions.md)) |
 | Window chrome | `--bx-titlebar`, `--bx-titlebar-active`, `--bx-title-text`, `--bx-title-text-inactive`, `--bx-window-border`, `--bx-window-border-active`, `--bx-control-hover`, `--bx-close-hover` / `-ink` | |
+| Workspace panes | `--bx-pane-bar`, `-side`, `-nav`, `-menu`, each with a `-to` (the end of its gradient), `--bx-pane-menu-hover`, `--bx-pane-edge`, `--bx-pane-run` | the workspace's own chrome (`web/`, the shell) alone: a tile's surfaces are flat ([design.md](/docs/design.md) rule 8); `make theme-check` refuses them in a shipped tile |
 | Parts and fields | `--bx-part-tab-shell` / `-terminal` / `-agent` / `-admin` (3px tabs, `--bx-part-tab-h`), `--bx-field-yellow` / `-green` / `-magenta` / `-cobalt` with `-ink`, `--bx-elevated-bg` / `-ink` | brand colour, sparingly (below) |
 | Elevation, shape | `--bx-shadow` (a card), `--bx-shadow-rest` / `-active` (windows), `--bx-shadow-pop` (menus, popovers, dialogs, toasts), `--bx-scrim`, `--bx-radius` (2px) | |
 | Code | `--bx-syn-keyword`, `-string`, `-number`, `-comment`, `-function`, `-type`, `-attr`, `-builtin`, `-deletion`, `-addition`; `--bx-diff-add`, `-del`, `-hunk`, `-context`, each with `-bg` | highlighted code and diffs |
@@ -967,7 +968,8 @@ Two added on top of them are written from them, so they follow:
 | `--bx-accent-hover`, `--bx-accent-ink`, `--bx-link` | the accent 25% toward white; `--bx-bg`; the accent |
 | `--bx-ok-bg`, `-warn-bg`, `-danger-bg`, `-info-bg` | 12% of the status colour over the panel |
 | `--bx-ok`, `-warn`, `-danger`, `-info` (a document that didn't opt in) | `--bx-green`, `-amber`, `-red`, `--bx-muted` |
-| `--bx-titlebar`, `-titlebar-active`, `--bx-title-text`, `-inactive` | the panel, `--bx-panel-2`, the text, `--bx-subtle` |
+| `--bx-titlebar`, `-titlebar-active`, `--bx-title-text`, `-inactive` | the panel 34% toward `--bx-bg`, the panel 12.1% toward `--bx-muted`, the text, `--bx-subtle` |
+| `--bx-pane-*` | steps of the panel, the sidebar and `--bx-border` |
 | `--bx-window-border`, `--bx-control-hover`, `--bx-close-hover`, `-ink` | `--bx-border-strong`, `--bx-border`, the danger colour, `--bx-bg` |
 
 Each computes to Concrete Night's value exactly when nothing is set. The

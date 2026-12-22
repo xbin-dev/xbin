@@ -104,6 +104,7 @@ export const base = [scrollCss, css`
     td { box-sizing: border-box; height: var(--bx-row); padding: 3px 8px 3px 0; border-top: 1px solid var(--bx-border);
          vertical-align: middle; }
     td .pill, td .badge { margin-top: 0; margin-bottom: 0; }
+    td > bx-icon, td .badge + .muted { vertical-align: middle; }   /* a glyph, and the words after a badge, on the row's line */
     /* tables inside a row's detail or a card: no sticky header */
     td th, .detail th, .panel th, .card th, .editor th, details th { position: static; background: none; }
     .mono { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); font-size: var(--bx-mono-size, 13px); }

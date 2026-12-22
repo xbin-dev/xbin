@@ -11,7 +11,7 @@
 //     keeps the size its selects had;
 //   - labels, buttons and tabs start with a capital;
 //   - a running agent wears the agent colour, an idle one a hollow square;
-//   - nothing loops but the live line;
+//   - nothing loops but the live line, and a live tile's window has no square;
 //   - a phone's menu sheet has the menu's shade and no sideways scroll.
 //
 // $OUT/panes.json holds every measured pair.
@@ -119,6 +119,8 @@ async function theme(browser, scheme, check, all) {
     const line = await page.locator(`${F} .status[role=toolbar]`).evaluate((e) => getComputedStyle(e).borderTopColor.match(/\d+/g).slice(0, 3).map(Number));
     check(ratio(line, px['side panel, foot']) >= 1.5 && ratio(line, px['status bar']) >= 1.5, `[${T}] …the side panel's foot and the status bar are divided by a line of the pane edge (${hex(line)})`);
     await page.screenshot({ path: `${OUT}/panes-window-${T}.png` });
+
+    check(!await page.locator(`${F} .titlebar .lsq`).isVisible(), `[${T}] a window whose tile is live draws no live square`);
 
     // --- the agent's state square: running in the agent colour, idle hollow ---
     if (T === 'Night') {
@@ -253,7 +255,7 @@ async function phone(browser, check) {
     await openShell(page);
     await usePersonalScreen(page);
     await openTile(page, TILE);
-    await page.locator(`.card[data-path="${TILE}"] .head button[aria-label="tile menu" i]`).click();
+    await page.locator(`.card[data-path="${TILE}"] .head button[aria-label="tile menu" i]`).dispatchEvent('click'); // (on a phone another tile may lie over it)
     await page.locator('bx-menu .sheet .it').first().waitFor();
     const sheet = await page.locator('bx-menu .sheet').evaluate((e) => { const r = e.getBoundingClientRect(); return { bg: getComputedStyle(e).backgroundImage, l: r.left, w: r.width }; });
     await page.screenshot({ path: `${OUT}/panes-phone-menu.png` });

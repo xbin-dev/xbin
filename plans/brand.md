@@ -259,6 +259,7 @@ Status is a small signal: icon + word + optional tinted background, never a fiel
 band. Shapes differ so colour is never the only cue: ok = check in a square, warn =
 triangle, danger = octagon, info = "i" in a square. A field colour never signals status:
 a green part tab does not mean "ok", a yellow banner means "elevated", never "warning".
+Warn means that something waits for a person (D400), never that it runs.
 
 ### 4.8 Part colours
 
@@ -469,7 +470,7 @@ xbind = stacked rack. Never emoji, sparkles, robot heads or brains.
 4. **Durations:** UI 80 to 120 ms; panels 200 ms; windows 240 ms; announce wipes 720 ms.
 5. **Nothing loops** without a visible pause control. Calls to action never move.
 6. **Product motion** confirms state changes and nothing else: a window rises 8 px as it
-   opens; the live square fills when a save goes live.
+   opens; the live square goes when a save is live.
 7. **Reduced motion:** every animation and transition off; the final state at once.
 
 ---
@@ -546,19 +547,20 @@ thing: paths, commands, measured times, grants as text).
 - **Windows:** a 28 px title bar (the live square, the app's name, its path in mono 12 px
   muted; the live label "live · 214 ms" with xbind's measured time, never an estimate;
   28 × 28 square controls), opaque, 2 px corners, 6 px resize handles, close hover in
-  danger. The live square: hollow while building, filled with the accent when live,
+  danger. The live square shows only while something is not live (D400): hollow while building,
   outlined in danger with "failed". A 3 px part tab across the top of system windows only:
   green terminals, magenta agent sessions, yellow admin. User apps get no colour.
-- **Where colour appears:** the accent for primary buttons, selection, the active tab,
-  links and the live square; part tabs; the yellow elevated banner (28 px, full width of
+- **Where colour appears:** the accent for primary buttons, selection, the active tab
+  and links; part tabs; the yellow elevated banner (28 px, full width of
   the canvas, ink text) for view-as-user and any elevated mode; status colours with icon
   and word; the cyan focus ring; one field block in first run and empty states. Never a
-  field behind app content or as a panel background, gradients, field-coloured text,
+  field behind app content or as a panel background, gradients (but the soft ones of the
+  workspace's own big panes, D400: bar, sidebar, navigation, menu; never an app's), field-coloured text,
   status shown by a part colour, or more than one field on screen.
 - **Components:** buttons 28/32 px, radius 2, ui 600 (primary accent, secondary panel
   with border-strong, quiet text-only, destructive danger text and border); inputs 28 px
   with border-strong and the focus ring, mono for paths and hostnames; lists and trees
-  28 px rows; text tabs with a 2 px accent underline, never pills; admin tables 32 px
+  28 px rows; text tabs with a 2 px accent underline, never pills; admin tables 28/32 px
   rows, tabular figures, a sticky header with a 2 px text rule; square badges; toasts
   bottom right, at most three; dialogs follow the installer's pattern, **show the plan,
   then ask**, with the action as a verb ("Approve grant").

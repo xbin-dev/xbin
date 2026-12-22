@@ -1395,9 +1395,10 @@ one of them never sees. Two scripts, both run, both must pass:
   and nested `/* */` comments stripped; `"…"`, `"""…"""`, raw `#"…"#`
   strings and what an interpolation holds read; tests — `Tests/`, `*Tests/`
   — `testdata/` and `fixtures/` skipped): the app draws two facts with its
-  `FactsRow` (XbinRenderer), or says them in one sentence; and the
-  **contrast** pairs of the
-  token table, recomputed from `theme.css` in both themes (4.5:1 text, 3:1
+  `FactsRow` (XbinRenderer), or says them in one sentence; a **pane** token
+  (`--bx-pane-*`) outside the workspace's chrome (`web/` but `web/xb/`, and
+  the shell): a tile is flat; and the **contrast** pairs of the token table
+  (the panes' text and muted text at both ends of each gradient among them), recomputed from `theme.css` in both themes (4.5:1 text, 3:1
   UI parts), and the not-opted-in document's old status values, so a token
   edit can't quietly drop one. `--checks a,b` runs some; paths limit the
   scan.
@@ -1418,7 +1419,9 @@ radius to an odd 1.75px, then every visible element of the shipped UI (the
 sign-in page, the shell, a terminal and the code window, the agent chat,
 the admin console, the partitions page) is checked for anything else, in
 both schemes — the UA defaults and runtime colours a source scan can't see
-(`CANARY_REPORT=1` lists without failing). Its few exceptions, with
+(`CANARY_REPORT=1` lists without failing). The harness's `panes` pass reads
+the neighbours off the screen's pixels in both themes (`$OUT/panes.json`), and
+row and select heights, capitals and loops. Its few exceptions, with
 reasons, are `EXEMPT` in the pass (xbin's mark among them: its tile's
 shapes, classed `m-tile`, `m-b` and `m-x`, keep the brand's colours in
 both themes, D183); text a person wrote (a folder's emoji)
