@@ -18,6 +18,8 @@ func TestDropRawImages(t *testing.T) {
 			`[ {"type":"image", "source":{"type":"base64","media_type":"image/png","data":"` + pic + `"}} , {"n":1e2,"z":null,"a":"<b>"}]`,
 			`[ {"type":"image", "source":{"type":"base64","media_type":"image/png","data":"` + SameAsContent + `"}} , {"n":1e2,"z":null,"a":"<b>"}]`},
 		{"a bare image item", `[{"type":"image","data":"` + pic + `"}]`, `{"data":"` + pic + `","k":1}`, `{"data":"` + SameAsContent + `","k":1}`},
+		{"opencode's shape", content, `{"output":"Image read successfully","attachments":[{"mime":"image/png","url":"data:image/png;base64,` + pic + `","id":"p"}]}`,
+			`{"output":"Image read successfully","attachments":[{"mime":"image/png","url":"data:image/png;base64,` + SameAsContent + `","id":"p"}]}`},
 		{"another picture stays", content, `{"data":"` + other + `"}`, `{"data":"` + other + `"}`},
 		{"a text that quotes it stays", content, `{"text":"{\"data\":\"` + pic + `\"}"}`, `{"text":"{\"data\":\"` + pic + `\"}"}`},
 		{"no picture in content", `[{"type":"content","content":{"type":"text","text":"an \"image\""}}]`, `{"data":"` + pic + `"}`, `{"data":"` + pic + `"}`},

@@ -370,7 +370,11 @@ func hasVisionContent(msgs []wireMsg) bool {
 
 // modelHasVision is a name heuristic — the OpenAI-compatible models list doesn't
 // expose capability. When it guesses wrong, set the vlm tier explicitly.
+// A tile session's connector says it itself (tileTakesImages).
 func modelHasVision(model string) bool {
+	if tileTakesImages(model) {
+		return true
+	}
 	m := strings.ToLower(model)
 	for _, s := range []string{"4o", "4.1", "4.5", "vision", "gpt-5", "claude-3", "claude-4", "sonnet", "opus", "gemini", "llama-3.2", "llama-4", "pixtral", "-vl"} {
 		if strings.Contains(m, s) {

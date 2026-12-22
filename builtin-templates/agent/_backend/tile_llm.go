@@ -94,6 +94,22 @@ func tileEnvModels() ([]catalogModel, bool) {
 	return out, true
 }
 
+// tileTakesImages reports whether xbind's list says the model takes images
+// (false outside tile mode, and where the list doesn't say).
+func tileTakesImages(ref string) bool {
+	c := tileLLMConn.Load()
+	if c == nil {
+		return false
+	}
+	_, id := splitModelRef(ref)
+	for _, m := range c.models {
+		if m.Images && m.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 // tileFillWindows completes xbind's list where it leaves a model's window
 // out (listModels). xbind can't tell an upstream that doesn't say one from
 // one whose list it couldn't read in the seconds it waits, so the

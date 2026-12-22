@@ -33,7 +33,7 @@ func (l llmSessions) Offer(ctx context.Context, user, tile, kind string) (term.L
 	}
 	out := term.LLMOffer{Agents: o.Agents, Terminals: o.Terminals, OpenAIEnv: o.OpenAIEnv, Keep: o.Keep, Wires: llmWires, Model: o.Model}
 	for _, m := range o.Models {
-		out.Models = append(out.Models, sdkacp.ConnectorModel{ID: m.ID, Context: m.Context, Output: m.Output})
+		out.Models = append(out.Models, sdkacp.ConnectorModel{ID: m.ID, Context: m.Context, Output: m.Output, Images: m.Images})
 	}
 	return out, true
 }
