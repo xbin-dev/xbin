@@ -303,6 +303,9 @@ async function devicesFlow(browser, check) {
   check(st?.enabled === false && st?.admin === true && flat(await page.locator(`${WIN} bx-devices [data-push-off] > span`).textContent().catch(() => '')) === flat(st?.words)
     && await page.locator(`${WIN} bx-devices [data-push-off] bx-icon[name="warning"]`).count() === 1 && await page.locator(`${WIN} bx-devices [data-push-off] [data-push-on]`).count() === 1,
   `the window's Devices: push off in xbind's words, a warning, Turn on (${st?.words})`);
+  check(await page.locator(`${WIN} bx-devices`).evaluate((el) => { const r = el.shadowRoot, n = r.querySelector('[data-push-off]'), t = r.querySelector('table.devs');
+    return !!n && !!t && r.querySelector('.bar')?.nextElementSibling === n && !!(n.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING); }),
+  '…first: right under Add a device, above the table');
   await settle(page);
   await shotEl(page, `${WIN} .win`, `devices-window-push-off-${THEME}`);
   keep(`devices-window-push-off-${THEME}`);
@@ -330,6 +333,8 @@ async function devicesFlow(browser, check) {
   // push off (D396): the note in xbind's words, a warning, Turn on — then on in one click, and the note goes
   check(await page.locator('bx-devices [data-push-off]').count() === 1 && flat(await page.locator('bx-devices [data-push-off] > span').textContent()) === flat(st?.words)
     && await page.locator('bx-devices [data-push-off] [data-push-on]').count() === 1, `the panel says push is off in xbind's words, with Turn on (${st?.words})`);
+  check(await page.locator('bx-devices').evaluate((el) => el.shadowRoot.querySelector('.lede')?.nextElementSibling === el.shadowRoot.querySelector('[data-push-off]')),
+    '…first: right under the lede, above the devices');
   await settle(page);
   await shotEl(page, 'bx-devices .box', 'devices-list');
   await shotEl(page, 'bx-devices .box', `devices-panel-push-off-${THEME}`);

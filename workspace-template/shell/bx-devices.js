@@ -37,8 +37,9 @@
  * rows' remove — or, with tunnels on, to "replace a device…".
  *
  * Push off (D396): while phone notifications are off for the workspace (GET
- * /push/status, read beside GET /devices/push), a note says so in xbind's
- * words with a warning — with no registration and no device yet too — and,
+ * /push/status, read beside GET /devices/push), a note says so first —
+ * under the add bar inline, under the lede in the dialog — in xbind's words
+ * with a warning, with no registration and no device yet too, and,
  * for one who may turn push on, Turn on (PUT /push/config {}, no
  * confirmation), after which both are read again. On an xbind without that
  * route (404) or a session it refuses (403) the note is the sentence it had,
@@ -189,7 +190,8 @@ export class BxDevices extends LitElement {
     .push > bx-icon:first-child { margin-inline-end: -6px; }
     .push .warn { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-warn, #F2994A); }
     .push button { min-height: 22px; padding: 0 8px; font-weight: 400; }
-    /* push off (D396): xbind's words as a warning, Turn on beside them */
+    /* push off (D396): first, under the add bar (inline) or the lede (the dialog) — xbind's words as a warning, Turn on beside them */
+    .note.push-off { margin: 0 0 12px; }
     .note.off { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; color: var(--bx-warn, #F2994A); }
     .note.off > bx-icon { flex: none; }
     .note.off > span { flex: 0 1 auto; min-width: 0; }
@@ -312,12 +314,12 @@ export class BxDevices extends LitElement {
     const st = this._pushSt, p = this._push;
     if (st === undefined) return nothing;
     if (st === null || typeof st !== 'object') {
-      return p && p.enabled === false && (p.devices ?? []).length ? html`<div class="note" data-push-off>${dash
+      return p && p.enabled === false && (p.devices ?? []).length ? html`<div class="note push-off" data-push-off>${dash
         ? 'Push notifications are off on this workspace — an admin turns them on; registrations wait until then.'
         : 'Push notifications are off on this workspace: an admin turns them on, and registrations wait until then.'}</div>` : nothing;
     }
     if (st.enabled !== false) return nothing;
-    return html`<div class="note off" data-push-off><bx-icon name="warning" label="Warning"></bx-icon><span>${st.words ?? ''}</span>${st.admin === true
+    return html`<div class="note push-off off" data-push-off><bx-icon name="warning" label="Warning"></bx-icon><span>${st.words ?? ''}</span>${st.admin === true
       ? html`<button class="primary" data-push-on ?disabled=${this._pushOn} title="Turn phone notifications on for this workspace"
         @click=${() => this._turnPushOn()}>${this._pushOn ? 'Turning on…' : 'Turn on'}</button>` : nothing}</div>`;
   }
@@ -583,6 +585,7 @@ export class BxDevices extends LitElement {
         ${l ? html`<span class="count ${at ? 'at' : ''}" data-limit title=${at ? 'the most devices this workspace allows you: an admin can raise it' : ''}>${l.count} of ${l.limit} device${l.limit === 1 ? '' : 's'}${at
           ? (l.limit === 0 ? ': this account may not add app devices' : replace ? ': a new phone replaces one' : ': remove one to add another') : ''}</span>` : nothing}
       </div>
+      ${this._pushOff(false)}
       ${this._stepUpBox()}
       ${this._enrollBox()}
       ${list == null ? html`<div class="empty">Loading…</div>` : !list.length ? html`<div class="empty">No devices yet.</div>` : html`<div class="scroll-x"><table class="devs">
@@ -592,7 +595,6 @@ export class BxDevices extends LitElement {
         <thead><tr><th>Registration</th><th>Registered</th><th>Notifications</th></tr></thead>
         <tbody>${other.map((r) => html`<tr data-push-other=${r.deviceId}><td class="mono" title="a sign-in without a device key: it ends with that sign-in">${r.deviceId}</td>
           <td>${ago(r.created)}</td><td class="notif">${this._pushCell(r)}</td></tr>`)}</tbody></table></div>` : nothing}
-      ${this._pushOff(false)}
       ${this._err ? html`<div class="err" role="alert"><bx-icon name="error" label="Error"></bx-icon><span>${this._err}</span></div>` : nothing}
     </div>`;
   }
@@ -605,11 +607,11 @@ export class BxDevices extends LitElement {
       <div class="box ${this._enroll?.pair ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="my devices">
         <h3>my devices <button class="x" title="close" aria-label="close" @click=${() => this.close()}><bx-icon name="xmark"></bx-icon></button></h3>
         <p class="lede">Phones and tablets signed in to this workspace with the xbin app — each with its own key, unlocked by Face ID.</p>
+        ${this._pushOff(true)}
         ${list == null ? html`<div class="empty">loading…</div>`
           : list.length ? html`<ul class="devs">${list.map((d) => this._row(d))}</ul>`
           : html`<div class="empty">No devices yet.</div>`}
         ${this._otherPush(list)}
-        ${this._pushOff(true)}
         ${this._stepUpBox()}
         ${this._enrollBox()}
         ${this._err ? html`<div class="err" role="alert"><bx-icon name="error" label="Error"></bx-icon><span>${this._err}</span></div>` : nothing}

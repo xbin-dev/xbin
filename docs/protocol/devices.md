@@ -560,8 +560,10 @@ It names no number and no person, so a person's own dismissal holds; it
 has no `dismiss` route, and goes when push is turned on or the last
 registration goes. It tells an admin only that some registration exists,
 which `GET /push/config` (`devices`) already does. The shell shows it as a
-banner with "turn on…" (`/xbin/devices#push`), the admin console as an
-alert row with "turn on…" (its workspace → xbin app).
+banner with **Turn on** (one click: `PUT /push/config {}` with the
+person's own session, a toast with the outcome — a refusal's `error` — and
+the banner goes with its cause), the admin console as an alert row with
+"turn on…" (its workspace → xbin app).
 
 **The trail** (D391). Every notification xbind made a row for or tried to
 push has a trail — what became of its push — in three places: on the

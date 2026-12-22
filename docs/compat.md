@@ -1627,10 +1627,11 @@ pages reach back past the in-memory ring ([protocol/agents.md](/docs/protocol/ag
 - **The admins' push-off alert** (`GET /alerts`, kind `push-off`, warn)
   arrives with the upgrade: an admin's shell and admin console of any age
   show its words, which name `/xbin/devices` because an older shell or
-  console shows an alert's text and nothing else. The "turn on…" beside
-  it — the shell's to `/xbin/devices#push` (`shell/shell-alerts.js`), the
-  console's to workspace → xbin app (`tiles/admin/shared.js`) — arrives
-  with `bx builtin update`. It has no `dismiss` route: a person's own
+  console shows an alert's text and nothing else. What stands beside it
+  arrives with `bx builtin update`: the shell's **Turn on** button
+  (`shell/shell-alerts.js`: `PUT /push/config {}` with the person's own
+  session) and the console's "turn on…" link to workspace → xbin app
+  (`tiles/admin/shared.js`). It has no `dismiss` route: a person's own
   dismissal hides it, keyed by its words, which carry no number or name.
 - **Additive wire.** One new alert kind, `push-off` (rule 2: a reader that
   doesn't know a kind shows its words). No route, field, prefs key or

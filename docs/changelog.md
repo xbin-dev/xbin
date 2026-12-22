@@ -42,10 +42,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   alert of kind `push-off` from `GET /alerts` while push is off and a
   phone is registered (protocol/devices.md §Push notifications; no
   dismiss route, it goes with its cause), which the shell shows as a
-  banner with "turn on…" (`/xbin/devices#push`) and the admin console as
-  a row with "turn on…" (workspace → xbin app). The Devices line, the
-  admin console's card and both "turn on…" links arrive with `bx builtin
-  update`; the alert's words, which name the page, with the upgrade. New `bx
+  banner with **Turn on** (one click) and the admin console as a row with
+  "turn on…" (workspace → xbin app). The Devices line (first in the
+  section), the admin console's card, the banner's Turn on and the
+  console's link arrive with `bx builtin update`; the alert's words,
+  which name the page, with the upgrade. New `bx
   push status | on | off | test | log`
   ([bx.md](/docs/bx.md)). Nothing changes for a tile: a sender is never
   told whether a person has a phone or got the alert (after v0.3.102).

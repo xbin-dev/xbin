@@ -1611,7 +1611,8 @@ account — the bootstrap owner token has none.
   registers again then (to stop them for good, turn the app's
   notifications off in the device's Settings, or remove the device);
   registrations made before a device was enrolled are listed on their own.
-  While phone notifications are off for the workspace the panel says so in
+  While phone notifications are off for the workspace the panel says so
+  first — under *Add a device*, or the dialog's opening line — in
   xbind's words (`GET /push/status`), with or without a registration, and a
   workspace admin gets **Turn on** beside them (one click, no confirmation:
   `PUT /push/config {}`; D396); on an xbind without that route it keeps
@@ -1662,8 +1663,9 @@ account — the bootstrap owner token has none.
   switch), the relay key's last check, the registrations and how many wait
   for a new handle, the counts since xbind started and the last errors
   (when, who, which phone, xbind's words). While push is off and a phone
-  is registered, admins also get a banner in their shell (and a row in the
-  admin console) saying so, with "turn on…"
+  is registered, admins also get a banner in their shell saying so, with
+  **Turn on** beside it (one click), and a row in the admin console with
+  "turn on…" to its xbin app tab
   ([protocol/devices.md](/docs/protocol/devices.md) §Push notifications).
 - **Rules kept.** Enrollment codes, challenges and sign-ins count against
   the login throttle; a disabled account can't sign in (and its app

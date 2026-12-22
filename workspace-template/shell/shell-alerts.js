@@ -24,8 +24,10 @@
 //     reached — an admin's shell alone gets them) links xbind's own page,
 //     /xbin/llm, beside its words;
 //   - the push plane's (D396: phone notifications off while phones are
-//     registered — an admin's shell alone gets it) links the devices page's
-//     Phone notifications, /xbin/devices#push, where Turn on is.
+//     registered — an admin's shell alone gets it) carries Turn on: one
+//     click, PUT /api/xbin/push/config {} with the person's own session,
+//     then a toast and the banners read again (it goes once push is on).
+//     Its words name /xbin/devices for a shell without the button.
 //
 // The shell keeps three fields: `_dismissed` (the stored dismissals, null
 // until read), `_alertOpen` (the keys of banners shown in full) and
@@ -97,9 +99,29 @@ const LLM_OPEN = { 'llm-setup': 'set up…', 'llm-quota': 'quotas…', llm: 'pri
 const llmTpl = (a) => (Object.hasOwn(LLM_OPEN, a?.kind ?? '') ? html`<a class="aopen" data-llm-page href="/xbin/llm" target="_blank" rel="noopener"
   title="the LLM connector's page: providers, quotas, usage">${LLM_OPEN[a.kind]}</a>` : nothing);
 
-// pushTpl(alert): push off while phones are registered (D396) opens the devices page's Phone notifications.
-const pushTpl = (a) => (a?.kind === 'push-off' ? html`<a class="aopen" data-push-page href="/xbin/devices#push" target="_blank" rel="noopener"
-  title="phone notifications on the devices page: Turn on, your phones, your log">turn on…</a>` : nothing);
+// turnPushOn(shell, alert): push off while phones are registered (D396) — Turn on in the banner, as raise()
+// acts for a cap's: the person's own session (the shell document's cookie, never a frame token), xbind judges
+// it; a toast says what happened, and the banner goes with its cause.
+async function turnPushOn(s, a) {
+  s._alertBusy = alertKey(a); s.requestUpdate();
+  let r = null, body = {};
+  try {
+    r = await fetch('/api/xbin/push/config', { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    body = (await r.json().catch(() => ({}))) ?? {};
+  } catch (e) { body = { error: `xbind didn't answer: ${e.message}` }; }
+  s._alertBusy = null;
+  s._pushToast('push', r && r.ok ? { level: 'ok', message: 'Phone notifications are on for this workspace.' }
+    : { level: 'error', message: body.error || `error ${r ? r.status : 0}` });
+  s._loadAlerts();
+}
+
+// pushTpl(shell, alert): the push-off banner's Turn on (no link: its words name the page).
+function pushTpl(s, a) {
+  if (a?.kind !== 'push-off') return nothing;
+  const busy = s._alertBusy === alertKey(a);
+  return html`<span class="achoices"><button type="button" class="achoice primary" data-push-on ?disabled=${busy}
+    title="turn phone notifications on for this workspace" @click=${() => turnPushOn(s, a)}>${busy ? 'Turning on…' : 'Turn on'}</button></span>`;
+}
 
 // the greyed raises' reasons, under an open banner
 function whysTpl(a) {
@@ -118,7 +140,7 @@ export function alertsTpl(s) {
       <bx-icon class="ico" name=${l.icon}></bx-icon><span class="lvl">${l.word}</span>
       <button type="button" class="msg" aria-expanded=${open ? 'true' : 'false'} title=${open ? 'show one line' : 'show it all'}
         @click=${() => toggleOpen(s, key)}>${a.message}</button>
-      ${actionTpl(s, a)}${llmTpl(a)}${pushTpl(a)}
+      ${actionTpl(s, a)}${llmTpl(a)}${pushTpl(s, a)}
       <button type="button" class="dismiss" title=${a.dismiss ? 'dismiss it for the workspace' : 'hide it for you, on all your devices — it shows again if it changes'}
         @click=${() => dismissAlert(s, a)}>Dismiss</button>
       ${open ? whysTpl(a) : nothing}

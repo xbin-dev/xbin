@@ -7,9 +7,10 @@
 // does (400 apns_refused, reason BadDeviceToken: D392's reason), so
 // nothing here ever reaches a real relay or APNs. It drives:
 //   0. (D396) the admins' banner with push off and phones registered
-//      (GET /alerts push-off; the shell's banner, "turn on…" to
-//      /xbin/devices#push: shot pushdiag-banner-<theme>), gone once push is
-//      on; Settings › Notifications with push off: no mark on the
+//      (GET /alerts push-off; the shell's banner with Turn on: shot
+//      pushdiag-banner-<theme>): a refusal (served) in a toast, then Turn
+//      on in one click — the person's own session, a toast, the banner
+//      gone — and push off again; Settings › Notifications with push off: no mark on the
 //      navigation while the admin has no phone; with two, the needs-you
 //      mark, and the row first — xbind's words as a warning, Turn on, Phones
 //      and log (shots pushdiag-settings-off-admin-<theme>, …-nav-badge-…,
@@ -101,6 +102,7 @@ const soft = (p) => p.then((v) => v, (e) => { log('pushDiag:', e.message); retur
 
 // ---- the settings window (D396) ----
 const W = 'bx-shell bx-settings';
+const KEY_GONE = "the relay no longer knows this workspace's key; PUT {rotate:true} registers the workspace again (every app then renews its handle on its own)"; // xbind's 409 to PUT {}
 const P = `${W} bx-inbox-prefs`;
 // keep(name): a shot already in OUT copied to PUSHDIAG_SHOTS
 const keep = (name) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); fs.copyFileSync(path.join(OUT, `${name}.png`), path.join(SHOTS, `${name}.png`)); } };
@@ -225,10 +227,30 @@ async function flow(browser, A, relay, S, check) {
   const banner = sp0.locator('bx-shell .alerts .alert[data-kind="push-off"]');
   await soft(banner.waitFor({ timeout: 15000 }));
   check(await banner.count() === 1 && flat(await banner.locator('.msg').textContent().catch(() => '')) === flat(offAlert?.message)
-    && await banner.locator('a[data-push-page][href="/xbin/devices#push"]').count() === 1 && flat(await banner.locator('a[data-push-page]').textContent().catch(() => '')) === 'turn on…'
-    && await banner.locator('.dismiss').count() === 1, 'the admin\'s shell: the banner in xbind\'s words, "turn on…" to /xbin/devices#push, Dismiss');
+    && flat(await banner.locator('button.achoice.primary[data-push-on]').textContent().catch(() => '')) === 'Turn on' && await banner.locator('a').count() === 0
+    && await banner.locator('.dismiss').count() === 1, 'the admin\'s shell: the banner in xbind\'s words, Turn on beside them (no link), Dismiss');
   await shotEl(sp0, 'bx-shell .alerts', `pushdiag-banner-${THEME}`);
   keep(`pushdiag-banner-${THEME}`);
+  const toast = (level, message) => until(async () => ((await sh(sp0, (t) => t.toasts)) || []).find((x) => x.level === level && (!message || x.message === message)), `a toast (${level})`);
+  // a refusal (served: the relay forgot the key): xbind's words in a toast, the banner stays
+  await sp0.route('**/api/xbin/push/config', (r) => (r.request().method() === 'PUT'
+    ? r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: KEY_GONE }) }) : r.continue()));
+  await banner.locator('[data-push-on]').click();
+  const refused = await soft(toast('error', KEY_GONE));
+  check(!!refused && await shellRead(sp0) && await banner.count() === 1, `the banner's Turn on refused: xbind's words in a toast, the banner stays (${refused?.message})`);
+  await sp0.unroute('**/api/xbin/push/config');
+  // Turn on: one click, the person's own session (no frame token), a toast, the banner gone
+  const sentOn = [];
+  const onReq = (r) => { if (r.url().endsWith('/api/xbin/push/config') && r.method() === 'PUT') sentOn.push({ body: r.postData() || '', frame: !!r.headers()['x-xbin-frame-token'] }); };
+  sp0.on('request', onReq);
+  await banner.locator('[data-push-on]').click();
+  const okToast = await soft(toast('ok', 'Phone notifications are on for this workspace.'));
+  await soft(banner.waitFor({ state: 'detached', timeout: 15000 }));
+  sp0.off('request', onReq);
+  check(!!okToast && JSON.stringify(sentOn) === JSON.stringify([{ body: '{}', frame: false }]) && (await json(R, '/push/status'))?.enabled === true,
+    `the banner's Turn on: one PUT {} with the person's own session, push on, the toast says so (${JSON.stringify(sentOn)})`);
+  check(await banner.count() === 0 && !((await json(R, '/alerts'))?.alerts || []).some((a) => a.kind === 'push-off'), '…and the banner gone with its cause');
+  await R.delete(`${URL}/api/xbin/push/config`); // off again: the settings window turns it on next
 
   // ---- 0. Settings › Notifications: off, the warning, Turn on; the navigation's mark; on from there; a test ----
   await settingsFlow(sp0, R, relay, phone, check);
