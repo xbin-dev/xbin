@@ -76,10 +76,11 @@ struct E2EServer: Sendable {
     /// WebSocket's upgrade: XbinWorkspaceAgentEndTests' terminals).
     func bearer() async throws -> String { try await session() }
 
-    func send(_ method: String, _ path: String, json: [String: Any]? = nil) async throws -> Data {
+    func send(_ method: String, _ path: String, json: [String: Any]? = nil, headers: [String: String] = [:]) async throws -> Data {
         var r = URLRequest(url: URL(string: address + path)!)
         r.httpMethod = method
         r.setValue("Bearer \(try await session())", forHTTPHeaderField: "Authorization")
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         if let json {
             r.setValue("application/json", forHTTPHeaderField: "Content-Type")
             r.httpBody = try JSONSerialization.data(withJSONObject: json)
@@ -109,6 +110,20 @@ struct E2EServer: Sendable {
         if status == 404 { return nil }
         guard status == 200 else { throw Failure(description: "GET /api/xbin/prefs/\(key) → \(status)") }
         return try JSONSerialization.jsonObject(with: data)
+    }
+
+    /// The account's layout written as a seed: an informed write. xbind
+    /// mends a layout save made without reading the layout (D363): it keeps
+    /// a screen the workspace agent made that the save didn't see — so a
+    /// seed written blind is not the state it says (XbinWorkspaceAgentScreensTests
+    /// test02's "Desk" stayed through every later seed, and Home was not
+    /// empty for XbinMobileScreensTests test01). Read first, then written,
+    /// both with one writer id (`X-Prefs-Writer`), so the save has seen
+    /// every line and stands as it is.
+    func seedLayout(_ value: [String: Any]) async throws {
+        let writer = ["X-Prefs-Writer": "e2e-seed"]
+        _ = try? await send("GET", "/api/xbin/prefs/layout", headers: writer) // (none yet: 404, nothing to have seen)
+        _ = try await send("PUT", "/api/xbin/prefs/layout", json: value, headers: writer)
     }
 
     func setPref(_ key: String, _ value: [String: Any]?) async throws {
@@ -147,7 +162,7 @@ struct E2EServer: Sendable {
                                      "arrange": ["mobile": ["v": 1]],
                                      "tiles": [Self.tile("apps/welcome", 0, 0, (0, 2, 2)), Self.tile("apps/counter", 576, 0, (1, 2, 3)),
                                                Self.tile("apps/wide", 0, 384, (2, 4, 2))]]
-        try await setPref("layout", ["screens": [web, mobile], "active": Self.webScreenID, "side": ["folders": folders]])
+        try await seedLayout(["screens": [web, mobile], "active": Self.webScreenID, "side": ["folders": folders]])
         try await setPref("mobile-screens", nil)
     }
 
@@ -158,7 +173,7 @@ struct E2EServer: Sendable {
     func seedWebScreensOnly() async throws {
         let web: [String: Any] = ["id": Self.webScreenID, "name": Self.webScreenName,
                                   "tiles": [Self.tile("apps/welcome", 0, 0), Self.tile("apps/counter", 576, 0), Self.tile("apps/wide", 0, 384)]]
-        try await setPref("layout", ["screens": [web], "active": Self.webScreenID, "side": ["folders": []]])
+        try await seedLayout(["screens": [web], "active": Self.webScreenID, "side": ["folders": []]])
         try await setPref("mobile-screens", ["v": 1, "screens": [Self.webScreenID: ["tiles": [["path": "apps/counter", "size": "wide"],
                                                                                               ["path": "apps/wide", "size": "small"]],
                                                                                     "hidden": ["apps/welcome"]]]])
