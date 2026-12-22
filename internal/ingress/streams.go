@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
+	"maps"
 	"net"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -46,14 +49,27 @@ type StreamStatus struct {
 type Streams struct {
 	Dial func(ctx context.Context, component, proto string, port int) (net.Conn, error)
 
-	mu sync.Mutex
-	ls map[string]*streamListener
+	mu     sync.Mutex
+	ls     map[string]*streamListener
+	retry  *time.Timer   // the next try at the ports that did not open; nil: none due
+	wait   time.Duration // before it
+	closed bool
 }
+
+// A port that did not open is tried again: soon at first, as it may be taken
+// for an instant only (a listener just closed lives on in a program being
+// started, between its fork and its exec), then every few seconds, as
+// another program may let it go.
+const (
+	retryFirst = 50 * time.Millisecond
+	retryMost  = 5 * time.Second
+)
 
 type streamListener struct {
 	spec  StreamSpec
 	err   string
 	close func()
+	ln    net.Listener // tcp: what close closes
 
 	mu     sync.Mutex
 	active int
@@ -97,11 +113,15 @@ func (l *streamListener) closeAll() {
 }
 
 // Reconcile makes the live listener set match specs: removed ones are closed
-// (flows severed), new ones opened, failed ones retried. Idempotent and
-// cheap; called on boot, binding changes, and workspace rescans.
+// (flows severed), new ones opened, failed ones retried, and again by
+// themselves until they open (retryLater). Idempotent and cheap; called on
+// boot, binding changes, and workspace rescans.
 func (s *Streams) Reconcile(specs []StreamSpec) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
 	if s.ls == nil {
 		s.ls = map[string]*streamListener{}
 	}
@@ -116,19 +136,58 @@ func (s *Streams) Reconcile(specs []StreamSpec) {
 		}
 	}
 	for k, sp := range want {
-		if l, ok := s.ls[k]; ok && l.err == "" {
+		l, ok := s.ls[k]
+		if ok && l.err == "" {
 			continue // already serving
-		} else if ok {
-			l.closeAll() // failed before — retry below
 		}
-		s.ls[k] = s.open(sp)
+		s.ls[k] = s.open(sp) // (one that failed before holds nothing to close)
+		if e := s.ls[k].err; e != "" && (!ok || l.err != e) {
+			slog.Warn("published port not open; trying again until it is", "component", sp.Component, "slot", sp.Slot, "listen", sp.Listen, "err", e)
+		}
 	}
+	s.wait = 0 // a change: soon again
+	s.retryLater()
+}
+
+// retryLater sets the next try at the ports that did not open. s.mu is held.
+func (s *Streams) retryLater() {
+	if s.retry != nil {
+		s.retry.Stop()
+		s.retry = nil
+	}
+	if !slices.ContainsFunc(slices.Collect(maps.Values(s.ls)), func(l *streamListener) bool { return l.err != "" }) {
+		return
+	}
+	s.wait = min(max(2*s.wait, retryFirst), retryMost)
+	var t *time.Timer
+	t = time.AfterFunc(s.wait, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.retry != t { // a Reconcile or Close came first
+			return
+		}
+		for k, l := range s.ls {
+			if l.err == "" {
+				continue
+			}
+			if s.ls[k] = s.open(l.spec); s.ls[k].err == "" {
+				slog.Info("published port open", "component", l.spec.Component, "slot", l.spec.Slot, "listen", l.spec.Listen)
+			}
+		}
+		s.retryLater()
+	})
+	s.retry = t
 }
 
 // Close tears down every listener (daemon shutdown).
 func (s *Streams) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.closed = true
+	if s.retry != nil {
+		s.retry.Stop()
+		s.retry = nil
+	}
 	for k, l := range s.ls {
 		l.closeAll()
 		delete(s.ls, k)
@@ -166,7 +225,7 @@ func (s *Streams) open(sp StreamSpec) *streamListener {
 			l.err = err.Error()
 			return l
 		}
-		l.close = func() { _ = ln.Close() }
+		l.ln, l.close = ln, func() { _ = ln.Close() }
 		go s.serveTCP(ln, sp, l)
 	}
 	return l

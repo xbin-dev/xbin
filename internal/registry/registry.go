@@ -498,6 +498,7 @@ type Registry struct {
 	components map[string]*Component
 	scopes     map[string]*ScopeManifest // scope path → manifest
 	workspace  WorkspaceManifest
+	wsEdits    uint64              // writes of workspace by MutateWorkspace: a scan that read the file before one keeps it
 	sealed     []SealedCode        // the sealed components of the last scan (sealed.go)
 	keys       scopeKeys           // who holds each scope data key (scopekeys.go)
 	names      tileNames           // who owns each storage name and scope data key (tilenames.go)
@@ -532,6 +533,9 @@ func OpenSealed(root string, sealed func() []SealedCode) (*Registry, error) {
 
 // listFails, in tests, fails the walk's listing of a directory.
 var listFails func(rel string) error
+
+// manifestRead, in tests, runs once a scan has read the workspace's xbin.json.
+var manifestRead func()
 
 // Rescan walks the workspace and rebuilds the component/scope tables. It is
 // cheap (directory metadata only) and called on debounced file changes.
@@ -583,11 +587,17 @@ func (r *Registry) Rescan() error {
 	sc.read()
 	r.reads, r.scanned = sc.reads, [2]int{len(sc.dirs), sc.opened}
 
+	r.mu.RLock()
+	edits := r.wsEdits
+	r.mu.RUnlock()
 	ws := WorkspaceManifest{Schema: 1}
 	if b, err := readWorkspaceManifest(r.Root); err == nil { // never during xbind's own write of it (wsfile.go)
 		if err := jsonc.Unmarshal(b, &ws); err != nil {
 			return fmt.Errorf("workspace xbin.json: %w", err)
 		}
+	}
+	if manifestRead != nil {
+		manifestRead()
 	}
 	// One owner per storage name (tilenames.go): a directory whose name is
 	// another path's, or contested, or spelled with a '~' xbind never knew,
@@ -651,6 +661,9 @@ func (r *Registry) Rescan() error {
 			}
 			c.ManifestErr += sm.Err
 		}
+	}
+	if r.wsEdits != edits {
+		ws = r.workspace // written since it was read above: that one is the newer, and the next write would put the older back in the file
 	}
 	r.components, r.scopes, r.workspace, r.sealed, r.nameRefused = comps, scopes, ws, sealed, nameRefused
 	r.mu.Unlock()
@@ -907,6 +920,7 @@ func (r *Registry) MutateWorkspaceWhen(when func(component func(path string) (*C
 			if err != nil {
 				slog.Warn("workspace xbin.json: the change is in its journal and in effect; the file is finished at the next read", "err", err)
 			}
+			r.wsEdits++
 			return nil
 		}
 	}

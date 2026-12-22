@@ -73,6 +73,14 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   with Raw beside it; larger ones keep Show Pretty. A read's or a search's
   text is shown verbatim (or as its agent's fenced code), no longer drawn as
   markdown when it happens to look like it.
+- fixed: a published port (a `stream` expose bound to `runtime`) that did not
+  open is tried again until it does, and xbind's log says so. One whose
+  tile's own port changed could stay closed until the next change of the
+  workspace: the port was still taken for an instant when it was opened again.
+- fixed: a change of the workspace's bindings, grants or settings made while
+  xbind was re-reading the workspace stays. The older manifest could come
+  back into effect, and the next change then wrote it to `xbin.json`. A
+  published port opened or closed at such a moment follows the newest state.
 - chat kit: revision 12 — `/vendor/chat/media.js`, `media-model.js`,
   `ToolRecord.images`, four optional `ChatCtx` members (`openImage`,
   `loadImage`, `imageNow`, `imageRead`), `inlineCall`

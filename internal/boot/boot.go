@@ -852,10 +852,10 @@ func (st *State) stepIngress() error {
 	}
 	brk.IngressSocket = fwds.SocketPath
 	brk.DialStream = run.DialInto
-	st.reconcileIngress = func() {
+	st.reconcileIngress = inTurn(func() {
 		strm.Reconcile(brk.IngressStreamSpecs())
 		fwds.Reconcile(brk.IngressSources())
-	}
+	})
 	brk.OnIngressChange = st.reconcileIngress
 	st.Deployments.ReconcileIngress = st.reconcileIngress
 	run.IngressNet = brk.IngressNetFor

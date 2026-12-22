@@ -8362,3 +8362,14 @@ here: cut from the old end, never reword.
   what they sat on (1.00:1). The shade separates, the gradient is the depth
   the owner asked for; the values are his, set on a live mock-up. The rest of
   the audit's findings with it. All four: `plans/canvas-media-visual.md`.
+- **D401 — A published port that does not open is tried until it does; the newest workspace edit wins over a scan** (2026-12-23).
+  Found by a harness pass that failed once in five full runs. A port whose
+  tile port changed is closed and opened again, and a program being started
+  at that moment still holds the closed listener between its fork and its
+  exec: the bind failed, was kept as an error nobody was told, and was tried
+  again only at the next change. Two orderings came out of the search: a scan
+  that read `xbin.json` before a `MutateWorkspace` put the older manifest back
+  in effect (the next write then lost the edit), and the port relay could
+  apply an older set after a newer one. Rejected: keeping the listener when
+  only the tile port changes, which leaves a port another program holds for a
+  moment as dead as before.
