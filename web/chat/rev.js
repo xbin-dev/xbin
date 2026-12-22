@@ -98,7 +98,7 @@
  *      opened card is the picture; ChatCtx's openImage, loadImage, imageNow
  *      and imageRead, each optional. And a small call laid out in place
  *      (D399): pretty-model.js inlineCall, INLINE, linesOf, bytesOf;
- *      pretty.js drawPretty's `plain`; pretty-css.js; cards.js inlineOf,
+ *      pretty.js inlinePretty, drawPretty's `plain`; pretty-css.js; cards.js inlineOf,
  *      its raw text the fold 'praw' of ChatCtx.isOpen / setOpen. A read's
  *      or a search's text is verbatim, or its adapter's fenced code: never
  *      read as markdown

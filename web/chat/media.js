@@ -5,7 +5,8 @@
  *
  *   <bx-chat-image>       one picture, scaled into the box its CSS gives it.
  *                         .show = {img, load}: a ToolImage, and where it has
- *                         no data, load(img) → its bytes
+ *                         no data, load(img, {w?}) → its bytes, or those of
+ *                         a copy no narrower than w
  *   thumbView(b, ctx)     a call's line end: the picture, small, and its size
  *   imagesView(b, ctx)    an opened call's pictures with their facts; a
  *                         click opens one large
@@ -35,13 +36,18 @@ function bytesOf(data) {
   return out;
 }
 
-/** blobOf(img, load): a picture's bytes as a Blob of the type they are; it fails for what is not one of the four. */
-async function blobOf(img, load) {
+/**
+ * blobOf(img, load, w): a picture's bytes as a Blob of the type they are; it
+ * fails for what is not one of the four. w: it is drawn at most this many
+ * pixels wide: a host that has a smaller copy may answer it (only asked so
+ * when the picture's own size is known: a copy doesn't say it).
+ */
+async function blobOf(img, load, w = 0) {
   let bytes;
   if (img.data) bytes = bytesOf(img.data);
   else {
     if (typeof load !== 'function') throw new Error(W.bad);
-    const got = await load(img);
+    const got = await load(img, w && img.w ? { w } : {});
     bytes = new Uint8Array(got && typeof got.arrayBuffer === 'function' ? await got.arrayBuffer() : got);
   }
   const t = sniff(bytes.subarray(0, HEAD_BYTES));
@@ -114,9 +120,9 @@ class ChatImage extends Base {
   async draw() {
     const epoch = this.epoch, { img, load } = this.what;
     try {
-      const { blob, facts } = await blobOf(img, load);
       const dpr = Math.min(3, globalThis.devicePixelRatio || 1);
       const bw = Math.max(1, this.clientWidth) * dpr, bh = Math.max(1, this.clientHeight) * dpr;
+      const { blob, facts } = await blobOf(img, load, Math.ceil(bw));
       const k = facts.w && facts.h ? Math.min(1, bw / facts.w, bh / facts.h) : 1;
       const bmp = await createImageBitmap(blob, k < 1 ? { resizeWidth: Math.max(1, Math.round(facts.w * k)), resizeHeight: Math.max(1, Math.round(facts.h * k)), resizeQuality: 'medium' } : {});
       mediaStats.decodes++;
@@ -148,7 +154,7 @@ if (globalThis.customElements && !customElements.get('bx-chat-image')) customEle
 /** showsImages(rec): the call showed the agent a picture (one drawn here or not), or named an image file it read. */
 export const showsImages = (rec) => !!rec && (callMedia(rec).length > 0 || rec.otherImages > 0);
 
-const loader = (b, ctx) => (ctx.loadImage ? (img) => ctx.loadImage(img, b) : null);
+const loader = (b, ctx) => (ctx.loadImage ? (img, want) => ctx.loadImage(img, b, want) : null);
 // (one object per picture while the block stands, so the element is not told of a new one at every draw)
 const shown = (b, ctx, img, i) => cached(b, 'image' + i, () => ({ img, load: loader(b, ctx) }));
 
@@ -183,6 +189,7 @@ export function imagesView(b, ctx) {
   if (list[0].img) return html`${list.map((x) => shotView(b, ctx, x.img, x.i, x.standing))}`;
   const now = ctx.imageNow ? ctx.imageNow(b, list[0].path) : null;
   if (now && now.state === 'ok' && now.img) return shotView(b, ctx, now.img, 'now', 'now');
+  if (now && now.state === 'none') return html`<div class="bxc-imfacts bxc-facts bxc-wrap" data-standing="path"><span><bx-icon name="info"></bx-icon>${now.note}</span></div>`;
   return html`<div class="bxc-imfacts bxc-facts bxc-wrap" data-standing="path"><span><bx-icon name="info"></bx-icon>${W.pathLong}</span>${!now ? nothing
     : now.state === 'gone' ? html`<span>${now.note || W.gone}</span>` : html`<span>${now.state === 'loading' ? W.loading : html`<button type="button" class="bxc-more" data-now @click=${() => now.open()}>${W.open}</button>`}</span>`}</div>`;
 }

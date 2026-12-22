@@ -33,6 +33,8 @@ export const mediaCssText = `
   .bxc-imfacts { font: ${meta}; color: var(--bx-muted, #A3A6B6); }
   .bxc-imfacts bx-icon { margin-right: 4px; vertical-align: -3px; }
   .bxc-imfacts .bxc-seen { color: var(--bx-ok, #A3CF5E); }
+  /* nothing was drawn: nothing is said of what it shows */
+  .bxc-shotb:has(> bx-chat-image[data-state="bad"]) + .bxc-imfacts [data-standing] { display: none; }
 `;
 
 export const mediaViewCssText = `

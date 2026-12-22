@@ -1,8 +1,7 @@
 /**
  * chat/pretty-css.js — the look of a value laid out for reading (D364,
  * D399): in Show Pretty's pop-up (/vendor/chat/pretty.js, a shadow root of
- * its own) and in place, in an opened call's card (`.bxc-pvw`: part of the
- * kit's one stylesheet, css.js). Pure text.
+ * its own) and in place, in an opened call's card (one more). Pure text.
  */
 import { mdCssText } from './md.js';
 
@@ -46,14 +45,14 @@ ${pv} .sc td.n { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-mo
 ${pv} .sc td.t { color: var(--bx-syn-type, #5CCBE3); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
 ${pv} .sc td.d .md p { margin: 0; }`;
 
-/** The same inside a card: scoped, on the card's own ground. */
+/** The same in place, in an opened call's card: a shadow root of its own (pretty.js inlinePretty), so a page's own `.row` or `.k` rules never reach it. */
 export const prettyInlineCssText = `
-  .bxc-pvw { min-width: 0; padding: 2px 0; }
-  ${prettyValueCss('.bxc-pvw .pv')}
-  .bxc-pvw .more { padding: 0; border: 0; background: none; cursor: pointer; color: var(--bx-link, #8C9BFF); font: inherit; }
-  hr.bxc-rule { width: 100%; box-sizing: border-box; border: 0; border-top: 1px solid var(--bx-border, #33353F); margin: 2px 0; }
-  .bxc-pvw .pv .k { min-width: 7ch; }
-  .bxc-pvw .pv .v.md, .bxc-pvw .pv .v.md p { display: inline; margin: 0; font: inherit; letter-spacing: inherit; }
-  .bxc-pvw .pv .v.md .md-b { display: contents; }
-  ${mdCssText('.bxc-pvw .md')}
+:host { display: block; min-width: 0; color: var(--bx-text, #E9EAF0); font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+${prettyValueCss()}
+.pv .k { min-width: 7ch; }
+.pv .more { padding: 0; border: 0; background: none; cursor: pointer; color: var(--bx-link, #8C9BFF); font: inherit; letter-spacing: inherit; }
+.pv .v.md, .pv .v.md p { display: inline; margin: 0; font: inherit; letter-spacing: inherit; }
+.pv .v.md .md-b { display: contents; }
+.pv summary:focus-visible, .pv button:focus-visible { outline: 2px solid var(--bx-focus, #3DD6F5); outline-offset: -2px; }
+${mdCssText('.md')}
 `;

@@ -20,6 +20,7 @@
  *       object is its keys' rows, whatever shape it has (a call's arguments
  *       that happen to be named as a tool's definition is), and a short
  *       string's bold, code and links are drawn
+ *   inlinePretty(value, doc)  that, for a card: an element that keeps its look
  *   PRETTY_WORDS           the words, the button's label among them
  *   prettyCssText          the pop-up's CSS (its own shadow root holds it)
  *
@@ -45,7 +46,7 @@
  * view). Sized for a 32-inch display, usable at 430 px.
  */
 import { md, mdCssText } from '/vendor/chat/md.js';
-import { prettyValueCss } from '/vendor/chat/pretty-css.js';
+import { prettyValueCss, prettyInlineCssText } from '/vendor/chat/pretty-css.js';
 import { copyMarkdown } from '/vendor/chat/copy.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { LIMITS, sourceOf, strOf, sizeOf, sizeWords, shapeOf, headOf, partsOf, gist, firstLine, jsonText } from '/vendor/chat/pretty-model.js';
@@ -330,6 +331,17 @@ export function drawPretty(src, doc = globalThis.document, o = {}) {
   }
   box.append(keyed(X, '', v, 0));
   return box;
+}
+
+let sheet = null; // the laid-out value's rules, one sheet for every card
+/** inlinePretty(value, doc): a value laid out in place (D399), as an element with a shadow root: the host page's rules don't reach it. */
+export function inlinePretty(value, doc = globalThis.document) {
+  const host = el(doc, 'div', 'bxc-pvi');
+  const root = host.attachShadow({ mode: 'open' });
+  if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync(prettyInlineCssText); }
+  root.adoptedStyleSheets = [sheet];
+  root.append(drawPretty({ kind: 'value', value, raw: () => jsonText(value, 2) }, doc, { plain: true }));
+  return host;
 }
 
 // ---- the pop-up ------------------------------------------------------------------------------

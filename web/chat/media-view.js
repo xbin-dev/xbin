@@ -8,7 +8,8 @@
  *
  * src is the host's, read again at every update():
  *   items()        the gallery's items, newest first (media-model.js mediaOf)
- *   loadImage(img) a picture's bytes, where it has no data
+ *   loadImage(img, {w?}) a picture's bytes, where it has no data (w: a copy at
+ *                  least this wide will do)
  *   now(item)      a 'path' item's file as it is now, as ChatCtx.imageNow
  *                  answers it (null: no way to it)
  *   goTo(item)     show the call in the transcript (the pop-ups close first);
@@ -63,6 +64,7 @@ export function openMediaView(src, o = {}) {
   // ---- the gallery ----
   const nothingToShow = (it) => {
     const n = now(it);
+    if (n && n.state === 'none') return html`<div class="pic none" data-standing="path"><span>${n.note}</span></div>`;
     return html`<div class="pic none" data-standing="path"><span>${W.path}</span>${!n ? nothing : n.state === 'gone' ? html`<span>${n.note || W.gone}</span>`
       : n.state === 'loading' ? html`<span>${W.loading}</span>` : html`<button type="button" class="link" data-now @click=${() => n.open()}>${W.open}</button>`}</div>`;
   };
@@ -127,7 +129,7 @@ export function openMediaView(src, o = {}) {
         : html`<span class="wait">${pic.bad || W.loading}</span>`}</div></div>
       <div class="ft">${list.length > 1 ? html`<button type="button" data-newer ?disabled=${i <= 0} @click=${() => go(-1)}><bx-icon name="chevron-left"></bx-icon>${W.newerImage}</button>
           <button type="button" data-elder ?disabled=${i < 0 || i >= list.length - 1} @click=${() => go(1)}>${W.olderImage}<bx-icon name="chevron-right"></bx-icon></button>` : nothing}
-        ${facts([...factsOf(img || imgOf(it)), W.readBy(timeText(it.at), it.who), standingView(standingOf(it))])}
+        ${facts([...factsOf(img || imgOf(it)), W.readBy(timeText(it.at), it.who), pic.bad ? '' : standingView(standingOf(it))])}
         <span class="sp"></span>
         <button type="button" data-actual aria-pressed=${String(actual)} ?disabled=${!img} @click=${() => { actual = !actual; drawLarge(); }}>${actual ? W.fit : W.actual}</button>
         ${src.goTo ? html`<button type="button" data-goto @click=${() => { close(false); src.goTo(it); }}>${W.goTo}</button>` : nothing}</div>`, big);

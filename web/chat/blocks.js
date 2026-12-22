@@ -668,11 +668,13 @@ export function cached(b, slot, fn) {
  *           draws its own way: asked first for every block, null leaves it to the kit
  * @property {(block: ToolBlock, img: ToolImage) => void} [openImage]  show a call's picture large (revision 12); left out,
  *           the kit shows that call's own pictures (media.js openMedia)
- * @property {(img: ToolImage, block: ToolBlock) => Promise<Blob|ArrayBuffer>} [loadImage]  the bytes of a picture that has a
- *           path and no data (revision 12). Its type is read from the bytes, never from the answer
+ * @property {(img: ToolImage, block: ToolBlock, want: {w?: number}) => Promise<Blob|ArrayBuffer>} [loadImage]  the bytes of
+ *           a picture that has a path and no data (revision 12) — with want.w, a copy at least that many pixels wide will
+ *           do. Its type is read from the bytes, never from the answer. A refusal's words: an Error with `word`
  * @property {(block: ToolBlock, path: string) => ({state: string, img?: ToolImage, note?: string, open: () => void}|null)} [imageNow]
  *           a read that reported an image file's path and no picture (revision 12): null — the host has no way to that file
- *           — or the file as it is now: state 'idle' (open() fetches it), 'loading', 'ok' (img), 'gone' (note says why)
+ *           — or the file as it is now: state 'idle' (open() fetches it), 'loading', 'ok' (img), 'gone' (note says why), or
+ *           'none' (note says, in the host's words, why there is no picture)
  * @property {(block: ToolBlock) => void} [imageRead]  what a picture is became known once its bytes came (its size): draw the row again
  * @property {() => void} repaint                 something a view keeps outside the blocks changed (a form's value)
  */

@@ -28,7 +28,7 @@ import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { md } from '/vendor/chat/md.js';
 import { cached } from '/vendor/chat/blocks.js';
-import { openPretty, drawPretty, PRETTY_WORDS } from '/vendor/chat/pretty.js';
+import { openPretty, inlinePretty, PRETTY_WORDS } from '/vendor/chat/pretty.js';
 import { inlineCall, jsonText } from '/vendor/chat/pretty-model.js';
 import { imagesView, thumbView, showsImages } from '/vendor/chat/media.js';
 import {
@@ -242,7 +242,7 @@ export const inlineOf = (b) => (globalThis.document && !isPlanApproval(b.rec) ? 
 function inlineView(b, ctx, parts) {
   if (ctx.isOpen(b, RAW, false)) return html`<pre class="bxc-res" data-rawtext>${jsonText(callValue(b), 1)}</pre>`;
   return html`<div class="bxc-pvw" data-inline>${parts.map((p, i) => html`${i ? html`<hr class="bxc-rule">` : nothing}${p.as === 'value'
-    ? cached(b, 'inl' + i, () => drawPretty({ kind: 'value', value: p.value, raw: () => '' }, document, { plain: true }))
+    ? cached(b, 'inl' + i, () => inlinePretty(p.value))
     : p.value === b.result ? clipView(p.value, b, ctx) : textView(p.value, b, 'inl' + i)}`)}</div>`;
 }
 
@@ -368,10 +368,10 @@ export function toolView(b, ctx, depth = 0, child = () => nothing) {
   const said = () => (hasContent(rec) ? recordContent(b, ctx, b.result || '') : nothing);
   const pics = open && showsImages(rec) ? imagesView(b, ctx) : nothing;
   const shot = rec.kind === 'read' && pics !== nothing; // a look at a picture: the picture is what the card is about
-  const inl = open && !exec && !plan && !shot ? inlineOf(b) : null;
+  const inl = open && !exec && !plan && !shot && !(rec.kind === 'think' && taskOf(rec.rawInput)) ? inlineOf(b) : null; // (a thought's task has a view of its own)
   const body = !open ? []
     : exec
-      ? [cmd ? commandView(cmd, ctx) : nothing, rec.output ? outputView(b) : hasContent(rec) ? recordContent(b, ctx, rec.label) : result(),
+      ? [pics, cmd ? commandView(cmd, ctx) : nothing, rec.output ? outputView(b) : hasContent(rec) ? recordContent(b, ctx, rec.label) : result(),
         rec.exitCode != null && !live(rec) ? html`<div class="bxc-exit ${Number(rec.exitCode) === 0 ? 'bxc-ok' : 'bxc-bad'}">exit ${rec.exitCode}</div>` : nothing, changed()]
       : plan
         ? [planText(rec) ? html`<div class="bxc-md bxc-plan-md" .innerHTML=${cached(b, 'plan', () => md(planText(rec)))}></div>` : nothing]

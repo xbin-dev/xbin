@@ -43,7 +43,7 @@ export class AgentMedia {
     this.nows.clear();
     this.seen = -1; // the transcript's version last read
     this.back = 0; // the oldest seq "Load older" read back to
-    this.more = null; // …whether there is more before it (null: the transcript knows)
+    this.more = false; // …whether there is more before it
     this.busy = false;
     this.kids = new Map(); // a sub-agent's session → 'read' | 'loading' | 'failed'
   }
@@ -95,7 +95,11 @@ export class AgentMedia {
 
   // ---- older pages, for their images alone ----
 
-  canOlder() { return this.more ?? this.a._tx.hasOlder; }
+  // (the transcript reads older pages too as its reader nears the top: whichever went further back knows)
+  canOlder() {
+    const tx = this.a._tx;
+    return this.back && tx.segs.length && this.back < tx.segs[0].first ? this.more : tx.hasOlder;
+  }
 
   async older() {
     const tx = this.a._tx;
@@ -170,6 +174,7 @@ export class AgentMedia {
     if (it.from) { a.dispatchEvent(new CustomEvent('bx-agent-open', { detail: { id: it.from }, bubbles: true, composed: true })); return; }
     const seq = Number(it.row), at = () => a._blocks().findIndex((b) => b.key === seq);
     if (at() < 0) {
+      win.all = true; // nothing is let go meanwhile
       const last = a._blocks().at(-1);
       if (last && last.key < seq) { while (at() < 0 && tx.hasNewer && await tx.loadNewer()); } else while (at() < 0 && tx.hasOlder && await tx.loadOlder());
     }

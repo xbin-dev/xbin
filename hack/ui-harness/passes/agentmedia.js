@@ -211,9 +211,10 @@ async function desk(browser, check, dir) {
     await small.locator('summary').click();
     const pv = small.locator('[data-inline]');
     await pv.waitFor();
-    const said = (await pv.innerText()).replace(/\s+/g, ' ');
+    const said = (await pv.locator('.pv').allInnerTexts()).join(' ').replace(/\s+/g, ' ');
     check(/account brightwell/.test(said) && /stage renewal/.test(said) && await pv.locator('.pv').count() === 2 && await pv.locator('strong').innerText() === 'Renewal call', `a small JSON answer is laid out in the card (${said})`);
     check(await small.locator('[data-pretty]').count() === 0 && await small.locator('.bxc-raw').count() === 0, 'no Show Pretty, no raw input beside it');
+    await small.evaluate((e) => e.scrollIntoView({ block: 'center' }));
     await keep('inline-pretty');
     await small.locator('[data-raw]').click();
     const raw = await small.locator('[data-rawtext]').innerText();
@@ -364,9 +365,9 @@ async function big(browser, check, dir) {
     await h.row.click();
     await h.gal.waitFor();
     let loads = 0;
-    while (await h.gal.locator('[data-older]').count() && loads < 40) {
-      const was = await h.gal.locator('.it').count();
-      await h.gal.locator('[data-older]').click();
+    // (the button goes by itself when the transcript behind it read the oldest page: found and pressed in one step)
+    const older = () => h.gal.evaluate((d) => { const b = d.querySelector('[data-older]:not([disabled])'); b?.click(); return !!b; });
+    for (let was = await h.gal.locator('.it').count(); loads < 40 && await older(); was = await h.gal.locator('.it').count()) {
       await until(async () => !(await h.gal.locator('[data-older][disabled]').count()), 'older read', 30000);
       loads++;
       if (await h.gal.locator('.it').count() < was) check(false, 'an item went when older ones came');
@@ -387,7 +388,7 @@ async function big(browser, check, dir) {
 async function agentMedia(browser) {
   const { check, skip, done } = checker('agent-media');
   if (process.env.HARNESS_ISOLATE === '1') { skip('the agent passes run unisolated (run.sh): the scripted agent is a host path'); return done(); }
-  const dir = process.env.HARNESS_MEDIA_OUT || path.join(OUT, 'agentmedia'); // (a passing run's own directory is removed: a place to keep its pictures)
+  const dir = process.env.AGENTMEDIA_OUT || path.join(OUT, 'agentmedia'); // (a passing run's own directory is removed: a place to keep its pictures)
   fs.mkdirSync(dir, { recursive: true });
   if (!PART || PART === 'desk') await desk(browser, check, dir);
   if (!PART || PART === 'phone') await phone(browser, check, dir);
