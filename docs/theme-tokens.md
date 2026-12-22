@@ -3,7 +3,7 @@
 <!-- Generated from web/theme.css by TestThemeTokensDoc (internal/docscheck/themetokens_test.go):
      edit the sheet, then UPDATE_DOCS=1 go test ./internal/docscheck -run TestThemeTokensDoc -->
 
-Every custom property `/vendor/theme.css` defines — 153 of them — with its
+Every custom property `/vendor/theme.css` defines — 164 of them — with its
 values. The page is generated from the sheet (`web/theme.css` in the xbin
 repo; `make check` fails when the two disagree), so a name that isn't in
 the list below is not a token of the theme. What the tokens are for, how a
@@ -88,8 +88,8 @@ document opts in to Day, and the rules for using them:
 | `--bx-part-tab-h` | the brand fields and the part tabs | `3px` |  |  |  |
 | `--bx-elevated-bg` | the brand fields and the part tabs | `#FFD000` |  |  | view-as and every elevated mode |
 | `--bx-elevated-ink` | the brand fields and the part tabs | `#0B0C12` |  |  |  |
-| `--bx-titlebar` | window chrome | `var(--bx-panel)` | `#F1F2F5` |  | #1F2028 |
-| `--bx-titlebar-active` | window chrome | `var(--bx-panel-2)` | `#FFFFFF` |  | #262730 |
+| `--bx-titlebar` | window chrome | `color-mix(in srgb, var(--bx-panel) 66%, var(--bx-bg))` | `#F1F2F5` |  | #181921: a step under the window's body |
+| `--bx-titlebar-active` | window chrome | `color-mix(in srgb, var(--bx-muted) 12.1%, var(--bx-panel))` | `#FFFFFF` |  | #2F3039: a step over it |
 | `--bx-title-text` | window chrome | `var(--bx-text)` |  |  | #E9EAF0 |
 | `--bx-title-text-inactive` | window chrome | `var(--bx-subtle)` |  |  | #8E91A2 |
 | `--bx-window-border` | window chrome | `var(--bx-border-strong)` | `#CDD0D8` | more contrast: `var(--bx-text)` | #666A7E |
@@ -97,6 +97,17 @@ document opts in to Day, and the rules for using them:
 | `--bx-control-hover` | window chrome | `var(--bx-border)` | `#E8E9EE` | more contrast: `var(--bx-hover)` | #33353F |
 | `--bx-close-hover` | window chrome | `var(--bx-danger)` |  |  | #FF7A7A |
 | `--bx-close-hover-ink` | window chrome | `var(--bx-bg)` | `#FFFFFF` |  | #0B0C12 |
+| `--bx-pane-bar` | the workspace's own big panes | `var(--bx-panel)` | `#F8F8FA` |  | #1F2028: the top bar |
+| `--bx-pane-bar-to` | the workspace's own big panes | `color-mix(in srgb, var(--bx-text) 3.5%, var(--bx-panel))` | `#F5F6F8` | more contrast: `var(--bx-pane-bar)` | #26272F |
+| `--bx-pane-side` | the workspace's own big panes | `color-mix(in srgb, var(--bx-text) 1%, var(--bx-sidebar))` | `#EDEEF2` |  | #13141A: the sidebar |
+| `--bx-pane-side-to` | the workspace's own big panes | `color-mix(in srgb, var(--bx-text) 4.2%, var(--bx-sidebar))` | `#F4F5F7` | more contrast: `var(--bx-pane-side)` | #1A1B21 |
+| `--bx-pane-nav` | the workspace's own big panes | `color-mix(in srgb, var(--bx-panel) 50%, var(--bx-bg))` | `#EDEEF2` |  | #15161D: a navigation or side panel beside its content |
+| `--bx-pane-nav-to` | the workspace's own big panes | `color-mix(in srgb, var(--bx-panel) 76%, var(--bx-bg))` | `#F4F5F7` | more contrast: `var(--bx-pane-nav)` | #1A1B23 |
+| `--bx-pane-menu` | the workspace's own big panes | `color-mix(in srgb, var(--bx-muted) 9.1%, var(--bx-panel))` | `#FFFFFF` |  | #2B2C35: a menu, a popover |
+| `--bx-pane-menu-to` | the workspace's own big panes | `color-mix(in srgb, var(--bx-muted) 4.5%, var(--bx-panel))` | `#FAFAFB` | more contrast: `var(--bx-pane-menu)` | #25262E |
+| `--bx-pane-menu-hover` | the workspace's own big panes | `color-mix(in srgb, var(--bx-muted) 17%, var(--bx-panel))` | `#E8E9EE` |  | #353740 |
+| `--bx-pane-edge` | the workspace's own big panes | `color-mix(in srgb, var(--bx-muted) 12.5%, var(--bx-border))` | `#BABDC5` | more contrast: `var(--bx-text)` | #41434E: the line between two panes |
+| `--bx-pane-run` | the workspace's own big panes | `240px` |  |  |  |
 | `--bx-shadow` | shadows | `0 1px 2px rgba(0, 0, 0, 0.4)` | `0 1px 2px rgba(11, 12, 18, 0.08)` |  |  |
 | `--bx-shadow-rest` | shadows | `0 10px 28px rgba(0, 0, 0, 0.4)` | `0 1px 0 rgba(11, 12, 18, 0.04), 0 8px 24px rgba(11, 12, 18, 0.1)` |  |  |
 | `--bx-shadow-active` | shadows | `0 16px 40px rgba(0, 0, 0, 0.55)` | `0 1px 0 rgba(11, 12, 18, 0.06), 0 14px 36px rgba(11, 12, 18, 0.16)` |  |  |
@@ -208,7 +219,11 @@ In the sheet's order, each as its comment in the sheet says it:
 - the brand fields and the part tabs: the same in both themes, except that
   cobalt lifts in Night
 - window chrome (product-ui 3): windows get a border_strong edge (B2 Q4);
-  the bars are the panel steps, so a document's own panel carries them
+  the bars are steps of the panel, so a document's own panel carries them
+- the workspace's own big panes (D400): each a shade of its own, and a soft
+  gradient from its first colour (the top) to its -to; the tall ones reach
+  it after the run, not at the pane's end. For workspace chrome only: a
+  tile's surfaces stay flat (docs/design.md rule 8)
 - shadows: a card, a window at rest, the active window, a pop-over
 - shape: 2px everywhere, no pills
 - syntax highlighting (a tool palette: 4.5:1 on the code well, the selection

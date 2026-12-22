@@ -1,6 +1,6 @@
 # Maximized windows, the images an agent read, pretty by default, panes (D397–D400)
 
-> Status: approved by the owner 2026-12-22, being built on `nx/batch4`
+> Status: live (approved by the owner 2026-12-22, being built on `nx/batch4`)
 
 The owner's request, 2026-12-22, verbatim: "shell - next to each tile X add a
 maximize button which makes the window use the entire current canvas, showing
