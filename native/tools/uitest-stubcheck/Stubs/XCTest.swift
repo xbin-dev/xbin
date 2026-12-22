@@ -28,6 +28,7 @@ public protocol XCUIElementSnapshot {
     var identifier: String { get }
     var frame: CGRect { get }
     var label: String { get }
+    var value: Any? { get }
     var elementType: XCUIElement.ElementType { get }
     var isEnabled: Bool { get }
     var children: [any XCUIElementSnapshot] { get }

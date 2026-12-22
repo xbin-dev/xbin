@@ -193,12 +193,8 @@ extension WorkspaceModel {
                                          runtimeOff: AppModel.shared.runtimeGate != nil)
     }
 
-    /// The marks Home and the screens show (D348): "Refreshing" while what
-    /// they painted is read again, "Offline" when it couldn't be.
-    var refreshMark: RefreshMark.State? {
-        if offline || !NetworkWatch.shared.online { return .offline }
-        return loading && homeLoaded ? .refreshing : nil
-    }
+    // (The marks Home and the screens show — the step, a failure, Offline:
+    // ``mark(now:)``, WorkspaceRefresh.swift, D395.)
 
     // MARK: Preloading (D348)
 

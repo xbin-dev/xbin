@@ -181,24 +181,12 @@ final class Once<T: Sendable>: @unchecked Sendable {
 
 /// `work`, or a timeout after `seconds`: the work keeps running (an FFI call
 /// doesn't hear cancellation) but nobody waits for it. `onTimeout` runs
-/// when the time ran out first (closing what the work holds).
-func withDeadline<T: Sendable>(_ seconds: Double, _ what: String, onTimeout: @escaping @Sendable () async -> Void = {},
+/// when the time ran out first (closing what the work holds); a cancelled
+/// caller waits as before. XbinCore's ``Deadline`` (tested there with a
+/// held clock); `words` is what a timeout says when the sentence is the
+/// caller's (D395).
+func withDeadline<T: Sendable>(_ seconds: Double, _ what: String, words: String? = nil,
+                               onTimeout: @escaping @Sendable () async -> Void = {},
                                _ work: @escaping @Sendable () async throws -> T) async throws -> T {
-    let once = Once<T>()
-    Task {
-        do { once.resume(.success(try await work())) } catch { once.resume(.failure(error)) }
-    }
-    let timer = Task {
-        try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
-        guard !Task.isCancelled else { return }
-        if once.resume(.failure(DeadlineExceeded(what: what, seconds: seconds))) { await onTimeout() }
-    }
-    defer { timer.cancel() }
-    return try await once.value
-}
-
-struct DeadlineExceeded: Error, CustomStringConvertible {
-    var what: String
-    var seconds: Double
-    var description: String { "\(what) took longer than \(Int(seconds)) s" }
+    try await Deadline.run(seconds, what, words: words, followsCancellation: false, onTimeout: onTimeout, work)
 }

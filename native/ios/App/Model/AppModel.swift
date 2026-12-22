@@ -313,18 +313,27 @@ final class AppModel {
         let shown = Set(liveScenes.compactMap(\.selectedID))
         // The tunnels of the workspaces on screen come up first (D204).
         TunnelManager.shared.becameActive(prewarm: shown)
+        for w in workspaces { w.refresher.setActive(true) }
         updateSockets()
-        for w in workspaces where shown.contains(w.id) { await w.refresh() }
-        for w in workspaces where !shown.contains(w.id) { await w.refreshSessions() }
+        // side by side (D395): one slow workspace doesn't hold the others back
+        let refreshes = workspaces.map { w in
+            Task { @MainActor in
+                if shown.contains(w.id) { await w.refresh(.front) } else { await w.refreshSessions() }
+            }
+        }
+        for t in refreshes { await t.value }
         await PushManager.shared.maintainAll()
         // the workspace agent (D241): notifications whose thing no longer
         // waits go, the badge and each workspace's card follow what is read
-        for w in workspaces {
-            await w.agent.refresh()
-            await AgentNotifications.shared.sweep(w)
-            await InboxNotifications.shared.sweep(w) // the inbox's handled-elsewhere (D347)
-            AgentLiveActivity.shared.observe(w)
+        let agents = workspaces.map { w in
+            Task { @MainActor in
+                await w.agent.refresh()
+                await AgentNotifications.shared.sweep(w)
+                await InboxNotifications.shared.sweep(w) // the inbox's handled-elsewhere (D347)
+                AgentLiveActivity.shared.observe(w)
+            }
         }
+        for t in agents { await t.value }
         AgentNotifications.shared.updateBadge()
     }
 
@@ -350,6 +359,7 @@ final class AppModel {
         AgentNotifications.shared.scheduleRefresh() // the badge stays honest (D241)
         AgentNotifications.shared.updateBadge()
         foregroundMark.enteredBackground()
+        for w in workspaces { w.refresher.setActive(false) } // no retry in the background (D395)
         updateSockets()
         // No tunnel lives in the background (D204, iroh #4289).
         TunnelManager.shared.enteredBackground()

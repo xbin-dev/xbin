@@ -6,7 +6,8 @@ import XCTest
 /// order and sizes; the web screen and the old pref untouched); the grid
 /// draws title-bar cards, and Edit resizes and reorders them into the
 /// layout pref; a relaunch that can't reach the workspace paints Home and
-/// the screen from the device and says "Offline"; a native tile that is
+/// the screen from the device and says "Can't connect" (D395: Offline is
+/// only a phone without a network); a native tile that is
 /// slow to draw says "Still loading", why, and offers the web page — it
 /// never opens it by itself; a tile's inner screen opens from its long
 /// press as a panel at its route, and Back leaves it. Screenshots:
@@ -103,7 +104,8 @@ final class XbinMobileScreensTests: XCTestCase {
 
     /// A launch that can't reach the workspace (Debug's -XbinUnreachable)
     /// paints Home and the screen from what the device kept, at once, with
-    /// the "Offline" mark — no spinner, no empty Home.
+    /// the mark saying so — "Can't connect" and why (D395; "Offline" is the
+    /// phone's network only) — no spinner, no empty Home.
     @MainActor
     func test02RelaunchOfflinePaintsFromDisk() async throws {
         let e = try E2E(self)
@@ -123,7 +125,10 @@ final class XbinMobileScreensTests: XCTestCase {
         let bar = e.cardBar("apps/welcome")
         // the window may restore the screen itself, or Home
         XCTAssertNotNil(e.first(of: [row, bar], timeout: 8), "Home or the screen painted from the device at once")
-        XCTAssertTrue(e.until(15) { self.element(e, "offline-mark").exists }, "the Offline mark")
+        // (a retry runs every few seconds and says its step meanwhile: wait for the failed state)
+        XCTAssertTrue(e.until(15) { self.element(e, "failed-mark").exists && self.element(e, "mark-title").label == "Can't connect" },
+                      "the Can't connect mark")
+        XCTAssertFalse(element(e, "offline-mark").exists, "not Offline: the simulator has a network")
         e.shot("mobile-07-offline-home")
         e.openScreen()
         XCTAssertTrue(bar.waitForExistence(timeout: 8), "the screen's cards from the device")

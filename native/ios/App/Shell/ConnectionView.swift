@@ -2,14 +2,14 @@ import SwiftUI
 import UIKit
 import XbinCore
 
-/// Settings → Connection (D204): how this workspace's requests travel — its
-/// app tunnel (the path, the relay, the round trip, the layers of
-/// encryption, both ends' ids, Reconnect) or its address.
+/// Settings → Connection (D204, D395; the mark opens it too): how this
+/// workspace's requests travel — its app tunnel (the path, the relay, the
+/// round trip, the layers of encryption, both ends' ids, Reconnect) or its
+/// address — and, for every workspace, what the app does now, the steps of
+/// the last refresh, live updates, Try again and the diagnostics
+/// (ConnectionSections.swift).
 struct ConnectionView: View {
     let workspace: WorkspaceModel
-    /// The tunnel's recent events (TunnelLog, D211), newest last.
-    @State private var events: [String] = []
-    @State private var copied = false
 
     var body: some View {
         let status = workspace.tunnelStatus
@@ -29,6 +29,9 @@ struct ConnectionView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             } header: { Text(verbatim: workspace.title) }
+
+            ConnectionNowSection(workspace: workspace)
+            LastRefreshSection(workspace: workspace)
 
             Section {
                 LabeledContent("Workspace") { Text(verbatim: workspace.origin.origin).font(.callout.monospaced()) }
@@ -56,8 +59,8 @@ struct ConnectionView: View {
                     Button("Reconnect", systemImage: "arrow.clockwise") { TunnelManager.shared.reconnect(workspace.id) }
                         .accessibilityIdentifier("connection-reconnect")
                 }
-                diagnostics
             }
+            ConnectionLogSection(workspace: workspace)
         }
         .concreteBackground()
         .navigationTitle("Connection")
@@ -66,34 +69,8 @@ struct ConnectionView: View {
             // or falls back to the relay: read them while the screen shows.
             while !Task.isCancelled, workspace.isTunnelled {
                 await TunnelManager.shared.refreshPath(workspace.id)
-                events = TunnelLog.shared.lines(workspace: workspace.id)
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
-        }
-    }
-
-    /// What the tunnel did lately (D211): the newest events here, all of
-    /// them a tap away, and the lot — with the app's version and the
-    /// tunnel's state, no keys or tokens — copied for a bug report.
-    @ViewBuilder private var diagnostics: some View {
-        Section {
-            ForEach(Array(events.suffix(8).enumerated()), id: \.offset) { _, line in
-                Text(verbatim: line).font(.caption2.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
-            }
-            if events.count > 8 {
-                NavigationLink {
-                    TunnelEventsView(workspace: workspace)
-                } label: {
-                    Text("All \(events.count) events")
-                }
-            }
-            Button(copied ? "Copied" : "Copy diagnostics", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                UIPasteboard.general.string = TunnelManager.shared.diagnostics(for: workspace)
-                copied = true
-            }
-            .accessibilityIdentifier("connection-copy-diagnostics")
-        } header: { Text("Diagnostics") } footer: {
-            Text("What the tunnel did lately: connects, drops, retries, the app going to the background and back. The copy holds no keys or tokens — paste it into a bug report.")
         }
     }
 
@@ -121,7 +98,7 @@ struct ConnectionView: View {
     }
 }
 
-/// Every event the tunnel's diagnostics hold for a workspace, newest first.
+/// Every line the diagnostics hold for a workspace, newest first.
 struct TunnelEventsView: View {
     let workspace: WorkspaceModel
     @State private var lines: [String] = []
@@ -132,7 +109,7 @@ struct TunnelEventsView: View {
                 Text(verbatim: line).font(.caption.monospaced()).textSelection(.enabled)
             }
         }
-        .navigationTitle("Tunnel events")
+        .navigationTitle("Connection events")
         .task {
             while !Task.isCancelled {
                 lines = TunnelLog.shared.lines(workspace: workspace.id)

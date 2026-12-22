@@ -61,31 +61,4 @@ struct UnreachableBar: View {
     }
 }
 
-/// A screen's (and Home's) one quiet mark (D348): "Refreshing" while what
-/// it painted from the device is being read again — nothing dims, nothing
-/// waits on it — or "Offline" while the workspace can't be reached.
-struct RefreshMark: View {
-    enum State: Equatable { case refreshing, offline }
-    let state: State
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if state == .refreshing {
-                ProgressView().controlSize(.mini)
-                Text("Refreshing")
-            } else {
-                Image(systemName: "wifi.slash")
-                Text("Offline")
-            }
-        }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(XbinColor.surface2, in: .xbinPlate)
-        .overlay(alignment: .top) { if state == .refreshing { WorkingLine(color: XbinColor.accent) } }
-        .fixedSize()
-        .layoutPriority(1)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(state == .refreshing ? "refreshing-mark" : "offline-mark")
-    }
-}
+// (The mark of Home and the screens, RefreshMark: WorkspaceMarkViews.swift, D395.)

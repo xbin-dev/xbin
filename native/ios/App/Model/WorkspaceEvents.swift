@@ -55,8 +55,16 @@ final class WorkspaceEvents {
     private let makeSocket: EventSocketFactory
     private let sleep: @Sendable (Double) async -> Void
     private let jitter: () -> Double
+    private let now: () -> Date
 
     private(set) var policy = EventSocketPolicy()
+    /// What Connection shows of it (D395), reported to ``onState`` on every
+    /// change: when a retry is due, when the socket opened, the last close.
+    private(set) var state: EventStreamState = .off
+    private var retryAt: Date?
+    private var openedAt: Date?
+    private var lastClose: EventSocketPolicy.Close?
+    private var reauthenticating = false
     private var socket: (any EventSocket)?
     /// Bumped per connection attempt: signals from an older socket are ignored.
     private var generation = 0
@@ -89,6 +97,10 @@ final class WorkspaceEvents {
     var onCodeChange: ((String) async -> Void)?
     /// Every parsed event (diagnostics and tests).
     var onEvent: ((AppEvent) -> Void)?
+    /// The socket's state changed (connected, reconnecting at, stopped and
+    /// why): Connection's live updates line, the log, and a refresh that
+    /// failed runs again when it opens (D395).
+    var onState: ((EventStreamState) -> Void)?
     /// The user whose term events count (an admin's socket carries everyone's).
     var userID: () -> String = { "" }
 
@@ -110,15 +122,24 @@ final class WorkspaceEvents {
     /// that can't come up) the attempt counts as unreachable and is retried.
     init(auth: WorkspaceAuth, endpoint: (@MainActor () async throws -> ServerOrigin)? = nil, makeSocket: @escaping EventSocketFactory,
          sleep: @escaping @Sendable (Double) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1e9)) },
-         jitter: @escaping () -> Double = { Double.random(in: 0.8...1.2) }) {
+         jitter: @escaping () -> Double = { Double.random(in: 0.8...1.2) }, now: @escaping () -> Date = Date.init) {
         self.auth = auth
         self.endpoint = endpoint ?? { await auth.origin }
         self.makeSocket = makeSocket
         self.sleep = sleep
         self.jitter = jitter
+        self.now = now
     }
 
     var isConnected: Bool { policy.connected }
+
+    private func report() {
+        let next = EventStreamState.from(policy, retryAt: retryAt, openedAt: openedAt, lastClose: lastClose,
+                                         reauthenticating: reauthenticating)
+        guard next != state else { return }
+        state = next
+        onState?(next)
+    }
 
     // MARK: Hooks for screens
 
@@ -255,6 +276,9 @@ final class WorkspaceEvents {
     func nudge() { perform(policy.nudge()) }
 
     private func perform(_ action: EventSocketPolicy.Action) {
+        retryAt = nil
+        reauthenticating = false
+        defer { report() }
         switch action {
         case .none:
             break
@@ -271,6 +295,7 @@ final class WorkspaceEvents {
             pending = Task { [weak self] in await self?.connect(gen) }
         case .retry(let after):
             pending?.cancel()
+            retryAt = now().addingTimeInterval(after)
             let sleep = self.sleep
             pending = Task { [weak self] in
                 await sleep(after)
@@ -279,12 +304,18 @@ final class WorkspaceEvents {
             }
         case .reauthenticate:
             pending?.cancel()
+            reauthenticating = true
             let stale = token
             let auth = self.auth
             pending = Task { [weak self] in
                 let fresh = try? await auth.session(replacing: stale)
                 guard !Task.isCancelled, let self else { return }
-                if fresh == nil { self.perform(self.policy.reauthFailed()) } else { self.perform(self.policy.retryDue()) }
+                if fresh == nil {
+                    self.lastClose = nil // (stopped: no session, not a refusal)
+                    self.perform(self.policy.reauthFailed())
+                } else {
+                    self.perform(self.policy.retryDue())
+                }
             }
         }
     }
@@ -299,11 +330,13 @@ final class WorkspaceEvents {
         } catch {
             guard gen == generation, !Task.isCancelled else { return }
             failedSinceOpen = true
+            lastClose = .unreachable
             perform(policy.closed(.unreachable, jitter: jitter()))
             return
         }
         guard gen == generation, !Task.isCancelled else { return }
         guard let cred, let url = EventsRoute.url(on: origin) else {
+            lastClose = nil
             perform(policy.reauthFailed())
             return
         }
@@ -316,7 +349,11 @@ final class WorkspaceEvents {
         guard gen == generation else { return }
         switch s {
         case .opened:
-            if policy.opened() {
+            openedAt = now()
+            lastClose = nil
+            let missed = policy.opened()
+            report()
+            if missed {
                 onResync?()
                 for sub in sessionSubs.values { sub.cont.yield(.resync) }
                 for sub in deploySubs.values { sub.cont.yield(nil) }
@@ -332,6 +369,7 @@ final class WorkspaceEvents {
             receive(text)
         case .closed(let why):
             socket = nil
+            lastClose = why
             if Self.isFailure(why) { failedSinceOpen = true }
             perform(policy.closed(why, jitter: jitter()))
         }

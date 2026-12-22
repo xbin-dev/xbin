@@ -33,13 +33,13 @@ struct ScreenView: View {
     /// The person may change it: their own, or an org's they may edit.
     private var editable: Bool { screen.map { $0.kind == .personal || $0.canEdit } ?? false }
 
-    /// The bar's title: the screen's icon (when `icon`), its name in one line
-    /// (narrowed to `scale` before it is cut) and the refreshing mark.
+    /// The bar's title: the screen's icon (when `icon`) and its name in one
+    /// line (narrowed to `scale` before it is cut).
     private func screenTitle(icon: Bool, scale: CGFloat) -> some View {
         HStack(spacing: 6) {
             if icon, let i = screen?.icon { Text(verbatim: i).accessibilityHidden(true) }
             Text(verbatim: screen?.name ?? "Screen").font(.headline).lineLimit(1).minimumScaleFactor(scale)
-            if let m = workspace.refreshMark { RefreshMark(state: m) }
+                .accessibilityIdentifier("screen-title")
         }
     }
 
@@ -57,11 +57,16 @@ struct ScreenView: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 // a phone's bar between its buttons holds about ten letters: the
-                // icon goes first, then the name narrows a little, before it is cut
-                ViewThatFits(in: .horizontal) {
-                    screenTitle(icon: true, scale: 1)
-                    screenTitle(icon: false, scale: 1)
-                    screenTitle(icon: false, scale: 0.8)
+                // icon goes first, then the name narrows a little, before it is cut;
+                // the refreshing mark beside it gives way to the name first (D395)
+                HStack(spacing: 0) {
+                    ViewThatFits(in: .horizontal) {
+                        screenTitle(icon: true, scale: 1)
+                        screenTitle(icon: false, scale: 1)
+                        screenTitle(icon: false, scale: 0.8)
+                    }
+                    .layoutPriority(1)
+                    if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace) }
                 }
             }
             if let s = screen, editable {
@@ -160,7 +165,8 @@ struct ScreenView: View {
                 }
             }
         } else if !workspace.homeLoaded {
-            ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+            // nothing on the device yet: a screen's layout in grey, and what the app is doing (D395)
+            ScreenLoadingLayout(workspace: workspace)
         } else {
             ContentUnavailableView("This screen is gone", systemImage: "square.dashed",
                                    description: Text("It was removed, or you no longer see it."))

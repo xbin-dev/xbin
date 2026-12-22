@@ -105,16 +105,17 @@ struct DirectTransport: WorkspaceTransport {
 
 #if DEBUG
 /// Debug builds' `-XbinUnreachable YES` (the UI tests, D348): a workspace
-/// the device can't reach — every request fails as an offline network's
-/// does — so a relaunch shows what the app painted from the device, with
-/// its "Offline" mark.
+/// the device can't reach — every request fails as a server that doesn't
+/// answer does ("Could not connect to the server.") — so a relaunch shows
+/// what the app painted from the device, with its "Can't connect" mark
+/// (D395: Offline is only a phone without a network).
 struct UnreachableTransport: WorkspaceTransport {
     let publicOrigin: ServerOrigin
     var origin: ServerOrigin { publicOrigin }
     var generation: Int { 0 }
 
     static var on: Bool { UserDefaults.standard.bool(forKey: "XbinUnreachable") }
-    private static func failure() -> NSError { NetworkFailure.error(.notConnectedToInternet) }
+    private static func failure() -> NSError { NetworkFailure.error(.cannotConnectToHost) }
 
     func ready() async throws -> ServerOrigin { throw Self.failure() }
 
