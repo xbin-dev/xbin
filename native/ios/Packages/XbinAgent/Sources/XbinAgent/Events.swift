@@ -14,6 +14,21 @@ public struct AgentEvent: JSONBacked, Sendable, Hashable {
     public let ts: Int64
     public let type: String
     public let data: JSONValue
+    /// The pictures taken out of `data` (``lifted(into:)``), by their place
+    /// in a call's `content`: `.picture` or `.otherPicture`.
+    let pictures: [Int: ToolContent]
+
+    /// `e` with other data and its pictures aside.
+    init(_ e: AgentEvent, data: JSONValue, pictures: [Int: ToolContent]) {
+        var o = e.json.object ?? JSONObject()
+        o["data"] = data
+        json = .object(o)
+        seq = e.seq
+        ts = e.ts
+        type = e.type
+        self.data = data
+        self.pictures = pictures
+    }
 
     public init?(json: JSONValue) {
         guard json.object != nil, let type = json["type"]?.string, !type.isEmpty else { return nil }
@@ -22,6 +37,7 @@ public struct AgentEvent: JSONBacked, Sendable, Hashable {
         ts = json["ts"]?.int64 ?? 0
         self.type = type
         data = json["data"] ?? .null
+        pictures = [:]
     }
 
     public init(seq: UInt64, ts: Int64 = 0, type: String, data: JSONValue) {
@@ -35,10 +51,19 @@ public struct AgentEvent: JSONBacked, Sendable, Hashable {
         self.ts = ts
         self.type = type
         self.data = data
+        pictures = [:]
     }
 
     public var eventType: AgentEventType? { AgentEventType(rawValue: type) }
-    public var payload: AgentEventPayload { AgentEventPayload(type: type, data: data) }
+    public var payload: AgentEventPayload {
+        let p = AgentEventPayload(type: type, data: data)
+        guard !pictures.isEmpty else { return p }
+        switch p {
+        case .toolCall(var u): u.put(pictures); return .toolCall(u)
+        case .toolUpdate(var u): u.put(pictures); return .toolUpdate(u)
+        default: return p
+        }
+    }
 }
 
 public enum AgentEventType: String, Sendable, CaseIterable {

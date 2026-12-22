@@ -125,6 +125,10 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
     public var updatedAt: Int64 = 0
     /// +/- lines across the call's ACP diff content (computed when the content changes).
     public private(set) var contentDiffStat = DiffStat()
+    /// The pictures its result showed the agent, in order (D398).
+    public internal(set) var images: [ToolImage] = []
+    /// How many more it showed that are of no type drawn here.
+    public internal(set) var otherImages = 0
 
     public init(id: String, toolCallId: String) {
         self.id = id
@@ -139,8 +143,13 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         if let v = u.kind { kind = v }
         if let v = u.status { status = v }
         if let v = u.content {
-            content = v
+            content = v.map { if case .image(let m, let b) = $0 { return .kept(mimeType: m, base64: b) }; return $0 }
             contentDiffStat = DiffStat(diffs: diffs)
+            // a later list with pictures replaces them; one without keeps those there were
+            let shown = content.compactMap { if case .picture(let i) = $0 { return i }; return nil }
+            if !shown.isEmpty { images = shown }
+            let other = content.count { if case .otherPicture = $0 { return true }; return false }
+            if other > 0 { otherImages = other }
         }
         if let v = u.locations { locations = v }
         if let v = u.rawInput { rawInput = v }
