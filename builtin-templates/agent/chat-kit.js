@@ -26,6 +26,7 @@ import { access, grantAsk, compactionWords } from './model/rules.js';
 import { copyAnswer, copyText } from './chat-copy.js'; // a message's Copy as Markdown: its source as plain text, through xbin.copy
 import { docStepTpl } from './doc-cards.js'; // a document the agent wrote (D201)
 import { givenWords, givenTitle } from './model/given.js'; // the session files a subagent was given (D358)
+import { loadImage, imageNow } from './page-media.js'; // the pictures a call showed (D398)
 import { ctx as page } from './web-ext.js';
 
 const SKIN = `
@@ -155,6 +156,11 @@ export function kitCtx(ui) {
     // Copy calls copyMessage)
     copyText: (text) => copyText(text),
     copyMessage: (b, e) => copyAnswer(e, b.text),
+    // a call's pictures (kit revision 12): the version it showed, from the run's own routes; one large beside the others
+    loadImage: (img, b, want) => loadImage(img, want),
+    imageNow: (b) => imageNow(b),
+    imageRead: () => { rev++; page.paint(); },
+    openImage: (b, img) => page.media?.openImage(b, img),
     // a journal line that shows something again
     act: (n) => {
       const kb = n.$step, d = (kb && kb.detail) || {};

@@ -63,6 +63,16 @@
 //	            image content block — 256 KiB of PNG bytes in base64, as
 //	            claude-agent-acp answers a Read of an image — then "shots: N
 //	            pictures"
+//	media       (a prefix) an agent looking at pictures, one read call in each
+//	            adapter's shape: Claude Code's (the picture in content and
+//	            again in rawOutput), OpenCode's (a word and the picture),
+//	            Codex's (a resource_link alone), xbin Agent's (its words
+//	            alone), an SVG said to be a PNG, and a Task with two of its
+//	            own; then "media: looked at them"
+//	media big N KB  (a prefix) N such reads of Claude Code's, each a PNG of
+//	            noise of about KB KiB (default 30 of 2048)
+//	media json  (a prefix) a tool call whose arguments and answer are small
+//	            JSON, one whose answer is long, and a read of a source file
 //	steer…      (a prefix) a slow turn (ten ticks 200 ms apart) that reports
 //	            each steer it received, then "steers: ‹a› | ‹b›" (or "none")
 //	rpcerr      the prompt fails with -32603 "Internal error: this demo's

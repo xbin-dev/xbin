@@ -70,6 +70,8 @@ async function internalClass(page) {
   await until(page, () => !document.querySelector('.clsmenu'));
 }
 
+const LOOK = 'iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAARElEQVR42mP4gANEVdzBimitnmHUQaMOGnXQiHPQQFmMS/2og0YdNOqgkeeg0ZJ61EGjDhp10Gh7aLTqGHXQqINGuIMAVGl6xFcfuc8AAAAASUVORK5CYII='; // a 48 × 32 PNG
+
 async function agentTemplate(browser) {
   const { check, skip, done } = checker('agent-template');
   if (noGocryptfs()) { skip(`apps/agent is held: ${noGocryptfs()}`); return done(); }
@@ -102,10 +104,27 @@ async function agentTemplate(browser) {
   const heads = await text(page, '.tcard .bxc-title');
   check(heads.includes('Jot down a quick note'), `the tool card is headed by the model's summary (${JSON.stringify(heads)})`);
   await page.click('.tcard summary');
-  await until(page, () => document.querySelector('.tcard.on .bxc-args'));
-  const args = await text(page, '.tcard.on .bxc-args .bxc-ak');
+  await until(page, () => document.querySelector('.tcard.on [data-inline] .bxc-pvi')); // small: laid out in place (D399)
+  const args = await page.locator('.tcard.on [data-inline] .pv .k').allInnerTexts();
   check(!args.includes('summary') && args.includes('text'), `the summary is the headline, not an argument row (${JSON.stringify(args)})`);
   await shot(page, 'agent-template-chat', { fullPage: false });
+
+  // 2b. an image the agent looks at (D398): the real backend says which version it showed, and serves it
+  const up = await page.evaluate(async (b64) => {
+    const run = new URLSearchParams(location.hash.slice(1)).get('c');
+    const r = await xbin.fetch(`/api/${xbin.self}/runs/${run}/upload?name=look.png`, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) });
+    return { run, status: r.status, ...(await r.json()) };
+  }, LOOK);
+  await say(page, `look at ${up.path}`);
+  await until(page, () => [...document.querySelectorAll('#timeline .tcard[data-tool="file_view"] summary bx-chat-image')].some((e) => e.dataset.state === 'ok'), null, 30000);
+  const line = await text(page, '.tcard[data-tool="file_view"] .bxc-imsize');
+  check(line[0] === '48 × 32', `a picture it looked at: small on the call's line, with its size (${JSON.stringify({ up, line })})`);
+  await page.click('.tcard[data-tool="file_view"] summary');
+  await until(page, () => window.__has('.bxc-shot[data-standing="seen"]', 'As the agent saw it'));
+  await until(page, () => !!document.querySelector('.bxc-shotb bx-chat-image[data-state="ok"] canvas'));
+  await until(page, () => window.__has('#top [data-media]', 'Recent media (1)'));
+  check(true, 'opened, it is said to be what the agent saw; Recent media (1) is in the top bar');
+  await shot(page, 'agent-template-image', { fullPage: false });
 
   // 3. a subagent, inline and never in the sidebar
   await newRun(page, 'delegation', 'please delegate this');

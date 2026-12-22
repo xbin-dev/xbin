@@ -89,5 +89,18 @@
  *      and tip (its tooltip, a sentence), beside text and title as they
  *      were; views.js thoughtTokenWords(n) ("4.3k tokens"), beside
  *      thoughtTokens as it was
+ *  12  the images an agent read (D398): a record's `images` (tools.js
+ *      mergeTool; blocks.js ToolImage), /vendor/chat/media-model.js (what is
+ *      an image by its bytes, the gallery's items, Shelf),
+ *      /vendor/chat/media.js (<bx-chat-image>, thumbView, imagesView,
+ *      openMedia), media-view.js (Recent media, one image large),
+ *      media-css.js; a call's line ends with its picture, small, and its
+ *      opened card is the picture; ChatCtx's openImage, loadImage, imageNow
+ *      and imageRead, each optional. And a small call laid out in place
+ *      (D399): pretty-model.js inlineCall, INLINE, linesOf, bytesOf;
+ *      pretty.js inlinePretty, drawPretty's `plain`; pretty-css.js; cards.js inlineOf,
+ *      its raw text the fold 'praw' of ChatCtx.isOpen / setOpen. A read's
+ *      or a search's text is verbatim, or its adapter's fenced code: never
+ *      read as markdown
  */
-export const KIT = 11;
+export const KIT = 12;

@@ -1268,6 +1268,56 @@ events are missing. Past 64 MiB a session's oldest part goes
 | `queue` | `{items:[{id, text, files?, at}], sent?, dropped?, returned?, reason?}` — xbin's, not the agent's (D197): the messages held for the running turn's end after a change (`POST`/`DELETE …/queue`) — the whole list, replacing the last; `text` is a preview (200 characters), `files` the attachments' names. `sent` lists the ids that just went in as a prompt (its user `message.delta` follows); `dropped` counts held messages that went without being sent, with `reason` (the session ended; a prompt refused for good — a `notice` says so too); `returned` lists held messages of the person's workspace agent that were not delivered because the session was switched meanwhile to a mode that acts without asking — the one it reports, or one a client asked for that the agent hasn't answered yet (D250; `reason` says so, and a `notice`; that agent's compact read of its sessions carries them too) — the person's own held messages go in as ever. A client that doesn't know the type skips it |
 | `notice` | `{text, info?, llm?, offered?, signin?}` — a line xbin itself says in the session, not the agent; a client shows it muted, as its own row (the Agent tab does; a client that doesn't know the type skips it). `info: true` marks a line that is information alone — it asks nothing of the person and says nothing went wrong: who serves the session's model calls and why the connector doesn't, the saved sign-in it uses or why one isn't used (by a choice or a rule), a base image that moved, a new home that is encrypted — which a client may let its person hide: the Agent tab's × ("Don't show this again") hides the line by its words for the person, in every later session too (their `dismissed` pref, kind `notices`; [protocol/workspace.md](/docs/protocol/workspace.md) `/prefs`). A line without it — a trust question, a saved sign-in that failed or expired, a refusal, why a session ended, held messages not sent, a home that isn't encrypted, and every line of a log written before the mark — is never hidden. Today: the session's start moved the tile's terminal layer to a new base image, resetting everything outside the workspace files and `$HOME` (base auto-update, D175; the event is the session's first); held messages that were not sent (D197); who serves the session's model calls, when that needs saying (D226): the workspace's LLM connector serves it (`llm: "connector"`, among the session's first events — a client may show it in its header; `offered: true` when the connector is only the CLI's default, which its own or the project's configuration can leave out, as SessionInfo `llmOffered`), it can't have the connector it otherwise would (a session without network or on a non-primary deployment, no model), or the connector refused one of its model calls — the status, the error's code and its message, once per kind while the CLI retries (a CLI often shows nothing of a `429`); what the session signs in with, when the person has a saved sign-in (D230: `signin: {source, id?, name?, why?}`, among the session's first events — "Using your saved sign-in ‹name›", or why it isn't used here), and why a session on a saved sign-in was ended (the sign-in removed or replaced, someone else gaining terminal access to the tile, the account signed out); and, as a session ends, that the kernel ended one of its processes at the session's memory limit (D306: "This session ran out of memory…" — the agent itself, usually, which is then why it ended) |
 
+### Images a call answered with (D398)
+
+A picture an agent looked at is a content item of the call's event:
+`{type:"content", content:{type:"image", data:"<base64>", mimeType}}`, in
+order with the other items. Which calls have one is the adapter's:
+
+| agent | an image read's `tool.update` |
+|---|---|
+| Claude Code | `content`: the image item. Its tool's own answer, `rawOutput`, held the same base64 again: xbind (`sdk/acp`) logs it with that string replaced by `(the bytes in content)`, everything else of `rawOutput` as sent (here and for OpenCode). A picture that is only in `rawOutput` stays there |
+| OpenCode | `content`: a text item ("Image read successfully") and the image item; `rawOutput.attachments[].url`, a `data:` URL of it, logged as `data:image/png;base64,(the bytes in content)` |
+| Codex | one `tool.call`, already completed (`name: "view_image"`): kind `read`, `content`: a `resource_link` to the file; `locations` and `rawInput.path` name it. **No picture** |
+| xbin Agent | `content`: a text item (`Showing <file> (…) — …; the image follows.`), `rawInput.path`. **No picture** |
+
+A call of a Claude sub-agent's carries `parent` as any other; a sub-agent
+that is a session of its own (`subagent` events) has its images in its own
+log (`GET …/term/sessions/<id>/events`, or its history entry's).
+
+**A client reads them so** (the Agent tab does, `/vendor/chat/media-model.js`;
+a native client follows the same rules):
+
+- the tool record has `images`: a list of `{mime, bytes, w, h, data}` in the
+  items' order. `data` is the base64; `bytes` its decoded size. `mime`, `w`
+  and `h` are read from the **bytes**, never from `mimeType`: PNG, JPEG, GIF
+  and WebP are images; anything else — an SVG first of all — is **not**, is
+  never drawn, and is counted in `otherImages` (absent: none). `w` and `h`
+  are as the picture is shown: a JPEG whose EXIF orientation is 5–8 has them
+  swapped; 0 when the header doesn't say;
+- a later `content` list with images replaces them; one without keeps the
+  ones there were (the rule for text and diffs);
+- a `read` that completed without a picture (`images` empty, `otherImages`
+  absent) and names a file ending in .png, .jpg, .jpeg, .gif or .webp — the
+  first of `locations[0].path`, `rawInput.file_path`, `.path`, `.filePath`,
+  `.abs_path`, the record's files — is **a path alone**. A client says so
+  ("Only the path was reported, not the picture.") and never presents a file
+  it fetched since as what the agent saw. The Agent tab offers "Open the file
+  as it is now" where the path lies in the session's tile — a relative path,
+  or an absolute one that holds `/<tile>/`, no segment of it empty or
+  starting with a dot — and fetches it, when asked, from `GET
+  /c/<tile>/<path>` ([core.md](/docs/protocol/core.md)), whose own rule
+  decides who may;
+- a picture is never put into markdown, and is drawn from a `data:` URL: the
+  pages' `img-src` allows `'self' data:`.
+
+**What they weigh.** A 2 MB screenshot is one event of about 2.8 MB. The
+ring (8 MiB) then holds two or three of them, and a session's kept log
+(64 MiB) about 23 — its oldest part, words included, goes when it is full.
+A page has no byte limit of its own: `limit=200` answers what the ring holds,
+or up to about 16 MiB (and what one card spans) read back from the kept log.
+A client that wants the images alone still pages the same way.
+
 The live log is in memory; an `exited` or `error` status is final and the
 session leaves the directory (`term` event `close`). Its transcript does not
 die with it: when a session ends — or the daemon stops — the log and a little

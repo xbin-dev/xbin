@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -113,8 +114,9 @@ const RoleHarness = "harness"
 // OfferModel is one model a session is offered.
 type OfferModel struct {
 	ID      string
-	Context int // context window in tokens, when the upstream's list says (0 = unknown)
-	Output  int // most output tokens, likewise
+	Context int  // context window in tokens, when the upstream's list says (0 = unknown)
+	Output  int  // most output tokens, likewise
+	Images  bool // it takes images, when the list says so
 }
 
 // SessionOffer is the connector as a new terminal or agent session of one
@@ -173,7 +175,8 @@ func (s *Service) Offer(ctx context.Context, user, component string, models bool
 		}
 		o.Models = append(o.Models, OfferModel{ID: m.ID,
 			Context: extraInt(m, memberWindow, "context_length", "context_window", "max_context_length", "max_model_len"), // the connector's own first: an admin's window wins
-			Output:  extraInt(m, "max_output_tokens", "max_completion_tokens")})
+			Output:  extraInt(m, "max_output_tokens", "max_completion_tokens"),
+			Images:  takesImages(m)})
 	}
 	if o.Model == "" && len(o.Models) > 0 {
 		o.Model = o.Models[0].ID
@@ -204,6 +207,23 @@ func (s *Service) ResolveModel(id string) (upstream, model string, private, ok b
 		return "", "", false, false
 	}
 	return u.Name, m, u.Private, true
+}
+
+// takesImages reports whether an upstream's model object says the model
+// takes images: input_modalities, at its top or under architecture (the
+// OpenRouter shape).
+func takesImages(m sdkllm.Model) bool {
+	var arch struct {
+		In []string `json:"input_modalities"`
+	}
+	var in []string
+	if json.Unmarshal(m.Extra["input_modalities"], &in) != nil {
+		in = nil
+	}
+	if json.Unmarshal(m.Extra["architecture"], &arch) == nil {
+		in = append(in, arch.In...)
+	}
+	return slices.Contains(in, "image")
 }
 
 // extraInt is the first of names an upstream's model object carries as a

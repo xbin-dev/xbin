@@ -373,6 +373,8 @@ type imageRef struct {
 	path string
 	at   int  // index in the wire list it belongs to (or follows)
 	view bool // requested with file_view (placed after a tool block)
+	row  *Message
+	last bool // of the step this request answers: no model call came after it
 }
 
 // withImages adds images to an assembled wire context. It never touches the
@@ -380,7 +382,14 @@ type imageRef struct {
 // a note, so a long run does not grow its prompt with every image it ever saw.
 func (ag *Agent) withImages(ctx context.Context, run *Run, cfg Config, live []*Message, out []wireMsg, pos []int) []wireMsg {
 	linked := ag.db.messageFiles(run.ID)
+	notes := shownNotesOf(ctx) // which rows' pictures this request carries (files_shown.go)
 	var refs []imageRef
+	lastCall := -1 // the newest assistant row
+	for i, m := range live {
+		if m.Role == "assistant" {
+			lastCall = i
+		}
+	}
 	for i, m := range live {
 		if pos[i] < 0 {
 			continue
@@ -402,12 +411,12 @@ func (ag *Agent) withImages(ctx context.Context, run *Run, cfg Config, live []*M
 			}
 			// The block ends at the last tool row answering this turn.
 			end := pos[i]
-			res := map[string]string{}
+			res, rows := map[string]string{}, map[string]*Message{}
 			for j := i + 1; j < len(live) && live[j].Role == "tool"; j++ {
 				if pos[j] >= 0 {
 					end = pos[j]
 				}
-				res[live[j].ToolCallID] = live[j].Content
+				res[live[j].ToolCallID], rows[live[j].ToolCallID] = live[j].Content, live[j]
 			}
 			for _, c := range calls {
 				content, ok := res[c.ID]
@@ -418,7 +427,7 @@ func (ag *Agent) withImages(ctx context.Context, run *Run, cfg Config, live []*M
 					if strings.HasPrefix(c.Function.Name, "mcp:") && !ag.savedByCall(run.ID, p, c.ID) {
 						continue // a server's text naming a file is not this call saving it
 					}
-					refs = append(refs, imageRef{path: p, at: end, view: true})
+					refs = append(refs, imageRef{path: p, at: end, view: true, row: rows[c.ID], last: i == lastCall})
 				}
 			}
 		}
@@ -441,8 +450,18 @@ func (ag *Agent) withImages(ctx context.Context, run *Run, cfg Config, live []*M
 	for k, r := range refs {
 		var part json.RawMessage
 		if inline[k] {
-			part = ag.imagePart(ctx, run.ID, r.path)
+			var im *shownImage
+			if part, im = ag.imagePart(ctx, run.ID, r.path); im != nil && r.view {
+				notes.note(r.row, *im)
+			}
 		} else {
+			if r.last { // (an older call's was carried by the request after it, or said unseen then)
+				if f, err := ag.db.replFile(run.ID, r.path); err == nil {
+					im := shownOf(f, nil)
+					im.Unseen = true
+					notes.note(r.row, im)
+				}
+			}
 			why := "file_view to see it again"
 			if !cfg.feature("vision") {
 				why = "vision is off"
@@ -484,22 +503,23 @@ func (ag *Agent) withImages(ctx context.Context, run *Run, cfg Config, live []*M
 
 // imagePart loads one image as an OpenAI-style image_url part, or a note when
 // it cannot be loaded.
-func (ag *Agent) imagePart(ctx context.Context, runID int64, p string) json.RawMessage {
+func (ag *Agent) imagePart(ctx context.Context, runID int64, p string) (json.RawMessage, *shownImage) {
 	f, err := ag.db.replFile(runID, p)
 	if err != nil {
-		return textPart(fmt.Sprintf("[image %s is gone]", p))
+		return textPart(fmt.Sprintf("[image %s is gone]", p)), nil
 	}
 	if f.Bytes > maxInlineImageBytes {
 		return textPart(fmt.Sprintf("[image %s not shown — %s is over the %s limit]",
-			p, humanBytes(f.Bytes), humanBytes(maxInlineImageBytes)))
+			p, humanBytes(f.Bytes), humanBytes(maxInlineImageBytes))), nil
 	}
 	data, err := ag.readBlob(ctx, f.Blob)
 	if err != nil {
-		return textPart(fmt.Sprintf("[image %s could not be loaded: %v]", p, err))
+		return textPart(fmt.Sprintf("[image %s could not be loaded: %v]", p, err)), nil
 	}
 	uri := "data:" + f.Mime + ";base64," + base64.StdEncoding.EncodeToString(data)
 	b, _ := json.Marshal(map[string]any{"type": "image_url", "image_url": map[string]string{"url": uri}})
-	return b
+	im := shownOf(f, data)
+	return b, &im
 }
 
 func textPart(s string) json.RawMessage {

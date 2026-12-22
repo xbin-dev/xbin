@@ -106,6 +106,7 @@ export function acpRecord(b, a = {}) {
   rec.terminal = typeof acp.output === 'string'; // (all a row knows of one: output came)
   rec.output = acp.output || '';
   rec.outputTruncated = Number(acp.outputTruncated) || 0;
+  if (b && b.images) rec.images = b.images; // the pictures its result showed (model/shown.js)
   rec.exitCode = acp.exitCode ?? null;
   rec.diffs = (acp.diffs || []).map((d) => ({ path: d.path, status: d.status || 'modified', add: d.add || 0, del: d.del || 0, patch: d.patch || '', truncated: !!d.truncated }));
   return rec;

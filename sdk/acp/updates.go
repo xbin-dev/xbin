@@ -109,7 +109,8 @@ func (c *Client) onUpdate(w *Wire, raw json.RawMessage) {
 		} else if env.SessionUpdate == UpToolCall {
 			d["status"] = "pending"
 		}
-		for k, v := range map[string]json.RawMessage{"content": u.Content, "locations": u.Locations, "rawInput": u.RawInput, "rawOutput": u.RawOutput} {
+		for k, v := range map[string]json.RawMessage{"content": u.Content, "locations": u.Locations, "rawInput": u.RawInput,
+			"rawOutput": dropRawImages(u.Content, u.RawOutput)} { // a picture is said once (rawimages.go)
 			if len(v) > 0 {
 				d[k] = v
 			}

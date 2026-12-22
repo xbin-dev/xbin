@@ -330,3 +330,15 @@ func TestConnectorOnlyAndSafe(t *testing.T) {
 		t.Error("a provider with no connector entry allows an option where the connector alone may serve")
 	}
 }
+
+// A model whose provider's list says it takes images is declared so to
+// opencode, which otherwise keeps a picture its read tool read from it.
+func TestOpencodeConnectorImages(t *testing.T) {
+	p, _ := Lookup("opencode")
+	env, _ := p.ConnectorEnv(ConnectorParams{URL: "http://x/v1", Key: "k", Model: "up/sees", Serves: ServeConnector,
+		Models: []ConnectorModel{{ID: "up/sees", Images: true}, {ID: "up/text"}}})
+	cfg := env.Set["OPENCODE_CONFIG_CONTENT"]
+	if !strings.Contains(cfg, `"up/sees":{"name":"up/sees","attachment":true,"modalities":{"input":["text","image"],"output":["text"]}}`) || !strings.Contains(cfg, `"up/text":{"name":"up/text"}`) {
+		t.Fatalf("%s", cfg)
+	}
+}

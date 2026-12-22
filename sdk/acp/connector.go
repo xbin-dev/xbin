@@ -89,6 +89,10 @@ type ConnectorModel struct {
 	Name    string `json:"name,omitempty"`    // for people ("" = the id)
 	Context int    `json:"context,omitempty"` // context window in tokens (0 = unknown)
 	Output  int    `json:"output,omitempty"`  // most output tokens (0 = unknown)
+	// Images: the model takes images, as its provider's list says (false:
+	// it doesn't, or the list doesn't say). A CLI that isn't told keeps the
+	// picture its user or its own tools read from the model (opencode).
+	Images bool `json:"images,omitempty"`
 }
 
 // ConnectorParams is one connector endpoint for one session.
@@ -359,8 +363,10 @@ var opencodeConnector = &Connector{Wire: WireChat, Additive: true, ModelOption: 
 			Output  int `json:"output"`
 		}
 		type model struct {
-			Name  string `json:"name"`
-			Limit *limit `json:"limit,omitempty"`
+			Name       string              `json:"name"`
+			Limit      *limit              `json:"limit,omitempty"`
+			Attachment bool                `json:"attachment,omitempty"`
+			Modalities map[string][]string `json:"modalities,omitempty"`
 		}
 		models := map[string]model{}
 		for _, m := range c.Models {
@@ -370,6 +376,9 @@ var opencodeConnector = &Connector{Wire: WireChat, Additive: true, ModelOption: 
 			}
 			if m.Context > 0 && m.Output > 0 {
 				e.Limit = &limit{m.Context, m.Output}
+			}
+			if m.Images { // else opencode puts "this model does not support image input" in a picture's place
+				e.Attachment, e.Modalities = true, map[string][]string{"input": {"text", "image"}, "output": {"text"}}
 			}
 			models[m.ID] = e
 		}

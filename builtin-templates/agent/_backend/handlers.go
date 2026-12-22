@@ -631,19 +631,13 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 
 // handleRaw returns a file's bytes, for the tile's preview and download.
 func handleRaw(w http.ResponseWriter, r *http.Request) {
-	id := pathID(r)
-	p, err := normReplPath(r.URL.Query().Get("path"))
-	if err != nil {
-		xbin.WriteError(w, 400, err.Error())
-		return
-	}
-	f, err := agent.db.replFile(id, p)
-	if err != nil {
-		xbin.WriteError(w, 404, err.Error())
+	f := askedFile(w, r) // ?path=, and ?v= an earlier version (files_shown.go)
+	if f == nil {
 		return
 	}
 	data := []byte(f.Content)
 	if f.Binary {
+		var err error
 		if data, err = agent.readBlob(r.Context(), f.Blob); err != nil {
 			xbin.WriteError(w, 502, err.Error())
 			return

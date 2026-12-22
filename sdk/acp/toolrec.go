@@ -26,6 +26,10 @@ package acp
 //  7. What a reducer keeps is its own choice (ToolPolicy): all of the
 //     output, or its newest bytes — cut between characters, the bytes
 //     dropped counted in OutputTruncated.
+//  8. An image item of content (a picture the agent was shown) is not in
+//     this record: a store of rows would keep megabytes a call. The
+//     browser's record has them (`images`, /vendor/chat/media-model.js; the
+//     served docs: docs/protocol/agents.md "Images a call answered with").
 //
 // Nothing here does I/O or keeps a clock: a ToolRecords is a fold over the
 // events it is given.

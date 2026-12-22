@@ -15,8 +15,12 @@
  *       the clipboard, the copy command). → {close(), el}
  *   prettyButton(get, {title, className})  a <button> "Show Pretty" whose
  *       click opens get()'s value — for a page that draws without lit
- *   drawPretty(src, doc)   the laid-out value as an element (the dialog's
- *       body; a test's DOM)
+ *   drawPretty(src, doc, {plain})   the laid-out value as an element (the
+ *       dialog's body; an opened call's card, D399; a test's DOM). plain: an
+ *       object is its keys' rows, whatever shape it has (a call's arguments
+ *       that happen to be named as a tool's definition is), and a short
+ *       string's bold, code and links are drawn
+ *   inlinePretty(value, doc)  that, for a card: an element that keeps its look
  *   PRETTY_WORDS           the words, the button's label among them
  *   prettyCssText          the pop-up's CSS (its own shadow root holds it)
  *
@@ -42,6 +46,7 @@
  * view). Sized for a 32-inch display, usable at 430 px.
  */
 import { md, mdCssText } from '/vendor/chat/md.js';
+import { prettyValueCss, prettyInlineCssText } from '/vendor/chat/pretty-css.js';
 import { copyMarkdown } from '/vendor/chat/copy.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { LIMITS, sourceOf, strOf, sizeOf, sizeWords, shapeOf, headOf, partsOf, gist, firstLine, jsonText } from '/vendor/chat/pretty-model.js';
@@ -54,6 +59,8 @@ export const PRETTY_WORDS = Object.freeze({
   title: 'Pretty',
   pretty: 'Pretty',
   raw: 'Raw',
+  rawTitle: 'The arguments and the answer as they were sent',
+  prettyTitle: 'Laid out for reading',
   copy: 'Copy',
   copyTitle: 'The raw text, on the clipboard',
   copied: 'Copied',
@@ -101,44 +108,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--bx-focus,
   letter-spacing: var(--bx-tracking-code, -0.025em); }
 .wait { color: var(--bx-muted, #A3A6B6); padding: 8px 0; }
 .err { color: var(--bx-danger, #FF7A7A); padding: 8px 0; white-space: pre-wrap; }
-/* the laid-out value */
-.pv { min-width: 0; }
-.pv .row { display: flex; gap: 10px; align-items: baseline; min-height: 22px; padding: 1px 0; }
-.pv .k { flex: none; max-width: 40%; color: var(--bx-muted, #A3A6B6); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace);
-  letter-spacing: var(--bx-tracking-code, -0.025em); overflow-wrap: anywhere; }
-.pv .v { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.pv .num, .pv .lit { color: var(--bx-syn-number, #FFD54A); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
-.pv .str { color: var(--bx-text, #E9EAF0); }
-.pv .op { color: var(--bx-muted, #A3A6B6); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
-.pv details { margin: 2px 0; }
-.pv summary { display: flex; gap: 10px; align-items: baseline; min-height: 24px; padding: 1px 4px 1px 0; cursor: pointer; list-style: none; border-radius: var(--bx-radius, 2px); }
-.pv summary::-webkit-details-marker { display: none; }
-.pv summary::before { content: ""; flex: none; align-self: center; width: 5px; height: 5px; margin: 0 3px 0 2px; border: solid var(--bx-subtle, #8E91A2);
-  border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
-.pv details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
-.pv summary:hover { background: var(--bx-hover, #2A2B34); }
-.pv .h { flex: none; font-weight: 700; color: var(--bx-syn-function, #96A6FF); }
-.pv .sec > summary .h, .pv .sec > summary .k { font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); font-weight: 700; color: var(--bx-text, #E9EAF0); }
-.pv .ix { flex: none; min-width: 2ch; text-align: right; color: var(--bx-subtle, #8E91A2); font-variant-numeric: tabular-nums; }
-.pv .sub { flex: none; color: var(--bx-muted, #A3A6B6); }
-.pv .gist { flex: 1; min-width: 0; color: var(--bx-muted, #A3A6B6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pv details[open] > summary .gist { visibility: hidden; }
-.pv .z { flex: none; margin-left: auto; color: var(--bx-subtle, #8E91A2); font-variant-numeric: tabular-nums; }
-.pv .chip { flex: none; padding: 0 6px; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); color: var(--bx-muted, #A3A6B6);
-  font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; }
-.pv .b { padding-left: 14px; margin-left: 5px; border-left: 1px solid var(--bx-border, #33353F); }
-.pv .md { min-width: 0; overflow-wrap: anywhere; font: var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-body, 0.005em); }
-.pv .md > :first-child, .pv .md > .md-b:first-child > :first-child { margin-top: 0; }
-.pv .txt { margin: 4px 0; white-space: pre-wrap; word-break: break-word; font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace);
-  letter-spacing: var(--bx-tracking-code, -0.025em); background: var(--bx-code-bg, #16171D); border: 1px solid var(--bx-border, #33353F); padding: 6px 10px; }
-.pv .more { margin: 4px 0; }
-.pv .note { color: var(--bx-muted, #A3A6B6); margin: 2px 0; }
-.pv table.sc { border-collapse: collapse; margin: 4px 0 6px; width: auto; max-width: 100%; font-variant-numeric: tabular-nums; }
-.pv .sc th, .pv .sc td { padding: 2px 8px; border: 1px solid var(--bx-border, #33353F); text-align: left; vertical-align: top; }
-.pv .sc th { background: var(--bx-panel-2, #262730); color: var(--bx-muted, #A3A6B6); font-weight: 600; }
-.pv .sc td.n { font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); white-space: nowrap; }
-.pv .sc td.t { color: var(--bx-syn-type, #5CCBE3); font-family: var(--bx-mono, "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); }
-.pv .sc td.d .md p { margin: 0; }
+${prettyValueCss()}
 @media (max-width: 600px) { .pv .sc td.n { white-space: normal; overflow-wrap: break-word; } .pv .k { max-width: 45%; } }
 ${mdCssText('.md')}
 ${liveCssText}
@@ -226,8 +196,10 @@ function keyedString(X, key, s, depth, k = strOf(s, X.jd)) {
 function inlineString(X, s, k) {
   if (k.kind === 'data') return el(X.doc, 'span', 'v op', `data: ${k.mime}, ${sizeWords(k.size)} (base64)`);
   if (k.kind === 'opaque') return el(X.doc, 'span', 'v op', `${s.slice(0, 24)}… (${sizeWords(s.length)})`);
+  if (X.rich && MARKED.test(s)) { const e = el(X.doc, 'span', 'v str md'); e.append(...mdBlock(X.doc, s).childNodes); return e; }
   return el(X.doc, 'span', 'v str', s);
 }
+const MARKED = /\*\*[^*\s][^*]*\*\*|`[^`]+`|\[[^\]]+\]\(https?:[^)]+\)/; // bold, code or a link in a line of prose
 
 /** A string's body: markdown, a value laid out (JSON in a string), or its text (JSON past the depth cap). */
 function stringBody(X, s, k, depth) {
@@ -265,7 +237,8 @@ function bare(X, box, key, v, depth) {
 
 /** An object's rows (pretty-model.js partsOf), LIMITS.page at a time. */
 function object(X, box, v, depth) {
-  const parts = partsOf(v);
+  const parts = X.plain ? Object.keys(v).map((key) => ({ key, value: v[key] })) : partsOf(v);
+  if (X.plain) X = { ...X, plain: false }; // (what is inside it has its shapes)
   paged(X, box, parts, (p, X2) => {
     if (p.as === 'text') { const f = X2.doc.createDocumentFragment(); bare(X2, f, p.key, p.value, depth); return f; }
     if (p.as === 'items') { const f = el(X2.doc, 'div', 'its'); items(X2, f, p.value, depth); return f; }
@@ -343,21 +316,32 @@ function paged(X, box, list, one) {
  * drawPretty(src, doc): the laid-out value as an element. src: a text or a
  * value (sourceOf). A text that isn't JSON is its markdown.
  */
-export function drawPretty(src, doc = globalThis.document) {
+export function drawPretty(src, doc = globalThis.document, o = {}) {
   const s = src && src.raw && src.kind ? src : sourceOf(src);
-  const X = { doc, jd: 0, b: { left: LIMITS.eager } };
+  const X = { doc, jd: 0, b: { left: LIMITS.eager }, plain: !!o.plain, rich: !!o.plain };
   const box = el(doc, 'div', 'pv');
   const v = s.value;
   if (s.kind === 'text' || typeof v === 'string') { box.append(mdBlock(doc, v)); return box; }
   if (Array.isArray(v)) { items(X, box, v, 1); return box; } // (its items as a section's: open while small and in budget)
   if (isObj(v)) {
-    const sh = shapeOf(v);
+    const sh = X.plain ? null : shapeOf(v);
     if (sh) { box.append(item(X, v, '', 0)); return box; } // a message, a tool, a call alone: its heading, open
     object(X, box, v, 0);
     return box;
   }
   box.append(keyed(X, '', v, 0));
   return box;
+}
+
+let sheet = null; // the laid-out value's rules, one sheet for every card
+/** inlinePretty(value, doc): a value laid out in place (D399), as an element with a shadow root: the host page's rules don't reach it. */
+export function inlinePretty(value, doc = globalThis.document) {
+  const host = el(doc, 'div', 'bxc-pvi');
+  const root = host.attachShadow({ mode: 'open' });
+  if (!sheet) { sheet = new CSSStyleSheet(); sheet.replaceSync(prettyInlineCssText); }
+  root.adoptedStyleSheets = [sheet];
+  root.append(drawPretty({ kind: 'value', value, raw: () => jsonText(value, 2) }, doc, { plain: true }));
+  return host;
 }
 
 // ---- the pop-up ------------------------------------------------------------------------------

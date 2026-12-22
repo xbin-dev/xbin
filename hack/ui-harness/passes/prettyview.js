@@ -68,8 +68,8 @@ const partOf = (page, kind) => page.evaluate((kind) => {
 
 // the kit's tool card (what the Agent tab draws) with a call whose arguments hold JSON in a string, a markdown
 // result and a hostile string, rendered into the page the way a host renders it
-async function card(page) {
-  await page.evaluate(async () => {
+async function card(page, long) {
+  await page.evaluate(async (long) => {
     const { html, render } = await import('/vendor/lit-all.min.js');
     const { toolView } = await import('/vendor/chat/cards.js');
     const { chatCssText } = await import('/vendor/chat/css.js');
@@ -81,15 +81,16 @@ async function card(page) {
     const el = document.getElementById('card');
     const b = {
       kind: 'tool', id: 'c1', name: 'write_note', state: 'done',
-      args: { path: 'notes/plan.md', options: '{"mode":"append","tags":["design","d364"]}', body: '# Plan\n\nRead **first**.\n\n<script>window.__pwned = 1</script> ![x](https://example.invalid/x.png) [bad](<java\tscript:alert(1)>)' },
-      result: '## Done\n\n- wrote `notes/plan.md`\n- 2 tags',
+      args: { path: 'notes/plan.md', options: '{"mode":"append","tags":["design","d364"]}', body: '# Plan\n\nRead **first**.\n\n<script>window.__pwned = 1</script> ![x](https://example.invalid/x.png) [bad](<java\tscript:alert(1)>)', short: '**bold** <img src=x onerror="window.__pwned = 1"> [bad](javascript:alert(1))',
+        ...(long ? { log: 'a line\n'.repeat(20) } : {}) }, // (past D399's 16 lines: the card keeps its Show Pretty)
+      result: long ? '## Done\n\n- wrote `notes/plan.md`\n- 2 tags' : 'done',
       rec: { id: 'c1', kind: 'other', title: 'Write a note', status: 'completed' },
     };
     const ctx = { isOpen: (x, s, d) => (open.has(x.id + s) ? open.get(x.id + s) : d), setOpen: (x, s, v) => { open.set(x.id + s, v); paint(); }, copy: () => {} };
     const paint = () => render(toolView(b, ctx), el);
     open.set('c1body', true);
     paint();
-  });
+  }, long);
 }
 
 async function views(browser, c, dir, [w, h], theme) {
@@ -146,7 +147,14 @@ async function views(browser, c, dir, [w, h], theme) {
   c.check(await page.locator('[data-bx-pretty]').count() === 0, `${tag}: Close closes it`);
 
   // ---- the kit's tool card: arguments with JSON in a string, a markdown result, a hostile string ----
-  await card(page);
+  // small, it is laid out in the card itself (D399): the same hostile strings, the same hardened renderer
+  await card(page, false);
+  const inl = page.locator('#card [data-inline] .pv').first();
+  await inl.waitFor({ timeout: 5000 });
+  const live = await inl.evaluate((e) => [...e.querySelectorAll('script, img, iframe, a[href^="java"]')].map((x) => x.tagName).join(','));
+  c.check(live === '' && (await inl.locator('strong').allInnerTexts()).includes('bold') && !(await page.evaluate(() => window.__pwned)), `${tag}: a small call laid out in its card: a hostile argument is text there too (${live || 'none'})`);
+  await page.screenshot({ path: path.join(dir, `${tag}-inline.png`) });
+  await card(page, true);
   const cb = page.locator('#card .bxc-metarow [data-pretty]').first();
   await cb.waitFor({ timeout: 5000 });
   await tap(cb);

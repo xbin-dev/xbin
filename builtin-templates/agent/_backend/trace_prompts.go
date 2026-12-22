@@ -38,7 +38,7 @@ var promptSources = map[string]promptDecl{
 	"traceSummaryHead": {"trace_sections.go", 25},
 	"traceDateLine":    {"trace_sections.go", 30},
 	"assembleContext":  {"context.go", 24},
-	"withImages":       {"attach.go", 381},
+	"withImages":       {"attach.go", 383},
 	"tileSystemPrompt": {"tile_prompt.go", 269},
 }
 

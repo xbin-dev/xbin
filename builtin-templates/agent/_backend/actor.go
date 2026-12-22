@@ -683,12 +683,14 @@ func (e *Engine) forceCompactQueued(runID int64) bool {
 // false means the turn ended (the call failed or the step was cancelled).
 func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) {
 	run, cfg := ts.run, ts.cfg
-	msgs, err := e.ag.assembleContext(ctx, run, cfg)
+	actx, shown := withShownNotes(ctx) // the pictures this request carries, and whose they are (files_shown.go)
+	msgs, err := e.ag.assembleContext(actx, run, cfg)
 	if err == nil {
 		if verr := validateWire(msgs); verr != nil {
 			logf("run #%d: transcript invalid before a model call (%v) — repairing", run.ID, verr)
 			e.repairTranscript(run.ID)
-			if msgs, err = e.ag.assembleContext(ctx, run, cfg); err == nil {
+			actx, shown = withShownNotes(ctx)
+			if msgs, err = e.ag.assembleContext(actx, run, cfg); err == nil {
 				if verr = validateWire(msgs); verr != nil {
 					err = fmt.Errorf("the transcript cannot be sent to the model: %w", verr)
 				}
@@ -699,6 +701,7 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 		e.failTurn(ctx, ts, "assemble context: "+err.Error())
 		return LLMReply{}, false
 	}
+	e.markShown(ts, shown)
 	msgs = ts.leak.told(msgs) // the retry of a step whose reply wrote its call as text (leaked_call.go)
 	specs, own := injectSummaries(runToolSpecs(cfg, run, ts.mcp))
 	ts.own = own

@@ -38,6 +38,9 @@
  *                     is not an object's
  *   sizeOf(v)         a value's size in units of its JSON text, about
  *   gist(v)           a closed block's first words
+ *   inlineCall(call)  what an opened call lays out where it is, with no
+ *                     pop-up (D399, revision 12): its arguments and its
+ *                     answer, when both together are small (INLINE)
  *
  * Every limit is in LIMITS: what opens by itself, how much one open draws
  * before everything else starts closed, how many items at a time.
@@ -307,4 +310,55 @@ export function gist(v) {
     if (len > LIMITS.head) break;
   }
   return firstLine(out.join(', '));
+}
+
+// ---- laid out in place (D399) ------------------------------------------------------------------
+
+/** A call's values are laid out in its card up to this: bytes, and lines as they are drawn, a line of text taking one more for every `line` characters. */
+export const INLINE = Object.freeze({ bytes: 4096, lines: 16, line: 100 });
+
+// calls whose answer is somebody's source, or that have a view of their own: never laid out in place
+const VERBATIM = new Set(['read', 'search', 'edit', 'delete', 'move', 'execute', 'switch_mode']);
+
+const textLinesOf = (s) => String(s).replace(/\n$/, '').split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / INLINE.line)), 0);
+/** linesOf(v): the lines a value takes laid out — a row a scalar, its key's own line for what is nested. */
+export function linesOf(v, depth = 0) {
+  if (depth > LIMITS.depth) return Infinity;
+  if (typeof v === 'string') { const j = jsonIn(v); return j ? linesOf(j.value, depth + 1) + (depth ? 1 : 0) : textLinesOf(v); }
+  if (v === null || typeof v !== 'object') return 1;
+  let n = 0;
+  for (const x of Array.isArray(v) ? v : Object.values(v)) { n += linesOf(x, depth + 1) + (x && typeof x === 'object' ? 1 : 0); if (n > INLINE.lines) return n; }
+  return Math.max(1, n);
+}
+const utf8Len = (s) => { let n = 0; for (const c of s) { const p = c.codePointAt(0); n += p < 0x80 ? 1 : p < 0x800 ? 2 : p < 0x10000 ? 3 : 4; } return n; };
+/** bytesOf(v): a value's size as sent — a text's own bytes, anything else's as JSON. */
+export const bytesOf = (v) => { const s = typeof v === 'string' ? v : jsonText(v); return s.length > INLINE.bytes ? s.length : utf8Len(s); };
+
+const saysSomething = (v) => v != null && v !== '' && !(typeof v === 'object' && !Object.keys(v).length);
+
+/**
+ * inlineCall({kind, args, answers}): what an opened call shows laid out in
+ * place of its raw arguments and answer — [{as: 'value', value} | {as:
+ * 'text', value}], the arguments first — or null: draw it as ever, with
+ * Show Pretty. answers: what came back, each a text or a value.
+ *   - not a kind whose answer is source or that has a view of its own;
+ *   - something to lay out: arguments, or an answer that is JSON (a text
+ *     alone reads as it is);
+ *   - all of it at most INLINE.bytes and INLINE.lines.
+ * A text answer stays a text: the card draws it as it draws any.
+ */
+export function inlineCall(call) {
+  if (!call || VERBATIM.has(call.kind)) return null;
+  const parts = [];
+  if (saysSomething(call.args)) parts.push(typeof call.args === 'object' ? { as: 'value', value: call.args } : { as: 'text', value: String(call.args) });
+  for (const a of call.answers || []) {
+    if (!saysSomething(a)) continue;
+    const j = typeof a === 'string' ? jsonIn(a) : { value: a };
+    parts.push(j && saysSomething(j.value) ? { as: 'value', value: j.value } : { as: 'text', value: typeof a === 'string' ? a : jsonText(a) });
+  }
+  if (!parts.some((p) => p.as === 'value')) return null;
+  let bytes = 0, lines = 0;
+  for (const v of [call.args, ...(call.answers || [])]) if (saysSomething(v)) bytes += bytesOf(v);
+  for (const p of parts) lines += linesOf(p.value);
+  return bytes <= INLINE.bytes && lines <= INLINE.lines ? parts : null;
 }

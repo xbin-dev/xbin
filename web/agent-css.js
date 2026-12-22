@@ -32,10 +32,11 @@ export const agentCss = css`
   .status .err { color: var(--bx-danger, #FF7A7A); min-width: 0; overflow-wrap: anywhere; }
   .status .signin-chip.warn { color: var(--bx-warn, #F2994A); }
   .status bx-agent-signin.signins { margin-left: auto; }
-  .status button.diagnose { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0 2px; min-height: 0;
+  .status button.diagnose, .status button.media { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 0 2px; min-height: 0;
     color: var(--bx-muted, #A3A6B6); font: inherit; letter-spacing: inherit; cursor: pointer; border-radius: var(--bx-radius, 2px); }
-  .status button.diagnose:hover { color: var(--bx-text, #E9EAF0); }
-  .status bx-agent-signin.signins ~ button.diagnose { margin-left: 0; }
+  .status button.diagnose:hover, .status button.media:hover { color: var(--bx-text, #E9EAF0); }
+  .status bx-agent-signin.signins ~ button, .status button.media ~ button.diagnose { margin-left: 0; }
+  .status button.media .n { padding: 0 5px; background: var(--bx-panel-2, #262730); color: var(--bx-text, #E9EAF0); }
   .status button.trust-again { background: none; border: 0; padding: 0; min-height: 0; color: var(--bx-accent, #8C9BFF); font: inherit; letter-spacing: inherit; text-decoration: underline; cursor: pointer; }
   .hint { color: var(--bx-muted, #A3A6B6); }
   /* signed out (the kit's card): Sign in the primary action */
