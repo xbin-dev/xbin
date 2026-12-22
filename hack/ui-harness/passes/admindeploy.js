@@ -50,7 +50,7 @@ async function adminDeployments(browser) {
     await usePersonalScreen(page);
     await openTile(page, ADMIN);
     const af = await tileFrame(page, ADMIN);
-    await af.getByRole('button', { name: 'deployments', exact: true }).click();
+    await af.getByRole('button', { name: 'Deployments', exact: true }).click();
     const card = af.locator(`bx-admin-deployments [data-dep-tile="${TILE}"]`);
     await card.waitFor({ timeout: 15000 });
     const text = async () => (await card.textContent()).replace(/\s+/g, ' ');

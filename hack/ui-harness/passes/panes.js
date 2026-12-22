@@ -120,7 +120,13 @@ async function theme(browser, scheme, check, all) {
     check(ratio(line, px['side panel, foot']) >= 1.5 && ratio(line, px['status bar']) >= 1.5, `[${T}] …the side panel's foot and the status bar are divided by a line of the pane edge (${hex(line)})`);
     await page.screenshot({ path: `${OUT}/panes-window-${T}.png` });
 
-    check(!await page.locator(`${F} .titlebar .lsq`).isVisible(), `[${T}] a window whose tile is live draws no live square`);
+    check(await page.locator(`${F} .titlebar .lsq`).count() === 0, `[${T}] a window whose tile is live draws no live square`);
+    // a build: the square comes after the name, which stays where it was
+    const name = page.locator(`${F} .titlebar .nm`), at = (await name.boundingBox()).x;
+    await page.locator(F).evaluate((f) => { f.buildState = 'building'; return f.updateComplete; });
+    const sq = await page.locator(`${F} .titlebar .lsq.building`).boundingBox();
+    check(!!sq && sq.x > at && (await name.boundingBox()).x === at, `[${T}] …while it builds the square stands after the name, and the name does not move (${sq?.x}, ${at})`);
+    await page.locator(F).evaluate((f) => { f.buildState = 'live'; return f.updateComplete; });
 
     // --- the agent's state square: running in the agent colour, idle hollow ---
     if (T === 'Night') {
@@ -154,6 +160,8 @@ async function theme(browser, scheme, check, all) {
     const mpx = await patches(page, { 'menu, top': [menu.r - 8, menu.t + 1], 'menu, foot': [menu.r - 8, menu.b - 4], 'menu row under the pointer': [it.x + it.width - 40, it.y + 3], 'menu beside it': [menu.l + 1, it.y + 8] });
     mpx['the window under it'] = body.slice(0, 3);
     pairs(mpx, [['menu, foot', 'the window under it', 1.03], ['menu row under the pointer', 'menu beside it', 1.1], ...(T === 'Night' ? [['menu, top', 'the window under it', 1.1]] : [])]);
+    const cells = await page.locator('bx-menu .panel.main .cell').evaluateAll((els) => els.map((e) => ({ w: Math.round(e.getBoundingClientRect().width), over: e.scrollWidth - e.clientWidth, word: e.querySelector('.lb').textContent })));
+    check(cells.length === 4 && cells.every((c) => c.over <= 0 && c.w === cells[0].w), `[${T}] the menu's squares are one width, and every word fits its own (${JSON.stringify(cells)})`);
     await page.screenshot({ path: `${OUT}/panes-menu-${T}.png` });
     await sh(page, (t) => t.closeMenu());
 

@@ -338,7 +338,7 @@ async function personPage(browser) {
     await until(async () => /private: only you read it/.test(await card.innerText()), 'the share ended');
     check(!(((await (await dev1('GET', `/partitions?tile=${NOTES}`)).json()).partitions ?? [])[0]?.logShare?.until), 'the log share ended: xbind keeps none');
     if (!(await card.locator('details.trust').evaluate((d) => d.open))) await card.locator('details.trust summary').click();
-    check(/its code/.test(await card.innerText()) && /global binds/.test(await card.innerText()), 'the trust panel: who changes the code, the global binds');
+    check(/Its code/.test(await card.innerText()) && /Global binds/.test(await card.innerText()), 'the trust panel: who changes the code, the global binds');
     // restore: this workspace keeps no backups, and the page says so
     await card.locator('button[data-act="backups"]').click();
     const rb = card.locator('[data-confirm="restore"]');

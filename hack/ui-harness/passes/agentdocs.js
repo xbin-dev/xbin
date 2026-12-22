@@ -78,7 +78,7 @@ async function agentDocs(browser) {
   // each written file is a line: its kind, name and version, its preview, its download
   const lines = await text(page, '.step.doc');
   for (const want of ['workbook sales.xlsx v1', 'slides deck.pptx v1', 'document report.docx v1']) {
-    check(lines.some((l) => l.includes(want) && l.includes('download')), `the chat's line for ${want.split(' ')[1]} (${JSON.stringify(lines)})`);
+    check(lines.some((l) => l.includes(want) && l.includes('Download')), `the chat's line for ${want.split(' ')[1]} (${JSON.stringify(lines)})`);
   }
   // the preview pane follows the newest write: the report
   await until(page, () => !document.getElementById('preview').hidden, null, 15000).catch(() => {});

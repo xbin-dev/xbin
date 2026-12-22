@@ -413,7 +413,7 @@ async function devicesFlow(browser, check) {
   await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] button`, { hasText: 'remove…' }).click();
   await settle(page);
   await shotEl(page, 'bx-devices .box', 'devices-remove-confirm');
-  await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] button.rm`, { hasText: /^remove$/ }).click();
+  await page.locator(`bx-devices li[data-device="${devA.body.deviceId}"] button.rm`, { hasText: /^Remove$/ }).click();
   await waitSel(page, 'bx-devices .empty');
   check(await whoamiStatus(tokA) === 401, 'removing from the panel signs the device out');
   const ch = await post('/login/device/challenge', { deviceId: devA.body.deviceId });

@@ -91,8 +91,8 @@ async function flow({ page }, R, check) {
   const c0 = await config(R);
   check(!(await page.locator(`${C} [data-push-enable]`).isChecked()) && !(await page.locator(`${C} [data-push-enable]`).isDisabled()), 'off: the switch unchecked, open');
   const f0 = await facts(page);
-  check(f0.relay?.[0] === RELAY, `the relay Turn on uses (${JSON.stringify(f0.relay)})`);
-  check(JSON.stringify(f0.registrations) === JSON.stringify([`${c0.devices} ${c0.devices === 1 ? 'phone' : 'phones'} registered`]) && c0.devices >= 2, `the registrations (${JSON.stringify(f0.registrations)})`);
+  check(f0.Relay?.[0] === RELAY, `the relay Turn on uses (${JSON.stringify(f0.Relay)})`);
+  check(JSON.stringify(f0.Registrations) === JSON.stringify([`${c0.devices} ${c0.devices === 1 ? 'phone' : 'phones'} registered`]) && c0.devices >= 2, `the registrations (${JSON.stringify(f0.Registrations)})`);
   check(await page.locator(`${C} a[href="/docs/protocol/devices.md"]`).count() === 1 && await page.locator(`${C} a[href="/xbin/devices#push"]`).count() === 1, 'the hint links how push works and the devices page');
   await snap(page, `apppush-off-${THEME}`);
   // the console lists the admins' alert (D396): push off while phones are registered, "turn on…" to this tab
@@ -118,9 +118,9 @@ async function flow({ page }, R, check) {
   const c2 = await config(R);
   const f2 = await facts(page);
   check(Array.isArray(f2['turned on']) && f2['turned on'][0] === `by ${c2.by}` && c2.by === 'user:admin via tiles/admin', `who turned it on — the person, through the console — and when (${JSON.stringify(f2['turned on'])})`);
-  check(/^checked /.test(f2['relay key'] || ''), `the relay key's check (${f2['relay key']})`);
+  check(/^checked /.test(f2['Relay key'] || ''), `the relay key's check (${f2['Relay key']})`);
   const words = (s) => [`${s.sent} sent`, `${s.failed} failed`, ...[['limited', 'held back'], ['dropped', 'dropped'], ['retried', 'retried'], ['queued', 'queued']].filter(([k]) => s[k]).map(([k, w]) => `${s[k]} ${w}`)];
-  check(JSON.stringify((f2.counts || []).slice(0, -1)) === JSON.stringify(words(c2.stats)) && /^since /.test((f2.counts || []).at(-1) || ''), `the counts in their words, since when (${JSON.stringify(f2.counts)})`);
+  check(JSON.stringify((f2.Counts || []).slice(0, -1)) === JSON.stringify(words(c2.stats)) && /^since /.test((f2.Counts || []).at(-1) || ''), `the counts in their words, since when (${JSON.stringify(f2.Counts)})`);
   const rows = await page.locator(`${C} [data-push-errors] tbody tr`).evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent.trim())));
   const newest = [...(c2.errors || [])].sort((a, b) => b.at - a.at);
   check(rows.length === newest.length && rows.length >= 1 && rows.some((r) => r[2] === BAD_PHONE && /BadDeviceToken/.test(r[3])), `the last errors: who, which phone, xbind's words (${JSON.stringify(rows)})`);

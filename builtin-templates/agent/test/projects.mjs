@@ -400,7 +400,7 @@ ok('Escape closes it', !(await page.isVisible('#pn-list')) && (await page.getAtt
 await page.click('.pnrepo[data-repo="acme/api"] button[aria-label="Remove acme/api"]');
 ok('a chosen repo is removable', !(await page.$('.pnrepo[data-repo="acme/api"]')) && !!(await page.$('.pnrepo[data-repo="acme/web"]')));
 ok('its setup script is folded away', !(await page.isVisible('.pnrepo[data-repo="acme/web"] textarea'))
-  && (await page.textContent('.pnrepo[data-repo="acme/web"] summary')).includes('setup script (optional)'));
+  && (await page.textContent('.pnrepo[data-repo="acme/web"] summary')).includes('Setup script (optional)'));
 await page.click('.pnrepo[data-repo="acme/web"] summary');
 await page.fill('.pnrepo[data-repo="acme/web"] textarea', 'make deps');
 ok('Next, now that a repo is chosen', !(await page.isDisabled('#pn-next')) && !(await page.$('#pn-why')));

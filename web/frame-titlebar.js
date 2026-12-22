@@ -26,10 +26,11 @@ import '/vendor/bx-tile-icon.js';
 // building (hollow) or its build failed (a danger outline and the word) —
 // "failed, retrying" while xbind will start it again (D242: retry is the
 // frame's buildRetry, the time and count in the tooltip).
-const LIVE = { live: 'live', building: 'building', failed: 'build failed' };
+const LIVE = { building: 'building', failed: 'build failed' };
 const retryWords = (r) => (r ? `retrying at ${new Date(r.at).toLocaleTimeString()} (${r.attempt} of ${r.of})` : '');
 function liveSquare(state, retry) {
-  const t = [LIVE[state] || LIVE.live, state === 'failed' ? retryWords(retry) : ''].filter(Boolean).join(' — ');
+  const t = [LIVE[state], state === 'failed' ? retryWords(retry) : ''].filter(Boolean).join(' — ');
+  if (state !== 'building' && state !== 'failed') return nothing; // live: nothing to say
   return html`<span class="lsq ${state}" role="img" aria-label=${t} title=${t}></span>${state === 'failed'
     ? html`<span class="lfail" title=${t}>${retry ? 'failed, retrying' : 'failed'}</span>` : nothing}`;
 }
@@ -38,7 +39,7 @@ export function titlebar(f) {
   const name = f.src.slice(f.src.lastIndexOf('/') + 1);
   return html`
     <div class="titlebar" @pointerdown=${(e) => { if (!e.target.closest('button')) f._dragStart(e); }}>
-      <span class="tname">${liveSquare(f.buildState, f.buildRetry)}<bx-tile-icon class="ticon" tile=${f.src} size="16"></bx-tile-icon><span class="path" title=${f.src}><b class="nm">${name}</b><span class="dir">${f.src}</span></span></span>
+      <span class="tname"><bx-tile-icon class="ticon" tile=${f.src} size="16"></bx-tile-icon><span class="path" title=${f.src}><b class="nm">${name}</b><span class="dir">${f.src}</span></span>${/* after the name, so a build doesn't move it */ liveSquare(f.buildState, f.buildRetry)}</span>
       <button class="winx ib" title="close (sessions keep running)" aria-label="close the window (sessions keep running)"
               @click=${() => { f._termOpen = false; }}><bx-icon name="xmark"></bx-icon></button>
     </div>`;
@@ -62,12 +63,11 @@ export const titlebarCss = css`
   .titlebar:active { cursor: grabbing; }
   .titlebar .tname { display: flex; align-items: center; min-width: 0; overflow: hidden; }
   /* the live square: only while the tile builds or its build failed */
-  .lsq { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-right: 8px; }
-  .lsq:not(.building, .failed) { display: none; }
+  .lsq { flex: none; box-sizing: border-box; width: 8px; height: 8px; margin-left: 8px; }
   .lsq.building { background: transparent; border: 1px solid var(--bx-border-strong, #666A7E); }
   .lsq.failed { background: transparent; border: 1px solid var(--bx-danger, #FF7A7A); }
   .titlebar .ticon { margin-right: 8px; }
-  .lfail { flex: none; margin-right: 6px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; color: var(--bx-danger, #FF7A7A); }
+  .lfail { flex: none; margin-left: 6px; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; color: var(--bx-danger, #FF7A7A); }
   /* the name (UI 600) and the path (mono): never fainter than the path, and the path gives way first */
   .titlebar .path { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; }
   .titlebar .path .nm { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }

@@ -170,7 +170,7 @@ async function limitsCaps(browser) {
     const pl = p.plates[0];
     check(pl.key === `${T}|diskGiB|${ASK}` && pl.why === 'ask', `one limit request: lim-a's disk (${pl.key})`);
     check(/1 limit request/.test(p.head) && p.badge === 1, `the key badge and the popover's words count it (${p.badge}; ${p.head})`);
-    check(/asks\s*80 GiB \(the manifest’s limits\.disk\)/.test(pl.text) && new RegExp(`now\\s*${def} GiB`).test(pl.text), `the plate says what it asks and what is in force (${pl.text})`);
+    check(/asks\s*80 GiB \(the manifest’s limits\.disk\)/.test(pl.text) && new RegExp(`Now\\s*${def} GiB`).test(pl.text), `the plate says what it asks and what is in force (${pl.text})`);
     check(pl.approve?.text === `Approve ${ASK} GiB` && !pl.approve.disabled, `Approve ${ASK} GiB is live (${JSON.stringify(pl.approve)})`);
     await shotEl(A.page, `bx-canvas .pqpop[data-prompts-for="${T}"]`, `limitscaps-popover-${THEME}`);
     await A.page.locator(`bx-canvas .pqpop[data-prompts-for="${T}"] bx-limits [data-approve]`).click();

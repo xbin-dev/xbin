@@ -22,7 +22,7 @@ async function users(browser) {
   await page.locator('input[list="tile-targets"]').last().fill('apps/pinned');
   await settle(page);
   await shot(page, 'users-tiles-editor');
-  await page.locator('button', { hasText: /^save$/ }).click();
+  await page.locator('button', { hasText: /^Save$/ }).click();
   await waitSel(page, 'input[list="tile-targets"]', { state: 'detached', timeout: 10000 });
   const after = (await jget('/users')).users.find((u) => u.id === 'dev1')?.tiles ?? {};
   check(after['apps/pinned'] === 'write', `tiles… editor saved apps/pinned=write through the tab element (${JSON.stringify(after)})`);
