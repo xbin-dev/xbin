@@ -3,7 +3,7 @@
 //
 //   - every two neighbouring panes differ, by their pixels: the tile window
 //     (title bar, tool strip, side panel, status bar, pane, logs), a menu and
-//     its hover, the settings window's header, navigation and page, the inbox;
+//     its hover, the settings window's header, navigation and page;
 //   - under prefers-contrast: more a pane is one flat colour with a strong
 //     line at its edge;
 //   - rows take the row token and a select is as tall as the input beside it,
