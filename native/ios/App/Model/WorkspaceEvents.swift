@@ -480,7 +480,7 @@ final class URLSessionEventSocket: EventSocket {
         let delegate = EventSocketDelegate()
         let s = URLSession(configuration: config, delegate: delegate, delegateQueue: .main)
         let t = s.webSocketTask(with: req)
-        t.maximumMessageSize = 4 << 20
+        t.maximumMessageSize = 16 << 20 // (a session's event with a picture is megabytes of base64: past the limit the socket closes)
         session = s
         task = t
         delegate.owner = self

@@ -61,6 +61,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   says it takes them (`input_modalities`) is declared so to the session;
   before, OpenCode told such a model it could not look at a picture. xbin
   Agent is told the same (`images` in `XBIN_LLM_MODELS`).
+- the app: **the images an agent read are shown there too** (D398): an image
+  read's row ends with the picture and its size, its card is the picture with
+  its facts and whether it is what the agent saw, a tap shows it large (zoom,
+  newer, older), and Recent media is in the session's menu beside Diagnose
+  context. The agent template's native view has the same with the vocabulary
+  there is: a `toolcard`'s line holds words only, so the size is a chip and
+  the picture is inside the card.
 - agent sessions: **a small tool call is laid out where it is** (D399): at
   most 4096 bytes and 16 lines of arguments and answer, in the opened card,
   with Raw beside it; larger ones keep Show Pretty. A read's or a search's

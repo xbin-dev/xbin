@@ -108,7 +108,7 @@ public struct AgentWindow: Sendable {
         let fold = AgentTranscript(seed: st, events: evs, truncated: p.truncated && !more, truncatedBy: p.truncatedBy)
         segs = [Segment(first: evs.first?.seq ?? p.next + 1, fold: fold, state: st)]
         lastSeq = max(p.next, evs.last?.seq ?? 0)
-        lastLive = evs.last
+        lastLive = evs.last?.light
         changed()
     }
 
@@ -119,7 +119,7 @@ public struct AgentWindow: Sendable {
         for e in evs { digest(e) }
         segs = [Segment(first: evs.first?.seq ?? 1, fold: AgentTranscript(events: evs, truncated: truncated), state: nil)]
         lastSeq = max(next, evs.last?.seq ?? 0)
-        lastLive = evs.last
+        lastLive = evs.last?.light
         changed()
     }
 
@@ -175,7 +175,7 @@ public struct AgentWindow: Sendable {
             detached = false
             below = []
             for e in evs where e.seq > lastSeq { digest(e) }
-            if let last = evs.last?.seq, last > lastSeq { lastSeq = last; lastLive = evs.last }
+            if let last = evs.last?.seq, last > lastSeq { lastSeq = last; lastLive = evs.last?.light }
         } else {
             fold.seal()
         }
@@ -285,7 +285,7 @@ public struct AgentWindow: Sendable {
             segs[k].fold.apply(events: [e])
             if !following { fresh += max(0, segs[k].fold.items.count - n) }
         }
-        lastLive = e
+        lastLive = e.light
     }
 
     private mutating func addGap(before: UInt64) {
@@ -446,6 +446,15 @@ public struct AgentWindow: Sendable {
         default:
             return false
         }
+    }
+}
+
+extension AgentEvent {
+    /// What `opens(_:after:)` reads of the event before: never a call's
+    /// content, which may be megabytes.
+    var light: AgentEvent {
+        guard type == AgentEventType.toolUpdate.rawValue || type == AgentEventType.toolCall.rawValue else { return self }
+        return AgentEvent(seq: seq, ts: ts, type: type, data: .null)
     }
 }
 

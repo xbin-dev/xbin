@@ -18,6 +18,8 @@ cd native/ios/Packages/XbinAgent && swift build && swift test
 | `Models.swift` | REST models: `AgentProvider`, `SessionInfo`, `SessionSnapshot`, `PendingPermission`, `EventsPage`, `HistoryEntry`, `HistoryTranscript`; request bodies `CreateAgentSession`, `RestartOptions`, `PermissionAnswer`, `QuestionAction` |
 | `Events.swift`, `EventEnums.swift`, `EventPayloads.swift` | `AgentEvent {seq, ts, type, data}` and its typed `payload` for every event type; open enums (unknown values kept); `SessionHubEvent` (a `/ws/events` `session` frame) |
 | `Transcript.swift`, `TranscriptItems.swift` | `AgentTranscript` — the reducer (the web's `_blocks()`, incremental) and the items it produces; seq discipline (`receiveLive`, `receiveStream`, `apply(page:since:)` → `SyncAction.refetch(since:)`) |
+| `Pictures.swift` | the pictures a call answered with (D398): what an image is by its bytes (`PictureHead`), and `AgentEvent.lifted`, which takes a picture's base64 out of an event as it is folded — the bytes go to a file (`PictureStore`, 256 MB at most) that goes with its last reference, the log and the items hold a `ToolImage` |
+| `Media.swift` | the web's `web/chat/media-model.js`: its words, the path a read reported alone, a transcript's images as gallery items (`Media.items`), `MediaShelf` |
 | `SessionState.swift` | `AgentSessionState` — status, modes, settings pickers, slash commands, sign-in, usage, title |
 | `Headline.swift` | D77 headlines: `ToolReading.headline/command/describeCommand/rawText/…` (port of web/agent-tools.js) |
 | `Permissions.swift` | D77 permission-card rules: `PermissionRules` (order, scope, heading, plan card, settlement) |

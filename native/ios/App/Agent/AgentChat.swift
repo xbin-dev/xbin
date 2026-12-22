@@ -90,7 +90,7 @@ enum AgentChat {
 
     /// What a tool card shows when opened.
     static func hasContent(_ t: ToolCall) -> Bool {
-        !t.output.isEmpty || !t.diffs.isEmpty || !t.children.isEmpty || !t.texts().isEmpty || t.files != nil
+        !t.output.isEmpty || !t.diffs.isEmpty || !t.children.isEmpty || !t.texts().isEmpty || t.files != nil || Media.shows(t)
     }
 
     // A change set's files and diffs: ChangeSet (XbinAgent Review.swift) and AgentReview.swift (D210).

@@ -1101,7 +1101,10 @@ The page draws them with the chat kit's revision 12 (a thumbnail on the
 call's line, the picture in its card, one large) and has **Recent media**
 in the top bar beside Diagnose (`page-media.js`): this conversation's
 and its subagents', newest first, Load older included — without a number
-while only a subagent whose steps are not read yet may have some. On an older xbind
+while only a subagent whose steps are not read yet may have some. The native view
+(`native/media.js`, its rules in `model/media.js`: it loads without the kit)
+has them too: the size as a chip on the call's card, the picture inside it,
+one large with the newer and the older, Recent media in the conversation's ⋯. On an older xbind
 there is no button and the cards are as they were. A workspace agent has no
 vision and no such button.
 

@@ -30190,5 +30190,1065 @@
   "disk": "… earlier messages are not kept: the disk refused them",
   "loading": "loading earlier messages…",
   "gap": "… earlier events dropped (log limit)"
+ },
+ "media": {
+  "words": {
+   "button": "Recent media",
+   "buttonTitle": "The images this conversation's agent has read, newest first",
+   "all": "All",
+   "own": "This agent",
+   "sub": "Sub-agents",
+   "older": "Load older",
+   "loading": "Loading…",
+   "notAll": "Older events are not loaded.",
+   "partial": "Some sub-agents could not be read.",
+   "noneHere": "No images in the events loaded.",
+   "close": "Close",
+   "newerImage": "Newer",
+   "olderImage": "Older",
+   "actual": "Actual size",
+   "fit": "Fit",
+   "goTo": "Go to the call",
+   "seen": "As the agent saw it",
+   "now": "The file as it is now",
+   "path": "Only the path was reported",
+   "pathLong": "Only the path was reported, not the picture.",
+   "other": "The picture is of a type not drawn here (PNG, JPEG, GIF and WebP are).",
+   "open": "Open the file as it is now",
+   "gone": "The file is not there now",
+   "refused": "You may not open this file",
+   "goneVersion": "The version it read is no longer kept",
+   "bad": "This image could not be drawn",
+   "show": "Show it large"
+  },
+  "phrases": {
+   "of": "2 of 7",
+   "readBy": [
+    [
+     "21:13",
+     "Claude Code",
+     "read 21:13 by Claude Code"
+    ],
+    [
+     "21:13",
+     "",
+     "read 21:13"
+    ],
+    [
+     "",
+     "Codex",
+     "read by Codex"
+    ],
+    [
+     "",
+     "",
+     ""
+    ]
+   ],
+   "subWho": [
+    [
+     "look",
+     "Sub-agent: look"
+    ],
+    [
+     "",
+     "Sub-agent"
+    ]
+   ]
+  },
+  "heads": [
+   {
+    "name": "png",
+    "data": "iVBORw0KGgoAAAANSUhEUgAABkAAAAOECAYAAAA=",
+    "out": {
+     "mime": "image/png",
+     "bytes": 29,
+     "w": 1600,
+     "h": 900,
+     "facts": [
+      "PNG",
+      "1600 × 900",
+      "29 B"
+     ]
+    }
+   },
+   {
+    "name": "png cut short",
+    "data": "iVBORw0KGgoAAAAN",
+    "out": {
+     "mime": "image/png",
+     "bytes": 12,
+     "w": 0,
+     "h": 0,
+     "facts": [
+      "PNG",
+      "12 B"
+     ]
+    }
+   },
+   {
+    "name": "gif87",
+    "data": "R0lGODdhQAHwAAAAAA==",
+    "out": {
+     "mime": "image/gif",
+     "bytes": 13,
+     "w": 320,
+     "h": 240,
+     "facts": [
+      "GIF",
+      "320 × 240",
+      "13 B"
+     ]
+    }
+   },
+   {
+    "name": "gif89",
+    "data": "R0lGODlhAQIDBAAAAA==",
+    "out": {
+     "mime": "image/gif",
+     "bytes": 13,
+     "w": 513,
+     "h": 1027,
+     "facts": [
+      "GIF",
+      "513 × 1027",
+      "13 B"
+     ]
+    }
+   },
+   {
+    "name": "jpeg",
+    "data": "/9j/wAARCAMgBQADASIAAhEBAxEB",
+    "out": {
+     "mime": "image/jpeg",
+     "bytes": 21,
+     "w": 1280,
+     "h": 800,
+     "facts": [
+      "JPEG",
+      "1280 × 800",
+      "21 B"
+     ]
+    }
+   },
+   {
+    "name": "jpeg progressive after fill and a table",
+    "data": "/9j//8QABAkJ/8IAEQgB4AKAAwEiAAIRAQMRAQ==",
+    "out": {
+     "mime": "image/jpeg",
+     "bytes": 28,
+     "w": 640,
+     "h": 480,
+     "facts": [
+      "JPEG",
+      "640 × 480",
+      "28 B"
+     ]
+    }
+   },
+   {
+    "name": "jpeg turned (II)",
+    "data": "/9j/4QAeRXhpZgAASUkqAAgAAAABABIBAwABAAAABgAAAP/AABEIC7gPoAMBIgACEQEDEQE=",
+    "out": {
+     "mime": "image/jpeg",
+     "bytes": 53,
+     "w": 3000,
+     "h": 4000,
+     "facts": [
+      "JPEG",
+      "3000 × 4000",
+      "53 B"
+     ]
+    }
+   },
+   {
+    "name": "jpeg turned (MM)",
+    "data": "/9j/4QAeRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAgAAP/AABEIC7gPoAMBIgACEQEDEQE=",
+    "out": {
+     "mime": "image/jpeg",
+     "bytes": 53,
+     "w": 3000,
+     "h": 4000,
+     "facts": [
+      "JPEG",
+      "3000 × 4000",
+      "53 B"
+     ]
+    }
+   },
+   {
+    "name": "jpeg not turned",
+    "data": "/9j/4QAeRXhpZgAASUkqAAgAAAABABIBAwABAAAAAwAAAP/AABEIC7gPoAMBIgACEQEDEQE=",
+    "out": {
+     "mime": "image/jpeg",
+     "bytes": 53,
+     "w": 4000,
+     "h": 3000,
+     "facts": [
+      "JPEG",
+      "4000 × 3000",
+      "53 B"
+     ]
+    }
+   },
+   {
+    "name": "jpeg without a frame",
+    "data": "/9j/4AAEAQEAAAAAAAAAAAAA",
+    "out": {
+     "mime": "image/jpeg",
+     "bytes": 18,
+     "w": 0,
+     "h": 0,
+     "facts": [
+      "JPEG",
+      "18 B"
+     ]
+    }
+   },
+   {
+    "name": "webp lossy",
+    "data": "UklGRgAAAABXRUJQVlA4IAAAAAAAAACdASogA1gCAAA=",
+    "out": {
+     "mime": "image/webp",
+     "bytes": 32,
+     "w": 800,
+     "h": 600,
+     "facts": [
+      "WebP",
+      "800 × 600",
+      "32 B"
+     ]
+    }
+   },
+   {
+    "name": "webp lossless",
+    "data": "UklGRgAAAABXRUJQVlA4TAAAAAAvH8OVAAAAAAAAAAA=",
+    "out": {
+     "mime": "image/webp",
+     "bytes": 32,
+     "w": 800,
+     "h": 600,
+     "facts": [
+      "WebP",
+      "800 × 600",
+      "32 B"
+     ]
+    }
+   },
+   {
+    "name": "webp extended",
+    "data": "UklGRgAAAABXRUJQVlA4WAoAAAAAAAAAPwYAgwMAAAA=",
+    "out": {
+     "mime": "image/webp",
+     "bytes": 32,
+     "w": 1600,
+     "h": 900,
+     "facts": [
+      "WebP",
+      "1600 × 900",
+      "32 B"
+     ]
+    }
+   },
+   {
+    "name": "svg",
+    "data": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIG9ubG9hZD0ieCgpIj48L3N2Zz4=",
+    "out": null
+   },
+   {
+    "name": "too short",
+    "data": "iVBORw==",
+    "out": null
+   },
+   {
+    "name": "bmp",
+    "data": "Qk0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "out": null
+   },
+   {
+    "name": "empty",
+    "data": "",
+    "out": null
+   }
+  ],
+  "bytes": [
+   [
+    0,
+    ""
+   ],
+   [
+    1,
+    "1 B"
+   ],
+   [
+    1023,
+    "1023 B"
+   ],
+   [
+    1024,
+    "1 KB"
+   ],
+   [
+    1535,
+    "1 KB"
+   ],
+   [
+    1536,
+    "2 KB"
+   ],
+   [
+    217088,
+    "212 KB"
+   ],
+   [
+    1048575,
+    "1024 KB"
+   ],
+   [
+    1048576,
+    "1.0 MB"
+   ],
+   [
+    2097152,
+    "2.0 MB"
+   ],
+   [
+    3250585,
+    "3.1 MB"
+   ]
+  ],
+  "files": [
+   {
+    "path": "/w/apps/board/shots/a.png",
+    "tile": "apps/board",
+    "rel": "shots/a.png",
+    "name": "shots/a.png"
+   },
+   {
+    "path": "shots/a.png",
+    "tile": "apps/board",
+    "rel": "shots/a.png",
+    "name": "shots/a.png"
+   },
+   {
+    "path": "./shots/a.png",
+    "tile": "apps/board",
+    "rel": "shots/a.png",
+    "name": "shots/a.png"
+   },
+   {
+    "path": "../x.png",
+    "tile": "apps/board",
+    "rel": "",
+    "name": "../x.png"
+   },
+   {
+    "path": "/w/apps/board/../x.png",
+    "tile": "apps/board",
+    "rel": "",
+    "name": "…/board/../x.png"
+   },
+   {
+    "path": "/etc/a.png",
+    "tile": "apps/board",
+    "rel": "",
+    "name": "/etc/a.png"
+   },
+   {
+    "path": "/w/apps/board/.xbin/a.png",
+    "tile": "apps/board",
+    "rel": "",
+    "name": "…/board/.xbin/a.png"
+   },
+   {
+    "path": "/w/apps/board/sub//a.png",
+    "tile": "apps/board",
+    "rel": "",
+    "name": "…/board/sub/a.png"
+   },
+   {
+    "path": "~/apps/board/a.png",
+    "tile": "apps/board",
+    "rel": "a.png",
+    "name": "a.png"
+   },
+   {
+    "path": "/a/apps/board/apps/board/a.png",
+    "tile": "/apps/board/",
+    "rel": "a.png",
+    "name": "a.png"
+   },
+   {
+    "path": "a.png",
+    "tile": "",
+    "rel": "",
+    "name": "a.png"
+   },
+   {
+    "path": "",
+    "tile": "apps/board",
+    "rel": "",
+    "name": ""
+   },
+   {
+    "path": "/w/apps/boards/a.png",
+    "tile": "apps/board",
+    "rel": "",
+    "name": "…/apps/boards/a.png"
+   },
+   {
+    "path": "/one/two/three/four.png",
+    "tile": "apps/board",
+    "rel": "",
+    "name": "…/two/three/four.png"
+   },
+   {
+    "path": "/a/b.png",
+    "tile": "apps/board",
+    "rel": "",
+    "name": "/a/b.png"
+   }
+  ],
+  "session": {
+   "tile": "apps/board",
+   "events": [
+    {
+     "seq": 1,
+     "ts": 1766400001000,
+     "type": "message.delta",
+     "data": {
+      "role": "user",
+      "text": "look"
+     }
+    },
+    {
+     "seq": 2,
+     "ts": 1766400002000,
+     "type": "tool.call",
+     "data": {
+      "id": "claude",
+      "title": "Read /w/apps/board/shots/before.png",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "/w/apps/board/shots/before.png",
+        "line": 1
+       }
+      ],
+      "rawInput": {
+       "file_path": "/w/apps/board/shots/before.png"
+      }
+     }
+    },
+    {
+     "seq": 3,
+     "ts": 1766400003000,
+     "type": "tool.update",
+     "data": {
+      "id": "claude",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "image",
+         "data": "iVBORw0KGgoAAAANSUhEUgAABkAAAAOECAYAAAA=",
+         "mimeType": "image/png"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 4,
+     "ts": 1766400004000,
+     "type": "tool.call",
+     "data": {
+      "id": "opencode",
+      "title": "Read /w/apps/board/shots/after.jpg",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "/w/apps/board/shots/after.jpg",
+        "line": 1
+       }
+      ],
+      "rawInput": {
+       "filePath": "/w/apps/board/shots/after.jpg"
+      }
+     }
+    },
+    {
+     "seq": 5,
+     "ts": 1766400005000,
+     "type": "tool.update",
+     "data": {
+      "id": "opencode",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "text",
+         "text": "Image read successfully"
+        }
+       },
+       {
+        "type": "content",
+        "content": {
+         "type": "image",
+         "data": "/9j/wAARCAMgBQADASIAAhEBAxEB",
+         "mimeType": "image/jpeg"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 6,
+     "ts": 1766400006000,
+     "type": "tool.call",
+     "data": {
+      "id": "codex",
+      "title": "Read /w/apps/board/design/logo.PNG",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "/w/apps/board/design/logo.PNG",
+        "line": 1
+       }
+      ],
+      "rawInput": {
+       "path": "/w/apps/board/design/logo.PNG"
+      }
+     }
+    },
+    {
+     "seq": 7,
+     "ts": 1766400007000,
+     "type": "tool.update",
+     "data": {
+      "id": "codex",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "resource_link",
+         "uri": "file://x",
+         "name": "logo.png"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 8,
+     "ts": 1766400008000,
+     "type": "tool.call",
+     "data": {
+      "id": "xbin",
+      "title": "Read /w/apps/board/design/icon.webp",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "/w/apps/board/design/icon.webp",
+        "line": 1
+       }
+      ],
+      "rawInput": {
+       "path": "design/icon.webp"
+      }
+     }
+    },
+    {
+     "seq": 9,
+     "ts": 1766400009000,
+     "type": "tool.update",
+     "data": {
+      "id": "xbin",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "text",
+         "text": "Showing read-icon.webp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 10,
+     "ts": 1766400010000,
+     "type": "tool.call",
+     "data": {
+      "id": "svg",
+      "title": "Read /w/apps/board/design/trap.png",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "/w/apps/board/design/trap.png",
+        "line": 1
+       }
+      ],
+      "rawInput": {
+       "file_path": "/w/apps/board/design/trap.png"
+      }
+     }
+    },
+    {
+     "seq": 11,
+     "ts": 1766400011000,
+     "type": "tool.update",
+     "data": {
+      "id": "svg",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "image",
+         "data": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIG9ubG9hZD0ieCgpIj48L3N2Zz4=",
+         "mimeType": "image/png"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 12,
+     "ts": 1766400012000,
+     "type": "tool.call",
+     "data": {
+      "id": "go",
+      "title": "Read /w/apps/board/main.go",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "/w/apps/board/main.go",
+        "line": 1
+       }
+      ],
+      "rawInput": {
+       "file_path": "/w/apps/board/main.go"
+      }
+     }
+    },
+    {
+     "seq": 13,
+     "ts": 1766400013000,
+     "type": "tool.update",
+     "data": {
+      "id": "go",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "text",
+         "text": "package main"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 14,
+     "ts": 1766400014000,
+     "type": "tool.call",
+     "data": {
+      "id": "mixed",
+      "title": "Read /tmp/out/deep/two.png",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "/tmp/out/deep/two.png",
+        "line": 1
+       }
+      ],
+      "rawInput": {
+       "file_path": "/tmp/out/deep/two.png"
+      }
+     }
+    },
+    {
+     "seq": 15,
+     "ts": 1766400015000,
+     "type": "tool.update",
+     "data": {
+      "id": "mixed",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "image",
+         "data": "R0lGODlhAQIDBAAAAA==",
+         "mimeType": "image/png"
+        }
+       },
+       {
+        "type": "content",
+        "content": {
+         "type": "image",
+         "data": "AAAAGGZ0eXBoZWljAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+         "mimeType": "image/heic"
+        }
+       },
+       {
+        "type": "content",
+        "content": {
+         "type": "image",
+         "data": "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAAA=",
+         "mimeType": "image/png"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 16,
+     "ts": 1766400016000,
+     "type": "tool.update",
+     "data": {
+      "id": "mixed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "text",
+         "text": "and a word"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 17,
+     "ts": 1766400017000,
+     "type": "tool.call",
+     "data": {
+      "id": "task",
+      "title": "check floats",
+      "kind": "think",
+      "subagent": true,
+      "status": "in_progress",
+      "rawInput": {
+       "description": "check floats",
+       "prompt": "Look."
+      }
+     }
+    },
+    {
+     "seq": 18,
+     "ts": 1766400018000,
+     "type": "tool.call",
+     "data": {
+      "id": "sub",
+      "title": "Read /w/apps/board/shots/float.png",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "/w/apps/board/shots/float.png",
+        "line": 1
+       }
+      ],
+      "rawInput": {
+       "file_path": "/w/apps/board/shots/float.png"
+      },
+      "parent": "task"
+     }
+    },
+    {
+     "seq": 19,
+     "ts": 1766400019000,
+     "type": "tool.update",
+     "data": {
+      "id": "sub",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "image",
+         "data": "iVBORw0KGgoAAAANSUhEUgAAA4QAAAV4CAYAAAA=",
+         "mimeType": "image/png"
+        }
+       }
+      ],
+      "parent": "task"
+     }
+    },
+    {
+     "seq": 20,
+     "ts": 1766400020000,
+     "type": "tool.update",
+     "data": {
+      "id": "task",
+      "status": "completed",
+      "content": [
+       {
+        "type": "content",
+        "content": {
+         "type": "text",
+         "text": "Both float."
+        }
+       }
+      ]
+     }
+    },
+    {
+     "seq": 21,
+     "ts": 1766400021000,
+     "type": "tool.call",
+     "data": {
+      "id": "fail",
+      "title": "Read x.png",
+      "kind": "read",
+      "status": "in_progress",
+      "locations": [
+       {
+        "path": "x.png"
+       }
+      ]
+     }
+    },
+    {
+     "seq": 22,
+     "ts": 1766400022000,
+     "type": "tool.update",
+     "data": {
+      "id": "fail",
+      "status": "failed"
+     }
+    }
+   ],
+   "items": [
+    {
+     "key": "2:0",
+     "k": "2",
+     "row": "2",
+     "size": "1600 × 900",
+     "mime": "image/png",
+     "path": "/w/apps/board/shots/before.png",
+     "name": "shots/before.png",
+     "standing": "seen",
+     "who": "Claude Code",
+     "sub": false,
+     "at": 1766400002000,
+     "from": ""
+    },
+    {
+     "key": "4:0",
+     "k": "4",
+     "row": "4",
+     "size": "1280 × 800",
+     "mime": "image/jpeg",
+     "path": "/w/apps/board/shots/after.jpg",
+     "name": "shots/after.jpg",
+     "standing": "seen",
+     "who": "Claude Code",
+     "sub": false,
+     "at": 1766400004000,
+     "from": ""
+    },
+    {
+     "key": "6:0",
+     "k": "6",
+     "row": "6",
+     "size": null,
+     "mime": null,
+     "path": "/w/apps/board/design/logo.PNG",
+     "name": "design/logo.PNG",
+     "standing": "path",
+     "who": "Claude Code",
+     "sub": false,
+     "at": 1766400006000,
+     "from": ""
+    },
+    {
+     "key": "8:0",
+     "k": "8",
+     "row": "8",
+     "size": null,
+     "mime": null,
+     "path": "/w/apps/board/design/icon.webp",
+     "name": "design/icon.webp",
+     "standing": "path",
+     "who": "Claude Code",
+     "sub": false,
+     "at": 1766400008000,
+     "from": ""
+    },
+    {
+     "key": "14:0",
+     "k": "14",
+     "row": "14",
+     "size": "513 × 1027",
+     "mime": "image/gif",
+     "path": "/tmp/out/deep/two.png",
+     "name": "…/out/deep/two.png",
+     "standing": "seen",
+     "who": "Claude Code",
+     "sub": false,
+     "at": 1766400014000,
+     "from": ""
+    },
+    {
+     "key": "14:1",
+     "k": "14",
+     "row": "14",
+     "size": "64 × 64",
+     "mime": "image/png",
+     "path": "/tmp/out/deep/two.png",
+     "name": "…/out/deep/two.png",
+     "standing": "seen",
+     "who": "Claude Code",
+     "sub": false,
+     "at": 1766400014000,
+     "from": ""
+    },
+    {
+     "key": "18:0",
+     "k": "18",
+     "row": "17",
+     "size": "900 × 1400",
+     "mime": "image/png",
+     "path": "/w/apps/board/shots/float.png",
+     "name": "shots/float.png",
+     "standing": "seen",
+     "who": "Sub-agent: check floats",
+     "sub": true,
+     "at": 1766400018000,
+     "from": ""
+    }
+   ],
+   "child": [
+    {
+     "key": "s2/2:0",
+     "k": "2",
+     "row": "2",
+     "size": "1600 × 900",
+     "mime": "image/png",
+     "path": "/w/apps/board/shots/before.png",
+     "name": "shots/before.png",
+     "standing": "seen",
+     "who": "Sub-agent: look",
+     "sub": true,
+     "at": 1766400002000,
+     "from": "s2"
+    },
+    {
+     "key": "s2/4:0",
+     "k": "4",
+     "row": "4",
+     "size": "1280 × 800",
+     "mime": "image/jpeg",
+     "path": "/w/apps/board/shots/after.jpg",
+     "name": "shots/after.jpg",
+     "standing": "seen",
+     "who": "Sub-agent: look",
+     "sub": true,
+     "at": 1766400004000,
+     "from": "s2"
+    },
+    {
+     "key": "s2/6:0",
+     "k": "6",
+     "row": "6",
+     "size": null,
+     "mime": null,
+     "path": "/w/apps/board/design/logo.PNG",
+     "name": "design/logo.PNG",
+     "standing": "path",
+     "who": "Sub-agent: look",
+     "sub": true,
+     "at": 1766400006000,
+     "from": "s2"
+    },
+    {
+     "key": "s2/8:0",
+     "k": "8",
+     "row": "8",
+     "size": null,
+     "mime": null,
+     "path": "/w/apps/board/design/icon.webp",
+     "name": "design/icon.webp",
+     "standing": "path",
+     "who": "Sub-agent: look",
+     "sub": true,
+     "at": 1766400008000,
+     "from": "s2"
+    },
+    {
+     "key": "s2/14:0",
+     "k": "14",
+     "row": "14",
+     "size": "513 × 1027",
+     "mime": "image/gif",
+     "path": "/tmp/out/deep/two.png",
+     "name": "…/out/deep/two.png",
+     "standing": "seen",
+     "who": "Sub-agent: look",
+     "sub": true,
+     "at": 1766400014000,
+     "from": "s2"
+    },
+    {
+     "key": "s2/14:1",
+     "k": "14",
+     "row": "14",
+     "size": "64 × 64",
+     "mime": "image/png",
+     "path": "/tmp/out/deep/two.png",
+     "name": "…/out/deep/two.png",
+     "standing": "seen",
+     "who": "Sub-agent: look",
+     "sub": true,
+     "at": 1766400014000,
+     "from": "s2"
+    },
+    {
+     "key": "s2/18:0",
+     "k": "18",
+     "row": "17",
+     "size": "900 × 1400",
+     "mime": "image/png",
+     "path": "/w/apps/board/shots/float.png",
+     "name": "shots/float.png",
+     "standing": "seen",
+     "who": "Sub-agent: check floats",
+     "sub": true,
+     "at": 1766400018000,
+     "from": "s2"
+    }
+   ],
+   "shelf": [
+    "s2/18:0",
+    "18:0",
+    "s2/14:1",
+    "s2/14:0",
+    "14:1",
+    "14:0",
+    "s2/8:0",
+    "8:0",
+    "s2/6:0",
+    "6:0",
+    "s2/4:0",
+    "4:0",
+    "s2/2:0",
+    "2:0"
+   ]
+  }
  }
 }

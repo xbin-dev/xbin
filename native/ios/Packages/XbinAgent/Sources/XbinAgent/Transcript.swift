@@ -173,14 +173,16 @@ public struct AgentTranscript: Sendable, Hashable {
     /// Starts over (a session replaced by its restart, a reconnect that lost trust).
     public mutating func reset() { self = AgentTranscript() }
 
-    private mutating func append(_ e: AgentEvent) {
+    private mutating func append(_ event: AgentEvent) {
+        let e = event.lifted() // (a picture's bytes are kept aside, never in the log: Pictures.swift)
         log.append(e)
         seen.insert(e.seq)
         lastSeq = max(lastSeq, e.seq)
         r.fold(e, into: &items, state: &state)
     }
 
-    private mutating func insertSorted(_ e: AgentEvent) {
+    private mutating func insertSorted(_ event: AgentEvent) {
+        let e = event.lifted()
         seen.insert(e.seq)
         lastSeq = max(lastSeq, e.seq)
         let k = orderKey(e)

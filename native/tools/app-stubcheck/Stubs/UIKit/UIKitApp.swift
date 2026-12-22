@@ -116,7 +116,7 @@ extension UIDevice {
 }
 @MainActor public final class UISwipeGestureRecognizer: UIGestureRecognizer {
     public struct Direction: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }
-        public static let down = Direction(rawValue: 8), up = Direction(rawValue: 4) }
+        public static let right = Direction(rawValue: 1), left = Direction(rawValue: 2), up = Direction(rawValue: 4), down = Direction(rawValue: 8) }
     public var direction: Direction = .down
     public var numberOfTouchesRequired = 1
 }
@@ -195,3 +195,37 @@ extension UIColor {
 extension UIResponder {
     public static let keyboardWillShowNotification = Notification.Name("UIKeyboardWillShowNotification")
 }
+
+// The large picture's zooming scroll view (Agent/AgentPictures.swift, D398).
+extension UIImage { public var cgImage: CGImage? { nil } }
+extension CGImage {
+    public var bytesPerRow: Int { 0 }
+    public var height: Int { 0 }
+}
+@MainActor open class UIImageView: UIView { public var image: UIImage? }
+@MainActor public final class UITapGestureRecognizer: UIGestureRecognizer { public var numberOfTapsRequired = 1 }
+public struct UIAccessibilityTraits: OptionSet, Sendable {
+    public let rawValue: UInt64
+    public init(rawValue: UInt64) { self.rawValue = rawValue }
+    public static let image = UIAccessibilityTraits(rawValue: 4)
+}
+extension UIView {
+    public var accessibilityTraits: UIAccessibilityTraits { get { [] } set {} }
+    public var accessibilityIdentifier: String? { get { nil } set {} }
+}
+extension UIEdgeInsets { public init(top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat) { self.init() } }
+@MainActor public protocol UIScrollViewDelegate: NSObjectProtocol {}
+extension UIScrollView {
+    public var contentInset: UIEdgeInsets { get { UIEdgeInsets() } set {} }
+    public var showsVerticalScrollIndicator: Bool { get { true } set {} }
+    public var showsHorizontalScrollIndicator: Bool { get { true } set {} }
+    public var bouncesZoom: Bool { get { true } set {} }
+    public var zoomScale: CGFloat { get { 1 } set {} }
+    public var minimumZoomScale: CGFloat { get { 1 } set {} }
+    public var maximumZoomScale: CGFloat { get { 1 } set {} }
+    public func setZoomScale(_ scale: CGFloat, animated: Bool) {}
+}
+// (a protocol's member, so UITextView's own `delegate` is no override of it)
+@MainActor public protocol _ScrollDelegating: AnyObject {}
+extension UIScrollView: _ScrollDelegating {}
+extension _ScrollDelegating { public var delegate: (any UIScrollViewDelegate)? { get { nil } set {} } }

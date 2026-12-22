@@ -19,7 +19,7 @@ public struct EventModifiers: OptionSet, Sendable {
 public struct KeyEquivalent: Hashable, Sendable, ExpressibleByExtendedGraphemeClusterLiteral {
     public init(_ character: Character) {}
     public init(extendedGraphemeClusterLiteral: Character) {}
-    public static let `return` = KeyEquivalent("\r"), escape = KeyEquivalent("\u{1b}"), upArrow = KeyEquivalent("u"), downArrow = KeyEquivalent("d")
+    public static let `return` = KeyEquivalent("\r"), escape = KeyEquivalent("\u{1b}"), upArrow = KeyEquivalent("u"), downArrow = KeyEquivalent("d"), leftArrow = KeyEquivalent("l"), rightArrow = KeyEquivalent("r")
 }
 public struct KeyPress: Sendable {
     public struct Phases: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }

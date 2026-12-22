@@ -91,11 +91,17 @@ final class AgentScreenModel {
     /// The sessions screen's tab this screen is (D132), told when a new session takes its place.
     @ObservationIgnored weak var tabLink: SessionTabLink?
 
-    @ObservationIgnored private var feed: AgentSessionFeed?
+    @ObservationIgnored private(set) var feed: AgentSessionFeed?
     /// Several waiting requests as one approval (D372, AgentPermGroup.swift).
     let permGroup = AgentPermGroupState()
     @ObservationIgnored private var tasks: [Task<Void, Never>] = []
     @ObservationIgnored let memo = MarkdownMemo()
+    /// The images its agent read (D398, AgentMedia.swift).
+    let media = AgentMediaModel()
+    /// The call a picture's "Go to the call" shows: the transcript scrolls to it.
+    var jump: TranscriptJump<String>?
+    /// The row a jump is on its way to: until it is on screen nothing unloads (it would be the pages read back for it).
+    @ObservationIgnored var awaited: String?
     /// The files' diffs the review opened, parsed once (D210).
     @ObservationIgnored let reviews: ReviewLoader
     /// The navigation of the window this screen is in (never the focused
@@ -120,6 +126,7 @@ final class AgentScreenModel {
             suggested = words
         }
         signinSwitch.screen = self
+        media.screen = self
     }
 
     var client: AgentClient { workspace.agents }
@@ -190,7 +197,9 @@ final class AgentScreenModel {
         let t = try await client.historyTranscript(id)
         cwd = cwd ?? t.meta.cwd
         providerID = t.meta.provider
-        rows.apply(AgentWindow(events: t.events), ended: true)
+        let w = await Task.detached { AgentWindow(events: t.events) }.value // (its pictures are decoded to files as it folds)
+        rows.apply(w, ended: true)
+        media.take(w.items)
     }
 
     /// The launcher's offer again (a change in Settings → Coding agents, D340).
@@ -248,6 +257,8 @@ final class AgentScreenModel {
 
     func attach(_ id: String) {
         stop()
+        media.reset()
+        awaited = nil
         let f = AgentSessionFeed(client: client, sessionID: id, pageLimit: Self.pageLimit, tailLimit: Self.firstPageLimit)
         feed = f
         feedEnded = false
@@ -267,6 +278,7 @@ final class AgentScreenModel {
             for await w in await f.updates() {
                 guard let self else { return }
                 self.rows.apply(w, ended: self.feedEnded) // touches only the rows (and facts) that changed
+                self.media.take(w.items)
                 self.signinSwitch.follow(busy: w.state.isBusy, ended: self.rows.ended) // a switch that waits for the turn's end
                 if self.rows.ended { self.saidSeen(ended: id) } // /clear's "Starting…" goes with a start that died
                 let login = w.state.signIn(provider: self.provider, lastError: nil)
@@ -344,6 +356,10 @@ final class AgentScreenModel {
     /// The rows on screen (reported at rest): pages far from them unload
     /// (once there are enough rows for that to matter).
     func visible(_ ids: [String]) {
+        if let a = awaited {
+            guard ids.contains(a) else { return }
+            awaited = nil
+        }
         let margin = Self.keepMargin
         guard let feed, rows.rows.count > margin * 2, let span = rows.span(ids) else { return }
         Task { await feed.keep(visible: span.first, span.last, margin: margin) }
@@ -726,14 +742,17 @@ struct AgentScreen: View {
                             if let c = m.cwd { workspace.open(.terminal(cwd: c, session: nil), in: nav) }
                         }
                     }
+                    RecentMediaMenuItem(media: m.media)
                     if let o = diagnoseOpen(m) { DiagnoseMenuItem { diagnose = o } }
                     Button("End session", systemImage: "stop.circle", role: .destructive) { Task { await m.end() } }
                 } label: { Image(systemName: "ellipsis.circle") }
             }.preferVerticalBar()
             }
         }
-        // a past session: its ⋯ holds Diagnose context alone
-        .modifier(DiagnoseOnlyMenu(open: (tab == nil || panelActive) && m.historyID != nil ? diagnoseOpen(m) : nil, diagnose: $diagnose))
+        // a past session: its ⋯ holds Recent media and Diagnose context alone
+        .modifier(DiagnoseOnlyMenu(open: (tab == nil || panelActive) && m.historyID != nil ? diagnoseOpen(m) : nil, diagnose: $diagnose,
+                                   media: (tab == nil || panelActive) && m.historyID != nil && m.media.counts.all > 0 ? m.media : nil))
+        .modifier(AgentMediaPopups(model: m))
         .diagnoseCover($diagnose, workspace: workspace)
         .environment(\.agentWhy, whyAction(m))
         .overlay(alignment: .topTrailing) {
@@ -841,7 +860,7 @@ struct AgentTranscriptList: View {
         TranscriptView(follow: true, older: rows.hasOlder, newer: rows.hasNewer, fresh: rows.fresh, idType: String.self,
                        onMore: { model.loadOlder() }, onNewer: { model.loadNewer() },
                        onScrolled: { model.atBottom($0) }, onVisible: { model.visible($0) },
-                       onJump: { model.jumpToLatest() }) {
+                       onJump: { model.jumpToLatest() }, jump: model.jump) {
             ForEach(rows.shown) { row in AgentRowView(model: model, row: row) }
             AgentActivityLine(rows: rows)
         }
@@ -854,6 +873,9 @@ struct AgentTranscriptList: View {
                 .accessibilityIdentifier("agent-window")
                 .accessibilityLabel("rows \(rows.rows.count) segments \(w.segmentCount) following \(w.following) detached \(w.detached) fresh \(rows.fresh) older \(rows.hasOlder) newer \(rows.hasNewer) last \(w.lastSeq)")
         }
+        #endif
+        #if DEBUG && canImport(Darwin)
+        .overlay(alignment: .topTrailing) { if MemoryProbe.on { MemoryProbeView() } } // (test03 of the media tests)
         #endif
     }
 }
@@ -924,8 +946,10 @@ struct AgentItemView: View {
         case .subagent(let c):
             SubagentCardView(model: model, view: SubagentView(c.sub), isOpen: isOpen)
         case .tool(let t):
-            ToolCardView(card: AgentChat.toolCard(t), isOpen: isOpen,
-                         hasContent: AgentChat.hasContent(t), onOpen: { model.detail = t }) {
+            ToolCardView(card: AgentChat.toolCard(t), isOpen: isOpen, hasContent: AgentChat.hasContent(t),
+                         trailing: t.images.isEmpty ? nil : AnyView(CallThumbnail(tool: t)),
+                         // (a picture's full view is the picture, large)
+                         onOpen: { if t.images.isEmpty { model.detail = t } else { model.media.open(t.id, 0) } }) {
                 ToolContentView(tool: t, model: model)
             }
             // a job the agent proposed (D346): its card, Enable the one tap

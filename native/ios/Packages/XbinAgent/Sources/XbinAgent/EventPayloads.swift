@@ -159,7 +159,12 @@ public enum ToolContent: Sendable, Hashable {
     /// `{type:"terminal", terminalId}` — the output rides the call's `output`.
     case terminal(id: String)
     /// `{type:"content", content:{type:"image", data, mimeType}}`.
+    /// (as it is on the wire; a folded call has `picture` in its place).
     case image(mimeType: String, base64: String)
+    /// A picture the call showed the agent, its bytes kept aside (D398, Pictures.swift).
+    case picture(ToolImage)
+    /// An image item whose bytes are none of the types drawn (an SVG, a TIFF, a broken one).
+    case otherPicture(mimeType: String)
     /// Anything else, kept as sent.
     case other(JSONValue)
 
@@ -249,6 +254,13 @@ public struct ToolCallUpdate: Sendable, Hashable {
         self.output = output
         self.outputDelta = outputDelta
         self.exitCode = exitCode
+    }
+
+    /// The pictures kept aside, back in their places.
+    mutating func put(_ pictures: [Int: ToolContent]) {
+        guard var c = content else { return }
+        for (i, p) in pictures where c.indices.contains(i) { c[i] = p }
+        content = c
     }
 
     public init?(json d: JSONValue) {
