@@ -379,7 +379,9 @@ async function big(browser, check, dir) {
     }
     await readAll();
     const has = new Set(await h.gal.locator('.it .nm').allInnerTexts());
-    check(kept.size >= 20 && [...kept].every((x) => has.has(x)) && (gap || has.size === N), `every picture the kept log holds is in the gallery, a gap's too (${kept.size} kept, ${has.size} shown)`);
+    // (more than those only while the transcript holds them: past 64 MB the gallery's shelf lets the oldest go)
+    const lost = [...kept].filter((x) => !has.has(x));
+    check(kept.size >= 20 && !lost.length, `every picture the kept log holds is in the gallery, a gap's too (${kept.size} kept, ${has.size} shown${lost.length ? `, without ${lost}` : ''})`);
     await h.gal.locator('.it').last().scrollIntoViewIfNeeded();
     // an image whose event the ring dropped is still the page's: the oldest, large
     await h.gal.locator('.it .pic').last().click();
