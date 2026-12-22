@@ -34,9 +34,9 @@ export const baseCss = css`
 
 // Window chrome every title bar shares (product-ui 3): the controls — 28 × 28
 // squares with 16 px glyphs, close turning danger under the pointer — and
-// the live square: the accent when the saved change is live, hollow while
-// it builds, a danger outline (and the word) when the build failed, hollow
-// too for a tile that is switched off. The shell's spawned windows and the
+// the live square, drawn only while the saved change is not live (D400):
+// hollow while it builds, a danger outline (and the word) when the build
+// failed, hollow too for a tile that is switched off. The shell's spawned windows and the
 // canvas's cards and floats both carry it.
 export const chromeCss = css`
     .wc {
@@ -47,14 +47,12 @@ export const chromeCss = css`
     .wc:hover { background: var(--bx-control-hover, #33353F); color: var(--bx-text, #E9EAF0); }
     .wc.close:hover { background: var(--bx-close-hover, #FF7A7A); color: var(--bx-close-hover-ink, #0B0C12); }
     .wc:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
-    .lsq { flex: none; box-sizing: border-box; width: 8px; height: 8px; background: var(--bx-accent, #8C9BFF); }
-    .lsq.building, .lsq.off { background: transparent; border: 1px solid var(--bx-border-strong, #666A7E); }
-    /* a build under way (D196): the square breathes, and the title bar says which part */
-    .lsq.building { border-color: var(--bx-accent, #8C9BFF); animation: bx-build-pulse 1.2s ease-in-out infinite; }
-    @keyframes bx-build-pulse { 50% { background: var(--bx-accent, #8C9BFF); } }
-    @media (prefers-reduced-motion: reduce) { .lsq.building { animation: none; } }
+    .lsq { flex: none; box-sizing: border-box; width: 8px; height: 8px; background: transparent; border: 1px solid var(--bx-border-strong, #666A7E); }
+    /* a build under way (D196): the title bar says which part. It stands still: the one thing that moves is the
+       working line (D400, docs/design.md rule 10) */
+    .lsq.building { border-color: var(--bx-accent, #8C9BFF); }
     .bchip { flex: none; color: var(--bx-accent, #8C9BFF); font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); white-space: nowrap; }
-    .lsq.failed { background: transparent; border: 1px solid var(--bx-danger, #FF7A7A); }
+    .lsq.failed { border: 1px solid var(--bx-danger, #FF7A7A); }
     .lfail { flex: none; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); font-weight: 600; color: var(--bx-danger, #FF7A7A); }
 `;
 
@@ -72,8 +70,8 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .top {
       display: flex; align-items: center; gap: 8px; flex: none; box-sizing: border-box;
       height: var(--bx-topbar-h, 40px); padding: 0 12px;
-      background: var(--bx-panel, #1F2028);
-      border-bottom: 1px solid var(--bx-border, #33353F);
+      background: linear-gradient(to bottom, var(--bx-pane-bar, #1F2028), var(--bx-pane-bar-to, #26272F));
+      border-bottom: 1px solid var(--bx-pane-edge, #41434E);
     }
     .logo {
       display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap;
@@ -98,7 +96,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       display: inline-flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box;
       height: var(--bx-control-h, 28px); padding: 0 10px; white-space: nowrap; cursor: pointer; text-decoration: none;
       font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); font-weight: 600;
-      color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
+      color: var(--bx-text, #E9EAF0); background: transparent;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px);
     }
     .top a.chip:hover, .top button.chip:hover, .top button.chip.on { background: var(--bx-hover, #2A2B34); }
@@ -124,8 +122,8 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .tabs {
       display: flex; align-items: stretch; flex: none; box-sizing: border-box;
       height: 32px; padding: 0 4px; overflow-x: auto; overflow-y: hidden;
-      background: var(--bx-panel, #1F2028);
-      border-bottom: 1px solid var(--bx-border, #33353F);
+      background: var(--bx-pane-bar-to, #26272F);
+      border-bottom: 1px solid var(--bx-pane-edge, #41434E);
     }
     .tab {
       position: relative; display: flex; align-items: center; gap: 6px; flex: none; box-sizing: border-box;
@@ -246,6 +244,9 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     .spawn.active .shead { color: var(--bx-title-text, #E9EAF0); background: var(--bx-titlebar-active, #2F3039); }
     .spawn .shead:active { cursor: grabbing; }
     /* its title, then the tile that opened it: the tile's path gives way first */
+    .spawn:not(.active) .stitle { color: var(--bx-muted, #A3A6B6); }
+    .spawn:not(.active) .sfrom { color: var(--bx-subtle, #8E91A2); }
+    .spawn .shead > .wc + .wc { margin-left: -8px; }
     .spawn .stitle { flex: 0 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .spawn .sfrom { flex: 0 100000 auto; margin-left: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
@@ -331,7 +332,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
       position: fixed; top: calc(var(--bx-topbar-h, 40px) + 4px); right: 12px; z-index: 3001; box-sizing: border-box;
       width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 56px); overflow-y: auto; padding: 4px 12px 12px;
       font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
-      background: var(--bx-panel, #1F2028); border: 1px solid var(--bx-border-strong, #666A7E);
+      background: linear-gradient(to bottom, var(--bx-pane-menu, #2B2C35), var(--bx-pane-menu-to, #25262E)); border: 1px solid var(--bx-border-strong, #666A7E);
       border-radius: var(--bx-radius, 2px); box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6));
     }
     .wsmenu .hd {
@@ -397,7 +398,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
 
     aside.collapsed {
       flex: none; box-sizing: border-box; width: 28px; padding: 4px 0;
-      background: var(--bx-sidebar, #111218); border-right: 1px solid var(--bx-border, #33353F);
+      background: linear-gradient(to bottom, var(--bx-pane-side, #13141A), var(--bx-pane-side-to, #1A1B21) var(--bx-pane-run, 240px)); border-right: 1px solid var(--bx-pane-edge, #41434E);
     }
     aside.collapsed .expand {
       display: flex; align-items: center; justify-content: center; width: 100%; height: 28px; padding: 0; cursor: pointer;
@@ -406,7 +407,7 @@ export const shellCss = [scrollCss, baseCss, chromeCss, css`
     aside.collapsed .expand:hover { background: var(--bx-control-hover, #33353F); color: var(--bx-text, #E9EAF0); }
     /* the sidebar's edge: a 6 px handle over a 1 px divider */
     .side-handle { position: relative; z-index: 1; flex: none; width: 6px; margin: 0 -3px; cursor: col-resize; }
-    .side-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--bx-border, #33353F); }
+    .side-handle::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--bx-pane-edge, #41434E); }
     .side-handle:hover::after { left: 2px; width: 2px; background: var(--bx-border-strong, #666A7E); }
 
     main { flex: 1; min-width: 0; overflow: auto; padding: 14px; }
@@ -583,6 +584,10 @@ export const canvasCss = [scrollCss, baseCss, chromeCss, css`
     .card .head .t .path { flex: 0 100000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
       font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
     .card .head .spacer { flex: 1; margin-left: -8px; } /* (one gap before the buttons, not two: the room goes to the name) */
+    /* an idle window steps back as a whole: a name is never fainter than its path (D400) */
+    .card:not(.active) .head .t .nm { color: var(--bx-muted, #A3A6B6); }
+    .card:not(.active) .head .t .path { color: var(--bx-subtle, #8E91A2); }
+    .card .head > .wc + .wc { margin-left: -8px; } /* the controls side by side: their squares are the gaps */
     /* what the tile calls itself (D194): its icon before the name, its page's badge after the path */
     .card .head .tico { flex: none; color: var(--bx-muted, #A3A6B6); }
     .card .head .tbadge {
@@ -749,9 +754,11 @@ export const partCss = css`
 // bx-side: the sidebar's tree, filter, folders, footers — and its mobile rows.
 export const sideCss = [scrollCss, baseCss, css`
     :host { display: flex; flex-direction: column; box-sizing: border-box; padding: 4px 0 0; overflow: hidden;
-      background: var(--bx-sidebar, #111218); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
+      background: linear-gradient(to bottom, var(--bx-pane-side, #13141A), var(--bx-pane-side-to, #1A1B21) var(--bx-pane-run, 240px)); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     .root { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-    .side-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 12px; }
+    .side-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-bottom: 16px;
+      /* a row cut at the list's foot fades out; at the end only its padding does */
+      -webkit-mask-image: linear-gradient(to top, transparent, #000 16px); mask-image: linear-gradient(to top, transparent, #000 16px); }
     /* micro caps: section labels and the footers' keys */
     .group, .sysrow .l, .buildfoot .label, .hidb, .item.screen .pk, .item .ob {
       font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase;
@@ -785,18 +792,22 @@ export const sideCss = [scrollCss, baseCss, css`
     .orgbtn:hover { background: var(--bx-hover, #2A2B34); }
     .orgbtn bx-icon { color: var(--bx-muted, #A3A6B6); }
     .orgbtn .n { margin-left: auto; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); }
-    /* ---- rows: 28 px; the hovered row, the selected one (a tile open on
-       this screen, the screen shown) in the selection with a 2 px accent
-       rule (product-ui 6) ---- */
+    /* ---- rows: 28 px; the hovered row, the selected one (the active
+       window's tile, the screen shown) in the selection with a 2 px accent
+       rule (product-ui 6); a tile open on this screen has a rule and strong
+       text, one that isn't is muted (D400) ---- */
     .item {
       position: relative; display: flex; align-items: center; gap: 8px; box-sizing: border-box;
       min-height: var(--bx-row, 28px); padding: 0 8px 0 16px; cursor: pointer; white-space: nowrap;
       overflow: hidden; text-overflow: ellipsis; color: var(--bx-text, #E9EAF0);
     }
     .item:hover { background: var(--bx-control-hover, #33353F); }
-    .item.open, .item.screen.on { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
+    .item .nm { color: var(--bx-muted, #A3A6B6); }
+    .item.open .nm { color: inherit; font-weight: 600; }
+    .item.active, .item.screen.on { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
     .item.open::before, .item.screen.on::before {
-      content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--bx-accent, #8C9BFF); }
+      content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--bx-muted, #A3A6B6); }
+    .item.active::before, .item.screen.on::before { background: var(--bx-accent, #8C9BFF); }
     .item:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
     .item .sti, .group.folder .sti { margin-left: 2px; }
     .item.dropinto { box-shadow: inset 0 2px 0 var(--bx-accent, #8C9BFF); }
@@ -828,10 +839,10 @@ export const sideCss = [scrollCss, baseCss, css`
       border: 0; border-radius: var(--bx-radius, 2px); background: none; color: var(--bx-muted, #A3A6B6); }
     .qx:hover { background: var(--bx-control-hover, #33353F); color: var(--bx-text, #E9EAF0); }
     /* decisions waiting on a tile (D195): its key flag, and a closed folder's count of such tiles */
-    .item .pq { flex: none; color: var(--bx-accent, #8C9BFF); }
+    .item .pq { flex: none; color: var(--bx-warn, #F2994A); }
     /* a backend being built or starting (D196) */
     .item .bld { flex: none; color: var(--bx-accent, #8C9BFF); }
-    .pqn { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--bx-accent, #8C9BFF);
+    .pqn { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--bx-warn, #F2994A);
       font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
     /* a tile page's badge (D194, xbin.meta) */
     .item .tbadge { flex: none; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--bx-radius, 2px); text-align: center;

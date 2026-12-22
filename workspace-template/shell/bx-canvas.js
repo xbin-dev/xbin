@@ -58,6 +58,7 @@ import { pushLayout } from './grid-layout.js';
 import { FIXED_W, fixedRects } from './fixed-layout.js';
 import { itemsOf } from './blocks.js';
 import { titleOf, iconOf } from '/vendor/tile-meta.js';
+import { tileKey, winButtons, foldHeads, holdDoc, paneRect, winCss, maxCardCss } from './win-max.js'; // Maximize, Minimize, the switcher (D397)
 import { resizeCorner, resizeCss } from '/vendor/win-resize.js'; // a float's corner (D217)
 import { hasIcon } from '/vendor/bx-icons.js';
 import { tileIcon, iconCss } from './shell-icons.js'; // the tile's icon in place of its glyph (D369)
@@ -98,6 +99,7 @@ export class BxCanvas extends LitElement {
     reload: { attribute: false },       // () → the shell reloads /components and /alerts (optional; after a decision)
     who: { attribute: false },          // /whoami (optional): whose partition a partitioned tile's window shows (its chip)
     prompts: { attribute: false },      // path → the decisions waiting on that tile (D195, shell-prompts.js)
+    win: { attribute: false },          // the maximized window, the minimized ones, their buttons (D397, win-max.js winFor)
     mode: { attribute: false },         // modes.js: 'canvas' (default) | 'fixed' | 'doc' (Document mode, D187, shell-doc.js) | 'tiled'
     arrange: { attribute: false },      // the screen's arrange (D193, modes.js): {docWidth?, tiling?}; changes go out as `bx-arrange`
     _drag: { state: true },             // a grid drag/resize in flight: {path, rect, moves, dirs, orig, positive}
@@ -112,7 +114,7 @@ export class BxCanvas extends LitElement {
     _tdrag: { state: true },            // Tiled: a card dragged by its title bar {path, drop, x, y} (shell-tiled.js, D205)
     _tdiv: { state: true },             // Tiled: a divider being dragged {node, ratio}
   };
-  static styles = [canvasCss, prbCss, partCss, docCss, blocksCss, tiledCss, promptsCss, resizeCss, iconCss];
+  static styles = [canvasCss, prbCss, partCss, docCss, blocksCss, tiledCss, promptsCss, resizeCss, iconCss, winCss, maxCardCss];
 
   constructor() {
     super();
@@ -124,12 +126,19 @@ export class BxCanvas extends LitElement {
     this._shown = new Map(); // path → the deployment its window shows, where the layout doesn't keep it (a shared screen)
     // The rect a card's terminal pop-up must stay inside (D66): the canvas's
     // tile extent, in viewport coordinates — never left of / above the scroll
-    // origin, never off past the tiles. Floats are viewport windows; theirs is null.
-    this._popBounds = () => {
+    // origin, never off past the tiles. Floats are viewport windows; theirs is
+    // null. A maximized card's is the pane it fills (D397).
+    const canvasBounds = () => {
       const c = this.renderRoot.querySelector('.canvas');
       if (!c) return null;
       const r = c.getBoundingClientRect(), ext = this._tileExtentPx();
       return { left: r.left, top: r.top, right: r.left + ext.w, bottom: r.top + ext.h };
+    };
+    const bounds = new Map(); // one function a card and kind: the frame's property stays the same
+    this._popBounds = (path, floating) => {
+      const k = `${floating ? 'f' : 'c'}${path}`;
+      if (!bounds.has(k)) bounds.set(k, () => (this.maxed === path ? paneRect(this) : floating ? null : canvasBounds()));
+      return bounds.get(k);
     };
     // A pop-up opened, moved, resized or closed: the scroll area follows.
     this.addEventListener('bx-pop', () => this.requestUpdate());
@@ -144,6 +153,9 @@ export class BxCanvas extends LitElement {
   }
   // a card or a Document-mode height handle being dragged (the anchor lets go)
   get dragging() { return !!(this._drag || this._ddrag || this._dh || this._tdrag || this._tdiv); }
+  // the tile that takes the whole canvas ('' none), and whether any window does (D397)
+  get maxed() { return this.win?.max?.startsWith('tile:') ? this.win.max.slice(5) : ''; }
+  get anyMax() { return !!this.win?.max; }
   get anchorState() { return this._anchor.state(); }
 
   // Tile deployments (optional): a window whose tile has another deployment
@@ -246,16 +258,17 @@ export class BxCanvas extends LitElement {
   // runs once the card exists (see updated()).
   frameOpen(path, layout) {
     const fr = this.frameFor(path);
-    if (fr) { fr.open?.(layout); return true; }
+    if (fr) { this.win?.reveal(path); fr.open?.(layout); return true; }
     this._pending.set(path, layout);
     return false;
   }
   updated() {
+    foldHeads(this);
     // No window is active (none brought to the front yet, or the active one
     // closed or is on another screen): the topmost float is, as on a desktop.
     const f = this._front;
-    if (!this.mobile && (!f || (f.startsWith('tile:') && !this._all().some((o) => `tile:${o.path}` === f)))) {
-      const top = this._all().filter((o) => o.float).sort((a, b) => (b.float.z ?? 100) - (a.float.z ?? 100))[0];
+    if (!this.mobile && !this.anyMax && (!f || (f.startsWith('tile:') && !this._all().some((o) => `tile:${o.path}` === f)))) {
+      const top = this._all().filter((o) => o.float && !this.win?.isMin(tileKey(o.path))).sort((a, b) => (b.float.z ?? 100) - (a.float.z ?? 100))[0];
       if (top) this._activate(top.path);
     }
     if (!this._pending.size) return;
@@ -267,7 +280,7 @@ export class BxCanvas extends LitElement {
     }
   }
   // The card's or window's on-screen rect (the tile admin popover opens beside it).
-  rectOf(path) { return (this._gtile(path) ?? this._floatWin(path) ?? this._dcell(path) ?? this._ttile(path))?.getBoundingClientRect() ?? null; }
+  rectOf(path) { return (this.maxed === path ? this.renderRoot.querySelector('.card.maxw') : this._gtile(path) ?? this._floatWin(path) ?? this._dcell(path) ?? this._ttile(path))?.getBoundingClientRect() ?? null; }
   _ttile(path) { return this.renderRoot.querySelector(`.ttile[data-path="${CSS.escape(path)}"]:not(.off)`); }
   _dcell(path) { return this.renderRoot.querySelector(`.dcell[data-path="${CSS.escape(path)}"]`); }
   get _doc() { return this.mode === 'doc'; }
@@ -398,10 +411,11 @@ export class BxCanvas extends LitElement {
     const lg = this._tileExtent();
     const main = this.closest('main');
     let vw = 0, vh = 0;
+    // (main's bottom padding grows while windows wait minimized at its foot, D397)
     if (main) {
       const top = this.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
       vw = main.clientWidth - 28;
-      vh = main.clientHeight - top - 14;
+      vh = main.clientHeight - top - (parseFloat(getComputedStyle(main).paddingBottom) || 0);
     }
     const w = this._fixed ? FIXED_W * this._kx : Math.max(vw, lg.w * this._k);
     return { w, h: Math.max(vh, lg.h * this._ky) };
@@ -413,7 +427,7 @@ export class BxCanvas extends LitElement {
   // (spotNear places a tile opened from a menu there, D80).
   gridPoint(clientX, clientY) {
     const c = this.renderRoot.querySelector('.canvas'), main = this.closest('main');
-    if (!c || !main) return null;
+    if (!c || !main || this.anyMax) return null; // (the places are under a maximized window: the first free one then)
     const kx = this._kx, ky = this._ky, cr = c.getBoundingClientRect(), mr = main.getBoundingClientRect();
     const x0 = Math.max(0, (mr.left - cr.left) / kx), y0 = Math.max(0, (mr.top - cr.top) / ky);
     const right = Math.min((mr.left + main.clientWidth - cr.left) / kx, this._fixed ? FIXED_W : Infinity);
@@ -431,7 +445,7 @@ export class BxCanvas extends LitElement {
     const cr = c?.getBoundingClientRect();
     if (cr) {
       for (const f of this.frames()) {
-        const b = f.closest('.gtile') ? f.popBox?.() : null;
+        const b = f.closest('.gtile') && !f.closest('.card.maxw') ? f.popBox?.() : null;
         if (b) {
           if (!this._fixed) ext.w = Math.max(ext.w, b.x + b.w - cr.left + GRID); // Fixed width never scrolls sideways
           ext.h = Math.max(ext.h, b.y + b.h - cr.top + GRID);
@@ -453,8 +467,8 @@ export class BxCanvas extends LitElement {
   // All but 'doc' are fixed-size: the
   // frame fills a fixed body and scrolls inside; a doc card's frame grows
   // with its document (or keeps the tile's fixed doc.h).
-  // The head is the window's title bar: the live square, the partition
-  // marker, the name (the folder's) and the path, then the badges and the
+  // The head is the window's title bar: the partition marker, the name (the
+  // folder's) and the path, the live square while the tile isn't live, then the badges and the
   // controls (28 × 28, 16 px glyphs, each named for a screen reader).
   _cardTemplate(o, kind = 'grid') {
     const floating = kind === 'float', shown = this._shownDep(o);
@@ -463,26 +477,28 @@ export class BxCanvas extends LitElement {
     // deployment's one instance is shared by the tile's writers (01 §2.8);
     // the chip says whose partition the window shows (yours/shared/global)
     const mark = shown ? null : partitionMark(c), chip = partitionChip(pv, { shown, who: this.who });
-    const frame = kind === 'doc' ? docFrame(o, shown)
-      : html`<bx-frame src=${o.path} deployment=${shown || nothing} no-edit height="100%" .popBounds=${floating ? null : this._popBounds}></bx-frame>`;
+    const frame = kind === 'doc' ? docFrame(o, shown, this.maxed === o.path)
+      : html`<bx-frame src=${o.path} deployment=${shown || nothing} no-edit height="100%" .popBounds=${this._popBounds(o.path, floating)}></bx-frame>`;
     // what the tile calls itself (D194): its page's meta over its manifest's
     // title and icon, else its name — always beside its path
     const meta = this.frameFor(o.path)?.tileMeta, name = titleOf(o.path, c, meta), icon = iconOf(c, meta, hasIcon);
+    const big = this.maxed === o.path, key = tileKey(o.path);
     const pin = floating ? 'pin back onto the grid' : 'unpin into a floating window';
     const admin = 'tile admin (lifecycle, access, runtime, vault, grants, interfaces, backup, cron)';
     const menu = 'tile menu (terminal, logs, source, proposals, workspace, admin)';
     return html`
-      <div class="card ${this._isActive(o.path) ? 'active' : ''}" data-path=${o.path} data-part=${o.path === 'tiles/admin' ? 'admin' : nothing}
+      <div class="card ${this._isActive(o.path) ? 'active' : ''} ${big ? 'maxw' : ''}" data-path=${o.path} data-part=${o.path === 'tiles/admin' ? 'admin' : nothing}
            @bx-contextmenu=${(e) => { e.stopPropagation(); this._tileMenu({ clientX: e.detail.x, clientY: e.detail.y }, o.path, null, e.detail.selection || '', e.detail.html || ''); }}>
         <div class="head"
-             @pointerdown=${(e) => { this._activate(o.path); this._press.start(e, () => this._tileMenu(null, o.path), this.mobile); (floating ? this._floatDragStart(e, o.path) : kind === 'doc' ? docDragStart(this, e, o.path) : kind === 'tiled' ? tiledDragStart(this, e, o.path) : this._gridDragStart(e, o.path)); }}
+             @pointerdown=${(e) => { this._activate(o.path); this._press.start(e, () => this._tileMenu(null, o.path), this.mobile); if (!this.win?.press(e, key)) (floating ? this._floatDragStart(e, o.path) : kind === 'doc' ? docDragStart(this, e, o.path) : kind === 'tiled' ? tiledDragStart(this, e, o.path) : this._gridDragStart(e, o.path)); }}
              @pointermove=${(e) => this._press.move(e)}
              @pointerup=${() => this._press.cancel()} @pointercancel=${() => this._press.cancel()} @pointerleave=${() => this._press.cancel()}>
-          ${liveSquare(this._liveOf(o.path), this._runtimeOf(o.path), this.frameFor(o.path)?.buildRetry)}
+          ${big ? this.win.switcher(key) : nothing}
           ${mark ?? nothing}
-          ${tileIcon(o.path, this.mobile ? 20 : 16, icon ? html`<bx-icon class="tico" name=${icon}></bx-icon>` : nothing)}
+          ${big ? nothing : html`${tileIcon(o.path, this.mobile ? 20 : 16, icon ? html`<bx-icon class="tico" name=${icon}></bx-icon>` : nothing)}
           <span class="t" title=${name === o.path.slice(o.path.lastIndexOf('/') + 1) ? o.path : `${name} — ${o.path}`}><span class="nm">${name}</span><span class="path">${o.path}</span></span>
-          ${meta?.badge ? html`<span class="tbadge" title=${`${o.path}: ${meta.badge}`}>${meta.badge}</span>` : nothing}
+          ${meta?.badge ? html`<span class="tbadge" title=${`${o.path}: ${meta.badge}`}>${meta.badge}</span>` : nothing}`}
+          ${/* after the name, so nothing before it moves as a build comes and goes (D400) */ big ? nothing : liveSquare(this._liveOf(o.path), this._runtimeOf(o.path), this.frameFor(o.path)?.buildRetry)}
           ${buildChip(buildPhaseOf(this.frameFor(o.path), c), c?.runtime)}
           ${promptBadge(this, o)}
           ${shown ? html`<span class="dtag" title=${`this window shows ${o.path}'s deployment ${shown} (/c/${o.path}+${shown}/), not the primary`}>+${shown}</span>` : nothing}
@@ -493,14 +509,15 @@ export class BxCanvas extends LitElement {
           <button class="wc term" title="terminal on ${o.path}" aria-label="terminal on ${o.path}"
                   @pointerdown=${(e) => e.stopPropagation()}
                   @click=${(e) => this._cardTerm(e)}><bx-icon name="terminal"></bx-icon></button>
-          ${!this.mobile && this.canAdminTile?.(o.path) ? html`<button class="wc" title=${admin} aria-label="tile admin"
+          ${!this.mobile && this.canAdminTile?.(o.path) ? html`<button class="wc adm" title=${admin} aria-label="tile admin"
                   @pointerdown=${(e) => e.stopPropagation()}
                   @click=${(e) => { e.stopPropagation(); this._emit('bx-admin-win', o.path); }}><bx-icon name="settings"></bx-icon></button>` : nothing}
-          ${!this.mobile && this.canMutate ? html`<button class="wc" title=${pin} aria-label=${pin}
-                  @click=${() => this.togglePin(o.path)}><bx-icon name=${floating ? 'maximize' : 'restore'}></bx-icon></button>` : nothing}
+          ${!this.mobile && this.canMutate ? html`<button class="wc pin" title=${pin} aria-label=${pin}
+                  @click=${() => this.togglePin(o.path)}><bx-icon name=${floating ? 'pin' : 'popout'}></bx-icon></button>` : nothing}
           <button class="wc" title=${menu} aria-label="tile menu"
                   @pointerdown=${(e) => e.stopPropagation()}
                   @click=${(e) => this._tileMenu(e, o.path, e.currentTarget)}><bx-icon name="ellipsis"></bx-icon></button>
+          ${winButtons(this.win, key, o.path, floating)}
           ${!this.mobile && this.canMutate ? html`<button class="wc close" title="close" aria-label="close ${o.path}"
                   @click=${() => this._emit('bx-toggle-tile', o.path)}><bx-icon name="xmark"></bx-icon></button>` : nothing}
         </div>
@@ -522,6 +539,7 @@ export class BxCanvas extends LitElement {
   _rowOf(path) { return (this.components ?? []).find((x) => x.path === path); }
   willUpdate(changed) {
     if (changed.has('components')) this._part = pruneDecisions(this._part, (p) => this._rowOf(p));
+    if (changed.has('win')) { this.toggleAttribute('data-max', this.anyMax); holdDoc(this, this.win?.max ?? ''); }
     this._fx = this._fixed ? fixedRects(itemsOf(this.tiles, this.blocks)) : null;
   }
   _partOf(path, v) {
@@ -543,7 +561,7 @@ export class BxCanvas extends LitElement {
           @click=${() => this._partSwitch(path, v)}>${st.busy === 'count' ? 'Counting…' : st.busy === 'switch' ? 'Switching…' : switchLabel(v.from, v.to) + '…'}</button>
       </div>` : html`<p class="pwho">Who decides: ${whoDecides(c?.owner)}.</p>`;
     return html`<div class="pover"><div class="pbox" role="alert">
-      <div class="phead"><bx-icon class="pico" name="warning" label="Warning"></bx-icon>Paused until a manager decides<a class="pmore" href="/xbin/partitions" target="_blank" rel="noopener" title="the partitions page: the switches you decide, your partitions">details…</a></div>
+      <div class="phead"><bx-icon class="pico" name="warning" label="Warning"></bx-icon>Paused until a manager decides<a class="pmore" href="/xbin/partitions" target="_blank" rel="noopener" title="the partitions page: the switches you decide, your partitions">Details…</a></div>
       <p class="pmsg">${pendingText(path, v, this.alerts)}</p>
       ${note ? html`<p class="pnote">${note}</p>` : nothing}
       ${st.done ? html`<p class="pdone">${st.done}</p>` : buttons}
@@ -600,8 +618,8 @@ export class BxCanvas extends LitElement {
     // from a bigger monitor); dragging commits the on-screen position.
     const f = this.mobile ? o.float : clampBox(o.float, { minW: MIN_W, minH: MIN_H });
     return html`
-      <div class="float ${this._isActive(o.path) ? 'active' : ''}" data-path=${o.path}
-           style="left:${f.x}px; top:${f.y}px; width:${f.w}px; height:${f.h}px; z-index:${f.z ?? 100};"
+      <div class="float ${this._isActive(o.path) ? 'active' : ''} ${this.win?.isMin(tileKey(o.path)) ? 'minned' : ''}" data-path=${o.path}
+           style="left:${f.x}px; top:${f.y}px; width:${f.w}px; height:${f.h}px; z-index:${this.maxed === o.path ? 90 : f.z ?? 100};"
            @contextmenu=${(e) => this._onContextMenu(e)}
            @pointerdown=${() => this._floatFront(o.path)}>
         ${this._cardTemplate(o, 'float')}
@@ -620,7 +638,8 @@ export class BxCanvas extends LitElement {
   }
 
   _initialFloat(path) {
-    const el = this.renderRoot.querySelector(`.card[data-path="${CSS.escape(path)}"]`);
+    // (a maximized card covers the canvas: the place it was in says its size)
+    const card = this.renderRoot.querySelector(`.card[data-path="${CSS.escape(path)}"]`), el = this.maxed === path ? card?.parentElement : card;
     const r = el?.getBoundingClientRect();
     const w = Math.round(Math.min(r?.width || 480, window.innerWidth - 16));
     const h = Math.round(Math.min(r?.height || 340, 520, window.innerHeight - 16));

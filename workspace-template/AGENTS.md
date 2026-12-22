@@ -502,7 +502,7 @@ owner, *new screen*, and *bring windows on-screen* (floating windows clamp
 to the viewport on open, restore and browser resize; this recovers any
 still out of reach); right-click a card head or a sidebar row — or press
 its ⋯ — for the tile menu (terminal · logs · source · proposals, then
-open/close/pin/full page and, for admins, lifecycle + the admin sections). A
+open/close/pin/maximize/full page and, for admins, lifecycle + the admin sections). A
 right-click (or touch long-press) *inside* a tile reaches the shell too —
 the injected client relays it unless the tile handled the event itself or
 the target is an input, link or editable text (those keep the native menu;

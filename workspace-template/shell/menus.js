@@ -38,7 +38,9 @@
 //   tiledItems    (path) → the Tiled mode's lines for a placed tile (D193,
 //                 shell-tiled.js tiledMenu: Rotate split, Swap with
 //                 sibling); null or absent off a Tiled screen
+// maximized (a path or ''), minimized ([path…]): this browser tab's (D397, win-max.js)
 // optional in actions:
+//   maximize(path) (or back), minimize(path), bringBack(path)  the tile's window; absent (a phone), no such lines
 //   addBlock(kind)  the workspace section's Add heading or text ▸ (D192);
 //                   absent, the section has no such row
 
@@ -149,7 +151,7 @@ export function shownDeployment(want, st) {
 export function deployMenu(path, c, st, shown, a) {
   const sum = deploySummary(c, st), P = sum?.primary || 'main', names = deployNames(st);
   const byName = new Map((st?.deployments || []).map((d) => [d.name, d]));
-  const items = [{ kind: 'header', label: 'this window shows' }];
+  const items = [{ kind: 'header', label: 'This window shows' }];
   for (const n of names.length ? names : [P]) {
     const d = byName.get(n), cp = d?.checkpoint?.id || '';
     const hint = n === P ? `primary${sum?.pinned ? ` (${cp ? `pinned to ${cp}` : 'pinned'})` : ''}`
@@ -229,8 +231,8 @@ export function openTileItems(s, a) {
     action: () => a.openTile(p), ...extra });
   const rest = readable.filter((c) => !recent.includes(c.path)).sort((x, y) => named(x.path).localeCompare(named(y.path)));
   return [
-    { kind: 'input', placeholder: 'find a tile…', empty: 'no tile matches', hint: 'type to find a tile — recently opened ones list here' },
-    ...(recent.length ? [{ kind: 'header', label: 'recent' }, ...recent.map((p) => row(p))] : []),
+    { kind: 'input', placeholder: 'Find a tile…', empty: 'No tile matches', hint: 'Type to find a tile — recently opened ones list here' },
+    ...(recent.length ? [{ kind: 'header', label: 'Recent' }, ...recent.map((p) => row(p))] : []),
     ...rest.map((c) => row(c.path, open.has(c.path) ? { quiet: true, disabled: true, hint: 'open' } : { quiet: true })),
   ];
 }
@@ -263,10 +265,10 @@ export function tileMenuItems(path, s, a) {
   const os = s.orgScreen;
   const draft = os ? s.draft : null;
   const items = [{ kind: 'grid', cells: [
-    { icon: 'terminal', label: 'terminal', title: `terminal on ${path}`, action: () => a.frameOpen(path, 'term') },
-    { icon: 'list', label: 'logs', title: 'backend logs', action: () => a.frameOpen(path, 'logs') },
-    { icon: 'code', label: 'source', title: 'code browser + review', action: () => a.frameOpen(path, 'code') },
-    { icon: 'diff', label: 'proposals', badge: s.prs?.[path] || null, title: 'change proposals from other tiles', action: () => a.frameOpen(path, 'prs') },
+    { icon: 'terminal', label: 'Terminal', title: `terminal on ${path}`, action: () => a.frameOpen(path, 'term') },
+    { icon: 'list', label: 'Logs', title: 'backend logs', action: () => a.frameOpen(path, 'logs') },
+    { icon: 'code', label: 'Source', title: 'code browser + review', action: () => a.frameOpen(path, 'code') },
+    { icon: 'diff', label: 'Proposals', badge: s.prs?.[path] || null, title: 'change proposals from other tiles', action: () => a.frameOpen(path, 'prs') },
   ] }, { kind: 'sep' }];
   if (unlisted(c)) {
     // switched off: no screen draws its card, so there is none to open or
@@ -275,8 +277,13 @@ export function tileMenuItems(path, s, a) {
   } else if (open) {
     items.push({ icon: 'xmark', label: 'Close on this screen', disabled: !s.canMutate, hint: s.canMutate ? '' : 'view mode',
       action: () => a.toggle(path) });
-    items.push({ icon: tile?.float ? 'maximize' : 'restore', label: tile?.float ? 'Pin to the grid' : 'Unpin into a window',
+    items.push({ icon: tile?.float ? 'pin' : 'popout', label: tile?.float ? 'Pin to the grid' : 'Unpin into a window',
       disabled: !s.canMutate, action: () => a.togglePin(path) });
+    // Maximize and Minimize (D397): this browser tab's view, so a shared screen's reader has them too
+    if (a.maximize) items.push(s.maximized === path ? { icon: 'restore', label: 'Restore', action: () => a.maximize(path) }
+      : { icon: 'maximize', label: 'Maximize', title: 'over the whole canvas; a double click on its title bar does the same', action: () => a.maximize(path) });
+    if (a.minimize && tile.float) items.push(s.minimized?.includes(path) ? { icon: 'window', label: 'Bring back', hint: 'minimized', action: () => a.bringBack(path) }
+      : { icon: 'minimize', label: 'Minimize', action: () => a.minimize(path) });
     if (s.docMode && !tile.float) items.push(rowItems(path, s, a));
     if (s.tiledItems && !tile.float) items.push(...s.tiledItems(path));
   } else {
@@ -293,7 +300,7 @@ export function tileMenuItems(path, s, a) {
   }
   // the workspace section (D247), so a tile's menu reaches it where no
   // canvas shows (Tiled), and Admin ▸ under it: rare and partly dangerous
-  items.push({ kind: 'sep' }, { kind: 'header', label: 'workspace' }, ...workspaceItems(s, a));
+  items.push({ kind: 'sep' }, { kind: 'header', label: 'Workspace' }, ...workspaceItems(s, a));
   if (s.canAdminTile?.(path)) {
     items.push({ kind: 'sep' }, { icon: 'settings', label: 'Admin', hint: state !== 'enabled' ? state : '', items: adminItems(path, c, state, a) });
   }

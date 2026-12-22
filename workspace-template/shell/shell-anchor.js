@@ -108,6 +108,9 @@ export class FocusAnchor {
       if (this._seen.has(el) || el.tagName === 'SLOT') continue;
       this._seen.add(el); this._ro?.observe(el);
     }
+    const mx = !!this.host.anyMax;
+    if (this._mx && !mx) this._engage(); // the page again, where it was left: held from here
+    this._mx = mx;
     const d = !!this.host.dragging;
     if (this._drag && !d) { // a drop: the person placed it; take the baseline once the drop has rendered
       this._settling = true;
@@ -121,7 +124,7 @@ export class FocusAnchor {
   state() { return { path: this.path, held: this.y0 != null, y: this.y0, spacer: this.spacer }; }
 
   _card() {
-    if (!this.path) return null;
+    if (!this.path || this.host.anyMax) return null; // a maximized window doesn't scroll with the page (D397)
     const p = CSS.escape(this.path);
     return this.host.renderRoot?.querySelector(`.gtile > .card[data-path="${p}"], .dcell > .card[data-path="${p}"]`) ?? null;
   }

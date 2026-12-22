@@ -108,7 +108,7 @@ async function partitionsEntry(browser) {
     const live = await P.page.locator(ENTRY).waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
     check(live, 'with the window open, "your partitions" appears once the listing holds a partitioned tile');
     const e = await entryFacts(P.page);
-    check(e && e.text === 'your partitions' && e.ext === 'popout' && e.href === '/xbin/partitions' && e.target === '_blank' && /noopener/.test(e.rel),
+    check(e && e.text === 'Your partitions' && e.ext === 'popout' && e.href === '/xbin/partitions' && e.target === '_blank' && /noopener/.test(e.rel),
       `a link to the partitions page, in a new tab: its words and the pop-out glyph (${JSON.stringify(e)})`);
     const teal = await tealOf(P.page);
     check(e && /^Your partitions page: /.test(e.title) && e.mark && TEALS.includes(teal) && e.color === teal,

@@ -32,9 +32,9 @@ export function accountMenu(shell) {
       <div class="bxs-label"><span class="bxs-name" id="acc-pw">Password</span>
         <span class="bxs-about">Changes the password you sign in with here: 8 characters or more. The xbin app signs in with a key of its own on each device; tick the box to sign those out too.</span></div>
       <div class="bxs-ctl col"><form class="pw" aria-labelledby="acc-pw" @submit=${(e) => changePassword(shell, e)}>
-        <input class="bxs-field" name="cur" type="password" placeholder="current password" aria-label="current password" autocomplete="current-password" required>
-        <input class="bxs-field" name="nw" type="password" placeholder="new password" aria-label="new password" minlength="8" autocomplete="new-password" required>
-        <input class="bxs-field" name="nw2" type="password" placeholder="new password again" aria-label="repeat the new password" minlength="8" autocomplete="new-password" required>
+        <input class="bxs-field" name="cur" type="password" placeholder="Current password" aria-label="current password" autocomplete="current-password" required>
+        <input class="bxs-field" name="nw" type="password" placeholder="New password" aria-label="new password" minlength="8" autocomplete="new-password" required>
+        <input class="bxs-field" name="nw2" type="password" placeholder="New password again" aria-label="repeat the new password" minlength="8" autocomplete="new-password" required>
         <label class="bxs-check rmdev" title="the xbin app on your phones signs in with its own key: a new password alone doesn't sign it out"><input type="checkbox" name="rmdev"><span>Also remove my app devices</span></label>
         <span><button type="submit">Change password</button></span>
       </form></div></div>

@@ -131,15 +131,18 @@ roomier); a tile follows too once its page opts in with
 it — a card in the way is pushed aside (a dashed outline shows where it will
 land; back off and it stays put; cover a neighbour squarely and it steps into
 the space you left instead, swapping the two); organise work into named **screens** (the tabs at the top — add with `+`,
-double-click to rename, *Emoji…* in a tab's menu to mark one); your whole layout is **saved per user** (server-side, so
-it follows you across browsers and devices). The **settings** menu in the top
+double-click to rename, *Emoji…* in a tab's menu to mark one);
+**maximize** a window over the whole canvas (its square, or a double click on
+its title bar: the screen's other windows become tabs there) and **minimize**
+a floating one to the canvas's foot — both for this browser tab only; your whole layout is **saved per user** (server-side, so
+it follows you across browsers and devices). The **Settings** button in the top
 bar has a **grid scale** slider for *this browser*: it changes how large the layout renders
 on this device (a screen laid out on a 32-inch display runs at 0.7× on a
 laptop) and leaves the layout itself, and everyone else's view, alone. Zoom the
 browser instead and the shell points you at it once. The `<bx-frame>` pins in
 `root/index.html` only seed the *first* screen a brand-new user sees. Screens
 an organisation shares with its members show up as extra tabs; those are
-read-only until you click *edit layout*, and nothing changes for anyone else
+read-only until you click *Edit layout*, and nothing changes for anyone else
 until you *Save and update for everyone*. Right-click the canvas to reopen a
 recent tile or create one, and it opens where you clicked; right-click a card (or press its ⋯) for its
 terminal, logs, source and proposals, the same workspace lines (open, create, new screen — what they open

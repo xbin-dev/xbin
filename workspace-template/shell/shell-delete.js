@@ -191,14 +191,14 @@ export function deleteBar(s) {
       <span class="txt">${line.text}</span><span class="spacer"></span>
       ${line.undo ? html`<button class="act go" data-undo ?disabled=${busy} @click=${() => undo(s, r)}>${busy ? 'Restoring…' : 'Undo'}</button>` : nothing}
       <button class="act" data-dismiss title="hide this notice in this browser; the record stays until its wipe"
-        @click=${() => { dismiss(r.id); d.hidden.add(r.id); s.requestUpdate(); }}>dismiss</button>
+        @click=${() => { dismiss(r.id); d.hidden.add(r.id); s.requestUpdate(); }}>Dismiss</button>
     </div>`;
   })}${d.results.map((r) => html`<div class="orgbar delnote ${r.level}" role=${r.level === 'ok' ? 'status' : 'alert'} data-restored=${r.tile}>
       <bx-icon class="ico" name=${r.level === 'ok' ? 'ok' : r.level === 'warn' ? 'warning' : 'error'}></bx-icon>
       <span class="txt"><div>${r.text}</div>${(r.fails ?? []).map((f) => html`<div class="sub" data-reapply-failed>${rowWords(f.row)}: ${f.error}</div>`)}${
         (r.admin ?? []).map((a) => html`<div class="sub" data-left-for-admin>${a}</div>`)}</span>
       <span class="spacer"></span>
-      <button class="act" @click=${() => { d.results = d.results.filter((x) => x !== r); s.requestUpdate(); }}>dismiss</button>
+      <button class="act" @click=${() => { d.results = d.results.filter((x) => x !== r); s.requestUpdate(); }}>Dismiss</button>
     </div>`)}`;
 }
 

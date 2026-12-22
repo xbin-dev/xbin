@@ -432,6 +432,6 @@ export const consentCall = (fetchFn, method = 'GET', edge) => personCall(fetchFn
 // view-as none of that person's partitions). Nothing on a workspace without
 // a partitioned tile, and nothing on an xbind that doesn't partition.
 export const pageEntry = (components, who) => consentPerson(who) && anyPartitioned(components);
-export const PAGE_ENTRY = 'your partitions';
+export const PAGE_ENTRY = 'Your partitions';
 export const PAGE_ENTRY_TITLE = 'Your partitions page: your own data in each partitioned tile, the consents and personal binds '
   + 'you gave, and the switches you decide — xbind\'s page, in a new tab';

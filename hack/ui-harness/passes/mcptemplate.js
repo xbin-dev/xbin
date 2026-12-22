@@ -125,7 +125,7 @@ async function mcpTemplate(browser) {
     const bound = await api('POST', '/bindings', { component: ASST, slot: 'llm', providers: [LLM] });
     check(bound.ok(), `llm bound (${bound.status()})`);
     a = await until(async () => { const v = await look(A.page, ASST); return v.line ? v : null; }, 'the one line').catch(async () => look(A.page, ASST));
-    check(!a.pop && a.line.startsWith('1 grant request and 2 optional interfaces') && /show$/.test(a.line), `its required slot bound: one line, no popover (${a.line})`);
+    check(!a.pop && a.line.startsWith('1 grant request and 2 optional interfaces') && /Show$/.test(a.line), `its required slot bound: one line, no popover (${a.line})`);
     check(a.lineBeforeBody && a.lineRect && a.bodyRect && a.lineRect.y + a.lineRect.h <= a.bodyRect.y + 1 && a.lineRect.h <= 40, `the line is in the card's flow above the tile, one line high (${JSON.stringify([a.lineRect, a.bodyRect])})`);
     check(a.badge === 3, `the badge still counts what waits (${a.badge})`);
     await shotEl(A.page, `bx-canvas .card[data-path="${ASST}"]`, `mcptemplate-line-${THEME}`);

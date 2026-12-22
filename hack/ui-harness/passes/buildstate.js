@@ -2,7 +2,7 @@
 // its tile's backend is doing while it builds and starts. apps/bs-go is a
 // Go tile whose backend waits 4 s before it listens (a slow start), and
 // whose page calls it on load. As the admin:
-//   1. open and live, a save rebuilds it: the window's live square breathes
+//   1. open and live, a save rebuilds it: the window's live square shows
 //      and its title bar says "Compiling…", then "Starting…", then nothing
 //      once it serves; the frame's bx-build events go compile → starting →
 //      live, and the sidebar row carries the build glyph meanwhile
@@ -49,7 +49,7 @@ const look = (page) => page.evaluate((tile) => {
   return {
     card: !!card,
     chip: card?.querySelector('.bchip')?.textContent ?? '',
-    square: card?.querySelector('.lsq')?.className.replace('lsq', '').trim() ?? '',
+    square: card ? card.querySelector('.lsq')?.className.replace('lsq', '').trim() ?? 'live' : '', // drawn only while not live (D400)
     side: sh?.querySelector('bx-side')?.shadowRoot?.querySelector(`.item[data-path="${tile}"] .bld`)?.dataset.build ?? '',
   };
 }, T);
@@ -111,7 +111,7 @@ async function buildState(browser) {
     const chips = [...new Set(seen.map((v) => v.chip).filter(Boolean))];
     check(chips.includes('Compiling…') && chips.includes('Starting…') && chips.indexOf('Compiling…') < chips.indexOf('Starting…'),
       `the title bar says Compiling…, then Starting… (${JSON.stringify(chips)})`);
-    check(seen.some((v) => v.square === 'building'), 'the live square breathes meanwhile');
+    check(seen.some((v) => v.square === 'building'), 'the live square is there meanwhile');
     check(seen.some((v) => v.side), `the sidebar row carries the build glyph meanwhile (${JSON.stringify([...new Set(seen.map((v) => v.side))])})`);
     const phases = await sh(A.page, () => window.__phases);
     const ci = phases.indexOf('compile'), si = phases.indexOf('starting');

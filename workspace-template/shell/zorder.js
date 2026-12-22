@@ -13,6 +13,10 @@ export const nextZ = () => ++top;
 // earlier session can be above the counter) and return it.
 export function raiseTo(z) { top = z; return top; }
 
+// above(z): the next z, over `z` too — a float's from an earlier session, which
+// the counter hasn't seen (a pop-out opened or brought back under it).
+export const above = (z) => { top = Math.max(top, z) + 1; return top; };
+
 // The active window (product-ui 3; D184): the one brought to the front
 // last wears the active title bar and edge. Every kind of window says so
 // with one page-wide event, `bx-window-front` {key} — grid cards and float

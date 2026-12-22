@@ -51,7 +51,7 @@ async function appHelp(browser) {
 
   // 1. the settings chip → the window; Devices, "Add a device"
   const chip = page.locator('bx-shell .top button.chip.settings');
-  check((await chip.textContent()).trim() === 'settings', 'the top bar has the settings chip');
+  check((await chip.textContent()).trim() === 'Settings', 'the top bar has the settings chip');
   await chip.click();
   await waitSel(page, 'bx-shell bx-settings nav button.item[data-id="devices"]');
   await page.locator('bx-shell bx-settings nav button.item[data-id="devices"]').click();

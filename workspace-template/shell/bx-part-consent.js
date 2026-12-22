@@ -268,7 +268,7 @@ export class BxPartConsent extends LitElement {
         </div>`;
       })}
       ${repeat(notes, (d) => d.key, (d) => html`<div class="done" data-consent-done=${d.key} role="status">
-        <span>${d.text}${d.link ? html` <a href=${d.link} target="_blank" rel="noopener">open it</a>` : nothing}</span><button class="x" title="close" aria-label="close" @click=${() => dropNote(d)}><bx-icon name="xmark"></bx-icon></button></div>`)}
+        <span>${d.text}${d.link ? html` <a href=${d.link} target="_blank" rel="noopener">Open it</a>` : nothing}</span><button class="x" title="close" aria-label="close" @click=${() => dropNote(d)}><bx-icon name="xmark"></bx-icon></button></div>`)}
     </div>`;
   }
 }

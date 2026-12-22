@@ -10,6 +10,26 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-22
+
+- shell: a window takes the whole canvas (D397). **Maximize** (the square in
+  every window's title bar, a double click on it, or the tile menu) puts the
+  tile over the canvas's pane in any screen mode; its page isn't loaded
+  again, it only sees a resize. The screen's other windows, pop-outs
+  included, are tabs where the name was (arrow keys move through them).
+  **Minimize**, on floating tiles and `xbin.window` pop-outs, keeps one
+  running in a row at the canvas's foot. Both are the view of one browser
+  tab (kept over a reload), never the layout, so a reader of a shared screen
+  has them too. A title bar too narrow for the name leaves the terminal,
+  tile admin, pin and minimize to the ⋯ menu. The square meant "pin back"
+  before: pinning is the pin now. The shell's look (D400): the top bar and
+  the sidebar have a shade and a soft gradient of their own; decisions
+  waiting for you are in the warning colour; the sidebar fills the active
+  window's tile alone, one open on the screen has a rule; the live square
+  shows only while a tile builds, failed or is off, and no longer pulses;
+  labels start with a capital. In a workspace of yours: `bx builtin update
+  scaffold:shell` ([elements.md](/docs/elements.md) §Sizing)
+
 ## 2026-12-21
 
 - phone notifications: where a notification went is shown where people

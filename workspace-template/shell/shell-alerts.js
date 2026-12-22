@@ -84,7 +84,7 @@ function actionTpl(s, a) {
   if (!act) return nothing;
   const choices = act.choices ?? [];
   if (!choices.some((c) => c.approvable)) {
-    return html`<span class="aask" title=${`who can raise it: ${(act.approvers ?? []).join(', ') || 'workspace-admin'}`}>ask ${askWho(act.approvers)}</span>`;
+    return html`<span class="aask" title=${`who can raise it: ${(act.approvers ?? []).join(', ') || 'workspace-admin'}`}>Ask ${askWho(act.approvers)}</span>`;
   }
   const prim = primaryChoice(choices), busy = s._alertBusy === alertKey(a), label = meta(act.kind).label;
   return html`<span class="achoices" role="group" aria-label=${`raise ${label}`}>${choices.map((c) => {

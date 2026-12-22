@@ -56,7 +56,7 @@ async function viewAs(browser) {
   else { view = page; await page.goto(url); }
   await waitSel(view, '.viewas', { timeout: 15000 });
   const banner = await view.locator('.viewas').textContent();
-  check(/viewing as .*dev1/.test(banner), `the shell shows the banner as dev1 (${banner.trim().slice(0, 60)})`);
+  check(/Viewing as .*dev1/.test(banner), `the shell shows the banner as dev1 (${banner.trim().slice(0, 60)})`);
   await settle(view);
   await shot(view, 'viewas-banner', { fullPage: false });
 

@@ -1721,6 +1721,17 @@ check: its browsers load the shell
 from before partitioned tiles out of git (the parent of the commit that
 added `partition-mode.js`) over the dev overlay, so it needs the repo's
 history.
+`win-max.js` is a window that takes the whole canvas (D397): the card's class
+`maxw` puts it over `<main>`'s box (`position: fixed`, the box as
+`--max-l/-t/-w/-h` on the shell, in its own zoomed px), so it never moves in
+the DOM and its frame never reloads; `<bx-canvas data-max>` hides the rest
+by `visibility`. Anything that reads a card's place asks `canvas.maxed`
+first (`rectOf`, `gridPoint`, the pop-up bounds, the anchor), and anything
+that brings a tile to the person calls `revealWindow` (a link, a tile
+menu's panel, the sidebar). The state is `sessionStorage`'s, per screen,
+with its rules, the switcher's keys and the narrow title bar's order pure in
+`win-state.js` (`hack/win-state.test.mjs`); the harness's `maxWindow` pass
+drives every mode.
 `shell-anchor.js` keeps the focused card's title bar at its height in
 the window (D191): a reactive controller on `<bx-canvas>` (a
 ResizeObserver on the canvas, `<main>` and main's children, plus every

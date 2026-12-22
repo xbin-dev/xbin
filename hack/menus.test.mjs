@@ -159,12 +159,12 @@ test('tile menu: panels, open/closed lines, view mode', () => {
   const open = tileMenuItems('apps/a', state(), a);
   assert.equal(open[0].kind, 'grid', 'the squares lead the menu');
   // exactly four squares: the phone sheet's grid is four columns (web/bx-menu.js), so a fifth would wrap
-  assert.deepEqual(grid(open).cells.map((c) => c.label), ['terminal', 'logs', 'source', 'proposals']);
-  assert.equal(cell(open, 'proposals').badge, 2);
+  assert.deepEqual(grid(open).cells.map((c) => c.label), ['Terminal', 'Logs', 'Source', 'Proposals']);
+  assert.equal(cell(open, 'Proposals').badge, 2);
   assertInOrder(open, ['Close on this screen', 'Unpin into a window', 'Open full page'], 'an open tile\'s lines');
   assert.equal(adminLines(open), null, 'no Admin row without canAdminTile');
   assert.equal(byLabel(open, 'Disable'), undefined);
-  cell(open, 'terminal').action();
+  cell(open, 'Terminal').action();
   byLabel(open, 'Close on this screen').action();
   byLabel(open, 'Unpin into a window').action();
   byLabel(open, 'Open full page').action();
@@ -180,6 +180,23 @@ test('tile menu: panels, open/closed lines, view mode', () => {
   assert.ok(byLabel(tileMenuItems('apps/b', state({ orgScreen: { id: 'x', canEdit: false } }), a), 'Open on my screen'));
   assert.ok(byLabel(tileMenuItems('apps/b', state({ orgScreen: { id: 'x', canEdit: true } }), a), 'Open here (starts a draft)'));
   assert.ok(byLabel(tileMenuItems('apps/b', state({ orgScreen: { id: 'x', canEdit: true }, draft: { dirty: false } }), a), 'Open on this screen'));
+});
+
+test('tile menu: Maximize and Minimize (D397): a reader of a shared screen has them too; absent without the actions', () => {
+  const { a: w, calls } = spy();
+  assert.equal(byLabel(tileMenuItems('apps/a', state(), {}), 'Maximize'), undefined, 'a phone: no line');
+  const grid1 = tileMenuItems('apps/a', state({ canMutate: false }), w);
+  assert.ok(!byLabel(grid1, 'Maximize').disabled, 'view mode: this browser tab\'s own view');
+  assert.equal(byLabel(grid1, 'Minimize'), undefined, 'a grid tile would leave a hole');
+  byLabel(grid1, 'Maximize').action();
+  byLabel(tileMenuItems('apps/a', state({ maximized: 'apps/a' }), w), 'Restore').action();
+  const tiles = [{ path: 'apps/a', float: { x: 1 } }];
+  byLabel(tileMenuItems('apps/a', state({ tiles }), w), 'Minimize').action();
+  byLabel(tileMenuItems('apps/a', state({ tiles, minimized: ['apps/a'] }), w), 'Bring back').action();
+  assert.deepEqual(calls, [['maximize', 'apps/a'], ['maximize', 'apps/a'], ['minimize', 'apps/a'], ['bringBack', 'apps/a']]);
+  assert.equal(byLabel(tileMenuItems('apps/b', state(), w), 'Maximize'), undefined, 'a tile not on the screen');
+  assert.equal(byLabel(tileMenuItems('apps/a', state({ tiles }), w), 'Pin to the grid').icon, 'pin');
+  assert.equal(byLabel(grid1, 'Unpin into a window').icon, 'popout');
 });
 
 test('tile menu: the admin block per lifecycle state', () => {
@@ -201,7 +218,7 @@ test('tile menu: the admin block per lifecycle state', () => {
   assert.equal(adminLine(enabled, 'Hide'), undefined, 'Hide is offered no more: Disable takes a tile out of every listing');
   const disabledT = tileMenuItems('apps/f', state({ ...admin, tiles: [{ path: 'apps/a' }, { path: 'apps/f' }] }), a);
   assert.ok(adminLine(disabledT, 'Enable'), 'a disabled tile is offered Enable');
-  assert.deepEqual(grid(disabledT).cells.map((c) => c.label), ['terminal', 'logs', 'source', 'proposals'], 'its terminals still open');
+  assert.deepEqual(grid(disabledT).cells.map((c) => c.label), ['Terminal', 'Logs', 'Source', 'Proposals'], 'its terminals still open');
   for (const l of ['Close on this screen', 'Open on this screen', 'Unpin into a window']) {
     assert.equal(byLabel(disabledT, l), undefined, `no card to open or close: no ${l}`);
   }
@@ -259,7 +276,7 @@ test('tile menu: the deployments line from the summary', () => {
   const deployState = (p, c) => { asked.push([p, c?.deployments]); return undefined; };
   const items = tileMenuItems('apps/a', state({ components: withSummary(pinnedSum), deployState }), a);
   assert.deepEqual(asked, [['apps/a', pinnedSum]], 'the lookup gets the path and the row');
-  assert.deepEqual(grid(items).cells.map((c) => c.label), ['terminal', 'logs', 'source', 'proposals'], 'still four squares');
+  assert.deepEqual(grid(items).cells.map((c) => c.label), ['Terminal', 'Logs', 'Source', 'Proposals'], 'still four squares');
   assertInOrder(items, ['Open full page', DEP], 'the line follows Open full page');
   const line = byLabel(items, DEP);
   assert.equal(line.icon, 'deploy');
@@ -431,19 +448,20 @@ test('the workspace section (D247): the same lines in the canvas menu and every 
   assert.deepEqual(labels(canvasMenuItems(state(), a)).slice(0, 4), ws, 'the canvas menu leads with it');
   for (const over of [{}, { docMode: true }, { tiledItems: () => [{ label: 'Rotate split' }] }, { canAdminTile: () => true }]) {
     const items = tileMenuItems('apps/a', state(over), a);
-    assert.deepEqual(section(items, 'workspace'), ws, `a tile menu holds it under a "workspace" header (${JSON.stringify(Object.keys(over))})`);
+    assert.deepEqual(section(items, 'Workspace'), ws, `a tile menu holds it under a "workspace" header (${JSON.stringify(Object.keys(over))})`);
     assert.ok(labels(items).indexOf('<header>') > labels(items).indexOf('Open full page'), 'after the tile\'s own lines');
   }
-  assert.deepEqual(section(tileMenuItems('apps/b', state(), a), 'workspace'), ws, 'a tile not on this screen (a sidebar row) too');
+  assert.deepEqual(section(tileMenuItems('apps/b', state(), a), 'Workspace'), ws, 'a tile not on this screen (a sidebar row) too');
   const items = tileMenuItems('apps/a', state({ owners: [] }), a);
   assert.ok(byLabel(items, 'Create a new tile…').disabled, 'no owner: disabled there as on the canvas');
   byLabel(items, 'New screen').action();
   byLabel(byLabel(items, 'Open tile').items, 'e').action();
   assert.deepEqual(calls, [['addScreen'], ['openTile', 'apps/e']]);
   // the top level stays short: the panels square row, the tile's lines, four workspace lines, Admin
+  // (thirteen with Maximize, D397)
   const busiest = tileMenuItems('apps/a', state({ canAdminTile: () => true, tiles: [{ path: 'apps/a' }], tiledItems: () => [{ label: 'Rotate split' }, { label: 'Swap with sibling' }],
     components: withSummary(pinnedSum), deployState: () => undefined }), a);
-  assert.ok(busiest.filter((it) => !it.kind || it.kind === 'grid').length <= 12, `at most twelve rows (${JSON.stringify(labels(busiest))})`);
+  assert.ok(busiest.filter((it) => !it.kind || it.kind === 'grid').length <= 13, `at most thirteen rows (${JSON.stringify(labels(busiest))})`);
 });
 
 // covers D351 phase 0 (the owner's ruling of 2026-12-16): a disabled or hidden

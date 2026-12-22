@@ -15,9 +15,8 @@ import { tileIcon } from './shell-icons.js'; // the framed tile's icon before th
 // node-testable); re-exported here for the shell's existing imports.
 export { GRID, GAP, DEF_W, DEF_H, MIN_W, MIN_H, snap } from './grid-layout.js';
 
-// A window's live square (product-ui 3; D184): the 8 px square before a
-// tile's name says the state of the code it shows — filled in the accent
-// when the saved change is live, hollow while it builds, a danger outline
+// A window's live square (product-ui 3; D184, D400): the 8 px square before a
+// tile's name is there while the code it shows is not live — hollow while it builds, a danger outline
 // and the word "failed" when the build failed, hollow for a tile that is
 // switched off. The runtime, which the square's colour used to say, is in
 // its tooltip. state: 'live' | 'building' | 'failed' (bx-frame buildState)
@@ -57,6 +56,7 @@ export function buildChip(phase, runtime) {
 export function liveSquare(state, runtime, retry) {
   const again = state === 'failed' && retry ? `, retrying at ${new Date(retry.at).toLocaleTimeString()} (${retry.attempt} of ${retry.of})` : '';
   const title = `${LIVE_WORD[state] ?? 'live'}${again} — ${runtimeName(runtime)}`;
+  if (state !== 'building' && state !== 'failed' && state !== 'off') return nothing; // live: nothing to say (D400)
   return html`<span class="lsq ${state}" role="img" aria-label=${title} title=${title}></span>${state === 'failed'
     ? html`<span class="lfail" title=${title}>${again ? 'failed, retrying' : 'failed'}</span>` : nothing}`;
 }

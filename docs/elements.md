@@ -718,7 +718,10 @@ grid (the user drags to size it, down to ~192px; content scrolls inside — it
 can't stretch the card) and can also be opened full page. On a **Fixed
 width** screen the card's width follows the browser window, and on a
 **Tiled** one it is a share of the screen that changes as tiles come and go
-(D193; a new screen starts Tiled, D205). On a screen in **Document mode** (D187) the card is as wide as its
+(D193; a new screen starts Tiled, D205). Anyone may **maximize** a window over
+the whole canvas (D397): your page isn't loaded again, its viewport grows and
+shrinks back, so follow a resize as you would a browser window's. A hidden
+or minimized window's page keeps running. On a screen in **Document mode** (D187) the card is as wide as its
 row allows and **as tall as your document**: the frame takes the height your
 page reports, so let it grow naturally — [frontend-kit.md](/docs/frontend-kit.md)
 §Screen modes, §Document mode.
@@ -2206,7 +2209,7 @@ Lifecycle facts that matter when writing backends:
   it starts (spawned, not yet healthy), the shell's window for the tile
   says so in its title bar — *Compiling…* (a Go build; *Preparing…* for
   node and python), *Setting up…* (the `setup` script's environment
-  layer), *Starting…* — with the live square breathing, and the sidebar
+  layer), *Starting…* — with the live square hollow, and the sidebar
   row carries a build glyph; a window opened mid-build knows from the
   `/components` row's `backend`. The xbin app's card says *Building…* /
   *Starting…*. A slow start is worth keeping short: requests wait for it.
