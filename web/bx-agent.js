@@ -72,6 +72,7 @@ import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the 
 import { agentNotices } from '/vendor/agent-notices.js'; // "Don't show this again" on xbin's informational lines
 import { agentDiagnose, agentKey, diagnoseButton } from '/vendor/agent-trace.js'; // the context debugger (D355): the status row's Diagnose, the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
 import { topRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
+import { AgentMedia } from '/vendor/agent-media.js'; // the images it read (D398): Recent media, a picture large, the file as it is now
 import { guardCtx } from '/vendor/agent-armed.js'; // the misclick guard of what allows (several requests as one approval)
 
 // localStorage: the trust question a person answered "Start without my sign-in" on a tile — kept so the card
@@ -139,6 +140,7 @@ export class BxAgent extends LitElement {
     // the files' diffs the reader opened (D210); a load lands on the block's row
     this._diffs = new FileDiffs({ onLoad: (o) => this._touch(o.block || { k: String(o.key) }) });
     this._notices = agentNotices(() => this.requestUpdate(), () => this.renderRoot?.querySelector('bx-chat-composer')?.focus());
+    this._media = new AgentMedia(this);
     this._ctx = this._makeCtx();
     this._providers = null;
     this._provider = '';
@@ -264,6 +266,7 @@ export class BxAgent extends LitElement {
   }
 
   willUpdate() {
+    this._media.sync();
     this._win.place(this._blocks());
   }
 
@@ -397,7 +400,7 @@ export class BxAgent extends LitElement {
     } catch (e) { if (e.status === 404) this._gone(); }
   }
 
-  _reset() { this._tx.reset(); this._win.reset(); this._opened.clear(); this._ui.clear(); this._bags.clear(); }
+  _reset() { this._tx.reset(); this._win.reset(); this._opened.clear(); this._ui.clear(); this._bags.clear(); this._media.reset(); }
 
   // a live event for our session; a skipped seq means the hub dropped one,
   // so re-fetch from the last we have rather than trust the gap. A resume's
@@ -784,7 +787,7 @@ export class BxAgent extends LitElement {
       sessionRules: true, // "always" is xbind's own session rule: offered only when the request can be scoped to one
       feedbackHint: 'Tell the agent what to change (optional — sent as your next message)',
       isOpen: (b, slot, dflt) => !!dflt || a._opened.has(b.k + ':' + slot),
-      setOpen: (b, slot, open) => { if (open) a._openSlot(b, slot); }, // (a fold the reader closed keeps its body: opening it again is instant)
+      setOpen: (b, slot, open) => { if (open) a._openSlot(b, slot); else if (slot === 'praw' && a._opened.delete(b.k + ':' + slot)) a._touch(b); }, // (a fold the reader closed keeps its body: opening it again is instant; a small call's raw text goes back to its laid-out one)
       rev: (b) => (b.kind === 'notice' ? `${a._ui.get(b.k) || 0}:${a._notices.epoch}` : a._ui.get(b.k) || 0), // (a notice: what the person hid, too)
       state: (b) => a._bag(b),
       // an option's answer; a plan kept with a word: the word goes in as the next message
@@ -800,6 +803,8 @@ export class BxAgent extends LitElement {
       fileDiff: (b, set, c) => a._fileDiff(b, set, c),
       openAgent: (b) => a.dispatchEvent(new CustomEvent('bx-agent-open', { detail: { id: String(b.ref) }, bubbles: true })), // a sub-agent's card: its session (D345)
       diagnose: (b, o) => agentDiagnose(a, b, o), // kit revision 8: a sub-agent's Diagnose, a message's Inspect request and Why? (agent-trace.js)
+      openImage: (b, img) => a._media.openImage(b, img),
+      imageNow: (b, path) => a._media.now(path, () => a._touch(b)),
       signin: () => (a._signinFill ? a._signinFill() : null),
       // a message's Copy as Markdown: the whole message, its parts a call split included (the kit writes the clipboard)
       markdownOf: (b) => messageText(a._tx.blocks(), Number(b.k)),
@@ -889,7 +894,7 @@ export class BxAgent extends LitElement {
           ${this._trustNeed(true) && !this._trustNeed() ? html`<button class="link trust-again" title="xbin asks whether you trust this tile's source" @click=${() => this._setDeclined('')}>Use my sign-in here…</button>` : nothing}
           ${!lg && this._savable() ? html`<bx-agent-signin class="signins" view="button" harness=${this.provider || this._provider || ''} component=${this.component}
             @bx-signins-changed=${() => { this._providersP = this._loadProviders(); }}></bx-agent-signin>` : nothing}
-          ${diagnoseButton(this) /* Diagnose context on this conversation, in plain sight (D355) */}
+          ${this._media.button()}${diagnoseButton(this) /* Diagnose context on this conversation, in plain sight (D355) */}
         </div>
         ${this._trustNeed() ? this._trustCard(this._trustNeed()) : lg ? this._signin(lg) : this._signedNote ? html`<div class="status signed"><bx-icon name="ok"></bx-icon>${this._signedNote}</div>` : nothing}
         ${this.session || this.provider || this.history || this.restarting ? nothing : hiddenLine(splitHidden(this._providers || [], this._provider).hidden, (p) => this._picked('provider', p.id))}
