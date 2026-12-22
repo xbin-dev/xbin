@@ -349,7 +349,7 @@ final class XbinConnectionStatusTests: XCTestCase {
             e.openScreen()
             XCTAssertTrue(title.waitForExistence(timeout: 20), "the screen's name in its bar")
             XCTAssertEqual(title.label, Self.longScreen)
-            expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 10, "the screen")
+            expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 20, "the screen")
             shot(e, "status-\(appearance)-15-failed-screen-title") { self.element(e, "failed-mark").exists }
         }
         e.goHome() // the next class starts where a person would, not on this screen (it restores the panel)
@@ -391,13 +391,13 @@ final class XbinConnectionStatusTests: XCTestCase {
         // failed: the glyph, the title gives up at most its room
         relaunch(e, ["-XbinFailStep", "whoami"], appearance: "light")
         e.goHome()
-        let homeMark = expectMarkBeside(e, header, at0: home0, lead: 7, slack: 10, "Home with a long title")
+        let homeMark = expectMarkBeside(e, header, at0: home0, lead: 7, slack: 20, "Home with a long title")
         // a phone's bar: only the glyph is left beside the long title (an iPad's has room for the word)
         if !e.isPad { XCTAssertNotNil(homeMark?.parts["mark-least"], "Home with a long title, failed: the glyph") }
         shot(e, "status-light-17-long-title-failed") { self.element(e, "failed-mark").exists }
         e.openScreen()
         XCTAssertTrue(title.waitForExistence(timeout: 20), "the long screen name in its bar")
-        let screenMark = expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 10, "a screen with a long name")
+        let screenMark = expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 20, "a screen with a long name")
         if !e.isPad { XCTAssertNotNil(screenMark?.parts["mark-least"], "a screen with a long name, failed: the glyph") }
         shot(e, "status-light-18-long-screen-failed") { self.element(e, "failed-mark").exists }
         e.goHome() // the next class starts where a person would, not on this screen (it restores the panel)
@@ -405,13 +405,12 @@ final class XbinConnectionStatusTests: XCTestCase {
     }
 
     /// The failed mark beside `name` (a bar's title): there and hittable,
-    /// after the name, and the name at most its least form (lead + 14 pt)
-    /// narrower than with no mark (`at0`).
-    /// `lead`: the mark's own space before it (Home 7, a screen 6); `slack`:
-    /// a name cut with "…" ends where its last whole glyph does, so its frame
-    /// may be up to a glyph narrower than the width it was offered (seen: a
-    /// screen name given 20 pt less drawn 27 pt narrower, scaled to 0.8 and
-    /// cut, in a bar the workspace agent's button makes crowded).
+    /// after the name. In its least form (`mark-least`) it takes at most its
+    /// lead and 14 pt — measured on its own frame, exactly — and the name is
+    /// at most that much narrower than with no mark (`at0`), give or take
+    /// `slack`: a name cut with "…" ends at a whole glyph, so it can be drawn
+    /// narrower than it was offered (middle truncation: a glyph each side;
+    /// seen 11 pt). In a larger form the name is whole.
     @MainActor @discardableResult
     private func expectMarkBeside(_ e: E2E, _ name: XCUIElement, at0: CGRect, lead: CGFloat, slack: CGFloat = 0.5,
                                   _ what: String, file: StaticString = #filePath, line: UInt = #line) -> Mark? {
@@ -419,12 +418,19 @@ final class XbinConnectionStatusTests: XCTestCase {
         XCTAssertNotNil(failed, "\(what): the failed mark, never gone", file: file, line: line)
         XCTAssertTrue(e.until(10) { e.hittableInWindow(self.anyMark(e)) }, "\(what): the mark is hittable", file: file, line: line)
         let given = at0.width - name.frame.width
-        XCTAssertLessThanOrEqual(given, lead + 14 + slack,
-                                 "\(what): the name gives up at most the mark's least form: \(name.frame) vs \(at0)", file: file, line: line)
-        XCTAssertGreaterThanOrEqual(given, -slack, "\(what): the name no wider than with no mark", file: file, line: line)
-        if let f = failed?.frame, f.width > 0 {
-            XCTAssertGreaterThanOrEqual(f.minX, name.frame.maxX - 0.5, "\(what): the mark after the name: \(f) \(name.frame)",
+        XCTAssertGreaterThanOrEqual(given, -0.5, "\(what): the name no wider than with no mark", file: file, line: line)
+        if let m = failed {
+            XCTAssertGreaterThanOrEqual(m.frame.minX, name.frame.maxX - 0.5, "\(what): the mark after the name: \(m.frame) \(name.frame)",
                                         file: file, line: line)
+            if m.parts["mark-least"] != nil {
+                XCTAssertLessThanOrEqual(m.frame.width, lead + 14 + 0.5, "\(what): the least form takes its lead and 14 pt: \(m.frame)",
+                                         file: file, line: line)
+                XCTAssertLessThanOrEqual(given, lead + 14 + slack,
+                                         "\(what): the name gives up at most the mark's least form: \(name.frame) vs \(at0)", file: file, line: line)
+            } else {
+                XCTAssertLessThanOrEqual(given, 0.5, "\(what): beside a larger form the name is whole: \(name.frame) vs \(at0)",
+                                         file: file, line: line)
+            }
         }
         return failed
     }
