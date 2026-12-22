@@ -69,7 +69,7 @@ struct RefreshMark: View {
                 }
             }
             if let second {
-                Text(verbatim: second).fontWeight(.regular).monospacedDigit().foregroundStyle(mark.kind == .failed ? .tertiary : .secondary)
+                Text(verbatim: second).fontWeight(.regular).monospacedDigit().foregroundStyle(.secondary)
                     .accessibilityLabel(Text(verbatim: mark.kind == .failed ? (mark.retry ?? second) : (mark.detail ?? second)))
                     .accessibilityIdentifier(mark.kind == .failed ? "mark-retry" : "mark-detail")
             }
@@ -152,7 +152,7 @@ struct MarkLines: View {
                     Text(verbatim: s).monospacedDigit().foregroundStyle(.tertiary).accessibilityIdentifier("mark-seconds")
                 }
                 if let r = mark.retry {
-                    Text(verbatim: r).fontWeight(.regular).monospacedDigit().foregroundStyle(.tertiary)
+                    Text(verbatim: r).fontWeight(.regular).monospacedDigit().foregroundStyle(.secondary)
                         .accessibilityIdentifier("mark-retry")
                 }
             }

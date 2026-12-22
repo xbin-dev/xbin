@@ -8308,4 +8308,8 @@ here: cut from the old end, never reword.
   the transport comes back, and a tunnel request that cannot open its
   stream in 10 s fails over. D213 stays for behaviour (nothing above the
   transport branches on tunnel or internet); the words may say what the
-  transport does, because he asked to be told.
+  transport does, because he asked to be told. In the bar the title comes
+  first and the mark gives way to it, but never to nothing: it keeps its
+  working line or its glyph, and on Home a working step keeps its word
+  (the title is cut in the middle meanwhile); a failure's reason is
+  Home's row's and Connection's, not the bar's (`plans/push-diagnostics.md`).

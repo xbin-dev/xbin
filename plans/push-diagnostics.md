@@ -223,9 +223,10 @@ then what is there today.
   one working line (D313). Its words are the step: **Connecting**,
   **Signing in**, **Loading tiles**, **Loading the rest**; after 5 s in a
   step its seconds stand beside it as an element of their own. A failure
-  reads **Can't connect** (or **Can't sign in**, **Can't load**), the
-  reason on a second line in the transport's own words, and "trying again
-  in N s" where a retry is due. **Offline** is only a phone without a
+  reads **Can't connect** (or **Can't sign in**, **Can't load**) with
+  "trying again in N s" under it where a retry is due; its reason, in the
+  transport's own words, is Home's error row's and Connection's, not the
+  bar's (as built, below). **Offline** is only a phone without a
   network. The mark opens Connection.
 - D213 holds for behaviour: nothing above the transport branches on
   tunnel or internet. It is amended for words: the reason line and the
@@ -241,6 +242,42 @@ then what is there today.
   steps of the last refresh with their times, live updates (connected,
   reconnecting in N s, stopped and why), Try again, the log, Copy
   diagnostics.
+
+As built:
+
+- The bar: the title comes first (its layout priority) and the mark gives
+  way to it — its second line (a working step's transport words, a
+  failure's retry), then its seconds, then its word, never cut mid-word —
+  but it never vanishes. Its least form is kept in every bar: the 14 pt
+  working line, the warning glyph, `wifi.slash`, so a title gives up at
+  most the mark's lead + 14 pt. On Home a working step's least form is its
+  word (it is transient, and the word is what this decision is for): the
+  workspace's title is cut in the middle while the step lasts. Two earlier
+  forms were rejected on their screenshots: a mark that took the title's
+  room (the workspace's name cut to "1…"), and one that gave way to
+  nothing (a long host as title, and no step or failure in sight).
+- A failure's reason is never in the bar: Home shows it whole in its error
+  row (also while offline), a screen has it in Connection, VoiceOver hears
+  it as the word's value.
+- The steps: connect, sign in, whoami; then catalog, screens, the phone's
+  arrangement, reports and theme side by side; layout (Home is rebuilt:
+  the tiles are in); then branding, sessions, partitions and the agent;
+  last the tunnel upgrade. The way in, who the person is and the tiles
+  are required: their failure ends the refresh with its reason. Any other
+  step's is recorded and what Home had stays.
+- One at a time: a caller joins the refresh in flight while it has read
+  nothing but who the person is, else the one queued after it; a launch's
+  callers (the window, the scene) join any. A failed refresh runs again
+  after 2 s doubling to 60 s while the workspace is on screen in front,
+  and at once when its tunnel answers or its event stream opens.
+- The sign-in step signs in with the device key only when there is no
+  usable session and one can be had, as the first 401 did before; its
+  events carry no token, key or nonce.
+- Debug seams for tests: `-XbinHoldStep`, `-XbinFailStep`,
+  `-XbinHoldTunnel`, `-XbinHoldSeconds`.
+- Not proven on a device: the tunnel's "reaching" and "checking" phases
+  and the stream failover (package tests only: the tunnel's UI tests need
+  a rig the Mac does not have).
 
 ## Tests
 
