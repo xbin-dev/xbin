@@ -345,9 +345,10 @@ async function big(browser, check, dir) {
     const stats = () => page.evaluate(async () => { const { mediaStats } = await import('/vendor/chat/media.js'); return { decodes: mediaStats.decodes, drawn: [...mediaStats.drawn].reduce((s, e) => s + e.canvas.width * e.canvas.height * 4, 0), pics: mediaStats.drawn.size }; });
     const live = { n: Number(await h.row.locator('.n').innerText()), ...(await stats()), long: await page.evaluate(() => window.__long.splice(0)), heap: await page.evaluate(() => Math.round(performance.memory.usedJSHeapSize / 1e6)) };
     // (a page too slow for the burst misses events the ring has dropped by the time it asks: its transcript has a gap
-    // there, and Load older reads them from the kept log — below)
+    // there, and Load older reads them from the kept log — below. The gap may have held no picture, a call's start alone:
+    // what must not be is a picture missing with nothing said)
     const gap = await h.ag((g) => g.blocks.some((b) => b.kind === 'gap'));
-    check(gap ? live.n < N : live.n === N, `the page that watched it live has all ${N}, but for what a gap in its transcript says it missed (${live.n}${gap ? ', a gap' : ''})`);
+    check(live.n === N || (gap && live.n < N), `the page that watched it live has all ${N}, but for what a gap in its transcript says it missed (${live.n}${gap ? ', a gap' : ''})`);
     check(live.drawn < 4e6, `the transcript's thumbnails hold ${Math.round(live.drawn / 1024)} KB of pixels (${live.pics} drawn, ${live.decodes} decodes)`);
     // what the ring and the kept log still hold
     const tail = await (await ctx.request.get(`${API}/term/sessions/${enc(sid)}/events?limit=200`)).body();
