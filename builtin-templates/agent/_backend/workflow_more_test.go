@@ -286,54 +286,52 @@ func TestWorkflowDrift(t *testing.T) {
 
 // --- what people and the model see --------------------------------------------------
 
-// The stream carries the view: throttled while it works, its last state
-// always, at once, and to a client that connects in the middle the present
-// one.
+// The stream carries the view: one at the start, then no more often than
+// workflowEventGap however much happens, what was held back when the gap is
+// over, and the last state always, at once.
 func TestWorkflowEvents(t *testing.T) {
 	old := workflowEventGap
-	workflowEventGap = 50 * time.Millisecond
 	t.Cleanup(func() { workflowEventGap = old })
-	db := newTestDB(t)
-	ag := newTestAgent(t, db)
-	type got struct {
-		at time.Time
-		v  *workflowView
-	}
-	var mu sync.Mutex
-	var seen []got
-	ag.eng.hub.tap = func(ev *Event) {
-		if ev.Type == evWorkflow {
-			d := ev.Data.(map[string]any)
-			mu.Lock()
-			seen = append(seen, got{time.Now(), d["view"].(*workflowView)})
-			mu.Unlock()
+	run := func(gap time.Duration, script string, then func(ag *Agent, views func() []*workflowView, wf int64)) {
+		workflowEventGap = gap
+		ag := newTestAgent(t, newTestDB(t))
+		var mu sync.Mutex
+		var seen []*workflowView
+		ag.eng.hub.tap = func(ev *Event) {
+			if ev.Type == evWorkflow {
+				mu.Lock()
+				seen = append(seen, ev.Data.(map[string]any)["view"].(*workflowView))
+				mu.Unlock()
+			}
 		}
+		f := fakeOf(ag)
+		ag.eng.gate.setLimit(32)
+		f.on(anAgent("held"), say("y")).block("held")
+		f.on(isSubagent, say("x"))
+		_, wf := startWf(t, ag, Config{Subagents: true}, wfArgs(script, nil))
+		then(ag, func() []*workflowView { mu.Lock(); defer mu.Unlock(); return append([]*workflowView(nil), seen...) }, wf)
 	}
-	f := fakeOf(ag)
-	ag.eng.gate.setLimit(32)
-	f.on(isSubagent, say("x"))
-	f.on(anAgent("last"), say("y")).block("last")
-	conv, wf := startWf(t, ag, Config{Subagents: true}, wfArgs(`await parallel(new Array(40).fill(0).map((_, i) => () => agent('go ' + i))); return 'over'`, nil))
-	v := wfDone(t, ag, wf)
-	waitQuiet(t, ag)
-	time.Sleep(2 * workflowEventGap) // a view still owed would come now
-	mu.Lock()
-	defer mu.Unlock()
-	last := seen[len(seen)-1].v
-	if last.State != "done" || last.Result != "over" || last.Done != 40 || last.Script != "" || last.Phases[0].Agents[0].Answer != "" {
-		t.Fatalf("the last: %+v", last)
-	}
-	for i := 1; i < len(seen)-1; i++ {
-		if d := seen[i].at.Sub(seen[i-1].at); d < workflowEventGap-10*time.Millisecond {
-			t.Fatalf("views %d and %d are %v apart", i-1, i, d)
+	const many = `await parallel(new Array(40).fill(0).map((_, i) => () => agent('go ' + i)))` + "\n"
+	run(time.Hour, many+`return 'over'`, func(ag *Agent, views func() []*workflowView, wf int64) {
+		wfDone(t, ag, wf)
+		waitQuiet(t, ag)
+		vs := views()
+		if len(vs) != 2 || vs[0].State != "running" || vs[0].Agents != 0 {
+			t.Fatalf("%d views, the first %+v", len(vs), vs[0])
 		}
-		if seen[i].v.State != "running" {
-			t.Fatalf("view %d of %d says %s", i, len(seen), seen[i].v.State)
+		if v := vs[1]; v.State != "done" || v.Result != "over" || v.Done != 40 || v.Script != "" || v.Phases[0].Agents[0].Answer != "" {
+			t.Fatalf("the last: %+v", v)
 		}
-	}
-	if v.Agents != 40 || len(ag.eng.workflowsNow(conv)) != 0 {
-		t.Fatalf("%+v", v)
-	}
+	})
+	run(5*time.Millisecond, many+`return agent('held')`, func(ag *Agent, views func() []*workflowView, wf int64) {
+		waitFor(t, "the view of the last agent at work, which nothing follows", func() bool {
+			vs := views()
+			return len(vs) > 0 && vs[len(vs)-1].Done == 40 && vs[len(vs)-1].Running == 1
+		})
+		fakeOf(ag).release("held")
+		wfDone(t, ag, wf)
+		waitFor(t, "its end", func() bool { vs := views(); return vs[len(vs)-1].State == "done" })
+	})
 }
 
 func TestWorkflowPresentOnConnect(t *testing.T) {

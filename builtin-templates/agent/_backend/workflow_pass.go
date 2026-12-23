@@ -612,6 +612,24 @@ func (e *Engine) closeWorkflow(run *Run, row *workflowRow, why *workflowError) e
 	})
 }
 
+// stoppedWithParent is the reason on what a person's Stop of a conversation
+// cancels below it (handleInterrupt).
+const stoppedWithParent = "parent interrupted by the owner"
+
+// toldLater makes the result run settled with one its conversation hears
+// with its next message, and that starts no turn: a person who pressed Stop
+// is not answered by the agent going on about what they stopped.
+func (d *DB) toldLater(run *Run) error {
+	l := d.latestLink(run.ID)
+	if l == nil || l.Mode != "bg" || l.Delivered {
+		return nil
+	}
+	if _, err := d.q.Exec(`UPDATE links SET delivered=1 WHERE id=?`, l.ID); err != nil {
+		return err
+	}
+	return d.addHarnessNote(run.ParentID, inboxBody{Text: "[stopped with your turn]\n" + formatLinkResult(d, l, maxChildResult), Source: "parent", From: run.ID})
+}
+
 // stopWorkflow is a stop of the workflow: the conversation's, its own
 // (subagent_cancel, the page's), the owner's halt. Its agents stop with it:
 // the ones cancelRuns had listed, and any made since.
@@ -628,7 +646,10 @@ func (e *Engine) stopWorkflow(run *Run, rows []*InboxRow) {
 		if err != nil {
 			row = &workflowRow{Run: run.ID, Name: run.Title}
 		}
-		return e.closeWorkflowTx(t, run, row, statusCanceled, "", why)
+		if err := e.closeWorkflowTx(t, run, row, statusCanceled, "", why); err != nil || why.Msg != stoppedWithParent {
+			return err
+		}
+		return t.toldLater(run)
 	})
 	for _, r := range rows { // whoever waits for the stop hears it (cancelTool)
 		e.delivered(r.ID)

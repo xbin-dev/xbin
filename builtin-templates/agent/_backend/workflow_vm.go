@@ -29,6 +29,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/dlclark/regexp2"
 	"github.com/dop251/goja"
 	"github.com/dop251/goja/parser"
 )
@@ -51,6 +52,15 @@ const (
 	workflowFlood     = 20000   // lines in one stretch: a loop that logs
 	maxWorkflowsStuck = 4       // VMs given up before no more workflow starts
 )
+
+// vmMatchTimeout bounds one match of a regular expression that needs
+// backtracking (a lookahead, a back reference: goja runs those with
+// regexp2, everything else in linear time) in every VM of this process, the
+// REPL's too: such a match heeds no interrupt, and one like /^(?=a)(a+)+$/
+// would otherwise never return. One that takes longer finds nothing.
+const vmMatchTimeout = 2 * time.Second
+
+func init() { regexp2.DefaultMatchTimeout = vmMatchTimeout }
 
 // workflowsStuck counts the VMs that never came back (a built-in that heeds
 // no interrupt): each keeps its goroutine until it returns, if it does.

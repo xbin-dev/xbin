@@ -449,7 +449,7 @@ func handleInterrupt(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		stopped = agent.cancelBelow(t, id, "parent interrupted by the owner")
+		stopped = agent.cancelBelow(t, id, stoppedWithParent)
 		if agent.eng != nil {
 			agent.eng.emitInbox(t, rootOf(run), id)
 		}

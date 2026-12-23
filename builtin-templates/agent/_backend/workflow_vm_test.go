@@ -29,7 +29,7 @@ func wfDriveErr(script, args string, answer func(c *workflowCall) string) (*work
 	if err != nil {
 		return nil, err
 	}
-	v, start, err := newWorkflowVM(sc, args, workflowLimits{Agents: 200, Budget: 1000, MemMB: 128, Check: checkAgentOpts(Config{})})
+	v, start, err := newWorkflowVM(sc, args, workflowLimits{Agents: 200, Budget: defaultWorkflowTokens, MemMB: 128, Check: checkAgentOpts(Config{})})
 	if err != nil {
 		return nil, err
 	}
@@ -154,11 +154,12 @@ func TestWorkflowScriptsThatMisbehave(t *testing.T) {
 		{"parallel of nothing", "await parallel(undefined)", "must be an array, not undefined"},
 		{"reads a file", "return require('fs')", "require is not defined"},
 		{"fetches", "return await fetch('http://x')", "fetch is not defined"},
+		{"backtracks for ever", "for (;;) /^(?=a)(a+)+$/.test('a'.repeat(64) + 'b')", "without waiting for an agent"},
 		{"evaluates a host path", "return eval('process.env')", "process is not defined"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			workflowStretch = old // it is what a script that holds too much is stopped before
-			if strings.Contains(c.want, "without waiting") || strings.Contains(c.want, "(line 3)") {
+			if strings.Contains(c.want, "without waiting for") || strings.Contains(c.want, "(line 3)") {
 				workflowStretch = 400 * time.Millisecond
 			}
 			start := time.Now()
@@ -277,4 +278,38 @@ func TestWorkflowStuckBuiltin(t *testing.T) {
 	}
 	close(free)
 	waitFor(t, "the VM to come back", func() bool { return workflowsStuck.Load() == 0 })
+}
+
+// The scripts API.md shows are scripts.
+func TestWorkflowDocsExamples(t *testing.T) {
+	work, _ := os.ReadFile("../go.work") // tile-check's: it names the checkout's sdk
+	_, rest, _ := strings.Cut(string(work), `sdk => "`)
+	sdk, _, _ := strings.Cut(rest, `"`)
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(sdk), "builtin-templates", "agent", "API.md"))
+	if err != nil {
+		t.Skip("no checkout with API.md behind this build")
+	}
+	n := 0
+	for _, block := range strings.Split(string(b), "```js\n")[1:] {
+		script, _, _ := strings.Cut(block, "```")
+		if !strings.Contains(script, "export const meta") {
+			continue
+		}
+		n++
+		v, err := wfDriveErr(script, `{"files": ["a.go", "b.go"]}`, func(c *workflowCall) string {
+			switch {
+			case strings.Contains(string(c.Opts.Schema), "bugs"):
+				return `{"bugs": [{"claim": "it leaks", "line": 3}]}`
+			case strings.Contains(string(c.Opts.Schema), "real"):
+				return `{"real": true, "why": "seen"}`
+			}
+			return `["x"]`
+		})
+		if err != nil || v.failed != nil || len(v.asked) < 4 || len(v.result) < 5 {
+			t.Errorf("example %d: %v %+v", n, err, v)
+		}
+	}
+	if n < 2 {
+		t.Errorf("%d examples", n)
+	}
 }

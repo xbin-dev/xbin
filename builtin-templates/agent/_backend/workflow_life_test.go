@@ -331,6 +331,17 @@ func TestWorkflowStops(t *testing.T) {
 			conv, wf := blockedWf(t, ag)
 			c.stop(t, ag, conv, wf)
 			wfStopped(t, ag, wf)
+			if c.name == "a Stop on the conversation" {
+				if got := transcript(db, conv); !strings.HasSuffix(got, "A:started | ") {
+					t.Fatalf("the Stop was answered with a turn: %s", got)
+				}
+				fakeOf(ag).on(lastUser("what now"), say("nothing"))
+				send(t, ag, conv, "what now")
+				waitFor(t, "the next turn", func() bool { return strings.Contains(transcript(db, conv), "A:nothing") })
+				if got := fullText(db, conv); !strings.Contains(got, fmt.Sprintf("[stopped with your turn]\n--- #%d t (cancelled) ---", wf)) {
+					t.Fatalf("it isn't told of what was stopped: %s", got)
+				}
+			}
 			l := db.latestLink(wf)
 			if l.State != linkCanceled || !strings.Contains(l.Result, fmt.Sprintf("1 of its 4 agents had answered. workflow with resume: %d", wf)) {
 				t.Fatalf("%+v", l)
