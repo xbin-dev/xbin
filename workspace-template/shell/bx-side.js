@@ -170,8 +170,8 @@ export class BxSide extends LitElement {
     return html`<span class="own" title=${ownerLabel(key)}>${org ? ownerLabel(key) : html`<bx-icon name=${key === 'mine' ? 'person' : 'home'} label=${ownerLabel(key)}></bx-icon>`}</span>`;
   }
   // what every row has: its menu (right click, long press, ⋯), and its place for the arrow keys
-  _more(menu, label) {
-    return html`<button class="ib more" tabindex="-1" title="menu" aria-label=${`menu: ${label}`} @pointerdown=${(e) => e.stopPropagation()}
+  _more(menu, label, what = 'menu') {
+    return html`<button class="ib more" tabindex="-1" title=${what} aria-label=${`${what}: ${label}`} @pointerdown=${(e) => e.stopPropagation()}
       @click=${(e) => { e.stopPropagation(); menu(e, e.currentTarget.getBoundingClientRect()); }}><bx-icon name="ellipsis"></bx-icon></button>`;
   }
   _rowStart(e, menu) { e.currentTarget._menu = menu; this._press.start(e, () => menu(null), this._s.phone); }
@@ -353,7 +353,7 @@ export class BxSide extends LitElement {
            @dragleave=${() => { if (this._dropBefore === c.path) this._dropBefore = null; }}
            @drop=${(e) => this._dropOnItem(e, c.path, folderId, ctxKey)}
            @click=${(e) => (unlisted(c) ? menu(e) : this._a.toggle?.(c.path))}>
-        <span class="ic">${tileIcon(c.path, 16, icon ? html`<bx-icon name=${icon}></bx-icon>` : APP_ICON)}</span>
+        <span class="ic tic">${tileIcon(c.path, 16, icon ? html`<bx-icon name=${icon}></bx-icon>` : APP_ICON)}</span>
         <span class="nm">${name}</span>
         ${owner ? this._owner(ownerKeyOf(c, this._s.myId)) : nothing}
         ${meta?.badge ? html`<span class="tbadge">${meta.badge}</span>` : nothing}
@@ -364,7 +364,7 @@ export class BxSide extends LitElement {
         ${c.manifestError ? html`<bx-icon class="err" name="warning" label="manifest error"></bx-icon>` : nothing}
         ${unlisted(c) ? html`<span class="hidb">${c.state}</span>` : nothing}
         ${partitionMark(c)}
-        ${this._more(menu, c.path)}
+        ${this._more(menu, c.path, 'tile menu')}
       </div>`;
   }
 
@@ -395,7 +395,7 @@ export class BxSide extends LitElement {
            @dragleave=${() => { if (this._dropFolder === f.id) this._dropFolder = null; }}
            @drop=${(e) => { this._dropFolder = null; this._a.dropOnFolder?.(e, f, ctx); }}>
         <span class="tri">${caret(open)}</span>
-        <span class="ic">${f.icon || html`<bx-icon name="folder"></bx-icon>`}</span>
+        <span class="ic ficon" ?data-bx-content=${!!f.icon}>${f.icon || html`<bx-icon name="folder"></bx-icon>`}</span>
         <span class="nm">${f.name}</span><span class="n">${rows.length + children.length}</span><span class="fillr"></span>
         ${fst ? statusIcon(fst) : nothing}
         ${fpq ? html`<span class="pqn" data-prompts=${fpq} title=${`${fpq} ${fpq === 1 ? 'tile has' : 'tiles have'} decisions waiting for you — open the folder`}><bx-icon name="key"></bx-icon>${fpq}</span>` : nothing}
@@ -451,7 +451,7 @@ export class BxSide extends LitElement {
            @dragleave=${() => { if (this._dropBefore === item) this._dropBefore = null; }}
            @drop=${(e) => { if (folderId) this._dropOnItem(e, item, folderId, 'top'); }}
            @click=${go}>
-        <span class="ic">${emoji ? html`<span class="emo">${emoji}</span>` : html`<bx-icon name=${mobile ? 'device' : MODE_INFO[mode].icon}></bx-icon>`}</span>
+        <span class="ic">${emoji ? html`<span class="emo" data-bx-content>${emoji}</span>` : html`<bx-icon name=${mobile ? 'device' : MODE_INFO[mode].icon}></bx-icon>`}</span>
         <span class="nm">${sc.name}</span>
         ${dirty ? html`<bx-icon class="dirty" name="pencil" label="unsaved draft"></bx-icon>` : nothing}
         ${st === 'warn' || st === 'error' ? statusIcon(st) : nothing}

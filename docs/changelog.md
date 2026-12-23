@@ -25,6 +25,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   again (since D348 a desktop's sidebar rows did not drag).
 - shell: **mobile screens open as tabs** beside the web ones (D406), with
   Back and Forward, and can be filed in your folders.
+- shell: a click in the sidebar before a slow layout had arrived could save an
+  empty layout over the person's; nothing is written until it is read. A
+  mobile screen's card shows a save made within a second of its last load.
 - mobile screens: **a card's tile is at hand in the editor** (D407): the
   selected card has Terminal, Source, Reload and the tile's menu, and the
   tile's window opens beside the phone, so an agent can work on a widget

@@ -188,9 +188,9 @@ export class BxMobileScreen extends LitElement {
   async _resolveFrame(path, key, c) {
     const info = await infoFor(path);
     if (!info || info.chrome) { this._setFrame(path, key, { f: null, state: 'none' }); return; } // never chrome: a card holds a frame token, never the person's session
-    const f = await frameSource(path, info);
+    const f = await frameSource(path, info), n = this._frames.get(path)?.nonce ?? 0; // (n: a reload is another URL — a frame token is the same one for a second, and a save within it reloaded nothing)
     if (!f.sandboxed) { this._setFrame(path, key, { f: null, state: 'none' }); return; }
-    const q = `native=1&preview=1&card=${cardParam({ span: this._spanNow(c), rows: c.rows })}&width=${this._W}`;
+    const q = `native=1&preview=1&card=${cardParam({ span: this._spanNow(c), rows: c.rows })}&width=${this._W}${n ? `&n=${n}` : ''}`;
     this._setFrame(path, key, { f: { ...f, url: f.url + (f.url.includes('?') ? '&' : '?') + q } });
   }
   _setFrame(path, key, patch) {

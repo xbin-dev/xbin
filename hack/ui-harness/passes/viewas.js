@@ -19,6 +19,7 @@ async function deploymentsReadOnly(check, skip, ctx, view) {
   const st = await ctx.request.get(`${URL}/api/xbin/deployments?tile=${encodeURIComponent(TILE)}`);
   if (!st.ok()) { skip(`the terminal window's live reload controls in a view: GET /api/xbin/deployments answers ${st.status()} on this xbind`); return; }
   try {
+    await waitFor(view, (t) => t.screens.length > 0, null, { timeout: 15000, label: 'the viewed layout is in' }); // the banner comes with whoami, the layout after it: a tile opened before it is on no screen
     await sh(view, (t, p) => t.openTile(p), TILE);
     await waitSel(view, `.card[data-path="${TILE}"] bx-frame`, { state: 'attached' });
     await fr(view, TILE, (f) => f.open('term'));
@@ -51,6 +52,8 @@ async function viewAs(browser) {
   const url = await page.locator('[data-viewas] input').inputValue();
   check(/\/login\?impersonate=/.test(url), `the box shows the one-shot link (${url})`);
   await shot(page, 'viewas-box');
+  // the layout after everything else, as a busy machine has it (2026-12-23)
+  await ctx.route('**/api/xbin/prefs/layout', async (r) => { if (r.request().method() === 'GET') await new Promise((ok) => setTimeout(ok, 700)); return r.continue().catch(() => {}); });
   let view = await popupP;
   if (view) await view.waitForLoadState('domcontentloaded');
   else { view = page; await page.goto(url); }

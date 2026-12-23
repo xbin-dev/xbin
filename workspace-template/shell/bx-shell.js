@@ -66,7 +66,7 @@ import { resizeCorner, resizeCss } from '/vendor/win-resize.js'; // a pop-out's 
 import { shellCss, statusCss, partCss } from './shell-css.js';
 import './bx-canvas.js';
 import './bx-side.js';
-import { GRID, DEF_W, DEF_H, MIN_W, MIN_H, snap, LongPress, selectedText, isScreenItem, screenIdOf, sectionOf, ownerKeyOf, worstStatus, spawnTitle,
+import { GRID, DEF_W, DEF_H, MIN_W, MIN_H, snap, LongPress, selectedText, sectionOf, ownerKeyOf, worstStatus, spawnTitle,
   STATUS, statusIcon, liveSquare, buildPhaseOf } from './shell-kit.js';
 import { overlaps, spotNear } from './grid-layout.js';
 import { canvasMenuItems, tileMenuItems, offloaded, hidden, unlisted, shownTiles, keepUnlisted } from './menus.js';
@@ -553,6 +553,7 @@ export class BxShell extends LitElement {
   }
 
   _save() {
+    if (!this._layoutLoaded) return; // nothing read yet: a write would put an empty layout over the person's
     clearTimeout(this._saveTimer);
     this._saveTimer = setTimeout(() => this._saveNow(), 400);
   }

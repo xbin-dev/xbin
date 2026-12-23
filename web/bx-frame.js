@@ -379,7 +379,7 @@ export class BxFrame extends LitElement {
   }
   _flushWindow() {
     clearTimeout(this._winTimer); this._winTimer = null;
-    const w = this._termOpen || this._sessions.length
+    const w = this._termOpen || this._sessions.length || (this._docked && this._place?.pop)
       ? { ...(this._docked ? this._place : { open: !!this._termOpen, pop: this._pop }), active: this._active, activeId: this._sessions[this._active]?.id ?? null, ...idePref(this) }
       : null;
     if (w || this._hadWindow) sessions.saveWindow(this.src, w);

@@ -157,6 +157,20 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   const h2 = (await page.locator(sec('mobile')).boundingBox()).height;
   check(Math.abs(h1 - h0 - 60) <= 3 && Math.abs(h2 - h1) <= 2, `its edge dragged: ${h0} to ${h1}, kept over a reload (${h2})`);
 
+  // a click before the layout is in: nothing is written over it (the save is 400 ms after the click)
+  await sh(page, (t) => t.flushSave());
+  const kept = await api('GET', '/prefs/layout');
+  let puts = 0;
+  await page.route('**/api/xbin/prefs/layout', async (r) => { if (r.request().method() === 'GET') await sleep(1500); else puts++; return r.continue().catch(() => {}); });
+  await page.reload({ waitUntil: 'commit' });
+  await page.locator(`${sec('tiles')} .sect`).click();
+  await sleep(700);
+  const early = puts;
+  await waitFor(page, (t) => t.screens.length > 0, null, { timeout: 15000, label: 'the late layout is in' });
+  await page.unroute('**/api/xbin/prefs/layout');
+  const after = await api('GET', '/prefs/layout');
+  check(early === 0 && after.screens.length === kept.screens.length, `a click before a slow layout arrives saves nothing over it (${early} writes, ${after.screens.length} of ${kept.screens.length} screens)`);
+
   // ---- 8. the editor's tile controls and docked window ----
   const pref = `/prefs/${encodeURIComponent(`term:${TILE.replaceAll('/', ':')}`)}`;
   await m('sbm').click();
@@ -180,6 +194,15 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   let live = false;
   for (let i = 0; i < 100 && !live; i++) { live = await page.frameLocator(`${card} iframe`).getByText('second words').count().catch(() => 0) > 0; if (!live) await sleep(150); }
   check(live, 'a save of the tile\'s code shows on its card, the window still open');
+  // two reloads within a second, whose frame tokens may be one and the same: another URL each time
+  const src = () => page.locator(`${card} iframe`).getAttribute('src').then((u) => u.replace(/frame=[^&]*/, ''));
+  const seen = [await src()];
+  for (let i = 0; i < 2; i++) {
+    await page.locator(`${card} .ctools button[aria-label="Reload the card"]`).click();
+    for (let k = 0; k < 40 && (await src()) === seen.at(-1); k++) await sleep(50);
+    seen.push(await src());
+  }
+  check(new Set(seen).size === 3, `each reload of a card is a load of its own (${seen.join(' ')})`);
   await page.locator(`${ED} .card[data-path="apps/pinned"] .tb`).click({ position: { x: 40, y: 12 } });
   check(await sh(page, (t) => t.mobileEditor().docked) === TILE, 'another card selected leaves the window on its tile');
   await page.locator(`${ED} .dock .winx`).click();

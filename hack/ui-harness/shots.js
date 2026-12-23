@@ -169,8 +169,8 @@ async function screens(browser) {
   // sidebar trees: shared folders (devs: Crawling; ws: Docs) + flat roots
   await shot(page, 'sidebar-trees', { fullPage: false, clip: { x: 0, y: 70, width: 230, height: 620 } });
   // curate devs' shared folders: ✎ → draft → new folder → file a tile → save
-  await page.locator('bx-shell .group.owner', { hasText: 'devs' }).hover();
-  await page.locator('bx-shell .group.owner', { hasText: 'devs' }).locator('button.pen').click();
+  await page.locator('bx-shell .sec[data-sec="tiles"] .group.owner', { hasText: 'devs' }).hover();
+  await page.locator('bx-shell .sec[data-sec="tiles"] .group.owner', { hasText: 'devs' }).locator('button.pen').click();
   await waitSel(page, 'bx-shell .secbar button:has-text("Save for everyone")');
   await sh(page, (t) => {
     const ctx = t.folderCtx('org:devs');
