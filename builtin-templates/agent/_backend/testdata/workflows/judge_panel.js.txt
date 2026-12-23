@@ -1,0 +1,19 @@
+export const meta = { name: 'panel', description: 'Draft three ways, judge, write up', phases: [{ title: 'Draft' }, { title: 'Judge' }, { title: 'Write' }] }
+const VERDICT = { type: 'object', required: ['score'], properties: { score: { type: 'number' } } }
+const drafts = (await parallel(['short', 'bold', 'safe'].map((how) => () => agent(`draft it ${how}`, { label: how, phase: 'Draft' })))).filter(Boolean)
+const judged = await pipeline(drafts, async (d) => {
+  const votes = await parallel([1, 2].map((n) => () => agent(`judge ${n}: ${d}`, { phase: 'Judge', schema: VERDICT })))
+  return { d, score: votes.filter(Boolean).reduce((s, v) => s + v.score, 0) }
+})
+const best = judged.sort((a, b) => b.score - a.score)[0]
+phase('Write')
+return agent(`write up ${best.d}`)
+// agent: draft it short => "S"
+// agent: draft it bold => "B"
+// agent: draft it safe => null
+// agent: judge 1: S => {"score": 2}
+// agent: judge 2: S => {"score": 1}
+// agent: judge 1: B => {"score": 5}
+// agent: judge 2: B => null
+// agent: write up B => "the bold one"
+// result: the bold one

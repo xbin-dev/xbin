@@ -1,0 +1,8 @@
+export const meta = { name: 'barrier' }
+const all = await parallel([() => agent('a'), () => { throw new TypeError('no') }, async () => 3, agent('d'), undefined])
+return { all, sum: await agent(`sum ${all.filter(Boolean).length}`) }
+// agent: a => "A"
+// agent: d => "D"
+// agent: sum 3 => 3
+// result: {"all":["A",null,3,"D",null],"sum":3}
+// log: parallel() entry 2 failed and is null: TypeError: no (line 2)

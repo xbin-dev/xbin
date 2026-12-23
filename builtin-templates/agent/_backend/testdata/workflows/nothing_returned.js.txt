@@ -1,0 +1,4 @@
+export const meta = { name: 'nothing' }
+await agent('do it')
+// agent: do it => "done"
+// result: 

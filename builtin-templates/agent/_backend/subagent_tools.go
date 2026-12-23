@@ -44,7 +44,7 @@ var subagentAliases = map[string]string{
 
 func isSubagentTool(name string) bool {
 	switch name {
-	case "subagent_spawn", "subagent_wait", "subagent_status", "subagent_result", "subagent_message", "subagent_cancel":
+	case "subagent_spawn", "subagent_wait", "subagent_status", "subagent_result", "subagent_message", "subagent_cancel", workflowToolName:
 		return true
 	}
 	_, ok := subagentAliases[name]
@@ -129,6 +129,9 @@ func subagentToolSpecs(cfg Config, depth int) []toolSpec {
 			}),
 		}})
 	}
+	if workflowOffered(cfg, depth) {
+		specs = append(specs, workflowToolSpec(cfg))
+	}
 	return specs
 }
 
@@ -170,6 +173,8 @@ func (e *Engine) subagentTool(ctx context.Context, ts *turnState, tc toolCall) {
 			out, err = e.messageTool(ts, tc, args)
 		case "subagent_cancel":
 			out, err = e.cancelTool(ctx, ts, args)
+		case workflowToolName: // a script that starts many (workflow_tool.go)
+			out, err = e.workflowTool(ctx, ts, tc)
 		}
 	}
 	if err != nil {
@@ -445,6 +450,9 @@ func (e *Engine) messageTool(ts *turnState, tc toolCall, args map[string]any) (s
 	n, err := e.node(ts.run, int64(toInt(args["id"])), true)
 	if err != nil {
 		return "", err
+	}
+	if n.Engine == engineWorkflow {
+		return "", errWorkflowMessage
 	}
 	text := strings.TrimSpace(str(args["text"]))
 	if text == "" {

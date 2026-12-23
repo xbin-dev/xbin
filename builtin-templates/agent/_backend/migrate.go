@@ -79,6 +79,9 @@ func (d *DB) migrate() error {
 	if err := d.addFileGrantSchema(); err != nil { // D358: the files a subagent was given (files_grant.go)
 		return err
 	}
+	if err := d.addWorkflowSchema(); err != nil { // D411: a workflow's row and its journal (workflow_store.go)
+		return err
+	}
 	if err := d.addTraceSchema(); err != nil { // D354: the trace of model calls (trace_store.go)
 		return err
 	}

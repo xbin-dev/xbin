@@ -291,6 +291,10 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 404, "no such run")
 		return
 	}
+	if run.Engine == engineWorkflow { // a script reads no messages (workflow_pass.go)
+		xbin.WriteError(w, http.StatusConflict, "a workflow runs its script and takes no messages: write to the conversation it belongs to")
+		return
+	}
 	// Check attachments BEFORE writing anything, so a bad path fails the
 	// request instead of leaving half a message behind.
 	if _, err := agent.checkAttachments(id, body.Files); err != nil {

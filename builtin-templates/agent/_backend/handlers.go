@@ -307,7 +307,7 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 		compTok += n.CompletionTokens
 		calls += n.LLMCalls
 		var blockedOn []int64
-		if parsePending(n.Pending).Kind == "deps" {
+		if parsePending(n.Pending).Kind == "deps" && n.Engine != engineWorkflow {
 			blockedOn = scanIDs(e.db.q.Query(`SELECT ld.dep_run FROM link_deps ld JOIN links l ON l.id=ld.dep_link
 				WHERE ld.child_id=? AND l.state='running'`, n.ID))
 		}
@@ -325,6 +325,9 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 		node["engine"] = n.Engine // a coding agent's: its compact summary (D147 §4.3.6)
 		if h := harnessSummaryOf(n); h != nil {
 			node["harness"] = harnessNodeView(h)
+		}
+		if n.Engine == engineWorkflow { // its name and counts (workflow_view.go)
+			node["blockReason"], node["workflow"] = "", e.db.workflowNode(n.ID)
 		}
 		if l != nil {
 			node["link"] = map[string]any{"id": l.ID, "mode": l.Mode, "state": l.State, "outcome": l.Outcome,
@@ -347,6 +350,9 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 
 // nodeWord maps a run onto the tree view's small vocabulary.
 func nodeWord(n *Run, l *Link) string {
+	if n.Engine == engineWorkflow && n.Status == statusAwait {
+		return "running"
+	}
 	switch n.Status {
 	case statusRunning, statusQueued:
 		return "running"
@@ -502,6 +508,7 @@ func handlePutConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg.Sandbox, cfg.Attached, cfg.HeldInternal = nil, nil, false // a conversation's own, never a default
 	cfg.Engine, cfg.Harness, cfg.Project, cfg.CodeRead, cfg.Analysis = "", nil, nil, nil, nil
+	cfg.Fork, cfg.Answer = nil, nil
 	if _, _, err := parseIdleAfter(cfg.IdleCompactAfter); err != nil { // idle_compact.go
 		xbin.WriteError(w, 400, "idleCompactAfter: "+err.Error())
 		return

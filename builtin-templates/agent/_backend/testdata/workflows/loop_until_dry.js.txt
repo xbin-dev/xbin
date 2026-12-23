@@ -1,0 +1,18 @@
+export const meta = { name: 'loop' }
+const seen = new Set()
+let dry = 0
+for (let round = 1; dry < 2 && budget.remaining() > 0; round++) {
+  const found = await agent(`round ${round}, known: ${[...seen].join(',')}`)
+  const fresh = found.filter((f) => !seen.has(f))
+  dry = fresh.length ? 0 : dry + 1
+  fresh.forEach((f) => seen.add(f))
+  log(`round ${round}:`, fresh.length, 'new')
+}
+return [...seen]
+// agent: round 1, known:  => ["x", "y"]
+// agent: round 2, known: x,y => ["y"]
+// agent: round 3, known: x,y => ["z"]
+// agent: round 4, known: x,y,z => []
+// agent: round 5, known: x,y,z => []
+// result: ["x","y","z"]
+// log: round 3: 1 new

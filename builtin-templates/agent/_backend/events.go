@@ -352,6 +352,7 @@ func (e *Engine) publishRun(runID int64) {
 	e.hub.publish(ev)
 	if r.ParentID != 0 {
 		e.followTreeWait(rootOf(r))
+		e.followWorkflow(r)
 	}
 }
 
