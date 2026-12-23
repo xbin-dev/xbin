@@ -199,6 +199,7 @@
   --bx-text: #E9EAF0;
   --bx-muted: #A3A6B6;
   --bx-subtle: #8E91A2;           /* placeholders, tertiary text: 4.5:1 on hover */
+  --bx-folder: #CDB193;           /* a tree's folders and groups, icon and name: a greyed warm, well short of --bx-warn */
 
   /* the accent: actions, selection and prose links only (B2 Q6) */
   --bx-accent: #8C9BFF;
@@ -454,6 +455,7 @@
   --bx-text: #0B0C12;
   --bx-muted: #4B4D5C;
   --bx-subtle: #626576;
+  --bx-folder: #72553A;
   --bx-accent: #1F3DFF;
   --bx-accent-hover: #1530D6;
   --bx-accent-ink: #FFFFFF;
@@ -553,6 +555,7 @@
     --bx-text: #0B0C12;
     --bx-muted: #4B4D5C;
     --bx-subtle: #626576;
+    --bx-folder: #72553A;
     --bx-accent: #1F3DFF;
     --bx-accent-hover: #1530D6;
     --bx-accent-ink: #FFFFFF;

@@ -3,7 +3,7 @@
 <!-- Generated from web/theme.css by TestThemeTokensDoc (internal/docscheck/themetokens_test.go):
      edit the sheet, then UPDATE_DOCS=1 go test ./internal/docscheck -run TestThemeTokensDoc -->
 
-Every custom property `/vendor/theme.css` defines — 164 of them — with its
+Every custom property `/vendor/theme.css` defines — 165 of them — with its
 values. The page is generated from the sheet (`web/theme.css` in the xbin
 repo; `make check` fails when the two disagree), so a name that isn't in
 the list below is not a token of the theme. What the tokens are for, how a
@@ -48,6 +48,7 @@ document opts in to Day, and the rules for using them:
 | `--bx-text` | text | `#E9EAF0` | `#0B0C12` |  |  |
 | `--bx-muted` | text | `#A3A6B6` | `#4B4D5C` |  |  |
 | `--bx-subtle` | text | `#8E91A2` | `#626576` |  | placeholders, tertiary text: 4.5:1 on hover |
+| `--bx-folder` | text | `#CDB193` | `#72553A` |  | a tree's folders and groups, icon and name: a greyed warm, well short of --bx-warn |
 | `--bx-accent` | the accent | `#8C9BFF` | `#1F3DFF` |  |  |
 | `--bx-accent-hover` | the accent | `color-mix(in srgb, var(--bx-accent) 75%, #FFFFFF)` | `#1530D6` |  | #A9B4FF |
 | `--bx-accent-ink` | the accent | `var(--bx-bg)` | `#FFFFFF` |  | #0B0C12: text on an accent fill, the page colour |

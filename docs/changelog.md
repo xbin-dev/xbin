@@ -28,7 +28,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the list, or pick Split view in its menu, for a pane of its own under the
   others. An admin has System at the foot. Each list is a
   tree (your folders, then Mine, your organisations, Workspace) or, with
-  **A–Z**, everything in it in alphabetical order. Screens lists every
+  **A–Z**, everything in it in alphabetical order. What holds rows (a folder,
+  an organisation) has a colour of its own, a greyed warm, icon and name: the
+  new token `--bx-folder`. Screens lists every
   screen, open or not. Every row has one `⋯` menu, the arrow keys walk the
   rows, and the filter covers all sections. The owner menu and the status
   block's seven rows are gone: groups fold, System is one line until opened.

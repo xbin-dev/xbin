@@ -116,9 +116,22 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   check(!(await page.locator(`${sec('mobile')} .st`).evaluate((e) => e.scrollWidth > e.clientWidth)), 'the longest header is whole at the default width');
 
   // ---- 2. A–Z ----
+  const dir = { last: await page.locator(sec('tiles')).evaluate((e) => getComputedStyle(e.querySelector('.owner')).color) };
   const tree = new Set(await page.locator(`${sec('tiles')} .item`).evaluateAll((l) => l.map((e) => e.dataset.path)));
   const closed = await page.locator(`${sec('tiles')} .group[aria-expanded="false"]`).count();
   check(closed === 0 && comps.every((c) => tree.has(c.path)), `the tree has every tile (${comps.filter((c) => !tree.has(c.path)).map((c) => c.path).join() || tree.size})`);
+  // what holds rows is its own class by its colour, icon and name, in both themes; not the rows' in it, nor the waiting mark's
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme });
+    const got = () => page.locator(sec('tiles')).evaluate((e) => {
+      const c = (s) => getComputedStyle(e.querySelector(s)).color, i = document.createElement('i'), of = (v) => { i.style.color = `var(${v})`; e.append(i); const x = getComputedStyle(i).color; i.remove(); return x; };
+      return { folder: of('--bx-folder'), warn: of('--bx-warn'), names: [c('.folder .nm'), c('.owner .nm')], icons: [c('.folder .ic bx-icon'), c('.owner .ic bx-icon')], row: c('.item .nm') };
+    });
+    let g = await got();
+    for (let i = 0; i < 50 && g.folder === dir.last; i++) { await sleep(40); g = await got(); }
+    dir.last = g.folder;
+    check([...g.names, ...g.icons].every((x) => x === g.folder) && g.folder !== g.row && g.folder !== g.warn, `folders and groups have the folder colour, icon and name (${theme}: ${JSON.stringify(g)})`);
+  }
   await page.locator(`${S} [data-tools="tiles"] .az`).click();
   const flat = await page.locator(`${sec('tiles')} .item`).evaluateAll((l) => l.map((e) => e.dataset.path)), words = await names('tiles');
   check(flat.length === tree.size && new Set(flat).size === flat.length && await page.locator(`${sec('tiles')} .group`).count() === 0, `A–Z: every tile once, no groups (${flat.length})`);

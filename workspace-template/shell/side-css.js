@@ -95,6 +95,10 @@ export const sideCss = [scrollCss, baseCss, css`
     .item.active::before, .item.on::before { background: var(--bx-accent, #8C9BFF); }
     .item.hid { opacity: 0.6; }
     .item.dropinto { box-shadow: inset 0 2px 0 var(--bx-accent, #8C9BFF); }
+    /* what holds rows, a folder or an owner's group, is a class of its own by its colour: the icon and the name
+       (no fallback: an xbind whose theme lacks the colour gives them the sidebar's text colour, in either theme) */
+    .group { color: var(--bx-folder); }
+    .group .ic { color: inherit; }
     .group .nm { flex: 0 1 auto; }
     .group .fillr { flex: 1; }
     .group.owner .nm { font-weight: 600; }
