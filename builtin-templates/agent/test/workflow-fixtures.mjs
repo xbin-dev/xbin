@@ -1,5 +1,5 @@
-// workflow-fixtures.mjs — workflows as the engine says them (API.md
-// "Workflows"; the view of plans/agent-fanout.md §4), for whoever draws one:
+// workflow-fixtures.mjs — workflows as the engine says them (D411; API.md
+// "Workflows"), for whoever draws one:
 // the browser scripts here, hack/chat-workflow.test.mjs, the harness pass
 // workflowCard, and the app's parity file (native/tools/agent-parity.mjs
 // writes them to workflow-views.json). Not a script.

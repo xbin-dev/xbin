@@ -105,6 +105,7 @@ function flip(b, ctx, m, slot, open) {
   ctx.setOpen(b, 'wf:' + slot, open, false);
   ctx.repaint?.();
 }
+
 /** keep(m, key, src, fn): fn()'s value while src is the same: an answer laid out is the same element through every update of the card (a selection in it holds). */
 function keep(m, key, src, fn) {
   const had = m.kept.get(key);
