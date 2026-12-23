@@ -66,7 +66,10 @@ While the app connects and loads, the mark in Home's header says the step
 (Connecting, Signing in, Loading tiles, Loading the rest) under the
 workspace's name, and beside Connecting what the tunnel does: through its
 relay (one step: the app can't tell the relay from the workspace there),
-then waiting for its answer. Signing in begins only when the workspace has
+then waiting for its answer. On n0's public relays the workspace can move
+from one relay to another while the phone is away; when nothing answers at
+the relay the phone knows for 2 seconds, the app looks for the workspace on
+n0's other relays as well, and remembers where it found it. Signing in begins only when the workspace has
 answered, so a tunnel that is down never reads as a problem with the
 device's key. When it fails, it says so and when it tries again, and
 Home's error row gives the reason in the tunnel's own words. **Settings → Connection** (the mark opens it too)

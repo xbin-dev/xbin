@@ -776,7 +776,8 @@ public enum TunnelALPN {
 /// Dials a workspace's iroh endpoint (the app's IrohLib wrapper,
 /// `App/Model/TunnelEndpoint.swift`; tests fake it): an endpoint with the
 /// workspace's own iroh secret, iroh's Minimal preset with exactly the
-/// ticket's relay (and `relayToken`), no discovery or publishing; it dials
+/// ticket's relay (and `relayToken`), no discovery or publishing (n0's other
+/// relays when the ticket's is n0's and silent: ``TunnelRelays``); it dials
 /// `ticket` on `alpn` and refuses the connection unless the remote's id is
 /// the ticket's (§3). A new endpoint each time the app becomes active.
 public protocol TunnelDialer: Sendable {

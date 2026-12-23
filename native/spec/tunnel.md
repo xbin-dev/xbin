@@ -58,6 +58,12 @@ code is rendered at error correction level M, at least 288 px wide.
 - **Device endpoint:**
   - preset **Minimal** with relay mode *custom*: exactly the ticket's relay
     URL, plus the token `r` if present;
+  - a ticket on one of n0's relays (and so without `r`) is dialed there
+    alone for 2 s; with no answer, or a failure before that, on n0's other
+    relays too, from the same endpoint, and the first connection is kept
+    (D404). The workspace moves between n0's relays by itself, and a device
+    away meanwhile holds a ticket for the one it left. A custom relay's
+    ticket is dialed at that relay only;
   - no address publishing, no DNS discovery, no mDNS. The device only ever
     dials; it is never dialed.
   - It dials the ticket's address and refuses the connection unless

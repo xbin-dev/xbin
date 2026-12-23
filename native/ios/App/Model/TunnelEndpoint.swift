@@ -7,6 +7,9 @@ import XbinCore
 //
 //   - preset Minimal (no n0 DNS, no pkarr publishing, no mDNS) with relay
 //     mode custom: exactly the ticket's relay URL, plus its token;
+//   - a ticket on n0's relays that gets no answer there for 2 s is looked
+//     for on n0's other relays too, on the same endpoint (TunnelRelays, D404):
+//     the workspace moves between them and only a connection tells us;
 //   - no ALPNs of its own: the device only dials, it is never dialed;
 //   - it dials the ticket's address and refuses the connection unless
 //     iroh's authenticated `remoteId` is the ticket's EndpointId;
@@ -20,7 +23,8 @@ import XbinCore
 // EndpointOptions(preset:secretKey:alpns:relayMode:), presetMinimal(),
 // RelayMode.custom(map:), RelayMap.empty()/insert(config:),
 // RelayConfig(url:quicPort:authToken:), EndpointTicket.fromString(str:)
-// .endpointAddr() .relayUrl()/.id(), Endpoint.connect(addr:alpn:),
+// .endpointAddr() .relayUrl()/.id()/.directAddresses(), RelayMode
+// .defaultMode().relayMap().urls(), Endpoint.connect(addr:alpn:),
 // Connection.remoteId()/.openBi()/.paths()/.rtt()/.closed()/
 // .close(errorCode:reason:), BiStream.send()/.recv(),
 // SendStream.writeAll(buf:)/.finish()/.reset(errorCode:),
@@ -46,8 +50,16 @@ struct IrohTunnelDialer: TunnelDialer {
         try map.insert(config: RelayConfig(url: relay, quicPort: nil, authToken: relayToken))
         let ep = try await Endpoint.bind(options: EndpointOptions(preset: presetMinimal(), secretKey: irohSecret, alpns: nil,
                                                                   relayMode: RelayMode.custom(map: map)))
+        let others = TunnelRelays.others(than: relay, known: RelayMode.defaultMode().relayMap().urls(), token: relayToken)
         do {
-            let c = try await ep.connect(addr: addr, alpn: Data(alpn.utf8))
+            let c = try await TunnelRelays.dial(relay, others: others, widened: {
+                tunnelLog("no answer at \(TunnelRelays.host(relay) ?? "the ticket's relay"): trying n0's other relays (\(others.count)) too")
+            }, discard: { (late: Connection) in
+                try? late.close(errorCode: 0, reason: Data("another answered first".utf8))
+            }, dial: { url in
+                try await ep.connect(addr: EndpointAddr(id: addr.id(), relayUrl: url, addresses: url == relay ? addr.directAddresses() : []),
+                                     alpn: Data(alpn.utf8))
+            })
             let remote = c.remoteId().toBytes()
             guard remote == addr.id().toBytes() else {
                 try? c.close(errorCode: 1, reason: Data("wrong peer".utf8))
@@ -95,10 +107,11 @@ final class IrohTunnelConnection: TunnelConnection, TunnelConnectionDetails, @un
     func closed() async -> String { await connection.closed() }
 
     func path() async -> (path: TunnelStatus.Path, rtt: Double?)? {
-        let host = URLComponents(string: relayURL)?.host
+        let ticketHost = TunnelRelays.host(relayURL)
         let rtt = connection.rtt().map { Double($0) / 1000 }
-        guard let sel = connection.paths().first(where: { $0.isSelected }) else { return (.relay(host: host), rtt) }
-        return (sel.isRelay ? .relay(host: host) : .direct, Double(sel.rttMs) / 1000)
+        guard let sel = connection.paths().first(where: { $0.isSelected }) else { return (.relay(host: ticketHost), rtt) }
+        // (the relay in use, which need not be the ticket's)
+        return (sel.isRelay ? .relay(host: TunnelRelays.host("\(sel.remoteAddr)") ?? ticketHost) : .direct, Double(sel.rttMs) / 1000)
     }
 }
 

@@ -22,6 +22,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tunnel then checks its connection and takes a new one if it is dead, as it
   does when the phone's network changes. Diagnostics list each point of a
   sign-in: asked, answered, signed (Face ID), signed in (after v0.3.104).
+- app: a phone finds its workspace again after the workspace moved to another
+  of n0's public relays (D404). The phone knew only the relay named when it
+  last connected, so it timed out after 30 s on every try until it was
+  paired again. With no answer there in 2 s it now tries n0's other relays
+  too; a relay of your own is never left for n0's
+  ([app-tunnel.md](/docs/app-tunnel.md), after v0.3.104).
 - app: the background refresh works. iOS woke the app for it and the app
   crashed at once, every time since the refresh was added: the agent's
   notices and the badge were brought up to date only by pushes or by opening

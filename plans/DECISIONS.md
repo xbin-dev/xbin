@@ -8399,3 +8399,18 @@ here: cut from the old end, never reword.
   another queue. No background refresh had ever run. The method is
   `nonisolated` now and hops to the main actor itself. It also answers iOS's
   expiry: a tunnel that can't connect takes longer than a refresh is given.
+- **D404 — A silent n0 relay is looked past, on n0's other relays** (2026-12-23; amends D204 §3 "exactly the ticket's relay").
+  A ticket names one relay and is renewed only over the tunnel. On n0's
+  public relays the workspace's sidecar picks its home relay and may move,
+  so a phone away during a move dialed a relay where nobody answers, for
+  good. Reproduced on n0's relays: a ticket with a relay the endpoint isn't
+  at gives iroh's `timed out` after 30 s, the owner's report word for word
+  (his phone's ticket itself was not seen). The app dials the ticket's relay
+  alone for 2 s, then the other three too, on the same endpoint; the first
+  connection is kept, late ones are closed, and the ticket is renewed as
+  after any connect. n0 learns no more than it does: both ends are its
+  clients already. A custom relay, or a ticket with a token, is never tried
+  elsewhere. Rejected: n0's DNS lookup from the phone (a third party told of
+  every connect, and a stale record has the same fault); all relays in the
+  ticket (a denser QR code, and phones already paired keep the old one); all
+  four at once every time (four connections for each return to the app).
