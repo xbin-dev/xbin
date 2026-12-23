@@ -344,6 +344,16 @@ final class AppModel {
         foregroundMark.enteredForeground()
     }
 
+    /// All the app does on scene phase active. Here, not in XbinApp: the UI
+    /// tests' stand-in for the system's prompt (FakePrompt.swift) makes the
+    /// scene active too, and must do the very same.
+    func sceneActive() {
+        enteredForeground()
+        // the permission read again; Apple asked for a token once it is allowed (D394)
+        Task { await PushManager.shared.cameToFront() }
+        Task { await activated() }
+    }
+
     /// Scene phase active. Only coming from the background (or the launch)
     /// is coming to the front: iOS says "active" too when something of its own
     /// that lay over the app goes away — Control Centre, an alert, and the

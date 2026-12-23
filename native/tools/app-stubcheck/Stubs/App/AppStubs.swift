@@ -151,6 +151,7 @@ enum AppLock { static func unlock(reason: String) async -> Bool { true } }
     var relayHost: String { "" }
     var relayOrigin: String? { nil }
     @discardableResult func readPermission() async -> PushPermission { PushPermission(status: .authorized) }
+    func cameToFront() async {}
     func receivedLog() -> [PushReceipt] { [] }
     func registerAgain(_ w: WorkspaceModel) async {}
 }

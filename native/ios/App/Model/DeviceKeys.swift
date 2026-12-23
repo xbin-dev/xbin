@@ -47,6 +47,9 @@ struct EnclaveKeyStore: DeviceKeyStore {
         // Signing blocks while the biometric sheet is up: off the main actor.
         return try await Task.detached(priority: .userInitiated) {
             #if targetEnvironment(simulator)
+            #if DEBUG
+            try await FakeSignInPrompt.ask(reason, workspace: workspace) // (a UI test's stand-in for the prompt, else nothing: D408)
+            #endif
             do { return try SoftwareDeviceKey(rawRepresentation: blob).sign(message) } catch {
                 throw SignInError.keyUnavailable(error.localizedDescription)
             }
@@ -95,6 +98,11 @@ struct EnclaveKeyStore: DeviceKeyStore {
 /// "Require Face ID when opening the app" (a separate setting, §5).
 enum AppLock {
     static func unlock(reason: String) async -> Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        if FakeSignInPrompt.on { // (the UI tests': a simulator has no passcode, and unlocks by itself)
+            return (try? await AppModel.signInGate.turn { try await FakeSignInPrompt.ask(reason, workspace: nil) }) != nil
+        }
+        #endif
         let ctx = LAContext()
         var err: NSError?
         guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { return true }

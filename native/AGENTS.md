@@ -1244,6 +1244,30 @@ diagnostics; `-XbinTunnelForward YES -XbinHoldTunnel forwarder` has the
 transport's words as Connecting's value. The mark is read in one
 `XCUIElement.snapshot()`: a retry starting between two reads can't split
 it. Screenshots `status-<light|dark>-NN-*.png`.
+`XbinSignInPromptTests` (D408): one Touch ID prompt at a time, for the
+workspace that is open. A simulator signs with no prompt, so they launch with
+`-XbinFakePrompt YES` (Debug builds on a simulator only: `App/Model/
+FakePrompt.swift`), a stand-in over the whole app for the sign-ins' prompt
+and the app's lock's. It behaves as LocalAuthentication does: a second one
+cancels the first, and one that goes away, for whatever reason, makes the
+scene active (`AppModel.sceneActive()`, the very function the scene phase
+calls: put what the app does on `.active` there, never in XbinApp).
+`fake-prompt-confirm` and `fake-prompt-cancel` answer it; `fake-prompts`
+lists every one since the launch and whose workspace is in front
+(`front=e2e|1 e2e confirmed|2 bob up`: up, confirmed, cancelled, replaced by
+the next, left with the app; `lock` for the app's lock). The app has two
+workspaces, the e2e xbind under two accounts, and launches with both
+sessions gone and push allowed: one prompt for the open one and none after
+it, one for the other once it is opened, none after Cancel until Try again
+or a return from the background, the lock's first (`-appLock YES`), and six
+cold starts that each get theirs. On v0.3.105 test01 fails with prompts
+alternating between the two. A simulator can show the system's own prompt
+too (how the stand-in was held against it): enroll a face with `xcrun simctl
+spawn <udid> notifyutil -s com.apple.BiometricKit.enrollmentChanged 1` and
+`-p` the same name, let the code call `LAContext.evaluatePolicy`, and answer
+by posting the Darwin notification `com.apple.BiometricKit_Sim.pearl.match`
+(`fingerTouch.match` for Touch ID), which a UI test can do itself; the
+simulator's key needs none, so the app doesn't ask by itself.
 `XbinWidgetTests` (D125, D350): the counter's kit card and its +1, live and
 from a kept copy (`-XbinCardsKept YES`); then `apps/cardlab`
 (`scripts/testdata/e2e-tiles/cardlab`, a card alone whose `auto` card says
