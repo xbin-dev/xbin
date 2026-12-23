@@ -94,7 +94,10 @@ func TestWorkspaceAgentChildrenLookAndNeverAct(t *testing.T) {
 	// xbind's log of what her agent did since: reads of the note, as her, in this conversation's session
 	reads := 0
 	for _, r := range e.audit("alice")[:max(len(e.audit("alice"))-rows, 0)] {
-		if r.Effect || r.Ticket != "" || r.Under != "" || r.Method != "GET" && r.Method != "HEAD" && !strings.HasPrefix(r.Path, "/api/xbin/delegate/sessions") {
+		if strings.HasPrefix(r.Path, "/api/xbin/delegate/sessions/"+alice.handle+"/") {
+			continue // the session's own record: what it holds, what its model may read
+		}
+		if r.Effect || r.Ticket != "" || r.Under != "" || r.Method != "GET" && r.Method != "HEAD" {
 			t.Errorf("in alice's log: %+v", r)
 		}
 		if r.Path == "/api/"+wsNoteTile+"/note" {
