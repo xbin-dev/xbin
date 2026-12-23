@@ -116,21 +116,35 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   check(!(await page.locator(`${sec('mobile')} .st`).evaluate((e) => e.scrollWidth > e.clientWidth)), 'the longest header is whole at the default width');
 
   // ---- 2. A–Z ----
-  const dir = { last: await page.locator(sec('tiles')).evaluate((e) => getComputedStyle(e.querySelector('.owner')).color) };
   const tree = new Set(await page.locator(`${sec('tiles')} .item`).evaluateAll((l) => l.map((e) => e.dataset.path)));
   const closed = await page.locator(`${sec('tiles')} .group[aria-expanded="false"]`).count();
   check(closed === 0 && comps.every((c) => tree.has(c.path)), `the tree has every tile (${comps.filter((c) => !tree.has(c.path)).map((c) => c.path).join() || tree.size})`);
-  // what holds rows is its own class by its colour, icon and name, in both themes; not the rows' in it, nor the waiting mark's
+  // what holds rows is the bracket around them: its line from its name to under its last row, lit with anything inside
+  const brackets = () => page.locator(sec('tiles')).evaluate((e) => [...e.querySelectorAll('.br.open')].map((b) => {
+    const r = b.getBoundingClientRect(), l = getComputedStyle(b, '::before'), g = b.querySelector(':scope > .group'), rows = [...b.querySelectorAll('.item')].map((x) => x.getBoundingClientRect());
+    return { name: g.querySelector('.nm').textContent, line: l.borderLeftColor, run: getComputedStyle(g.querySelector('.run')).backgroundColor, w: parseFloat(l.borderLeftWidth), rows: rows.length,
+      holds: rows.every((x) => x.left > r.left && x.right <= r.right && x.top > r.top && x.bottom <= r.bottom), ends: parseFloat(l.height) + parseFloat(l.top) >= r.height - 1 };
+  }));
+  const colour = (v) => page.locator(sec('tiles')).evaluate((e, v) => { const i = document.createElement('i'); i.style.color = `var(${v})`; e.append(i); const c = getComputedStyle(i).color; i.remove(); return c; }, v);
+  await page.mouse.move(900, 500);
+  const at = await brackets(), accent = await colour('--bx-accent'), inside = at.filter((b) => b.rows);
+  check(inside.length >= 3 && at.every((b) => b.holds && b.ends && b.w === 2 && b.line === b.run && b.line !== accent), `each folder and group is a line around its rows, down to the last (${JSON.stringify(at)})`);
+  check(await page.locator(`${sec('tiles')} :is(.group, .item) .n, ${sec('tiles')} .group :is(.tri, bx-icon[name="folder"], bx-icon[name="org"])`).count() === 0, 'and nothing else: no count, no fold glyph, no folder icon');
+  const deep = page.locator(`${sec('tiles')} .br .br .item`).first();
+  const pointed = await deep.count() ? deep : page.locator(`${sec('tiles')} .br .item`).first();
+  const around = await pointed.evaluate((e) => { const l = []; for (let b = e.closest('.br'); b; b = b.parentElement.closest('.br')) l.push(b.querySelector(':scope > .group .nm').textContent); return l; });
+  await pointed.hover();
+  const lit = (await brackets()).filter((b) => b.line === accent && b.run === accent).map((b) => b.name);
+  check(lit.length && lit.slice().sort().join() === around.slice().sort().join(), `the pointer on a tile lights the lines it is inside of, no other (${lit} for ${around})`);
+  await page.mouse.move(900, 500);
+  check((await brackets()).every((b) => b.line !== accent), 'and off it, none');
   for (const theme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: theme });
-    const got = () => page.locator(sec('tiles')).evaluate((e) => {
-      const c = (s) => getComputedStyle(e.querySelector(s)).color, i = document.createElement('i'), of = (v) => { i.style.color = `var(${v})`; e.append(i); const x = getComputedStyle(i).color; i.remove(); return x; };
-      return { folder: of('--bx-folder'), warn: of('--bx-warn'), names: [c('.folder .nm'), c('.owner .nm')], icons: [c('.folder .ic bx-icon'), c('.owner .ic bx-icon')], row: c('.item .nm') };
-    });
-    let g = await got();
-    for (let i = 0; i < 50 && g.folder === dir.last; i++) { await sleep(40); g = await got(); }
-    dir.last = g.folder;
-    check([...g.names, ...g.icons].every((x) => x === g.folder) && g.folder !== g.row && g.folder !== g.warn, `folders and groups have the folder colour, icon and name (${theme}: ${JSON.stringify(g)})`);
+    const words = async () => ({ rest: await page.locator(`${sec('tiles')} .item:not(.open, .active) .nm`).first().evaluate((e) => getComputedStyle(e).color), open: await page.locator(`${sec('tiles')} .item.open .nm`).first().evaluate((e) => getComputedStyle(e).color) });
+    const want = theme === 'light' ? 'rgb(24, 25, 33)' : 'rgb(203, 205, 216)';
+    let g = await words();
+    for (let i = 0; i < 50 && g.rest !== want; i++) { await sleep(40); g = await words(); }
+    check(g.rest === want && g.open !== g.rest, `a tile that isn't open is a step under one that is, not grey (${theme}: ${JSON.stringify(g)})`);
   }
   await page.locator(`${S} [data-tools="tiles"] .az`).click();
   const flat = await page.locator(`${sec('tiles')} .item`).evaluateAll((l) => l.map((e) => e.dataset.path)), words = await names('tiles');

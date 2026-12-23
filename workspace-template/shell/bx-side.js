@@ -266,7 +266,7 @@ export class BxSide extends LitElement {
   }
   // key's section around rows (nothing: none under this filter): the switcher's, a body alone; pulled out — and while
   // the filter narrows them all — under a header of its own
-  _section(key, count, rows, { flat = false } = {}) {
+  _section(key, rows, { flat = false } = {}) {
     const find = this._filtering, at = find ? `?${this._q}` : `${key}${flat ? ' az' : ''}`;
     if (find && rows === nothing) return nothing;
     const body = html`<div class="secb ${flat ? 'flat' : ''}" role="tree" aria-label=${TITLE[key]} data-at=${at} @scroll=${(e) => { if (!find) this._tops[at] = e.currentTarget.scrollTop; }}
@@ -275,7 +275,7 @@ export class BxSide extends LitElement {
       return html`<section class="sec open fill ${this._out === 'split' ? 'landing' : ''}" data-sec=${key} role="tabpanel" aria-label=${TITLE[key]}>${body}</section>`;
     }
     const st = this._sec(key), open = find || !st.closed, h = this._grab?.key === key ? this._grab.h : st.h, sized = open && !find && h;
-    const name = html`<bx-icon class="vi" name=${ICON[key]}></bx-icon><span class="st">${TAB[key]}</span><span class="n">${count}</span>`;
+    const name = html`<bx-icon class="vi" name=${ICON[key]}></bx-icon><span class="st">${TAB[key]}</span>`;
     return html`<section class="sec ${open ? 'open' : ''} ${sized ? 'sized' : ''}" data-sec=${key} aria-label=${TITLE[key]} style=${sized ? `flex-basis:${h}px` : nothing}>
       ${open && !this._s.phone && !find ? html`<div class="grab ${this._grab?.key === key ? 'on' : ''}" title="drag: this pane's height (a double click: as its rows need)"
         @pointerdown=${(e) => this._grabStart(e, key)} @dblclick=${() => this._setSec(key, { h: 0 })}></div>` : nothing}
@@ -344,16 +344,15 @@ export class BxSide extends LitElement {
   }
 
   // an owner's group: its row, then body() while it is unfolded; one group alone has no row
-  _group(sec, key, n, body, single, extra = nothing, dnd = {}) {
+  _group(sec, key, body, single, extra = nothing, dnd = {}) {
     if (single) return body(0);
     const fold = sec === 'tiles' ? key : `${sec}:${key}`, editing = !!dnd.editing;
     const open = this._filtering || editing || !this._s.side?.ownerCollapsed?.[fold], label = ownerLabel(key);
-    return html`<div class="group owner ${editing ? 'editing' : ''}" data-row data-d="0" data-owner=${key} role="treeitem" aria-level="1" aria-expanded=${open ? 'true' : 'false'}
+    return html`<div class="br owner ${open ? 'open' : ''}"><div class="group owner ${editing ? 'editing' : ''}" data-row data-d="0" data-owner=${key} role="treeitem" aria-level="1" aria-expanded=${open ? 'true' : 'false'}
         title=${`${TITLE[sec].toLowerCase()} of ${key === 'mine' ? 'yours' : key === 'workspace' ? 'the workspace' : `the organisation ${label}`}`}
         @click=${() => { if (!this._filtering) this._a.toggleOwnerSec?.(fold); }} @dragover=${dnd.over ?? nothing} @drop=${dnd.drop ?? nothing}>
-        <span class="tri">${caret(open)}</span><span class="ic"><bx-icon name=${key === 'mine' ? 'person' : key === 'workspace' ? 'home' : 'org'}></bx-icon></span>
-        <span class="nm">${label}</span><span class="n">${n}</span><span class="fillr"></span>${extra}</div>
-      ${open ? body(1) : nothing}`;
+        <i></i><span class="nm">${label}</span><i class="run"></i>${extra}</div>
+      ${open ? body(1) : nothing}</div>`;
   }
 
   // ---- Tiles ----
@@ -361,7 +360,7 @@ export class BxSide extends LitElement {
     const all = this._tiles, hit = all.filter((c) => this._tileMatches(c)), top = this._ctx('top'), s = this._s;
     if (this._sec('tiles').az) {
       const names = this._names(all);
-      return this._section('tiles', hit.length, hit.length || !this._filtering ? byName(hit, (c) => names.get(c.path)).map((c) => this._tileRow(c, { name: names.get(c.path), owner: true })) : nothing, { flat: true });
+      return this._section('tiles', hit.length || !this._filtering ? byName(hit, (c) => names.get(c.path)).map((c) => this._tileRow(c, { name: names.get(c.path), owner: true })) : nothing, { flat: true });
     }
     const secs = folderSections(top.folders), groups = this._tileGroups(all), single = groups.length <= 1;
     const folders = this._childFolders(null, top).filter((f) => this._folderShown(f, top, 'tiles', null, secs));
@@ -373,16 +372,16 @@ export class BxSide extends LitElement {
       if (this._filtering && !rows.length && !kids.length) return nothing;
       const pen = ctx?.curator && !editing ? html`<button class="ib more pen" tabindex="-1" title="curate this group's shared folders (everyone here sees them)" aria-label="curate the shared folders"
         @click=${(e) => { e.stopPropagation(); this._a.enterFolderEdit?.(scope); }}><bx-icon name="pencil"></bx-icon></button>` : nothing;
-      return this._group('tiles', g.key, g.comps.length, (d) => html`${editing ? this._editBar(ctx) : nothing}
+      return this._group('tiles', g.key, (d) => html`${editing ? this._editBar(ctx) : nothing}
         ${kids.map((f) => this._folderRow(f, d, ctx, 'tiles', paths, null))}${rows.map((c) => this._tileRow(c, { name: names.get(c.path), d, ctxKey: scope }))}`, single, pen,
       { editing, over: (e) => { if (ctx?.canEdit && e.dataTransfer.types.includes('application/bx-comp')) e.preventDefault(); },
         drop: (e) => { // dropped on the group while curating → unfile from this scope
           const path = e.dataTransfer.getData('application/bx-comp');
           if (ctx?.canEdit && path) { e.preventDefault(); e.stopPropagation(); this._a.fileInto?.('', path, ctx); } } });
     }).filter((x) => x !== nothing);
-    if (!folders.length && !shown.length) return this._section('tiles', hit.length, this._filtering ? nothing : html`<div class="empty">No tiles yet. A tile is a folder with an index.html.</div>`);
+    if (!folders.length && !shown.length) return this._section('tiles', this._filtering ? nothing : html`<div class="empty">No tiles yet. A tile is a folder with an index.html.</div>`);
     const off = !this._filtering && s.hiddenCount && s.showHidden ? html`<div class="empty">Switched-off tiles are shown too, dimmed.</div>` : nothing;
-    return this._section('tiles', hit.length, html`${folders.map((f) => this._folderRow(f, 0, top, 'tiles', null, secs))}${shown}${off}`);
+    return this._section('tiles', html`${folders.map((f) => this._folderRow(f, 0, top, 'tiles', null, secs))}${shown}${off}`);
   }
 
   // While curating a shared folder set: add folders, then publish or discard.
@@ -417,7 +416,7 @@ export class BxSide extends LitElement {
     const menu = (e, anchor) => this._a.tileMenu?.(e, c.path, anchor);
     return html`
       <div class="item ${this._isOpen(c.path) ? 'open' : ''} ${this._isActive(c.path) ? 'active' : ''} ${this._dropBefore === c.path ? 'dropinto' : ''} ${st ? 'st-' + st.level : ''} ${unlisted(c) ? 'hid' : ''}"
-           data-path=${c.path} data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-selected=${this._isActive(c.path) ? 'true' : 'false'} style="--d:${d}" draggable=${this._s.phone ? 'false' : 'true'} title=${title}
+           data-path=${c.path} data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-selected=${this._isActive(c.path) ? 'true' : 'false'} draggable=${this._s.phone ? 'false' : 'true'} title=${title}
            @pointerenter=${(e) => { e.currentTarget._menu = menu; wantDeployState(c.path, c); }} @focus=${(e) => { e.currentTarget._menu = menu; }}
            @pointerdown=${(e) => { wantDeployState(c.path, c); this._rowStart(e, menu); }}
            @pointermove=${(e) => this._press.move(e)}
@@ -456,9 +455,9 @@ export class BxSide extends LitElement {
     const fpq = !open && sec === 'tiles' ? this._flagged(f, ctx) : 0; // its tiles' and its folders' tiles' waiting decisions (D195)
     const ro = ctx.shared && !ctx.canEdit, names = sec === 'tiles' ? this._names(rows.map((r) => r.c)) : null;
     const menu = ctx.canEdit ? (e, anchor) => this._a.folderMenu?.(e, f, ctx, sec, anchor) : null;
-    return html`
+    return html`<div class="br ${open ? 'open' : ''}">
       <div class="group folder ${this._dropFolder === f.id ? 'dropping' : ''} ${fst ? 'st-' + fst : ''} ${ro ? 'ro' : ''}" draggable=${ctx.canEdit && !this._s.phone ? 'true' : 'false'}
-           data-folder=${f.id} data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-expanded=${open ? 'true' : 'false'} style="--d:${d}"
+           data-folder=${f.id} data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-expanded=${open ? 'true' : 'false'}
            title=${ro ? `${f.name}: a shared folder, curated by its admins` : `${f.name}: drop a row or another folder in`}
            @click=${() => { if (!this._filtering) this._a.toggleFolder?.(f, ctx, open); }}
            @pointerenter=${(e) => { e.currentTarget._menu = menu; }} @focus=${(e) => { e.currentTarget._menu = menu; }}
@@ -470,9 +469,7 @@ export class BxSide extends LitElement {
            @dragover=${(e) => { if (e.dataTransfer.types.includes(VIEW)) return; e.preventDefault(); this._dropFolder = ctx.canEdit ? f.id : null; }}
            @dragleave=${() => { if (this._dropFolder === f.id) this._dropFolder = null; }}
            @drop=${(e) => { if (e.dataTransfer.types.includes(VIEW)) return; this._dropFolder = null; this._a.dropOnFolder?.(e, f, ctx); }}>
-        <span class="tri">${caret(open)}</span>
-        <span class="ic ficon" ?data-bx-content=${!!f.icon}>${f.icon || html`<bx-icon name="folder"></bx-icon>`}</span>
-        <span class="nm">${f.name}</span><span class="n">${rows.length + children.length}</span><span class="fillr"></span>
+        <i></i>${f.icon ? html`<span class="ic ficon" data-bx-content>${f.icon}</span>` : nothing}<span class="nm">${f.name}</span><i class="run"></i>
         ${fst ? statusIcon(fst) : nothing}
         ${fpq ? html`<span class="pqn" data-prompts=${fpq} title=${`${fpq} ${fpq === 1 ? 'tile has' : 'tiles have'} decisions waiting for you — open the folder`}><bx-icon name="key"></bx-icon>${fpq}</span>` : nothing}
         ${menu ? this._more(menu, f.name) : nothing}
@@ -480,7 +477,7 @@ export class BxSide extends LitElement {
       ${open ? html`
         ${children.map((c) => this._folderRow(c, d + 1, ctx, sec, group, secs))}
         ${rows.map((r) => (r.c ? this._tileRow(r.c, { name: names.get(r.item), d: d + 1, folderId: f.id, ctxKey: ctx.key })
-          : this._screenRow(r.s, { d: d + 1, folderId: f.id, mobile: sec === 'mobile' })))}` : nothing}`;
+          : this._screenRow(r.s, { d: d + 1, folderId: f.id, mobile: sec === 'mobile' })))}` : nothing}</div>`;
   }
 
   // ---- Screens, and Mobile screens ----
@@ -490,19 +487,19 @@ export class BxSide extends LitElement {
   _screensSection(key) {
     const s = this._s, mobile = key === 'mobile', own = mobile ? s.mobile?.mine ?? [] : s.screens ?? [], org = mobile ? s.mobile?.org ?? [] : s.orgScreens ?? [];
     const all = [...own.map((x) => ({ s: x, org: '' })), ...org.map((x) => ({ s: x, org: x.org }))], hit = all.filter((x) => matches(this._q, x.s.name, x.org));
-    if (this._sec(key).az) return this._section(key, hit.length, hit.length || !this._filtering ? byName(hit, (x) => x.s.name).map((x) => this._screenRow(x.s, { mobile, owner: true })) : nothing, { flat: true });
+    if (this._sec(key).az) return this._section(key, hit.length || !this._filtering ? byName(hit, (x) => x.s.name).map((x) => this._screenRow(x.s, { mobile, owner: true })) : nothing, { flat: true });
     const top = this._ctx('top'), secs = folderSections(top.folders);
     const folders = this._childFolders(null, top).filter((f) => this._folderShown(f, top, key, null, secs));
     const filed = new Set(top.folders.flatMap((f) => itemsFor(f, key)).filter((it) => !it.startsWith('#orgscreen:')).map(screenIdOf));
     const groups = screenGroups(own, org.filter((x) => !mobile || !filed.has(x.id)), filed, (s.who?.orgs ?? []).map((o) => o.id))
-      .map((g) => ({ ...g, n: g.items.length, items: g.items.filter((x) => matches(this._q, x.s.name, x.org)) })).filter((g) => g.items.length);
+      .map((g) => ({ ...g, items: g.items.filter((x) => matches(this._q, x.s.name, x.org)) })).filter((g) => g.items.length);
     const single = groups.length <= 1 && groups[0]?.key === 'mine';
     const rows = html`${folders.map((f) => this._folderRow(f, 0, top, key, null, secs))}
-      ${groups.map((g) => this._group(key, g.key, g.n, (d) => g.items.map((x) => this._screenRow(x.s, { d, mobile })), single))}`;
+      ${groups.map((g) => this._group(key, g.key, (d) => g.items.map((x) => this._screenRow(x.s, { d, mobile })), single))}`;
     if (!folders.length && !groups.length) {
-      return this._section(key, hit.length, this._filtering ? nothing : html`<div class="empty">None yet. Your phone's screens are built here: + makes one.</div>`);
+      return this._section(key, this._filtering ? nothing : html`<div class="empty">None yet. Your phone's screens are built here: + makes one.</div>`);
     }
-    return this._section(key, hit.length, rows);
+    return this._section(key, rows);
   }
   // A screen: its emoji, else its layout's glyph (a phone for a mobile one). Open as a tab: strong; the one shown: selected.
   _screenRow(sc, { d = 0, folderId = null, mobile = false, owner = false }) {
@@ -514,7 +511,7 @@ export class BxSide extends LitElement {
     const menu = (e, anchor) => this._a.screenMenu?.(e, sc, { mobile, folderId, item, anchor });
     const go = () => (mobile ? this._a.openMobile?.(sc.id) : org ? this._a.openOrgScreen?.(sc.id) : this._a.openScreen?.(sc.id));
     return html`
-      <div class="item screen ${mobile ? 'mobile' : ''} ${org ? 'org' : ''} ${shown ? 'on' : ''} ${open ? 'open' : ''} ${st ? 'st-' + st : ''} ${this._dropBefore === item ? 'dropinto' : ''}" data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-selected=${shown ? 'true' : 'false'} style="--d:${d}"
+      <div class="item screen ${mobile ? 'mobile' : ''} ${org ? 'org' : ''} ${shown ? 'on' : ''} ${open ? 'open' : ''} ${st ? 'st-' + st : ''} ${this._dropBefore === item ? 'dropinto' : ''}" data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-selected=${shown ? 'true' : 'false'}
            data-mobile=${mobile ? sc.id : nothing} data-screen=${mobile ? nothing : sc.id} draggable=${s.phone ? 'false' : 'true'}
            title=${`${sc.name}${org ? `, shared by ${org}` : ''}: ${mobile ? 'a mobile screen' : `a ${MODE_INFO[mode].label.toLowerCase()} screen`}${open ? ', open as a tab' : ''}`}
            @pointerenter=${(e) => { e.currentTarget._menu = menu; }} @focus=${(e) => { e.currentTarget._menu = menu; }}

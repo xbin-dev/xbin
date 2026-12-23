@@ -1888,7 +1888,9 @@ The first three are trees: the person's own folders, then a group for each
 owner — **Mine**, each organisation, **Workspace** — with its shared,
 curated folders in Tiles (D55). **A–Z** in a header turns that section into
 one alphabetical list of everything in it, filed or not, each row saying
-whose it is. The filter looks in all three at once, by a tile's name and path or a
+whose it is. A folder or a group is a **bracket**: a line around what it
+holds, with its name set into it. A click on the name folds it to the line
+alone; the line lights up while the pointer is on anything inside. The filter looks in all three at once, by a tile's name and path or a
 screen's name, and opens what is folded; Escape or a tab ends it. The person's folders are one list
 for the three sections: a folder holds tiles, screens and mobile screens
 (drag a row, or a tab, onto it) and shows in every section it holds
@@ -1899,7 +1901,7 @@ person's layout. Dragged narrow (140 px at the least), the tabs keep their
 icons and drop their words, and the section's buttons go under the filter.
 
 A row has one look: open (a window on the screen shown, a tab) is strong
-with a rule, in front is the selection, the rest is muted; then its marks,
+with a rule, in front is the selection, the rest a step quieter; then its marks,
 then `⋯`, which is also the right click and the long press. **Closing a tab
 never loses a screen**: it stays in Screens, and a click opens it as it was;
 **Delete…** in its menu is what removes it. (A new screen nobody named or

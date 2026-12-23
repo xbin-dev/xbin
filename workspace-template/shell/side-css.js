@@ -4,8 +4,10 @@
 // out is a pane under it: its header stays in view (28 px, caps, the pane's own
 // shade), its body scrolls by itself, and it is as tall as its rows up to a
 // third, or as tall as the person dragged it. Rows are
-// one shape everywhere: an indent with its guides, a fold or nothing, an
-// icon, the name, the marks, and one ⋯. Every colour and size is a --bx-*
+// one shape everywhere: an icon, the name, the marks, and one ⋯; what holds
+// rows is the bracket around them. The two text colours of its own,
+// --bx-pane-side-item and -quiet, have no fallback: an xbind whose theme
+// lacks them gives the sidebar's text colour, in either theme. Every colour and size is a --bx-*
 // token (docs/theme-tokens.md), the fallbacks Concrete Night's.
 import { css } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
@@ -14,12 +16,12 @@ import { baseCss } from './shell-css.js';
 export const sideCss = [scrollCss, baseCss, css`
     :host { display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
       background: linear-gradient(to bottom, var(--bx-pane-side, #13141A), var(--bx-pane-side-to, #1A1B21) var(--bx-pane-run, 240px)); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
-    .root { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .root { --row: var(--bx-row, 28px); display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
     /* ---- the switcher: an icon and a word each, the one shown underlined as the screens' tabs are ---- */
     .root { container-type: inline-size; } /* (narrow: the rules at the end) */
     .views { flex: none; display: flex; box-sizing: border-box; height: 32px; background: var(--bx-pane-bar, #1F2028); border-bottom: 1px solid var(--bx-pane-edge, #41434E); }
-    .view { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 5px; cursor: pointer; user-select: none; color: var(--bx-muted, #A3A6B6);
+    .view { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 5px; cursor: pointer; user-select: none; color: var(--bx-pane-side-quiet);
       font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: 0; font-weight: 600; }
     .view:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-hover, #2A2B34); }
     .view.on { color: var(--bx-text, #E9EAF0); box-shadow: inset 0 -2px 0 var(--bx-accent, #8C9BFF); }
@@ -37,7 +39,7 @@ export const sideCss = [scrollCss, baseCss, css`
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
     .ib { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 24px; height: 24px; padding: 0; cursor: pointer;
-      border: 0; border-radius: var(--bx-radius, 2px); background: none; color: var(--bx-muted, #A3A6B6); }
+      border: 0; border-radius: var(--bx-radius, 2px); background: none; color: var(--bx-pane-side-quiet); }
     .ib:hover { background: var(--bx-control-hover, #33353F); color: var(--bx-text, #E9EAF0); }
     .ib:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
 
@@ -59,35 +61,29 @@ export const sideCss = [scrollCss, baseCss, css`
     .sect.still { padding-left: 8px; cursor: default; }
     .sect:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
     .sect .vi, .view bx-icon { flex: none; }
-    .sect .vi { color: var(--bx-muted, #A3A6B6); }
+    .sect .vi { color: var(--bx-pane-side-quiet); }
     .sect .st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ib.az { min-width: 32px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: 0; }
     .ib.az[aria-pressed=true] { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
     /* the header's menu shows under the pointer or the keys, first of the buttons, so the others stay put */
     .sech .dots, .sech .back { display: none; }
     .sech:hover .dots, .sech:focus-within .dots, :host(.drawer) .sech .dots, .sech:hover .back, .sech:focus-within .back, :host(.drawer) .sech .back { display: inline-flex; }
-    .n { flex: none; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: 0; color: var(--bx-subtle, #8E91A2); font-variant-numeric: tabular-nums; }
+    .n { flex: none; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: 0; color: var(--bx-pane-side-quiet); font-variant-numeric: tabular-nums; }
     .secb { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 0 8px; }
     /* the edge above a section, dragged: how tall it is (a double click: by its rows again) */
     .grab { position: absolute; left: 0; right: 0; top: -3px; height: 6px; z-index: 2; cursor: row-resize; touch-action: none; }
     .grab:hover, .grab.on { background: var(--bx-accent, #8C9BFF); opacity: 0.6; }
 
     /* ---- a row ---- */
-    .item, .group { position: relative; display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: var(--bx-row, 28px);
-      padding: 0 4px 0 calc(8px + var(--d, 0) * 12px); cursor: pointer; white-space: nowrap; overflow: hidden; user-select: none; color: var(--bx-text, #E9EAF0);
-      /* the tree's guides: one hairline for each level above */
-      background-image: repeating-linear-gradient(to right, transparent 0 11px, var(--bx-border, #33353F) 11px 12px); background-repeat: no-repeat;
-      background-position: 3px 0; background-size: calc(var(--d, 0) * 12px) 100%; }
-    .item:hover, .group:hover { background-color: var(--bx-control-hover, #33353F); }
+    .item, .group { position: relative; display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: var(--row);
+      padding: 0 4px 0 8px; cursor: pointer; white-space: nowrap; overflow: hidden; user-select: none; color: var(--bx-text, #E9EAF0); }
+    .item:hover { background-color: var(--bx-control-hover, #33353F); }
     .item:focus-visible, .group:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
-    .tri { flex: none; display: inline-flex; width: 16px; color: var(--bx-muted, #A3A6B6); }
-    .ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; line-height: 16px; color: var(--bx-muted, #A3A6B6); }
-    /* a leaf's icon stands under its folder's */
-    .item .ic { margin-left: 10px; }
-    .flat .item .ic { margin-left: 0; }
+    .tri { flex: none; display: inline-flex; width: 16px; color: var(--bx-pane-side-quiet); }
+    .ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; line-height: 16px; color: var(--bx-pane-side-item); }
     .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-    /* not open: muted; open (a window on this screen, a tab): strong, with a rule; the one in front: the selection */
-    .item .nm { color: var(--bx-muted, #A3A6B6); }
+    /* not open: a step under the text; open (a window on this screen, a tab): strong, with a rule; the one in front: the selection */
+    .item .nm { color: var(--bx-pane-side-item); }
     .item.open .nm { color: inherit; font-weight: 600; }
     .item.open .ic { color: inherit; }
     .item.active, .item.on { background-color: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
@@ -95,18 +91,32 @@ export const sideCss = [scrollCss, baseCss, css`
     .item.active::before, .item.on::before { background: var(--bx-accent, #8C9BFF); }
     .item.hid { opacity: 0.6; }
     .item.dropinto { box-shadow: inset 0 2px 0 var(--bx-accent, #8C9BFF); }
-    /* what holds rows, a folder or an owner's group, is a class of its own by its colour: the icon and the name
-       (no fallback: an xbind whose theme lacks the colour gives them the sidebar's text colour, in either theme) */
-    .group { color: var(--bx-folder); }
+    /* ---- what holds rows, a folder or an owner's group: the line drawn around them, its name set into it (D405).
+       Folded, the line alone; an owner's is the stronger one. It lights up with anything in it under the pointer ---- */
+    .br { --line: var(--bx-border-strong, #666A7E); position: relative; margin: 0 6px 1px 8px; padding: 0; }
+    .br.owner { --line: var(--bx-muted, #A3A6B6); }
+    .br .br { margin: 0 0 1px 6px; }
+    .br.open { padding-bottom: 4px; }
+    .br.open::before { content: ''; position: absolute; left: 0; top: calc(var(--row) / 2 - 1px); bottom: 0; box-sizing: border-box; width: 9px; border: solid var(--line); border-width: 0 0 2px 2px; pointer-events: none; }
+    .br > .item { margin-left: 2px; overflow: visible; }
+    .br > .item.open::before, .br > .item.on::before { left: -2px; } /* an open one's rule is a stretch of the line itself */
+    .br > .item.open:not(.active, .on)::before { background: var(--bx-text, #E9EAF0); }
+    .group { gap: 7px; padding: 0; }
+    .group > i { flex: none; width: 9px; height: 2px; background: var(--line); }
+    .group > i.run { flex: 1; min-width: 6px; }
+    .group .nm { flex: 0 1 auto; font-weight: 600; }
     .group .ic { color: inherit; }
-    .group .nm { flex: 0 1 auto; }
-    .group .fillr { flex: 1; }
-    .group.owner .nm { font-weight: 600; }
+    @media (hover: hover) { .br:hover { --line: var(--bx-accent, #8C9BFF); } }
+    .br:has(:focus-visible), .br:has(> .dropping) { --line: var(--bx-accent, #8C9BFF); }
     .group.dropping { color: var(--bx-selection-text, #E9EAF0); background-color: var(--bx-selection, #262C5C); }
+    /* its one button comes out at the line's end, which makes room */
+    .group .more { position: absolute; right: -5px; top: 50%; translate: 0 -50%; }
+    .group:has(.more):hover, .group:has(.more):focus-within { padding-right: 20px; }
+    :host(.drawer) .group:has(.more) { padding-right: 32px; }
     .more { opacity: 0; }
     .item:hover .more, .group:hover .more, .item:focus-within .more, .group:focus-within .more, :host(.drawer) .more { opacity: 1; }
     /* the marks a row carries, before its ⋯ */
-    .own { flex: 0 1 auto; min-width: 24px; max-width: 34%; text-align: right; overflow: hidden; text-overflow: ellipsis; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-subtle, #8E91A2); }
+    .own { flex: 0 1 auto; min-width: 24px; max-width: 34%; text-align: right; overflow: hidden; text-overflow: ellipsis; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-pane-side-quiet); }
     .hidb { flex: none; display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 4px; color: var(--bx-muted, #A3A6B6);
       font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: 0; border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
     .item .err { display: inline-flex; color: var(--bx-danger, #FF7A7A); }
@@ -168,11 +178,10 @@ export const sideCss = [scrollCss, baseCss, css`
     .sysbar { height: 4px; border-radius: var(--bx-radius, 2px); background: var(--bx-border, #33353F); overflow: hidden; margin-top: 2px; }
     .sysbar .fill { height: 100%; background: var(--bx-muted, #A3A6B6); transition: width var(--bx-dur-window, 240ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
     /* ---- a narrow sidebar: icons for words, the filter on a line of its own, the names before what stands beside them ---- */
-    @container (max-width: 240px) { .sech:hover .n, .sech:focus-within .n { display: none; } } /* (its buttons come out: the word first) */
     @container (max-width: 205px) {
       .view:not(.on) .vl { display: none; }
       .own { display: none; }
-      .item .more, .group .more { position: absolute; right: 0; top: 50%; translate: 0 -50%; background-color: var(--bx-control-hover, #33353F); }
+      .item .more { position: absolute; right: 0; top: 50%; translate: 0 -50%; background-color: var(--bx-control-hover, #33353F); }
     }
     @container (max-width: 190px) {
       .side-search { flex-wrap: wrap; }
@@ -181,10 +190,11 @@ export const sideCss = [scrollCss, baseCss, css`
       .sech .az:not([aria-pressed=true]) { display: none; }
       .sech:hover .az, .sech:focus-within .az { display: inline-flex; }
     }
-    @container (max-width: 160px) { .vl, .sech .n { display: none; } }
+    @container (max-width: 160px) { .vl { display: none; } }
     @media (max-width: 820px) {
       /* rows: tap-sized, long-press opens the row's menu (no callout) */
-      .item, .group { min-height: 40px; -webkit-touch-callout: none; }
+      .root { --row: 40px; }
+      .item, .group { -webkit-touch-callout: none; }
       .sech, .sec, .orgbtn, .views { min-height: 40px; }
       .sech .ib, .side-search .ib, .more { min-width: 36px; height: 36px; }
       /* one scroll for the drawer, each header held at its top while its rows pass */

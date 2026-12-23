@@ -8421,9 +8421,13 @@ here: cut from the old end, never reword.
   and a pane pulled out (side.sec.<key>.split) keeps its header in view and
   its own scroll. The filter looks in all three, whichever is shown. They share one list of personal folders,
   shown by what they hold, since the app files its screens in the same list.
-  A row that holds others, a folder or an owner's group, is its own class by
-  colour (--bx-folder, the owner's ask): a greyed warm, near the text and well
-  short of the warning colour that marks a waiting tile in the same rows.
+  What holds rows, a folder or an owner's group, is a line drawn around them
+  with its name set into it (the owner's pick of five; it shows where a folder
+  ends, and lights up with anything inside it), without a fold glyph, a folder
+  icon or a count. A folder's own emoji stays. Rejected: a warm colour for
+  folders (tried, "not amazing"), names up the side as spines, terminal paths,
+  a pixel for each tile, a woven edge. Rows that aren't open have a colour of
+  the sidebar's own, brighter than --bx-muted, which is too grey there.
   A–Z is a state of a section and lists filed rows too: it answers "where is
   it", which a tree cannot. Now that every screen has a row, closing a tab no
   longer deletes it (it did unless the screen was in a folder); an untouched

@@ -199,7 +199,6 @@
   --bx-text: #E9EAF0;
   --bx-muted: #A3A6B6;
   --bx-subtle: #8E91A2;           /* placeholders, tertiary text: 4.5:1 on hover */
-  --bx-folder: #CDB193;           /* a tree's folders and groups, icon and name: a greyed warm, well short of --bx-warn */
 
   /* the accent: actions, selection and prose links only (B2 Q6) */
   --bx-accent: #8C9BFF;
@@ -280,6 +279,8 @@
   --bx-pane-bar-to: color-mix(in srgb, var(--bx-text) 3.5%, var(--bx-panel));    /* #26272F */
   --bx-pane-side: color-mix(in srgb, var(--bx-text) 1%, var(--bx-sidebar));      /* #13141A: the sidebar */
   --bx-pane-side-to: color-mix(in srgb, var(--bx-text) 4.2%, var(--bx-sidebar)); /* #1A1B21 */
+  --bx-pane-side-item: #CBCDD8;    /* its rows that aren't open: a step under the text */
+  --bx-pane-side-quiet: #999BA5;   /* its controls, and what stands beside a name */
   --bx-pane-nav: color-mix(in srgb, var(--bx-panel) 50%, var(--bx-bg));          /* #15161D: a navigation or side panel beside its content */
   --bx-pane-nav-to: color-mix(in srgb, var(--bx-panel) 76%, var(--bx-bg));       /* #1A1B23 */
   --bx-pane-menu: color-mix(in srgb, var(--bx-muted) 9.1%, var(--bx-panel));     /* #2B2C35: a menu, a popover */
@@ -455,7 +456,6 @@
   --bx-text: #0B0C12;
   --bx-muted: #4B4D5C;
   --bx-subtle: #626576;
-  --bx-folder: #72553A;
   --bx-accent: #1F3DFF;
   --bx-accent-hover: #1530D6;
   --bx-accent-ink: #FFFFFF;
@@ -481,6 +481,8 @@
   --bx-pane-bar-to: #F5F6F8;
   --bx-pane-side: #EDEEF2;
   --bx-pane-side-to: #F4F5F7;
+  --bx-pane-side-item: #181921;
+  --bx-pane-side-quiet: #44464F;
   --bx-pane-nav: #EDEEF2;
   --bx-pane-nav-to: #F4F5F7;
   --bx-pane-menu: #FFFFFF;
@@ -555,7 +557,6 @@
     --bx-text: #0B0C12;
     --bx-muted: #4B4D5C;
     --bx-subtle: #626576;
-    --bx-folder: #72553A;
     --bx-accent: #1F3DFF;
     --bx-accent-hover: #1530D6;
     --bx-accent-ink: #FFFFFF;
@@ -581,6 +582,8 @@
     --bx-pane-bar-to: #F5F6F8;
     --bx-pane-side: #EDEEF2;
     --bx-pane-side-to: #F4F5F7;
+    --bx-pane-side-item: #181921;
+    --bx-pane-side-quiet: #44464F;
     --bx-pane-nav: #EDEEF2;
     --bx-pane-nav-to: #F4F5F7;
     --bx-pane-menu: #FFFFFF;
@@ -665,6 +668,8 @@
     --bx-pane-edge: var(--bx-text);
     --bx-pane-bar-to: var(--bx-pane-bar);
     --bx-pane-side-to: var(--bx-pane-side);
+    --bx-pane-side-item: var(--bx-text);
+    --bx-pane-side-quiet: var(--bx-muted);
     --bx-pane-nav-to: var(--bx-pane-nav);
     --bx-pane-menu-to: var(--bx-pane-menu);
   }

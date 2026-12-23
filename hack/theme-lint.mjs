@@ -751,7 +751,8 @@ export const PAIRS = [
   ['--bx-part', '--bx-panel', UI, BOTH],
   ['--bx-title-text', '--bx-titlebar', T, BOTH], ['--bx-title-text', '--bx-titlebar-active', T, BOTH], ['--bx-title-text-inactive', '--bx-titlebar', T, BOTH],
   ['--bx-muted', '--bx-titlebar', T, BOTH],
-  ...['--bx-pane-side', '--bx-pane-side-to', '--bx-control-hover'].map((bg) => ['--bx-folder', bg, T, BOTH]), // (the sidebar's folders)
+  ...['--bx-pane-side', '--bx-pane-side-to', '--bx-control-hover'].map((bg) => ['--bx-pane-side-item', bg, T, BOTH]),
+  ...['--bx-pane-side', '--bx-pane-side-to', '--bx-pane-bar', '--bx-pane-bar-to'].map((bg) => ['--bx-pane-side-quiet', bg, T, BOTH]),
   // the workspace's panes (D400): text and muted text at both ends of each gradient, on a menu's hover, and the strip beside them
   ...['bar', 'side', 'nav', 'menu'].flatMap((p) => ['', '-to']
     .flatMap((end) => ['--bx-text', '--bx-muted'].map((fg) => [fg, `--bx-pane-${p}${end}`, T, BOTH]))),

@@ -3,7 +3,7 @@
 <!-- Generated from web/theme.css by TestThemeTokensDoc (internal/docscheck/themetokens_test.go):
      edit the sheet, then UPDATE_DOCS=1 go test ./internal/docscheck -run TestThemeTokensDoc -->
 
-Every custom property `/vendor/theme.css` defines — 165 of them — with its
+Every custom property `/vendor/theme.css` defines — 166 of them — with its
 values. The page is generated from the sheet (`web/theme.css` in the xbin
 repo; `make check` fails when the two disagree), so a name that isn't in
 the list below is not a token of the theme. What the tokens are for, how a
@@ -48,7 +48,6 @@ document opts in to Day, and the rules for using them:
 | `--bx-text` | text | `#E9EAF0` | `#0B0C12` |  |  |
 | `--bx-muted` | text | `#A3A6B6` | `#4B4D5C` |  |  |
 | `--bx-subtle` | text | `#8E91A2` | `#626576` |  | placeholders, tertiary text: 4.5:1 on hover |
-| `--bx-folder` | text | `#CDB193` | `#72553A` |  | a tree's folders and groups, icon and name: a greyed warm, well short of --bx-warn |
 | `--bx-accent` | the accent | `#8C9BFF` | `#1F3DFF` |  |  |
 | `--bx-accent-hover` | the accent | `color-mix(in srgb, var(--bx-accent) 75%, #FFFFFF)` | `#1530D6` |  | #A9B4FF |
 | `--bx-accent-ink` | the accent | `var(--bx-bg)` | `#FFFFFF` |  | #0B0C12: text on an accent fill, the page colour |
@@ -102,6 +101,8 @@ document opts in to Day, and the rules for using them:
 | `--bx-pane-bar-to` | the workspace's own big panes | `color-mix(in srgb, var(--bx-text) 3.5%, var(--bx-panel))` | `#F5F6F8` | more contrast: `var(--bx-pane-bar)` | #26272F |
 | `--bx-pane-side` | the workspace's own big panes | `color-mix(in srgb, var(--bx-text) 1%, var(--bx-sidebar))` | `#EDEEF2` |  | #13141A: the sidebar |
 | `--bx-pane-side-to` | the workspace's own big panes | `color-mix(in srgb, var(--bx-text) 4.2%, var(--bx-sidebar))` | `#F4F5F7` | more contrast: `var(--bx-pane-side)` | #1A1B21 |
+| `--bx-pane-side-item` | the workspace's own big panes | `#CBCDD8` | `#181921` | more contrast: `var(--bx-text)` | its rows that aren't open: a step under the text |
+| `--bx-pane-side-quiet` | the workspace's own big panes | `#999BA5` | `#44464F` | more contrast: `var(--bx-muted)` | its controls, and what stands beside a name |
 | `--bx-pane-nav` | the workspace's own big panes | `color-mix(in srgb, var(--bx-panel) 50%, var(--bx-bg))` | `#EDEEF2` |  | #15161D: a navigation or side panel beside its content |
 | `--bx-pane-nav-to` | the workspace's own big panes | `color-mix(in srgb, var(--bx-panel) 76%, var(--bx-bg))` | `#F4F5F7` | more contrast: `var(--bx-pane-nav)` | #1A1B23 |
 | `--bx-pane-menu` | the workspace's own big panes | `color-mix(in srgb, var(--bx-muted) 9.1%, var(--bx-panel))` | `#FFFFFF` |  | #2B2C35: a menu, a popover |
