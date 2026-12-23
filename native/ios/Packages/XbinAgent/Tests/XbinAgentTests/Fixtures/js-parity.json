@@ -30062,6 +30062,261 @@
     "error": null
    }
   ],
+  "workflow": [
+   {
+    "kind": "msg",
+    "role": "user",
+    "text": "Review my change, thoroughly.",
+    "mid": ""
+   },
+   {
+    "kind": "msg",
+    "role": "agent",
+    "text": "Three things to know first.",
+    "mid": "m1"
+   },
+   {
+    "kind": "tool",
+    "id": "a",
+    "title": "Read the diff",
+    "tk": "other",
+    "status": "completed",
+    "name": "subagent_spawn",
+    "label": "Read the diff",
+    "parent": "",
+    "subagent": true,
+    "output": "",
+    "exitCode": null,
+    "headline": "Read the diff",
+    "command": "",
+    "plan": false,
+    "files": null,
+    "children": [
+     {
+      "kind": "tool",
+      "id": "21-1",
+      "title": "Read main.go",
+      "tk": "read",
+      "status": "completed",
+      "name": "",
+      "label": "",
+      "parent": "a",
+      "subagent": false,
+      "output": "",
+      "exitCode": null,
+      "headline": "Read main.go",
+      "command": "",
+      "plan": false,
+      "files": null,
+      "children": null
+     },
+     {
+      "kind": "msg",
+      "role": "agent",
+      "text": "Three files change.",
+      "mid": "21-m"
+     }
+    ],
+    "stats": {
+     "steps": 3,
+     "tokens": 12040
+    }
+   },
+   {
+    "kind": "tool",
+    "id": "b",
+    "title": "What did we agree on limits?",
+    "tk": "other",
+    "status": "completed",
+    "name": "subagent_spawn",
+    "label": "What did we agree on limits?",
+    "parent": "",
+    "subagent": true,
+    "output": "",
+    "exitCode": null,
+    "headline": "What did we agree on limits?",
+    "command": "",
+    "plan": false,
+    "files": null,
+    "children": [],
+    "stats": {
+     "steps": 1,
+     "tokens": 410
+    },
+    "fork": true
+   },
+   {
+    "kind": "tool",
+    "id": "c",
+    "title": "Run the slow tests",
+    "tk": "other",
+    "status": "failed",
+    "name": "subagent_spawn",
+    "label": "Run the slow tests",
+    "parent": "",
+    "subagent": true,
+    "output": "",
+    "exitCode": null,
+    "headline": "Run the slow tests",
+    "command": "",
+    "plan": false,
+    "files": null,
+    "children": [
+     {
+      "kind": "tool",
+      "id": "23-1",
+      "title": "go test -tags slow ./...",
+      "tk": "execute",
+      "status": "failed",
+      "name": "bash",
+      "label": "",
+      "parent": "c",
+      "subagent": false,
+      "output": "",
+      "exitCode": 1,
+      "headline": "go test -tags slow ./...",
+      "command": "go test -tags slow ./...",
+      "plan": false,
+      "files": null,
+      "children": null
+     }
+    ],
+    "stats": {
+     "steps": 4,
+     "tokens": 15800
+    }
+   },
+   {
+    "kind": "msg",
+    "role": "agent",
+    "text": "I will review each file, then try to refute what comes up.",
+    "mid": "m2"
+   },
+   {
+    "kind": "tool",
+    "id": "w",
+    "title": "Workflow review",
+    "tk": "other",
+    "status": "completed",
+    "name": "workflow",
+    "label": "Review each file, then try to refute what comes up",
+    "parent": "",
+    "subagent": false,
+    "output": "",
+    "exitCode": null,
+    "headline": "Review each file, then try to refute what comes up",
+    "command": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
+    "plan": false,
+    "files": null,
+    "children": null,
+    "workflow": {
+     "id": 12,
+     "name": "review",
+     "state": "done",
+     "facts": [
+      {
+       "id": "done",
+       "text": "5 of 6 agents",
+       "tone": "",
+       "title": "5 of 6 agents have answered"
+      },
+      {
+       "id": "failed",
+       "text": "1 failed",
+       "tone": "bad",
+       "title": "the script went on without what they were asked for"
+      },
+      {
+       "id": "tokens",
+       "text": "197k of 3M tokens",
+       "tone": "",
+       "title": "196 890 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+      }
+     ],
+     "phases": [
+      {
+       "title": "Find",
+       "detail": "",
+       "state": "done",
+       "count": "2 of 3",
+       "failed": "1 failed",
+       "waiting": "",
+       "said": "Find: 3 agents, 1 failed, 2 done",
+       "steps": 29,
+       "tokens": 151700,
+       "started": 1798058102,
+       "ended": 1798058196,
+       "agents": [
+        {
+         "key": "r101",
+         "label": "main.go",
+         "state": "done",
+         "said": "main.go: done, 9 steps, 48k tokens"
+        },
+        {
+         "key": "r102",
+         "label": "router.go",
+         "state": "done",
+         "said": "router.go: done, 6 steps, 31k tokens"
+        },
+        {
+         "key": "r103",
+         "label": "store/migrate.go",
+         "state": "failed",
+         "said": "store/migrate.go: failed, 14 steps, 72k tokens"
+        }
+       ]
+      },
+      {
+       "title": "Check",
+       "detail": "refute each finding",
+       "state": "done",
+       "count": "3 of 3",
+       "failed": "",
+       "waiting": "",
+       "said": "Check: 3 agents, 3 done",
+       "steps": 10,
+       "tokens": 45190,
+       "started": 1798058198,
+       "ended": 1798058273,
+       "agents": [
+        {
+         "key": "r104",
+         "label": "The timeout is never cleared when the caller goes away",
+         "state": "done",
+         "said": "The timeout is never cleared when the caller goes away: done, a fork, 5 steps, 22k tokens"
+        },
+        {
+         "key": "r105",
+         "label": "A second start reuses the first one's buffer",
+         "state": "done",
+         "said": "A second start reuses the first one's buffer: done, a fork, 3 steps, 14k tokens"
+        },
+        {
+         "key": "r106",
+         "label": "A path with an encoded slash reaches the wrong handler",
+         "state": "done",
+         "said": "A path with an encoded slash reaches the wrong handler: done, a fork, 2 steps, 9.3k tokens"
+        }
+       ]
+      }
+     ],
+     "result": "holds: 2, refuted: 1, notReviewed: 1"
+    }
+   },
+   {
+    "kind": "msg",
+    "role": "agent",
+    "text": "Two findings hold; store/migrate.go still needs a reviewer.",
+    "mid": "m3"
+   },
+   {
+    "kind": "turn",
+    "turn": 1,
+    "stopReason": "end_turn",
+    "error": null
+   }
+  ],
   "xbinsub": [
    {
     "kind": "msg",

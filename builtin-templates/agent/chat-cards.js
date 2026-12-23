@@ -19,7 +19,7 @@ import { onHighlighter } from './chat-md.js';
 import { ctx } from './web-ext.js';
 import './chat-copy.js'; // copying with the formatting: the transcript's Ctrl+C (D199); an answer's Copy is chat-kit.js's
 import { activityStill } from './model/harness.js';
-import { kitRow, kitPark } from './chat-kit.js';
+import { kitRow, kitPark, markRows } from './chat-kit.js';
 
 export { approvalTpl } from './chat-kit.js'; // (it lived here: an instance's module that draws an approval of its own imports it from this file)
 
@@ -66,7 +66,7 @@ export function sessionTpl(s, ui, win) {
     ${start || s.hasOlder ? html`<div class="muted small center earlier">… earlier messages${win && win.older
       ? html` <button class="lnk" @click=${() => win.older()}>Load earlier</button>` : nothing}</div>`
       : s.olderHidden ? html`<div class="muted small center">— earlier turns were compacted into the summary —</div>` : nothing}
-    ${blocksTpl(rows, ui)}
+    ${(markRows(rows), blocksTpl(rows, ui))}
     ${tail || nothing}
     ${atEnd && parked ? kitPark(r, ui, s.blocks) || nothing : nothing}
     ${atEnd ? approveNoteTpl(ui, r.id) : nothing}

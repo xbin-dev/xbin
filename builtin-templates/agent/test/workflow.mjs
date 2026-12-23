@@ -69,10 +69,12 @@ await page.waitForFunction(() => document.querySelector('#wf-body [data-n="3"] .
 r = await rows();
 ok('a changed value is patched in', r[3].dot === 'dot running' && r[3].cls === 'sub ', JSON.stringify(r[3]));
 ok('…into the same element', await page.evaluate(() => document.querySelector('#wf-body [data-n="3"]').__kept === 1));
-await page.evaluate(() => window.__tree.nodes.push({ id: 5, parentId: 1, depth: 1, created: 5, title: 'late', status: 'running' }));
+await page.evaluate(() => window.__tree.nodes.push({ id: 5, parentId: 1, depth: 1, created: 5, title: 'late', status: 'awaiting', engine: 'workflow', workflow: { name: 'late', state: 'running', agents: 6, done: 2, running: 3, queued: 0, failed: 1 } }));
 await push({ type: 'run', run: 1, root: 1, data: { ...root, updated: 3 } });
 await page.waitForSelector('#wf-body [data-n="5"]');
 ok('a new node rebuilds the rows', await page.evaluate(() => !document.querySelector('#wf-body [data-n="3"]').__kept));
+r = await rows();
+ok('a workflow\'s node says how far its agents are', r.find((x) => x.n === 5).sub === '2 of 6 agents, 3 at work, 1 without an answer', JSON.stringify(r.find((x) => x.n === 5)));
 
 // Stop cancels the subtree (after a confirm) and reads the tree again
 const trees = () => page.evaluate(() => window.__calls.filter((c) => c.url.endsWith('/runs/1/tree')).length);

@@ -22,7 +22,8 @@ import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { chatCssText } from '/vendor/chat/css.js';
 import { rowsView, blockView, noticeView, copyView } from '/vendor/chat/views.js';
 import '/vendor/chat/composer.js';
-import { blockOf, busy } from '../model/fold.js';
+import { blockOf, blocksOf, busy } from '../model/fold.js';
+import { cancelTree } from '../model/actions.js';
 import { ChatWindow } from '../chat-window.js';
 import { copyAnswer, copyText } from '../chat-copy.js';
 import { md } from '../chat-md.js';
@@ -107,7 +108,7 @@ const ctx = {
   get me() { return S.state ? S.state.user : ''; },
   isOpen: (b, slot, dflt) => session.ui.isOpen(slotKey(b, slot), !!dflt),
   setOpen: (b, slot, open, dflt) => { if (session.ui.isOpen(slotKey(b, slot), !!dflt) !== !!open) { win.keepView(); S.rev++; session.ui.toggle(slotKey(b, slot), !!dflt); } },
-  rev: (b) => { const e = b.$src && layout.at.get(b.$src.id); return `${S.rev}:${offline() ? 1 : 0}:${e ? e.rev : ''}:${e && e.after.concat(e.replace || []).some(ticking) ? Math.floor(Date.now() / CHOICES.tick) : 0}:${markKey(b)}`; },
+  rev: (b) => { const e = b.$src && layout.at.get(b.$src.id); return `${S.rev}:${offline() ? 1 : 0}:${b.workflow ? session.flows.rev : b.kind === 'agent' && b.ref ? session.failed.why(b.ref) : ''}:${e ? e.rev : ''}:${e && e.after.concat(e.replace || []).some(ticking) ? Math.floor(Date.now() / CHOICES.tick) : 0}:${markKey(b)}`; },
   state: (b) => bag('kit:' + b.k),
   copy: (t) => copyText(t), // (the page is a frame: the dock writes the clipboard)
   copyText: (t) => copyText(t), // a message's Copy as Markdown: its source as plain text
@@ -120,6 +121,14 @@ const ctx = {
     if (text) await send(text);
   },
   host: (b) => hostCard(b, act),
+  // a sub-agent's card reads its steps once it is open, as the template's page does; a workflow's (kit revision 13) its
+  // agents' answers, its script, one agent's steps — and Stop stops it and every agent it runs (D409, D411)
+  loadAgent: (b, again) => (again ? session.retryRead(b.ref) : session.loadChild(b.ref)),
+  agentError: (b) => (b.ref ? session.failed.why(b.ref) : ''),
+  stopWorkflow: (b) => cancelTree(b.$src.childId),
+  loadWorkflow: (b, again) => session.flows.load(b.$src.childId, again),
+  workflowError: (b) => session.flows.why(b.$src.childId),
+  agentBlocks: (run) => { const bs = session.flows.blocks(run); return bs ? blocksOf(bs, `w${run}/`) : null; },
   // kit revision 8: an agent message's Inspect request and Why? — this conversation's debugger, the message first
   diagnose: (b, o = {}) => {
     const v = session.current();

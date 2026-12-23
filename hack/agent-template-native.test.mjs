@@ -709,7 +709,7 @@ test('automations: the page, one schedule with its runs, the forms (all four kin
   assert.equal(hashes.pop(), 'auto=schedule:3', 'and the automation\'s again');
 });
 
-test('run tools: memory, files and the editor, skills, the workflow tree, settings', async () => {
+test('run tools: memory, files and the editor, skills, the run tree, settings', async () => {
   const seed = chatSeed();
   seed.views[1].memory = { goal: 'q3 plan' };
   seed.views[1].files = [{ path: 'report.html' }];
@@ -770,7 +770,7 @@ test('run tools: memory, files and the editor, skills, the workflow tree, settin
   assert.equal(tree.p.subtitle, '2 nodes: 1 running, 1 blocked');
   assert.deepEqual(all(tree, { t: 'row' }).map((x) => x.p.title), ['Σ 1 200↑ 500↓', 'plan the quarter', '\u2003research']);
   assert.equal(find(tree, { t: 'row', p: { title: '\u2003research' } }).p.subtitle, 'waiting on #3');
-  assert.equal(find(tree, { t: 'button', p: { label: 'Stop' } }).p.confirm.title, 'Cancel this workflow and every run below it?');
+  assert.equal(find(tree, { t: 'button', p: { label: 'Stop' } }).p.confirm.title, 'Stop this conversation and every run below it?');
   assert.deepEqual(titles(r.snapshots.tree), ['Agent', 'plan the quarter', 'plan the quarter'], 'the tree over its conversation');
   assert.deepEqual(titles(r.snapshots.chat), ['Agent', 'plan the quarter'], 'back to the conversation');
   assert.deepEqual(titles(r.snapshots.settings), ['Agent', 'Settings'], 'settings from the list\'s menu, over the list');
@@ -778,7 +778,7 @@ test('run tools: memory, files and the editor, skills, the workflow tree, settin
   assert.deepEqual(all(set, { t: 'row' }).map((x) => x.p.title), ['Config', 'Features', 'Classes', 'Coding agents', 'Skills', 'MCP servers']);
   const cfg = topScreen(r.snapshots.config);
   assert.equal(find(cfg, { t: 'picker', p: { label: 'General' } }).p.value, 'm1');
-  assert.equal(find(cfg, { t: 'toggle', p: { label: 'Subagents (expose spawn_subagent)' } }).p.value, true);
+  assert.equal(find(cfg, { t: 'toggle', p: { label: 'Subagents (forks and workflows need them)' } }).p.value, true);
   assert.deepEqual(all(topScreen(r.snapshots.skills), { t: 'row' }).map((x) => [x.p.title, x.p.badge]), [['weekly', "bob's"]]);
 });
 

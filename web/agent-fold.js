@@ -20,7 +20,9 @@
  *
  * What the chat kit draws (/vendor/chat/views.js) is its block model
  * (/vendor/chat/blocks.js): blockOf(b) says one of this fold's blocks in it
- * — the same key, the same version, a tool call's record the fold's own —
+ * — the same key, the same version, a tool call's record the fold's own (a
+ * workflow's view and a sub-agent's stats are on it, the latest an event
+ * carried: D409, D411) —
  * and transcriptOf(fold) the whole fold. The fold's own shape stays for who
  * reads it (the test API, the iOS port's parity corpus).
  *
