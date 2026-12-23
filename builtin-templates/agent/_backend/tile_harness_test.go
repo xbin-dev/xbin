@@ -40,7 +40,7 @@ func tileTest(t *testing.T) {
 		localTools.mu.Lock()
 		localTools.env = nil
 		localTools.mu.Unlock()
-		localSessionDirs, localOutputHook = nil, nil
+		localSessionDirs, localOutputHook, localWrote = nil, nil, nil
 		dropCatalog()
 	})
 }

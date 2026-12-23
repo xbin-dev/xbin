@@ -128,6 +128,7 @@ func (d *DB) earliestDeadline(runID int64) int64 {
 // (a second call finds no running link and does nothing). The parent and any
 // run started `after` this one are poked after the commit.
 func (e *Engine) settleOwnLink(t *DB, child *Run, state, outcome, result string) {
+	result = e.tileLeftJobs(t, child, result) // a tile agent's sub-agent: what it left running stops with it (tile_kids_files.go)
 	var id, parent int64
 	err := t.q.QueryRow(`UPDATE links SET state=?, outcome=?, result=?, settled=? WHERE child_id=? AND state='running'
 		RETURNING id, parent_id`, state, outcome, result, e.unix(), child.ID).Scan(&id, &parent)
@@ -171,7 +172,7 @@ func (e *Engine) resolveAwait(run *Run, ownerSpoke bool) bool {
 			case l.State != linkRunning:
 				e.deliverFg(t, run, root, l, formatLinkResult(t, l, budget))
 			case ownerSpoke || (l.Deadline > 0 && l.Deadline <= now):
-				why := "the owner sent a new message"
+				why := "the " + byMode("owner", "person") + " sent a new message"
 				if !ownerSpoke {
 					why = fmt.Sprintf("still running after %s", humanDur(now-l.Created))
 				}
@@ -296,7 +297,7 @@ func (e *Engine) deliverNotices(t *DB, ts *turnState) int {
 	}
 	budget := inlineBudget(len(ls))
 	var b strings.Builder
-	b.WriteString("[subagent results — your workflow layer reporting, not the owner]\n")
+	b.WriteString("[subagent results — " + byMode("your workflow layer reporting, not the owner", "reported by xbin, not a message of the person's") + "]\n")
 	for _, l := range ls {
 		b.WriteString("\n")
 		b.WriteString(formatLinkResult(t, l, budget))
@@ -619,9 +620,9 @@ func childConfig(parent Config, system string) Config {
 	c.Class, c.Toolset = classOf(parent).ID, parent.fixedLane()
 	c.System = parent.System
 	if strings.TrimSpace(system) != "" {
-		c.System = system
+		c.System = tileChildSystem(parent.System, system)
 	}
-	c.System += subagentContract
+	c.System += byMode(subagentContract, tileKidContract) // (tile_prompt.go)
 	if parent.Features != nil {
 		c.Features = make(map[string]bool, len(parent.Features))
 		for k, v := range parent.Features {

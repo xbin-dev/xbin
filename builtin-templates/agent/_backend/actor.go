@@ -234,7 +234,7 @@ func (e *Engine) pass(a *actor) {
 	// Resting: idle, done, canceled, error.
 	e.consumeStale(run, in.approve)
 	wantTurn := len(in.user) > 0 || len(in.wake) > 0 || len(in.watch) > 0 ||
-		(run.Status != statusError && run.ParentID == 0 && (e.db.hasNotices(run.ID) || coordWakes(e.db, run)))
+		(run.Status != statusError && run.ParentID == 0 && !e.tileCapped(run) && (e.db.hasNotices(run.ID) || coordWakes(e.db, run)))
 	if wantTurn {
 		before := snapRun(run) // its last turn's start: startTurn writes this one's
 		if e.startTurn(run, in.wake) {

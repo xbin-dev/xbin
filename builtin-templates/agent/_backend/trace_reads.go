@@ -492,10 +492,10 @@ func (s *traceSource) runView(t *traceTraj, r *Run) map[string]any {
 		"calls": 0, "first": 0, "last": 0}
 	if r.ParentID != 0 {
 		v["parent"] = strconv.FormatInt(r.ParentID, 10)
-		var mode, state, label, call string
-		if s.db.q.QueryRow(`SELECT mode, state, label, tool_call_id FROM links WHERE child_id=? LIMIT 1`, r.ID).Scan(&mode, &state, &label, &call) == nil {
+		var mode, state, label string
+		if s.db.q.QueryRow(`SELECT mode, state, label FROM links WHERE child_id=? LIMIT 1`, r.ID).Scan(&mode, &state, &label) == nil {
 			v["link"] = map[string]any{"mode": mode, "state": state, "label": label}
-			v["spawnedBy"] = call
+			v["spawnedBy"] = s.spawnCall(r)
 		}
 	}
 	var n, first, last int64

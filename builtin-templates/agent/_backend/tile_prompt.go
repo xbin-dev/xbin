@@ -26,7 +26,7 @@ import (
 const classTile = "tile"
 
 func tileClass(web bool) agentClass {
-	ts := []string{tsSandbox, tsInternal}
+	ts := []string{tsSandbox, tsInternal, tsSubagents}
 	if web {
 		ts = append(ts, tsWeb)
 	}
@@ -60,22 +60,57 @@ var tileDeny = []string{"xbin_call", "note", "schedule", "unschedule", "skill_ma
 	"preview_port"}
 
 // tileFeatures are a tile session's features: streaming, parallel tool
-// calls, recall, titles and images on; the rest of the template's off.
-var tileFeatures = map[string]bool{"recall": true, "streaming": true, "vision": true, "parallelTools": true, "titles": true,
-	"watcher": false, "files": false, "repl": false, "workflow": false, "threads": false, "judge": false, "docs": false, "skills": false}
+// calls, recall, titles, images, background sub-agents ("workflow"), forks
+// and workflows ("scripts", the person's switch) on; the rest of the
+// template's off.
+func tileFeatures(env tileEnv) map[string]bool {
+	return map[string]bool{"recall": true, "streaming": true, "vision": true, "parallelTools": true, "titles": true,
+		"workflow": true, "forks": true, "scripts": !env.NoWorkflows,
+		"watcher": false, "files": false, "repl": false, "threads": false, "judge": false, "docs": false, "skills": false}
+}
+
+// A session's sub-agents (D409, plans/agent-fanout.md §2): the conversation
+// alone starts them, up to tileMaxSpawn in its life, and tileModelCalls
+// model calls run at once in all.
+const (
+	tileMaxDepth   = 1
+	tileMaxSpawn   = 500
+	tileModelCalls = 8
+)
 
 // tileConfig is a new session's config: the tile class, its system prompt,
 // its model.
-func tileConfig(system, model string) Config {
+func tileConfig(env tileEnv, system, model string) Config {
 	c := defaultConfig()
 	c.setClass(tileClassState().list[0], true)
 	c.System = system
 	c.Pick, c.Model = model, model
-	c.Features = tileFeatures
+	c.Features = tileFeatures(env)
 	c.Deny = append([]string(nil), tileDeny...)
-	c.Subagents = false
+	c.Subagents, c.MaxDepth, c.MaxSpawn, c.MaxActiveRuns = true, tileMaxDepth, tileMaxSpawn, tileModelCalls
 	return c
 }
+
+// tileChildSystem is a child's prompt when its caller gave it one: a tile's
+// sub-agent keeps the tile prompt and its instruction files, which hold for
+// whoever works on the tile (and which its siblings' requests start with,
+// so the provider has them cached), the caller's words after them.
+func tileChildSystem(parent, own string) string {
+	if !tileMode() {
+		return own
+	}
+	return parent + "\n\n# Your part\n" + strings.TrimSpace(own)
+}
+
+// tileKidContract is what a tile's sub-agent reads after the prompt it has
+// from the conversation (childConfig): whose the rest of the tile is, what
+// it hasn't got of what the prompt speaks of, and what its answer is.
+const tileKidContract = "\n\n# You are a sub-agent\n" +
+	"The agent that works on this tile with the person gave you one job: the message below. Do that job and nothing beside it; the rest of the tile is that agent's work, or another sub-agent's at this moment. " +
+	"Change only the files your task gives you; the icon, builds, deploys and the tile's settings are yours only when it says so. A file that isn't as you read it was changed by one of them: read it again before you write it. " +
+	"You have no sub-agents, no task list and no way to ask the person: when you are blocked, answer with exactly what is missing.\n" +
+	"When you are done, answer with the result. That answer is all the other agent gets of your work, so make it complete by itself: what you did or found, with paths, how you checked it, and what you couldn't determine; " +
+	"under about 400 words unless the task asks for more. Commands you left running in the background are stopped then. Messages that come while you work are that agent's instructions."
 
 // --- the prompt -------------------------------------------------------------------
 
@@ -105,8 +140,16 @@ Saving a file normally reloads the tile's page and rebuilds its backend; while y
 Every tool takes a short summary argument: one line, for the person watching, saying what the call does.
 
 # Its icon
-Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, start with it, before you build: give the job to a sub-agent of your own, which draws while you work — hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with bx icon <tile> until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step, first.
-Here, that is: when xbin's MCP server offers a tool whose name contains agent_spawn, start the sub-agent with it before you build — read the brief with the tool whose name contains xbin_docs (page tile-icon-brief.md) and put its whole text in the task, then the tile's title and the line. When no such tool is offered (the person's sub-agents are off), say so in one line and do the brief yourself, as its own step, before you build the tile. Either way the icon comes first: a sub-agent draws it while you build, and a turn that runs out of steps still leaves a tile with its icon. Either way, run bx icon until it exits 0, then open look-16.png with read and look: would a person tell it from its neighbours at 16 px?
+Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, start with it, before you build: start a sub-agent of your own in the background, which draws while you work — hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with bx icon <tile> until it exits 0, and look at the picture it writes (look-16.png). Only when you have no tool that starts a sub-agent, say so and do the brief yourself as a separate, focused step, first. A sub-agent given another job leaves the icon alone.
+Here, that is: subagent_spawn with wait:false and the label "icon", before you build. Its task: read the page tile-icon-brief.md with the tool whose name contains xbin_docs and follow it; the tile's directory, its title, the line on what it does; icon.svg is its only file; run bx icon until it exits 0, then open look-16.png with read and look: would a person tell it from its neighbours at 16 px? When its answer is in, look at look-16.png yourself.
+
+# Sub-agents, forks, workflows
+You have helpers of your own, on the same files:
+- A sub-agent (subagent_spawn) starts blank and does one job you describe completely. For work that stands on its own and takes more than a few calls: the icon, tests for an API whose shape is settled, a question whose answer is spread over many files, a review of your change with fresh eyes.
+- A fork (subagent_spawn with fork:true) starts with this whole conversation. For a side job that needs what you know by now, which you would have to write out otherwise.
+- A workflow (the workflow tool, when you have it) is a script that runs many of them and combines their answers. For the same job over many items, or find, check and fix in stages.
+Start them in the background (wait:false), several in one step when they are independent, and go on with your own part; each answer comes to you as a message. Wait (subagent_wait) only when nothing is left that you can do without it. Never give one file to two of them, and leave a file you gave away alone until its answer is in. Do what takes you a few calls yourself. An answer is a report, not proof: check what matters. Your answer doesn't stop them: they work on, and you go on when one is done (finish would stop them).
+A tool whose name contains agent_spawn is something else: it starts another coding agent (Claude Code, Codex) in a session of its own. Use it only when the person asks for one.
 
 # The sandbox
 You run inside the tile's sandbox: it bounds what you can reach, so you don't ask permission for reading files or for changing the tile's files and running commands in it. Work inside the tile's directory unless the request is about something else; don't change other tiles, the workspace's shared files or the person's home unless asked. Never print, log or commit a secret — $XBIN_TOKEN, keys in files or the environment. Don't push to a remote, publish, deploy to the tile's primary or delete data unless the person asked for exactly that. If the person chose "Ask before changes", xbin asks them before each change you make; a refused call comes back as an error: take another way or ask what they want instead.
