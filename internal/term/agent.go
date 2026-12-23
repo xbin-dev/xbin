@@ -532,7 +532,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	for _, k := range sortedKeys(reach.Env) {
 		agentEnv = append(agentEnv, k+"="+reach.Env[k])
 	}
-	agentEnv = append(agentEnv, door.env...) // what it needs to start xbind's MCP server (agentdoor.go)
+	agentEnv = append(agentEnv, door.env...)              // what it needs to start xbind's MCP server (agentdoor.go)
+	agentEnv = append(agentEnv, m.programEnv(o, prov)...) // xbin Agent: what its person switched off (agentprog.go)
 	spawn := func(ctx context.Context, cfg agent.Config) (*agent.Process, error) {
 		if err := s.waitProgram(ctx, m, prov, o.program); err != nil { // xbin Agent's: a development build, said (agentprog.go)
 			return nil, err

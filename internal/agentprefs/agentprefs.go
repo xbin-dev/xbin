@@ -138,6 +138,10 @@ type Prefs struct {
 	// is no — their own screens are left out of what their workspace agent
 	// reads of the workspace, and a plan's line on one is refused.
 	Screens *bool `json:"screens,omitempty"`
+	// Workflows is "Let xbin Agent run workflows" (D411; workflows.go), in
+	// their tile sessions and as their workspace agent: WorkflowsOff is no;
+	// "" — never set —, WorkflowsOn and a word a newer xbind wrote are yes.
+	Workflows string `json:"workflows,omitempty"`
 }
 
 // file is Prefs on disk, with whose they are — and what a newer xbind
@@ -154,7 +158,7 @@ type file struct {
 }
 
 // fileKeys are the top-level keys file knows; any other is extra.
-var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "nudge": true, "subagents": true, "keepRequests": true, "screens": true, "person": true}
+var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "nudge": true, "subagents": true, "keepRequests": true, "screens": true, "workflows": true, "person": true}
 
 func (p Prefs) filled() Prefs {
 	if p.Harnesses == nil {
@@ -372,10 +376,13 @@ func (s *Store) Update(userID string, patch []byte) (Prefs, error) {
 	}
 	for k := range pm {
 		switch k {
-		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact", "nudge", "subagents", "keepRequests", "screens":
+		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact", "nudge", "subagents", "keepRequests", "screens", "workflows":
 		default:
-			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact, nudge, subagents, keepRequests, screens)", k)
+			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact, nudge, subagents, keepRequests, screens, workflows)", k)
 		}
+	}
+	if err := checkWorkflows(pm); err != nil {
+		return Prefs{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

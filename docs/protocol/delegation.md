@@ -1220,6 +1220,9 @@ GET    /delegate/state          the person, their agent's page, or their
                                  screens?: false while the person keeps
                                  their agent out of their own screens
                                  (D362; §Screens; absent: on).
+                                 workflows?: "off" while the person
+                                 switched workflows off (D411; absent:
+                                 on).
                                  takes: what an
                                  approve and a Try again may carry beyond
                                  v0.3.84's — "seen-text" (seen.textLen),

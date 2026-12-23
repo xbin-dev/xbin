@@ -842,7 +842,8 @@ What a person's agent sessions start with, kept by xbind per person
                                       //   models, the default — a write of it removes the key)
  "keepRequests": false,                // "Keep my agent sessions' model requests for Diagnose context" (D354);
                                       //   absent: yes
- "screens": false}                    // "Let my agent see and arrange my screens" (D362); absent: yes
+ "screens": false,                    // "Let my agent see and arrange my screens" (D362); absent: yes
+ "workflows": "off"}                  // "Let xbin Agent run workflows" (D411): "on" | "off"; absent: on
 ```
 
 **`hidden`** (D340) is *Shown to me* off in the person's coding agents
@@ -900,6 +901,15 @@ line on one is refused when it is proposed (and when it is applied), and the
 agent's `GET /delegate/state` says `screens: false`. The workspace's shared
 screens (an org's, the default) are not the person's to hide
 ([delegation.md](/docs/protocol/delegation.md) §Screens).
+
+**`workflows`** (D411) is *Let xbin Agent run workflows*
+([harnesses.md](/docs/harnesses.md)): `"off"` — the `workflow` tool isn't
+offered to xbin Agent in the person's tile sessions started from then on
+(told at their start: `XBIN_AGENT_WORKFLOWS=off` in its environment), nor to
+their workspace agent, whose `GET /delegate/state` says `workflows: "off"`.
+Its sub-agents and forks stay. Absent (never set, or `null` in a `PUT`) and
+`"on"` are on, and so is a word a newer xbind left there, which is kept; a
+`PUT` of anything else is 400.
 
 **`keepRequests`** (D354) is *Keep my agent sessions' model requests for
 Diagnose context* (Settings, You, Coding agents): absent (never set, or

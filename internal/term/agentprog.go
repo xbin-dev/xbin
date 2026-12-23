@@ -81,6 +81,19 @@ func (sp sessionProgram) allow() []string {
 	return []string{sp.bind.Dst}
 }
 
+// noWorkflowsEnv tells xbin Agent that its person switched workflows off
+// (the agent template's tile_mode.go reads it).
+const noWorkflowsEnv = "XBIN_AGENT_WORKFLOWS=off"
+
+// programEnv is what an xbin session's environment says of its person's
+// switches, beside the provider's own; nothing for any other agent.
+func (m *Manager) programEnv(o openOpts, prov agent.Provider) []string {
+	if prov.HostProgram && m.XbinWorkflows != nil && !m.XbinWorkflows(o.userID) {
+		return []string{noWorkflowsEnv}
+	}
+	return nil
+}
+
 // argvFor is what a session of prov runs: the catalog's argv and what its
 // sandbox's reach adds — or, for xbin Agent (HostProgram), its program.
 func (sp sessionProgram) argvFor(prov agent.Provider, reach []string) []string {
