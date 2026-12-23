@@ -88,7 +88,16 @@ type ToolRecord struct {
 	OutputTruncated int64           `json:"outputTruncated,omitempty"` // bytes dropped before Output
 	ExitCode        *int            `json:"exitCode,omitempty"`
 	Diffs           []ToolDiff      `json:"diffs,omitempty"`
-	Changed         *ChangeSet      `json:"changed,omitempty"` // an embedder's snapshot diff (EvFilesChanged)
+	Changed         *ChangeSet      `json:"changed,omitempty"`  // an embedder's snapshot diff (EvFilesChanged)
+	Stats           *ToolStats      `json:"stats,omitempty"`    // a subagent's card: what it used so far
+	Workflow        json.RawMessage `json:"workflow,omitempty"` // a workflow's card: its newest view, as sent
+}
+
+// ToolStats is what a subagent used: its model calls, and the tokens it
+// wrote and read uncached.
+type ToolStats struct {
+	Steps  int   `json:"steps"`
+	Tokens int64 `json:"tokens"`
 }
 
 // ToolLocation is a place a call touches.
@@ -176,6 +185,8 @@ type ToolEvent struct {
 	Output      *string         `json:"output,omitempty"`
 	OutputDelta string          `json:"outputDelta,omitempty"`
 	ExitCode    *int            `json:"exitCode,omitempty"`
+	Stats       *ToolStats      `json:"stats,omitempty"`
+	Workflow    json.RawMessage `json:"workflow,omitempty"`
 
 	fields []string // the keys the event's data had, as sent
 }
@@ -271,6 +282,13 @@ func (r *ToolRecord) Merge(d ToolEvent, p ToolPolicy) {
 	}
 	r.Subagent = r.Subagent || d.Subagent
 	r.PlanReview = r.PlanReview || d.PlanReview
+	if d.Stats != nil {
+		s := *d.Stats
+		r.Stats = &s
+	}
+	if len(d.Workflow) > 0 && d.Workflow[0] == '{' {
+		r.Workflow = append(json.RawMessage(nil), d.Workflow...)
+	}
 	if raw := bytes.TrimSpace(d.RawInput); len(raw) > 0 && string(raw) != "null" {
 		r.RawInput = append(json.RawMessage(nil), raw...)
 	}
