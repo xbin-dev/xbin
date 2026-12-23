@@ -288,6 +288,9 @@ func (t *tileTranslator) quietKidNote(v *tileRunView, text string) bool {
 func kidSpecs(specs []toolSpec) []toolSpec {
 	for i := range specs {
 		f := &specs[i].Function
+		if isSubagentTool(f.Name) {
+			f.Description = strings.ReplaceAll(f.Description, "the owner", "the person")
+		}
 		if f.Name != "subagent_spawn" {
 			continue
 		}

@@ -131,7 +131,7 @@ func TestTileFlowCard(t *testing.T) {
 	if stop != "end_turn" || !strings.HasSuffix(h.topText(from, end), "The review is in.") || strings.Contains(h.text(from, end, false), "I am an agent") {
 		t.Fatalf("stop %q said %q", stop, h.text(from, end, false))
 	}
-	if got := views(h, from); fmt.Sprint(got) != "[running 0 review: running, 0 of 3 running 2 review: running, 2 of 3 done 2 review: done, 2 of 3]" {
+	if got := views(h, from); fmt.Sprint(got) != "[running 0 review: running, 0 of 3 running 2 review: running, 2 of 3 done 2 review: done, 2 of 3\n\n{\"findings\": 0}]" {
 		t.Fatalf("views: %q", got)
 	}
 	if c := h.tool(from, end, "w"); fmt.Sprint(c.statuses) != "[pending in_progress completed]" || c.merged["subagent"] != nil {
@@ -144,7 +144,7 @@ func TestTileFlowCard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := views(h2, 0); len(got) == 0 || got[len(got)-1] != "done 3 review: done, 3 of 3" {
+	if got := views(h2, 0); len(got) == 0 || got[len(got)-1] != "done 3 review: done, 3 of 3\n\n{\"findings\": 0}" {
 		t.Fatalf("replayed views: %q", got)
 	}
 	if c := h2.tool(0, len(h2.events()), "w"); c.statuses[len(c.statuses)-1] != "completed" {

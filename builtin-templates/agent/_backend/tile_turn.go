@@ -316,16 +316,22 @@ func (ss *tileSession) stopBelow() string { return ss.stopBelowFor(stoppedBelow)
 
 func (ss *tileSession) stopBelowFor(why string) string {
 	var stopped, unread []string
-	name := func(l *Link) string { return fmt.Sprintf("#%d (%s)", l.ChildID, orStr(l.Label, "no label")) }
-	var signal []int64
-	err := ss.db.Tx(func(t *DB) error {
-		for _, l := range t.queryLinks(`WHERE parent_id=? AND delivered=0 ORDER BY id`, ss.root) {
-			if l.State == linkRunning {
-				stopped = append(stopped, name(l))
-			} else if l.Mode == "bg" {
-				unread = append(unread, name(l))
-			}
+	name := func(l *Link) string {
+		what := orStr(l.Label, "no label")
+		if r, err := ss.db.getRun(l.ChildID); err == nil && r.Engine == engineWorkflow {
+			what += fmt.Sprintf(", a workflow: started again with resume %d it reuses what its agents had answered", l.ChildID)
 		}
+		return fmt.Sprintf("#%d (%s)", l.ChildID, what)
+	}
+	var signal []int64
+	for _, l := range ss.db.queryLinks(`WHERE parent_id=? AND delivered=0 ORDER BY id`, ss.root) {
+		if l.State == linkRunning {
+			stopped = append(stopped, name(l))
+		} else if l.Mode == "bg" {
+			unread = append(unread, name(l))
+		}
+	}
+	err := ss.db.Tx(func(t *DB) error {
 		ids, err := t.descendants(ss.root)
 		if err != nil {
 			return err

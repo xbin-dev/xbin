@@ -537,7 +537,7 @@ func (e *Engine) childDigest(t *DB, childID int64, detail bool) string {
 	if wait != "" {
 		b.WriteString("  " + wait + "\n")
 	} else if parsePending(r.Pending).Kind == "approval" {
-		b.WriteString("  waiting for the owner to approve a tool call\n")
+		b.WriteString("  waiting for the " + byMode("owner", "person") + " to approve a tool call\n")
 	}
 	var queued int
 	_ = t.q.QueryRow(`SELECT count(*) FROM inbox WHERE run_id=? AND kind IN ('user','hprompt') AND delivered_at=0`, childID).Scan(&queued)
@@ -563,7 +563,7 @@ func phaseWord(r *Run, l *Link) string {
 		if parsePending(r.Pending).Kind == "approval" {
 			return "waiting for approval"
 		}
-		return "waiting for the owner"
+		return "waiting for the " + byMode("owner", "person")
 	case statusSleep:
 		return "sleeping"
 	}

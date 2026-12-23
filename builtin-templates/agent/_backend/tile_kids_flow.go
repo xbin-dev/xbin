@@ -12,6 +12,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
@@ -116,7 +117,7 @@ func (t *tileTranslator) flowInto(k *tileKid, u map[string]any) string {
 }
 
 // endFlow is a workflow's last view on its card's end; the end's words: the
-// view's, else the result as the model gets it.
+// view's, and the result as the model gets it.
 func (t *tileTranslator) endFlow(k *tileKid, u map[string]any, result string) string {
 	if tileFlowView != nil {
 		if v, err := tileFlowView(t.s.db, k.run, false); err == nil && v != nil {
@@ -135,8 +136,5 @@ func (t *tileTranslator) endFlow(k *tileKid, u map[string]any, result string) st
 		}
 		k.flow.view = &c
 	}
-	if words := t.flowInto(k, u); words != "" {
-		return words
-	}
-	return result
+	return strings.TrimSpace(t.flowInto(k, u) + "\n\n" + result)
 }
