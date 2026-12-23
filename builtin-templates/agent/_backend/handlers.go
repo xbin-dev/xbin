@@ -250,8 +250,11 @@ func handleDeleteRun(w http.ResponseWriter, r *http.Request) {
 	// Who could see it, for the list event: once it's gone there is no ACL
 	// left to load.
 	var acl *rootACL
-	if run, err := agent.db.getRun(id); err == nil && run.ParentID == 0 {
-		acl, _ = agent.db.loadACL(id)
+	parent := int64(0)
+	if run, err := agent.db.getRun(id); err == nil {
+		if parent = run.ParentID; parent == 0 {
+			acl, _ = agent.db.loadACL(id)
+		}
 	}
 	// Stop the subtree before removing it: a live turn must not keep
 	// spending on rows that are gone.
@@ -272,6 +275,7 @@ func handleDeleteRun(w http.ResponseWriter, r *http.Request) {
 	_, _ = agent.db.q.Exec(`DELETE FROM run_user_state WHERE run_id=?`, id)
 	if agent.eng != nil {
 		agent.eng.hub.publish(&Event{Type: evRun, Run: id, Root: id, Data: map[string]any{"id": id, "deleted": true}, acl: acl})
+		agent.eng.Poke(parent) // it may have been waiting for that one, whose link went with it (workflowGone)
 	}
 	xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})
 }

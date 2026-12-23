@@ -11,7 +11,6 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -108,7 +107,7 @@ func (d *DB) workflowViewOf(id int64, detail bool) (*workflowView, error) {
 		}
 		return i
 	}
-	if slices.ContainsFunc(calls, func(c *workflowCallRow) bool { return c.Phase == "" }) {
+	if len(calls) > 0 && calls[0].Phase == "" {
 		phase("", "") // what came before any phase()
 	}
 	for _, p := range w.Phases {

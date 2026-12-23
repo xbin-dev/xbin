@@ -63,7 +63,7 @@ func workflowOffered(cfg Config, depth int) bool {
 
 const workflowToolWords = `Run a JavaScript you write that starts and combines many sub-agents. ` +
 	`For work in many independent pieces, or in stages over a list, and when the person asks for a workflow or for thoroughness; for a few sub-agents use subagent_spawn. ` +
-	`It answers at once with an id, and its result comes as a message (subagent_status, _wait, _result and _cancel take the id).
+	`It answers at once with an id; the result comes as a message (subagent_status, _wait, _result and _cancel take the id).
 
 The script is the body of an async function, plain JavaScript without imports, files or network:
 export const meta = { name: 'review', description: 'Review the change', phases: [{ title: 'Find' }, { title: 'Check' }] }
@@ -73,12 +73,12 @@ const found = await pipeline(args.files,
   (r, f) => r && parallel(r.bugs.map((b) => () => agent(` + "`In ${f}, is this real? ${b}`" + `, { phase: 'Check' }))))
 return found.filter(Boolean)
 
-- meta comes first and is a plain literal.
-- agent(prompt, {label, phase, schema, FORKeffort}) is a promise of its answer: text, or with schema (JSON Schema) an object that fits; null when it failed or was stopped, so check for it. An agent starts BLANK: its prompt says everything it needs and what to answer.FORKED
-- pipeline(items, ...stages): each item goes through the stages by itself, each called with (previous, item, index). Prefer it. parallel(functions) waits for all of them: only when the next step needs every answer. What throws is null.
-- phase(title) and log(text) are what the person sees. args is this call's args. budget.remaining() is the tokens left; past the budget agent() throws.
+- meta comes first, a plain literal.
+- agent(prompt, {label, phase, schema, FORKeffort}): a promise of its answer, text or, with schema (JSON Schema), an object that fits; null when it failed or was stopped, so check. An agent starts BLANK: its prompt says all it needs and what to answer.FORKED
+- pipeline(items, ...stages): each item goes through the stages by itself, each called with (previous, item, index). Prefer it: parallel(functions) waits for all of them, for when the next step needs every answer. What throws is null.
+- phase(title) and log(text) are what the person sees. args: this call's. budget.remaining(): tokens left; past it agent() throws.
 - Date.now(), new Date() and Math.random() throw. What it returns (JSON) is the result.
-Never give two agents the same file to write. Size it to what was asked: a few agents for a check, dozens for a thorough audit, AGENTS at most.`
+Never have two agents write the same file. Size it to what was asked: a few agents for a check, dozens for a thorough audit, AGENTS at most.`
 
 func workflowToolSpec(cfg Config) toolSpec {
 	fork, forked := "", ""
