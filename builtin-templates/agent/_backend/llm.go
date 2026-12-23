@@ -234,10 +234,10 @@ const (
 	defaultMaxDepth      = 3
 	defaultMaxSpawn      = 32
 	defaultMaxSpawnTurn  = 8
-	defaultMaxActiveRuns = 4
-	// a person's partition: 2 leaves their subagents one call at a time (the
-	// gate keeps a slot for a new chat) — raise it for wider fan-outs
-	defaultMaxActiveRunsPerUser = 2
+	defaultMaxActiveRuns = 8
+	// a person's partition: 5 of its subagents' calls at a time (the gate
+	// keeps a slot for a new chat), and room beside it for someone else's
+	defaultMaxActiveRunsPerUser = 6
 )
 
 func clampCfg(v, def, max int) int {

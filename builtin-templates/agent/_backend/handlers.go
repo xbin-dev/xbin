@@ -326,6 +326,9 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 			"result": clip(n.Result, 160), "lastStep": last[n.ID],
 			"llmCalls": n.LLMCalls, "promptTokens": n.PromptTokens, "completionTokens": n.CompletionTokens,
 		}
+		if n.ParentID != 0 && e.db.forkOf(n.ID) != nil { // it started with the conversation (fork.go, D410)
+			node["fork"] = true
+		}
 		node["engine"] = n.Engine // a coding agent's: its compact summary (D147 §4.3.6)
 		if h := harnessSummaryOf(n); h != nil {
 			node["harness"] = harnessNodeView(h)

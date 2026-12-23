@@ -197,8 +197,8 @@ export const saveConfig = (c) => api('/config', jbody(c, 'PUT'));
 // [config key, label, the backend's default (what 0 means), what it bounds].
 // The ⚙ Config tab (agent.js) and native/settings.js draw them.
 export const WF_LIMITS = [
-  ['maxActiveRuns', 'Model calls at once', 4, 'concurrent model calls across the whole agent (1–32)'],
-  ['maxActiveRunsPerUser', 'Model calls at once, per person', 2, "a partitioned agent: one person's model calls at once, never above the limit above (1–32)"],
+  ['maxActiveRuns', 'Model calls at once', 8, 'concurrent model calls across the whole agent (1–32)'],
+  ['maxActiveRunsPerUser', 'Model calls at once, per person', 6, "a partitioned agent: one person's model calls at once, never above the limit above (1–32)"],
   ['maxDepth', 'Subagent depth', 3, 'how deep subagents may delegate; the root conversation is 0 (≤ 8)'],
   ['maxSpawn', 'Subagents per conversation', 32, 'subagents one conversation tree may start over its life (≤ 500)'],
   ['maxSpawnPerTurn', 'Subagents per turn', 8, 'subagents started in a single turn (≤ 32)'],

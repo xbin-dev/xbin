@@ -1,6 +1,6 @@
 // llmgate.go — how many model calls run at once.
 //
-// The limit (Config.MaxActiveRuns, default 4) is taken per MODEL CALL, not
+// The limit (Config.MaxActiveRuns, default 8) is taken per MODEL CALL, not
 // per run: a run waiting on a tool, a subagent or a human holds nothing. Two
 // classes: top-level runs (a person is usually watching) go first, and
 // subagents may hold at most limit-1 slots, so a new chat waits for at most

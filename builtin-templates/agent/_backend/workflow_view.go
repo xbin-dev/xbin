@@ -1,7 +1,7 @@
-// workflow_view.go — a workflow as people see it (D411, API.md
-// §Workflows): one JSON for the template's page, the workspace agent's dock, the Agent
-// tab (over ACP) and the app; the same in words, for who can't draw it; the
-// route that reads it; and the stream event that carries it.
+// workflow_view.go — a workflow as people see it (D411; API.md "Workflows"):
+// one JSON for the template's page, the workspace agent's dock, the Agent tab
+// (over ACP) and the app; the same in words, for who can't draw it; the route
+// that reads it; and the stream event that carries it.
 //
 // It is built from what is written, never from a script's memory, in a few
 // queries however many agents there are: the journal keeps what an agent

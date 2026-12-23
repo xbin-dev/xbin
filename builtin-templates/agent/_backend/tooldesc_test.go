@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -65,6 +66,18 @@ func TestToolDescriptionFirstSentences(t *testing.T) {
 		}
 		if f := firstSentence(d); f != w {
 			t.Errorf("%s's first sentence changed:\n got: %s\nwant: %s", name, f, w)
+		}
+	}
+	// a fork (fork.go, D410): what it is and what comes back, in the argument's first sentence — and the tool's own says it exists
+	spawn := toolSpecs(Config{Class: classInternal, Subagents: true}, 0, nil)
+	if p, ok := spawnSpec(spawn)["fork"].(map[string]any); !ok || firstSentence(fmt.Sprint(p["description"])) != "true: fork yourself — the subagent starts with this whole conversation as it stands "+
+		"(what was said, read and found, your notes, your files) instead of blank, and does task alone; you read only its answer." {
+		t.Errorf("subagent_spawn's fork: %v", p["description"])
+	}
+	for _, s := range spawn {
+		if s.Function.Name == "subagent_spawn" && (firstSentence(s.Function.Description) != "Start a subagent on a focused task in its own fresh context and wait for its answer." ||
+			!strings.Contains(s.Function.Description, "With fork:true it starts with this whole conversation instead of blank")) {
+			t.Errorf("subagent_spawn: %s", s.Function.Description)
 		}
 	}
 	// a project's coordinator's tools (projects_coord_tools.go, registered with the project profile)

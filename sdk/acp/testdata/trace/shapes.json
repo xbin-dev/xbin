@@ -884,6 +884,14 @@
           "doc": "the tool call that started it; '' for the root"
         },
         {
+          "name": "fork",
+          "type": "str?",
+          "optional": true,
+          "nullable": false,
+          "truth": "xx--",
+          "doc": "the run it was forked from: its requests begin with that run's messages (their sources name them), and only what came after is among its steps (absent: it started blank)"
+        },
+        {
           "name": "calls",
           "type": "int",
           "optional": false,

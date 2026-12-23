@@ -94,11 +94,11 @@ const o = { fork: true, schema: `+pointSchema+` }
 return (await agent('as a fork', o)).x + ' ' + ((await agent('that finishes', o)) || {}).x`, nil))
 	v := wfDone(t, ag, wf)
 	kid := runsBelow(db, wf)[0]
-	if cfg, _ := db.runConfig(kid.ID); cfg.Fork == nil {
-		t.Skip("forks aren't in this build yet (D410): makeChild makes a blank child of a childSpec with Fork")
-	}
 	if v.Result != "7 8" || !v.Phases[0].Agents[0].Fork {
 		t.Fatalf("%+v", v)
+	}
+	if cfg, _ := db.runConfig(kid.ID); cfg.Fork == nil || cfg.Fork.Run != conv || cfg.Fork.Call != "w1" {
+		t.Fatalf("it isn't forked from the conversation at the call: %+v", cfg.Fork)
 	}
 	mine, first := f.callsFor(conv)[0], f.callsFor(kid.ID)[0]
 	if a, b := jsonText(mine.Tools), jsonText(first.Tools); a != b {
@@ -106,6 +106,12 @@ return (await agent('as a fork', o)).x + ' ' + ((await agent('that finishes', o)
 	}
 	if a, b := asText(mine.Msgs[0].Content), asText(first.Msgs[0].Content); a != b {
 		t.Fatalf("its prompt isn't the conversation's")
+	}
+	// and so are its messages, up to the call: what the provider's cache is asked by
+	for i := range mine.Msgs {
+		if a, b := jsonText(noReminder(mine.Msgs)[i]), jsonText(first.Msgs[i]); a != b {
+			t.Fatalf("message %d isn't the conversation's:\n%s\n%s", i, a, b)
+		}
 	}
 	if last := asText(first.Msgs[len(first.Msgs)-1].Content); !strings.Contains(last, `{"type":"object","required":["x"]`) {
 		t.Fatalf("its directive has no schema: %s", last)

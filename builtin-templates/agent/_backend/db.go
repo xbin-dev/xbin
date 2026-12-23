@@ -383,11 +383,12 @@ func (d *DB) lastAssistantByRun() map[int64]string {
 	return out
 }
 
-// lastAssistant is one run's latest non-empty assistant text.
+// lastAssistant is one run's latest non-empty assistant text — its own: not
+// one a fork started with.
 func (d *DB) lastAssistant(runID int64) string {
 	var c string
-	_ = d.q.QueryRow(`SELECT content FROM messages WHERE run_id=? AND role='assistant' AND content!=''
-		ORDER BY seq DESC LIMIT 1`, runID).Scan(&c)
+	_ = d.q.QueryRow(`SELECT content FROM messages WHERE run_id=? AND role='assistant' AND content!='' AND seq>`+ownAfter+`
+		ORDER BY seq DESC LIMIT 1`, runID, runID).Scan(&c)
 	return c
 }
 
@@ -701,8 +702,12 @@ func (d *DB) insertMessagesAfter(runID int64, afterSeq int, msgs []*Message) err
 }
 
 // setSeqs rewrites the order of a run's messages: ids listed get seq 0..n-1
-// (repair's reordering; one transaction).
+// (repair's reordering; one transaction) — a fork's keep the numbers they
+// have, in that order: they are its source's (fork_read.go).
 func (d *DB) setSeqs(runID int64, ids []int64) error {
+	if d.forkOf(runID) != nil {
+		return d.setForkSeqs(runID, ids)
+	}
 	return d.Tx(func(t *DB) error {
 		// Two passes through negative seqs so no unique-ish ordering is violated
 		// halfway (seq is not unique, but readers order by it).

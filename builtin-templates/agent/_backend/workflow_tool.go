@@ -74,7 +74,7 @@ const found = await pipeline(args.files,
 return found.filter(Boolean)
 
 - meta comes first, a plain literal.
-- agent(prompt, {label, phase, schema, FORKeffort}): a promise of its answer, text or, with schema (JSON Schema), an object that fits; null when it failed or was stopped, so check. An agent starts BLANK: its prompt says all it needs and what to answer.FORKED
+- agent(prompt, {label, phase, schema, FORKeffort}): a promise of its answer, text or, with schema (JSON Schema), an object that fits; null when it failed or was stopped, so check. An agent starts BLANKFILES: its prompt says all it needs and what to answer.FORKED
 - pipeline(items, ...stages): each item goes through the stages by itself, each called with (previous, item, index). Prefer it: parallel(functions) waits for all of them, for when the next step needs every answer. What throws is null.
 - phase(title) and log(text) are what the person sees. args: this call's. budget.remaining(): tokens left; past it agent() throws.
 - Date.now(), new Date() and Math.random() throw. What it returns (JSON) is the result.
@@ -88,7 +88,11 @@ func workflowToolSpec(cfg Config) toolSpec {
 	if workflowPicksModel(cfg) {
 		fork += "model, "
 	}
-	desc := strings.NewReplacer("FORKED", forked, "FORK", fork, "AGENTS", fmt.Sprint(cfg.maxWorkflowAgents())).Replace(workflowToolWords)
+	files := ""
+	if givesFiles(cfg) {
+		files = ", without your session files"
+	}
+	desc := strings.NewReplacer("FILES", files, "FORKED", forked, "FORK", fork, "AGENTS", fmt.Sprint(cfg.maxWorkflowAgents())).Replace(workflowToolWords)
 	return toolSpec{Type: "function", Function: funcDef{Name: workflowToolName, Description: desc, Parameters: obj(nil, map[string]any{
 		"script":        strProp("the script"),
 		"args":          map[string]any{"description": "the script's args: any JSON value (a list as a list, not as text)"},

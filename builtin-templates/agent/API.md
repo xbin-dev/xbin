@@ -722,15 +722,16 @@ What a partitioned instance does differently:
   run schema, which the global instance re-applies at every start; a
   partition also waits while a column this version needs is missing).
   Anything in it is readable by every partition's code.
-- **Model calls have a tile-wide cap**: `maxActiveRuns` (default 4) lock
+- **Model calls have a tile-wide cap**: `maxActiveRuns` (default 8) lock
   files `llm.slot.<i>` beside `team`'s file — a flock semaphore every
   partition shares; a dead process frees its slot. As within one instance,
   a subagent's call never takes the last slot, so a new chat waits for at
   most one call to finish however wide everyone's fan-outs are. Each
-  partition's own gate allows at most `maxActiveRunsPerUser` (default 2,
+  partition's own gate allows at most `maxActiveRunsPerUser` (default 6,
   never above `maxActiveRuns`) of its calls at once — at the default that
-  leaves a person's subagents one call at a time — and follows a change to
-  it at its next model call; the global instance keeps `maxActiveRuns`. The locks need one kernel: xbind never
+  is five of a person's subagents side by side, and room for someone else's
+  calls — and follows a change to it at its next model call; the global
+  instance keeps `maxActiveRuns`. The locks need one kernel: xbind never
   runs a partitioned tile's backend in a VM (`vm` and `partition` don't
   mix). A `team` directory that can't hold the lock files costs only the
   cap (calls and titles go ahead).
@@ -875,7 +876,7 @@ background tab doesn't keep a partition running.
 | `PUT /runs/{id}/memory` | `{key, value}` | set a memory block (one of the agent's notes) |
 | `DELETE /runs/{id}/memory?key=` | — | delete a memory block |
 | `POST /runs/{id}/cancel` | `{scope?, reason?}` | durable cancel; `scope` defaults to `subtree` |
-| `GET /runs/{id}/tree` | — | the whole tree this run belongs to: nodes (each with its `link` and `phase`, `engine`, a coding agent's compact `harness` — §Coding agents — and a workflow's `workflow: {name, state, agents, queued, running, done, failed}`), statuses, blockers, cost. Metadata only |
+| `GET /runs/{id}/tree` | — | the whole tree this run belongs to: nodes (each with its `link` and `phase`, `engine`, `fork: true` on a fork — §Forks —, a coding agent's compact `harness` — §Coding agents —, and a workflow's `workflow: {name, state, agents, queued, running, done, failed}`), statuses, blockers, cost. Metadata only |
 | `GET /runs/{id}/workflow` | — | a workflow's view, with its script, its args and its agents' answers — see **Workflows**. **404** for a run that is none |
 | `GET /halt` · `PUT /halt` | `{on}` | the global brake: cancels live runs and blocks new spawns. `GET` also answers `pending: true` in a person's partition that hasn't read `conf` yet: the brake reads as on there, but nobody put it on ("The halt switch in a partition") — a page doesn't show that as halted, and asks again |
 | `GET /runs/{id}/files` | — | the run's session files: `[{path, bytes, version, updated, mime?, binary?}]`, no content |
@@ -1451,8 +1452,8 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
   // concurrent model calls in a partitioned agent (never above
   // maxActiveRuns), and how long a foreground subagent is waited for before
   // it moves to the background. The ⚙ Config tab edits them
-  "maxDepth": 3, "maxSpawn": 32, "maxSpawnPerTurn": 8, "maxActiveRuns": 4,
-  "maxActiveRunsPerUser": 2, "subagentTimeout": 900,
+  "maxDepth": 3, "maxSpawn": 32, "maxSpawnPerTurn": 8, "maxActiveRuns": 8,
+  "maxActiveRunsPerUser": 6, "subagentTimeout": 900,
   // a workflow (§Workflows; 0 = default): the agents one may start (at most
   // 1000), how many of them work at once (at most 16), and the tokens they
   // may spend together (output and uncached input)
@@ -1465,7 +1466,8 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
 ```
 
 A conversation's own `engine` and `harness` (§Coding agents) are never
-defaults: `PUT /config` drops them, as it drops `sandbox` and `attached`.
+defaults: `PUT /config` drops them, as it drops `sandbox` and `attached` — and
+`fork` (§Forks).
 
 - `GET /features` → `{keys, features}` — the toggleable capabilities and their
   current state (the tile's Features menu). Toggle by `PUT /config` with a
@@ -1949,7 +1951,7 @@ Tools (all need `subagents` on and depth below `maxDepth`):
 
 | tool | what it does |
 |---|---|
-| `subagent_spawn {task, label?, wait?, timeout_s?, after?, system?, files?, harness?, harness_mode?}` | start a subagent. `files` gives it session files of yours (**Giving a subagent session files**, below). `wait:true` (default) waits for its answer — several in one step run in parallel, and their answers land in call order in one step. Past `timeout_s` (default `subagentTimeout`) the wait ends with a progress digest and the subagent **moves to the background**; its answer arrives later. `wait:false` starts it in the background at once. `after:[ids]` starts it once those runs settled, with their results in its first message. `harness` starts a **coding agent** instead (§Coding agents, "The agent's coding agents") |
+| `subagent_spawn {task, label?, wait?, timeout_s?, after?, system?, files?, harness?, harness_mode?, fork?}` | start a subagent. `files` gives it session files of yours (**Giving a subagent session files**, below). `wait:true` (default) waits for its answer — several in one step run in parallel, and their answers land in call order in one step. Past `timeout_s` (default `subagentTimeout`) the wait ends with a progress digest and the subagent **moves to the background**; its answer arrives later. `wait:false` starts it in the background at once. `after:[ids]` starts it once those runs settled, with their results in its first message. `harness` starts a **coding agent** instead (§Coding agents, "The agent's coding agents"). `fork:true` starts one that knows this whole conversation (**Forks**, below) |
 | `subagent_wait {ids, mode?, timeout_s?}` | wait for background subagents: `all` or `any`; answers for the settled, digests for the rest |
 | `subagent_status {ids?}` | phase, elapsed time, model calls, its latest tool summaries, pending approval, queued messages |
 | `subagent_result {id, offset?, limit?}` | page through a long answer |
@@ -1982,12 +1984,71 @@ The rules that keep a tree from hanging:
 
 Limits, all in `Config`: `maxDepth` 3, `maxSpawn` 32 per tree (lifetime, so
 spawn→finish→spawn cannot loop forever), `maxSpawnPerTurn` 8, `maxHarness` 3
-coding agents at work per tree, enforced when the spawn runs. Subagents get neither `ask_user` nor `schedule` (a cron-agent
+coding agents at work per tree, enforced when the spawn runs; and model calls
+at once, `maxActiveRuns` 8 (a person's partition: `maxActiveRunsPerUser` 6). Subagents get neither `ask_user` nor `schedule` (a cron-agent
 outlives the tree that made it).
 
 Every `subagent_*` id resolves through the caller's **own subtree**. That
 scoping is the security boundary: an unscoped id would let a web-lane run read
 a private-lane result by guessing.
+
+### Forks
+
+A subagent starts blank; a **fork** starts with the whole conversation as it
+stands (D410, `fork.go`): `subagent_spawn {task, fork: true}`, where `task`
+says only what this fork is to do. It is for a side job that needs what was
+said and found here, or for several alternatives from the same point (one fork
+each, in one step); a job a short brief describes is a blank subagent's, whose
+calls don't carry the conversation. Its answer comes back as any subagent's,
+and `label`, `wait`, `timeout_s`, `after` and the other `subagent_*` tools mean
+what they mean there. Not with `system`, `files`, `harness`, `sandbox` or
+`cwd`: a fork has the conversation's. Feature key `forks`.
+
+**It is made for the provider's prompt cache.** A provider reads a request's
+prefix from its cache, so a fork's first request repeats its parent's next one
+byte for byte — the tools, the system prompt, every message — up to and
+including the assistant message that made it; two forks of one step share all
+of that. A fork is therefore *rendered* as the run it was forked from
+(`config.fork`: that run's `run`, `parent`, `depth`, `origin`, …), and allowed
+what its own place allows.
+
+What it starts with, in the transaction that makes it:
+
+- **The live transcript**, as rows of its own with the same `seq`, reasoning,
+  stubs and times. Every call of the step that made it is answered: a
+  finished one with its result, the fork's own with "you are the fork this call
+  started", another with "answered in the conversation this one was forked
+  from". `config.fork.seq` is the last of these messages: what comes after is
+  the fork's own, first its directive (what it is, its job, how a fork works —
+  what a subagent is told in its system prompt).
+- **The task ledger, the notes and the summary**, and which files each message
+  carried. The size the provider last counted comes too, so a fork compacts
+  when its parent would, not at its start.
+- What had been **compacted away** is not copied: `recall` and `message_get`
+  read it from the parent, up to where the fork was made. Neither finds what
+  the conversation said since.
+- **Session files are the parent's own**, read and written as the parent does:
+  each sees the other's writes at once, and neither holds the other up. The
+  sandbox and its numbered jobs are the conversation's, as any subagent's are.
+  The JavaScript session is the fork's own and starts empty.
+- Its tokens and calls are counted from 0.
+
+**What it may not do** is offered (the list is its parent's) and refused when
+called, with what to do instead: fork again, start a workflow, `schedule`,
+`notify_user`, look at other conversations, write the plan, `attach_to_reply`,
+`state_changed`, `sandbox_create`, delete every session file (`js_reset` with
+`keep_files:false`). `ask_user` ends its turn as a subagent's, blocked. A fresh
+subagent it may start where its own depth allows. `finish` takes the reply the
+call came with along: its parent gets both.
+
+Its link, its tree node and the parent's `spawn` step carry `fork: true`; its
+run's `config.fork` says the rest. In **Diagnose context** the conversation's
+messages are its parent's wherever they are sent, and the fork's timeline holds
+its own only (`Run.fork`, [/docs/protocol/trace.md](/docs/protocol/trace.md)).
+Deleting the conversation deletes its forks; a copy or a move of it leaves them
+behind, as other subagents. A binary from before forks opens a fork's run and
+goes on with it as a plain subagent's: without the parent's files, and without
+what was compacted before it.
 
 ### Giving a subagent session files
 
@@ -2108,7 +2169,7 @@ calls or `${…}`. `name` is needed.
 
 | | |
 |---|---|
-| `agent(prompt, {label, phase, schema, fork, model, effort})` | a promise of the agent's answer: its text, or with `schema` an object that fits it. `null` when it failed, was stopped, ran out of steps or asked a question; why is in the log. It starts blank, so the prompt carries everything; `fork: true` starts it with the conversation as it stood at the call (§Forks), without `model` or `effort`. `model` where the conversation picks its own (not in tile and workspace mode) |
+| `agent(prompt, {label, phase, schema, fork, model, effort})` | a promise of the agent's answer: its text, or with `schema` an object that fits it. `null` when it failed, was stopped, ran out of steps or asked a question; why is in the log. It starts blank, with none of the conversation's session files, so the prompt carries everything; `fork: true` starts it with the conversation as it stood at the call, its files too (§Forks), without `model` or `effort`. `model` where the conversation picks its own (not in tile and workspace mode) |
 | `parallel(functions)` | calls all at once and waits for all; a list of their values, `null` for one that threw. Never rejects |
 | `pipeline(items, …stages)` | each item through every stage by itself, without waiting for the others; a stage is called with `(previous, item, index)`. `null` for an item a stage threw for |
 | `phase(title)`, `log(text)` | what the person sees: agents without a `phase` of their own go under the current one; the last 50 lines are kept. `console.log` is `log` |
@@ -2225,7 +2286,8 @@ plus any bound MCP tool — each as its class allows (**Agent classes**).
 `finish` is worded for who reads its result: a top-level run ends its turn,
 its `result` a one- or two-sentence status line (the chat's `✓` line, which
 renders markdown) with the answer itself in the reply before it; a
-subagent's `result` is the full answer its parent receives; and a channel
+subagent's `result` is the full answer its parent receives (a fork's is worded
+as its parent's, and delivers the reply before it too); and a channel
 conversation's or a trigger's top-level run keeps `result` as the full
 reply, because that is what is posted (§Channels).
 MCP servers are bound via the `mcp` interface (multi:true, like the chat tile):
