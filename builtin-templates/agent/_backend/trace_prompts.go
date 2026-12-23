@@ -19,7 +19,7 @@ var promptSources = map[string]promptDecl{
 	"liveRule":         {"live_prompt.go", 34},
 	"taskBlock":        {"asks.go", 209},
 	"maskStub":         {"compact.go", 493},
-	"summarizerSystem": {"compact.go", 615},
+	"summarizerSystem": {"compact.go", 623},
 	"judgePrompt":      {"judge.go", 40},
 	"titlePrompt":      {"title.go", 14},
 	"tileBasePrompt":   {"tile_prompt.go", 120},
@@ -27,7 +27,7 @@ var promptSources = map[string]promptDecl{
 	"tileInstructions": {"tile_prompt.go", 239},
 	"tileMCPBlock":     {"tile_tools.go", 639},
 	"sandboxPrompt":    {"sandbox_tools.go", 251},
-	"notesBlock":       {"recall.go", 241},
+	"notesBlock":       {"recall.go", 243},
 	"unwatchedLine":    {"notify.go", 90},
 	"projectPromptFor": {"project_gate.go", 442},
 	"coordPromptFor":   {"coord_prompt.go", 75},
@@ -37,9 +37,11 @@ var promptSources = map[string]promptDecl{
 	"traceSkillsHead":  {"trace_sections.go", 24},
 	"traceSummaryHead": {"trace_sections.go", 25},
 	"traceDateLine":    {"trace_sections.go", 30},
-	"assembleContext":  {"context.go", 24},
+	"assembleContext":  {"context.go", 26},
 	"withImages":       {"attach.go", 383},
 	"tileSystemPrompt": {"tile_prompt.go", 312},
+	"forkHere":         {"fork.go", 71},
+	"forkElsewhere":    {"fork.go", 72},
 }
 
 func promptFile(name string) string { return promptSources[name].file }

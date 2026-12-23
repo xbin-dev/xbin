@@ -135,7 +135,11 @@ func newAnalystUp(t *testing.T) *analystUp {
 			return
 		}
 		cur := a.inflight.Add(1)
-		defer a.inflight.Add(-1)
+		// in flight until its answer is written, not until this handler
+		// returned: the engine has read the answer and sent the next call by
+		// then, and one too many were counted
+		answered := sync.OnceFunc(func() { a.inflight.Add(-1) })
+		defer answered()
 		for {
 			m := a.most.Load()
 			if cur <= m || a.most.CompareAndSwap(m, cur) {
@@ -158,6 +162,7 @@ func newAnalystUp(t *testing.T) *analystUp {
 		if script != nil {
 			rep = script(r)
 		}
+		answered()
 		if rep.tool != "" {
 			sse(w, `{"id":"chatcmpl-A","choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_`+fmt.Sprint(n)+`","type":"function","function":{"name":"`+rep.tool+`","arguments":`+string(jsonQ(rep.args))+`}}]},"finish_reason":"tool_calls"}]}`,
 				`{"id":"chatcmpl-A","choices":[],"usage":{"prompt_tokens":1000,"completion_tokens":40,"total_tokens":1040}}`, `[DONE]`)
@@ -584,6 +589,39 @@ func TestAnalystOverviewBudget(t *testing.T) {
 	lastRoot := reqs[len(reqs)-1]
 	if res := lastRoot.toolResults(); len(res) != 1 || strings.Count(res[0], "Window calls") != analystWindowsMax {
 		t.Fatalf("the windows' answer: %.400s", strings.Join(res, " | "))
+	}
+}
+
+// A window whose turn has come, its pass not run yet, takes its place: the
+// next window queues behind it instead of running beside it.
+func TestAnalystWindowWhoseTurnHasCome(t *testing.T) {
+	db := newTestDB(t)
+	root, _ := db.createRun("overview", `{}`, 0)
+	window := func(status string, link string, behind int64) int64 {
+		id, err := db.createRunStatus("window", `{"analysis":{"role":"window"}}`, root, status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.q.Exec(`INSERT INTO links (parent_id, child_id, mode, state, created) VALUES (?, ?, 'bg', ?, 1)`, root, id, link); err != nil {
+			t.Fatal(err)
+		}
+		if behind != 0 {
+			_, _ = db.q.Exec(`UPDATE runs SET pending='{"kind":"deps","quiet":true}' WHERE id=?`, id)
+			_, _ = db.q.Exec(`INSERT INTO link_deps (child_id, dep_link, dep_run) VALUES (?, ?, ?)`, id, db.latestLink(behind).ID, behind)
+		}
+		return id
+	}
+	ended := window(statusIdle, linkDone, 0)
+	for range analystWindowsAtOnce - 1 {
+		window(statusRunning, linkRunning, 0)
+	}
+	next := window(statusAwait, linkRunning, ended)
+	later := window(statusAwait, linkRunning, next)
+	if running, queued, _ := analystWindowOpen(db, root); running != analystWindowsAtOnce || len(queued) != 1 || queued[0] != later {
+		t.Fatalf("%d running, queued %v; want %d and #%d", running, queued, analystWindowsAtOnce, later)
+	}
+	if l, err := analystWindowPlace(db, root); err != nil || l == nil {
+		t.Fatalf("a window more runs beside them (%v, %v)", l, err)
 	}
 }
 

@@ -102,6 +102,9 @@ func (ag *Agent) runReplTool(ctx context.Context, run *Run, cfg Config, name str
 	if err != nil {
 		return "", err
 	}
+	if banner == "" && s.stmt == 0 {
+		banner = ag.db.forkReplNote(run.ID, cfg)
+	}
 
 	switch name {
 	case "js_run":

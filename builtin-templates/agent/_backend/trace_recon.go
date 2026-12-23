@@ -105,8 +105,9 @@ func (s *traceSource) reconBody(t *traceTraj, c *traceCallRec, v callVals) (*tra
 	}
 	answer := -1
 	seen := 0
+	from := forkTrace{fork: cfg.Fork, rows: s.db.forkOrigins(cfg.Fork)}
 	for i, m := range all {
-		if m.Role != "assistant" {
+		if m.Role != "assistant" || cfg.Fork != nil && m.Seq <= cfg.Fork.Seq { // (a fork's calls wrote none of its source's)
 			continue
 		}
 		if seen == k {
@@ -128,15 +129,14 @@ func (s *traceSource) reconBody(t *traceTraj, c *traceCallRec, v callVals) (*tra
 			before = append(before, a)
 		}
 	}
-	sys.add("sys.task", askProv(before), ownTagSafe(taskBlock(before)))
+	sys.add("sys.task", from.askProv(before), ownTagSafe(taskBlock(before)))
 	sys.add("sys.rule", goProv("reminderRule"), "\n\n"+reminderRule)
 	sys.add("sys.date", goProv("traceDateLine"), traceDateLine(callAt))
 	if mem, err := s.db.memory(run.ID); err == nil {
 		sys.add("sys.notes", &traceProv{Kind: "memory", Name: "notes"}, ownTagSafe(notesBlock(mem)))
 	}
-	var sumID int64
-	var summary string
-	if s.db.q.QueryRow(`SELECT id, text FROM summaries WHERE run_id=? AND at<=? ORDER BY id DESC LIMIT 1`, run.ID, c.step.Created).Scan(&sumID, &summary) == nil && summary != "" {
+	sumID, summary := s.db.summaryRow(run.ID, c.step.Created)
+	if summary != "" {
 		sys.add("sys.summary", &traceProv{Kind: "summary", ID: itoa(sumID)}, traceSummaryHead+ownTagSafe(summary))
 	}
 	msgs := []wireMsg{{Role: "system", Content: sys.b.String(), trace: &msgTrace{kind: "sys.base", src: &traceProv{Kind: "config", Name: "system"}, secs: sys.secs}}}
@@ -148,7 +148,7 @@ func (s *traceSource) reconBody(t *traceTraj, c *traceCallRec, v callVals) (*tra
 		if m.Role == "user" {
 			content = contentValue(m.Content)
 		}
-		wm := wireMsg{Role: m.Role, Content: ownTagSafeContent(content), Name: m.Name, ToolCallID: m.ToolCallID, trace: msgTraceOf(m, false)}
+		wm := wireMsg{Role: m.Role, Content: ownTagSafeContent(content), Name: m.Name, ToolCallID: m.ToolCallID, trace: from.msgTrace(m, false)}
 		if m.ToolCalls != "" {
 			_ = json.Unmarshal([]byte(m.ToolCalls), &wm.ToolCalls)
 		}

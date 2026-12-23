@@ -343,6 +343,7 @@ export const SHAPES = Object.freeze({
     ['outcome', 'str', 'xx--', 'what it came to, in its own words'],
     ['link', 'RunLink|null', 'xx--', 'how it hangs on its parent'],
     ['spawnedBy', 'str', 'xx--', 'the tool call that started it; \'\' for the root'],
+    ['fork', 'str?', 'xx--', 'the run it was forked from: its requests begin with that run\'s messages (their sources name them), and only what came after is among its steps (absent: it started blank)'],
     ['calls', 'int', 'xr--', 'its model calls'],
     ['first', 'int', 'xr--', 'its first call\'s `n`; 0: none'],
     ['last', 'int', 'xr--', 'its last call\'s `n`; 0: none'],

@@ -271,9 +271,12 @@ func analystWindowsOf(from, to, n int) [][2]int {
 }
 
 // analystWindowOpen is how many of run's window sub-runs are running, which
-// are queued, and every open one (oldest first).
+// are queued, and every open one (oldest first). One whose turn has come —
+// what it was behind has ended — is running, though its own pass hasn't
+// said so yet: counted as queued, the next window took its place too.
 func analystWindowOpen(t *DB, run int64) (running int, queued, open []int64) {
-	rows, err := t.q.Query(`SELECT id, status, pending FROM runs WHERE parent_id=? AND status IN ('running','queued','awaiting','sleeping','blocked')
+	rows, err := t.q.Query(`SELECT id, status, pending, EXISTS(SELECT 1 FROM link_deps d JOIN links l ON l.id=d.dep_link WHERE d.child_id=runs.id AND l.state='running')
+		FROM runs WHERE parent_id=? AND status IN ('running','queued','awaiting','sleeping','blocked')
 		AND json_extract(CASE WHEN json_valid(config) THEN config ELSE '{}' END, '$.analysis.role')='window' ORDER BY id`, run)
 	if err != nil {
 		return 0, nil, nil
@@ -282,11 +285,12 @@ func analystWindowOpen(t *DB, run int64) (running int, queued, open []int64) {
 	for rows.Next() {
 		var id int64
 		var status, pending string
-		if rows.Scan(&id, &status, &pending) != nil {
+		var behind bool
+		if rows.Scan(&id, &status, &pending, &behind) != nil {
 			continue
 		}
 		open = append(open, id)
-		if p := parsePending(pending); status == statusAwait && p.Kind == "deps" && p.Quiet {
+		if p := parsePending(pending); behind && status == statusAwait && p.Kind == "deps" && p.Quiet {
 			queued = append(queued, id)
 		} else {
 			running++

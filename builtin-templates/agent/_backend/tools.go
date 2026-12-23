@@ -62,8 +62,11 @@ func postedFinishSpec() toolSpec {
 }
 
 // runToolSpecs is toolSpecs for run: a top-level run whose result is posted
-// (a channel's, a trigger's) gets postedFinishSpec's finish.
+// (a channel's, a trigger's) gets postedFinishSpec's finish. A fork's list is
+// the run's it was forked from, byte for byte (promptAs, fork.go); what is
+// not a fork's is refused when it is called (forkRefusals).
 func runToolSpecs(cfg Config, run *Run, mcp []toolSpec) []toolSpec {
+	run, cfg = promptAs(run, cfg)
 	if analystMode() { // an analysis's hidden session: the door's analyst tools alone (tile_analyst.go, D356)
 		return doorAnalystSpecs(mcp)
 	}

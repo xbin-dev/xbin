@@ -60,38 +60,40 @@ func (d *DB) recallSearch(runID int64, o recallOpts) ([]recallHit, error) {
 	case "newest":
 		order, sumOrder = `m.seq DESC`, `s.id DESC`
 	}
-	rows, err := d.q.Query(`SELECT m.seq, m.role, m.name, m.content, bm25(messages_fts),
-		  snippet(messages_fts, 0, '«', '»', '…', 40)
-		  FROM messages_fts JOIN messages m ON m.id = messages_fts.msg_id
-		 WHERE messages_fts MATCH ? AND messages_fts.run_id = ?
-		   AND m.role <> 'system' AND NOT (m.role = 'tool' AND m.name IN ('recall', 'message_get'))
-		 ORDER BY `+order+` LIMIT ?`, q, runID, o.Limit)
-	if err != nil {
-		return nil, err
-	}
 	var hits []recallHit
-	for rows.Next() {
-		var h recallHit
-		if err := rows.Scan(&h.Seq, &h.Role, &h.Name, &h.Content, &h.Score, &h.Snippet); err != nil {
-			rows.Close()
+	for _, part := range d.historyOf(runID) { // a fork's source, up to where it was forked (fork_read.go)
+		rows, err := d.q.Query(`SELECT m.seq, m.role, m.name, m.content, bm25(messages_fts),
+			  snippet(messages_fts, 0, '«', '»', '…', 40)
+			  FROM messages_fts JOIN messages m ON m.id = messages_fts.msg_id
+			 WHERE messages_fts MATCH ? AND messages_fts.run_id = ? AND m.seq <= ?
+			   AND m.role <> 'system' AND NOT (m.role = 'tool' AND m.name IN ('recall', 'message_get'))
+			 ORDER BY `+order+` LIMIT ?`, q, part.run, part.upto, o.Limit)
+		if err != nil {
 			return nil, err
 		}
-		hits = append(hits, h)
-	}
-	rows.Close()
-	srows, err := d.q.Query(`SELECT s.id, s.upto_seq, s.text, bm25(summaries_fts),
-		  snippet(summaries_fts, 0, '«', '»', '…', 40)
-		  FROM summaries_fts JOIN summaries s ON s.id = summaries_fts.sum_id
-		 WHERE summaries_fts MATCH ? AND summaries_fts.run_id = ?
-		 ORDER BY `+sumOrder+` LIMIT 3`, q, runID)
-	if err == nil {
-		for srows.Next() {
-			h := recallHit{Summary: true}
-			if srows.Scan(&h.SumID, &h.Seq, &h.Content, &h.Score, &h.Snippet) == nil {
-				hits = append(hits, h)
+		for rows.Next() {
+			var h recallHit
+			if err := rows.Scan(&h.Seq, &h.Role, &h.Name, &h.Content, &h.Score, &h.Snippet); err != nil {
+				rows.Close()
+				return nil, err
 			}
+			hits = append(hits, h)
 		}
-		srows.Close()
+		rows.Close()
+		srows, err := d.q.Query(`SELECT s.id, s.upto_seq, s.text, bm25(summaries_fts),
+			  snippet(summaries_fts, 0, '«', '»', '…', 40)
+			  FROM summaries_fts JOIN summaries s ON s.id = summaries_fts.sum_id
+			 WHERE summaries_fts MATCH ? AND summaries_fts.run_id = ? AND s.upto_seq <= ?
+			 ORDER BY `+sumOrder+` LIMIT 3`, q, part.run, part.upto)
+		if err == nil {
+			for srows.Next() {
+				h := recallHit{Summary: true}
+				if srows.Scan(&h.SumID, &h.Seq, &h.Content, &h.Score, &h.Snippet) == nil {
+					hits = append(hits, h)
+				}
+			}
+			srows.Close()
+		}
 	}
 	switch o.Order {
 	case "oldest":
@@ -180,7 +182,7 @@ func (ag *Agent) toolMessageGet(run *Run, args map[string]any) (string, error) {
 		raw = strings.TrimPrefix(strings.TrimSpace(s), "#")
 	}
 	seq := toInt(raw)
-	m, err := ag.db.messageBySeq(run.ID, seq)
+	m, err := ag.db.historyMessage(run.ID, seq) // a fork's: from before it, its source's (fork_read.go)
 	if err != nil {
 		return "", fmt.Errorf("this conversation has no message #%d", seq)
 	}

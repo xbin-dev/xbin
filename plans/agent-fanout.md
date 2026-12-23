@@ -46,7 +46,7 @@ fork is to do. Not with `system`, `harness`, `files`, `sandbox` or `cwd`. Its an
 **It is made for the provider's cache**: a fork's first request must repeat the parent's request byte for byte up to
 the assistant message that made it. There is no cache key on our wires; only the prefix counts. So:
 
-- *Prompt identity.* `Config.Fork` (`forkOrigin{Run, Parent, Depth, Origin, Seq, Call}`) says whose prompt to render:
+- *Prompt identity.* `Config.Fork` (`forkOrigin{Run, Parent, Depth, Origin, Key, Seq, Call, Answer}`) says whose prompt to render:
   the system message and the tool list are built as for the parent (its depth, parent, origin). Enforcement uses the
   run's real place: a tool that is offered and not a fork's is refused when called, with a sentence saying why.
 - *Transcript.* The live rows are copied with seq, meta (reasoning, via, wire), masks and times; asks, notes and the
@@ -55,7 +55,9 @@ the assistant message that made it. There is no cache key on our wires; only the
   call of it answered (a finished call's real result; the fork's own call "you are the fork this call started"; any
   other "answered in the conversation this one was forked from"), then the directive as a user message.
 - *What a fork may not*: fork again, start a workflow, ask the person, write the plan, schedule, post. It may do what
-  the parent does to files and commands.
+  the parent does to files and commands: its session files are the parent's (no grant, no holder), not a copy.
+- *A workflow's fork* is the workflow's child and a fork of the conversation that called it, at that call (found through
+  the conversation's `spawn` step), however late it starts: all of a workflow's forks share one prefix.
 - A fork's directive, not the system prompt, carries the sub-agent contract.
 
 The test that decides it: `prompt_cache_test.go`'s helpers comparing a fork's first request with the parent's next,

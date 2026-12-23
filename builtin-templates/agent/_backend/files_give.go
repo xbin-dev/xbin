@@ -178,6 +178,7 @@ func (ag *Agent) planFiles(ctx context.Context, giver int64, entries []giveEntry
 		return nil, nil
 	}
 	db := ag.db
+	giver = db.filesRun(giver) // a fork gives what it works on: its source's (fork_read.go)
 	gs := db.fileGrants(giver)
 	ms := mountsOf(gs)
 	view, err := db.replFiles(giver)

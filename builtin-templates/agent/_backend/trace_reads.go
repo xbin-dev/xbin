@@ -174,8 +174,9 @@ func decodeReq(req json.RawMessage, v any) *traceErr {
 type traceTraj struct {
 	runs  []*Run
 	byID  map[int64]*Run
-	calls []*traceCallRec // by n
-	hasTb bool            // the database has the trace's tables
+	calls []*traceCallRec       // by n
+	hasTb bool                  // the database has the trace's tables
+	forks map[int64]*forkOrigin // its runs that are forks (D410)
 }
 
 // traceCallRec is one call: a captured row, or one reconstructed from the
@@ -188,7 +189,7 @@ type traceCallRec struct {
 }
 
 func (s *traceSource) load(withCalls bool) (*traceTraj, *traceErr) {
-	t := &traceTraj{byID: map[int64]*Run{}}
+	t := &traceTraj{byID: map[int64]*Run{}, forks: map[int64]*forkOrigin{}}
 	runs, err := s.db.queryRuns(`WHERE id=? OR root_id=? ORDER BY id`, s.root, s.root)
 	if err != nil || len(runs) == 0 {
 		return nil, traceRefuse("not_found", "no such run")
@@ -199,6 +200,11 @@ func (s *traceSource) load(withCalls bool) (*traceTraj, *traceErr) {
 		}
 		t.runs = append(t.runs, r)
 		t.byID[r.ID] = r
+		if r.ParentID != 0 {
+			if f := s.db.forkOf(r.ID); f != nil {
+				t.forks[r.ID] = f
+			}
+		}
 	}
 	t.hasTb = s.db.hasTraceTables()
 	if !withCalls {
@@ -490,10 +496,17 @@ func (s *traceSource) runView(t *traceTraj, r *Run) map[string]any {
 	v := map[string]any{"id": strconv.FormatInt(r.ID, 10), "parent": "", "depth": r.Depth, "class": cfg.Class, "title": r.Title,
 		"origin": r.Origin, "status": traceRunStatus(r.Status), "outcome": r.Outcome, "link": nil, "spawnedBy": "",
 		"calls": 0, "first": 0, "last": 0}
+	if f := t.forks[r.ID]; f != nil {
+		v["fork"] = strconv.FormatInt(f.Run, 10)
+	}
 	if r.ParentID != 0 {
 		v["parent"] = strconv.FormatInt(r.ParentID, 10)
 		var mode, state, label, call string
-		if s.db.q.QueryRow(`SELECT mode, state, label, tool_call_id FROM links WHERE child_id=? LIMIT 1`, r.ID).Scan(&mode, &state, &label, &call) == nil {
+		var delivered bool
+		if s.db.q.QueryRow(`SELECT mode, state, label, tool_call_id, delivered FROM links WHERE child_id=? LIMIT 1`, r.ID).Scan(&mode, &state, &label, &call, &delivered) == nil {
+			if delivered && (state == linkDone || state == linkError) { // its answer reached its parent (else a finding says it never did: detect/sub-run.js)
+				state = "delivered"
+			}
 			v["link"] = map[string]any{"mode": mode, "state": state, "label": label}
 			if v["spawnedBy"] = call; call == "" {
 				v["spawnedBy"] = s.spawnCall(r) // a background start: the link answers no call

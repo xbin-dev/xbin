@@ -268,6 +268,7 @@ export { validate, parseType, fieldsOf, checkTable } from './validate.js';
  * @property {string} outcome    what it came to, in its own words [truth xx--]
  * @property {RunLink|null} link how it hangs on its parent [truth xx--]
  * @property {string} spawnedBy  the tool call that started it; '' for the root [truth xx--]
+ * @property {string} [fork]     the run it was forked from: its requests begin with that run's messages (their sources name them), and only what came after is among its steps (absent: it started blank) [truth xx--]
  * @property {number} calls      its model calls [truth xr--]
  * @property {number} first      its first call's `n`; 0: none [truth xr--]
  * @property {number} last       its last call's `n`; 0: none [truth xr--]
