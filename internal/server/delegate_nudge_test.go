@@ -263,6 +263,18 @@ func TestDelegateNudgeRefusals(t *testing.T) {
 	if rec := w.do(w.full, "GET", "/api/xbin/delegate/state", "", c); strings.Contains(rec.Body.String(), `"nudge"`) {
 		t.Errorf("the agent's state once presets are on again: %s", rec.Body.String())
 	}
+	// workflows, the same way (D411): said to the agent only while its person has them off
+	for _, v := range []struct {
+		put string
+		off bool
+	}{{`{"workflows":"off"}`, true}, {`{"workflows":null}`, false}} {
+		if rec := w.do(w.full, "PUT", "/api/xbin/agent/prefs", v.put, tw.person); rec.Code != 200 {
+			t.Fatalf("%s: %d %s", v.put, rec.Code, rec.Body.String())
+		}
+		if rec := w.do(w.full, "GET", "/api/xbin/delegate/state", "", c); strings.Contains(rec.Body.String(), `"workflows":"off"`) != v.off {
+			t.Errorf("the agent's state after %s: %s", v.put, rec.Body.String())
+		}
+	}
 
 	// a switch that stops the agent stops a preset: the pause
 	if rec := w.do(w.full, "PUT", "/api/xbin/delegate/state", `{"paused":true}`, tw.person); rec.Code != 200 {

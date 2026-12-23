@@ -18,6 +18,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/xbin-dev/xbin/internal/agentprefs"
 	"github.com/xbin-dev/xbin/internal/auth"
 	"github.com/xbin-dev/xbin/internal/term"
 )
@@ -110,6 +111,10 @@ func (s *Server) agentPrefsState(out map[string]any, user string) map[string]any
 	// leaves their screens out then, and xbind refuses a line on one
 	if !s.AgentPrefs.ScreensAllowed(user) {
 		out["screens"] = false
+	}
+	// …and whether it may run workflows (D411): said only when they turned them off
+	if !s.AgentPrefs.WorkflowsAllowed(user) {
+		out["workflows"] = agentprefs.WorkflowsOff
 	}
 	return out
 }

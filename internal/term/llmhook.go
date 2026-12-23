@@ -154,6 +154,10 @@ type LLMHook struct {
 	// every agent session's sandbox, run by an xbin session. nil ⇒ none:
 	// xbin Agent is unavailable.
 	XbinProgram *xbinagent.Program
+	// XbinWorkflows answers whether a person lets xbin Agent run workflows
+	// (agent prefs workflows, D411): told to a session as it starts
+	// (programEnv). nil ⇒ yes.
+	XbinWorkflows func(userID string) bool
 
 	llmSeen llmLogins // which providers each home was last found signed in to
 }

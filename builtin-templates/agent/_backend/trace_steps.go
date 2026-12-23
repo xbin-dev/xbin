@@ -136,6 +136,17 @@ func (s *traceSource) steps(raw json.RawMessage) (any, *traceErr) {
 	return map[string]any{"from": q.From, "next": next, "total": len(items), "items": out}, nil
 }
 
+// spawnCall is the call that started a sub-run: its link's, or — started in
+// the background, where the link answers no call — its parent's step's.
+func (s *traceSource) spawnCall(r *Run) (call string) {
+	_ = s.db.q.QueryRow(`SELECT tool_call_id FROM links WHERE child_id=? ORDER BY id LIMIT 1`, r.ID).Scan(&call)
+	if call == "" {
+		_ = s.db.q.QueryRow(`SELECT COALESCE(json_extract(detail,'$.toolCallId'),'') FROM steps
+			WHERE run_id=? AND kind='spawn' AND json_valid(detail) AND json_extract(detail,'$.runId')=? LIMIT 1`, r.ParentID, r.ID).Scan(&call)
+	}
+	return call
+}
+
 // buildSteps is the timeline, seq = index+1.
 func (s *traceSource) buildSteps(t *traceTraj) []traceStep {
 	var items []traceStep
@@ -158,8 +169,7 @@ func (s *traceSource) buildSteps(t *traceTraj) []traceStep {
 		if r.ParentID == 0 {
 			continue
 		}
-		var call string
-		if s.db.q.QueryRow(`SELECT tool_call_id FROM links WHERE child_id=? LIMIT 1`, r.ID).Scan(&call) == nil && call != "" {
+		if call := s.spawnCall(r); call != "" {
 			spawnedBy[call] = "run:" + itoa(r.ID)
 		}
 	}

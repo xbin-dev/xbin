@@ -473,10 +473,9 @@ func TestWorkflowOutlivesTheTurn(t *testing.T) {
 	f.on(lastIs("tool", "started subagent"), callTools(tc("f1", "finish", `{"result": "started both"}`))).once()
 	f.on(lastUser("slowly"), say("it says slowly"))
 	conv := newRun(t, ag, Config{Subagents: true}, "both")
-	// (the stopped one's notice starts a turn of its own right after the finish)
-	waitFor(t, "the conversation to finish and hear of the stopped one", func() bool {
+	waitFor(t, "the conversation to finish", func() bool {
 		steps, _ := db.steps(conv)
-		return slices.ContainsFunc(steps, func(s *Step) bool { return s.Kind == "finish" }) && strings.Contains(fullText(db, conv), "(cancelled) ---") && statusOf(db, conv) == statusIdle
+		return slices.ContainsFunc(steps, func(s *Step) bool { return s.Kind == "finish" }) && statusOf(db, conv) == statusDone
 	})
 	kids := runsBelow(db, conv)
 	waitStatus(t, db, kids[1].ID, statusCanceled)
@@ -485,6 +484,9 @@ func TestWorkflowOutlivesTheTurn(t *testing.T) {
 	}
 	f.release("slow")
 	waitFor(t, "the result's turn", func() bool { return strings.Contains(transcript(db, conv), "A:it says slowly") })
+	if got := fullText(db, conv); !strings.Contains(got, "[stopped with your turn]") {
+		t.Fatalf("it isn't told of the stopped one: %s", got)
+	}
 	waitQuiet(t, ag)
 }
 

@@ -8,8 +8,10 @@ package acp
 // Readers are keyed by _meta namespace (claudeCode, codex, and the
 // terminal_* keys claude-agent-acp and codex-acp share) and check shapes
 // strictly; anything unrecognised is ignored — the ACP extensibility rule.
-// xbin Agent (D342) has no namespace here: it says a call in ACP's own
-// fields (name, kind, locations, content) and the shared terminal_* keys.
+// xbin Agent (D342) says a call in ACP's own fields (name, kind, locations,
+// content) and the shared terminal_* keys; its namespace, "xbin", is what
+// those have no word for (D409): a sub-agent's card and what runs under it,
+// as Claude Code's, what that sub-agent used, and a workflow's view.
 
 import (
 	"encoding/json"
@@ -34,6 +36,13 @@ type toolMeta struct {
 		ParentToolUseID string `json:"parentToolUseId"` // on everything a subagent does
 		Subagent        bool   `json:"subagent"`        // on the Task/Agent call itself
 	} `json:"claudeCode"`
+	XBin struct {
+		ParentToolUseID string          `json:"parentToolUseId"`
+		Subagent        bool            `json:"subagent"`
+		Fork            bool            `json:"fork"` // …which started with the whole conversation
+		Stats           *ToolStats      `json:"stats"`
+		Workflow        json.RawMessage `json:"workflow"`
+	} `json:"xbin"`
 	Codex struct {
 		Kind string `json:"kind"` // "plan_review": the plan-mode approval request
 	} `json:"codex"`
@@ -46,6 +55,14 @@ type toolMeta struct {
 	TerminalExit *struct {
 		ExitCode *int `json:"exit_code"`
 	} `json:"terminal_exit"`
+}
+
+// parent is the call a subagent's text or call runs under ("" none).
+func (m toolMeta) parent() string {
+	if m.ClaudeCode.ParentToolUseID != "" {
+		return m.ClaudeCode.ParentToolUseID
+	}
+	return m.XBin.ParentToolUseID
 }
 
 // readToolMeta decodes each key on its own, so a key in a shape we don't
@@ -66,6 +83,8 @@ func readToolMeta(raw json.RawMessage) (m toolMeta) {
 			m.ToolName = one.ToolName
 		case "claudeCode":
 			m.ClaudeCode = one.ClaudeCode
+		case "xbin":
+			m.XBin = one.XBin
 		case "codex":
 			m.Codex = one.Codex
 		case "terminal_output":
@@ -93,8 +112,8 @@ func toolName(name *string, m toolMeta) string {
 
 // addToolExtras adds the normalized fields to a tool.call/tool.update event:
 // name, label (a human headline), parent (the subagent call it belongs to),
-// subagent, planReview, and the terminal output (outputDelta appends, output
-// replaces, exitCode).
+// subagent, fork, planReview, stats, workflow, and the terminal output
+// (outputDelta appends, output replaces, exitCode).
 func addToolExtras(d map[string]any, u ToolCallUpdate) {
 	m := readToolMeta(u.Meta)
 	name := toolName(u.Name, m)
@@ -106,10 +125,19 @@ func addToolExtras(d map[string]any, u ToolCallUpdate) {
 	} else if s := rawString(u.RawInput, "description"); s != "" {
 		d["label"] = s // claude's Bash, gemini's run_shell_command
 	}
-	if m.ClaudeCode.ParentToolUseID != "" {
-		d["parent"] = m.ClaudeCode.ParentToolUseID
+	if p := m.parent(); p != "" {
+		d["parent"] = p
 	}
-	if m.ClaudeCode.Subagent || name == "Task" || name == "Agent" {
+	if m.XBin.Fork {
+		d["fork"] = true
+	}
+	if m.XBin.Stats != nil {
+		d["stats"] = m.XBin.Stats
+	}
+	if w := m.XBin.Workflow; len(w) > 0 && w[0] == '{' {
+		d["workflow"] = w
+	}
+	if m.ClaudeCode.Subagent || m.XBin.Subagent || name == "Task" || name == "Agent" {
 		d["subagent"] = true
 	}
 	if m.Codex.Kind == "plan_review" {
@@ -133,7 +161,8 @@ func addToolExtras(d map[string]any, u ToolCallUpdate) {
 
 // toolRef is the permission request's view of its tool call.
 func toolRef(u ToolCallUpdate) ToolCallRef {
-	tc := ToolCallRef{ID: u.ToolCallID, RawInput: u.RawInput, Content: u.Content, Name: toolName(u.Name, readToolMeta(u.Meta))}
+	m := readToolMeta(u.Meta)
+	tc := ToolCallRef{ID: u.ToolCallID, RawInput: u.RawInput, Content: u.Content, Name: toolName(u.Name, m), Parent: m.parent()}
 	if u.Title != nil {
 		tc.Title = *u.Title
 	}
@@ -144,13 +173,14 @@ func toolRef(u ToolCallUpdate) ToolCallRef {
 }
 
 // withParent tags a message/thought delta with the subagent call it came
-// from (claude forwards subagent text with _meta.claudeCode.parentToolUseId).
+// from (claude forwards subagent text with _meta.claudeCode.parentToolUseId,
+// xbin Agent with _meta.xbin's).
 func withParent(d map[string]any, update json.RawMessage) map[string]any {
 	var u struct {
 		Meta json.RawMessage `json:"_meta"`
 	}
 	if json.Unmarshal(update, &u) == nil {
-		if p := readToolMeta(u.Meta).ClaudeCode.ParentToolUseID; p != "" {
+		if p := readToolMeta(u.Meta).parent(); p != "" {
 			d["parent"] = p
 		}
 	}

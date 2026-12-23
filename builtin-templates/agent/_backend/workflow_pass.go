@@ -771,6 +771,7 @@ func (ag *Agent) cancelBelowFinished(t *DB, run *Run, reason string) {
 		ag.cancelBelow(t, run.ID, reason)
 		return
 	}
+	t.disown(run.ID, reason)
 	for _, id := range scanIDs(t.q.Query(`SELECT id FROM runs WHERE parent_id=? AND engine<>'workflow' ORDER BY id`, run.ID)) {
 		ag.cancelRuns(t, id, true, reason)
 	}

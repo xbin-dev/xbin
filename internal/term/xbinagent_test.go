@@ -29,6 +29,8 @@ func TestXbinAgentSessionEndToEnd(t *testing.T) {
 	m.LLM = llm
 	m.Env = func() []string { return []string{"XBIN_URL=http://127.0.0.1:1"} } // where a session reaches xbind, and so the connector
 	m.XbinProgram = xbinagent.New(xbinagent.Options{StandIn: []string{fakeBin}})
+	workflows := true // the person's switch (D411): a session is told as it starts
+	m.XbinWorkflows = func(string) bool { return workflows }
 	var cfgs []agent.Config
 	onAgentConfig = func(c agent.Config) { cfgs = append(cfgs, c) }
 	t.Cleanup(func() { onAgentConfig = nil })
@@ -79,6 +81,11 @@ func TestXbinAgentSessionEndToEnd(t *testing.T) {
 		t.Errorf("its row says what serves it: %+v", rows)
 	}
 
+	if slices.Contains(cfgs[0].Env, noWorkflowsEnv) {
+		t.Error("told that workflows are off")
+	}
+	workflows = false
+
 	// history, and resuming it: provider and the conversation carry over
 	m.Kill(id)
 	for op := ""; op != "close:"+id; op = <-r.change {
@@ -90,6 +97,9 @@ func TestXbinAgentSessionEndToEnd(t *testing.T) {
 	info2, code, err := m.OpenAgent(owner, "apps/x", "", "", "", "", id, nil)
 	if err != nil || code != 200 || info2.Provider != "xbin" {
 		t.Fatalf("resume: %d %v %+v", code, err, info2)
+	}
+	if len(cfgs) != 2 || !slices.Contains(cfgs[1].Env, noWorkflowsEnv) {
+		t.Error("not told that its person switched workflows off")
 	}
 	r.until(t, func(e SessionEvent) bool { return e.ID == info2.ID && e.Type == agent.EvReplayed })
 	r.until(t, func(e SessionEvent) bool {

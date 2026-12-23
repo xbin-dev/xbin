@@ -239,7 +239,7 @@ func (e *Engine) pass(a *actor) {
 	// Resting: idle, done, canceled, error.
 	e.consumeStale(run, in.approve)
 	wantTurn := len(in.user) > 0 || len(in.wake) > 0 || len(in.watch) > 0 ||
-		(run.Status != statusError && run.ParentID == 0 && (e.db.hasNotices(run.ID) || coordWakes(e.db, run)))
+		(run.Status != statusError && run.ParentID == 0 && !e.tileCapped(run) && (e.db.hasNotices(run.ID) || coordWakes(e.db, run)))
 	if wantTurn {
 		before := snapRun(run) // its last turn's start: startTurn writes this one's
 		if e.startTurn(run, in.wake) {
@@ -936,7 +936,9 @@ func (e *Engine) endTurnTx(t *DB, ts *turnState, why, result string) error {
 	// except below a top-level run that errored: its subagents' results are
 	// delivered when the owner resumes it.
 	// A top-level finish leaves its workflows: their result starts its next turn.
-	if run.ParentID != 0 || why == endFinished {
+	// In a tile's session it leaves the sub-agents too: the prompt is held for
+	// them, and their answers start the next turn (tile_turn.go).
+	if run.ParentID != 0 || why == endFinished && !tileMode() {
 		e.ag.cancelBelowFinished(t, run, "its parent's turn ended")
 	}
 	e.emitRun(t, run.ID)

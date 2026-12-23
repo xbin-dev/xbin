@@ -514,6 +514,7 @@ func (e *Engine) messageTool(ts *turnState, tc toolCall, args map[string]any) (s
 				VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, ts.run.ID, n.ID, tcID, mode, deadline, n.Title, e.unix()).Scan(&linkID); err != nil {
 				return err
 			}
+			e.tileWorksAgain(t, ts, tc.ID, n.ID, linkID) // a tile agent: under this call's card (tile_kids.go)
 			e.emitLink(t, ts.root, linkID)
 			if wait {
 				_, _ = t.setToolPlaceholder(ts.run.ID, tc.ID, fmt.Sprintf("(waiting for subagent #%d…)", n.ID))

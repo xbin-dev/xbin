@@ -123,6 +123,7 @@ type snapper struct {
 	expecting string               // expect's mark for the event being logged (pump goroutine only)
 	rorder    []string             // ranges' keys, oldest first (the bound)
 	kinds     map[string]string    // tool id → kind (pump goroutine only)
+	open      map[string]*openCall // the calls that may write, while they run (pump goroutine only)
 	settled   map[string]bool      // tool ids already snapshotted
 	prev      string               // the last tree
 	base      string               // the turn's starting tree
@@ -351,16 +352,21 @@ func (s *snapper) observe(e agent.Event) {
 	j := s.jobFor(e)
 	switch e.Type {
 	case agent.EvToolCall, agent.EvToolUpdate:
-		var d struct{ ID, Kind string }
+		var d struct {
+			ID, Kind, Parent string
+			Subagent         bool
+		}
 		if json.Unmarshal(e.Data, &d) == nil && d.ID != "" && d.Kind != "" {
 			s.kinds[d.ID] = d.Kind
 		}
 		if j.what == "" {
+			s.running(d.ID, d.Parent, s.kinds[d.ID], d.Subagent)
 			return
 		}
+		delete(s.open, j.id)
 		s.settled[j.id] = true
 	case agent.EvTurnEnd:
-		s.kinds, s.settled = map[string]string{}, map[string]bool{} // ids may be reused next turn
+		s.kinds, s.open, s.settled = map[string]string{}, nil, map[string]bool{} // ids may be reused next turn
 	}
 	if j.what != "" {
 		s.enqueue(j)
@@ -369,6 +375,40 @@ func (s *snapper) observe(e agent.Event) {
 		s.settle(s.expecting)
 		s.expecting = ""
 	}
+}
+
+// openCall is a call that may write, while it runs, or a subagent's card:
+// whose work it is (thread: the subagent call it is under, "" the agent's
+// own; a card's is its own), and whether another thread's call ran at the
+// same time. The trees say what changed between two moments, not who did it:
+// with a sub-agent's command and its neighbour's running together, each
+// card would claim both. A shared call reports nothing, and what it changed
+// shows in the turn's summary.
+type openCall struct {
+	thread string
+	card   bool
+	shared bool
+}
+
+// running notes that call id runs.
+func (s *snapper) running(id, parent, kind string, card bool) {
+	if id == "" || s.settled[id] || s.open[id] != nil || !card && kind != "execute" && kind != "edit" && kind != "delete" && kind != "move" {
+		return
+	}
+	c := &openCall{thread: parent, card: card}
+	if card {
+		c.thread = id
+	}
+	for _, o := range s.open {
+		if o.thread != c.thread && !(o.card && c.card) {
+			o.shared = o.shared || !c.card // a card at work changes nothing by itself: its calls do
+			c.shared = c.shared || !o.card
+		}
+	}
+	if s.open == nil {
+		s.open = map[string]*openCall{}
+	}
+	s.open[id] = c
 }
 
 // jobFor is the snapshot an event asks for: a tool call's terminal status
@@ -393,6 +433,9 @@ func (s *snapper) jobFor(e agent.Event) diffJob {
 				// edit/delete/move calls carry their own diff; a read or a search
 				// changes nothing worth a card (still snapshotted: the tree advances)
 				emit := k != "edit" && k != "delete" && k != "move" && k != "read" && k != "search"
+				if c := s.open[d.ID]; c != nil && c.shared {
+					emit = false // whose the changes are can't be told
+				}
 				return diffJob{what: "tool", id: d.ID, emit: emit}
 			}
 		}

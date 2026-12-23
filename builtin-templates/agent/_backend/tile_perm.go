@@ -11,7 +11,9 @@
 // approve row; the calls rejected ride in it (inboxBody.Reject), and the
 // engine answers each of those with a refusal the model reads and acts
 // on, while the rest of the step runs. In mode auto nothing asks (D312:
-// the sandbox is the boundary).
+// the sandbox is the boundary). A sub-agent's calls ask as the
+// conversation's do, each headed with whose it is (tilePermMeta); an
+// "always" holds for the session, whoever asked.
 //
 // A question (ask_user) parks the run for the person as well; the session
 // asks it as an elicitation/create form — the question, its options as a
@@ -165,7 +167,8 @@ func keptCalls(calls []toolCall, b inboxBody) []toolCall {
 // requests as one approval) and answers in any order — and queues the
 // verdict once every one is answered. Withdrawn (a cancel, a steer that
 // answers instead), it queues nothing: the engine settles the park, and
-// the asks still open are withdrawn too.
+// the asks still open are withdrawn too. A sub-agent's park that still
+// waits then has nobody's message to settle it: its calls are refused.
 func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingState) {
 	type ask struct {
 		tc toolCall
@@ -184,16 +187,26 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 			a.c.withdraw()
 		}
 	}
+	withdrawn := func(rest []ask) {
+		withdraw(rest)
+		if run.ID != ss.root && ctx.Err() == nil {
+			var all []string
+			for _, a := range asks {
+				all = append(all, a.tc.ID)
+			}
+			ss.verdict(run.ID, p, all)
+		}
+	}
 	for _, tc := range p.ToolCalls {
 		args := decodeArgs(tc.Function.Arguments)
 		if !ss.asks(tc.Function.Name, args) {
 			continue // a reading call of the step, or allowed for the session
 		}
-		tool := ss.tr.toolCallFields(tc.ID, tc.Function.Name, args, true)
+		tool := ss.tr.toolCallFields(run.ID, tc.ID, tc.Function.Name, args, true)
 		tool["status"] = "pending"
 		req := map[string]any{"sessionId": ss.id, "toolCall": tool, "options": tilePermOptionsFor(tc.Function.Name, args)}
-		if tileRuleWide[tc.Function.Name] { // its "always" is every edit: xbind records the rule at that width
-			req["_meta"] = map[string]any{"permission": map[string]any{"rule": "kind"}}
+		if m := ss.permMeta(run.ID, tc.Function.Name, tool); len(m) > 0 {
+			req["_meta"] = map[string]any{"permission": m}
 		}
 		c, err := ss.srv.call(acp.MRequestPermission, req)
 		if err != nil {
@@ -201,7 +214,7 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 			return
 		}
 		ss.mu.Lock()
-		ss.waiting[c] = true // a cancel or a steer withdraws it from now on
+		ss.waiting[c] = run.ID // a cancel or a steer withdraws it from now on
 		ss.mu.Unlock()
 		asks = append(asks, ask{tc, c})
 	}
@@ -211,7 +224,7 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 		err := a.c.wait(ctx, &res)
 		switch {
 		case errors.Is(err, errTileWithdrawn) || ctx.Err() != nil:
-			withdraw(asks[i+1:])
+			withdrawn(asks[i+1:])
 			return
 		case err != nil:
 			log.Printf("xbin agent: request_permission: %v — the call is rejected", err)
@@ -226,7 +239,7 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 				reject = append(reject, rest.tc.ID)
 			}
 			withdraw(asks[i+1:])
-			ss.verdict(p, reject)
+			ss.verdict(run.ID, p, reject)
 			return
 		case res.Outcome.OptionID == "allow_session":
 			ss.allow(tileRuleKey(a.tc.Function.Name, decodeArgs(a.tc.Function.Arguments)))
@@ -235,12 +248,28 @@ func (ss *tileSession) askPermissions(ctx context.Context, run *Run, p pendingSt
 			reject = append(reject, a.tc.ID)
 		}
 	}
-	ss.verdict(p, reject)
+	ss.verdict(run.ID, p, reject)
 }
 
-// verdict queues the park's approve row.
-func (ss *tileSession) verdict(p pendingState, reject []string) {
-	if _, _, err := ss.ag.queue(ss.root, inboxApprove, inboxBody{Approve: true, Park: p.Park, Reject: reject}, ""); err != nil {
+// permMeta is what a request says beside its call (_meta.permission, which
+// no rule reads): whose it is when a sub-agent asks, before what it asks
+// for — the person sees several of these at once — and the width of its
+// "always" when that is every edit.
+func (ss *tileSession) permMeta(run int64, name string, tool map[string]any) map[string]any {
+	m := map[string]any{}
+	if tileRuleWide[name] { // xbind records the rule at that width
+		m["rule"] = "kind"
+	}
+	if run != ss.root {
+		title, _ := tool["title"].(string)
+		m["title"] = ss.kidLabel(run) + ": " + title
+	}
+	return m
+}
+
+// verdict queues the park's approve row, for the run that is parked.
+func (ss *tileSession) verdict(run int64, p pendingState, reject []string) {
+	if _, _, err := ss.ag.queue(run, inboxApprove, inboxBody{Approve: true, Park: p.Park, Reject: reject}, ""); err != nil {
 		log.Printf("xbin agent: approve: %v", err)
 	}
 }
@@ -249,7 +278,7 @@ func (ss *tileSession) verdict(p pendingState, reject []string) {
 // open asks (cancel and steer withdraw them).
 func (ss *tileSession) waitAsk(ctx context.Context, c *tileCall, out any) error {
 	ss.mu.Lock()
-	ss.waiting[c] = true
+	ss.waiting[c] = ss.root // the conversation's question
 	ss.mu.Unlock()
 	defer func() {
 		ss.mu.Lock()

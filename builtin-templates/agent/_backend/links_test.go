@@ -492,3 +492,50 @@ func TestSettleVersusDeadlineDeliversOnce(t *testing.T) {
 		}
 	}
 }
+
+// A run that finished, or that its person stopped, isn't started again by
+// what it had working in the background: those are cancelled with it, and
+// "cancelled" is nobody's to read.
+func TestStoppedRunIsNotWokenByItsSubagents(t *testing.T) {
+	for name, stop := range map[string]func(t *testing.T, ag *Agent, f *fakeLLM, id int64){
+		"finish": func(t *testing.T, ag *Agent, f *fakeLLM, id int64) {
+			f.on(lastUser("end"), callTools(tc("f", "finish", `{"result":"done"}`))).once()
+			send(t, ag, id, "end")
+			waitStatus(t, ag.db, id, statusDone)
+		},
+		"interrupt": func(t *testing.T, ag *Agent, f *fakeLLM, id int64) {
+			prev := agent
+			agent = ag
+			defer func() { agent = prev }()
+			if w := serve(handleInterrupt, "POST", "/runs/x/interrupt", id, nil, ""); w.Code != 200 {
+				t.Fatalf("interrupt: %d %s", w.Code, w.Body)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := newTestDB(t)
+			ag := newTestAgent(t, db)
+			f := fakeOf(ag)
+			f.on(taskIs("slow"), say("SLOW")).block("child")
+			f.on(lastUser("go"), callTools(tc("a", "subagent_spawn", `{"task":"slow","wait":false}`))).once()
+			f.on(lastUser("[subagent results"), say("WOKEN"))
+			id := newRun(t, ag, Config{Subagents: true}, "go")
+			waitStatus(t, db, id, statusIdle)
+			kid := children(db, id)[0].ID
+			waitStatus(t, db, kid, statusRunning)
+			stop(t, ag, f, id)
+			waitStatus(t, db, kid, statusCanceled)
+			ag.eng.Poke(id)
+			waitFor(t, "the pokes' passes", func() bool { ag.eng.mu.Lock(); defer ag.eng.mu.Unlock(); return len(ag.eng.actors) == 0 })
+			if got := fullText(db, id); strings.Contains(got, "WOKEN") || strings.Contains(got, "[subagent results") {
+				t.Fatalf("started again: %s", got)
+			}
+			f.on(lastUser("what now"), say("nothing"))
+			send(t, ag, id, "what now")
+			waitFor(t, "the next turn", func() bool { return strings.Contains(transcript(db, id), "A:nothing") })
+			if got := fullText(db, id); !strings.Contains(got, fmt.Sprintf("[stopped with your turn]\n--- #%d subagent: slow (cancelled) ---", kid)) {
+				t.Fatalf("it isn't told: %s", got)
+			}
+		})
+	}
+}

@@ -361,6 +361,7 @@ func (ag *Agent) toolBash(ctx context.Context, run *Run, cfg Config, args map[st
 		if err := ag.jobRoom(ctx, root, cfg); err != nil {
 			return "", err
 		}
+		tileRan(ctx) // it may change any file (tile_kids_files.go)
 		j = &sbxJob{Root: root, Run: run.ID, Call: toolCallOf(ctx), Ref: use.Binding.Ref, Command: command, Cwd: cwd, FG: !bg, Created: nowMs()}
 		if err := ag.db.newJob(j); err != nil {
 			return "", err
@@ -717,7 +718,7 @@ func (ag *Agent) toolBashOutput(ctx context.Context, run *Run, cfg Config, args 
 		}
 		return fmt.Sprintf("job %d is still starting — ask again in a moment", j.Job), nil
 	}
-	since := j.ReadOff
+	since := jobReadOff(ctx, run.ID, j) // each run's own (tile_kids_files.go)
 	if v, ok := args["offset"]; ok && v != nil {
 		since = int64(max(0, toInt(v)))
 	}
@@ -730,7 +731,7 @@ func (ag *Agent) toolBashOutput(ctx context.Context, run *Run, cfg Config, args 
 		}
 		return "", err
 	}
-	ag.db.jobRead(j, r.since)
+	ag.jobReadTo(ctx, run.ID, j, r.since)
 	out := r.out.String()
 	if r.out.empty() {
 		out = "(no new output)"
@@ -758,6 +759,9 @@ func (ag *Agent) toolBashKill(ctx context.Context, run *Run, cfg Config, args ma
 	if use == nil {
 		return jobGoneText(j, why), nil
 	}
+	if err := tileMayKill(ctx, run, j); err != nil {
+		return "", err
+	}
 	if !j.running() || j.Exec == "" {
 		return fmt.Sprintf("job %d isn't running (%s)", j.Job, endWords(j.State, j.Exit, j.Signal)), nil
 	}
@@ -771,7 +775,7 @@ func (ag *Agent) toolBashKill(ctx context.Context, run *Run, cfg Config, args ma
 	case ex.State == "running":
 		return fmt.Sprintf("sent %s to job %d; it is still running — bash_kill {\"job\": %d, \"signal\": \"KILL\"} forces it", orStr(sig, "TERM, then KILL,"), j.Job, j.Job), nil
 	}
-	return withFooter(ag.jobTail(ctx, use, j, ex.Total), fmt.Sprintf("job %d stopped · %s", j.Job, endWords(ex.State, ex.ExitCode, ex.Signal))), nil // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
+	return withFooter(ag.jobTail(ctx, run.ID, use, j, ex.Total), fmt.Sprintf("job %d stopped · %s", j.Job, endWords(ex.State, ex.ExitCode, ex.Signal))), nil // theme-ok: model-facing: tool result (model/tool-heads.js reads the footer)
 }
 
 // jobGoneWords says why a job's command is no longer there.
@@ -785,8 +789,8 @@ const killTail = 4 << 10
 // jobTail is what a job wrote since it was last read — its last killTail
 // bytes at most (total: its output's length) — for the answer of the call
 // that stopped it (D134). It moves the job's read offset past it.
-func (ag *Agent) jobTail(ctx context.Context, use *sbxUse, j *sbxJob, total int64) string {
-	read := j.ReadOff
+func (ag *Agent) jobTail(ctx context.Context, run int64, use *sbxUse, j *sbxJob, total int64) string {
+	read := jobReadOff(ctx, run, j)
 	since := max(read, total-killTail)
 	rctx, cancel := context.WithTimeout(ctx, sbxCallTimeout)
 	defer cancel()
@@ -794,7 +798,7 @@ func (ag *Agent) jobTail(ctx context.Context, use *sbxUse, j *sbxJob, total int6
 	if err != nil {
 		return fmt.Sprintf("(its output couldn't be read: %v — bash_output {\"job\": %d} tries again)", err, j.Job)
 	}
-	ag.db.jobRead(j, r.since)
+	ag.jobReadTo(ctx, run, j, r.since)
 	out := strings.TrimRight(r.out.String(), "\n")
 	switch {
 	case r.out.empty() && read > 0 && since == read:
@@ -924,8 +928,8 @@ func jobLines(jobs []*sbxJob) string {
 // are running (one in a sandbox the conversation can no longer use counts no
 // more: refreshJobs calls it lost).
 func (ag *Agent) jobRoom(ctx context.Context, root int64, cfg Config) error {
-	running := ag.db.jobList(root, true, 4*maxRunningJobs)
-	if len(running) < maxRunningJobs {
+	running, limit := tileJobLimit(ctx, ag.db.jobList(root, true, 4*maxRunningJobs)) // a run's own in a tile's session (tile_kids_files.go)
+	if len(running) < limit {
 		return nil
 	}
 	ag.refreshJobs(ctx, root, cfg, running)
@@ -935,7 +939,7 @@ func (ag *Agent) jobRoom(ctx context.Context, root int64, cfg Config) error {
 			still = append(still, fmt.Sprint(j.Job))
 		}
 	}
-	if len(still) < maxRunningJobs {
+	if len(still) < limit {
 		return nil
 	}
 	return fmt.Errorf("%d commands are already running in this conversation (jobs %s) — wait for one (bash_output) or stop one (bash_kill) first",

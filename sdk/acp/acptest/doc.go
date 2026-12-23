@@ -110,6 +110,13 @@
 //	            think, _meta.claudeCode.subagent) and, tagged with its id as
 //	            _meta.claudeCode.parentToolUseId, the subagent's thought, a Read
 //	            call and its text; then the Task completes with its answer
+//	workflow [stall] [N]
+//	            (a prefix) xbin Agent running a workflow of N agents (default 3):
+//	            a tool_call (name workflow) and N updates back to back, each with
+//	            the whole view (_meta.xbin.workflow) and the same in words as
+//	            its content; then the call completes with the last view and
+//	            "the workflow is done" — with stall it runs on, saying
+//	            nothing, until session/cancel
 //	think…      (a prefix) six agent_thought_chunks 300 ms apart, then a chunk
 //	            "thought it through"
 //	think long… (a prefix) a long thought: 200 agent_thought_chunks, a paragraph

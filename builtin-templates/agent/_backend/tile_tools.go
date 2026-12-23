@@ -105,6 +105,9 @@ func tileToolTitle(name string, args map[string]any) string {
 	case "finish":
 		return "Done"
 	}
+	if isSubagentTool(name) || name == "workflow" {
+		return kidTitle(name, args)
+	}
 	if strings.HasPrefix(name, "mcp:") {
 		server, tool, _ := strings.Cut(strings.TrimPrefix(name, "mcp:"), ":")
 		return server + ": " + tool
@@ -343,7 +346,8 @@ func tileExtra(name string) *tileExtraTool {
 func isTileTool(name string) bool { return tileMode() && (name == "todo" || tileExtra(name) != nil) }
 
 // tileToolSpecs is toolSpecs' last word in tile mode: ask_user with
-// options, and the todo tool, at the top level. Outside tile mode specs
+// options, the todo tool, and what a sub-agent here is (kidSpecs), at the
+// top level. Outside tile mode specs
 // are as they came.
 func tileToolSpecs(depth int, specs []toolSpec) []toolSpec {
 	if !tileMode() || depth > 0 {
@@ -354,7 +358,7 @@ func tileToolSpecs(depth int, specs []toolSpec) []toolSpec {
 			specs[i] = askUserSpec()
 		}
 	}
-	specs = append(specs, todoSpec())
+	specs = kidSpecs(append(specs, todoSpec()))
 	for _, x := range tileExtraTools {
 		specs = append(specs, x.spec)
 	}
@@ -615,11 +619,14 @@ func jsonKind(v any) string {
 // commands call it as their output arrives (localOutputHook, tile_local.go).
 func tileToolOutput(ctx context.Context, chunk string) {
 	ss := tileSessOf(ctx)
-	id := toolCallOf(ctx)
+	id, run := toolCallOf(ctx), sbxCallOf(ctx).run
 	if ss == nil || id == "" || chunk == "" {
 		return
 	}
-	ss.tr.output(id, chunk)
+	if run == 0 {
+		run = ss.root
+	}
+	ss.tr.output(run, id, chunk)
 }
 
 // tileMCPMax bounds one server's instructions in the prompt.

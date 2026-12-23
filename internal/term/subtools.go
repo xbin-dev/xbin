@@ -40,7 +40,7 @@ func (sw SubSwitches) subOffered(s agenttools.Session) bool {
 }
 
 // subRules joins the door's instructions while the tools are offered.
-const subRules = `Sub-agents (agent_spawn, agent_message, agent_status, agent_cancel): you can start other coding agents on this tile as sub-agents — sessions of their own, on the same files, for the same person. A sub-agent knows nothing of this conversation: its task must say everything. At most 3 work at once. A call waits about 45 seconds by default; what isn't done by then comes to you as a message from xbin when it is (marked as a sub-agent's, not the person's). A sub-agent that asks the person something waits for them: only they can answer it, in its own tab — you are told, once, and told again when it finishes. You can't answer its questions or approvals, change its mode or read its environment.`
+const subRules = `Other coding agents (agent_spawn, agent_message, agent_status, agent_cancel): when the person asks for one (Claude Code, Codex, …), you can start it on this tile as a sub-agent in a session of its own, on the same files, for the same person. For help of your own use your own sub-agents (subagent_spawn). Such a sub-agent knows nothing of this conversation: its task must say everything. At most 3 work at once. A call waits about 45 seconds by default; what isn't done by then comes to you as a message from xbin when it is (marked as a sub-agent's, not the person's). A sub-agent that asks the person something waits for them: only they can answer it, in its own tab — you are told, once, and told again when it finishes. You can't answer its questions or approvals, change its mode or read its environment.`
 
 // waitArgs is the waiting part of a call.
 type waitArgs struct {
@@ -76,7 +76,7 @@ func SubagentTools(of func() *Manager, sw SubSwitches) []agenttools.Tool {
 	off := sw.subOffered
 	return []agenttools.Tool{
 		{Name: "agent_spawn", Title: "Start a sub-agent", Offered: off, Rules: subRules,
-			Description: "Start another coding agent (Claude Code, Codex, Gemini CLI, OpenCode, xbin Agent — what this tile and the person allow) as a sub-agent on this tile, on a task. It is a session of its own on the same files: it knows nothing of this conversation, so the task must say everything it needs. Answers its id and, when it finished within the wait, its answer and the files its turn changed.",
+			Description: "Start another coding agent (Claude Code, Codex, Gemini CLI, OpenCode, xbin Agent — what this tile and the person allow) as a sub-agent on this tile, on a task: when the person asks for one. It is a session of its own on the same files: it knows nothing of this conversation, so the task must say everything it needs. Answers its id and, when it finished within the wait, its answer and the files its turn changed.",
 			Schema: json.RawMessage(`{"type": "object", "properties": {
     "task": {"type": "string", "description": "the whole task: what to do, where, what done looks like"},
     "harness": {"type": "string", "description": "the coding agent: claude, codex, gemini, opencode, xbin (default: the person's choice for sub-agents, else the first that can run)"},

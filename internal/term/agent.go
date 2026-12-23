@@ -532,7 +532,8 @@ func (m *Manager) createAgent(o openOpts, prov agent.Provider, mode string, opti
 	for _, k := range sortedKeys(reach.Env) {
 		agentEnv = append(agentEnv, k+"="+reach.Env[k])
 	}
-	agentEnv = append(agentEnv, door.env...) // what it needs to start xbind's MCP server (agentdoor.go)
+	agentEnv = append(agentEnv, door.env...)              // what it needs to start xbind's MCP server (agentdoor.go)
+	agentEnv = append(agentEnv, m.programEnv(o, prov)...) // xbin Agent: what its person switched off (agentprog.go)
 	spawn := func(ctx context.Context, cfg agent.Config) (*agent.Process, error) {
 		if err := s.waitProgram(ctx, m, prov, o.program); err != nil { // xbin Agent's: a development build, said (agentprog.go)
 			return nil, err
@@ -693,6 +694,7 @@ ended:
 	s.stopDetached()                     // the agent's own turn ends with the session, unsaid (agentdetached.go)
 	s.dropQueue(m, "the session ended")  // held messages go with it, said in the log (D197)
 	s.endReplay(m)                       // a replay the session never finished (agentpage.go)
+	s.endFlows(m)                        // …and the last view of a workflow that ran (agentflow.go)
 	waitErr, waited := s.endedAtStart(m) // a coding agent gone before it answered says why on its last status (agentstart.go, D329)
 	s.publishStatus(m)                   // the last word before the directory's close
 	s.hub.End(termwire.Exit{})

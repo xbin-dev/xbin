@@ -128,6 +128,7 @@ func (d *DB) earliestDeadline(runID int64) int64 {
 // (a second call finds no running link and does nothing). The parent and any
 // run started `after` this one are poked after the commit.
 func (e *Engine) settleOwnLink(t *DB, child *Run, state, outcome, result string) {
+	result = e.tileLeftJobs(t, child, result) // a tile agent's sub-agent: what it left running stops with it (tile_kids_files.go)
 	var id, parent int64
 	err := t.q.QueryRow(`UPDATE links SET state=?, outcome=?, result=?, settled=? WHERE child_id=? AND state='running'
 		RETURNING id, parent_id`, state, outcome, result, e.unix(), child.ID).Scan(&id, &parent)
@@ -171,7 +172,7 @@ func (e *Engine) resolveAwait(run *Run, ownerSpoke bool) bool {
 			case l.State != linkRunning:
 				e.deliverFg(t, run, root, l, formatLinkResult(t, l, budget))
 			case ownerSpoke || (l.Deadline > 0 && l.Deadline <= now):
-				why := "the owner sent a new message"
+				why := "the " + byMode("owner", "person") + " sent a new message"
 				if !ownerSpoke {
 					why = fmt.Sprintf("still running after %s", humanDur(now-l.Created))
 				}
@@ -296,7 +297,7 @@ func (e *Engine) deliverNotices(t *DB, ts *turnState) int {
 	}
 	budget := inlineBudget(len(ls))
 	var b strings.Builder
-	b.WriteString("[subagent results — your workflow layer reporting, not the owner]\n")
+	b.WriteString("[subagent results — " + byMode("your workflow layer reporting, not the owner", "reported by xbin, not a message of the person's") + "]\n")
 	for _, l := range ls {
 		b.WriteString("\n")
 		b.WriteString(formatLinkResult(t, l, budget))
@@ -539,7 +540,7 @@ func (e *Engine) childDigest(t *DB, childID int64, detail bool) string {
 	if wait != "" {
 		b.WriteString("  " + wait + "\n")
 	} else if parsePending(r.Pending).Kind == "approval" {
-		b.WriteString("  waiting for the owner to approve a tool call\n")
+		b.WriteString("  waiting for the " + byMode("owner", "person") + " to approve a tool call\n")
 	}
 	var queued int
 	_ = t.q.QueryRow(`SELECT count(*) FROM inbox WHERE run_id=? AND kind IN ('user','hprompt') AND delivered_at=0`, childID).Scan(&queued)
@@ -568,7 +569,7 @@ func phaseWord(r *Run, l *Link) string {
 		if parsePending(r.Pending).Kind == "approval" {
 			return "waiting for approval"
 		}
-		return "waiting for the owner"
+		return "waiting for the " + byMode("owner", "person")
 	case statusSleep:
 		return "sleeping"
 	}
@@ -628,9 +629,9 @@ func childConfig(parent Config, system string) Config {
 	c.Class, c.Toolset = classOf(parent).ID, parent.fixedLane()
 	c.System = parent.System
 	if strings.TrimSpace(system) != "" {
-		c.System = system
+		c.System = tileChildSystem(parent.System, system)
 	}
-	c.System += subagentContract
+	c.System += byMode(subagentContract, tileKidContract) // (tile_prompt.go)
 	if parent.Features != nil {
 		c.Features = make(map[string]bool, len(parent.Features))
 		for k, v := range parent.Features {
@@ -641,6 +642,9 @@ func childConfig(parent Config, system string) Config {
 		c.MCP = append([]MCPServer(nil), parent.MCP...)
 	}
 	c.Deny = append([]string(nil), parent.Deny...)
+	if tileMode() {
+		c.Deny = append(c.Deny, tileKidDeny()...) // what the door offers the conversation alone (tile_prompt.go)
+	}
 	c.Sandbox, c.Attached = copySandboxes(parent)
 	c.Fork, c.Answer = nil, nil // each run's own: a fork's fresh sub-agent is no fork
 	return c

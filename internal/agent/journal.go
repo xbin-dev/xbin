@@ -9,7 +9,8 @@ package agent
 // A journal is a directory of SEGMENTS, "<first seq, 20 digits>.jsonl":
 // one header line — {"segment":{"v":1,"first":N},"state":{…}}, the page
 // state of everything before the segment's first event — then one event
-// per line, exactly as the events route serves it. Segments are about
+// per line, exactly as the events route serves it (a workflow's views aside:
+// flowview.go). Segments are about
 // segmentMax long; the oldest go when the journal passes its cap (a page
 // reaching the first one kept is Truncated, by "cap"). The file names are
 // the index: a page before seq S reads the segment holding S-1 and, until
@@ -292,6 +293,9 @@ func (j *Journal) write(evs []Event) error {
 			j.step(stepListed)
 		}
 		upTo = e.Seq
+		if _, done, view := flowViewOf(e); view && !done {
+			e.Data = withoutView(e.Data) // a workflow's views are written once, when it is over (flowview.go)
+		}
 		line, err := json.Marshal(e)
 		if err != nil {
 			continue // (an event that never marshals is never served either)

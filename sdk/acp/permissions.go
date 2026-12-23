@@ -40,6 +40,7 @@ type ToolCallRef struct {
 	Kind     string          `json:"kind,omitempty"`
 	RawInput json.RawMessage `json:"rawInput,omitempty"`
 	Content  json.RawMessage `json:"content,omitempty"`
+	Parent   string          `json:"parent,omitempty"` // the subagent call it was made under
 }
 
 // KindSwitchMode is the ACP tool kind of a mode switch — Claude's and

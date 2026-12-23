@@ -281,7 +281,7 @@ func (s *tileServer) openInMemory(id, cwd string) (*tileSession, error) {
 		blobs: tileBlobs{dir: filepath.Join(os.TempDir(), "xbin-analyst-"+id)}, blobCache: newBlobCache(1 << 20), noGateway: true}
 	eng := newEngine(db, ag, newTileLLM(), "")
 	ss := &tileSession{srv: s, id: id, cwd: cwd, db: db, ag: ag, eng: eng,
-		kick: make(chan struct{}, 1), waiting: map[*tileCall]bool{}, rules: map[string]bool{}}
+		kick: make(chan struct{}, 1), waiting: map[*tileCall]int64{}, rules: map[string]bool{}}
 	ss.tr.s = ss
 	ss.mode.Store(tileModeAuto)
 	eng.base = context.WithValue(eng.base, tileSessKey{}, ss)

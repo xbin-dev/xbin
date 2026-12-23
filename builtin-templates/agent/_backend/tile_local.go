@@ -40,6 +40,7 @@ func tileLocalStart(env tileEnv) {
 	}
 	localSessionDirs = tileSessionDirs // paths, commands, job output and spill files follow the session
 	localOutputHook = tileToolOutput   // a command's output, live
+	localWrote = tileWrote             // what a write or an edit replaced (tile_kids_files.go)
 }
 
 // tileLocalStop ends the commands the process's sessions left running.
@@ -84,7 +85,8 @@ func tileReadImage(ctx context.Context, use *sbxUse, shown, at string, size int6
 	if ss == nil {
 		return what + ".", true
 	}
-	cfg, err := ss.db.runConfig(ss.root)
+	run := ss.callRun(ctx) // the run that reads it: its model looks at it, in its own conversation
+	cfg, err := ss.db.runConfig(run)
 	if err != nil {
 		return what + ".", true
 	}
@@ -98,7 +100,7 @@ func tileReadImage(ctx context.Context, use *sbxUse, shown, at string, size int6
 	if err != nil {
 		return "", false
 	}
-	f, err := ss.ag.acceptUploadSrc(ctx, ss.root, "read-"+filepath.Base(at), mime, bytes.NewReader(data),
+	f, err := ss.ag.acceptUploadSrc(ctx, run, "read-"+filepath.Base(at), mime, bytes.NewReader(data),
 		&fileSource{Kind: "tool", Tool: "read", Call: toolCallOf(ctx), Path: at})
 	if err != nil {
 		return what + ". It couldn't be kept to be shown: " + err.Error(), true

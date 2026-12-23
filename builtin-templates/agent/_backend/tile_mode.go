@@ -91,6 +91,9 @@ type tileEnv struct {
 	// session in network scope none is given (internal/term/llmhook.go).
 	NetNone bool
 	Shell   string // $SHELL, for the prompt's environment block
+	// NoWorkflows: the person switched workflows off for their agents
+	// (XBIN_AGENT_WORKFLOWS=off).
+	NoWorkflows bool
 }
 
 // tileLLMDoorPort is the port of the model's door a session with no
@@ -111,6 +114,7 @@ func readTileEnv(getenv func(string) string) tileEnv {
 		API:        getenv("XBIN_TOKEN") != "",
 		Shell:      getenv("SHELL"),
 	}
+	e.NoWorkflows = getenv("XBIN_AGENT_WORKFLOWS") == "off"
 	if raw := strings.TrimSpace(getenv("XBIN_LLM_MODELS")); raw != "" {
 		var ms []acp.ConnectorModel
 		if json.Unmarshal([]byte(raw), &ms) == nil {
