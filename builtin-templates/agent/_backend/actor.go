@@ -929,7 +929,9 @@ func (e *Engine) endTurnTx(t *DB, ts *turnState, why, result string) error {
 	// Nothing below a run outlives the turn that was going to consume it —
 	// except below a top-level run that errored: its subagents' results are
 	// delivered when the owner resumes it.
-	if run.ParentID != 0 || why == endFinished {
+	// In a tile's session a finish leaves them too: the prompt is held for
+	// them, and their answers start the next turn (tile_turn.go).
+	if run.ParentID != 0 || why == endFinished && !tileMode() {
 		e.ag.cancelBelow(t, run.ID, "its parent's turn ended")
 	}
 	e.emitRun(t, run.ID)

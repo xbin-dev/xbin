@@ -292,36 +292,39 @@ func TestTileTurnErrorAndCap(t *testing.T) {
 	}
 }
 
-// TestTileTurnFinishStopsKids: finish ends the conversation's turn and what
-// works below it; no answer of a stopped one starts it again.
-func TestTileTurnFinishStopsKids(t *testing.T) {
+// TestTileTurnFinishKeepsKids: models end most turns with finish, "started
+// it, I'll report" among them: a sub-agent in the background works on, and
+// its answer starts the conversation again, inside the prompt.
+func TestTileTurnFinishKeepsKids(t *testing.T) {
 	tileTest(t)
 	open := tileOpen(t)
+	let := make(chan struct{})
 	f := newTileFakeModel(t, nil)
 	f.script = func(r *tileReq) tileReply {
 		switch {
 		case r.kid():
-			return tileReply{Gate: make(chan struct{})}
-		case r.lastTool() == "":
+			return tileReply{Text: "ripe plums", Gate: let}
+		case r.has("ripe plums"):
+			return tileReply{Text: "It is in."}
+		case r.results() == 0:
 			return tileReply{Calls: []tileFakeCall{spawn("a", "helper", "help", true)}}
 		}
-		return tileReply{Calls: []tileFakeCall{fcall("f", "finish", map[string]any{"result": "Done.", "summary": "End"})}}
+		return tileReply{Calls: []tileFakeCall{fcall("f", "finish", map[string]any{"result": "Started it.", "summary": "End"})}}
 	}
 	h, err := startTile(t, tileTestEnv(t, f), t.TempDir(), tileStart{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	stop, from, end := h.prompt("go")
-	if stop != "end_turn" {
-		t.Fatalf("stop %q", stop)
+	from := h.send("go")
+	h.waitTool(from, "f", "completed")
+	ss := open()
+	waitFor(t, "the finish", func() bool { s, _ := ss.db.treeState(ss.root); return s.status == statusDone && s.live == 1 })
+	close(let)
+	stop, end := h.turnEnd(from)
+	if c := h.tool(from, end, "a"); stop != "end_turn" || h.topText(from, end) != "It is in." || c.statuses[len(c.statuses)-1] != "completed" {
+		t.Fatalf("stop %q said %q card %v", stop, h.topText(from, end), c.statuses)
 	}
-	if c := h.tool(from, end, "a"); c.statuses[len(c.statuses)-1] != "cancelled" {
-		t.Fatalf("card %v", c.statuses)
-	}
-	if n := len(f.calls("turn")); n > 3 {
-		t.Fatalf("%d model calls: the stopped sub-agent started the conversation again", n)
-	}
-	h.quiet(f, open())
+	h.quiet(f, ss)
 }
 
 // TestTileTurnSteerWithKids: a message while the conversation waits on a

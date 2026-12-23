@@ -15,12 +15,13 @@ import (
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
-// flowDouble offers a `workflow` tool that makes a workflow's run below the
-// conversation, as the engine's does, and answers at once.
+// flowDouble offers a tool that makes a workflow's run below the
+// conversation, as the engine's `workflow` does, and answers at once: the
+// test then publishes that run's views and ends it.
 func flowDouble(t *testing.T, open func() *tileSession) (made chan int64) {
 	made = make(chan int64, 1)
 	tileExtraTools = append(tileExtraTools, tileExtraTool{
-		spec: toolSpec{Type: "function", Function: funcDef{Name: "workflow", Description: "test", Parameters: obj([]string{"script"}, map[string]any{"script": strProp("the script")})}},
+		spec: toolSpec{Type: "function", Function: funcDef{Name: "flow_double", Description: "test", Parameters: obj([]string{"script"}, map[string]any{"script": strProp("the script")})}},
 		run: func(ctx context.Context, args map[string]any) (string, error) {
 			ss := open()
 			var run int64
@@ -56,19 +57,20 @@ func TestTileFlowCard(t *testing.T) {
 	tileTest(t)
 	open := tileOpen(t)
 	made := flowDouble(t, open)
-	prevEvery := tileFlowEvery
+	prevEvery, prevWords, prevView := tileFlowEvery, tileFlowWords, tileFlowView
+	tileFlowView = nil
 	tileFlowEvery = time.Hour // what isn't sent at once is held until the end
 	tileFlowWords = func(v *workflowView) string {
 		return fmt.Sprintf("%s: %s, %d of %d", v.Name, v.State, v.Done, v.Agents)
 	}
-	t.Cleanup(func() { tileFlowEvery, tileFlowWords, tileFlowView = prevEvery, nil, nil })
+	t.Cleanup(func() { tileFlowEvery, tileFlowWords, tileFlowView = prevEvery, prevWords, prevView })
 	f := newTileFakeModel(t, nil)
 	f.script = func(r *tileReq) tileReply {
 		switch {
 		case r.has("[subagent results"):
 			return tileReply{Text: "The review is in."}
 		case r.lastTool() == "":
-			return tileReply{Calls: []tileFakeCall{fcall("w", "workflow", map[string]any{"script": "return 1", "summary": "Review it"})}}
+			return tileReply{Calls: []tileFakeCall{fcall("w", "flow_double", map[string]any{"script": "return 1", "summary": "Review it"})}}
 		}
 		return tileReply{Text: "It runs."}
 	}
@@ -78,7 +80,12 @@ func TestTileFlowCard(t *testing.T) {
 		t.Fatal(err)
 	}
 	from := h.send("review it")
-	run := <-made
+	var run int64
+	select {
+	case run = <-made:
+	case <-time.After(20 * time.Second):
+		t.Fatal("the call never came")
+	}
 	h.said(from, "It runs.")
 	ss := open()
 	publish := func(v *workflowView) {

@@ -619,17 +619,26 @@ func (ag *Agent) cancelRuns(t *DB, id int64, subtree bool, reason string) []int6
 	return stopped
 }
 
-// cancelBelow cancels a run's live descendants (not the run itself): it
-// ended, or a person stopped it. What they were working on in the
-// background is owed to nobody then: a background result wakes the run it
-// is for, which would begin a turn of its own to read "cancelled" — right
-// after it finished, or was stopped.
+// disown: what a run has working in the background is owed to nobody any
+// more — the run ended, or a person stopped it, and they are cancelled with
+// it. A background result wakes the run it is for, which would begin a turn
+// of its own to read "cancelled", right after it finished or was stopped.
+// workflows: its workflows too.
+func (d *DB) disown(run int64, workflows bool) {
+	q := `UPDATE links SET delivered=1 WHERE parent_id=? AND mode='bg' AND state='running' AND delivered=0`
+	if !workflows {
+		q += ` AND child_id NOT IN (SELECT id FROM runs WHERE engine='` + engineWorkflow + `')`
+	}
+	_, _ = d.q.Exec(q, run)
+}
+
+// cancelBelow cancels a run's live descendants (not the run itself).
 func (ag *Agent) cancelBelow(t *DB, id int64, reason string) int {
 	kids, err := t.descendants(id)
 	if err != nil {
 		return 0
 	}
-	_, _ = t.q.Exec(`UPDATE links SET delivered=1 WHERE parent_id=? AND mode='bg' AND state='running' AND delivered=0`, id)
+	t.disown(id, true)
 	n := 0
 	for _, k := range kids {
 		n += len(ag.cancelRuns(t, k, false, reason))
