@@ -217,6 +217,8 @@ var wsToolCases = map[string]wsToolCase{
 	"subagent_status": {true, true, []string{`{}`}},
 	"subagent_result": {true, true, []string{`{"id":999}`}},
 
+	"workflow": {false, false, []string{`{"script":"export const meta = { name: 'x' }\nreturn agent('look')"}`}},
+
 	"notebook_search": {false, true, []string{`{}`, `{"query":"invoices"}`}},
 	"file_read":       {false, true, []string{`{}`, `{"name":"plan.json"}`}},
 
@@ -306,7 +308,8 @@ func wsOtherNames() []string {
 func (fx *wsFix) tables(t *testing.T) map[string]string {
 	t.Helper()
 	engine := map[string]bool{"runs": true, "messages": true, "steps": true, "links": true, "link_deps": true, "inbox": true, "asks": true, "memory": true,
-		"run_trees": true, "summaries": true, "sqlite_sequence": true, "usage_hourly": true, "run_user_state": true /* the person's own message */, "wiki_reads": true /* which page version a run saw */}
+		"run_trees": true, "summaries": true, "sqlite_sequence": true, "usage_hourly": true, "run_user_state": true, /* the person's own message */
+		"workflows": true, "workflow_calls": true /* the conversation's, not its agent's */, "harness_notes": true, "wiki_reads": true /* which page version a run saw */}
 	names := func(q string) (out []string) {
 		rows, err := fx.ag.db.q.Query(q)
 		if err != nil {
@@ -376,27 +379,16 @@ func (fx *wsFix) kidOf(t *testing.T, s *wsSession, kind string, calls []toolCall
 			kid = fx.ag.db.wsOne(`SELECT COALESCE(MIN(id), 0) FROM runs WHERE parent_id=?`, s.Run)
 			return kid != 0
 		})
-	case "workflow agent", "workflow fork": // a workflow's own run, as D411 makes it, and an agent() of its script
-		f.on(forRun(s.Run, lastUser("go")), say("ok")).once()
+	case "workflow agent", "workflow fork": // an agent() of a script the conversation runs (D411)
+		script := `export const meta = { name: 'review' }
+return await agent('KID-JOB: look at the invoices', { label: 'kid', fork: ` + fmt.Sprint(kind == "workflow fork") + ` })`
+		f.on(forRun(s.Run, lastUser("go")), callTools(tc("spawn", "workflow", mustJSON(map[string]string{"script": script})))).once()
 		f.on(forRun(s.Run, nil), say("ok"))
 		fx.say(t, s, "go")
-		fx.idle(t, s)
-		cfg, _ := fx.ag.db.runConfig(s.Run)
-		if err := fx.ag.eng.fenced(func(t *DB) error {
-			flow, err := t.createRunStamped("review", mustJSON(cfg), s.Run, statusWaiting, runStamp{Engine: engineWorkflow})
-			if err != nil {
-				return err
-			}
-			parent, err := t.getRun(flow)
-			if err != nil {
-				return err
-			}
-			made, err := fx.ag.eng.makeChild(t, parent, s.Run, cfg, childSpec{Task: "KID-JOB: look at the invoices", Label: "kid", Mode: "bg", Fork: kind == "workflow fork"})
-			kid = made.Run
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
+		waitFor(t, "the workflow's agent", func() bool {
+			kid = fx.ag.db.wsOne(`SELECT COALESCE(MIN(id), 0) FROM runs WHERE root_id=? AND depth=2`, s.Run)
+			return kid != 0
+		})
 	}
 	waitFor(t, kind+"'s end", func() bool {
 		r, err := fx.ag.db.getRun(kid)
@@ -524,6 +516,7 @@ func TestWsKidCallsActInTheConversation(t *testing.T) {
 	quiet := map[string]string{ // what only reads, by calls that are no GET, or is the conversation's to follow
 		"admin_changes": "a list", "tile_agent_status": "a read", "tile_agent_result": "a read",
 		"mcp_tools": "the MCP client's own way to the tile, which this wire doesn't stand for", "mcp_call": "the same", "web_read": "off here", "repo_look": "off here",
+		"workflow": "the engine's to run (TestWsWorkflow)",
 	}
 	for n, c := range wsToolCases {
 		if c.agent || c.fork || strings.HasPrefix(n, "subagent_") || quiet[n] != "" {

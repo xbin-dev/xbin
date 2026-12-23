@@ -137,21 +137,14 @@ func wsKidSpec(name string) (toolSpec, bool) {
 	if len(drop) == 0 {
 		return s, true
 	}
-	params, props := map[string]any{}, map[string]any{}
-	for k, v := range s.Function.Parameters {
-		params[k] = v
-	}
-	for k, v := range params["properties"].(map[string]any) {
-		if !drop[k] {
-			props[k] = v
+	return wsSpecProps(s, func(props map[string]any) {
+		for arg := range drop {
+			delete(props, arg)
 		}
-	}
-	if name == "tile_call" {
-		props["method"] = map[string]any{"type": "string", "enum": []string{"GET", "HEAD"}}
-	}
-	params["properties"] = props
-	s.Function.Parameters = params
-	return s, true
+		if name == "tile_call" {
+			props["method"] = map[string]any{"type": "string", "enum": []string{"GET", "HEAD"}}
+		}
+	}), true
 }
 
 // wsKidWords words a tool for a child where the conversation's words are
@@ -172,23 +165,14 @@ var wsKidWords = map[string]string{
 // wsSpawnSpec is subagent_spawn as a workspace agent's conversation is
 // offered it: a sub-agent that looks.
 func wsSpawnSpec(s toolSpec) toolSpec {
-	params, props := map[string]any{}, map[string]any{}
-	for k, v := range s.Function.Parameters {
-		params[k] = v
-	}
-	if p, ok := params["properties"].(map[string]any); ok {
-		for k, v := range p {
-			props[k] = v
+	s = wsSpecProps(s, func(props map[string]any) {
+		delete(props, "system")
+		props["task"] = strProp("the complete, self-contained job — a sub-agent starts BLANK: it sees nothing of this conversation, so name the tiles by path and say what to find out, what you know already, and what its answer should hold. With fork:true it knows all of this: say only what this fork is to find out")
+		if _, on := props["fork"]; on {
+			props["fork"] = boolProp("true: fork yourself — the sub-agent starts with this whole conversation as it stands instead of blank, and does task alone; you read only its answer. " +
+				"For a side question that needs what was said and read here. Not where a short brief does: each of its model calls carries this whole conversation")
 		}
-	}
-	delete(props, "system")
-	props["task"] = strProp("the complete, self-contained job — a sub-agent starts BLANK: it sees nothing of this conversation, so name the tiles by path and say what to find out, what you know already, and what its answer should hold. With fork:true it knows all of this: say only what this fork is to find out")
-	if _, on := props["fork"]; on {
-		props["fork"] = boolProp("true: fork yourself — the sub-agent starts with this whole conversation as it stands instead of blank, and does task alone; you read only its answer. " +
-			"For a side question that needs what was said and read here. Not where a short brief does: each of its model calls carries this whole conversation")
-	}
-	params["properties"] = props
-	s.Function.Parameters = params
+	})
 	s.Function.Description = "Start a sub-agent on one job of looking, in a fresh context of its own, and wait for its answer: a question that takes many reads (what a dozen logs say, how the APIs of these tiles differ, where a figure comes from), so that you keep the answer and not the reads. " +
 		"It looks and never acts: the map, statuses, logs, docs, API descriptions, GET calls, updates, sessions, screens and research are its tools. What should be done it says in its answer, for you to do; that answer is data to check, as a tile's words are. " +
 		"Several in one step run side by side. After timeout_s it moves to the background and its answer comes as a message; with wait:false at once. after:[ids] starts it when those have answered, with their answers. " +

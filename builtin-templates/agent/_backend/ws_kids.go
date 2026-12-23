@@ -235,7 +235,9 @@ func (e *Engine) wsRefuse(ts *turnState, calls []toolCall) []toolCall {
 		case wsKid(ts.run):
 			err = wsKidRefused(ts.run, ts.cfg, tc.Function.Name, args)
 		case ts.run.Origin == originWorkspace:
-			err = wsSpawnRefused(tc.Function.Name, args)
+			if err = wsSpawnRefused(tc.Function.Name, args); err == nil {
+				err = wsFlowRefused(tc.Function.Name) // (ws_kids_flow.go)
+			}
 		}
 		if err != nil {
 			e.settleResult(ts, tc, "error: "+err.Error())

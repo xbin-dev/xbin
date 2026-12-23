@@ -26,7 +26,9 @@ var wsTools = []string{
 	"session_end", "sessions", // the person's open sessions, and ending them (D321)
 	"subagent_cancel", "subagent_message", "subagent_result", "subagent_spawn", "subagent_status", "subagent_wait", // sub-agents and forks that look (D409, D410; ws_kids.go)
 	"tile_agent_brief", "tile_agent_cancel", "tile_agent_message", "tile_agent_nudge", "tile_agent_result", "tile_agent_start", "tile_agents",
-	"tile_api_doc", "tile_call", "tile_create", "tile_logs", "tile_status", "updates", "workspace_map",
+	"tile_api_doc", "tile_call", "tile_create", "tile_logs", "tile_status", "updates",
+	"workflow", // a script of its own that runs many of them (D411; ws_kids_flow.go)
+	"workspace_map",
 }
 
 // In workspace mode only the workspace profile's surface exists: every

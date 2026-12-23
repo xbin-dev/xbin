@@ -284,6 +284,11 @@ func wsSpecs(cfg Config, run *Run, specs []toolSpec) []toolSpec {
 			s = wsAskSpec()
 		case "subagent_spawn":
 			s = wsSpawnSpec(s) // (ws_kids_tools.go)
+		case workflowToolName: // while its person's switch is on (ws_kids_flow.go)
+			if wsFlowsOff.Load() {
+				continue
+			}
+			s = wsFlowSpec(s)
 		}
 		out = append(out, s)
 	}

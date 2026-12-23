@@ -54,6 +54,7 @@ func wsLearnState(st wsState) {
 	wsIdleSaid.Store(&v)
 	wsLearnNudge(st) // whether the person lets it send its tile agents on with xbin's words (D334, ws_failures.go)
 	wsLearnRole(st)  // whether the person is a workspace admin (ws_role.go)
+	wsLearnFlows(st) // whether the person lets it run workflows (D411, ws_kids_flow.go)
 }
 
 // wsIdleOfXbin is the person's preference as xbind says it now — a state

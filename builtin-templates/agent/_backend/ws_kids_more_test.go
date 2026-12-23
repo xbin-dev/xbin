@@ -465,6 +465,7 @@ func TestWsStopEndsTheKids(t *testing.T) {
 	fx.x.mu.Lock()
 	n := len(fx.x.calls)
 	fx.x.mu.Unlock()
+	turns := len(f.callsFor(s.Run))
 	fx.json(t, fx.call(t, wsAlice, "POST", fmt.Sprintf("/runs/%d/interrupt", s.Run), nil), 200, nil)
 	waitQuiet(t, fx.ag)
 	below, _ := fx.ag.db.queryRuns(`WHERE root_id=? AND parent_id<>0 ORDER BY id`, s.Run)
@@ -478,6 +479,9 @@ func TestWsStopEndsTheKids(t *testing.T) {
 		if c := len(f.callsFor(r.ID)); c != 1 {
 			t.Errorf("run #%d made %d model calls", r.ID, c)
 		}
+	}
+	if c := len(f.callsFor(s.Run)); c != turns {
+		t.Errorf("the conversation went on after its person stopped it: %d more model calls", c-turns)
 	}
 	fx.x.mu.Lock()
 	defer fx.x.mu.Unlock()
