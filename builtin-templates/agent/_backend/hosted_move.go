@@ -335,7 +335,7 @@ func handleHostedMove(w http.ResponseWriter, r *http.Request) {
 	case automationOrigins[run.Origin]:
 		xbin.WriteError(w, 409, "an automation's conversation can't be hosted")
 		return
-	case !resting(run.Status) || len(agent.db.undelivered(id)) > 0:
+	case !resting(run.Status) || len(agent.db.undelivered(id)) > 0 || agent.db.workflowsRunning(id) > 0: // a workflow stays behind, its result with it
 		xbin.WriteError(w, 409, "the agent is working in it: wait until it finishes (or stop it), then try again")
 		return
 	case movingRefused(w, id): // homes_move.go: on its way to its owner's own space (90 §I10) — not taken into team

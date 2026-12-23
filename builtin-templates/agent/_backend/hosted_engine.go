@@ -281,6 +281,9 @@ func (f *hostedForwarder) add(ev *Event) {
 		return
 	}
 	fe := fwdEvent{Type: ev.Type, Run: ev.Run, Root: ev.Root, Key: ev.key, Data: ev.Data}
+	if ev.Type == evWorkflow {
+		fe.Data = nil // global reads the view from team
+	}
 	f.mu.Lock()
 	if i, ok := f.pos[ev.key]; ok && ev.key != "" {
 		f.q[i] = fe

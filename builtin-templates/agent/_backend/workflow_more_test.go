@@ -86,13 +86,18 @@ func TestWorkflowForkedAgents(t *testing.T) {
 	ag := newTestAgent(t, db)
 	f := fakeOf(ag)
 	f.on(lastUser("as a fork"), say("```json\n{\"x\": 7}\n```"))
-	conv, wf := startWf(t, ag, Config{Subagents: true}, wfArgs(`return (await agent('as a fork', { fork: true, schema: `+pointSchema+` })).x`, nil))
+	f.on(lastUser("that finishes"), func(LLMRequest) (LLMReply, error) {
+		return LLMReply{Msg: wireMsg{Role: "assistant", Content: `{"x": 8}`, ToolCalls: []toolCall{tc("", "finish", `{"result": "Done."}`)}}, Wire: "chat"}, nil
+	})
+	conv, wf := startWf(t, ag, Config{Subagents: true}, wfArgs(`
+const o = { fork: true, schema: `+pointSchema+` }
+return (await agent('as a fork', o)).x + ' ' + ((await agent('that finishes', o)) || {}).x`, nil))
 	v := wfDone(t, ag, wf)
 	kid := runsBelow(db, wf)[0]
 	if cfg, _ := db.runConfig(kid.ID); cfg.Fork == nil {
 		t.Skip("forks aren't in this build yet (D410): makeChild makes a blank child of a childSpec with Fork")
 	}
-	if v.Result != "7" || !v.Phases[0].Agents[0].Fork {
+	if v.Result != "7 8" || !v.Phases[0].Agents[0].Fork {
 		t.Fatalf("%+v", v)
 	}
 	mine, first := f.callsFor(conv)[0], f.callsFor(kid.ID)[0]
@@ -564,4 +569,80 @@ func TestWorkflowVMsArePutAway(t *testing.T) {
 	if v := wfDone(t, ag, wf); v.Result != "AB" || len(v.Log) != 1 {
 		t.Fatalf("%+v", v)
 	}
+}
+
+// --- homes ---------------------------------------------------------------------------
+
+// A hosted conversation's workflow runs in its host's engine over team: its
+// rows are there, and the members read it at the global instance.
+func TestWorkflowInAHostedConversation(t *testing.T) {
+	ag, _, tdb, fwd := hostAgent(t)
+	tr := tdb.runs
+	f := fakeOf(ag)
+	f.on(anAgent("look"), say("seen"))
+	f.on(lastIs("tool", "started workflow"), say("started"))
+	f.on(lastUser("[subagent results"), say("the workflow said seen"))
+	f.on(lastUser("begin"), callTools(tc("w1", "workflow", wfArgs(`return agent('look')`, nil))))
+	conv := hostedRun(t, tr, "alice", map[string]string{"bob": roleParticipant}, "user:alice", "begin")
+	ag.hostSnapshot(t, tr, conv)
+	if e := ensureHostEngine(); e == nil {
+		t.Fatal("no host engine")
+	}
+	waitForOr(t, "the workflow's result", func() bool { return answered(tr, conv, "the workflow said seen") }, func() string { return fullText(tr, conv) })
+	wf := runsBelow(tr, conv)[0].ID
+	if v := wfView(t, tr, wf); v.State != "done" || v.Result != "seen" || len(runsBelow(ag.db, 0)) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	waitFor(t, "its view to be told to the global instance", func() bool { return fwd.count(conv, evWorkflow) > 0 })
+}
+
+func TestWorkflowOfAHostedConversationAtGlobal(t *testing.T) {
+	ag, h := globalAgent(t)
+	tdb := withTeam(t)
+	tr := tdb.runs
+	stubMail(t)
+	quickWakes(t)
+	conv := hostedRun(t, tr, "alice", map[string]string{"bob": roleParticipant}, "user:alice", "begin")
+	wf, _ := tr.createRunStamped("w", "", conv, statusAwait, runStamp{Engine: engineWorkflow})
+	if err := tr.addWorkflow(&workflowRow{Run: wf, Name: "w", Script: "s", Budget: 10}); err != nil {
+		t.Fatal(err)
+	}
+	var v workflowView
+	serveJSON(t, h, as("GET", fmt.Sprintf("/runs/%d/workflow", wf), "", f5("bob", "read")), 200, &v)
+	if v.Name != "w" || v.Script != "s" {
+		t.Fatalf("%+v", v)
+	}
+	serveJSON(t, h, as("GET", fmt.Sprintf("/runs/%d/workflow", wf), "", f5("dave", "read")), 404, nil)
+	bob := followAs(t, h, fmt.Sprintf("/stream?run=%d", conv), f5("bob", "read"))
+	has := func(n int) func() bool {
+		return func() bool {
+			bob.mu.Lock()
+			defer bob.mu.Unlock()
+			for _, ev := range bob.evs {
+				if ev.Type == evWorkflow && ev.Run == wf {
+					n--
+				}
+			}
+			return n <= 0
+		}
+	}
+	waitFor(t, "the present view as bob connects", has(1))
+	b, _ := json.Marshal(map[string]any{"events": []fwdEvent{{Type: evWorkflow, Run: wf, Root: conv}, {Type: evWorkflow, Run: conv, Root: conv}}})
+	var out map[string]int
+	serveJSON(t, h, as("POST", "/hosted/events", string(b), f5("alice", "read")), 200, &out)
+	if out["published"] != 1 || out["refused"] != 1 {
+		t.Fatalf("%v", out)
+	}
+	waitFor(t, "the host's event", has(2))
+
+	// a conversation isn't hosted while a workflow of it works: the result would have nowhere to go
+	var run Run
+	serveJSON(t, h, as("POST", "/ask", `{"text":"plan it","share":{"members":[{"user":"bob","role":"participant"}]}}`, f5("alice", "read")), 200, &run)
+	waitStatus(t, ag.db, run.ID, statusIdle)
+	waitQuiet(t, ag)
+	mine, _ := ag.db.createRunStamped("w", "", run.ID, statusSleep, runStamp{Engine: engineWorkflow})
+	_, _ = ag.db.q.Exec(`UPDATE runs SET status='awaiting' WHERE id=?`, mine)
+	serveJSON(t, h, as("POST", "/hosted", fmt.Sprintf(`{"conversation":%d}`, run.ID), f5("alice", "read")), 409, nil)
+	_ = ag.db.setStatus(mine, statusDone, 0, "", "")
+	serveJSON(t, h, as("POST", "/hosted", fmt.Sprintf(`{"conversation":%d}`, run.ID), f5("alice", "read")), 200, nil)
 }
