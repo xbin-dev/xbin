@@ -517,18 +517,8 @@ func maskStub(m *Message, job int) string {
 // jobsByCall maps a tool call to the sandbox job its result is about: the job
 // a bash call started, or the one a bash_output/bash_kill call named.
 func (d *DB) jobsByCall(runID int64, live []*Message) map[string]int {
-	out := map[string]int{}
-	rows, err := d.q.Query(`SELECT tool_call_id, job FROM sandbox_jobs WHERE run_id=? AND tool_call_id<>''`, runID)
-	if err == nil {
-		for rows.Next() {
-			var tc string
-			var job int
-			if rows.Scan(&tc, &job) == nil {
-				out[tc] = job
-			}
-		}
-		rows.Close()
-	}
+	out := d.jobsOfCalls(runID)
+	d.forkJobs(runID, live, out) // a fork's: its source's jobs, for the calls it holds (fork_read.go)
 	for _, m := range live {
 		if m.Role != "assistant" || m.ToolCalls == "" {
 			continue
@@ -543,6 +533,24 @@ func (d *DB) jobsByCall(runID int64, live []*Message) map[string]int {
 					out[c.ID] = n
 				}
 			}
+		}
+	}
+	return out
+}
+
+// jobsOfCalls are the sandbox jobs run started, by the call that did.
+func (d *DB) jobsOfCalls(runID int64) map[string]int {
+	out := map[string]int{}
+	rows, err := d.q.Query(`SELECT tool_call_id, job FROM sandbox_jobs WHERE run_id=? AND tool_call_id<>''`, runID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tc string
+		var job int
+		if rows.Scan(&tc, &job) == nil {
+			out[tc] = job
 		}
 	}
 	return out

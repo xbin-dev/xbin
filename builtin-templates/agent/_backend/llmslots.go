@@ -7,7 +7,7 @@
 // instance). A model call try-locks any free slot — polling with backoff when
 // none is — and unlocks it on return; a process that dies drops its slots
 // with its fds. No sqlite write on the hot path. The limit is the config's
-// maxActiveRuns (default 4), read at each call. As in the gate (llmgate.go),
+// maxActiveRuns (default 8), read at each call. As in the gate (llmgate.go),
 // top-level calls go first: a subagent's call may take only slots 0..n-2,
 // so however wide the fan-outs in every partition, a new chat waits for at
 // most one call to finish. Unpartitioned instances have only their gate, as
@@ -168,7 +168,7 @@ func (e *Engine) tryBackgroundLLM() func() {
 }
 
 // gateLimit is this process's gate limit for cfg: a person's partition takes
-// maxActiveRunsPerUser (default 2) of maxActiveRuns; global keeps the
+// maxActiveRunsPerUser (default 6) of maxActiveRuns; global keeps the
 // configured limit. A workspace agent (no config of its own: nothing can
 // set one) holds its session's call and wsResearchMax research subagents'
 // side by side — research fans out, and one call at a time made a group of

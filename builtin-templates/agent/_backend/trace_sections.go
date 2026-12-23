@@ -196,11 +196,64 @@ func askProv(asks []*Ask) *traceProv {
 	return &traceProv{Kind: "ask", ID: strconv.FormatInt(asks[0].MsgID, 10)}
 }
 
+// forkTrace is whose messages a fork's copied rows are (D410): a request's
+// recipe names the source's row, whose step the timeline shows — a fork
+// wrote none of them. The zero value is every other run's.
+type forkTrace struct {
+	fork *forkOrigin
+	rows map[int]int64 // seq → the source's row
+}
+
+func (ag *Agent) forkSource(cfg Config) forkTrace {
+	return forkTrace{fork: cfg.Fork, rows: ag.db.forkOrigins(cfg.Fork)}
+}
+
+// msgTrace is msgTraceOf for a row of the run being assembled.
+func (f forkTrace) msgTrace(m *Message, stub bool) *msgTrace {
+	if f.fork == nil || m.Seq > f.fork.Seq {
+		return msgTraceOf(m, stub)
+	}
+	switch m.Content { // the calls it can't see the answers of (fork_make.go)
+	case forkHere:
+		return &msgTrace{kind: "msg." + m.Role, src: goProv("forkHere")}
+	case forkElsewhere:
+		return &msgTrace{kind: "msg." + m.Role, src: goProv("forkElsewhere")}
+	}
+	id := f.rows[m.Seq]
+	if id == 0 { // the source's row is gone (a watcher's discarded round)
+		return msgTraceOf(m, stub)
+	}
+	c := *m
+	c.ID = id
+	return msgTraceOf(&c, stub)
+}
+
+// askProv is askProv for a ledger that may begin in the fork's source.
+func (f forkTrace) askProv(asks []*Ask) *traceProv {
+	if f.fork != nil && len(asks) > 0 && asks[0].Seq <= f.fork.Seq {
+		if id := f.rows[asks[0].Seq]; id != 0 {
+			return &traceProv{Kind: "ask", ID: strconv.FormatInt(id, 10)}
+		}
+	}
+	return askProv(asks)
+}
+
 // summaryProv is the running summary's source: its latest summaries row.
 func (ag *Agent) summaryProv(run *Run) *traceProv {
-	var id int64
-	_ = ag.db.q.QueryRow(`SELECT id FROM summaries WHERE run_id=? ORDER BY id DESC LIMIT 1`, run.ID).Scan(&id)
+	id, _ := ag.db.summaryRow(run.ID, 1<<62)
 	return &traceProv{Kind: "summary", ID: strconv.FormatInt(id, 10)}
+}
+
+// summaryRow is the summary in force for run at a time (unix seconds): its
+// id and text — a fork's before its own first compaction, its source's when
+// it was forked (0, "": none).
+func (d *DB) summaryRow(run, at int64) (id int64, text string) {
+	for _, p := range d.historyOf(run) {
+		if d.q.QueryRow(`SELECT id, text FROM summaries WHERE run_id=? AND at<=? AND upto_seq<=? ORDER BY id DESC LIMIT 1`, p.run, at, p.upto).Scan(&id, &text) == nil {
+			return id, text
+		}
+	}
+	return 0, ""
 }
 
 // constMsg is a message whose text is a constant of the build.

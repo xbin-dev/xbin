@@ -20,7 +20,9 @@ import (
 // reminder (asks.go). An assistant message carries its stored meta, so a
 // wire can replay the reasoning it produced. Everything before that end
 // changes only when a compaction runs, a note is written or the day turns —
-// so the provider's prompt cache keeps hitting.
+// so the provider's prompt cache keeps hitting. A fork's system message is
+// worded as the run's it was forked from (as; promptAs, fork.go), over rows
+// of its own, so its first call hits that run's cache.
 func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]wireMsg, error) {
 	mem, err := ag.db.memory(run.ID)
 	if err != nil {
@@ -30,25 +32,27 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 	if err != nil {
 		return nil, err
 	}
+	as, _ := promptAs(run, cfg)
+	from := ag.forkSource(cfg) // whose messages a fork's copies are, for the trace
 	// Each piece is a section of the trace (trace_sections.go, D354): its
 	// kind and where it came from, by offset — the text is as it always was.
 	var sys sysSecs
-	base := ag.coordSystemFor(run, cfg) // cfg.System, or a coordinator profile's as this build words it (coord_prompt.go)
-	sys.addSplit(base, baseSecs(run, cfg, base))
-	sys.add("sys.task", askProv(asks), ownTagSafe(taskBlock(asks))) // D133: verbatim, before anything the model wrote
+	base := ag.coordSystemFor(as, cfg) // cfg.System, or a coordinator profile's as this build words it (coord_prompt.go)
+	sys.addSplit(base, baseSecs(as, cfg, base))
+	sys.add("sys.task", from.askProv(asks), ownTagSafe(taskBlock(asks))) // D133: verbatim, before anything the model wrote
 	sys.add("sys.rule", goProv("reminderRule"), "\n\n"+reminderRule)
-	if ag.hasLive(run) { // what the live block is, on every call of a conversation that has one (live_prompt.go)
+	if ag.hasLive(as) { // what the live block is, on every call of a conversation that has one (live_prompt.go)
 		sys.add("sys.rule", goProv("liveRule"), "\n\n"+liveRule)
 	}
 	// Date only (not a full timestamp) keeps the system prefix stable within a
 	// day, so prompt caching keeps hitting.
 	sys.add("sys.date", goProv("traceDateLine"), traceDateLine(time.Now()))
-	sys.add("sys.rule", goProv("unwatchedLine"), unwatchedLine(run, cfg))                            // a schedule's, watcher's or trigger's run: how to tell the person (notify.go)
-	sys.add("sys.sandbox", &traceProv{Kind: "live", Name: "sandbox"}, sandboxPrompt(cfg))            // the bound sandbox; "" when none (sandbox_tools.go)
-	sys.add("sys.project", &traceProv{Kind: "live", Name: "project"}, ag.projectPromptFor(run, cfg)) // a project's task or coordinator: # Project (project_gate.go)
+	sys.add("sys.rule", goProv("unwatchedLine"), unwatchedLine(as, cfg))                            // a schedule's, watcher's or trigger's run: how to tell the person (notify.go)
+	sys.add("sys.sandbox", &traceProv{Kind: "live", Name: "sandbox"}, sandboxPrompt(cfg))           // the bound sandbox; "" when none (sandbox_tools.go)
+	sys.add("sys.project", &traceProv{Kind: "live", Name: "project"}, ag.projectPromptFor(as, cfg)) // a project's task or coordinator: # Project (project_gate.go)
 	// any other profile's coordinator: its block (coord_prompt.go), which changes from call to call — so not
 	// here but at the end of the last message, with the reminder (live_prompt.go)
-	liveBlock := liveText(ag.coordPromptFor(run, cfg))
+	liveBlock := liveText(ag.coordPromptFor(as, cfg))
 	sys.add("sys.notes", &traceProv{Kind: "memory", Name: "notes"}, ownTagSafe(notesBlock(mem))) // sorted: the same bytes every call
 	if cfg.feature("skills") {
 		if skills := ag.db.visibleSkills(ag.scopeOf(run, cfg)); len(skills) > 0 {
@@ -68,7 +72,7 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 	// each person's message carries their id.
 	senders := senders(live)
 	shared := false
-	if run.ParentID == 0 && len(senders) > 0 {
+	if as.ParentID == 0 && len(senders) > 0 {
 		shared = len(senders) > 1 || (run.Owner != "" && !senders[run.Owner])
 	}
 	if shared {
@@ -119,7 +123,7 @@ func (ag *Agent) assembleContext(ctx context.Context, run *Run, cfg Config) ([]w
 		}
 		// xbin's own tags in anything that is not xbin's — a tool's result, a tile agent's words, a person's
 		// paste — are defused here, where every message passes: only the reminder below is the reminder
-		wm := wireMsg{Role: m.Role, Content: ownTagSafeContent(content), Name: m.Name, ToolCallID: m.ToolCallID, trace: msgTraceOf(m, stub)}
+		wm := wireMsg{Role: m.Role, Content: ownTagSafeContent(content), Name: m.Name, ToolCallID: m.ToolCallID, trace: from.msgTrace(m, stub)}
 		if m.ToolCalls != "" {
 			_ = json.Unmarshal([]byte(m.ToolCalls), &wm.ToolCalls)
 		}

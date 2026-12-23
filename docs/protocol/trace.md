@@ -338,6 +338,7 @@ A run of our engine: the root, or a sub-run it started.
 | `outcome` | `str` | x | x | – | – | what it came to, in its own words |
 | `link` | `RunLink\|null` | x | x | – | – | how it hangs on its parent |
 | `spawnedBy` | `str` | x | x | – | – | the tool call that started it; '' for the root |
+| `fork` | `str?` | x | x | – | – | the run it was forked from: its requests begin with that run's messages (their sources name them), and only what came after is among its steps (absent: it started blank) |
 | `calls` | `int` | x | r | – | – | its model calls |
 | `first` | `int` | x | r | – | – | its first call's `n`; 0: none |
 | `last` | `int` | x | r | – | – | its last call's `n`; 0: none |

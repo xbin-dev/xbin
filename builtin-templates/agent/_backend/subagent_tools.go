@@ -2,6 +2,7 @@
 // machinery):
 //
 //	subagent_spawn   start a subagent; wait for its answer (default) or not
+//	                 (fork: true: one that starts with this conversation, fork.go)
 //	subagent_wait    wait for some of your subagents (all/any, with a timeout)
 //	subagent_status  what they are doing right now
 //	subagent_result  one subagent's full answer
@@ -73,6 +74,7 @@ func subagentToolSpecs(cfg Config, depth int) []toolSpec {
 	if harnessSpawnProps(cfg, spawnProps) { // {harness, harness_mode} (harness_spawn.go)
 		desc += " With harness it starts a coding agent in the sandbox instead."
 	}
+	desc += forkSpawnProps(cfg, spawnProps) // {fork} (fork.go, D410)
 	if bg {
 		spawnProps["wait"] = boolProp("true (default): wait for the answer. false: start it in the background and continue; its answer arrives as a message when it finishes")
 		spawnProps["after"] = idsProp("subagent ids that must finish first; this one starts after them and receives their results (implies wait:false)")
@@ -201,6 +203,9 @@ func (e *Engine) node(caller *Run, id int64, direct bool) (*Run, error) {
 		}
 	}
 	if !inside {
+		if err := e.db.forkNotYours(caller, id); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("#%d is not one of your subagents — subagent_status lists the ones that are", id)
 	}
 	if direct && n.ParentID != caller.ID {
@@ -262,6 +267,10 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 		wait, after = true, nil
 	}
 	timeout := clampTimeout(toInt(args["timeout_s"]), cfg.subagentTimeout(), 30, 3600)
+	fork, err := forkAsked(cfg, args) // it starts with this conversation (fork.go, D410)
+	if err != nil {
+		return "", err
+	}
 	onSandbox, err := spawnSandbox(cfg, args)
 	if err != nil {
 		return "", err
@@ -289,14 +298,14 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 	}
 	label := strings.TrimSpace(str(args["label"]))
 	title := label
-	if title == "" {
-		title = "subagent: " + clip(task, 60)
-		if coder != nil {
-			title = coder.prov.Name + ": " + clip(task, 60)
-		}
+	if title == "" && coder != nil {
+		title = coder.prov.Name + ": " + clip(task, 60)
 	}
-	spec := childSpec{Task: task, Label: label, Title: title, System: str(args["system"]), Sandbox: onSandbox, Coder: coder, Files: plan,
+	spec := childSpec{Task: task, Label: label, Title: title, Fork: fork, System: str(args["system"]), Sandbox: onSandbox, Coder: coder, Files: plan,
 		After: after, Mode: "bg", Counted: true}
+	if fork {
+		spec.System = "" // (blank at most: forkAsked)
+	}
 	if wait {
 		spec.Mode, spec.ToolCall, spec.Deadline = "fg", tc.ID, e.unix()+int64(timeout)
 	}
@@ -326,6 +335,9 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 		return "", nil // the placeholder waits; resolveAwait answers it
 	}
 	msg := fmt.Sprintf("started subagent #%d in the background; its answer will arrive as a message when it finishes", childID)
+	if fork {
+		msg = fmt.Sprintf("started fork #%d in the background; its answer will arrive as a message when it finishes", childID)
+	}
 	if coder != nil {
 		msg = fmt.Sprintf("started coding agent #%d (%s) in the background; its answer will arrive as a message when its turn ends", childID, coder.prov.Name)
 	}

@@ -131,6 +131,7 @@ func mountFor(ms []fileGrant, p string) *fileGrant {
 // the shared grant that maps it there (nil: runID's own file). Runs that
 // were given nothing — nearly all — pay one indexed query with no rows.
 func (d *DB) fileHome(runID int64, p string) (int64, *fileGrant) {
+	runID = d.filesRun(runID) // a fork works on its source's files (fork_read.go)
 	if g := mountFor(mountsOf(d.fileGrants(runID)), p); g != nil {
 		return g.Owner, g
 	}
@@ -140,6 +141,8 @@ func (d *DB) fileHome(runID int64, p string) (int64, *fileGrant) {
 // writeHome is fileHome for a write (or a delete): refused under a
 // read-only grant, and while another run holds the path read-write.
 func (d *DB) writeHome(runID int64, p string) (int64, error) {
+	asked := runID
+	runID = d.filesRun(runID)
 	gs := d.fileGrants(runID)
 	owner, g := runID, mountFor(mountsOf(gs), p)
 	if g != nil {
@@ -149,7 +152,7 @@ func (d *DB) writeHome(runID int64, p string) (int64, error) {
 		owner = g.Owner
 	}
 	if h, hp := d.holder(owner, p, runID, false, nil); h != 0 {
-		return 0, d.heldErr(p, h, hp, runID)
+		return 0, d.heldErr(p, h, hp, asked)
 	}
 	return owner, nil
 }
@@ -273,6 +276,7 @@ func grantWord(g fileGrant) string {
 // grant maps the path, and each shared grant's files from its owner
 // (Access "ro" | "rw").
 func (d *DB) replFilesView(runID int64) ([]*ReplFile, error) {
+	runID = d.filesRun(runID)
 	own, err := d.replFilesAt(runID)
 	if err != nil {
 		return nil, err

@@ -50,6 +50,12 @@ func (s *traceSource) stepCounts(t *traceTraj) stepTotals {
 	var msgs, journal int
 	_ = s.db.q.QueryRow(`SELECT count(*) FROM messages WHERE role IN ('user','assistant') AND run_id IN `+in, ids...).Scan(&msgs)
 	_ = s.db.q.QueryRow(`SELECT count(*) FROM messages WHERE role='tool' AND run_id IN `+in, ids...).Scan(&out.tools)
+	for run, f := range t.forks { // what a fork started with is its source's, counted there
+		var m, tools int
+		_ = s.db.q.QueryRow(`SELECT count(*), COALESCE(SUM(role='tool'), 0) FROM messages WHERE run_id=? AND seq<=? AND role IN ('user','assistant','tool')`,
+			run, f.Seq).Scan(&m, &tools)
+		msgs, out.tools = msgs-(m-tools), out.tools-tools
+	}
 	_ = s.db.q.QueryRow(`SELECT count(*) FROM steps WHERE kind<>'llm_call' AND run_id IN `+in, ids...).Scan(&journal)
 	_ = s.db.q.QueryRow(`SELECT count(*) FROM steps WHERE kind='compaction' AND run_id IN `+in, ids...).Scan(&out.compactions)
 	out.steps = msgs + out.tools + journal
@@ -160,7 +166,7 @@ func (s *traceSource) buildSteps(t *traceTraj) []traceStep {
 	stubs := s.stubParts(t)
 	for _, r := range t.runs {
 		runS := itoa(r.ID)
-		msgs, _ := s.db.messages(r.ID, false)
+		msgs, _ := s.db.ownMessages(r.ID) // not what a fork started with: its source's timeline has it
 		results := map[string]*Message{}
 		for _, m := range msgs {
 			if m.Role == "tool" {

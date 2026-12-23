@@ -322,6 +322,9 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 			"result": clip(n.Result, 160), "lastStep": last[n.ID],
 			"llmCalls": n.LLMCalls, "promptTokens": n.PromptTokens, "completionTokens": n.CompletionTokens,
 		}
+		if n.ParentID != 0 && e.db.forkOf(n.ID) != nil { // it started with the conversation (fork.go, D410)
+			node["fork"] = true
+		}
 		node["engine"] = n.Engine // a coding agent's: its compact summary (D147 §4.3.6)
 		if h := harnessSummaryOf(n); h != nil {
 			node["harness"] = harnessNodeView(h)
@@ -502,6 +505,7 @@ func handlePutConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg.Sandbox, cfg.Attached, cfg.HeldInternal = nil, nil, false // a conversation's own, never a default
 	cfg.Engine, cfg.Harness, cfg.Project, cfg.CodeRead, cfg.Analysis = "", nil, nil, nil, nil
+	cfg.Fork, cfg.Answer = nil, nil
 	if _, _, err := parseIdleAfter(cfg.IdleCompactAfter); err != nil { // idle_compact.go
 		xbin.WriteError(w, 400, "idleCompactAfter: "+err.Error())
 		return

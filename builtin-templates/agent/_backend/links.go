@@ -502,7 +502,7 @@ func (e *Engine) childDigest(t *DB, childID int64, detail bool) string {
 	if doing != "" {
 		fmt.Fprintf(&b, "  doing: %s\n", doing)
 	}
-	msgs, _ := t.messages(childID, false)
+	msgs, _ := t.ownMessages(childID) // not what a fork started with
 	var recent []string
 	for i := len(msgs) - 1; i >= 0 && len(recent) < 3; i-- {
 		m := msgs[i]
@@ -607,6 +607,9 @@ func (e *Engine) linkView(l *Link) map[string]any {
 	if gs := e.db.fileGrants(l.ChildID); len(gs) > 0 { // what it was given (files_give.go, D358)
 		v["files"] = gs
 	}
+	if e.db.forkOf(l.ChildID) != nil { // it started with this conversation (fork.go, D410)
+		v["fork"] = true
+	}
 	return v
 }
 
@@ -633,6 +636,7 @@ func childConfig(parent Config, system string) Config {
 	}
 	c.Deny = append([]string(nil), parent.Deny...)
 	c.Sandbox, c.Attached = copySandboxes(parent)
+	c.Fork, c.Answer = nil, nil // each run's own: a fork's fresh sub-agent is no fork
 	return c
 }
 

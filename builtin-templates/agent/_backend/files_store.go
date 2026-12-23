@@ -97,6 +97,7 @@ func normReplPath(p string) (string, error) {
 
 // replFile is the file at path as runID sees it.
 func (d *DB) replFile(runID int64, path string) (*ReplFile, error) {
+	runID = d.filesRun(runID) // a fork works on its source's files (fork_read.go)
 	gs := d.fileGrants(runID)
 	if len(gs) == 0 {
 		return d.replFileAt(runID, path)
