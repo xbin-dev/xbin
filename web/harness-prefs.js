@@ -19,13 +19,14 @@
  * agents" — one switch, off by default — and per coding agent what its
  * sub-agents run on (your sign-in, or the workspace's models: the
  * default), with the coding agent a sub-agent starts on when none is
- * named (subagent-words.js). Then "Keep my agent sessions' model requests
+ * named (subagent-words.js), after xbin Agent's own switch: "Let xbin Agent
+ * run workflows", on by default (D411, workflow-words.js). Then "Keep my agent sessions' model requests
  * for Diagnose context" (D354, keep-requests.js): on by default; off
  * offers, in one click, to delete what was kept (DELETE /agent/requests);
  * disabled, with why, where the workspace keeps none (GET /llm
  * sessions.keep).
  *
- * testApi(): rows(), subagents(), open(id), whenIdle().
+ * testApi(): rows(), workflows, subagents(), open(id), whenIdle().
  */
 import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
@@ -39,6 +40,7 @@ import { agentPrefs, credentialsChoice } from '/vendor/agent-prefs.js';
 import { announcePrefs } from '/vendor/harness-hidden.js';
 import { ownWords, signOutOwn } from '/vendor/agent-signin-own.js';
 import { SUB, subPrefsOf, subRows } from '/vendor/subagent-words.js';
+import { WORKFLOWS, workflowsOn, workflowsPatch } from '/vendor/workflow-words.js';
 import { KEEP, keepOn, keepPatch, wsKeep } from '/vendor/keep-requests.js';
 import '/vendor/bx-agent-jobs.js'; // every tile's scheduled jobs of yours, under the coding agents (D346)
 
@@ -271,7 +273,22 @@ export class BxHarnessPrefs extends LitElement {
       </table>` : html`<p class="bxs-note">This workspace runs no coding agent.</p>`}
       <p class="bxs-note">Hidden from you: your launchers leave it out, under Hidden by you. Starting it still works, and a session already running on it goes on.</p>
       ${rows.length && this._prefs !== null ? emailRow() : nothing}
-    </div>${rows.length ? this._subagents(rows) : nothing}${this._keep()}${this._prefs === null ? nothing : html`<div class="bxs-block" data-setting="agent-jobs"><bx-agent-jobs all></bx-agent-jobs></div>`}</div>`;
+    </div>${rows.length ? html`${this._workflows(rows)}${this._subagents(rows)}` : nothing}${this._keep()}${this._prefs === null ? nothing : html`<div class="bxs-block" data-setting="agent-jobs"><bx-agent-jobs all></bx-agent-jobs></div>`}</div>`;
+  }
+
+  // ---- workflows (D411): xbin Agent's own ----
+
+  _workflows(rows) {
+    if (this._prefs === null || !rows.some((r) => r.id === 'xbin' && !r.off)) return nothing; // (view-as: the person's own setting)
+    const on = workflowsOn(this._prefs), ro = !this._prefs || !!this._busy, msg = this._msg && this._msg.id === 'workflows' ? this._msg : null;
+    const set = (v) => { const p = workflowsPatch(this._prefs, v); if (p) this._put('workflows', p, 'workflows'); };
+    return html`<div class="bxs-block" data-setting="workflows">
+      <div class="bxs-row">
+        <div class="bxs-label"><span class="bxs-name" id="hp-wf">${WORKFLOWS.name}</span><span class="bxs-about" data-wf-about>${WORKFLOWS.about}${on ? nothing : html` ${WORKFLOWS.off}`}</span></div>
+        <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-workflows aria-labelledby="hp-wf" .checked=${on} ?disabled=${ro}
+          @change=${(e) => set(e.target.checked)}><span class="bxs-track"></span></label></div></div>
+      ${msg ? html`<div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div>` : nothing}
+    </div>`;
   }
 
   // ---- sub-agents (D345) ----
@@ -342,6 +359,7 @@ export class BxHarnessPrefs extends LitElement {
   testApi() {
     const s = this;
     return {
+      get workflows() { return workflowsOn(s._prefs); },
       get keep() { return { on: keepOn(s._prefs), workspace: wsKeep(s._llm), asking: s._keepAsk }; },
       subagents: () => (s._provs ? subRows({ rows: personRows({ providers: s._provs, prefs: s._prefs, policy: s._pol }), prefs: s._prefs, signins: s._sig }) : []),
       get sub() { return subPrefsOf(s._prefs); },

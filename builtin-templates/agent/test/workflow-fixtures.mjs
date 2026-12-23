@@ -169,3 +169,37 @@ export function subagentEvents(n = 8, seq = 1) {
   }
   return out;
 }
+
+/**
+ * sessionEvents(now): a session of xbin Agent as xbind logs it
+ * (docs/protocol/agents.md): three sub-agents at once — one of them a fork,
+ * one that fails — with what each did under its call and its `stats`, then a
+ * workflow whose call carries its view at each update, and what came of it.
+ */
+export function sessionEvents(now) {
+  const F = fixtures(now), out = [];
+  let ts = (now - 400) * 1000;
+  const ev = (type, data, ms = 900) => { ts += ms; out.push({ seq: out.length + 1, ts, type, data }); };
+  const text = (t) => [{ type: 'content', content: { type: 'text', text: t } }];
+  ev('status', { status: 'running', agent: { name: 'xbin Agent' }, currentMode: 'auto' });
+  ev('message.delta', { role: 'user', text: 'Review my change, thoroughly.' });
+  ev('message.delta', { role: 'agent', messageId: 'm1', text: 'Three things to know first.' });
+  const subs = [['a', 'Read the diff', false], ['b', 'What did we agree on limits?', true], ['c', 'Run the slow tests', false]];
+  for (const [id, label, fork] of subs) ev('tool.call', { id, kind: 'other', name: 'subagent_spawn', title: label, label, status: 'in_progress', subagent: true, rawInput: { description: label, prompt: `${label}.`, ...(fork ? { fork: true } : {}) } }, 20);
+  ev('tool.call', { id: '21-1', parent: 'a', kind: 'read', title: 'Read main.go', status: 'completed', locations: [{ path: 'main.go' }] });
+  ev('message.delta', { role: 'agent', messageId: '21-m', parent: 'a', text: 'Three files change.' });
+  ev('tool.update', { id: 'a', stats: { steps: 2, tokens: 9120 } });
+  ev('tool.update', { id: 'b', status: 'completed', content: text('At most 8 at once.'), stats: { steps: 1, tokens: 410 } });
+  ev('tool.call', { id: '23-1', parent: 'c', kind: 'execute', name: 'bash', title: 'go test -tags slow ./...', status: 'failed', rawInput: { command: 'go test -tags slow ./...' }, exitCode: 1 });
+  ev('tool.update', { id: 'c', status: 'failed', content: text('The build fails: undefined: Settle.'), stats: { steps: 4, tokens: 15800 } });
+  ev('tool.update', { id: 'a', status: 'completed', content: text('main.go, router.go and store/migrate.go.'), stats: { steps: 3, tokens: 12040 } });
+  ev('message.delta', { role: 'agent', messageId: 'm2', text: 'I will review each file, then try to refute what comes up.' });
+  const v = F.small.view, first = { ...v, phases: [{ ...v.phases[0], agents: v.phases[0].agents.map((a, i) => ({ ...a, state: i ? 'running' : 'queued', run: i ? a.run : 0, ended: 0, started: i ? a.started : 0 })) }, { ...v.phases[1], agents: [] }], agents: 3, done: 0, failed: 0, running: 2, queued: 1, tokens: 2100, log: v.log.slice(0, 1) };
+  ev('tool.call', { id: 'w', kind: 'other', name: 'workflow', title: 'Workflow review', label: 'Review each file, then try to refute what comes up', status: 'in_progress', rawInput: { summary: 'Review each file, then try to refute what comes up', script: F.small.script, args: F.small.detail.args }, workflow: first, content: text('Workflow review: 0 of 3 agents, Find') });
+  ev('tool.update', { id: 'w', workflow: v, content: text('Workflow review: 2 of 6 agents, 1 failed, Check') });
+  ev('tool.update', { id: 'w', status: 'completed', workflow: { ...F.done.view, id: v.id }, content: text('Workflow review: done, 5 of 6 agents, 1 failed') });
+  ev('message.delta', { role: 'agent', messageId: 'm3', text: 'Two findings hold; store/migrate.go still needs a reviewer.' });
+  ev('turn.end', { turn: 1, stopReason: 'end_turn', usage: { used: 41200, size: 200000 } });
+  ev('status', { status: 'idle' });
+  return out;
+}

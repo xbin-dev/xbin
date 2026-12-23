@@ -209,6 +209,7 @@ leaves out is simply not offered):
 | `noticeDismiss(block)` | the reader may hide this line of the host's: asked by `noticeView` for every `notice` that is no `action` button and whose `tone` is not `'bad'` (those never get one). `null` — no control; `{hidden: true}` — the line draws nothing, its row stays, keyed and empty, so a window and the reader's view don't move; else `{label?, title?, dismiss()}` — the line carries a small × (label default "Don't show this again", `title` what pressing it does), in the Copy as Markdown button's look and rules: unseen until the pointer is on the line or the keyboard on it, always there where nothing hovers, never selectable, its room kept so nothing moves when it shows. A row is drawn again for a changed answer only when its block's `v` or `rev(block)` moved: a host moves `rev` for its notices when what it hides changes, and puts the focus back where it belongs once the pressed line is gone. Only xbind's Agent tab sets it today: xbin's lines marked `info` (information alone), hidden by their words for the person on every device (their `dismissed` pref, kind `notices`; [elements.md](/docs/elements.md) `<bx-grants>` → Dismiss). It came without a revision: a host that sets it on an older kit gets the lines as ever. A notice block's `info` is the reducer's word that a line is information alone; the kit's views don't read it |
 | `diagnose(block, {at})` | revision 8: the context debugger ("Diagnose context", D355; [protocol/trace.md](/docs/protocol/trace.md)) about a block. The kit draws, only for a host that sets it, **Diagnose** on a sub-agent's card (an `agent` block, and a subagent call's card: `at: 'context'` — the conversation the card stands for) and, on each of the agent's messages, **Inspect request** (`at: 'request'`: the model request that wrote it, as sent) and **Why?** (`at: 'why'`: the same, asking why the agent did this there) after its Copy as Markdown, in that button's row and rules. The host opens its own debugger: xbind's Agent tab the overlay (`/vendor/trace/open.js`), an agent template instance its own `debug/` window. Set it only for a reader who may read that trajectory; left out, everything draws as before (an older kit ignores it). `DIAGNOSE_WORDS` (cards.js) are the words |
 | `openAgent`, `loadAgent`, `agentError` | a sub-conversation's card: show it on its own, read its blocks, why that failed |
+| `stopWorkflow(block)`, `loadWorkflow(block, again)`, `workflowError(block)`, `agentBlocks(run)`, `agentTail(run)` | revision 13: a workflow's card ("A workflow", below) |
 | `signin(block)`, `host(block)`, `other(block, depth)` | the host's own drawing: the inside of the sign-in card; a `host` block's card; any block at all (asked first — `null` leaves it to the kit) |
 | `feedbackHint` | the plan-feedback box's placeholder (`agentLabel` is no longer drawn: messages carry a name only when another person wrote them) |
 | `repaint()` | draw again (a highlighter arrived, a widget's state moved) |
@@ -220,6 +221,44 @@ its own summary and its own reading of the result — sets the block's own
 words and the card uses them: `icon` (a `bx-icons` glyph), `sub`,
 `outcome` (`{text, tone}`), `args` (its arguments worth showing, a row
 each) and `result` (plain text). One card, whoever made the call.
+
+**A workflow** (revision 13, D411). A `tool` block with `workflow` — the
+view of a script that runs many agents, `{id, name, description, state,
+phases: [{title, detail, agents: [{run, label, state, fork, steps, tokens,
+last, started, ended, answer?}]}], log, tokens, budget, started, ended,
+result, error, script?, args?}` (`/vendor/chat/workflow-model.js` says every
+field; its record's `workflow` serves too, which `mergeTool` keeps from an
+agent's events) — is drawn as that workflow in place of the call: its line
+(state and time, agents answered of all, failed, waiting, tokens), a table
+of its phases and agents, its log, result and script. It is no kind of its
+own, so a page with an older kit draws the call's words. A phase of up to
+12 agents lists them; a larger one draws a cell each, with rows for those
+at work, those that failed and any the reader asks for. The host adds what
+only it can do, each optional: `stopWorkflow(block)` — a **Stop**, drawn
+only with it while the workflow runs; `loadWorkflow(block, again)` — the
+detail, asked for once a reader opens an agent whose `answer` the view
+lacks (put the detail's view on the block; an agent that answered nothing
+has `answer: ''`), `workflowError(block)` why it could not be read;
+`agentBlocks(run)` — an agent's transcript as blocks, `null` until read:
+with it an opened agent offers its steps (`loadAgent` is asked with an
+`agent` block whose `ref` is the run) and, through `openAgent`, its
+conversation; `agentTail(run)` — a request one of them waits on, drawn
+under its row. `mergeDetail(held, view)` keeps a detail's answers over an
+event's view, which has none. What the reader opens inside is kept in
+`state(block)`; a time in it moves by itself. The words and figures —
+`phasesOf`, `headFacts`, `tokenWords`, `clock`, `gistOf`, … — are pure
+functions a native view can draw from (the agent template's
+`native/flow.js`), imported guarded by a page that may meet an older xbind
+(its `model/flows.js`).
+
+**Sub-agents side by side** (revision 13). A sub-agent's card is open while
+it works — but three or more started in a row, with nothing but the agent's
+own words between them, are a line each, their last step on it, open only
+when pressed. `rowsView` finds them; a host that draws rows one at a time
+calls `markCrowd(blocks)` (views.js, blocks.js) with its list before. A
+sub-agent's record may carry `stats: {steps, tokens}`, an `agent` block
+`tokens`; either is a **fork** — it started with the whole conversation —
+by the block's `fork` or its call's `rawInput.fork`, and says so.
 
 **A card of the host's own.** A block of kind `host` (`{kind: 'host', type,
 data, title}`) gets a row and a frame from the kit and its inside from
