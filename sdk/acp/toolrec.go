@@ -78,6 +78,7 @@ type ToolRecord struct {
 	Status          string          `json:"status"`          // pending | in_progress | completed | failed | cancelled
 	Parent          string          `json:"parent,omitempty"`
 	Subagent        bool            `json:"subagent,omitempty"`
+	Fork            bool            `json:"fork,omitempty"` // that subagent started with the whole conversation
 	PlanReview      bool            `json:"planReview,omitempty"`
 	RawInput        json.RawMessage `json:"rawInput,omitempty"` // the tool's arguments as the agent sent them
 	Locations       []ToolLocation  `json:"locations,omitempty"`
@@ -181,6 +182,7 @@ type ToolEvent struct {
 	Label       string          `json:"label,omitempty"`
 	Parent      string          `json:"parent,omitempty"`
 	Subagent    bool            `json:"subagent,omitempty"`
+	Fork        bool            `json:"fork,omitempty"`
 	PlanReview  bool            `json:"planReview,omitempty"`
 	Output      *string         `json:"output,omitempty"`
 	OutputDelta string          `json:"outputDelta,omitempty"`
@@ -281,6 +283,7 @@ func (r *ToolRecord) Merge(d ToolEvent, p ToolPolicy) {
 		r.Parent = d.Parent
 	}
 	r.Subagent = r.Subagent || d.Subagent
+	r.Fork = r.Fork || d.Fork
 	r.PlanReview = r.PlanReview || d.PlanReview
 	if d.Stats != nil {
 		s := *d.Stats

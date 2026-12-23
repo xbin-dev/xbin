@@ -63,6 +63,9 @@ type tileAgain struct {
 // task as the prompt.
 func kidCard(f, raw map[string]any) {
 	xbinMeta(f)["subagent"] = true
+	if raw["fork"] == true || raw["fork"] == "true" { // (as fork.go reads it)
+		xbinMeta(f)["fork"] = true
+	}
 	if task, ok := raw["task"]; ok {
 		raw["prompt"] = task
 		delete(raw, "task")
@@ -109,9 +112,9 @@ func (t *tileTranslator) bindKid(v *tileRunView, call string, k tileKid) *tileKi
 		if st.name == "subagent_message" { // the card of a sub-agent set to work again: the message is its prompt
 			u["rawInput"] = map[string]any{"description": t.s.kidLabel(kid.run), "prompt": argStr(st.args, "text"), "id": kid.run}
 		}
-		if cfg, err := t.s.db.runConfig(kid.run); err == nil && cfg.Fork != nil {
-			kid.from = max(kid.from, cfg.Fork.Seq)
-			t.s.files.forked(cfg.Fork.Run, kid.run)
+		if f := t.s.db.forkOf(kid.run); f != nil {
+			kid.from = max(kid.from, f.Seq)
+			t.s.files.forked(f.Run, kid.run)
 		}
 		xbinMeta(u)["subagent"] = true
 	}
@@ -292,7 +295,8 @@ func kidSpecs(specs []toolSpec) []toolSpec {
 		delete(props, "system")
 		props["task"] = strProp("the complete task. The sub-agent starts BLANK: it doesn't see this conversation. It has this session's directory, " +
 			"files, commands, MCP tools and instruction files (AGENTS.md), so name paths instead of pasting files; say everything else: what is wanted, " +
-			"what is decided, which files are its alone to change, and the answer you want back")
+			"what is decided, which files are its alone to change, and the answer you want back." +
+			pickWord(props["fork"] != nil, " (With fork:true it knows this conversation: say only what this fork is to do, and what its answer should hold.)", ""))
 		props["label"] = strProp("two or three words the person knows it by, e.g. 'icon' or 'API tests'")
 	}
 	return specs

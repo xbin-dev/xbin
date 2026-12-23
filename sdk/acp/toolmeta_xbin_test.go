@@ -21,6 +21,9 @@ func TestToolMetaXbin(t *testing.T) {
 	if st, _ := d["stats"].(map[string]any); d["subagent"] != true || st["steps"] != 3.0 || st["tokens"] != 4100.0 || d["parent"] != nil {
 		t.Fatalf("card %v", d)
 	}
+	if d := extras(`{"xbin": {"subagent": true, "fork": true}}`); d["fork"] != true {
+		t.Fatalf("a fork's card %v", d)
+	}
 	if d := extras(`{"xbin": {"parentToolUseId": "s1"}, "terminal_output_delta": {"data": "x"}}`); d["parent"] != "s1" || d["outputDelta"] != "x" || d["subagent"] != nil {
 		t.Fatalf("nested %v", d)
 	}

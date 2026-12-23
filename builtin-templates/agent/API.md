@@ -5470,8 +5470,10 @@ alone starts them (`maxDepth` 1), at most 500 in the session's life, 8 model
 calls at once in all; forks (D410) and workflows (D411) as in any instance,
 workflows unless `XBIN_AGENT_WORKFLOWS=off`. A child has the tile prompt,
 its instruction files and a contract of its own (a `system` its caller gives
-comes after them, never instead), and every tool but the todo list, questions
-and sub-agents. They work on one tree of files with the conversation:
+comes after them, never instead), and every tool but the todo list, questions,
+sub-agents, and what the door offers the conversation alone (other coding
+agents, scheduled jobs, notifying the person: `tileNotAKids`) — a fork is
+offered those and refused. They work on one tree of files with the conversation:
 
 - a `write` over a file another run changed with `write` or `edit` since this
   one last read, wrote or edited it is refused, saying whose change it would
@@ -5534,8 +5536,8 @@ session goes on. What a turn says as it ends — those words, the step cap's
 note — comes before its `session/prompt` answer, never after it.
 
 A **sub-agent's** card is its `subagent_spawn` call, `_meta.xbin.subagent:
-true`, its label as `rawInput.description` and its task as
-`rawInput.prompt`. What it does carries `_meta.xbin.parentToolUseId`, the
+true` (and `fork: true` on a fork's), its label as `rawInput.description`
+and its task as `rawInput.prompt`. What it does carries `_meta.xbin.parentToolUseId`, the
 card's id, and its own calls' ids are `<run>-<id>`; its compactions and
 notes too. The card says `_meta.xbin.stats {steps, tokens}` (model calls;
 tokens written and read uncached) after each step, `pending` while the

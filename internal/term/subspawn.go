@@ -12,6 +12,7 @@ package term
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -216,6 +217,12 @@ func subHarnessIDs() []string {
 	return ids
 }
 
+// agentSpawnCall matches the door's agent_spawn in a call's name or title,
+// as each agent writes it (mcp__xbin__agent_spawn, "xbin: agent_spawn") —
+// never xbin Agent's own subagent_spawn, whose card is open for as long as
+// its sub-agent works (D409).
+var agentSpawnCall = regexp.MustCompile(`(^|[^a-z])agent_spawn\b`)
+
 // subToolCall is the parent's tool call that asked for this spawn, as its
 // log has it ("" when none can be told): its agent shows the call before
 // it makes it — the latest call named agent_spawn that hasn't finished and
@@ -251,7 +258,7 @@ func (m *Manager) subToolCall(parent *Session, task string) string {
 			calls[d.ID] = c
 			order = append(order, d.ID)
 		}
-		if strings.Contains(strings.ToLower(d.Name+" "+d.Title), "agent_spawn") {
+		if agentSpawnCall.MatchString(strings.ToLower(d.Name + " " + d.Title)) {
 			c.named = true
 		}
 		switch d.Status {

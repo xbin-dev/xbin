@@ -636,6 +636,9 @@ func childConfig(parent Config, system string) Config {
 		c.MCP = append([]MCPServer(nil), parent.MCP...)
 	}
 	c.Deny = append([]string(nil), parent.Deny...)
+	if tileMode() {
+		c.Deny = append(c.Deny, tileKidDeny()...) // what the door offers the conversation alone (tile_prompt.go)
+	}
 	c.Sandbox, c.Attached = copySandboxes(parent)
 	c.Fork, c.Answer = nil, nil // each run's own: a fork's fresh sub-agent is no fork
 	return c

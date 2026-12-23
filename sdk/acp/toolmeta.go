@@ -39,6 +39,7 @@ type toolMeta struct {
 	XBin struct {
 		ParentToolUseID string          `json:"parentToolUseId"`
 		Subagent        bool            `json:"subagent"`
+		Fork            bool            `json:"fork"` // …which started with the whole conversation
 		Stats           *ToolStats      `json:"stats"`
 		Workflow        json.RawMessage `json:"workflow"`
 	} `json:"xbin"`
@@ -111,7 +112,7 @@ func toolName(name *string, m toolMeta) string {
 
 // addToolExtras adds the normalized fields to a tool.call/tool.update event:
 // name, label (a human headline), parent (the subagent call it belongs to),
-// subagent, planReview, stats, workflow, and the terminal output
+// subagent, fork, planReview, stats, workflow, and the terminal output
 // (outputDelta appends, output replaces, exitCode).
 func addToolExtras(d map[string]any, u ToolCallUpdate) {
 	m := readToolMeta(u.Meta)
@@ -126,6 +127,9 @@ func addToolExtras(d map[string]any, u ToolCallUpdate) {
 	}
 	if p := m.parent(); p != "" {
 		d["parent"] = p
+	}
+	if m.XBin.Fork {
+		d["fork"] = true
 	}
 	if m.XBin.Stats != nil {
 		d["stats"] = m.XBin.Stats

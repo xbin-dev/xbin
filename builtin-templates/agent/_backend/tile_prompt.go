@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync/atomic"
 )
@@ -111,6 +112,50 @@ const tileKidContract = "\n\n# You are a sub-agent\n" +
 	"You have no sub-agents, no task list and no way to ask the person: when you are blocked, answer with exactly what is missing.\n" +
 	"When you are done, answer with the result. That answer is all the other agent gets of your work, so make it complete by itself: what you did or found, with paths, how you checked it, and what you couldn't determine; " +
 	"under about 400 words unless the task asks for more. Commands you left running in the background are stopped then. Messages that come while you work are that agent's instructions."
+
+// tileForkRules is forkRules for a tile's fork: the same place in its
+// directive, what holds here.
+const tileForkRules = `How a fork works:
+- The conversation above went on without you, and does the rest of what was asked there. Do this one job; don't continue, redo or wait for anything else in it. Sub-agents, workflows and calls started above are the conversation's: their answers go there.
+- What was said, read and found above is yours to use. The files are the same ones the conversation and others work on at this moment: change only what your job gives you, and read a file again before you change it if it isn't as you read it. The icon, builds, deploys and the tile's settings are yours only when the job says so.
+- You can't start sub-agents, a workflow or another coding agent, ask the person or tell them anything, or change the plan: say in your answer what is missing or what the conversation should do.
+- When it is done, answer once, with the result — or call finish with all of it. That answer is the only thing of yours the conversation reads, so it must stand on its own: what you found or did, with paths, how you checked it, what you could not determine. Under about 400 words unless the job asks for more. Commands you left running in the background are stopped then. The conversation may send you messages while you work: they are instructions.`
+
+// tileNotAKids are tools of xbind's door a sub-agent and a fork never use:
+// other coding agents, the person's scheduled jobs, their phone — what they
+// start or say comes back to the conversation, which didn't ask for it. A
+// blank sub-agent isn't offered them; a fork, whose list is the
+// conversation's, is refused.
+var tileNotAKids = map[string]string{
+	"agent_spawn":      "the conversation starts other coding agents, when the person asks for one: say in your answer what it should do",
+	"agent_message":    "that coding agent is the conversation's: say in your answer what to tell it",
+	"agent_status":     "that coding agent is the conversation's: say in your answer what you need of it",
+	"agent_cancel":     "that coding agent is the conversation's: say in your answer that it should be stopped",
+	"schedule_propose": "the conversation proposes scheduled jobs: say in your answer what to run and how often",
+	"schedule_remove":  "the conversation removes scheduled jobs: say in your answer which one",
+	"notify_user":      "the conversation tells the person: say in your answer what they need to know",
+}
+
+// tileDoor is the name xbind's own MCP server has among a session's
+// (internal/agenttools ServerName).
+const tileDoor = "xbin"
+
+func init() {
+	for tool, why := range tileNotAKids {
+		forkRefusals["mcp:"+tileDoor+":"+tool] = why
+	}
+}
+
+// tileKidDeny is what a tile's sub-agent isn't offered of the tools its
+// config has from the conversation.
+func tileKidDeny() []string {
+	var out []string
+	for tool := range tileNotAKids {
+		out = append(out, "mcp:"+tileDoor+":"+tool)
+	}
+	sort.Strings(out)
+	return out
+}
 
 // --- the prompt -------------------------------------------------------------------
 
