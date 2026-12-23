@@ -30,6 +30,7 @@ type fakeRelay struct {
 	got     []relayPush
 	answers []fakeAnswer      // answers to give next (then the model's)
 	block   chan struct{}     // non-nil: /v1/push waits on it
+	held    chan struct{}     // non-nil: told of each push that starts to wait on block
 	blockWS chan struct{}     // non-nil: GET /v1/workspace waits on it (after counting the probe)
 	regs    int               // POST /v1/workspaces calls
 	probes  int               // GET /v1/workspace calls
@@ -151,6 +152,9 @@ func newFakeRelay(t *testing.T) *fakeRelay {
 	})
 	mux.HandleFunc("POST /v1/push", func(w http.ResponseWriter, r *http.Request) {
 		if f.block != nil {
+			if f.held != nil {
+				f.held <- struct{}{}
+			}
 			<-f.block
 		}
 		var p relayPush

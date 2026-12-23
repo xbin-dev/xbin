@@ -142,11 +142,18 @@ func TestTrailCodes(t *testing.T) {
 		}, want: none(inbox.WhyBudget)},
 		{name: "queue", mod: func(o *Options) { o.Workers, o.QueueSize = 1, 1 }, setup: func(t *testing.T, r *inboxRig) {
 			r.register(alice, "phone", "h-queue-01")
-			block := make(chan struct{})
-			r.relay.block = block
+			block, held := make(chan struct{}), make(chan struct{}, 8)
+			r.relay.block, r.relay.held = block, held
 			t.Cleanup(func() { close(block) })
 			r.notifyAlice(map[string]any{"collapseId": "a"}) // the worker's, held at the relay
-			r.notifyAlice(map[string]any{"collapseId": "b"}) // the queue's one place (or refused, if the worker hasn't taken the first)
+			// Only then the next: sent before the worker takes this one, it is refused,
+			// and the queue has room again for the one under test.
+			select {
+			case <-held:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the worker never reached the relay with the first")
+			}
+			r.notifyAlice(map[string]any{"collapseId": "b"}) // the queue's one place
 		}, want: none(inbox.WhyQueue)},
 		{name: "relay", setup: func(t *testing.T, r *inboxRig) {
 			r.register(alice, "phone", "h-relay-01")
