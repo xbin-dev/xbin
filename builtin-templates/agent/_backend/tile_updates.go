@@ -339,8 +339,11 @@ func (t *tileTranslator) toolCallFieldsLocked(v *tileRunView, id, name string, a
 		raw["description"] = s // the call's one line for the person: the clients' headline
 	}
 	f := map[string]any{"toolCallId": v.wire(id), "title": tileToolTitle(name, args), "kind": tileToolKind(name), "rawInput": raw, "name": name}
-	if name == "subagent_spawn" {
+	switch {
+	case name == "subagent_spawn":
 		kidCard(f, raw)
+	case name == "workflow" && raw["description"] == nil:
+		raw["description"] = "Run a workflow" // never without one: a client would head the card with the script
 	}
 	if locs := tileLocations(name, args, t.s.cwd, t.s.srv.env.Home); locs != nil {
 		f["locations"] = locs

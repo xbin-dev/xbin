@@ -1,5 +1,5 @@
 // tile_kids_flow.go — a workflow as a tile agent's client sees it (D411,
-// plans/agent-fanout.md §4 "What people see"): one card, its call's, that
+// API.md §Tile mode, "Updates"): one card, its call's, that
 // carries the workflow's view in _meta.xbin.workflow and the same in words
 // as its content, for a client that doesn't know the view. Its agents have
 // no cards of their own; what one of them asks the person is asked

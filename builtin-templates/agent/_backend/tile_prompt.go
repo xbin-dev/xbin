@@ -70,7 +70,7 @@ func tileFeatures(env tileEnv) map[string]bool {
 		"watcher": false, "files": false, "repl": false, "threads": false, "judge": false, "docs": false, "skills": false}
 }
 
-// A session's sub-agents (D409, plans/agent-fanout.md §2): the conversation
+// A session's sub-agents (D409, API.md §Tile mode): the conversation
 // alone starts them, up to tileMaxSpawn in its life, and tileModelCalls
 // model calls run at once in all.
 const (
