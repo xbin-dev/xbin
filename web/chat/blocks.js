@@ -131,6 +131,9 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   sub?: string,               // what follows its headline, muted (default: tools.js subline — a command under a description)
  *   outcome?: {text: string, tone: string}|null,  // what it came to (default: tools.js outcome); tone ok | bad | run | ''
  *   args?: object,              // its arguments worth showing, a row each, in place of the folded raw input
+ *   workflow?: object,          // the call started a workflow (revision 13): its view as it stands (/vendor/chat/workflow-model.js) —
+ *                               // the call's card is then that workflow's (default: the record's own `workflow`)
+ *   fork?: boolean,             // the sub-agent it started is a fork: it began with the whole conversation (default: rawInput.fork)
  * }} ToolBlock
  */
 
@@ -150,6 +153,8 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   tail?: ChatBlock[],         // what it waits on a person for (a perm, an ask), drawn on its card
  *   provider?: string,          // a coding agent's name, when one drives it
  *   peek?: string,              // a line of its answer for its folded card ('' none)
+ *   tokens?: number,            // what it spent, 0 unknown (revision 13)
+ *   fork?: boolean,             // it is a fork: it began with the whole conversation (revision 13)
  *   needs?: string,             // with state approval: what it waits on its person for, in the host's words (default: "needs approval")
  * }} AgentBlock
  */
@@ -361,6 +366,8 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  * @property {ToolDiff[]} diffs         what it edits, as the agent said
  * @property {ChangeSet|null} changed   what it changed on disk, as the host observed
  * @property {ToolImage[]} images       the pictures its result showed the agent, in order (revision 12)
+ * @property {{steps?: number, tokens?: number}|null} [stats]  what the sub-agent the call started has done, by its harness's count (revision 13)
+ * @property {object|null} [workflow]   the workflow the call started, as it stands: the latest view an event carried (revision 13)
  * @property {number} [otherImages]     how many more it showed that are none of the types drawn (an SVG, a TIFF)
  */
 
@@ -443,6 +450,38 @@ export function usageBadge(u) {
     title: said.join(' · '), tip: said.join(', '),
   };
 }
+
+// ---- sub-agents side by side (revision 13) --------------------------------------------------
+
+/** From how many sub-agents started together each is a line while it works, not an open card. */
+export const CROWD = 3;
+
+const isAgent = (b) => b.kind === 'agent' || (b.kind === 'tool' && !!b.children);
+const between = (b) => b.kind === 'thought' || b.kind === 'assistant' || b.kind === 'draft'; // what an agent says between two starts
+const crowds = new WeakSet();
+
+/**
+ * markCrowd(blocks): find the sub-agents that were started together —
+ * CROWD or more in a row, with nothing but the agent's own words between
+ * them — and remember it of their blocks (crowded(b)): their cards start
+ * folded, a line each. A group only grows, so a card never springs open or
+ * shut because another one finished. views.js rowsView calls it for the
+ * rows it draws; a host that draws rows one at a time (rowView) calls it
+ * with its list. Pure bookkeeping: the blocks are not changed.
+ */
+export function markCrowd(blocks) {
+  let run = [];
+  const close = () => { for (const b of run) if (run.length >= CROWD) crowds.add(b); else crowds.delete(b); run = []; };
+  for (const b of blocks || []) {
+    if (isAgent(b)) run.push(b);
+    else if (!between(b)) close();
+  }
+  close();
+  return blocks;
+}
+
+/** crowded(b): this sub-agent's block is one of several started together, as the last markCrowd found. */
+export const crowded = (b) => crowds.has(b);
 
 // ---- keys, versions, nesting ---------------------------------------------------------
 
@@ -658,6 +697,17 @@ export function cached(b, slot, fn) {
  * @property {(block: AgentBlock) => void} [openAgent]  show the sub-conversation on its own
  * @property {(block: AgentBlock, again?: boolean) => void} [loadAgent]  its blocks are wanted (the card was opened; again: after an error)
  * @property {(block: AgentBlock) => string} [agentError]  why they could not be read ('' no error)
+ * @property {(block: ToolBlock) => (Promise<boolean>|void)} [stopWorkflow]  stop a workflow and every agent it runs (revision 13:
+ *           its card's Stop, drawn only for a host that sets it); a refusal is thrown, or false when the host said it itself
+ * @property {(block: ToolBlock, again?: boolean) => void} [loadWorkflow]  a workflow's detail is wanted — its agents' answers, its
+ *           script: the reader opened an agent that has answered (revision 13). Asked at every paint until the block's view has
+ *           it: an answer is there, '' when there was none. Left out: the card says the answer isn't held here
+ * @property {(block: ToolBlock) => string} [workflowError]  why it could not be read ('' no error; again: Retry)
+ * @property {(run: string|number) => (ChatBlock[]|null)} [agentBlocks]  the transcript of one of a workflow's agents, by its run, as
+ *           far as the host holds it (null: not read; the kit then asks loadAgent with an `agent` block whose ref is the run).
+ *           Set only by a host that can show such a run: with it an agent offers its steps, and openAgent and diagnose on it
+ * @property {(run: string|number) => ChatBlock[]} [agentTail]  what one of a workflow's agents waits on a person for (a perm, an ask),
+ *           drawn under its row
  * @property {(block: SigninBlock) => any} [signin]  the host's sign-in for a signin block (its guided flow, its buttons):
  *           drawn inside the kit's card; left out, the card says only that the agent is signed out
  * @property {(block: HostBlock) => any} [host]   draw the inside of a host block (null: its title alone)

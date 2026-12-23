@@ -27,10 +27,12 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { md } from '/vendor/chat/md.js';
-import { cached } from '/vendor/chat/blocks.js';
+import { cached, crowded } from '/vendor/chat/blocks.js';
 import { openPretty, inlinePretty, PRETTY_WORDS } from '/vendor/chat/pretty.js';
 import { inlineCall, jsonText } from '/vendor/chat/pretty-model.js';
 import { imagesView, thumbView, showsImages } from '/vendor/chat/media.js';
+import { workflowView, viewOf } from '/vendor/chat/workflow.js';
+import { tokenWords } from '/vendor/chat/workflow-model.js';
 import {
   headline, subline, outcome, stateChip, commandOf, isPlanApproval, planText, stripAnsi, rawText, filesStat, unifiedDiff, diffPatch, patchLines,
   placesOf, taskOf, OUTPUT_TAIL, DIFF_LINES, lineCount, headLines, diffBody,
@@ -350,10 +352,13 @@ export function changesView(b, ctx) {
 /**
  * toolView(b, ctx, depth, child): a tool block's card. Its body is drawn
  * once opened; a failed call opens by itself. child(block, ctx, depth)
- * draws a nested block (a subagent's): the dispatcher of views.js.
+ * draws a nested block (a subagent's): the dispatcher of views.js. A call
+ * whose block has a workflow's view is that workflow's card (revision 13,
+ * /vendor/chat/workflow.js).
  */
 export function toolView(b, ctx, depth = 0, child = () => nothing) {
   const rec = b.rec;
+  if (viewOf(b)) return workflowView(b, ctx, depth, child);
   if (b.children) return subagentView(b, ctx, depth, child);
   const exec = rec.kind === 'execute';
   const plan = isPlanApproval(rec);
@@ -393,22 +398,40 @@ export function toolView(b, ctx, depth = 0, child = () => nothing) {
 // steps (D313, /vendor/bx-live.js; css.js carries the rules)
 const WORKING = 'bx-working agent';
 
+// what a sub-agent's line says of its work: how many steps, the tokens it spent where its host counts them
+const workWords = (steps, tokens) => [steps ? `${steps} step${steps === 1 ? '' : 's'}` : '', tokens ? `${tokenWords(tokens)} tokens` : ''].filter(Boolean);
+const FORK = html`<span class="bxc-fork" title="it started with the whole conversation">fork</span> `;
+
+// something nested in it waits on a person (a call that asked for permission): the sub-agent waits for them
+const waits = (bs) => (bs || []).some((c) => c.state === 'approval' || waits(c.children) || (c.kind === 'agent' && waits(c.blocks)));
+
+// what it does now, for its folded line: its newest call's words
+function lastStep(bs) {
+  for (let i = (bs || []).length - 1; i >= 0; i--) if (bs[i].kind === 'tool') return headline(bs[i].rec);
+  return '';
+}
+
 // a subagent (Claude's Task/Agent call): its description, its prompt
 // collapsed, and everything it did nested beneath — open while it works,
-// folded to its answer when done
+// folded to its answer when done. One of three or more started together
+// (blocks.js crowded) is a line while it works too, its last step on it:
+// eight open cards growing at once are read by nobody
 function subagentView(b, ctx, depth, child) {
   const rec = b.rec;
   const running = live(rec);
   const prompt = rec.rawInput && typeof rec.rawInput.prompt === 'string' ? rec.rawInput.prompt : '';
   const kind = rec.rawInput && typeof rec.rawInput.subagent_type === 'string' ? rec.rawInput.subagent_type : '';
-  const steps = b.children.filter((c) => c.kind === 'tool').length;
-  const dflt = running || rec.status === 'failed';
+  const stats = rec.stats || {};
+  const work = workWords(Math.max(b.children.filter((c) => c.kind === 'tool').length, Number(stats.steps) || 0), stats.tokens);
+  const needs = running && waits(b.children);
+  const dflt = (running && !crowded(b)) || rec.status === 'failed';
   const open = ctx.isOpen(b, 'body', dflt);
-  return html`<details class="bxc-tool bxc-sub ${running ? WORKING : ''}" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
+  const doing = running && !open ? lastStep(b.children) : '';
+  return html`<details class="bxc-tool bxc-sub ${needs ? 'bx-needs-you' : running ? WORKING : ''}" data-state=${b.state || ''} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary><bx-icon class="bxc-ic" name="agent"></bx-icon>
-      <span class="bxc-title" title=${prompt}>${kind ? html`<span class="bxc-muted">${kind}</span> ` : nothing}${headline(rec)}</span>
+      <span class="bxc-title" title=${prompt}>${kind ? html`<span class="bxc-muted">${kind}</span> ` : nothing}${isFork(b) ? FORK : nothing}${headline(rec)}${doing ? html`<span class="bxc-sub" data-doing>${doing}</span>` : nothing}</span>
       ${ctx.diagnose ? diagnoseButton(b, ctx) : nothing}
-      ${lineEnd(b, steps ? html`<span class="bxc-oc bxc-steps">${steps} step${steps === 1 ? '' : 's'}</span>` : nothing)}</summary>
+      ${lineEnd(b, html`${needs ? html`<span class="bxc-st bxc-warn">waiting for you</span>` : nothing}${work.map((w, i) => html`<span class="bxc-oc ${i ? '' : 'bxc-steps'}">${w}</span>`)}`)}</summary>
     ${open ? html`<div class="bxc-body">
       <div class="bxc-metarow"><span></span>${prettyView(() => ({ ...(rec.rawInput && typeof rec.rawInput === 'object' ? rec.rawInput : {}), ...(rec.text ? { answer: rec.text } : {}) }), `Subagent: ${headline(rec)}`)}</div>
       ${prompt ? html`<details class="bxc-raw"><summary>prompt</summary><div class="bxc-md" .innerHTML=${cached(b, 'prompt', () => md(prompt))}></div></details>` : nothing}
@@ -417,6 +440,9 @@ function subagentView(b, ctx, depth, child) {
     </div>` : nothing}
   </details>`;
 }
+
+// a fork: a sub-agent that started with the whole conversation (D410) — its reducer says so, or its call's own argument
+const isFork = (b) => !!b.fork || !!(b.rec && b.rec.rawInput && typeof b.rec.rawInput === 'object' && b.rec.rawInput.fork === true);
 
 /**
  * The words of the context debugger's entries the kit draws (revision 8,
@@ -433,9 +459,9 @@ export const DIAGNOSE_WORDS = Object.freeze({
 // for — a sub-conversation's own, a subagent call's place in this one. A press in the summary neither opens nor
 // closes the card. Its class is its own (bxc-diag): bxc-open stays the card's "open this conversation" alone, which
 // instances' own code and tests select
-function diagnoseButton(b, ctx) {
+export function diagnoseButton(b, ctx) {
   return html`<button class="bxc-more bxc-diag" type="button" data-diagnose="context" title=${DIAGNOSE_WORDS.diagnoseTitle}
-    @click=${(e) => { e.preventDefault(); e.stopPropagation(); ctx.diagnose(b, { at: 'context' }); }}>${DIAGNOSE_WORDS.diagnose}<bx-icon name="chart"></bx-icon></button>`;
+    @click=${(e) => { e.preventDefault(); e.stopPropagation(); ctx.diagnose(b, { at: 'context' }); }}><span class="bxc-dw">${DIAGNOSE_WORDS.diagnose}</span><bx-icon name="chart"></bx-icon></button>`;
 }
 
 // ---- a sub-conversation -----------------------------------------------------------------
@@ -453,20 +479,22 @@ const AGENT_STATUS = { running: 'in_progress', approval: 'pending', done: 'compl
  */
 export function agentView(b, ctx, depth = 0, child = () => nothing) {
   const working = b.state === 'running' || b.state === 'approval';
-  const dflt = working || b.state === 'error';
+  const dflt = (working && !crowded(b)) || b.state === 'error';
   const open = ctx.isOpen(b, 'body', dflt);
   const err = open && ctx.agentError ? ctx.agentError(b) : '';
   if (open && b.blocks == null && !err && ctx.loadAgent) ctx.loadAgent(b);
   const chip = stateChip({ status: AGENT_STATUS[b.state] || 'completed' }, b.state === 'approval' ? 'approval' : '');
-  const steps = b.steps ? `${b.steps} step${b.steps === 1 ? '' : 's'}` : '';
+  const work = workWords(b.steps, b.tokens);
+  const peek = !open ? b.peek || (b.state === 'running' ? lastStep(b.blocks) : '') : '';
   // (what waits for its person wears the needs-you mark, D313)
   return html`<details class="bxc-tool bxc-sub bxc-agent ${b.state === 'running' ? WORKING : b.state === 'approval' ? 'bx-needs-you' : ''}" data-state=${b.state || ''} data-ref=${b.ref ?? nothing} ?open=${open} @toggle=${(e) => toggled(e, b, ctx, 'body', dflt)}>
     <summary title=${b.task || ''}><bx-icon class="bxc-ic" name="agent"></bx-icon>
-      <span class="bxc-title">${b.provider ? html`<span class="bxc-muted">${b.provider}</span> ` : nothing}${b.title || 'A sub-conversation'}${b.peek && !open ? html`<span class="bxc-sub" data-peek>${b.peek}</span>` : nothing}</span>
+      <span class="bxc-title">${b.provider ? html`<span class="bxc-muted">${b.provider}</span> ` : nothing}${isFork(b) ? FORK : nothing}${b.title || 'A sub-conversation'}${peek ? html`<span class="bxc-sub" data-peek>${peek}</span>` : nothing}</span>
       ${b.ref ? html`<span class="bxc-ref">#${b.ref}</span>` : nothing}
       ${b.state === 'running' ? html`<span class="bxc-spin"></span>` : nothing}
+      ${working || b.state !== 'done' ? work.map((w) => html`<span class="bxc-st">${w}</span>`) : nothing}
       ${b.state === 'running' && b.phase ? html`<span class="bxc-st">${b.phase}</span>` : b.state === 'approval' && b.needs ? html`<span class="bxc-st bxc-warn">${b.needs}</span>`
-        : b.state === 'done' ? html`<span class="bxc-st">${steps || 'done'}</span>`
+        : b.state === 'done' ? (work.length ? work.map((w) => html`<span class="bxc-st">${w}</span>`) : html`<span class="bxc-st">done</span>`)
         : chip && b.state !== 'running' ? html`<span class="bxc-st ${toneClass(chip.tone)}">${toneIcon(chip.tone)}${chip.text}</span>` : nothing}
       ${ctx.diagnose && b.ref ? diagnoseButton(b, ctx) : nothing}
       ${ctx.openAgent && b.ref ? html`<button class="bxc-more bxc-open" title="open this conversation on its own" @click=${(e) => { e.preventDefault(); ctx.openAgent(b); }}>open<bx-icon name="popout"></bx-icon></button>` : nothing}

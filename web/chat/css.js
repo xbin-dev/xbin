@@ -35,6 +35,7 @@ import { mdCssText } from './md.js';
 import { liveCssText } from '../bx-live.js';
 import { factsCssText } from '../bx-facts.js';
 import { mediaCssText } from './media-css.js';
+import { workflowCssText } from './workflow-css.js';
 
 const F = {
   body: 'var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
@@ -261,7 +262,7 @@ export const chatCssText = `
   .bxc-fbody { margin: 2px 0 8px 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
   /* a diff flows in the transcript (no scroller in the scroller), its long lines wrapped */
   .bxc-fbody pre.bxc-diff { align-self: stretch; white-space: pre-wrap; overflow-wrap: anywhere; }
-  button.bxc-more { padding: 0; border: 0; background: none; cursor: pointer; color: var(--bx-link, #8C9BFF); font: ${F.meta}; }
+  button.bxc-more { padding: 0; min-height: 0; border: 0; background: none; cursor: pointer; color: var(--bx-link, #8C9BFF); font: ${F.meta}; }
   button.bxc-more:hover { text-decoration: underline; }
   .bxc-changes { border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); padding: 4px 8px; margin: 0 0 8px; }
   .bxc-tool.bxc-sub { border-color: var(--bx-border-strong, #666A7E); }
@@ -270,6 +271,19 @@ export const chatCssText = `
   .bxc-tool.bxc-agent > summary { font: ${F.ui}; }
   .bxc-tool.bxc-agent[data-state="done"] { border-left-color: var(--bx-ok, #A3CF5E); }
   .bxc-tool.bxc-agent[data-state="error"], .bxc-tool.bxc-agent[data-state="stopped"] { border-left-color: var(--bx-danger, #FF7A7A); }
+  /* a sub-agent's card in a narrow pane: what it is called keeps the first line, what it did goes under it */
+  .bxc-tool.bxc-sub:not(.bxc-wf) { container: bxc-sub / inline-size; }
+  @container bxc-sub (max-width: 520px) {
+    .bxc-tool.bxc-sub > summary { flex-wrap: wrap; gap: 0 8px; }
+    .bxc-tool.bxc-sub > summary > .bxc-title { flex: 1 1 calc(100% - 64px); white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+    .bxc-tool.bxc-sub > summary > .bxc-title > .bxc-sub { display: block; margin-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bxc-tool.bxc-sub > summary > :not(.bxc-ic, .bxc-title, .bxc-cr, .bxc-cd) { order: 1; }
+    .bxc-tool.bxc-sub > summary > .bxc-diag > .bxc-dw { display: none; }
+    .bxc-tool.bxc-sub > summary > .bxc-title ~ .bxc-diag { margin-left: 24px; }
+    .bxc-tool.bxc-sub > summary > .bxc-spin { display: none; } /* (its word says it, and the live line) */
+    .bxc-tool.bxc-sub > summary > .bxc-oc { font: ${F.meta}; }
+  }
+  .bxc-fork { font: ${F.meta}; color: var(--bx-muted, #A3A6B6); }
   .bxc-ref { flex: none; font: ${F.code}; color: var(--bx-muted, #A3A6B6); }
   .bxc-tool > summary .bxc-open, .bxc-tool > summary .bxc-diag { flex: none; display: inline-flex; align-items: center; gap: 4px; }
   .bxc-k { font: ${F.micro}; letter-spacing: var(--bx-tracking-micro, 0.09em); text-transform: uppercase; color: var(--bx-muted, #A3A6B6); margin-right: 4px; }
@@ -280,6 +294,8 @@ export const chatCssText = `
   .bxc-tool.bxc-sub .bxc-children:empty { display: none; }
   .bxc-tool.bxc-sub .bxc-children .bxc-msg { margin-bottom: 6px; }
   .bxc-tool.bxc-sub .bxc-answer { border-top: 1px solid var(--bx-border, #33353F); padding-top: 8px; }
+
+  ${workflowCssText.trim()}
 
   /* ---- a request: attention, in the warn tint, its glyph and word ---- */
   .bxc-perm { border: 1px solid var(--bx-warn, #F2994A); border-radius: var(--bx-radius, 2px); padding: 8px 12px; margin: 0 0 12px;
