@@ -348,15 +348,27 @@ final class AgentNotifications {
 
     // MARK: background refresh (§9)
 
-    static let refreshTask = "dev.xbin.app.refresh"
+    nonisolated static let refreshTask = "dev.xbin.app.refresh"
 
     /// At launch, before the app finishes launching (BGTaskScheduler's rule).
-    func registerBackgroundRefresh() {
+    ///
+    /// `nonisolated`, and it must stay so: iOS runs the handler on a queue of
+    /// its own, and a closure written in a main-actor method is main-actor
+    /// too — Swift checks that as it is entered and ends the app. Every
+    /// background refresh since D241 crashed there, before its first line
+    /// (12 TestFlight reports, 2026-11-18 to 12-23, D403).
+    nonisolated func registerBackgroundRefresh() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.refreshTask, using: nil) { task in
-            Task { @MainActor in
+            let run = BackgroundRun(task)
+            let work = Task { @MainActor in
                 AgentNotifications.shared.scheduleRefresh()
                 await AgentNotifications.shared.refreshAll()
-                task.setTaskCompleted(success: true)
+                run.end(true)
+            }
+            // out of time (a workspace that can't be reached takes longer than iOS gives): said at once, or iOS ends the app
+            run.onExpiry {
+                work.cancel()
+                run.end(false)
             }
         }
     }
@@ -372,6 +384,7 @@ final class AgentNotifications {
     func refreshAll() async {
         await TunnelManager.shared.inBackground {
             for w in AppModel.shared.workspaces {
+                if Task.isCancelled { break }
                 await w.refreshSessions()
                 await w.agent.refresh()
                 await sweep(w)
@@ -380,6 +393,26 @@ final class AgentNotifications {
             }
         }
         updateBadge()
+    }
+}
+
+/// A background task told it is over once, by whichever comes first: the
+/// work's end or iOS's expiry, each on its own queue.
+private final class BackgroundRun: @unchecked Sendable {
+    private let task: BGTask
+    private let lock = NSLock()
+    private var ended = false
+
+    init(_ task: BGTask) { self.task = task }
+
+    func onExpiry(_ f: @escaping @Sendable () -> Void) { task.expirationHandler = f }
+
+    func end(_ success: Bool) {
+        let first = lock.withLock { () -> Bool in
+            defer { ended = true }
+            return !ended
+        }
+        if first { task.setTaskCompleted(success: success) }
     }
 }
 

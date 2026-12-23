@@ -8392,3 +8392,10 @@ here: cut from the old end, never reword.
   of network, has the tunnel probe the connection it holds. The challenge is
   asked for once more; the signature never is, as its nonce is spent and a
   second would read as a refused key.
+- **D403 — A handler iOS calls on its own queue is written outside the main actor** (2026-12-23).
+  Twelve TestFlight reports since 2026-11-18, one crash: the background
+  refresh's handler was a closure in a main-actor method, so main-actor by
+  inheritance, and Swift 6 ends the app when BackgroundTasks enters it on
+  another queue. No background refresh had ever run. The method is
+  `nonisolated` now and hops to the main actor itself. It also answers iOS's
+  expiry: a tunnel that can't connect takes longer than a refresh is given.

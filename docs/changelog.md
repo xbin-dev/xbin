@@ -22,6 +22,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   tunnel then checks its connection and takes a new one if it is dead, as it
   does when the phone's network changes. Diagnostics list each point of a
   sign-in: asked, answered, signed (Face ID), signed in (after v0.3.104).
+- app: the background refresh works. iOS woke the app for it and the app
+  crashed at once, every time since the refresh was added: the agent's
+  notices and the badge were brought up to date only by pushes or by opening
+  the app (D403, after v0.3.104).
 
 ## 2026-12-22
 
