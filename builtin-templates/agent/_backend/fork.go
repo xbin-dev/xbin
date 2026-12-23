@@ -154,11 +154,23 @@ func (e *Engine) forkRefuse(ts *turnState, calls []toolCall) []toolCall {
 	return kept
 }
 
+// forkNotYours words, to a fork, a sub-agent id that isn't below it but is
+// known from what it started with (node, subagent_tools.go); nil: none.
+func (d *DB) forkNotYours(caller *Run, id int64) error {
+	if d.forkOf(caller.ID) == nil {
+		return nil
+	}
+	if n, err := d.getRun(id); err != nil || rootOf(n) != caller.RootID {
+		return nil
+	}
+	return fmt.Errorf("#%d is the conversation's you were forked from: its answer goes there, not to you — do your job without it, or say in your answer that you need it", id)
+}
+
 // --- the call -----------------------------------------------------------------
 
 // forkProp is subagent_spawn's argument, where forks are on.
 func forkProp() map[string]any {
-	return boolProp("true: the subagent is a fork of you. It starts with this whole conversation as it stands — what was said, read and found, your notes, your files — and does task alone; you go on without it and read only its answer. " +
+	return boolProp("true: fork yourself — the subagent starts with this whole conversation as it stands (what was said, read and found, your notes, your files) instead of blank, and does task alone; you read only its answer. " +
 		"Use it for a side job that needs what is in this conversation, or to try several alternatives from the same point (one fork each, all in one step). " +
 		"Not for a job a short brief can describe: each model call of a fork carries this whole conversation, a blank subagent's doesn't. " +
 		"Not with system, files, harness, sandbox or cwd: a fork has yours")

@@ -203,6 +203,9 @@ func (e *Engine) node(caller *Run, id int64, direct bool) (*Run, error) {
 		}
 	}
 	if !inside {
+		if err := e.db.forkNotYours(caller, id); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("#%d is not one of your subagents — subagent_status lists the ones that are", id)
 	}
 	if direct && n.ParentID != caller.ID {

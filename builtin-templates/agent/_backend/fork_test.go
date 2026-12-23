@@ -733,3 +733,195 @@ func TestForkUnderAWorkflow(t *testing.T) {
 		t.Errorf("the fork: %+v, from %+v", k, o)
 	}
 }
+
+// Where a fork is made: at the call that asks, wherever the conversation is
+// by then; once that call was compacted, at its newest turn. Each call of
+// the step is answered once.
+func TestForkPoint(t *testing.T) {
+	call := func(ids ...string) string {
+		var cs []toolCall
+		for _, id := range ids {
+			cs = append(cs, tc(id, "memory_get", "{}"))
+		}
+		b, _ := json.Marshal(cs)
+		return string(b)
+	}
+	live := []*Message{{Seq: 0, Role: "system"}, {Seq: 5, Role: "user"}, {Seq: 6, Role: "assistant", ToolCalls: call("a", "b")}, {Seq: 7, Role: "tool", ToolCallID: "a"},
+		{Seq: 8, Role: "tool", ToolCallID: "b"}, {Seq: 9, Role: "assistant", Content: "so"}, {Seq: 10, Role: "user"}}
+	for _, c := range []struct {
+		call  string
+		live  []*Message
+		at    int
+		calls int
+	}{{"b", live, 2, 2}, {"gone", live, 5, 0}, {"", live, 5, 0}, {"b", live[:2], -1, 0}} {
+		if at, calls := forkPoint(c.live, c.call); at != c.at || len(calls) != c.calls {
+			t.Errorf("call %q: message %d with %d calls, want %d with %d", c.call, at, len(calls), c.at, c.calls)
+		}
+	}
+	ag := newTestAgent(t, newTestDB(t))
+	run, _ := ag.db.createRun("new", `{}`, 0)
+	r, _ := ag.db.getRun(run)
+	err := ag.eng.fenced(func(tx *DB) error {
+		_, err := ag.eng.makeChild(tx, r, run, Config{}, childSpec{Task: "JOB", Fork: true, Mode: "bg"})
+		return err
+	})
+	if err == nil || !strings.Contains(err.Error(), "nothing to fork") {
+		t.Errorf("a fork of nothing: %v", err)
+	}
+	if n := len(children(ag.db, run)); n != 0 {
+		t.Errorf("it left %d runs", n)
+	}
+}
+
+// A fork's own compaction: what it started with is folded in its own rows
+// alone, its job stays pinned, and all of it can be read again.
+func TestForkCompactsItsOwn(t *testing.T) {
+	s := newForkScene(t, Config{Class: classInternal, Toolset: "private", Subagents: true})
+	s.forkStep(t)
+	db := s.ag.db
+	id := forksOf(t, db, s.run)[0]
+	theirs, _ := db.messages(s.run, true)
+	s.f.on(func(r LLMRequest) bool { return r.Purpose == "compact" && r.Run == id }, say("OWN SUMMARY: argued for plan A.")).once()
+	if _, _, err := s.ag.queue(id, inboxCompact, inboxBody{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitQuiet(t, s.ag)
+	for i := range 4 { // its directive leaves the window too
+		s.f.on(forRun(id, lastUser(fmt.Sprintf("more %d", i))), say("yes")).once()
+		if _, _, err := s.ag.queue(id, inboxUser, inboxBody{Text: fmt.Sprintf("more %d", i), Source: "parent", From: s.run}, ""); err != nil {
+			t.Fatal(err)
+		}
+		waitQuiet(t, s.ag)
+	}
+	s.f.on(func(r LLMRequest) bool { return r.Purpose == "compact" && r.Run == id }, say("OWN SUMMARY, again.")).once()
+	if _, _, err := s.ag.queue(id, inboxCompact, inboxBody{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitQuiet(t, s.ag)
+	s.f.on(forRun(id, lastUser("last")), say("yes")).once()
+	if _, _, err := s.ag.queue(id, inboxUser, inboxBody{Text: "last", Source: "parent", From: s.run}, ""); err != nil {
+		t.Fatal(err)
+	}
+	waitQuiet(t, s.ag)
+	calls := s.f.callsFor(id)
+	sys := systemOf(calls[len(calls)-1])
+	for _, w := range []string{"OWN SUMMARY, again.", "compare the two plans", "You are a fork of this conversation, for this job alone; answer it once, for the conversation to read. Your job: JOB-ONE: argue for plan A"} {
+		if !strings.Contains(sys, w) {
+			t.Errorf("its system message lacks %q", w)
+		}
+	}
+	if strings.Contains(sys, "they compared two plans") {
+		t.Error("its parent's summary stands beside its own")
+	}
+	now, _ := db.messages(s.run, true)
+	if r, _ := db.getRun(s.run); len(now) != len(theirs) || !strings.Contains(r.Summary, "they compared") {
+		t.Error("the fork's compaction touched its parent")
+	}
+	fork, _ := db.getRun(id)
+	out, err := s.ag.toolRecall(fork, map[string]any{"query": "delivery"})
+	if err != nil || strings.Count(out, "what about delivery?") != 1 {
+		t.Errorf("recall after it: %q %v", out, err)
+	}
+	if out, err := s.ag.toolMessageGet(fork, map[string]any{"seq": 1}); err != nil || !strings.Contains(out, "compare the two plans") {
+		t.Errorf("message_get after it: %q %v", clip(out, 100), err)
+	}
+}
+
+// In a non-secure conversation, driven over the shared database by its
+// host's partition — and in that person's own.
+func TestForkInAPartition(t *testing.T) {
+	ag, _, tdb, _ := hostAgent(t)
+	tr := tdb.runs
+	f := fakeOf(ag)
+	f.on(lastUser("Your job: JOB"), say("the fork's answer"))
+	f.on(lastUser("split it"), callTools(tc("n", "memory_set", `{"key":"k","value":"v"}`), forkCall("f1", "JOB", ""))).block("ready").times = 2
+	hosted := hostedRun(t, tr, "bob", map[string]string{"alice": roleParticipant}, "user:alice", "split it")
+	ag.hostSnapshot(t, tr, hosted)
+	ensureHostEngine()
+	own, err := ag.startRunOpts(runOpts{Title: "mine", Cfg: Config{System: "test agent", Subagents: true, Features: map[string]bool{"streaming": false}}, Text: "split it", Stamp: runStamp{Owner: "alice", Visibility: visPrivate, Origin: "chat"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.release("ready")
+	for _, c := range []struct {
+		what string
+		db   *DB
+		run  int64
+	}{{"a hosted conversation's fork", tr, hosted}, {"a person's own", ag.db, own.ID}} {
+		waitFor(t, c.what+"'s parent to go on", func() bool { return len(f.callsFor(c.run)) >= 2 })
+		ids := forksOf(t, c.db, c.run)
+		if len(ids) != 1 {
+			t.Fatalf("%s: %d forks:\n%s", c.what, len(ids), transcript(c.db, c.run))
+		}
+		next := f.callsFor(c.run)[1]
+		assertForkPrefix(t, c.what, next, f.callsFor(ids[0])[0], "f1")
+		if got := resultIn(next, "f1"); !strings.Contains(got, "the fork's answer") {
+			t.Errorf("%s answered %q", c.what, got)
+		}
+	}
+}
+
+// A sub-agent the conversation started before the fork isn't the fork's to
+// wait for: refused, with where its answer goes.
+func TestForkDoesNotReachItsParentsSubagents(t *testing.T) {
+	ag := newTestAgent(t, newTestDB(t))
+	f := fakeOf(ag)
+	f.on(isSubagent, say("late")).block("sub")
+	f.on(lastUser("start"), callTools(tc("s", "subagent_spawn", `{"task":"slow","wait":false}`), forkCall("f1", "JOB", ""))).once()
+	f.on(lastUser("Your job: JOB"), func(r LLMRequest) (LLMReply, error) {
+		var sub int64
+		fmt.Sscanf(resultIn(r, "s"), "started subagent #%d", &sub)
+		return callTools(tc("w", "subagent_wait", fmt.Sprintf(`{"ids":[%d]}`, sub)), tc("w2", "subagent_result", `{"id":999}`))(r)
+	}).once()
+	f.on(forkReq(lastIs("tool", "")), say("done"))
+	run := newRun(t, ag, Config{Subagents: true}, "start")
+	waitFor(t, "the fork's answer", func() bool { return len(f.callsFor(run)) == 2 })
+	calls := f.callsFor(forksOf(t, ag.db, run)[0])
+	if got := resultIn(calls[1], "w"); !strings.Contains(got, "is the conversation's you were forked from: its answer goes there") {
+		t.Errorf("waiting for the parent's sub-agent: %q", got)
+	}
+	if got := resultIn(calls[1], "w2"); !strings.Contains(got, "no subagent #999") {
+		t.Errorf("an id of nobody's: %q", got)
+	}
+	f.release("sub")
+	waitQuiet(t, ag)
+}
+
+// A workspace agent's session, whose prompt is its profile's and ends with
+// a live block: a fork of it is offered the same tools under the same
+// words, and refused by its place. (The tools a fork of one may use are
+// the workspace agent's to say.)
+func TestForkOfAWorkspaceSession(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	f := fakeOf(fx.ag)
+	f.on(lastUser("Your job: JOB"), callTools(tc("p", "plan", `{"steps":[{"text":"x","kind":"reads","state":"todo"}]}`), tc("m", "workspace_map", `{}`))).once()
+	f.on(forkReq(toolSaid("m", "")), say("forked"))
+	f.on(forRun(s.Run, lastUser("look around")), callTools(tc("p1", "plan", `{"steps":[{"text":"Look","kind":"reads","state":"working"}]}`), tc("m1", "workspace_map", `{}`))).once()
+	f.on(forRun(s.Run, toolSaid("m1", "")), say("Two tiles."))
+	fx.say(t, s, "look around")
+	fx.idle(t, s)
+	waitQuiet(t, fx.ag)
+	parent, _ := fx.ag.db.getRun(s.Run)
+	cfg, _ := fx.ag.db.runConfig(s.Run)
+	var made madeChild
+	if err := fx.ag.eng.fenced(func(t *DB) error {
+		var err error
+		made, err = fx.ag.eng.makeChild(t, parent, s.Run, cfg, childSpec{Task: "JOB", Fork: true, Mode: "bg", StepCall: "m1"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the fork's answer", func() bool { return len(f.callsFor(made.Run)) == 2 })
+	calls := f.callsFor(made.Run)
+	said := assertForkPrefix(t, "a workspace session's fork", f.callsFor(s.Run)[1], calls[0], "m1")
+	if !strings.Contains(said, `"name":"tile_create"`) || liveOf(calls[0]) == "" {
+		t.Error("the fork's request lacks the session's tools or its live block")
+	}
+	if got := resultIn(calls[1], "p"); !strings.HasPrefix(got, "error: plan: the plan is the conversation's") {
+		t.Errorf("the fork writes the plan: %q", got)
+	}
+	if got := resultIn(calls[1], "m"); !strings.HasPrefix(got, "error: ") { // until the workspace agent opens its reading tools to its children
+		t.Logf("workspace_map answers a fork: %q", clip(got, 100))
+	}
+}
