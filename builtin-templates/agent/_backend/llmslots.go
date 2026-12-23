@@ -170,9 +170,9 @@ func (e *Engine) tryBackgroundLLM() func() {
 // gateLimit is this process's gate limit for cfg: a person's partition takes
 // maxActiveRunsPerUser (default 6) of maxActiveRuns; global keeps the
 // configured limit. A workspace agent (no config of its own: nothing can
-// set one) holds its session's call and wsResearchMax research subagents'
-// side by side — research fans out, and one call at a time made a group of
-// eight a queue of eight (D270).
+// set one) holds its session's call and wsResearchMax sub-agents' side by
+// side — research, sub-agents and forks fan out, and one call at a time
+// made a group of eight a queue of eight (D270, D409).
 func gateLimit(cfg Config) int {
 	if wsMode() {
 		return wsResearchMax + 1

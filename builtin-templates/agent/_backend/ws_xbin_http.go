@@ -38,6 +38,9 @@ type wsHTTP struct{ via *http.Client }
 
 // do makes one delegate call. path is the whole path from /api on.
 func (h wsHTTP) do(ctx context.Context, sid, method, path string, body []byte, ctype string, hdr map[string]string) (*http.Response, error) {
+	if err := wsLookRefused(ctx, method, path); err != nil { // a sub-agent's call: reads alone (ws_kids.go)
+		return nil, err
+	}
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)

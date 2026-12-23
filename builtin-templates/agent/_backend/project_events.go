@@ -143,8 +143,11 @@ func projRedact(s string) string { return scmRedact(redactText(s)) }
 // and last the frame's own markers inside the text are defused (their
 // bracket, plain or full-width, made a parenthesis), so the text can't
 // close the frame early and pass what follows off as the agent's own words.
-func untrusted(host, what, s string) string {
-	s = clip(projRedact(invisibles.ReplaceAllString(s, "")), 8<<10)
+func untrusted(host, what, s string) string { return untrustedUpTo(host, what, s, 8<<10) }
+
+// untrustedUpTo is untrusted for a text of at most most bytes.
+func untrustedUpTo(host, what, s string, most int) string {
+	s = clip(projRedact(invisibles.ReplaceAllString(s, "")), most)
 	return fmt.Sprintf("[untrusted — from %s: %s]\n%s\n[end of untrusted text]", orStr(host, "the scm provider"), what,
 		frameMarkers.ReplaceAllString(s, "($1"))
 }

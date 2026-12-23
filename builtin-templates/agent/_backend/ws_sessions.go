@@ -51,7 +51,7 @@ func wsSessionKey(owner string, main bool) string {
 // the profile's denials, one model for everything, and none of the
 // template's optional features but recall and streaming.
 func wsConfig(model string) Config {
-	cfg := coordWorkspace.forcedConfig(defaultConfig(), wsClass())
+	cfg := coordWorkspace.forcedConfig(defaultConfig(), wsClass(), wsDenyStored) // (what this build adds when it reads it: wsConfigNow)
 	cfg.System = wsSystem()
 	cfg.Pick, cfg.Model = model, model
 	cfg.Models = ModelTiers{General: model, Code: model, Memory: model, VLM: model}
@@ -419,7 +419,7 @@ func (ag *Agent) wsChange(ctx context.Context, s *wsSession, ch wsHandleChange) 
 			return err
 		}
 		if h.Model != s.Model { // one model for the whole conversation
-			cfg, err := t.runConfig(s.Run)
+			cfg, err := t.storedConfig(s.Run)
 			if err != nil {
 				return err
 			}

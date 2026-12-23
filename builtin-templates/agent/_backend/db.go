@@ -344,6 +344,16 @@ func (d *DB) queryRuns(where string, args ...any) ([]*Run, error) {
 }
 
 func (d *DB) runConfig(id int64) (Config, error) {
+	c, err := d.storedConfig(id)
+	if err == nil && wsMode() { // a workspace agent's session, as this build has it (ws_kids_tools.go)
+		c = d.wsConfigNow(id, c)
+	}
+	return c, err
+}
+
+// storedConfig is a run's config as its row has it: for whoever changes it
+// and writes it back.
+func (d *DB) storedConfig(id int64) (Config, error) {
 	var raw string
 	if err := d.q.QueryRow(`SELECT config FROM runs WHERE id=?`, id).Scan(&raw); err != nil {
 		return Config{}, err

@@ -299,8 +299,8 @@ func handleWsPatchSession(w http.ResponseWriter, r *http.Request) {
 		ch.Model = strings.TrimSpace(*body.Model)
 	}
 	if ch.SetScope || ch.Model != "" {
-		if run, err := agent.db.getRun(s.Run); err == nil && active(run.Status) && ch.Model != "" {
-			xbin.WriteError(w, http.StatusConflict, "the agent is working: stop it, or wait for its turn to end, before changing the model")
+		if ch.Model != "" && agent.db.wsWorking(s.Run) {
+			xbin.WriteError(w, http.StatusConflict, "the agent is working: stop it, or wait for it and its sub-agents to end, before changing the model")
 			return
 		}
 		if err := agent.wsChange(r.Context(), s, ch); err != nil {

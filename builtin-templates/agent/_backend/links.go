@@ -395,6 +395,9 @@ func inlineBudget(n int) int {
 }
 
 func formatLinkResult(t *DB, l *Link, budget int) string {
+	if r := t.wsChild(l.ChildID); r != nil { // a workspace agent's: data to it (ws_kids_frame.go)
+		return t.wsLinkResult(r, l, budget)
+	}
 	body := strings.TrimSpace(l.Result)
 	if body == "" {
 		body = "(no result)"
@@ -474,6 +477,10 @@ func (e *Engine) waitResultIn(t *DB, ls []*Link, budget int) string {
 // its subagents: phase, time, cost, its last few tool calls (by their
 // summaries) and its latest text.
 func (e *Engine) childDigest(t *DB, childID int64, detail bool) string {
+	return t.wsChildDigest(childID, e.childDigestText(t, childID, detail)) // a workspace agent's child: data to it (ws_kids_frame.go)
+}
+
+func (e *Engine) childDigestText(t *DB, childID int64, detail bool) string {
 	r, err := t.getRun(childID)
 	if err != nil {
 		return fmt.Sprintf("#%d: gone", childID)

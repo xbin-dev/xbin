@@ -327,22 +327,32 @@ func wsScopeJSON(sc *wsScope) string {
 // the orgs it reports the conversation holds to the conversation's own
 // record — which only grows: what it holds now, every org of every handle.
 func (d *DB) wsPutHandle(runID int64, h wsHandle) ([]string, error) {
-	var raw string
-	var had []string
-	if err := d.q.QueryRow(`SELECT tainted FROM ws_sessions WHERE run_id=?`, runID).Scan(&raw); err != nil {
-		return nil, err
+	for {
+		var raw string
+		var had []string
+		if err := d.q.QueryRow(`SELECT tainted FROM ws_sessions WHERE run_id=?`, runID).Scan(&raw); err != nil {
+			return nil, err
+		}
+		wsPutHandleSeam()
+		if raw != "" {
+			_ = json.Unmarshal([]byte(raw), &had)
+		}
+		all := wsUnion(had, h.Tainted)
+		if all == nil {
+			all = []string{}
+		}
+		// what it held may have grown since it was read here: the session's sub-agents read side by side
+		res, err := d.q.Exec(`UPDATE ws_sessions SET handle=?, model=?, scope=?, conn=?, conn_ms=?, tainted=? WHERE run_id=? AND tainted=?`,
+			h.ID, h.Model, wsScopeJSON(h.Scope), mustJSON(h), nowMs(), mustJSON(all), runID, raw)
+		if err != nil || rowsAffected(res) == 1 {
+			return all, err
+		}
 	}
-	if raw != "" {
-		_ = json.Unmarshal([]byte(raw), &had)
-	}
-	all := wsUnion(had, h.Tainted)
-	if all == nil {
-		all = []string{}
-	}
-	_, err := d.q.Exec(`UPDATE ws_sessions SET handle=?, model=?, scope=?, conn=?, conn_ms=?, tainted=? WHERE run_id=?`,
-		h.ID, h.Model, wsScopeJSON(h.Scope), mustJSON(h), nowMs(), mustJSON(all), runID)
-	return all, err
 }
+
+// wsPutHandleSeam is a test's: between what the session held is read and
+// the union is written.
+var wsPutHandleSeam = func() {}
 
 // wsPutHeld records why the conversation can't go on (nil: it can again).
 func (d *DB) wsPutHeld(runID int64, held *wsHeld) error {

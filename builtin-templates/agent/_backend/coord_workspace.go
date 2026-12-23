@@ -106,6 +106,16 @@ var wsResearchQueueMax = 16
 // conversation is a workspace session of the person this process serves.
 // What a call then reaches is xbind's to decide, by the session's handle.
 func wsResolve(ag *Agent, t *DB, run *Run, cfg Config) (any, error) {
+	s, err := wsSessionAt(t, run)
+	if err != nil {
+		return nil, err // (never a session that is nil inside the scope)
+	}
+	return s, nil
+}
+
+// wsSessionAt is the session of conversation run, when a tool may act on it
+// now — for the conversation itself; for a child of it, wsKidSession.
+func wsSessionAt(t *DB, run *Run) (*wsSession, error) {
 	if !wsMode() || run == nil || run.Depth != 0 || run.ParentID != 0 || run.Origin != originWorkspace || hostedID(run.ID) {
 		return nil, errors.New("the workspace tools are a workspace agent's own")
 	}
@@ -269,8 +279,11 @@ func wsSpecs(cfg Config, run *Run, specs []toolSpec) []toolSpec {
 		if wsRetired[s.Function.Name] {
 			continue // still answered for a conversation whose history calls it; not offered (D246)
 		}
-		if s.Function.Name == "ask_user" {
+		switch s.Function.Name {
+		case "ask_user":
 			s = wsAskSpec()
+		case "subagent_spawn":
+			s = wsSpawnSpec(s) // (ws_kids_tools.go)
 		}
 		out = append(out, s)
 	}

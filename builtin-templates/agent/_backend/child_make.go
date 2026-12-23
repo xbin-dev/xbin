@@ -64,6 +64,7 @@ func (e *Engine) makeChild(t *DB, parent *Run, root int64, cfg Config, s childSp
 		}
 	}
 	child := childConfig(cfg, s.System)
+	wsKidConfig(&child, parent) // a workspace agent's looks (ws_kids_tools.go, D409)
 	var fork *forkStart
 	if s.Fork {
 		if s.System != "" || s.Sandbox != nil || s.Coder != nil || s.Files != nil {

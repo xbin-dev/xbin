@@ -82,6 +82,7 @@ func runToolSpecs(cfg Config, run *Run, mcp []toolSpec) []toolSpec {
 	specs = append(specs, coordToolsFor(cfg, run)...)             // a coordinator's own, by its profile, at depth 0 (coord_tools.go)
 	specs = append(specs, wikiToolsFor(cfg, run)...)              // a knowledge store's, by the run's role in it (coord_know_tools.go)
 	specs = coordSpecsFor(cfg, run, specs)                        // a coordinator's profile's last word on the list (coord_tools.go)
+	specs = wsKidSpecs(cfg, run, specs)                           // a workspace agent's sub-agent: the tools that look (ws_kids_tools.go)
 	if run.ParentID == 0 && (run.Origin == "channel" || run.Origin == "trigger") {
 		for i := range specs {
 			if specs[i].Function.Name == "finish" {
@@ -360,6 +361,12 @@ func (ag *Agent) runTool(ctx context.Context, run *Run, cfg Config, name string,
 	}
 	if cfg.Analysis != nil { // an analysis's run: the trajectory's reads only, whatever was called (trace_analyst.go, D356)
 		return ag.runAnalystTool(ctx, run, cfg, name, args)
+	}
+	if wsKid(run) { // a workspace agent's child: it looks, whatever was called (ws_kids.go, D409)
+		ctx = wsLook(ctx)
+		if out, done, err := ag.wsKidTool(ctx, run, cfg, name, args); done {
+			return out, err
+		}
 	}
 	if cfg.CodeRead != nil { // a research subagent: its tools only, whatever its class (coord_reader.go, D222)
 		return ag.runCodeReadTool(ctx, run, cfg, name, args)

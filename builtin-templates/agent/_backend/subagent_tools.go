@@ -448,7 +448,7 @@ func (e *Engine) resultTool(ts *turnState, args map[string]any) (string, error) 
 	if strings.TrimSpace(body) == "" {
 		body = n.Result
 	}
-	return sliceLines(body, toInt(args["offset"]), toInt(args["limit"])), nil
+	return e.db.wsChildResult(n.ID, sliceLines(body, toInt(args["offset"]), toInt(args["limit"]))), nil
 }
 
 // messageTool steers a working subagent, or sets a finished one to work

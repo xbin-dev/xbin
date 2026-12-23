@@ -361,7 +361,7 @@ func (ag *Agent) wsDryRefused(ctx context.Context, s *wsSession, d *wsDry, tile 
 // wsNoteRefusal records a refusal the tool call in ctx met, for the page's
 // card (GET …/cards → refusals); the model reads the tool's own words.
 func (ag *Agent) wsNoteRefusal(ctx context.Context, s *wsSession, kind, reason, tile string) {
-	if kind == "" {
+	if kind == "" || wsLooks(ctx) { // (a sub-agent's: its answer says it, and the page has no place for its call)
 		return
 	}
 	call := toolCallOf(ctx)

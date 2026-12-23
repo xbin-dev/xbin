@@ -14,8 +14,8 @@ import (
 )
 
 // wsTools is everything a workspace agent is offered, by name: the core
-// tools every conversation has, the subagent toolset's reading half (its
-// research subagents), and the profile's own. Pinned: a tool that appears
+// tools every conversation has, the subagent toolset's, and the profile's
+// own. Pinned: a tool that appears
 // here by accident is a new reach.
 var wsTools = []string{
 	"account_lookup", "admin_changes", "admin_propose", "ask_user", "docs_read", "docs_search",
@@ -24,7 +24,7 @@ var wsTools = []string{
 	"note", "notebook_archive", "notebook_edit", "notebook_read", "notebook_search", "notebook_write", "pending_requests", "plan", "plan_propose", "preview", "recall", "request_withdraw", "research", "research_tiles",
 	"screens",                 // its person's screens and their layouts (D362)
 	"session_end", "sessions", // the person's open sessions, and ending them (D321)
-	"subagent_cancel", "subagent_result", "subagent_status", "subagent_wait",
+	"subagent_cancel", "subagent_message", "subagent_result", "subagent_spawn", "subagent_status", "subagent_wait", // sub-agents and forks that look (D409, D410; ws_kids.go)
 	"tile_agent_brief", "tile_agent_cancel", "tile_agent_message", "tile_agent_nudge", "tile_agent_result", "tile_agent_start", "tile_agents",
 	"tile_api_doc", "tile_call", "tile_create", "tile_logs", "tile_status", "updates", "workspace_map",
 }

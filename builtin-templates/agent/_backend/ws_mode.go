@@ -66,9 +66,8 @@ func detectWsMode() error {
 	return nil
 }
 
-// classWorkspace is the workspace agent's class: the subagent toolset only
-// (its research subagents are waited for and asked more through it), so it
-// has no file, REPL, web, internal, sandbox, schedule, thread, skill or
+// classWorkspace is the workspace agent's class: the subagent toolset only,
+// so it has no file, REPL, web, internal, sandbox, schedule, thread, skill or
 // coding-agent tool. Its lane is private and it reaches nothing by itself:
 // what the agent reaches goes through the profile's tools, as its person,
 // under xbind's delegation.
@@ -84,10 +83,10 @@ func wsClass() agentClass {
 // is stored.
 var wsClasses = &classState{list: []agentClass{wsClass()}, def: classWorkspace, stored: map[string]bool{}}
 
-// wsDeny are the core and subagent tools the workspace agent never has:
-// it starts no general subagent (research is its one kind), schedules
-// nothing, and yields to no sandbox job.
-var wsDeny = []string{"subagent_spawn", "subagent_spawn_many", "yield", "schedule", "unschedule", "skill_manage", "attach_to_reply"}
+// wsDeny are the core tools the workspace agent never has: it schedules
+// nothing and yields to no sandbox job. Its sub-agents look and never act
+// (ws_kids.go).
+var wsDeny = []string{"subagent_spawn_many", "yield", "schedule", "unschedule", "skill_manage", "attach_to_reply"}
 
 // wsMay is every route of a workspace agent, by its pattern as registered
 // — a closed list; wsRoutes' own are added as they register. Of the

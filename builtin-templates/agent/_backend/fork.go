@@ -87,7 +87,7 @@ const forkRules = `How a fork works:
 // forkDirective is a fork's first own message: what it is, its job, and
 // how it works.
 func forkDirective(task string) string {
-	return forkHead + "\n\nYour job: " + task + "\n\n" + forkRules
+	return forkHead + "\n\nYour job: " + task + "\n\n" + wsForkWords(forkRules) // (ws_kids_tools.go)
 }
 
 // forkAsk is the job as the task ledger pins it (asks.go): what the

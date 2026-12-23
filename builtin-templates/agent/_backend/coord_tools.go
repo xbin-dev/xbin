@@ -229,6 +229,10 @@ func (ag *Agent) runCoordTool(ctx context.Context, run *Run, cfg Config, name st
 // coordEngineTool runs a coordinator's tool that needs the turn (execTools),
 // after resolving the coordinator again; the tool settles its own result.
 func (e *Engine) coordEngineTool(ctx context.Context, ts *turnState, tc toolCall) {
+	if wsKid(ts.run) { // no coordinator, and never resolved as one: a workspace agent's child (ws_kids.go)
+		e.wsKidEngineTool(ctx, ts, tc)
+		return
+	}
 	p, tool := coordToolOf(e.db, ts.run, tc.Function.Name)
 	if tool == nil || tool.Engine == nil {
 		e.settleResult(ts, tc, fmt.Sprintf("error: unknown tool %q", tc.Function.Name))
