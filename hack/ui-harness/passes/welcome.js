@@ -592,7 +592,10 @@ async function welcome(browser) {
       // xbin:open-agent: a page's own message opens nothing — not while the person is
       // elsewhere, not once their last click in it has gone cold — and the person's click does
       await api(f, 'at', N - 1);
-      await page.mouse.click(110, 660); // the sidebar's figures (inert): the shell has the click, the tile not the focus
+      // (a click in the shell, on what does nothing there: the workspace's own mark, by name. A place in the sidebar,
+      // 110,660, was its figures once; when the sections became tabs (D405) it was the admin tile's row, the admin
+      // tile opened beside this one, and everything after it at 1280 was measured in a tile half as wide)
+      await page.click('bx-shell .top .logo');
       await f.evaluate(() => parent.postMessage({ type: 'xbin:open-agent' }, '*'));
       await sleep(600);
       check(!(await dockOpen(page)), 'a page\'s xbin:open-agent while the person works elsewhere opens nothing');
@@ -611,6 +614,9 @@ async function welcome(browser) {
       await sleep(400);
       check(!(await dockOpen(page)), 'the chip closes it again');
     }
+    // what follows is measured in the tile alone, the screen's whole width its own: nothing the pass did opened another
+    const beside = await sh(page, (t) => t.openTiles.map((o) => o.path));
+    check(JSON.stringify(beside) === '["apps/welcome"]' && !(await dockOpen(page)), `${theme}: the tile is still alone on its screen, the dock closed (${JSON.stringify(beside)})`);
     const st1280 = await ends(f, theme, 1280);
     check(st1280.boxes.length === 1, `${theme}: at 1280 every scene's end keeps the stage, caption, controls and the box under them where they were (${JSON.stringify(st1280.boxes)})`);
     w = await watched(f);
