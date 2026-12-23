@@ -25,11 +25,12 @@ const tileEvWorkflow = "workflow"
 // the tests.
 var tileFlowEvery = time.Second
 
-// The view's producer and its words: the workflow engine's. nil until it
-// sets them: a card then says what the events said, and no words.
+// The view's producer and its words: the workflow engine's
+// ((*DB).workflowViewOf, workflowWords). nil: a card says what the events
+// said, and no words.
 var (
-	tileFlowView  func(d *DB, run int64) (workflowView, bool)
-	tileFlowWords func(v workflowView) string
+	tileFlowView  func(d *DB, run int64, detail bool) (*workflowView, error)
+	tileFlowWords func(v *workflowView) string
 )
 
 // tileFlow is a workflow's card (the translator's lock guards it).
@@ -89,7 +90,7 @@ func flowViewOf(data any) (v workflowView, ok bool) {
 func (t *tileTranslator) sendFlow(k *tileKid) {
 	u := map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": k.card}
 	if s := t.flowInto(k, u); s != "" {
-		u["content"] = []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": s}}}
+		u["content"] = textContent(s)
 	}
 	t.send(u)
 }
@@ -111,15 +112,15 @@ func (t *tileTranslator) flowInto(k *tileKid, u map[string]any) string {
 	if tileFlowWords == nil {
 		return ""
 	}
-	return tileFlowWords(v)
+	return tileFlowWords(&v)
 }
 
 // endFlow is a workflow's last view on its card's end; the end's words: the
 // view's, else the result as the model gets it.
 func (t *tileTranslator) endFlow(k *tileKid, u map[string]any, result string) string {
 	if tileFlowView != nil {
-		if v, ok := tileFlowView(t.s.db, k.run); ok {
-			k.flow.view = &v
+		if v, err := tileFlowView(t.s.db, k.run, false); err == nil && v != nil {
+			k.flow.view = v
 		}
 	}
 	if v := k.flow.view; v != nil && v.State == "running" { // the last event came before the end

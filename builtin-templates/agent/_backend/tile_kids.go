@@ -71,9 +71,6 @@ func kidCard(f, raw map[string]any) {
 		raw["description"] = l
 	}
 	delete(raw, "label")
-	if raw["fork"] == true {
-		raw["subagent_type"] = "fork"
-	}
 }
 
 // kidSpawned is the conversation's "spawn" step: a child was made, before
@@ -102,6 +99,12 @@ func (t *tileTranslator) bindKid(v *tileRunView, call string, k tileKid) *tileKi
 	u := map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": kid.card, "status": "in_progress"}
 	if r, err := t.s.db.getRun(kid.run); err == nil && r.Engine == engineWorkflow {
 		kid.flow = &tileFlow{}
+		if tileFlowView != nil {
+			kid.flow.view, _ = tileFlowView(t.s.db, kid.run, false)
+		}
+		if words := t.flowInto(kid, u); words != "" {
+			u["content"] = textContent(words)
+		}
 	} else {
 		if st.name == "subagent_message" { // the card of a sub-agent set to work again: the message is its prompt
 			u["rawInput"] = map[string]any{"description": t.s.kidLabel(kid.run), "prompt": argStr(st.args, "text"), "id": kid.run}
@@ -244,9 +247,14 @@ func (t *tileTranslator) endKid(k *tileKid, l *Link) {
 		xbinMeta(u)["stats"] = t.statsOf(k)
 	}
 	if text != "" {
-		u["content"] = []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}
+		u["content"] = textContent(text)
 	}
 	t.send(u)
+}
+
+// textContent is text as a call's content.
+func textContent(text string) []any {
+	return []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}
 }
 
 // kidStatus is a settled delegation as a card's status. One that couldn't
@@ -312,6 +320,11 @@ func kidTitle(name string, args map[string]any) string {
 		return "Message to sub-agent" + ids("id")
 	case "subagent_cancel":
 		return "Stop sub-agent" + ids("ids")
+	case "workflow":
+		if p := argStr(args, "path"); p != "" {
+			return "Workflow " + p
+		}
+		return "Workflow"
 	}
 	return name
 }
