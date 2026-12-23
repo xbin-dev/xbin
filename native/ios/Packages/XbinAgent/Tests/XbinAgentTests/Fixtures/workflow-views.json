@@ -264,13 +264,7 @@
     "result": "",
     "error": "",
     "script": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
-    "args": {
-     "files": [
-      "main.go",
-      "router.go",
-      "store/migrate.go"
-     ]
-    },
+    "args": "{\"files\":[\"main.go\",\"router.go\",\"store/migrate.go\"]}",
     "agents": 6,
     "queued": 0,
     "running": 3,
@@ -2571,13 +2565,7 @@
     "result": "{\"holds\":[\"The timeout is never cleared when the caller goes away (main.go:212)\",\"A path with an encoded slash reaches the wrong handler (router.go:140)\"],\"refuted\":1,\"notReviewed\":[\"store/migrate.go\"]}",
     "error": "",
     "script": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
-    "args": {
-     "files": [
-      "main.go",
-      "router.go",
-      "store/migrate.go"
-     ]
-    },
+    "args": "{\"files\":[\"main.go\",\"router.go\",\"store/migrate.go\"]}",
     "agents": 6,
     "queued": 0,
     "running": 0,
@@ -2841,13 +2829,7 @@
     "result": "",
     "error": "TypeError: Cannot read property 'items' of null at script:19:44",
     "script": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
-    "args": {
-     "files": [
-      "main.go",
-      "router.go",
-      "store/migrate.go"
-     ]
-    },
+    "args": "{\"files\":[\"main.go\",\"router.go\",\"store/migrate.go\"]}",
     "agents": 3,
     "queued": 0,
     "running": 0,

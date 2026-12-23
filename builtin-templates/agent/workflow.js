@@ -8,6 +8,7 @@
 // after the stream reported a change: agent.js paint), load() and shown.
 import { esc } from '/vendor/bx-kit.js';
 import * as actions from './model/actions.js';
+import { flowKit } from './model/flows.js'; // a workflow's node in a line (D411)
 import { debugMenu } from './debug-open.js'; // a row's right-click: Diagnose context on that run (D355)
 
 const $ = (id) => document.getElementById(id);
@@ -31,7 +32,8 @@ function nodeRow(n, maxCost, wfSel) {
   const blocked = n.blockReason === 'dep' && (n.blockedOn || []).length;
   // the second line: what holds it, or what it last did — with its glyph (D184)
   let sub = '', cls = '', ic = '';
-  if (blocked) { sub = `waiting on ${n.blockedOn.map((i) => '#' + i).join(', ')}`; cls = 'blk'; ic = 'error'; }
+  if (n.workflow && flowKit()) sub = flowKit().countWords(n.workflow);
+  else if (blocked) { sub = `waiting on ${n.blockedOn.map((i) => '#' + i).join(', ')}`; cls = 'blk'; ic = 'error'; }
   else if (n.blockReason) { sub = WF_WORDS[n.blockReason] || n.blockReason; cls = 'blk'; ic = 'wait'; }
   else if (n.status === 'error') { sub = n.result || 'failed'; cls = 'bad'; ic = 'warning'; }
   else if (n.lastStep) { sub = n.lastStep; }
@@ -86,7 +88,7 @@ export function makeWorkflow({ selectRun }) {
   function renderWorkflow(t) {
     const nodes = t.nodes || [];
     const setKey = nodes.map((n) => n.id).join(',');
-    const valKey = JSON.stringify(nodes.map((n) => [n.status, n.updated, n.promptTokens, n.blockReason]));
+    const valKey = JSON.stringify(nodes.map((n) => [n.status, n.updated, n.promptTokens, n.blockReason, n.workflow]));
     paintWorkflowHeader(t);
     if (setKey !== wfSetKey) { wfSetKey = setKey; wfValKey = valKey; return buildWorkflow(t); }
     if (valKey === wfValKey) return;

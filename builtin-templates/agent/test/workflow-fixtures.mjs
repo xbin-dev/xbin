@@ -79,7 +79,7 @@ function small(now) {
       ] },
     ],
     log: [{ at: t + 1, text: '3 files' }, { at: t + 96, text: 'store/migrate.go: no answer (The model provider answered 529 three times.)' }, { at: t + 97, text: '3 findings' }],
-    budget: 3000000, started: t, ended: 0, result: '', error: '', script: SCRIPTS.small, args: { files: ['main.go', 'router.go', 'store/migrate.go'] },
+    budget: 3000000, started: t, ended: 0, result: '', error: '', script: SCRIPTS.small, args: '{"files":["main.go","router.go","store/migrate.go"]}',
   });
 }
 
@@ -195,7 +195,7 @@ export function sessionEvents(now) {
   ev('tool.update', { id: 'a', status: 'completed', content: text('main.go, router.go and store/migrate.go.'), stats: { steps: 3, tokens: 12040 } });
   ev('message.delta', { role: 'agent', messageId: 'm2', text: 'I will review each file, then try to refute what comes up.' });
   const v = F.small.view, first = { ...v, phases: [{ ...v.phases[0], agents: v.phases[0].agents.map((a, i) => ({ ...a, state: i ? 'running' : 'queued', run: i ? a.run : 0, ended: 0, started: i ? a.started : 0 })) }, { ...v.phases[1], agents: [] }], agents: 3, done: 0, failed: 0, running: 2, queued: 1, tokens: 2100, log: v.log.slice(0, 1) };
-  ev('tool.call', { id: 'w', kind: 'other', name: 'workflow', title: 'Workflow review', label: 'Review each file, then try to refute what comes up', status: 'in_progress', rawInput: { summary: 'Review each file, then try to refute what comes up', script: F.small.script, args: F.small.detail.args }, workflow: first, content: text('Workflow review: 0 of 3 agents, Find') });
+  ev('tool.call', { id: 'w', kind: 'other', name: 'workflow', title: 'Workflow review', label: 'Review each file, then try to refute what comes up', status: 'in_progress', rawInput: { summary: 'Review each file, then try to refute what comes up', script: F.small.script, args: JSON.parse(F.small.detail.args) }, workflow: first, content: text('Workflow review: 0 of 3 agents, Find') });
   ev('tool.update', { id: 'w', workflow: v, content: text('Workflow review: 2 of 6 agents, 1 failed, Check') });
   ev('tool.update', { id: 'w', status: 'completed', workflow: { ...F.done.view, id: v.id }, content: text('Workflow review: done, 5 of 6 agents, 1 failed') });
   ev('message.delta', { role: 'agent', messageId: 'm3', text: 'Two findings hold; store/migrate.go still needs a reviewer.' });

@@ -90,6 +90,8 @@ async function tab(browser, c, F, W, X) {
     ...NAMES.map((n) => ({ type: 'tool.call', data: { id: n, kind: 'other', name: 'workflow', title: `Workflow ${F[n].view.name}`, status: 'completed', rawInput: { script: F[n].script }, workflow: F[n].view } }))]
     .map((e, i) => ({ seq: i + 1, ts: (now - 100 + i) * 1000, ...e }));
   const subs = [{ seq: 1, ts: 1, type: 'status', data: { status: 'running', agent: { name: 'xbin Agent' } } }, { seq: 2, ts: 2, type: 'message.delta', data: { role: 'user', text: 'Look at all of it.' } }, ...X.subagentEvents(8, 3)];
+  // one of them asks: its card says so, folded as it is
+  subs.push({ seq: 900, ts: 900, type: 'permission.request', data: { pid: 'p1', toolCall: { id: 's4-2', kind: 'read', title: 'Read internal/pool/pool_2.go' }, options: [{ optionId: 'once', name: 'Allow once', kind: 'allow_once' }, { optionId: 'no', name: 'Reject', kind: 'reject_once' }] } });
   const LOGS = { 'wf-flows': events, 'wf-subs': subs };
   for (const scheme of ['dark', 'light']) {
     const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: 1600, height: 1000 }, colorScheme: scheme });
@@ -136,11 +138,12 @@ async function tab(browser, c, F, W, X) {
     // eight sub-agents at once
     for (const w of [1200, 320]) {
       await mount('wf-subs', w);
-      const subsNow = await page.evaluate(() => [...document.querySelector('bx-agent').shadowRoot.querySelectorAll('.bxc-tool.bxc-sub')].map((e) => ({ open: e.open, h: Math.round(e.getBoundingClientRect().height), t: e.innerText.replace(/\s+/g, ' '), title: e.querySelector('.bxc-title').getBoundingClientRect().width })));
-      const tall = w === 320 ? 82 : 34; // (narrow: its name on one line or two, what it does now, its figures)
-      c.check(subsNow.length === 8 && subsNow.every((s) => !s.open && s.h <= tall), `the Agent tab, ${w} px, ${scheme}: eight sub-agents at once are folded, ${w === 320 ? 'three or four short lines' : 'a line'} each (${subsNow.map((s) => s.h).join(', ')} px)`);
+      const subsNow = await page.evaluate(() => [...document.querySelector('bx-agent').shadowRoot.querySelectorAll('.bxc-tool.bxc-sub')].map((e) => ({ open: e.open, h: Math.round(e.getBoundingClientRect().height), t: e.innerText.replace(/\s+/g, ' '), title: e.querySelector('.bxc-title').getBoundingClientRect().width, needs: e.classList.contains('bx-needs-you'), live: e.classList.contains('bx-working') })));
+      const tall = w === 320 ? 98 : 34; // (narrow: its name, what it does now, its figures; a long name or one that waits for you a line more each)
+      c.check(subsNow.length === 8 && subsNow.every((s) => !s.open && s.h <= tall), `the Agent tab, ${w} px, ${scheme}: eight sub-agents at once are folded, ${w === 320 ? 'a few short lines' : 'a line'} each (${subsNow.map((s) => s.h).join(', ')} px)`);
       c.check(subsNow.every((s) => s.title >= 120) && /fork Find who calls Settle/.test(subsNow[2].t) && /7 steps/.test(subsNow[2].t) && /24k tokens/.test(subsNow[2].t) && !/fork/.test(subsNow[1].t), `…each with its name, its last step, steps and tokens, the fork marked (${subsNow[2].t})`);
-      await page.setViewportSize({ width: w, height: w === 320 ? 760 : 460 });
+      c.check(subsNow[4].needs && /waiting for you/.test(subsNow[4].t) && subsNow.filter((s) => s.needs).length === 1 && subsNow.filter((s) => s.live).length === 7, `…the one whose call waits on its person says so, with the one needs-you mark (${subsNow[4].t})`);
+      await page.setViewportSize({ width: w, height: w === 320 ? 760 : 560 });
       await frames(page, 2);
       await snap(page, `subagents-${w}-${scheme}`);
       await page.setViewportSize({ width: w, height: 1000 });

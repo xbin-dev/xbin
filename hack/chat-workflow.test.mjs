@@ -77,6 +77,14 @@ test('what it came to, in a line', () => {
   assert.equal(W.resultOf({ result: '{"cut":"at its lim' }).value, undefined, 'a result cut at its limit is a text');
 });
 
+test('its arguments to read, and a tree\'s node in a line', () => {
+  assert.equal(W.argsText('{"files":["a.go"]}'), '{\n  "files": [\n    "a.go"\n  ]\n}');
+  assert.deepEqual([W.argsText('just words'), W.argsText(['a']), W.argsText(''), W.argsText(undefined)], ['just words', '[\n  "a"\n]', '', '']);
+  assert.equal(W.countWords({ agents: 60, done: 34, running: 10, queued: 12, failed: 4 }), '34 of 60 agents, 10 at work, 12 queued, 4 without an answer');
+  assert.equal(W.countWords({ agents: 2, done: 2, running: 0, queued: 0, failed: 0 }), '2 of 2 agents');
+  assert.equal(W.countWords(null), '');
+});
+
 test('a script\'s name is read off its text', () => {
   assert.equal(W.scriptName(F.big.script), 'migrate-handlers');
   assert.equal(W.scriptName('export const meta = {"name": "x"}'), '', 'a quoted key is not looked for: no guess');

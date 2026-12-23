@@ -38,7 +38,7 @@ import { inlinePretty } from '/vendor/chat/pretty.js';
 import { textView, clipView, prettyView, diagnoseButton } from '/vendor/chat/cards.js';
 import {
   WF, ROWS, FAILED_ROWS, over, stateOf, agentState, agentKey, agentWords, phasesOf, phaseWords, phaseTitle, headFacts, tokenWords, stepWords, clock, spent, lanes, scriptName,
-  resultOf, jsonOf, gistOf,
+  resultOf, jsonOf, gistOf, argsText,
 } from '/vendor/chat/workflow-model.js';
 
 // ---- a time that moves -------------------------------------------------------------------------
@@ -333,14 +333,13 @@ function logView(b, ctx, m, v) {
 
 // what it ran: the script, coloured as code, and the arguments it was given
 function ranView(b, ctx, m, v) {
-  const script = scriptOf(b, v), args = argsOf(b, v), raw = b.rec && b.rec.rawInput;
+  const script = scriptOf(b, v), args = keep(m, 'args', argsOf(b, v), () => argsText(argsOf(b, v))), raw = b.rec && b.rec.rawInput;
   const file = !script && raw && typeof raw === 'object' && typeof raw.path === 'string' ? raw.path : '';
-  const has = args !== undefined && args !== null && args !== '';
-  if (!script && !has && !file) return nothing;
+  if (!script && !args && !file) return nothing;
   const open = ctx.isOpen(b, 'wfscript', false);
   return html`<div class="bxc-wf-sec"><details class="bxc-raw" ?open=${open} @toggle=${(e) => { e.stopPropagation(); if (e.target.open !== ctx.isOpen(b, 'wfscript', false)) ctx.setOpen(b, 'wfscript', e.target.open, false); }}>
     <summary>${file ? html`${WF.script} <span class="bxc-mono">${file}</span>` : script ? WF.script : WF.args}</summary>
-    ${open ? html`${script ? html`<div class="bxc-md" .innerHTML=${keep(m, 'js', script, () => md(fence(script)))}></div>` : nothing}${has ? html`${script ? html`<div class="bxc-k">${WF.args}</div>` : nothing}<pre class="bxc-res">${typeof args === 'string' ? args : JSON.stringify(args, null, 2)}</pre>` : nothing}` : nothing}</details></div>`;
+    ${open ? html`${script ? html`<div class="bxc-md" .innerHTML=${keep(m, 'js', script, () => md(fence(script)))}></div>` : nothing}${args ? html`${script ? html`<div class="bxc-k">${WF.args}</div>` : nothing}<pre class="bxc-res">${args}</pre>` : nothing}` : nothing}</details></div>`;
 }
 // (the fence is longer than any run of backticks in the script: a prompt in a template string may hold one)
 const fence = (s) => { const n = Math.max(2, ...[...s.matchAll(/`+/g)].map((x) => x[0].length)); const f = '`'.repeat(n + 1); return `${f}js\n${s.replace(/\n+$/, '')}\n${f}`; };

@@ -245,6 +245,23 @@ export function jsonOf(text) {
   try { const x = JSON.parse(s); return x && typeof x === 'object' ? x : undefined; } catch { return undefined; }
 }
 
+/** argsText(args): a workflow's arguments to read: laid out where they are JSON (the engine says them as the text they were), else as they are; '' none. */
+export function argsText(args) {
+  if (args == null || args === '') return '';
+  const v = typeof args === 'string' ? jsonOf(args) : args;
+  return v === undefined ? String(args) : JSON.stringify(v, null, 2);
+}
+
+/**
+ * countWords(n): a workflow's counts as a tree's node has them ({agents,
+ * done, running, queued, failed}) in one line: "34 of 60 agents, 10 at work".
+ */
+export function countWords(n) {
+  if (!n || !num(n.agents)) return '';
+  const bits = [`${num(n.done)} of ${num(n.agents)} agents`, num(n.running) ? `${num(n.running)} at work` : '', num(n.queued) ? `${num(n.queued)} queued` : '', num(n.failed) ? `${num(n.failed)} without an answer` : ''];
+  return bits.filter(Boolean).join(', ');
+}
+
 const GIST = 220;
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
 const plain = (s) => str(s).replace(/```[\s\S]*?(```|$)/g, ' ').replace(/^#{1,6}\s+/gm, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();

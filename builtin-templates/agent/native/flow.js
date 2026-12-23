@@ -146,7 +146,7 @@ function flowAgentScreen(s) {
 function flowScriptScreen(s) {
   const v = flowKit() && flows().view(s.run);
   if (!v) return gone('Script');
-  const args = v.args == null || v.args === '' ? '' : typeof v.args === 'string' ? v.args : JSON.stringify(v.args, null, 2);
+  const args = flowKit().argsText(v.args);
   return html`<screen title="Script" subtitle=${nameOf(v)} style="scroll">
     ${v.script ? html`<code text=${v.script} copy/>` : html`<progress label="loading…"/>`}
     ${args ? html`<text style="caption" tone="muted">arguments</text><code text=${args} copy wrap/>` : nothing}

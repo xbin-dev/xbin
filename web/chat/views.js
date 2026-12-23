@@ -36,7 +36,7 @@ import { usageBadge, fromWords, markCrowd, crowded } from '/vendor/chat/blocks.j
 import { headline } from '/vendor/chat/tools.js';
 import { toolView, agentView, changesView, planView, diffEpoch, DIAGNOSE_WORDS } from '/vendor/chat/cards.js';
 import { permView, askView, signinView } from '/vendor/chat/asks.js';
-import { wfRev } from '/vendor/chat/workflow.js';
+import { wfRev, viewOf } from '/vendor/chat/workflow.js';
 import { messageMarkdown, copyMarkdown, COPY_WORDS } from '/vendor/chat/copy.js';
 
 /**
@@ -375,7 +375,8 @@ export function activityView(blocks, ctx) {
   if (last && last.kind === 'thought' && last.live) return nothing;
   let tool = null;
   for (let i = blocks.length - 1; i >= 0 && !tool && blocks[i].kind !== 'turn'; i--) if (blocks[i].kind === 'tool' && blocks[i].rec.status === 'in_progress') tool = blocks[i];
-  return html`<div class="bxc-activity bxc-muted"><span class="bxc-live">${tool ? `Running ${headline(tool.rec)}…` : 'Working…'}</span></div>`;
+  const flow = tool && viewOf(tool); // (its script is no headline)
+  return html`<div class="bxc-activity bxc-muted"><span class="bxc-live">${flow ? `Running workflow ${flow.name || ''}…` : tool ? `Running ${headline(tool.rec)}…` : 'Working…'}</span></div>`;
 }
 
 /**

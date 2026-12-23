@@ -16,6 +16,7 @@ import { whoReads } from '../model/docs.js';
 import { ZOOMS, stepZoom, zoomLabel, loadZoom, saveZoom } from '../model/preview-zoom.js';
 import { linksOf } from '../model/report-links.js';
 import { traceScreens } from './debug.js'; // Diagnose context: the instance's debug page in a canvas (D355)
+import { flowKit } from '../model/flows.js';
 import { flowScreens } from './flow.js'; // a workflow's agents, one of them, its script (D411)
 import { whyScreens } from './why.js'; // an agent message's Why? (D356)
 import { mediaScreens } from './media.js'; // the images its agents looked at (D398)
@@ -297,6 +298,7 @@ function treeTpl(s) {
   const walk = (list) => { for (const n of (list || []).sort((a, b) => a.created - b.created)) { rows.push(n); walk(byParent.get(n.id)); } };
   walk(byParent.get(-1));
   const sub = (n) => {
+    if (n.workflow && flowKit()) return flowKit().countWords(n.workflow);
     if (n.blockReason === 'dep' && (n.blockedOn || []).length) return `waiting on ${n.blockedOn.map((i) => '#' + i).join(', ')}`;
     if (n.blockReason) return WF_WORDS[n.blockReason] || n.blockReason;
     if (n.status === 'error') return n.result || 'failed';

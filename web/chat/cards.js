@@ -107,14 +107,15 @@ const carets = html`<bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-ico
  * observed beside it), the mark of a call at work, its state while that
  * needs saying (tools.js stateChip: nothing once it completed), the picture
  * it showed the agent, small (media.js), the fold's caret. `more`: chips
- * before them (a subagent's steps).
+ * before them (a subagent's steps, that it waits for its person — which is
+ * then its state: `said`).
  */
-function lineEnd(b, more = nothing, ctx = {}) {
+function lineEnd(b, more = nothing, ctx = {}, said = false) {
   const rec = b.rec;
   const oc = b.outcome !== undefined ? b.outcome : outcome(rec);
-  const chip = stateChip(rec, b.state);
+  const chip = said ? null : stateChip(rec, b.state);
   const set = rec.changed && !(oc && rec.diffs && rec.diffs.length) ? cached(b, 'stat', () => filesStat(rec.changed)) : null;
-  const busy = live(rec) || b.state === 'writing' || b.state === 'running';
+  const busy = !said && (live(rec) || b.state === 'writing' || b.state === 'running');
   return html`${more}${oc ? html`<span class="bxc-oc ${toneClass(oc.tone)}">${toneIcon(oc.tone)}${oc.text}</span>` : nothing}
     ${set && (set.add || set.del) ? html`<span class="bxc-oc"><span class="bxc-add">+${set.add}</span> <span class="bxc-del">−${set.del}</span></span>` : nothing}
     ${busy && b.state !== 'approval' ? html`<span class="bxc-spin"></span>` : nothing}
@@ -431,7 +432,7 @@ function subagentView(b, ctx, depth, child) {
     <summary><bx-icon class="bxc-ic" name="agent"></bx-icon>
       <span class="bxc-title" title=${prompt}>${kind ? html`<span class="bxc-muted">${kind}</span> ` : nothing}${isFork(b) ? FORK : nothing}${headline(rec)}${doing ? html`<span class="bxc-sub" data-doing>${doing}</span>` : nothing}</span>
       ${ctx.diagnose ? diagnoseButton(b, ctx) : nothing}
-      ${lineEnd(b, html`${needs ? html`<span class="bxc-st bxc-warn">waiting for you</span>` : nothing}${work.map((w, i) => html`<span class="bxc-oc ${i ? '' : 'bxc-steps'}">${w}</span>`)}`)}</summary>
+      ${lineEnd(b, html`${needs ? html`<span class="bxc-st bxc-warn">waiting for you</span>` : nothing}${work.map((w, i) => html`<span class="bxc-oc ${i ? '' : 'bxc-steps'}">${w}</span>`)}`, {}, needs)}</summary>
     ${open ? html`<div class="bxc-body">
       <div class="bxc-metarow"><span></span>${prettyView(() => ({ ...(rec.rawInput && typeof rec.rawInput === 'object' ? rec.rawInput : {}), ...(rec.text ? { answer: rec.text } : {}) }), `Subagent: ${headline(rec)}`)}</div>
       ${prompt ? html`<details class="bxc-raw"><summary>prompt</summary><div class="bxc-md" .innerHTML=${cached(b, 'prompt', () => md(prompt))}></div></details>` : nothing}
