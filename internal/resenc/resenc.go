@@ -285,7 +285,7 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 		// Mounted in the other mode (cap:containers granted/revoked since):
 		// remount. The broker stops the scope's backends around cap changes,
 		// so the mount should be free; a straggler surfaces as EBUSY here.
-		if err := m.takeDown(acipher, mount); err != nil {
+		if err := m.takeDown(acipher, mount, busyGrace); err != nil {
 			return "", fmt.Errorf("remount %s for mode change: %w", resID, err)
 		}
 		m.forget(k)
@@ -470,7 +470,7 @@ func (m *Manager) Unmount(scopeKey, name string) error {
 	k := mkey(scopeKey, name)
 	defer m.lockKey(k)()
 	m.forget(k)
-	return m.takeDown(absPath(m.CipherDir(scopeKey, name)), m.MountDir(scopeKey, name))
+	return m.takeDown(absPath(m.CipherDir(scopeKey, name)), m.MountDir(scopeKey, name), busyGrace)
 }
 
 // daemonExitGrace bounds the wait for a view's gocryptfs to exit once its
@@ -482,19 +482,48 @@ var (
 	daemonStopGrace = 10 * time.Second
 )
 
+// busyGrace is how long an unmount asked for waits for a view that is busy
+// (freeUnmount) before it calls it in use. Something that only looks at the
+// view holds it too: a free-space check of every mount on the machine (df,
+// a monitor) does until the view's gocryptfs answers it, which takes a
+// moment where the CPUs are busy — and the person was told to "stop what
+// uses it". Not a delay: the wait ends as the view is free.
+var busyGrace = 3 * time.Second
+
+// refusedUnmount is told of each refused try (tests).
+var refusedUnmount = func(mount string) {}
+
+// freeUnmount unmounts mount (never lazily), trying again while it is
+// refused, for grace at most; its error is the last refusal, and mount is
+// then still mounted.
+func freeUnmount(mount string, grace time.Duration) error {
+	end := time.Now().Add(grace)
+	for pause := 5 * time.Millisecond; ; pause = min(2*pause, 100*time.Millisecond) {
+		err := fusermountU(mount, false)
+		if err == nil || !isMounted(mount) {
+			return nil
+		}
+		refusedUnmount(mount)
+		if time.Now().Add(pause).After(end) {
+			return err
+		}
+		time.Sleep(pause)
+	}
+}
+
 // takeDown ends the view of cipher (absolute) at mount: it unmounts xbind's
-// mount there — an error, and nothing else done, when that is busy —,
-// removes the mountpoint (removeMountpoint) and waits, daemonExitGrace at
+// mount there — an error, and nothing else done, when that is busy and
+// stays so for grace (freeUnmount) —, removes the mountpoint (removeMountpoint) and waits, daemonExitGrace at
 // most, for the gocryptfs that served it to exit. One that doesn't (a file
 // held open on some namespace's copy of the mount) is logged, and the next
 // mount of the view ends it before it starts another (endStale). A
 // directory nothing was mounted on and no gocryptfs serves stays as it is.
-func (m *Manager) takeDown(cipher, mount string) error {
+func (m *Manager) takeDown(cipher, mount string, grace time.Duration) error {
 	ds := daemonsOn(cipher)
 	defer closeDaemons(ds)
 	mounted := isMounted(mount)
 	if mounted {
-		if err := fusermountU(mount, false); err != nil {
+		if err := freeUnmount(mount, grace); err != nil {
 			return err
 		}
 	}
@@ -707,7 +736,7 @@ func (m *Manager) UnmountIdle(now time.Time, idle time.Duration, keep func(scope
 		}
 		m.mu.Unlock()
 		if due {
-			if m.takeDown(absPath(m.CipherDir(mt.ScopeKey, mt.Name)), m.MountDir(mt.ScopeKey, mt.Name)) == nil {
+			if m.takeDown(absPath(m.CipherDir(mt.ScopeKey, mt.Name)), m.MountDir(mt.ScopeKey, mt.Name), 0) == nil { // (busy: the next call's)
 				m.forget(k)
 				out = append(out, mt)
 			}

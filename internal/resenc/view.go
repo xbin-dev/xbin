@@ -49,7 +49,7 @@ func (m *Manager) MountView(resID, cipher, mount string) (done func() error, err
 		_ = os.Remove(amount)
 		return nil, fmt.Errorf("gocryptfs view of %s: %w", resID, err)
 	}
-	return func() error { return m.takeDown(acipher, amount) }, nil
+	return func() error { return m.takeDown(acipher, amount, busyGrace) }, nil
 }
 
 // UnmountUnder takes down every mount at dir or under it (absolute): a

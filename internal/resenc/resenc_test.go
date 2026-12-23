@@ -13,9 +13,12 @@ import (
 // otherwise skip — these tests mount a real filesystem.
 func testManager(t *testing.T) (*Manager, string) {
 	t.Helper()
-	bin, err := filepath.Abs(filepath.Join("..", "..", "bin", "gocryptfs"))
-	if err != nil || !fileExists(bin) {
-		t.Skip("bin/gocryptfs not built (make build) — skipping FUSE test")
+	bin := os.Getenv("XBIN_GOCRYPTFS") // as the broker's tests: a worktree has no bin/ of its own (.dev.mk names it)
+	if bin == "" {
+		bin, _ = filepath.Abs(filepath.Join("..", "..", "bin", "gocryptfs"))
+	}
+	if !fileExists(bin) {
+		t.Skip("no gocryptfs: XBIN_GOCRYPTFS names none and bin/gocryptfs is not built (make build) — skipping FUSE test")
 	}
 	if !fileExists("/dev/fuse") {
 		t.Skip("/dev/fuse absent — skipping FUSE test")

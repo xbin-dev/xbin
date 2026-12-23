@@ -49,6 +49,11 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([elements.md](/docs/elements.md) §The sidebar, §The mobile screen
   editor). In a workspace of yours: `bx builtin update scaffold:shell`; the
   editor's part comes with xbind.
+- resetting, removing or restoring a tile's data no longer fails with "still
+  mounted: stop what uses it" because something looked at one of its encrypted
+  volumes at that moment, as a free-space check of the machine does. The
+  unmount waits up to 3 s for it; a volume really in use still stops it, and
+  nothing is removed while one is mounted.
 - app: the header no longer moves while the app connects or signs in (D402).
   The mark is under the workspace's or the screen's name, which keeps its
   place and its width whatever the mark says. **Signing in** shows only once
