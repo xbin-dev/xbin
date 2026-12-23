@@ -31,7 +31,13 @@ extension WorkspaceModel {
         m.mayRetry = { [weak self] in self?.events.policy.wanted ?? false }
         m.ended = { [weak self] s in self?.refreshEnded(s) }
         #if DEBUG
-        m.before = { step in await RefreshDebug.shared.hold(step) }
+        m.before = { [weak m] step in
+            // the sign-in held is one that signs: the mark says so (D402)
+            let signs = step == .signIn && RefreshDebug.shared.holds(step)
+            if signs { m?.signIn(true) }
+            await RefreshDebug.shared.hold(step)
+            if signs { m?.signIn(false) }
+        }
         #endif
         return m
     }
@@ -168,8 +174,8 @@ extension WorkspaceModel {
 
     // MARK: Sign-ins and live updates (D395)
 
-    /// Device sign-ins as they happen: the mark says "Signing in" while one
-    /// runs, the log keeps each (no token, no key).
+    /// Device sign-ins as they happen: the mark says "Signing in" from the
+    /// workspace's answer on (D402), the log keeps each point (no token, no key).
     func watchSignIns() {
         let (stream, cont) = AsyncStream<SignInEvent>.makeStream(bufferingPolicy: .unbounded)
         let auth = self.auth
@@ -179,7 +185,11 @@ extension WorkspaceModel {
             for await e in stream {
                 tunnelLog(e.logLine, workspace: ws)
                 guard let self else { return }
-                self.refresher.signIn(e == .started)
+                switch e {
+                case .reaching: break
+                case .signing, .signed: self.refresher.signIn(true)
+                case .succeeded, .failed: self.refresher.signIn(false)
+                }
             }
         }
     }
@@ -236,8 +246,10 @@ final class RefreshDebug {
     /// A knob is set and not yet let go of (Connection shows the control).
     var active: Bool { !released && (holdStep != nil || failStep != nil || holdTunnelPhase != nil) }
 
+    func holds(_ step: RefreshStep) -> Bool { !released && !held && step == holdStep }
+
     func hold(_ step: RefreshStep) async {
-        guard !released, !held, step == holdStep else { return }
+        guard holds(step) else { return }
         held = true
         tunnelLog("debug: holding the refresh at \(step.rawValue)")
         await wait()

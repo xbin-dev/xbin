@@ -60,17 +60,23 @@ struct TunnelTransport: WorkspaceTransport {
     /// The phone has no network path now (NWPathMonitor): a tunnel that
     /// can't come up then reads as offline.
     let offline: @MainActor @Sendable () -> Bool
+    /// Checks the connection in use after a request that got no answer.
+    let check: @Sendable (String) async -> Void
     private let shared: AppTransport
 
     init(publicOrigin: ServerOrigin, address: TunnelAddress, shared: AppTransport = .shared,
          offline: @escaping @MainActor @Sendable () -> Bool = { false },
+         check: @escaping @Sendable (String) async -> Void = { _ in },
          start: @escaping @Sendable () async throws -> Void) {
         self.publicOrigin = publicOrigin
         self.address = address
         self.shared = shared
         self.offline = offline
         self.start = start
+        self.check = check
     }
+
+    func doubt(_ why: String) async { await check(why) }
 
     var origin: ServerOrigin { address.origin }
     var generation: Int { address.generation }

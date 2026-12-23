@@ -29,8 +29,9 @@ import Testing
     @Test func eachStepsWord() {
         #expect(RefreshPhase.allCases.map(\.words) == ["Connecting", "Signing in", "Loading tiles", "Loading the rest"])
         for p in RefreshPhase.allCases {
-            #expect(WorkspaceMark.make(online: true, status: running(p, since: t0), transport: nil, now: t0)
-                    == WorkspaceMark(kind: .working, title: p.words))
+            var s = running(p, since: t0)
+            s.signingIn = p == .signingIn // (the step alone is still connecting: RefreshMachineTests, D402)
+            #expect(WorkspaceMark.make(online: true, status: s, transport: nil, now: t0) == WorkspaceMark(kind: .working, title: p.words))
         }
         // every step has a phase, a deadline and a name
         #expect(RefreshStep.allCases.filter(\.required) == [.connect, .signIn, .whoami, .catalog])
@@ -51,12 +52,30 @@ import Testing
         var a = TransportActivity()
         a.begin(.reaching, attempt: 3, at: t0)
         let m = WorkspaceMark.make(online: true, status: running(.connecting, since: t0), transport: a, now: t0.addingTimeInterval(7))
-        #expect(m == WorkspaceMark(kind: .working, title: "Connecting", seconds: "7 s", detail: "reaching the workspace through its relay"))
+        #expect(m == WorkspaceMark(kind: .working, title: "Connecting", seconds: "7 s", detail: "reaching the workspace through its relay",
+                                   brief: "through its relay"))
         #expect(m?.spoken == "Connecting, 7 s, reaching the workspace through its relay")
         // another phase says nothing of the transport
         #expect(WorkspaceMark.make(online: true, status: running(.loadingTiles, since: t0), transport: a, now: t0)?.detail == nil)
         // a direct workspace's transport reports nothing: no second line
         #expect(WorkspaceMark.make(online: true, status: running(.connecting, since: t0), transport: nil, now: t0)?.detail == nil)
+    }
+
+    /// As IrohLib 1.2 says them (a tunnel run's log), never shown so (D402).
+    @Test func irohsErrorsInWords() {
+        #expect(IrohWords.plain(#"IrohError { kind: Connect, message: "timed out", debug_message: "timed out" }"#)
+                == "reaching the workspace through its relay timed out")
+        #expect(IrohWords.plain(#"IrohError { kind: Stream, message: "ConnectionLost(ApplicationClosed(ApplicationClose { error_code: 0, reason: b\"\" }))", debug_message: "x" }"#)
+                == "the workspace closed the connection")
+        #expect(IrohWords.plain(#"IrohError { kind: Connect, message: "no \"relay\" for it", debug_message: "x" }"#)
+                == #"reaching the workspace through its relay failed: no "relay" for it"#)
+        // as Home shows it: under the URL error the tunnel's failure becomes
+        struct IrohError: Error, CustomStringConvertible {
+            var description: String { #"IrohError { kind: Connect, message: "timed out", debug_message: "timed out" }"# }
+        }
+        #expect(RefreshWords.sentence(RefreshFailure(NetworkFailure.wrap(IrohError(), as: .cannotConnectToHost)))
+                == "Could not connect to the server. Reaching the workspace through its relay timed out.")
+        #expect(IrohWords.plain("the tunnel's ticket names no relay") == "the tunnel's ticket names no relay")
     }
 
     @Test func offlineIsOnlyAPhoneWithoutANetwork() {

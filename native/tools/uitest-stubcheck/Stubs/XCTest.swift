@@ -96,6 +96,8 @@ open class XCUIScreenshot {
 
 open class UIImage: @unchecked Sendable {
     public init() {}
+    public init(cgImage: CGImage) {}
+    open func pngData() -> Data? { nil }
     open var cgImage: CGImage? { nil }
     open var scale: CGFloat { 1 }
 }
@@ -103,6 +105,7 @@ open class UIImage: @unchecked Sendable {
 open class CGImage: @unchecked Sendable {
     open var width: Int { 0 }
     open var height: Int { 0 }
+    open func cropping(to rect: CGRect) -> CGImage? { nil }
 }
 
 open class CGColorSpace: @unchecked Sendable {

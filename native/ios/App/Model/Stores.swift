@@ -7,6 +7,10 @@ struct KeychainSessionStore: SessionStore {
     static let service = "dev.xbin.session"
 
     func loadSession(workspace: String) async -> SessionCredential? {
+        #if DEBUG
+        // the UI tests: a launch whose session ran out (D402)
+        if UserDefaults.standard.bool(forKey: "XbinForgetSessions") { return nil }
+        #endif
         guard let d = Keychain.read(service: Self.service, account: workspace) else { return nil }
         return try? JSONDecoder().decode(SessionCredential.self, from: d)
     }
@@ -33,6 +37,16 @@ enum WorkspaceListFile {
         #endif
     }
 
+    /// …and with `-XbinFreshKeep YES` too: the fresh start before this one
+    /// goes on, its workspaces kept (a test's relaunch, D402).
+    static var keepsFresh: Bool {
+        #if DEBUG
+        return isFreshStart && UserDefaults.standard.bool(forKey: "XbinFreshKeep")
+        #else
+        return false
+        #endif
+    }
+
     static var url: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return dir.appendingPathComponent(isFreshStart ? "workspaces-fresh.json" : "workspaces.json")
@@ -44,7 +58,7 @@ enum WorkspaceListFile {
     /// and web data deleted — so a test that added workspaces leaves
     /// nothing behind for the next one.
     static func freshLeftovers() -> [WorkspaceRecord] {
-        guard isFreshStart, let d = try? Data(contentsOf: url), let old = try? WorkspaceList.decode(d) else { return [] }
+        guard isFreshStart, !keepsFresh, let d = try? Data(contentsOf: url), let old = try? WorkspaceList.decode(d) else { return [] }
         return old.workspaces
     }
 
@@ -56,7 +70,7 @@ enum WorkspaceListFile {
     }
 
     static func load() -> WorkspaceList {
-        if isFreshStart {
+        if isFreshStart, !keepsFresh {
             try? FileManager.default.removeItem(at: url)
             return WorkspaceList()
         }

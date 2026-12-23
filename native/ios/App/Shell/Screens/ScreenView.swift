@@ -58,16 +58,13 @@ struct ScreenView: View {
             ToolbarItem(placement: .principal) {
                 // a phone's bar between its buttons holds about ten letters: the
                 // icon goes first, then the name narrows a little, before it is cut;
-                // the refreshing mark beside it gives way to the name first (D395)
-                HStack(spacing: 0) {
-                    ViewThatFits(in: .horizontal) {
-                        screenTitle(icon: true, scale: 1)
-                        screenTitle(icon: false, scale: 1)
-                        screenTitle(icon: false, scale: 0.8)
-                    }
-                    .layoutPriority(1)
-                    if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace) }
+                // the refreshing mark is under it and takes none of its room (D402)
+                ViewThatFits(in: .horizontal) {
+                    screenTitle(icon: true, scale: 1)
+                    screenTitle(icon: false, scale: 1)
+                    screenTitle(icon: false, scale: 0.8)
                 }
+                .workspaceMark(workspace)
             }
             if let s = screen, editable {
                 ToolbarItem(placement: .primaryAction) {

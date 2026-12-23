@@ -84,37 +84,109 @@ struct LiveMarkModifier: ViewModifier {
 /// travels across it and starts again (the web's 2.2 s ease-in-out), clipped
 /// to the view. Still and whole at 60 % under Reduce Motion — and under the
 /// UI tests (Debug's -XbinUITesting), where XCUITest waits for the app to
-/// idle before each step and a repeating animation never does.
-struct LiveLine: View {
+/// idle before each step and a repeating animation never does
+/// (-XbinLiveMarks keeps it moving there, for the test that looks at it).
+///
+/// Core Animation moves it, not SwiftUI (D402): a `withAnimation(…
+/// repeatForever …)` from `onAppear` also takes along whatever else is laid
+/// out in that update — in a navigation bar the icon, the name and the mark
+/// slid back and forth for as long as the line ran.
+public struct LiveLine: View {
     let color: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var going = false
 
-    static var held: Bool {
+    public init(color: Color) { self.color = color }
+
+    /// The marks are drawn still (the UI tests).
+    public static var held: Bool {
         #if DEBUG
-        return UserDefaults.standard.bool(forKey: "XbinUITesting")
+        return UserDefaults.standard.bool(forKey: "XbinUITesting") && !UserDefaults.standard.bool(forKey: "XbinLiveMarks")
         #else
         return false
         #endif
     }
 
-    var body: some View {
-        GeometryReader { g in
+    public var body: some View {
+        Group {
             if reduceMotion || Self.held {
-                Rectangle().fill(color.opacity(0.6)).frame(width: g.size.width, height: 2)
+                Rectangle().fill(color.opacity(0.6))
             } else {
-                Rectangle().fill(color)
-                    .frame(width: g.size.width * 0.3, height: 2)
-                    .offset(x: going ? g.size.width : -g.size.width * 0.3)
-                    .onAppear {
-                        withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: false)) { going = true }
-                    }
+                TravellingLine(color: UIColor(color))
             }
         }
         .frame(height: 2)
-        .clipped()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+private struct TravellingLine: UIViewRepresentable {
+    let color: UIColor
+
+    func makeUIView(context: Context) -> TravellingLineView { TravellingLineView() }
+
+    func updateUIView(_ v: TravellingLineView, context: Context) { v.color = color }
+}
+
+/// A layer that crosses the view for good. Its phase is the clock's, so every
+/// line moves together and one laid out again goes on where it was.
+final class TravellingLineView: UIView {
+    static let period: CFTimeInterval = 2.2
+    private let segment = CALayer()
+    private var ranFor: CGFloat = 0
+
+    var color: UIColor = .clear { didSet { paint() } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+        layer.addSublayer(segment)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (v: TravellingLineView, _: UITraitCollection) in v.paint() }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    private func paint() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        segment.backgroundColor = color.resolvedColor(with: traitCollection).cgColor
+        CATransaction.commit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        run()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        run()
+    }
+
+    private func run() {
+        let w = bounds.width
+        guard window != nil, w > 0 else {
+            segment.removeAllAnimations()
+            ranFor = 0
+            return
+        }
+        guard w != ranFor else { return }
+        ranFor = w
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        segment.bounds = CGRect(x: 0, y: 0, width: w * 0.3, height: bounds.height)
+        segment.position = CGPoint(x: -w * 0.15, y: bounds.midY)
+        CATransaction.commit()
+        let a = CABasicAnimation(keyPath: "position.x")
+        a.fromValue = -w * 0.15
+        a.toValue = w * 1.15
+        a.duration = Self.period
+        a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        a.repeatCount = .infinity
+        a.isRemovedOnCompletion = false // (it goes on after the background)
+        a.beginTime = (segment.convertTime(CACurrentMediaTime(), from: nil) / Self.period).rounded(.down) * Self.period
+        segment.add(a, forKey: "travel")
     }
 }
 #endif

@@ -250,15 +250,12 @@ private struct WorkspaceHeader: View {
     var body: some View {
         HStack(spacing: 0) {
             BrandIcon(workspace: workspace, size: 22).padding(.trailing, 7)
-            // the name first: the mark gives way to it (D395)
             Text(verbatim: workspace.title).font(.headline).lineLimit(1).truncationMode(.middle)
-                .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("workspace-header")
-            // Home painted from the device reads again underneath (D348): one quiet mark, saying what it does (D395);
-            // a step keeps its word here, the name cut in the middle for it while the step lasts
-            if workspace.homeLoaded { WorkspaceMarkView(workspace: workspace, lead: 7, wordLast: true) }
         }
+        // Home painted from the device reads again (D348): one quiet mark under the name, saying what it does (D395, D402)
+        .workspaceMark(workspace, roomy: true)
     }
 }
 

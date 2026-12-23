@@ -57,6 +57,8 @@ struct ForeignOriginError: Error, CustomStringConvertible {
 }
 
 extension WorkspaceTransport {
+    func prepare() async throws { _ = try await ready() }
+
     /// The ephemeral, cookie-less, cache-less configuration of the app's
     /// sockets.
     static func plainSocketConfiguration() -> URLSessionConfiguration {
@@ -164,6 +166,7 @@ final class SwitchableTransport: WorkspaceTransport, @unchecked Sendable {
     var generation: Int { lock.lock(); defer { lock.unlock() }; return base + _current.generation }
 
     func ready() async throws -> ServerOrigin { try await current.ready() }
+    func doubt(_ why: String) async { await current.doubt(why) }
 
     func send(_ request: APIRequest, to origin: ServerOrigin) async throws -> APIResponse {
         try await current.send(request, to: origin)

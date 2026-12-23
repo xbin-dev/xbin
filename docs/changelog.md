@@ -10,6 +10,19 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-23
+
+- app: the header no longer moves while the app connects or signs in (D402).
+  The mark is under the workspace's or the screen's name, which keeps its
+  place and its width whatever the mark says. **Signing in** shows only once
+  the workspace has answered; until then it is **Connecting**, with
+  "through its relay" or "waiting for its answer" beside it for a tunnel
+  ([app-tunnel.md](/docs/app-tunnel.md)). A sign-in request that gets no
+  answer fails after 15 s instead of 60 and says which one it was; the
+  tunnel then checks its connection and takes a new one if it is dead, as it
+  does when the phone's network changes. Diagnostics list each point of a
+  sign-in: asked, answered, signed (Face ID), signed in (after v0.3.104).
+
 ## 2026-12-22
 
 - shell: a window takes the whole canvas (D397). **Maximize** (the square in

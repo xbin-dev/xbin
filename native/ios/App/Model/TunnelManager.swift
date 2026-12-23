@@ -136,7 +136,8 @@ final class TunnelManager {
         let session = self.session(for: record, mode: mode)
         let id = record.id
         return TunnelTransport(publicOrigin: record.server, address: session.address,
-                               offline: { [weak self] in self?.pathOK == false }) { [weak self] in
+                               offline: { [weak self] in self?.pathOK == false },
+                               check: { [weak self] why in await self?.check(id, why) }) { [weak self] in
             guard let self else { throw TunnelSession.Problem(description: "the app is shutting down") }
             try await self.ready(id)
         }
@@ -169,6 +170,9 @@ final class TunnelManager {
         guard let s = sessions[id] else { throw TunnelSession.Problem(description: "this workspace has no tunnel") }
         try await s.ready()
     }
+
+    /// A request got no answer in its time: the connection in use is probed.
+    private func check(_ id: String, _ why: String) async { await sessions[id]?.check(why) }
 
     /// `.direct` for a workspace without a tunnel.
     func status(of id: String) -> TunnelStatus {

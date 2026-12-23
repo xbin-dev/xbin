@@ -27,6 +27,16 @@ public enum TransportPhase: String, Sendable, Equatable, CaseIterable {
         case .checking: return "checking that the workspace answers"
         }
     }
+
+    /// The same beside "Connecting" in Home's bar (D402), nil for what is
+    /// over before it can be read.
+    public var brief: String? {
+        switch self {
+        case .forwarder: return nil
+        case .reaching: return "through its relay"
+        case .checking: return "waiting for its answer"
+        }
+    }
 }
 
 /// A transport's progress as the views read it: the phase of the attempt in
@@ -111,6 +121,32 @@ public struct TransportActivity: Sendable, Equatable {
     }
 
     static func capitalized(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+}
+
+/// iroh's errors in words (D402): IrohLib's describe themselves as their
+/// Rust debug form (`IrohError { kind: Connect, message: "timed out", … }`),
+/// which stood on Home as the reason a workspace couldn't be reached.
+public enum IrohWords {
+    /// `text`, or — when it is that form — its message; for a connect that
+    /// ran out of time or was closed by the other side, a sentence.
+    public static func plain(_ text: String) -> String {
+        guard text.hasPrefix("IrohError {"), let m = field("message", in: text), !m.isEmpty else { return text }
+        let connect = text.contains("kind: Connect")
+        if m == "timed out" || m == "TimedOut" {
+            return connect ? "\(TransportPhase.reaching.words) timed out" : "the connection timed out"
+        }
+        if m.contains("ApplicationClosed") || m.contains("closed by peer") { return "the workspace closed the connection" }
+        return connect ? "\(TransportPhase.reaching.words) failed: \(m)" : m
+    }
+
+    private static func field(_ name: String, in s: String) -> String? {
+        guard let r = s.range(of: "\(name): \"") else { return nil }
+        var out = "", escaped = false
+        for c in s[r.upperBound...] {
+            if escaped { out.append(c); escaped = false } else if c == "\\" { escaped = true } else if c == "\"" { return out } else { out.append(c) }
+        }
+        return nil
+    }
 }
 
 extension TunnelReconnectPolicy {

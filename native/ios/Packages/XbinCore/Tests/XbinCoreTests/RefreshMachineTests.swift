@@ -69,7 +69,7 @@ actor Held {
 }
 
 @MainActor
-private func until(_ what: String, _ ok: @MainActor () async -> Bool) async {
+func until(_ what: String, _ ok: @MainActor () async -> Bool) async {
     for _ in 0..<20_000 {
         if await ok() { return }
         await Task.yield()
@@ -122,7 +122,7 @@ let cannotConnect = NetworkFailure.error(.cannotConnectToHost)
         #expect(Array(script.ran.prefix(3)) == [.connect, .signIn, .whoami])
         #expect(Set(script.ran[3..<6]) == [.catalog, .screens, .reports])
         #expect(script.ran[6] == .layout && script.ran.last == .tunnelUpgrade)
-        #expect(phases == [.connecting, .signingIn, .loadingTiles, .loadingRest])
+        #expect(phases == [.connecting, .loadingTiles, .loadingRest], "a sign-in step that signs nothing never says it does (D402)")
         let s = m.status
         #expect(!s.running && s.ended && s.tilesLoaded && s.lastError == nil && s.attempt == 1)
         #expect(s.steps.map(\.step) == [.connect, .signIn, .whoami, .catalog, .screens, .reports, .layout, .branding, .sessions,
@@ -328,6 +328,26 @@ let cannotConnect = NetworkFailure.error(.cannotConnectToHost)
         await held.release()
         await run.value
         #expect(m.status.shownPhase == nil)
+    }
+
+    /// The sign-in step says Connecting, counting on from the connect, until
+    /// the workspace has answered; only then Signing in (D402).
+    @Test func aSignInNobodyAnsweredIsStillConnecting() async {
+        let script = Script(), clock = ManualClock(), held = Held()
+        script.hold[.signIn] = held
+        let m = machine(script, clock)
+        let run = Task { await m.run(.launch) }
+        await until("signIn held") { await held.arrived == 1 }
+        clock.advance(7)
+        let up = TransportActivity(phase: .reaching)
+        #expect(WorkspaceMark.make(online: true, status: m.status, transport: up, now: clock.now)
+                == WorkspaceMark(kind: .working, title: "Connecting", seconds: "7 s", detail: "reaching the workspace through its relay",
+                                 brief: "through its relay"))
+        m.signIn(true)
+        #expect(m.status.shownPhase == .signingIn && m.status.shownSince == clock.now)
+        m.signIn(false)
+        await held.release()
+        await run.value
     }
 
     @Test func theBackoff() {

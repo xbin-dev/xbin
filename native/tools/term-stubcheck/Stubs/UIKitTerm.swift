@@ -74,9 +74,7 @@ extension UIColor {
     public static let black = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
     public static let white = UIColor(red: 1, green: 1, blue: 1, alpha: 1)
     public func withAlphaComponent(_ a: CGFloat) -> UIColor { self }
-    public var cgColor: CGColor { CGColor() }
 }
-public final class CGColor {}
 extension CGContext {
     public func setFillColor(_ c: CGColor) {}
     public func fill(_ r: CGRect) {}

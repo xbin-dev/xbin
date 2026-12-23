@@ -123,10 +123,14 @@ public struct WorkspaceMark: Sendable, Equatable {
     public var seconds: String?
     /// The second line: what the transport does now, or the failure's reason.
     public var detail: String?
+    /// What the transport does, short enough for Home's bar (its own element).
+    public var brief: String?
     /// "trying again in N s" (its own element, after the detail).
     public var retry: String?
 
-    public init(kind: Kind, title: String, seconds: String? = nil, detail: String? = nil, retry: String? = nil) {
+    public init(kind: Kind, title: String, seconds: String? = nil, detail: String? = nil, retry: String? = nil,
+                brief: String? = nil) {
+        self.brief = brief
         self.kind = kind
         self.title = title
         self.seconds = seconds
@@ -141,7 +145,8 @@ public struct WorkspaceMark: Sendable, Equatable {
         if !online { return WorkspaceMark(kind: .offline, title: "Offline") }
         if let p = status.shownPhase {
             return WorkspaceMark(kind: .working, title: p.words, seconds: RefreshWords.seconds(since: status.shownSince, now: now),
-                                 detail: p == .connecting ? transport?.words : nil)
+                                 detail: p == .connecting ? transport?.words : nil,
+                                 brief: p == .connecting ? transport?.phase?.brief : nil)
         }
         guard let e = status.lastError else { return nil }
         // the next try: the refresh's own, or the transport's when that comes first (a tunnel's retry that comes up

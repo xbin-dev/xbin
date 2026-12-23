@@ -9,113 +9,71 @@ import XbinRenderer
 // nothing waits on it; the one working line (D313) while a step runs. No
 // '·': two facts are two Text elements.
 
-/// A screen's (and Home's) one quiet mark (D348, D395): the step —
-/// Connecting, Signing in, Loading tiles, Loading the rest — its seconds
-/// from 5 s on and, under it, what the transport does; a failure's word
-/// and, under it, when it tries again; Offline while the phone has no
-/// network. The reason is never in the bar: Home's error row has it whole,
-/// a screen has it a tap away in Connection, VoiceOver hears it with the
-/// word. A tap opens Connection.
+/// A screen's (and Home's) one quiet mark (D348, D395, D402): the step —
+/// Connecting, Signing in, Loading tiles, Loading the rest — and its seconds
+/// from 5 s on; a failure's word and when it tries again; Offline while the
+/// phone has no network. One line, under the bar's title (``BarMarked``).
+/// Home's bar has room for which part of connecting a tunnel is at; why a
+/// failure happened is never in the bar: Home's error row has it whole,
+/// Connection too, a tap away, and VoiceOver hears it with the word.
 ///
-/// The bar's title comes first (its layout priority, the caller's): the
-/// mark gives way — its second line, then its seconds, then its word,
-/// never cut mid-word — down to its least form, which it never loses: the
-/// 14 pt working line, the warning glyph, `wifi.slash`. So a title gives up
-/// at most `lead` + 14 pt for it. With `wordLast` (Home), a working step's
-/// least form is its word: it is transient and what D395 is for, and the
-/// title is cut in the middle for it until the step ends. The space before
-/// the mark is its own (`lead`), so the caller's stack has none.
+/// The word stands still: what counts beside it — the seconds, a retry's
+/// countdown — has its room from the start, whatever its digits.
 struct RefreshMark: View {
     let mark: WorkspaceMark
-    var lead: CGFloat = 6
-    var wordLast = false
+    /// Room for what the transport does and when a failure tries again
+    /// (Home's bar; a screen's holds the word).
+    var roomy = false
     let open: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            plate(second: second, seconds: true).padding(.leading, lead)
-            if let d = second, mark.kind == .working, d.count > 24 { plate(second: MarkLines.cut(d, 24), seconds: true).padding(.leading, lead) }
-            plate(second: nil, seconds: true).padding(.leading, lead)
-            plate(second: nil, seconds: false).padding(.leading, lead)
-            if !(wordLast && mark.kind == .working) { least.padding(.leading, lead) }
+        HStack(spacing: 5) {
+            switch mark.kind {
+            case .working: EmptyView()
+            case .failed:
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(XbinColor.warn).accessibilityHidden(true)
+            case .offline:
+                Image(systemName: "wifi.slash").accessibilityHidden(true)
+            }
+            Text(verbatim: mark.title).foregroundStyle(mark.kind == .failed ? .primary : .secondary)
+                .accessibilityValue(Text(verbatim: spokenRest))
+                .accessibilityIdentifier("mark-title")
+            if roomy, let b = mark.brief { Text(verbatim: b).fontWeight(.regular).accessibilityIdentifier("mark-brief") }
+            if roomy, let r = mark.retry {
+                Text(verbatim: "trying again in 00 s").hidden()
+                    .overlay(alignment: .leading) {
+                        Text(verbatim: r).foregroundStyle(.secondary).fixedSize().accessibilityIdentifier("mark-retry")
+                    }
+                    .fontWeight(.regular).monospacedDigit()
+            }
         }
-        .contentShape(Rectangle())
-        .onTapGesture(perform: open)
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge) // (the bar's height is fixed)
+        .lineLimit(1)
+        // hung on the words' end, out of the layout: they are centred with or without it
+        .overlay(alignment: .trailing) {
+            if let s = mark.seconds {
+                Color.clear.frame(width: 0, height: 0).overlay(alignment: .leading) {
+                    Text(verbatim: s).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(.tertiary).fixedSize()
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        .accessibilityIdentifier("mark-seconds")
+                        .padding(.leading, 5)
+                }
+            }
+        }
+        .overlay(alignment: .bottom) { if mark.kind == .working { WorkingLine(color: XbinColor.accent).offset(y: 3) } }
+        .fixedSize()
+        .padding(8).contentShape(Rectangle()).onTapGesture(perform: open).padding(-8) // (a tap beside it counts)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(Text("Shows how this workspace is connected"))
         .accessibilityIdentifier(Self.identifier(mark.kind))
     }
 
-    /// The second line in the bar: what the transport does while a step
-    /// runs, when a failure tries again.
-    private var second: String? {
-        switch mark.kind {
-        case .working: return mark.detail
-        case .failed: return mark.retry
-        case .offline: return nil
-        }
-    }
-
-    private func plate(second: String?, seconds: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 5) {
-                if mark.kind == .offline { Image(systemName: "wifi.slash").accessibilityHidden(true) }
-                Text(verbatim: mark.title).foregroundStyle(mark.kind == .failed ? .primary : .secondary)
-                    .accessibilityValue(Text(verbatim: spokenRest(second: second, seconds: seconds)))
-                    .accessibilityIdentifier("mark-title")
-                if seconds, let s = mark.seconds {
-                    Text(verbatim: s).monospacedDigit().foregroundStyle(.tertiary).accessibilityIdentifier("mark-seconds")
-                }
-            }
-            if let second {
-                Text(verbatim: second).fontWeight(.regular).monospacedDigit().foregroundStyle(.secondary)
-                    .accessibilityLabel(Text(verbatim: mark.kind == .failed ? (mark.retry ?? second) : (mark.detail ?? second)))
-                    .accessibilityIdentifier(mark.kind == .failed ? "mark-retry" : "mark-detail")
-            }
-        }
-        .font(.caption2.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 6).padding(.vertical, 3)
-        .background(XbinColor.surface2, in: .xbinPlate)
-        .overlay(alignment: .top) { if mark.kind == .working { WorkingLine(color: XbinColor.accent) } }
-        .fixedSize()
-    }
-
-    /// What VoiceOver hears after the word: what the bar doesn't draw of
-    /// it — the reason always, the seconds and the second line when given way.
-    private func spokenRest(second drawn: String?, seconds: Bool) -> String {
-        var rest: [String] = []
-        if !seconds, let s = mark.seconds { rest.append(s) }
-        switch mark.kind {
-        case .failed:
-            if let d = mark.detail { rest.append(d) }
-            if drawn == nil, let r = mark.retry { rest.append(r) }
-        case .working:
-            if drawn == nil, let d = mark.detail { rest.append(d) }
-        case .offline:
-            break
-        }
-        return rest.joined(separator: ", ")
-    }
-
-    /// No room even for the word: the working line alone, or the state's
-    /// glyph — never nothing (14 pt).
-    @ViewBuilder private var least: some View {
-        Group {
-            switch mark.kind {
-            case .working:
-                Color.clear.frame(width: 14, height: 18).overlay(alignment: .center) { WorkingLine(color: XbinColor.accent).frame(height: 2) }
-            case .failed:
-                Image(systemName: "exclamationmark.triangle").font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.warn)
-                    .frame(width: 14, height: 18)
-            case .offline:
-                Image(systemName: "wifi.slash").font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(width: 14, height: 18)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: mark.spoken))
-        .accessibilityIdentifier("mark-least")
+    /// What VoiceOver hears after the word: what the bar doesn't draw.
+    private var spokenRest: String {
+        [mark.detail, roomy ? nil : mark.retry].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// The identifiers the UI tests know: the working mark is the old
@@ -136,11 +94,6 @@ struct RefreshMark: View {
 /// `mark-detail`).
 struct MarkLines: View {
     let mark: WorkspaceMark
-    /// The detail cut to about this many characters, at a word (nil:
-    /// whole). By characters, not by a frame: the mark keeps its own size in
-    /// the bar, and a frame there was laid out at the bar's first, smaller
-    /// offer ("Could not conn…" seen on the simulator).
-    var detailLimit: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -157,48 +110,65 @@ struct MarkLines: View {
                 }
             }
             if let d = mark.detail {
-                Text(verbatim: detailLimit.map { Self.cut(d, $0) } ?? d).fontWeight(.regular)
-                    .accessibilityLabel(Text(verbatim: d))
+                Text(verbatim: d).fontWeight(.regular)
                     .accessibilityIdentifier("mark-detail")
             }
         }
     }
+}
 
-    /// `s` in at most about `n` characters, cut at a word.
-    static func cut(_ s: String, _ n: Int) -> String {
-        guard s.count > n else { return s }
-        let head = s.prefix(n)
-        let word = head.lastIndex(of: " ").map { head[..<$0] } ?? head
-        return word.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
+/// A bar's title with the workspace's mark under it (D402). The title never
+/// makes room for the mark: its width and its place across the bar are the
+/// same whatever the mark says; it only stands a little higher while there is
+/// one. (Beside the title, each new word and each new digit moved the icon
+/// and the name.) A refresh over within ``patience`` shows none.
+struct BarMarked: ViewModifier {
+    let workspace: WorkspaceModel
+    var roomy = false
+    @State private var shown = false
+
+    static let patience = 0.4
+    /// How far the title goes up and the mark's line hangs below its frame.
+    static let lift: CGFloat = 8
+
+    func body(content: Content) -> some View {
+        let due = workspace.homeLoaded && workspace.mark(now: Date()) != nil
+        content
+            .animation(.easeInOut(duration: 0.2)) { $0.offset(y: due && shown ? -Self.lift : 0) }
+            .overlay(alignment: .bottom) {
+                if due, shown { WorkspaceMarkView(workspace: workspace, roomy: roomy).offset(y: Self.lift) }
+            }
+            // the same room with a mark or without: a bar takes no taps outside its title's own frame, and the mark is wider
+            // than a short name (200 pt with a retry) and under it. No wider than this: beside an iPad's search field and
+            // agent button a wider one isn't centred any more, and the name goes to the left as that button comes
+            .frame(minWidth: roomy ? 180 : 110, minHeight: 44)
+            .task(id: due) {
+                guard due else { shown = false; return }
+                try? await Task.sleep(for: .seconds(Self.patience))
+                if !Task.isCancelled { shown = true }
+            }
+    }
+}
+
+extension View {
+    /// The workspace's mark under this bar title (``BarMarked``).
+    func workspaceMark(_ workspace: WorkspaceModel, roomy: Bool = false) -> some View {
+        modifier(BarMarked(workspace: workspace, roomy: roomy))
     }
 }
 
 /// The mark of `workspace`, read from its model and ticking once a second
 /// while something counts (a step's seconds, a retry's countdown).
-struct WorkspaceMarkView: View {
+private struct WorkspaceMarkView: View {
     let workspace: WorkspaceModel
-    /// The space before the mark (part of it: the caller's stack has none).
-    var lead: CGFloat = 6
-    /// A working step's word is its least form (Home): RefreshMark.
-    var wordLast = false
+    var roomy = false
     @Environment(SceneModel.self) private var scene
 
     var body: some View {
-        if ticks {
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in content(ctx.date) }
-        } else {
-            content(Date())
-        }
-    }
-
-    private var ticks: Bool {
-        let s = workspace.refreshStatus
-        return s.running || s.retryAt != nil || TunnelManager.shared.activity(of: workspace.id)?.retryAt != nil
-    }
-
-    @ViewBuilder private func content(_ now: Date) -> some View {
-        if let m = workspace.mark(now: now) {
-            RefreshMark(mark: m, lead: lead, wordLast: wordLast) { scene.showConnection = true }
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            if let m = workspace.mark(now: ctx.date) {
+                RefreshMark(mark: m, roomy: roomy) { scene.showConnection = true }
+            }
         }
     }
 }

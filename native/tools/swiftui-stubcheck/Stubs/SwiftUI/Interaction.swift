@@ -69,6 +69,7 @@ extension View {
     public func gesture<T: Gesture>(_ gesture: T) -> some View { _V(self) }
     public func transition(_ t: AnyTransition) -> some View { _V(self) }
     public func animation<V: Equatable>(_ animation: Animation?, value: V) -> some View { _V(self) }
+    public func animation<V: View>(_ animation: Animation?, @ViewBuilder body: (PlaceholderContentView<Self>) -> V) -> some View { _V(self) }
     public func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View { _V(self) }
     public func shadow(color: Color = Color(white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View { _V(self) }
     public func allowsHitTesting(_ enabled: Bool) -> some View { _V(self) }
@@ -114,6 +115,9 @@ extension ToolbarContentBuilder {
     public static func buildEither<T: ToolbarContent, F: ToolbarContent>(first: T) -> _ToolbarConditional<T, F> { _ToolbarConditional() }
     public static func buildEither<T: ToolbarContent, F: ToolbarContent>(second: F) -> _ToolbarConditional<T, F> { _ToolbarConditional() }
 }
+
+extension UIColor { public convenience init(_ color: Color) { self.init(red: 0, green: 0, blue: 0, alpha: 1) } }
+public struct PlaceholderContentView<Value>: View { public var body: Never { fatalError() } }
 
 // MARK: UIKit views in SwiftUI
 

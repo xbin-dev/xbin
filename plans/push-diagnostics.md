@@ -257,7 +257,8 @@ then what is there today.
   reconnecting in N s, stopped and why), Try again, the log, Copy
   diagnostics.
 
-As built:
+As built (the bar's layout and when "Signing in" begins: changed by D402,
+which puts the mark under the title):
 
 - The bar: the title comes first (its layout priority) and the mark gives
   way to it — its second line (a working step's transport words, a

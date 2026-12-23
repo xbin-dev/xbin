@@ -251,24 +251,17 @@ struct WorkingMark: View {
     /// The UI tests (Debug's -XbinUITesting) see it still: XCUITest waits
     /// for the app to idle before every step, and a repeating animation
     /// never does (the terminal's caret, TerminalController.uiTesting).
-    static var held: Bool {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: "XbinUITesting")
-        #else
-        return false
-        #endif
-    }
+    static var held: Bool { LiveLine.held }
 
     var body: some View {
         let still = reduceMotion || Self.held
         Rectangle()
-            .fill(XbinColor.partAgent.opacity(still || lit ? 1 : 0))
+            .fill(XbinColor.partAgent)
+            // on the fill's opacity alone: a withAnimation here would take the row's layout along (LiveLine, D402)
+            .animation(still ? nil : .easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { $0.opacity(still || lit ? 1 : 0) }
             .overlay(Rectangle().strokeBorder(XbinColor.partAgent, lineWidth: 1))
             .frame(width: size, height: size)
-            .onAppear {
-                guard !still else { return }
-                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { lit = true }
-            }
+            .onAppear { lit = true }
             .accessibilityHidden(true)
     }
 }
@@ -280,24 +273,6 @@ struct WorkingMark: View {
 /// the work isn't a coding agent's (a backend building, a refresh: D348).
 struct WorkingLine: View {
     var color: Color = XbinColor.partAgent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var going = false
 
-    var body: some View {
-        GeometryReader { g in
-            if reduceMotion || WorkingMark.held {
-                Rectangle().fill(color.opacity(0.6)).frame(height: 2)
-            } else {
-                Rectangle().fill(color)
-                    .frame(width: g.size.width * 0.3, height: 2)
-                    .offset(x: going ? g.size.width : -g.size.width * 0.3)
-                    .onAppear {
-                        withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: false)) { going = true }
-                    }
-            }
-        }
-        .frame(height: 2)
-        .clipped()
-        .accessibilityHidden(true)
-    }
+    var body: some View { LiveLine(color: color) }
 }

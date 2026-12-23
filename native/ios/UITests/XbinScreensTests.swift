@@ -243,7 +243,7 @@ final class XbinScreensTests: XCTestCase {
         e.openTile("tiles/organisations")
         let web = e.app.webViews.firstMatch
         let proceed = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue as")).firstMatch
-        let signedIn = web.staticTexts["my organisations"]
+        let signedIn = web.staticTexts["My organisations"]
         guard let seen = e.first(of: [proceed, signedIn], timeout: 30) else {
             e.shot("screens-04-chrome-nothing")
             XCTFail("the web ticket's page or the tile")

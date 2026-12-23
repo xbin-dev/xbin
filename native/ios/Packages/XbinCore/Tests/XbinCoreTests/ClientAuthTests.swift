@@ -164,6 +164,82 @@ import Testing
         #expect(SignInError.deviceRemoved.needsEnrollment && !SignInError.cancelled.needsEnrollment)
     }
 
+    // MARK: A workspace that doesn't answer (D402)
+
+    /// The first ask goes into a dead connection: after 15 s the transport
+    /// is told, and the ask on the connection it then has signs in.
+    @Test func aChallengeNobodyAnswersIsAskedForAgain() async throws {
+        let s = FakeServer(), clock = ManualClock(), keys = FakeKeys()
+        await deviceLoginRoutes(s)
+        await keys.add(enrolledRecord().id)
+        let t = DeadUntilDoubted(s, dead: "/login/device/challenge")
+        let auth = WorkspaceAuth(record: enrolledRecord(), transport: t, keys: keys, sessions: MemorySessionStore(), clientHeader: "x",
+                                 sleep: { await clock.sleep($0) })
+        let events = Box<[SignInEvent]>([])
+        await auth.observeSignIns { e in events.mutate { $0.append(e) } }
+        let run = Task { try await auth.signIn() }
+        await until("the challenge unanswered") { t.hung.value == 1 && clock.sleeping == 1 }
+        #expect(events.value == [.reaching], "nothing says it signs yet")
+        clock.advance(15)
+        #expect(try await run.value.token == "tok-1")
+        #expect(t.doubts.value == ["the workspace didn't answer the sign-in in 15 s"] && t.prepared.value == 3)
+        #expect(await keys.prompts == 1)
+        #expect(events.value.map(\.kind) == ["reaching", "signing", "signed", "succeeded"])
+    }
+
+    /// Never answered: a network failure that says which request, tried
+    /// twice, and Face ID never asked.
+    @Test func aWorkspaceThatNeverAnswersSaysSo() async throws {
+        let s = FakeServer(), clock = ManualClock(), keys = FakeKeys()
+        await keys.add(enrolledRecord().id)
+        let t = DeadUntilDoubted(s, dead: "/login/device/challenge", revives: false)
+        let auth = WorkspaceAuth(record: enrolledRecord(), transport: t, keys: keys, sessions: MemorySessionStore(), clientHeader: "x",
+                                 sleep: { await clock.sleep($0) })
+        let run = Task { try await auth.signIn() }
+        for n in 1...2 {
+            await until("ask \(n)") { t.hung.value == n && clock.sleeping == 1 }
+            clock.advance(15)
+        }
+        let f = await #expect(throws: (any Error).self) { try await run.value }
+        let r = RefreshFailure(try #require(f))
+        #expect(r == .network(text: "The request timed out.", reason: "the workspace didn't answer the sign-in in 15 s", offline: false))
+        #expect(r.retries && RefreshWords.headline(r, step: .signIn) == "Can't connect")
+        #expect(await keys.prompts == 0)
+    }
+
+    /// The signature is sent once: its nonce is spent, and a second answer
+    /// would read as a refused key ("add the device again").
+    @Test func theSignatureIsNeverSentTwice() async throws {
+        let s = FakeServer(), clock = ManualClock(), keys = FakeKeys()
+        await deviceLoginRoutes(s)
+        await keys.add(enrolledRecord().id)
+        let t = DeadUntilDoubted(s, dead: "/login/device")
+        let auth = WorkspaceAuth(record: enrolledRecord(), transport: t, keys: keys, sessions: MemorySessionStore(), clientHeader: "x",
+                                 sleep: { await clock.sleep($0) })
+        let run = Task { try await auth.signIn() }
+        await until("the signature unanswered") { t.hung.value == 1 && clock.sleeping == 1 }
+        clock.advance(15)
+        let f = await #expect(throws: (any Error).self) { try await run.value }
+        #expect(NetworkFailure.reason(try #require(f)) == "the workspace didn't answer this device's signature in 15 s")
+        #expect(t.hung.value == 1 && t.doubts.value.count == 1)
+        #expect(try await auth.signIn().token == "tok-1", "the next sign-in starts afresh")
+    }
+
+    /// The way there down: its own failure, no request sent, nothing timed.
+    @Test func noRequestBeforeTheWayThereIsUp() async throws {
+        let s = FakeServer(), keys = FakeKeys()
+        await deviceLoginRoutes(s)
+        await keys.add(enrolledRecord().id)
+        let t = DeadUntilDoubted(s, dead: "-")
+        let down = NetworkFailure.error(.timedOut, underlying: DeadlineExceeded(what: "reaching the workspace through its relay", seconds: 30))
+        t.down.value = down
+        let auth = WorkspaceAuth(record: enrolledRecord(), transport: t, keys: keys, sessions: MemorySessionStore(), clientHeader: "x")
+        let f = await #expect(throws: (any Error).self) { try await auth.signIn() }
+        #expect(NetworkFailure.reason(try #require(f)) == "reaching the workspace through its relay took longer than 30 s")
+        #expect(await s.log.isEmpty)
+        #expect(t.prepared.value == 1 && t.doubts.value.isEmpty)
+    }
+
     /// Without a device (a development token), a 401 ends the session.
     @Test func tokenSessionCannotResign() async throws {
         let s = FakeServer()
@@ -292,4 +368,38 @@ import Testing
         let round = try! JSONDecoder().decode(SessionCredential.self, from: JSONEncoder().encode(s))
         #expect(round == s)
     }
+}
+
+/// A transport whose connection is dead for one path (requests to it hang
+/// until cancelled) until it is told to doubt it.
+final class DeadUntilDoubted: APITransport {
+    let server: FakeServer
+    let dead: String
+    let revives: Bool
+    let hung = Box(0), prepared = Box(0), doubts = Box<[String]>([]), down = Box<NSError?>(nil)
+
+    init(_ server: FakeServer, dead: String, revives: Bool = true) {
+        self.server = server
+        self.dead = dead
+        self.revives = revives
+    }
+
+    func prepare() async throws {
+        prepared.mutate { $0 += 1 }
+        if let e = down.value { throw e }
+    }
+
+    func doubt(_ why: String) async { doubts.mutate { $0.append(why) } }
+
+    func send(_ request: APIRequest, to origin: ServerOrigin) async throws -> APIResponse {
+        if request.path == dead, !revives || doubts.value.isEmpty {
+            hung.mutate { $0 += 1 }
+            try await Task.sleep(nanoseconds: .max / 2) // (ends as it is cancelled)
+        }
+        return try await server.send(request, to: origin)
+    }
+}
+
+extension SignInEvent {
+    var kind: String { "\(self)".split(separator: "(").first.map(String.init) ?? "" }
 }

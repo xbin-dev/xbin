@@ -92,7 +92,7 @@ final class XbinTunnelTests: XCTestCase {
         e.openTile("tiles/organisations")
         let web = e.app.webViews.firstMatch
         let proceed = web.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Continue as")).firstMatch
-        let signedIn = web.staticTexts["my organisations"]
+        let signedIn = web.staticTexts["My organisations"]
         if let seen = e.first(of: [proceed, signedIn], timeout: 30) {
             if seen == 0 {
                 e.shot("tunnel-05-continue")
@@ -295,8 +295,8 @@ final class XbinTunnelTests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 20), "Settings' connection row")
         row.tap()
         XCTAssertTrue(e.containing("Noise").waitForExistence(timeout: 10), "the Connection screen")
-        e.app.swipeUp()
         let copy = e.app.buttons.matching(identifier: "connection-copy-diagnostics").firstMatch
+        for _ in 0..<8 where !copy.exists { e.app.swipeUp() } // (the last refresh's steps are above it, D395)
         XCTAssertTrue(copy.waitForExistence(timeout: 10), "Copy diagnostics")
         XCTAssertTrue(e.containing("tunnel up").waitForExistence(timeout: 10), "the diagnostics list the tunnel coming up")
         e.shot("tunnel-resume-06-diagnostics")
@@ -335,6 +335,45 @@ final class XbinTunnelTests: XCTestCase {
         _ = try await e.server.browserSend("PUT", "/api/xbin/app-tunnel", json: ["enabled": true])
         XCTAssertTrue(e.until(150) { !failed.exists && web.exists }, "the page loads again once the tunnel is back")
         e.shot("tunnel-down-02-back")
+    }
+
+    /// A launch with the session run out and the tunnel down (D402): the
+    /// mark says Connecting all along — never "Signing in", which nothing has
+    /// answered yet — then "Can't connect" with the tunnel's reason; and the
+    /// tunnel back, it signs in and loads by itself.
+    @MainActor
+    func test06SessionOverAndTunnelDown() async throws {
+        let e = try E2E(self)
+        try await pairAndConfirm(e)
+        let server = e.server
+        addTeardownBlock { _ = try? await server.browserSend("PUT", "/api/xbin/app-tunnel", json: ["enabled": true]) }
+        e.goHome()
+        XCTAssertTrue(e.app.buttons["All tiles"].waitForExistence(timeout: 30), "Home, painted once")
+        let working = e.app.descendants(matching: .any).matching(identifier: "refreshing-mark").firstMatch
+        XCTAssertTrue(e.until(60) { !working.exists }, "the first refresh ends")
+        e.app.terminate()
+        _ = try await server.browserSend("PUT", "/api/xbin/app-tunnel", json: ["enabled": false])
+
+        e.app.launchArguments = ["-XbinForgetSessions", "YES", "-XbinFreshStart", "YES", "-XbinFreshKeep", "YES"]
+        e.launch()
+        e.dismissSystemAlerts() // (under one the app isn't in front: no live updates, whose sign-in is the one that came too early)
+        let title = e.app.descendants(matching: .any).matching(identifier: "mark-title").firstMatch
+        let failed = e.app.descendants(matching: .any).matching(identifier: "failed-mark").firstMatch
+        var said: [String] = []
+        let over = e.until(90) {
+            if let t = try? title.snapshot(), said.last != t.label { said.append(t.label) }
+            return failed.exists
+        }
+        e.shot("tunnel-signin-01-down")
+        XCTAssertTrue(over, "the refresh fails: \(said)")
+        XCTAssertFalse(said.contains("Signing in"), "nothing answered, so nothing signs in: \(said)")
+        let why = e.app.descendants(matching: .any).matching(identifier: "home-error").firstMatch
+        XCTAssertTrue(e.until(20) { why.exists && why.label.count > "The request timed out.".count + 5 },
+                      "Home says why in the tunnel's words: \(why.exists ? why.label : "nothing")")
+
+        _ = try await server.browserSend("PUT", "/api/xbin/app-tunnel", json: ["enabled": true])
+        XCTAssertTrue(e.until(150) { !failed.exists && !working.exists && !why.exists }, "back: signed in and loaded by itself")
+        e.shot("tunnel-signin-02-back")
     }
 
     static func grouped(_ s: String) -> String {

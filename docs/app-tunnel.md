@@ -63,14 +63,13 @@ when it is back, pages that failed load again and the others get the
 browser's `online` event — the same as for a workspace the app reaches
 directly once its connection returns.
 While the app connects and loads, the mark in Home's header says the step
-(Connecting, Signing in, Loading tiles, Loading the rest) and what the
-tunnel does — starting the local forwarder, reaching the workspace through
-its relay (one step: the app can't tell the relay from the workspace
-there), checking that the workspace answers; when it fails, it says so and
-when it tries again, and Home's error row gives the reason in the tunnel's
-own words. Next to a long name the mark gives way, down to a short line or
-a warning sign that always stays (on Home a step keeps its word, and the
-name is shortened while it lasts). **Settings → Connection** (the mark opens it too)
+(Connecting, Signing in, Loading tiles, Loading the rest) under the
+workspace's name, and beside Connecting what the tunnel does: through its
+relay (one step: the app can't tell the relay from the workspace there),
+then waiting for its answer. Signing in begins only when the workspace has
+answered, so a tunnel that is down never reads as a problem with the
+device's key. When it fails, it says so and when it tries again, and
+Home's error row gives the reason in the tunnel's own words. **Settings → Connection** (the mark opens it too)
 shows the tunnel's path, relay and round trip, what it does now and its
 attempt, a **Reconnect** button, the last refresh's steps, live updates, and
 **Diagnostics** — what the tunnel and the app did lately (connects, drops,

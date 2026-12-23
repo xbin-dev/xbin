@@ -181,8 +181,8 @@ final class XbinConnectionStatusTests: XCTestCase {
             XCTAssertNotNil(secs.range(of: #"^\d+ s$"#, options: .regularExpression), "the seconds: \(secs)")
             XCTAssertGreaterThanOrEqual(Int(secs.split(separator: " ").first ?? "") ?? 0, 5, "from 5 s on: \(secs)")
             if let t = m?.parts["mark-title"]?.frame, let s = m?.parts["mark-seconds"]?.frame {
-                // (a Text's accessibility frame can span its line: the start is what is sure)
-                XCTAssertGreaterThan(s.minX, t.minX + 20, "beside the word, after it: \(t) \(s)")
+                // (the word's accessibility frame has some of the tap's room around it)
+                XCTAssertGreaterThan(s.midX, t.maxX, "beside the word, not over it: \(t) \(s)")
                 XCTAssertLessThan(abs(s.midY - t.midY), 4, "on its line: \(t) \(s)")
             } else {
                 XCTFail("the title and the seconds as elements of their own: \(m.map { Array($0.parts.keys) } ?? [])")
@@ -213,7 +213,7 @@ final class XbinConnectionStatusTests: XCTestCase {
             let retry = m?.label("mark-retry") ?? ""
             XCTAssertNotNil(retry.range(of: #"^trying again in \d+ s$"#, options: .regularExpression), "when: \(retry)")
             if let r = m?.parts["mark-retry"]?.frame, let t = m?.parts["mark-title"]?.frame {
-                XCTAssertGreaterThan(r.minY, t.midY, "when it tries again, on the second line: \(t) \(r)")
+                XCTAssertGreaterThanOrEqual(r.minX, t.maxX - 0.5, "when it tries again, after the word: \(t) \(r)")
             }
             // Home's own row has the reason whole, the transport's words
             let homeError = element(e, "home-error")
@@ -302,9 +302,8 @@ final class XbinConnectionStatusTests: XCTestCase {
         for appearance in ["light", "dark"] {
             relaunch(e, ["-XbinTunnelForward", "YES", "-XbinHoldTunnel", "forwarder"], appearance: appearance)
             e.goHome()
-            let m = mark(e, "refreshing-mark") { $0.label("mark-detail") != nil }
-            XCTAssertEqual(m?.label("mark-title"), "Connecting")
-            XCTAssertEqual(m?.label("mark-detail"), "starting the local forwarder")
+            let m = mark(e, "refreshing-mark") { $0.label("mark-title") == "Connecting" }
+            XCTAssertEqual(m?.value("mark-title"), "starting the local forwarder", "VoiceOver hears what the transport does; the bar has the word")
             e.shot("status-\(appearance)-12-forwarder")
             releaseFromConnection(e)
             XCTAssertTrue(e.until(60) { !self.element(e, "refreshing-mark").exists }, "up, and loaded")
@@ -316,123 +315,107 @@ final class XbinConnectionStatusTests: XCTestCase {
         }
     }
 
-    /// The bar's title keeps its room (D395): with the failed mark showing,
-    /// the workspace's name on Home (of ordinary length) is drawn exactly as
-    /// wide as with no mark, the mark after it with its word; a screen's
-    /// name gives up at most the mark's least form (its lead and 14 pt) —
-    /// and the mark is there, never gone.
+    /// The bar's title gives nothing up for the mark (D402): with a failed
+    /// or a working mark showing, the workspace's name on Home and a
+    /// screen's name stand where they stand with none — the same width, the
+    /// same place across the bar — and the mark is under them, whole, in the
+    /// window; a name of ordinary length and one too long for the bar alike.
     @MainActor
-    func test06TheTitleKeepsItsRoom() async throws {
-        let e = try E2E(self)
-        try await e.server.seedScreens(name: Self.longScreen)
-        signedIn(e)
-        let header = element(e, "workspace-header")
-        XCTAssertTrue(header.waitForExistence(timeout: 10), "Home's name")
-        let home0 = header.frame
-        e.openScreen()
-        let title = element(e, "screen-title")
-        XCTAssertTrue(title.waitForExistence(timeout: 20), "the screen's name in its bar")
-        XCTAssertEqual(title.label, Self.longScreen)
-        let screen0 = title.frame
-        for appearance in ["light", "dark"] {
-            relaunch(e, ["-XbinFailStep", "whoami"], appearance: appearance)
-            e.goHome()
-            let home = mark(e, "failed-mark") { $0.label("mark-title") == "Can't connect" }
-            XCTAssertNotNil(home, "Home: the failed mark with its word (a name of ordinary length leaves room)")
-            XCTAssertLessThan(abs(header.frame.width - home0.width), 0.5,
-                              "the workspace's name drawn whole beside the failed mark: \(header.frame) vs \(home0)")
-            if let f = home?.frame {
-                XCTAssertGreaterThanOrEqual(f.minX, header.frame.maxX - 0.5, "the mark after the name: \(f) \(header.frame)")
-                XCTAssertLessThanOrEqual(f.maxX, e.app.windows.firstMatch.frame.maxX, "the mark in the window")
-            }
-            shot(e, "status-\(appearance)-14-failed-home-title") { self.element(e, "failed-mark").exists }
-            e.openScreen()
-            XCTAssertTrue(title.waitForExistence(timeout: 20), "the screen's name in its bar")
-            XCTAssertEqual(title.label, Self.longScreen)
-            expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 20, "the screen")
-            shot(e, "status-\(appearance)-15-failed-screen-title") { self.element(e, "failed-mark").exists }
-        }
-        e.goHome() // the next class starts where a person would, not on this screen (it restores the panel)
-        e.app.terminate()
-    }
+    func test06TheTitleKeepsItsRoom() async throws { try await titlesStand(screen: Self.longScreen, title: "", shots: 14) }
 
-    /// Long titles never cost the mark (D395): Home with a long workspace
-    /// title (its branding title, `PUT /branding`) says a held step's word —
-    /// the title cut in the middle for it, still on screen; failed, it shows
-    /// the glyph and the title gives up at most the glyph's room; a screen
-    /// with a name of 20+ letters shows the glyph too.
     @MainActor
-    func test07LongTitlesKeepTheMark() async throws {
+    func test07LongTitlesKeepTheMark() async throws { try await titlesStand(screen: Self.longerScreen, title: Self.longTitle, shots: 16) }
+
+    @MainActor
+    private func titlesStand(screen: String, title: String, shots n: Int) async throws {
         let e = try E2E(self)
         let server = e.server
-        try await e.server.seedScreens(name: Self.longerScreen)
-        _ = try await server.send("PUT", "/api/xbin/branding", json: ["title": Self.longTitle])
-        addTeardownBlock { _ = try? await server.send("PUT", "/api/xbin/branding", json: ["title": ""]) } // the other classes see the host again
+        try await server.seedScreens(name: screen)
+        if !title.isEmpty {
+            _ = try await server.send("PUT", "/api/xbin/branding", json: ["title": title])
+            addTeardownBlock { _ = try? await server.send("PUT", "/api/xbin/branding", json: ["title": ""]) } // the other classes see the host again
+        }
         signedIn(e)
-        let header = element(e, "workspace-header")
-        XCTAssertTrue(e.until(60) { header.exists && header.label == Self.longTitle }, "Home names the workspace by its title: \(words(header))")
+        let header = element(e, "workspace-header"), name = element(e, "screen-title")
+        XCTAssertTrue(e.until(60) { header.exists && (title.isEmpty || header.label == title) }, "Home names the workspace: \(words(header))")
         let home0 = header.frame
         e.openScreen()
-        let title = element(e, "screen-title")
-        XCTAssertTrue(title.waitForExistence(timeout: 20), "the screen's name in its bar")
-        let screen0 = title.frame
-
-        // a held step: its word, the title cut for it and still in the bar
-        relaunch(e, ["-XbinHoldStep", "whoami"], appearance: "light")
-        e.goHome()
-        let working = mark(e, "refreshing-mark") { $0.label("mark-title") != nil }
-        XCTAssertEqual(working?.label("mark-title"), "Loading tiles", "the step's word, never only the line, beside a long title")
-        XCTAssertTrue(e.hittableInWindow(header) && header.label == Self.longTitle, "the title still on screen: \(header.frame)")
-        if let f = working?.frame { XCTAssertGreaterThanOrEqual(f.minX, header.frame.maxX - 0.5, "the word after the title: \(f) \(header.frame)") }
-        e.shot("status-light-16-long-title-working")
-        releaseFromConnection(e)
-        XCTAssertTrue(e.until(60) { !self.element(e, "refreshing-mark").exists }, "the refresh ends once let go")
-
-        // failed: the glyph, the title gives up at most its room
-        relaunch(e, ["-XbinFailStep", "whoami"], appearance: "light")
-        e.goHome()
-        let homeMark = expectMarkBeside(e, header, at0: home0, lead: 7, slack: 20, "Home with a long title")
-        // a phone's bar: only the glyph is left beside the long title (an iPad's has room for the word)
-        if !e.isPad { XCTAssertNotNil(homeMark?.parts["mark-least"], "Home with a long title, failed: the glyph") }
-        shot(e, "status-light-17-long-title-failed") { self.element(e, "failed-mark").exists }
-        e.openScreen()
-        XCTAssertTrue(title.waitForExistence(timeout: 20), "the long screen name in its bar")
-        let screenMark = expectMarkBeside(e, title, at0: screen0, lead: 6, slack: 20, "a screen with a long name")
-        if !e.isPad { XCTAssertNotNil(screenMark?.parts["mark-least"], "a screen with a long name, failed: the glyph") }
-        shot(e, "status-light-18-long-screen-failed") { self.element(e, "failed-mark").exists }
-        e.goHome() // the next class starts where a person would, not on this screen (it restores the panel)
+        XCTAssertTrue(name.waitForExistence(timeout: 20), "the screen's name in its bar")
+        XCTAssertEqual(name.label, screen)
+        let screen0 = name.frame
+        for (args, id, word) in [(["-XbinFailStep", "whoami"], "failed-mark", "Can't connect"),
+                                 (["-XbinHoldStep", "whoami", "-XbinHoldSeconds", "600"], "refreshing-mark", "Loading tiles")] {
+            relaunch(e, args, appearance: "light")
+            e.goHome()
+            expectMarkUnder(e, header, at0: home0, id, word, "Home")
+            shot(e, "status-light-\(n)-home-\(id)") { self.element(e, id).exists }
+            e.openScreen()
+            XCTAssertTrue(name.waitForExistence(timeout: 20), "the screen's name in its bar")
+            expectMarkUnder(e, name, at0: screen0, id, word, "a screen")
+            shot(e, "status-light-\(n + 1)-screen-\(id)") { self.element(e, id).exists }
+            e.goHome() // the next class starts where a person would, not on this screen (it restores the panel)
+        }
         e.app.terminate()
     }
 
-    /// The failed mark beside `name` (a bar's title): there and hittable,
-    /// after the name. In its least form (`mark-least`) it takes at most its
-    /// lead and 14 pt — measured on its own frame, exactly — and the name is
-    /// at most that much narrower than with no mark (`at0`), give or take
-    /// `slack`: a name cut with "…" ends at a whole glyph, so it can be drawn
-    /// narrower than it was offered (middle truncation: a glyph each side;
-    /// seen 11 pt). In a larger form the name is whole.
-    @MainActor @discardableResult
-    private func expectMarkBeside(_ e: E2E, _ name: XCUIElement, at0: CGRect, lead: CGFloat, slack: CGFloat = 0.5,
-                                  _ what: String, file: StaticString = #filePath, line: UInt = #line) -> Mark? {
-        let failed = mark(e, "failed-mark")
-        XCTAssertNotNil(failed, "\(what): the failed mark, never gone", file: file, line: line)
-        XCTAssertTrue(e.until(10) { e.hittableInWindow(self.anyMark(e)) }, "\(what): the mark is hittable", file: file, line: line)
-        let given = at0.width - name.frame.width
-        XCTAssertGreaterThanOrEqual(given, -0.5, "\(what): the name no wider than with no mark", file: file, line: line)
-        if let m = failed {
-            XCTAssertGreaterThanOrEqual(m.frame.minX, name.frame.maxX - 0.5, "\(what): the mark after the name: \(m.frame) \(name.frame)",
-                                        file: file, line: line)
-            if m.parts["mark-least"] != nil {
-                XCTAssertLessThanOrEqual(m.frame.width, lead + 14 + 0.5, "\(what): the least form takes its lead and 14 pt: \(m.frame)",
-                                         file: file, line: line)
-                XCTAssertLessThanOrEqual(given, lead + 14 + slack,
-                                         "\(what): the name gives up at most the mark's least form: \(name.frame) vs \(at0)", file: file, line: line)
-            } else {
-                XCTAssertLessThanOrEqual(given, 0.5, "\(what): beside a larger form the name is whole: \(name.frame) vs \(at0)",
-                                         file: file, line: line)
+    /// The header stands still while a step runs, with the working line
+    /// MOVING (`-XbinLiveMarks`: every other UI test freezes it, which is how
+    /// a header that slid about for as long as a sign-in lasted passed them
+    /// all, D402): the workspace's icon and name are the same pixels at the
+    /// same place in every picture from before the seconds show until they
+    /// have two digits. Pictures of the screen, not queries: XCUITest waits
+    /// for an app to idle before a query, and this one doesn't.
+    @MainActor
+    func test08TheHeaderStandsStill() async throws {
+        let e = try E2E(self)
+        signedIn(e)
+        relaunch(e, ["-XbinHoldStep", "signIn", "-XbinHoldSeconds", "600"], appearance: "dark")
+        e.goHome()
+        XCTAssertNotNil(mark(e, "refreshing-mark") { $0.label("mark-title") != nil })
+        let name = element(e, "workspace-header").frame
+        XCTAssertFalse(name.isEmpty, "the workspace's name")
+        // the icon (22 pt and its gap) and the name
+        let area = CGRect(x: name.minX - 30, y: name.midY - 11, width: name.width + 30, height: 22)
+        e.app.terminate()
+        e.app.launchArguments = ["-XbinHoldStep", "signIn", "-XbinHoldSeconds", "600", "-XbinLiveMarks", "YES", "-XbinAppearance", "dark"]
+        e.launch()
+        try await Task.sleep(nanoseconds: 2_000_000_000)
+        var first: Data?
+        var moved: [Int] = []
+        for i in 0..<48 {
+            let shot = XCUIScreen.main.screenshot().image
+            let px = CGRect(x: area.minX * shot.scale, y: area.minY * shot.scale, width: area.width * shot.scale,
+                            height: area.height * shot.scale).integral
+            guard let cut = shot.cgImage?.cropping(to: px), let png = UIImage(cgImage: cut).pngData() else { // (the picture's pixels, whatever its file's)
+                XCTFail("no picture \(i)")
+                return
             }
+            if i % 12 == 0 { e.shot("status-dark-19-live-\(i / 12)") }
+            if first == nil { first = png } else if png != first { moved.append(i) }
+            try await Task.sleep(nanoseconds: 230_000_000)
         }
-        return failed
+        XCTAssertEqual(moved, [], "the icon and the name moved in these of 48 pictures")
+        e.app.terminate()
+    }
+
+    /// The mark `id` under `name` (a bar's title), its word whole and in the
+    /// window, the name as wide and as far across as with no mark (`at0`).
+    @MainActor
+    private func expectMarkUnder(_ e: E2E, _ name: XCUIElement, at0: CGRect, _ id: String, _ word: String, _ what: String,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+        guard let m = mark(e, id, { $0.label("mark-title") == word }), let t = m.parts["mark-title"]?.frame else {
+            XCTFail("\(what): the mark with its word, \(word)", file: file, line: line)
+            return
+        }
+        // (a long name is wider before the agent's button is in the bar: never narrower, never further across)
+        // (an iPad's bar has a long name in its middle until the agent's button comes, then on the left)
+        let movesAside = e.isPad && name.label == Self.longTitle && id == "refreshing-mark"
+        XCTAssertTrue(e.until(5) { (name.frame.minX < at0.minX + 1 || movesAside) && name.frame.width > at0.width - 0.5 },
+                      "\(what): the name where it stands with no mark: \(name.frame) vs \(at0)", file: file, line: line)
+        XCTAssertGreaterThan(t.midY, name.frame.maxY, "\(what): the mark under the name: \(t) \(name.frame)", file: file, line: line)
+        let w = e.app.windows.firstMatch.frame
+        XCTAssertTrue(m.frame.minX >= w.minX && m.frame.maxX <= w.maxX, "\(what): the mark in the window: \(m.frame)", file: file, line: line)
+        XCTAssertTrue(e.until(10) { e.hittableInWindow(self.anyMark(e)) }, "\(what): the mark is hittable", file: file, line: line)
     }
 
     /// A screen name about as long as a phone's bar holds beside its buttons.

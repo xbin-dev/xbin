@@ -8373,3 +8373,22 @@ here: cut from the old end, never reword.
   apply an older set after a newer one. Rejected: keeping the listener when
   only the tile port changes, which leaves a port another program holds for a
   moment as dead as before.
+- **D402 — The mark hangs under the bar's title and moves nothing; "Signing in" begins at the workspace's answer** (2026-12-23; amends D395's bar and its step words).
+  The owner's app stood at "Signing in", then "request timed out", with no
+  way to tell the tunnel from the key, and the header slid about all the
+  while. (1) The working line was a SwiftUI `withAnimation(… repeatForever)`
+  started as it appeared: it took the bar's layout along, so the icon slid
+  and the name faded for as long as a step lasted. The UI tests freeze the
+  marks and saw nothing. Core Animation moves the line now, a lint refuses
+  the form, and one test looks at the header with the line moving. (2) The
+  mark stood beside the title, so each word and each digit moved the title.
+  It is under it: the title keeps its width and its place with any mark, and
+  D395's order of giving way is gone with the need for it. (3) A sign-in
+  counted as begun before the way there was up (the live-updates socket
+  starts one at launch), so a tunnel that could not connect read "Signing
+  in". It reads Connecting until the workspace has answered the challenge.
+  (4) A sign-in's two requests have 15 s each, not URLSession's 60 s idle
+  timeout, and say which was not answered; an unanswered one, and a change
+  of network, has the tunnel probe the connection it holds. The challenge is
+  asked for once more; the signature never is, as its nonce is spent and a
+  second would read as a refused key.

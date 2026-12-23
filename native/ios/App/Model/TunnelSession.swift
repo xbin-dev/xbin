@@ -46,6 +46,7 @@ final class TunnelSession {
     private var startingID = 0
     /// The epoch ``starting`` was made in.
     private var startingEpoch = 0
+    private var checking: Task<Void, Never>?
     private var watcher: Task<Void, Never>?
     private var retry: Task<Void, Never>?
     /// When ``retry`` is due (what the mark and Connection say, D395).
@@ -362,6 +363,29 @@ final class TunnelSession {
         }
     }
 
+    /// Something says the connection in use may be dead without having said
+    /// so (`why`: a request unanswered, the network changed, D402): a probe
+    /// through it, and one that doesn't answer lets go of it — what asks next
+    /// goes on a new one. One check at a time; its caller waits for it.
+    func check(_ why: String) async {
+        if let c = checking { return await c.value }
+        guard active, case .iroh(let secrets) = mode, let l = live, l.verified else { return }
+        let t = Task { @MainActor in
+            self.log("checking connection #\(l.id): \(why)")
+            do {
+                let status = try await self.probe(l, secrets)
+                self.log("connection #\(l.id) answers (HTTP \(status))")
+            } catch {
+                if self.markDead(l.id, "it didn't answer the check: \(Self.describe(error))") {
+                    self.manager?.setStatus(self.workspace, .connecting)
+                }
+            }
+        }
+        checking = t
+        await t.value
+        checking = nil
+    }
+
     /// Notices the connection closing while in front: reconnects.
     private func watch(_ l: Live) {
         watcher?.cancel()
@@ -524,9 +548,19 @@ final class TunnelSession {
     }
 
     /// The network came back or changed: a connect that hangs (begun with
-    /// no network) starts over now rather than at its deadline.
+    /// no network) starts over now rather than at its deadline; a connection
+    /// that was up is checked — made on the network before, it may not
+    /// have made it to this one.
     func networkChanged() {
-        guard active, !isUp else { return }
+        guard active else { return }
+        if isUp {
+            guard isIroh else { return }
+            Task {
+                await self.check("the network changed")
+                if self.active, !self.isUp { try? await self.ready() }
+            }
+            return
+        }
         cancelRetry()
         policy.succeeded()
         if starting != nil {
@@ -563,8 +597,8 @@ final class TunnelSession {
     }
 
     nonisolated static func describe(_ error: any Error) -> String {
-        if let e = error as? LocalizedError, let d = e.errorDescription { return d }
-        return String(describing: error)
+        if let e = error as? LocalizedError, let d = e.errorDescription { return IrohWords.plain(d) }
+        return IrohWords.plain(String(describing: error))
     }
 
     nonisolated static func ms(since d: Date) -> Int { Int(Date().timeIntervalSince(d) * 1000) }

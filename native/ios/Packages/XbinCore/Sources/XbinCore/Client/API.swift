@@ -74,6 +74,18 @@ public struct APIResponse: Sendable, Equatable {
 /// followed (a 3xx is an answer).
 public protocol APITransport: Sendable {
     func send(_ request: APIRequest, to origin: ServerOrigin) async throws -> APIResponse
+    /// The way to the server ready before a request with a deadline of its
+    /// own is timed (a tunnel brought up, D402); direct: nothing to do.
+    func prepare() async throws
+    /// A request got no answer in its time (`why`): a transport that keeps a
+    /// connection checks it and lets go of a dead one, so the next request
+    /// goes on a new one. Direct: nothing to do.
+    func doubt(_ why: String) async
+}
+
+extension APITransport {
+    public func prepare() async throws {}
+    public func doubt(_ why: String) async {}
 }
 
 /// A non-2xx answer: xbind's `{"error": "…"}` plus the fields the sign-in

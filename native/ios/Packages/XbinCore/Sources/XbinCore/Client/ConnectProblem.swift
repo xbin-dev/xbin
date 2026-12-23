@@ -305,9 +305,10 @@ public enum ConnectProblem: Error, Sendable, Equatable, CustomStringConvertible 
     }
 
     /// An error's own words: an NSError's localized description (its
-    /// `description` is domain and code), else what it prints.
+    /// `description` is domain and code), else what it prints — iroh's in
+    /// words (``IrohWords``).
     static func text(_ error: any Error) -> String {
         if type(of: error) is NSError.Type { return (error as NSError).localizedDescription }
-        return String(describing: error)
+        return IrohWords.plain(String(describing: error))
     }
 }

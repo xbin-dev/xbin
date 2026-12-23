@@ -74,7 +74,7 @@ public enum RefreshStep: String, Sendable, Equatable, CaseIterable {
     public var deadline: Double {
         switch self {
         case .connect: return 75
-        case .signIn: return 60
+        case .signIn: return 120 // (its requests have 15 s each; Face ID waits for the person)
         case .whoami, .screens, .mobileScreens, .reports, .theme, .layout: return 20
         case .catalog, .agent: return 30
         case .branding, .sessions, .partitions: return 15
@@ -206,7 +206,11 @@ public struct RefreshStatus: Sendable, Equatable {
     public var phase: RefreshPhase?
     /// When that phase began.
     public var since: Date?
-    /// A device sign-in runs now (inside any step): the mark says so.
+    /// When this refresh began to connect: the sign-in's wait for a first
+    /// answer counts on from it.
+    public var connectingSince: Date?
+    /// The device's key signs now (inside any step; the workspace has
+    /// answered): the mark says so.
     public var signingIn = false
     public var signInSince: Date?
     /// 1 for the first try after a success; one more for each failure in a row.
@@ -227,14 +231,21 @@ public struct RefreshStatus: Sendable, Equatable {
 
     public init() {}
 
-    /// The mark's step: signing in over whatever step it happens in.
+    /// The mark's step: signing in over whatever step it happens in — and
+    /// only then. The sign-in step until the workspace has answered it is
+    /// still connecting (D402): "Signing in" over a way there that was down
+    /// sent the person looking at their key.
     public var shownPhase: RefreshPhase? {
         guard running else { return nil }
-        return signingIn ? .signingIn : phase
+        if signingIn { return .signingIn }
+        return phase == .signingIn ? .connecting : phase
     }
 
     /// Since when the mark has said ``shownPhase``.
-    public var shownSince: Date? { signingIn ? signInSince : since }
+    public var shownSince: Date? {
+        if signingIn { return signInSince }
+        return shownPhase == .connecting ? connectingSince ?? since : since
+    }
 
     /// The last refresh failed and none has succeeded since.
     public var failed: Bool { lastError != nil }

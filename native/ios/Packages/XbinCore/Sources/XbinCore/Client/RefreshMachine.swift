@@ -82,7 +82,6 @@ public final class RefreshMachine {
     private var retryTask: Task<Void, Never>?
     private var failures = 0
     private var active = true
-    private var signIns = 0
     /// Bumped per pass: a late step can't touch a newer pass's record.
     private var passID = 0
 
@@ -159,11 +158,10 @@ public final class RefreshMachine {
         if !on { cancelRetry() }
     }
 
-    /// A device sign-in started (true) or ended: the mark says "Signing in"
-    /// while one runs inside a refresh.
-    public func signIn(_ began: Bool) {
-        signIns = max(0, signIns + (began ? 1 : -1))
-        let on = signIns > 0
+    /// The device's key signs (true: the workspace answered the sign-in), or
+    /// the sign-in ended: the mark says "Signing in" while one signs inside a
+    /// refresh. One at a time (``WorkspaceAuth/session(replacing:)``).
+    public func signIn(_ on: Bool) {
         guard on != status.signingIn else { return }
         status.signingIn = on
         status.signInSince = on ? now() : nil
@@ -187,6 +185,7 @@ public final class RefreshMachine {
         s.running = true
         s.phase = nil
         s.since = nil
+        s.connectingSince = started
         s.steps = []
         s.startedAt = started
         s.endedAt = nil

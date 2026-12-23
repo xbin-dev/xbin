@@ -127,7 +127,14 @@ public enum SignInError: Error, Sendable, Equatable, CustomStringConvertible {
 /// A device sign-in as it happens (``WorkspaceAuth/observeSignIns(_:)``):
 /// no token, no key, no nonce — what the diagnostics may keep.
 public enum SignInEvent: Sendable, Equatable {
-    case started
+    /// It asks the workspace for a challenge — once the way there is up. Not
+    /// yet "Signing in": nothing has answered (D402).
+    case reaching
+    /// The workspace answered: the device's key signs (Face ID), and the
+    /// signature goes back.
+    case signing(milliseconds: Int)
+    /// The key signed (how long Face ID took); the signature is on its way.
+    case signed(milliseconds: Int)
     case succeeded(milliseconds: Int)
     /// Its words (``SignInError``'s, or the transport's).
     case failed(String)
@@ -135,7 +142,9 @@ public enum SignInEvent: Sendable, Equatable {
     /// The diagnostics' line.
     public var logLine: String {
         switch self {
-        case .started: return "sign-in: with this device's key"
+        case .reaching: return "sign-in: asking the workspace for a challenge"
+        case .signing(let ms): return "sign-in: the workspace answered in \(ms) ms; signing with this device's key"
+        case .signed(let ms): return "sign-in: signed in \(ms) ms; sending the signature"
         case .succeeded(let ms): return "sign-in: signed in (\(ms) ms)"
         case .failed(let why): return "sign-in: failed: \(why)"
         }
@@ -155,6 +164,7 @@ public actor WorkspaceAuth {
     private let sessions: any SessionStore
     private let clientHeader: String
     private let now: @Sendable () -> Date
+    private let sleep: Deadline.Sleep
     private var inflight: Task<SessionCredential, any Error>?
     /// The device the server said it doesn't know (404 on the challenge,
     /// ``SignInError/deviceRemoved``): every later sign-in for it fails at
@@ -171,7 +181,9 @@ public actor WorkspaceAuth {
 
     /// `clientHeader` is sent as `X-XBin-Client` (`app/<version>`).
     public init(record: WorkspaceRecord, transport: any APITransport, keys: any DeviceKeyStore,
-                sessions: any SessionStore, clientHeader: String, now: @escaping @Sendable () -> Date = Date.init) {
+                sessions: any SessionStore, clientHeader: String, now: @escaping @Sendable () -> Date = Date.init,
+                sleep: @escaping Deadline.Sleep = Deadline.realSleep) {
+        self.sleep = sleep
         self.record = record
         self.transport = transport
         self.keys = keys
@@ -203,7 +215,7 @@ public actor WorkspaceAuth {
 
     public func removeObserver(_ id: UUID) { observers[id] = nil }
 
-    /// Called as each device sign-in starts and ends (D395: the mark's
+    /// Called at each point of a device sign-in (D395, D402: the mark's
     /// "Signing in", the diagnostics' lines) — never with a secret.
     @discardableResult
     public func observeSignIns(_ f: @escaping @Sendable (SignInEvent) -> Void) -> UUID {
@@ -299,7 +311,7 @@ public actor WorkspaceAuth {
         inflight = t
         defer { inflight = nil }
         let started = now()
-        notify(.started)
+        notify(.reaching)
         do {
             let c = try await t.value
             notify(.succeeded(milliseconds: Int(now().timeIntervalSince(started) * 1000)))
@@ -332,9 +344,43 @@ public actor WorkspaceAuth {
         try await session(replacing: credential?.token)
     }
 
+    /// How long each of a sign-in's two requests may take (seconds): both
+    /// are one small answer. They had URLSession's 60 s idle timeout, whose
+    /// "The request timed out." doesn't say what did.
+    public static let answerDeadline: Double = 15
+
+    /// One of the sign-in's requests, answered within ``answerDeadline`` or
+    /// a timed-out URL error with `words` under it. The way there is up
+    /// first and not on this clock; unanswered, the transport checks its
+    /// connection (``APITransport/doubt(_:)``).
+    private func ask(_ request: APIRequest, words: String) async throws -> APIResponse {
+        try await transport.prepare()
+        do {
+            return try await Deadline.run(Self.answerDeadline, "the sign-in's request", words: words, sleep: sleep,
+                                          cancelOnTimeout: true) { try await self.sendAnonymous(request) }
+        } catch let e as DeadlineExceeded {
+            await transport.doubt(words)
+            throw NetworkFailure.error(.timedOut, underlying: e)
+        }
+    }
+
+    /// The challenge, asked for once more when nobody answered: a connection
+    /// that died without saying so is replaced by then. The signature is
+    /// never sent twice: its nonce is spent with the first, and a second
+    /// would read as a refused key.
+    private func askChallenge(_ deviceId: String) async throws -> APIResponse {
+        let request = APIRequest.json("POST", AppAuthRoute.challenge, ["deviceId": .string(deviceId)])
+        let words = "the workspace didn't answer the sign-in in \(Deadline.secondsText(Self.answerDeadline))"
+        do { return try await ask(request, words: words) } catch {
+            guard NetworkFailure.reason(error) == words else { throw error }
+            return try await ask(request, words: words)
+        }
+    }
+
     private func deviceSignIn() async throws -> SessionCredential {
         guard let deviceId = record.deviceId else { throw SignInError.notEnrolled }
-        let ch = try await sendAnonymous(.json("POST", AppAuthRoute.challenge, ["deviceId": .string(deviceId)]))
+        let asked = now()
+        let ch = try await askChallenge(deviceId)
         switch ch.status {
         case 200: break
         case 404:
@@ -346,11 +392,15 @@ public actor WorkspaceAuth {
         }
         let challenge = try DeviceChallenge(json: ch.json())
         let message = try record.deviceLoginMessage(nonce: challenge.nonce)
+        let answered = now()
+        notify(.signing(milliseconds: Int(answered.timeIntervalSince(asked) * 1000)))
         let signature = try await keys.sign(message, workspace: record.id,
                                             reason: "Sign in to \(record.displayTitle)")
+        notify(.signed(milliseconds: Int(now().timeIntervalSince(answered) * 1000)))
         let body: JSONValue = ["deviceId": .string(deviceId), "nonce": .string(challenge.nonce),
                                "signature": .string(Base64URL.encode(signature))]
-        let r = try await sendAnonymous(.json("POST", AppAuthRoute.deviceLogin, body))
+        let r = try await ask(.json("POST", AppAuthRoute.deviceLogin, body),
+                              words: "the workspace didn't answer this device's signature in \(Deadline.secondsText(Self.answerDeadline))")
         switch r.status {
         case 200:
             let c = SessionCredential(try AppSession(json: r.json()), kind: .device)

@@ -1224,23 +1224,24 @@ shoots Home, the grid, edit mode, the name sheet and the list editor
 (`mobile-<light|dark>-NN-*.png`).
 `XbinConnectionStatusTests` (D395): the mark in Home's header says each
 step — Connecting, Signing in, Loading tiles, Loading the rest — held there
-by Debug's `-XbinHoldStep connect|signIn|whoami|agent` (once per launch,
+by Debug's `-XbinHoldStep connect|signIn|whoami|agent` (signIn: as while the
+key signs, D402; once per launch,
 before the step's deadline starts, until Connection's `debug-release-step`
 or `-XbinHoldSeconds N`), its seconds (`mark-seconds`) beside the word from
 5 s on; `-XbinFailStep whoami` fails that step every time ("Can't connect"
-and, under it, `mark-retry` "trying again in N s"; `failed-mark`; the
+and, beside it, `mark-retry` "trying again in N s"; `failed-mark`; the
 reason is the title's accessibility value and Home's `home-error` row,
 never in the bar) and Connection lists it failed (`refresh-step:<step>`);
-test06 and test07 hold the bar to D395's rule: the title comes first and
-the mark gives way, down to its least form — the 14 pt working line or
-glyph (`mark-least`), which never goes, so a title gives up at most the
-mark's lead and 14 pt; on Home a working step's least form is its word
-(the title, its branding title set long by `PUT /branding` in test07, is
-cut in the middle for it); Connection for the e2e workspace (direct, or
+test06 and test07 hold the bar to D402's rule: the mark is under the title,
+which stands where it stands with none, as wide and as far across, a long
+one (its branding title set by `PUT /branding`) too; test08 looks at the
+header with the working line MOVING (`-XbinLiveMarks YES`, against
+`-XbinUITesting`'s freeze) and compares the icon's and the name's pixels
+over 48 pictures; Connection for the e2e workspace (direct, or
 through the forwarder with XBIN_E2E_TUNNEL_FORWARD=1) has the last
 refresh's steps, live updates (`connection-live`), Try again and Copy
-diagnostics; `-XbinTunnelForward YES -XbinHoldTunnel forwarder` shows the
-transport's words under Connecting. The mark is read in one
+diagnostics; `-XbinTunnelForward YES -XbinHoldTunnel forwarder` has the
+transport's words as Connecting's value. The mark is read in one
 `XCUIElement.snapshot()`: a retry starting between two reads can't split
 it. Screenshots `status-<light|dark>-NN-*.png`.
 `XbinWidgetTests` (D125, D350): the counter's kit card and its +1, live and
@@ -1505,7 +1506,11 @@ sign-in page too. `test04ResumeInPlace` (D211, #42) leaves the native
 counter and then an agent session in front, goes Home for 70 s (or
 `XBIN_E2E_SUSPEND` seconds in the runner's environment) and, back without navigating,
 needs a +1 and the agent's answer on the same screen within 15–20 s, then
-Settings → Connection's diagnostics. The simulator never reclaims a
+Settings → Connection's diagnostics. `test06SessionOverAndTunnelDown`
+(D402) relaunches the paired workspace (`-XbinFreshStart YES -XbinFreshKeep YES`)
+with its session gone (`-XbinForgetSessions YES`) and the
+tunnel off: Connecting, never "Signing in", the tunnel's reason on Home,
+and signed in by itself once it is back. The simulator never reclaims a
 suspended app's sockets as a device does (TN2277, iroh #4289), so the test
 launches with Debug's `-XbinTunnelEmulateSuspend YES`: coming back, every
 forwarder that lived through the background has its listener and

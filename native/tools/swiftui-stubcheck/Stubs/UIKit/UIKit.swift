@@ -1,6 +1,7 @@
 @_exported import Foundation
 
 public final class CGContext {}
+public final class CGColor {}
 
 public enum UIUserInterfaceStyle: Int, Sendable { case unspecified, light, dark }
 public final class UITraitCollection: Sendable { public init() {}; public var userInterfaceStyle: UIUserInterfaceStyle { .light } }
@@ -23,6 +24,7 @@ public final class UIColor: NSObject, @unchecked Sendable {
     public static let clear = systemGroupedBackground
     public static let placeholderText = systemGroupedBackground
     public func resolvedColor(with traitCollection: UITraitCollection) -> UIColor { self }
+    public var cgColor: CGColor { CGColor() }
 }
 public final class UIImage: Sendable {
     public init?(data: Data) {}
@@ -74,6 +76,7 @@ public struct UILayoutPriority: Sendable { public static let defaultLow = UILayo
     public var safeAreaInsets: UIEdgeInsets { UIEdgeInsets() }
     public func drawHierarchy(in rect: CGRect, afterScreenUpdates afterUpdates: Bool) -> Bool { false }
     public var layer: CALayer { CALayer() }
+    public var clipsToBounds = false
     public func setNeedsLayout() {}
     public func layoutIfNeeded() {}
     open func layoutSubviews() {}
@@ -272,7 +275,37 @@ public typealias UIActionHandler = @MainActor (UIAction) -> Void
     public var numberOfLines = 1
     public var textAlignment: NSTextAlignment = .natural
 }
-public final class CALayer { public func render(in ctx: CGContext) {} }
+// QuartzCore, which UIKit re-exports (the live line, D402).
+public typealias CFTimeInterval = Double
+public class CAAnimation {
+    public var duration: CFTimeInterval = 0, beginTime: CFTimeInterval = 0
+    public var repeatCount: Float = 0
+    public var timingFunction: CAMediaTimingFunction?
+    public var isRemovedOnCompletion = true
+}
+public class CABasicAnimation: CAAnimation {
+    public convenience init(keyPath path: String?) { self.init() }
+    public var fromValue: Any?, toValue: Any?
+}
+public struct CAMediaTimingFunctionName: Sendable { public static let easeInEaseOut = CAMediaTimingFunctionName() }
+public final class CAMediaTimingFunction { public init(name: CAMediaTimingFunctionName) {} }
+public enum CATransaction {
+    public static func begin() {}
+    public static func commit() {}
+    public static func setDisableActions(_ flag: Bool) {}
+}
+public func CACurrentMediaTime() -> CFTimeInterval { 0 }
+public final class CALayer {
+    public init() {}
+    public var bounds: CGRect = .zero
+    public var position: CGPoint = .zero
+    public var backgroundColor: CGColor?
+    public func addSublayer(_ layer: CALayer) {}
+    public func add(_ anim: CAAnimation, forKey key: String?) {}
+    public func removeAllAnimations() {}
+    public func convertTime(_ t: CFTimeInterval, from l: CALayer?) -> CFTimeInterval { t }
+    public func render(in ctx: CGContext) {}
+}
 @MainActor open class UIScene: UIResponder {}
 @MainActor open class UIWindowScene: UIScene {}
 @MainActor open class UIApplication: UIResponder {
@@ -301,6 +334,7 @@ public final class CALayer { public func render(in ctx: CGContext) {} }
 public protocol UITraitDefinition {}
 public typealias UITrait = any UITraitDefinition.Type
 public enum UIVerticalBarEdge: Int, Sendable { case unspecified, leading, trailing }
+public enum UITraitUserInterfaceStyle: UITraitDefinition {}
 extension UITraitCollection {
     public var verticalBarEdge: UIVerticalBarEdge { .unspecified }
     public static var systemTraitsAffectingVerticalBarEdge: [UITrait] { [] }
