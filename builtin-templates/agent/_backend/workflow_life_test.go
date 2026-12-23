@@ -554,6 +554,9 @@ return [n, budget.total, budget.spent(), budget.remaining(), threw, await parall
 	if got := strings.Join(strings.Fields(v.Result), " "); v.State != "done" || !strings.HasPrefix(got, `[ 3, 400, 450, 0, "the workflow's budget is spent: 450 of 400 tokens (the agent() on line 6)", [ null ] ]`) {
 		t.Fatalf("%s %s %s", v.State, got, v.Error)
 	}
+	if n := strings.Count(jsonText(v.Log), "the budget of 400 tokens is spent: no more agents are started"); n != 1 {
+		t.Fatalf("said %d times: %s", n, jsonText(v.Log))
+	}
 	if len(runsBelow(db, wf)) != 3 || v.Tokens != 450 || v.Budget != 400 {
 		t.Fatalf("%d agents, %+v", len(runsBelow(db, wf)), v)
 	}

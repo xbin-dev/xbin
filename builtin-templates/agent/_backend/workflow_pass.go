@@ -542,7 +542,10 @@ func (e *Engine) startAgents(run *Run, w *workflowLoop) error {
 				c.row.Why = fmt.Sprintf("the workflow's budget is spent: %d of %d tokens", spent, w.row.Budget)
 				w.ready = append(w.ready, c.row)
 			}
-			w.say(e.unix(), fmt.Sprintf("the budget of %d tokens is spent: %d more agents were not started", w.row.Budget, len(w.queue)))
+			line := fmt.Sprintf("the budget of %d tokens is spent: no more agents are started", w.row.Budget)
+			if !slices.ContainsFunc(w.row.Log, func(l workflowLog) bool { return l.Text == line }) { // once, however often the script asks
+				w.say(e.unix(), line)
+			}
 			w.queue = nil
 			return nil
 		}
