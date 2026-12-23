@@ -315,8 +315,8 @@ func (e *Engine) tileLeftJobs(t *DB, run *Run, result string) string {
 			}
 		}()
 	})
-	if len(names) == 0 {
-		return result
+	if p, err := t.getRun(run.ParentID); len(names) == 0 || err == nil && p.Engine == engineWorkflow {
+		return result // (a workflow's script reads the answer, which may have to be JSON)
 	}
 	return strings.TrimSpace(result) + "\n\n[xbin: stopped with the sub-agent, which had left them running: " + strings.Join(names, ", ") + "]"
 }
