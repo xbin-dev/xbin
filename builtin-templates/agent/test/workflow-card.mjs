@@ -147,6 +147,15 @@ const CARD = '#timeline .bxc-wf';
   ok('opened: the result laid out, the phases a row each', await until(async () => (await words(page, `${CARD} [data-wf-result]`)).includes('A path with an encoded slash reaches the wrong handler (router.go:140)')) && (await page.$$(`${CARD} .bxc-wf-ag`)).length === 0 && (await page.$$(`${CARD} .bxc-wf-ph`)).length === 2);
   await page.click(`${CARD} .bxc-raw > summary`);
   ok('…its script, its arguments', await until(async () => { const t = await words(page, `${CARD} .bxc-raw`); return t.includes("phase('Check')") && t.includes('store/migrate.go'); }));
+  // (a pointer's focus paints nothing: a paint between its down and its up may move the cell from under it)
+  const cell = await page.$(`${CARD} .bxc-wf-ph[data-phase="1"] .bxc-wf-m`), at = await cell.boundingBox();
+  await page.evaluate(() => { window.__rows = 0; new MutationObserver((ms) => { window.__rows += ms.length; }).observe(document.querySelector('#timeline .bxc-wf-grid'), { subtree: true, childList: true, attributes: true }); });
+  await page.mouse.move(at.x + 4, at.y + 4);
+  await page.mouse.down();
+  await page.waitForTimeout(60);
+  const drawn = await page.evaluate(() => window.__rows);
+  await page.mouse.up();
+  ok('a pointer pressed on a cell draws nothing until it is up; then its agent is open', drawn === 0 && await until(async () => (await words(page, `${CARD} .bxc-wf-ap`)).includes('3 of 20 runs leave the timer')), `${drawn} changes; ${await words(page, `${CARD} .bxc-wf-ap`)}`);
   await page.evaluate(() => { location.hash = '#c=12'; });
   ok('a workflow\'s own page is its card, open', await until(async () => (await page.$$('#timeline .bxc-row')).length === 1 && await page.$eval(CARD, (e) => e.open && !!e.querySelector('.bxc-wf-ph'))));
   ok('…which takes no message', await page.$eval('#msg', (t) => t.disabled && /takes no messages/.test(t.placeholder)));

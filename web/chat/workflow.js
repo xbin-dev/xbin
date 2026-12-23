@@ -38,7 +38,7 @@ import { inlinePretty } from '/vendor/chat/pretty.js';
 import { textView, clipView, prettyView, diagnoseButton } from '/vendor/chat/cards.js';
 import {
   WF, ROWS, FAILED_ROWS, over, stateOf, agentState, agentKey, agentWords, phasesOf, phaseWords, phaseTitle, headFacts, tokenWords, stepWords, clock, spent, lanes, scriptName,
-  resultOf, jsonOf, gistOf, argsText,
+  resultOf, answerOf, jsonOf, gistOf, argsText,
 } from '/vendor/chat/workflow-model.js';
 
 // ---- a time that moves -------------------------------------------------------------------------
@@ -242,9 +242,12 @@ function cellsView(b, ctx, m, v, p, keyed) {
   const press = (e) => { const k = keyOf(e); if (k) flip(b, ctx, m, 'a:' + k, !isOpen(m, 'a:' + k, false)); };
   const focus = (e) => {
     const k = keyOf(e);
-    if (!k || (m.cell.get(p.i) === k && m.cur === k)) return;
+    if (!k) return;
     m.cell.set(p.i, k);
-    if (e.target.matches(':focus-visible')) m.cur = k; // (the keyboard's; a press opens the agent itself)
+    // (a pointer's focus draws nothing: it comes between its down and its up, and a host that follows the end of its
+    // transcript could move the cell from under it; the press itself opens the agent)
+    if (!e.target.matches(':focus-visible') || m.cur === k) return;
+    m.cur = k;
     again(ctx, m);
   };
   const keys = (e) => {
@@ -274,9 +277,9 @@ function left(e, ctx, m) {
 const SETTLED = new Set(['done', 'failed', 'reused']);
 
 function agentRow(b, ctx, m, v, r, depth, child) {
-  const { a, key, s } = r, slot = 'a:' + key, open = isOpen(m, slot, false);
+  const { a, key, s } = r, slot = 'a:' + key, open = isOpen(m, slot, false), answer = answerOf(a);
   // what it does now while it works; what it answered once it has, in a line, where that is held
-  const mid = s === 'running' || s === 'waiting' ? a.last : open ? '' : a.answer ? gistOf(jsonOf(a.answer) ?? a.answer) : s === 'failed' ? a.last : '';
+  const mid = s === 'running' || s === 'waiting' ? a.last : open ? '' : answer ? gistOf(jsonOf(answer) ?? answer) : s === 'failed' ? a.last : '';
   const word = s === 'running' || s === 'done' ? '' : WF.agent[s];
   const press = (e) => { if (!e.target.closest('a')) flip(b, ctx, m, slot, !open); };
   const tail = s === 'waiting' && a.run && ctx.agentTail ? ctx.agentTail(a.run) : null;
@@ -291,10 +294,10 @@ function agentRow(b, ctx, m, v, r, depth, child) {
 // an agent, opened. Its transcript is the host's to hold: the kit's own `agent` block stands for it (its ref: the run),
 // so the host's loadAgent, agentError, openAgent and diagnose are asked as for any sub-agent
 function agentPanel(b, ctx, m, v, r, depth, child) {
-  const { a, key, s } = r, held = !!(a.run && ctx.agentBlocks);
+  const { a, key, s } = r, held = !!(a.run && ctx.agentBlocks), answer = answerOf(a);
   const settled = SETTLED.has(s);
-  if (settled && a.answer == null && ctx.loadWorkflow) ctx.loadWorkflow(b);
-  const err = settled && a.answer == null && ctx.workflowError ? ctx.workflowError(b) : '';
+  if (settled && answer === undefined && ctx.loadWorkflow) ctx.loadWorkflow(b);
+  const err = settled && answer === undefined && ctx.workflowError ? ctx.workflowError(b) : '';
   const run = held ? { k: `${b.k}:${key}`, v: 0, kind: 'agent', title: a.label || '', ref: a.run, state: s === 'waiting' ? 'approval' : s === 'reused' ? 'done' : s === 'failed' ? 'error' : s === 'canceled' ? 'stopped' : s, blocks: null } : null;
   const steps = held && isOpen(m, 's:' + key, false);
   const blocks = steps ? ctx.agentBlocks(a.run) : null;
@@ -305,17 +308,17 @@ function agentPanel(b, ctx, m, v, r, depth, child) {
     <div class="bxc-wf-aph"><span class="bxc-facts bxc-wrap">${said.map((x) => html`<span>${x}</span>`)}</span><span class="bxc-wf-acts">${run && ctx.diagnose ? diagnoseButton(run, ctx) : nothing}${run && ctx.openAgent
       ? html`<button class="bxc-more bxc-wf-open" type="button" title="open this conversation on its own" @click=${() => ctx.openAgent(run)}>open<bx-icon name="popout"></bx-icon></button>` : nothing}</span></div>
     ${!settled && a.last ? html`<div class="bxc-muted">${a.last}</div>` : nothing}
-    ${settled ? (a.answer ? answerView(b, ctx, m, a, key) : err ? html`<div class="bxc-muted bxc-err"><span>Couldn't read its answer: ${err}</span> <button class="bxc-more" type="button" @click=${() => ctx.loadWorkflow(b, true)}>Retry</button></div>`
-      : html`<div class="bxc-muted">${a.answer === '' ? WF.noAnswer : ctx.loadWorkflow ? WF.reading : WF.answerElsewhere}</div>`) : nothing}
+    ${settled ? (answer ? answerView(b, ctx, m, answer, key) : err ? html`<div class="bxc-muted bxc-err"><span>Couldn't read its answer: ${err}</span> <button class="bxc-more" type="button" @click=${() => ctx.loadWorkflow(b, true)}>Retry</button></div>`
+      : html`<div class="bxc-muted">${answer === '' ? WF.noAnswer : ctx.loadWorkflow ? WF.reading : WF.answerElsewhere}</div>`) : nothing}
     ${held ? html`<div><button class="bxc-more" type="button" data-wf-steps aria-expanded=${steps ? 'true' : 'false'} @click=${() => flip(b, ctx, m, 's:' + key, !steps)}>${steps ? 'Hide its steps' : 'Show its steps'}</button></div>` : nothing}
     ${steps ? (blocks ? html`<div class="bxc-children">${blocks.map((x) => child(x, ctx, depth + 1))}</div>`
       : why ? html`<div class="bxc-muted bxc-err"><span>Couldn't read its steps: ${why}</span> <button class="bxc-more" type="button" @click=${() => ctx.loadAgent(run, true)}>Retry</button></div>` : html`<div class="bxc-muted">loading…</div>`) : nothing}
   </div>`;
 }
 
-function answerView(b, ctx, m, a, key) {
-  if (jsonOf(a.answer) === undefined) return html`<div class="bxc-md" .innerHTML=${keep(m, 'md:' + key, a.answer, () => md(a.answer))}></div>`;
-  return laidOut(m, key, a.answer) || clipView(a.answer, b, ctx, 'wfa' + key);
+function answerView(b, ctx, m, answer, key) {
+  if (jsonOf(answer) === undefined) return html`<div class="bxc-md" .innerHTML=${keep(m, 'md:' + key, answer, () => md(answer))}></div>`;
+  return laidOut(m, key, answer) || clipView(answer, b, ctx, 'wfa' + key);
 }
 
 // ---- its log, its script ------------------------------------------------------------------------------

@@ -90,8 +90,8 @@ const gone = (title) => html`<screen title=${title}><empty icon="branch" title="
 const mayStop = () => { const v = ctx.app.session.current(); return !!v && access(v).talk; };
 
 const rowOf = (K, v, r, run) => {
-  const settled = r.s !== 'running' && r.s !== 'waiting';
-  const sub = r.s === 'queued' ? '' : settled && r.a.answer ? K.gistOf(K.jsonOf(r.a.answer) ?? r.a.answer) : r.a.last;
+  const settled = r.s !== 'running' && r.s !== 'waiting', answer = K.answerOf(r.a);
+  const sub = r.s === 'queued' ? '' : settled && answer ? K.gistOf(K.jsonOf(answer) ?? answer) : r.a.last;
   return html`<row title=${r.a.label || 'agent'} subtitle=${clip([r.s === 'done' ? '' : K.WF.agent[r.s], r.a.fork ? 'fork' : '', sub].filter(Boolean).join(', '), 160) || nothing}
     subtitleLines=${has('row', 3) ? 2 : nothing} detail=${K.tokenWords(r.a.tokens) || nothing} tone=${ROW_TONE[r.s]} nav @tap=${() => push({ kind: 'flow-agent', run, key: r.key })}/>`;
 };
@@ -125,18 +125,18 @@ const stepTpl = (b, depth = 0) => (b.k === 'think' ? thinkTpl(b) : b.k === 'assi
 function flowAgentScreen(s) {
   const K = flowKit(), v = K && flows().view(s.run), r = v && agentsOf(K, v).find((x) => x.key === s.key);
   if (!r) return gone('Agent');
-  const { a } = r, over = r.s === 'done' || r.s === 'failed' || r.s === 'reused';
-  if (over && a.answer == null) flows().load(s.run);
-  const why = over && a.answer == null ? flows().why(s.run) : '';
+  const { a } = r, over = r.s === 'done' || r.s === 'failed' || r.s === 'reused', answer = K.answerOf(a);
+  if (over && answer === undefined) flows().load(s.run);
+  const why = over && answer === undefined ? flows().why(s.run) : '';
   const facts = [K.WF.agent[r.s], a.fork ? 'a fork' : '', r.phase, a.started && a.ended ? `took ${K.clock(a.ended - a.started)}` : '', K.stepWords(a.steps), K.tokenWords(a.tokens) ? `${K.tokenWords(a.tokens)} tokens` : ''].filter(Boolean).join(', ');
   const session = ctx.app.session, blocks = s.steps && a.run ? flows().blocks(a.run) : null;
   if (s.steps && a.run && !blocks) session.loadChild(a.run);
   const err = s.steps && a.run && !blocks ? session.failed.why(a.run) : '';
-  const value = a.answer ? K.jsonOf(a.answer) : undefined;
+  const value = answer ? K.jsonOf(answer) : undefined;
   return html`<screen title=${a.label || 'Agent'} subtitle=${facts} style="scroll">
     ${!over && a.last ? html`<text style="footnote" tone="muted">${a.last}</text>` : nothing}
-    ${over ? (a.answer ? (value === undefined ? html`<markdown source=${a.answer}/>` : html`<code text=${JSON.stringify(value, null, 2)} copy wrap/>`)
-      : why ? html`<notice tone="danger" text=${`Couldn't read its answer: ${why}`}/>` : html`<text tone="muted">${a.answer === '' ? K.WF.noAnswer : K.WF.reading}</text>`) : nothing}
+    ${over ? (answer ? (value === undefined ? html`<markdown source=${answer}/>` : html`<code text=${JSON.stringify(value, null, 2)} copy wrap/>`)
+      : why ? html`<notice tone="danger" text=${`Couldn't read its answer: ${why}`}/>` : html`<text tone="muted">${answer === '' ? K.WF.noAnswer : K.WF.reading}</text>`) : nothing}
     ${a.run && ctx.app.select ? html`<button icon="chat" @tap=${() => ctx.app.select(a.run)}>Open its conversation</button>` : nothing}
     ${a.run ? html`<button icon="list" @tap=${() => { s.steps = !s.steps; ctx.paint(); }}>${s.steps ? 'Hide its steps' : 'Show its steps'}</button>` : nothing}
     ${s.steps ? (blocks ? html`<transcript>${repeat(blocks, (x) => x.id, (x) => stepTpl(x))}</transcript>` : err ? html`<notice tone="danger" text=${`Couldn't read its steps: ${err}`}/>` : html`<progress label="loading…"/>`) : nothing}

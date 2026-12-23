@@ -232,11 +232,21 @@ export function scriptName(script) {
  * nothing).
  */
 export function resultOf(v) {
-  const text = str(v && v.result).trim();
+  const text = unquoted(str(v && v.result).trim());
   if (!text || text === 'null' || text === 'undefined') return { text: '', value: undefined, gist: '' };
   const value = jsonOf(text);
   return { text, value, gist: gistOf(value === undefined ? text : value) };
 }
+
+// a text the engine kept as the JSON string it is ("\"It holds.\""), cut at its limit or not: its words
+function unquoted(s) {
+  if (s[0] !== '"') return s;
+  for (const t of [s, `${s}"`, `${s.replace(/\\(?:u[0-9a-fA-F]{0,3})?$/, '')}"`]) { try { const x = JSON.parse(t); if (typeof x === 'string') return x; } catch { /* the next reading */ } }
+  return s;
+}
+
+/** answerOf(a): what an agent answered, as it is read: undefined while the view doesn't have it, '' when it gave none. */
+export const answerOf = (a) => (a.answer == null ? undefined : unquoted(str(a.answer)));
 
 /** jsonOf(text): the object or list a text is, else undefined (a result cut at its limit is no JSON any more: text). */
 export function jsonOf(text) {

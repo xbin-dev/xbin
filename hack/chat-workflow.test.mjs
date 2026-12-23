@@ -77,6 +77,17 @@ test('what it came to, in a line', () => {
   assert.equal(W.resultOf({ result: '{"cut":"at its lim' }).value, undefined, 'a result cut at its limit is a text');
 });
 
+test('an answer kept as the JSON string it is reads as its words, cut or not', () => {
+  assert.equal(W.answerOf({ answer: '"It holds.\\nLine 2"' }), 'It holds.\nLine 2');
+  assert.equal(W.answerOf({ answer: '"cut in the mid' }), 'cut in the mid');
+  assert.equal(W.answerOf({ answer: '"cut in an escape \\u00' }), 'cut in an escape ');
+  assert.equal(W.answerOf({ answer: '"cut after a slash \\' }), 'cut after a slash ');
+  assert.equal(W.answerOf({ answer: 'plain' }), 'plain');
+  assert.equal(W.answerOf({ answer: '"One" and "two" differ' }), '"One" and "two" differ');
+  assert.deepEqual([W.answerOf({}), W.answerOf({ answer: '' })], [undefined, '']);
+  assert.equal(W.resultOf({ result: '"All 38 moved."' }).gist, 'All 38 moved.');
+});
+
 test('its arguments to read, and a tree\'s node in a line', () => {
   assert.equal(W.argsText('{"files":["a.go"]}'), '{\n  "files": [\n    "a.go"\n  ]\n}');
   assert.deepEqual([W.argsText('just words'), W.argsText(['a']), W.argsText(''), W.argsText(undefined)], ['just words', '[\n  "a"\n]', '', '']);
