@@ -21,6 +21,13 @@ func lookAt(t *testing.T, mnt string) *os.File {
 	return f
 }
 
+// graceOf sets busyGrace for one test.
+func graceOf(t *testing.T, d time.Duration) {
+	prev := busyGrace
+	busyGrace = d
+	t.Cleanup(func() { busyGrace = prev })
+}
+
 // onRefused calls f at each refused unmount, for one test.
 func onRefused(t *testing.T, f func()) {
 	prev := refusedUnmount
@@ -37,6 +44,7 @@ func TestUnmountWaitsForALook(t *testing.T) {
 	t.Cleanup(m.Close)
 	mnt, _, pid := pinnedView(t, m)
 	fd := pidfd(t, pid)
+	graceOf(t, time.Minute) // the look ends at the second refusal, however long a try takes here
 	f, refused := lookAt(t, mnt), 0
 	onRefused(t, func() {
 		if refused++; refused == 2 {
@@ -57,9 +65,7 @@ func TestUnmountLeavesAViewInUse(t *testing.T) {
 	m, _ := testManager(t)
 	t.Cleanup(m.Close)
 	mnt, _, _ := pinnedView(t, m)
-	prev := busyGrace
-	busyGrace = 30 * time.Millisecond // nothing lets go: how long is no matter
-	t.Cleanup(func() { busyGrace = prev })
+	graceOf(t, 0) // nothing lets go: how long is no matter (that it tries again: TestUnmountWaitsForALook)
 	refused := 0
 	onRefused(t, func() { refused++ })
 	f := lookAt(t, mnt)
@@ -67,8 +73,13 @@ func TestUnmountLeavesAViewInUse(t *testing.T) {
 	if out := m.UnmountIdle(time.Now().Add(time.Hour), time.Minute, nil); len(out) != 0 || refused != 1 {
 		t.Errorf("the idle unmount: %v after %d tries, want none after 1", out, refused)
 	}
-	if err := m.Unmount(pinnedKey, "db"); err == nil || refused < 3 {
-		t.Errorf("a view in use: %v after %d tries", err, refused-1)
+	graceOf(t, time.Minute)
+	if out := m.UnmountIdle(time.Now().Add(time.Hour), time.Minute, nil); len(out) != 0 || refused != 2 {
+		t.Errorf("the idle unmount, with a grace to wait: %v after %d tries, want none after 1 more", out, refused)
+	}
+	graceOf(t, 0)
+	if err := m.Unmount(pinnedKey, "db"); err == nil {
+		t.Error("a view in use was unmounted")
 	}
 	if err := os.WriteFile(filepath.Join(mnt, "still"), []byte("here"), 0o600); err != nil || !isMounted(mnt) {
 		t.Errorf("the view in use was touched: mounted %v, %v", isMounted(mnt), err)
