@@ -133,7 +133,7 @@ func toolSpecs(cfg Config, depth int, mcp []toolSpec) []toolSpec {
 			Parameters: obj([]string{"text"}, map[string]any{"text": strProp("the note")}),
 		}},
 		// --- control-flow tools (handled by the loop) ---
-		finishSpec(depth),
+		finishSpecFor(cfg, depth), // its result by a schema, for a run whose answer must fit one (answer_turn.go)
 		yieldSpec(cfg),
 	}
 	if askUser {

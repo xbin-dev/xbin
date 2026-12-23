@@ -88,8 +88,8 @@ func (d *DB) userWake(now time.Time) userWakeAt {
 				(l.mode='fg' AND p.status IN ('running','queued','awaiting'))
 				OR (l.mode='bg' AND p.parent_id=0 AND p.status IN ('running','queued','sleeping','idle','done','canceled'))))
 		+ ` + harnessSendingSQL).Scan(&n)
-	projNow, projAt := d.projectsWake(now)                                        // the project worker's jobs, a coordinator's wake (project_worker.go)
-	if n > 0 || d.sleepsOnJobs() || d.repliesWait() || d.movesWait() || projNow { // repliesWait: handoff_user.go; movesWait: homes_move_user.go
+	projNow, projAt := d.projectsWake(now)                                                                // the project worker's jobs, a coordinator's wake (project_worker.go)
+	if n > 0 || d.workflowsReady("") || d.sleepsOnJobs() || d.repliesWait() || d.movesWait() || projNow { // repliesWait: handoff_user.go; movesWait: homes_move_user.go
 		return userWakeAt{runnable: true}
 	}
 	var wake int64

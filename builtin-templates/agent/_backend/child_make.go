@@ -83,6 +83,20 @@ func (e *Engine) makeChild(t *DB, parent *Run, root int64, cfg Config, s childSp
 		s.Coder.apply(&child, cfg)
 		stamp.Engine = engineHarness
 	}
+	if s.Pick != "" {
+		child.Pick = s.Pick
+	}
+	if s.Effort != "" {
+		child.Effort = s.Effort
+	}
+	if len(s.Answer) > 0 { // asked for where it is read last: a fork's prompt is its parent's (answer_turn.go)
+		child.Answer = s.Answer
+		if s.Fork {
+			s.Task += answerDirective(s.Answer)
+		} else {
+			child.System += answerContract
+		}
+	}
 	cfgJSON, _ := json.Marshal(child)
 	status, pending := statusRunning, ""
 	var depLinks []*Link

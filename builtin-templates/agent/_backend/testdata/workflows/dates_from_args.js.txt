@@ -1,0 +1,6 @@
+export const meta = { name: 'dates' }
+const d = new Date(args.now)
+class Day extends Date {}
+return [d.getTime(), d instanceof Date, new Day(5).getTime(), Date.UTC(1970, 0, 2), Date.parse('1970-01-01T00:00:01Z')]
+// args: {"now": 1000}
+// result: [1000,true,5,86400000,1000]

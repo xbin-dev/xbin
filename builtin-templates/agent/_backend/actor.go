@@ -126,6 +126,7 @@ func (e *Engine) pass(a *actor) {
 	run, err := e.db.getRun(a.id)
 	if err != nil {
 		e.disarmTimer(a.id)
+		e.wf.forget(a.id)
 		return // deleted
 	}
 	if run.Status == statusQueued || run.Status == statusBlocked ||
@@ -147,6 +148,10 @@ func (e *Engine) pass(a *actor) {
 	}
 	if run.Engine == engineHarness { // a coding agent answers it (harness_pass.go)
 		e.harnessPass(run, rows)
+		return
+	}
+	if run.Engine == engineWorkflow && !workflowsOff.Load() { // its script does (workflow_pass.go)
+		e.workflowPass(run, rows)
 		return
 	}
 	in := sortInbox(rows)
@@ -611,7 +616,7 @@ func (e *Engine) turn(a *actor, run *Run, v *verdict) {
 			return
 		}
 		if len(calls) == 0 {
-			if e.endTurnIfQuiet(ts, asString(reply.Msg.Content)) {
+			if e.endAnswer(ts, asString(reply.Msg.Content)) { // endTurnIfQuiet, or sent back: an answer that must fit a schema (answer_turn.go)
 				return
 			}
 			continue // a message arrived while it was answering: answer that too
@@ -816,6 +821,7 @@ func (e *Engine) recordAssistant(ts *turnState, reply LLMReply, calls []toolCall
 		}
 		t.setPromptTokens(run.ID, reply.Usage.PromptTokens)
 		t.addRunCost(run.ID, reply.Usage.PromptTokens, reply.Usage.CompletionTokens)
+		t.addRunCached(run.ID, reply.CachedTokens)
 		if run.CompactNote { // the call that carried the compaction note is answered
 			_, _ = t.q.Exec(`UPDATE runs SET compact_note=0 WHERE id=?`, run.ID)
 		}
@@ -929,8 +935,9 @@ func (e *Engine) endTurnTx(t *DB, ts *turnState, why, result string) error {
 	// Nothing below a run outlives the turn that was going to consume it —
 	// except below a top-level run that errored: its subagents' results are
 	// delivered when the owner resumes it.
+	// A top-level finish leaves its workflows: their result starts its next turn.
 	if run.ParentID != 0 || why == endFinished {
-		e.ag.cancelBelow(t, run.ID, "its parent's turn ended")
+		e.ag.cancelBelowFinished(t, run, "its parent's turn ended")
 	}
 	e.emitRun(t, run.ID)
 	if run.ParentID == 0 && run.OriginID != 0 && (run.Origin == "schedule" || run.Origin == "watcher") {
