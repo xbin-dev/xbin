@@ -94,7 +94,8 @@ func TestTileFlowCard(t *testing.T) {
 	publish(flowOf(0, "running")) // the state is new: at once
 	publish(flowOf(1, "running")) // held
 	publish(flowOf(2, "running")) // held, in the other's place
-	// an agent of the workflow's speaks: no card, no text
+	// the workflow's run writes its result, an agent of its speaks: no card, no text
+	ss.eng.hub.publish(&Event{Type: evText, Run: run, Root: ss.root, Data: map[string]any{"text": "I am an agent"}})
 	agentRun, err := ss.db.createRunStamped("main.go", "{}", run, statusIdle, runStamp{})
 	if err != nil {
 		t.Fatal(err)

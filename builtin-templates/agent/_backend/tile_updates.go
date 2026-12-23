@@ -67,10 +67,14 @@ type tileCallState struct {
 	kid     *tileKid    // the sub-agent (or workflow) the call started: its card ends with that one's work
 }
 
-// view is run's view (t.mu held); nil: a run the session doesn't tell of
-// (a workflow's agent, one whose card isn't known).
+// view is run's view (t.mu held); nil: a run whose words the session
+// doesn't tell (a workflow, whose card is its view, and its agents; one
+// whose card isn't known).
 func (t *tileTranslator) view(run int64) *tileRunView {
 	if v := t.runs[run]; v != nil {
+		if v.kid != nil && v.kid.flow != nil {
+			return nil
+		}
 		return v
 	}
 	if run != t.s.root {
