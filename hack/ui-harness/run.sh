@@ -69,7 +69,13 @@ set -euo pipefail
 H="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$H/../.." && pwd)"
 # the parallel test run is all.js's: it picks ports, dirs and instances itself
-case "${1:-}" in --all|--changed|--list-runs) exec node "$H/all.js" "$@" ;; esac
+case "${1:-}" in
+  --all|--changed|--list-runs) exec node "$H/all.js" "$@" ;;
+  ''|--keep|--boot|--restart|--shots|--stop) ;;
+  # (anything else once was the default run: --help stopped what ran on $PORT and wiped the workspace)
+  -h|--help) sed -n '2,/^set -euo/{/^#/s/^# \{0,1\}//p}' "$H/run.sh"; exit 0 ;;
+  *) echo "run.sh: no such mode: $1 (run.sh --help lists them)" >&2; exit 2 ;;
+esac
 export PORT=${PORT:-8697}
 # the xbind this instance runs: bin/xbind (built below), or HARNESS_XBIND —
 # all.js's build with HARNESS_GO_TAGS, kept apart from bin/xbind so the
