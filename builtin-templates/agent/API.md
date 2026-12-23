@@ -5367,7 +5367,8 @@ and holds no partition, schedule, trigger, channel or hosting: it speaks
 ACP as an agent on its stdin and stdout (JSON-RPC 2.0, one frame per line,
 nothing else on stdout) and logs on stderr. The files are `tile_*.go`.
 
-**Environment.** `HOME` (the sessions live in `~/.local/state/xbin-agent/`,
+**Environment.** `XBIN_AGENT_WORKFLOWS=off`: its person switched workflows off.
+`HOME` (the sessions live in `~/.local/state/xbin-agent/`,
 or `$XDG_STATE_HOME/xbin-agent/`); the LLM connector — `XBIN_LLM_URL` (the
 OpenAI base, ending in `/v1`), `XBIN_LLM_KEY` (sent as a bearer token to
 that URL and nowhere else), `XBIN_LLM_MODEL` (the default model's id;
@@ -5397,10 +5398,29 @@ the agent runs in, from the session's cwd (§Coding sandboxes for the tools;
 a `read` of an image shows it to a model that takes images, else says in a
 sentence what the file is) — the internal toolset for MCP tools (`xbin_call`
 denied), and the web toolset unless the network is `none`; `yield` waits for
-a job within the turn. Left out: session files, the REPL, document tools,
-threads, schedules, skills, subagents (sub-agents are xbind sessions:
-D345), Projects, coding agents, workspace tools and `note`. Parallel tool
+a job within the turn. The subagents toolset is in (next paragraph). Left
+out: session files, the REPL, document tools, threads, schedules, skills,
+Projects, coding agents, workspace tools and `note`. Parallel tool
 calls on; the step cap is the engine's default.
+
+**Sub-agents** (D409; `tile_kids*.go`, `tile_turn.go`). The conversation
+alone starts them (`maxDepth` 1), at most 500 in the session's life, 8 model
+calls at once in all; forks (D410) and workflows (D411) as in any instance,
+workflows unless `XBIN_AGENT_WORKFLOWS=off`. A child has the tile prompt,
+its instruction files and a contract of its own (a `system` its caller gives
+comes after them, never instead), and every tool but the todo list, questions
+and sub-agents. They work on one tree of files with the conversation:
+
+- a `write` over a file another run changed with `write` or `edit` since this
+  one last read, wrote or edited it is refused, saying whose change it would
+  undo; over one that another run's command changed, it is made and its
+  result says the file had changed;
+- a write's and an edit's `diff` is what that call replaced and with what;
+- each run has the job limit (8) to itself, 32 in all, and reads a job's
+  output from where it got to itself; a sub-agent can't stop another run's
+  job, and what it leaves running is stopped as it ends, which its answer
+  says;
+- an image is shown to the run that read it.
 
 **MCP servers.** `session/new` and `session/load` register the client's
 `mcpServers` — stdio `{name, command, args, env}` (xbind's door, `xbin`) and
@@ -5414,9 +5434,9 @@ the system prompt, under the server's name, from the next turn on.
 |---|---|
 | `initialize` | → `{protocolVersion: 1, agentCapabilities: {loadSession: true, promptCapabilities: {image: true, audio: false, embeddedContext: true}, mcpCapabilities: {http: true, sse: false}}, authMethods: [], agentInfo: {name: "xbin-agent", title: "xbin Agent", version}, _meta: {steering: {supported: true}, trace: {v: 1}}}` |
 | `session/new` | `{cwd, mcpServers}` → `{sessionId, modes, configOptions}`; no model connected: an error whose message says so and where an admin connects one |
-| `session/load` | `{sessionId, cwd, mcpServers}`: the stored conversation streamed back as the updates a live turn produced (below; a prompt's text as `user_message_chunk`), then `{modes, configOptions}`. A turn the earlier process was in the middle of is cancelled first; what waited in its inbox is dropped. Unknown id: `-32002` with a sentence |
-| `session/prompt` | `{sessionId, prompt}` → `{stopReason}` once the turn is over. Text; an embedded resource as its text under its path; a resource link as the file's name and path; an image as a file of the conversation, shown to a model that sees images |
-| `session/cancel` | notification: the engine's interrupt (every tool still running answered "interrupted"); queued steers dropped; open questions and permission requests withdrawn → `stopReason: "cancelled"`. The next prompt reaches the model with xbin's line before it: the person stopped the previous turn, not to be carried on unless asked again, and jobs started in the background still run (the transcript shows the person's words alone) |
+| `session/load` | `{sessionId, cwd, mcpServers}`: the stored conversation streamed back as the updates a live turn produced (below; a prompt's text as `user_message_chunk`), then `{modes, configOptions}`. A turn the earlier process was in the middle of is cancelled first, with everything below it; what waited in an inbox is dropped, and nothing goes on before the next prompt. Unknown id: `-32002` with a sentence |
+| `session/prompt` | `{sessionId, prompt}` → `{stopReason}` once the turn is over — the conversation at rest, nothing below it at work and no answer owed to it: a background sub-agent's answer starts the conversation again inside the same prompt (`stopReason` is the last turn's). Where the conversation stopped on an error or at its step cap, what works below it finishes first and its answers come with the next prompt. Text; an embedded resource as its text under its path; a resource link as the file's name and path; an image as a file of the conversation, shown to a model that sees images |
+| `session/cancel` | notification: the engine's interrupt (every tool still running answered "interrupted"); queued steers dropped; open questions and permission requests withdrawn; everything below the conversation stopped → `stopReason: "cancelled"`. The next prompt reaches the model with xbin's line before it: the person stopped the previous turn, not to be carried on unless asked again, and jobs started in the background still run; which sub-agents were stopped, and which had finished with their answer unread (the transcript shows the person's words alone) |
 | `_session/steering` | `{sessionId, prompt}` → `{outcome: "injected"}` (queued for the turn's next step boundary, or answered in the same turn when it came as the turn ended), or `{outcome: "promptRequired", reason: "noRunningTurn"}` with no turn running |
 | `_xbin/trace/<read>` | `{sessionId, …the read's request}` → the read's answer (§The trace (D354), below) |
 | `session/set_mode` | `auto` — "Work without asking" (the default, D312) — or `ask` — "Ask before changes" |
@@ -5451,6 +5471,22 @@ of kind `other`; a turn that stopped on an error says so in an
 session goes on. What a turn says as it ends — those words, the step cap's
 note — comes before its `session/prompt` answer, never after it.
 
+A **sub-agent's** card is its `subagent_spawn` call, `_meta.xbin.subagent:
+true`, its label as `rawInput.description` and its task as
+`rawInput.prompt`. What it does carries `_meta.xbin.parentToolUseId`, the
+card's id, and its own calls' ids are `<run>-<id>`; its compactions and
+notes too. The card says `_meta.xbin.stats {steps, tokens}` (model calls;
+tokens written and read uncached) after each step, `pending` while the
+sub-agent waits for the person, and ends last: `completed`, `failed` (an
+error, blocked, out of steps) or `cancelled` (stopped), its answer as
+`content` — however long after the call itself was answered. A finished
+sub-agent set to work again (`subagent_message`) works under the card of
+that message. A **workflow's** card is its `workflow` call:
+`_meta.xbin.workflow` is its view, at most once a second and at each change
+of its state, the same in words as `content`; its agents have no cards. A
+sub-agent's tokens are never in `usage_update`. `session/load` tells each
+card whole where its call stands.
+
 **Stop reasons.** `end_turn`; `cancelled`; `max_turn_requests` (the step
 cap); `refusal` (the model's content filter); `max_tokens` (the model ran
 out of output tokens).
@@ -5467,6 +5503,11 @@ approval (the engine's own park), and each writing call is asked with
 tool by its name; kept with the session) and `reject` (reject_once). The
 rejected calls are answered with a refusal the model reads; the rest of the
 step runs. A person's message instead of an answer denies the step, as ever.
+A sub-agent's calls ask the same way, several runs at once:
+`_meta.permission.title` starts with its label (`icon: Write icon.svg`; the
+call's own title, which an "always" remembers, doesn't), and an "always"
+holds for every run of the session. A person's message withdraws what the
+conversation asks, never what a sub-agent does.
 
 **Questions.** `ask_user {question, options?, multiple?}` is asked as
 `elicitation/create` (form mode, `toolCallId` the call's): a free answer, or

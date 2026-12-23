@@ -153,6 +153,10 @@ shows off, with why.
 The same is `subagents` in your agent preferences (`GET/PUT
 /agent/prefs`: [protocol/agents.md](/docs/protocol/agents.md#agent-preferences)).
 
+xbin Agent's **own** sub-agents and forks (D409, D410) are another thing and
+need no switch: helpers inside its session, on its model, shown under the
+call that started them ([agent-tools.md](agent-tools.md#xbin-agents-own-sub-agents-forks-and-workflows)).
+
 ## Keeping your sessions' model requests
 
 Below it, **Keep my agent sessions' model requests for Diagnose context**
