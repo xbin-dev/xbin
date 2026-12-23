@@ -58,7 +58,7 @@ type workflowAgent struct {
 	Last    string `json:"last"` // its last step, at most 120 characters
 	Started int64  `json:"started"`
 	Ended   int64  `json:"ended"`
-	Answer  string `json:"answer,omitempty"` // the detail's alone, at most 2 KiB
+	Answer  string `json:"answer,omitempty"` // the detail's alone, at most 2 KiB: a text, or a schema's answer as JSON
 }
 
 type workflowLog struct {
@@ -84,7 +84,8 @@ func (d *DB) workflowViewOf(id int64, detail bool) (*workflowView, error) {
 	}
 	answer := "''"
 	if detail {
-		answer = fmt.Sprintf("substr(answer, 1, %d)", workflowAnswerShown)
+		// the journal has every answer as JSON; people read a text as the text
+		answer = fmt.Sprintf(`substr(CASE WHEN substr(answer, 1, 1)='"' THEN json_extract(answer, '$') ELSE answer END, 1, %d)`, workflowAnswerShown+1)
 	}
 	calls, err := d.workflowCalls(id, answer)
 	if err != nil {
@@ -115,7 +116,7 @@ func (d *DB) workflowViewOf(id int64, detail bool) (*workflowView, error) {
 	}
 	for _, c := range calls {
 		a := workflowAgent{Run: c.Child, Label: c.Label, State: c.State, Fork: c.Fork, Steps: c.Steps, Tokens: c.Tokens,
-			Last: c.Last, Started: c.Started, Ended: c.Ended, Answer: c.Answer}
+			Last: c.Last, Started: c.Started, Ended: c.Ended, Answer: clip(c.Answer, workflowAnswerShown)}
 		if s := live[c.Child]; s != nil && c.Child != 0 {
 			a.Steps, a.Tokens, a.Last = s.Steps, s.Tokens, s.Last
 			if s.Status == statusWaiting {

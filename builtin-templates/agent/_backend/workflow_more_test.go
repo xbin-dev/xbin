@@ -74,6 +74,15 @@ func TestWorkflowStructuredAnswers(t *testing.T) {
 		t.Fatal("its prompt doesn't say how to answer")
 	}
 	// a sub-agent of one of them has none of it
+	// a schema's answer is shown as JSON, a text as itself, cut by characters and not inside a quote
+	if a := v.Phases[0].Agents[0].Answer; a != `{"x":1}` {
+		t.Fatalf("shown as %q", a)
+	}
+	long := strings.Repeat("é \"q\"\n", 600)
+	_, _ = db.q.Exec(`UPDATE workflow_calls SET answer=? WHERE workflow=? AND n=1`, jsonText(long), wf)
+	if a := wfView(t, db, wf).Phases[0].Agents[0].Answer; a != clip(long, workflowAnswerShown) {
+		t.Fatalf("a long text is shown as %q", a)
+	}
 	cfg, _ := db.runConfig(runsBelow(db, wf)[0].ID)
 	if len(cfg.Answer) == 0 || len(childConfig(cfg, "").Answer) != 0 {
 		t.Fatal("the schema is inherited")
@@ -427,6 +436,9 @@ func TestWorkflowViewIsCheap(t *testing.T) {
 		db.addRunCost(kid, 100, 5)
 		db.addRunCached(kid, 40)
 		_ = db.putWorkflowCall(wf, &workflowCallRow{N: i, Label: "k", Child: kid, State: callRunning})
+	}
+	if r, _ := db.getRun(runsBelow(db, wf)[0].ID); runSummary(r)["cachedTokens"] != 40 {
+		t.Fatalf("a run's summary: %v", runSummary(r)["cachedTokens"])
 	}
 	n := 0
 	counted := *db

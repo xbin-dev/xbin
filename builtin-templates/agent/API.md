@@ -2249,7 +2249,7 @@ for, and nothing is started twice.
 {"id": 12, "name": "review", "description": "Review the change", "state": "running",
  "phases": [{"title": "Find", "detail": "one agent a file", "agents": [
    {"run": 13, "label": "main.go", "state": "done", "fork": false, "steps": 9, "tokens": 48210,
-    "last": "read main.go", "started": 1798060000, "ended": 1798060040, "answer": "{\"bugs\":[]}"}]}],
+    "last": "read main.go", "started": 1798060000, "ended": 1798060040, "answer": "No bugs: …"}]}],
  "log": [{"at": 1798060001, "text": "12 files"}],
  "agents": 14, "queued": 2, "running": 4, "done": 7, "failed": 1,
  "tokens": 512000, "budget": 3000000, "started": 1798060000, "ended": 0,
@@ -2263,7 +2263,8 @@ the reused, `failed` the canceled, `running` the waiting. `run` is 0 for an
 agent that has none (queued, reused, never started). `steps` are model calls,
 `tokens` output and uncached input. Times are unix seconds. Clipped: `last`
 120 characters, `result` 4 KiB (`subagent_result` has it all). Only the route
-has `script`, `args` and `answer` (JSON, 2 KiB; for an agent without one, why).
+has `script`, `args` and `answer`: the text, or with a schema the answer as
+JSON (2 KiB; for an agent without one, why).
 
 ## Loop & tools
 

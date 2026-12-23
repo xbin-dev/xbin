@@ -97,7 +97,7 @@ return pipeline(args, (x) => agent('find in ' + x, { label: x }), (r, x) => agen
 	if v.Agents != 4 || v.Done != 4 || v.Name != "t" || wfAgents(v)[:18] != "Find[a:done b:done" {
 		t.Fatalf("%+v %s", v, wfAgents(v))
 	}
-	if len(v.Log) != 1 || v.Log[0].Text != "two files" || v.Phases[0].Agents[0].Answer != `"bug in a"` || !strings.Contains(v.Script, "pipeline") || v.Args != `["a","b"]` {
+	if len(v.Log) != 1 || v.Log[0].Text != "two files" || v.Phases[0].Agents[0].Answer != "bug in a" || !strings.Contains(v.Script, "pipeline") || v.Args != `["a","b"]` {
 		t.Fatalf("log %v, detail %q %q", v.Log, v.Phases[0].Agents[0].Answer, v.Args)
 	}
 	waitFor(t, "the conversation to hear", func() bool { return strings.Contains(transcript(db, conv), "A:heard") })

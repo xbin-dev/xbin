@@ -133,6 +133,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -181,6 +182,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -627,6 +629,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -675,6 +678,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -1020,6 +1024,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -1068,6 +1073,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -1407,6 +1413,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -1455,6 +1462,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -1757,6 +1765,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -1805,6 +1814,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -2073,6 +2083,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,
@@ -2121,6 +2132,7 @@
     {
      "child": {
       "activityMs": 0,
+      "cachedTokens": 0,
       "completionTokens": 0,
       "created": 0,
       "depth": 1,

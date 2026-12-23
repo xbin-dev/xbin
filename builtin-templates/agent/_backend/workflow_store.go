@@ -76,9 +76,6 @@ CREATE TRIGGER IF NOT EXISTS workflow_turn_cap_upd AFTER UPDATE OF status, engin
 `, "CAP", strconv.Itoa(harnessTurnCap))
 
 func (d *DB) addWorkflowSchema() error {
-	// what the provider's cache answered of a run's prompt tokens: a
-	// workflow's budget counts the rest (fails harmlessly when there)
-	_, _ = d.q.Exec(`ALTER TABLE runs ADD COLUMN cached_tokens INTEGER NOT NULL DEFAULT 0`)
 	if _, err := d.q.Exec(workflowSchemaSQL); err != nil {
 		return err
 	}
