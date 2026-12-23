@@ -119,10 +119,18 @@ func TestWorkflowWaitedFor(t *testing.T) {
 	f := fakeOf(ag)
 	f.on(lastUser("one"), say("1"))
 	f.on(lastIs("tool", "--- #"), say("got it"))
-	conv, _ := startWf(t, ag, Config{Subagents: true}, wfArgs(`return agent('one')`, map[string]any{"wait": true}))
-	waitStatus(t, db, conv, statusIdle)
-	if got := transcript(db, conv); !strings.Contains(got, "(done) ---\n1 | A:got it") {
-		t.Fatal(got)
+	for _, c := range []struct {
+		cfg  Config
+		more map[string]any
+	}{
+		{Config{Subagents: true}, map[string]any{"wait": true}},
+		{Config{Subagents: true, Features: map[string]bool{"workflow": false}}, nil}, // nothing in the background
+	} {
+		conv, _ := startWf(t, ag, c.cfg, wfArgs(`return agent('one')`, c.more))
+		waitStatus(t, db, conv, statusIdle)
+		if got := transcript(db, conv); !strings.Contains(got, "(done) ---\n1 | A:got it") {
+			t.Fatal(got)
+		}
 	}
 }
 
@@ -161,6 +169,7 @@ func TestWorkflowRefusals(t *testing.T) {
 		{on, `{"path": "x.js"}`, "path: "},
 		{on, wfArgs("return 1", map[string]any{"resume": 999}), "resume: no subagent #999"},
 		{Config{Subagents: true, Features: map[string]bool{"scripts": false}}, wfArgs("return 1", nil), "turned off"},
+		{Config{Subagents: true, Deny: []string{"subagent_spawn"}}, wfArgs("return 1", nil), "turned off"},
 		{Config{Subagents: false}, wfArgs("return 1", nil), "subagents are turned off"},
 	} {
 		if got := try(c.cfg, c.args); !strings.Contains(got, c.want) || !strings.HasPrefix(got, "error: ") {

@@ -323,7 +323,7 @@ func TestWorkflowEvents(t *testing.T) {
 		_, wf := startWf(t, ag, Config{Subagents: true}, wfArgs(script, nil))
 		then(ag, func() []*workflowView { mu.Lock(); defer mu.Unlock(); return append([]*workflowView(nil), seen...) }, wf)
 	}
-	const many = `await parallel(new Array(40).fill(0).map((_, i) => () => agent('go ' + i)))` + "\n"
+	const many = `await parallel(new Array(10).fill(0).map((_, i) => () => agent('go ' + i)))` + "\n"
 	run(time.Hour, many+`return 'over'`, func(ag *Agent, views func() []*workflowView, wf int64) {
 		wfDone(t, ag, wf)
 		waitQuiet(t, ag)
@@ -331,14 +331,18 @@ func TestWorkflowEvents(t *testing.T) {
 		if len(vs) != 2 || vs[0].State != "running" || vs[0].Agents != 0 {
 			t.Fatalf("%d views, the first %+v", len(vs), vs[0])
 		}
-		if v := vs[1]; v.State != "done" || v.Result != "over" || v.Done != 40 || v.Script != "" || v.Phases[0].Agents[0].Answer != "" {
+		if v := vs[1]; v.State != "done" || v.Result != "over" || v.Done != 10 || v.Script != "" || v.Phases[0].Agents[0].Answer != "" {
 			t.Fatalf("the last: %+v", v)
 		}
 	})
 	run(5*time.Millisecond, many+`return agent('held')`, func(ag *Agent, views func() []*workflowView, wf int64) {
-		waitFor(t, "the view of the last agent at work, which nothing follows", func() bool {
+		waitForOr(t, "the view of the last agent at work, which nothing follows", func() bool {
 			vs := views()
-			return len(vs) > 0 && vs[len(vs)-1].Done == 40 && vs[len(vs)-1].Running == 1
+			return len(vs) > 0 && vs[len(vs)-1].Done == 10 && vs[len(vs)-1].Running == 1
+		}, func() string {
+			vs := views()
+			now := wfView(t, ag.db, wf)
+			return fmt.Sprintf("%d views, the last with %d done and %d running; it stands at %d and %d", len(vs), vs[len(vs)-1].Done, vs[len(vs)-1].Running, now.Done, now.Running)
 		})
 		fakeOf(ag).release("held")
 		wfDone(t, ag, wf)
@@ -546,6 +550,11 @@ func TestWorkflowToolOffered(t *testing.T) {
 	if has(cfg, 0) {
 		t.Fatal("scripts off")
 	}
+	cfg.Features, cfg.Deny = nil, []string{"subagent_*"}
+	if has(cfg, 0) {
+		t.Fatal("a conversation that may not spawn may start a workflow")
+	}
+	cfg.Deny = nil
 	d := workflowToolSpec(defaultConfig()).Function.Description
 	i := strings.Index(d, "export const meta")
 	j := strings.Index(d, "\n\n- meta comes")

@@ -2132,7 +2132,8 @@ three ways and judge them, look until nothing new turns up. The tool:
 | `budget_tokens` | what its agents may spend together, output and uncached input; at most `maxWorkflowTokens`, which is the default |
 
 It is offered to the conversation itself, never to a subagent, where
-`subagents` and the feature `scripts` are on. Two workflows of a conversation
+`subagents` and the feature `scripts` are on and `subagent_spawn` isn't
+denied. Two workflows of a conversation
 run at once. A workflow has no other tool: its id works with
 `subagent_status` (its phases and counts), `subagent_wait`, `subagent_result`
 and `subagent_cancel`. It reads no messages.

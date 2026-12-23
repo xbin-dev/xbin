@@ -57,8 +57,10 @@ var (
 )
 
 // workflowOffered: the tool is the conversation's own, never a sub-agent's.
+// One that may not spawn (a channel's profile that denies subagent_spawn)
+// has no workflow either: it would start the same sub-agents.
 func workflowOffered(cfg Config, depth int) bool {
-	return cfg.Subagents && depth == 0 && cfg.feature("scripts")
+	return cfg.Subagents && depth == 0 && cfg.feature("scripts") && !cfg.denied("subagent_spawn")
 }
 
 const workflowToolWords = `Run a JavaScript you write that starts and combines many sub-agents. ` +
@@ -107,8 +109,8 @@ func workflowToolSpec(cfg Config) toolSpec {
 func (e *Engine) workflowTool(ctx context.Context, ts *turnState, tc toolCall) (string, error) {
 	run, cfg := ts.run, ts.cfg
 	switch {
-	case !cfg.feature("scripts"):
-		return "", errors.New("workflows are turned off for this agent: use subagent_spawn")
+	case !cfg.feature("scripts") || cfg.denied("subagent_spawn"):
+		return "", errors.New("workflows are turned off for this agent: do the work yourself, or with subagent_spawn where you have it")
 	case run.Depth != 0 || cfg.Fork != nil:
 		return "", errors.New("only the conversation itself can start a workflow, not a sub-agent: do your own part of the work")
 	case e.halted():
@@ -122,7 +124,7 @@ func (e *Engine) workflowTool(ctx context.Context, ts *turnState, tc toolCall) (
 		return "", errors.New("the arguments are not a JSON object")
 	}
 	args, _ := callArgs(tc, ts.own)
-	wait := args["wait"] == true
+	wait := args["wait"] == true || !cfg.feature("workflow") // that key: nothing in the background, as subagent_spawn has it
 	w := &workflowRow{Script: str(args["script"]), Call: tc.ID, Budget: cfg.maxWorkflowTokens(), Started: e.unix()}
 	if n := int64(toInt(args["budget_tokens"])); n > 0 && n < w.Budget {
 		w.Budget = n
