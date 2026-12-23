@@ -530,6 +530,12 @@ func TestStoppedRunIsNotWokenByItsSubagents(t *testing.T) {
 			if got := fullText(db, id); strings.Contains(got, "WOKEN") || strings.Contains(got, "[subagent results") {
 				t.Fatalf("started again: %s", got)
 			}
+			f.on(lastUser("what now"), say("nothing"))
+			send(t, ag, id, "what now")
+			waitFor(t, "the next turn", func() bool { return strings.Contains(transcript(db, id), "A:nothing") })
+			if got := fullText(db, id); !strings.Contains(got, fmt.Sprintf("[stopped with your turn]\n--- #%d subagent: slow (cancelled) ---", kid)) {
+				t.Fatalf("it isn't told: %s", got)
+			}
 		})
 	}
 }

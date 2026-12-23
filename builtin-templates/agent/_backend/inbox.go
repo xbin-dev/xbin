@@ -619,17 +619,24 @@ func (ag *Agent) cancelRuns(t *DB, id int64, subtree bool, reason string) []int6
 	return stopped
 }
 
-// disown: what a run has working in the background is owed to nobody any
-// more — the run ended, or a person stopped it, and they are cancelled with
-// it. A background result wakes the run it is for, which would begin a turn
-// of its own to read "cancelled", right after it finished or was stopped.
-// workflows: its workflows too.
-func (d *DB) disown(run int64, workflows bool) {
-	q := `UPDATE links SET delivered=1 WHERE parent_id=? AND mode='bg' AND state='running' AND delivered=0`
-	if !workflows {
-		q += ` AND child_id NOT IN (SELECT id FROM runs WHERE engine='` + engineWorkflow + `')`
+// disown: run ended, or a person stopped it, and the sub-agents it has
+// working in the background are cancelled with it. A background result
+// wakes the run it is for, which would begin a turn of its own to read
+// "cancelled", right after it finished or was stopped: it is told with its
+// next message instead. (A workflow says so itself.)
+func (d *DB) disown(run int64, reason string) {
+	var told []string
+	for _, l := range d.queryLinks(`WHERE parent_id=? AND mode='bg' AND state='running' AND delivered=0
+		AND child_id NOT IN (SELECT id FROM runs WHERE engine=?) ORDER BY id`, run, engineWorkflow) {
+		if _, err := d.q.Exec(`UPDATE links SET delivered=1 WHERE id=?`, l.ID); err != nil {
+			continue
+		}
+		l.State, l.Result = linkCanceled, reason
+		told = append(told, formatLinkResult(d, l, 512))
 	}
-	_, _ = d.q.Exec(q, run)
+	if len(told) > 0 {
+		_ = d.addHarnessNote(run, inboxBody{Text: "[stopped with your turn]\n" + strings.Join(told, "\n"), Source: "parent"})
+	}
 }
 
 // cancelBelow cancels a run's live descendants (not the run itself).
@@ -638,7 +645,7 @@ func (ag *Agent) cancelBelow(t *DB, id int64, reason string) int {
 	if err != nil {
 		return 0
 	}
-	t.disown(id, true)
+	t.disown(id, reason)
 	n := 0
 	for _, k := range kids {
 		n += len(ag.cancelRuns(t, k, false, reason))
