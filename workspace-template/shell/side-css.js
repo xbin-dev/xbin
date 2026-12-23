@@ -149,6 +149,7 @@ export const sideCss = [scrollCss, baseCss, css`
     .sum { flex: 0 1 auto; min-width: 0; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; height: 18px; overflow: hidden; padding-right: 4px; white-space: nowrap; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); text-transform: none; }
     .sum i { height: 18px; } /* the first line's: a number that doesn't fit goes under it, out of sight */
     .sum span + span { margin-left: 6px; }
+    @container (min-width: 240px) { .sum span + span { margin-left: 12px; } }
     .sys .sect:has(+ .must) { flex: 1 1000 auto; min-width: 44px; }
     .sum.must { display: block; text-overflow: ellipsis; }
     .sum .bad { color: var(--bx-danger, #FF7A7A); font-weight: 700; }
