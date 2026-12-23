@@ -33,7 +33,7 @@ import { ctx as page } from './web-ext.js';
 
 const SKIN = `
 /* the kit's rows in this page's timeline */
-#timeline { --bxc-gap: 8px; }
+#timeline { --bxc-gap: 8px; --bxc-top: -12px; }
 #timeline .bxc-tool { margin: 4px 0; background: var(--bx-code-bg); }
 #timeline .bxc-tool .bxc-body { padding: 4px 12px 8px 32px; }
 #timeline .bxc-tool.bxc-agent { background: var(--bx-panel); }

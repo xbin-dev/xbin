@@ -13,7 +13,9 @@
  * block elements with a bottom margin; the scroller needs
  * `overflow-anchor: none` — /vendor/chat/window.js sets it), and its own
  * chrome around them. What a host may tune, as custom properties on any
- * ancestor: --bxc-gap (the space under a row, default 12px).
+ * ancestor: --bxc-gap (the space under a row, default 12px), --bxc-top
+ * (where a workflow's line stops while its card is longer than the pane:
+ * minus the scroller's own top padding, default 0px).
  *
  * Classes inside a rendered diff (fh, h, d, a, ctx, mk, hljs-*) are
  * /vendor/bx-code.js diffHTML's and /vendor/chat/tools.js patchLines';

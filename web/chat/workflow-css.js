@@ -25,7 +25,10 @@ const strong = 'var(--bx-border-strong, #666A7E)';
 
 export const workflowCssText = `
   /* ---- a workflow ---- */
-  .bxc-tool.bxc-wf { container: bxc-wf / inline-size; border-left-width: 2px; }
+  .bxc-tool.bxc-wf { container: bxc-wf / inline-size; border-left-width: 2px; overflow: clip; }
+  /* one longer than the pane keeps its line in sight: how far it is, what it cost, Stop */
+  .bxc-wf[open] > summary { position: sticky; top: var(--bxc-top, 0px); z-index: 2; background: var(--bx-panel, #1F2028); box-shadow: 0 1px 0 ${line}; }
+  .bxc-wf[open] > summary:hover { background: var(--bx-hover, #2A2B34); }
   .bxc-tool.bxc-wf[data-state="done"] { border-left-color: ${ok}; }
   .bxc-tool.bxc-wf[data-state="failed"] { border-color: ${line}; border-left-color: ${bad}; }
   .bxc-tool.bxc-wf[data-state="canceled"] { border-left-color: ${strong}; }
@@ -68,8 +71,8 @@ export const workflowCssText = `
   .bxc-wf-u { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   button.bxc-wf-b { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 0; box-sizing: border-box; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
   button.bxc-wf-b > bx-icon { flex: none; color: ${muted}; --bx-icon-size: 14px; }
-  button.bxc-wf-b > .bxc-wf-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bxc-wf-ag > button.bxc-wf-b[aria-expanded="true"] > .bxc-wf-l { white-space: normal; overflow-wrap: anywhere; }
+  button.bxc-wf-b > .bxc-wf-l { min-width: 0; line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bxc-wf-ag > button.bxc-wf-b[aria-expanded="true"] > .bxc-wf-l { line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
   .bxc-wf-ph .bxc-wf-l { font-weight: 600; }
   .bxc-wf-ph[data-state="none"] .bxc-wf-l { font-weight: inherit; color: ${muted}; }
   span.bxc-wf-b { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 20px; }
@@ -144,7 +147,7 @@ export const workflowCssText = `
     .bxc-wf-row::before { content: ""; order: 3; flex: 0 0 100%; height: 0; }
     .bxc-wf-row > .bxc-wf-b { flex: 1 1 0; align-items: flex-start; }
     button.bxc-wf-b > .bxc-wf-m { margin-top: 4px; }
-    button.bxc-wf-b > .bxc-wf-l { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+    button.bxc-wf-b > .bxc-wf-l { line-height: 18px; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
     .bxc-wf-row > .bxc-wf-cnt { order: 1; align-self: flex-start; } .bxc-wf-row > .bxc-wf-time { order: 2; align-self: flex-start; }
     .bxc-wf-row > .bxc-wf-mid { order: 5; flex: 1 1 0; } .bxc-wf-row > .bxc-wf-steps { order: 6; } .bxc-wf-row > .bxc-wf-tok { order: 7; }
     .bxc-wf-ag > .bxc-wf-cnt { order: 4; margin-left: 16px; } .bxc-wf-ag > .bxc-wf-cnt:empty { margin-left: 6px; }

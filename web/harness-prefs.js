@@ -28,7 +28,7 @@
  *
  * testApi(): rows(), workflows, subagents(), open(id), whenIdle().
  */
-import { LitElement, html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
+import { LitElement, html, css, nothing, unsafeCSS, live } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
@@ -285,7 +285,7 @@ export class BxHarnessPrefs extends LitElement {
     return html`<div class="bxs-block" data-setting="workflows">
       <div class="bxs-row">
         <div class="bxs-label"><span class="bxs-name" id="hp-wf">${WORKFLOWS.name}</span><span class="bxs-about" data-wf-about>${WORKFLOWS.about}${on ? nothing : html` ${WORKFLOWS.off}`}</span></div>
-        <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-workflows aria-labelledby="hp-wf" .checked=${on} ?disabled=${ro}
+        <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-workflows aria-labelledby="hp-wf" .checked=${live(on) /* (a write xbind refused: back where it was) */} ?disabled=${ro}
           @change=${(e) => set(e.target.checked)}><span class="bxs-track"></span></label></div></div>
       ${msg ? html`<div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div>` : nothing}
     </div>`;

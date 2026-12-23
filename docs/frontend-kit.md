@@ -277,7 +277,9 @@ and draws the card without the mark.
 `--bx-*` tokens, and ends with the workspace's live marks (`liveCssText` of
 `/vendor/bx-live.js`: the kit puts them on a host block's frame and a
 working subagent's card, and a shadow root sees no document's sheet);
-`--bxc-gap` (default 12px) is the space under a message.
+`--bxc-gap` (default 12px) is the space under a message, `--bxc-top`
+(default 0px) where the line of a workflow longer than the pane stops: minus
+your scroller's own top padding.
 Rows are block elements: give them a scroller (`ChatWindow` wants
 `overflow-anchor: none` on it, which `ScrollWindow` sets). Inside a rendered
 diff the classes are `bx-code.js`'s (`fh`, `h`, `d`, `a`, `ctx`), inside
