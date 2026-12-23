@@ -15,10 +15,12 @@
 }
 /* a small card's drawing and a phone's are a little taller than a desk's: the same parts, in words as wide as the
    product's (D305), on fewer, longer lines. (The small card's by the tour's own width, as intro.js picks .narrow —
-   in CSS, so the stage has its box in the very frame the width changes, before the drawing is swapped) */
+   in CSS, so the stage has its box in the very frame the width changes, before the drawing is swapped. It gets no
+   lower than its fullest scene needs, the second plan's review of four lines: the tile beside another on a
+   1280 px screen, or with the dock open, is about 484 px wide, where 3 / 2 cut that review's end off) */
 .tour { container: tour / inline-size; }
-@container tour (max-width: 639.98px) { .stage { aspect-ratio: 3 / 2; } }
-.stage.phone { width: 100%; max-width: 420px; aspect-ratio: 5 / 6; }
+@container tour (max-width: 639.98px) { .stage { aspect-ratio: 3 / 2; min-height: 372px; } }
+.stage.phone { width: 100%; max-width: 420px; aspect-ratio: 5 / 6; min-height: 0; }
 .stage.instant, .stage.instant * { transition: none !important; animation: none !important; }
 .stage svg { flex: none; display: block; }
 .stage .sp { flex: 1; min-width: 0; }
