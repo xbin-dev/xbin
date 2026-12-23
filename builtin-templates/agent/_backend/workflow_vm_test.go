@@ -170,8 +170,8 @@ func TestWorkflowScriptsThatMisbehave(t *testing.T) {
 			if v.failed == nil || !strings.Contains(v.failed.Error(), c.want) {
 				t.Fatalf("failed: %v, want %q (result %q)", v.failed, c.want, clip(v.result, 100))
 			}
-			if v.stuck || time.Since(start) > 10*time.Second {
-				t.Fatalf("stuck %v after %v", v.stuck, time.Since(start))
+			if workflowsStuck.Load() != 0 || time.Since(start) > 10*time.Second {
+				t.Fatalf("%d stuck after %v", workflowsStuck.Load(), time.Since(start))
 			}
 		})
 	}
@@ -272,9 +272,10 @@ func TestWorkflowStuckBuiltin(t *testing.T) {
 		t.Fatal(err)
 	}
 	free := make(chan struct{})
-	err = v.stretch(context.Background(), func() error { <-free; return nil })
-	if err == nil || !v.stuck || workflowsStuck.Load() != 1 {
-		t.Fatalf("err %v, stuck %v, counted %d", err, v.stuck, workflowsStuck.Load())
+	w := &workflowLoop{vm: v}
+	w.run(context.Background(), func() error { <-free; return nil })
+	if w.vm == v || w.vm.failed == nil || !strings.Contains(w.vm.failed.Error(), "heeded no stop") || workflowsStuck.Load() != 1 {
+		t.Fatalf("%v, counted %d", w.vm.failed, workflowsStuck.Load())
 	}
 	close(free)
 	waitFor(t, "the VM to come back", func() bool { return workflowsStuck.Load() == 0 })

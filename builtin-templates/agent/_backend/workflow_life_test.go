@@ -379,7 +379,9 @@ func TestWorkflowDeletedConversation(t *testing.T) {
 			t.Errorf("%d rows left in %s (%v)", n, table, err)
 		}
 	}
-	if len(ag.eng.wf.open) != 0 {
+	ag.eng.wf.mu.Lock()
+	defer ag.eng.wf.mu.Unlock()
+	if len(ag.eng.wf.open) != 0 || len(ag.eng.wf.feeds) != 0 {
 		t.Error("its VM is still held")
 	}
 }

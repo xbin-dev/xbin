@@ -126,6 +126,7 @@ func (e *Engine) pass(a *actor) {
 	run, err := e.db.getRun(a.id)
 	if err != nil {
 		e.disarmTimer(a.id)
+		e.wf.forget(a.id)
 		return // deleted
 	}
 	if run.Status == statusQueued || run.Status == statusBlocked ||

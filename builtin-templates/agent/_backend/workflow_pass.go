@@ -140,7 +140,7 @@ func (e *Engine) runWorkflow(ctx context.Context, run *Run) error {
 		}
 		workflowSeam("settled", run.ID)
 		if first {
-			_ = w.vm.stretch(ctx, start)
+			w.run(ctx, start)
 			start = nil
 			for _, r := range w.rows { // as it was answered before
 				if r.Fed > 0 && !slices.Contains(over, r) {
@@ -385,7 +385,14 @@ func (e *Engine) feedWorkflow(ctx context.Context, w *workflowLoop) {
 		if r.State == callRefused {
 			give = w.vm.refuse(c.workflowCall, r.Why)
 		}
-		_ = w.vm.stretch(ctx, give) // (its failure is vm.failed)
+		w.run(ctx, give)
+	}
+}
+
+// run is a stretch of the script. Its failure is vm.failed.
+func (w *workflowLoop) run(ctx context.Context, fn func() error) {
+	if err := w.vm.stretch(ctx, fn); err == errWorkflowStuck {
+		w.vm = &workflowVM{failed: &workflowError{Msg: err.Error()}}
 	}
 }
 

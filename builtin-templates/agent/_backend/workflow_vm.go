@@ -130,8 +130,11 @@ type workflowVM struct {
 	ended  bool
 	result string
 	failed *workflowError
-	stuck  bool
 }
+
+// errWorkflowStuck: the VM never came back from a stretch. It is another
+// goroutine's from then on: nothing of it may be read.
+var errWorkflowStuck = errors.New("the script ran without waiting for anything, and a built-in it was in heeded no stop")
 
 // newWorkflowVM makes a script's VM and runs nothing of the script yet
 // (start does). args is JSON, "" for none.
@@ -210,8 +213,9 @@ func (v *workflowVM) refuse(c *workflowCall, msg string) func() error {
 }
 
 // stretch runs fn on the VM until it, and every continuation it set off,
-// has nothing left to do. An error is the workflow's failure (v.failed), or
-// ctx's end, after which the VM is of no more use either.
+// has nothing left to do. An error is the workflow's failure (v.failed),
+// ctx's end, after which the VM is of no more use either, or
+// errWorkflowStuck.
 func (v *workflowVM) stretch(ctx context.Context, fn func() error) error {
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
@@ -238,11 +242,9 @@ func (v *workflowVM) stretch(ctx context.Context, fn func() error) error {
 		<-wdDone
 		v.vm.ClearInterrupt()
 	case <-given.C:
-		v.stuck = true
 		workflowsStuck.Add(1)
 		go func() { <-done; workflowsStuck.Add(-1) }()
-		v.failed = &workflowError{Msg: fmt.Sprintf("the script ran for %s without waiting for anything, and a built-in it was in heeded no stop", workflowStretch+workflowGrace)}
-		return v.failed
+		return errWorkflowStuck
 	}
 	switch {
 	case ctx.Err() != nil:

@@ -1,5 +1,5 @@
-// workflow_view.go — a workflow as people see it (D411, plans/agent-fanout.md
-// §4): one JSON for the template's page, the workspace agent's dock, the Agent
+// workflow_view.go — a workflow as people see it (D411, API.md
+// §Workflows): one JSON for the template's page, the workspace agent's dock, the Agent
 // tab (over ACP) and the app; the same in words, for who can't draw it; the
 // route that reads it; and the stream event that carries it.
 //
@@ -343,6 +343,14 @@ func (s *workflowSet) release(id int64) {
 func (s *workflowSet) close(id int64) {
 	s.mu.Lock()
 	delete(s.open, id)
+	s.mu.Unlock()
+}
+
+// forget is close for a run that is gone: no view of it is owed either.
+func (s *workflowSet) forget(id int64) {
+	s.mu.Lock()
+	delete(s.open, id)
+	delete(s.feeds, id)
 	s.mu.Unlock()
 }
 
