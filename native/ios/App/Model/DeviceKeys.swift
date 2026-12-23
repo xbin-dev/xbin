@@ -82,6 +82,8 @@ struct EnclaveKeyStore: DeviceKeyStore {
         if ns.domain == LAErrorDomain {
             switch LAError.Code(rawValue: ns.code) {
             case .userCancel?, .appCancel?, .systemCancel?, .userFallback?: return .cancelled
+            // the key is as good as before: not "add this device again"
+            case .authenticationFailed?, .biometryLockout?, .notInteractive?: return .notConfirmed(ns.localizedDescription)
             default: break
             }
         }
@@ -96,6 +98,10 @@ enum AppLock {
         let ctx = LAContext()
         var err: NSError?
         guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { return true }
-        return (try? await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+        // its turn among the workspaces' sign-ins: two prompts at once cancel each other (D408)
+        return (try? await AppModel.signInGate.turn {
+            let ctx = LAContext()
+            return try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+        }) ?? false
     }
 }

@@ -37,7 +37,7 @@ final class PairingModel {
             return
         }
         let pairer = TunnelPairer(keys: EnclaveKeyStore(), vault: KeychainTunnelVault(), dialer: dialer,
-                                  signInTransport: signIn, clientHeader: AppInfo.clientHeader, platform: AppInfo.platform)
+                                  signInTransport: signIn, clientHeader: AppInfo.clientHeader, platform: AppInfo.platform, gate: AppModel.signInGate)
         do {
             let paired = try await pairer.pair(link, deviceName: AppInfo.deviceName) { [weak self] code, expires in
                 await self?.show(code: code, expires: expires)

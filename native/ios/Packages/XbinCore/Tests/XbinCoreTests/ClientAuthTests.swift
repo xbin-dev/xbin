@@ -182,7 +182,7 @@ import Testing
         #expect(events.value == [.reaching], "nothing says it signs yet")
         clock.advance(15)
         #expect(try await run.value.token == "tok-1")
-        #expect(t.doubts.value == ["the workspace didn't answer the sign-in in 15 s"] && t.prepared.value == 3)
+        #expect(t.doubts.value == ["the workspace didn't answer the sign-in in 15 s"] && t.prepared.value == 4)
         #expect(await keys.prompts == 1)
         #expect(events.value.map(\.kind) == ["reaching", "signing", "signed", "succeeded"])
     }

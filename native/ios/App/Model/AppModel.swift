@@ -61,6 +61,12 @@ final class AppModel {
     private(set) var runtimeGate: NativeRuntimeGate?
     /// The app is in the foreground (some window active).
     private(set) var isActive = false
+    /// Coming to the front, the app's lock included: a second "active" meanwhile is the lock's own prompt going away.
+    @ObservationIgnored private var arriving = false
+    @ObservationIgnored private var away = true
+    @ObservationIgnored private var unlocking: Task<Bool, Never>?
+    /// Which workspace may ask for Face ID or Touch ID, and one prompt at a time (D408).
+    nonisolated static let signInGate = SignInGate()
     /// The workspace a new window starts on (the last one picked anywhere;
     /// kept in workspaces.json).
     private(set) var lastSelectedID: String?
@@ -155,6 +161,7 @@ final class AppModel {
     func focus(_ scene: SceneModel) {
         focused = scene
         if let id = scene.selectedID { lastSelectedID = id }
+        followOpen()
     }
 
     /// Live windows, most recently focused first.
@@ -177,8 +184,30 @@ final class AppModel {
     /// Scene phase or selection changed: exactly the workspaces a foreground
     /// window shows keep an events socket (plans/native.md §7.7).
     func updateSockets() {
+        followOpen()
         let shown = Set(liveScenes.filter(\.isForeground).compactMap(\.selectedID))
         for w in workspaces { w.events.setWanted(isActive && shown.contains(w.id)) }
+    }
+
+    /// The workspace open in front of the person: the one in the window they
+    /// use, with the app active and past its lock. It alone signs in by
+    /// itself (``signInGate``, D408).
+    var openWorkspace: String? {
+        guard isActive, !locked else { return nil }
+        return liveScenes.first(where: \.isForeground)?.selectedID
+    }
+
+    /// Tells the gate which workspace is open. One just opened may ask, also
+    /// after a prompt turned down before, and what waited for its session
+    /// goes on: a refresh that ended without one, its live updates.
+    private func followOpen() {
+        let open = openWorkspace, gate = Self.signInGate
+        guard open != gate.openWorkspace else { return }
+        gate.setOpen(open)
+        guard let open, let w = workspace(open) else { return }
+        gate.release(open)
+        w.events.nudge()
+        if w.refreshStatus.failed { Task { await w.refresh(.front) } }
     }
 
     // MARK: Adding and removing
@@ -306,9 +335,25 @@ final class AppModel {
         foregroundMark.enteredForeground()
     }
 
+    /// Scene phase active. Only coming from the background (or the launch)
+    /// is coming to the front: iOS says "active" too when something of its own
+    /// that lay over the app goes away — Control Centre, an alert, and the
+    /// Face ID or Touch ID prompt itself, which so started every workspace's
+    /// refresh again, and with it the next prompt (D408).
+    func activated() async {
+        away = false
+        guard !isActive, !arriving else { updateSockets(); return }
+        arriving = true
+        await unlock()
+        arriving = false
+        guard !away else { return } // (left again from the lock)
+        await becameActive()
+    }
+
     /// Foreground, past the lock: refresh what's visible, keep push
     /// registrations right, reopen the events sockets.
-    func becameActive() async {
+    private func becameActive() async {
+        Self.signInGate.release(nil) // back in the app: each may ask once more, when it is the one open
         isActive = true
         let shown = Set(liveScenes.compactMap(\.selectedID))
         // The tunnels of the workspaces on screen come up first (D204).
@@ -355,6 +400,7 @@ final class AppModel {
 
     /// Background: the sockets close (reopened, and caught up, on return).
     func enteredBackground() {
+        away = true
         isActive = false
         AgentNotifications.shared.scheduleRefresh() // the badge stays honest (D241)
         AgentNotifications.shared.updateBadge()
@@ -368,9 +414,18 @@ final class AppModel {
     /// Settings changed the user's native-views switch.
     func runtimeSwitchChanged() { runtimeGate = RemoteConfig.gate() }
 
+    /// The app's lock, one prompt however many ask.
     func unlock() async {
         guard locked else { return }
-        if await AppLock.unlock(reason: "Unlock xbin") { locked = false }
+        if let t = unlocking { _ = await t.value; return }
+        let t = Task { await AppLock.unlock(reason: "Unlock xbin") }
+        unlocking = t
+        let ok = await t.value
+        unlocking = nil
+        if ok {
+            locked = false
+            followOpen()
+        }
     }
 
     /// Needs-you counts across workspaces (the switcher and the inbox).

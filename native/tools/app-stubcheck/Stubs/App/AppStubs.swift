@@ -73,6 +73,7 @@ struct TunnelPairer: Sendable {
     let clientHeader: String
     let platform: String
     var timeout: TimeInterval = 7 * 60
+    var gate: SignInGate?
     func pair(_ link: TunnelLink, deviceName: String, workspaceID id: String = UUID().uuidString.lowercased(),
               onCode: @escaping @Sendable (_ code: String, _ expires: Date?) async -> Void,
               onSigningIn: @escaping @Sendable () async -> Void = {},

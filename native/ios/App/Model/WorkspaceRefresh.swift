@@ -20,6 +20,7 @@ extension WorkspaceModel {
     /// ``lastError`` / ``signInProblem``).
     func refresh(_ why: RefreshWhy = .asked) async {
         refreshedOnce = true
+        if why == .asked { AppModel.signInGate.release(id) } // (the person's: it may ask for Face ID again, D408)
         await refresher.run(why)
     }
 
@@ -66,7 +67,7 @@ extension WorkspaceModel {
                 do {
                     return try await work(self)
                 } catch let e as SignInError where s.required {
-                    self.signInProblem = e // the person must act: the sign-in bar says how
+                    if e != .notOpen { self.signInProblem = e } // the person must act: the sign-in bar says how
                     throw e
                 }
             }

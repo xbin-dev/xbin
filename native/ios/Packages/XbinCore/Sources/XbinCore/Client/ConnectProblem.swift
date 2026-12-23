@@ -271,7 +271,7 @@ public enum ConnectProblem: Error, Sendable, Equatable, CustomStringConvertible 
         switch s {
         case .tunnelRequired(let m): return .tunnelRequired(m)
         case .throttled: return .throttled
-        case .cancelled: return .other(s.description)
+        case .cancelled, .notConfirmed, .interrupted, .signedOut, .notOpen: return .other(s.description)
         case .server(let e): return api(e, host: host)
         case .keyUnavailable: return .other(s.description)
         default: return .account(s.description)

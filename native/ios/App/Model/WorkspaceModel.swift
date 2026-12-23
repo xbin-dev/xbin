@@ -162,7 +162,7 @@ final class WorkspaceModel: Identifiable {
         let transport: any WorkspaceTransport = switchable
         self.transport = transport
         let auth = WorkspaceAuth(record: record, transport: transport, keys: keys, sessions: sessions,
-                                 clientHeader: AppInfo.clientHeader)
+                                 clientHeader: AppInfo.clientHeader, gate: AppModel.signInGate)
         self.auth = auth
         tileMeta = TileMetaStore(workspace: record.id)
         frameTokens = FrameTokenCache { component in
