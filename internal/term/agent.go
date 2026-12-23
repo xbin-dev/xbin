@@ -694,6 +694,7 @@ ended:
 	s.stopDetached()                     // the agent's own turn ends with the session, unsaid (agentdetached.go)
 	s.dropQueue(m, "the session ended")  // held messages go with it, said in the log (D197)
 	s.endReplay(m)                       // a replay the session never finished (agentpage.go)
+	s.endFlows(m)                        // …and the last view of a workflow that ran (agentflow.go)
 	waitErr, waited := s.endedAtStart(m) // a coding agent gone before it answered says why on its last status (agentstart.go, D329)
 	s.publishStatus(m)                   // the last word before the directory's close
 	s.hub.End(termwire.Exit{})

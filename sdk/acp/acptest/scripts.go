@@ -67,6 +67,10 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		case <-f.done:
 		}
 		return
+	case strings.HasPrefix(text, "workflow"): // xbin Agent running a workflow (flow.go)
+		if !f.flow(text, cancel) {
+			return
+		}
 	case strings.HasPrefix(text, "cards"):
 		f.cards(cwd)
 	case strings.HasPrefix(text, "shots"):
