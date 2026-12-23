@@ -2126,7 +2126,7 @@ three ways and judge them, look until nothing new turns up. The tool:
 |---|---|
 | `script` | the JavaScript, at most 64 KiB |
 | `path` | instead of `script`: a session file that holds it (a tile agent: a file of the tile) |
-| `args` | any JSON value, at most 256 KiB: the script's `args` |
+| `args` | the script's `args`: an object as a rule, any JSON value is taken; at most 256 KiB |
 | `resume` | an earlier workflow's id: see **Resuming** |
 | `wait` | `true` waits for the result in the call, as `subagent_spawn` does (past `subagentTimeout` it moves to the background). By default the call answers at once with the id and the result comes as a message |
 | `budget_tokens` | what its agents may spend together, output and uncached input; at most `maxWorkflowTokens`, which is the default |

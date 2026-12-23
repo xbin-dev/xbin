@@ -95,7 +95,7 @@ func workflowToolSpec(cfg Config) toolSpec {
 	desc := strings.NewReplacer("FILES", files, "FORKED", forked, "FORK", fork, "AGENTS", fmt.Sprint(cfg.maxWorkflowAgents())).Replace(workflowToolWords)
 	return toolSpec{Type: "function", Function: funcDef{Name: workflowToolName, Description: desc, Parameters: obj(nil, map[string]any{
 		"script":        strProp("the script"),
-		"args":          map[string]any{"description": "the script's args: any JSON value (a list as a list, not as text)"},
+		"args":          map[string]any{"type": "object", "description": "the script's args, as JSON and not as text, e.g. {\"files\": [\"a.go\", \"b.go\"]}"}, // (any value is taken; a provider wants a type)
 		"path":          strProp("instead of script: a file that holds it"),
 		"resume":        intProp("an earlier workflow's id: the agents it finished are not run again while the script asks for the same ones in the same order. Without script, its script again"),
 		"wait":          boolProp("true: wait for the result here (default false)"),

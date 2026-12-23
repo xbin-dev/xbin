@@ -634,7 +634,7 @@ func (d *DB) toldLater(run *Run) error {
 	if _, err := d.q.Exec(`UPDATE links SET delivered=1 WHERE id=?`, l.ID); err != nil {
 		return err
 	}
-	return d.addHarnessNote(run.ParentID, inboxBody{Text: "[stopped with your turn]\n" + formatLinkResult(d, l, maxChildResult), Source: "parent", From: run.ID})
+	return d.addHarnessNote(run.ParentID, inboxBody{Text: "[the person stopped this with your turn]\n" + formatLinkResult(d, l, maxChildResult), Source: "parent", From: run.ID})
 }
 
 // stopWorkflow is a stop of the workflow: the conversation's, its own

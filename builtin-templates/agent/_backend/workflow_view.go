@@ -292,6 +292,9 @@ type workflowFeed struct {
 	root int64
 	sent time.Time
 	wait *time.Timer // one view is owed, and sent when it fires
+	// out is held while a view is read and sent: what is sent later was read
+	// later, so none is ever followed by an older one.
+	out sync.Mutex
 }
 
 // maxWorkflowVMs is how many VMs an engine keeps: one more puts the one
@@ -393,6 +396,8 @@ func (e *Engine) workflowMoved(root, id int64, told bool) {
 		return // one is owed: it will say this too
 	case wait > 0:
 		f.wait = time.AfterFunc(wait, func() {
+			f.out.Lock()
+			defer f.out.Unlock()
 			e.wf.mu.Lock()
 			mine := e.wf.feeds[id] == f
 			f.wait, f.sent = nil, time.Now()
@@ -407,6 +412,8 @@ func (e *Engine) workflowMoved(root, id int64, told bool) {
 		f.sent = time.Now()
 	}
 	e.wf.mu.Unlock()
+	f.out.Lock()
+	defer f.out.Unlock()
 	e.publishWorkflow(root, id)
 }
 

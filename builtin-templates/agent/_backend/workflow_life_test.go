@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -120,6 +121,79 @@ func TestWorkflowSurvivesADeathAtEveryBoundary(t *testing.T) {
 		if !reached {
 			if k < 10 || !seen["settled"] || !seen["written"] || !seen["made"] {
 				t.Fatalf("only %d boundaries, of %v", k-1, seen)
+			}
+			return
+		}
+	}
+}
+
+// The same for a workflow that resumes another: what the earlier one
+// answered is asked again by neither process, and what it didn't by one.
+func TestWorkflowResumedSurvivesADeath(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "first.db")
+	first := fileAgent(t, path)
+	first.eng.lockPath = ""
+	f := fakeOf(first)
+	f.on(anAgent("two b1"), fail("down"))
+	scriptStages(f)
+	first.eng.takeOver()
+	conv := newRun(t, first, Config{Subagents: true}, "begin")
+	var old int64
+	waitFor(t, "the first workflow", func() bool {
+		_ = first.db.q.QueryRow(`SELECT id FROM runs WHERE engine='workflow'`).Scan(&old)
+		return old != 0 && resting(statusOf(first.db, old)) && strings.Contains(transcript(first.db, conv), "A:heard")
+	})
+	drainEngine(t, first.eng)
+	first.eng.Shutdown(time.Second)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k := int64(1); ; k++ {
+		reached := false
+		t.Run(fmt.Sprintf("boundary %d", k), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "agent.db")
+			if err := os.WriteFile(path, before, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			a, b := fileAgent(t, path), fileAgent(t, path)
+			for _, ag := range []*Agent{a, b} {
+				f := fakeOf(ag)
+				f.on(func(r LLMRequest) bool { return lastUser("again")(r) && !toolSaid("w2", "")(r) }, callTools(tc("w2", "workflow", fmt.Sprintf(`{"resume": %d}`, old))))
+				scriptStages(f)
+				ag.eng.lockPath = ""
+			}
+			var n atomic.Int64
+			var hit atomic.Bool
+			wfSeam(t, func(string, int64) {
+				if n.Add(1) == k {
+					hit.Store(true)
+					b.eng.takeOver()
+				}
+			})
+			a.eng.takeOver()
+			send(t, a, conv, "again")
+			var wf int64
+			waitFor(t, "the resumed workflow to end", func() bool {
+				_ = b.db.q.QueryRow(`SELECT max(id) FROM runs WHERE engine='workflow'`).Scan(&wf)
+				return wf > old && resting(statusOf(b.db, wf))
+			})
+			reached = hit.Load()
+			v := wfView(t, b.db, wf)
+			if v.State != "done" || v.Result != "all" || v.Agents != 7 || v.Done != 7 {
+				t.Fatalf("%s %q %q %s", v.State, v.Result, v.Error, wfAgents(v))
+			}
+			if got := strings.Join(wfStarted(b.db, wf), "|"); got != "two b1|sum a2+b2+c2" {
+				t.Fatalf("agents made: %s", got)
+			}
+			for _, e := range []*Engine{a.eng, b.eng} {
+				drainEngine(t, e)
+				e.Shutdown(time.Second)
+			}
+		})
+		if t.Failed() || !reached {
+			if k < 6 {
+				t.Fatalf("only %d boundaries", k-1)
 			}
 			return
 		}
@@ -338,7 +412,7 @@ func TestWorkflowStops(t *testing.T) {
 				fakeOf(ag).on(lastUser("what now"), say("nothing"))
 				send(t, ag, conv, "what now")
 				waitFor(t, "the next turn", func() bool { return strings.Contains(transcript(db, conv), "A:nothing") })
-				if got := fullText(db, conv); !strings.Contains(got, fmt.Sprintf("[stopped with your turn]\n--- #%d t (cancelled) ---", wf)) {
+				if got := fullText(db, conv); !strings.Contains(got, fmt.Sprintf("[the person stopped this with your turn]\n--- #%d t (cancelled) ---", wf)) {
 					t.Fatalf("it isn't told of what was stopped: %s", got)
 				}
 			}

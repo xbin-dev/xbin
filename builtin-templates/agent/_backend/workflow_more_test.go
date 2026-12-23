@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -343,6 +344,55 @@ func TestWorkflowEvents(t *testing.T) {
 		wfDone(t, ag, wf)
 		waitFor(t, "its end", func() bool { vs := views(); return vs[len(vs)-1].State == "done" })
 	})
+}
+
+// A view that is held up on its way out is never followed by one read before
+// it: the last a page is told is how the workflow stands.
+func TestWorkflowViewsInOrder(t *testing.T) {
+	old := workflowEventGap
+	workflowEventGap = 0
+	t.Cleanup(func() { workflowEventGap = old })
+	db := newTestDB(t)
+	ag := newTestAgent(t, db)
+	conv, _ := db.createRun("c", "", 0)
+	wf, _ := db.createRunStamped("w", "", conv, statusAwait, runStamp{Engine: engineWorkflow})
+	if err := db.addWorkflow(&workflowRow{Run: wf, Name: "w"}); err != nil {
+		t.Fatal(err)
+	}
+	held, free := make(chan struct{}), make(chan struct{})
+	var first atomic.Bool
+	var mu sync.Mutex
+	var seen []int
+	ag.eng.hub.tap = func(ev *Event) {
+		if ev.Type != evWorkflow {
+			return
+		}
+		if !first.Swap(true) {
+			close(held)
+			<-free
+		}
+		mu.Lock()
+		seen = append(seen, ev.Data.(map[string]any)["view"].(*workflowView).Agents)
+		mu.Unlock()
+	}
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() { defer wg.Done(); ag.eng.workflowMoved(conv, wf, true) }()
+	<-held
+	if err := db.putWorkflowCall(wf, &workflowCallRow{N: 1, State: callQueued}); err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan struct{})
+	go func() { defer wg.Done(); defer close(second); ag.eng.workflowMoved(conv, wf, true) }()
+	select {
+	case <-second: // it went past the first
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(free)
+	wg.Wait()
+	if fmt.Sprint(seen) != "[0 1]" {
+		t.Fatalf("agents in the views, in the order they were told: %v", seen)
+	}
 }
 
 func TestWorkflowPresentOnConnect(t *testing.T) {
