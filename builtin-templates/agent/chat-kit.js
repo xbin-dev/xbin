@@ -15,8 +15,10 @@
 import { chatCssText } from '/vendor/chat/css.js';
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { rowView, innerView, blockView, noticeView } from '/vendor/chat/views.js';
+import * as kitBlocks from '/vendor/chat/blocks.js'; // (revision 13's crowded and markCrowd: asked for, an older kit has none)
 import { agentView } from '/vendor/chat/cards.js';
-import { blockOf, busy, ownApproval } from './model/fold.js';
+import { blockOf, blocksOf, busy, ownApproval } from './model/fold.js';
+import { cancelTree } from './model/actions.js';
 import { traceReady, onTraceReady, openDebug } from './debug-open.js'; // the context debugger (D355): kit revision 8's Diagnose, Inspect request, Why?
 import { ENTRIES } from './model/debug-menu.js';
 import { isAcp, isSubagentCall } from './model/harness-heads.js';
@@ -38,6 +40,8 @@ const SKIN = `
 #timeline .bxc-tool.bxc-agent > .bxc-body { padding: 0 12px 8px 16px; border-top-style: dashed; }
 #timeline .bxc-tool.bxc-agent > .bxc-body > .bxc-task { margin-top: 8px; }
 #timeline .bxc-tool.bxc-agent .bxc-children { border-left: 0; padding-left: 0; }
+#timeline .bxc-tool.bxc-wf { background: var(--bx-panel); }
+#timeline .bxc-tool.bxc-wf > .bxc-body { padding: 0; }
 /* an answer's Copy says how it went (chat-copy.js copyAnswer, on a kit before revision 7) */
 .bxc-act.done { color: var(--bx-ok); }
 /* a refused verdict, said under the card it was about */
@@ -57,7 +61,7 @@ const SKIN = `
 
 // what a block's element carries beside the kit's own: the classes and data
 // attributes this page's cards always had (b: the fold's block)
-function hooksOf(b, open) {
+function hooksOf(b, open, kb = null) {
   switch (b.k) {
     case 'tool': {
       // (a failed call opens by itself; a subagent's while it works)
@@ -72,10 +76,15 @@ function hooksOf(b, open) {
     case 'notice': return { class: `notice${open(b.id, false) ? ' on' : ''}` };
     case 'step': return b.kind === 'render' && b.detail && b.detail.doc ? null // (a document's line is doc-cards.js's own element)
       : { class: `step ${b.kind}${b.kind === 'finish' && b.detail && b.detail.result ? ' md-step' : ''}` };
-    case 'agent': return { class: `acard ${b.state || ''}${open(b.id, b.state === 'running' || b.state === 'approval' || b.state === 'error') ? ' on' : ''}`, 'data-child': b.childId || '' };
+    case 'agent': return { class: `acard ${b.state || ''}${open(b.id, ((b.state === 'running' || b.state === 'approval') && !crowded(kb)) || b.state === 'error') ? ' on' : ''}`, 'data-child': b.childId || '' };
   }
   return null;
 }
+
+// one of several subagents started together: a line each while they work (kit revision 13)
+const crowded = (kb) => !!(kb && kitBlocks.crowded && kitBlocks.crowded(kb));
+/** markRows(blocks): the conversation's rows about to be drawn (the fold's blocks): which subagents were started together. */
+export const markRows = (blocks) => { if (kitBlocks.markCrowd) kitBlocks.markCrowd(blocks.map((b) => blockOf(b))); };
 
 // who reads: the id a message's sender is compared with
 const meOf = () => { const ui = page.app && page.app.session.ui; return ui && ui.me ? ui.me() : ''; };
@@ -144,7 +153,7 @@ export function kitCtx(ui) {
     setOpen: (b, slot, open, dflt) => { if (ui.isOpen(slotKey(b, slot), !!dflt) !== !!open) ui.toggle(slotKey(b, slot), !!dflt); },
     // (…or the host's state for the block moved: a file's picture arrived, a subagent could not be read)
     rev: (b) => (b.kind === 'user' && b.files && b.files.length && ui.file ? rev + ':' + b.files.map((f) => { const st = ui.file(b.ref, f); return `${st.linked ? 1 : 0}${st.thumb || ''}`; }).join()
-      : b.kind === 'agent' ? `${rev}:${ui.readError && b.ref ? ui.readError(b.ref) : ''}:${ui.approveNote && b.ref ? ui.approveNote(b.ref) : ''}` : rev),
+      : b.kind === 'agent' ? `${rev}:${ui.readError && b.ref ? ui.readError(b.ref) : ''}:${ui.approveNote && b.ref ? ui.approveNote(b.ref) : ''}` : b.workflow ? `${rev}:${page.app.session.flows.rev}` : rev),
     state: (b) => { let bag = bags.get(b.k); if (!bag) { if (bags.size > 40) bags.delete(bags.keys().next().value); bags.set(b.k, (bag = {})); } return bag; },
     copy: (text) => copyText(text), // (a tile's frame has no clipboard of its own: the embedding page writes it)
     repaint: () => page.paint(),
@@ -173,7 +182,14 @@ export function kitCtx(ui) {
     get diagnose() { return traceReady() && (ENTRIES.card || ENTRIES.message) ? diagnose : undefined; },
     loadAgent: (b, again) => (again ? ui.act.retryRead(b.ref) : ui.act.loadChild(b.ref)),
     agentError: (b) => (b.ref && ui.readError ? ui.readError(b.ref) : ''),
-    rowAttrs: (kb) => (kb.$src ? hooksOf(kb.$src, ui.isOpen) : null),
+    // a workflow's card (kit revision 13): Stop cancels it and every agent it runs, for who may talk here; the answers
+    // and the script of its detail; an agent's transcript, read as a subagent's is; an approval one of them waits on
+    get stopWorkflow() { const v = page.app && page.app.session.current(); return v && access(v).talk ? (b) => cancelTree(b.$src.childId) : undefined; },
+    loadWorkflow: (b, again) => page.app.session.flows.load(b.$src.childId, again),
+    workflowError: (b) => page.app.session.flows.why(b.$src.childId),
+    agentBlocks: (run) => { const bs = page.app.session.flows.blocks(run); return bs ? blocksOf(bs, `w${run}/`) : null; },
+    agentTail: (run) => { const r = page.app.session.flows.waits(run); return r ? [Object.defineProperty(ownApproval(`w${run}:park`, r.pendingState.park || '', r.pendingState.toolCalls), '$run', { value: r })] : []; },
+    rowAttrs: (kb) => (kb.$src ? hooksOf(kb.$src, ui.isOpen, kb) : null),
     // what the kit leaves to this page: a feature module's own way with a block inside a card (web-ext.js
     // ext.block; a row of the timeline was asked before it came here), a journal line, a document the agent
     // wrote, the request of a subagent (answered on its run), and the note under a subagent's card

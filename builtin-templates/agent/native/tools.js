@@ -1,8 +1,8 @@
 // native/tools.js — the screens pushed over a conversation: its memory
 // blocks, its session files (a viewer/editor, share/export, the render
-// preview), the skill library, the workflow tree (cost, stop), and one tool
-// call in full. The web shows these as agent.js's settings tabs, workflow
-// pane and render pane; both make the same calls (model/actions.js). Each
+// preview), the skill library, the run tree (cost, stop), and one tool
+// call in full. The web shows these as agent.js's settings tabs, run
+// tree and render pane; both make the same calls (model/actions.js). Each
 // screen is an entry of ui.stack ({kind, …}); what it loaded lives on the entry.
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
@@ -16,6 +16,7 @@ import { whoReads } from '../model/docs.js';
 import { ZOOMS, stepZoom, zoomLabel, loadZoom, saveZoom } from '../model/preview-zoom.js';
 import { linksOf } from '../model/report-links.js';
 import { traceScreens } from './debug.js'; // Diagnose context: the instance's debug page in a canvas (D355)
+import { flowScreens } from './flow.js'; // a workflow's agents, one of them, its script (D411)
 import { whyScreens } from './why.js'; // an agent message's Why? (D356)
 import { mediaScreens } from './media.js'; // the images its agents looked at (D398)
 
@@ -54,7 +55,7 @@ const SCREENS = { task: taskTpl, memory: memoryTpl, files: filesTpl, file: fileT
 // how it is shown — {close} when it sits beside its conversation (the render
 // preview in halves, D208) rather than pushed.
 export function toolScreen(s, opts = {}) {
-  const tpl = SCREENS[s.kind] || settingsScreens[s.kind] || sandboxScreens[s.kind] || traceScreens[s.kind] || whyScreens[s.kind] || mediaScreens[s.kind];
+  const tpl = SCREENS[s.kind] || settingsScreens[s.kind] || sandboxScreens[s.kind] || traceScreens[s.kind] || flowScreens[s.kind] || whyScreens[s.kind] || mediaScreens[s.kind];
   // a kind this file doesn't know is a seam's (ctx.ext.screen, native/ext.js)
   return tpl ? tpl(s, opts) : ctx.ext.screen(s) || html`<screen title="?"/>`;
 }
@@ -257,7 +258,7 @@ function skillTpl(s) {
   </screen>`;
 }
 
-// --- the workflow tree ---------------------------------------------------------------------
+// --- the run tree ---------------------------------------------------------------------
 
 const WF_WORDS = { dep: 'waiting on', slot: 'queued — at the concurrency limit', human: 'waiting on you', sleeping: 'sleeping', cancelling: 'cancelling…' };
 // a run below another is indented by its depth: em spaces, never a glyph
@@ -302,15 +303,15 @@ function treeTpl(s) {
     return n.lastStep || '';
   };
   const app = ctx.app;
-  return html`<screen title=${root ? root.title || 'run ' + t.root : 'Workflow'} subtitle=${`${tot.nodes || 0} nodes: ${counts}`} style="list" refreshable @refresh=${reload(s)}>
-    <toolbar><button icon="stop" role="destructive" confirm=${{ title: 'Cancel this workflow and every run below it?', label: 'Stop all', destructive: true }}
+  return html`<screen title=${root ? root.title || 'run ' + t.root : 'Runs'} subtitle=${`${tot.nodes || 0} nodes: ${counts}`} style="list" refreshable @refresh=${reload(s)}>
+    <toolbar><button icon="stop" role="destructive" confirm=${{ title: 'Stop this conversation and every run below it?', label: 'Stop all', destructive: true }}
       @tap=${act(s, async () => { await app.actions.cancelTree(s.root); s.loaded = false; })}>Stop</button></toolbar>
     ${errTpl(s)}
     <section title="Cost">
       <row title=${`Σ ${fmtN(tot.promptTokens)}↑ ${fmtN(tot.completionTokens)}↓`} subtitle=${`${fmtN(tot.llmCalls)} calls, ${tot.active || 0}/${tot.limit || 0} running`}/>
     </section>
     <section title="Runs">${rows.length ? repeat(rows, (n) => n.id, (n) => html`
-      <row title=${INDENT.repeat(Math.min(Number(n.depth) || 0, 4)) + (n.title || 'run ' + n.id)} subtitle=${clip(sub(n), 160) || nothing}
+      <row title=${INDENT.repeat(Math.min(Number(n.depth) || 0, 4)) + (n.engine === 'workflow' ? 'workflow ' : '') + (n.title || 'run ' + n.id)} subtitle=${clip(sub(n), 160) || nothing}
         tone=${DOT[n.status] || 'muted'} detail=${costOf(n) ? fmtN(costOf(n)) : nothing} nav
         @tap=${() => app.select(n.id)}>
         ${costOf(n) ? html`<progress value=${costOf(n) / maxCost}/>` : nothing}

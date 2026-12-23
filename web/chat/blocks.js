@@ -133,6 +133,7 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  *   args?: object,              // its arguments worth showing, a row each, in place of the folded raw input
  *   workflow?: object,          // the call started a workflow (revision 13): its view as it stands (/vendor/chat/workflow-model.js) —
  *                               // the call's card is then that workflow's (default: the record's own `workflow`)
+ *   whole?: boolean,            // …and that card is all its page shows (a workflow opened on its own): it starts open, done or not
  *   fork?: boolean,             // the sub-agent it started is a fork: it began with the whole conversation (default: rawInput.fork)
  * }} ToolBlock
  */

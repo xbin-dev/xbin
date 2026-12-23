@@ -1,9 +1,10 @@
-// workflow.js — the workflow pane (#workflow; split out of agent.js, which is
-// at its size budget): the tree of a conversation's runs — its root, their
+// workflow.js — the run tree (#workflow, as the pane has been called since
+// before there were workflows; those are a card in the chat: chat-kit.js,
+// model/flows.js): the tree of a conversation's runs — its root, their
 // subagents and theirs (GET /runs/{root}/tree) — a row per run with its
 // status, its spend and what it waits on; a click opens that run, Stop
 // cancels the whole subtree. makeWorkflow({selectRun}) wires the pane and
-// answers open(rootId) (the top bar's ⑂ chip), close(), dirty() (re-read
+// answers open(rootId) (the top bar's runs chip), close(), dirty() (re-read
 // after the stream reported a change: agent.js paint), load() and shown.
 import { esc } from '/vendor/bx-kit.js';
 import * as actions from './model/actions.js';
@@ -18,7 +19,7 @@ const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!
 const WF_WORDS = { dep: 'waiting on', slot: 'queued — at the concurrency limit',
                    human: 'waiting on you', sleeping: 'sleeping', cancelling: 'cancelling…' };
 
-// A run with no relatives gets no chip at all, so the workflow layer costs a
+// A run with no relatives gets no chip at all, so the tree costs a
 // plain single run nothing: no extra element in an already-crowded top bar,
 // and no /tree request.
 function wfCostOf(n) { return num(n.promptTokens) + num(n.completionTokens); }
@@ -35,7 +36,7 @@ function nodeRow(n, maxCost, wfSel) {
   else if (n.status === 'error') { sub = n.result || 'failed'; cls = 'bad'; ic = 'warning'; }
   else if (n.lastStep) { sub = n.lastStep; }
   return `<div class="wfn${wfSel === n.id ? ' on' : ''}" data-n="${num(n.id)}" style="--d:${Math.min(num(n.depth), 4)}">
-    <span class="nm"><span class="dot ${esc(n.status)}"></span><span class="tt">${esc(n.title || 'run ' + n.id)}</span></span>
+    <span class="nm"><span class="dot ${esc(n.status)}"></span>${n.engine === 'workflow' ? '<span class="muted">workflow</span>' : ''}<span class="tt">${esc(n.title || 'run ' + n.id)}</span></span>
     <span class="cost">${cost ? fmtN(cost) : ''}${cost ? `<i class="share"><i style="width:${pct}%"></i></i>` : ''}</span>
     <span class="sub ${cls}">${ic ? `<bx-icon name="${ic}"></bx-icon>` : ''}${esc(clip(sub, 160))}</span>
   </div>`;
@@ -96,7 +97,7 @@ export function makeWorkflow({ selectRun }) {
   function paintWorkflowHeader(t) {
     const by = (t.totals && t.totals.byStatus) || {};
     const root = (t.nodes || []).find((n) => n.id === t.root);
-    $('wf-title').textContent = root ? (root.title || 'run ' + t.root) : 'workflow';
+    $('wf-title').textContent = root ? (root.title || 'run ' + t.root) : 'runs';
     $('wf-title').title = $('wf-title').textContent;
     const parts = [];
     for (const k of ['running', 'queued', 'blocked', 'done', 'error', 'cancelled']) {
@@ -158,7 +159,7 @@ export function makeWorkflow({ selectRun }) {
   // The pane's header: ✕ closes it; Stop cancels the whole subtree, after a confirm.
   $('wf-close').onclick = () => closeWorkflow();
   $('wf-stop').onclick = async () => {
-    if (wfRoot == null || !confirm('Cancel this workflow and every run below it?')) return;
+    if (wfRoot == null || !confirm('Stop this conversation and every run below it?')) return;
     try { await actions.cancelTree(wfRoot); }
     catch (e) { return alert(e.message); }
     loadTree();

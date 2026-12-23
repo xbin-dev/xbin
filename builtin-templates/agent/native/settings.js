@@ -80,28 +80,16 @@ function configTpl(s) {
       <field label="Max iterations per drive" kind="number" value=${f.maxIters} @input=${(e) => { f.maxIters = e.value; }}/>
       <field label="Tool timeout (s)" kind="number" value=${f.toolTimeout} @input=${(e) => { f.toolTimeout = e.value; }}/>
     </section>
-    <section title="Subagents & fairness" footer="Empty = the default. Model-call limits apply to the whole agent at once, and a subagent never takes the last free slot; in a partitioned agent each person's calls are capped at the per-person limit.">
+    <section title="Subagents, workflows & fairness" footer="Empty = the default. Model-call limits apply to the whole agent at once, and a subagent never takes the last free slot; in a partitioned agent each person's calls are capped at the per-person limit.">
       ${repeat(actions.WF_LIMITS, ([k]) => k, ([k, label, def]) => html`<field label=${`${label} (default ${def})`} kind="number" value=${f.limits[k]}
         @input=${(e) => { f.limits[k] = e.value; }}/>`)}
     </section>
     <section title="Behaviour">
-      <toggle label="Subagents (expose spawn_subagent)" value=${f.subagents} @change=${(e) => { f.subagents = e.value; ctx.paint(); }}/>
+      <toggle label="Subagents (forks and workflows need them)" value=${f.subagents} @change=${(e) => { f.subagents = e.value; ctx.paint(); }}/>
       <toggle label="Require approval before side-effecting tools" value=${f.approve} @change=${(e) => { f.approve = e.value; ctx.paint(); }}/>
     </section>
   </screen>`;
 }
-
-const FEATURE_DESC = {
-  recall: 'FTS recall over turns compacted out of the window',
-  skills: 'skill-library tools + the injected skills list',
-  streaming: 'stream partial assistant text (the live draft)',
-  vision: 'send images to the VLM tier',
-  parallelTools: "run a turn's tool calls in parallel",
-  watcher: 'watcher cron-agents (one persistent run, discard no-change rounds)',
-  threads: "thread & schedule tools: list and read this conversation's automations and threads — and, with the owner's OK, their other conversations",
-  judge: "mark a coding agent's or project's turn that stopped part-way as not finished (a cheap memory-tier check)",
-  docs: 'document tools: read PDF, Word, Excel, PowerPoint and CSV files; write workbooks, Word documents and slide decks',
-};
 
 // features: each switch merges {features: {k: on}} into the current config.
 function featuresTpl(s) {
@@ -117,7 +105,7 @@ function featuresTpl(s) {
   return html`<screen title="Features" style="form">
     ${errTpl(s)}
     <section footer="Each switch merges into the agent's default config.">${s.keys ? repeat(s.keys, (k) => k, (k) => html`
-      <toggle label=${FEATURE_DESC[k] ? `${k} — ${FEATURE_DESC[k]}` : k} value=${!!s.on[k]} @change=${flip(k)}/>`) : html`<progress label="loading…"/>`}
+      <toggle label=${actions.FEATURES[k] ? actions.FEATURES[k].join(' — ') : k} value=${!!s.on[k]} @change=${flip(k)}/>`) : html`<progress label="loading…"/>`}
     </section>
   </screen>`;
 }

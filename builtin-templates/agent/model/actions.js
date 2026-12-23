@@ -81,7 +81,8 @@ export const ports = (runId) => api(`/runs/${runId}/ports`).then((r) => (r && r.
 export const probePort = (runId, sbx, port, path = '/') =>
   api(`/runs/${runId}/ports/${encodeURIComponent(sbx)}/${Number(port)}?path=${encodeURIComponent(path || '/')}`);
 
-// The workflow tree of a run's root, and stopping all of it.
+// The tree of a conversation's runs (its subagents and theirs), and stopping
+// a run with everything below it: the whole tree, or one workflow's (D411).
 export const tree = (rootId) => api(`/runs/${rootId}/tree`);
 export const cancelTree = (rootId) => api(`/runs/${rootId}/cancel`, jbody({ scope: 'subtree', reason: 'stopped from the tile' }, 'POST'));
 
@@ -193,17 +194,39 @@ export const copyToMine = (runId, files = false) => homeApi('', '/copy', jbody({
 export const getConfig = () => api('/config');
 export const saveConfig = (c) => api('/config', jbody(c, 'PUT'));
 
-// The workflow and fairness limits (API.md "Config, models, features"):
+// The limits of subagents and workflows, and fairness (API.md "Config, models, features"):
 // [config key, label, the backend's default (what 0 means), what it bounds].
 // The ⚙ Config tab (agent.js) and native/settings.js draw them.
 export const WF_LIMITS = [
-  ['maxActiveRuns', 'Model calls at once', 4, 'concurrent model calls across the whole agent (1–32)'],
-  ['maxActiveRunsPerUser', 'Model calls at once, per person', 2, "a partitioned agent: one person's model calls at once, never above the limit above (1–32)"],
+  ['maxActiveRuns', 'Model calls at once', 8, 'concurrent model calls across the whole agent (1–32)'],
+  ['maxActiveRunsPerUser', 'Model calls at once, per person', 6, "a partitioned agent: one person's model calls at once, never above the limit above (1–32)"],
   ['maxDepth', 'Subagent depth', 3, 'how deep subagents may delegate; the root conversation is 0 (≤ 8)'],
   ['maxSpawn', 'Subagents per conversation', 32, 'subagents one conversation tree may start over its life (≤ 500)'],
   ['maxSpawnPerTurn', 'Subagents per turn', 8, 'subagents started in a single turn (≤ 32)'],
   ['subagentTimeout', 'Subagent wait (s)', 900, 'how long a foreground subagent is waited for before it moves to the background (≤ 3600)'],
+  ['maxWorkflowAgents', 'Agents per workflow', 200, 'agents one workflow may start over its life (≤ 1000)'],
+  ['maxWorkflowParallel', 'Agents at once, per workflow', 8, 'agents of one workflow at work at the same time; its other ones are queued (≤ 16)'],
+  ['maxWorkflowTokens', 'Tokens per workflow', 3000000, 'what the agents of one workflow may spend together, output and uncached input; past it the script can start no more'],
 ];
+
+// FEATURES: each feature key as the settings show it — [its name, what it
+// switches]. The key stays what is stored; three of them read as something
+// else: `workflow` is older than workflows (D411) and means subagents in the
+// background, whose switch is `scripts`. A key of a newer backend shows as it is.
+export const FEATURES = {
+  recall: ['recall', 'FTS recall over turns compacted out of the window'],
+  skills: ['skills', 'skill-library tools + the injected skills list'],
+  streaming: ['streaming', 'stream partial assistant text (the live draft)'],
+  vision: ['vision', 'send images to the VLM tier'],
+  parallelTools: ['parallelTools', "run a turn's tool calls in parallel"],
+  watcher: ['watcher', 'watcher cron-agents (one persistent run, discard no-change rounds)'],
+  workflow: ['background subagents', 'start a subagent without waiting for it, chain one after another, message one at work; off: the agent waits for each'],
+  forks: ['forks', 'start a subagent that knows the whole conversation, instead of one that starts blank'],
+  scripts: ['workflows', 'write a script that starts and combines many subagents, in phases; each spends tokens of its own, up to the limits in Config'],
+  threads: ['threads', "thread & schedule tools: list and read this conversation's automations and threads — and, with the owner's OK, their other conversations"],
+  judge: ['judge', "mark a coding agent's or project's turn that stopped part-way as not finished (a cheap memory-tier check)"],
+  docs: ['docs', 'document tools: read PDF, Word, Excel, PowerPoint and CSV files; write workbooks, Word documents and slide decks'],
+};
 
 // models: the model references the bound LLM providers list (GET /models) —
 // what a tier or a pick stores; throws when it cannot say.

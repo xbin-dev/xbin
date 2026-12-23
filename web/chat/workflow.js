@@ -142,7 +142,7 @@ export function workflowView(b, ctx, depth = 0, child = () => nothing) {
   if (!live) m.stopping = false;
   const phases = phasesOf(v), facts = headFacts(v);
   const waits = facts.some((f) => f.id === 'waiting');
-  const dflt = live || st === 'failed' || m.touched;
+  const dflt = live || st === 'failed' || m.touched || !!b.whole;
   const open = ctx.isOpen(b, 'body', dflt);
   const name = String(v.name || '') || keep(m, 'name', scriptOf(b, v), () => scriptName(scriptOf(b, v)));
   const res = live ? null : keep(m, 'res', v.result, () => resultOf(v));
@@ -155,7 +155,7 @@ export function workflowView(b, ctx, depth = 0, child = () => nothing) {
         ${facts.map((f) => html`<span data-fact=${f.id} class=${f.tone ? 'bxc-' + f.tone : ''} title=${f.title}>${f.text}</span>`)}</span>
       ${live && ctx.stopWorkflow && !ctx.readonly ? html`<button class="bxc-more bxc-wf-stop" type="button" title=${WF.stopTitle} ?disabled=${m.stopping} @click=${(e) => stop(e, b, ctx, m)}>${m.stopping ? WF.stopping : WF.stop}</button>` : nothing}
       ${carets}
-      ${res && res.gist && st === 'done' ? html`<span class="bxc-wf-gist"><span class="bxc-k">${WF.result}</span>${res.gist}</span>` : st === 'failed' && v.error ? html`<span class="bxc-wf-gist bxc-bad">${gistOf(v.error)}</span>` : nothing}</summary>
+      ${res && res.gist && st === 'done' ? html`<span class="bxc-wf-gist"><span class="bxc-k">${WF.result}</span> ${res.gist}</span>` : st === 'failed' && v.error ? html`<span class="bxc-wf-gist bxc-bad">${gistOf(v.error)}</span>` : nothing}</summary>
     ${open ? html`<div class="bxc-body bxc-wf-body">
       ${m.err ? html`<div class="bxc-wf-sec"><div class="bxc-wf-err" role="alert">${m.err}</div></div>` : nothing}
       ${v.error ? html`<div class="bxc-wf-sec"><div class="bxc-wf-err" data-wf-error>${v.error}</div></div>` : nothing}

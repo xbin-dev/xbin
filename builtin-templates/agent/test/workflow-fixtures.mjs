@@ -50,7 +50,7 @@ return agent('Summarise…')
 
 const ago = (now, s) => now - s;
 let run = 0;
-const ag = (label, state, o = {}) => ({ run: state === 'queued' ? 0 : ++run, label, state, fork: false, steps: 0, tokens: 0, last: '', started: 0, ended: 0, ...o });
+const ag = (label, state, o = {}) => ({ run: state === 'queued' || state === 'reused' ? 0 : ++run, label, state, fork: false, steps: 0, tokens: 0, last: '', started: 0, ended: 0, ...o });
 
 const count = (v) => {
   const all = v.phases.flatMap((p) => p.agents), n = (...s) => all.filter((a) => s.includes(a.state)).length;

@@ -273,12 +273,13 @@ export function gistOf(x) {
 export function mergeDetail(had, v) {
   if (!had || !v || had.id !== v.id) return v;
   const held = new Map();
-  for (const p of had.phases || []) for (const a of p.agents || []) if (a.run && a.answer != null) held.set(a.run, a);
+  const at = (a, p, i) => `${agentKey(a, p, i)} ${a.label || ''}`;
+  (had.phases || []).forEach((p, n) => (p.agents || []).forEach((a, i) => { if (a.answer != null) held.set(at(a, n, i), a); }));
   const out = { ...v };
   for (const k of ['script', 'args']) if (out[k] === undefined && had[k] !== undefined) out[k] = had[k];
   if (held.size) {
-    out.phases = (v.phases || []).map((p) => ({ ...p, agents: (p.agents || []).map((a) => {
-      const h = a.answer == null && a.run ? held.get(a.run) : null;
+    out.phases = (v.phases || []).map((p, n) => ({ ...p, agents: (p.agents || []).map((a, i) => {
+      const h = a.answer == null ? held.get(at(a, n, i)) : null;
       return h && h.state === a.state ? { ...a, answer: h.answer } : a;
     }) }));
   }
