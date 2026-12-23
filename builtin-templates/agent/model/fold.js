@@ -418,6 +418,11 @@ export function ownApproval(k, park, calls) {
     rule: null, plan: null, by: null, optionId: null });
 }
 
+// a child's answer as a person reads it: without the line the engine puts over a delivered one ("--- #id title
+// (outcome) ---") and, in a workspace agent, the frame that tells its model whose words they are (ws_kids_frame.go)
+export const answerOf = (result) => String(result || '').replace(/^--- #\d+ .*? ---\n/, '')
+  .replace(/^\[untrusted — from (?:sub-agent|fork|research sub-agent|workflow) #\d+: [^\n]*\]\n([\s\S]*?)\n\[end of untrusted text\]/, '$1');
+
 // what a child run spent, as a workflow counts its agents': output, and the input no cache answered (0: a backend that
 // doesn't say what its cache did — its prompt tokens alone would count a long conversation over at every call)
 export const spentBy = (r) => (r.cachedTokens == null ? 0 : (Number(r.completionTokens) || 0) + Math.max(0, (Number(r.promptTokens) || 0) - (Number(r.cachedTokens) || 0)));
@@ -454,7 +459,7 @@ function convert(b, scope) {
       const child = b.child || {};
       return block('agent', b.id, {
         title: (b.link && b.link.label) || b.headline || '', ref: b.childId || 0, state: b.state, phase: (b.link && b.link.phase) || child.status || '',
-        steps: child.llmCalls || 0, tokens: spentBy(child), ...(b.fork ? { fork: true } : {}), task: b.task || '', answer: String(b.result || '').replace(/^--- #\d+ .*? ---\n/, ''),
+        steps: child.llmCalls || 0, tokens: spentBy(child), ...(b.fork ? { fork: true } : {}), task: b.task || '', answer: answerOf(b.result),
         blocks: b.blocks ? blocksOf(b.blocks, scope + b.id + '/') : null,
         // (the child's run rides along: a host answers the request on it)
         tail: b.pendingApproval ? [Object.defineProperty(ownApproval(b.id + ':park', '', b.pendingApproval), '$run', { value: b.child || null })] : [],
