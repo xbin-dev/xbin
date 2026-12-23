@@ -87,7 +87,7 @@ final class OnboardingFlow {
 
     var enrollment: Enrollment {
         Enrollment(transport: AppTransport.shared, keys: EnclaveKeyStore(), clientHeader: AppInfo.clientHeader,
-                   platform: AppInfo.platform)
+                   platform: AppInfo.platform, gate: AppModel.signInGate)
     }
 
     /// Runs one action: busy while it runs, its failure classified.

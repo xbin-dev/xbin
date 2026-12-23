@@ -23,8 +23,13 @@ public struct SessionCredential: Sendable, Equatable, Codable {
     public var userID: String
     public var userName: String
     public var role: String
+    /// When it ends unused, as the app knows it: the workspace moves it on
+    /// with every request, and the app with what it sent (``used(at:)``).
     public var expiresIdle: Date?
     public var expiresMax: Date?
+    /// How long it may lie unused (seconds), as given at the sign-in; nil in
+    /// one kept by an older app.
+    public var idleFor: Double?
 
     public init(token: String, kind: Kind, userID: String = "", userName: String = "", role: String = "",
                 expiresIdle: Date? = nil, expiresMax: Date? = nil) {
@@ -37,18 +42,33 @@ public struct SessionCredential: Sendable, Equatable, Codable {
         self.expiresMax = expiresMax
     }
 
-    public init(_ s: AppSession, kind: Kind) {
+    public init(_ s: AppSession, kind: Kind, at now: Date? = nil) {
         self.init(token: s.token, kind: kind, userID: s.user.id, userName: s.user.name, role: s.user.role,
                   expiresIdle: s.expiresIdle, expiresMax: s.expiresMax)
+        if let now, let i = s.expiresIdle, i > now { idleFor = i.timeIntervalSince(now) }
     }
 
     public var authorization: String { "Bearer \(token)" }
 
-    /// Known to be dead (past either expiry) — sign in before using it.
-    public func isExpired(at now: Date) -> Bool {
-        if let m = expiresMax, now >= m { return true }
-        if let i = expiresIdle, now >= i { return true }
-        return false
+    /// Known to be over: past its last day. Sign in before using it.
+    public func isExpired(at now: Date) -> Bool { expiresMax.map { now >= $0 } ?? false }
+
+    /// Perhaps over: unused for as long as it may be, as far as this device
+    /// knows. Another use may have kept it alive, so the workspace is asked
+    /// (``WorkspaceAuth/signInIfNeeded()``). Taken for the end, as it was
+    /// stated at the sign-in and never moved, it ended every session 12 hours
+    /// after its sign-in however much it was used, and each end asked for
+    /// Face ID (D408).
+    public func mayHaveLapsed(at now: Date) -> Bool { expiresIdle.map { now >= $0 } ?? false }
+
+    /// This session after the workspace took it at `now`; nil: near enough as it is.
+    func used(at now: Date) -> SessionCredential? {
+        guard let i = expiresIdle else { return nil }
+        let window = idleFor ?? 3600
+        guard i.timeIntervalSince(now) < window / 2 else { return nil } // (kept twice a window, not at every request)
+        var c = self
+        c.expiresIdle = now.addingTimeInterval(window)
+        return c
     }
 }
 
@@ -89,6 +109,18 @@ public enum SignInError: Error, Sendable, Equatable, CustomStringConvertible {
     case keyUnavailable(String)
     /// The user cancelled the Face ID prompt.
     case cancelled
+    /// Face ID or Touch ID ran and didn't confirm it is the owner (too many
+    /// tries, or the prompt couldn't show): the system's words. The key is fine.
+    case notConfirmed(String)
+    /// The owner confirmed, and no session came of it: the signature didn't
+    /// reach the workspace, or its answer didn't come back (its words). A
+    /// next try is a next prompt, so it is the person's to ask for.
+    case interrupted(String)
+    /// The person signed out here: nothing signs in again by itself.
+    case signedOut
+    /// Not the workspace open in front (``SignInGate``): it signs in once it
+    /// is opened. Nothing was sent; not a problem to show.
+    case notOpen
     /// 429 — too many failed attempts from this address.
     case throttled
     /// 403 `{tunnel: "required"}` (D204): the workspace accepts this app
@@ -107,6 +139,10 @@ public enum SignInError: Error, Sendable, Equatable, CustomStringConvertible {
         case .rejected(let m): return "The workspace didn't accept this device's key (\(m)). Add the device again."
         case .keyUnavailable(let m): return "The device key can't be used: \(m)"
         case .cancelled: return "Sign-in cancelled."
+        case .notConfirmed(let m): return "This device didn't confirm it's you: \(m)"
+        case .interrupted(let m): return "The sign-in was interrupted: \(m)"
+        case .signedOut: return "You signed out of this workspace on this device."
+        case .notOpen: return "This workspace signs in when you open it."
         case .throttled: return "Too many attempts — wait a little and try again."
         case .tunnelRequired:
             return "This workspace now accepts the app only over its encrypted tunnel. Pair this device again "
@@ -159,12 +195,18 @@ public actor WorkspaceAuth {
     /// Signed in within this process (a fresh session backs the tiles).
     public private(set) var signInCount = 0
 
+    /// It has no session, and may ask for one only once it is opened: what a
+    /// notification's button says then, instead of "couldn't reach it".
+    public private(set) var waitsToBeOpened = false
+
     private let transport: any APITransport
     private let keys: any DeviceKeyStore
     private let sessions: any SessionStore
     private let clientHeader: String
     private let now: @Sendable () -> Date
     private let sleep: Deadline.Sleep
+    /// Who may ask for the owner's face or finger, and when (nil: anyone, at any time).
+    private let gate: SignInGate?
     private var inflight: Task<SessionCredential, any Error>?
     /// The device the server said it doesn't know (404 on the challenge,
     /// ``SignInError/deviceRemoved``): every later sign-in for it fails at
@@ -181,10 +223,13 @@ public actor WorkspaceAuth {
 
     /// `clientHeader` is sent as `X-XBin-Client` (`app/<version>`).
     public init(record: WorkspaceRecord, transport: any APITransport, keys: any DeviceKeyStore,
-                sessions: any SessionStore, clientHeader: String, now: @escaping @Sendable () -> Date = Date.init,
+                sessions: any SessionStore, clientHeader: String, gate: SignInGate? = nil,
+                now: @escaping @Sendable () -> Date = Date.init,
                 sleep: @escaping Deadline.Sleep = Deadline.realSleep) {
         self.sleep = sleep
+        self.gate = gate
         self.record = record
+        workspaceID = record.id
         self.transport = transport
         self.keys = keys
         self.sessions = sessions
@@ -201,6 +246,7 @@ public actor WorkspaceAuth {
     public func adopt(_ c: SessionCredential?) async {
         credential = c
         loaded = true
+        waitsToBeOpened = false
         await sessions.saveSession(c, workspace: record.id)
         notify()
     }
@@ -232,10 +278,18 @@ public actor WorkspaceAuth {
         for f in observers.values { f(credential) }
     }
 
+    /// The kept session, until there is one: a store that has none now may
+    /// have it in a moment. iOS starts the app behind a locked screen (a
+    /// background refresh, a push), where the Keychain gives nothing, and the
+    /// process then lives on to the person's next use of it: "none" kept from
+    /// then asked for Face ID with a good session in the Keychain (D408).
+    /// Requests that come during the read wait for it too.
     private func loadIfNeeded() async {
         guard !loaded else { return }
-        loaded = true
-        credential = await sessions.loadSession(workspace: record.id)
+        let c = await sessions.loadSession(workspace: record.id)
+        guard !loaded else { return } // (one came meanwhile)
+        credential = c
+        loaded = c != nil
     }
 
     /// Whether a 401 can be healed without the user typing anything.
@@ -257,6 +311,7 @@ public actor WorkspaceAuth {
         let first = try Self.refusingOffTunnel(await transport.send(stamped(request, used), to: origin))
         // A 401 on a session signed in for this very request won't heal by
         // signing in again.
+        if first.status != 401, let used { await took(used) }
         guard first.status == 401, !signedHere else { return first }
         guard canResign else {
             if credential?.token == used?.token, credential != nil { await adopt(nil) }
@@ -264,6 +319,13 @@ public actor WorkspaceAuth {
         }
         let fresh = try await session(replacing: used?.token)
         return try Self.refusingOffTunnel(await transport.send(stamped(request, fresh), to: origin))
+    }
+
+    /// The workspace took session `c`: it is good for a while more.
+    private func took(_ c: SessionCredential) async {
+        guard credential?.token == c.token, let next = credential?.used(at: now()) else { return }
+        credential = next
+        await sessions.saveSession(next, workspace: record.id)
     }
 
     /// 403 `{tunnel: "required"}` ends every request alike: the workspace
@@ -302,12 +364,21 @@ public actor WorkspaceAuth {
 
     /// A usable session: the current one unless it is `stale` (the token a
     /// 401 answered), else a device sign-in — joined when one is running.
-    public func session(replacing stale: String?) async throws -> SessionCredential {
+    /// One that nobody asked for (`asked` false: a request's own) runs only
+    /// where the ``SignInGate`` lets it: the workspace open in front, and not
+    /// after a prompt that gave no session.
+    public func session(replacing stale: String?, asked: Bool = false) async throws -> SessionCredential {
         await loadIfNeeded()
         if let c = credential, c.token != stale, !c.isExpired(at: now()) { return c }
         if let t = inflight { return try await t.value }
         if let gone = removedDevice, gone == record.deviceId { throw SignInError.deviceRemoved }
-        let t = Task { try await self.deviceSignIn() }
+        if asked { gate?.release(record.id) } else {
+            do { try gate?.check(record.id) } catch {
+                waitsToBeOpened = (error as? SignInError) == .notOpen
+                throw error
+            }
+        }
+        let t = Task { try await self.deviceSignIn(asked: asked) }
         inflight = t
         defer { inflight = nil }
         let started = now()
@@ -327,7 +398,12 @@ public actor WorkspaceAuth {
     /// token session, or none that can be renewed, is left as it is.
     public func signInIfNeeded() async throws -> Bool {
         await loadIfNeeded()
-        if let c = credential, !c.isExpired(at: now()) { return false }
+        if let c = credential, !c.isExpired(at: now()) {
+            guard canResign, c.mayHaveLapsed(at: now()) else { return false }
+            // asked here, where a prompt has its time: whoami's own step has 20 s
+            _ = try await send(APIRequest("GET", "/api/xbin/whoami"))
+            return credential?.token != c.token
+        }
         guard canResign else { return false }
         _ = try await session(replacing: credential?.token)
         return true
@@ -339,15 +415,19 @@ public actor WorkspaceAuth {
         return ConnectProblem.text(error)
     }
 
-    /// Challenge → sign (Face ID) → login. Stores the new session.
+    /// Challenge → sign (Face ID) → login, because the person asked for it.
+    /// Stores the new session.
     public func signIn() async throws -> SessionCredential {
-        try await session(replacing: credential?.token)
+        try await session(replacing: credential?.token, asked: true)
     }
 
     /// How long each of a sign-in's two requests may take (seconds): both
     /// are one small answer. They had URLSession's 60 s idle timeout, whose
     /// "The request timed out." doesn't say what did.
     public static let answerDeadline: Double = 15
+    /// How long after a challenge came its signature is worth sending
+    /// (seconds): xbind takes it for 60.
+    static let challengeGood: Double = 55
 
     /// One of the sign-in's requests, answered within ``answerDeadline`` or
     /// a timed-out URL error with `words` under it. The way there is up
@@ -377,9 +457,11 @@ public actor WorkspaceAuth {
         }
     }
 
-    private func deviceSignIn() async throws -> SessionCredential {
-        guard let deviceId = record.deviceId else { throw SignInError.notEnrolled }
-        let asked = now()
+    /// A challenge and its signature: what holds the one prompt's turn. The
+    /// challenge is asked for inside it — it is good for a minute, and
+    /// another workspace's prompt may stand for longer.
+    private func signedChallenge(_ deviceId: String) async throws -> (nonce: String, signature: Data) {
+        let started = now()
         let ch = try await askChallenge(deviceId)
         switch ch.status {
         case 200: break
@@ -393,17 +475,56 @@ public actor WorkspaceAuth {
         let challenge = try DeviceChallenge(json: ch.json())
         let message = try record.deviceLoginMessage(nonce: challenge.nonce)
         let answered = now()
-        notify(.signing(milliseconds: Int(answered.timeIntervalSince(asked) * 1000)))
-        let signature = try await keys.sign(message, workspace: record.id,
-                                            reason: "Sign in to \(record.displayTitle)")
-        notify(.signed(milliseconds: Int(now().timeIntervalSince(answered) * 1000)))
-        let body: JSONValue = ["deviceId": .string(deviceId), "nonce": .string(challenge.nonce),
+        notify(.signing(milliseconds: Int(answered.timeIntervalSince(started) * 1000)))
+        do {
+            let signature = try await keys.sign(message, workspace: record.id,
+                                                reason: "Sign in to \(record.displayTitle)")
+            let took = now().timeIntervalSince(answered)
+            notify(.signed(milliseconds: Int(took * 1000)))
+            // (sent, the workspace would refuse it as it refuses a wrong key: "add the device again")
+            guard took < Self.challengeGood else { throw SignInError.interrupted("the prompt stood for longer than a minute") }
+            return (challenge.nonce, signature)
+        } catch {
+            gate?.hold(record.id, (error as? SignInError) ?? .keyUnavailable(Self.words(error)))
+            throw error
+        }
+    }
+
+    private func deviceSignIn(asked: Bool) async throws -> SessionCredential {
+        guard let deviceId = record.deviceId else { throw SignInError.notEnrolled }
+        // the way there first, outside the turn: a workspace that can't be reached keeps nobody else waiting
+        try await transport.prepare()
+        let signed: (nonce: String, signature: Data)
+        if let gate {
+            signed = try await gate.turn {
+                // while it waited: another workspace opened, or this one's own prompt was turned down
+                if !asked { try gate.check(self.workspaceID) }
+                return try await self.signedChallenge(deviceId)
+            }
+        } else {
+            signed = try await signedChallenge(deviceId)
+        }
+        do {
+            let c = try await login(deviceId, signed.nonce, signed.signature)
+            gate?.release(record.id)
+            return c
+        } catch {
+            // (the prompt is spent: the next is the person's to ask for)
+            gate?.hold(record.id, (error as? SignInError) ?? .interrupted(Self.words(error)))
+            throw error
+        }
+    }
+
+    private nonisolated let workspaceID: String
+
+    private func login(_ deviceId: String, _ nonce: String, _ signature: Data) async throws -> SessionCredential {
+        let body: JSONValue = ["deviceId": .string(deviceId), "nonce": .string(nonce),
                                "signature": .string(Base64URL.encode(signature))]
         let r = try await ask(.json("POST", AppAuthRoute.deviceLogin, body),
                               words: "the workspace didn't answer this device's signature in \(Deadline.secondsText(Self.answerDeadline))")
         switch r.status {
         case 200:
-            let c = SessionCredential(try AppSession(json: r.json()), kind: .device)
+            let c = SessionCredential(try AppSession(json: r.json()), kind: .device, at: now())
             signInCount += 1
             if !c.userName.isEmpty || !c.userID.isEmpty {
                 record.user = WorkspaceUser(id: c.userID.isEmpty ? record.user.id : c.userID,
@@ -429,6 +550,7 @@ public actor WorkspaceAuth {
         if let c = credential {
             _ = try? await transport.send(stamped(APIRequest("POST", AppAuthRoute.logout), c), to: origin)
         }
+        gate?.hold(record.id, .signedOut)
         await adopt(nil)
     }
 }
@@ -446,8 +568,11 @@ public struct Enrollment: Sendable {
     public let clientHeader: String
     /// `ios` / `ipados`.
     public let platform: String
+    /// The first sign-in waits its turn for the prompt like any other (nil: no others).
+    public let gate: SignInGate?
 
-    public init(transport: any APITransport, keys: any DeviceKeyStore, clientHeader: String, platform: String) {
+    public init(transport: any APITransport, keys: any DeviceKeyStore, clientHeader: String, platform: String, gate: SignInGate? = nil) {
+        self.gate = gate
         self.transport = transport
         self.keys = keys
         self.clientHeader = clientHeader
@@ -539,7 +664,7 @@ public struct Enrollment: Sendable {
     /// device paired through the tunnel signs in through it (D204).
     public func firstSignIn(_ record: WorkspaceRecord, over transport: (any APITransport)? = nil) async throws -> SessionCredential {
         let auth = WorkspaceAuth(record: record, transport: transport ?? self.transport, keys: keys,
-                                 sessions: MemorySessionStore(), clientHeader: clientHeader)
+                                 sessions: MemorySessionStore(), clientHeader: clientHeader, gate: gate)
         return try await auth.signIn()
     }
 

@@ -811,7 +811,7 @@ struct SettingsView: View {
                     }
 
                     Section {
-                        Button("Sign out") { Task { w.clearDeviceCache(); await w.auth.signOut(); await w.refresh() } }
+                        Button("Sign out") { Task { w.clearDeviceCache(); await w.auth.signOut(); await w.refresh(.front) } }
                         Button("Remove this workspace…", role: .destructive) { confirmRemove = true }
                     }
                 }

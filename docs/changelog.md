@@ -12,6 +12,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-23
 
+- app: **one Face ID or Touch ID prompt at a time, and only for the workspace
+  that is open** (D408). With two workspaces whose sessions had ended, the app
+  asked for both at once, the two prompts cancelled each other, and each one
+  that closed made the app start over: it never stopped asking (v0.3.105; the
+  second workspace could rarely be reached before). Another workspace signs in
+  when you open it. A prompt you cancel stays cancelled until you tap Try
+  again, open the workspace or come back to the app, and the app's own lock
+  behaves the same. You are asked less often as well: a session in use no
+  longer counts as over 12 hours after its sign-in, and one kept while the
+  phone was locked is found again. Signing out no longer asks to sign in at
+  once, and too many wrong tries no longer say to add the device again.
 - shell: **the sidebar is rebuilt in sections** (D405), as in an IDE: tabs at
   the top for Tiles, Screens and Mobile (the mobile screens). Drag a tab into
   the list, or pick Split view in its menu, for a pane of its own under the

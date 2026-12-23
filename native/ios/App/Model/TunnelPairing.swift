@@ -77,6 +77,8 @@ struct TunnelPairer: Sendable {
     let clientHeader: String
     let platform: String
     var timeout: TimeInterval = 7 * 60
+    /// The device login waits its turn for the prompt (D408).
+    var gate: SignInGate?
 
     func pair(_ link: TunnelLink, deviceName: String, workspaceID id: String = UUID().uuidString.lowercased(),
               onCode: @escaping @Sendable (_ code: String, _ expires: Date?) async -> Void,
@@ -117,7 +119,7 @@ struct TunnelPairer: Sendable {
             await vault.save(secrets, workspace: id)
             await onSigningIn()
             let transport = try await Self.overTunnel { try await signInTransport(record, secrets) }
-            let enrollment = Enrollment(transport: transport, keys: keys, clientHeader: clientHeader, platform: platform)
+            let enrollment = Enrollment(transport: transport, keys: keys, clientHeader: clientHeader, platform: platform, gate: gate)
             let session = try await Self.overTunnel { try await enrollment.firstSignIn(record, over: transport) }
             return PairedWorkspace(record: record, session: session)
         } catch {

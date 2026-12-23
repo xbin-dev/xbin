@@ -32,10 +32,7 @@ struct XbinApp: App {
                 model.enteredForeground()
                 // the permission read again; Apple asked for a token once it is allowed (D394)
                 Task { await PushManager.shared.cameToFront() }
-                Task {
-                    await model.unlock()
-                    await model.becameActive()
-                }
+                Task { await model.activated() }
             case .background:
                 if AppSettings.appLock { model.locked = true }
                 model.enteredBackground()

@@ -8438,3 +8438,22 @@ here: cut from the old end, never reword.
   `/xbin/mobile` too. It leaves the tile's own window's place and open state
   alone. Rejected: a terminal alone (no agent tabs, files or logs); the
   floating window over the editor (it covers the card being worked on).
+- **D408 — Only the workspace open in front asks for Face ID or Touch ID, one prompt at a time, and a refused one isn't repeated** (2026-12-23).
+  The owner, on v0.3.105: Touch ID "looping between two workspaces", wanting
+  one request at a time and only for the open one. Any request can start a
+  device sign-in, 38 paths of them, most for every workspace; two prompts at
+  once cancel each other, and iOS says "active" when a prompt goes away,
+  which the app took for coming to the front and started all of it again.
+  D404 brought it out: the second workspace could be reached now, so it asked
+  too. The rule is in one place, `SignInGate` (XbinCore, unit-tested), which
+  each workspace's sign-in passes: open and unlocked, not turned down since
+  the person last did something, and in its turn. "Active" counts as coming to
+  the front only from the background. The app's lock takes a turn too.
+  In two windows only the one in use is "open"; the other signs in when it is
+  touched. Two reasons for needless prompts went with it: the idle end of a
+  session was taken from the sign-in and never moved (12 hours, however much
+  it was used), and a Keychain read behind a locked screen was remembered as
+  "no session" (D403 made background starts common). Rejected: leaving the
+  paths as they are and adding a check to each (one was always missed: D275
+  fixed this for a removed device alone); reusing one LAContext for all
+  workspaces (one touch would open keys the person didn't mean).

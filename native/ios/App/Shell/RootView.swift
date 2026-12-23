@@ -250,7 +250,7 @@ struct WorkspaceView: View {
                 SignInProblemBar(workspace: workspace, problem: p)
             }
         }
-        .task { if workspace.needsFirstRefresh { await workspace.refresh(.launch) } }
+        .task { app.firstRefresh(workspace) }
         .onChange(of: nav.surface) { _, s in
             if let s { app.visited(workspace, s, title: s.title) }
         }
